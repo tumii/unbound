@@ -1607,6 +1607,34 @@ cc_test(
     ],
 )
 
+# Real strafing through stepWorld and resolveBodyMotion: the gait's invariants and the plant.
+cc_test(
+    name = "gait_smoke_test",
+    srcs = ["gait_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:gait",
+        "//src/unbound/animation:gait_state",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The motion relations of the changed pose functions, and the stepWorld smoke of
 # a switch and a throw under the zero and a non-zero motion.
 cc_test(

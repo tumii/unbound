@@ -8,6 +8,7 @@
 #include <unordered_map>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/gait.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -48,11 +49,10 @@
 //      with at least 171 mm to spare (standing, A, also attached and for walkers at every pitch,
 //      the light's pistol at -89), 242 mm skiing (B), 223 mm airborne (C) and 239 mm walking (E).
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
-//      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
-//      the right hand reaches the grip of every gun.
-//      A walker is also standing, so A and D cover it at every
-//      view pitch from -89 to +89 degrees; `walkLookScale` takes the
-//      stride and `walkDrop` away at steep looks for that.
+//      every phase of the steady gait (`bodyMotionTarget`'s `stride_phase`), view pitches -45 to
+//      +45 degrees: every gun is clear and the right hand reaches the grip of every gun. A walker
+//      is also standing, so A and D cover it at every view pitch from -89 to +89 degrees;
+//      `walkLookScale` takes the stride and `walkDrop` away at steep looks for that.
 //   F. The drawn body stays at the hit capsule: under the lock target
 //      (`bodyMotionTarget` of a `body.ski_locked` state), for every suit, view yaw, view pitch
 //      -45 to +45 degrees and any horizontal `body.ski_normal`, both `bodySoleFrame(...).origin`
@@ -80,7 +80,7 @@
 //      (35.2 mm); heavy chaingun M, the forearm (2.8 mm) and the hand (46.6 mm) at -77; the light's
 //      arms never.
 // E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
-// `k_walk_min_speed` and 3 times the leg-limited speed, stride phases in 1/16 steps; E forward,
+// `k_walk_min_speed` and `k_run_top_speed`, gait phases in 1/16 steps; E forward,
 // backward, both sideways and diagonally at view pitches -45 to +45 in 15-degree steps, A/D
 // forward and sideways at the 5-degree grid plus the ends and every whole degree of both tapers,
 // -88 left out): on the
@@ -193,21 +193,6 @@ inline constexpr double k_ski_foot_lift_leg_share = 0.25;
     return restLegLength(suit) * k_ski_foot_lift_leg_share;
 }
 
-/// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
-///   it the legs rest. Engineering, a first value.
-inline constexpr Speed k_walk_min_speed = 0.3 * m / s;
-
-/// \brief The largest half step as a share of the suit's leg (hip to ankle at rest): a long
-///   walking step. Engineering, a first value.
-inline constexpr double k_step_half_leg_share = 7.0 / 20.0;
-
-/// \brief The half step per unit of horizontal speed below the leg limit, ns (150 ms: about 1.7
-///   step cycles per second at low speed). Engineering, a first value.
-inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
-
-/// \brief The largest foot lift as a share of the suit's leg. Engineering, a first value.
-inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
-
 /// \brief The steepest downward look, in radians, at which a walker takes its full stride and
 ///   `walkDrop` (`walkLookScale`; 83 degrees). Chosen with `k_walk_zero_look_down`: at steeper
 ///   looks the full stride's legs and the lowered body meet the heavy suit's chaingun M, and the
@@ -290,9 +275,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \brief The half step a walker of `state` aiming along `aim` takes before the look taper.
 /// \pre as `bodyMotionTarget`.
 /// \detail With `s` the horizontal speed of `body.velocity`, `d` its unit direction, `h =
-///   detail::headingBasis(aim.frame)`, `c = dot(d, h.right)` and `leg =
-///   restLegLength(state.spawn.suit_type)`: `min(leg * k_step_half_leg_share, s *
-///   k_step_half_time_ns * 1e-9 s/ns) / sqrt(1 + 3 c^2)` when `walksOnFoot(state)`, else 0. Depends
+///   detail::headingBasis(aim.frame)` and `c = dot(d, h.right)`:
+///   `gaitHalfSweep(suit, s) / sqrt(1 + 3 c^2)` when `walksOnFoot(state)`, else 0. Depends
 ///   on `aim` only through its horizontal heading, not on the view pitch. Pure.
 [[nodiscard]] inline Length untaperedHalfStep(PlayerState const& state, WeaponAim const& aim) {
     if (!walksOnFoot(state)) return Length{};
@@ -301,9 +285,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     double const speed = std::hypot(vx, vy);
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     double const across = dot(Vec3<double>{vx / speed, vy / speed, 0.0}, heading.right);
-    double const k_ns_per_s = 1e9;
-    return std::min(restLegLength(state.spawn.suit_type) * k_step_half_leg_share,
-                    Length{speed * (static_cast<double>(k_step_half_time_ns) / k_ns_per_s) * mm}) /
+    return gaitHalfSweep(state.spawn.suit_type, speed * mm / s) /
            std::sqrt(1.0 + 3.0 * across * across);
 }
 
@@ -332,7 +314,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 }
 
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
-/// \pre `aim.frame` unit; `state.spawn.suit_type` valid.
+/// \pre `aim.frame` unit; `state.spawn.suit_type` valid; `0 <= stride_phase < 1`.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
 ///   detail::headingBasis(aim.frame)`, `v = state.live.body.velocity` (mm/s) and "airborne" meaning
 ///   neither `body.grounded` nor `presentation.structure_supported` is set:
@@ -368,34 +350,20 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     head pitches as kinematics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
 ///     `theta` on the follow range (`applyLookPose`).
 ///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
-///     a walkable structure top, never riding a steep structure face or a shaft wall): with `leg =
-///     restLegLength(state.spawn.suit_type)`, `s = |(v.x, v.y)|`, `d`
-///     the unit horizontal velocity, `c = dot(d, h.right)` and `A = untaperedHalfStep(state, aim) *
-///     k` (that is `min(leg * k_step_half_leg_share, s * k_step_half_time_ns * 1e-9 s/ns) * k /
-///     sqrt(1 + 3 c^2)`): `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * c`,
-///     `stride_lift = min(leg * k_step_lift_leg_share * k, A / 2)`, `drop = walkDrop(suit) * k`.
-///     Otherwise the three stride fields are 0. The factor `1 / sqrt(1 + 3 c^2)` keeps the side
-///     step of `torsoSkeletonPose` (the leading foot out by up to `2 |stride_right|`) within the
-///     disc of radius `leg * k_step_half_leg_share` the straight stride reaches, so every foot
-///     target stays within that radius of its rest place.
-///     Promise: with this result, and with any motion on the way to it from rest by
-///     `approachBodyMotion` (drop and half step both at the same share of the target), every
-///     stance target of `torsoSkeletonPose` is within the leg's reach, so a stance foot lies on its
-///     target and moves back in the body's frame at `4 * (stride_forward, stride_right)` per unit
-///     of phase. `resolveBodyMotion` advances the phase at `s / (4 * untaperedHalfStep(state,
-///     aim))`, so at a steady walk with `k == 1` that is the ground speed `s` and a settled stance
-///     foot stays put in the world; inside the look taper (`0 < k < 1`) the steps are shorter at
-///     the same cadence, so a settled stance foot moves back in the body's frame at `k * s` only
-///     and in the world moves with the body: its world velocity is `(1 - k) * s` along the travel
-///     direction `d` (forward along the travel, never against it).
-///   - `stride_phase` is always 0.
+///     a walkable structure top, never riding a steep structure face or a shaft wall): with `d`
+///     the unit horizontal velocity, `s` its speed and `t = (dot(d, h.right), dot(d,
+///     h.horizontal))`: `drop = walkDrop(suit) * k` and each foot is
+///     `scaledFootStep(steadyFootStep(suit, foot, t, s, stride_phase, theta), k)`. Otherwise both
+///     feet are zero. `stride_phase` has no other effect. The feet stay within
+///     `legSweepRadius(suit)` of their rest places, the disc `walkDrop` is searched against.
 ///   `foot_lift` is always 0 (the renderer sets it). A level aim standing still on the ground
 ///   without skis gives the zero motion. Depends on `state` only through `suit_type`,
 ///   `body.velocity`, the body flags `grounded`, `skiing`, `ski_locked` and `body.ski_normal`, and
 ///   on `presentation` (the agent's, kinematics/presentation_fold.hpp) only through
 ///   `structure_supported` and `ski_preparing`; the default presentation has both false. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim,
-                                                 AgentPresentation const& presentation = {}) {
+                                                 AgentPresentation const& presentation = {},
+                                                 double stride_phase = 0.0) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const velocity{
@@ -437,13 +405,17 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     double const speed = std::hypot(velocity.x, velocity.y);
     double const look_scale = walkLookScale(theta);
     if (walksOnFoot(state) && look_scale > 0.0) {
-        Length const leg = restLegLength(state.spawn.suit_type);
-        Vec3<double> const travel{velocity.x / speed, velocity.y / speed, 0.0};
-        double const across = dot(travel, heading.right);
-        Length const half_step = untaperedHalfStep(state, aim) * look_scale;
-        motion.stride_forward = half_step * dot(travel, heading.horizontal);
-        motion.stride_right = half_step * across;
-        motion.stride_lift = std::min(leg * k_step_lift_leg_share * look_scale, half_step / 2.0);
+        suit::SuitType const suit = state.spawn.suit_type;
+        Vec3<double> const direction{velocity.x / speed, velocity.y / speed, 0.0};
+        GaitTravel const travel{.right = dot(direction, heading.right),
+                                .forward = dot(direction, heading.horizontal)};
+        auto const step = [&](GaitFoot foot) {
+            return scaledFootStep(
+                steadyFootStep(suit, foot, travel, speed * mm / s, stride_phase, theta),
+                look_scale);
+        };
+        motion.left_foot = step(GaitFoot::k_left);
+        motion.right_foot = step(GaitFoot::k_right);
         motion.drop = walkDrop(state.spawn.suit_type) * look_scale;
     }
     return applyLookPose(motion, theta);
@@ -451,9 +423,9 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 
 /// \brief `current` moved toward `target` over `elapsed_ns` of presentation time: every field `f`
 ///   becomes `f_current + (f_target - f_current) * (1 - exp(-elapsed_ns /
-///   k_body_motion_time_constant_ns))`, except `stride_phase`, which stays `current`'s.
+///   k_body_motion_time_constant_ns))`.
 /// \detail The blended fields are `root_pitch`, `root_roll`, `torso_pitch`, `head_pitch`, `drop`,
-///   `stride_forward`, `stride_right`, `stride_lift`, `foot_pitch`, `foot_roll`, `board_roll` and
+///   every field of `left_foot` and `right_foot`, `foot_pitch`, `foot_roll`, `board_roll` and
 ///   `foot_lift`, all with the same share. `elapsed_ns <= 0` returns `current`. Every field stays
 ///   between its current and its target value; two steps of `a` and `b` equal one step of `a + b`
 ///   (1e-9 relative). Pure.
@@ -464,25 +436,32 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     double const share = -std::expm1(-static_cast<double>(elapsed_ns) /
                                      static_cast<double>(k_body_motion_time_constant_ns));
     auto const toward = [share](auto from, auto to) { return from + (to - from) * share; };
+    auto const foot_toward = [&](FootStep const& from, FootStep const& to) {
+        return FootStep{.right = toward(from.right, to.right),
+                        .forward = toward(from.forward, to.forward),
+                        .lift = toward(from.lift, to.lift),
+                        .pitch = toward(from.pitch, to.pitch)};
+    };
     return BodyMotion{.root_pitch = toward(current.root_pitch, target.root_pitch),
                       .root_roll = toward(current.root_roll, target.root_roll),
                       .torso_pitch = toward(current.torso_pitch, target.torso_pitch),
                       .head_pitch = toward(current.head_pitch, target.head_pitch),
                       .drop = toward(current.drop, target.drop),
-                      .stride_phase = current.stride_phase,
-                      .stride_forward = toward(current.stride_forward, target.stride_forward),
-                      .stride_right = toward(current.stride_right, target.stride_right),
-                      .stride_lift = toward(current.stride_lift, target.stride_lift),
+                      .left_foot = foot_toward(current.left_foot, target.left_foot),
+                      .right_foot = foot_toward(current.right_foot, target.right_foot),
                       .foot_pitch = toward(current.foot_pitch, target.foot_pitch),
                       .foot_roll = toward(current.foot_roll, target.foot_roll),
                       .board_roll = toward(current.board_roll, target.board_roll),
                       .foot_lift = toward(current.foot_lift, target.foot_lift)};
 }
 
-/// \brief One agent's motion memory: its smoothed motion, the pose time it was last resolved at,
-///   and whether it was resolved since the last prune.
+/// \brief One agent's motion memory: its smoothed motion, its gait, how much of the gait is
+///   applied (`gait_share`, in [0, 1]), the pose time it was last resolved at, and whether it was
+///   resolved since the last prune.
 struct BodyMotionHoldEntry {
     BodyMotion motion{};
+    GaitState gait{};
+    double gait_share = 0.0;
     std::int64_t last_ns = 0;
     bool seen = false;
 };
@@ -493,44 +472,59 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 
 /// \brief Advances `state.spawn.agent_id`'s entry of `hold` to `pose_ns` and returns its motion.
 /// \pre as `bodyMotionTarget`.
-/// \detail With `target = bodyMotionTarget(state, aim, presentation)`: when there is no entry, or
-///   `pose_ns <
-///   entry.last_ns`, or `pose_ns - entry.last_ns > k_body_motion_snap_ns`, the entry's motion
-///   becomes `target`; otherwise `approachBodyMotion(entry.motion, target, pose_ns -
-///   entry.last_ns)`. Stride phase: on a snap it is 0 (the target's); otherwise, with `A_t =
-///   sqrt(target.stride_forward^2 + target.stride_right^2)` (the tapered half step), `A_u =
-///   untaperedHalfStep(state, aim)`, `s` the horizontal speed of `state.live.body.velocity` and
-///   `elapsed = (pose_ns - entry.last_ns)` in seconds, it becomes `frac(stride_phase + s * elapsed
-///   / (4 * A_u))` when `A_t > 0` and is unchanged when `A_t == 0`; the result is always in [0,
-///   1). The cadence `s / (4 * A_u)` cycles per second does not depend on the view pitch: the look
-///   taper shortens the steps but never quickens them, so the cadence is exactly that of the
-///   untapered stride at the same speed and travel direction, never more. At `walkLookScale(theta)
-///   == 1` (`A_t == A_u`) one cycle covers `4 * A_t` of ground. Then
-///   `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the motion
-///   unchanged. Entries of different agents are independent.
+/// \detail With `S` the agent's `GaitSample` (`on_foot` = grounded and not skiing, the heading of
+///   `aim.frame`, `view_elevation = theta`), `k = walkLookScale(theta)`:
+///   - no entry, `pose_ns < last_ns` or a gap above `k_body_motion_snap_ns`: `gait =
+///     settledGait(suit, S, 0)`, the motion is `bodyMotionTarget(state, aim, presentation)`,
+///     `gait_share` is `k` when `walksOnFoot(state)` else 0.
+///   - otherwise: `gait = advanceGait(gait, suit, S, elapsed)`; with `w` = on foot and the lagged
+///     speed above `k_walk_min_speed`, `target = bodyMotionTarget(state, aim, presentation,
+///     gait.phase)` with its `drop` set to `walkDrop(suit) * k` when `w` and the suit is not
+///     preparing to ski; `motion = approachBodyMotion(motion, target, elapsed)`; `gait_share`
+///     moves toward `w ? k : 0` by the same share as `approachBodyMotion`; then each foot of the
+///     motion is `scaledFootStep(gaitFootStep(gait, foot, suit, S), gait_share)`.
+///   Then `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the
+///   motion unchanged. Entries of different agents are independent. The gait reaches the upper body
+///   only through `drop`, whose walking value follows the lagged speed's gate; no other field reads
+///   it and the feet alone carry its lag.
 [[nodiscard]] inline BodyMotion resolveBodyMotion(BodyMotionHold& hold, PlayerState const& state,
                                                   WeaponAim const& aim, std::int64_t pose_ns,
                                                   AgentPresentation const& presentation = {}) {
-    BodyMotion const target = bodyMotionTarget(state, aim, presentation);
+    double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
+    double const look_scale = walkLookScale(theta);
+    suit::SuitType const suit = state.spawn.suit_type;
+    detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
+    GaitSample const sample{
+        .velocity_mm_s =
+            {static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
+             static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)), 0.0},
+        .heading_right = heading.right,
+        .heading_forward = heading.horizontal,
+        .on_foot = state.live.body.grounded && !state.live.body.skiing,
+        .view_elevation = theta};
     auto const [it, inserted] = hold.try_emplace(state.spawn.agent_id);
     BodyMotionHoldEntry& entry = it->second;
     if (inserted || pose_ns < entry.last_ns || pose_ns - entry.last_ns > k_body_motion_snap_ns) {
-        entry.motion = target;
+        entry.gait = settledGait(suit, sample, 0.0);
+        entry.motion = bodyMotionTarget(state, aim, presentation);
+        entry.gait_share = walksOnFoot(state) ? look_scale : 0.0;
     } else {
         std::int64_t const elapsed_ns = pose_ns - entry.last_ns;
+        entry.gait = advanceGait(entry.gait, suit, sample, elapsed_ns);
+        bool const stepping =
+            sample.on_foot && entry.gait.speed_mm_s > k_walk_min_speed.numerical_value_in(mm / s);
+        BodyMotion target = bodyMotionTarget(state, aim, presentation, entry.gait.phase);
+        if (stepping && !presentation.ski_preparing) target.drop = walkDrop(suit) * look_scale;
         entry.motion = approachBodyMotion(entry.motion, target, elapsed_ns);
-        double const tapered_half_step = std::hypot(target.stride_forward.numerical_value_in(mm),
-                                                    target.stride_right.numerical_value_in(mm));
-        if (tapered_half_step > 0.0) {
-            double const half_step = untaperedHalfStep(state, aim).numerical_value_in(mm);
-            double const speed = std::hypot(
-                static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
-                static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)));
-            double phase = entry.motion.stride_phase +
-                           speed * static_cast<double>(elapsed_ns) * 1e-9 / (4.0 * half_step);
-            phase -= std::floor(phase);
-            entry.motion.stride_phase = phase < 1.0 ? phase : 0.0;
+        if (elapsed_ns > 0) {
+            double const share = -std::expm1(-static_cast<double>(elapsed_ns) /
+                                             static_cast<double>(k_body_motion_time_constant_ns));
+            entry.gait_share += ((stepping ? look_scale : 0.0) - entry.gait_share) * share;
         }
+        entry.motion.left_foot = scaledFootStep(
+            gaitFootStep(entry.gait, GaitFoot::k_left, suit, sample), entry.gait_share);
+        entry.motion.right_foot = scaledFootStep(
+            gaitFootStep(entry.gait, GaitFoot::k_right, suit, sample), entry.gait_share);
     }
     entry.last_ns = pose_ns;
     entry.seen = true;

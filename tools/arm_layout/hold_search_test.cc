@@ -75,6 +75,44 @@ std::optional<HoldCoverResidual> listedResidual(suit::SuitType suit, HoldClass c
 
 double roundedToThousandths(double v) { return std::round(v * 1000.0) / 1000.0; }
 
+TEST(HoldCoverLimitTest, OnlyTheLargeClassAtALevelLookHasTheTighterLimit) {
+    EXPECT_EQ(holdCoverLimit(HoldClass::k_large, 0.0), k_hold_large_level_cover_max);
+    EXPECT_LT(k_hold_large_level_cover_max, k_hold_cover_max);
+    for (double const pitch : {5.0, -10.0}) {
+        EXPECT_EQ(holdCoverLimit(HoldClass::k_large, pitch), k_hold_cover_max);
+    }
+    for (HoldClass const cls :
+         {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium, HoldClass::k_arm}) {
+        EXPECT_EQ(holdCoverLimit(cls, 0.0), k_hold_cover_max);
+    }
+}
+
+TEST(HoldHardFailureTest, CoverBetweenTheLimitsFailsOnlyTheLargeClassAtALevelLook) {
+    HoldMeasure m;
+    m.reach_margin_mm = 10.0;
+    m.cover.cover = (k_hold_large_level_cover_max + k_hold_cover_max) / 2.0;
+    m.cover.gun = k_hold_gun_min * 2.0;
+    EXPECT_TRUE(holdHardFailure(HoldClass::k_large, 0.0, m));
+    EXPECT_FALSE(holdHardFailure(HoldClass::k_large, 5.0, m));
+    EXPECT_FALSE(holdHardFailure(HoldClass::k_medium, 0.0, m));
+}
+
+TEST(HoldLargeRowsTest, TheShippedRowsKeepTheLevelCoverLimit) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::vector<HoldSampleReport> const report =
+        holdReport(bakedTable(suit), suit, HoldClass::k_large, holdCurve(suit, HoldClass::k_large));
+    int level = 0;
+    for (HoldSampleReport const& s : report) {
+        EXPECT_FALSE(holdHardFailure(HoldClass::k_large, s.pitch_deg, s.measure))
+            << label(suit, HoldClass::k_large, s.weapon, s.pitch_deg);
+        if (s.pitch_deg != 0.0) continue;
+        ++level;
+        EXPECT_LE(s.measure.cover.cover, k_hold_large_level_cover_max)
+            << label(suit, HoldClass::k_large, s.weapon, s.pitch_deg);
+    }
+    EXPECT_GT(level, 0);
+}
+
 class HoldMatrixTest : public ::testing::TestWithParam<HoldClass> {};
 
 // Criteria 1-5: holder on the grip in reach and limits, no clip, cover and gun share in their

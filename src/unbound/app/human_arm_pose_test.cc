@@ -2066,10 +2066,11 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
 
 // per suit, through stepWorld on a flat floor, the agent walks
 // forward, stops, and walks backward, with a BodyMotionHold resolved every tick at the tick's
-// time. While walking the phase moves forward (wrapping from just below 1 to near 0) and stays in
-// [0, 1); standing it does not change, and at the end of the stop both posed feet are within 1 mm
-// of their places without a stride; every posed frame is orthonormal; the held gun's box is the
-// same with and without the motion.
+// time. While walking the phase moves forward (wrapping from just below 1 to near 0, or set by a
+// foot landing, lifting or being held) and stays in [0, 1); once the lagged speed is at the walk
+// minimum it does not change, and at the end of the stop both posed feet are within 1 mm of their
+// places without a stride; every posed frame is orthonormal; the held gun's box is the same with
+// and without the motion.
 TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
     GameMap const map = flatFloor();
     constexpr int k_walk_ticks = 180;
@@ -2093,10 +2094,12 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
         in.controls.view_yaw = yawToQuantum(0.0);
         BodyMotionHold hold;
         double previous_phase = 0.0;
+        std::array<FootGait, 2> previous_feet{};
         int walking_ticks = 0;
         int wraps = 0;
         int standing_ticks = 0;
         bool feet_checked = false;
+        bool lagged_stopped = false;
         for (int t = 0; t < 2 * k_walk_ticks + k_stop_ticks; ++t) {
             // The fixture's clamped (slice) mode moves along +x with the right key and along -x
             // with the left; the view faces +x, so the second walk is backward.
@@ -2115,28 +2118,33 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
             pruneBodyMotionHold(hold);
             SCOPED_TRACE(::testing::Message() << "tick " << t);
 
-            EXPECT_GE(m.stride_phase, 0.0);
-            EXPECT_LT(m.stride_phase, 1.0);
-            bool const stepping =
-                target.stride_forward != 0.0 * mm || target.stride_right != 0.0 * mm;
+            GaitState const& gait = hold.at(a.spawn.agent_id).gait;
+            double const phase = gait.phase;
+            bool const foot_changed = gait.feet[0].planted != previous_feet[0].planted ||
+                                      gait.feet[1].planted != previous_feet[1].planted ||
+                                      gait.feet[0].held != previous_feet[0].held ||
+                                      gait.feet[1].held != previous_feet[1].held;
+            EXPECT_GE(phase, 0.0);
+            EXPECT_LT(phase, 1.0);
+            bool const stepping = target.left_foot != FootStep{} || target.right_foot != FootStep{};
             if (stepping) {
                 ++walking_ticks;
-                if (m.stride_phase < previous_phase) {
+                if (previous_phase - phase > 0.9) {
                     ++wraps;
-                    // A wrap comes from just below 1 back to near 0, never a step backward.
-                    EXPECT_GT(previous_phase - m.stride_phase, 0.5);
+                } else if (phase < previous_phase) {
+                    EXPECT_TRUE(foot_changed);
                 }
             } else if (t > 0) {
                 ++standing_ticks;
-                EXPECT_EQ(m.stride_phase, previous_phase);
+                if (lagged_stopped) EXPECT_EQ(phase, previous_phase);
             }
+            lagged_stopped = hold.at(a.spawn.agent_id).gait.speed_mm_s <=
+                             k_walk_min_speed.numerical_value_in(mm / s);
             if (t == k_walk_ticks + k_stop_ticks - 1) {
                 ASSERT_FALSE(stepping);
                 BodyMotion still = m;
-                still.stride_phase = 0.0;
-                still.stride_forward = Length{};
-                still.stride_right = Length{};
-                still.stride_lift = Length{};
+                still.left_foot = FootStep{};
+                still.right_foot = FootStep{};
                 SkeletonPose const moved = posedSkeleton(a, aim, world.tick, m);
                 SkeletonPose const planted = posedSkeleton(a, aim, world.tick, still);
                 for (Bone const foot : {Bone::k_left_foot, Bone::k_right_foot}) {
@@ -2146,7 +2154,8 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
                 }
                 feet_checked = true;
             }
-            previous_phase = m.stride_phase;
+            previous_phase = phase;
+            previous_feet = gait.feet;
 
             std::size_t const held = a.live.slots.current;
             std::optional<WeaponBoxPose> const moved_box =
