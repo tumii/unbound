@@ -18,8 +18,9 @@ enum class GaitFoot : U8 { k_left, k_right };
 ///   `lift_off_right` and `lift_off_forward`: that offset at lift-off.
 ///   `held`: a plant holds this foot down until it runs out of reach. `swing_elapsed_ns` and
 ///   `swing_total_ns`: the running swing's clock, real numbers so that a swing's share of its time
-///   stays exact, and `swing_cadence` the cadence that clock last ran at. `pitch`: the foot's
-///   current pitch, radians, which `advanceGait` moves at a bounded rate.
+///   stays exact, and `swing_cadence` the cadence that clock last ran at. `swing_peak_share`: the
+///   share of the swing lift this swing reaches, set at lift-off. `pitch`: the foot's current
+///   pitch, radians, which `advanceGait` moves at a bounded rate.
 struct FootGait {
     bool planted = true;
     bool held = false;
@@ -30,6 +31,7 @@ struct FootGait {
     double swing_elapsed_ns = 0.0;
     double swing_total_ns = 0.0;
     double swing_cadence = 0.0;
+    double swing_peak_share = 1.0;
     double pitch = 0.0;
 };
 
@@ -39,13 +41,15 @@ struct FootGait {
 ///   later. `velocity_mm_s`: the lagged horizontal velocity, world axes, z 0. `speed_mm_s`: the
 ///   lagged horizontal speed. `plant_armed`: a plant may fire. `plant_foot`, `plant_landing_*`:
 ///   the foot a running plant lands and where. `plant_active`: such a landing is under way; a plant
-///   that holds a foot already down never sets it.
+///   that holds a foot already down never sets it. `plant_flight`: a held foot has left and the
+///   flight it started has not yet been cut short.
 struct GaitState {
     double phase = 0.0;
     Vec3<double> velocity_mm_s{};
     double speed_mm_s = 0.0;
     bool plant_armed = true;
     bool plant_active = false;
+    bool plant_flight = false;
     GaitFoot plant_foot = GaitFoot::k_left;
     Length plant_landing_right{};
     Length plant_landing_forward{};
