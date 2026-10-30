@@ -25,6 +25,18 @@
 // with the feet planted. Presentation only; pure, header-only.
 namespace unbound {
 
+/// \brief One foot's step, in the root frame: how far its ankle target sits from the foot's rest
+///   place. `right` and `forward` along the root's axes, `lift` along its `up` (never negative),
+///   `pitch` radians about the root's `right`, added to `BodyMotion::foot_pitch` for this foot
+///   (positive tips the toe down, so a positive pitch raises the heel). All zero at rest.
+struct FootStep {
+    Length right{};
+    Length forward{};
+    Length lift{};
+    double pitch = 0.0;
+    constexpr bool operator==(FootStep const&) const = default;
+};
+
 /// \brief How the body is moved out of its upright rest pose, in radians; all zero at rest.
 ///   `root_pitch`: the whole body about the shoulder point (the capsule axis at `shoulder_up`)
 ///   around its `right` axis, positive leaning forward. `root_roll`: the whole body about the
