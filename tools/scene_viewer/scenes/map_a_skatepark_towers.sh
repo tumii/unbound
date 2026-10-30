@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-10-30-01 Suit's legs sink into the flag stand
 # P-MAP-22 Skatepark towers, team 2's tower at y = 450 m (flag at z = 200 m in the tunnel, roof at z
 # = 216 m, an 8 m square shaft from the roof to the flag). up/: free camera at the flag looking up:
 # grey sky through the shaft. down/: on the roof looking down the shaft at the flag. drop/:

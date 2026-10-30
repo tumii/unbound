@@ -568,6 +568,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             }
             script.connect_seconds = *d;
         } else if (flag == "--death-prompt") {
+            // ISSUE 26-10-30-02 Scene viewer leftovers
             if (value == "ready") {
                 script.death_prompt = SceneDeathPrompt{.ready = true};
             } else {
