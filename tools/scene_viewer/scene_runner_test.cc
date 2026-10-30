@@ -1179,6 +1179,24 @@ TEST(SceneInputsForTickTest, ALaterAimPointBeatsAnEarlierLiveAimAt) {
     EXPECT_EQ(after.view_pitch, look.controls.view_pitch);
 }
 
+TEST(SceneInputsForTickTest, AWinningAimAtOnAnAbsentAgentTakesTheLookRayOverAnEarlierAimPoint) {
+    SceneScript const script =
+        parsedScript({"--agent", "x=6000", "--do", "look:30,10@0,aim_point:1,2,3@0,aim_at:1@100"});
+    WorldState world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+    world.agents.pop_back();
+
+    unbound::PlayerControls const controls = egoControls(sceneInputsForTick(script, world, 20));
+    Vec3Point<ExactLength> const ray =
+        aimTargetFor(world.agents[0], controls.view_yaw, controls.view_pitch);
+    unbound::PlayerInputState const look = unbound::tools::inputForTick(script, 0, 20);
+    EXPECT_EQ(controls.view_yaw, look.controls.view_yaw);
+    EXPECT_EQ(controls.view_pitch, look.controls.view_pitch);
+    ASSERT_TRUE(controls.aim_target.has_value());
+    EXPECT_QUANTITY_EQ(controls.aim_target->x, ray.x);
+    EXPECT_QUANTITY_EQ(controls.aim_target->y, ray.y);
+    EXPECT_QUANTITY_EQ(controls.aim_target->z, ray.z);
+}
+
 // -- Smoke --------------------------------------------------------------------------------------
 
 TEST(SceneSmokeTest, AHeldLaserAimedAtARunnerKeepsItsMarkOnEveryTickPastTheWarmUp) {

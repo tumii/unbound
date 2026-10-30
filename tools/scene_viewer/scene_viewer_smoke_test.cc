@@ -286,12 +286,49 @@ TEST(SceneViewerSmokeTest, TwoRunsOfTheSameScriptAreByteIdentical) {
     EXPECT_EQ(bytes_a, bytes_b);
 }
 
-// A bad argument exits 2 and names the offending flag -- this path needs no
-// GPU/window, so it runs (and must pass) even in this sandbox.
+// Spawns `binary` with stdout and stderr on the given paths and returns its exit code, -1 on a
+// spawn or wait failure.
+int runRedirected(std::string const& binary, std::vector<std::string> const& args,
+                  std::string const& stdout_path, std::string const& stderr_path) {
+    std::vector<char*> argv;
+    argv.push_back(const_cast<char*>(binary.c_str()));
+    for (std::string const& arg : args) {
+        argv.push_back(const_cast<char*>(arg.c_str()));
+    }
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, stdout_path.c_str(),
+                                     O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, stderr_path.c_str(),
+                                     O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    pid_t pid = 0;
+    int const spawn_rc = posix_spawn(&pid, binary.c_str(), &actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    int status = 0;
+    if (spawn_rc != 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) return -1;
+    return WEXITSTATUS(status);
+}
+
+std::string fileText(std::string const& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+// The refusal comes before SDL starts, so it runs (and must pass) in this sandbox. The message
+// tells it from an ordinary parse error, which exits 2 as well.
 TEST(SceneViewerSmokeTest, VerifyDeterminismIsRefusedBeforeAnyGpuIsNeeded) {
-    EXPECT_EQ(runSceneViewer({"--out", testing::TempDir() + "/scene_viewer_smoke_verify",
-                              "--verify-determinism", "--at", "0"}),
+    std::string const err = testing::TempDir() + "/scene_viewer_smoke_verify.err";
+    EXPECT_EQ(runRedirected(sceneViewerBinaryPath(),
+                            {"--out", testing::TempDir() + "/scene_viewer_smoke_verify",
+                             "--verify-determinism", "--at", "0"},
+                            "/dev/null", err),
               2);
+    EXPECT_NE(fileText(err).find("scene_viewer: --verify-determinism needs scene_trace"),
+              std::string::npos)
+        << fileText(err);
 }
 
 TEST(SceneViewerSmokeTest, TraceFlagWritesTheTraceFile) {
@@ -346,33 +383,48 @@ TEST(SceneViewerSmokeTest, AnOrbitCameraPictureChangesWithItsDistance) {
 
 // The whole feature through the sandbox-runnable binary: heavy teamless ego on a set slot, a far
 // enemy, the top orbit, an aimed laser, knowledge and a stdout trace.
-TEST(SceneTraceSmokeTest, TheCombinedScenarioExitsZero) {
+TEST(SceneTraceSmokeTest, TheCombinedScenarioWritesItsTraceToStdout) {
     ASSERT_NE(runfiles(), nullptr);
     std::string const binary = runfiles()->Rlocation("unbound/tools/scene_viewer/scene_trace");
     ASSERT_FALSE(binary.empty());
-    std::vector<std::string> const args = {"--out",      testing::TempDir() + "/scene_trace_smoke",
-                                           "--map",      "flat",
-                                           "--suit",     "heavy",
-                                           "--ego-team", "0",
-                                           "--slot",     "4",
-                                           "--agent",    "suit=light,team=2,x=5000",
-                                           "--camera",   "top",
-                                           "--do",       "aim_at:1@0",
-                                           "--laser",    "--knowledge",
-                                           "--trace",    "-",
-                                           "--until",    "300"};
-    std::vector<char*> argv;
-    argv.push_back(const_cast<char*>(binary.c_str()));
-    for (std::string const& arg : args) {
-        argv.push_back(const_cast<char*>(arg.c_str()));
+    std::string const out = testing::TempDir() + "/scene_trace_smoke.out";
+    std::string const err = testing::TempDir() + "/scene_trace_smoke.err";
+    EXPECT_EQ(runRedirected(binary, {"--out",      testing::TempDir() + "/scene_trace_smoke",
+                                     "--map",      "flat",
+                                     "--suit",     "heavy",
+                                     "--ego-team", "0",
+                                     "--slot",     "4",
+                                     "--agent",    "suit=light,team=2,x=5000",
+                                     "--camera",   "top",
+                                     "--do",       "aim_at:1@0",
+                                     "--laser",    "--knowledge",
+                                     "--trace",    "-",
+                                     "--until",    "300"},
+                            out, err),
+              0)
+        << fileText(err);
+    std::string const trace = fileText(out);
+    EXPECT_EQ(trace.rfind("tick ", 0), 0u) << trace.substr(0, 200);
+    EXPECT_NE(trace.find("\nagent 0 "), std::string::npos);
+    EXPECT_NE(trace.find("\nagent 1 "), std::string::npos);
+    EXPECT_EQ(trace.back(), '\n');
+}
+
+// A short trace sits in stdout's buffer, so only a checked flush can see this failure.
+TEST(SceneTraceSmokeTest, AShortTraceToAFullStdoutFails) {
+    if (!std::filesystem::exists("/dev/full")) {
+        GTEST_SKIP() << "no /dev/full here";
     }
-    argv.push_back(nullptr);
-    pid_t pid = 0;
-    ASSERT_EQ(posix_spawn(&pid, binary.c_str(), nullptr, nullptr, argv.data(), environ), 0);
-    int status = 0;
-    ASSERT_EQ(waitpid(pid, &status, 0), pid);
-    ASSERT_TRUE(WIFEXITED(status));
-    EXPECT_EQ(WEXITSTATUS(status), 0);
+    ASSERT_NE(runfiles(), nullptr);
+    std::string const binary = runfiles()->Rlocation("unbound/tools/scene_viewer/scene_trace");
+    ASSERT_FALSE(binary.empty());
+    std::string const err = testing::TempDir() + "/scene_trace_full.err";
+    EXPECT_EQ(runRedirected(binary,
+                            {"--out", testing::TempDir() + "/scene_trace_full", "--map", "flat",
+                             "--trace", "-", "--until", "0"},
+                            "/dev/full", err),
+              5)
+        << fileText(err);
 }
 
 TEST(SceneViewerSmokeTest, UnknownCameraExitsWithArgumentError) {
