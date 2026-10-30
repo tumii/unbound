@@ -449,7 +449,7 @@ bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
     if (m.reach_margin_mm < 0.0 || !m.limits_ok || m.clip > 0) return true;
     if (m.barrel_up > std::sin(89.0 * k_deg)) return true;
     if (holdCoverStrict(cls, pitch_deg)) {
-        if (m.cover.cover > k_hold_cover_max) return true;
+        if (m.cover.cover > holdCoverLimit(cls, pitch_deg)) return true;
         if (holdGunBand(cls, pitch_deg) && m.cover.gun < k_hold_gun_min) return true;
     }
     return holdAimBand(cls, pitch_deg) && m.aim_error_deg > k_hold_aim_error_max_deg;
@@ -460,7 +460,7 @@ double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
                    (m.limits_ok ? 0.0 : 10.0) +
                    (10000.0 * std::max(0.0, m.barrel_up - std::sin(89.0 * k_deg)));
     if (holdCoverStrict(cls, pitch_deg)) {
-        depth += 1000.0 * std::max(0.0, m.cover.cover - k_hold_cover_max);
+        depth += 1000.0 * std::max(0.0, m.cover.cover - holdCoverLimit(cls, pitch_deg));
         if (holdGunBand(cls, pitch_deg))
             depth += 1000.0 * std::max(0.0, k_hold_gun_min - m.cover.gun);
     }
