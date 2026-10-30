@@ -44,5 +44,35 @@ TEST(FlatGroundMapTest, HeightIsZeroAtTheOriginAndTheCornersWithUpNormals) {
     }
 }
 
+TEST(FlatGroundMapTest, ALargerHalfCellCountExtendsTheFloorAtTheSameCellSizeAndHeight) {
+    int const half_cells = 10;
+    GameMap const map = flatGroundMap(half_cells);
+    double const half_extent_mm = half_cells * 2000.0;
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    EXPECT_DOUBLE_EQ(bounds.min_x_mm, -half_extent_mm);
+    EXPECT_DOUBLE_EQ(bounds.max_x_mm, half_extent_mm);
+    EXPECT_DOUBLE_EQ(bounds.min_y_mm, -half_extent_mm);
+    EXPECT_DOUBLE_EQ(bounds.max_y_mm, half_extent_mm);
+
+    ASSERT_EQ(map.layers.size(), 1U);
+    MapLayer const& layer = map.layers[0];
+    EXPECT_EQ(layer.grid_width, 2U * half_cells + 1U);
+    EXPECT_EQ(layer.grid_height, 2U * half_cells + 1U);
+    ASSERT_EQ(layer.heights_m.size(), std::size_t{layer.grid_width} * layer.grid_height);
+    for (float const height : layer.heights_m) {
+        EXPECT_EQ(height, 0.0F);
+    }
+    EXPECT_TRUE(map.structures.empty());
+    EXPECT_TRUE(map.regions.empty());
+    EXPECT_FALSE(map.region_index_offsets.empty());
+}
+
+TEST(FlatGroundMapTest, TheDefaultIsFourHalfCells) {
+    GameMap const fallback = flatGroundMap();
+    GameMap const explicit_four = flatGroundMap(4);
+    EXPECT_DOUBLE_EQ(fallback.width_m, explicit_four.width_m);
+    EXPECT_EQ(fallback.layers.at(0).grid_width, explicit_four.layers.at(0).grid_width);
+}
+
 }  // namespace
 }  // namespace unbound

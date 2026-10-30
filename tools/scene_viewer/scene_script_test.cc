@@ -26,17 +26,22 @@ using unbound::InventorySlot;
 using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
 using unbound::tools::aimAtTargetForTick;
+using unbound::tools::aimPointForTick;
 using unbound::tools::inputForTick;
 using unbound::tools::parseHexColor;
 using unbound::tools::parseSceneArgs;
 using unbound::tools::SceneAction;
 using unbound::tools::SceneAgentSpec;
+using unbound::tools::SceneBackend;
 using unbound::tools::SceneCamera;
 using unbound::tools::SceneCameraFrame;
 using unbound::tools::SceneColor;
+using unbound::tools::SceneDeathPrompt;
+using unbound::tools::SceneDebugTab;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
+using unbound::tools::SceneStructureKind;
 using unbound::weapon::ImpactBehavior;
 using unbound::weapon::PayloadType;
 using unbound::weapon::WeaponType;
@@ -1780,6 +1785,253 @@ TEST(ParseSceneArgsTest, MalformedRubberPatchIsAnErrorNamingTheFlag) {
         EXPECT_EQ(std::get<std::string>(result),
                   "invalid --rubber-patch '" + std::string(bad) + "'");
     }
+}
+
+// -- The staging and fixture flags -----------------------------------------------------------
+
+SceneScript parsedOk(std::vector<std::string_view> args) {
+    args.insert(args.begin(), {"--out", "/tmp/s"});
+    std::variant<SceneScript, std::string> result = parseSceneArgs(args);
+    if (std::holds_alternative<std::string>(result)) {
+        ADD_FAILURE() << "parse failed: " << std::get<std::string>(result);
+        return SceneScript{};
+    }
+    return std::get<SceneScript>(std::move(result));
+}
+
+void expectParseError(std::vector<std::string_view> args, std::string const& message) {
+    args.insert(args.begin(), {"--out", "/tmp/s"});
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(args);
+    ASSERT_TRUE(std::holds_alternative<std::string>(result)) << message;
+    EXPECT_EQ(std::get<std::string>(result), message);
+}
+
+TEST(ParseSceneArgsTest, EgoTeamAcceptsNoTeamThroughFourAndRejectsTheRest) {
+    EXPECT_EQ(parsedOk({"--ego-team", "0"}).agents[0].team, 0);
+    EXPECT_EQ(parsedOk({"--ego-team", "4"}).agents[0].team, 4);
+    expectParseError({"--ego-team", "5"}, "--ego-team must be 0..4");
+    expectParseError({"--ego-team", "-1"}, "--ego-team must be 0..4");
+}
+
+TEST(ParseSceneArgsTest, SlotFillsTheEgoAndAnAgentAcrossItsRange) {
+    EXPECT_FALSE(parsedOk({}).agents[0].slot.has_value());
+    EXPECT_EQ(parsedOk({"--slot", "0"}).agents[0].slot, std::optional<std::uint8_t>(0));
+    EXPECT_EQ(parsedOk({"--slot", "5"}).agents[0].slot, std::optional<std::uint8_t>(5));
+    EXPECT_EQ(parsedOk({"--agent", "slot=3"}).agents[1].slot, std::optional<std::uint8_t>(3));
+    expectParseError({"--slot", "6"}, "invalid --slot '6'");
+    expectParseError({"--agent", "slot=6"}, "--agent: invalid slot '6'");
+}
+
+TEST(ParseSceneArgsTest, SpawnXyTakesTwoOrThreeFiniteNumbers) {
+    SceneScript const two = parsedOk({"--spawn-xy", "1000,-2000"});
+    EXPECT_DOUBLE_EQ(two.agents[0].x_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(two.agents[0].y_mm, -2000.0);
+    EXPECT_FALSE(two.agents[0].z_mm.has_value());
+
+    SceneScript const three = parsedOk({"--spawn-xy", "1000,-2000,750"});
+    ASSERT_TRUE(three.agents[0].z_mm.has_value());
+    EXPECT_DOUBLE_EQ(*three.agents[0].z_mm, 750.0);
+
+    expectParseError({"--spawn-xy", "1"}, "invalid --spawn-xy '1'");
+    expectParseError({"--spawn-xy", "1,2,3,4"}, "invalid --spawn-xy '1,2,3,4'");
+    expectParseError({"--spawn-xy", "1,nan"}, "invalid --spawn-xy '1,nan'");
+}
+
+TEST(ParseSceneArgsTest, StructureParsesBothKindsWithAndWithoutYawInFlagOrder) {
+    SceneScript const script =
+        parsedOk({"--structure", "box:1,2,3,4,5,6", "--structure", "wedge:-1,-2,-3,10,20,30,45"});
+    ASSERT_EQ(script.structures.size(), 2u);
+    EXPECT_EQ(script.structures[0].kind, SceneStructureKind::k_box);
+    EXPECT_DOUBLE_EQ(script.structures[0].center_mm.x, 1.0);
+    EXPECT_DOUBLE_EQ(script.structures[0].center_mm.y, 2.0);
+    EXPECT_DOUBLE_EQ(script.structures[0].center_mm.z, 3.0);
+    EXPECT_DOUBLE_EQ(script.structures[0].half_extents_mm.x, 4.0);
+    EXPECT_DOUBLE_EQ(script.structures[0].half_extents_mm.y, 5.0);
+    EXPECT_DOUBLE_EQ(script.structures[0].half_extents_mm.z, 6.0);
+    EXPECT_DOUBLE_EQ(script.structures[0].yaw_deg, 0.0);
+    EXPECT_EQ(script.structures[1].kind, SceneStructureKind::k_wedge);
+    EXPECT_DOUBLE_EQ(script.structures[1].center_mm.x, -1.0);
+    EXPECT_DOUBLE_EQ(script.structures[1].yaw_deg, 45.0);
+}
+
+TEST(ParseSceneArgsTest, MalformedStructuresAreRejected) {
+    for (std::string_view const bad :
+         {"cone:1,2,3,4,5,6", "box:1,2,3,4,5", "box:1,2,3,4,5,6,7,8", "box:1,2,3,0,5,6",
+          "box:1,2,3,4,-5,6", "box:1,2,nan,4,5,6"}) {
+        expectParseError({"--structure", bad}, "invalid --structure '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, AimPointParsesWithAndWithoutAnAgentPrefix) {
+    SceneScript const script =
+        parsedOk({"--agent", "x=1000", "--do", "aim_point:1,2,3@100,1:aim_point:4,5,6@200"});
+    ASSERT_EQ(script.actions.size(), 2u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_aim_point);
+    EXPECT_EQ(script.actions[0].agent, 0);
+    EXPECT_EQ(script.actions[0].at_ms, 100);
+    EXPECT_DOUBLE_EQ(script.actions[0].aim_point.x, 1.0);
+    EXPECT_DOUBLE_EQ(script.actions[0].aim_point.y, 2.0);
+    EXPECT_DOUBLE_EQ(script.actions[0].aim_point.z, 3.0);
+    EXPECT_EQ(script.actions[1].agent, 1);
+    EXPECT_DOUBLE_EQ(script.actions[1].aim_point.z, 6.0);
+}
+
+TEST(ParseSceneArgsTest, AimPointWithTwoCoordinatesIsRejected) {
+    expectParseError({"--do", "aim_point:1,2@100"}, "aim_point needs x,y,z");
+}
+
+TEST(ParseSceneArgsTest, GrenadeTokensMustNameAnArmThrowable) {
+    std::optional<WeaponType> const ego =
+        parsedOk({"--grenade", "sticky:impulse"}).agents[0].grenade;
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(unbound::weapon::behavior(*ego), ImpactBehavior::k_sticky);
+    EXPECT_EQ(unbound::weapon::payload(*ego), PayloadType::k_impulse);
+    EXPECT_TRUE(parsedOk({"--agent", "grenade=sticky:impulse"}).agents[1].grenade.has_value());
+    EXPECT_FALSE(parsedOk({}).agents[0].grenade.has_value());
+
+    expectParseError({"--grenade", "nope:explosive"}, "unknown --grenade 'nope:explosive'");
+    expectParseError({"--grenade", "sticky:nope"}, "unknown --grenade 'sticky:nope'");
+    expectParseError({"--agent", "grenade=nope:explosive"},
+                     "--agent: unknown grenade 'nope:explosive'");
+    expectParseError({"--agent", "grenade=sticky:nope"}, "--agent: unknown grenade 'sticky:nope'");
+}
+
+TEST(ParseSceneArgsTest, AgentArmMarkerIsTheMarkerTurret) {
+    EXPECT_EQ(parsedOk({"--agent", "arm=marker"}).agents[1].arm_item, ArmItem::k_marker_turret);
+}
+
+TEST(ParseSceneArgsTest, BackendDefaultsTo3dAndNamesItsTwoValues) {
+    EXPECT_EQ(parsedOk({}).backend, SceneBackend::k_3d);
+    EXPECT_EQ(parsedOk({"--backend", "3d"}).backend, SceneBackend::k_3d);
+    EXPECT_EQ(parsedOk({"--backend", "2d"}).backend, SceneBackend::k_2d);
+    expectParseError({"--backend", "4d"}, "unknown --backend '4d'");
+}
+
+TEST(ParseSceneArgsTest, ACameraWithBackend2dIsRejectedInBothOrders) {
+    expectParseError({"--camera", "side", "--backend", "2d"}, "--backend 2d has no --camera");
+    expectParseError({"--backend", "2d", "--camera", "side"}, "--backend 2d has no --camera");
+    EXPECT_EQ(parsedOk({"--camera", "side", "--backend", "3d"}).camera, SceneCamera::k_side);
+}
+
+TEST(ParseSceneArgsTest, ScoreboardIsAPlainSwitch) {
+    EXPECT_FALSE(parsedOk({}).scoreboard);
+    EXPECT_TRUE(parsedOk({"--scoreboard"}).scoreboard);
+}
+
+TEST(ParseSceneArgsTest, ConnectSecondsNeedsTheConnectingMenuAndAFiniteNonNegativeValue) {
+    EXPECT_EQ(parsedOk({"--menu", "connecting", "--connect-seconds", "8"}).connect_seconds, 8.0);
+    EXPECT_EQ(parsedOk({"--connect-seconds", "0", "--menu", "connecting"}).connect_seconds, 0.0);
+    std::string const needs = "--connect-seconds needs --menu connecting";
+    expectParseError({"--connect-seconds", "8"}, needs);
+    expectParseError({"--connect-seconds", "8", "--menu", "config"}, needs);
+    expectParseError({"--menu", "config", "--connect-seconds", "8"}, needs);
+    expectParseError({"--menu", "connecting", "--connect-seconds", "-1"},
+                     "invalid --connect-seconds '-1'");
+    expectParseError({"--menu", "connecting", "--connect-seconds", "inf"},
+                     "invalid --connect-seconds 'inf'");
+}
+
+TEST(ParseSceneArgsTest, MenuAdvancedNeedsTheConfigMenu) {
+    EXPECT_TRUE(parsedOk({"--menu", "config", "--menu-advanced"}).menu_advanced);
+    EXPECT_TRUE(parsedOk({"--menu-advanced", "--menu", "config"}).menu_advanced);
+    std::string const needs = "--menu-advanced needs --menu config";
+    expectParseError({"--menu-advanced"}, needs);
+    expectParseError({"--menu-advanced", "--menu", "loadout"}, needs);
+    expectParseError({"--menu", "loadout", "--menu-advanced"}, needs);
+}
+
+TEST(ParseSceneArgsTest, DebugTabNamesItsThreeTabsAndNeedsTheDebugPanel) {
+    EXPECT_FALSE(parsedOk({}).debug_tab.has_value());
+    EXPECT_EQ(parsedOk({"--debug-panel", "--debug-tab", "player"}).debug_tab,
+              SceneDebugTab::k_player);
+    EXPECT_EQ(parsedOk({"--debug-tab", "timing", "--debug-panel"}).debug_tab,
+              SceneDebugTab::k_timing);
+    EXPECT_EQ(parsedOk({"--debug-panel", "--debug-tab", "controls"}).debug_tab,
+              SceneDebugTab::k_controls);
+    expectParseError({"--debug-panel", "--debug-tab", "nope"}, "unknown --debug-tab 'nope'");
+    expectParseError({"--debug-tab", "timing"}, "--debug-tab needs --debug-panel");
+}
+
+TEST(ParseSceneArgsTest, ProfileFixtureNeedsTheDebugPanel) {
+    EXPECT_TRUE(parsedOk({"--debug-panel", "--profile-fixture"}).profile_fixture);
+    EXPECT_TRUE(parsedOk({"--profile-fixture", "--debug-panel"}).profile_fixture);
+    expectParseError({"--profile-fixture"}, "--profile-fixture needs --debug-panel");
+}
+
+TEST(ParseSceneArgsTest, DeathPromptIsReadyOrANonNegativeHoldInMs) {
+    EXPECT_FALSE(parsedOk({}).death_prompt.has_value());
+    std::optional<SceneDeathPrompt> const ready =
+        parsedOk({"--death-prompt", "ready"}).death_prompt;
+    ASSERT_TRUE(ready.has_value());
+    EXPECT_TRUE(ready->ready);
+    std::optional<SceneDeathPrompt> const timed = parsedOk({"--death-prompt", "2400"}).death_prompt;
+    ASSERT_TRUE(timed.has_value());
+    EXPECT_FALSE(timed->ready);
+    EXPECT_EQ(timed->hold_left_ms, 2400);
+    for (std::string_view const bad : {"-1", "soon", "1.5", ""}) {
+        expectParseError({"--death-prompt", bad},
+                         "invalid --death-prompt '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, DeathPromptBlinkNeedsTheDeathPrompt) {
+    EXPECT_TRUE(parsedOk({"--death-prompt", "ready", "--death-prompt-blink"}).death_prompt_blink);
+    EXPECT_TRUE(parsedOk({"--death-prompt-blink", "--death-prompt", "ready"}).death_prompt_blink);
+    expectParseError({"--death-prompt-blink"}, "--death-prompt-blink needs --death-prompt");
+}
+
+TEST(ParseSceneArgsTest, KillcamLabelKeepsItsNameAndRejectsAnEmptyOne) {
+    EXPECT_EQ(parsedOk({"--killcam-label", "guy"}).killcam_label, "guy");
+    expectParseError({"--killcam-label", ""}, "invalid --killcam-label ''");
+}
+
+// -- aimPointForTick ------------------------------------------------------------------------
+
+TEST(AimPointForTickTest, NoActionHasNoPoint) {
+    EXPECT_FALSE(aimPointForTick(parsedOk({}), 0, 100).has_value());
+}
+
+TEST(AimPointForTickTest, ThePointHoldsFromItsStartOn) {
+    SceneScript const script = parsedOk({"--do", "aim_point:1,2,3@100"});
+    EXPECT_FALSE(aimPointForTick(script, 0, 9).has_value());
+    for (std::int64_t const tick : {10, 11, 500}) {
+        std::optional<unbound::Vec3d> const point = aimPointForTick(script, 0, tick);
+        ASSERT_TRUE(point.has_value()) << tick;
+        EXPECT_DOUBLE_EQ(point->x, 1.0);
+        EXPECT_DOUBLE_EQ(point->y, 2.0);
+        EXPECT_DOUBLE_EQ(point->z, 3.0);
+    }
+}
+
+TEST(AimPointForTickTest, TheLatestPointWinsWhateverTheScriptOrder) {
+    for (std::string_view const actions :
+         {"aim_point:1,0,0@100,aim_point:2,0,0@200", "aim_point:2,0,0@200,aim_point:1,0,0@100"}) {
+        SceneScript const script = parsedOk({"--do", actions});
+        EXPECT_DOUBLE_EQ(aimPointForTick(script, 0, 15)->x, 1.0);
+        EXPECT_DOUBLE_EQ(aimPointForTick(script, 0, 25)->x, 2.0);
+    }
+}
+
+TEST(AimPointForTickTest, AnotherAgentsActionIsIgnored) {
+    SceneScript const script = parsedOk({"--agent", "x=1000", "--do", "1:aim_point:1,2,3@0"});
+    EXPECT_FALSE(aimPointForTick(script, 0, 10).has_value());
+    EXPECT_TRUE(aimPointForTick(script, 1, 10).has_value());
+}
+
+TEST(AimPointForTickTest, AimAtWinsWhenLaterAndOnATie) {
+    SceneScript const later =
+        parsedOk({"--agent", "x=1000", "--do", "aim_point:1,2,3@100,aim_at:1@200"});
+    EXPECT_TRUE(aimPointForTick(later, 0, 15).has_value());
+    EXPECT_FALSE(aimPointForTick(later, 0, 25).has_value());
+
+    SceneScript const earlier =
+        parsedOk({"--agent", "x=1000", "--do", "aim_at:1@100,aim_point:1,2,3@200"});
+    EXPECT_FALSE(aimPointForTick(earlier, 0, 15).has_value());
+    EXPECT_TRUE(aimPointForTick(earlier, 0, 25).has_value());
+
+    SceneScript const tie =
+        parsedOk({"--agent", "x=1000", "--do", "aim_point:1,2,3@100,aim_at:1@100"});
+    EXPECT_FALSE(aimPointForTick(tie, 0, 15).has_value());
 }
 
 }  // namespace

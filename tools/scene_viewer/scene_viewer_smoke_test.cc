@@ -288,6 +288,93 @@ TEST(SceneViewerSmokeTest, TwoRunsOfTheSameScriptAreByteIdentical) {
 
 // A bad argument exits 2 and names the offending flag -- this path needs no
 // GPU/window, so it runs (and must pass) even in this sandbox.
+TEST(SceneViewerSmokeTest, VerifyDeterminismIsRefusedBeforeAnyGpuIsNeeded) {
+    EXPECT_EQ(runSceneViewer({"--out", testing::TempDir() + "/scene_viewer_smoke_verify",
+                              "--verify-determinism", "--at", "0"}),
+              2);
+}
+
+TEST(SceneViewerSmokeTest, TraceFlagWritesTheTraceFile) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_trace";
+    std::filesystem::remove_all(out_dir);
+    std::string const trace = out_dir + "/nested/trace.txt";
+    int const status = runSceneViewer({"--out", out_dir, "--trace", trace, "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+    ASSERT_TRUE(std::filesystem::exists(trace));
+    EXPECT_GT(std::filesystem::file_size(trace), 0u);
+}
+
+TEST(SceneViewerSmokeTest, Backend2dWritesAPng) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_2d";
+    std::filesystem::remove_all(out_dir);
+    int const status = runSceneViewer({"--out", out_dir, "--backend", "2d", "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+    ASSERT_TRUE(std::filesystem::exists(out_dir + "/0.png"));
+    EXPECT_GT(std::filesystem::file_size(out_dir + "/0.png"), 0u);
+}
+
+TEST(SceneViewerSmokeTest, AnOrbitCameraFollowsItsDistancePastTheOldLimit) {
+    std::string pictures[2];
+    char const* const distances[2] = {"4000", "40000"};
+    for (int i = 0; i < 2; ++i) {
+        std::string const out_dir =
+            testing::TempDir() + "/scene_viewer_smoke_distance_" + distances[i];
+        std::filesystem::remove_all(out_dir);
+        int const status = runSceneViewer(
+            {"--out", out_dir, "--camera", "front", "--distance", distances[i], "--at", "0"});
+        if (status == 3) {
+            GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                            "no-device path)";
+        }
+        ASSERT_EQ(status, 0);
+        std::ifstream in(out_dir + "/0.png", std::ios::binary);
+        std::ostringstream bytes;
+        bytes << in.rdbuf();
+        pictures[i] = bytes.str();
+        ASSERT_FALSE(pictures[i].empty());
+    }
+    EXPECT_NE(pictures[0], pictures[1]);
+}
+
+// The whole feature through the sandbox-runnable binary: heavy teamless ego on a set slot, a far
+// enemy, the top orbit, an aimed laser, knowledge and a stdout trace.
+TEST(SceneTraceSmokeTest, TheCombinedScenarioExitsZero) {
+    ASSERT_NE(runfiles(), nullptr);
+    std::string const binary = runfiles()->Rlocation("unbound/tools/scene_viewer/scene_trace");
+    ASSERT_FALSE(binary.empty());
+    std::vector<std::string> const args = {"--out",      testing::TempDir() + "/scene_trace_smoke",
+                                           "--map",      "flat",
+                                           "--suit",     "heavy",
+                                           "--ego-team", "0",
+                                           "--slot",     "4",
+                                           "--agent",    "suit=light,team=2,x=5000",
+                                           "--camera",   "top",
+                                           "--do",       "aim_at:1@0",
+                                           "--laser",    "--knowledge",
+                                           "--trace",    "-",
+                                           "--until",    "300"};
+    std::vector<char*> argv;
+    argv.push_back(const_cast<char*>(binary.c_str()));
+    for (std::string const& arg : args) {
+        argv.push_back(const_cast<char*>(arg.c_str()));
+    }
+    argv.push_back(nullptr);
+    pid_t pid = 0;
+    ASSERT_EQ(posix_spawn(&pid, binary.c_str(), nullptr, nullptr, argv.data(), environ), 0);
+    int status = 0;
+    ASSERT_EQ(waitpid(pid, &status, 0), pid);
+    ASSERT_TRUE(WIFEXITED(status));
+    EXPECT_EQ(WEXITSTATUS(status), 0);
+}
+
 TEST(SceneViewerSmokeTest, UnknownCameraExitsWithArgumentError) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_badarg";
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--camera", "sideways"}), 2);
