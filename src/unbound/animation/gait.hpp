@@ -95,9 +95,10 @@ inline constexpr double k_gait_plant_land_share = 0.45;
 /// \brief The shortest swing after a forced lift, ns (100 ms): no teleporting foot.
 inline constexpr std::int64_t k_gait_min_swing_ns = 100'000'000;
 
-/// \brief The longest the other foot stays in the air once a plant's foot has left, ns (130 ms):
-///   the body pushed off and the next foot comes down. A swing shorter than this also lifts less,
-///   its peak scaled by its time over this one, so a quick swing does not hop.
+/// \brief The longest the other foot stays in the air once a plant's foot has left, ns (130 ms),
+///   at that lift-off; a falling cadence can stretch what remains. The body pushed off and the next
+///   foot comes down. A swing that lifts off shorter than this also lifts less, its peak scaled by
+///   its time over this one, so a quick swing does not hop.
 inline constexpr std::int64_t k_gait_plant_flight_ns = 130'000'000;
 
 /// \brief The fastest a foot's pitch changes, radians per second: at most 0.2 radians (about 11
@@ -741,7 +742,8 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
 ///   the sideways speed is at least `k_walk_min_speed`; slower, it stays down, clamped to the
 ///   limit. A swing's clock follows the cadence, not below `k_gait_min_swing_ns`; a plant's landing
 ///   runs on real time. A swing shorter than `k_gait_plant_flight_ns` has its peak scaled by that
-///   ratio, set at lift-off.
+///   ratio, set at lift-off. A swing cut short later, by a plant or by the flight rule, keeps the
+///   peak it lifted with.
 ///   Timing: the feet own the timing: every landing sets phase so that foot's cycle position is 0,
 ///   plus the rest of the sub-step at the cadence.
 ///   Plant: when `|lagged| >= k_gait_plant_min_speed` and `dot(v, lagged) < k_gait_plant_ratio *
@@ -752,20 +754,24 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
 ///   within `k_gait_plant_land_ns`, at `k_gait_plant_land_share` of its landing for the old travel.
 ///   It is then held. A hold sets phase as a landing does, with no rest.
 ///   After a plant, the first lift-off at or after the plant's foot leaving that finds the other
-///   foot swinging leaves that foot at most `k_gait_plant_flight_ns` of swing, its share kept, and
-///   phase follows it. From a reversal, a foot is therefore down within `k_gait_plant_flight_ns`
-///   plus two frames of the plant's foot leaving.
+///   foot swinging leaves that foot at most `k_gait_plant_flight_ns` of swing at that lift-off, its
+///   share kept, and phase follows it; a falling cadence can stretch what remains. From a settled
+///   run reversing at `k_run_accel`, a foot is therefore down within `k_gait_plant_flight_ns` plus
+///   two frames of the plant's foot leaving.
 ///   Invariants, every call, both feet, every suit and sample, of `gaitFootStep`:
 ///   `|(right, forward)| <= legSweepRadius(suit)`; `side * right >= 0`; `lift >= 0`; `0 <= pitch
 ///   <= gaitToeOff(speed)`; `0 <= phase < 1`.
-///   Steady: on a steady sample, landings alternate and are `1 / (2 * gaitCadence)` apart within
-///   10 %. From a `settledGait` state within 45 degrees of the sample's direction and at at least
-///   0.7 of its speed, at any phase, a steady sample tracks `steadyFootStep` within 5 mm after
-///   three cycles. On a steady sample the pitch stays within 0.1 rad of `steadyFootStep`'s.
+///   Steady: from a `settledGait` state of that sample, landings alternate and are `1 / (2 *
+///   gaitCadence)` apart within 10 %. From a `settledGait` state within 45 degrees of the sample's
+///   direction and at 0.7 to 1 of its speed, at any phase, a steady sample tracks `steadyFootStep`
+///   within 5 mm after three cycles. From a `settledGait` state of that sample the pitch stays
+///   within 0.1 rad of `steadyFootStep`'s.
+///   On a speed falling by at most `k_run_top_speed` per 1.5 s, consecutive landings are half a
+///   cycle apart, within 10 %, at the mean of the cadences at the two landings.
 ///   From rest (`GaitState{}`) on a `k_run_accel` ramp to `k_run_top_speed`, in every travel
 ///   direction, the feet land in step, half a cycle apart, by 700 ms after the ramp starts.
-///   Split independence: the phase of a call and of many short calls over the same time agree
-///   within 0.01 cycles.
+///   Split independence: on a steady sample, the phase of a call and of many short calls over the
+///   same time agree within 0.01 cycles.
 ///   Bounds: every sub-step of `dt` changes the pitch `gaitFootStep` reads by at most
 ///   `k_gait_pitch_rate * dt`, whatever happens to the foot (plant, lift-off, landing, the sign
 ///   flip of the travel), and so the part of `lift` it causes, `toe * sin(pitch)`, by at most `toe
@@ -775,9 +781,11 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
 ///   sub-step), so a plant's foot may land short of its point; a swing's own lift is 0 at both its
 ///   ends. A held foot's pitch rises from 0 as the body moves away from it, through the flip of the
 ///   travel.
-///   Reversal: from a settled run reversing at `k_run_accel`, the plant's foot is planted at the
-///   zero crossing of the velocity and still 30 ms later, strictly on its own side of its rest
-///   place. Pure, deterministic.
+///   Reversal: from a settled run reversing at `k_run_accel`, at 60 frames per second or more, the
+///   plant's foot is planted at the zero crossing of the velocity and still 30 ms later, strictly
+///   on its own side of its rest place, and through that reversal no swinging foot moves slower
+///   than `k_walk_min_speed` for longer than `k_gait_plant_flight_ns`. On an unsettled strafe the
+///   foot can land up to one frame after the crossing. Pure, deterministic.
 [[nodiscard]] inline GaitState advanceGait(GaitState const& state, suit::SuitType suit,
                                            GaitSample const& sample, std::int64_t elapsed_ns) {
     if (elapsed_ns <= 0) return state;
