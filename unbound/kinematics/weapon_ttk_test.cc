@@ -87,7 +87,9 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
         EXPECT_EQ(hit->pellets, w.firing.pellets) << w.name;
         weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
         bool const is_sticky = w.behavior == weapon::ImpactBehavior::k_sticky && fuse != nullptr;
-        EXPECT_EQ(nanos(hit->blast_delay), is_sticky ? nanos(fuse->fuse_after_impact) : 0)
+        std::int64_t const arm = fuse != nullptr ? nanos(fuse->arm_delay) : 0;
+        EXPECT_EQ(nanos(hit->blast_delay),
+                  is_sticky ? std::max(arm, nanos(fuse->fuse_after_impact)) : arm)
             << w.name;
         bool const explodes = extension<weapon::Explosion>(w.type) != nullptr;
         if (!explodes) {
