@@ -60,6 +60,9 @@ using unbound::weapon::WeaponType;
 TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterministic) {
     SceneScript script;
     script.agents.resize(2);
+    script.agents[0].suit = script.suit;
+    script.agents[0].weapons = script.weapons;
+    script.agents[0].grenade = script.grenade;
     script.agents[0].suit = unbound::suit::SuitType::k_light;
     script.agents[0].team = 1;
     script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
@@ -137,6 +140,9 @@ TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion)
                                                        WeaponType::k_shuriken_launcher_l,
                                                        WeaponType::k_none};
     script.agents.resize(2);
+    script.agents[0].suit = script.suit;
+    script.agents[0].weapons = script.weapons;
+    script.agents[0].grenade = script.grenade;
     script.agents[0].team = 1;
     script.agents[1].suit = unbound::suit::SuitType::k_light;
     script.agents[1].team = 2;
@@ -211,6 +217,9 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
         WeaponType::k_melee,     WeaponType::k_pistol, WeaponType::k_chaingun_s,
         WeaponType::k_impaler_m, WeaponType::k_none,   WeaponType::k_none};
     script.agents.resize(2);
+    script.agents[0].suit = script.suit;
+    script.agents[0].weapons = script.weapons;
+    script.agents[0].grenade = script.grenade;
     script.agents[1].suit = unbound::suit::SuitType::k_light;
     script.agents[1].team = 2;
     script.agents[1].x_mm = 12000.0;
@@ -289,6 +298,9 @@ SceneScript buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType paylo
     script.grenade =
         unbound::weapon::armThrowWeapon(unbound::weapon::ImpactBehavior::k_impact, payload);
     script.agents.resize(2);
+    script.agents[0].suit = script.suit;
+    script.agents[0].weapons = script.weapons;
+    script.agents[0].grenade = script.grenade;
     script.agents[0].team = 1;
     script.agents[1].suit = unbound::suit::SuitType::k_light;
     script.agents[1].team = 2;
@@ -389,6 +401,9 @@ TEST(SceneTraceSmokeTest, GroundMineArmsOnATimerAndDetonatesOnATeammatesRetreat)
     script.grenade = unbound::weapon::armThrowWeapon(unbound::weapon::ImpactBehavior::k_placed,
                                                      unbound::weapon::PayloadType::k_explosive);
     script.agents.resize(2);
+    script.agents[0].suit = script.suit;
+    script.agents[0].weapons = script.weapons;
+    script.agents[0].grenade = script.grenade;
     script.agents[0].team = 1;
     script.agents[1].suit = unbound::suit::SuitType::k_light;
     script.agents[1].team = 1;  // no friend-or-foe: same team as the placer
