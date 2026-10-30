@@ -26,8 +26,6 @@ inline constexpr LayerRgba k_stage_sky_color{0.16f, 0.16f, 0.16f, 1.0f};
 ///   / 64000) - 1) + 200 (cos(2 pi (x + y) / 37000) - 1)`; 0 at the origin, in [-1600, 0]
 ///   everywhere, symmetric under (x, y) -> (-x, -y). Pure.
 [[nodiscard]] double stageGroundHeightMm(double x_mm, double y_mm);
-
-/// \todo ISSUE 26-10-19-11 Viewer stage reads
 /// \brief The viewers' stage: moss-green rolling hills `width_m = depth_m = 1000` (5 m cells,
 ///   201 x 201 points, centred on the origin, heights `stageGroundHeightMm` at the grid points,
 ///   the unit normals of its analytic gradient, fill `k_stage_ground_color`, grid and height-line

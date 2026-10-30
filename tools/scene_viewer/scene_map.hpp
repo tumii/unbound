@@ -8,8 +8,6 @@ namespace unbound::tools {
 
 /// \brief The half width of `--map flat` in 2 m cells: holds a 50 m line-up and a stream of rounds.
 inline constexpr int k_scene_flat_half_cells = 100;
-
-/// \todo ISSUE 26-10-19-12 Scene scripts on the viewer stage
 /// \brief The map a scene runs on, from `SceneScript::map_name` (`--map`), shared by scene_viewer
 ///   and scene_trace.
 /// \detail Four cases, in this order:

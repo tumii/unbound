@@ -62,30 +62,22 @@ GameMap makeFlatGroundMap() {
 
 // -- updateThirdPersonCamera ----------------------------------------------
 //
-// position_pitch_rad's own contract (view_cameras.hpp): 0.0 reproduces the
-// ordinary horizontal-only offset every gameplay caller uses; a negative
-// value lifts the arm itself above the target.
+// The arm is horizontal: looking up or down never moves the eye.
 
-class ThirdPersonCameraZeroPositionPitchTest
-    : public ::testing::TestWithParam<std::tuple<double, double>> {};
+class ThirdPersonCameraArmTest : public ::testing::TestWithParam<std::tuple<double, double>> {};
 
-// For any (heading_yaw, dolly_distance_mm), position_pitch_rad == 0.0 places
-// the camera exactly at the documented formula: lifted k_third_height_mm
-// above the ego, offset backward along -forward(heading_yaw, 0) by the full
-// dolly distance -- i.e. purely horizontal, matching every gameplay caller's
-// offset before position_pitch_rad existed. view_pitch is set to a value
-// distinct from position_pitch_rad to prove the camera's LOOK direction
-// (camera.pitch) and the arm's OWN elevation are independent, per the header.
-TEST_P(ThirdPersonCameraZeroPositionPitchTest,
-       ReproducesTheHorizontalOnlyOffsetForVariousYawAndDistance) {
+// For any (heading_yaw, dolly_distance_mm) the camera sits at the documented formula: lifted
+// k_third_height_mm above the ego, offset backward along -forward(heading_yaw, 0) by the full dolly
+// distance. view_pitch differs from 0 to prove the look direction leaves the arm alone.
+TEST_P(ThirdPersonCameraArmTest, ReproducesTheHorizontalOnlyOffsetForVariousYawAndDistance) {
     auto const [heading_yaw, dolly_distance_mm] = GetParam();
     GameMap const map = makeFlatGroundMap();
     render3d::Vec3 const ego{0.0, 0.0, 0.0};
     double const view_pitch = 0.35;
 
     render3d::Camera3D camera;
-    updateThirdPersonCamera(&camera, ego, heading_yaw, view_pitch, /*position_pitch_rad=*/0.0,
-                            dolly_distance_mm, k_third_height_mm, 0.0, map);
+    updateThirdPersonCamera(&camera, ego, heading_yaw, view_pitch, dolly_distance_mm,
+                            k_third_height_mm, 0.0, map);
 
     double const expected_x = ego.x - dolly_distance_mm * std::cos(heading_yaw);
     double const expected_y = ego.y - dolly_distance_mm * std::sin(heading_yaw);
@@ -93,48 +85,16 @@ TEST_P(ThirdPersonCameraZeroPositionPitchTest,
     EXPECT_NEAR(camera.position.x, expected_x, 1e-6);
     EXPECT_NEAR(camera.position.y, expected_y, 1e-6);
     EXPECT_NEAR(camera.position.z, expected_z, 1e-6);
-    // Orientation follows (heading_yaw, view_pitch), never position_pitch_rad.
+    // Orientation follows (heading_yaw, view_pitch).
     EXPECT_DOUBLE_EQ(camera.yaw, heading_yaw);
     EXPECT_DOUBLE_EQ(camera.pitch, view_pitch);
 }
 
-INSTANTIATE_TEST_SUITE_P(VariousYawAndDistance, ThirdPersonCameraZeroPositionPitchTest,
+INSTANTIATE_TEST_SUITE_P(VariousYawAndDistance, ThirdPersonCameraArmTest,
                          ::testing::Values(std::make_tuple(0.0, 3000.0),
                                            std::make_tuple(1.5707963267948966, 4000.0),  // pi/2
                                            std::make_tuple(3.14159265358979, 5000.0),    // pi
                                            std::make_tuple(-0.7, 2500.0)));
-
-// A negative position_pitch_rad raises the camera above BOTH the ego and
-// where the pitch == 0.0 (horizontal-only) placement would sit -- the
-// documented "lift the arm itself above tall geometry" behaviour --while
-// leaving the horizontal-offset/orientation formula intact otherwise.
-TEST(UpdateThirdPersonCameraTest, NegativePositionPitchRaisesTheCameraAboveTheTarget) {
-    GameMap const map = makeFlatGroundMap();
-    render3d::Vec3 const ego{0.0, 0.0, 0.0};
-    double const heading_yaw = 0.4;
-    double const view_pitch = 0.1;
-    double const dolly_distance_mm = 4000.0;
-    double const position_pitch_rad = -0.6;
-
-    render3d::Camera3D zero_pitch_camera;
-    updateThirdPersonCamera(&zero_pitch_camera, ego, heading_yaw, view_pitch, 0.0,
-                            dolly_distance_mm, k_third_height_mm, 0.0, map);
-
-    render3d::Camera3D raised_camera;
-    updateThirdPersonCamera(&raised_camera, ego, heading_yaw, view_pitch, position_pitch_rad,
-                            dolly_distance_mm, k_third_height_mm, 0.0, map);
-
-    EXPECT_GT(raised_camera.position.z, ego.z);
-    EXPECT_GT(raised_camera.position.z, zero_pitch_camera.position.z);
-
-    // Matches the documented formula exactly (unclamped: flat, open ground).
-    double const expected_z =
-        ego.z + k_third_height_mm - dolly_distance_mm * std::sin(position_pitch_rad);
-    EXPECT_NEAR(raised_camera.position.z, expected_z, 1e-6);
-    // The horizontal offset still keeps its ordinary orientation.
-    EXPECT_DOUBLE_EQ(raised_camera.yaw, heading_yaw);
-    EXPECT_DOUBLE_EQ(raised_camera.pitch, view_pitch);
-}
 
 // Projection (including FOV) is the renderer's own responsibility, not this module's -- each
 // update*Camera function must leave vertical_fov exactly as it found it.
@@ -150,7 +110,7 @@ TEST(UpdateThirdPersonCameraTest, LeavesVerticalFovUntouched) {
     GameMap const map = makeFlatGroundMap();
     render3d::Camera3D camera;
     camera.vertical_fov = 0.123;
-    updateThirdPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 0.4, 0.1, 0.0, 4000.0,
+    updateThirdPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 0.4, 0.1, 4000.0,
                             k_third_height_mm, 0.0, map);
     EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
 }
@@ -398,8 +358,8 @@ TEST(UpdateThirdPersonCameraTest, HeightAndSidePlaceTheEyeAboveAndBesideTheBackO
             double const height_mm = 2300.0;
             double const dolly_mm = 3000.0;
             render3d::Camera3D camera;
-            updateThirdPersonCamera(&camera, ego, heading_yaw, -0.2, 0.0, dolly_mm, height_mm,
-                                    side_mm, map);
+            updateThirdPersonCamera(&camera, ego, heading_yaw, -0.2, dolly_mm, height_mm, side_mm,
+                                    map);
             double const ex =
                 ego.x - dolly_mm * std::cos(heading_yaw) + side_mm * std::sin(heading_yaw);
             double const ey =
@@ -473,9 +433,8 @@ TEST(UpdateThirdPersonCameraTest, DefaultPortsCentreRayMissesEverySuitCapsule) {
             PortRig const rig = defaultPort(port);
             for (double const view_pitch : {0.0, std::acos(-1.0) / 4.0}) {
                 render3d::Camera3D camera;
-                updateThirdPersonCamera(&camera, feet, heading_yaw, view_pitch, 0.0,
-                                        rig.distance_mm, h + rig.height_above_head_mm, rig.side_mm,
-                                        map);
+                updateThirdPersonCamera(&camera, feet, heading_yaw, view_pitch, rig.distance_mm,
+                                        h + rig.height_above_head_mm, rig.side_mm, map);
                 render3d::Vec3 const fwd{std::cos(view_pitch) * std::cos(heading_yaw),
                                          std::cos(view_pitch) * std::sin(heading_yaw),
                                          std::sin(view_pitch)};
