@@ -8,7 +8,7 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 
 ## Developer request
 
-> add an interactive view to the info page -> equipment -> weapons. [...] a graphic representation of damage over time with horizontal lines marking L/M/H health. There shall be a check mark matrix to the left with weapon type rows and size columns. We can also cluster sidearms here (i.e. one row would be grenade launchers: x x x x with one field for thumper, S, M, and L (full name as tool tip), columns are headed SA, S, M, L. The step line graph shall consider spin-up times/arming times, but no flight time. Add an accuracy slider (e.g. 80% drops every 5th damage tick) and alpha slider (distance from target (default so zero which factors in direct hit damage, small values zero any direct hit damage and only compute from splash). All computations shall be done purely from the numbers in the code. No number shall be duplicated, I want to be able to change the values in code, rebuild and have the updated graphs available! Graph line color is from the weapon's, SA is dotted, S dashed, M normal, L fat (or double line if available). TTK for the armors is marked (line down from where the damage hits the health line, no further annotation with text, but hover over weapon and time. View shall be pan and zoom able. View default x max 5s. View default y max 3000 DMG.
+> add an interactive view to the info page -> equipment -> weapons. [...] a graphic representation of damage over time with horizontal lines marking L/M/H health. There shall be a check mark matrix to the left with weapon type rows and size columns. We can also cluster sidearms here (i.e. one row would be grenade launchers: x x x x with one field for thumper, S, M, and L (full name as tool tip), columns are headed SA, S, M, L. The step line graph shall consider spin-up times/arming times, but no flight time. Add an accuracy slider (e.g. 80% drops every 5th damage tick) and alpha slider (distance from target (default so zero which factors in direct hit damage, small values zero any direct hit damage and only compute from splash). All computations shall be done purely from the numbers in the code. No number shall be duplicated, I want to be able to change the values in code, rebuild and have the updated graphs available! Graph line color is from the weapon's, SA is dotted, S dashed, M normal, L fat (or double line if available). TTK for the armors is marked (line down from where the damage hits the health line, no further annotation with text, but hover over weapon and time. View shall be pan and zoom able. View default x max 5s. View default y max 3000 DMG. (Later changed by the developer: y max 5000.)
 >
 > The tables can be unified to one table below the weapon cards with columns Name, Cat, DpS, TTK L, TTK M, TTK H, V, R, RoF, DpP, FpP, Notes, where V is muzzle velocity, R is splash radius, DpP is damage per projectile, FpP is force per projectile. Notes has all other traits like: Shock, Magazine size and reload times, Only Arm Slot, time to arm, bouncy, sticky, (impact has no note, it is default),... mines/grenades have no rows, just the payloads.
 
@@ -113,7 +113,7 @@ Layout: a flex row, matrix left (fixed width), graph right (fills); below 700 px
 
 - Matrix: `<table class="graph-matrix">`, head row `SA S M L`, one row per `graph_rows` entry, `th` = row title, each cell a checkbox (`data-weapon="<name>"`, `title="<display_name>"`, `aria-label` the same) or empty. The checkbox's label carries a small swatch in the weapon's colour and line style. Clicking a column head toggles every box in the column (all on if any is off, else all off); clicking a row head does the same for the row. Default: the M column checked.
 - Graph: one inline `<svg>` (viewBox in CSS pixels, redrawn on change; no library, no external resource). Axes with tick labels (time in s, damage in hp), nice step sizes (1, 2, 5 x 10^n) for the visible range.
-- Default view: x 0..5 s, y 0..3000 hp (developer's numbers). The heavy suit's kill pool lies above 3000 today and is reached by zooming or panning out.
+- Default view: x 0..5 s, y 0..5000 hp (developer's numbers; all three kill pools are in view today).
 - Kill-pool lines: one horizontal dashed line per suit at `kill_hp`, in `--dim`, labelled `L`, `M`, `H` at the right edge (the only text in the plot).
 - Series: per checked weapon, an SVG `<path>` of the step series over the visible x range, stroke = weapon colour; style by column: SA `stroke-dasharray` dotted (1.5 px dots), S dashed, M solid 1.5 px, L double line (a 4.5 px stroke in the colour with a 1.5 px stroke in the page background on top).
 - TTK markers: for each checked weapon and each suit whose pool is reached within the computed horizon, a vertical line in the weapon's colour and style from the crossing point (`ttk`, `kill_hp`) down to the x axis. No text.
@@ -208,7 +208,7 @@ def weapon_table(weapons):
 3. `directHit(k_mortar)->blast_delay` equals the mortar's `Fuse::arm_delay`; every other row's `DirectHit` is unchanged.
 4. `info_stats` output contains every key listed under "info_stats additions"; `shot_ticks` has `max(1, magazine) + 1` entries for every slot row and is empty otherwise; `kill_hp` equals shield + armor for each suit.
 5. The build fails (generator exits 1 with the weapon and suit named) when the emitted schedule does not reproduce `ttk_s`.
-6. No weapon, suit or tuning number is written in `info_page.html` or `make_info_page.py`; the only literals are view defaults (5 s, 3000 hp, zoom factor, span limits), slider steps, layout sizes and `SIDEARM_ROWS`. Changing a cooldown, magazine, spin-up, fuse, radius or impulse in C++ and rebuilding changes the graph and table.
+6. No weapon, suit or tuning number is written in `info_page.html` or `make_info_page.py`; the only literals are view defaults (5 s, 5000 hp, zoom factor, span limits), slider steps, layout sizes and `SIDEARM_ROWS`. Changing a cooldown, magazine, spin-up, fuse, radius or impulse in C++ and rebuilding changes the graph and table.
 7. The matrix has columns SA, S, M, L; the grenade launcher row holds Thumper in SA and Grenade Launcher S, M, L; each checkbox's tooltip is the full display name; column and row heads toggle their boxes; the M column is checked on load.
 8. Line styles: SA dotted, S dashed, M solid, L double line, all in `weapon::color`.
 9. Three horizontal kill-pool lines labelled L, M, H at `kill_hp`.
@@ -216,7 +216,7 @@ def weapon_table(weapons):
 11. At accuracy 100 % and distance 0 the TTK markers sit at the table's TTK for every graphed weapon (within one tick).
 12. At 80 % accuracy every 5th projectile is missing from the series (the 5th, 10th, ... step of a single-pellet weapon does not rise).
 13. Distance > 0 removes the impact steps; distance >= R removes a weapon's blast steps; non-exploding weapons stay flat at distance > 0.
-14. Default view x 0..5 s, y 0..3000 hp; drag pans, wheel/pinch zooms, double-click resets; axes never show negative values.
+14. Default view x 0..5 s, y 0..5000 hp; drag pans, wheel/pinch zooms, double-click resets; axes never show negative values.
 15. The weapon cards have no tables; the grenade chassis x payload matrix is gone; one table with exactly the twelve columns follows the cards; grenades and mines appear only as payload rows.
 16. The page has no external resource and no horizontal overflow at 390 px and 1280 px wide.
 
@@ -242,7 +242,7 @@ Python (tester, new `py_test` `//src/unbound/serve:make_info_page_test` importin
 
 `bazel build //src/unbound/serve:info_page`, open `bazel-bin/src/unbound/serve/info.html` in a desktop browser at 1280 px and in a phone-width window (390 px), equipment -> weapons -> Damage over time.
 
-- P-INFO-xx Viewer defaults: M column checked, x 0..5 s, y 0..3000; L and M lines visible, H above the view. Wrong: empty graph, all boxes checked, or lines in grey.
+- P-INFO-xx Viewer defaults: M column checked, x 0..5 s, y 0..5000; L, M and H lines visible. Wrong: empty graph, all boxes checked, or lines in grey.
 - P-INFO-xx Styles: check the grenade launcher row: thumper dotted, S dashed, M solid, L double, all one colour.
 - P-INFO-xx TTK agreement: for disc launcher M and chaingun M the vertical markers sit at the table's TTK L/M (hover shows the same seconds).
 - P-INFO-xx Accuracy: chaingun S at 80 %: every 5th step missing; markers move right. Over-corrected: steps missing at random places, or the first shot missing.
