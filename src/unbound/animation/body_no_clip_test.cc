@@ -71,6 +71,25 @@ TEST(BodyNoClipTest, TheDrivenWalkersWalkOnFoot) {
     }
 }
 
+// The walking samples sweep the steady gait: neighbouring samples of one state differ in their
+// feet.
+TEST(BodyNoClipTest, TheDrivenWalkersSweepTheSteadyGait) {
+    for (suit::SuitType const suit : k_suits) {
+        int walkers = 0;
+        int phases_differ = 0;
+        BodyMotion previous{};
+        for (DrivenMotion const& d :
+             drivenMotionSet(suit, noWeapons(), InventorySlot::k_weapon_1)) {
+            if (d.family != HeldMotionFamily::k_walking) continue;
+            if (walkers % 16 != 0 && d.motion.right_foot != previous.right_foot) ++phases_differ;
+            previous = d.motion;
+            ++walkers;
+        }
+        EXPECT_EQ(walkers, 1152);
+        EXPECT_GT(phases_differ, 1000) << suit::name(suit);
+    }
+}
+
 // ISSUE 26-09-29-13 Heavy large-arm root joint dips into chest box; no body test
 // ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
 TEST(BodyNoClipTest, TheCoreMannequinNeverClipsItselfOverTheDrivenSetWithTheArmsAtRest) {

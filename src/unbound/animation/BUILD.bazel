@@ -146,15 +146,43 @@ cc_library(
     ],
 )
 
+# The plain data of a per-agent gait.
+cc_library(
+    name = "gait_state",
+    hdrs = ["gait_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:fundamental_types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+# The legs of a suit on foot: cadence, sweep, flight phases and the foot plant.
+cc_library(
+    name = "gait",
+    hdrs = ["gait.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":gait_state",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+    ],
+)
+
 # The target BodyMotion from an agent's state, its smoothing over presentation
-# time and the per-agent memory a renderer keeps of it. Includes no other animation header but
-# body_motion.hpp.
+# time and the per-agent memory a renderer keeps of it. Includes body_motion.hpp and gait.hpp.
 cc_library(
     name = "body_motion_drive",
     hdrs = ["body_motion_drive.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":body_motion",
+        ":gait",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -1214,6 +1242,25 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# gait.hpp: the steady gait, the gait memory and the plant through a reversal.
+cc_test(
+    name = "gait_test",
+    srcs = ["gait_test.cc"],
+    deps = [
+        ":body_motion",
+        ":gait",
+        ":gait_state",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -857,7 +857,7 @@ TEST(BodyMotionPromisesTest, SkiingAttachedNoGunEntersTheBodyAndTheRightHandReac
     report("B/D skiing attached", tally, k_every_suit, k_no_suit);
 }
 
-// Promise E: walking just above the minimum speed and well past the leg-limited speed, forward,
+// Promise E: walking just above the minimum speed and at the top speed, forward,
 // backward, sideways and diagonally, at every 1/16 of the cycle and every 15 degrees of view
 // pitch from -45 to +45, every gun is clear and the right hand reaches the grip. Measured, not
 // promised where `report` does not assert.
@@ -868,14 +868,11 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
         std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0}, std::pair{0.0, -1.0},
         std::pair{r, r}};
     for (suit::SuitType const suit : k_suits) {
-        double const leg_limited_mm_s = restLegLength(suit).numerical_value_in(mm) *
-                                        k_step_half_leg_share /
-                                        (static_cast<double>(k_step_half_time_ns) * 1e-9);
         double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
         // posed() takes the velocity in units of the full lean speed.
         std::array<double, 2> const speeds = {
             (k_walk_min_speed.numerical_value_in(mm / s) + 2.0) / full,
-            3.0 * leg_limited_mm_s / full};
+            k_run_top_speed.numerical_value_in(mm / s) / full};
         for (Held const& h : handHeldCases(suit)) {
             for (double const speed : speeds) {
                 for (auto const [ahead, right] : directions) {
@@ -883,15 +880,15 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
                         PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_standing,
                                                         ahead * speed, right * speed);
                         WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
-                        BodyMotion motion = bodyMotionTarget(state, aim);
-                        ASSERT_GT(abs(motion.stride_forward) + abs(motion.stride_right), 0.0 * mm);
                         for (int k = 0; k < 16; ++k) {
-                            motion.stride_phase = k / 16.0;
+                            BodyMotion const motion = bodyMotionTarget(state, aim, {}, k / 16.0);
+                            ASSERT_TRUE(motion.left_foot != FootStep{} ||
+                                        motion.right_foot != FootStep{});
                             std::ostringstream where;
                             where << weapon::name(h.weapon) << " carrier "
                                   << static_cast<int>(h.carrier) << " speed " << speed * full
                                   << " dir " << ahead << "," << right << " pitch " << pitch_deg
-                                  << " phase " << motion.stride_phase;
+                                  << " phase " << k;
                             measure(tally, state, aim, h, motion, where.str());
                         }
                     }
@@ -919,12 +916,9 @@ TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHan
                                                                  std::pair{0.0, 1.0}};
     for (suit::SuitType const suit : k_suits) {
         double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
-        double const leg_limited_mm_s = restLegLength(suit).numerical_value_in(mm) *
-                                        k_step_half_leg_share /
-                                        (static_cast<double>(k_step_half_time_ns) * 1e-9);
         std::array<double, 2> const speeds = {
             (k_walk_min_speed.numerical_value_in(mm / s) + 2.0) / full,
-            3.0 * leg_limited_mm_s / full};
+            k_run_top_speed.numerical_value_in(mm / s) / full};
         for (Held const& h : handHeldCases(suit)) {
             for (double const speed : speeds) {
                 for (auto const [ahead, right] : directions) {
@@ -932,14 +926,13 @@ TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHan
                         PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_standing,
                                                         ahead * speed, right * speed);
                         WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
-                        BodyMotion motion = bodyMotionTarget(state, aim);
                         for (int k = 0; k < 4; ++k) {
-                            motion.stride_phase = k / 4.0;
+                            BodyMotion const motion = bodyMotionTarget(state, aim, {}, k / 4.0);
                             std::ostringstream where;
                             where << weapon::name(h.weapon) << " carrier "
                                   << static_cast<int>(h.carrier) << " speed " << speed * full
                                   << " dir " << ahead << "," << right << " pitch " << pitch_deg
-                                  << " phase " << motion.stride_phase;
+                                  << " phase " << k;
                             measure(tally, state, aim, h, motion, where.str());
                         }
                     }

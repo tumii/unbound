@@ -276,9 +276,7 @@ TEST(BodySoleFrameTest, DropTorsoHeadStrideAndBoardRollChangeNothing) {
     other.drop = 80.0 * mm;
     other.torso_pitch = 0.4;
     other.head_pitch = -0.3;
-    other.stride_forward = 200.0 * mm;
-    other.stride_right = 50.0 * mm;
-    other.stride_lift = 70.0 * mm;
+    other.right_foot = {.right = 50.0 * mm, .forward = 200.0 * mm, .lift = 70.0 * mm};
     other.board_roll = 0.9;
     BoneFrame const a = bodySoleFrame(state, aim, base);
     BoneFrame const b = bodySoleFrame(state, aim, other);

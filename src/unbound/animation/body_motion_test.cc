@@ -649,24 +649,30 @@ TEST(TorsoSkeletonPoseTest, OnlyTheHeadingOfTheAimMatters) {
 
 // Test inputs, not tuning values: a short step and a step far beyond any leg's reach.
 BodyMotion const k_short_step{
-    .stride_forward = 40.0 * mm, .stride_right = -25.0 * mm, .stride_lift = 30.0 * mm};
+    .left_foot = {.right = -25.0 * mm, .forward = 40.0 * mm, .lift = 30.0 * mm},
+    .right_foot = {.right = 25.0 * mm, .forward = -40.0 * mm, .lift = 30.0 * mm}};
 
 BodyMotion farStep(suit::SuitType suit) {
-    return BodyMotion{.stride_forward = restLegLength(suit) * 2.0,
-                      .stride_right = restLegLength(suit) * 0.5,
-                      .stride_lift = restLegLength(suit) * 0.25};
+    Length const leg = restLegLength(suit);
+    return BodyMotion{
+        .left_foot = {.right = leg * -0.5, .forward = leg * 2.0, .lift = leg * 0.25},
+        .right_foot = {.right = leg * 0.5, .forward = leg * -2.0, .lift = leg * 0.25}};
 }
 
+// The step `m` swung through a cycle: each foot's forward by the cosine, its lift by a sine.
 BodyMotion withPhase(BodyMotion m, double phase) {
-    m.stride_phase = phase;
+    double const swing = std::cos(2.0 * std::numbers::pi * phase);
+    double const rise = std::pow(std::sin(std::numbers::pi * phase), 2.0);
+    for (FootStep* step : {&m.left_foot, &m.right_foot}) {
+        step->forward = step->forward * swing;
+        step->lift = step->lift * rise;
+    }
     return m;
 }
 
 BodyMotion withoutStride(BodyMotion m) {
-    m.stride_phase = 0.0;
-    m.stride_forward = Length{};
-    m.stride_right = Length{};
-    m.stride_lift = Length{};
+    m.left_foot = FootStep{};
+    m.right_foot = FootStep{};
     return m;
 }
 
@@ -676,24 +682,6 @@ BodyMotion leaningLike(BodyMotion m, BodyMotion const& base) {
     m.torso_pitch = base.torso_pitch;
     m.head_pitch = base.head_pitch;
     return m;
-}
-
-// The documented cycle of a foot at cycle position `u`: the weight `w` and the lift's share of
-// `stride_lift`.
-struct CyclePoint {
-    double w;
-    double lift_share;
-};
-
-CyclePoint cycleAt(double u) {
-    if (u < 0.5) return {.w = 1.0 - 4.0 * u, .lift_share = 0.0};
-    return {.w = 4.0 * u - 3.0, .lift_share = std::sin(2.0 * std::numbers::pi * (u - 0.5))};
-}
-
-double cycleOf(Bone foot, double phase) {
-    if (foot == Bone::k_right_foot) return phase;
-    double const u = phase + 0.5;
-    return u >= 1.0 ? u - 1.0 : u;
 }
 
 // The rest distances hip to knee and knee to ankle of `leg`.
@@ -708,12 +696,9 @@ std::pair<Vec3<Length>, bool> expectedFoot(PlayerState const& state, Vec3<double
                                            BodyMotion const& m, LegBones const& leg) {
     SkeletonPose const planted = torsoSkeletonPose(state, aim, withoutStride(m));
     BoneFrame const& t = bone(planted, Bone::k_pelvis);
-    CyclePoint const c = cycleAt(cycleOf(leg.foot, m.stride_phase));
-    double const side = leg.foot == Bone::k_right_foot ? 1.0 : -1.0;
-    Vec3<Length> const target = bone(planted, leg.foot).origin +
-                                t.forward * (m.stride_forward * c.w) +
-                                t.right * (m.stride_right * c.w + abs(m.stride_right) * side) +
-                                t.up * (m.stride_lift * c.lift_share);
+    FootStep const& step = leg.foot == Bone::k_right_foot ? m.right_foot : m.left_foot;
+    Vec3<Length> const target = bone(planted, leg.foot).origin + t.forward * step.forward +
+                                t.right * step.right + t.up * step.lift;
     Vec3<Length> const hip = bone(planted, leg.thigh).origin;
     auto const [a, b] = legSegments(state, leg);
     Length const d = magnitude(target - hip);
@@ -721,14 +706,7 @@ std::pair<Vec3<Length>, bool> expectedFoot(PlayerState const& state, Vec3<double
     return {hip + (target - hip) * ((a + b) / d).numerical_value_in(mp_units::one), false};
 }
 
-Vec3<Length> footOffset(PlayerState const& state, Vec3<double> const& aim, BodyMotion const& m,
-                        Bone foot) {
-    return bone(torsoSkeletonPose(state, aim, m), foot).origin -
-           bone(torsoSkeletonPose(state, aim, withoutStride(m)), foot).origin;
-}
-
-// The classes of the cycle position: start of stance, mid stance, either side of the stance-to-
-// swing boundary, mid swing, just below 1.
+// Positions of `withPhase`'s made-up cycle: its ends, its quarters and either side of its middle.
 constexpr std::array<double, 7> k_phases = {0.0, 0.25, 0.5 - 1e-9, 0.5, 0.625, 0.75, 1.0 - 1e-9};
 
 TEST(TorsoSkeletonPoseStrideTest, EachFootIsOnItsDocumentedTargetOrAtFullLegTowardIt) {
@@ -753,101 +731,6 @@ TEST(TorsoSkeletonPoseStrideTest, EachFootIsOnItsDocumentedTargetOrAtFullLegTowa
     }
     EXPECT_GT(in_reach, 0);
     EXPECT_GT(beyond, 0);
-}
-
-TEST(TorsoSkeletonPoseStrideTest, TheFootIsContinuousAcrossBothCycleBoundaries) {
-    constexpr double k_eps = 1e-9;
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = standing(suit);
-        for (BodyMotion const& step : {k_short_step, farStep(suit)}) {
-            Length const tol =
-                (abs(step.stride_forward) + abs(step.stride_right) + step.stride_lift) *
-                    (8.0 * k_eps) +
-                1e-6 * mm;
-            for (auto const [below, at] :
-                 {std::pair{0.5 - k_eps, 0.5}, std::pair{1.0 - k_eps, 0.0}}) {
-                for (LegBones const& leg : k_legs) {
-                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " at " << at
-                                                      << " foot " << toUnderlying(leg.foot));
-                    expectVecNear(
-                        bone(torsoSkeletonPose(state, k_aims[0], withPhase(step, below)), leg.foot)
-                            .origin,
-                        bone(torsoSkeletonPose(state, k_aims[0], withPhase(step, at)), leg.foot)
-                            .origin,
-                        tol);
-                }
-            }
-        }
-    }
-}
-
-// The left foot at phase `p` is where the right foot is at phase `p + 1/2`, each from its own
-// rest place, apart from the side step's outward shift of `|stride_right|` each foot takes to its
-// own side.
-TEST(TorsoSkeletonPoseStrideTest, TheTwoFeetAreHalfACycleApart) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = standing(suit);
-        Vec3<double> const right =
-            bone(torsoSkeletonPose(state, k_aims[0], BodyMotion{}), Bone::k_pelvis).right;
-        Vec3<Length> const outward = right * abs(k_short_step.stride_right);
-        // With a drop every target of the short step is within reach, so the feet are on them.
-        BodyMotion const step = dropped(k_short_step, k_drop);
-        for (int k = 0; k < 8; ++k) {
-            double const phase = k / 16.0;
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " phase " << phase);
-            expectVecNear(
-                footOffset(state, k_aims[0], withPhase(step, phase), Bone::k_left_foot) + outward,
-                footOffset(state, k_aims[0], withPhase(step, phase + 0.5), Bone::k_right_foot) -
-                    outward,
-                1e-6 * mm);
-        }
-    }
-}
-
-// Within reach a foot does not rise in its stance and rises inside its swing.
-TEST(TorsoSkeletonPoseStrideTest, AFootLiftsOnlyInItsSwing) {
-    BodyMotion const lift_only{.stride_lift = 30.0 * mm};
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = standing(suit);
-        Vec3<double> const up = bone(restSkeletonPose(state, k_aims[0]), Bone::k_pelvis).up;
-        for (int k = 0; k < 32; ++k) {
-            double const phase = k / 32.0;
-            Length const rise = dot(
-                footOffset(state, k_aims[0], withPhase(lift_only, phase), Bone::k_right_foot), up);
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " phase " << phase);
-            if (phase <= 0.5) {
-                EXPECT_QUANTITY_NEAR(rise, 0.0 * mm, 1e-6 * mm);
-            } else {
-                EXPECT_GT(rise, 0.0 * mm);
-            }
-        }
-    }
-}
-
-// During stance a foot within reach moves in the body's frame by -(forward * stride_forward +
-// right * stride_right) * 4 per unit of phase.
-TEST(TorsoSkeletonPoseStrideTest, DuringStanceAFootInReachMovesBackAtTheDocumentedRate) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = standing(suit);
-        for (Vec3<double> const& aim : k_aims) {
-            BoneFrame const t = bone(restSkeletonPose(state, aim), Bone::k_pelvis);
-            Vec3<Length> const per_phase =
-                (t.forward * k_short_step.stride_forward + t.right * k_short_step.stride_right) *
-                -4.0;
-            for (auto const [u0, u1] : {std::pair{0.0, 0.25}, std::pair{0.1, 0.45}}) {
-                // The drop bends the knee, so the short step is within the leg's reach.
-                BodyMotion const m0 = dropped(withPhase(k_short_step, u0), k_drop);
-                BodyMotion const m1 = dropped(withPhase(k_short_step, u1), k_drop);
-                ASSERT_TRUE(expectedFoot(state, aim, m0, k_legs[1]).second);
-                ASSERT_TRUE(expectedFoot(state, aim, m1, k_legs[1]).second);
-                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << u0 << " to " << u1);
-                expectVecNear(per_phase * (u1 - u0),
-                              footOffset(state, aim, m1, Bone::k_right_foot) -
-                                  footOffset(state, aim, m0, Bone::k_right_foot),
-                              1e-6 * mm);
-            }
-        }
-    }
 }
 
 // A stride with a drop and with every root and torso field: the leg segments keep their rest
@@ -949,10 +832,9 @@ TEST(TorsoSkeletonPoseStrideTest, BothBonesOfABentLegShareOneHingeUnderADropAStr
                 for (BodyMotion const& m : motions) {
                     SkeletonPose const posed = torsoSkeletonPose(state, aim, m);
                     for (LegBones const& leg : k_legs) {
-                        SCOPED_TRACE(::testing::Message()
-                                     << suit::name(suit) << " phase " << m.stride_phase << " drop "
-                                     << m.drop.numerical_value_in(mm) << " foot "
-                                     << toUnderlying(leg.foot));
+                        SCOPED_TRACE(::testing::Message() << suit::name(suit) << " drop "
+                                                          << m.drop.numerical_value_in(mm)
+                                                          << " foot " << toUnderlying(leg.foot));
                         if (expectSharedLegHinge(rest, posed, leg)) ++bent;
                     }
                 }
@@ -981,7 +863,7 @@ TEST(TorsoSkeletonPoseStrideTest, AStrideMovesOnlyTheLegs) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = standing(suit);
         for (BodyMotion const& base : k_drop_bases) {
-            BodyMotion const m = leaningLike(withPhase(k_short_step, 0.7), base);
+            BodyMotion const m = leaningLike(k_short_step, base);
             SkeletonPose const still = torsoSkeletonPose(state, k_aims[1], withoutStride(m));
             SkeletonPose const posed = torsoSkeletonPose(state, k_aims[1], m);
             for (std::size_t i = 0; i < k_bone_count; ++i) {
@@ -993,64 +875,44 @@ TEST(TorsoSkeletonPoseStrideTest, AStrideMovesOnlyTheLegs) {
     }
 }
 
-// All stride amplitudes zero: the phase alone changes nothing, with or without a drop.
-TEST(TorsoSkeletonPoseStrideTest, ZeroAmplitudesAtAnyPhaseAreTheLegsWithoutAStride) {
+// A step on one foot leaves the other leg, and every bone above the legs, where it is.
+TEST(TorsoSkeletonPoseStrideTest, AStepOnOneFootMovesOnlyThatSidesLeg) {
+    FootStep const step{.right = 30.0 * mm, .forward = 80.0 * mm, .lift = 40.0 * mm};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = standing(suit);
-        for (BodyMotion const& base : k_drop_bases) {
-            for (Length const d : {Length{}, k_drop}) {
-                BodyMotion const plain = dropped(base, d);
-                SkeletonPose const expected = torsoSkeletonPose(state, k_aims[1], plain);
-                for (double const phase : {0.3, 0.8}) {
-                    SkeletonPose const posed =
-                        torsoSkeletonPose(state, k_aims[1], withPhase(plain, phase));
-                    for (std::size_t i = 0; i < k_bone_count; ++i) {
-                        SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
-                        expectSameFrame(expected.bones[i], posed.bones[i]);
-                    }
-                }
-            }
-        }
-        SkeletonPose const rest = restSkeletonPose(state, k_aims[1]);
-        SkeletonPose const phased = torsoSkeletonPose(state, k_aims[1], {.stride_phase = 0.4});
+        SkeletonPose const rest = torsoSkeletonPose(state, k_aims[1], BodyMotion{});
+        SkeletonPose const left = torsoSkeletonPose(state, k_aims[1], {.left_foot = step});
+        SkeletonPose const right = torsoSkeletonPose(state, k_aims[1], {.right_foot = step});
         for (std::size_t i = 0; i < k_bone_count; ++i) {
-            expectSameFrame(rest.bones[i], phased.bones[i]);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+            bool const left_leg = i == toUnderlying(Bone::k_left_thigh) ||
+                                  i == toUnderlying(Bone::k_left_shin) ||
+                                  i == toUnderlying(Bone::k_left_foot);
+            bool const right_leg = i == toUnderlying(Bone::k_right_thigh) ||
+                                   i == toUnderlying(Bone::k_right_shin) ||
+                                   i == toUnderlying(Bone::k_right_foot);
+            if (!left_leg) expectSameFrame(rest.bones[i], left.bones[i]);
+            if (!right_leg) expectSameFrame(rest.bones[i], right.bones[i]);
         }
+        EXPECT_FALSE(sameFrame(bone(rest, Bone::k_left_foot), bone(left, Bone::k_left_foot)));
+        EXPECT_FALSE(sameFrame(bone(rest, Bone::k_right_foot), bone(right, Bone::k_right_foot)));
     }
 }
 
-// A sideways and a diagonal step, with and without a drop and beyond reach: the right foot's
-// lateral offset from its rest place along T.right is in [0, 2|stride_right|] and the left's in
-// [-2|stride_right|, 0] at every phase, so the legs never cross.
-TEST(TorsoSkeletonPoseStrideTest, EachFootStaysOnItsOwnSideOfItsRestPlace) {
-    constexpr Length k_tol = 1e-6 * mm;
+// A step's pitch only turns that foot's axes: no origin moves and no leg is re-posed.
+TEST(TorsoSkeletonPoseStrideTest, AStepsPitchTurnsOnlyThatFoot) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = standing(suit);
-        Length const leg = restLegLength(suit);
-        std::array<BodyMotion, 4> const steps = {
-            BodyMotion{.stride_right = 60.0 * mm, .stride_lift = 30.0 * mm},
-            BodyMotion{.stride_right = -60.0 * mm, .stride_lift = 30.0 * mm},
-            BodyMotion{
-                .stride_forward = 50.0 * mm, .stride_right = -50.0 * mm, .stride_lift = 25.0 * mm},
-            BodyMotion{
-                .stride_forward = leg * 0.3, .stride_right = leg * 0.3, .stride_lift = leg * 0.1}};
-        for (BodyMotion const& step : steps) {
-            for (Length const d : {Length{}, k_drop}) {
-                Length const reach = abs(step.stride_right) * 2.0;
-                for (int k = 0; k < 32; ++k) {
-                    BodyMotion const m = dropped(withPhase(step, k / 32.0), d);
-                    Vec3<double> const right =
-                        bone(torsoSkeletonPose(state, k_aims[1], m), Bone::k_pelvis).right;
-                    Length const r =
-                        dot(footOffset(state, k_aims[1], m, Bone::k_right_foot), right);
-                    Length const l = dot(footOffset(state, k_aims[1], m, Bone::k_left_foot), right);
-                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " phase " << k / 32.0
-                                                      << " drop " << d.numerical_value_in(mm));
-                    EXPECT_GE(r, -k_tol);
-                    EXPECT_LE(r, reach + k_tol);
-                    EXPECT_LE(l, k_tol);
-                    EXPECT_GE(l, -reach - k_tol);
-                }
+        SkeletonPose const rest = torsoSkeletonPose(state, k_aims[1], BodyMotion{});
+        SkeletonPose const posed =
+            torsoSkeletonPose(state, k_aims[1], {.right_foot = {.pitch = 0.5}});
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+            if (i == toUnderlying(Bone::k_right_foot)) {
+                expectVecEq(rest.bones[i].origin, posed.bones[i].origin);
+                EXPECT_LT(dot(posed.bones[i].forward, bone(rest, Bone::k_pelvis).up), 0.0);
+            } else {
+                expectSameFrame(rest.bones[i], posed.bones[i]);
             }
         }
     }
