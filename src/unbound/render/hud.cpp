@@ -352,6 +352,7 @@ ImU32 borderColorU32(HudState const& hud_state, ColorPalette const& palette,
     return borderColorU32(palette, e, hud_state.local_team);
 }
 
+// ISSUE 26-10-30-00 Teamless ego: HUD panels turn light and their text nearly vanishes
 /// \brief The colour an element's background fills in: `paletteTeam(palette, team).team`'s RGB at
 ///   `e.bg`'s own alpha when `e.team_bg` is set, else `e.bg` unchanged.
 ImU32 bgColorU32(ColorPalette const& palette, render::HudElement const& e, std::uint8_t team) {

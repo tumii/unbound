@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-10-30-04 Decide: a visible dot at the wrist laser's end?
 # The chaingun L's laser mark beyond 500 m (P-WPN-13): the mark is the wrist laser's end. A heavy
 # stands still on a 90 m tall box on `rolling_hills_1600x1600` (feet at exact z 90 m, x -200 m) with
 # the laser nearly level at the terrain and fires a 2 s burst. Checked with `scene_trace`: the ego
