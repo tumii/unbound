@@ -225,6 +225,7 @@ cc_binary(
         "//src/unbound/app:loadout_screen",
         "//src/unbound/app:offscreen_renderer",
         "//src/unbound/app:preview_overlays",
+        "//src/unbound/app:round_ledger",
         "//src/unbound/app:screenshot_writer",
         "//src/unbound/app:session",
         "//src/unbound/app:shell_panels",

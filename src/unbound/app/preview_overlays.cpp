@@ -60,8 +60,8 @@ std::optional<TrajectoryTube> buildPathPart(PreviewOverlayInputs const& inputs,
                                             FrameScene const& scene,
                                             std::span<StructurePrimitive const> solids) {
     if (!inputs.show_path || !inputs.path_subject.has_value()) return std::nullopt;
-    return toTube(predictTrajectory(*inputs.path_subject, inputs.held, inputs.world->tick,
-                                    *inputs.map, inputs.constraint, solids,
+    return toTube(predictTrajectory(*inputs.path_subject, inputs.path_held.value_or(inputs.held),
+                                    inputs.world->tick, *inputs.map, inputs.constraint, solids,
                                     k_trajectory_preview_ticks, k_trajectory_sample_ticks),
                   scene.ego_colors.effect);
 }

@@ -21,6 +21,7 @@
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/offscreen_renderer.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
+#include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/session_view.hpp"
@@ -279,21 +280,13 @@ struct CameraPlan {
 
 [[nodiscard]] CameraPlan cameraPlanFor(SceneCamera camera) {
     switch (camera) {
-        case SceneCamera::k_front:
-            return CameraPlan{unbound::ViewMode::k_third, false,       0.0, 0.0,
-                              std::numbers::pi,           std::nullopt};
-        case SceneCamera::k_back:
-            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, 0.0, std::nullopt};
-        case SceneCamera::k_side:
-            return CameraPlan{unbound::ViewMode::k_third, false,       0.0, 0.0,
-                              std::numbers::pi / 2.0,     std::nullopt};
-        case SceneCamera::k_top:
-            return CameraPlan{
-                unbound::ViewMode::k_third, false, 0.0, -unbound::render::k_third_pitch_limit, 0.0,
-                -std::numbers::pi / 2.0};
         case SceneCamera::k_first:
             return CameraPlan{
                 unbound::ViewMode::k_first, true, 0.0, 0.0, std::nullopt, std::nullopt};
+        case SceneCamera::k_front:
+        case SceneCamera::k_back:
+        case SceneCamera::k_side:
+        case SceneCamera::k_top:
         case SceneCamera::k_third:
         case SceneCamera::k_free:
             return CameraPlan{
@@ -361,6 +354,10 @@ int main(int argc, char** argv) {
         return 2;
     }
     SceneScript const script = std::get<SceneScript>(parsed);
+    if (script.verify_determinism) {
+        std::fprintf(stderr, "scene_viewer: --verify-determinism needs scene_trace\n");
+        return 2;
+    }
 
     unbound::GameMap map;
     try {
@@ -631,6 +628,10 @@ int main(int argc, char** argv) {
     // The presentation folded from every stepWorld so far (the dash flash, shield flash, swap,
     // barrel spin, ski and grapple-miss looks), drawn with the world like the game's.
     unbound::WorldPresentation presentation;
+    unbound::RoundLedger round_ledger;
+    std::string trace;
+    // The pose a shot keeps after the orbit camera's subject has left the world.
+    std::optional<unbound::CameraPose> last_orbit_pose;
     unbound::visibility::KnowledgeTracker knowledge_tracker;
     unbound::TeamKnowledge const* knowledge = nullptr;
     bool free_camera_failed = false;
@@ -648,6 +649,10 @@ int main(int argc, char** argv) {
             }
             return;
         }
+        if (std::optional<unbound::CameraPose> const orbit_pose =
+                unbound::tools::sceneOrbitCameraPose(script, world)) {
+            last_orbit_pose = orbit_pose;
+        }
         double const look_yaw = camera_plan.scripted_look
                                     ? unbound::yawFromQuantum(in.controls.view_yaw)
                                     : camera_plan.fixed_yaw;
@@ -664,7 +669,7 @@ int main(int argc, char** argv) {
         scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
         scene_input.view_mode = camera_plan.view_mode;
-        scene_input.camera_override = free_pose;
+        scene_input.camera_override = free_pose.has_value() ? free_pose : last_orbit_pose;
         scene_input.fly_active = false;
         scene_input.debug_overlay = script.debug_overlay;
         scene_input.look_heading_yaw = look_yaw;
@@ -713,6 +718,7 @@ int main(int argc, char** argv) {
         scene_input.deployables.insert(scene_input.deployables.end(), world.deployables.begin(),
                                        world.deployables.end());
         scene_input.rubber_patches = world.rubber_patches;
+        scene_input.ended_rounds = round_ledger.ended();
         scene_input.flags = world.flags;
         scene_input.presentation = presentation;
         scene_input.agent_debug = agent_debug;
@@ -773,7 +779,7 @@ int main(int argc, char** argv) {
                         continue;
                     }
                     preview_inputs.path_subject = world.agents[k];
-                    preview_inputs.held = predict_inputs.agent_inputs[k].controls;
+                    preview_inputs.path_held = predict_inputs.agent_inputs[k].controls;
                     preview_inputs.show_path = true;
                 }
             }
@@ -982,17 +988,28 @@ int main(int argc, char** argv) {
         unbound::WorldState const before = world;
         world = unbound::stepWorld(world, world_input, map, nullptr, &events, &agent_debug);
         presentation = unbound::foldWorldPresentation(presentation, before, world, events);
+        round_ledger.observe(world);
+        if (!script.trace_path.empty()) unbound::tools::appendTrace(&trace, world, events);
         if (script.knowledge && !world.agents.empty()) {
             std::optional<unbound::KnowledgeSide> const side = unbound::knowledgeSideFor(
                 true, world.agents.front().spawn.agent_id, world.agents.front().spawn.team_id);
             knowledge = side.has_value() ? &knowledge_tracker.update(world, map, *side) : nullptr;
         }
         SDL_PumpEvents();
-        for (std::int64_t const shot_ms : unbound::tools::sceneShotsInTick(script, tick)) {
+        std::vector<std::int64_t> const shots = unbound::tools::sceneShotsInTick(script, tick);
+        if (shots.empty()) {
+            render_tick(tick, ego_input, /*want_screenshot=*/false,
+                        tick * unbound::tools::k_scene_tick_ms);
+        }
+        for (std::int64_t const shot_ms : shots) {
             render_tick(tick, ego_input, /*want_screenshot=*/true, shot_ms);
         }
     }
 
     offscreen.reset();
+    if (!script.trace_path.empty() &&
+        !unbound::tools::writeSceneTrace("scene_viewer", script.trace_path, trace)) {
+        return 5;
+    }
     return free_camera_failed ? 2 : 0;
 }
