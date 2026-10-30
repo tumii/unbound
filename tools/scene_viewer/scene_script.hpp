@@ -59,15 +59,16 @@ struct SceneStructureSpec {
 };
 
 /// \brief The fixed camera choices scene_viewer supports.
-/// \detail `k_front`/`k_side`/`k_back`/`k_top` orbit the agent at a script-fixed yaw/pitch and the
-///   CLI's `--distance` (ignoring any scripted `look` actions); `k_first`/`k_third` are the game's
-///   own mouselook cameras, driven by the scripted `look` actions instead. `k_free` (`--camera
-///   free`) places the camera at `SceneScript::camera_at` looking at `SceneScript::look_at`, both
-///   read in `SceneScript::camera_frame` (see SceneCameraFrame); it follows the scripted
-///   `look`/`aim_at` actions of every agent like `k_first`/`k_third`, and draws the ego's body. The
-///   model's own view vector is set with the existing grammar: the ego's by `--do
-///   look:<yaw>,<pitch>@<ms>` (or `aim_at`), another agent's by its `--agent` `yaw=`/`pitch=` keys
-///   plus its own `<i>:look:` actions.
+/// \detail `k_front`/`k_side`/`k_back`/`k_top` are placed orbit poses (see
+///   `sceneOrbitCameraPose`): they read scripted looks, so the camera stays on the same side of the
+///   turning suit, follow `--distance` with no upper limit, and draw through `camera_override`;
+///   `k_first`/`k_third` are the game's own mouselook cameras, driven by the scripted `look`
+///   actions instead. `k_free` (`--camera free`) places the camera at `SceneScript::camera_at`
+///   looking at `SceneScript::look_at`, both read in `SceneScript::camera_frame` (see
+///   SceneCameraFrame); it follows the scripted `look`/`aim_at` actions of every agent like
+///   `k_first`/`k_third`, and draws the ego's body. The model's own view vector is set with the
+///   existing grammar: the ego's by `--do look:<yaw>,<pitch>@<ms>` (or `aim_at`), another agent's
+///   by its `--agent` `yaw=`/`pitch=` keys plus its own `<i>:look:` actions.
 /// \todo ISSUE 26-09-03-14 Scene viewer: real side, back and profile cameras
 /// \todo ISSUE 26-09-03-15 Scene viewer: top camera, distance clamp, camera offset
 /// \todo ISSUE 26-09-03-16 scene_viewer heavy first-person switch shows no held box
@@ -282,8 +283,8 @@ struct SceneScript {
     SceneCameraFrame camera_frame = SceneCameraFrame::k_body;
     /// `--camera-agent <i>`: the agent whose frame `k_body` reads, an index in [0, agents.size())
     ///   checked after every `--agent` is parsed; a non-integer or out-of-range value fails with
-    ///   `"invalid --camera-agent '<v>'"`. Default 0 (the ego). Ignored with `k_world` and by every
-    ///   camera but `k_free`.
+    ///   `"invalid --camera-agent '<v>'"`. Default 0 (the ego). Applies to the orbit cameras and to
+    ///   `k_free`, whose `k_world` frame ignores it.
     int camera_agent = 0;
     /// `--body-color <hex>`: the ego's body colour (parseHexColor; else `"invalid --body-color
     ///   '<v>'"`), copied into `agents[0].body_color`. Default FFFFFF.
@@ -297,8 +298,8 @@ struct SceneScript {
     ///   (`"--third-port needs --camera third"`); any value other than 1, 2 or 3 fails with
     ///   `"--third-port must be 1, 2 or 3"`. Ignored by every other camera.
     int third_port = 1;
-    /// The wheel dolly of the front/side/back/top cameras; `--camera third` frames by its port
-    ///   rig instead and ignores it.
+    /// `--distance`: how far the front/side/back/top cameras stand from the agent, see
+    ///   `sceneOrbitCameraPose`; `--camera third` frames by its port rig instead and ignores it.
     double distance_mm = 4000.0;
     /// `--fov <deg>`: the perspective cameras' horizontal FOV in degrees, applied with no
     ///   transition (`FrameSceneInput::fov_target_deg`, `fov_transition_ms` 0), so a shot at 45

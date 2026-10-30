@@ -29,6 +29,10 @@ struct PreviewOverlayInputs {
     PlayerState ego;
     /// The controls the ego (or, in the scene viewer, the predicted agent) holds this frame.
     PlayerControls held;
+    /// The controls the path tube predicts from, when they differ from `held`: `--predict`'s agent
+    /// in the scene viewer. nullopt: `held`. `held` stays the ego's, which every other overlay
+    /// reads.
+    std::optional<PlayerControls> path_held;
     /// The agent whose path the own-path tube shows: the ego in play, `--predict`'s agent in
     /// the scene viewer.
     std::optional<PlayerState> path_subject;
@@ -79,22 +83,21 @@ struct PreviewOverlays {
 /// \brief What the frame previews.
 /// \pre `world` and `map` are non-null.
 /// \detail Tubes, in this order:
-///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject, held,
-///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
-///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-///   Let `L = laserShown(ego)` (kinematics/wrist_laser.hpp: V held, or the large weapon drawn and
-///   not latched off, for at least the 100 ms warm-up -- the predicted ego's own state, never the
-///   local key, so a tap shorter than the warm-up never shows a beam).
-///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.spawn.agent_id,
-///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
-///   is in world->agents, that agent's predictTrajectory with
-///   inferHeldControls(agent, constraint) (a grounded runner is assumed to keep running), same
-///   start tick, constraint, solids, ticks and sampling.
-///   Tubes (1) and (2) use `scene.ego_colors.effect`'s RGB with alpha k_trajectory_tube_alpha, and
-///   every tube has its radius and centres converted to mm doubles. `beam` is set exactly when L
-///   and ego_has_body: from wristLaserPoint(ego, weaponAimOf(ego), world->tick, {}, its
-///   presentation) to the cast's `end` (mm doubles), in `scene.ego_colors.player`'s RGB at alpha 1,
-///   `wrist_agent = ego.spawn.agent_id` (the renderer moves the start to the drawn wrist,
+///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject,
+///   path_held.value_or(held), world->tick, *map, constraint, worldSolids(*map,
+///   world->deployables), k_trajectory_preview_ticks, k_trajectory_sample_ticks); Let `L =
+///   laserShown(ego)` (kinematics/wrist_laser.hpp: V held, or the large weapon drawn and not
+///   latched off, for at least the 100 ms warm-up -- the predicted ego's own state, never the local
+///   key, so a tap shorter than the warm-up never shows a beam). (2) when L, ego_has_body and
+///   castMarkerLaser(*world, *map, ego.spawn.agent_id, eyePoint(ego), aimDirFromViewAngles(ego),
+///   k_marker_laser_range_mm) ends on an agent that is in world->agents, that agent's
+///   predictTrajectory with inferHeldControls(agent, constraint) (a grounded runner is assumed to
+///   keep running), same start tick, constraint, solids, ticks and sampling. Tubes (1) and (2) use
+///   `scene.ego_colors.effect`'s RGB with alpha k_trajectory_tube_alpha, and every tube has its
+///   radius and centres converted to mm doubles. `beam` is set exactly when L and ego_has_body:
+///   from wristLaserPoint(ego, weaponAimOf(ego), world->tick, {}, its presentation) to the cast's
+///   `end` (mm doubles), in `scene.ego_colors.player`'s RGB at alpha 1, `wrist_agent =
+///   ego.spawn.agent_id` (the renderer moves the start to the drawn wrist,
 ///   `render::wristAnchoredBeam`). `lasered_agent` is the cast's agent id when tube (2) exists,
 ///   else empty. With L false or no body: no beam, no second tube, lasered_agent empty. A lasered
 ///   agent equal to path_subject's id still gets its own tube. `grapple_aim` is set iff
