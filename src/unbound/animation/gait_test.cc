@@ -779,7 +779,7 @@ INSTANTIATE_TEST_SUITE_P(UsualFrameRates, GaitReversalFrameRateTest,
 TEST(GaitReversalTest, ASwingingFootIsNotNearlyStillForLong) {
     constexpr std::int64_t k_step_ns = 1'000'000;
     constexpr double k_still_mm_s = 300.0;
-    constexpr std::int64_t k_longest_still_ns = 50'000'000;
+    constexpr std::int64_t k_longest_still_ns = k_gait_plant_flight_ns;
     double const top = mmS(k_run_top_speed);
     double const accel = k_run_accel.numerical_value_in(mm / (s * s));
     for (SuitType const suit : k_suits) {
