@@ -9,8 +9,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/platform:paths",
-        "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
+        "//src/unbound/world:flat_map",
         "//src/unbound/world:viewer_stage",
     ],
 )
@@ -24,6 +24,7 @@ cc_test(
         "//src/unbound/platform:paths",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
+        "//src/unbound/world:flat_map",
         "//src/unbound/world:viewer_stage",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -69,6 +70,48 @@ cc_test(
     ],
 )
 
+# The UI fixtures scene_viewer draws on request: pure, no SDL, no ImGui, no GPU.
+cc_library(
+    name = "scene_fixtures",
+    srcs = ["scene_fixtures.cpp"],
+    hdrs = ["scene_fixtures.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+        "//src/unbound/shell:hud_weapon_keys",
+        "//src/unbound/shell:killcam",
+        "//unbound/common:units",
+        "//unbound/game:bot_name",
+        "//unbound/profile:data",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "scene_fixtures_test",
+    srcs = ["scene_fixtures_test.cc"],
+    deps = [
+        ":scene_fixtures",
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+        "//src/unbound/shell:hud_weapon_keys",
+        "//src/unbound/shell:killcam",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:bot_name",
+        "//unbound/profile:data",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
 # and scene_trace (a plain-text state trace, no GPU). Testonly because
 # resolveLoadout/buildSceneSetup pull in app:session, itself already testonly-adjacent via
@@ -86,7 +129,7 @@ cc_library(
         "//src/unbound/app:session",
         "//src/unbound/config",
         "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
+        "//src/unbound/platform:paths",
         "//src/unbound/render:api",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
@@ -119,14 +162,17 @@ cc_test(
     name = "scene_runner_test",
     srcs = ["scene_runner_test.cc"],
     deps = [
+        ":scene_map",
         ":scene_runner",
         ":scene_script",
         "//src/unbound/config",
+        "//src/unbound/config:loadout_config",
         "//src/unbound/physics:sim",
         "//src/unbound/render:api",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//src/unbound/world:viewer_stage",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -139,6 +185,7 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
@@ -209,6 +256,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_fixtures",
         ":scene_map",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
@@ -219,10 +267,12 @@ cc_binary(
         "//src/unbound/shell:frame_scene",
         "//src/unbound/shell:hud_state",
         "//src/unbound/shell:hud_weapon_keys",
+        "//src/unbound/shell:killcam",
         "//src/unbound/config:loadout_config",
         "//src/unbound/app:loadout_screen",
         "//src/unbound/app:offscreen_renderer",
         "//src/unbound/app:preview_overlays",
+        "//src/unbound/app:round_ledger",
         "//src/unbound/app:screenshot_writer",
         "//src/unbound/app:session",
         "//src/unbound/app:shell_panels",
@@ -231,7 +281,6 @@ cc_binary(
         "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
-        "//src/unbound/platform:paths",
         "//src/unbound/render:api",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",
@@ -282,7 +331,6 @@ cc_binary(
         ":scene_script",
         "//src/unbound/config:loadout_config",
         "//src/unbound/config",
-        "//src/unbound/platform:paths",
         "//src/unbound/world",
     ],
 )
@@ -325,6 +373,7 @@ cc_test(
     # a process API that exists there.
     target_compatible_with = ["@platforms//os:linux"],
     data = [
+        ":scene_trace",
         ":scene_viewer",
         "//maps:dangerous_crossing_t2_fpsmap",
         "//maps:rolling_hills_fpsmap",

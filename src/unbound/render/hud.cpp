@@ -227,7 +227,7 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h) {
     render::ProfileWindowRect const rect = render::profileWindowRect(display_w, display_h);
     ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowCollapsed(true, ImGuiCond_Once);
+    if (!hud_state.profile_expanded) ImGui::SetNextWindowCollapsed(true, ImGuiCond_Once);
     ImGui::Begin("Profile", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
     drawProfileSection("main", hud_state.main_profile.get());
     ImGui::Separator();
@@ -245,8 +245,11 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
     ImGui::SetNextWindowPos(ImVec2(k_player_debug_default_x, k_player_debug_default_y),
                             ImGuiCond_FirstUseEver);
     ImGui::Begin("Player Debug", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    auto const tab_flags = [&hud_state](DebugPanelTab tab) {
+        return hud_state.debug_tab == tab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+    };
     if (ImGui::BeginTabBar("PlayerDebugTabs")) {
-        if (ImGui::BeginTabItem("Player")) {
+        if (ImGui::BeginTabItem("Player", nullptr, tab_flags(DebugPanelTab::k_player))) {
             if (!hud_state.has_player_state) {
                 ImGui::TextUnformatted("spectating: free fly");
             } else {
@@ -288,7 +291,7 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
             }
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Timing")) {
+        if (ImGui::BeginTabItem("Timing", nullptr, tab_flags(DebugPanelTab::k_timing))) {
             ImGui::Text("render fps: %.1f (physics fixed at 100 Hz)", hud_state.fps);
             if (hud_state.ping.available) {
                 ImGui::Text("ping: %.0f ms", hud_state.ping.rtt_ms);
@@ -311,7 +314,7 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
             }
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Controls")) {
+        if (ImGui::BeginTabItem("Controls", nullptr, tab_flags(DebugPanelTab::k_controls))) {
             ImGui::Text(
                 "A/D move, Ctrl jump, Space ski, W/RMB jet (dir + 2x tap = dash), wheel "
                 "zoom");

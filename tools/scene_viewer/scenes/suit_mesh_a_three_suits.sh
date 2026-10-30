@@ -32,6 +32,7 @@ for model in mesh body; do
             fi
             "$V" \
                 --out "$out/${model}_${size}/$camera" \
+                --map flat \
                 --suit medium \
                 --agent "suit=light,$light_at" \
                 --agent "suit=heavy,$heavy_at" \

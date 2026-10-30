@@ -21,6 +21,7 @@ for cs in "side 1280x720 8000" "top 1920x1080 5000"; do
     set -- $cs
     "$V" \
         --out "$out/$1" \
+        --map flat \
         --suit heavy --ego-team 1 \
         --grenade ground_mine:explosive \
         --agent "suit=light,team=1,x=-3000,grenade=ground_mine:impulse" \

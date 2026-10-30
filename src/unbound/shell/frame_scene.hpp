@@ -60,14 +60,6 @@ struct FrameSceneInput {
     /// are what a caller with no FOV state of its own (tools/scene_viewer) leaves in place.
     double fov_target_deg = 90.0;
     double fov_transition_ms = 0.0;
-    /// nullopt keeps the third-person camera following `look_heading_yaw` (ordinary game
-    /// behaviour); set to make it orbit at a different yaw than the ego's own aim direction --
-    /// see `FrameScene::third_person_camera_yaw`.
-    std::optional<double> third_person_camera_yaw;
-    /// nullopt keeps the third-person camera's arm horizontal-only (ordinary game behaviour); set
-    /// to lift the arm itself above geometry a horizontal offset would clip into -- see
-    /// `FrameScene::third_person_camera_pitch`.
-    std::optional<double> third_person_camera_pitch;
     /// nullopt keeps the legacy third-person placement; set to the active port's rig -- see
     /// `FrameScene::third_person_rig`.
     std::optional<ThirdPersonRig> third_person_rig;

@@ -26,7 +26,7 @@ CameraPose followCameraPose(PlayerState const& agent, ui::FollowView view,
     } else {
         double const height_mm = toMillimetersF64(suit::describe(agent.spawn.suit_type).height) +
                                  rig.height_above_head_mm;
-        render::updateThirdPersonCamera(&camera, anchor, look.yaw_rad, look.pitch_rad, 0.0,
+        render::updateThirdPersonCamera(&camera, anchor, look.yaw_rad, look.pitch_rad,
                                         rig.distance_mm * distance_scale, height_mm, rig.side_mm,
                                         map);
     }

@@ -1,19 +1,14 @@
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <exception>
-#include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <variant>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
-#include "src/unbound/platform/paths.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
@@ -22,51 +17,13 @@
 // tools/scene_viewer/scene_trace: the sandbox-runnable half of scene_viewer -- everything
 // scene_viewer.cpp does EXCEPT rendering: parses the same argv grammar, builds the scene through
 // :scene_runner, steps it through the real stepWorld, and either writes the plain-text trace or
-// checks two from-scratch runs agree, then exits. Never links render/*, SDL or net.
+// checks two from-scratch runs agree, then exits. Exit codes: 0 success; 2 bad argument; 4 the two
+// runs diverged; 5 the map cannot be loaded, the config load failed or the trace write failed.
+// Never links render/*, SDL or net.
 
 namespace {
 
 using unbound::tools::SceneScript;
-
-// Mirrors scene_viewer.cpp's own resolveConfigDir: UNBOUND_CONFIG_DIR when set and non-empty,
-// else the game's own runtime configs/ directory.
-[[nodiscard]] std::string resolveConfigDir() {
-    if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
-        env_dir != nullptr && env_dir[0] != '\0') {
-        return env_dir;
-    }
-    return unbound::platform::resolveRuntimePath("configs");
-}
-
-// True iff some agent (the ego or a scripted one) asks for a saved config loadout -- the gate
-// for loading the real configs/ directory instead of a default-constructed GameConfig.
-[[nodiscard]] bool anyAgentNeedsSavedConfig(SceneScript const& script) {
-    for (unbound::tools::SceneAgentSpec const& agent : script.agents) {
-        if (agent.loadout_index != 0) return true;
-    }
-    return false;
-}
-
-// Writes `trace` to stdout ("-") or to `path` (parent directories created first), returning
-// false (with a stderr message) on a write failure.
-[[nodiscard]] bool writeTrace(std::string const& path, std::string const& trace) {
-    if (path == "-") {
-        std::fwrite(trace.data(), 1, trace.size(), stdout);
-        return true;
-    }
-    std::filesystem::path const fs_path(path);
-    if (fs_path.has_parent_path()) {
-        std::error_code error_code;
-        std::filesystem::create_directories(fs_path.parent_path(), error_code);
-    }
-    std::ofstream file(path, std::ios::binary);
-    if (!file) {
-        std::fprintf(stderr, "scene_trace: cannot write '%s'\n", path.c_str());
-        return false;
-    }
-    file.write(trace.data(), static_cast<std::streamsize>(trace.size()));
-    return static_cast<bool>(file);
-}
 
 }  // namespace
 
@@ -87,9 +44,7 @@ int main(int argc, char** argv) {
     try {
         map = unbound::tools::resolveSceneMap(script.map_name);
         unbound::app::installLoadoutChoices();
-        if (anyAgentNeedsSavedConfig(script)) {
-            config = unbound::loadGameConfigFromDomains(resolveConfigDir());
-        }
+        config = unbound::tools::loadSceneConfig(script);
     } catch (std::exception const& e) {
         std::fprintf(stderr, "scene_trace: %s\n", e.what());
         return 5;
@@ -107,7 +62,7 @@ int main(int argc, char** argv) {
             world = std::move(stepped.world);
             unbound::tools::appendTrace(&trace, world, stepped.events);
         }
-        if (!writeTrace(script.trace_path, trace)) return 5;
+        if (!unbound::tools::writeSceneTrace("scene_trace", script.trace_path, trace)) return 5;
     }
 
     if (script.verify_determinism) {

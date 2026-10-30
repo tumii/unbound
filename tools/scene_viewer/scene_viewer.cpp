@@ -1,10 +1,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <exception>
 #include <fstream>
 #include <memory>
@@ -21,6 +19,7 @@
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/offscreen_renderer.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
+#include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/session_view.hpp"
@@ -32,7 +31,6 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -42,6 +40,7 @@
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
+#include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -54,6 +53,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "tools/scene_viewer/scene_fixtures.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
@@ -72,10 +72,12 @@
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
 
-// tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
+// tools/scene_viewer: boots a renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the
 // scripted commands at 100 Hz, and writes a screenshot at every scripted
-// time. Never links net/serve; the only sim it drives is the one it steps itself.
+// time. Never links net/serve; the only sim it drives is the one it steps itself. Exit codes: 0
+// success; 2 bad argument, unloadable map or unreadable hud file, `--verify-determinism`, or a free
+// camera shot skipped; 3 GPU or window failure; 5 the trace write failed.
 
 namespace {
 
@@ -84,25 +86,11 @@ using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 
 // ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
-// ISSUE 26-09-03-13 Scene viewer: depth line, config reads, ledger, trace
-constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
 // The HUD's fps/ping readout has no measured frame time or network round
 // trip in a scripted run -- these are an engineering choice (readable,
 // non-alarm numbers) rather than a real sample.
 constexpr double k_scripted_fps = 120.0;
 constexpr double k_scripted_ping_ms = 25.0;
-
-// The config directory both the numeric `--loadout` load and every menu's own file listing
-// (config_menu's load/save-as combos, loadout_screen's saved file) read: `UNBOUND_CONFIG_DIR`
-// when set and non-empty, else the game's own runtime `configs/` -- the one rule `resolveLoadout`
-// and the menus share.
-[[nodiscard]] std::string resolveConfigDir() {
-    if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
-        env_dir != nullptr && env_dir[0] != '\0') {
-        return env_dir;
-    }
-    return unbound::platform::resolveRuntimePath("configs");
-}
 
 // The `--spectator-rows <n>` fixture -- `n` players on each of teams 1 and 2 with long roster
 // names, cycling suits/weapons/vitals/speeds; team 1's last player is dead (a present stats row
@@ -240,39 +228,6 @@ struct HudLayoutResolution {
     return set;
 }
 
-// How `--camera` maps to the abstract Renderer's own camera state.
-// front/side/back/top all render through ViewMode::k_third with the agent's
-// own aim direction held at a SCRIPT-FIXED yaw/pitch (`fixed_yaw`/
-// `fixed_pitch`, ignoring any scripted `look` actions) -- but the third-
-// person camera itself orbits around that fixed pose at `camera_yaw`/
-// `camera_position_pitch` instead of following it, since
-// FrameScene::look_heading_yaw/look_view_pitch alone would otherwise drive
-// the camera position AND the held-item aim direction together, so every
-// fixed yaw produced the same camera-relative framing. `camera_yaw` values
-// are chosen relative to `fixed_yaw`'s 0, and name the CAMERA's own look direction, not the
-// side it stands on: `updateThirdPersonCamera` places the camera at `pivot - heading *
-// distance` and points it along `heading` (built from `camera_yaw`) -- the camera always
-// stands on the side OPPOSITE the way it looks. `camera_yaw` 0 looks along the agent's own
-// facing direction, so the camera stands BEHIND the agent and looks through it, showing its
-// BACK; `camera_yaw` pi looks the other way, so the camera stands in FRONT of the agent
-// looking back at it, showing its FRONT. Hence `k_front` uses pi and `k_back` uses 0. side orbits a
-// quarter turn (a true profile, symmetric either way). `top` instead sets `camera_position_pitch`
-// close to -pi/2 -- the third-person arm is otherwise horizontal-only (view_cameras.hpp), so a
-// merely steep LOOK pitch at the ordinary camera height still clips into any tall geometry between
-// the ordinary camera position and straight up; lifting the arm itself gives a genuine overhead
-// vantage instead. first/
-// third instead read the yaw/pitch the script's own `look` actions resolved to, tick by tick --
-// "the app's own cameras" -- and never set `camera_yaw`/ `camera_position_pitch` (nullopt keeps the
-// camera following that same scripted look, exactly like the real game).
-struct CameraPlan {
-    unbound::ViewMode view_mode = unbound::ViewMode::k_third;
-    bool scripted_look = false;
-    double fixed_yaw = 0.0;
-    double fixed_pitch = 0.0;
-    std::optional<double> camera_yaw;
-    std::optional<double> camera_position_pitch;
-};
-
 // `--camera third`'s framing: `GameConfig{}`'s default rig for view port `port` (1..3), metres
 // converted to mm, the same values the game's own third-person ports start from.
 // ISSUE 26-09-13-08 Port-to-rig conversion written three times
@@ -290,29 +245,10 @@ struct CameraPlan {
     return unbound::ThirdPersonRig{distance_m * 1000.0, height_m * 1000.0, side_m * 1000.0};
 }
 
-[[nodiscard]] CameraPlan cameraPlanFor(SceneCamera camera) {
-    switch (camera) {
-        case SceneCamera::k_front:
-            return CameraPlan{unbound::ViewMode::k_third, false,       0.0, 0.0,
-                              std::numbers::pi,           std::nullopt};
-        case SceneCamera::k_back:
-            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, 0.0, std::nullopt};
-        case SceneCamera::k_side:
-            return CameraPlan{unbound::ViewMode::k_third, false,       0.0, 0.0,
-                              std::numbers::pi / 2.0,     std::nullopt};
-        case SceneCamera::k_top:
-            return CameraPlan{
-                unbound::ViewMode::k_third, false, 0.0, -unbound::render::k_third_pitch_limit, 0.0,
-                -std::numbers::pi / 2.0};
-        case SceneCamera::k_first:
-            return CameraPlan{
-                unbound::ViewMode::k_first, true, 0.0, 0.0, std::nullopt, std::nullopt};
-        case SceneCamera::k_third:
-        case SceneCamera::k_free:
-            return CameraPlan{
-                unbound::ViewMode::k_third, true, 0.0, 0.0, std::nullopt, std::nullopt};
-    }
-    return CameraPlan{};
+/// \brief The render view of `camera`: first-person for `k_first`, else third-person, under which
+///   the orbit and free cameras' `camera_override` draws the ego's body.
+[[nodiscard]] unbound::ViewMode viewModeFor(SceneCamera camera) {
+    return camera == SceneCamera::k_first ? unbound::ViewMode::k_first : unbound::ViewMode::k_third;
 }
 
 // How `--menu` maps onto `AppMode`: `k_map_select` is the game's own bird's-eye join screen
@@ -331,6 +267,19 @@ struct CameraPlan {
             return unbound::AppMode::k_playing;
     }
     return unbound::AppMode::k_playing;
+}
+
+/// \brief The HUD's Player Debug tab named by `--debug-tab`.
+[[nodiscard]] unbound::DebugPanelTab debugPanelTab(unbound::tools::SceneDebugTab tab) {
+    switch (tab) {
+        case unbound::tools::SceneDebugTab::k_player:
+            return unbound::DebugPanelTab::k_player;
+        case unbound::tools::SceneDebugTab::k_timing:
+            return unbound::DebugPanelTab::k_timing;
+        case unbound::tools::SceneDebugTab::k_controls:
+            return unbound::DebugPanelTab::k_controls;
+    }
+    return unbound::DebugPanelTab::k_player;
 }
 
 [[nodiscard]] unbound::Color colorOf(unbound::tools::SceneColor c) {
@@ -374,6 +323,10 @@ int main(int argc, char** argv) {
         return 2;
     }
     SceneScript const script = std::get<SceneScript>(parsed);
+    if (script.verify_determinism) {
+        std::fprintf(stderr, "scene_viewer: --verify-determinism needs scene_trace\n");
+        return 2;
+    }
 
     unbound::GameMap map;
     try {
@@ -383,11 +336,9 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    std::string const config_dir = resolveConfigDir();
+    std::string const config_dir = unbound::tools::sceneConfigDir();
     unbound::app::installLoadoutChoices();
-    unbound::GameConfig config = script.loadout_index != 0
-                                     ? unbound::loadGameConfigFromDomains(config_dir)
-                                     : unbound::GameConfig{};
+    unbound::GameConfig config = unbound::tools::loadSceneConfig(script);
 
     std::variant<HudLayoutResolution, std::string> hud_resolved = resolveHudLayout(script);
     if (std::holds_alternative<std::string>(hud_resolved)) {
@@ -611,6 +562,7 @@ int main(int argc, char** argv) {
     unbound::app::ConfigMenuState config_menu;
     if (script.menu == SceneMenu::k_config) {
         unbound::app::openConfigMenu(&config_menu, config_dir);
+        config_menu.show_advanced = script.menu_advanced;
     }
     unbound::app::LoadoutScreen loadout_screen;
     if (script.menu == SceneMenu::k_loadout) {
@@ -619,33 +571,35 @@ int main(int argc, char** argv) {
             loadout_screen.selected_row = script.loadout_index;
         }
         loadout_screen.focused_slot = script.menu_focus;
+        if (script.weapons.has_value() || script.grenade.has_value() ||
+            script.arm_item != unbound::ArmItem::k_grenade) {
+            std::size_t const row = static_cast<std::size_t>(std::max(script.loadout_index, 1));
+            loadout_screen.rows[row - 1].loadout = unbound::tools::resolveLoadout(script, config);
+        }
     }
     unbound::ui::JoinFunnel const join_funnel{};
 
     std::int64_t const last_tick = unbound::tools::lastSceneTick(script);
+    std::shared_ptr<unbound::profile::LiveProfile const> const scene_profile =
+        script.profile_fixture ? unbound::tools::sceneLiveProfile("main") : nullptr;
 
+    bool const backend_2d = script.backend == unbound::tools::SceneBackend::k_2d;
     std::unique_ptr<unbound::app::OffscreenRenderer> offscreen =
-        unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height);
+        unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height,
+                                                backend_2d ? unbound::app::OffscreenBackend::k_2d
+                                                           : unbound::app::OffscreenBackend::k_3d);
     if (!offscreen) return 3;
     unbound::Renderer& renderer = offscreen->renderer();
-
-    // Sets the third-person dolly to exactly `--distance`: onMouseWheel's own
-    // formula is `dolly *= step^(-wheel_y)`, so this is its inverse, solved
-    // once instead of stepped notch by notch.
-    double const wheel_y =
-        -std::log(script.distance_mm / unbound::render::k_third_distance_default_mm) /
-        std::log(unbound::render::k_chase_dolly_step);
-    if (script.camera != unbound::tools::SceneCamera::k_third) {
-        renderer.onMouseWheel(static_cast<float>(wheel_y), unbound::ViewMode::k_third);
-    }
-
-    CameraPlan const camera_plan = cameraPlanFor(script.camera);
 
     // The most recent stepWorld's per-agent force breakdown (thruster flames, debug overlays).
     std::vector<unbound::AgentDebugSample> agent_debug;
     // The presentation folded from every stepWorld so far (the dash flash, shield flash, swap,
     // barrel spin, ski and grapple-miss looks), drawn with the world like the game's.
     unbound::WorldPresentation presentation;
+    unbound::RoundLedger round_ledger;
+    std::string trace;
+    // The pose a shot keeps after the orbit camera's subject has left the world.
+    std::optional<unbound::CameraPose> last_orbit_pose;
     unbound::visibility::KnowledgeTracker knowledge_tracker;
     unbound::TeamKnowledge const* knowledge = nullptr;
     bool free_camera_failed = false;
@@ -663,12 +617,12 @@ int main(int argc, char** argv) {
             }
             return;
         }
-        double const look_yaw = camera_plan.scripted_look
-                                    ? unbound::yawFromQuantum(in.controls.view_yaw)
-                                    : camera_plan.fixed_yaw;
-        double const look_pitch = camera_plan.scripted_look
-                                      ? unbound::pitchFromQuantum(in.controls.view_pitch)
-                                      : camera_plan.fixed_pitch;
+        if (std::optional<unbound::CameraPose> const orbit_pose =
+                unbound::tools::sceneOrbitCameraPose(script, world)) {
+            last_orbit_pose = orbit_pose;
+        }
+        double const look_yaw = unbound::yawFromQuantum(in.controls.view_yaw);
+        double const look_pitch = unbound::pitchFromQuantum(in.controls.view_pitch);
         unbound::AppMode const app_mode = appModeForMenu(script.menu);
 
         unbound::app::FrameSceneInput scene_input;
@@ -678,19 +632,15 @@ int main(int argc, char** argv) {
                                 static_cast<double>(unbound::k_physics_tick_ns);
         scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
-        scene_input.view_mode = camera_plan.view_mode;
-        scene_input.camera_override = free_pose;
+        scene_input.view_mode = backend_2d ? unbound::ViewMode::k_side : viewModeFor(script.camera);
+        scene_input.camera_override =
+            backend_2d ? std::nullopt : (free_pose.has_value() ? free_pose : last_orbit_pose);
         scene_input.fly_active = false;
         scene_input.debug_overlay = script.debug_overlay;
         scene_input.look_heading_yaw = look_yaw;
         scene_input.look_view_pitch = look_pitch;
         scene_input.fov_target_deg = script.fov_deg;
         scene_input.fov_transition_ms = 0.0;
-        scene_input.third_person_camera_yaw =
-            camera_plan.scripted_look ? std::nullopt
-                                      : std::optional<double>(camera_plan.fixed_yaw +
-                                                              camera_plan.camera_yaw.value_or(0.0));
-        scene_input.third_person_camera_pitch = camera_plan.camera_position_pitch;
         if (script.camera == unbound::tools::SceneCamera::k_third) {
             scene_input.third_person_rig = defaultThirdPortRig(script.third_port);
         }
@@ -728,6 +678,7 @@ int main(int argc, char** argv) {
         scene_input.deployables.insert(scene_input.deployables.end(), world.deployables.begin(),
                                        world.deployables.end());
         scene_input.rubber_patches = world.rubber_patches;
+        scene_input.ended_rounds = round_ledger.ended();
         scene_input.flags = world.flags;
         scene_input.presentation = presentation;
         scene_input.agent_debug = agent_debug;
@@ -788,7 +739,7 @@ int main(int argc, char** argv) {
                         continue;
                     }
                     preview_inputs.path_subject = world.agents[k];
-                    preview_inputs.held = predict_inputs.agent_inputs[k].controls;
+                    preview_inputs.path_held = predict_inputs.agent_inputs[k].controls;
                     preview_inputs.show_path = true;
                 }
             }
@@ -806,6 +757,10 @@ int main(int argc, char** argv) {
             unbound::app::ballisticTilts(world.agents, map, unbound::effectiveConstraint(world));
         scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
             scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
+        if (script.scoreboard) {
+            scene.show_scoreboard = true;
+            scene.scoreboard = unbound::tools::sceneScoreRows(world);
+        }
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
             scene.spawn_zone_team = 0;
@@ -897,8 +852,16 @@ int main(int argc, char** argv) {
             shell_hud_inputs.spectator_layout = true;
             shell_hud_inputs.spectator_rows = &spectator_rows;
         }
-        unbound::HudState const hud_state = unbound::app::buildHudState(
+        unbound::HudState hud_state = unbound::app::buildHudState(
             unbound::app::hudStateInputFrom(session_view, shell_hud_inputs));
+        hud_state.main_profile = scene_profile;
+        hud_state.profile_expanded = script.profile_fixture;
+        if (script.debug_tab.has_value()) hud_state.debug_tab = debugPanelTab(*script.debug_tab);
+        if (script.death_prompt.has_value()) {
+            hud_state.death_prompt = unbound::tools::sceneDeathPrompt(
+                *script.death_prompt, script.death_prompt_blink, config, script.width,
+                script.height, scene_input.now_ns);
+        }
 
         if (want_screenshot) renderer.requestScreenshot();
         renderer.beginFrame();
@@ -908,8 +871,10 @@ int main(int argc, char** argv) {
         int const ui_h = static_cast<int>(ui.height);
         switch (script.menu) {
             case SceneMenu::k_connecting:
-                unbound::app::drawConnectingBox("scene_viewer", 0, ui_w, ui_h,
-                                                unbound::ConnectProgress{});
+                unbound::app::drawConnectingBox(
+                    "scene_viewer", 0, ui_w, ui_h,
+                    unbound::ConnectProgress{.seconds_waiting =
+                                                 script.connect_seconds.value_or(0.0)});
                 break;
             case SceneMenu::k_config: {
                 unbound::app::drawModalDim();
@@ -949,6 +914,9 @@ int main(int argc, char** argv) {
             case SceneMenu::k_none:
                 break;
         }
+        if (script.killcam_label.has_value()) {
+            unbound::app::drawKillCamLabel(unbound::app::killCamLabel(*script.killcam_label));
+        }
         if (script.voice_menu.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
                 hud.present ? hud.layout : unbound::render::HudLayout{});
@@ -976,7 +944,12 @@ int main(int argc, char** argv) {
     // rendered (every single-shot script) would otherwise create it and hide it in the same frame.
     // One throwaway frame here (no screenshot requested, discarded output) lets the window exist
     // before the real tick loop's first render_tick call, so it always draws from that call on.
-    if (script.debug_panel || script.menu != SceneMenu::k_none) {
+    // The scoreboard is such a window too; a forced Player Debug tab needs a second frame for the
+    // auto-resize to fit the tab's contents.
+    if (script.debug_panel || script.scoreboard || script.menu != SceneMenu::k_none) {
+        render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false, 0);
+    }
+    if (script.debug_tab.has_value()) {
         render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false, 0);
     }
 
@@ -997,17 +970,28 @@ int main(int argc, char** argv) {
         unbound::WorldState const before = world;
         world = unbound::stepWorld(world, world_input, map, nullptr, &events, &agent_debug);
         presentation = unbound::foldWorldPresentation(presentation, before, world, events);
+        round_ledger.observe(world);
+        if (!script.trace_path.empty()) unbound::tools::appendTrace(&trace, world, events);
         if (script.knowledge && !world.agents.empty()) {
             std::optional<unbound::KnowledgeSide> const side = unbound::knowledgeSideFor(
                 true, world.agents.front().spawn.agent_id, world.agents.front().spawn.team_id);
             knowledge = side.has_value() ? &knowledge_tracker.update(world, map, *side) : nullptr;
         }
         SDL_PumpEvents();
-        for (std::int64_t const shot_ms : unbound::tools::sceneShotsInTick(script, tick)) {
+        std::vector<std::int64_t> const shots = unbound::tools::sceneShotsInTick(script, tick);
+        if (shots.empty()) {
+            render_tick(tick, ego_input, /*want_screenshot=*/false,
+                        tick * unbound::tools::k_scene_tick_ms);
+        }
+        for (std::int64_t const shot_ms : shots) {
             render_tick(tick, ego_input, /*want_screenshot=*/true, shot_ms);
         }
     }
 
     offscreen.reset();
+    if (!script.trace_path.empty() &&
+        !unbound::tools::writeSceneTrace("scene_viewer", script.trace_path, trace)) {
+        return 5;
+    }
     return free_camera_failed ? 2 : 0;
 }
