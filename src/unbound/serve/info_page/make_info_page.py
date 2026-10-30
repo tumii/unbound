@@ -431,12 +431,11 @@ def graph_rows(weapons):
     'sidearm', else the SIZE_LABELS label of the category). A weapon is keyed by its family; a
     sidearm whose name or family is a SIDEARM_ROWS key is keyed by that key's value instead, so it
     joins that family's row; any other sidearm gets a row of its own. Row order: the rows of
-    LEAD_FAMILIES first, in that order (a LEAD_FAMILIES entry without graphed weapons is skipped),
-    then the remaining rows in first-appearance order in `weapons` of their non-sidearm weapons
-    (a row without any at its sidearm's position). The title is `family_title` of the row's
+    LEAD_FAMILIES first, in that order, then the remaining rows in first-appearance order in
+    `weapons` of their non-sidearm weapons (a row without any at its sidearm's position). The title is `family_title` of the row's
     non-sidearm weapons, or the sidearm's display name for a row without any.
     Raises ValueError when a SIDEARM_ROWS key names no graphed weapon's name or family, or a
-    value names no graphed weapon's family."""
+    value or a LEAD_FAMILIES entry names no graphed weapon's family."""
     shown = graphed_weapons(weapons)
     names = {w['name'] for w in shown} | {w['family'] for w in shown}
     families = {w['family'] for w in shown}
@@ -445,6 +444,9 @@ def graph_rows(weapons):
             raise ValueError(f'SIDEARM_ROWS: {sidearm!r} names no graphed weapon')
         if family not in families:
             raise ValueError(f'SIDEARM_ROWS: {family!r} names no graphed weapon family')
+    for family in LEAD_FAMILIES:
+        if family not in families:
+            raise ValueError(f'LEAD_FAMILIES: {family!r} names no graphed weapon family')
     rows = {}
     sized_at = {}
     sidearm_at = {}
@@ -456,7 +458,7 @@ def graph_rows(weapons):
         else:
             sized_at.setdefault(key, index)
         rows.setdefault(key, {})[graph_column(w)] = w
-    lead = [key for key in LEAD_FAMILIES if key in rows]
+    lead = list(LEAD_FAMILIES)
     rest = sorted((key for key in rows if key not in lead),
                   key=lambda key: sized_at.get(key, sidearm_at.get(key)))
     result = []
