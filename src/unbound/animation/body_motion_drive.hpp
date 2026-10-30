@@ -80,7 +80,7 @@
 //      (35.2 mm); heavy chaingun M, the forearm (2.8 mm) and the hand (46.6 mm) at -77; the light's
 //      arms never.
 // E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
-// `k_walk_min_speed` and 3 times the leg-limited speed, stride phases in 1/16 steps; E forward,
+// `k_walk_min_speed` and `k_run_top_speed`, gait phases in 1/16 steps; E forward,
 // backward, both sideways and diagonally at view pitches -45 to +45 in 15-degree steps, A/D
 // forward and sideways at the 5-degree grid plus the ends and every whole degree of both tapers,
 // -88 left out): on the
