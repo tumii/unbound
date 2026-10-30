@@ -146,6 +146,34 @@ cc_library(
     ],
 )
 
+# The plain data of a per-agent gait.
+cc_library(
+    name = "gait_state",
+    hdrs = ["gait_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:fundamental_types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+# The legs of a suit on foot: cadence, sweep, flight phases and the foot plant.
+cc_library(
+    name = "gait",
+    hdrs = ["gait.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":gait_state",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+    ],
+)
+
 # The target BodyMotion from an agent's state, its smoothing over presentation
 # time and the per-agent memory a renderer keeps of it. Includes no other animation header but
 # body_motion.hpp.
@@ -155,6 +183,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":body_motion",
+        ":gait",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",

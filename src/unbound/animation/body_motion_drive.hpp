@@ -8,6 +8,7 @@
 #include <unordered_map>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/gait.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -193,20 +194,9 @@ inline constexpr double k_ski_foot_lift_leg_share = 0.25;
     return restLegLength(suit) * k_ski_foot_lift_leg_share;
 }
 
-/// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
-///   it the legs rest. Engineering, a first value.
-inline constexpr Speed k_walk_min_speed = 0.3 * m / s;
-
-/// \brief The largest half step as a share of the suit's leg (hip to ankle at rest): a long
-///   walking step. Engineering, a first value.
-inline constexpr double k_step_half_leg_share = 7.0 / 20.0;
-
 /// \brief The half step per unit of horizontal speed below the leg limit, ns (150 ms: about 1.7
 ///   step cycles per second at low speed). Engineering, a first value.
 inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
-
-/// \brief The largest foot lift as a share of the suit's leg. Engineering, a first value.
-inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 
 /// \brief The steepest downward look, in radians, at which a walker takes its full stride and
 ///   `walkDrop` (`walkLookScale`; 83 degrees). Chosen with `k_walk_zero_look_down`: at steeper
