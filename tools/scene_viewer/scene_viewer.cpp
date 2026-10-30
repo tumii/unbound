@@ -75,7 +75,7 @@
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
 
-// tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
+// tools/scene_viewer: boots a renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the
 // scripted commands at 100 Hz, and writes a screenshot at every scripted
 // time. Never links net/serve; the only sim it drives is the one it steps itself.
@@ -628,8 +628,11 @@ int main(int argc, char** argv) {
     std::shared_ptr<unbound::profile::LiveProfile const> const scene_profile =
         script.profile_fixture ? unbound::tools::sceneLiveProfile("main") : nullptr;
 
+    bool const backend_2d = script.backend == unbound::tools::SceneBackend::k_2d;
     std::unique_ptr<unbound::app::OffscreenRenderer> offscreen =
-        unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height);
+        unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height,
+                                                backend_2d ? unbound::app::OffscreenBackend::k_2d
+                                                           : unbound::app::OffscreenBackend::k_3d);
     if (!offscreen) return 3;
     unbound::Renderer& renderer = offscreen->renderer();
 
@@ -690,8 +693,9 @@ int main(int argc, char** argv) {
                                 static_cast<double>(unbound::k_physics_tick_ns);
         scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
-        scene_input.view_mode = camera_plan.view_mode;
-        scene_input.camera_override = free_pose.has_value() ? free_pose : last_orbit_pose;
+        scene_input.view_mode = backend_2d ? unbound::ViewMode::k_side : camera_plan.view_mode;
+        scene_input.camera_override =
+            backend_2d ? std::nullopt : (free_pose.has_value() ? free_pose : last_orbit_pose);
         scene_input.fly_active = false;
         scene_input.debug_overlay = script.debug_overlay;
         scene_input.look_heading_yaw = look_yaw;
