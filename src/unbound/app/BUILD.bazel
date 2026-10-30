@@ -1164,7 +1164,11 @@ cc_library(
         "@imgui",
     ] + select({
         "//src/unbound/render:backend_2d_flag": [],
-        "//conditions:default": ["//src/unbound/render:backend_3d"],
+        "//src/unbound/render:backend_3d_flag": ["//src/unbound/render:backend_3d"],
+        "//conditions:default": [
+            "//src/unbound/render:backend_2d",
+            "//src/unbound/render:backend_3d",
+        ],
     }),
 )
 
