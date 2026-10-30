@@ -36,7 +36,6 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
 constexpr std::int64_t k_frame_ns = 1'000'000'000 / 60;
-constexpr std::int64_t k_strafe_leg_ns = 400'000'000;
 constexpr std::int64_t k_run_ns = 3'000'000'000;
 constexpr std::uint64_t k_agent = 1;
 
@@ -54,6 +53,33 @@ PlayerState strafer(suit::SuitType suit) {
     return agent;
 }
 
+// A foot is down within `k_gait_plant_flight_ns` plus two frames of a plant's foot leaving.
+class AirWatch {
+   public:
+    void see(GaitState const& gait, std::int64_t now_ns) {
+        if (m_armed && !gait.plant_armed) m_fired = true;
+        m_armed = gait.plant_armed;
+        std::size_t const index = static_cast<std::size_t>(gait.plant_foot);
+        if (m_fired && !gait.feet[index].planted) {
+            m_fired = false;
+            ++plants;
+            if (!m_watching) m_left_ns = now_ns;
+            m_watching = true;
+        }
+        if (m_watching && (gait.feet[0].planted || gait.feet[1].planted)) m_watching = false;
+        if (m_watching) {
+            EXPECT_LE(now_ns - m_left_ns, k_gait_plant_flight_ns + 2 * k_frame_ns) << "t " << now_ns;
+        }
+    }
+    int plants = 0;
+
+   private:
+    bool m_armed = true;
+    bool m_fired = false;
+    bool m_watching = false;
+    std::int64_t m_left_ns = 0;
+};
+
 void expectFootInvariants(FootStep const& step, double side, suit::SuitType suit, Speed speed) {
     EXPECT_LE(hypot(step.right, step.forward), legSweepRadius(suit) + 1e-6 * mm);
     EXPECT_GE(step.right * side, -1e-6 * mm);
@@ -62,10 +88,11 @@ void expectFootInvariants(FootStep const& step, double side, suit::SuitType suit
     EXPECT_LE(step.pitch, gaitToeOff(speed));
 }
 
-TEST(GaitSmokeTest, StrafingLeftAndRightTheFeetKeepTheirPlaceAndTheOuterFootIsDownAtEachTurn) {
+class GaitStrafeTest : public ::testing::TestWithParam<std::int64_t> {};
+
+TEST_P(GaitStrafeTest, TheFeetKeepTheirPlaceLandBetweenTurnsAndKeepTheAirBound) {
     GameMap const map = flatFloor();
-    // A strafe leg spends its start turning round, so it peaks short of the top speed.
-    Speed const running = k_run_top_speed * 0.8;
+    std::int64_t const k_strafe_leg_ns = GetParam();
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         WorldState world;
@@ -76,8 +103,9 @@ TEST(GaitSmokeTest, StrafingLeftAndRightTheFeetKeepTheirPlaceAndTheOuterFootIsDo
         BodyMotionHold hold;
         std::int64_t next_frame_ns = 0;
         double previous_sideways = 0.0;
-        double peak_sideways = 0.0;
-        double fastest = 0.0;
+        AirWatch air;
+        std::array<bool, 2> was_planted = {true, true};
+        int landings = 0;
         int turns = 0;
         std::int64_t const start_ns = toNanos(world.tick);
         while (toNanos(world.tick) - start_ns < k_run_ns) {
@@ -110,20 +138,58 @@ TEST(GaitSmokeTest, StrafingLeftAndRightTheFeetKeepTheirPlaceAndTheOuterFootIsDo
                 static_cast<double>(a.live.body.velocity.x.numerical_value_in(mm / s)),
                 static_cast<double>(a.live.body.velocity.y.numerical_value_in(mm / s)), 0.0};
             double const sideways = dot(velocity, heading.right);
-            peak_sideways = std::max(peak_sideways, std::abs(sideways));
-            fastest = std::max(fastest, peak_sideways);
-            if (sideways * previous_sideways < 0.0 &&
-                peak_sideways >= running.numerical_value_in(mm / s)) {
+            air.see(gait, toNanos(world.tick));
+            for (std::size_t foot = 0; foot < 2; ++foot) {
+                if (!was_planted[foot] && gait.feet[foot].planted) ++landings;
+                was_planted[foot] = gait.feet[foot].planted;
+            }
+            if (sideways * previous_sideways < 0.0) {
+                if (turns > 0) EXPECT_GE(landings, 1) << "before turn " << turns;
                 ++turns;
-                GaitFoot const outer =
-                    previous_sideways > 0.0 ? GaitFoot::k_right : GaitFoot::k_left;
-                EXPECT_TRUE(gait.feet[static_cast<std::size_t>(outer)].planted)
-                    << "turn " << turns << " from " << previous_sideways;
-                peak_sideways = 0.0;
+                landings = 0;
             }
             if (sideways != 0.0) previous_sideways = sideways;
         }
-        EXPECT_GE(turns, 3) << "fastest " << fastest << " mm/s";
+        EXPECT_GE(turns, 3);
+        EXPECT_GT(air.plants, 0);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(StrafeLegs, GaitStrafeTest,
+                         ::testing::Values(std::int64_t{400'000'000}, std::int64_t{300'000'000}));
+
+// A reversal from a run, reached at 16 start offsets: the air bound after the plant's foot leaves.
+TEST(GaitSmokeTest, AfterAReversalAFootIsDownWithinThePlantFlight) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        for (int offset = 0; offset < 16; ++offset) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " offset " << offset);
+            WorldState world;
+            world.agents.push_back(strafer(suit));
+            world.agents.front().live.body.position.x = -6000 * mm;
+            PlayerInputState in;
+            in.controls.view_yaw = yawToQuantum(std::numbers::pi / 2.0);
+            BodyMotionHold hold;
+            AirWatch air;
+            std::int64_t const start_ns = toNanos(world.tick);
+            std::int64_t const turn_ns = 500'000'000 + offset * k_frame_ns;
+            std::int64_t next_frame_ns = 0;
+            while (toNanos(world.tick) - start_ns < turn_ns + 600'000'000) {
+                bool const to_right = toNanos(world.tick) - start_ns < turn_ns;
+                in.controls.tick = world.tick + k_physics_tick_ns * ns;
+                in.controls.move_right = to_right;
+                in.controls.move_left = !to_right;
+                WorldInput wi;
+                wi.agent_inputs.push_back(AgentInput(in));
+                world = stepWorld(world, wi, map, nullptr, nullptr);
+                if (toNanos(world.tick) - start_ns < next_frame_ns) continue;
+                next_frame_ns += k_frame_ns;
+                PlayerState const& a = world.agents.front();
+                static_cast<void>(resolveBodyMotion(hold, a, weaponAimOf(a), toNanos(world.tick)));
+                air.see(hold.at(k_agent).gait, toNanos(world.tick));
+            }
+            EXPECT_GT(air.plants, 0);
+        }
     }
 }
 
