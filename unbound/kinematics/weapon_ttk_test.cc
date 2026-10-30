@@ -383,5 +383,53 @@ TEST(WeaponTtk, NoDamageGapUpToTheHeavyKillReachesShieldRegenDelay) {
     }
 }
 
+TEST(WeaponTtk, TicksCoveringRoundsUpAndClampsNonPositiveToZero) {
+    EXPECT_EQ(ticksCovering(0 * ns), 0);
+    EXPECT_EQ(ticksCovering(-1 * ns), 0);
+    EXPECT_EQ(ticksCovering(-k_physics_tick_ns * ns), 0);
+    EXPECT_EQ(ticksCovering(1 * ns), 1);
+    EXPECT_EQ(ticksCovering(k_physics_tick_ns * ns), 1);
+    EXPECT_EQ(ticksCovering((k_physics_tick_ns + 1) * ns), 2);
+    EXPECT_EQ(ticksCovering(2 * k_physics_tick_ns * ns), 2);
+}
+
+TEST(WeaponTtk, KillHitpointsIsFullShieldPlusArmor) {
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        EXPECT_EQ(killHitpoints(s.type), std::int64_t{k_shield_max_hitpoints} + s.armor) << s.name;
+    }
+}
+
+TEST(WeaponTtk, BlastDelayCoversArmDelayAndStickyFuse) {
+    int armed = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        auto const hit = directHit(w.type);
+        if (!hit) continue;
+        weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
+        if (fuse == nullptr) {
+            EXPECT_EQ(nanos(hit->blast_delay), 0) << w.name;
+            continue;
+        }
+        EXPECT_GE(nanos(hit->blast_delay), nanos(fuse->arm_delay)) << w.name;
+        if (nanos(fuse->arm_delay) > 0) ++armed;
+        if (w.behavior == weapon::ImpactBehavior::k_sticky) {
+            EXPECT_GE(nanos(hit->blast_delay), nanos(fuse->fuse_after_impact)) << w.name;
+        }
+    }
+    EXPECT_GT(armed, 0);
+}
+
+TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(WeaponType::k_mortar);
+    ASSERT_NE(fuse, nullptr);
+    DirectHit const hit = *directHit(WeaponType::k_mortar);
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        if (hitsToKill(WeaponType::k_mortar, s.type) != 1) continue;
+        if (std::int64_t{hit.pellets} * hit.impact_hp >= killHitpoints(s.type)) continue;
+        EXPECT_GE(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
+                  ticksCovering(fuse->arm_delay) * k_physics_tick_ns)
+            << s.name;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
