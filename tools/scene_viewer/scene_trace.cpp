@@ -17,7 +17,9 @@
 // tools/scene_viewer/scene_trace: the sandbox-runnable half of scene_viewer -- everything
 // scene_viewer.cpp does EXCEPT rendering: parses the same argv grammar, builds the scene through
 // :scene_runner, steps it through the real stepWorld, and either writes the plain-text trace or
-// checks two from-scratch runs agree, then exits. Never links render/*, SDL or net.
+// checks two from-scratch runs agree, then exits. Exit codes: 0 success; 2 bad argument; 4 the two
+// runs diverged; 5 the map cannot be loaded, the config load failed or the trace write failed.
+// Never links render/*, SDL or net.
 
 namespace {
 

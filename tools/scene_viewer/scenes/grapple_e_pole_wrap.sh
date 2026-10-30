@@ -3,15 +3,15 @@
 # 600 ms from 200 ms and releases aiming level at the pole, so the hook flies a short arc and holds
 # on the pole's side. From 950 ms it skis (ski held) and strafes right while its view is steered
 # round the pole, so the pre-tensioned rope swings it into an orbit about the pole. Shots from a
-# fixed world camera 16 m off the pole at suit height, on the 400 m floor: 1300 ms (attached, the agent starting
-# to swing out), then 2000, 2600, 3200, 3800 and 4400 ms around the orbit, 5000 ms (about one full
-# lap since the hook held), plus close/ at 5000 ms for the arc. Correct: the rope stays straight while it clears the pole; once the
-# agent passes behind the face the hook holds on, the rope leaves the pole on a tangent and winds
-# round it as a pink arc that grows as the agent goes round; the hook head is a small lighter-pink
-# ball at the rope's end. Wrong: the rope cutting straight through the pole, an arc floating off the
-# pole's surface, no winding by 5000 ms, the hook appearing on the pole the instant F is released.
-# Over: the rope flickering between wrapped and straight from shot to shot, or snapping on a clear
-# line.
+# fixed world camera 16 m off the pole at suit height, on the 400 m floor: 1300 ms (attached, the
+# agent starting to swing out), then 2000, 2600, 3200, 3800 and 4400 ms around the orbit, 5000 ms
+# (about one full lap since the hook held), plus close/ at 5000 ms for the arc. Correct: the rope
+# stays straight while it clears the pole; once the agent passes behind the face the hook holds on,
+# the rope leaves the pole on a tangent and winds round it as a pink arc that grows as the agent
+# goes round; the hook head is a small lighter-pink ball at the rope's end. Wrong: the rope cutting
+# straight through the pole, an arc floating off the pole's surface, no winding by 5000 ms, the hook
+# appearing on the pole the instant F is released. Over: the rope flickering between wrapped and
+# straight from shot to shot, or snapping on a clear line.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
