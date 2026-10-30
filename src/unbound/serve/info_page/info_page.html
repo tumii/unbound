@@ -433,12 +433,11 @@ html.embedded .wordmark { display:none; }
   <section class="topic" id="equipment-weapons">
     <h3>Weapons</h3>
     <p class="pitch">Every round is a projectile that inherits your velocity.</p>
-    <p class="dim">dps: damage per second of a long burst of direct hits, reloads included. per shot: impact + blast of one direct hit. TTK L / M / H: time from pulling the trigger until a light, medium or heavy suit with full shield and armor dies, point-blank, every shot a direct hit; in brackets the hits it takes. Melee ignores the shield.</p>
     <h4 class="group" id="equipment-sidearms">Sidearms</h4>
     <!--__WEAPONS_SIDEARM__-->
     <h4 class="group" id="equipment-sized">Small, medium and large weapons</h4>
     <p class="dim">Most weapons come in three sizes; the size has to fit one of the suit's
-      <a href="#equipment/stat-slots">slots</a>. Magazines read rounds / reload time.</p>
+      <a href="#equipment/stat-slots">slots</a>.</p>
     <!--__WEAPONS_SIZED__-->
     <h4 class="group" id="equipment-melee">Melee</h4>
     <!--__WEAPONS_MELEE__-->
@@ -449,9 +448,41 @@ html.embedded .wordmark { display:none; }
     <h4 class="group" id="equipment-grenades">Grenades and mines</h4>
     <p class="dim">A grenade is a chassis plus a payload, thrown by the
       <a href="#gameplay/explosives-deployables">Utility Arm</a>.</p>
-    <!--__GRENADES__-->
+    <!--__GRENADE_NOTE__-->
     <h4 class="group" id="equipment-deployables">Deployables</h4>
     <!--__WEAPONS_DEPLOYABLE__-->
+    <h4 class="group" id="equipment-damage">Damage over time</h4>
+    <p class="dim">Cumulative damage of the checked weapons against a suit at rest, flight time
+      excluded, from the first pull of the trigger. The dashed lines are the light, medium and
+      heavy suits' shield plus armor; a weapon's vertical line marks its time to kill. Drag to
+      pan, wheel or pinch to zoom (Shift: time only, Alt: damage only), double-click to reset.</p>
+    <div class="graph-viewer">
+      <!--__WEAPON_GRAPH_MATRIX__-->
+      <div class="graph-main">
+        <div class="graph-plot">
+          <svg class="graph-svg" role="img" aria-label="damage over time"></svg>
+          <div class="graph-tip" hidden></div>
+        </div>
+        <div class="graph-controls">
+          <label>accuracy <input type="range" class="graph-accuracy" min="0" max="100" step="1"
+            value="100"> <output class="graph-accuracy-value"></output></label>
+          <label>distance from target <input type="range" class="graph-distance" min="0" step="0.1"
+            value="0"> <output class="graph-distance-value"></output></label>
+        </div>
+        <p class="dim">Accuracy drops every n-th projectile (80&nbsp;%: every fifth). At distance 0
+          a hit deals impact and full blast; above 0 the impact is gone and only the blast counts,
+          falling off towards its radius.</p>
+      </div>
+    </div>
+    <script type="application/json" id="weapon-graph-data"><!--__WEAPON_GRAPH_DATA__--></script>
+    <h4 class="group" id="equipment-weapon-table">All weapons</h4>
+    <p class="dim">DpS: damage per second of a long burst of direct hits, reloads included. TTK L /
+      M / H: time from pulling the trigger until a light, medium or heavy suit with full shield and
+      armor dies, point-blank, every shot a direct hit; in brackets the hits it takes. V: muzzle
+      velocity. R: blast radius. RoF: shots per second. DpP: damage of one projectile's direct hit
+      (impact + blast). FpP: push of one projectile (hit + blast). Melee ignores the shield. A
+      payload row covers every grenade and mine chassis carrying it.</p>
+    <!--__WEAPON_TABLE__-->
   </section>
 </section>
 
