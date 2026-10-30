@@ -681,9 +681,7 @@ std::vector<BodyMotion> someMotions() {
     motions[3].root_pitch = 0.2;
     motions[3].root_roll = -0.15;
     motions[4].drop = 60.0 * mm;
-    motions[4].stride_forward = 120.0 * mm;
-    motions[4].stride_lift = 40.0 * mm;
-    motions[4].stride_phase = 0.3;
+    motions[4].right_foot = {.forward = 120.0 * mm, .lift = 40.0 * mm};
     motions[5].foot_lift = 50.0 * mm;
     motions[5].head_pitch = -0.8;
     return motions;

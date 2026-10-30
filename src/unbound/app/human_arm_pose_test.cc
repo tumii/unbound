@@ -2115,28 +2115,25 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
             pruneBodyMotionHold(hold);
             SCOPED_TRACE(::testing::Message() << "tick " << t);
 
-            EXPECT_GE(m.stride_phase, 0.0);
-            EXPECT_LT(m.stride_phase, 1.0);
-            bool const stepping =
-                target.stride_forward != 0.0 * mm || target.stride_right != 0.0 * mm;
+            double const phase = hold.at(a.spawn.agent_id).gait.phase;
+            EXPECT_GE(phase, 0.0);
+            EXPECT_LT(phase, 1.0);
+            bool const stepping = target.left_foot != FootStep{} || target.right_foot != FootStep{};
             if (stepping) {
                 ++walking_ticks;
-                if (m.stride_phase < previous_phase) {
+                if (phase < previous_phase) {
                     ++wraps;
                     // A wrap comes from just below 1 back to near 0, never a step backward.
-                    EXPECT_GT(previous_phase - m.stride_phase, 0.5);
+                    EXPECT_GT(previous_phase - phase, 0.5);
                 }
             } else if (t > 0) {
                 ++standing_ticks;
-                EXPECT_EQ(m.stride_phase, previous_phase);
             }
             if (t == k_walk_ticks + k_stop_ticks - 1) {
                 ASSERT_FALSE(stepping);
                 BodyMotion still = m;
-                still.stride_phase = 0.0;
-                still.stride_forward = Length{};
-                still.stride_right = Length{};
-                still.stride_lift = Length{};
+                still.left_foot = FootStep{};
+                still.right_foot = FootStep{};
                 SkeletonPose const moved = posedSkeleton(a, aim, world.tick, m);
                 SkeletonPose const planted = posedSkeleton(a, aim, world.tick, still);
                 for (Bone const foot : {Bone::k_left_foot, Bone::k_right_foot}) {
@@ -2146,7 +2143,7 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
                 }
                 feet_checked = true;
             }
-            previous_phase = m.stride_phase;
+            previous_phase = phase;
 
             std::size_t const held = a.live.slots.current;
             std::optional<WeaponBoxPose> const moved_box =

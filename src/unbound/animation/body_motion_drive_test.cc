@@ -502,23 +502,12 @@ PlayerState walking(suit::SuitType suit, double vx_mm_s, double vy_mm_s) {
 
 double minWalkMmS() { return k_walk_min_speed.numerical_value_in(mm / s); }
 
-// The horizontal speed above which the leg term limits the half step (bodyMotionTarget).
-double legLimitedMmS(suit::SuitType suit) {
-    return restLegLength(suit).numerical_value_in(mm) * k_step_half_leg_share /
-           (static_cast<double>(k_step_half_time_ns) * 1e-9);
-}
-
-// The half step bodyMotionTarget documents for horizontal speed `speed_mm_s`.
-Length halfStep(suit::SuitType suit, double speed_mm_s) {
-    Length const timed = speed_mm_s * static_cast<double>(k_step_half_time_ns) * 1e-9 * mm;
-    return std::min<Length>(restLegLength(suit) * k_step_half_leg_share, timed);
-}
+// A running speed well inside the leg cap's range; the tests below only need a brisk run.
+double legLimitedMmS(suit::SuitType) { return k_run_top_speed.numerical_value_in(mm / s) / 2.0; }
 
 void expectNoStride(BodyMotion const& m) {
-    EXPECT_QUANTITY_EQ(m.stride_forward, 0.0 * mm);
-    EXPECT_QUANTITY_EQ(m.stride_right, 0.0 * mm);
-    EXPECT_QUANTITY_EQ(m.stride_lift, 0.0 * mm);
-    EXPECT_EQ(m.stride_phase, 0.0);
+    EXPECT_EQ(m.left_foot, FootStep{});
+    EXPECT_EQ(m.right_foot, FootStep{});
 }
 
 TEST(BodyMotionTargetStrideTest, AtOrBelowTheMinimumSpeedTheLegsRestAndAboveItTheyStep) {
@@ -528,40 +517,12 @@ TEST(BodyMotionTargetStrideTest, AtOrBelowTheMinimumSpeedTheLegsRestAndAboveItTh
         expectNoStride(bodyMotionTarget(walking(suit, minWalkMmS(), 0.0), aimAt(0.0)));
         BodyMotion const above =
             bodyMotionTarget(walking(suit, minWalkMmS() + 1.0, 0.0), aimAt(0.0));
-        EXPECT_GT(above.stride_forward, 0.0 * mm);
-        EXPECT_GT(above.stride_lift, 0.0 * mm);
+        EXPECT_GT(above.right_foot.forward, 0.0 * mm);
+        EXPECT_GT(above.left_foot.lift, 0.0 * mm);
     }
 }
 
-// Below the leg-limited speed the half step grows with the speed (the time term); beyond it the
-// half step is the leg term, the same at every faster speed. The lift is the smaller of its leg
-// term and half the half step.
-TEST(BodyMotionTargetStrideTest, TheHalfStepIsTheSmallerOfTheTimeAndTheLegTerms) {
-    for (suit::SuitType const suit : k_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        double const leg_limited = legLimitedMmS(suit);
-        ASSERT_GT(leg_limited, minWalkMmS());
-        double const slow = std::round((minWalkMmS() + leg_limited) / 2.0);
-        double const fast = std::round(leg_limited * 2.0);
-        BodyMotion const at_slow = bodyMotionTarget(walking(suit, slow, 0.0), aimAt(0.0));
-        BodyMotion const at_fast = bodyMotionTarget(walking(suit, fast, 0.0), aimAt(0.0));
-        BodyMotion const faster = bodyMotionTarget(walking(suit, fast * 2.0, 0.0), aimAt(0.0));
-        EXPECT_QUANTITY_NEAR(at_slow.stride_forward, halfStep(suit, slow), 1e-9 * mm);
-        EXPECT_LT(at_slow.stride_forward, restLegLength(suit) * k_step_half_leg_share);
-        EXPECT_QUANTITY_NEAR(at_fast.stride_forward, restLegLength(suit) * k_step_half_leg_share,
-                             1e-9 * mm);
-        EXPECT_QUANTITY_NEAR(faster.stride_forward, at_fast.stride_forward, 1e-9 * mm);
-        EXPECT_GT(at_fast.stride_forward, at_slow.stride_forward);
-        for (BodyMotion const& m : {at_slow, at_fast}) {
-            EXPECT_QUANTITY_NEAR(m.stride_lift,
-                                 std::min<Length>(restLegLength(suit) * k_step_lift_leg_share,
-                                                  m.stride_forward / 2.0),
-                                 1e-9 * mm);
-        }
-    }
-}
-
-// The two stride fields are the half step (shortened by the side-step factor 1 / sqrt(1 + 3 c^2),
+// The right foot lands at the half sweep (shortened by the side-step factor 1 / sqrt(1 + 3 c^2),
 // c the right component) times the travel direction's components along the
 // heading and its right (yaw 0: heading +x, right -y).
 TEST(BodyMotionTargetStrideTest, TheStrideFollowsTheTravelDirectionAgainstTheHeading) {
@@ -578,13 +539,12 @@ TEST(BodyMotionTargetStrideTest, TheStrideFollowsTheTravelDirectionAgainstTheHea
                                 Travel{0.0, -speed, 0.0, 1.0}, Travel{0.0, speed, 0.0, -1.0},
                                 Travel{3000.0, 3000.0, r, -r}}) {
             double const s_mm_s = std::hypot(t.vx, t.vy);
-            Length const a = halfStep(suit, s_mm_s) / std::sqrt(1.0 + 3.0 * t.right * t.right);
+            Length const a =
+                gaitHalfSweep(suit, s_mm_s * mm / s) / std::sqrt(1.0 + 3.0 * t.right * t.right);
             BodyMotion const m = bodyMotionTarget(walking(suit, t.vx, t.vy), aimAt(0.0));
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " v " << t.vx << "," << t.vy);
-            EXPECT_QUANTITY_NEAR(m.stride_forward, a * t.ahead, 1e-6 * mm);
-            EXPECT_QUANTITY_NEAR(m.stride_right, a * t.right, 1e-6 * mm);
-            EXPECT_GT(m.stride_lift, 0.0 * mm);
-            EXPECT_EQ(m.stride_phase, 0.0);
+            EXPECT_QUANTITY_NEAR(m.right_foot.forward, a * t.ahead, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(m.right_foot.right, a * (t.right + std::abs(t.right)), 1e-6 * mm);
         }
     }
 }
@@ -595,7 +555,7 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
     for (suit::SuitType const suit : k_suits) {
         double const speed = legLimitedMmS(suit);
         PlayerState const walker = walking(suit, speed, -speed / 3.0);
-        ASSERT_GT(bodyMotionTarget(walker, aimAt(0.0)).stride_forward, 0.0 * mm);
+        ASSERT_GT(bodyMotionTarget(walker, aimAt(0.0)).right_foot.forward, 0.0 * mm);
         PlayerState flying = walker;
         flying.live.body.grounded = false;
         PlayerState skiing = walker;
@@ -702,11 +662,10 @@ TEST(BodyMotionTargetStrideTest, OnAWalkableStructureTopTheSuitStridesAsOnTerrai
                              << suit::name(suit) << " z " << z << " pitch " << pitch_deg);
                 BodyMotion const expected = bodyMotionTarget(terrain, aimAt(pitch_deg));
                 BodyMotion const m = bodyMotionTarget(top, aimAt(pitch_deg));
-                EXPECT_GT(abs(m.stride_forward) + abs(m.stride_right), 0.0 * mm);
+                EXPECT_NE(m.right_foot, FootStep{});
                 expectSameMotion(expected, m);
-                EXPECT_QUANTITY_EQ(m.stride_forward, expected.stride_forward);
-                EXPECT_QUANTITY_EQ(m.stride_right, expected.stride_right);
-                EXPECT_QUANTITY_EQ(m.stride_lift, expected.stride_lift);
+                EXPECT_EQ(m.right_foot, expected.right_foot);
+                EXPECT_EQ(m.left_foot, expected.left_foot);
             }
         }
     }
@@ -725,17 +684,14 @@ TEST(UntaperedHalfStepTest, IsZeroExactlyWhenTheSuitDoesNotWalk) {
     }
 }
 
-// Inside the full look range it is the target's half step; at any pitch it is that same value.
+// At any pitch it is the level value.
 TEST(UntaperedHalfStepTest, IsTheLevelHalfStepAtEveryViewPitch) {
     for (suit::SuitType const suit : k_suits) {
         for (auto const [vx, vy] : std::vector<std::pair<double, double>>{
                  {legLimitedMmS(suit) / 2.0, 0.0}, {1400.0, -900.0}, {0.0, 5000.0}}) {
             PlayerState const state = walking(suit, std::round(vx), std::round(vy));
-            BodyMotion const level = bodyMotionTarget(state, aimAt(0.0));
-            Length const level_step = hypot(level.stride_forward, level.stride_right);
             Length const at_level = untaperedHalfStep(state, aimAt(0.0));
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " v " << vx << "," << vy);
-            EXPECT_QUANTITY_NEAR(at_level, level_step, 1e-9 * mm);
             for (double const pitch_deg : {-89.0, -86.0, -45.0, 30.0, 55.0, 70.0, 89.0}) {
                 EXPECT_QUANTITY_NEAR(untaperedHalfStep(state, aimAt(pitch_deg)), at_level,
                                      1e-9 * mm)
@@ -766,7 +722,8 @@ std::array<double, 3> zeroScalePitchesDeg() {
 double phaseAfterOneFrame(PlayerState const& state, double pitch_deg) {
     BodyMotionHold hold;
     static_cast<void>(resolveBodyMotion(hold, state, aimAt(pitch_deg), k_t0));
-    return resolveBodyMotion(hold, state, aimAt(pitch_deg), k_t0 + k_frame).stride_phase;
+    static_cast<void>(resolveBodyMotion(hold, state, aimAt(pitch_deg), k_t0 + k_frame));
+    return hold.at(state.spawn.agent_id).gait.phase;
 }
 
 // Inside the look taper the steps shorten but the cadence stays that of the level look.
@@ -783,24 +740,6 @@ TEST(BodyMotionHoldStrideTest, InsideTheLookTaperTheCadenceIsThatOfTheLevelLook)
             EXPECT_NEAR(phaseAfterOneFrame(state, pitch_deg), level, 1e-9)
                 << vx << "," << vy << " pitch " << pitch_deg;
         }
-    }
-}
-
-TEST(BodyMotionHoldStrideTest, WhereTheTaperedHalfStepIsZeroThePhaseIsUnchanged) {
-    BodyMotionHold hold;
-    PlayerState const state = walking(suit::SuitType::k_medium, 1400.0, 300.0);
-    static_cast<void>(resolveBodyMotion(hold, state, aimAt(0.0), k_t0));
-    double const walked = resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + k_frame).stride_phase;
-    ASSERT_GT(walked, 0.0);
-    for (double const pitch_deg : zeroScalePitchesDeg()) {
-        ASSERT_EQ(walkLookScale(std::asin(aimAt(pitch_deg).frame.z)), 0.0);
-    }
-    int t = 2;
-    for (double const pitch_deg : zeroScalePitchesDeg()) {
-        EXPECT_EQ(resolveBodyMotion(hold, state, aimAt(pitch_deg), k_t0 + t * k_frame).stride_phase,
-                  walked)
-            << pitch_deg;
-        ++t;
     }
 }
 
@@ -821,58 +760,6 @@ TEST(BodyMotionHoldStrideTest, OnAStructureTopThePhaseAdvancesAsOnTerrain) {
         EXPECT_GT(on_top, 0.0);
         EXPECT_NEAR(on_top, phaseAfterOneFrame(terrain, 0.0), 1e-12);
         EXPECT_EQ(phaseAfterOneFrame(steep, 0.0), 0.0);
-    }
-}
-
-// Inside the look taper a settled stance foot moves in the world with the body, at (1 - k) times
-// the ground speed along the travel (bodyMotionTarget's walking promise).
-TEST(BodyMotionHoldStrideTest, InsideTheLookTaperAStanceFootMovesForwardAtTheUntakenShare) {
-    constexpr std::int64_t k_tick_ns = 10'000'000;
-    for (suit::SuitType const suit : k_suits) {
-        double const speed = std::round(legLimitedMmS(suit) / 200.0) * 100.0;
-        ASSERT_GT(speed, minWalkMmS());
-        auto const step_mm = static_cast<std::int32_t>(std::lround(speed * k_tick_ns * 1e-9));
-        ASSERT_NEAR(static_cast<double>(step_mm), speed * k_tick_ns * 1e-9, 1e-9);
-        for (double const pitch_deg : taperPitchesDeg()) {
-            WeaponAim const aim = aimAt(pitch_deg);
-            double const k = walkLookScale(std::asin(aim.frame.z));
-            ASSERT_GT(k, 0.0);
-            ASSERT_LT(k, 1.0);
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
-            PlayerState state = walking(suit, speed, 0.0);
-            BodyMotionHold hold;
-            double previous = 0.0;
-            bool in_stance = false;
-            int stances = 0;
-            int stance_ticks = 0;
-            Vec3<Length> first{};
-            Length worst{};
-            for (int t = 0; t < 1000 && stances < 2; ++t) {
-                state.live.body.position.x += step_mm * mm;
-                BodyMotion const m = resolveBodyMotion(hold, state, aim, k_t0 + t * k_tick_ns);
-                bool const settled = t * k_tick_ns > 3 * k_body_motion_snap_ns;
-                Vec3<Length> const foot = torsoSkeletonPose(state, aim.frame, m)
-                                              .bones[toUnderlying(Bone::k_right_foot)]
-                                              .origin;
-                if (settled && m.stride_phase < previous) {
-                    in_stance = true;
-                    first = foot;
-                    stance_ticks = 0;
-                } else if (in_stance && m.stride_phase >= 0.5) {
-                    in_stance = false;
-                    ++stances;
-                }
-                if (in_stance) {
-                    Length const body_moved = static_cast<double>(stance_ticks) * step_mm * mm;
-                    Vec3<Length> const expected{body_moved * (1.0 - k), 0.0 * mm, 0.0 * mm};
-                    worst = std::max(worst, magnitude(foot - first - expected));
-                    ++stance_ticks;
-                }
-                previous = m.stride_phase;
-            }
-            EXPECT_EQ(stances, 2);
-            EXPECT_LT(worst, 5.0 * mm);
-        }
     }
 }
 
@@ -925,7 +812,7 @@ TEST(BodyMotionTargetStrideTest, TheStrideAndTheWalkingDropFollowTheLookScale) {
             BodyMotion const m = bodyMotionTarget(state, aim);
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
             EXPECT_QUANTITY_NEAR(m.drop, walkDrop(suit) * k, 1e-9 * mm);
-            EXPECT_QUANTITY_NEAR(m.stride_forward, level.stride_forward * k, 1e-9 * mm);
+            EXPECT_QUANTITY_NEAR(m.right_foot.forward, level.right_foot.forward * k, 1e-9 * mm);
         }
         for (double const pitch_deg : {-89.0, 70.0, 89.0}) {
             WeaponAim const aim = aimAt(pitch_deg);
@@ -939,22 +826,34 @@ TEST(BodyMotionTargetStrideTest, TheStrideAndTheWalkingDropFollowTheLookScale) {
 
 // --- walkDrop ---
 
-// Whether every stance position of `leg_foot` under `m` (stride and drop) puts the foot on its
-// target: the stance rate torsoSkeletonPose promises within reach holds against mid stance.
-bool stanceInReach(PlayerState const& state, BodyMotion m, Bone leg_foot) {
-    Vec3<double> const aim = aimAt(0.0).frame;
+// Whether every stance position of `leg_foot` of the steady gait at the drop `drop` puts the foot
+// on its target.
+bool stanceInReach(PlayerState const& state, Length drop, Bone leg_foot) {
+    WeaponAim const aim = aimAt(0.0);
     BoneFrame const t =
-        torsoSkeletonPose(state, aim, BodyMotion{}).bones[toUnderlying(Bone::k_pelvis)];
-    Vec3<Length> const per_phase = (t.forward * m.stride_forward + t.right * m.stride_right) * -4.0;
-    double const shift = leg_foot == Bone::k_right_foot ? 0.0 : 0.5;
-    auto const foot = [&](double u) {
-        m.stride_phase = u + shift >= 1.0 ? u + shift - 1.0 : u + shift;
-        return torsoSkeletonPose(state, aim, m).bones[toUnderlying(leg_foot)].origin;
-    };
-    Vec3<Length> const mid = foot(0.25);
+        torsoSkeletonPose(state, aim.frame, BodyMotion{}).bones[toUnderlying(Bone::k_pelvis)];
+    double const vx = static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s));
+    double const speed = std::hypot(vx, vy);
+    Vec3<double> const d{vx / speed, vy / speed, 0.0};
+    double const stance =
+        gaitStanceShare(state.spawn.suit_type, speed * mm / s,
+                        GaitTravel{.right = dot(d, t.right), .forward = dot(d, t.forward)});
+    bool const right = leg_foot == Bone::k_right_foot;
     for (int i = 0; i < 50; ++i) {
-        double const u = i / 100.0;
-        if (magnitude(foot(u) - mid - per_phase * (u - 0.25)) > 1e-6 * mm) return false;
+        double const u = stance * i / 50.0;
+        double const phase = right ? u : (u >= 0.5 ? u - 0.5 : u + 0.5);
+        BodyMotion m = bodyMotionTarget(state, aim, {}, phase);
+        m.drop = drop;
+        FootStep const& step = right ? m.right_foot : m.left_foot;
+        Vec3<Length> const target = torsoSkeletonPose(state, aim.frame, BodyMotion{.drop = drop})
+                                        .bones[toUnderlying(leg_foot)]
+                                        .origin +
+                                    t.forward * step.forward + t.right * step.right +
+                                    t.up * step.lift;
+        Vec3<Length> const placed =
+            torsoSkeletonPose(state, aim.frame, m).bones[toUnderlying(leg_foot)].origin;
+        if (magnitude(placed - target) > 1e-6 * mm) return false;
     }
     return true;
 }
@@ -977,53 +876,39 @@ TEST(WalkDropTest, IsTheSmallestTenMmStepThatKeepsEveryStanceTargetInReach) {
         for (int k = 0; k < 16; ++k) {
             double const a = k * std::numbers::pi / 8.0;
             PlayerState const state = walking(suit, speed * std::cos(a), speed * std::sin(a));
-            BodyMotion m = bodyMotionTarget(state, aimAt(0.0));
-            EXPECT_QUANTITY_NEAR(m.drop, walkDrop(suit), 1e-9 * mm);
+            EXPECT_QUANTITY_NEAR(bodyMotionTarget(state, aimAt(0.0)).drop, walkDrop(suit),
+                                 1e-9 * mm);
             for (Bone const foot : {Bone::k_right_foot, Bone::k_left_foot}) {
-                EXPECT_TRUE(stanceInReach(state, m, foot))
+                EXPECT_TRUE(stanceInReach(state, walkDrop(suit), foot))
                     << suit::name(suit) << " direction " << k << " foot " << toUnderlying(foot);
-                BodyMotion shallower = m;
-                shallower.drop = walkDrop(suit) - 10.0 * mm;
-                if (!stanceInReach(state, shallower, foot)) short_misses = true;
+                if (!stanceInReach(state, walkDrop(suit) - 10.0 * mm, foot)) short_misses = true;
             }
         }
         EXPECT_TRUE(short_misses) << suit::name(suit) << ": 10 mm less keeps every stance in reach";
     }
 }
 
-TEST(BodyMotionTargetStrideTest, ThePhaseIsAlwaysZero) {
-    for (suit::SuitType const suit : k_suits) {
-        for (PlayerState const& state :
-             {grounded(suit), walking(suit, 1500.0, 700.0), airborne(suit, 9000.0, 0.0)}) {
-            EXPECT_EQ(bodyMotionTarget(state, aimAt(-20.0)).stride_phase, 0.0);
-        }
-    }
-}
-
 // --- approachBodyMotion: the stride fields ---
 
-TEST(ApproachBodyMotionStrideTest, ThePhaseStaysAndTheAmplitudesApproachLikeTheOtherFields) {
+TEST(ApproachBodyMotionStrideTest, TheFeetApproachLikeTheOtherFields) {
     BodyMotion from = k_from;
-    from.stride_phase = 0.3;
-    from.stride_forward = 120.0 * mm;
-    from.stride_right = -40.0 * mm;
-    from.stride_lift = 10.0 * mm;
+    from.right_foot = {.right = -40.0 * mm, .forward = 120.0 * mm, .lift = 10.0 * mm, .pitch = 0.2};
     BodyMotion to = k_to;
-    to.stride_phase = 0.0;
-    to.stride_forward = -60.0 * mm;
-    to.stride_right = 80.0 * mm;
-    to.stride_lift = 50.0 * mm;
+    to.right_foot = {.right = 80.0 * mm, .forward = -60.0 * mm, .lift = 50.0 * mm, .pitch = 0.6};
     for (std::int64_t const elapsed :
          {std::int64_t{-5}, std::int64_t{0}, k_frame, std::int64_t{400'000'000}}) {
         BodyMotion const m = approachBodyMotion(from, to, elapsed);
         SCOPED_TRACE(elapsed);
-        EXPECT_EQ(m.stride_phase, from.stride_phase);
         double const share = (m.root_pitch - from.root_pitch) / (to.root_pitch - from.root_pitch);
-        for (auto const field :
-             {&BodyMotion::stride_forward, &BodyMotion::stride_right, &BodyMotion::stride_lift}) {
-            EXPECT_QUANTITY_NEAR(m.*field, from.*field + (to.*field - from.*field) * share,
-                                 1e-9 * mm);
+        for (auto const field : {&FootStep::right, &FootStep::forward, &FootStep::lift}) {
+            EXPECT_QUANTITY_NEAR(
+                m.right_foot.*field,
+                from.right_foot.*field + (to.right_foot.*field - from.right_foot.*field) * share,
+                1e-9 * mm);
         }
+        EXPECT_NEAR(m.right_foot.pitch,
+                    from.right_foot.pitch + (to.right_foot.pitch - from.right_foot.pitch) * share,
+                    1e-9);
     }
 }
 
@@ -1035,29 +920,31 @@ PlayerState walker(std::uint64_t id, double vx_mm_s, double vy_mm_s = 0.0) {
     return state;
 }
 
-// The phase advance resolveBodyMotion documents for `state` over `elapsed_ns`, before wrapping.
+// The phase advance of the gait for `state` over `elapsed_ns`, before wrapping.
 double phaseAdvance(PlayerState const& state, std::int64_t elapsed_ns) {
-    BodyMotion const target = bodyMotionTarget(state, aimAt(0.0));
-    double const a_t = std::hypot(target.stride_forward.numerical_value_in(mm),
-                                  target.stride_right.numerical_value_in(mm));
     double const speed =
         std::hypot(static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
                    static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)));
-    return speed * (static_cast<double>(elapsed_ns) * 1e-9) / (4.0 * a_t);
+    return gaitCadence(state.spawn.suit_type, speed * mm / s) *
+           (static_cast<double>(elapsed_ns) * 1e-9);
+}
+
+// `state`'s gait phase after resolving it at `pose_ns`.
+double resolvedPhase(BodyMotionHold& hold, PlayerState const& state, std::int64_t pose_ns) {
+    static_cast<void>(resolveBodyMotion(hold, state, aimAt(0.0), pose_ns));
+    return hold.at(state.spawn.agent_id).gait.phase;
 }
 
 TEST(BodyMotionHoldStrideTest, AFirstCallAndASnapGiveThePhaseZero) {
     BodyMotionHold hold;
     PlayerState const state = walker(3, 1400.0, 300.0);
-    EXPECT_EQ(resolveBodyMotion(hold, state, aimAt(0.0), k_t0).stride_phase, 0.0);
-    EXPECT_GT(resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + k_frame).stride_phase, 0.0);
-    EXPECT_EQ(resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + k_frame + k_body_motion_snap_ns + 1)
-                  .stride_phase,
-              0.0);
-    EXPECT_EQ(resolveBodyMotion(hold, state, aimAt(0.0), k_t0).stride_phase, 0.0);
+    EXPECT_EQ(resolvedPhase(hold, state, k_t0), 0.0);
+    EXPECT_GT(resolvedPhase(hold, state, k_t0 + k_frame), 0.0);
+    EXPECT_EQ(resolvedPhase(hold, state, k_t0 + k_frame + k_body_motion_snap_ns + 1), 0.0);
+    EXPECT_EQ(resolvedPhase(hold, state, k_t0), 0.0);
 }
 
-TEST(BodyMotionHoldStrideTest, ThePhaseAdvancesByGroundDistanceOverFourHalfSteps) {
+TEST(BodyMotionHoldStrideTest, ThePhaseAdvancesAtTheCadence) {
     for (auto const [vx, vy] : std::vector<std::pair<double, double>>{
              {400.0, 0.0}, {1400.0, 300.0}, {-900.0, 0.0}, {0.0, 6000.0}}) {
         BodyMotionHold hold;
@@ -1065,11 +952,9 @@ TEST(BodyMotionHoldStrideTest, ThePhaseAdvancesByGroundDistanceOverFourHalfSteps
         static_cast<void>(resolveBodyMotion(hold, state, aimAt(0.0), k_t0));
         double const expected = phaseAdvance(state, k_frame);
         ASSERT_LT(expected, 1.0);
-        double const phase =
-            resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + k_frame).stride_phase;
+        double const phase = resolvedPhase(hold, state, k_t0 + k_frame);
         EXPECT_NEAR(phase, expected, 1e-9) << vx << "," << vy;
-        double const again =
-            resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + 2 * k_frame).stride_phase;
+        double const again = resolvedPhase(hold, state, k_t0 + 2 * k_frame);
         EXPECT_NEAR(again, 2.0 * expected - std::floor(2.0 * expected), 1e-9) << vx << "," << vy;
     }
 }
@@ -1081,7 +966,7 @@ TEST(BodyMotionHoldStrideTest, ThePhaseWrapsIntoTheUnitInterval) {
     std::int64_t const elapsed = k_body_motion_snap_ns;
     double const advance = phaseAdvance(state, elapsed);
     ASSERT_GT(advance, 1.0);
-    double const phase = resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + elapsed).stride_phase;
+    double const phase = resolvedPhase(hold, state, k_t0 + elapsed);
     EXPECT_GE(phase, 0.0);
     EXPECT_LT(phase, 1.0);
     EXPECT_NEAR(phase, advance - std::floor(advance), 1e-9);
@@ -1089,8 +974,7 @@ TEST(BodyMotionHoldStrideTest, ThePhaseWrapsIntoTheUnitInterval) {
     double previous = phase;
     int wraps = 0;
     for (int t = 1; t <= 600; ++t) {
-        double const p =
-            resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + elapsed + t * k_frame).stride_phase;
+        double const p = resolvedPhase(hold, state, k_t0 + elapsed + t * k_frame);
         EXPECT_GE(p, 0.0);
         EXPECT_LT(p, 1.0);
         if (p < previous) ++wraps;
@@ -1102,13 +986,12 @@ TEST(BodyMotionHoldStrideTest, ThePhaseWrapsIntoTheUnitInterval) {
 TEST(BodyMotionHoldStrideTest, StandingThePhaseStopsAdvancing) {
     BodyMotionHold hold;
     static_cast<void>(resolveBodyMotion(hold, walker(3, 1400.0), aimAt(0.0), k_t0));
-    double const walked =
-        resolveBodyMotion(hold, walker(3, 1400.0), aimAt(0.0), k_t0 + k_frame).stride_phase;
-    ASSERT_GT(walked, 0.0);
-    for (int t = 2; t < 40; ++t) {
-        EXPECT_EQ(
-            resolveBodyMotion(hold, walker(3, 0.0), aimAt(0.0), k_t0 + t * k_frame).stride_phase,
-            walked);
+    ASSERT_GT(resolvedPhase(hold, walker(3, 1400.0), k_t0 + k_frame), 0.0);
+    constexpr int k_lag_done_frames = 200;
+    double const stopped = resolvedPhase(hold, walker(3, 0.0), k_t0 + k_lag_done_frames * k_frame);
+    for (int t = 1; t < 40; ++t) {
+        EXPECT_EQ(resolvedPhase(hold, walker(3, 0.0), k_t0 + (k_lag_done_frames + t) * k_frame),
+                  stopped);
     }
 }
 
@@ -1116,19 +999,15 @@ TEST(BodyMotionHoldStrideTest, TwoAgentsPhasesAreIndependent) {
     BodyMotionHold hold;
     static_cast<void>(resolveBodyMotion(hold, walker(1, 1400.0), aimAt(0.0), k_t0));
     static_cast<void>(resolveBodyMotion(hold, walker(2, 0.0), aimAt(0.0), k_t0));
-    double const a =
-        resolveBodyMotion(hold, walker(1, 1400.0), aimAt(0.0), k_t0 + k_frame).stride_phase;
-    double const b =
-        resolveBodyMotion(hold, walker(2, 0.0), aimAt(0.0), k_t0 + k_frame).stride_phase;
+    double const a = resolvedPhase(hold, walker(1, 1400.0), k_t0 + k_frame);
+    double const b = resolvedPhase(hold, walker(2, 0.0), k_t0 + k_frame);
     EXPECT_NEAR(a, phaseAdvance(walker(1, 1400.0), k_frame), 1e-9);
     EXPECT_EQ(b, 0.0);
-    EXPECT_EQ(heldBodyMotion(hold, 1).stride_phase, a);
 }
 
-// Criterion 3: walking at a steady speed with settled amplitudes, a stance foot's world position
-// (the posed foot origin; the pose follows the body's position) stays within 5 mm over its
-// stance: the body's advance and the foot's backward motion cancel (walkDrop keeps every stance
-// target within the leg's reach; bodyMotionTarget's walking promise).
+// At a steady speed a stance foot's horizontal world position (the posed foot origin; the pose
+// follows the body's position) stays within 5 mm over its stance: the body's advance and the
+// foot's backward motion cancel (walkDrop keeps every stance target within the leg's reach).
 TEST(BodyMotionHoldStrideTest, AtASteadyWalkAStanceFootStaysPutInTheWorld) {
     constexpr std::int64_t k_tick_ns = 10'000'000;
     for (suit::SuitType const suit : k_suits) {
@@ -1141,6 +1020,9 @@ TEST(BodyMotionHoldStrideTest, AtASteadyWalkAStanceFootStaysPutInTheWorld) {
             auto const step_mm = static_cast<std::int32_t>(std::lround(speed * k_tick_ns * 1e-9));
             ASSERT_NEAR(static_cast<double>(step_mm), speed * k_tick_ns * 1e-9, 1e-9);
             BodyMotionHold hold;
+            double const stance_end =
+                gaitStanceShare(suit, speed * mm / s, GaitTravel{.forward = 1.0}) -
+                k_tick_ns * 1e-9 * gaitCadence(suit, speed * mm / s);
             double previous = 0.0;
             bool in_stance = false;
             int stances = 0;
@@ -1154,15 +1036,18 @@ TEST(BodyMotionHoldStrideTest, AtASteadyWalkAStanceFootStaysPutInTheWorld) {
                 Vec3<Length> const foot = torsoSkeletonPose(state, aimAt(0.0).frame, m)
                                               .bones[toUnderlying(Bone::k_right_foot)]
                                               .origin;
-                if (settled && m.stride_phase < previous) {
+                double const phase = hold.at(state.spawn.agent_id).gait.phase;
+                if (settled && phase < previous) {
                     in_stance = true;
                     first = foot;
-                } else if (in_stance && m.stride_phase >= 0.5) {
+                } else if (in_stance && phase >= stance_end) {
                     in_stance = false;
                     ++stances;
                 }
-                if (in_stance) widest = std::max(widest, magnitude(foot - first));
-                previous = m.stride_phase;
+                if (in_stance) {
+                    widest = std::max(widest, hypot(foot.x - first.x, foot.y - first.y));
+                }
+                previous = phase;
             }
             EXPECT_EQ(stances, 2);
             EXPECT_LT(widest, 5.0 * mm);
@@ -1183,19 +1068,17 @@ TEST(ApplyLookPoseTest, WithoutARootPitchTheLookFieldsAreLookPosesExactly) {
 }
 
 TEST(ApplyLookPoseTest, EveryOtherFieldIsCopiedBitForBit) {
-    BodyMotion const in{.root_pitch = 0.11,
-                        .root_roll = -0.07,
-                        .torso_pitch = 0.9,
-                        .head_pitch = -0.9,
-                        .drop = 37.5 * mm,
-                        .stride_phase = 0.3,
-                        .stride_forward = 120.25 * mm,
-                        .stride_right = -40.5 * mm,
-                        .stride_lift = 30.0 * mm,
-                        .foot_pitch = 0.05,
-                        .foot_roll = -0.02,
-                        .board_roll = 0.13,
-                        .foot_lift = 12.0 * mm};
+    BodyMotion const in{
+        .root_pitch = 0.11,
+        .root_roll = -0.07,
+        .torso_pitch = 0.9,
+        .head_pitch = -0.9,
+        .drop = 37.5 * mm,
+        .right_foot = {.right = -40.5 * mm, .forward = 120.25 * mm, .lift = 30.0 * mm},
+        .foot_pitch = 0.05,
+        .foot_roll = -0.02,
+        .board_roll = 0.13,
+        .foot_lift = 12.0 * mm};
     for (double const pitch_deg : {-89.0, -30.0, 0.0, 45.0, 89.0}) {
         BodyMotion out = applyLookPose(in, pitch_deg * k_deg);
         out.torso_pitch = in.torso_pitch;

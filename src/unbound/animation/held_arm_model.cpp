@@ -438,7 +438,8 @@ std::vector<DrivenMotion> drivenMotionSet(suit::SuitType suit, SlotWeapons const
                     rest << " speed " << speed_mm_s << " mm/s dir " << dir * 45 << " phase "
                          << phase << "/16";
                     DrivenMotion d = driven(HeldMotionFamily::k_walking, state, pitch, rest.str());
-                    d.motion.stride_phase = phase / 16.0;
+                    WeaponAim const aim = d.aim;
+                    d.motion = bodyMotionTarget(state, aim, {}, phase / 16.0);
                     set.push_back(d);
                 }
             }

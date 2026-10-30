@@ -522,10 +522,7 @@ std::vector<BodyMotion> podMotions() {
     leaning.root_roll = -0.15;
     leaning.torso_pitch = 0.3;
     BodyMotion striding = leaning;
-    striding.stride_phase = 0.3;
-    striding.stride_forward = 120.0 * mm;
-    striding.stride_right = 30.0 * mm;
-    striding.stride_lift = 40.0 * mm;
+    striding.right_foot = {.right = 30.0 * mm, .forward = 120.0 * mm, .lift = 40.0 * mm};
     striding.drop = 60.0 * mm;
     return {BodyMotion{}, leaning, striding};
 }
