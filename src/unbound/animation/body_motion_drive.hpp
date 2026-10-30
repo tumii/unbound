@@ -484,8 +484,9 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///     moves toward `w ? k : 0` by the same share as `approachBodyMotion`; then each foot of the
 ///     motion is `scaledFootStep(gaitFootStep(gait, foot, suit, S), gait_share)`.
 ///   Then `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the
-///   motion unchanged. Entries of different agents are independent. The upper body fields never
-///   read the gait: the feet alone carry its lag.
+///   motion unchanged. Entries of different agents are independent. The gait reaches the upper body
+///   only through `drop`, whose walking value follows the lagged speed's gate; no other field reads
+///   it and the feet alone carry its lag.
 [[nodiscard]] inline BodyMotion resolveBodyMotion(BodyMotionHold& hold, PlayerState const& state,
                                                   WeaponAim const& aim, std::int64_t pose_ns,
                                                   AgentPresentation const& presentation = {}) {

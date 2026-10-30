@@ -298,18 +298,19 @@ namespace detail {
     auto const steps = [](FootStep const& step) {
         return step.right != Length{} || step.forward != Length{} || step.lift != Length{};
     };
+    auto const turn_foot = [&](SkeletonPose& turned, Bone foot, FootStep const& step) {
+        double const pitch = motion.foot_pitch + step.pitch;
+        if (pitch == 0.0 && motion.foot_roll == 0.0) return;
+        BoneFrame const foot_axes =
+            detail::rolledFrame(detail::pitchedFrame(root, pitch), motion.foot_roll);
+        BoneFrame& bone = turned.bones[toUnderlying(foot)];
+        bone.right = foot_axes.right;
+        bone.forward = foot_axes.forward;
+        bone.up = foot_axes.up;
+    };
     auto const turn_feet = [&](SkeletonPose& turned) {
-        for (auto const [foot, step] : {std::pair{Bone::k_left_foot, &motion.left_foot},
-                                        std::pair{Bone::k_right_foot, &motion.right_foot}}) {
-            double const pitch = motion.foot_pitch + step->pitch;
-            if (pitch == 0.0 && motion.foot_roll == 0.0) continue;
-            BoneFrame const foot_axes =
-                detail::rolledFrame(detail::pitchedFrame(root, pitch), motion.foot_roll);
-            BoneFrame& bone = turned.bones[toUnderlying(foot)];
-            bone.right = foot_axes.right;
-            bone.forward = foot_axes.forward;
-            bone.up = foot_axes.up;
-        }
+        turn_foot(turned, Bone::k_left_foot, motion.left_foot);
+        turn_foot(turned, Bone::k_right_foot, motion.right_foot);
     };
     bool const lifts = motion.foot_lift != Length{};
     if (motion.drop == Length{} && !steps(motion.left_foot) && !steps(motion.right_foot) &&
@@ -328,18 +329,14 @@ namespace detail {
             origin = origin - lowered;
         }
     }
-    for (auto const [thigh, shin, foot, step] :
-         {std::tuple{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot, &motion.left_foot},
-          std::tuple{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot,
-                     &motion.right_foot}}) {
-        bool const stepping = steps(*step);
-        if (motion.drop == Length{} && !stepping && !lifts) continue;
+    auto const pose_leg = [&](Bone thigh, Bone shin, Bone foot, FootStep const& step) {
+        bool const stepping = steps(step);
+        if (motion.drop == Length{} && !stepping && !lifts) return;
         BoneFrame const rest_thigh = pose.bones[toUnderlying(thigh)];
         BoneFrame const rest_shin = pose.bones[toUnderlying(shin)];
         Vec3<Length> const ankle = pose.bones[toUnderlying(foot)].origin;
-        Vec3<Length> const target = ankle + root.forward * step->forward +
-                                    root.right * step->right +
-                                    root.up * (step->lift + motion.foot_lift);
+        Vec3<Length> const target = ankle + root.forward * step.forward + root.right * step.right +
+                                    root.up * (step.lift + motion.foot_lift);
         Vec3<Length> const hip = rest_thigh.origin - lowered;
         TwoBonePosture const leg =
             solveTwoBone(hip, target, magnitude(rest_shin.origin - rest_thigh.origin),
@@ -350,7 +347,9 @@ namespace detail {
         pose.bones[toUnderlying(thigh)] = limb.first;
         pose.bones[toUnderlying(shin)] = limb.second;
         pose.bones[toUnderlying(foot)].origin = placed;
-    }
+    };
+    pose_leg(Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot, motion.left_foot);
+    pose_leg(Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot, motion.right_foot);
     turn_feet(pose);
     return pose;
 }

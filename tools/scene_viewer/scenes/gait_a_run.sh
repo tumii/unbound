@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Running: each suit holds its largest hand-held gun (the light's small grenade launcher, the
-# medium's and heavy's medium chaingun) at a level look on the open drop map (`--spawn-xy 60000,0`),
+# medium's and heavy's medium chaingun) at a level look on the flat map,
 # at 1280x720. Output: <out>/<suit>_<shot>/.
 # - run_forward (side view): running forward from 200 ms, sampled every 40 ms from 1200 to 1640 ms,
 #   one cycle at top speed.
@@ -33,8 +33,7 @@ for suit in light medium heavy; do
         --camera side \
         --distance 3500 \
         --size 1280x720 \
-        --map drop \
-        --spawn-xy 60000,0 \
+        --map flat \
         --do "switch:${largest_slot}@0,move:f:1800@200" \
         --at "$at" \
         "$@"
@@ -45,8 +44,7 @@ for suit in light medium heavy; do
         --camera front \
         --distance 6000 \
         --size 1280x720 \
-        --map drop \
-        --spawn-xy 60000,0 \
+        --map flat \
         --do "switch:${largest_slot}@0,move:r:1800@200" \
         --at "$at" \
         "$@"
