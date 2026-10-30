@@ -1249,6 +1249,25 @@ cc_test(
     ],
 )
 
+# gait.hpp: the steady gait, the gait memory and the plant through a reversal.
+cc_test(
+    name = "gait_test",
+    srcs = ["gait_test.cc"],
+    deps = [
+        ":body_motion",
+        ":gait",
+        ":gait_state",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # skiLockLeanUp, the lock and preparing targets, the foot rule,
 # bodySoleFrame and promise F.
 cc_test(

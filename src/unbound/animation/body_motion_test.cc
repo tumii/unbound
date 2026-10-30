@@ -706,8 +706,7 @@ std::pair<Vec3<Length>, bool> expectedFoot(PlayerState const& state, Vec3<double
     return {hip + (target - hip) * ((a + b) / d).numerical_value_in(mp_units::one), false};
 }
 
-// The classes of the cycle position: start of stance, mid stance, either side of the stance-to-
-// swing boundary, mid swing, just below 1.
+// Positions of `withPhase`'s made-up cycle: its ends, its quarters and either side of its middle.
 constexpr std::array<double, 7> k_phases = {0.0, 0.25, 0.5 - 1e-9, 0.5, 0.625, 0.75, 1.0 - 1e-9};
 
 TEST(TorsoSkeletonPoseStrideTest, EachFootIsOnItsDocumentedTargetOrAtFullLegTowardIt) {
@@ -871,6 +870,49 @@ TEST(TorsoSkeletonPoseStrideTest, AStrideMovesOnlyTheLegs) {
                 if (isLegBone(i)) continue;
                 SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
                 expectSameFrame(still.bones[i], posed.bones[i]);
+            }
+        }
+    }
+}
+
+// A step on one foot leaves the other leg, and every bone above the legs, where it is.
+TEST(TorsoSkeletonPoseStrideTest, AStepOnOneFootMovesOnlyThatSidesLeg) {
+    FootStep const step{.right = 30.0 * mm, .forward = 80.0 * mm, .lift = 40.0 * mm};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        SkeletonPose const rest = torsoSkeletonPose(state, k_aims[1], BodyMotion{});
+        SkeletonPose const left = torsoSkeletonPose(state, k_aims[1], {.left_foot = step});
+        SkeletonPose const right = torsoSkeletonPose(state, k_aims[1], {.right_foot = step});
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+            bool const left_leg = i == toUnderlying(Bone::k_left_thigh) ||
+                                  i == toUnderlying(Bone::k_left_shin) ||
+                                  i == toUnderlying(Bone::k_left_foot);
+            bool const right_leg = i == toUnderlying(Bone::k_right_thigh) ||
+                                   i == toUnderlying(Bone::k_right_shin) ||
+                                   i == toUnderlying(Bone::k_right_foot);
+            if (!left_leg) expectSameFrame(rest.bones[i], left.bones[i]);
+            if (!right_leg) expectSameFrame(rest.bones[i], right.bones[i]);
+        }
+        EXPECT_FALSE(sameFrame(bone(rest, Bone::k_left_foot), bone(left, Bone::k_left_foot)));
+        EXPECT_FALSE(sameFrame(bone(rest, Bone::k_right_foot), bone(right, Bone::k_right_foot)));
+    }
+}
+
+// A step's pitch only turns that foot's axes: no origin moves and no leg is re-posed.
+TEST(TorsoSkeletonPoseStrideTest, AStepsPitchTurnsOnlyThatFoot) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        SkeletonPose const rest = torsoSkeletonPose(state, k_aims[1], BodyMotion{});
+        SkeletonPose const posed =
+            torsoSkeletonPose(state, k_aims[1], {.right_foot = {.pitch = 0.5}});
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+            if (i == toUnderlying(Bone::k_right_foot)) {
+                expectVecEq(rest.bones[i].origin, posed.bones[i].origin);
+                EXPECT_LT(dot(posed.bones[i].forward, bone(rest, Bone::k_pelvis).up), 0.0);
+            } else {
+                expectSameFrame(rest.bones[i], posed.bones[i]);
             }
         }
     }

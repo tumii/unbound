@@ -2067,7 +2067,8 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
 // per suit, through stepWorld on a flat floor, the agent walks
 // forward, stops, and walks backward, with a BodyMotionHold resolved every tick at the tick's
 // time. While walking the phase moves forward (wrapping from just below 1 to near 0) and stays in
-// [0, 1); standing it does not change, and at the end of the stop both posed feet are within 1 mm
+// [0, 1); once the lagged speed is at the walk minimum it does not change, and at the end of the
+// stop both posed feet are within 1 mm
 // of their places without a stride; every posed frame is orthonormal; the held gun's box is the
 // same with and without the motion.
 TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
@@ -2097,6 +2098,7 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
         int wraps = 0;
         int standing_ticks = 0;
         bool feet_checked = false;
+        bool lagged_stopped = false;
         for (int t = 0; t < 2 * k_walk_ticks + k_stop_ticks; ++t) {
             // The fixture's clamped (slice) mode moves along +x with the right key and along -x
             // with the left; the view faces +x, so the second walk is backward.
@@ -2128,7 +2130,10 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
                 }
             } else if (t > 0) {
                 ++standing_ticks;
+                if (lagged_stopped) EXPECT_EQ(phase, previous_phase);
             }
+            lagged_stopped = hold.at(a.spawn.agent_id).gait.speed_mm_s <=
+                             k_walk_min_speed.numerical_value_in(mm / s);
             if (t == k_walk_ticks + k_stop_ticks - 1) {
                 ASSERT_FALSE(stepping);
                 BodyMotion still = m;
