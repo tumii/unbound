@@ -13,6 +13,7 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/hurt_ring_b_shock_behind}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
+    --map flat \
     --hud default --match \
     --suit light --ego-team 1 \
     --agent "suit=light,team=2,x=-4000,y=0,grenade=impact:shock" \

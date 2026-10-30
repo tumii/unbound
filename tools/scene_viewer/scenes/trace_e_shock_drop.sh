@@ -19,6 +19,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 args=(
+    --map flat
     --agent "suit=light,team=2,x=4000,flag=1"
     --suit light --ego-team 1 --grenade impact:shock
     --do "0:aim_at:1@0,0:throw_hold:600@0"

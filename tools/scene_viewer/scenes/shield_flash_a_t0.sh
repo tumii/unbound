@@ -17,6 +17,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 for cam in front side; do
     "$V" \
         --out "$out/$cam" \
+        --map flat \
         --hud default --match \
         --suit light --ego-team 1 \
         --agent "suit=light,team=2,x=-3000,y=3000,weapons=melee;chaingun_s" \

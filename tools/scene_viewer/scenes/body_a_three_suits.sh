@@ -27,6 +27,7 @@ for camera in front side back; do
     fi
     "$V" \
         --out "$out/$camera" \
+        --map flat \
         --suit medium \
         --agent "suit=light,$light_at" \
         --agent "suit=heavy,$heavy_at" \
