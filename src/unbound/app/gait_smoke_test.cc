@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <numbers>
 
 #include "src/unbound/animation/body_motion.hpp"
@@ -53,29 +54,31 @@ PlayerState strafer(suit::SuitType suit) {
     return agent;
 }
 
-// A foot is down within `k_gait_plant_flight_ns` plus two frames of a plant's foot leaving.
+// A foot is down within `k_gait_plant_flight_ns` plus two frames of a held foot leaving the ground.
+// The clock starts on the first frame a foot that was held and planted is seen not planted.
 class AirWatch {
    public:
     void see(GaitState const& gait, std::int64_t now_ns) {
-        if (m_armed && !gait.plant_armed) m_fired = true;
-        m_armed = gait.plant_armed;
-        std::size_t const index = static_cast<std::size_t>(gait.plant_foot);
-        if (m_fired && !gait.feet[index].planted) {
-            m_fired = false;
-            ++plants;
-            if (!m_watching) m_left_ns = now_ns;
-            m_watching = true;
+        for (std::size_t foot = 0; foot < 2; ++foot) {
+            if (m_was_held[foot] && !gait.feet[foot].planted) {
+                ++departures;
+                if (!m_watching) m_left_ns = now_ns;
+                m_watching = true;
+            }
+            m_was_held[foot] = gait.feet[foot].held && gait.feet[foot].planted;
         }
         if (m_watching && (gait.feet[0].planted || gait.feet[1].planted)) m_watching = false;
         if (m_watching) {
-            EXPECT_LE(now_ns - m_left_ns, k_gait_plant_flight_ns + 2 * k_frame_ns) << "t " << now_ns;
+            worst_air_ns = std::max(worst_air_ns, now_ns - m_left_ns);
+            EXPECT_LE(now_ns - m_left_ns, k_gait_plant_flight_ns + 2 * k_frame_ns)
+                << "t " << now_ns;
         }
     }
-    int plants = 0;
+    int departures = 0;
+    std::int64_t worst_air_ns = 0;
 
    private:
-    bool m_armed = true;
-    bool m_fired = false;
+    std::array<bool, 2> m_was_held = {false, false};
     bool m_watching = false;
     std::int64_t m_left_ns = 0;
 };
@@ -151,7 +154,7 @@ TEST_P(GaitStrafeTest, TheFeetKeepTheirPlaceLandBetweenTurnsAndKeepTheAirBound) 
             if (sideways != 0.0) previous_sideways = sideways;
         }
         EXPECT_GE(turns, 3);
-        EXPECT_GT(air.plants, 0);
+        EXPECT_GT(air.departures, 0);
     }
 }
 
@@ -161,6 +164,8 @@ INSTANTIATE_TEST_SUITE_P(StrafeLegs, GaitStrafeTest,
 // A reversal from a run, reached at 16 start offsets: the air bound after the plant's foot leaves.
 TEST(GaitSmokeTest, AfterAReversalAFootIsDownWithinThePlantFlight) {
     GameMap const map = flatFloor();
+    int watched = 0;
+    std::int64_t worst_air_ns = 0;
     for (suit::SuitType const suit : k_suits) {
         for (int offset = 0; offset < 16; ++offset) {
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " offset " << offset);
@@ -188,9 +193,13 @@ TEST(GaitSmokeTest, AfterAReversalAFootIsDownWithinThePlantFlight) {
                 static_cast<void>(resolveBodyMotion(hold, a, weaponAimOf(a), toNanos(world.tick)));
                 air.see(hold.at(k_agent).gait, toNanos(world.tick));
             }
-            EXPECT_GT(air.plants, 0);
+            EXPECT_GT(air.departures, 0);
+            worst_air_ns = std::max(worst_air_ns, air.worst_air_ns);
+            watched += air.departures > 0 ? 1 : 0;
         }
     }
+    std::printf("[measured] reversals watched %d, worst air %.1f ms\n", watched,
+                static_cast<double>(worst_air_ns) * 1e-6);
 }
 
 }  // namespace
