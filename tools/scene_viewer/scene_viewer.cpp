@@ -75,7 +75,9 @@
 // tools/scene_viewer: boots a renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the
 // scripted commands at 100 Hz, and writes a screenshot at every scripted
-// time. Never links net/serve; the only sim it drives is the one it steps itself.
+// time. Never links net/serve; the only sim it drives is the one it steps itself. Exit codes: 0
+// success; 2 bad argument, unloadable map or unreadable hud file, `--verify-determinism`, or a free
+// camera shot skipped; 3 GPU or window failure; 5 the trace write failed.
 
 namespace {
 

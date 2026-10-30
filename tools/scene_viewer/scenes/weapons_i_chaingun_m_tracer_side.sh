@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Smoke check: chaingun M firing continuously, level, side camera at 4 m and 1080p so the tapered cone
-# tracer (ui::buildTracerCones) resolves as a continuous line of fire rather than dots with gaps, on
-# the 400 m floor so the rounds fly out as a stream. The first round leaves at 600ms, then one every 50ms
-# (`scene_trace`), so 900/1080ms show seven and more rounds in the air. Wrong: dots/beads instead of a solid tapered line, or a gap at every shot boundary.
-# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# Smoke check: chaingun M firing continuously, level, side camera at 4 m and 1080p so the tapered
+# cone tracer (ui::buildTracerCones) resolves as a continuous line of fire rather than dots with
+# gaps, on the 400 m floor so the rounds fly out as a stream. The first round leaves at 600ms, then
+# one every 50ms (`scene_trace`), so 900/1080ms show seven and more rounds in the air. Wrong:
+# dots/beads instead of a solid tapered line, or a gap at every shot boundary. Run `bazel build
+# //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

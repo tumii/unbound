@@ -2,7 +2,7 @@
 // shell), matching tools/shaders:embed_test's pattern. This sandbox has no GPU/display, so the
 // binary's own documented "no device" exit code (3) is expected here and the test skips rather than
 // fails -- see the binary's documented exit-code contract (0 success, 2 bad argument, 3 GPU/window
-// failure).
+// failure, 5 trace write failure).
 
 #include <fcntl.h>
 #include <spawn.h>
