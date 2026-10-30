@@ -1157,6 +1157,28 @@ TEST(SceneInputsForTickTest, ALaterAimAtWinsBackAndATieGoesToAimAt) {
     }
 }
 
+TEST(SceneInputsForTickTest, ALaterAimPointBeatsAnEarlierLiveAimAt) {
+    SceneScript const script = parsedScript(
+        {"--agent", "x=6000", "--do", "look:30,10@0,aim_at:1@0,aim_point:1000.4,-2000.6,750@100"});
+    WorldState const world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+
+    unbound::PlayerControls const before = egoControls(sceneInputsForTick(script, world, 9));
+    Vec3Point<ExactLength> const centre = agentCapsuleCentre(world.agents[1]);
+    ASSERT_TRUE(before.aim_target.has_value());
+    EXPECT_QUANTITY_EQ(before.aim_target->x, centre.x);
+    EXPECT_QUANTITY_EQ(before.aim_target->y, centre.y);
+    EXPECT_QUANTITY_EQ(before.aim_target->z, centre.z);
+
+    unbound::PlayerControls const after = egoControls(sceneInputsForTick(script, world, 10));
+    unbound::PlayerInputState const look = unbound::tools::inputForTick(script, 0, 10);
+    ASSERT_TRUE(after.aim_target.has_value());
+    EXPECT_QUANTITY_EQ(after.aim_target->x, 1000 * mm);
+    EXPECT_QUANTITY_EQ(after.aim_target->y, -2001 * mm);
+    EXPECT_QUANTITY_EQ(after.aim_target->z, 750 * mm);
+    EXPECT_EQ(after.view_yaw, look.controls.view_yaw);
+    EXPECT_EQ(after.view_pitch, look.controls.view_pitch);
+}
+
 // -- Smoke --------------------------------------------------------------------------------------
 
 TEST(SceneSmokeTest, AHeldLaserAimedAtARunnerKeepsItsMarkOnEveryTickPastTheWarmUp) {
@@ -1210,6 +1232,8 @@ class ScopedConfigDir {
    public:
     explicit ScopedConfigDir(std::string const& name)
         : m_dir(std::filesystem::path(::testing::TempDir()) / name) {
+        // loadSceneConfig's \pre, met by every test that holds a config directory.
+        unbound::app::installLoadoutChoices();
         std::filesystem::remove_all(m_dir);
         std::filesystem::create_directories(m_dir);
         ::setenv("UNBOUND_CONFIG_DIR", m_dir.c_str(), 1);
@@ -1239,7 +1263,6 @@ class ScopedConfigDir {
 };
 
 std::string loadoutsFile(unbound::suit::SuitType suit) {
-    unbound::app::installLoadoutChoices();
     GameConfig config;
     unbound::app::loadoutToConfig(config, 1, "fixture", unbound::defaultLoadout(suit));
     return unbound::serializeGameConfigDomain(unbound::ConfigSection::k_loadouts, config);

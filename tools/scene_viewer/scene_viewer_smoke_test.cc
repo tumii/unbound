@@ -321,7 +321,7 @@ TEST(SceneViewerSmokeTest, Backend2dWritesAPng) {
     EXPECT_GT(std::filesystem::file_size(out_dir + "/0.png"), 0u);
 }
 
-TEST(SceneViewerSmokeTest, AnOrbitCameraFollowsItsDistancePastTheOldLimit) {
+TEST(SceneViewerSmokeTest, AnOrbitCameraPictureChangesWithItsDistance) {
     std::string pictures[2];
     char const* const distances[2] = {"4000", "40000"};
     for (int i = 0; i < 2; ++i) {

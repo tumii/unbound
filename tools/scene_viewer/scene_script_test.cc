@@ -1974,6 +1974,16 @@ TEST(ParseSceneArgsTest, DeathPromptIsReadyOrANonNegativeHoldInMs) {
     }
 }
 
+// The hold's nanoseconds must fit std::int64_t: 2^63 ns is 9223372036854.775808 ms.
+TEST(ParseSceneArgsTest, DeathPromptHoldStopsWhereItsNanosecondsStopFitting) {
+    EXPECT_EQ(parsedOk({"--death-prompt", "9223372036854"}).death_prompt->hold_left_ms,
+              9223372036854);
+    for (std::string_view const bad : {"9223372036855", "99999999999999999999999"}) {
+        expectParseError({"--death-prompt", bad},
+                         "invalid --death-prompt '" + std::string(bad) + "'");
+    }
+}
+
 TEST(ParseSceneArgsTest, DeathPromptBlinkNeedsTheDeathPrompt) {
     EXPECT_TRUE(parsedOk({"--death-prompt", "ready", "--death-prompt-blink"}).death_prompt_blink);
     EXPECT_TRUE(parsedOk({"--death-prompt-blink", "--death-prompt", "ready"}).death_prompt_blink);
