@@ -14,6 +14,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
 
 // A scripted scene for tools/scene_viewer: what to render (map, suit,
@@ -23,6 +24,39 @@
 // unit-testable without a GPU. scene_viewer.cpp is the only consumer that
 // turns this into pixels.
 namespace unbound::tools {
+
+/// \brief Milliseconds per sim tick: the one definition the scene tools share.
+inline constexpr std::int64_t k_scene_tick_ms = k_physics_tick_ns / 1'000'000;
+
+/// \brief Which renderer `--backend 2d|3d` boots. Any other value is the parse error
+///   `"unknown --backend '<v>'"`. Default 3D.
+enum class SceneBackend { k_3d, k_2d };
+
+/// \brief Which Player Debug tab `--debug-tab player|timing|controls` selects. Any other value is
+///   the parse error `"unknown --debug-tab '<v>'"`. Needs `--debug-panel`, else
+///   `"--debug-tab needs --debug-panel"`.
+enum class SceneDebugTab { k_player, k_timing, k_controls };
+
+/// \brief The structure kinds `--structure` stages.
+enum class SceneStructureKind { k_box, k_wedge };
+
+/// \brief `--death-prompt`'s value: `ready`, or hold left in ms.
+struct SceneDeathPrompt {
+    bool ready = false;
+    std::int64_t hold_left_ms = 0;
+};
+
+/// \brief One `--structure <box|wedge>:<x>,<y>,<z>,<hx>,<hy>,<hz>[,<yaw_deg>]`: centre in world mm,
+///   half extents in mm, yaw in degrees about the centre (default 0).
+/// \detail Repeatable; flag order is kept. A wedge rises along its local +x. An unknown kind, a
+///   wrong count, a non-finite number or a half extent <= 0 is the parse error
+///   `"invalid --structure '<v>'"`.
+struct SceneStructureSpec {
+    SceneStructureKind kind = SceneStructureKind::k_box;
+    Vec3d center_mm;
+    Vec3d half_extents_mm;
+    double yaw_deg = 0.0;
+};
 
 /// \brief The fixed camera choices scene_viewer supports.
 /// \detail `k_front`/`k_side`/`k_back`/`k_top` orbit the agent at a script-fixed yaw/pitch and the
@@ -93,6 +127,8 @@ struct SceneAction {
         k_switch,
         k_throw,
         k_throw_hold,
+        /// `jet:<ms>` burns energy but pushes nowhere alone; add `thrust_z:u:<ms>` to climb or
+        /// `move:<dir>:<ms>` to thrust along the ground.
         k_jet,
         k_jump,
         k_ski,
@@ -100,7 +136,9 @@ struct SceneAction {
         k_look,
         /// A dash impulse request this tick (`PlayerInputState::dash_pressed`) -- the real game
         /// derives this from a jet double-tap (`input/keymap.hpp`); the script sets it directly
-        /// since it drives `PlayerInputState` without the key mapper. Instantaneous.
+        /// since it drives `PlayerInputState` without the key mapper. Instantaneous. A dash needs a
+        /// held direction: `move:f:60@480,dash@500`, and a bare `dash@ms` does nothing, as in the
+        /// game.
         k_dash,
         /// A manual-reload request this tick (`PlayerInputState::reload_pressed`). Instantaneous,
         /// like `k_fire`/`k_jump`.
@@ -116,6 +154,10 @@ struct SceneAction {
         /// tools/scene_viewer/scene_runner.hpp). Not resolved by `inputForTick` itself (it has no
         /// world state); see `aimAtTargetForTick`.
         k_aim_at,
+        /// The acting agent's `aim_target` is `aim_point` from `at_ms` on, level and latest-wins,
+        /// while its view stays what `k_look` says. Not resolved by `inputForTick`; see
+        /// `aimPointForTick`.
+        k_aim_point,
         /// The wrist laser (`PlayerControls::laser_held`), token `laser:<ms>`, the same form as
         /// `jet:<ms>`: held for `duration_ms`. The real game sets it from V; the sim copies it into
         /// `AgentLook::laser_on`, so the acting agent's left arm points and its beam is drawn. With
@@ -138,6 +180,8 @@ struct SceneAction {
     int agent = 0;
     /// `k_aim_at` only: the `SceneScript::agents` index `agent` aims at.
     int target_agent = 0;
+    /// `k_aim_point` only: the point `agent` aims at, in world mm.
+    Vec3d aim_point;
 };
 
 /// \brief The three `--box-style` colour overrides for the `--box` structure, one per
@@ -175,9 +219,14 @@ struct SceneAgentSpec {
     int loadout_index = 0;
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     ArmItem arm_item = ArmItem::k_grenade;
-    /// The `grenade=<chassis>:<payload>` key read through `armThrowFromNames`: the arm throwable
-    /// this agent's loadout holds while `arm_item == k_grenade`.
-    weapon::WeaponType grenade = weapon::k_default_arm_throw;
+    /// `--agent grenade=` and `--grenade`: behaviour and payload must each name an arm throwable's,
+    ///   else `"--agent: unknown grenade '<v>'"` / `"unknown --grenade '<v>'"`. nullopt keeps the
+    ///   loadout's own.
+    std::optional<weapon::WeaponType> grenade;
+    /// `--slot <0..5>` / `--agent slot=<0..5>`: the agent's starting slot. A value out of range is
+    ///   `"invalid --slot '<v>'"` / `"--agent: invalid slot '<v>'"`. An EMPTY slot of the resolved
+    ///   loadout keeps `defaultSpawnSlot`. nullopt: `defaultSpawnSlot`.
+    std::optional<std::uint8_t> slot;
     double x_mm = 0.0;
     double y_mm = 0.0;
     std::optional<double> z_mm;
@@ -357,8 +406,9 @@ struct SceneScript {
     /// dangerous_crossing_t2` the map's own flag stands draw in addition.
     bool flags = false;
     /// \todo ISSUE 26-10-20-02 Scene viewer: no teamless ego, no laser held on a moving target
-    /// `--ego-team <1|2>`: the team `--flags` forces the agent onto (default 1, unconditionally --
-    /// set regardless of `--flags`, so a bodiless-team-border shot needs no flags of its own). With
+    /// `--ego-team <0..4>`: the ego's team; 0 is teamless. Anything else: `"--ego-team must be
+    /// 0..4"`. Default 1, set regardless of `--flags`, so a bodiless-team-border shot needs no
+    /// flags of its own. With
     /// `--flags`, ego team 2 owns the scene's own team-2 flags, so `flagHighlights` marks its
     /// carried flag RETURN (rule (b): the viewer's own off-stand flag) and its home stand CAPTURE
     /// (rule (c): the viewer holds a flag, so its own team's home flag is marked too) -- the
@@ -391,6 +441,8 @@ struct SceneScript {
     /// another team reaches for it within grab radius + 1 m and grabs it within the grab radius.
     /// Independent of `--flags`. `nullopt` (the default) seeds nothing.
     std::optional<double> flag_ahead_mm;
+    /// `--structure`: see SceneStructureSpec.
+    std::vector<SceneStructureSpec> structures;
     /// `--box <mm>`: scene_viewer.cpp seeds one 2m-cube map structure directly ahead of the spawn
     /// (the agent's default +x facing, view_yaw 0, unless a scripted `look` action turns it), this
     /// many mm out, resting on the ground -- an aim target for e.g. the grapple's own scenes.
@@ -467,6 +519,33 @@ struct SceneScript {
     int playback_percent = 100;
     /// `--playback-paused`: the `PlaybackView::paused`. Off by default.
     bool playback_paused = false;
+    /// `--backend`: see SceneBackend. `--camera` given together with `--backend 2d` is the parse
+    ///   error `"--backend 2d has no --camera"`.
+    SceneBackend backend = SceneBackend::k_3d;
+    /// `--scoreboard`: the Tab board over the frame, from `sceneScoreRows`.
+    bool scoreboard = false;
+    /// `--connect-seconds <s>`: seconds waited in the connecting box, finite and >= 0, else
+    ///   `"invalid --connect-seconds '<v>'"`. Needs `--menu connecting`, else `"--connect-seconds
+    ///   needs --menu connecting"`.
+    std::optional<double> connect_seconds;
+    /// `--menu-advanced`: the config menu's advanced tick. Needs `--menu config`, else
+    ///   `"--menu-advanced needs --menu config"`.
+    bool menu_advanced = false;
+    /// `--debug-tab`: see SceneDebugTab.
+    std::optional<SceneDebugTab> debug_tab;
+    /// `--profile-fixture`: feeds `sceneLiveProfile` to the Timing tab and the Profile window, the
+    ///   window expanded. Needs `--debug-panel`, else `"--profile-fixture needs --debug-panel"`.
+    bool profile_fixture = false;
+    /// `--death-prompt <ms>|ready`: the K/M prompt, with `<ms>` of hold left (a non-negative
+    ///   integer) or ready; anything else is `"invalid --death-prompt '<v>'"`. See
+    ///   SceneDeathPrompt.
+    std::optional<SceneDeathPrompt> death_prompt;
+    /// `--death-prompt-blink`: the prompt blinks at the shot's time. Needs `--death-prompt`, else
+    ///   `"--death-prompt-blink needs --death-prompt"`.
+    bool death_prompt_blink = false;
+    /// `--killcam-label <name>`: draws the kill-cam label naming `<name>`. Empty is `"invalid
+    ///   --killcam-label ''"`.
+    std::optional<std::string> killcam_label;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.
@@ -474,11 +553,16 @@ struct SceneScript {
 ///   including `--agent <k=v>[,<k=v>...]` (repeatable; the i-th occurrence becomes `agents[i]`, i
 ///   >= 1 -- keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v`
 ///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>`
-///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/ `body`/`effect`, all optional, see
+///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/`slot`/ `body`/`effect`, all optional, see
 ///   `SceneAgentSpec`), `--camera free` with `--camera-at`,
 ///   `--look-at`, `--camera-frame` and `--camera-agent`, `--body-color`, `--effect-color` (see
-///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>`
-///   (`agents[0]`'s x/y), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
+///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>[,<z_mm>]`
+///   (`agents[0]`'s x/y and, with a third value, its exact feet z as `--agent z=`, which wins over
+///   `--spawn`; two or three finite numbers, else `"invalid --spawn-xy '<v>'"`), `--slot`,
+///   `--structure`, `--backend`, `--scoreboard`, `--connect-seconds`, `--menu-advanced`,
+///   `--debug-tab`, `--profile-fixture`, `--death-prompt`, `--death-prompt-blink`,
+///   `--killcam-label` (see the `SceneScript` fields), the `aim_point` action (see
+///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
 ///   the last one wins and a script can override a wrapper's default), `--mesh-armor on|off` (see
 ///   `SceneScript::mesh_armor`), `--self-view none|low|med|high` (see `SceneScript::self_view`),
@@ -545,5 +629,14 @@ struct SceneScript {
 /// \pre None. Pure.
 [[nodiscard]] std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index,
                                                     std::int64_t tick);
+
+/// \brief The active `k_aim_point` of `agent_index` at `tick`, or nullopt.
+/// \detail Grammar `aim_point:<x>,<y>,<z>@<ms>` (world mm, three finite numbers, else
+///   `"aim_point needs x,y,z"`), with the usual `<i>:` prefix: the agent's `aim_target` is that
+///   point from `at_ms` on, level and latest-wins, while the view stays what `look` says, so the
+///   agent aims off its view ray. Between `aim_at` and `aim_point` of one agent the greater `at_ms`
+///   wins; a tie goes to `aim_at`: nullopt whenever such an `aim_at` wins. Pure.
+[[nodiscard]] std::optional<Vec3d> aimPointForTick(SceneScript const& script, int agent_index,
+                                                   std::int64_t tick);
 
 }  // namespace unbound::tools

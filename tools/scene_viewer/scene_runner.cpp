@@ -31,8 +31,6 @@ namespace unbound::tools {
 
 namespace {
 
-constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;
-
 // The loadout a SCRIPTED (non-ego) agent spawns with -- the per-agent analogue of
 // resolveLoadout, additionally consulting `spec.grenade` (the top-level `--grenade` flag is
 // resolveLoadout's own equivalent for the ego, below).
@@ -40,8 +38,8 @@ Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config
     Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
                                               : app::loadoutFromConfig(config, spec.loadout_index);
     if (spec.weapons.has_value()) loadout.weapons = *spec.weapons;
-    setArmChoices(loadout, spec.arm_item, weapon::behavior(spec.grenade),
-                  weapon::payload(spec.grenade),
+    weapon::WeaponType const throwable = spec.grenade.value_or(weapon::k_default_arm_throw);
+    setArmChoices(loadout, spec.arm_item, weapon::behavior(throwable), weapon::payload(throwable),
                   loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     return sanitizeLoadout(loadout);
 }
@@ -555,7 +553,7 @@ std::optional<std::int64_t> firstDivergingTick(SceneScript const& script, GameMa
 std::vector<std::int64_t> sceneShotsInTick(SceneScript const& script, std::int64_t tick) {
     std::vector<std::int64_t> shots;
     for (std::int64_t const m : script.shots_ms) {
-        if (m >= 0 && m / k_tick_ms == tick) shots.push_back(m);
+        if (m >= 0 && m / k_scene_tick_ms == tick) shots.push_back(m);
     }
     std::sort(shots.begin(), shots.end());
     return shots;
@@ -567,7 +565,7 @@ std::int64_t lastSceneTick(SceneScript const& script) {
     for (SceneAction const& action : script.actions) {
         last_ms = std::max(last_ms, action.at_ms + action.duration_ms);
     }
-    return last_ms / k_tick_ms;
+    return last_ms / k_scene_tick_ms;
 }
 
 }  // namespace unbound::tools
