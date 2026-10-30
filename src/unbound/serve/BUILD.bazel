@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
 
 # Read by the logo generator's tests in //tools/logo.
 exports_files(
@@ -90,6 +91,21 @@ genrule(
           " --out-html $(location info.html)" +
           " --out-hpp $(location info_page_html.hpp)",
     tools = ["info_page/make_info_page.py"],
+)
+
+# The info page generator's pure functions (weapon viewer rows, schedule check, graph data,
+# weapon table), tested from their docstrings with hand-built fixtures.
+py_test(
+    name = "make_info_page_test",
+    srcs = [
+        "info_page/make_info_page.py",
+        "info_page/make_info_page_test.py",
+    ],
+    legacy_create_init = False,
+    main = "info_page/make_info_page_test.py",
+    # A Linux-side build tool: the Windows box (no Python) skips it as incompatible rather than
+    # failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 # The configure page (GET /), embedded verbatim as k_config_page_html.
