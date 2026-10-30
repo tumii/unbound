@@ -128,14 +128,15 @@ using SuitHoldCurves = std::array<HoldCurve, k_hold_class_count>;
 ///   arm inside its limits airborne at +45, body_motion_drive.hpp's promise C and A4); the
 ///   light's `k_arm` key -89 (grip `forward` -10 mm, the gripper within comfortable reach); the
 ///   heavy's `k_large` keys -89 (grip `up` +50 mm, the large impalers' rear clear of the left
-///   shoulder ball at -85 and -80) and 0 (grip `forward` +100 mm, the medium impalers in view from
-///   -10 to +10); and every +-89 key whose barrel had a sideways part of at most 10 thousandths
-///   (search noise; it swung the gun's right axis about the barrel near vertical) has it set to
-///   0, its forward part at least 18 thousandths (`|up| <= sin 89` degrees). On the shipped rows
-///   the report (every 5 degrees and +-89, every gun of every class) has no hard failure, and
-///   for every suit, class and gun of the report, between adjacent whole-degree view pitches from
-///   -89 to +89 (the report's holder state) the muzzle (`muzzlePoint`) moves less than 30 mm and
-///   the held gun's right axis never flips (its dot product with the previous one stays positive).
+///   shoulder ball at -85 and -80) and 0 and +30 (hand-placed for the lowest level cover that keeps
+///   the medium impalers at or above the gun floor from -10 to +10); and every +-89 key whose
+///   barrel had a sideways part of at most 10 thousandths (search noise; it swung the gun's right
+///   axis about the barrel near vertical) has it set to 0, its forward part at least 18 thousandths
+///   (`|up| <= sin 89` degrees). On the shipped rows the report (every 5 degrees and +-89, every
+///   gun of every class) has no hard failure, and for every suit, class and gun of the report,
+///   between adjacent whole-degree view pitches from -89 to +89 (the report's holder state) the
+///   muzzle (`muzzlePoint`) moves less than 30 mm and the held gun's right axis never flips (its
+///   dot product with the previous one stays positive).
 inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
     SuitHoldCurves{{
         HoldCurve{{
@@ -451,10 +452,10 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
             {.grip = {.right = -400 * mm, .forward = 173 * mm, .up = 267 * mm},
              .barrel = {0, 866, -500},
              .elbow_hint = {.right = -400 * mm, .forward = -207 * mm, .up = 338 * mm}},
-            {.grip = {.right = -320 * mm, .forward = 110 * mm, .up = 290 * mm},
-             .barrel = {0, 990, -139},
+            {.grip = {.right = -320 * mm, .forward = 70 * mm, .up = 320 * mm},
+             .barrel = {0, 997, -70},
              .elbow_hint = {.right = -400 * mm, .forward = -250 * mm, .up = 340 * mm}},
-            {.grip = {.right = -400 * mm, .forward = -90 * mm, .up = 420 * mm},
+            {.grip = {.right = -400 * mm, .forward = 0 * mm, .up = 400 * mm},
              .barrel = {0, 866, 500},
              .elbow_hint = {.right = -400 * mm, .forward = -250 * mm, .up = 340 * mm}},
             {.grip = {.right = -400 * mm, .forward = -140 * mm, .up = 400 * mm},

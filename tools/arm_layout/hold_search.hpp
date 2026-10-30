@@ -31,6 +31,10 @@ inline constexpr MilliMeterF64 k_hold_aim_target_mm = 30'000.0 * mm;
 /// \brief The view-cover ceiling (developer decision): at most 30 % of the first-person rays.
 inline constexpr double k_hold_cover_max = 0.30;
 
+/// \brief The largest cover of a `k_large` gun at a level look: the centre of the screen stays
+///   free when aiming straight ahead.
+inline constexpr double k_hold_large_level_cover_max = 0.15;
+
 /// \brief The visibility floor (developer decision): the gun is the first hit of at least 0.8 % of
 ///   the rays.
 inline constexpr double k_hold_gun_min = 0.008;
@@ -55,6 +59,13 @@ inline constexpr double k_hold_budget_s = 30.0;
 [[nodiscard]] constexpr bool holdCoverStrict(HoldClass cls, double pitch_deg) {
     double const half = handHold(cls) ? 30.0 : 10.0;
     return pitch_deg >= -half && pitch_deg <= half;
+}
+
+/// \brief The cover limit of `cls` at `pitch_deg`: `k_hold_large_level_cover_max` for `k_large` at
+///   pitch 0, else `k_hold_cover_max`. Applies inside `holdCoverStrict`. Pure.
+[[nodiscard]] constexpr double holdCoverLimit(HoldClass cls, double pitch_deg) {
+    return cls == HoldClass::k_large && pitch_deg == 0.0 ? k_hold_large_level_cover_max
+                                                         : k_hold_cover_max;
 }
 
 /// \brief The visible band of `cls`: the pitches (degrees) at which the gun share must reach
@@ -141,7 +152,7 @@ struct HoldMeasure {
 
 /// \brief Whether `m` of a sample of `cls` at `pitch_deg` breaks a hard rule: the reach margin
 ///   below 0, the joint limits, a clip, `|barrel.up| > sin 89 degrees`, the cover above
-///   `k_hold_cover_max` inside `holdCoverStrict`, the gun share below `k_hold_gun_min` inside
+///   `holdCoverLimit` inside `holdCoverStrict`, the gun share below `k_hold_gun_min` inside
 ///   `holdCoverStrict` and `holdGunBand`, or the aim error above `k_hold_aim_error_max_deg` inside
 ///   `holdAimBand`. Pure.
 [[nodiscard]] bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m);
@@ -149,7 +160,7 @@ struct HoldMeasure {
 /// \brief How far `m` breaks the hard rules of `holdHardFailure` (0 when it keeps them): the clip
 ///   count, plus the reach deficit in mm, plus 10 for a joint-limit break, plus 10000 times the
 ///   barrel's excess over `sin 89 degrees`, plus 1000 times the cover's excess over
-///   `k_hold_cover_max` and the gun share's shortfall below `k_hold_gun_min` where those are hard,
+///   `holdCoverLimit` and the gun share's shortfall below `k_hold_gun_min` where those are hard,
 ///   plus the aim error's excess over `k_hold_aim_error_max_deg` (degrees) inside `holdAimBand`.
 ///   The search's tie-breaker among equal failure counts. Pure.
 [[nodiscard]] double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m);
