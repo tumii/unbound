@@ -2,7 +2,8 @@
 # The half-pipe: a medium suit skis along the straight course pipe at y = 200 m on `--map skatepark`
 # (pipe from x = -80 m to 80 m, radius 6 m, axis at z = 20 m, so its bottom is at z = 14 m), seen
 # from a world camera above the rim, looking down the pipe. Checked with `scene_trace`: the suit
-# rides the bottom, at about 7, 14 and 20 m/s at the three shots. Correct: the pipe's section reads as
+# rides the bottom, at about 7, 14 and 20 m/s at the three shots.
+# Correct: the pipe's section reads as
 # a half circle with the suit on its floor. Wrong: the suit inside the pipe wall, or a sky frame
 # (camera outside the map). Run `bazel build //tools/scene_viewer` first; this only runs the
 # already-built binary.
