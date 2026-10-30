@@ -87,7 +87,6 @@ using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 
 // ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
-// ISSUE 26-09-03-13 Scene viewer: depth line, config reads, ledger, trace
 // The HUD's fps/ping readout has no measured frame time or network round
 // trip in a scripted run -- these are an engineering choice (readable,
 // non-alarm numbers) rather than a real sample.
@@ -230,39 +229,6 @@ struct HudLayoutResolution {
     return set;
 }
 
-// How `--camera` maps to the abstract Renderer's own camera state.
-// front/side/back/top all render through ViewMode::k_third with the agent's
-// own aim direction held at a SCRIPT-FIXED yaw/pitch (`fixed_yaw`/
-// `fixed_pitch`, ignoring any scripted `look` actions) -- but the third-
-// person camera itself orbits around that fixed pose at `camera_yaw`/
-// `camera_position_pitch` instead of following it, since
-// FrameScene::look_heading_yaw/look_view_pitch alone would otherwise drive
-// the camera position AND the held-item aim direction together, so every
-// fixed yaw produced the same camera-relative framing. `camera_yaw` values
-// are chosen relative to `fixed_yaw`'s 0, and name the CAMERA's own look direction, not the
-// side it stands on: `updateThirdPersonCamera` places the camera at `pivot - heading *
-// distance` and points it along `heading` (built from `camera_yaw`) -- the camera always
-// stands on the side OPPOSITE the way it looks. `camera_yaw` 0 looks along the agent's own
-// facing direction, so the camera stands BEHIND the agent and looks through it, showing its
-// BACK; `camera_yaw` pi looks the other way, so the camera stands in FRONT of the agent
-// looking back at it, showing its FRONT. Hence `k_front` uses pi and `k_back` uses 0. side orbits a
-// quarter turn (a true profile, symmetric either way). `top` instead sets `camera_position_pitch`
-// close to -pi/2 -- the third-person arm is otherwise horizontal-only (view_cameras.hpp), so a
-// merely steep LOOK pitch at the ordinary camera height still clips into any tall geometry between
-// the ordinary camera position and straight up; lifting the arm itself gives a genuine overhead
-// vantage instead. first/
-// third instead read the yaw/pitch the script's own `look` actions resolved to, tick by tick --
-// "the app's own cameras" -- and never set `camera_yaw`/ `camera_position_pitch` (nullopt keeps the
-// camera following that same scripted look, exactly like the real game).
-struct CameraPlan {
-    unbound::ViewMode view_mode = unbound::ViewMode::k_third;
-    bool scripted_look = false;
-    double fixed_yaw = 0.0;
-    double fixed_pitch = 0.0;
-    std::optional<double> camera_yaw;
-    std::optional<double> camera_position_pitch;
-};
-
 // `--camera third`'s framing: `GameConfig{}`'s default rig for view port `port` (1..3), metres
 // converted to mm, the same values the game's own third-person ports start from.
 // ISSUE 26-09-13-08 Port-to-rig conversion written three times
@@ -280,21 +246,8 @@ struct CameraPlan {
     return unbound::ThirdPersonRig{distance_m * 1000.0, height_m * 1000.0, side_m * 1000.0};
 }
 
-[[nodiscard]] CameraPlan cameraPlanFor(SceneCamera camera) {
-    switch (camera) {
-        case SceneCamera::k_first:
-            return CameraPlan{
-                unbound::ViewMode::k_first, true, 0.0, 0.0, std::nullopt, std::nullopt};
-        case SceneCamera::k_front:
-        case SceneCamera::k_back:
-        case SceneCamera::k_side:
-        case SceneCamera::k_top:
-        case SceneCamera::k_third:
-        case SceneCamera::k_free:
-            return CameraPlan{
-                unbound::ViewMode::k_third, true, 0.0, 0.0, std::nullopt, std::nullopt};
-    }
-    return CameraPlan{};
+[[nodiscard]] unbound::ViewMode viewModeFor(SceneCamera camera) {
+    return camera == SceneCamera::k_first ? unbound::ViewMode::k_first : unbound::ViewMode::k_third;
 }
 
 // How `--menu` maps onto `AppMode`: `k_map_select` is the game's own bird's-eye join screen
@@ -636,18 +589,6 @@ int main(int argc, char** argv) {
     if (!offscreen) return 3;
     unbound::Renderer& renderer = offscreen->renderer();
 
-    // Sets the third-person dolly to exactly `--distance`: onMouseWheel's own
-    // formula is `dolly *= step^(-wheel_y)`, so this is its inverse, solved
-    // once instead of stepped notch by notch.
-    double const wheel_y =
-        -std::log(script.distance_mm / unbound::render::k_third_distance_default_mm) /
-        std::log(unbound::render::k_chase_dolly_step);
-    if (script.camera != unbound::tools::SceneCamera::k_third) {
-        renderer.onMouseWheel(static_cast<float>(wheel_y), unbound::ViewMode::k_third);
-    }
-
-    CameraPlan const camera_plan = cameraPlanFor(script.camera);
-
     // The most recent stepWorld's per-agent force breakdown (thruster flames, debug overlays).
     std::vector<unbound::AgentDebugSample> agent_debug;
     // The presentation folded from every stepWorld so far (the dash flash, shield flash, swap,
@@ -678,12 +619,8 @@ int main(int argc, char** argv) {
                 unbound::tools::sceneOrbitCameraPose(script, world)) {
             last_orbit_pose = orbit_pose;
         }
-        double const look_yaw = camera_plan.scripted_look
-                                    ? unbound::yawFromQuantum(in.controls.view_yaw)
-                                    : camera_plan.fixed_yaw;
-        double const look_pitch = camera_plan.scripted_look
-                                      ? unbound::pitchFromQuantum(in.controls.view_pitch)
-                                      : camera_plan.fixed_pitch;
+        double const look_yaw = unbound::yawFromQuantum(in.controls.view_yaw);
+        double const look_pitch = unbound::pitchFromQuantum(in.controls.view_pitch);
         unbound::AppMode const app_mode = appModeForMenu(script.menu);
 
         unbound::app::FrameSceneInput scene_input;
@@ -693,7 +630,7 @@ int main(int argc, char** argv) {
                                 static_cast<double>(unbound::k_physics_tick_ns);
         scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
-        scene_input.view_mode = backend_2d ? unbound::ViewMode::k_side : camera_plan.view_mode;
+        scene_input.view_mode = backend_2d ? unbound::ViewMode::k_side : viewModeFor(script.camera);
         scene_input.camera_override =
             backend_2d ? std::nullopt : (free_pose.has_value() ? free_pose : last_orbit_pose);
         scene_input.fly_active = false;
@@ -702,11 +639,6 @@ int main(int argc, char** argv) {
         scene_input.look_view_pitch = look_pitch;
         scene_input.fov_target_deg = script.fov_deg;
         scene_input.fov_transition_ms = 0.0;
-        scene_input.third_person_camera_yaw =
-            camera_plan.scripted_look ? std::nullopt
-                                      : std::optional<double>(camera_plan.fixed_yaw +
-                                                              camera_plan.camera_yaw.value_or(0.0));
-        scene_input.third_person_camera_pitch = camera_plan.camera_position_pitch;
         if (script.camera == unbound::tools::SceneCamera::k_third) {
             scene_input.third_person_rig = defaultThirdPortRig(script.third_port);
         }

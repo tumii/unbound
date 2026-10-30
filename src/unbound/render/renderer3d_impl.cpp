@@ -286,7 +286,7 @@ class Renderer3d final : public Renderer {
             toMillimetersF64(sampleGround(map, milliMetersF64(0.0), milliMetersF64(0.0)).height_mm);
         Vec3 const seed_pos{0.0, 0.0, seed_ground_mm};
         render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
-        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, 0.0, m_third_distance,
+        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance,
                                         render::k_third_height_mm, 0.0, map);
         render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
@@ -433,8 +433,6 @@ class Renderer3d final : public Renderer {
         suit::SuitType const anchor_suit =
             s.follow_active ? s.follow_state.spawn.suit_type : snapshot.spawn.suit_type;
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
-        double const third_person_yaw = s.third_person_camera_yaw.value_or(s.look_heading_yaw);
-        double const third_person_position_pitch = s.third_person_camera_pitch.value_or(0.0);
         double third_person_distance = m_third_distance;
         double third_person_height = render::k_third_height_mm;
         double third_person_side = 0.0;
@@ -444,9 +442,9 @@ class Renderer3d final : public Renderer {
                                   s.third_person_rig->height_above_head_mm;
             third_person_side = s.third_person_rig->side_mm;
         }
-        render::updateThirdPersonCamera(&m_third, anchor_pos, third_person_yaw, s.look_view_pitch,
-                                        third_person_position_pitch, third_person_distance,
-                                        third_person_height, third_person_side, *m_map);
+        render::updateThirdPersonCamera(&m_third, anchor_pos, s.look_heading_yaw, s.look_view_pitch,
+                                        third_person_distance, third_person_height,
+                                        third_person_side, *m_map);
         render::updateFirstPersonCamera(&m_first, anchor_pos, anchor_suit, s.look_heading_yaw,
                                         s.look_view_pitch);
         m_ego_look_aim =

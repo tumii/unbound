@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# ISSUE 26-09-08-02 Scene viewer: multi-box staging, floor size, box artifact
 # The wall lock: each suit stands beside a 2 m box (`--box` ahead along +x, `--box-yaw 90`, its near
 # face about 200 mm beyond the suit's capsule), looks along the face (+y, the face on the right),
 # taps forward for 60 ms, holds ski and attach from 0 ms, jets up off the floor (light 150 ms,

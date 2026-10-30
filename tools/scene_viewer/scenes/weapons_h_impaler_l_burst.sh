@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# ISSUE 26-09-16-07 Weapon scene scripts: re-aim, retime and add shots
 # ISSUE 26-09-16-03 Impaler model reads poorly (limb spin, silhouette)
 # A heavy suit with the impaler L in the large slot (4), holding fire for
 # 1200ms starting at 100ms -- long enough to empty its 6-round magazine at the 150ms burst interval
