@@ -45,7 +45,7 @@ Update rule: when behaviour changes, rewrite the affected bullet in place; never
 - Mortar: arms at 0.5 s (`Fuse::arm_delay`), bounces 1 s, hard fuse 20 s; unarmed it deals kinetic damage and bounces on.
 - Boom blaster (heavy, large; `shockwave.hpp` in common/weapon and physics): a shot is 7 `k_shockwave` parts (centre + gap-free hexagon), no gravity, 25 m; radius and push follow age. Point contact, mirror bounce off every solid, no explosion, skips the other projectile passes. Each part pushes each agent and flag once (owner only after a bounce), no hitpoints unless `shockwave_damage_percent`; a late shot's parts push along every caught-up tick.
 - Rating (`unbound/game/weapon_rating.hpp`): `k_baseline_dps` 750; size factors sidearm 75 / small 100 / medium 125 / large 150 %; tolerance 15 %; exempt: railgun, ball launcher, melee, arm throw, mortar, boom blaster.
-- Honest readout: `kinematics/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits and TTK per suit; point-blank, free heading, perfect refire), sim-checked except mortar; only the info page reads it.
+- Honest readout: `kinematics/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits and TTK per suit; point-blank, free heading, perfect refire), fused rows' blast follows their arming delay; sim-checked except mortar; only the info page reads it (TTK table and damage-over-time viewer).
 - Gotchas: `normalized()` integer-divides integer reps; `scene_runner` `agentCapsuleCentre` mirrors `grapple_step.cpp`; `physics/projectile.hpp` duplicates `projectile_properties.hpp` constants.
 
 ### Movement

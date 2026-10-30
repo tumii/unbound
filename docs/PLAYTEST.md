@@ -747,11 +747,18 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Player card, Edit: the labels read "player color" and "effect color"; change the colour, save, Play local: the suit wears it.
   - Settings > game, change `speed_unit`, Save; record > recording, toggle `client_record_replays`, Save: both files are written under the active names (or the panel asks for a name over default).
   - Tutorial lock: on a set with `tutorial_completed = 0`, Play local, Play host and Connect are disabled at start-up with both locked notes; ticking the row in play > tutorial enables them.
-- P-CFG-24 Weapon tables: `bazel build //src/unbound/serve:info_page`, open `bazel-bin/src/unbound/serve/info.html`, Equipment → Weapons, at 1280 px wide, then 390 px (browser responsive mode). Not photographed by the scene viewer.
-  - Correct: every slot-weapon card's first column is `dps`; Disc S per shot reads `1 + 500`, ex-tip impaler `150 + 600 (0.5 s)`, shotgun `6 × 42`; the mortar and every grenade launcher show damage; TTK L ≤ M ≤ H in every row, two decimals, hits in brackets; railgun shows per shot and `(n)` hits; melee shows per-hit damage, blade hits; the grenade matrix shows damage in every non-rubber cell; at 390 px the tables scroll inside their card and the page does not scroll sideways.
-  - Wrong: empty damage cells for disc, mortar or launchers; `blast dmg` or `hit impulse` headers; page-level horizontal scroll.
-  - Over-corrected: TTK or damage on arm throwables, the ball launcher or the boom blaster; more than two decimals.
-  - Judge: the mortar's TTK L reads `0.00 s (1)` (flight excluded, point-blank shell unarmed in play; issue 26-10-28-10): acceptable on the page or misleading? Read the impaler, ex-tip impaler, disc and chaingun cards for the balance pass (issue 26-10-28-09).
+- P-CFG-24 Weapon table: `bazel build //src/unbound/serve:info_page`, open `bazel-bin/src/unbound/serve/info.html`, Equipment → Weapons → All weapons, at 1280 px wide, then 390 px (browser responsive mode). Not photographed by the scene viewer.
+  - Correct: the cards carry no tables; one table with Name, Cat, DpS, TTK L, TTK M, TTK H, V, R, RoF, DpP, FpP, Notes; rows Disc S/M/L, Pistol, Chaingun S/M/L, Thumper, Grenade Launcher S/M/L, then the other families, melee, arm, and one row per grenade/mine payload; TTK L ≤ M ≤ H in every row; impact rows have no behaviour note; at 390 px the table scrolls inside its box and the page does not scroll sideways.
+  - Wrong: grenade or mine chassis rows; per-card tables left; page-level horizontal scroll.
+  - Judge: mortar TTK L now reads about its 0.5 s arming delay: right for the page? Read the impaler, ex-tip impaler, disc and chaingun rows for the balance pass (issue 26-10-28-09).
+- P-CFG-25 Damage-over-time viewer: same page, Equipment → Weapons → Damage over time, desktop browser at 1280 px, then a phone-width window or a touch device.
+  - Defaults: M column checked, x 0..5 s, y 0..5000; three dashed lines L, M, H. Wrong: empty graph, every box checked, grey lines.
+  - Styles: check the grenade launcher row: thumper dotted, S dashed, M solid, L double line, one colour. Column and row heads toggle their boxes.
+  - TTK: for disc launcher M and chaingun M the vertical markers sit at the table's TTK L and M; hovering shows only the weapon name and the time.
+  - Accuracy 80 % on chaingun S: every 5th step missing, the first shot hits, markers move right. Over: steps missing at random places.
+  - Distance: disc launcher M at 0 = impact + blast; a small distance = slightly lower steps; at or beyond its radius = flat; chaingun flat at any distance > 0. Mortar: impact step at 0, blast step at the arming delay.
+  - Pan and zoom: drag, wheel, Shift+wheel (x), Alt+wheel (y), pinch and double-tap on touch, double-click resets; the page does not scroll while wheeling over the graph; axes never go below 0.
+  - Rebuild: change the chaingun M cooldown in `unbound/common/weapon/weapons.hpp`, rebuild the page: graph and table follow (revert afterwards).
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
   - (fix: `--flip-rows` in that map's README command, a regenerate).
