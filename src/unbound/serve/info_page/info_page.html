@@ -888,7 +888,8 @@ html.embedded .wordmark { display:none; }
     weapons[w.name] = w;
     maxRadius = Math.max(maxRadius, w.blast_radius_m);
   });
-  distanceInput.max = String(maxRadius);
+  var distanceStep = parseFloat(distanceInput.step);
+  distanceInput.max = String(Math.ceil(maxRadius / distanceStep) * distanceStep);
 
   var view = copyView(DEFAULT_VIEW);
   var cache = {};
@@ -900,7 +901,6 @@ html.embedded .wordmark { display:none; }
     return { x0: v.x0, x1: v.x1, y0: v.y0, y1: v.y1 };
   }
 
-  // Blast falloff at `distance` m of a blast of `radius` m, the piecewise form the game uses.
   function falloff(radius, distance) {
     if (radius <= 0 || distance >= radius) return 0;
     var full = data.full_falloff_fraction * radius;
@@ -908,8 +908,6 @@ html.embedded .wordmark { display:none; }
     return (radius - distance) / (radius - full);
   }
 
-  // Cumulative damage of `w` up to tick `horizon` at `accuracy` % and `distance` m:
-  // {ticks, sums}, one entry per tick on which damage lands, sorted.
   function computeSeries(w, accuracy, distance, horizon) {
     var schedule = w.shot_ticks;
     var period = schedule.length - 1;
@@ -1042,9 +1040,9 @@ html.embedded .wordmark { display:none; }
     svg.setAttribute('viewBox', '0 0 ' + size.w + ' ' + size.h);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var accuracy = parseInt(accuracyInput.value, 10);
-    var distance = parseFloat(distanceInput.value);
+    var distance = Math.min(parseFloat(distanceInput.value), maxRadius);
     accuracyOut.textContent = accuracy + ' %';
-    distanceOut.textContent = distance.toFixed(1) + ' m';
+    distanceOut.textContent = (distance === maxRadius ? String(maxRadius) : distance.toFixed(1)) + ' m';
 
     var defs = node('defs', {}, svg);
     var clip = node('clipPath', { id: 'graph-clip' }, defs);
