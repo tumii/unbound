@@ -882,6 +882,8 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
                         WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
                         for (int k = 0; k < 16; ++k) {
                             BodyMotion const motion = bodyMotionTarget(state, aim, {}, k / 16.0);
+                            ASSERT_TRUE(motion.left_foot != FootStep{} ||
+                                        motion.right_foot != FootStep{});
                             std::ostringstream where;
                             where << weapon::name(h.weapon) << " carrier "
                                   << static_cast<int>(h.carrier) << " speed " << speed * full
