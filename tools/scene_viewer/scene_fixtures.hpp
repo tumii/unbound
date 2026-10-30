@@ -31,7 +31,8 @@ namespace unbound::tools {
                                                std::int64_t now_ns);
 
 /// \brief A canned live profile named `thread_name`: fixed frames, budget, scope rows and recent
-///   frame times, independent of the clock, so two runs draw byte-identical shots. Pure.
+///   frame times, independent of the clock, so two runs draw byte-identical shots. Never null.
+///   Pure.
 [[nodiscard]] std::shared_ptr<profile::LiveProfile const> sceneLiveProfile(
     std::string const& thread_name);
 

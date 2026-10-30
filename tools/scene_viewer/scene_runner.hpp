@@ -32,6 +32,7 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 [[nodiscard]] std::string sceneConfigDir();
 
 /// \brief The config a scene runs with; never writes a file and never mints a player uid.
+/// \pre `app::installLoadoutChoices()` ran.
 /// \detail `GameConfig{}` when every agent has `loadout_index == 0`, with no file read. Otherwise
 ///   the `default` set of `sceneConfigDir()` via `loadGameConfigNamedSet`, so `active.cfg` and
 ///   personal sets are ignored. A missing domain file falls to schema defaults.
@@ -91,7 +92,8 @@ struct SceneSetup {
 ///   `--pole` one upright `k_frustum` cylinder (`script.pole`'s radius, from the ego's spawn height
 ///   up to its height) centred its distance ahead the same way, in the map's own structure style
 ///   -- hence this function returns the map too. Each `script.structures` entry is appended to the
-///   map after `--pole` and `--box`, in order, in the map's own `structure_style`; agents are
+///   map after `--pole` and `--box`, in order, in the map's own `structure_style`, its `yaw_deg`
+///   converted to `yaw_rad`; agents are
 ///   placed before any of these, so `spawnOnSurface` does not see them. Finally, one carried flag
 ///   per agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
 ///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
@@ -112,8 +114,9 @@ struct SceneSetup {
 ///   `aimAtTargetForTick` names a LIVE agent (present in `world.agents`); otherwise `aim_target =
 ///   aimTargetFor(agent, view_yaw, view_pitch)` (the look-ray rule, `view_yaw`/`view_pitch` being
 ///   whatever `inputForTick` itself already resolved from a scripted `look`), unless
-///   `aimPointForTick` wins over `aim_at`: then `aim_target` is that point rounded to whole mm,
-///   `view_yaw`/`view_pitch` as `inputForTick` gave them. The facing
+///   `aimPointForTick` has a value, which is consulted first: then `aim_target` is that point
+///   rounded to whole mm, `view_yaw`/`view_pitch` as `inputForTick` gave them, whatever an earlier
+///   `aim_at` names. A winning `aim_at` on an absent agent takes the look-ray rule. The facing
 ///   convention, with `(dx, dy, dz)` the target point minus `eyePoint(agent)` (mm, as doubles):
 ///   `view_yaw = yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx,
 ///   dy)))` -- `common/angle.hpp`'s own quantization, the same pair

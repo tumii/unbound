@@ -344,7 +344,7 @@ struct FrameScene {
     double fov_transition_ms = 0.0;
     /// The third-person placement this frame (every third-person camera, ego or spectator follow);
     /// nullopt = the legacy placement (k_third_height_mm above the feet, no side offset, the
-    /// wheel's own distance) that tools/scene_viewer's front/side/back/top cameras use.
+    /// wheel's own distance).
     std::optional<ThirdPersonRig> third_person_rig;
     // The ego's aim point (world mm) its held weapons, arm and thrusters aim at this frame, when it
     // must differ from the backend's own last `aimWorldPosition` result -- nullopt keeps the

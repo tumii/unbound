@@ -1,10 +1,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <exception>
 #include <fstream>
 #include <memory>
@@ -33,7 +31,6 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -246,6 +243,8 @@ struct HudLayoutResolution {
     return unbound::ThirdPersonRig{distance_m * 1000.0, height_m * 1000.0, side_m * 1000.0};
 }
 
+/// \brief The render view of `camera`: first-person for `k_first`, else third-person, under which
+///   the orbit and free cameras' `camera_override` draws the ego's body.
 [[nodiscard]] unbound::ViewMode viewModeFor(SceneCamera camera) {
     return camera == SceneCamera::k_first ? unbound::ViewMode::k_first : unbound::ViewMode::k_third;
 }
@@ -268,6 +267,7 @@ struct HudLayoutResolution {
     return unbound::AppMode::k_playing;
 }
 
+/// \brief The HUD's Player Debug tab named by `--debug-tab`.
 [[nodiscard]] unbound::DebugPanelTab debugPanelTab(unbound::tools::SceneDebugTab tab) {
     switch (tab) {
         case unbound::tools::SceneDebugTab::k_player:
