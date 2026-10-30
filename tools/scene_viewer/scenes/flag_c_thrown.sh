@@ -13,7 +13,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --map flat \
     --flags \
     --camera side \
-    --distance 8000 \
+    --distance 16000 \
     --size 1280x720 \
     --do "throw@100" \
     --at 300,2500

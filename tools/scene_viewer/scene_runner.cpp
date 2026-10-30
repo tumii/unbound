@@ -590,7 +590,8 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
 
 bool writeSceneTrace(std::string const& tag, std::string const& path, std::string const& trace) {
     if (path == "-") {
-        if (std::fwrite(trace.data(), 1, trace.size(), stdout) == trace.size()) return true;
+        bool const written = std::fwrite(trace.data(), 1, trace.size(), stdout) == trace.size();
+        if (std::fflush(stdout) == 0 && written) return true;
         std::fprintf(stderr, "%s: cannot write '%s'\n", tag.c_str(), path.c_str());
         return false;
     }

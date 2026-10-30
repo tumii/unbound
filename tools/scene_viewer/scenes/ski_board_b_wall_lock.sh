@@ -12,9 +12,9 @@
 # above the floor's minimum (physics/ski_field.hpp `skiLockMinHeight`): light from about 200 ms (y
 # 0.5 to -0.4 m), medium from about 400 ms (y 0.4 to -0.9 m), heavy from about 600 ms (y 0.4 to -0.9
 # m). The shots are inside those windows.
-# Stands on the 400 m floor (`--map flat`). The front camera stays inside the box's near face, the
-# look along the wall keeping it in the open.
-# - third (`--camera third`, behind the look), third_wide (`--third-port 3`, the whole suit and
+# Stands on the 400 m floor (`--map flat`). The front camera stands along the look, in the open beside
+# the box; the side camera is a free camera on the open side, 3.5 m from the suit.
+# - third (`--camera third`, behind the look), third_wide (a free camera behind and on the open side, the whole suit and
 #   the shin pods in frame), open_side (`--camera back --distance 4500`: from the open floor
 #   looking at the wall, the whole suit and the board in frame), front and side (fixed orbit
 #   cameras). The front, side and open_side cameras pose the pods on a torso turned to the fixed
@@ -50,11 +50,11 @@ shift || true
 view_for() {
     case "$1" in
         third) view=(--camera third) ;;
-        third_wide) view=(--camera third --third-port 3) ;;
+        third_wide) view=(--camera free --camera-at -1500,-5000,2000 --look-at 0,0,900) ;;
         open_side) view=(--camera back --distance 4500) ;;
         rising_side) view=(--camera free --camera-at 0,-6500,1500 --look-at 1000,0,500) ;;
-        front) view=(--camera front --distance 1200) ;;
-        side) view=(--camera side --distance 3500) ;;
+        front) view=(--camera front --distance 3500) ;;
+        side) view=(--camera free --camera-at -3500,0,1000 --look-at 0,0,1000) ;;
         first_33) view=(--camera first --tilt-percent 33) ;;
         first_0) view=(--camera first --tilt-percent 0) ;;
     esac

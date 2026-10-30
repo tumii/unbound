@@ -942,7 +942,12 @@ int main(int argc, char** argv) {
     // rendered (every single-shot script) would otherwise create it and hide it in the same frame.
     // One throwaway frame here (no screenshot requested, discarded output) lets the window exist
     // before the real tick loop's first render_tick call, so it always draws from that call on.
-    if (script.debug_panel || script.menu != SceneMenu::k_none) {
+    // The scoreboard is such a window too; a forced Player Debug tab needs a second frame for the
+    // auto-resize to fit the tab's contents.
+    if (script.debug_panel || script.scoreboard || script.menu != SceneMenu::k_none) {
+        render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false, 0);
+    }
+    if (script.debug_tab.has_value()) {
         render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false, 0);
     }
 

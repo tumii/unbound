@@ -2,7 +2,7 @@
 # P-HUD-01 Minimap on `rolling_hills_1600x1600`: `size=360,360` symbols about double and the map fills
 # the box; `size=90,90` symbols shrink to their floor and stay legible; `range=200` 200 m across
 # centred on the ego; `range=0` the whole map. Each through a `--hud` file written under the output
-# directory, then the 2D bird's-eye (`--backend 2d --menu map-select`).
+# directory that holds only the box under test, then the 2D bird's-eye (`--backend 2d --menu map-select`).
 # Wrong: symbols bigger than the box, no scroll at `range=200`.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
@@ -16,7 +16,8 @@ minimap() {
     local name="$1"
     shift
     local hud_file="$out/$name.hud.cfg"
-    echo "$element $* bg=#00000080 border=1 team_border=1 team_bg=1" >"$hud_file"
+    for i in $(seq 1 18); do echo "hud_element_$i ="; done >"$hud_file"
+    echo "$element $* bg=#00000080 border=1 team_border=1 team_bg=1" >>"$hud_file"
     "$V" \
         --out "$out/$name" \
         --map rolling_hills_1600x1600 \

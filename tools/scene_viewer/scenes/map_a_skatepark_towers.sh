@@ -33,10 +33,11 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 "$V" \
     --out "$out/drop" \
     --map skatepark \
+    --flags \
     --spawn-xy 0,450000,225000 \
     --camera free \
     --camera-frame world \
     --camera-at 3000,446000,203000 \
     --look-at 0,450000,200000 \
     --size 1280x720 \
-    --at 800,2000
+    --at 2200,2600
