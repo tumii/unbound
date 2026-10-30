@@ -92,7 +92,7 @@ Where accuracy "drops every 5th damage tick": it is applied per projectile, so a
 ### Generator (`make_info_page.py`)
 
 New pure functions (names fixed; docstrings carry the contract below):
-- `graph_rows(weapons)`: the matrix rows. Each graphed weapon (`graphed` true, family not `flag`) belongs to a row keyed by its family; a sidearm joins a sized family per `SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}` (decision: the thumper is the grenade launcher's sidearm, as the developer said; the pistol fires the chaingun's light bullet; the shotgun keeps a row of its own with only SA). Returns a list of `(row title, {column: weapon})` with columns `'SA'`, `'S'`, `'M'`, `'L'` from `category` (`side_arm` -> SA, else `SIZE_LABELS`); row order: first appearance in `k_weapons`. The row title is `family_title` of the sized rows (or the sidearm's display name for a sidearm-only row). A `SIDEARM_ROWS` key or value that matches no graphed weapon's `name`/`family` raises `ValueError` (the build fails; a renamed weapon is noticed).
+- `graph_rows(weapons)`: the matrix rows. Each graphed weapon (`graphed` true, family not `flag`) belongs to a row keyed by its family; a sidearm joins a sized family per `SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}` (decision: the thumper is the grenade launcher's sidearm, as the developer said; the pistol fires the chaingun's light bullet; the shotgun keeps a row of its own with only SA). Returns a list of `(row title, {column: weapon})` with columns `'SA'`, `'S'`, `'M'`, `'L'` from `category` (`side_arm` -> SA, else `SIZE_LABELS`); row order: the families in `LEAD_FAMILIES = ('disc_launcher', 'chaingun', 'grenade_launcher')` first, in that order (developer: the disc launcher is the canonical reference), then the remaining rows in first-appearance order of their sized family (a sidearm-only row at its sidearm's position). The row title is `family_title` of the sized rows (or the sidearm's display name for a sidearm-only row). A `SIDEARM_ROWS` key or value that matches no graphed weapon's `name`/`family` raises `ValueError` (the build fails; a renamed weapon is noticed).
 - `pattern_ttk(weapon, kill_hp, tick_s)`: the model above at p = 100, a = 0; returns seconds or None.
 - `check_graph_data(stats)`: for every graphed weapon and suit, `pattern_ttk` equals `ttk_s[i]` within `tick_s / 2`, else raises `ValueError` naming the weapon and suit. Called by `build` always (not only with `--strict`).
 - `render_graph_matrix(weapons)`: the matrix HTML (below).
@@ -127,7 +127,7 @@ Layout: a flex row, matrix left (fixed width), graph right (fills); below 700 px
 
 ### Unified table
 
-One `<table class="stats compact weapon-table">` below the cards, columns exactly `Name, Cat, DpS, TTK L, TTK M, TTK H, V, R, RoF, DpP, FpP, Notes` (TTK heads use each suit's initial from `display_name`, in `k_suits` order). Rows: every weapon whose `weapon_group` is not None and not `deployable`, grenades and mines excluded; then one row per grenade/mine payload. Order: sidearms, sized (family by family, S M L), melee, arm (railgun, grapple), payload rows.
+One `<table class="stats compact weapon-table">` below the cards, columns exactly `Name, Cat, DpS, TTK L, TTK M, TTK H, V, R, RoF, DpP, FpP, Notes` (TTK heads use each suit's initial from `display_name`, in `k_suits` order). Rows: every weapon whose `weapon_group` is not None and not `deployable`, grenades and mines excluded; then one row per grenade/mine payload. Order (developer: same as the matrix): first the matrix rows in matrix order, each as its sidearm then S, M, L; then the remaining shown weapons in `k_weapons` order (unclustered sidearms, unmodelled sized rows such as the boom blaster), then melee, arm (railgun, grapple), payload rows.
 Cells (blank where the value is 0 or absent):
 - Name: `display_name`, linked to its card (`#equipment/weapon-<family slug>`).
 - Cat: `SA`, `S`, `M`, `L`, `Arm`, `Melee`; payload rows `Arm`.
@@ -175,11 +175,13 @@ Generator (Python, docstrings as the contract; the tester imports the module):
 
 ```python
 SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}
+LEAD_FAMILIES = ('disc_launcher', 'chaingun', 'grenade_launcher')
 
 def graph_rows(weapons):
     """Matrix rows for the graphed weapons (`graphed` true): list of (title, {column: weapon})
     with columns among 'SA', 'S', 'M', 'L'. A sidearm named in SIDEARM_ROWS joins the row of that
-    family; any other sidearm gets a row of its own. Rows in first-appearance order of `weapons`.
+    family; any other sidearm gets a row of its own. LEAD_FAMILIES rows first, in
+    that order, then the rest in first-appearance order of their sized family.
     Raises ValueError when a SIDEARM_ROWS key or value names no graphed weapon or family."""
 
 def pattern_ttk(weapon, kill_hp, tick_s):
