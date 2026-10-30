@@ -182,7 +182,8 @@ struct SceneTick {
 void appendTrace(std::string* out, WorldState const& world, WorldStepEvents const& events);
 
 /// \brief Writes `trace` to stdout for `"-"`, else to `path`, creating parent directories. Returns
-///   false, with a line on stderr naming `tag` and the path, when the file cannot be written.
+///   false, with a line on stderr naming `tag` and the path, when the file cannot be written; a
+///   failed write or flush of stdout for `"-"` counts the same.
 [[nodiscard]] bool writeSceneTrace(std::string const& tag, std::string const& path,
                                    std::string const& trace);
 

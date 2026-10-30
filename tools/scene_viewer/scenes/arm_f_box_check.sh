@@ -6,8 +6,8 @@
 # (collision) and `StructureRenderer`/`buildStructureMesh` (render). A 5m box_ahead at this same 8m
 # camera distance needs only ~32 degrees, comfortably inside frame.
 # 100ms: idle (no --do at all), the box should be a plainly visible solid-colored cube at the
-# ego's height on the stage's pillar top, ahead-and-to-the-side of the suit. Wrong: no cube anywhere in frame (a render/wiring
-# regression).
+# ego's height on the stage's pillar top, ahead-and-to-the-side of the suit. Wrong: no cube anywhere
+# in frame (a render/wiring regression).
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

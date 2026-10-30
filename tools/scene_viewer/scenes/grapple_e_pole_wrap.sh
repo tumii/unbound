@@ -3,9 +3,9 @@
 # 600 ms from 200 ms and releases aiming level at the pole, so the hook flies a short arc and holds
 # on the pole's side. From 950 ms it skis (ski held) and strafes right while its view is steered
 # round the pole, so the pre-tensioned rope swings it into an orbit about the pole. Shots from a
-# fixed world camera behind and above the pole's right side: 1300 ms (attached, the agent starting
+# fixed world camera 16 m off the pole at suit height, on the 400 m floor: 1300 ms (attached, the agent starting
 # to swing out), then 2000, 2600, 3200, 3800 and 4400 ms around the orbit, 5000 ms (about one full
-# lap since the hook held). Correct: the rope stays straight while it clears the pole; once the
+# lap since the hook held), plus close/ at 5000 ms for the arc. Correct: the rope stays straight while it clears the pole; once the
 # agent passes behind the face the hook holds on, the rope leaves the pole on a tangent and winds
 # round it as a pink arc that grows as the agent goes round; the hook head is a small lighter-pink
 # ball at the rope's end. Wrong: the rope cutting straight through the pole, an arc floating off the
@@ -31,13 +31,27 @@ acts="throw_hold:600@200,ski:5000@950,move:r:5000@950,look:0.0,0@950,look:1.5,0@
 out="${1:-/tmp/unbound_sv/grapple_e_pole_wrap}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
+    --map flat \
     --suit light \
     --arm-item grapple \
     --pole 8000 \
     --camera free \
     --camera-frame world \
-    --camera-at 10500,-2500,4000 \
-    --look-at 8000,0,2500 \
+    --camera-at 8000,-16000,1000 \
+    --look-at 8000,0,1000 \
     --size 1280x720 \
     --do "$acts" \
     --at 1300,2000,2600,3200,3800,4400,5000
+bazel-bin/tools/scene_viewer/scene_viewer \
+    --out "$out/close" \
+    --map flat \
+    --suit light \
+    --arm-item grapple \
+    --pole 8000 \
+    --camera free \
+    --camera-frame world \
+    --camera-at 10500,-2500,3000 \
+    --look-at 8000,0,1500 \
+    --size 1280x720 \
+    --do "$acts" \
+    --at 5000

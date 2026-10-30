@@ -493,6 +493,8 @@ tools/scene_viewer -> overview
 tools/scene_viewer -> physics
 tools/scene_viewer -> state
 tools/scene_viewer -> platform
+# The Profile window fixture builds a live profile (//unbound/profile:data).
+tools/scene_viewer -> profile
 tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d
 tools/scene_viewer -> render:hud_common

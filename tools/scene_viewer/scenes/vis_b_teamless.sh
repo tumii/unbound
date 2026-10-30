@@ -16,7 +16,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --knowledge \
     --agent suit=light,team=0,x=5000 \
     --agent suit=medium,team=0,x=17000,y=6000 \
-    --agent suit=heavy,team=0,x=28000,y=-28000 \
+    --agent suit=light,team=0,x=28000,y=-28000 \
     --camera third \
     --size 1280x720 \
     --at 300
