@@ -19,6 +19,7 @@
 // plant on a sharp change of direction. Two lags (`k_gait_velocity_lag_ns`,
 // `k_gait_speed_lag_ns`) keep the feet behind the input; above the legs only `drop` follows the
 // gait's gate. Frames: `right` and `forward` are along the aim heading. Header-only and pure.
+// ISSUE 26-10-30-05 Gait follow-ups
 namespace unbound {
 
 /// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
