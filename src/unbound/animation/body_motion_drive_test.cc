@@ -549,7 +549,9 @@ TEST(BodyMotionTargetStrideTest, AtOrBelowTheMinimumSpeedTheLegsRestAndAboveItTh
         BodyMotion const above =
             bodyMotionTarget(walking(suit, minWalkMmS() + 1.0, 0.0), aimAt(0.0));
         EXPECT_GT(above.right_foot.forward, 0.0 * mm);
-        EXPECT_GT(above.left_foot.lift, 0.0 * mm);
+        EXPECT_GT(bodyMotionTarget(walking(suit, minWalkMmS() + 1.0, 0.0), aimAt(0.0), {}, 0.8)
+                      .right_foot.lift,
+                  0.0 * mm);
     }
 }
 
