@@ -22,6 +22,7 @@ shot() {
     shift 3
     "$V" \
         --out "$out/${model}_${size}_${distance}" \
+        --map flat \
         --suit medium \
         --agent "suit=light,y=2500" \
         --agent "suit=heavy,y=-2500" \

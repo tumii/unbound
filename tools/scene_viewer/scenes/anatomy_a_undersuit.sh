@@ -23,6 +23,7 @@ for camera in front side back; do
     fi
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/${camera}_1280x720" \
+        --map flat \
         --suit medium \
         --agent "suit=light,$light_at" \
         --agent "suit=heavy,$heavy_at" \

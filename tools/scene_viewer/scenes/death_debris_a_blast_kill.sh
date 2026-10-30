@@ -26,6 +26,7 @@ shots="$(seq -s, 500 100 12000)"
 for size in 1280x720 1920x1080; do
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/${size}" \
+        --map flat \
         --agent "suit=light,team=2,x=5000" \
         --suit heavy \
         --ego-team 1 \

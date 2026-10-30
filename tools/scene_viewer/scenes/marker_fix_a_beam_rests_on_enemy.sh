@@ -13,6 +13,7 @@ out="${1:-/tmp/unbound_sv/marker_fix_a_beam_rests_on_enemy}"
 shift || true
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
+    --map flat \
     --suit medium \
     --ego-team 1 \
     --arm-item marker \

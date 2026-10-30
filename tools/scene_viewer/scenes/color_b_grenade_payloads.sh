@@ -21,6 +21,7 @@ for cs in "side 1280x720" "side 1920x1080"; do
     set -- $cs
     "$V" \
         --out "$out/$1_$2" \
+        --map flat \
         --hud default --match \
         --suit heavy --ego-team 1 \
         --weapons melee,pistol,chaingun_s,disc_launcher_m,grenade_launcher_l \

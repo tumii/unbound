@@ -30,6 +30,7 @@ for camera in front side back; do
     for size in 1280x720 1920x1080; do
         "$V" \
             --out "$out/${camera}_${size}" \
+            --map flat \
             --suit medium \
             --agent "suit=light,$light_at" \
             --agent "suit=heavy,$heavy_at" \

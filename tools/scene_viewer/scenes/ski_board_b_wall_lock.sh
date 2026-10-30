@@ -12,6 +12,8 @@
 # above the floor's minimum (physics/ski_field.hpp `skiLockMinHeight`): light from about 200 ms (y
 # 0.5 to -0.4 m), medium from about 400 ms (y 0.4 to -0.9 m), heavy from about 600 ms (y 0.4 to -0.9
 # m). The shots are inside those windows.
+# Stands on the 400 m floor (`--map flat`). The front camera stays inside the box's near face, the
+# look along the wall keeping it in the open.
 # - third (`--camera third`, behind the look), third_wide (`--third-port 3`, the whole suit and
 #   the shin pods in frame), open_side (`--camera back --distance 4500`: from the open floor
 #   looking at the wall, the whole suit and the board in frame), front and side (fixed orbit
@@ -33,10 +35,10 @@
 #   55000,7000`), where the floor rises toward the wall. A 250 ms jet does not lock there (the
 #   leaned board would not fit over the higher ground under its low edge: the minimum height);
 #   a 400 ms jet locks at about 400 ms and holds about 1.5 m over the floor to 2000 ms. Shots
-#   third_wide and open_side at 1000, 1400 and 1800 ms. Correct: as above. A long rising-floor
-#   ride (the lock line moving up with the ground) needs a longer wall than `--box` gives; it is
-#   left to the sim tests (physics_world.hpp step rule 11b), not photographed here. No half-pipe fixture exists in the scene
-#   viewer either.
+#   rising_side (a free camera along the wall that keeps the box in frame) and open_side at 1000,
+#   1400 and 1800 ms. Correct: as above. A long rising-floor
+#   ride (the lock line moving up with the ground) is ski_board_c_rising_wall.sh; the half-pipe is
+#   ski_board_d_half_pipe.sh.
 # Shift times if the lock is not reached (check with scene_trace as above). Extra arguments
 # after the output directory go to the scene viewer. Run `bazel build //tools/scene_viewer`
 # first; this only runs the already-built binary.
@@ -50,7 +52,8 @@ view_for() {
         third) view=(--camera third) ;;
         third_wide) view=(--camera third --third-port 3) ;;
         open_side) view=(--camera back --distance 4500) ;;
-        front) view=(--camera front --distance 3500) ;;
+        rising_side) view=(--camera free --camera-at 0,-6500,1500 --look-at 1000,0,500) ;;
+        front) view=(--camera front --distance 1200) ;;
         side) view=(--camera side --distance 3500) ;;
         first_33) view=(--camera first --tilt-percent 33) ;;
         first_0) view=(--camera first --tilt-percent 0) ;;
@@ -84,6 +87,7 @@ for suit in light medium heavy; do
             bazel-bin/tools/scene_viewer/scene_viewer \
                 --out "$out/${suit}_${size}_${shot}" \
                 --suit "$suit" \
+                --map flat \
                 --box "$box" \
                 --box-yaw 90 \
                 --size "$size" \
@@ -93,7 +97,7 @@ for suit in light medium heavy; do
                 "$@"
         done
         if [[ "$suit" == medium ]]; then
-            for shot in third_wide open_side; do
+            for shot in rising_side open_side; do
                 view_for "$shot"
                 bazel-bin/tools/scene_viewer/scene_viewer \
                     --out "$out/${suit}_${size}_rising_${shot}" \

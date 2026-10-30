@@ -27,6 +27,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 
 "$V" \
     --out "$out" \
+    --map flat \
     --suit heavy --ego-team 1 \
     --grenade mine:shock \
     --agent "suit=heavy,team=1,x=-4000,grenade=mine:shock" \
