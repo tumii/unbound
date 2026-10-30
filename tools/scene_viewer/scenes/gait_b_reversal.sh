@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A reversal: each suit runs left from 200 ms, then right from 900 ms, on the flat map at 1280x720.
 # Output: <out>/<suit>_front/ and <out>/<suit>_side/ (close around the plant). Correct: the left
-# foot lands out left and stays down, heel rising, while the body visibly moves away from it, with
+# foot lands out left and stays down, heel rising, until the body is well past its turning point
+# (at least about 13 cm) and the foot leaves at the edge of its reach, heel up, with no jump, with
 # the upper body following the input at once. Wrong: feet snapping, the foot gone before the body
 # has turned, legs collapsing together at the change, or the upper body lagging. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
