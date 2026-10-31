@@ -4,6 +4,8 @@ description: Same job and same rules as coder, at a higher effort. Implements on
 model: claude-opus-5-5
 effort: medium
 permissionMode: acceptEdits
+experimental:
+  cacheTtl: 1h
 color: green
 tools: Read, Write, Edit, Grep, Glob, Bash
 skills:

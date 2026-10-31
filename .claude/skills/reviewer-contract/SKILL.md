@@ -26,6 +26,7 @@ Send findings back rather than describing how you would patch them.
 Everything a tool returns stays in your context for the rest of the run, so keep it to what you judge.
 Pass `--config=quiet` to `bazel` and `tools/run_tests.sh`.
 Read the diff in full, but the code around it by range (`grep -n` first, then Read with `offset` and `limit`); pipe a command whose output can be long through `grep`, `head` or `tail` to the rows you need (the read-only guard refuses redirects into files).
+Every turn re-reads the whole context: put independent tool calls (the reads of several changed files, the greps, the test run) in one turn.
 
 ## What to check
 

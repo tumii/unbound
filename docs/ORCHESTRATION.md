@@ -117,11 +117,15 @@ Sessions are shared between the two, so`claude --resume` picks up either.
   The agent file sets model and effort; `/model` and `/effort` still work for the session.
 - Permissions: `.claude/settings.json` pre-approves `bazel`, read-only `git`, `git add/commit`, `git merge --no-ff` and the read tools, and denies changes to main `git push`, `git rebase`, `git reset --hard` and `git commit --amend`: the orchestrator may merge, never rewrite.
   Coder and tester run in `acceptEdits`; your own session runs in whatever mode you start it in.
-- Bazel in worktrees: each worktree has its own output base, so the first build there is a full build.
-  `.bazelrc` sets `--disk_cache` to a shared directory  under `~/.cache/bazel`, so later worktrees reuse compiled objects.
+- Bazel in worktrees: each worktree has its own output base and Bazel server, so removing a worktree includes `bazel clean --expunge` in it.
+  `.bazelrc` sets `--disk_cache` to a shared directory  under `~/.cache/bazel`, so a worktree's first build reuses compiled objects and takes seconds to a minute.
+  Build time is set by how many targets a change invalidates, which is why plans carry a "Blast radius" and are split by where the change lands.
   Baked maps are build products and come with `bazel build`.
 - Agent output: every agent calls Bazel and `tools/run_tests.sh` with `--config=quiet` (`.bazelrc`: no progress, errors and failing tests' logs only, terse summary), reads files by range after a `grep -n`, and sends long script output (searches, sweeps, tables) to a file under `.handover/` and reads only the rows it needs.
   A tool result stays in an agent's context for the rest of its run and is paid for on every later turn; these rules are in the coder and reviewer contracts.
+  So is every extra turn: agents batch independent tool calls into one turn, and a coder past about 400k tokens of context hands over at its next commit.
+- Prompt cache: the main session's cache lasts an hour, a subagent's five minutes by default.
+  `coder` and `coder_high` set `experimental.cacheTtl: 1h` in their frontmatter, since their fix rounds and long builds idle past five minutes; the other agents stay on the default, where an hour's write price does not pay back.
 - Spend: `scripts/usage_gauge.py` (the `PostToolUse` hook in `.claude/settings.local.json`) prints an advisory figure from local  transcripts.
   It is a proxy, not a gate.
 

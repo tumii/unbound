@@ -51,8 +51,11 @@ Your agent file says which coder variant you are and what it adds to this contra
 ## Build
 
 `bazel build --config=quiet //...` and `tools/run_tests.sh --config=quiet` from the worktree root.
-The first build in a fresh worktree is a full build; later ones hit the shared disk cache.
-Test one package while iterating (`bazel test --config=quiet //src/unbound/physics/...`), the whole tree before you report.
+A fresh worktree has its own output base, but every checkout shares one disk cache, so its first build normally takes seconds to a minute, not a cold build.
+Test one package while iterating (`bazel test --config=quiet //src/unbound/physics/...`); the whole tree runs only at a sequencing step you are about to commit and before you report.
+A change to a widely included header rebuilds and re-tests most of the tree: see how many targets depend on it (`bazel query 'rdeps(//..., <target>)' | wc -l`) before you touch it, and make that change in one commit of its own.
+A tool call is killed at its timeout (10 minutes).
+When a build or test call is killed or comes back slow, rerun it narrower (a package or a target), never the same whole-tree command again.
 
 ## Keeping the context small
 
@@ -62,6 +65,11 @@ Everything a tool returns stays in your context for the rest of the run and is p
   Read a whole file only when you are about to edit large parts of it or it is short.
 - Output that can be long (a script that searches or sweeps parameters, a table, a dump, a log) goes to a file under `.handover/`, and you print only its size and the rows you need (`wc -l`, `head`, `grep`, `sort | head`).
   A script you write prints a summary by default and the full table only on request.
+- Every turn re-reads the whole context, so fewer turns are cheaper than fewer tokens per turn.
+  Put independent tool calls (several reads, greps, `git` queries, or a read next to a build) in one turn, and decide the next three steps before the first tool call instead of one step at a time.
+- Context budget: past about 400k tokens of context, at the next commit with plan steps still open, write `.handover/<plan-slug>.md` (what is committed, which steps remain, what you established that is expensive to re-derive) and end with a report that says "context budget: steps <n..m> remain".
+  The orchestrator continues in a fresh coder on the same branch.
+  Do not stop for this when the remaining work is a few turns.
 
 ## Report
 

@@ -5,6 +5,8 @@ model: claude-opus-5-5
 effort: low
 permissionMode: acceptEdits
 isolation: worktree
+experimental:
+  cacheTtl: 1h
 color: green
 tools: Read, Write, Edit, Grep, Glob, Bash
 skills:
