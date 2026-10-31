@@ -11,6 +11,8 @@ Inputs:
   --stats      the JSON printed by //tools/info_stats: {global, suits, weapons} from the game's own
                tables; the equipment tab and every number marker are filled from it
   --design     the design sheets (*.csv) and deviation notes (deviation-*.md), in any order
+  --background the background docs (world.md, suit.md, core.md, deep.md, merc.md): the story tab
+               quotes each file's `## Summary` verbatim and draws its `## Colours` table as swatches
 Outputs:
   --out-html   the standalone page
   --out-hpp    the header holding `k_info_page_html`
@@ -776,6 +778,65 @@ def render_timeline(entries):
     return {'TIMELINE': '\n'.join(out), 'MILESTONE_COUNT': str(len(entries))}
 
 
+def md_inline_html(text):
+    """Escaped markdown text with `code` spans and **bold** spans as HTML."""
+    out = inline_html(text)
+    return re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', out)
+
+
+def md_sections(text):
+    """`## Heading` -> the lines under it, up to the next `## ` heading."""
+    sections = {}
+    current = None
+    for line in text.splitlines():
+        if line.startswith('## '):
+            current = line[3:].strip()
+            sections[current] = []
+        elif current is not None:
+            sections[current].append(line)
+    return sections
+
+
+def background_colours(path, lines):
+    """The `| Role | Colour | Hex |` rows of a `## Colours` table as swatch HTML. Raises
+    ValueError naming `path` for a row whose hex is not `#RRGGBB` or a table with no rows."""
+    swatches = []
+    for line in lines:
+        cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
+        if not line.startswith('|') or len(cells) != 3 or cells[0] == 'Role' or \
+                set(cells[0]) <= set('-:'):
+            continue
+        role, colour, hex_value = cells[0], cells[1], cells[2].strip('`')
+        if not re.fullmatch(r'#[0-9A-Fa-f]{6}', hex_value):
+            raise ValueError(f'{path}: colour {colour!r} has no #RRGGBB hex: {cells[2]!r}')
+        swatches.append(f'<span class="swatch"><i style="background:{hex_value}"></i>'
+                        f'{esc(colour.lower())} &middot; {esc(role.lower())}</span>')
+    if not swatches:
+        raise ValueError(f'{path}: the Colours table has no rows')
+    return '<div class="swatches">' + ''.join(swatches) + '</div>'
+
+
+def render_background(paths):
+    """The story tab's text from the background docs (`world.md`, `suit.md`, `core.md`, ...).
+    Each file's `## Summary` becomes `STORY_<STEM>` (one <p> per paragraph, lines joined); a
+    `## Colours` table headed `| Role | Colour | Hex |` becomes `STORY_<STEM>_COLOURS`; a
+    `## Colours` section without that header (the shared colour roles in `suit.md`) gives no
+    swatches. Raises ValueError naming a file that has no `## Summary` or an empty one."""
+    values = {}
+    for path in paths:
+        name = pathlib.Path(path).stem.upper()
+        sections = md_sections(pathlib.Path(path).read_text(encoding='utf-8'))
+        paragraphs = [' '.join(block.split()) for block in
+                      '\n'.join(sections.get('Summary', [])).split('\n\n') if block.strip()]
+        if not paragraphs:
+            raise ValueError(f'{path}: no ## Summary text')
+        values[f'STORY_{name}'] = ''.join(f'<p>{md_inline_html(p)}</p>' for p in paragraphs)
+        if any(re.match(r'^\|\s*Role\s*\|\s*Colour\s*\|\s*Hex\s*\|\s*$', line)
+               for line in sections.get('Colours', [])):
+            values[f'STORY_{name}_COLOURS'] = background_colours(path, sections['Colours'])
+    return values
+
+
 def logo_svg(hpp_path, name):
     text = pathlib.Path(hpp_path).read_text(encoding='utf-8')
     match = re.search(re.escape(name) + r' =\s*R"SVG\((.*?)\)SVG"', text, re.S)
@@ -823,6 +884,7 @@ def build(args):
     values.update(render_stats(stats))
     values.update(render_design(sheets, notes, args.strict))
     values.update(render_timeline(timeline))
+    values.update(render_background(args.background))
     return fill(template, values)
 
 
@@ -830,13 +892,15 @@ def main(argv=None):
     """Parses the command line (`argv`, default sys.argv), builds the page and writes the requested
     outputs. Returns 0; returns 1 with the message on stderr and no output written when `build`
     raises ValueError: a schedule or graph-data error (naming weapon and suit for a schedule
-    mismatch) or a `--strict` failure raised that way."""
+    mismatch), a background doc without a summary or with a malformed colour row, or a
+    `--strict` failure raised that way."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--template', required=True)
     parser.add_argument('--timeline', required=True)
     parser.add_argument('--logo-hpp', required=True)
     parser.add_argument('--stats', required=True)
     parser.add_argument('--design', nargs='+', required=True)
+    parser.add_argument('--background', nargs='+', required=True)
     parser.add_argument('--out-html')
     parser.add_argument('--out-hpp')
     parser.add_argument('--strict', action='store_true')

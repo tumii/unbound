@@ -24,6 +24,7 @@ DEEP suits are mechanical engineering at its finest: dull grey, angular and inse
 - **Scale mail (the signature).** Small, angular, cheap plates, staggered so each laps over the next, like an insect carapace or a pangolin.
 - **Chest.** A cascade of downward-pointing chevron plates from sternum to abdomen: the key recognition feature.
 - **Limbs.** Elongated hexagonal plates overlap along thighs and shins; layered segments on the arms.
+- **Surfaces.** Matte, rough metal with light edge wear; no heavy rust. Emissives sit in small status slits.
 - **Detail.** Visible seams, fasteners and access panels. Sharp corners and segments everywhere.
 - **Medium.** The slimmest armoured silhouette, with much undersuit showing.
 - **Heavy.** "More plates, more servos": the full medium suit, every scale plate kept, plus a few large, double-layered shell plates bolted on over chest, shoulders, chin and lower face, shins and boots (thighs and upper arms optional). Brackets and standoffs show; the scale plates show at the shell edges. Asymmetric back as in `suit.md`. Read order: shell, then scale mail, then mechanical detail; fewer, bigger masses.
@@ -36,9 +37,9 @@ DEEP suits are mechanical engineering at its finest: dull grey, angular and inse
 
 | Role | Colour | Hex |
 |---|---|---|
-| Primary | Dull grey, matte and rough, light edge wear, no heavy rust | `#383B40` |
+| Primary | Dull grey | `#383B40` |
 | Secondary | Industrial yellow | `#F2C14E` |
-| Emissive | Orange, in small status slits | `#F0783C` |
+| Emissive | Orange | `#F0783C` |
 
 ## Concept art
 
