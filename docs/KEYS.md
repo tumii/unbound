@@ -108,7 +108,7 @@ spectator third/freelook it dollies.
 | Close the map screen (back to the capsule without restarting the countdown); without team, loadout or spot it nags and blinks own zones; never opens the settings menu here, repeats ignored. `bind_map` does the same | Escape | map/spawn screen |
 | Close the loadout screen (with a combo list open: only the list; in the name field: only leaves the field) | Escape | loadout screen |
 | Cycle window mode (borderless, fullscreen, windowed); saved as graphics `window_mode`; ignored while chat is open | F11 / Alt+Enter | anywhere |
-| Debug spectate: the spectator camera set and HUD on your own match, starting on a third-person follow of yourself; the spectator keys, F6/F7, top view, Shift fly-to and Z act on every agent including you, and the mouse turns free fly and freelook without RMB. Your body keeps playing: in a first/third-person follow your keys and mouse drive it, in freelook the keys drive it and the mouse orbits, in free fly, top view and flights it gets no input and holds its aim. F5 again, the kill-cam, the death zoom or watching ends it | F5 | in game only, 3D; ignored while spectating |
+| Debug spectate: the spectator camera set and HUD on your own match, starting on a third-person follow of yourself; the spectator keys, F6/F7, top view, Shift fly-to and the view key (C) act on every agent including you, and the mouse turns free fly and freelook without RMB. Your body keeps playing: in a first/third-person follow your keys and mouse drive it, in freelook the keys drive it and the mouse orbits, in free fly, top view and flights it gets no input and holds its aim. F5 again, the kill-cam, the death zoom or watching ends it | F5 | in game only, 3D; ignored while spectating |
 | Force widget / debug overlay, the Player Debug window and the Profile window (start hidden; also the 2D force arrows) | F3 | in game only |
 | Spectator HUD: click a player row to glide to them; click or drag the timeline to seek; transport buttons and speed dial (drag the bar under it for -400..+400 % in 5 % steps; live watching ignores 100 % and above) | LMB | spectating or replay, cursor free |
 | Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; LMB picks in top view or free fly |
@@ -122,7 +122,7 @@ picker and the debug overlay in game; both it and F5 stay gated to
 screen or a deliberate watch), because the app's render mode reads `k_playing`
 while watching. The weapon-slot keys take the exact negation of that
 predicate, so 1/2/3 never mean two things at once. Held keys never repeat a
-toggle or a request: N, F3, F5, Z, X, the view keys, the team, spectate and
+toggle or a request: N, F3, F5, the view keys (C, `bind_toggle_slice_view`), the team, spectate and
 loadout keys and the tutorial's K act once per press.
 
 **The map/spawn screen is a funnel**, walked in order: select a team, then a
@@ -132,7 +132,7 @@ rewinds to the loadout step. While dead, a K/M prompt shows the two keycaps
 (from your bindings) with "spawning in x.x s" or "ready". The SPAWN NOW
 `[Enter]` button shows only on the spawn screen.
 
-While spectating, `bind_toggle_view` (Z) flips the followed player's camera
+While spectating, `bind_toggle_view` (C) flips the followed player's camera
 between first and third person.
 
 Chat: while the field is open it owns the keyboard like the settings menu:
@@ -154,8 +154,8 @@ ready (a press before ready is latched).
 ## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = 0`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
-and respawn at the section spawn; F1-F10, L and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team (F1-F5) and spectate (F8) keys and panel buttons never act in the tutorial; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; Z (view toggle)
-opens at the first 3D view step, X (slice/side view) only once the course
+and respawn at the section spawn; F1-F10, L and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team (F1-F5) and spectate (F8) keys and panel buttons never act in the tutorial; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; the view key (`bind_toggle_view`, C)
+opens at the first 3D view step, `bind_toggle_slice_view` (slice/side view, unbound by default) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the
 pistol; the disc launcher after the first hit on the shielded box, slots 2/3
