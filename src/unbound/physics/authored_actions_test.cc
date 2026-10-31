@@ -1650,7 +1650,7 @@ TEST(SwitchGateTest, ASwitchToTheArmSlotFirstFiresAtTheArmSlotDraw) {
     GameMap const map = flatFloor();
     std::int64_t const n = ticksCovering(k_robot_arm_draw_duration);
     for (suit::SuitType const suit : allSuits()) {
-        for (WeaponType const arm_weapon : {WeaponType::k_railgun, WeaponType::k_pistol}) {
+        for (WeaponType const arm_weapon : {WeaponType::k_railgun, WeaponType::k_disc_launcher_s}) {
             WorldState const w0 = armSlotAuthor(suit, arm_weapon);
             ASSERT_EQ(
                 slotSwitchDuration(suit, w0.agents[0].spawn.loadout.weapons, InventorySlot::k_arm),
