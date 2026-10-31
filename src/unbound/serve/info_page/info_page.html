@@ -112,6 +112,43 @@ table.stats.compact td { font-family:var(--mono); }
 .suit .summary { font:0.85em var(--mono); color:var(--dim); margin:0.4em 0 0; }
 h4.group { font-family:var(--mono); color:var(--text); margin:1.8em 0 0.6em; font-size:1em;
            scroll-margin-top:4.5em; }
+.graph-viewer { display:flex; gap:1.2em; align-items:flex-start; }
+.graph-main { flex:1 1 auto; min-width:0; }
+table.graph-matrix { flex:0 0 auto; border-collapse:collapse; font:0.8em var(--mono); }
+table.graph-matrix th, table.graph-matrix td { padding:0.15em 0.3em; text-align:center; }
+table.graph-matrix tbody th { text-align:right; }
+table.graph-matrix button { background:none; border:0; padding:0.1em 0.2em; color:var(--accent);
+                            font:inherit; cursor:pointer; }
+table.graph-matrix tbody th button { color:var(--text); max-width:9em; text-align:right; }
+table.graph-matrix button:hover { text-decoration:underline; }
+table.graph-matrix label { display:inline-flex; align-items:center; gap:0.2em; cursor:pointer; }
+.swatch { display:inline-block; width:18px; height:0; border-top:2px solid currentColor; }
+.swatch.line-sa { border-top-style:dotted; }
+.swatch.line-s { border-top-style:dashed; }
+.swatch.line-l { border-top:5px double currentColor; }
+.graph-plot { position:relative; height:360px; background:var(--bg); border:1px solid var(--line);
+              border-radius:4px; }
+.graph-svg { display:block; width:100%; height:100%; touch-action:none; cursor:grab;
+             user-select:none; -webkit-user-select:none; }
+.graph-svg text { font:11px var(--mono); fill:var(--dim); }
+.graph-svg .grid { stroke:var(--line); stroke-width:1; }
+.graph-svg .axis { stroke:var(--dim); stroke-width:1; }
+.graph-svg .pool { stroke:var(--dim); stroke-width:1; stroke-dasharray:4 4; }
+.graph-svg .gap { stroke:var(--bg); }
+.graph-svg .hit { stroke:transparent; stroke-width:10; fill:none; pointer-events:stroke;
+                  cursor:crosshair; }
+.graph-tip { position:absolute; pointer-events:none; background:var(--panel-2);
+             border:1px solid var(--line); border-radius:4px; padding:0.2em 0.5em;
+             font:0.8em var(--mono); white-space:nowrap; }
+.graph-controls { display:flex; flex-wrap:wrap; gap:0.4em 1.5em; margin:0.6em 0 0;
+                  font:0.85em var(--mono); color:var(--dim); }
+.graph-controls label { display:flex; align-items:center; gap:0.5em; }
+.graph-controls input { width:10em; max-width:40vw; }
+@media (max-width:700px) {
+  .graph-viewer { flex-direction:column; }
+  .graph-main { width:100%; }
+  .graph-plot { height:280px; }
+}
 
 /* blog */
 h3.month { font-family:var(--mono); color:var(--dim); font-size:0.95em; text-transform:uppercase;
@@ -433,12 +470,11 @@ html.embedded .wordmark { display:none; }
   <section class="topic" id="equipment-weapons">
     <h3>Weapons</h3>
     <p class="pitch">Every round is a projectile that inherits your velocity.</p>
-    <p class="dim">dps: damage per second of a long burst of direct hits, reloads included. per shot: impact + blast of one direct hit. TTK L / M / H: time from pulling the trigger until a light, medium or heavy suit with full shield and armor dies, point-blank, every shot a direct hit; in brackets the hits it takes. Melee ignores the shield.</p>
     <h4 class="group" id="equipment-sidearms">Sidearms</h4>
     <!--__WEAPONS_SIDEARM__-->
     <h4 class="group" id="equipment-sized">Small, medium and large weapons</h4>
     <p class="dim">Most weapons come in three sizes; the size has to fit one of the suit's
-      <a href="#equipment/stat-slots">slots</a>. Magazines read rounds / reload time.</p>
+      <a href="#equipment/stat-slots">slots</a>.</p>
     <!--__WEAPONS_SIZED__-->
     <h4 class="group" id="equipment-melee">Melee</h4>
     <!--__WEAPONS_MELEE__-->
@@ -449,9 +485,41 @@ html.embedded .wordmark { display:none; }
     <h4 class="group" id="equipment-grenades">Grenades and mines</h4>
     <p class="dim">A grenade is a chassis plus a payload, thrown by the
       <a href="#gameplay/explosives-deployables">Utility Arm</a>.</p>
-    <!--__GRENADES__-->
+    <!--__GRENADE_NOTE__-->
     <h4 class="group" id="equipment-deployables">Deployables</h4>
     <!--__WEAPONS_DEPLOYABLE__-->
+    <h4 class="group" id="equipment-damage">Damage over time</h4>
+    <p class="dim">Cumulative damage of the checked weapons against a suit at rest, flight time
+      excluded, from the first pull of the trigger. The dashed lines are the light, medium and
+      heavy suits' shield plus armor; a weapon's vertical line marks its time to kill. Drag to
+      pan, wheel or pinch to zoom (Shift: time only, Alt: damage only), double-click to reset.</p>
+    <div class="graph-viewer">
+      <!--__WEAPON_GRAPH_MATRIX__-->
+      <div class="graph-main">
+        <div class="graph-plot">
+          <svg class="graph-svg" role="img" aria-label="damage over time"></svg>
+          <div class="graph-tip" hidden></div>
+        </div>
+        <div class="graph-controls">
+          <label>accuracy <input type="range" class="graph-accuracy" min="0" max="100" step="1"
+            value="100"> <output class="graph-accuracy-value"></output></label>
+          <label>distance from target <input type="range" class="graph-distance" min="0" step="0.1"
+            value="0"> <output class="graph-distance-value"></output></label>
+        </div>
+        <p class="dim">Accuracy drops every n-th projectile (80&nbsp;%: every fifth). At distance 0
+          a hit deals impact and full blast; above 0 the impact is gone and only the blast counts,
+          falling off towards its radius.</p>
+      </div>
+    </div>
+    <script type="application/json" id="weapon-graph-data"><!--__WEAPON_GRAPH_DATA__--></script>
+    <h4 class="group" id="equipment-weapon-table">All weapons</h4>
+    <p class="dim">DpS: damage per second of a long burst of direct hits, reloads included. TTK L /
+      M / H: time from pulling the trigger until a light, medium or heavy suit with full shield and
+      armor dies, point-blank, every shot a direct hit; in brackets the hits it takes. V: muzzle
+      velocity. R: blast radius. RoF: shots per second. DpP: damage of one projectile's direct hit
+      (impact + blast). FpP: push of one projectile (hit + blast). Melee ignores the shield. A
+      payload row covers every grenade and mine chassis carrying it.</p>
+    <!--__WEAPON_TABLE__-->
   </section>
 </section>
 
@@ -783,6 +851,417 @@ html.embedded .wordmark { display:none; }
       setNote(note, note.hidden);
     });
   });
+})();
+</script>
+<script>
+(function () {
+  var source = document.getElementById('weapon-graph-data');
+  var viewer = document.querySelector('.graph-viewer');
+  if (!source || !viewer) return;
+  var data = JSON.parse(source.textContent);
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var DEFAULT_VIEW = { x0: 0, x1: 5, y0: 0, y1: 5000 };
+  var X_SPAN = [0.05, 600];
+  var Y_SPAN = [50, 1e6];
+  var X_MAX = X_SPAN[1];
+  var ZOOM_STEP = 1.15;
+  var MARGIN = { left: 52, right: 8, top: 10, bottom: 26 };
+  var STYLES = {
+    SA: { width: 1.5, dash: '1.5 3' },
+    S: { width: 1.5, dash: '6 4' },
+    M: { width: 1.5, dash: '' },
+    L: { width: 4.5, dash: '', gap: 1.5 }
+  };
+
+  var svg = viewer.querySelector('.graph-svg');
+  var plot = viewer.querySelector('.graph-plot');
+  var tip = viewer.querySelector('.graph-tip');
+  var accuracyInput = viewer.querySelector('.graph-accuracy');
+  var distanceInput = viewer.querySelector('.graph-distance');
+  var accuracyOut = viewer.querySelector('.graph-accuracy-value');
+  var distanceOut = viewer.querySelector('.graph-distance-value');
+  var boxes = viewer.querySelectorAll('input[data-weapon]');
+
+  var weapons = {};
+  var maxRadius = 0;
+  data.weapons.forEach(function (w) {
+    weapons[w.name] = w;
+    maxRadius = Math.max(maxRadius, w.blast_radius_m);
+  });
+  var distanceStep = parseFloat(distanceInput.step);
+  distanceInput.max = String(Math.ceil(maxRadius / distanceStep) * distanceStep);
+
+  var view = copyView(DEFAULT_VIEW);
+  var cache = {};
+  var cacheInputs = '';
+  var frame = 0;
+  var size = { w: 0, h: 0 };
+
+  function copyView(v) {
+    return { x0: v.x0, x1: v.x1, y0: v.y0, y1: v.y1 };
+  }
+
+  function falloff(radius, distance) {
+    if (radius <= 0 || distance >= radius) return 0;
+    var full = data.full_falloff_fraction * radius;
+    if (distance <= full) return 1;
+    return (radius - distance) / (radius - full);
+  }
+
+  function computeSeries(w, accuracy, distance, horizon) {
+    var schedule = w.shot_ticks;
+    var period = schedule.length - 1;
+    var cycle = schedule[period] - schedule[0];
+    var miss = 100 - accuracy;
+    var impact = distance === 0 ? w.impact_hp : 0;
+    var blast = w.blast_hp * falloff(w.blast_radius_m, distance);
+    var byTick = {};
+    for (var k = 0; ; k++) {
+      if (cycle <= 0 && k >= period) break;
+      var tick = schedule[k % period] + Math.floor(k / period) * cycle;
+      if (tick > horizon) break;
+      for (var i = 0; i < w.pellets; i++) {
+        var j = k * w.pellets + i;
+        if (Math.floor((j + 1) * miss / 100) > Math.floor(j * miss / 100)) continue;
+        if (impact > 0) byTick[tick] = (byTick[tick] || 0) + impact;
+        var blastTick = tick + w.blast_delay_ticks;
+        if (blast > 0 && blastTick <= horizon) byTick[blastTick] = (byTick[blastTick] || 0) + blast;
+      }
+    }
+    var ticks = Object.keys(byTick).map(Number).sort(function (a, b) { return a - b; });
+    var sums = [];
+    var total = 0;
+    ticks.forEach(function (t) {
+      total += byTick[t];
+      sums.push(total);
+    });
+    return { ticks: ticks, sums: sums, horizon: horizon };
+  }
+
+  function series(w, accuracy, distance, horizon) {
+    var inputs = accuracy + '|' + distance;
+    if (inputs !== cacheInputs) {
+      cache = {};
+      cacheInputs = inputs;
+    }
+    var key = w.name;
+    var hit = cache[key];
+    if (hit && hit.horizon >= horizon) return hit;
+    var wanted = Math.min(Math.ceil(X_MAX / data.tick_s), Math.ceil(horizon * 1.5));
+    cache[key] = computeSeries(w, accuracy, distance, Math.max(horizon, wanted));
+    return cache[key];
+  }
+
+  function niceStep(span, count) {
+    var raw = span / Math.max(1, count);
+    var magnitude = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var norm = raw / magnitude;
+    var step = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+    return step * magnitude;
+  }
+
+  function decimals(step) {
+    return Math.max(0, -Math.floor(Math.log(step) / Math.LN10 + 1e-9));
+  }
+
+  function clampView(v) {
+    var xs = Math.min(X_SPAN[1], Math.max(X_SPAN[0], v.x1 - v.x0));
+    var ys = Math.min(Y_SPAN[1], Math.max(Y_SPAN[0], v.y1 - v.y0));
+    var x0 = Math.min(Math.max(0, v.x0), X_MAX - xs);
+    var y0 = Math.max(0, v.y0);
+    return { x0: x0, x1: x0 + xs, y0: y0, y1: y0 + ys };
+  }
+
+  function plotWidth() { return Math.max(1, size.w - MARGIN.left - MARGIN.right); }
+  function plotHeight() { return Math.max(1, size.h - MARGIN.top - MARGIN.bottom); }
+  function px(t) { return MARGIN.left + (t - view.x0) / (view.x1 - view.x0) * plotWidth(); }
+  function py(v) { return MARGIN.top + plotHeight() - (v - view.y0) / (view.y1 - view.y0) * plotHeight(); }
+  function fixed(n) { return Math.max(-1e6, Math.min(1e6, n)).toFixed(1); }
+
+  function node(name, attrs, parent) {
+    var el = document.createElementNS(SVG_NS, name);
+    for (var key in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, key)) el.setAttribute(key, attrs[key]);
+    }
+    parent.appendChild(el);
+    return el;
+  }
+
+  function strokes(d, color, column, parent) {
+    var style = STYLES[column];
+    var attrs = { d: d, fill: 'none', stroke: color, 'stroke-width': style.width };
+    if (style.dash) attrs['stroke-dasharray'] = style.dash;
+    node('path', attrs, parent);
+    if (style.gap) node('path', { d: d, fill: 'none', 'class': 'gap', 'stroke-width': style.gap }, parent);
+  }
+
+  function checkedWeapons() {
+    var list = [];
+    boxes.forEach(function (box) {
+      if (box.checked && weapons[box.getAttribute('data-weapon')]) {
+        list.push(weapons[box.getAttribute('data-weapon')]);
+      }
+    });
+    return list;
+  }
+
+  function drawAxes(group) {
+    var left = MARGIN.left;
+    var right = MARGIN.left + plotWidth();
+    var top = MARGIN.top;
+    var bottom = MARGIN.top + plotHeight();
+    var xStep = niceStep(view.x1 - view.x0, plotWidth() / 80);
+    var xDigits = decimals(xStep);
+    for (var t = Math.ceil(view.x0 / xStep) * xStep; t <= view.x1 + xStep * 1e-6; t += xStep) {
+      var x = px(t);
+      node('line', { x1: x, x2: x, y1: top, y2: bottom, 'class': 'grid' }, group);
+      node('text', { x: x, y: bottom + 16, 'text-anchor': 'middle' }, group).textContent =
+          t.toFixed(xDigits);
+    }
+    var yStep = niceStep(view.y1 - view.y0, plotHeight() / 50);
+    var yDigits = decimals(yStep);
+    for (var v = Math.ceil(view.y0 / yStep) * yStep; v <= view.y1 + yStep * 1e-6; v += yStep) {
+      var y = py(v);
+      node('line', { x1: left, x2: right, y1: y, y2: y, 'class': 'grid' }, group);
+      node('text', { x: left - 6, y: y + 4, 'text-anchor': 'end' }, group).textContent =
+          v.toFixed(yDigits);
+    }
+    node('line', { x1: left, x2: right, y1: bottom, y2: bottom, 'class': 'axis' }, group);
+    node('line', { x1: left, x2: left, y1: top, y2: bottom, 'class': 'axis' }, group);
+    node('text', { x: 4, y: bottom + 16 }, group).textContent = 's';
+    node('text', { x: 4, y: top + 10 }, group).textContent = 'hp';
+  }
+
+  function draw() {
+    frame = 0;
+    size.w = plot.clientWidth;
+    size.h = plot.clientHeight;
+    if (!size.w || !size.h) return;
+    svg.setAttribute('viewBox', '0 0 ' + size.w + ' ' + size.h);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var accuracy = parseInt(accuracyInput.value, 10);
+    var distance = Math.min(parseFloat(distanceInput.value), maxRadius);
+    accuracyOut.textContent = accuracy + ' %';
+    distanceOut.textContent = (distance === maxRadius ? String(maxRadius) : distance.toFixed(1)) + ' m';
+
+    var defs = node('defs', {}, svg);
+    var clip = node('clipPath', { id: 'graph-clip' }, defs);
+    node('rect', { x: MARGIN.left, y: MARGIN.top, width: plotWidth(), height: plotHeight() }, clip);
+    drawAxes(node('g', {}, svg));
+    var inside = node('g', { 'clip-path': 'url(#graph-clip)' }, svg);
+    var hits = node('g', { 'clip-path': 'url(#graph-clip)' }, svg);
+    var right = MARGIN.left + plotWidth();
+    var bottom = MARGIN.top + plotHeight();
+
+    data.suits.forEach(function (suit) {
+      var y = py(suit.kill_hp);
+      node('line', { x1: MARGIN.left, x2: right, y1: y, y2: y, 'class': 'pool' }, inside);
+      node('text', { x: right - 4, y: y - 4, 'text-anchor': 'end' }, inside).textContent =
+          suit.display_name.charAt(0);
+    });
+
+    var horizon = Math.floor(Math.min(view.x1, X_MAX) / data.tick_s);
+    checkedWeapons().forEach(function (w) {
+      var s = series(w, accuracy, distance, horizon);
+      var start = 0;
+      while (start < s.ticks.length && s.ticks[start] * data.tick_s < view.x0) start++;
+      var level = start > 0 ? s.sums[start - 1] : 0;
+      var d = 'M' + fixed(px(view.x0)) + ' ' + fixed(py(level));
+      for (var i = start; i < s.ticks.length && s.ticks[i] <= horizon; i++) {
+        d += 'H' + fixed(px(s.ticks[i] * data.tick_s)) + 'V' + fixed(py(s.sums[i]));
+      }
+      d += 'H' + fixed(px(view.x1));
+      strokes(d, w.color, w.column, inside);
+      node('path', { d: d, 'class': 'hit', 'data-weapon': w.name, 'data-kind': 'series' }, hits);
+
+      data.suits.forEach(function (suit) {
+        for (var n = 0; n < s.ticks.length && s.ticks[n] <= horizon; n++) {
+          if (s.sums[n] < suit.kill_hp) continue;
+          var ttk = s.ticks[n] * data.tick_s;
+          var x = fixed(px(ttk));
+          var marker = 'M' + x + ' ' + fixed(py(suit.kill_hp)) + 'V' + fixed(bottom);
+          strokes(marker, w.color, w.column, inside);
+          node('path', { d: marker, 'class': 'hit', 'data-weapon': w.name, 'data-kind': 'marker',
+                         'data-time': ttk }, hits);
+          break;
+        }
+      });
+    });
+  }
+
+  function redraw() {
+    if (!frame) frame = window.requestAnimationFrame(draw);
+  }
+
+  function hideTip() {
+    tip.hidden = true;
+  }
+
+  function pointerPosition(event) {
+    var rect = svg.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  function showTip(target, event) {
+    var kind = target.getAttribute && target.getAttribute('data-kind');
+    var w = kind ? weapons[target.getAttribute('data-weapon')] : null;
+    if (!w) {
+      hideTip();
+      return;
+    }
+    var at = pointerPosition(event);
+    var time = kind === 'marker' ? parseFloat(target.getAttribute('data-time'))
+                                 : view.x0 + (at.x - MARGIN.left) / plotWidth() * (view.x1 - view.x0);
+    tip.textContent = w.display_name + '  ' + Math.max(0, time).toFixed(2) + ' s';
+    tip.hidden = false;
+    var left = Math.min(at.x + 12, size.w - tip.offsetWidth - 4);
+    tip.style.left = Math.max(0, left) + 'px';
+    tip.style.top = Math.max(0, at.y - tip.offsetHeight - 8) + 'px';
+  }
+
+  function zoomAround(at, fx, fy, base) {
+    var from = base || view;
+    var xs = from.x1 - from.x0;
+    var ys = from.y1 - from.y0;
+    var t = from.x0 + (at.x - MARGIN.left) / plotWidth() * xs;
+    var v = from.y0 + (MARGIN.top + plotHeight() - at.y) / plotHeight() * ys;
+    var nxs = Math.min(X_SPAN[1], Math.max(X_SPAN[0], xs * fx));
+    var nys = Math.min(Y_SPAN[1], Math.max(Y_SPAN[0], ys * fy));
+    var x0 = t - (t - from.x0) * nxs / xs;
+    var y0 = v - (v - from.y0) * nys / ys;
+    return clampView({ x0: x0, x1: x0 + nxs, y0: y0, y1: y0 + nys });
+  }
+
+  function resetView() {
+    view = copyView(DEFAULT_VIEW);
+    hideTip();
+    redraw();
+  }
+
+  var pointers = {};
+  var gesture = null;
+  var lastTap = 0;
+
+  function pointerList() {
+    return Object.keys(pointers).map(function (id) { return pointers[id]; });
+  }
+
+  function startGesture() {
+    var list = pointerList();
+    if (list.length === 1) {
+      gesture = { kind: 'pan', start: list[0], view: copyView(view), moved: gesture ? gesture.moved : false };
+    } else if (list.length === 2) {
+      var dx = list[1].x - list[0].x;
+      var dy = list[1].y - list[0].y;
+      gesture = { kind: 'pinch', distance: Math.max(1, Math.sqrt(dx * dx + dy * dy)),
+                  centre: { x: (list[0].x + list[1].x) / 2, y: (list[0].y + list[1].y) / 2 },
+                  view: copyView(view), moved: true };
+    } else {
+      gesture = null;
+    }
+  }
+
+  svg.addEventListener('pointerdown', function (event) {
+    if (event.button !== undefined && event.button > 0) return;
+    pointers[event.pointerId] = pointerPosition(event);
+    pointers[event.pointerId].target = event.target;
+    svg.setPointerCapture(event.pointerId);
+    startGesture();
+  });
+
+  svg.addEventListener('pointermove', function (event) {
+    if (!pointers[event.pointerId]) {
+      if (event.pointerType === 'mouse') showTip(event.target, event);
+      return;
+    }
+    var at = pointerPosition(event);
+    at.target = pointers[event.pointerId].target;
+    pointers[event.pointerId] = at;
+    if (!gesture) return;
+    if (gesture.kind === 'pan') {
+      var dx = at.x - gesture.start.x;
+      var dy = at.y - gesture.start.y;
+      if (!gesture.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+      gesture.moved = true;
+      hideTip();
+      var v = gesture.view;
+      var shiftX = -dx / plotWidth() * (v.x1 - v.x0);
+      var shiftY = dy / plotHeight() * (v.y1 - v.y0);
+      view = clampView({ x0: v.x0 + shiftX, x1: v.x1 + shiftX, y0: v.y0 + shiftY, y1: v.y1 + shiftY });
+    } else {
+      var list = pointerList();
+      var ddx = list[1].x - list[0].x;
+      var ddy = list[1].y - list[0].y;
+      var scale = gesture.distance / Math.max(1, Math.sqrt(ddx * ddx + ddy * ddy));
+      var zoomed = zoomAround(gesture.centre, scale, scale, gesture.view);
+      var centre = { x: (list[0].x + list[1].x) / 2, y: (list[0].y + list[1].y) / 2 };
+      var moveX = -(centre.x - gesture.centre.x) / plotWidth() * (zoomed.x1 - zoomed.x0);
+      var moveY = (centre.y - gesture.centre.y) / plotHeight() * (zoomed.y1 - zoomed.y0);
+      view = clampView({ x0: zoomed.x0 + moveX, x1: zoomed.x1 + moveX,
+                         y0: zoomed.y0 + moveY, y1: zoomed.y1 + moveY });
+      hideTip();
+    }
+    redraw();
+  });
+
+  function endPointer(event) {
+    var down = pointers[event.pointerId];
+    if (!down) return;
+    delete pointers[event.pointerId];
+    var tapped = gesture && gesture.kind === 'pan' && !gesture.moved && event.type === 'pointerup';
+    if (tapped) {
+      showTip(down.target, event);
+      if (event.pointerType !== 'mouse') {
+        var now = Date.now();
+        if (now - lastTap < 350) resetView();
+        lastTap = now;
+      }
+    }
+    startGesture();
+  }
+
+  svg.addEventListener('pointerup', endPointer);
+  svg.addEventListener('pointercancel', endPointer);
+  svg.addEventListener('pointerleave', function (event) {
+    if (event.pointerType === 'mouse' && !pointers[event.pointerId]) hideTip();
+  });
+  svg.addEventListener('dblclick', resetView);
+
+  svg.addEventListener('wheel', function (event) {
+    event.preventDefault();
+    var delta = event.deltaY || event.deltaX;
+    var notches = event.deltaMode === 1 ? delta / 3 : event.deltaMode === 2 ? delta : delta / 100;
+    var factor = Math.pow(ZOOM_STEP, notches);
+    view = zoomAround(pointerPosition(event), event.altKey ? 1 : factor,
+                      event.shiftKey ? 1 : factor);
+    hideTip();
+    redraw();
+  }, { passive: false });
+
+  function toggle(list) {
+    var anyOff = false;
+    list.forEach(function (box) { if (!box.checked) anyOff = true; });
+    list.forEach(function (box) { box.checked = anyOff; });
+    redraw();
+  }
+
+  viewer.querySelectorAll('.matrix-col').forEach(function (button) {
+    button.addEventListener('click', function () {
+      toggle(viewer.querySelectorAll('input[data-col="' + button.getAttribute('data-col') + '"]'));
+    });
+  });
+  viewer.querySelectorAll('.matrix-row').forEach(function (button) {
+    button.addEventListener('click', function () {
+      toggle(button.closest('tr').querySelectorAll('input[data-weapon]'));
+    });
+  });
+  boxes.forEach(function (box) { box.addEventListener('change', redraw); });
+  accuracyInput.addEventListener('input', redraw);
+  distanceInput.addEventListener('input', redraw);
+
+  if (window.ResizeObserver) new ResizeObserver(redraw).observe(plot);
+  window.addEventListener('resize', redraw);
+  redraw();
 })();
 </script>
 </body></html>
