@@ -1467,3 +1467,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The wrist crossbows through stepWorld: one shot, reload, off-hand rate, sticky ex-tip blast.
+cc_test(
+    name = "wrist_crossbow_test",
+    srcs = ["wrist_crossbow_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

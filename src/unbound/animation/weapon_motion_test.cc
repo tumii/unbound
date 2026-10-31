@@ -2919,5 +2919,79 @@ TEST(SideArmSmokeTest, DrawAndPutAwaySampledEvery2MsStayFiniteAndRideTheLink) {
     EXPECT_GT(checked, 0);
 }
 
+// --- The wrist crossbows: a bar that never turns and folds around the reload. ---
+
+constexpr std::array<weapon::WeaponType, 2> k_wrist_crossbows = {
+    weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex};
+
+TEST(WristCrossbowMotionTest, SpinAngleIsZeroAtEveryStateOfAShotAndReloadCycle) {
+    InventorySlot const slot = InventorySlot::k_weapon_1;
+    std::size_t const i = static_cast<std::size_t>(slot);
+    for (weapon::WeaponType const gun : k_wrist_crossbows) {
+        NanosecondI64 const reload = magazineReload(gun);
+        PlayerState state = makeState(suit::SuitType::k_light);
+        state.spawn.loadout.weapons[i] = gun;
+        state.live.slots.magazine_rounds[i] = 1;
+        EXPECT_EQ(crossbowSpinAngle(state, slot), 0.0) << "loaded";
+
+        state.live.slots.magazine_rounds[i] = 0;
+        state.live.slots.cooldown_remaining[i] = weapon::describe(gun).cooldown;
+        EXPECT_EQ(crossbowSpinAngle(state, slot), 0.0) << "the tick of the shot";
+
+        for (NanosecondI64 const left : {reload, reload / 2, reload / 100}) {
+            state.live.slots.magazine_reload_remaining[i] = left;
+            EXPECT_EQ(crossbowSpinAngle(state, slot), 0.0) << "reloading";
+        }
+
+        state.live.slots.magazine_reload_remaining[i] = 0 * ns;
+        state.live.slots.magazine_rounds[i] = 1;
+        EXPECT_EQ(crossbowSpinAngle(state, slot), 0.0) << "refilled";
+    }
+}
+
+TEST(WristCrossbowMotionTest, SpinAngleIsZeroForASpentMagazineWithNoReloadRunning) {
+    InventorySlot const slot = InventorySlot::k_weapon_1;
+    std::size_t const i = static_cast<std::size_t>(slot);
+    for (weapon::WeaponType const gun : k_wrist_crossbows) {
+        PlayerState state = makeState(suit::SuitType::k_light);
+        state.spawn.loadout.weapons[i] = gun;
+        state.live.slots.magazine_rounds[i] = 0;
+        state.live.slots.cooldown_remaining[i] = weapon::describe(gun).cooldown / 2;
+        EXPECT_EQ(crossbowSpinAngle(state, slot), 0.0);
+    }
+}
+
+TEST(WristCrossbowMotionTest, BarIsFoldedAtRestOpenHeldAndFoldsAtEachEndOfTheReload) {
+    AgentPresentation const presentation;
+    InventorySlot const slot = InventorySlot::k_weapon_1;
+    std::size_t const i = static_cast<std::size_t>(slot);
+    for (weapon::WeaponType const gun : k_wrist_crossbows) {
+        NanosecondI64 const reload = magazineReload(gun);
+        PlayerState state = makeState(suit::SuitType::k_light);
+        state.spawn.loadout.weapons[i] = gun;
+        state.live.slots.magazine_rounds[i] = 1;
+
+        state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        EXPECT_EQ(weaponOpenFraction(state, presentation, k_now, slot), 0.0) << "rest";
+
+        state.live.slots.current = static_cast<std::uint8_t>(i);
+        EXPECT_EQ(weaponOpenFraction(state, presentation, k_now, slot), 1.0) << "held";
+
+        state.live.slots.magazine_rounds[i] = 0;
+        state.live.slots.magazine_reload_remaining[i] = reload - (reload / 1000);
+        double const opening_edge = weaponOpenFraction(state, presentation, k_now, slot);
+        EXPECT_GT(opening_edge, 0.0);
+        EXPECT_LT(opening_edge, 1.0);
+
+        state.live.slots.magazine_reload_remaining[i] = reload / 2;
+        EXPECT_EQ(weaponOpenFraction(state, presentation, k_now, slot), 0.0) << "mid reload";
+
+        state.live.slots.magazine_reload_remaining[i] = reload / 1000;
+        double const closing_edge = weaponOpenFraction(state, presentation, k_now, slot);
+        EXPECT_GT(closing_edge, 0.0);
+        EXPECT_LT(closing_edge, 1.0);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

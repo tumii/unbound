@@ -10,6 +10,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -411,6 +412,33 @@ class FamilyTitleTest(unittest.TestCase):
     def test_a_name_without_a_size_suffix_is_unchanged(self):
         rows = [weapon('a', display_name='Sam'), weapon('b', display_name='Bob')]
         self.assertEqual(m.family_title(rows), 'Sam')
+
+
+class CardSlugTest(unittest.TestCase):
+    def crossbow(self):
+        return sidearm('wrist_crossbow', 'impaler')
+
+    def test_a_sidearm_with_a_sized_family_has_its_own_slug(self):
+        self.assertNotEqual(m.card_slug(self.crossbow()), m.card_slug(family('impaler')[0]))
+
+    def test_a_row_links_to_its_own_card(self):
+        for row in (self.crossbow(), family('impaler')[0]):
+            self.assertIn(f'id="equipment-weapon-{m.card_slug(row)}"', m.weapon_card([row]))
+            self.assertIn(f'href="#equipment/weapon-{m.card_slug(row)}"', m.weapon_row(row, 3))
+
+    def test_a_sidearm_of_a_sized_family_joins_that_row_by_family(self):
+        with patched({'impaler': 'impaler'}):
+            rows = m.graph_rows(family('impaler') + [self.crossbow()])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(names(rows[0])['SA'], 'wrist_crossbow')
+
+    def test_the_rendered_groups_hold_no_duplicate_id(self):
+        weapons = (family('impaler') + family('impaler_ex') + [self.crossbow()]
+                   + [sidearm('wrist_crossbow_ex', 'impaler_ex'), sidearm('pistol')])
+        rendered = ''.join(m.render_weapon_group(weapons, g) for g in ('sidearm', 'small'))
+        ids = re.findall(r'\bid="([^"]+)"', rendered)
+        self.assertTrue(ids)
+        self.assertEqual(len(ids), len(set(ids)))
 
 
 class WeaponCardTest(unittest.TestCase):

@@ -313,5 +313,24 @@ TEST(WeaponRowPipsAndReloadOverlayTest, ReloadInProgressThenCompleteMatchesPipsA
     EXPECT_FALSE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
 }
 
+TEST(WeaponRowPipFillsTest, WristCrossbowDrawsOnePipAndItsReloadOverlay) {
+    PlayerState state;
+    std::size_t const i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    weapon::WeaponType const gun = weapon::WeaponType::k_wrist_crossbow;
+    state.spawn.loadout.weapons[i] = gun;
+    state.live.slots.magazine_rounds[i] = 1;
+    std::vector<float> const loaded = weaponRowPipFills(state, InventorySlot::k_weapon_1);
+    ASSERT_EQ(loaded.size(), 1u);
+    EXPECT_FLOAT_EQ(loaded[0], 1.0f);
+    EXPECT_FALSE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
+
+    state.live.slots.magazine_rounds[i] = 0;
+    state.live.slots.magazine_reload_remaining[i] = magazineReload(gun) / 2;
+    std::vector<float> const spent = weaponRowPipFills(state, InventorySlot::k_weapon_1);
+    ASSERT_EQ(spent.size(), 1u);
+    EXPECT_FLOAT_EQ(spent[0], 0.0f);
+    EXPECT_TRUE(weaponRowReloadOverlay(state, InventorySlot::k_weapon_1).has_value());
+}
+
 }  // namespace
 }  // namespace unbound::render

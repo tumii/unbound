@@ -61,5 +61,32 @@ TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shock_lance).family, "shock_lance");
 }
 
+TEST(WristCrossbowRowTest, TokensRoundTripAndTheRowsMatchTheirImpalers) {
+    struct Row {
+        weapon::WeaponType gun;
+        weapon::WeaponType impaler;
+        char const* token;
+        char const* family;
+    };
+    for (Row const& r :
+         {Row{weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_impaler_s,
+              "wrist_crossbow", "impaler"},
+          Row{weapon::WeaponType::k_wrist_crossbow_ex, weapon::WeaponType::k_impaler_ex_s,
+              "wrist_crossbow_ex", "impaler_ex"}}) {
+        EXPECT_EQ(weapon::name(r.gun), r.token);
+        EXPECT_EQ(weapon::weaponFromName(r.token), r.gun);
+        weapon::WeaponDescription const& spec = weapon::describe(r.gun);
+        EXPECT_EQ(spec.category, weapon::WeaponCategoryType::k_side_arm) << r.token;
+        EXPECT_EQ(spec.family, r.family);
+        EXPECT_FALSE(spec.firing.automatic) << r.token;
+        EXPECT_EQ(weapon::projectile(r.gun), weapon::projectile(r.impaler)) << r.token;
+        EXPECT_EQ(weapon::behavior(r.gun), weapon::behavior(r.impaler)) << r.token;
+        EXPECT_EQ(weapon::payload(r.gun), weapon::payload(r.impaler)) << r.token;
+        EXPECT_EQ(magazineRounds(r.gun), 1) << r.token;
+        EXPECT_GT(magazineReload(r.gun), 0 * ns) << r.token;
+        EXPECT_TRUE(weapon::countsMidair(r.gun)) << r.token;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
