@@ -471,6 +471,8 @@ TEST(HandMountViolationsTest, HandGripsMovedBackClipTheBodyAndTheListIsSorted) {
 }
 
 // Moved grips make the list non-empty, so its filter is exercised: only pairs the carrier takes.
+// ISSUE 26-10-31-03 Carrier enumerations: side-arm coverage of the mount list and slot order
+// untested
 TEST(HandMountViolationsTest, NoViolationNamesAGunItsCarrierDoesNotTake) {
     for (suit::SuitType const suit : k_suits) {
         SuitHoldCurves curves = k_hold_curves[static_cast<std::size_t>(suit)];
