@@ -27,16 +27,33 @@ namespace unbound {
     return weapon::payload(e.source_weapon);
 }
 
-/// \brief Blast falloff f of `explosion` at `target_position` (mm): 1 for a distance d <= R/2,
-///   `(R − d)/(R/2)` for R/2 < d < R, 0 for d >= R, with R = `explosionRadius(explosion)`
-///   (0 everywhere when R <= 0).
+/// \brief The fraction of a blast's radius out to which its falloff is 1.
+inline constexpr double k_explosion_full_falloff_fraction = 0.5;
+
+/// \brief Blast falloff at `distance` from the centre of a blast of `radius`: 1 for
+///   distance <= k_explosion_full_falloff_fraction · radius, then linear to 0 at radius, 0 for
+///   distance >= radius; 0 everywhere when radius <= 0.
+/// \pre distance >= 0.
+/// \detail Non-increasing in distance, strictly decreasing between the full-falloff distance and
+///   radius. `explosionFalloff` is this at the Euclidean distance. Pure.
+[[nodiscard]] inline double explosionFalloffAt(MilliMeterF64 radius, MilliMeterF64 distance) {
+    double const radius_mm = radius.numerical_value_in(mm);
+    if (radius_mm <= 0.0) return 0.0;
+    double const distance_mm = distance.numerical_value_in(mm);
+    if (distance_mm >= radius_mm) return 0.0;
+    double const full_mm = radius_mm * k_explosion_full_falloff_fraction;
+    if (distance_mm <= full_mm) return 1.0;
+    return (radius_mm - distance_mm) / (radius_mm - full_mm);
+}
+
+/// \brief Blast falloff of `explosion` at `target_position` (mm): `explosionFalloffAt` of
+///   `explosionRadius(explosion)` at the Euclidean distance from the blast centre.
 /// \pre as `explosionRadius`.
 /// \detail The one falloff every blast push and every blast damage uses (agents, free projectiles,
-///   flying and planted flags, deployables). Strictly decreasing on (R/2, R). Pure.
+///   flying and planted flags, deployables); its shape, `k_explosion_full_falloff_fraction`
+///   included, is `explosionFalloffAt`'s. Pure.
 [[nodiscard]] inline double explosionFalloff(Explosion const& explosion,
                                              Vec3d const& target_position) {
-    double const radius_mm = explosionRadius(explosion).numerical_value_in(mm);
-    if (radius_mm <= 0.0) return 0.0;
     double const dx =
         target_position.x - static_cast<double>(explosion.position.x.numerical_value_in(mm));
     double const dy =
@@ -44,10 +61,7 @@ namespace unbound {
     double const dz =
         target_position.z - static_cast<double>(explosion.position.z.numerical_value_in(mm));
     double const distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (distance >= radius_mm) return 0.0;
-    double const half_radius_mm = radius_mm * 0.5;
-    if (distance <= half_radius_mm) return 1.0;
-    return (radius_mm - distance) / (radius_mm - half_radius_mm);
+    return explosionFalloffAt(explosionRadius(explosion), distance * mm);
 }
 
 }  // namespace unbound

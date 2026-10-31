@@ -29,10 +29,20 @@ namespace unbound {
 struct DirectHit {
     std::int32_t impact_hp = 0;  ///< the penetrating hit, applied on the hit tick
     std::int32_t blast_hp = 0;   ///< the blast at falloff 1; 0 for a row without weapon::Explosion
-    NanosecondI64 blast_delay =
-        0 * ns;                ///< hit to blast: Fuse::fuse_after_impact of a sticky row, else 0
-    std::uint8_t pellets = 0;  ///< weapon::describe(t).firing.pellets
+    NanosecondI64 blast_delay = 0 * ns;  ///< hit to blast: the larger of Fuse::fuse_after_impact
+                                         ///< of a sticky row and Fuse::arm_delay of any fused
+                                         ///< row; 0 without a Fuse
+    std::uint8_t pellets = 0;            ///< weapon::describe(t).firing.pellets
 };
+
+/// \brief Whole ticks covering `duration`: `ceil(duration / k_physics_tick_ns)`, 0 for a
+///   non-positive duration. Pure.
+[[nodiscard]] std::int64_t ticksCovering(NanosecondI64 duration);
+
+/// \brief The hitpoints a fresh `suit` loses before dying: `k_shield_max_hitpoints` plus
+///   `suit::describe(suit).armor` (full shield, then full armor). Pure.
+/// \pre `suit < suit::SuitType::k_count`.
+[[nodiscard]] std::int64_t killHitpoints(suit::SuitType suit);
 
 /// \brief Whether `t` is a slot row: category side arm, small, medium or large, and neither
 ///   `k_ball_launcher` nor `k_boom_blaster`. Pure, constexpr.
@@ -53,11 +63,14 @@ struct DirectHit {
 /// \detail `impact_hp = max(1, llround(penetratingHitpoints(describe(t).firing.hit_impulse)))`
 ///   (projectileImpactDamage at relative speed = launch_speed; an exploding row with
 ///   hit_impulse 0 gets the 1-hp floor). `blast_hp = llround(blastCentreHitpoints(t))`, 0 without
-///   an Explosion. `blast_delay` is `extension<weapon::Fuse>(t)->fuse_after_impact` when
-///   `describe(t).behavior == k_sticky` and the row has a Fuse, else 0. Falloff 1 holds because a
-///   centre-mass contact point lies within R/2 of the feet point for every suit (the leaf test
-///   checks `sqrt(radius^2 + (height/2)^2) <= R/2` for every modelled exploding row and suit).
-///   Pure.
+///   an Explosion. With a `fuse = extension<weapon::Fuse>(t)`, `blast_delay` is
+///   `max(fuse->arm_delay, fuse->fuse_after_impact)` when `describe(t).behavior == k_sticky` and
+///   `fuse->arm_delay` otherwise; 0 without a Fuse. The arming delay models a round that reaches
+///   the target at launch (flight time excluded): its impact lands at once and its blast when it
+///   arms. Falloff 1 holds because a centre-mass contact point lies within
+///   `k_explosion_full_falloff_fraction` of R of the feet point for every suit (the leaf test
+///   checks `sqrt(radius^2 + (height/2)^2) <= k_explosion_full_falloff_fraction * R` for every
+///   modelled exploding row and suit). Pure.
 /// \pre `t < weapon::WeaponType::k_count`.
 [[nodiscard]] std::optional<DirectHit> directHit(weapon::WeaponType t);
 
