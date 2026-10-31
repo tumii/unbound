@@ -87,7 +87,9 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
         EXPECT_EQ(hit->pellets, w.firing.pellets) << w.name;
         weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
         bool const is_sticky = w.behavior == weapon::ImpactBehavior::k_sticky && fuse != nullptr;
-        EXPECT_EQ(nanos(hit->blast_delay), is_sticky ? nanos(fuse->fuse_after_impact) : 0)
+        std::int64_t const arm = fuse != nullptr ? nanos(fuse->arm_delay) : 0;
+        EXPECT_EQ(nanos(hit->blast_delay),
+                  is_sticky ? std::max(arm, nanos(fuse->fuse_after_impact)) : arm)
             << w.name;
         bool const explodes = extension<weapon::Explosion>(w.type) != nullptr;
         if (!explodes) {
@@ -378,6 +380,54 @@ TEST(WeaponTtk, NoDamageGapUpToTheHeavyKillReachesShieldRegenDelay) {
             EXPECT_LT((events[i + 1] - events[i]) * k_physics_tick_ns, nanos(k_shield_regen_delay))
                 << w.name << " gap after tick " << events[i];
         }
+    }
+}
+
+TEST(WeaponTtk, TicksCoveringRoundsUpAndClampsNonPositiveToZero) {
+    EXPECT_EQ(ticksCovering(0 * ns), 0);
+    EXPECT_EQ(ticksCovering(-1 * ns), 0);
+    EXPECT_EQ(ticksCovering(-k_physics_tick_ns * ns), 0);
+    EXPECT_EQ(ticksCovering(1 * ns), 1);
+    EXPECT_EQ(ticksCovering(k_physics_tick_ns * ns), 1);
+    EXPECT_EQ(ticksCovering((k_physics_tick_ns + 1) * ns), 2);
+    EXPECT_EQ(ticksCovering(2 * k_physics_tick_ns * ns), 2);
+}
+
+TEST(WeaponTtk, KillHitpointsIsFullShieldPlusArmor) {
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        EXPECT_EQ(killHitpoints(s.type), std::int64_t{k_shield_max_hitpoints} + s.armor) << s.name;
+    }
+}
+
+TEST(WeaponTtk, BlastDelayCoversArmDelayAndStickyFuse) {
+    int armed = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        auto const hit = directHit(w.type);
+        if (!hit) continue;
+        weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
+        if (fuse == nullptr) {
+            EXPECT_EQ(nanos(hit->blast_delay), 0) << w.name;
+            continue;
+        }
+        EXPECT_GE(nanos(hit->blast_delay), nanos(fuse->arm_delay)) << w.name;
+        if (nanos(fuse->arm_delay) > 0) ++armed;
+        if (w.behavior == weapon::ImpactBehavior::k_sticky) {
+            EXPECT_GE(nanos(hit->blast_delay), nanos(fuse->fuse_after_impact)) << w.name;
+        }
+    }
+    EXPECT_GT(armed, 0);
+}
+
+TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(WeaponType::k_mortar);
+    ASSERT_NE(fuse, nullptr);
+    DirectHit const hit = *directHit(WeaponType::k_mortar);
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        if (hitsToKill(WeaponType::k_mortar, s.type) != 1) continue;
+        if (std::int64_t{hit.pellets} * hit.impact_hp >= killHitpoints(s.type)) continue;
+        EXPECT_GE(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
+                  ticksCovering(fuse->arm_delay) * k_physics_tick_ns)
+            << s.name;
     }
 }
 

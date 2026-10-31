@@ -353,19 +353,6 @@ def weapon_group(weapon):
     return 'arm'
 
 
-def per_shot(w):
-    """One direct hit: `6 × 42` for a multi-pellet row, `impact + blast` (with the sticky delay)
-    for an exploding row, `impact + shock` for the shock lance, else the impact."""
-    if w['payload'] == 'shock' and w['category'] == 'melee':
-        return f'{w["impact_hp"]} + shock'
-    if w['pellets'] > 1 and w['impact_hp']:
-        return f'{w["pellets"]}&nbsp;&times;&nbsp;{w["impact_hp"]}'
-    if w['blast_hp'] > 0 and w['impact_hp']:
-        delay = f' ({number(w["blast_delay_s"])}&nbsp;s)' if w['blast_delay_s'] > 0 else ''
-        return f'{w["impact_hp"]} + {w["blast_hp"]}{delay}'
-    return str(w['impact_hp']) if w['impact_hp'] else ''
-
-
 def ttk(index):
     """The time-to-kill cell for the suit at `index`: `0.67 s (2)`, `(2)` without a time, else
     blank."""
@@ -375,29 +362,6 @@ def ttk(index):
             return f'{seconds:.2f}&nbsp;s ({hits})'
         return f'({hits})' if hits > 0 else ''
     return cell
-
-
-def knockback(w):
-    """The direct hit's push plus the blast's, whichever are non-zero."""
-    parts = [number(v, 0) for v in (w['hit_impulse'], w['blast_push']) if v > 0]
-    return ' + '.join(parts) + '&nbsp;N&middot;s' if parts else ''
-
-
-WEAPON_COLUMNS = (
-    ('dps', lambda w: number(w['dps'], 0) if w['dps'] else ''),
-    ('per shot', per_shot),
-    ('TTK L', ttk(0)),
-    ('TTK M', ttk(1)),
-    ('TTK H', ttk(2)),
-    ('slot', lambda w: SIZE_LABELS.get(w['category'], w['category'])),
-    ('fire rate', lambda w: f'{number(1 / w["cooldown_s"], 1)}/s' if w['cooldown_s'] else ''),
-    ('velocity', lambda w: f'{number(w["speed_kmh"], 0)}&nbsp;km/h' if w['speed_kmh'] else ''),
-    ('magazine', lambda w: f'{w["magazine"]} / {number(w["reload_s"])}&nbsp;s'
-     if w['magazine'] else ''),
-    ('spin-up', lambda w: f'{number(w["spinup_s"])}&nbsp;s' if w['spinup_s'] else ''),
-    ('blast', lambda w: f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else ''),
-    ('knockback', knockback),
-)
 
 
 def family_title(rows):
@@ -419,21 +383,11 @@ def weapon_traits(weapon):
 
 
 def weapon_card(rows):
-    """One weapon family: picture stub, traits, and a size table with only the columns any of its
-    rows fills."""
-    columns = [(head, value) for head, value in WEAPON_COLUMNS
-               if any(value(w) for w in rows) and (head != 'slot' or len(rows) > 1)]
-    table = ''
-    if columns:
-        head = ''.join(f'<th>{h}</th>' for h, _ in columns)
-        body = ''.join('<tr>' + ''.join(f'<td>{value(w)}</td>' for _, value in columns) + '</tr>'
-                       for w in rows)
-        table = (f'<div class="table-wrap"><table class="stats compact"><thead><tr>{head}</tr>'
-                 f'</thead><tbody>{body}</tbody></table></div>')
+    """One weapon family: picture stub, title and traits."""
     title = family_title(rows)
     return (f'<article class="card weapon" id="equipment-weapon-{slug(rows[0]["family"])}">'
             f'<div class="shot stub small"><span>picture: {esc(title)}</span></div>'
-            f'<h4>{esc(title)}</h4><p class="traits">{weapon_traits(rows[0])}</p>{table}</article>')
+            f'<h4>{esc(title)}</h4><p class="traits">{weapon_traits(rows[0])}</p></article>')
 
 
 def render_weapon_group(weapons, group):
@@ -444,39 +398,314 @@ def render_weapon_group(weapons, group):
     return '<div class="weapons">' + ''.join(weapon_card(r) for r in families.values()) + '</div>'
 
 
-def render_grenades(weapons):
-    """The arm's throwables as a chassis x payload matrix, then their shared numbers."""
+def grenade_note(weapons):
+    """The sentence under the grenade cards: launch speed of the first thrown row and the throw
+    interval of the first row of the arm's throwables."""
     rows = [w for w in weapons if weapon_group(w) == 'grenade']
-    chassis = list(dict.fromkeys(w['behavior'] for w in rows))
-    payloads = list(dict.fromkeys(w['payload'] for w in rows))
-    by_key = {(w['behavior'], w['payload']): w for w in rows}
-    display = {w['behavior']: w['behavior_display'] for w in rows}
-    display.update({w['payload']: w['payload_display'] for w in rows})
-    head = '<tr><th>chassis \\ payload</th>' + ''.join(
-        f'<th>{esc(display[p])}</th>' for p in payloads) + '</tr>'
-    body = []
-    for c in chassis:
-        cells = []
-        for p in payloads:
-            w = by_key.get((c, p))
-            if w is None:
-                cells.append('<td class="dim">&ndash;</td>')
-                continue
-            blast = f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else ''
-            damage = ''
-            if w['payload'] != 'rubber':
-                shock = ' + shock' if w['payload'] == 'shock' else ''
-                damage = f' &middot; {w["blast_hp"]}&nbsp;dmg{shock}'
-            cells.append(f'<td>{blast}{damage}</td>')
-        body.append(f'<tr><th>{esc(display[c])}</th>{"".join(cells)}</tr>')
     thrown = [w for w in rows if w['speed_kmh']]
     speed = (f'thrown at {number(thrown[0]["speed_kmh"], 0)}&nbsp;km/h on top of your own velocity, '
              if thrown else '')
     cooldown = f'one every {number(rows[0]["cooldown_s"])}&nbsp;s' if rows else ''
-    return (f'<div class="table-wrap"><table class="stats"><thead>{head}</thead><tbody>'
-            f'{"".join(body)}</tbody></table></div>'
-            f'<p class="dim">Every grenade is {speed}{cooldown}; the cells give blast radius and '
-            f'blast-centre damage.</p>')
+    return (f'<p class="dim">Every grenade is {speed}{cooldown}; the payload rows of the '
+            f'<a href="#equipment/weapon-table">weapon table</a> give their numbers.</p>')
+
+
+SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}
+LEAD_FAMILIES = ('disc_launcher', 'chaingun', 'grenade_launcher')
+GRAPH_COLUMNS = ('SA', 'S', 'M', 'L')
+
+
+def graph_column(weapon):
+    """The matrix column of a weapon: 'SA' for category 'sidearm', else its SIZE_LABELS label."""
+    return 'SA' if weapon['category'] == 'sidearm' else SIZE_LABELS[weapon['category']]
+
+
+def graphed_weapons(weapons):
+    """The weapons the viewer draws: `graphed` rows outside the flag family, in input order."""
+    return [w for w in weapons if w.get('graphed') and w['family'] != 'flag']
+
+
+def graph_rows(weapons):
+    """Matrix rows for the graphed weapons (`graphed` true, family not 'flag'): list of
+    (title, {column: weapon}) with columns among 'SA', 'S', 'M', 'L' ('SA' for category
+    'sidearm', else the SIZE_LABELS label of the category). A weapon is keyed by its family; a
+    sidearm whose name or family is a SIDEARM_ROWS key is keyed by that key's value instead, so it
+    joins that family's row; any other sidearm gets a row of its own. Row order: the rows of
+    LEAD_FAMILIES first, in that order, then the remaining rows in first-appearance order in
+    `weapons` of their non-sidearm weapons (a row without any at its sidearm's position). The title is `family_title` of the row's
+    non-sidearm weapons, or the sidearm's display name for a row without any.
+    Raises ValueError when a SIDEARM_ROWS key names no graphed weapon's name or family, or a
+    value or a LEAD_FAMILIES entry names no graphed weapon's family."""
+    shown = graphed_weapons(weapons)
+    names = {w['name'] for w in shown} | {w['family'] for w in shown}
+    families = {w['family'] for w in shown}
+    for sidearm, family in SIDEARM_ROWS.items():
+        if sidearm not in names:
+            raise ValueError(f'SIDEARM_ROWS: {sidearm!r} names no graphed weapon')
+        if family not in families:
+            raise ValueError(f'SIDEARM_ROWS: {family!r} names no graphed weapon family')
+    for family in LEAD_FAMILIES:
+        if family not in families:
+            raise ValueError(f'LEAD_FAMILIES: {family!r} names no graphed weapon family')
+    rows = {}
+    sized_at = {}
+    sidearm_at = {}
+    for index, w in enumerate(shown):
+        key = w['family']
+        if w['category'] == 'sidearm':
+            key = SIDEARM_ROWS.get(w['name'], SIDEARM_ROWS.get(w['family'], key))
+            sidearm_at.setdefault(key, index)
+        else:
+            sized_at.setdefault(key, index)
+        rows.setdefault(key, {})[graph_column(w)] = w
+    lead = list(LEAD_FAMILIES)
+    rest = sorted((key for key in rows if key not in lead),
+                  key=lambda key: sized_at.get(key, sidearm_at.get(key)))
+    result = []
+    for key in lead + rest:
+        cells = rows[key]
+        sized = [cells[c] for c in GRAPH_COLUMNS[1:] if c in cells]
+        title = family_title(sized) if sized else cells['SA']['display_name']
+        result.append((title, cells))
+    return result
+
+
+def shot_tick(shot_ticks, k):
+    """The tick shot `k` leaves on, from one period of the schedule: `shot_ticks[k % N] +
+    (k // N) * (shot_ticks[N] - shot_ticks[0])` with N = len(shot_ticks) - 1 >= 1."""
+    period = len(shot_ticks) - 1
+    return shot_ticks[k % period] + (k // period) * (shot_ticks[period] - shot_ticks[0])
+
+
+def pattern_ttk(weapon, kill_hp, tick_s):
+    """Seconds until the cumulative direct-hit damage of `weapon` (every projectile hits,
+    distance 0) reaches `kill_hp`: events from shot_ticks (periodic), pellets, impact_hp,
+    blast_hp, blast_delay_ticks; None when kill_hp is never reached because a shot deals 0 (or
+    the schedule has fewer than two entries). Shot k deals pellets * impact_hp on its tick and,
+    when blast_hp > 0, pellets * blast_hp blast_delay_ticks later; the result is the first event
+    tick on which the running sum reaches kill_hp, times tick_s."""
+    schedule = weapon['shot_ticks']
+    pellets = weapon['pellets']
+    impact = pellets * weapon['impact_hp']
+    blast = pellets * weapon['blast_hp']
+    per_shot = impact + blast
+    if per_shot <= 0 or len(schedule) < 2:
+        return None
+    shots = max(1, -(-kill_hp // per_shot))
+    delay = weapon['blast_delay_ticks']
+    deadline = shot_tick(schedule, shots - 1) + delay
+    damage = {}
+    k = 0
+    while shot_tick(schedule, k) <= deadline:
+        tick = shot_tick(schedule, k)
+        damage[tick] = damage.get(tick, 0) + impact
+        if blast > 0:
+            damage[tick + delay] = damage.get(tick + delay, 0) + blast
+        k += 1
+    dealt = 0
+    for tick in sorted(damage):
+        dealt += damage[tick]
+        if dealt >= kill_hp:
+            return tick * tick_s
+    return None
+
+
+def check_graph_data(stats):
+    """Raises ValueError naming weapon and suit when pattern_ttk of a graphed weapon differs
+    from its ttk_s entry by more than tick_s / 2 (a negative ttk_s entry means no time and is
+    consistent only with None); returns None otherwise."""
+    tick_s = stats['global']['tick_s']
+    for w in graphed_weapons(stats['weapons']):
+        for index, suit in enumerate(stats['suits']):
+            expected = w['ttk_s'][index]
+            got = pattern_ttk(w, suit['kill_hp'], tick_s)
+            if expected < 0 and got is None:
+                continue
+            if got is None or expected < 0 or abs(got - expected) > tick_s / 2:
+                raise ValueError(f'{w["name"]} vs {suit["name"]}: the shot schedule gives a time '
+                                 f'to kill of {got} s, info_stats {expected} s')
+    return None
+
+
+def render_graph_matrix(weapons):
+    """The viewer's check-mark matrix: head row SA S M L (buttons toggling their column), one row
+    per `graph_rows` entry (a head button toggling its row), each filled cell a checkbox with
+    `data-weapon` = name and title and aria-label = display name, labelled by a swatch in the
+    weapon's colour and its column's line style; the M column starts checked."""
+    head = ''.join(f'<th><button type="button" class="matrix-col" data-col="{c}">{c}</button></th>'
+                   for c in GRAPH_COLUMNS)
+    body = []
+    for title, cells in graph_rows(weapons):
+        tds = []
+        for column in GRAPH_COLUMNS:
+            w = cells.get(column)
+            if w is None:
+                tds.append('<td></td>')
+                continue
+            name = esc(w['display_name'])
+            checked = ' checked' if column == 'M' else ''
+            tds.append(f'<td><label title="{name}"><input type="checkbox" '
+                       f'data-weapon="{esc(w["name"])}" data-col="{column}" title="{name}" '
+                       f'aria-label="{name}"{checked}><span class="swatch line-{column.lower()}" '
+                       f'style="color:{esc(w["color"])}"></span></label></td>')
+        body.append(f'<tr><th><button type="button" class="matrix-row">{esc(title)}</button></th>'
+                    f'{"".join(tds)}</tr>')
+    return (f'<table class="graph-matrix"><thead><tr><th></th>{head}</tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table>')
+
+
+def graph_json(stats):
+    """The viewer's data as a JSON string, graphed weapons only, with '</' written as '<\\/':
+    {tick_s, full_falloff_fraction, suits: [{name, display_name, kill_hp}], weapons: [{name,
+    display_name, column, color, shot_ticks, pellets, impact_hp, blast_hp, blast_delay_ticks,
+    blast_radius_m}]}."""
+    g = stats['global']
+    data = {
+        'tick_s': g['tick_s'],
+        'full_falloff_fraction': g['full_falloff_fraction'],
+        'suits': [{'name': s['name'], 'display_name': s['display_name'], 'kill_hp': s['kill_hp']}
+                  for s in stats['suits']],
+        'weapons': [{'name': w['name'], 'display_name': w['display_name'],
+                     'column': graph_column(w), 'color': w['color'],
+                     'shot_ticks': w['shot_ticks'], 'pellets': w['pellets'],
+                     'impact_hp': w['impact_hp'], 'blast_hp': w['blast_hp'],
+                     'blast_delay_ticks': w['blast_delay_ticks'],
+                     'blast_radius_m': w['blast_radius_m']}
+                    for w in graphed_weapons(stats['weapons'])],
+    }
+    return json.dumps(data, separators=(',', ':')).replace('</', '<\\/')
+
+
+TABLE_CATEGORIES = {'sidearm': 'SA', 'small': 'S', 'medium': 'M', 'large': 'L', 'arm': 'Arm',
+                    'melee': 'Melee'}
+TABLE_GROUPS = ('melee', 'arm')
+
+
+def weapon_notes(w):
+    """The Notes cell of a weapon row, comma-separated in this order, each only when it applies:
+    shock (payload shock), N pellets (pellets > 1), automatic, spin-up, magazine and reload,
+    arms after (arm_delay_s > 0), bouncy, sticky (with the blast delay when fuse_after_impact_s >
+    0), only arm slot (category arm), ignores shield (category melee). Impact behaviour has no
+    note."""
+    notes = []
+    if w['payload'] == 'shock':
+        notes.append('shock')
+    if w['pellets'] > 1:
+        notes.append(f'{w["pellets"]} pellets')
+    if w['automatic']:
+        notes.append('automatic')
+    if w['spinup_s'] > 0:
+        notes.append(f'spin-up {number(w["spinup_s"])}&nbsp;s')
+    if w['magazine'] > 0:
+        notes.append(f'magazine {w["magazine"]} / {number(w["reload_s"])}&nbsp;s reload')
+    if w.get('arm_delay_s', 0) > 0:
+        notes.append(f'arms after {number(w["arm_delay_s"])}&nbsp;s')
+    if w['behavior'] == 'bouncy':
+        notes.append('bouncy')
+    if w['behavior'] == 'sticky':
+        fuse = w.get('fuse_after_impact_s', 0)
+        notes.append(f'sticky, blast after {number(fuse)}&nbsp;s' if fuse > 0 else 'sticky')
+    if w['category'] == 'arm':
+        notes.append('only arm slot')
+    if w['category'] == 'melee':
+        notes.append('ignores shield')
+    return ', '.join(notes)
+
+
+def value_range(values, digits, unit=''):
+    """One cell for the values of several rows: blank when all are 0, the value when they agree,
+    else `min–max`."""
+    low, high = min(values), max(values)
+    if low == 0 and high == 0:
+        return ''
+    if low == high:
+        return number(low, digits) + unit
+    return f'{number(low, digits)}&ndash;{number(high, digits)}{unit}'
+
+
+def table_row(cells):
+    """One table row with `cells` (HTML, already escaped) as its `<td>`s in order."""
+    return '<tr>' + ''.join(f'<td>{c}</td>' for c in cells) + '</tr>'
+
+
+def weapon_row(w):
+    """One weapon's row of the unified table."""
+    name = f'<a href="#equipment/weapon-{slug(w["family"])}">{esc(w["display_name"])}</a>'
+    per_projectile = w['impact_hp'] + w['blast_hp']
+    force = w['hit_impulse'] + w['blast_push']
+    cells = [name, TABLE_CATEGORIES.get(w['category'], esc(w['category'])),
+             number(w['dps'], 0) if w['dps'] else '']
+    cells += [ttk(i)(w) for i in range(len(w['ttk_s']))]
+    cells += [
+        f'{number(w["speed_kmh"], 0)}&nbsp;km/h' if w['speed_kmh'] else '',
+        f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else '',
+        f'{number(1 / w["cooldown_s"], 1)}/s' if w['cooldown_s'] else '',
+        str(per_projectile) if per_projectile else '',
+        f'{number(force, 0)}&nbsp;N&middot;s' if force else '',
+        weapon_notes(w),
+    ]
+    return table_row(cells)
+
+
+def payload_row(rows, suit_count):
+    """One grenade/mine payload's row of the unified table, merged over every chassis in `rows`:
+    Cat Arm; R, RoF, DpP (blast_hp) and FpP (blast_push) as `value_range`; Notes `shock` for the
+    shock payload, then `grenade: <chassis>; mine: <chassis>` from behavior_display."""
+    first = rows[0]
+    rates = [1 / w['cooldown_s'] if w['cooldown_s'] else 0 for w in rows]
+    notes = ['shock'] if first['payload'] == 'shock' else []
+    chassis = []
+    for kind in ('grenade', 'mine'):
+        names = [esc(w['behavior_display']) for w in rows if w['projectile'] == kind]
+        if names:
+            chassis.append(f'{kind}: {", ".join(dict.fromkeys(names))}')
+    if chassis:
+        notes.append('; '.join(chassis))
+    cells = [f'{esc(first["payload_display"])} payload', 'Arm', '']
+    cells += [''] * suit_count
+    cells += [
+        '',
+        value_range([w['blast_radius_m'] for w in rows], 1, '&nbsp;m'),
+        value_range(rates, 1, '/s'),
+        value_range([w['blast_hp'] for w in rows], 0),
+        value_range([w['blast_push'] for w in rows], 0, '&nbsp;N&middot;s'),
+        ', '.join(notes),
+    ]
+    return table_row(cells)
+
+
+def weapon_table(weapons, suits):
+    """The unified weapon table HTML: header Name, Cat, DpS, one `TTK <initial>` per suit of
+    `suits` (the first letter of its display_name, in order; L, M, H for the game's suits), V, R,
+    RoF, DpP, FpP, Notes. One row per shown weapon outside the grenade and deployable groups, in
+    this order: the `graph_rows` rows in matrix order, each as its SA, S, M, L weapons; then the
+    remaining sidearm and sized weapons in input order (unclustered sidearms, sized rows the
+    viewer does not draw); then melee, then arm, each in input order. Then one row per
+    grenade/mine payload named '<payload_display> payload', merged over every chassis carrying it
+    (`min–max` where they disagree; V blank). Cells are blank where the value is 0 or absent.
+    Raises ValueError as `graph_rows` does."""
+    initials = [s['display_name'][0] for s in suits]
+    heads = (['Name', 'Cat', 'DpS'] + [f'TTK {i}' for i in initials] +
+             ['V', 'R', 'RoF', 'DpP', 'FpP', 'Notes'])
+    body = []
+    placed = set()
+    for _, cells in graph_rows(weapons):
+        for column in GRAPH_COLUMNS:
+            if column in cells:
+                body.append(weapon_row(cells[column]))
+                placed.add(cells[column]['name'])
+    body += [weapon_row(w) for w in weapons
+             if weapon_group(w) in ('sidearm', 'sized') and w['name'] not in placed]
+    for group in TABLE_GROUPS:
+        body += [weapon_row(w) for w in weapons if weapon_group(w) == group]
+    payloads = {}
+    for w in weapons:
+        if weapon_group(w) == 'grenade':
+            payloads.setdefault(w['payload'], []).append(w)
+    body += [payload_row(rows, len(initials)) for rows in payloads.values()]
+    head = ''.join(f'<th>{h}</th>' for h in heads)
+    return (f'<div class="table-wrap"><table class="stats compact weapon-table"><thead><tr>{head}'
+            f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
 
 
 def render_stats(stats):
@@ -497,7 +726,10 @@ def render_stats(stats):
         'WEAPONS_SIZED': render_weapon_group(weapons, 'sized'),
         'WEAPONS_ARM': render_weapon_group(weapons, 'arm'),
         'WEAPONS_DEPLOYABLE': render_weapon_group(weapons, 'deployable'),
-        'GRENADES': render_grenades(weapons),
+        'GRENADE_NOTE': grenade_note(weapons),
+        'WEAPON_GRAPH_MATRIX': render_graph_matrix(weapons),
+        'WEAPON_GRAPH_DATA': graph_json(stats),
+        'WEAPON_TABLE': weapon_table(weapons, suits),
     }
     for suit in suits:
         values[f'SUIT_{suit["name"].upper()}'] = suit_summary(suit)
@@ -567,6 +799,7 @@ def build(args):
     notes = [p for p in args.design if pathlib.Path(p).name.startswith('deviation-')]
     values = {'LOGO_SVG': logo_svg(args.logo_hpp, 'k_logo_svg'),
               'LOGO_WORD_SVG': logo_svg(args.logo_hpp, 'k_logo_word_svg')}
+    check_graph_data(stats)
     values.update(render_stats(stats))
     values.update(render_design(sheets, notes, args.strict))
     values.update(render_timeline(timeline))
@@ -584,7 +817,11 @@ def main(argv=None):
     parser.add_argument('--out-hpp')
     parser.add_argument('--strict', action='store_true')
     args = parser.parse_args(argv)
-    page = build(args)
+    try:
+        page = build(args)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
     if args.out_html:
         pathlib.Path(args.out_html).write_text(page, encoding='utf-8')
     if args.out_hpp:
