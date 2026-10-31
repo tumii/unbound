@@ -67,8 +67,9 @@ struct DirectHit {
 ///   `max(fuse->arm_delay, fuse->fuse_after_impact)` when `describe(t).behavior == k_sticky` and
 ///   `fuse->arm_delay` otherwise; 0 without a Fuse. The arming delay models a round that reaches
 ///   the target at launch (flight time excluded): its impact lands at once and its blast when it
-///   arms. Falloff 1 holds because a centre-mass contact point lies within R/2 of the feet point
-///   for every suit (the leaf test checks `sqrt(radius^2 + (height/2)^2) <= R/2` for every
+///   arms. Falloff 1 holds because a centre-mass contact point lies within
+///   `k_explosion_full_falloff_fraction` of R of the feet point for every suit (the leaf test
+///   checks `sqrt(radius^2 + (height/2)^2) <= k_explosion_full_falloff_fraction * R` for every
 ///   modelled exploding row and suit). Pure.
 /// \pre `t < weapon::WeaponType::k_count`.
 [[nodiscard]] std::optional<DirectHit> directHit(weapon::WeaponType t);
