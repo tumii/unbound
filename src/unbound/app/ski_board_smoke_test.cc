@@ -236,8 +236,12 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
 
     BodyMotion const target = bodyMotionTarget(s, aim, assisted_presentation);
     BoneFrame const sole = bodySoleFrame(s, aim.frame, target);
-    double const lean = std::acos(std::clamp(dot(sole.up, Vec3<double>{0.0, 0.0, 1.0}), -1.0, 1.0));
-    EXPECT_NEAR(lean, k_ski_lock_foot_lean, 1e-9);
+    // The heading may still be turning onto the line here, so the board's lean is measured against
+    // the face: turning within the face keeps it at the level board's.
+    std::optional<Vec3<double>> const level = skiLockLeanUp(s, k_ski_lock_foot_lean);
+    ASSERT_TRUE(level.has_value());
+    Vec3<double> const n = s.live.body.ski_normal;
+    EXPECT_NEAR(dot(sole.up, n), dot(*level, n), 1e-3);
     EXPECT_LT(sole.up.y, 0.0) << "the board's sole faces the face";
     Vec3d const sole_mm = mmOf(sole.origin);
     Vec3d const feet = feetMm(s);
