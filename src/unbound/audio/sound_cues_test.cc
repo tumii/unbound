@@ -573,5 +573,12 @@ TEST(SoundCuesVoiceLineTest, AVoiceLineIsAnAnnouncer) {
     EXPECT_EQ(voiceClass(SoundKind::k_voice_line), VoiceClass::k_announcer);
 }
 
+TEST(CueRecipeTest, WristCrossbowsSoundAboveTheirFamilysSmallImpaler) {
+    double const plain = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_wrist_crossbow)).nominal_hz;
+    double const ex = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_wrist_crossbow_ex)).nominal_hz;
+    EXPECT_GT(plain, cueRecipe(cue(SoundKind::k_fire, WeaponType::k_impaler_s)).nominal_hz);
+    EXPECT_GT(ex, cueRecipe(cue(SoundKind::k_fire, WeaponType::k_impaler_ex_s)).nominal_hz);
+}
+
 }  // namespace
 }  // namespace unbound

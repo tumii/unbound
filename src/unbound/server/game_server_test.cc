@@ -1,6 +1,7 @@
 #include "src/unbound/server/game_server.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -5548,6 +5549,46 @@ TEST(GameServerMapTest, AMapEndingByTheClockSummarisesOnlyTheMap) {
     }
     EXPECT_EQ(kinds, (std::vector<MatchSummaryKind>{MatchSummaryKind::k_map}));
     EXPECT_TRUE(duel.server.match().map_over);
+}
+
+// Smoke: the side arm of a parsed loadout through the server's own tick.
+TEST(GameServerTest, ALightWithAnExTipWristCrossbowSwitchesFiresOnceAndReloads) {
+    constexpr std::size_t k_slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    PlayerState agent = makeAgent(0.0, 3000.0);
+    std::array<char const*, 3> const tokens = {"melee", "wrist_crossbow_ex", "disc_launcher_s"};
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        std::optional<weapon::WeaponType> const parsed = weapon::weaponFromName(tokens[i]);
+        ASSERT_TRUE(parsed.has_value()) << tokens[i];
+        agent.spawn.loadout.weapons[i] = *parsed;
+    }
+    agent.live.slots.magazine_rounds[k_slot] = 1;
+    std::uint64_t const id = server.addAgent(agent);
+
+    weapon::WeaponType const gun = weapon::WeaponType::k_wrist_crossbow_ex;
+    int const ready =
+        2 + static_cast<int>(toNanos(suit::describe(suit::SuitType::k_light).slot_switch_duration) /
+                             k_tick_ns);
+    int const reload_ticks = static_cast<int>(toNanos(magazineReload(gun)) / k_tick_ns);
+    bool spent = false;
+    bool fired = false;
+    for (int t = 1; t <= ready + reload_ticks + 20; ++t) {
+        PlayerInputState in;
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        if (t == 1) in.intents.select_slot = static_cast<std::uint8_t>(k_slot);
+        in.controls.fire_held = t == ready;
+        in.intents.fire_pressed = t == ready;
+        server.setInput(id, in);
+        server.tick();
+        PlayerState const& state = server.state().agents.front();
+        if (state.live.slots.magazine_rounds[k_slot] == 0) spent = true;
+        for (ProjectileState const& p : server.state().projectiles) {
+            if (p.spawn.weapon == gun) fired = true;
+        }
+    }
+    EXPECT_TRUE(fired);
+    EXPECT_TRUE(spent);
+    EXPECT_EQ(server.state().agents.front().live.slots.magazine_rounds[k_slot], 1);
 }
 
 }  // namespace
