@@ -422,13 +422,16 @@ TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(WeaponType::k_mortar);
     ASSERT_NE(fuse, nullptr);
     DirectHit const hit = *directHit(WeaponType::k_mortar);
+    int blast_kills = 0;
     for (suit::SuitDescription const& s : suit::k_suits) {
         if (hitsToKill(WeaponType::k_mortar, s.type) != 1) continue;
         if (std::int64_t{hit.pellets} * hit.impact_hp >= killHitpoints(s.type)) continue;
         EXPECT_GE(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
                   ticksCovering(fuse->arm_delay) * k_physics_tick_ns)
             << s.name;
+        ++blast_kills;
     }
+    EXPECT_GT(blast_kills, 0);
 }
 
 TEST(WeaponTtk, TimeToKillIsTheFirstTickTheDocumentedDamageEventsReachTheKillPool) {

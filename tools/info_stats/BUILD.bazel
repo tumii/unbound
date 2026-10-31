@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_python//python:defs.bzl", "py_test")
 
 # Prints the suit and weapon tables as JSON for the info page (//src/unbound/serve:info_page), so
 # the page shows the game's own numbers.
@@ -20,4 +21,35 @@ cc_binary(
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_ttk",
     ],
+)
+
+# The game's own values for the keys the info page reads, printed for :info_stats_test to compare.
+cc_binary(
+    name = "info_stats_reference",
+    testonly = True,
+    srcs = ["info_stats_reference.cc"],
+    deps = [
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:explosion",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_ttk",
+    ],
+)
+
+# Runs the real tool and checks its keys against :info_stats_reference.
+py_test(
+    name = "info_stats_test",
+    srcs = ["info_stats_test.py"],
+    data = [
+        ":info_stats",
+        ":info_stats_reference",
+    ],
+    legacy_create_init = False,
+    main = "info_stats_test.py",
+    # A Linux-side build tool: the Windows box (no Python) skips it as incompatible rather than
+    # failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
 )
