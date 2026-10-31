@@ -108,7 +108,7 @@ std::vector<weapon::WeaponType> gunsOn(Category c) {
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<weapon::WeaponType>(i);
         Category const own = weapon::category(w);
-        if (handHeld(own) && toUnderlying(own) <= toUnderlying(c)) guns.push_back(w);
+        if (handHeld(own) && carrierTakes(c, own)) guns.push_back(w);
     }
     return guns;
 }
