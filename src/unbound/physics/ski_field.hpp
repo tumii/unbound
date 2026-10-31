@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <span>
 
@@ -153,11 +154,43 @@ struct SkiSurface {
 ///   `|dot(f, line)| >= 0.25` the sign makes `dot(result, f) > 0`, and `reverse` (S held) negates
 ///   that choice. Otherwise (looking at or away from the wall) the sign keeps
 ///   `dot(result, heading) >= 0` (continuity), and `reverse` has no effect. The result is
-///   perpendicular to `normal` and to `up`. This is the one function a later diagonal line
-///   (rotated up or down the face by the held keys) replaces. Pure.
+///   perpendicular to `normal` and to `up`.
+///   The result is level; `skiLockSteeredLine` tilts it. Pure.
 [[nodiscard]] Vec3<double> skiLockLine(Vec3<double> const& normal, Vec3<double> const& up,
                                        Vec3<double> const& view_forward,
                                        Vec3<double> const& heading, bool reverse);
+
+/// \brief The angle a fully steered lock line makes with the level line, radians (45 degrees,
+///   engineering choice). Below 90 degrees because `skiLockAssist` needs a heading with a level
+///   part.
+inline constexpr double k_ski_lock_steer_angle = std::numbers::pi / 4.0;
+
+/// \brief How far the held side key steers a lock: 1 straight into the face, -1 straight out of
+///   it, 0 along it or with no key.
+/// \pre `normal` has a horizontal part (a lock face); `side_walk` is the world direction of the
+///   side keys, a horizontal unit vector or zero.
+/// \detail With `o` the unit horizontal direction out of the face (`(normal.x, normal.y, 0)`
+///   normalized), the result is `-dot(side_walk, o)` clamped to [-1, 1], so it is proportional to
+///   how much the key points at the face, reads only the face's horizontal part (a 60-degree face
+///   and a plumb wall with the same plan direction give the same value), and is 0 for `side_walk`
+///   zero. Pure.
+[[nodiscard]] double skiLockSteer(Vec3<double> const& normal, Vec3<double> const& side_walk);
+
+/// \brief The lock line `level` tilted up or down the face by `steer`.
+/// \pre `isSkiLockFace(normal, up)`; `normal`, `up`, `level` unit; `level` perpendicular to
+///   `normal` and to `up` (a `skiLockLine` result); `-1 <= steer <= 1`.
+/// \detail `steer == 0` returns `level` unchanged (bit for bit). Otherwise, with `m` the in-face
+///   up direction (`up` minus its `normal` part, normalized) and `e = steer *
+///   k_ski_lock_steer_angle`, the result is `level * cos(e) + m * sin(e)`, except that the `m`
+///   term is negated when `dot(velocity, level) <= -k_ski_min_speed`. So positive steer rises
+///   along the direction of travel whichever way along `level` the body moves at that speed or
+///   faster, and rises along `level` below it (a slow body's travel may cross zero, and a tilt
+///   following it would flip every tick).
+///   The result is a unit vector perpendicular to `normal`; its angle to `level` is
+///   `|steer| * k_ski_lock_steer_angle`; its dot with `level` is positive. Pure.
+[[nodiscard]] Vec3<double> skiLockSteeredLine(Vec3<double> const& level, Vec3<double> const& normal,
+                                              Vec3<double> const& up, double steer,
+                                              Vec3<Speed> const& velocity);
 
 /// \brief What the lock's automatic jets did this tick.
 struct SkiLockAssist {

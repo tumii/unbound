@@ -344,20 +344,35 @@ struct AgentStep {
 ///      terrain under the board's outer, low edge). A terrain lock
 ///      face is exempt: it is itself the ground the board rides, so a terrain half pipe is not
 ///      affected. A lock that already holds is not re-tested; step 11b keeps it above that
-///      height instead.
+///      height instead. With no side key steering it, a lock holds its height once upward
+///      momentum is spent and while the assist of step 9 is funded. A climbing lock ends at a
+///      half pipe's rim, or in a bore that runs on past its equator before the face itself
+///      overhangs (step 12), and the body goes on with its momentum.
+///      On the tick a lock ends at either
+///      edge of the lock band, this step takes no more speed than one tick of `skiEdgeCap` at
+///      that speed plus one tick of gravity, air drag and contact resolution (step 11) aside.
 ///   5. Heading `h` (only while `effective_skiing`; otherwise `h = prev.live.body.ski_heading`):
 ///      - Clamped: `h` = `slice.direction` signed by the held left/right key, else by the sign of
 ///        `v_t` along it while `|v_t| > k_zero_velocity_threshold`, else by the sign of
 ///        `prev.live.body.ski_heading` along it (+ when that is 0), projected onto the plane
 ///        perpendicular to `n` and normalized; no rate limit. A command applies while `D`.
-///      - Unclamped: the command is `skiLockLine(n, up, view_forward, base, controls.move_back)`
-///        when `lock`, else the walk direction projected onto the plane perpendicular to `n` and
-///        normalized when that projection is nonzero, else none. `base` is the direction of `v_t`
-///        when `|v_t| > k_zero_velocity_threshold` and either `!prev.live.body.skiing` (the first
-///        engaged tick) or there is no command; otherwise `prev.live.body.ski_heading` projected
-///        onto the plane and normalized (zero when that projection is zero). With a command, `h =
-///        stepSkiHeading(base, command, n)`, or `h = command` when `base` is zero; without one,
-///        `h = base`. `view_forward` is the horizontal unit vector of `controls.view_yaw`.
+///      - Unclamped: when `lock`, with `level = skiLockLine(n, up, view_forward, base,
+///        controls.move_back)`, `steer = skiLockSteer(n, side)` and `side` the world direction of
+///        the held side keys (zero with none or both), the command is `skiLockSteeredLine(level,
+///        n, up, steer, prev velocity)`, so the key toward the face climbs and the key away
+///        descends while the lock holds. Otherwise the walk direction projected onto the plane
+///        perpendicular to `n` and normalized when that projection is nonzero, else none. `base`
+///        is the direction of `v_t` when `|v_t| > k_zero_velocity_threshold` and either
+///        `!prev.live.body.skiing` (the first engaged tick) or there is no command; otherwise
+///        `prev.live.body.ski_heading` projected onto the plane and normalized (zero when that
+///        projection is zero). With a command, `h = stepSkiHeading(base, command, n)`, or `h =
+///        command` when `base` is zero, or when `lock`, `prev.live.body.ski_locked` and
+///        `dot(base, level) < 0` (a reversed lock line applies in one tick: the edge and the
+///        assist do not read its sign, so the body never swings through the face's vertical).
+///        Without a command, `h = base`. `view_forward` is the horizontal unit vector of
+///        `controls.view_yaw`. With the side key released `h` returns to the level line only to
+///        within what the stored heading's grid (`1 / k_attach_normal_scale` per component, step
+///        12) can resolve: `stepSkiHeading`'s shrinking last turns round away, not exactly level.
 ///      A command "applies" only when `h` ends up nonzero.
 ///   6. Accelerations: gravity, minus `b` times its `n` component, with the bearing share `b =
 ///      clamp((k_ski_layer + k_ski_layer_ramp - s0.distance) / k_ski_layer_ramp, 0, 1)` while
@@ -372,7 +387,9 @@ struct AgentStep {
 ///      surface), `groundModeAccel(suit, v, normal, walk direction, ski_held)` and
 ///      `walkDriveAccel(...)`. Leg drive is never applied while `effective_skiing`.
 ///   7. Integration: `new_v = prev velocity + accel * tick`.
-///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, lock)`.
+///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, one_sided)` with
+///      `one_sided = lock && steer >= 0` (`steer` from step 5, 0 when not locked): a level or
+///      climbing lock never removes upward speed, a descending one follows its line.
 ///   9. Lock assist: when `lock`, a command applied and not jetting, `new_v =
 ///      skiLockAssist(new_v, n, h, up, thrustAccel(suit), funded).velocity` with `funded =
 ///      min(1, prev.live.vitals.energy / (k_energy_drain_per_second * tick))`. The assist is
@@ -405,11 +422,16 @@ struct AgentStep {
 ///      applied, else zero; the sample's `structure_supported` = a walkable structure top in
 ///      contact at the end feet (`classifyFaceSupport`); `grounded` = feet within
 ///      k_ground_epsilon_mm of the end-of-tick bearing ground, or that structure contact, or
-///      `skiing && s1.distance <= k_ski_layer + k_ski_layer_ramp`. `attach_work_mm_s` = on a
-///      tick that ends `ski_locked`, round(|edge hold's velocity change| + |layer acceleration| x
-///      tick while effectively skiing + sqrt(max(0, speed squared removed by this tick's wall and
-///      impact resolution))) in mm/s, saturated at 65535 (the lock assist excluded); 0 otherwise,
-///      and 0 on a held step. Never read by step().
+///      `skiing && s1.distance <= k_ski_layer + k_ski_layer_ramp`. In a structure bore that runs on
+///      past its equator, `s1` reads one contact per solid, at the capsule end furthest from the
+///      axis: once the capsule's mid-height passes the axis height that is the upper end, its
+///      normal fails the overhang rule, and nothing counts, so `ski_locked` ends at a last normal
+///      with `dot(n, up)` of about `(height - 2 * radius) / 2 / (bore radius - radius -
+///      k_ski_layer)`. A half pipe has no bore above its rim, so its lock ends at the rim.
+///      `attach_work_mm_s` = on a tick that ends `ski_locked`, round(|edge hold's velocity change|
+///      + |layer acceleration| x tick while effectively skiing + sqrt(max(0, speed squared removed
+///      by this tick's wall and impact resolution))) in mm/s, saturated at 65535 (the lock assist
+///      excluded); 0 otherwise, and 0 on a held step. Never read by step().
 ///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
 ///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
 ///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times
