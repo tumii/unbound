@@ -483,8 +483,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
     {.phase = Phase::k_leg_a,
      .task = "Ride the wall to pillar A",
      .message = "A wall floats north of the roof, on the way to pillar A. Climb above its lower "
-                "edge first, then ride it: hold {down} and {forward} along the wall (the side key "
-                "toward it works too). Land on pillar A.",
+                "edge first, then ride it: hold {down} and {forward} along the wall. "
+                "Land on pillar A.",
      .target_zone = "pillar_a",
      .rule = CompletionRule::k_in_zone_after_wall_ride,
      .task_group = 7,
