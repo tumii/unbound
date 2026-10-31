@@ -747,6 +747,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     Vec3<double> ski_heading = prev.live.body.ski_heading;
     bool ski_steered = false;
+    double lock_steer = 0.0;
     if (effective_skiing) {
         bool const moving = ski_tangential_speed0 > k_zero_velocity_threshold;
         Vec3<double> const velocity_heading = normalized(ski_tangential0);
@@ -770,14 +771,18 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             Vec3<double> const base_heading =
                 (!prev.live.body.skiing || !commanded) && moving ? velocity_heading : kept_heading;
             std::optional<Vec3<double>> command;
+            bool lock_flip = false;
             if (lock) {
-                command =
+                Vec3<double> const level =
                     skiLockLine(normal0, up, view_forward, base_heading, input.controls.move_back);
+                lock_steer = skiLockSteer(normal0, walk_direction_for(dir_x, 0.0));
+                command = skiLockSteeredLine(level, normal0, up, lock_steer, prev_v);
+                lock_flip = prev.live.body.ski_locked && dot(base_heading, level) < 0.0;
             } else if (walk_commands) {
                 command = normalized(walk_on_surface);
             }
             if (command.has_value()) {
-                ski_heading = dot(base_heading, base_heading) > 0.5
+                ski_heading = !lock_flip && dot(base_heading, base_heading) > 0.5
                                   ? stepSkiHeading(base_heading, *command, normal0)
                                   : *command;
             } else {
@@ -927,7 +932,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     double edge_dv_mm_s = 0.0;
     if (ski_steered) {
         Vec3<Speed> const before_edge = new_v;
-        new_v = applySkiEdge(new_v, normal0, ski_heading, up, lock);
+        new_v = applySkiEdge(new_v, normal0, ski_heading, up, lock && lock_steer >= 0.0);
         edge_dv_mm_s = magnitude_mm_s(new_v - before_edge);
     }
     double const layer_dv_mm_s =
