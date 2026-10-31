@@ -75,17 +75,15 @@ static_assert(
 }
 
 /// \brief The capacity rule over `weapons`' four positions (`k_weapon_1..4`; the melee and arm
-///   entries are ignored, `k_none` is ignored): for each class c from large down to sidearm, the
-///   number of carried weapons whose own `weapon::describe(w).category` ranks >= c is at most the
-///   suit's own capacity summed over classes >= c. A melee-category weapon parked in a position
-///   always fails (a position never holds a melee weapon; the melee slot is not one of the four
-///   positions this rule counts).
+///   entries are ignored, `k_none` is ignored). Side arms: their count is at most
+///   `capacity.sidearm`; a side arm rides the side-arm carrier and no other. Small, medium and
+///   large: for each class c from large down to small, the number of carried weapons whose own
+///   category ranks >= c is at most the suit's own capacity summed over classes >= c. A
+///   melee-category or arm-category weapon parked in a position always fails.
 /// \pre Every entry of `weapons` is a valid `weapon::WeaponType`; `suit` is a valid suit (`suit <
 /// suit::SuitType::k_count`, see suit::describe).
-/// \detail Example: heavy with two mediums and no large: mediums+larges = 2 <= 1 + 1 -- one
-///   medium rides the large slot's own share of the capacity; three mediums: 3 <= 2 is false,
-///   rejected. A medium suit may carry three sidearm-category weapons (a pistol in every
-///   position it has): count(>= sidearm) = 3 <= 1+1+1 = 3, accepted (ISSUE 26-09-07-18).
+/// \detail Examples: heavy with two mediums and no large: 2 <= 1 + 1, one medium rides the large
+///   carrier; three mediums: 3 <= 2 is false. Any suit with two side arms: false, whatever is free.
 [[nodiscard]] constexpr bool capacityHolds(
     suit::SuitType suit, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
@@ -116,17 +114,40 @@ static_assert(
                 break;
         }
     }
+    if (n_sidearm > cap.sidearm) return false;
     if (n_large > cap.large) return false;
     if (static_cast<std::uint8_t>(n_large + n_medium) > cap.large + cap.medium) return false;
     if (static_cast<std::uint8_t>(n_large + n_medium + n_small) >
         cap.large + cap.medium + cap.small) {
         return false;
     }
-    if (static_cast<std::uint8_t>(n_large + n_medium + n_small + n_sidearm) >
-        cap.large + cap.medium + cap.small + cap.sidearm) {
-        return false;
-    }
     return true;
+}
+
+/// \brief Whether a valid loadout can put a weapon of category `own` on a carrier of class
+///   `carrier`, ignoring how many carriers a suit has.
+/// \detail `own == k_side_arm`: only `carrier == k_side_arm`. `own == k_small`: `k_small`,
+///   `k_medium`, `k_large` or `k_arm`. `own == k_medium`: `k_medium` or `k_large`.
+///   `own == k_large`: `k_large`. False for every other `own` (`k_melee`, `k_arm`, `k_none`,
+///   `k_count`) and for `carrier` of `k_none`, `k_melee` or `k_count`. Agrees with `carrierClass`
+///   on every set `capacityHolds` accepts, and with `fitsArmSlot` on `k_side_arm`, `k_small`,
+///   `k_medium` and `k_large` weapons. Pure, constexpr.
+[[nodiscard]] constexpr bool carrierTakes(weapon::WeaponCategoryType carrier,
+                                          weapon::WeaponCategoryType own) {
+    using Category = weapon::WeaponCategoryType;
+    switch (own) {
+        case Category::k_side_arm:
+            return carrier == Category::k_side_arm;
+        case Category::k_small:
+            return carrier == Category::k_small || carrier == Category::k_medium ||
+                   carrier == Category::k_large || carrier == Category::k_arm;
+        case Category::k_medium:
+            return carrier == Category::k_medium || carrier == Category::k_large;
+        case Category::k_large:
+            return carrier == Category::k_large;
+        default:
+            return false;
+    }
 }
 
 /// \brief Which of `suit`'s carriers holds the weapon in `slot`, named by the carrier's size
