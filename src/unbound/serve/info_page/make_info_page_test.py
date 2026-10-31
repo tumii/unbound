@@ -427,7 +427,7 @@ class CardSlugTest(unittest.TestCase):
             self.assertIn(f'href="#equipment/weapon-{m.card_slug(row)}"', m.weapon_row(row, 3))
 
     def test_a_sidearm_of_a_sized_family_joins_that_row_by_family(self):
-        with patched({'impaler': 'impaler'}):
+        with patched():
             rows = m.graph_rows(family('impaler') + [self.crossbow()])
         self.assertEqual(len(rows), 1)
         self.assertEqual(names(rows[0])['SA'], 'wrist_crossbow')
@@ -435,7 +435,7 @@ class CardSlugTest(unittest.TestCase):
     def test_the_rendered_groups_hold_no_duplicate_id(self):
         weapons = (family('impaler') + family('impaler_ex') + [self.crossbow()]
                    + [sidearm('wrist_crossbow_ex', 'impaler_ex'), sidearm('pistol')])
-        rendered = ''.join(m.render_weapon_group(weapons, g) for g in ('sidearm', 'small'))
+        rendered = ''.join(m.render_weapon_group(weapons, g) for g in ('sidearm', 'sized'))
         ids = re.findall(r'\bid="([^"]+)"', rendered)
         self.assertTrue(ids)
         self.assertEqual(len(ids), len(set(ids)))

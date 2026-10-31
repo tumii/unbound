@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -5555,14 +5557,15 @@ TEST(GameServerMapTest, AMapEndingByTheClockSummarisesOnlyTheMap) {
 TEST(GameServerTest, ALightWithAnExTipWristCrossbowSwitchesFiresOnceAndReloads) {
     constexpr std::size_t k_slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     GameServer server(makeFlatMap(), Slice{}, 512);
-    PlayerState agent = makeAgent(0.0, 3000.0);
+    Loadout loadout{suit::SuitType::k_light, {}};
     std::array<char const*, 3> const tokens = {"melee", "wrist_crossbow_ex", "disc_launcher_s"};
     for (std::size_t i = 0; i < tokens.size(); ++i) {
         std::optional<weapon::WeaponType> const parsed = weapon::weaponFromName(tokens[i]);
         ASSERT_TRUE(parsed.has_value()) << tokens[i];
-        agent.spawn.loadout.weapons[i] = *parsed;
+        loadout.weapons[i] = *parsed;
     }
-    agent.live.slots.magazine_rounds[k_slot] = 1;
+    PlayerState const agent = makeSpawnState(makeFlatMap(), 0.0, 0.0, loadout, 0 * ns);
+    ASSERT_EQ(agent.live.slots.magazine_rounds[k_slot], 1);
     std::uint64_t const id = server.addAgent(agent);
 
     weapon::WeaponType const gun = weapon::WeaponType::k_wrist_crossbow_ex;
@@ -5571,22 +5574,22 @@ TEST(GameServerTest, ALightWithAnExTipWristCrossbowSwitchesFiresOnceAndReloads) 
                              k_tick_ns);
     int const reload_ticks = static_cast<int>(toNanos(magazineReload(gun)) / k_tick_ns);
     bool spent = false;
-    bool fired = false;
+    std::set<std::uint64_t> shots;
     for (int t = 1; t <= ready + reload_ticks + 20; ++t) {
         PlayerInputState in;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         if (t == 1) in.intents.select_slot = static_cast<std::uint8_t>(k_slot);
-        in.controls.fire_held = t == ready;
+        in.controls.fire_held = t >= ready;
         in.intents.fire_pressed = t == ready;
         server.setInput(id, in);
         server.tick();
         PlayerState const& state = server.state().agents.front();
         if (state.live.slots.magazine_rounds[k_slot] == 0) spent = true;
         for (ProjectileState const& p : server.state().projectiles) {
-            if (p.spawn.weapon == gun) fired = true;
+            if (p.spawn.weapon == gun) shots.insert(p.spawn.id);
         }
     }
-    EXPECT_TRUE(fired);
+    EXPECT_EQ(shots.size(), 1u);
     EXPECT_TRUE(spent);
     EXPECT_EQ(server.state().agents.front().live.slots.magazine_rounds[k_slot], 1);
 }

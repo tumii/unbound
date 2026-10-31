@@ -573,6 +573,26 @@ TEST(SoundCuesVoiceLineTest, AVoiceLineIsAnAnnouncer) {
     EXPECT_EQ(voiceClass(SoundKind::k_voice_line), VoiceClass::k_announcer);
 }
 
+TEST(CueRecipeTest, WristCrossbowsAreTheirFamilysSmallRecipeScaledByOneCommonFactor) {
+    for (auto const& [gun, small] :
+         {std::pair{WeaponType::k_wrist_crossbow, WeaponType::k_impaler_s},
+          std::pair{WeaponType::k_wrist_crossbow_ex, WeaponType::k_impaler_ex_s}}) {
+        SynthRecipe const g = cueRecipe(cue(SoundKind::k_fire, gun));
+        SynthRecipe const s = cueRecipe(cue(SoundKind::k_fire, small));
+        double const factor = g.nominal_hz / s.nominal_hz;
+        EXPECT_GT(factor, 1.0);
+        ASSERT_EQ(g.layers.size(), s.layers.size());
+        for (std::size_t i = 0; i < g.layers.size(); ++i) {
+            EXPECT_NEAR(g.layers[i].start_hz, s.layers[i].start_hz * factor, 1e-6) << i;
+            EXPECT_NEAR(g.layers[i].end_hz, s.layers[i].end_hz * factor, 1e-6) << i;
+            EXPECT_NEAR(g.layers[i].tremolo_hz, s.layers[i].tremolo_hz * factor, 1e-6) << i;
+            if (s.layers[i].filter != FilterKind::k_none) {
+                EXPECT_NEAR(g.layers[i].filter_hz, s.layers[i].filter_hz * factor, 1e-6) << i;
+            }
+        }
+    }
+}
+
 TEST(CueRecipeTest, WristCrossbowsSoundAboveTheirFamilysSmallImpaler) {
     double const plain = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_wrist_crossbow)).nominal_hz;
     double const ex = cueRecipe(cue(SoundKind::k_fire, WeaponType::k_wrist_crossbow_ex)).nominal_hz;

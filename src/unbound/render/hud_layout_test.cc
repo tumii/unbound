@@ -1352,6 +1352,8 @@ TEST(DefaultCrosshairLinesTest, EveryListedWeaponResolvesToItsDocumentedGroup) {
              {W::k_impaler_s, "family:impaler"},
              {W::k_impaler_m, "family:impaler"},
              {W::k_impaler_l, "family:impaler"},
+             {W::k_wrist_crossbow, "family:impaler"},
+             {W::k_wrist_crossbow_ex, "kind:bolt"},
              {W::k_impaler_ex_s, "kind:bolt"},
              {W::k_impaler_ex_m, "kind:bolt"},
              {W::k_impaler_ex_l, "kind:bolt"},
