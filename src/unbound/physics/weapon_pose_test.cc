@@ -861,7 +861,8 @@ TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySui
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (weapon::WeaponType const w :
              {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
-              weapon::WeaponType::k_thumper, weapon::WeaponType::k_ball_launcher}) {
+              weapon::WeaponType::k_thumper, weapon::WeaponType::k_ball_launcher,
+              weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex}) {
             if (weaponMuzzles(w).size() != 1) continue;
             PlayerState state = makeState(suit);
             state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
@@ -876,7 +877,7 @@ TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySui
             ++checked;
         }
     }
-    EXPECT_GE(checked, 9);
+    EXPECT_GE(checked, 15);
 }
 
 // --- The factored held gun and boxes ---
