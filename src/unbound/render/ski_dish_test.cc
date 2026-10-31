@@ -93,6 +93,92 @@ void expectUnitAndPerpendicular(SkiDishPose const& p) {
 constexpr suit::SuitType k_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
                                       suit::SuitType::k_heavy};
 
+// --- leanedSkiDish on a settled tilted lock line ---
+
+constexpr double k_full_tilt = std::numbers::pi / 4.0;  // a sample, the steepest line drawn
+
+using V = Vec3<double>;
+V vecOf(Vec3d const& d) { return V{d.x, d.y, d.z}; }
+
+/// \brief The drawn lens of a locked suit and the sole it hangs from.
+struct TiltedDish {
+    SkiDishPose pose;
+    V sole_mm;
+};
+
+/// \brief A suit locked on `normal` with its feet at `feet_mm`, line tilted by `tilt`, placed as
+///   the renderer places it: skiDishPose under the sole frame.
+TiltedDish tiltedLockDish(suit::SuitType suit_type, V const& feet_mm, V const& normal,
+                          double tilt) {
+    V const world_up{0.0, 0.0, 1.0};
+    V const level = normalized(cross(world_up, normal));
+    V const m = normalized(world_up - normal * dot(world_up, normal));
+    V const line = level * std::cos(tilt) + m * std::sin(tilt);
+    Skier s = skier(suit_type, line);
+    s.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(feet_mm.x)),
+                                                  exactLengthFromMm(std::llround(feet_mm.y)),
+                                                  exactLengthFromMm(std::llround(feet_mm.z))};
+    s.live.body.ski_locked = true;
+    s.live.body.ski_normal = normal;
+    s.live.body.ski_heading = line;
+    WeaponAim const aim{.frame = level, .target = level * (10'000.0 * mm)};
+    BoneFrame const sole = bodySoleFrame(s, aim.frame, bodyMotionTarget(s, aim));
+    V const sole_mm{sole.origin.x.numerical_value_in(mm), sole.origin.y.numerical_value_in(mm),
+                    sole.origin.z.numerical_value_in(mm)};
+    GameMap const map = flatFloor();
+    SkiDiscLean const lean{.sole_mm = Vec3d{sole_mm.x, sole_mm.y, sole_mm.z},
+                           .up = Vec3d{sole.up.x, sole.up.y, sole.up.z}};
+    return {leanedSkiDish(*dishOf(s, map), lean), sole_mm};
+}
+
+std::vector<V> rimOf(SkiDishPose const& p) {
+    V const up = vecOf(p.up);
+    V const along = vecOf(p.long_axis);
+    V const centre = vecOf(p.bottom_mm) + up * (p.height_mm / 2.0);
+    V const across = cross(up, along);
+    std::vector<V> rim;
+    for (int k = 0; k < 32; ++k) {
+        double const a = k * std::numbers::pi / 16.0;
+        rim.push_back(centre + along * (p.long_radius_mm * std::cos(a)) +
+                      across * (p.short_radius_mm * std::sin(a)));
+    }
+    return rim;
+}
+
+V const k_wall_out{-1.0, 0.0, 0.0};
+constexpr double k_lens_wall_x_mm = 5000.0;
+
+TEST(LeanedSkiDishTiltTest, OnAPlumbWallTheBoardRunsParallelAndStaysOnTheRidersSide) {
+    double const layer = Length{k_ski_layer}.numerical_value_in(mm);
+    for (suit::SuitType const t : k_suits) {
+        V const feet{k_lens_wall_x_mm - suitRadiusMm(t) - layer, 0.0, 4000.0};
+        for (double const tilt : {-k_full_tilt, 0.0, k_full_tilt}) {
+            SkiDishPose const p = tiltedLockDish(t, feet, k_wall_out, tilt).pose;
+            expectUnitAndPerpendicular(p);
+            V const along = vecOf(p.long_axis);
+            EXPECT_NEAR(dot(along, k_wall_out), 0.0, 1e-9);
+            // Both tips at one distance from the plane: rim points 0 and 16 are the tips.
+            std::vector<V> const rim = rimOf(p);
+            EXPECT_NEAR(rim[0].x, rim[16].x, 1e-6);
+            for (V const& point : rim) {
+                EXPECT_LT(point.x, k_lens_wall_x_mm) << suit::name(t) << " tilt " << tilt;
+            }
+        }
+    }
+}
+
+TEST(LeanedSkiDishTiltTest, TheLensTopSitsOnTheSole) {
+    for (suit::SuitType const t : k_suits) {
+        for (double const tilt : {-k_full_tilt, k_full_tilt}) {
+            TiltedDish const d = tiltedLockDish(t, V{1000.0, 0.0, 4000.0}, k_wall_out, tilt);
+            V const top = vecOf(d.pose.bottom_mm) + vecOf(d.pose.up) * d.pose.height_mm;
+            EXPECT_NEAR(top.x, d.sole_mm.x, k_tol);
+            EXPECT_NEAR(top.y, d.sole_mm.y, k_tol);
+            EXPECT_NEAR(top.z, d.sole_mm.z, k_tol);
+        }
+    }
+}
+
 TEST(SkiDishPoseTest, NotSkiingHasNoDish) {
     GameMap const map = flatFloor();
     Skier s = skier(suit::SuitType::k_medium, Vec3<double>{1.0, 0.0, 0.0});

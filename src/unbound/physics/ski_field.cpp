@@ -173,6 +173,21 @@ Vec3<double> skiLockLine(Vec3<double> const& normal, Vec3<double> const& up,
     return dot(line, heading) >= 0.0 ? line : -line;
 }
 
+double skiLockSteer(Vec3<double> const& normal, Vec3<double> const& side_walk) {
+    Vec3<double> const out = normalized(Vec3<double>{normal.x, normal.y, 0.0});
+    return std::clamp(-dot(side_walk, out), -1.0, 1.0);
+}
+
+Vec3<double> skiLockSteeredLine(Vec3<double> const& level, Vec3<double> const& normal,
+                                Vec3<double> const& up, double steer, Vec3<Speed> const& velocity) {
+    if (steer == 0.0) return level;
+    Vec3<double> const face_up = normalized(up - normal * dot(up, normal));
+    double const angle = steer * k_ski_lock_steer_angle;
+    double const rise =
+        dot(velocity, level) <= -k_ski_min_speed ? -std::sin(angle) : std::sin(angle);
+    return level * std::cos(angle) + face_up * rise;
+}
+
 SkiLockAssist skiLockAssist(Vec3<Speed> const& velocity, Vec3<double> const& normal,
                             Vec3<double> const& heading, Vec3<double> const& up,
                             Acceleration thrust, double funded) {
