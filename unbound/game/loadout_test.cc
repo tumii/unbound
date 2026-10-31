@@ -81,14 +81,12 @@ TEST(CapacityHoldsTest, MediumAcceptsOneOfEachClassItHas) {
     EXPECT_TRUE(capacityHolds(suit::SuitType::k_medium, weapons));
 }
 
-// ISSUE 26-09-07-18: sidearm-category weapons stack across every
-// position the suit has -- count(>= sidearm) = 3 <= 1+1+1 = 3, accepted,
-// exercised here directly against capacityHolds rather than only through validateLoadout.
-TEST(CapacityHoldsTest, MediumAcceptsThreePistolsAcrossAllThreePositions) {
+// A side arm rides the side-arm carrier and no other, so a second one fails with carriers free.
+TEST(CapacityHoldsTest, MediumRejectsThreePistolsAcrossItsThreePositions) {
     std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
         weapon::WeaponType::k_melee,  weapon::WeaponType::k_pistol, weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(suit::SuitType::k_medium, weapons));
+    EXPECT_FALSE(capacityHolds(suit::SuitType::k_medium, weapons));
 }
 
 TEST(CapacityHoldsTest, LightRejectsAMediumCategoryWeaponPlusASidearm) {
@@ -216,10 +214,10 @@ TEST(WeaponFitsLoadoutTest, AMeleeCategoryWeaponOnlyFitsTheMeleeSlot) {
 
 // The arm slot's own classes are unchanged by this plan: an arm_only row, a sidearm-category row
 // or a small-category row fit; a medium- or large-category one does not, on every suit.
-TEST(WeaponFitsLoadoutTest, ArmSlotAcceptsArmOnlySidearmAndSmallButRejectsMediumAndLarge) {
+TEST(WeaponFitsLoadoutTest, ArmSlotAcceptsArmOnlyAndSmallButRejectsSidearmMediumAndLarge) {
     Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_railgun));
-    EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_pistol));
+    EXPECT_FALSE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_pistol));
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_chaingun_s));
     EXPECT_FALSE(
         weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_disc_launcher_m));
@@ -309,7 +307,7 @@ TEST(ValidateLoadoutTest, AWeaponByteAtOrPastKWeaponTypeCountIsRejected) {
 // positions -- the capacity ladder counts sidearm-category weapons together) validates; the same
 // suit with a large-category weapon in its fourth (nonexistent) position does not, and
 // sanitizeLoadout repairs it.
-TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsAcrossAllThreePositionsValidates) {
+TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsDoesNotValidate) {
     Loadout loadout;
     loadout.suit = suit::SuitType::k_medium;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
@@ -322,7 +320,7 @@ TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsAcrossAllThreePositions
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_none;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
-    EXPECT_TRUE(validateLoadout(loadout));
+    EXPECT_FALSE(validateLoadout(loadout));
 }
 
 TEST(ValidateLoadoutTest,

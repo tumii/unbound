@@ -73,15 +73,15 @@ TEST(LoadoutRowValidTest, AHandBuiltInvalidRowReadsFalse) {
 // --- weaponOptionsForSlot ---
 
 TEST(WeaponOptionsForSlotTest,
-     MediumSlotOnAMediumSuitIncludesPistolChainguSAndDiscMButExcludesMortar) {
+     MediumSlotOnAMediumSuitIncludesChainguSAndDiscMButExcludesSecondPistolAndMortar) {
     std::vector<weapon::WeaponType> const options =
         weaponOptionsForSlot(defaultLoadout(suit::SuitType::k_medium), InventorySlot::k_weapon_3);
     auto const has = [&](weapon::WeaponType w) {
         return std::find(options.begin(), options.end(), w) != options.end();
     };
     EXPECT_TRUE(has(weapon::WeaponType::k_none)) << "k_none must be a valid (empty-slot) option";
-    EXPECT_TRUE(has(weapon::WeaponType::k_pistol));  // sidearm-category, fits the capacity ladder
-    EXPECT_TRUE(has(weapon::WeaponType::k_chaingun_s));       // small-category
+    EXPECT_FALSE(has(weapon::WeaponType::k_pistol));     // the side-arm carrier is already taken
+    EXPECT_TRUE(has(weapon::WeaponType::k_chaingun_s));  // small-category
     EXPECT_TRUE(has(weapon::WeaponType::k_disc_launcher_m));  // medium's own category
     EXPECT_FALSE(has(weapon::WeaponType::k_mortar))
         << "mortar is large-category -- must not fit a medium suit's medium slot";
