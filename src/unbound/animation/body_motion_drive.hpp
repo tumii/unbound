@@ -64,7 +64,12 @@
 //      radius + k_ski_layer` (`shoulder_up` of `suitGeometry(suit).body_proportions`, `radius` of
 //      `describe(suit)`): the sole origin, which the body leaning away moves toward the face by
 //      the first term, plus the board's wall-side half width stay within the ski layer distance
-//      the capsule rides at.
+//      the capsule rides at. `skiLockBoardUp` turns the level board within the face, about the
+//      wall normal, so that sum holds at every tilt: the long axis runs along the lock line
+//      parallel to the face and only the short half width leans toward it, tip to tip. In a
+//      concave pipe a tip also meets the sag of the line, `(long radius)^2 * sin(tilt)^2 / (2 *
+//      pipe radius)`, which the capsule radius between the board's centre line and the surface
+//      covers.
 //   H. The view ray clears the drawn body: standing, every hand-held gun,
 //      view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter turns, the target
 //      10 m and 1 km out, the ray from `eyePoint(state)` along the view sampled every 5 mm to 3 m
@@ -178,6 +183,38 @@ inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
     if (horizontal <= 1e-6) return std::nullopt;
     Vec3<double> const out_of_face{normal.x / horizontal, normal.y / horizontal, 0.0};
     return Vec3<double>{0.0, 0.0, 1.0} * std::cos(lean) + out_of_face * std::sin(lean);
+}
+
+/// \brief Which way the sole of a locked board faces: the level board `skiLockLeanUp(state,
+///   k_ski_lock_foot_lean)` turned within the face, about the wall normal, by the tilt of
+///   `body.ski_heading`. Empty exactly when `skiLockLeanUp` is.
+/// \detail With `n` the normalized `body.ski_normal`, `b` the level board, `m` the in-face up
+///   direction (world up minus its `n` part, normalized), `h` `body.ski_heading` minus its `n`
+///   part and `m'` the normalized `cross(n, h)` signed so `dot(m', m) >= 0`, the result is
+///   `n * dot(b, n) + m' * dot(b, m)`, normalized. So:
+///   - the result is unit and perpendicular to `h`, so a long axis along the lock line lies in
+///     the board plane and stays parallel to the face;
+///   - its angle to `n` equals `b`'s, so each flank keeps its level gap to the face, at every tilt
+///     and on every lock face;
+///   - a level heading gives `b` (within the stored heading's quantization), and the two signs of
+///     a heading give the same result, so a reversed line does not move the board;
+///   - `h` shorter than 1e-6 (no stored heading) gives `b`. Pure.
+[[nodiscard]] inline std::optional<Vec3<double>> skiLockBoardUp(PlayerState const& state) {
+    std::optional<Vec3<double>> const level = skiLockLeanUp(state, k_ski_lock_foot_lean);
+    if (!level) return std::nullopt;
+    Vec3<double> const stored = state.live.body.ski_normal;
+    Vec3<double> const n = stored * (1.0 / std::sqrt(dot(stored, stored)));
+    Vec3<double> const heading =
+        state.live.body.ski_heading - n * dot(state.live.body.ski_heading, n);
+    double const heading_length = std::sqrt(dot(heading, heading));
+    if (heading_length <= 1e-6) return level;
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    Vec3<double> const face_up_raw = world_up - n * dot(world_up, n);
+    Vec3<double> const face_up = face_up_raw * (1.0 / std::sqrt(dot(face_up_raw, face_up_raw)));
+    Vec3<double> across = cross(n, heading) * (1.0 / heading_length);
+    if (dot(across, face_up) < 0.0) across = across * -1.0;
+    Vec3<double> const turned = n * dot(*level, n) + across * dot(*level, face_up);
+    return turned * (1.0 / std::sqrt(dot(turned, turned)));
 }
 
 /// \brief The largest foot lift (`BodyMotion::foot_lift`) a skier's knees absorb, as a share of
@@ -323,21 +360,22 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     face); `root_roll` the same with `h.right`. Vertical velocity has no effect. This is the
 ///     rule when neither of the two cases below applies; then `foot_pitch = foot_roll =
 ///     board_roll = 0`.
-///   - Locked (`u = skiLockLeanUp(state, k_ski_lock_body_lean)` and `b = skiLockLeanUp(state,
-///     k_ski_lock_foot_lean)` have values): `root_roll = asin(clamp(dot(u, h.right), -1, 1))`,
-///     `root_pitch = atan2(dot(u, h.horizontal), u.z)`; with `T` the root axes these give (the
-///     heading basis `(h.right, h.horizontal, (0, 0, 1))` pitched by `root_pitch` about its
-///     right, then rolled by `root_roll` about the pitched forward), `foot_roll =
-///     asin(clamp(dot(b, T.right), -1, 1))`, `foot_pitch = atan2(dot(b, T.forward), dot(b,
-///     T.up))`; `board_roll = asin(clamp(dot(b, h.right), -1, 1))`; no flight lean. `h.right` is
-///     `cross(h.horizontal, (0, 0, 1))` (forward x up: the viewer's right when facing the
-///     heading), so a positive `root_roll` or `board_roll` leans toward the view's right: a face
-///     on the right gives negative values (leaning away from it), a face on the left positive
+///   - Locked (`u = skiLockLeanUp(state, k_ski_lock_body_lean)`, `l = skiLockLeanUp(state,
+///     k_ski_lock_foot_lean)` and `b = skiLockBoardUp(state)` have values): `root_roll =
+///     asin(clamp(dot(u, h.right), -1, 1))`, `root_pitch = atan2(dot(u, h.horizontal), u.z)`; with
+///     `T` the root axes these give (the heading basis `(h.right, h.horizontal, (0, 0, 1))` pitched
+///     by `root_pitch` about its right, then rolled by `root_roll` about the pitched forward),
+///     `foot_roll = asin(clamp(dot(b, T.right), -1, 1))`, `foot_pitch = atan2(dot(b, T.forward),
+///     dot(b, T.up))`; `board_roll = asin(clamp(dot(l, h.right), -1, 1))`; no flight lean.
+///     `h.right` is `cross(h.horizontal, (0, 0, 1))` (forward x up: the viewer's right when facing
+///     the heading), so a positive `root_roll` or `board_roll` leans toward the view's right: a
+///     face on the right gives negative values (leaning away from it), a face on the left positive
 ///     ones.
 ///     Consequences, for every heading and pitch of `aim`, with `F = bodySoleFrame(state,
 ///     aim.frame, result)`: the pelvis `up` of `torsoSkeletonPose(state, aim.frame, result)`
-///     equals `u` within 1e-9, `F.up` equals `b` within 1e-9, and `board_roll` is `b`'s roll in
-///     the heading basis. Looking along the face gives a pure roll, looking at it a pure pitch.
+///     equals `u` within 1e-9, `F.up` equals `b` within 1e-9, and `board_roll` is `l`'s roll in
+///     the heading basis (a steer tilts the board, not the first-person view). Looking along the
+///     face gives a pure roll, looking at it a pure pitch.
 ///   - Preparing (`presentation.ski_preparing` and not locked): `root_pitch = root_roll = 0`, also
 ///     when
 ///     airborne (no flight lean); `foot_pitch = foot_roll = board_roll = 0`.
@@ -358,9 +396,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     `legSweepRadius(suit)` of their rest places, the disc `walkDrop` is searched against.
 ///   `foot_lift` is always 0 (the renderer sets it). A level aim standing still on the ground
 ///   without skis gives the zero motion. Depends on `state` only through `suit_type`,
-///   `body.velocity`, the body flags `grounded`, `skiing`, `ski_locked` and `body.ski_normal`, and
-///   on `presentation` (the agent's, kinematics/presentation_fold.hpp) only through
-///   `structure_supported` and `ski_preparing`; the default presentation has both false. Pure.
+///   `body.velocity`, the body flags `grounded`, `skiing`, `ski_locked`, `body.ski_normal` and
+///   `body.ski_heading`, and on `presentation` (the agent's, kinematics/presentation_fold.hpp) only
+///   through `structure_supported` and `ski_preparing`; the default presentation has both false.
+///   Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim,
                                                  AgentPresentation const& presentation = {},
                                                  double stride_phase = 0.0) {
@@ -379,8 +418,9 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     };
     BodyMotion motion;
     std::optional<Vec3<double>> const body_up = skiLockLeanUp(state, k_ski_lock_body_lean);
-    std::optional<Vec3<double>> const board_up = skiLockLeanUp(state, k_ski_lock_foot_lean);
-    if (body_up && board_up) {
+    std::optional<Vec3<double>> const level_board_up = skiLockLeanUp(state, k_ski_lock_foot_lean);
+    std::optional<Vec3<double>> const board_up = skiLockBoardUp(state);
+    if (body_up && board_up && level_board_up) {
         Vec3<double> const u = *body_up;
         Vec3<double> const b = *board_up;
         motion.root_roll = std::asin(std::clamp(dot(u, heading.right), -1.0, 1.0));
@@ -394,7 +434,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
                                 motion.root_roll);
         motion.foot_roll = std::asin(std::clamp(dot(b, root.right), -1.0, 1.0));
         motion.foot_pitch = std::atan2(dot(b, root.forward), dot(b, root.up));
-        motion.board_roll = std::asin(std::clamp(dot(b, heading.right), -1.0, 1.0));
+        motion.board_roll = std::asin(std::clamp(dot(*level_board_up, heading.right), -1.0, 1.0));
     } else if (!presentation.ski_preparing) {
         motion.root_pitch = lean(heading.horizontal);
         motion.root_roll = lean(heading.right);
