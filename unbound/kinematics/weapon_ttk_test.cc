@@ -431,5 +431,39 @@ TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
     }
 }
 
+TEST(WeaponTtk, TimeToKillIsTheFirstTickTheDocumentedDamageEventsReachTheKillPool) {
+    int delayed = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        DirectHit const hit = *directHit(w.type);
+        std::int64_t const delay = ticksCovering(hit.blast_delay);
+        if (delay > 0) ++delayed;
+        std::int64_t const impact = std::int64_t{hit.pellets} * hit.impact_hp;
+        std::int64_t const blast = std::int64_t{hit.pellets} * hit.blast_hp;
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            auto const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
+            std::int64_t const last_tick = *shotTick(w.type, n - 1) + delay;
+            std::map<std::int64_t, std::int64_t> damage;
+            for (std::size_t k = 0; *shotTick(w.type, k) <= last_tick; ++k) {
+                std::int64_t const tick = *shotTick(w.type, k);
+                damage[tick] += impact;
+                if (blast > 0) damage[tick + delay] += blast;
+            }
+            std::int64_t dealt = 0;
+            std::int64_t kill_tick = -1;
+            for (auto const& [tick, hp] : damage) {
+                dealt += hp;
+                if (dealt >= killHitpoints(s.type)) {
+                    kill_tick = tick;
+                    break;
+                }
+            }
+            EXPECT_EQ(nanos(*timeToKill(w.type, s.type)), kill_tick * k_physics_tick_ns)
+                << w.name << " vs " << s.name;
+        }
+    }
+    EXPECT_GT(delayed, 0);
+}
+
 }  // namespace
 }  // namespace unbound

@@ -117,6 +117,14 @@ TEST(ExplosionFalloffAtTest, StrictlyDecreasingInsideTheTaper) {
     }
 }
 
+TEST(ExplosionFalloffAtTest, TaperIsLinear) {
+    double const full = k_explosion_full_falloff_fraction * k_radius_mm;
+    double const span = k_radius_mm - full;
+    for (double const t : {0.1, 0.25, 0.5, 0.75, 0.9}) {
+        EXPECT_NEAR(falloffAt(k_radius_mm, full + span * t), 1.0 - t, 1e-12) << t;
+    }
+}
+
 TEST(ExplosionFalloffAtTest, ZeroAtAndBeyondTheRadius) {
     EXPECT_DOUBLE_EQ(falloffAt(k_radius_mm, k_radius_mm), 0.0);
     EXPECT_DOUBLE_EQ(falloffAt(k_radius_mm, k_radius_mm + 1.0), 0.0);
@@ -133,6 +141,15 @@ TEST(ExplosionFalloffAtTest, FalloffIsFalloffAtTheEuclideanDistanceOnEveryAxis) 
         EXPECT_NEAR(explosionFalloff(e, Vec3d{0.0, d, 0.0}), expected, 1e-12) << fraction;
         EXPECT_NEAR(explosionFalloff(e, Vec3d{0.0, 0.0, -d}), expected, 1e-12) << fraction;
     }
+}
+
+TEST(ExplosionFalloffAtTest, FalloffCombinesTheAxesIntoTheEuclideanDistance) {
+    Explosion const e = blastAtOrigin();
+    double const r = explosionRadius(e).numerical_value_in(mm);
+    double const d = r * (1.0 + k_explosion_full_falloff_fraction) / 2.0;
+    double const expected = explosionFalloffAt(explosionRadius(e), d * mm);
+    EXPECT_NEAR(explosionFalloff(e, Vec3d{d * 0.6, d * 0.8, 0.0}), expected, 1e-9);
+    EXPECT_NEAR(explosionFalloff(e, Vec3d{0.0, d * 0.6, -d * 0.8}), expected, 1e-9);
 }
 
 }  // namespace

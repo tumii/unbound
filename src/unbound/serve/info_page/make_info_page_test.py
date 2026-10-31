@@ -4,10 +4,14 @@ Fixtures are hand-built minimal weapon dicts; SIDEARM_ROWS and LEAD_FAMILIES are
 fixture families wherever a test is not about them, so no test depends on the game's catalogue.
 """
 
+import contextlib
 import html.parser
+import io
 import json
 import os
+import pathlib
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -220,6 +224,10 @@ class PatternTtkTest(unittest.TestCase):
         w = weapon('w', impact_hp=40, blast_hp=40, blast_delay_ticks=25, shot_ticks=[0, 10])
         self.assertAlmostEqual(m.pattern_ttk(w, 160, TICK_S), 25 * TICK_S)
 
+    def test_the_first_shots_offset_counts(self):
+        w = weapon('w', impact_hp=25, shot_ticks=[8, 18])
+        self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), (8 + 3 * 10) * TICK_S)
+
     def test_zero_damage_never_kills(self):
         w = weapon('w', impact_hp=0, blast_hp=0)
         self.assertIsNone(m.pattern_ttk(w, 100, TICK_S))
@@ -227,6 +235,13 @@ class PatternTtkTest(unittest.TestCase):
     def test_a_schedule_of_one_entry_has_no_time(self):
         w = weapon('w', impact_hp=10, shot_ticks=[0])
         self.assertIsNone(m.pattern_ttk(w, 100, TICK_S))
+
+
+class ShotTickTest(unittest.TestCase):
+    def test_repeats_the_schedule_by_its_period(self):
+        schedule = [2, 7, 12, 40]
+        self.assertEqual([m.shot_tick(schedule, k) for k in range(7)],
+                         [2, 7, 12, 40, 45, 50, 78])
 
 
 class CheckGraphDataTest(unittest.TestCase):
@@ -249,8 +264,9 @@ class CheckGraphDataTest(unittest.TestCase):
         w = self.consistent()
         w['ttk_s'] = [0.3, 0.6 + 2 * TICK_S, 0.9]
         with patched():
-            with self.assertRaisesRegex(ValueError, 'steady_m'):
+            with self.assertRaisesRegex(ValueError, 'steady_m') as caught:
                 m.check_graph_data(stats([w]))
+        self.assertIn('medium', str(caught.exception))
 
     def test_negative_entry_matches_only_no_time(self):
         dud = weapon('dud_m', 'dud', impact_hp=0, ttk_s=[-1, -1, -1])
@@ -266,6 +282,30 @@ class CheckGraphDataTest(unittest.TestCase):
         off = weapon('off_m', 'off', graphed=False, ttk_s=[5.0, 5.0, 5.0])
         with patched():
             self.assertIsNone(m.check_graph_data(stats([self.consistent(), off])))
+
+
+class GeneratorFailureTest(unittest.TestCase):
+    def test_a_schedule_off_the_table_exits_1_naming_weapon_and_suit(self):
+        w = weapon('steady_m', 'steady', impact_hp=30, shot_ticks=[0, 10],
+                   ttk_s=[0.3, 0.6 + 2 * TICK_S, 0.9])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / 'page.html').write_text('')
+            (root / 'timeline.json').write_text('[]')
+            (root / 'logo.hpp').write_text('k_logo_svg = R"SVG(a)SVG"\n'
+                                           'k_logo_word_svg = R"SVG(b)SVG"\n')
+            (root / 'stats.json').write_text(json.dumps(stats([w])))
+            argv = ['--template', str(root / 'page.html'),
+                    '--timeline', str(root / 'timeline.json'),
+                    '--logo-hpp', str(root / 'logo.hpp'),
+                    '--stats', str(root / 'stats.json'),
+                    '--design', str(root / 'no-sheet.txt')]
+            errors = io.StringIO()
+            with patched(), contextlib.redirect_stderr(errors):
+                code = m.main(argv)
+        self.assertEqual(code, 1)
+        self.assertIn('steady_m', errors.getvalue())
+        self.assertIn('medium', errors.getvalue())
 
 
 class GraphJsonTest(unittest.TestCase):
@@ -285,12 +325,83 @@ class GraphJsonTest(unittest.TestCase):
         self.assertEqual({w['name']: w['column'] for w in data['weapons']},
                          {'blaster_s': 'S', 'blaster_m': 'M', 'blaster_l': 'L', 'pistol': 'SA'})
 
+    def test_holds_exactly_the_documented_keys_and_values(self):
+        w = weapon('blaster_m', 'blaster', color='#123456', shot_ticks=[0, 5, 30], pellets=3,
+                   impact_hp=7, blast_hp=9, blast_delay_ticks=4, blast_radius_m=2.5)
+        with patched():
+            data = json.loads(m.graph_json(stats([w])))
+        self.assertEqual(set(data), {'tick_s', 'full_falloff_fraction', 'suits', 'weapons'})
+        self.assertEqual(data['tick_s'], TICK_S)
+        self.assertEqual(data['full_falloff_fraction'], 0.5)
+        self.assertEqual(data['suits'], suits())
+        self.assertEqual(data['weapons'], [{
+            'name': 'blaster_m', 'display_name': 'Blaster M', 'column': 'M', 'color': '#123456',
+            'shot_ticks': [0, 5, 30], 'pellets': 3, 'impact_hp': 7, 'blast_hp': 9,
+            'blast_delay_ticks': 4, 'blast_radius_m': 2.5}])
+
     def test_a_script_end_tag_in_a_name_cannot_close_the_script(self):
         evil = weapon('evil_m', 'evil', display_name='Evil</script><b>')
         with patched():
             text = m.graph_json(stats([evil]))
         self.assertNotIn('</', text)
         self.assertEqual(json.loads(text)['weapons'][0]['display_name'], 'Evil</script><b>')
+
+
+class MatrixParser(html.parser.HTMLParser):
+    """Collects the checkboxes, the column head labels and the row head titles of the matrix."""
+
+    def __init__(self):
+        super().__init__()
+        self.boxes, self.columns, self.row_heads = [], [], []
+        self._button = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'input':
+            self.boxes.append(attrs)
+        elif tag == 'button':
+            self._button = self.columns if 'data-col' in attrs else self.row_heads
+
+    def handle_data(self, data):
+        if self._button is not None:
+            self._button.append(data)
+            self._button = None
+
+
+class RenderGraphMatrixTest(unittest.TestCase):
+    def matrix(self):
+        weapons = family('grenade_launcher') + [sidearm('thumper'), sidearm('lone')]
+        with patched({'thumper': 'grenade_launcher'}):
+            markup = m.render_graph_matrix(weapons)
+        parser = MatrixParser()
+        parser.feed(markup)
+        return parser
+
+    def test_heads_are_the_four_columns_and_one_title_per_row(self):
+        matrix = self.matrix()
+        self.assertEqual(matrix.columns, ['SA', 'S', 'M', 'L'])
+        self.assertEqual(len(matrix.row_heads), 2)
+        self.assertEqual(matrix.row_heads[1], 'Lone')
+
+    def test_every_weapon_has_a_checkbox_titled_with_its_full_name(self):
+        boxes = {b['data-weapon']: b for b in self.matrix().boxes}
+        self.assertEqual(set(boxes), {'thumper', 'lone', 'grenade_launcher_s',
+                                      'grenade_launcher_m', 'grenade_launcher_l'})
+        for name, box in boxes.items():
+            full = name.replace('_', ' ').title()
+            self.assertEqual(box['title'], full)
+            self.assertEqual(box['aria-label'], full)
+
+    def test_only_the_m_column_starts_checked(self):
+        checked = [b['data-weapon'] for b in self.matrix().boxes if 'checked' in b]
+        self.assertEqual(checked, ['grenade_launcher_m'])
+
+
+class WeaponCardTest(unittest.TestCase):
+    def test_a_card_has_its_title_and_no_table(self):
+        card = m.weapon_card(family('blaster'))
+        self.assertIn('Blaster', card)
+        self.assertNotIn('<table', card)
 
 
 class WeaponTableTest(unittest.TestCase):
@@ -353,6 +464,56 @@ class WeaponTableTest(unittest.TestCase):
         self.assertEqual(order, ['Thumper', 'Beta S', 'Beta M', 'Beta L',
                                  'Alpha S', 'Alpha M', 'Alpha L', 'Lone',
                                  'Quiet M', 'Knife', 'Rail'])
+
+    def test_deployable_and_flag_rows_are_not_shown(self):
+        weapons = family('blaster') + [
+            weapon('wall', 'wall', 'arm', payload='protector', payload_display='Protector'),
+            weapon('flag_m', 'flag')]
+        table = self.table(weapons)
+        self.assertEqual([r[0] for r in table.rows], ['Blaster S', 'Blaster M', 'Blaster L'])
+
+    def test_a_zero_value_leaves_its_cell_blank(self):
+        table = self.table([weapon('bare_m', 'bare', dps=0, speed_kmh=0, blast_radius_m=0,
+                                   cooldown_s=0, impact_hp=0, blast_hp=0, hit_impulse=0,
+                                   blast_push=0, shot_ticks=[], graphed=False,
+                                   to_kill=[0, 0, 0], ttk_s=[-1, -1, -1])])
+        row = dict(zip(table.header, self.row_named(table, 'Bare M')))
+        del row['Name'], row['Cat']
+        self.assertEqual(set(row.values()), {''})
+
+    def test_chassis_that_disagree_show_a_range_and_a_blank_v(self):
+        rows = [weapon('grenade_a', 'grenade_a', 'arm', projectile='grenade', payload='boom',
+                       payload_display='Boom', blast_hp=50, blast_push=7),
+                weapon('mine_a', 'mine_a', 'arm', projectile='mine', behavior='mine',
+                       behavior_display='Mine', payload='boom', payload_display='Boom',
+                       blast_hp=80, blast_push=7)]
+        table = self.table(rows)
+        row = dict(zip(table.header, self.row_named(table, 'Boom payload')))
+        self.assertEqual(row['Cat'], 'Arm')
+        self.assertEqual(row['V'], '')
+        self.assertEqual(row['DpP'], '50–80')
+        self.assertIn('7', row['FpP'])
+        self.assertNotIn('–', row['FpP'])
+        self.assertIn('grenade: Impact', row['Notes'])
+        self.assertIn('mine: Mine', row['Notes'])
+
+    def test_notes_keep_their_documented_order(self):
+        notes = m.weapon_notes(weapon(
+            'all_m', 'all', 'arm', payload='shock', pellets=2, automatic=True, spinup_s=0.5,
+            magazine=6, reload_s=2, arm_delay_s=0.5, behavior='sticky', fuse_after_impact_s=1.5))
+        order = ['shock', '2 pellets', 'automatic', 'spin-up', 'magazine', 'arms after', 'sticky',
+                 'only arm slot']
+        at = [notes.find(word) for word in order]
+        self.assertNotIn(-1, at, notes)
+        self.assertEqual(at, sorted(at), notes)
+        self.assertIn('blast after', notes)
+
+    def test_bouncy_and_melee_have_their_notes(self):
+        self.assertIn('bouncy', m.weapon_notes(weapon('b_m', 'b', behavior='bouncy')))
+        self.assertIn('ignores shield', m.weapon_notes(weapon('k', 'k', 'melee')))
+
+    def test_a_sticky_row_without_a_fuse_time_is_just_sticky(self):
+        self.assertEqual(m.weapon_notes(weapon('s_m', 's', behavior='sticky')), 'sticky')
 
     def test_raises_as_graph_rows_does(self):
         with self.assertRaises(ValueError):
