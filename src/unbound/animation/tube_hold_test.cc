@@ -27,6 +27,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -349,20 +350,50 @@ TEST(ArmPoseTubeLiftTest, AWindupThrowReturnCarriedFlagOrReadyNeverLifts) {
     }
 }
 
-// The ball launcher is a side-arm, so every stow slot a suit has can carry it.
-TEST(TubeSlotGunsTest, EverySlotASuitHasCanStowTheBallLauncher) {
+// A side arm never rides a tube, and every stow slot a suit has carries a small gun.
+TEST(TubeSlotGunsTest, EverySlotASuitHasStowsSmallGunsAndNoSideArm) {
     int slots = 0;
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
             std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
             if (guns.empty()) continue;
             ++slots;
-            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
+            EXPECT_EQ(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
+                      guns.end())
+                << suit::name(suit) << " slot " << static_cast<int>(slot);
+            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_chaingun_s),
                       guns.end())
                 << suit::name(suit) << " slot " << static_cast<int>(slot);
         }
     }
     EXPECT_GT(slots, 0);
+}
+
+// Each slot of a suit carries exactly the small and medium guns its carrier takes; a slot the suit
+// lacks carries nothing.
+TEST(TubeSlotGunsTest, ASlotCarriesWhatItsCarrierTakesAndAMissingSlotNothing) {
+    using Category = weapon::WeaponCategoryType;
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            std::vector<weapon::WeaponType> guns = tubeSlotGuns(suit, slot);
+            if (!tubeArm(suit, slot, TubeSide::k_right).has_value()) {
+                EXPECT_TRUE(guns.empty()) << suit::name(suit);
+                continue;
+            }
+            Category const carrier =
+                slot == StowSlot::k_small ? Category::k_small : Category::k_medium;
+            std::vector<weapon::WeaponType> want;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                bool const stowable = own == Category::k_small || own == Category::k_medium;
+                if (stowable && carrierTakes(carrier, own)) want.push_back(w);
+            }
+            std::sort(guns.begin(), guns.end());
+            EXPECT_EQ(guns, want) << suit::name(suit) << " slot " << static_cast<int>(slot);
+        }
+    }
 }
 
 }  // namespace

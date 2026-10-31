@@ -24,10 +24,9 @@ inline constexpr double k_tube_gun_inflation_mm = 5.0;
 ///   10 ms tick), as a share of the switch.
 inline constexpr double k_tube_sample_share = 2.0 / 150.0;
 
-/// \brief The guns `suit`'s `slot` can stow: for `k_small` every side-arm and small weapon, for
-///   `k_medium` every side-arm, small and medium weapon (a carrier holds its class and every class
-///   below it), each the weapon table's order; empty when the suit has no such slot
-///   (`tubeArm` nullopt).
+/// \brief The guns a stow slot's tubes carry: `k_small` every small weapon; `k_medium` every
+///   small and medium weapon, each in the weapon table's order; empty when the suit has no such
+///   slot (`tubeArm` nullopt). A side arm is never stowed on a tube.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot);
 
