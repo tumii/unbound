@@ -1497,11 +1497,10 @@ function loadoutArmItemInfo(token) {
   return loadoutTables.arm_items.find(a => a.token === token);
 }
 
-// Mirrors unbound/game/loadout.hpp's capacityHolds: for each class c from large down to sidearm,
-// the
-// count of `tokens` (weapon config tokens over the four numbered positions; "none" ignored)
-// whose own category ranks >= c must stay within `suitToken`'s own capacity summed over classes
-// >= c.
+// Mirrors unbound/game/loadout.hpp's capacityHolds: the sidearm count of `tokens` (weapon config
+// tokens over the four numbered positions; "none" ignored) must stay within `suitToken`'s sidearm
+// capacity; for each class c from large down to small, the count whose own category ranks >= c
+// must stay within the suit's own capacity summed over classes >= c.
 function loadoutCapacityHolds(suitToken, tokens) {
   const rank = { sidearm: 0, small: 1, medium: 2, large: 3 };
   const used = [0, 0, 0, 0];
@@ -1514,8 +1513,9 @@ function loadoutCapacityHolds(suitToken, tokens) {
   const suit = loadoutSuitInfo(suitToken);
   const capacity = [suit.capacity.sidearm, suit.capacity.small, suit.capacity.medium,
                     suit.capacity.large];
+  if (used[0] > capacity[0]) return false;
   let usedSum = 0, capacitySum = 0;
-  for (let c = 3; c >= 0; c--) {
+  for (let c = 3; c >= 1; c--) {
     usedSum += used[c];
     capacitySum += capacity[c];
     if (usedSum > capacitySum) return false;
@@ -1539,13 +1539,13 @@ function loadoutWeaponOptionsForPosition(suitToken, currentTokens, slotIndex) {
 }
 
 // The arm slot's own weapon options (only shown while arm_item is "weapon"): "none" plus every
-// sidearm/small-category weapon (the arm's own fixed capacity, unaffected by
+// small-category weapon (the arm's own fixed capacity, unaffected by
 // loadoutCapacityHolds -- unbound/game/loadout.hpp's weaponFitsLoadout never runs the numbered-
 // position capacity rule for `InventorySlot::k_arm`).
 function loadoutArmWeaponOptions() {
   const options = ['none'];
   for (const weapon of loadoutTables.weapons) {
-    if (weapon.category === 'sidearm' || weapon.category === 'small') options.push(weapon.token);
+    if (weapon.category === 'small') options.push(weapon.token);
   }
   return options;
 }
