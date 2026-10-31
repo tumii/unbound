@@ -9,6 +9,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "unbound/common/extension.hpp"
@@ -81,14 +82,12 @@ TEST(CapacityHoldsTest, MediumAcceptsOneOfEachClassItHas) {
     EXPECT_TRUE(capacityHolds(suit::SuitType::k_medium, weapons));
 }
 
-// ISSUE 26-09-07-18: sidearm-category weapons stack across every
-// position the suit has -- count(>= sidearm) = 3 <= 1+1+1 = 3, accepted,
-// exercised here directly against capacityHolds rather than only through validateLoadout.
-TEST(CapacityHoldsTest, MediumAcceptsThreePistolsAcrossAllThreePositions) {
+// A side arm rides the side-arm carrier and no other, so a second one fails with carriers free.
+TEST(CapacityHoldsTest, MediumRejectsThreePistolsAcrossItsThreePositions) {
     std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = {
         weapon::WeaponType::k_melee,  weapon::WeaponType::k_pistol, weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
-    EXPECT_TRUE(capacityHolds(suit::SuitType::k_medium, weapons));
+    EXPECT_FALSE(capacityHolds(suit::SuitType::k_medium, weapons));
 }
 
 TEST(CapacityHoldsTest, LightRejectsAMediumCategoryWeaponPlusASidearm) {
@@ -214,12 +213,12 @@ TEST(WeaponFitsLoadoutTest, AMeleeCategoryWeaponOnlyFitsTheMeleeSlot) {
         weaponFitsLoadout(loadout, InventorySlot::k_weapon_1, weapon::WeaponType::k_melee));
 }
 
-// The arm slot's own classes are unchanged by this plan: an arm_only row, a sidearm-category row
-// or a small-category row fit; a medium- or large-category one does not, on every suit.
-TEST(WeaponFitsLoadoutTest, ArmSlotAcceptsArmOnlySidearmAndSmallButRejectsMediumAndLarge) {
+// An arm_only row or a small-category row fits the arm slot; a side-arm-, medium- or
+// large-category one does not.
+TEST(WeaponFitsLoadoutTest, ArmSlotAcceptsArmOnlyAndSmallButRejectsSidearmMediumAndLarge) {
     Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_railgun));
-    EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_pistol));
+    EXPECT_FALSE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_pistol));
     EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_chaingun_s));
     EXPECT_FALSE(
         weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_disc_launcher_m));
@@ -303,13 +302,9 @@ TEST(ValidateLoadoutTest, AWeaponByteAtOrPastKWeaponTypeCountIsRejected) {
     EXPECT_FALSE(validateLoadout(loadout));
 }
 
-// Two loadouts, exercised through
-// validateLoadout/sanitizeLoadout end to end (not just the isolated capacityHolds table
-// documented on that function): a medium suit carrying three pistols (every one of its three
-// positions -- the capacity ladder counts sidearm-category weapons together) validates; the same
-// suit with a large-category weapon in its fourth (nonexistent) position does not, and
-// sanitizeLoadout repairs it.
-TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsAcrossAllThreePositionsValidates) {
+// Through validateLoadout, not just the isolated capacityHolds table: a side arm rides the
+// side-arm carrier alone, so a medium suit with a pistol in each of its three positions fails.
+TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsDoesNotValidate) {
     Loadout loadout;
     loadout.suit = suit::SuitType::k_medium;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
@@ -322,7 +317,7 @@ TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsAcrossAllThreePositions
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_none;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
-    EXPECT_TRUE(validateLoadout(loadout));
+    EXPECT_FALSE(validateLoadout(loadout));
 }
 
 TEST(ValidateLoadoutTest,
@@ -1285,6 +1280,333 @@ TEST(SlotSwitchDurationTest, APistolOnANonSideArmCarrierTakesTheFullSuitDuration
     EXPECT_LT(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_1), full);
     EXPECT_EQ(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_2), full);
     EXPECT_EQ(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_3), full);
+}
+
+// --- the side-arm rule ---
+
+std::vector<weapon::WeaponType> weaponsOfCategory(Category c) {
+    std::vector<weapon::WeaponType> out;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (w != weapon::WeaponType::k_none && weapon::category(w) == c) out.push_back(w);
+    }
+    return out;
+}
+
+// capacityHolds' documented rule, counted per class over the numbered positions.
+bool documentedCapacity(suit::SuitType suit, SlotWeapons const& weapons) {
+    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+    int sidearms = 0;
+    int at_least_small = 0;
+    int at_least_medium = 0;
+    int large = 0;
+    for (std::size_t p = 0; p < 4; ++p) {
+        weapon::WeaponType const w = weapons[k_slot_w1 + p];
+        if (w == weapon::WeaponType::k_none) continue;
+        Category const c = weapon::category(w);
+        if (c == Category::k_side_arm) ++sidearms;
+        if (c == Category::k_small || c == Category::k_medium || c == Category::k_large) {
+            ++at_least_small;
+        }
+        if (c == Category::k_medium || c == Category::k_large) ++at_least_medium;
+        if (c == Category::k_large) ++large;
+    }
+    return sidearms <= cap.sidearm && large <= cap.large &&
+           at_least_medium <= cap.large + cap.medium &&
+           at_least_small <= cap.large + cap.medium + cap.small;
+}
+
+// A few weapons of each carried category, plus empty, to enumerate position fillings from.
+std::vector<weapon::WeaponType> representativeChoices() {
+    std::vector<weapon::WeaponType> choices = {weapon::WeaponType::k_none};
+    for (Category const c : k_carried_categories) {
+        std::vector<weapon::WeaponType> const row = weaponsOfCategory(c);
+        for (std::size_t i = 0; i < std::min<std::size_t>(2, row.size()); ++i) {
+            choices.push_back(row[i]);
+        }
+    }
+    return choices;
+}
+
+// Calls `visit` with every filling of the suit's positions from `choices`.
+template <typename Visit>
+void forEachFilling(suit::SuitType suit, std::vector<weapon::WeaponType> const& choices,
+                    Visit const& visit) {
+    std::size_t const positions = suit::weaponPositionCount(suit);
+    std::size_t combinations = 1;
+    for (std::size_t p = 0; p < positions; ++p) combinations *= choices.size();
+    for (std::size_t code = 0; code < combinations; ++code) {
+        SlotWeapons weapons = emptyWeapons();
+        std::size_t rest = code;
+        for (std::size_t p = 0; p < positions; ++p) {
+            weapons[k_slot_w1 + p] = choices[rest % choices.size()];
+            rest /= choices.size();
+        }
+        visit(weapons);
+    }
+}
+
+TEST(CapacityHoldsTest, OneSideArmHoldsAndTwoFailInEveryPairOfPositionsOnEverySuit) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        EXPECT_TRUE(capacityHolds(suit, emptyWeapons()));
+        std::size_t const positions = suit::weaponPositionCount(suit);
+        for (weapon::WeaponType const first : weaponsOfCategory(Category::k_side_arm)) {
+            for (std::size_t p = 0; p < positions; ++p) {
+                SlotWeapons one = emptyWeapons();
+                one[k_slot_w1 + p] = first;
+                EXPECT_TRUE(capacityHolds(suit, one)) << suit::name(suit) << " " << p;
+                for (weapon::WeaponType const second : weaponsOfCategory(Category::k_side_arm)) {
+                    for (std::size_t q = p + 1; q < positions; ++q) {
+                        SlotWeapons two = one;
+                        two[k_slot_w1 + q] = second;
+                        EXPECT_FALSE(capacityHolds(suit, two))
+                            << suit::name(suit) << " " << p << " " << q;
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(CapacityHoldsTest, EveryFillingOfASuitsPositionsFollowsTheDocumentedRule) {
+    std::vector<weapon::WeaponType> const choices = representativeChoices();
+    for (suit::SuitType const suit : k_carrier_suits) {
+        forEachFilling(suit, choices, [&](SlotWeapons const& weapons) {
+            EXPECT_EQ(capacityHolds(suit, weapons), documentedCapacity(suit, weapons))
+                << suit::name(suit);
+        });
+    }
+}
+
+// Exactly capacity.sidearm side arms, with every other carrier holding a weapon of its own class.
+TEST(CapacityHoldsTest, TheSideArmFitsWithEveryCarrierFull) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        SlotWeapons weapons = emptyWeapons();
+        std::size_t next = k_slot_w1;
+        std::array<std::pair<Category, int>, 4> const carriers = {
+            std::pair{Category::k_side_arm, static_cast<int>(cap.sidearm)},
+            std::pair{Category::k_small, static_cast<int>(cap.small)},
+            std::pair{Category::k_medium, static_cast<int>(cap.medium)},
+            std::pair{Category::k_large, static_cast<int>(cap.large)}};
+        for (auto const& [category, count] : carriers) {
+            for (int i = 0; i < count; ++i) weapons[next++] = weaponsOfCategory(category).front();
+        }
+        ASSERT_LE(next, k_slot_arm) << suit::name(suit);
+        EXPECT_TRUE(capacityHolds(suit, weapons)) << suit::name(suit);
+    }
+}
+
+// Smaller weapons ride up to larger carriers: as many smalls as the small, medium and large
+// carriers together, and not one more.
+TEST(CapacityHoldsTest, SmallWeaponsFillEveryLargerCarrierAndNoMore) {
+    weapon::WeaponType const small = weaponsOfCategory(Category::k_small).front();
+    for (suit::SuitType const suit : k_carrier_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        std::size_t const room = std::size_t{cap.small} + cap.medium + cap.large;
+        SlotWeapons weapons = emptyWeapons();
+        for (std::size_t p = 0; p < room; ++p) weapons[k_slot_w1 + p] = small;
+        EXPECT_TRUE(capacityHolds(suit, weapons)) << suit::name(suit);
+        weapons[k_slot_w1 + room] = small;
+        EXPECT_FALSE(capacityHolds(suit, weapons)) << suit::name(suit);
+    }
+}
+
+TEST(CapacityHoldsTest, MediumWeaponsRideTheLargeCarrierAndNoFurther) {
+    weapon::WeaponType const medium = weaponsOfCategory(Category::k_medium).front();
+    for (suit::SuitType const suit : k_carrier_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        std::size_t const room = std::size_t{cap.medium} + cap.large;
+        SlotWeapons weapons = emptyWeapons();
+        for (std::size_t p = 0; p < room; ++p) weapons[k_slot_w1 + p] = medium;
+        EXPECT_TRUE(capacityHolds(suit, weapons)) << suit::name(suit);
+        weapons[k_slot_w1 + room] = medium;
+        EXPECT_FALSE(capacityHolds(suit, weapons)) << suit::name(suit);
+    }
+}
+
+TEST(CapacityHoldsTest, AnArmCategoryWeaponInAPositionAlwaysFails) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        for (weapon::WeaponType const w : weaponsOfCategory(Category::k_arm)) {
+            for (std::size_t p = 0; p < 4; ++p) {
+                SlotWeapons weapons = emptyWeapons();
+                weapons[k_slot_w1 + p] = w;
+                EXPECT_FALSE(capacityHolds(suit, weapons)) << weapon::name(w) << " " << p;
+            }
+        }
+    }
+}
+
+TEST(CapacityHoldsTest, ASideArmInTheRawArmOrMeleeEntryDoesNotCount) {
+    weapon::WeaponType const side_arm = weaponsOfCategory(Category::k_side_arm).front();
+    for (suit::SuitType const suit : k_carrier_suits) {
+        SlotWeapons weapons = emptyWeapons();
+        weapons[k_slot_w1] = side_arm;
+        weapons[k_slot_arm] = side_arm;
+        weapons[k_slot_melee] = side_arm;
+        EXPECT_TRUE(capacityHolds(suit, weapons)) << suit::name(suit);
+    }
+}
+
+// carrierTakes' \detail, written out as a table.
+bool documentedCarrierTakes(Category carrier, Category own) {
+    switch (own) {
+        case Category::k_side_arm:
+            return carrier == Category::k_side_arm;
+        case Category::k_small:
+            return carrier == Category::k_small || carrier == Category::k_medium ||
+                   carrier == Category::k_large || carrier == Category::k_arm;
+        case Category::k_medium:
+            return carrier == Category::k_medium || carrier == Category::k_large;
+        case Category::k_large:
+            return carrier == Category::k_large;
+        default:
+            return false;
+    }
+}
+
+TEST(CarrierTakesTest, EveryCarrierAndCategoryPairMatchesTheTable) {
+    std::size_t const count = toUnderlying(Category::k_count);
+    for (std::size_t c = 0; c <= count; ++c) {
+        for (std::size_t o = 0; o <= count; ++o) {
+            auto const carrier = static_cast<Category>(c);
+            auto const own = static_cast<Category>(o);
+            EXPECT_EQ(carrierTakes(carrier, own), documentedCarrierTakes(carrier, own))
+                << "carrier " << c << " own " << o;
+        }
+    }
+}
+
+TEST(CarrierTakesTest, EveryCapacityHoldingFillingSitsOnCarriersThatTakeIt) {
+    std::vector<weapon::WeaponType> const choices = representativeChoices();
+    for (suit::SuitType const suit : k_carrier_suits) {
+        std::size_t held = 0;
+        forEachFilling(suit, choices, [&](SlotWeapons const& weapons) {
+            if (!capacityHolds(suit, weapons)) return;
+            ++held;
+            for (std::size_t p = 0; p < 4; ++p) {
+                weapon::WeaponType const w = weapons[k_slot_w1 + p];
+                if (w == weapon::WeaponType::k_none) continue;
+                Category const carrier =
+                    carrierClass(suit, weapons, static_cast<InventorySlot>(k_slot_w1 + p));
+                EXPECT_TRUE(carrierTakes(carrier, weapon::category(w)))
+                    << suit::name(suit) << " " << weapon::name(w) << " position " << p;
+            }
+        });
+        EXPECT_GT(held, 0U) << suit::name(suit);
+    }
+}
+
+TEST(CarrierTakesTest, AgreesWithFitsArmSlotOnEveryCarriedWeapon) {
+    for (Category const c : k_carried_categories) {
+        for (weapon::WeaponType const w : weaponsOfCategory(c)) {
+            EXPECT_EQ(carrierTakes(Category::k_arm, c), fitsArmSlot(w)) << weapon::name(w);
+        }
+    }
+}
+
+TEST(FitsArmSlotTest, EveryWeaponRowFollowsItsCategory) {
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        weapon::WeaponType const w = d.type;
+        bool const expected =
+            w != weapon::WeaponType::k_none && w != weapon::WeaponType::k_flag_throw &&
+            (weapon::isArmThrowable(w) || w == weapon::WeaponType::k_grapple ||
+             w == weapon::WeaponType::k_protector || w == weapon::WeaponType::k_marker ||
+             w == weapon::WeaponType::k_railgun || weapon::category(w) == Category::k_small);
+        EXPECT_EQ(fitsArmSlot(w), expected) << weapon::name(w);
+    }
+    EXPECT_FALSE(fitsArmSlot(weapon::WeaponType::k_none));
+    EXPECT_FALSE(fitsArmSlot(weapon::WeaponType::k_flag_throw));
+}
+
+TEST(WeaponFitsLoadoutTest, NoSideArmFitsTheArmOnAnySuit) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        for (weapon::WeaponType const w : weaponsOfCategory(Category::k_side_arm)) {
+            EXPECT_FALSE(weaponFitsLoadout(defaultLoadout(suit), InventorySlot::k_arm, w))
+                << suit::name(suit) << " " << weapon::name(w);
+        }
+    }
+}
+
+TEST(WeaponFitsLoadoutTest, EverySmallWeaponTheRailgunAndTheGrappleFitTheArmOnEverySuit) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        std::vector<weapon::WeaponType> arm_weapons = weaponsOfCategory(Category::k_small);
+        arm_weapons.push_back(weapon::WeaponType::k_railgun);
+        arm_weapons.push_back(weapon::WeaponType::k_grapple);
+        for (weapon::WeaponType const w : arm_weapons) {
+            EXPECT_TRUE(weaponFitsLoadout(defaultLoadout(suit), InventorySlot::k_arm, w))
+                << suit::name(suit) << " " << weapon::name(w);
+        }
+    }
+}
+
+TEST(WeaponFitsLoadoutTest, ASecondSideArmNeverFitsAFreePosition) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        for (weapon::WeaponType const w : weaponsOfCategory(Category::k_side_arm)) {
+            Loadout loadout{suit, emptyWeapons()};
+            loadout.weapons[k_slot_w1] = weapon::WeaponType::k_pistol;
+            EXPECT_FALSE(weaponFitsLoadout(loadout, InventorySlot::k_weapon_2, w))
+                << suit::name(suit) << " " << weapon::name(w);
+        }
+    }
+}
+
+TEST(WeaponFitsLoadoutTest, ReplacingTheOnlySideArmInItsOwnPositionFits) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        for (weapon::WeaponType const w : weaponsOfCategory(Category::k_side_arm)) {
+            Loadout loadout{suit, emptyWeapons()};
+            loadout.weapons[k_slot_w1 + 1] = weapon::WeaponType::k_pistol;
+            EXPECT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_weapon_2, w))
+                << suit::name(suit) << " " << weapon::name(w);
+        }
+    }
+}
+
+TEST(SanitizeLoadoutTest, TwoSideArmsFailValidationAndTheLeftOneSurvives) {
+    std::vector<weapon::WeaponType> const side_arms = weaponsOfCategory(Category::k_side_arm);
+    for (suit::SuitType const suit : k_carrier_suits) {
+        std::size_t const positions = suit::weaponPositionCount(suit);
+        for (std::size_t p = 0; p < positions; ++p) {
+            for (std::size_t q = p + 1; q < positions; ++q) {
+                Loadout loadout{suit, emptyWeapons()};
+                loadout.weapons[k_slot_w1 + p] = side_arms.front();
+                loadout.weapons[k_slot_w1 + q] = side_arms.back();
+                EXPECT_FALSE(validateLoadout(loadout)) << suit::name(suit);
+                Loadout const repaired = sanitizeLoadout(loadout);
+                EXPECT_TRUE(validateLoadout(repaired)) << suit::name(suit);
+                EXPECT_EQ(repaired.weapons[k_slot_w1 + p], side_arms.front()) << suit::name(suit);
+                EXPECT_EQ(repaired.weapons[k_slot_w1 + q], weapon::WeaponType::k_none)
+                    << suit::name(suit);
+            }
+        }
+    }
+}
+
+TEST(SanitizeLoadoutTest, ASideArmInTheArmFailsValidationAndTheArmIsEmptied) {
+    for (suit::SuitType const suit : k_carrier_suits) {
+        for (weapon::WeaponType const w : weaponsOfCategory(Category::k_side_arm)) {
+            Loadout loadout{suit, emptyWeapons()};
+            loadout.weapons[k_slot_arm] = w;
+            EXPECT_FALSE(validateLoadout(loadout)) << suit::name(suit) << " " << weapon::name(w);
+            Loadout const repaired = sanitizeLoadout(loadout);
+            EXPECT_TRUE(validateLoadout(repaired)) << suit::name(suit);
+            EXPECT_EQ(repaired.weapons[k_slot_arm], weapon::WeaponType::k_none)
+                << suit::name(suit) << " " << weapon::name(w);
+        }
+    }
+}
+
+TEST(ArmChoicesTest, TheFiredChoiceReadsAsTheRailgunForASideArmAndAsItselfForASmallGun) {
+    auto const fired = [](weapon::WeaponType w) {
+        return armWeaponForChoices(ArmItem::k_weapon, weapon::ImpactBehavior::k_bouncy,
+                                   weapon::PayloadType::k_explosive, w);
+    };
+    for (weapon::WeaponType const w : weaponsOfCategory(Category::k_side_arm)) {
+        EXPECT_EQ(fired(w), weapon::WeaponType::k_railgun) << weapon::name(w);
+    }
+    for (weapon::WeaponType const w : weaponsOfCategory(Category::k_small)) {
+        EXPECT_EQ(fired(w), w) << weapon::name(w);
+    }
 }
 
 }  // namespace

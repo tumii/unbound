@@ -1445,6 +1445,111 @@ TEST(BoothEquipTest, AnArmWeaponBoothReplacesAThrowableInTheArm) {
     EXPECT_EQ(r.current_slot, k_base_slot);
 }
 
+// Every weapon of `c`, in WeaponType order.
+std::vector<W> weaponsOfCategory(weapon::WeaponCategoryType c) {
+    std::vector<W> out;
+    for (std::size_t i = 0; i < toUnderlying(W::k_count); ++i) {
+        auto const w = static_cast<W>(i);
+        if (w != W::k_none && weapon::category(w) == c) out.push_back(w);
+    }
+    return out;
+}
+
+std::size_t sideArmCount(Set const& set) {
+    return static_cast<std::size_t>(std::count_if(set.begin(), set.end(), [](W w) {
+        return w != W::k_none && weapon::category(w) == weapon::WeaponCategoryType::k_side_arm;
+    }));
+}
+
+// A side-arm booth on a player holding `held` replaces position `slot` and equips it.
+void expectSideArmBoothFills(suit::SuitType s, Set const& held, InventorySlot slot) {
+    ASSERT_TRUE(validateLoadout(Loadout{s, held}));
+    for (W const w : weaponsOfCategory(weapon::WeaponCategoryType::k_side_arm)) {
+        Set expected = held;
+        expected[slotIndex(slot)] = w;
+        BoothResult const r = boothEquip(weaponBooth(w), s, held, 0);
+        EXPECT_EQ(r.refusal, BoothRefusal::k_none) << weapon::name(w);
+        EXPECT_EQ(r.weapons, expected) << weapon::name(w);
+        EXPECT_EQ(r.current_slot, slotIndex(slot)) << weapon::name(w);
+        EXPECT_TRUE(validateLoadout(Loadout{s, r.weapons})) << weapon::name(w);
+        EXPECT_EQ(sideArmCount(r.weapons), 1U) << weapon::name(w);
+    }
+}
+
+TEST(BoothEquipTest, ASideArmBoothReplacesASideArmInPositionOne) {
+    constexpr Set k_held = {W::k_melee, W::k_pistol, W::k_chaingun_s,
+                            W::k_none,  W::k_none,   W::k_none};
+    for (suit::SuitType const s : k_suits_lmh) {
+        expectSideArmBoothFills(s, k_held, InventorySlot::k_weapon_1);
+    }
+}
+
+TEST(BoothEquipTest, ASideArmBoothReplacesASideArmInPositionTwoBehindASmallGun) {
+    constexpr Set k_held = {W::k_melee, W::k_chaingun_s, W::k_pistol,
+                            W::k_none,  W::k_none,       W::k_none};
+    for (suit::SuitType const s : k_suits_lmh) {
+        expectSideArmBoothFills(s, k_held, InventorySlot::k_weapon_2);
+    }
+}
+
+TEST(BoothEquipTest, ASideArmBoothFindsTheSideArmInTheHigherPositions) {
+    constexpr Set k_in_three = {W::k_melee,  W::k_chaingun_s, W::k_none,
+                                W::k_pistol, W::k_none,       W::k_none};
+    constexpr Set k_in_four = {W::k_melee, W::k_chaingun_s, W::k_none,
+                               W::k_none,  W::k_pistol,     W::k_none};
+    expectSideArmBoothFills(suit::SuitType::k_medium, k_in_three, InventorySlot::k_weapon_3);
+    expectSideArmBoothFills(suit::SuitType::k_heavy, k_in_four, InventorySlot::k_weapon_4);
+}
+
+TEST(BoothEquipTest, ASideArmBoothWithNoSideArmHeldFillsPositionOne) {
+    constexpr Set k_empty_one = {W::k_melee, W::k_none, W::k_chaingun_s,
+                                 W::k_none,  W::k_none, W::k_none};
+    constexpr Set k_small_in_one = {W::k_melee, W::k_chaingun_s, W::k_none,
+                                    W::k_none,  W::k_none,       W::k_none};
+    for (suit::SuitType const s : k_suits_lmh) {
+        expectSideArmBoothFills(s, k_empty_one, InventorySlot::k_weapon_1);
+        expectSideArmBoothFills(s, k_small_in_one, InventorySlot::k_weapon_1);
+    }
+}
+
+// A small booth keeps its own position even when the side arm sits there: two small guns need the
+// suit that carries them, and that suit loses the side arm.
+TEST(BoothEquipTest, ASmallBoothOverASideArmInPositionTwoFollowsTheCapacityRule) {
+    constexpr Set k_held = {W::k_melee, W::k_chaingun_s, W::k_pistol,
+                            W::k_none,  W::k_none,       W::k_none};
+    constexpr std::uint8_t k_slot = 1;
+    BoothResult const light =
+        boothEquip(weaponBooth(W::k_disc_launcher_s), suit::SuitType::k_light, k_held, k_slot);
+    EXPECT_EQ(light.refusal, BoothRefusal::k_needs_medium);
+    EXPECT_EQ(light.weapons, k_held);
+    EXPECT_EQ(light.current_slot, k_slot);
+
+    Set expected = k_held;
+    expected[slotIndex(InventorySlot::k_weapon_2)] = W::k_disc_launcher_s;
+    BoothResult const medium =
+        boothEquip(weaponBooth(W::k_disc_launcher_s), suit::SuitType::k_medium, k_held, k_slot);
+    EXPECT_EQ(medium.refusal, BoothRefusal::k_none);
+    EXPECT_EQ(medium.weapons, expected);
+    EXPECT_EQ(medium.current_slot, slotIndex(InventorySlot::k_weapon_2));
+}
+
+TEST(BoothEquipTest, MediumAndLargeBoothsKeepTheirPositionsWithASideArmInPositionTwo) {
+    constexpr Set k_held = {W::k_melee, W::k_chaingun_s, W::k_pistol,
+                            W::k_none,  W::k_none,       W::k_none};
+    suit::SuitType const heavy = suit::SuitType::k_heavy;
+    BoothResult const medium = boothEquip(weaponBooth(W::k_chaingun_m), heavy, k_held, 1);
+    EXPECT_EQ(medium.refusal, BoothRefusal::k_none);
+    EXPECT_EQ(medium.weapons[slotIndex(InventorySlot::k_weapon_3)], W::k_chaingun_m);
+    EXPECT_EQ(medium.weapons[slotIndex(InventorySlot::k_weapon_2)], W::k_pistol);
+    EXPECT_EQ(medium.current_slot, slotIndex(InventorySlot::k_weapon_3));
+
+    BoothResult const large = boothEquip(weaponBooth(W::k_mortar), heavy, k_held, 1);
+    EXPECT_EQ(large.refusal, BoothRefusal::k_none);
+    EXPECT_EQ(large.weapons[slotIndex(InventorySlot::k_weapon_4)], W::k_mortar);
+    EXPECT_EQ(large.weapons[slotIndex(InventorySlot::k_weapon_2)], W::k_pistol);
+    EXPECT_EQ(large.current_slot, slotIndex(InventorySlot::k_weapon_4));
+}
+
 using PK = ui::TutorialPopupKind;
 
 TEST(BoothPopupTest, ShockThrowablesAndTheShockLanceRaiseTheShockPopup) {

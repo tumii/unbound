@@ -25,9 +25,9 @@ inline namespace game {
 ///   `suit::describe(suit).capacity`), and the arm slot. Declaration order is the wire/array index
 ///   every `Loadout`/`PlayerState` inventory field uses. A suit exposes `suit::weaponPositionCount`
 ///   of the four positions, always the lowest ones. `k_arm`: the utility
-///   arm as a small-capacity weapon slot, occupied iff the arm fires a weapon (`armItemForWeapon ==
-///   ArmItem::k_weapon`) at runtime; never selected by the numbered keys nor `defaultSpawnSlot`
-///   (see `nthWeaponSlot`).
+///   arm as a weapon slot of its own (the railgun, or a small weapon the arm fires), occupied iff
+///   the arm fires a weapon (`armItemForWeapon == ArmItem::k_weapon`) at runtime; never selected by
+///   the numbered keys nor `defaultSpawnSlot` (see `nthWeaponSlot`).
 enum class InventorySlot : std::uint8_t {
     k_melee,
     k_weapon_1,
@@ -75,17 +75,15 @@ static_assert(
 }
 
 /// \brief The capacity rule over `weapons`' four positions (`k_weapon_1..4`; the melee and arm
-///   entries are ignored, `k_none` is ignored): for each class c from large down to sidearm, the
-///   number of carried weapons whose own `weapon::describe(w).category` ranks >= c is at most the
-///   suit's own capacity summed over classes >= c. A melee-category weapon parked in a position
-///   always fails (a position never holds a melee weapon; the melee slot is not one of the four
-///   positions this rule counts).
+///   entries are ignored, `k_none` is ignored). Side arms: their count is at most
+///   `capacity.sidearm`; a side arm rides the side-arm carrier and no other. Small, medium and
+///   large: for each class c from large down to small, the number of carried weapons whose own
+///   category ranks >= c is at most the suit's own capacity summed over classes >= c. A
+///   melee-category or arm-category weapon parked in a position always fails.
 /// \pre Every entry of `weapons` is a valid `weapon::WeaponType`; `suit` is a valid suit (`suit <
 /// suit::SuitType::k_count`, see suit::describe).
-/// \detail Example: heavy with two mediums and no large: mediums+larges = 2 <= 1 + 1 -- one
-///   medium rides the large slot's own share of the capacity; three mediums: 3 <= 2 is false,
-///   rejected. A medium suit may carry three sidearm-category weapons (a pistol in every
-///   position it has): count(>= sidearm) = 3 <= 1+1+1 = 3, accepted (ISSUE 26-09-07-18).
+/// \detail Examples: heavy with two mediums and no large: 2 <= 1 + 1, one medium rides the large
+///   carrier; three mediums: 3 <= 2 is false. Any suit with two side arms: false, whatever is free.
 [[nodiscard]] constexpr bool capacityHolds(
     suit::SuitType suit, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
@@ -116,17 +114,40 @@ static_assert(
                 break;
         }
     }
+    if (n_sidearm > cap.sidearm) return false;
     if (n_large > cap.large) return false;
     if (static_cast<std::uint8_t>(n_large + n_medium) > cap.large + cap.medium) return false;
     if (static_cast<std::uint8_t>(n_large + n_medium + n_small) >
         cap.large + cap.medium + cap.small) {
         return false;
     }
-    if (static_cast<std::uint8_t>(n_large + n_medium + n_small + n_sidearm) >
-        cap.large + cap.medium + cap.small + cap.sidearm) {
-        return false;
-    }
     return true;
+}
+
+/// \brief Whether a valid loadout can put a weapon of category `own` on a carrier of class
+///   `carrier`, ignoring how many carriers a suit has.
+/// \detail `own == k_side_arm`: only `carrier == k_side_arm`. `own == k_small`: `k_small`,
+///   `k_medium`, `k_large` or `k_arm`. `own == k_medium`: `k_medium` or `k_large`.
+///   `own == k_large`: `k_large`. False for every other `own` (`k_melee`, `k_arm`, `k_none`,
+///   `k_count`) and for `carrier` of `k_none`, `k_melee` or `k_count`. Agrees with `carrierClass`
+///   on every set `capacityHolds` accepts, and with `fitsArmSlot` on `k_side_arm`, `k_small`,
+///   `k_medium` and `k_large` weapons. Pure, constexpr.
+[[nodiscard]] constexpr bool carrierTakes(weapon::WeaponCategoryType carrier,
+                                          weapon::WeaponCategoryType own) {
+    using Category = weapon::WeaponCategoryType;
+    switch (own) {
+        case Category::k_side_arm:
+            return carrier == Category::k_side_arm;
+        case Category::k_small:
+            return carrier == Category::k_small || carrier == Category::k_medium ||
+                   carrier == Category::k_large || carrier == Category::k_arm;
+        case Category::k_medium:
+            return carrier == Category::k_medium || carrier == Category::k_large;
+        case Category::k_large:
+            return carrier == Category::k_large;
+        default:
+            return false;
+    }
 }
 
 /// \brief Which of `suit`'s carriers holds the weapon in `slot`, named by the carrier's size
@@ -142,10 +163,11 @@ static_assert(
 ///   weapon has another category, gets its own category. Consequences: when `capacityHolds(suit,
 ///   weapons)`, every occupied position gets a class at least its own category and no class is
 ///   returned for more positions than its capacity; when every weapon's category has a carrier
-///   of its own, the result is the weapon's own category. Examples: heavy with `chaingun_m`,
-///   `disc_launcher_m` in positions 3 and 4 -> `k_medium` for position 3, `k_large` for position
-///   4; medium with a pistol in positions 1..3 -> `k_side_arm`, `k_small`, `k_medium`. Pure,
-///   constexpr.
+///   of its own, the result is the weapon's own category; when `capacityHolds` holds, a side arm's
+///   class is `k_side_arm`. Examples: heavy with `chaingun_m`, `disc_launcher_m` in positions 3
+///   and 4 -> `k_medium` for position 3, `k_large` for position 4; medium with a pistol in
+///   positions 1..3, a raw array `capacityHolds` rejects -> `k_side_arm`, `k_small`, `k_medium`.
+///   Pure, constexpr.
 [[nodiscard]] constexpr weapon::WeaponCategoryType carrierClass(suit::SuitType suit,
                                                                 SlotWeapons const& weapons,
                                                                 InventorySlot slot) {
@@ -206,12 +228,10 @@ static_assert(toNanos(k_robot_arm_draw_duration) % toNanos(k_slot_switch_granula
 ///   (the occupied arm slot) and `k_large` (the heavy's large arm) -> `k_robot_arm_draw_duration`;
 ///   every other class (small, medium, melee, an empty slot) ->
 ///   `suit::describe(suit).slot_switch_duration`.
-/// \detail The carrier decides, never the weapon's own category: a pistol that `carrierClass`
-///   puts on a small carrier (the suit's side-arm carrier already taken) switches in the full
-///   suit duration, and only the one slot carried by the side-arm carrier is fast. The slot being
-///   switched away from plays no part (its put-away is presentation only,
-///   animation/weapon_progress.hpp `slotStowProgress`). Always > 0 (every suit's duration is
-///   > 0). Pure, constexpr.
+/// \detail The carrier decides, never the weapon's own category: the slot the side-arm carrier
+///   carries is the fast one. The slot being switched away from plays no part (its put-away is
+///   presentation only, animation/weapon_progress.hpp `slotStowProgress`). Always > 0 (every suit's
+///   duration is > 0). Pure, constexpr.
 /// \pre `suit` is a valid suit::SuitType; `slot` < `k_inventory_slot_count`.
 [[nodiscard]] constexpr NanosecondI64 slotSwitchDuration(suit::SuitType suit,
                                                          SlotWeapons const& weapons,
@@ -230,7 +250,7 @@ static_assert(toNanos(k_robot_arm_draw_duration) % toNanos(k_slot_switch_granula
 /// \brief A player's suit plus what sits in each of its six inventory slots
 ///   (`weapon::WeaponType::k_none` = empty). The sixth, `InventorySlot::k_arm`, holds the arm's own
 ///   weapon: one arm weapon per combination (a grenade or mine of one behavior x payload, the
-///   grapple, the protector), the railgun, or a sidearm/small weapon the arm fires;
+///   grapple, the protector), the railgun, or a small weapon the arm fires;
 ///   an empty arm slot throws the default grenade (`weapon::k_default_arm_throw`). The one source
 ///   of truth for "what can this player fire" -- `PlayerState` derives its
 ///   `weapons`/`arm_weapon`/`arm_item` from it at spawn (`armWeapon`, `armItemForWeapon`), the wire
@@ -241,14 +261,12 @@ struct Loadout {
 };
 
 /// \brief Whether `t` may sit in the arm slot: an arm item (throwable, grapple, protector,
-///   marker), the
-///   railgun, or a sidearm/small weapon; never `weapon::WeaponType::k_flag_throw` (the flag is
-///   picked up, never equipped).
+///   marker), the railgun, or a small-category weapon. Never a side arm, a medium or large weapon,
+///   `k_none` or `weapon::WeaponType::k_flag_throw`.
 [[nodiscard]] constexpr bool fitsArmSlot(weapon::WeaponType t) {
     if (t == weapon::WeaponType::k_flag_throw) return false;
     if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return true;
-    weapon::WeaponCategoryType const c = weapon::category(t);
-    return c == weapon::WeaponCategoryType::k_side_arm || c == weapon::WeaponCategoryType::k_small;
+    return weapon::category(t) == weapon::WeaponCategoryType::k_small;
 }
 
 /// \brief The weapon the arm of `loadout` holds: its arm slot, or `weapon::k_default_arm_throw` for
@@ -260,7 +278,7 @@ struct Loadout {
 }
 
 /// \brief What the arm does with `w`: throw it (a grenade or mine), place a protector or a marker
-///   turret, cast the grapple, or fire it as a weapon (the railgun, a sidearm/small weapon).
+///   turret, cast the grapple, or fire it as a weapon (the railgun, a small weapon).
 [[nodiscard]] constexpr ArmItem armItemForWeapon(weapon::WeaponType w) {
     if (weapon::isArmThrowable(w)) return ArmItem::k_grenade;
     if (w == weapon::WeaponType::k_protector) return ArmItem::k_protector_turret;
@@ -371,8 +389,8 @@ static_assert(
 /// \brief The arm weapon a loadout screen's separate choices name: the throwable of `behavior` x
 ///   `payload` for `k_grenade` (`weapon::k_default_arm_throw` if no throwable has that pair), the
 ///   protector/marker/grapple for theirs, `fired` for `k_weapon` (`k_railgun` if `fired` is
-///   `k_none`, an arm item or does not fit the arm slot); `weapon::k_default_arm_throw` for
-///   anything else (the flag).
+///   `k_none`, an arm item or does not fit the arm slot, so a side arm reads as `k_railgun`);
+///   `weapon::k_default_arm_throw` for anything else (the flag).
 [[nodiscard]] constexpr weapon::WeaponType armWeaponForChoices(ArmItem item,
                                                                weapon::ImpactBehavior behavior,
                                                                weapon::PayloadType payload,
@@ -582,8 +600,8 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 ///   (`weapon::describe(...).category`, the sidearm < small < medium < large ladder `slot.hpp`'s
 ///   `weapon::WeaponCategoryType` declares) ranks highest.
 /// \pre None; every input is answered, including an all-empty-non-melee loadout.
-/// \detail A tie (two occupied positions whose weapons share a category, e.g. two sidearm-
-///   category weapons in a medium suit's `k_weapon_1`/`k_weapon_2`) resolves to the HIGHER slot
+/// \detail A tie (two occupied positions whose weapons share a category, e.g. two small-category
+///   weapons in a heavy suit's `k_weapon_1`/`k_weapon_2`) resolves to the HIGHER slot
 ///   index. Falls back to the melee slot (`InventorySlot::k_melee`) when no non-melee, non-arm
 ///   position is occupied -- the arm slot (`InventorySlot::k_arm`) is never returned, even when
 ///   it is the loadout's only occupied non-melee slot (it is not the spawn

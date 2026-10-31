@@ -138,10 +138,12 @@ TEST(LoadoutStatsTest, ArmLineNamesTheRailgunAndItsPouchCountWhenArmItemIsWeapon
 TEST(LoadoutStatsTest, ArmLineNamesTheArmWeaponWhenArmItemIsWeaponWithANonRailgunRow) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_pistol;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_disc_launcher_s;
     LoadoutStats const stats = loadoutStats(loadout);
     EXPECT_EQ(stats.arm_line,
-              "Arm: " + std::string(weapon::describe(weapon::WeaponType::k_pistol).display_name));
+              "Arm: " + std::string(
+                            weapon::describe(weapon::WeaponType::k_disc_launcher_s).display_name));
 }
 
 // The grapple gets its own "<n> x Grapple" line, mirroring the plain grenade's own
@@ -493,12 +495,13 @@ TEST(CapacityPipRowsTest, LightSuitHasNoMediumOrLargeRow) {
     }
 }
 
-// (c) A medium suit with three sidearms: they borrow the bigger rows, each filling only a
-// sidearm's pips; (d) equal classes: the lower position gets the smaller row.
+// (c) Three sidearms on a medium suit, a raw array capacityHolds rejects: the pip view still
+// gives each a bigger row, filling only a sidearm's pips; (d) equal classes: the lower position
+// gets the smaller row.
 TEST(CapacityPipRowsTest, SidearmsBorrowBiggerRowsLowerPositionFirst) {
     Loadout loadout = clearedLoadout(suit::SuitType::k_medium);
     for (int i = 0; i < 3; ++i) loadout.weapons[weaponIndex(i)] = weapon::WeaponType::k_pistol;
-    ASSERT_TRUE(capacityHolds(loadout.suit, loadout.weapons));
+    ASSERT_FALSE(capacityHolds(loadout.suit, loadout.weapons));
     ASSERT_EQ(weapon::describe(weapon::WeaponType::k_pistol).category,
               weapon::WeaponCategoryType::k_side_arm);
 
@@ -548,7 +551,8 @@ TEST(CapacityPipRowsTest, UnfitWeaponIsAbsentWhenCapacityHoldsRejects) {
 TEST(CapacityPipRowsTest, MeleeAndArmSlotsNeverTakeARow) {
     Loadout loadout = clearedLoadout(suit::SuitType::k_heavy);
     setArmItem(loadout, ArmItem::k_weapon);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_pistol;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_disc_launcher_s;
     for (CapacityPipRow const& r : capacityPipRows(loadout)) {
         EXPECT_FALSE(r.position.has_value());
         EXPECT_EQ(r.filled, 0);

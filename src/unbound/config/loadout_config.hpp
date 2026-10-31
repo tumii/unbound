@@ -31,9 +31,9 @@ namespace unbound::app {
 ///   every `weapon::k_weapons` row whose own catalogue category IS melee, in table order (today:
 ///   `melee`, `shock_lance`) -- no `none` entry, the melee slot may never sit empty. The arm
 ///   weapon's choices are `none` plus every `weapon::k_weapons` row that is
-///   `arm_only` or whose own category is sidearm/small (the arm slot's own fixed capacity), in
-///   table order: the railgun (`arm_only`) plus every sidearm/small-category weapon (a pistol, a
-///   chaingun S...).
+///   `arm_only` or whose own category is small (the arm slot's own fixed capacity), in table
+///   order: the railgun (`arm_only`) plus every small-category weapon (a chaingun S...); never a
+///   side arm.
 void installLoadoutChoices();
 
 /// \brief A loadout's config tokens: the `loadouts` domain's per-loadout fields other than its
@@ -55,8 +55,9 @@ struct LoadoutTokens {
 /// \brief `tokens` as the sim's `Loadout`, by exactly the mapping `loadoutFromConfig` documents
 ///   (unknown suit token -> `k_light`, unknown weapon or melee token -> `k_none`, grenade
 ///   chassis/payload through `armThrowFromNames`, `arm_item` through `armItemFromToken`,
-///   `arm_weapon` through `weapon::weaponFromName`), then `sanitizeLoadout`; the result always
-///   satisfies `validateLoadout`. Pure.
+///   `arm_weapon` read only for `arm_item = weapon`, where a token that is unrecognized, `none`,
+///   an arm item or does not fit the arm slot reads as `k_railgun`), then `sanitizeLoadout`; the
+///   result always satisfies `validateLoadout`. Pure.
 [[nodiscard]] Loadout loadoutFromTokens(LoadoutTokens const& tokens);
 
 /// \brief `loadout`'s tokens, exactly as `loadoutToConfig` writes them (the grenade
@@ -72,13 +73,14 @@ struct LoadoutTokens {
 ///   `k_none` -- `sanitizeLoadout` below then repairs an empty melee slot back to `k_melee`, the
 ///   blade, per its own rule), the grenade chassis/payload fields mapped
 ///   through `armThrowFromNames` to one arm throwable (a token no arm throwable's behavior/payload
-///   has reads as `k_bouncy`/`k_explosive`), `arm_item` through `armItemFromToken` and
-///   `weapons[InventorySlot::k_arm]` from `arm_weapon` (`weapon::weaponFromName`, read
-///   unconditionally -- it is simply ignored downstream when `arm_item != k_weapon`), then passed
-///   through `sanitizeLoadout` so the result always satisfies `validateLoadout` even for a
-///   hand-edited or ill-fitting file (an ill-fitting `arm_weapon`, or one present while
-///   `arm_item != weapon`, is repaired the same way any other slot mismatch is). Equal to
-///   `loadoutFromTokens` of the loadout's fields.
+///   has reads as `k_bouncy`/`k_explosive`), `arm_item` through `armItemFromToken`, and
+///   `weapons[InventorySlot::k_arm]` from those through `setArmChoices`, then passed through
+///   `sanitizeLoadout` so the result always satisfies `validateLoadout` even for a hand-edited or
+///   ill-fitting file. `arm_weapon` is read only for `arm_item = weapon`: a token that is
+///   unrecognized, `none`, an arm item or does not fit the arm slot (a side arm, a medium or large
+///   weapon) reads as `k_railgun`, not as an empty slot as a numbered position's mismatch does.
+///   For any other `arm_item`, `arm_weapon` is ignored. Equal to `loadoutFromTokens` of the
+///   loadout's fields.
 /// \pre `1 <= i && i <= 9`.
 [[nodiscard]] Loadout loadoutFromConfig(GameConfig const& config, int i);
 
