@@ -1,4 +1,5 @@
-"""Tests for make_info_page.py's weapon viewer and weapon table, written from its docstrings.
+"""Tests for make_info_page.py's weapon viewer, weapon table and story tab, written from its
+docstrings.
 
 Fixtures are hand-built minimal weapon dicts; SIDEARM_ROWS and LEAD_FAMILIES are patched to
 fixture families wherever a test is not about them, so no test depends on the game's catalogue.
@@ -300,7 +301,8 @@ class GeneratorFailureTest(unittest.TestCase):
                     '--timeline', str(root / 'timeline.json'),
                     '--logo-hpp', str(root / 'logo.hpp'),
                     '--stats', str(root / 'stats.json'),
-                    '--design', str(root / 'no-sheet.txt')]
+                    '--design', str(root / 'no-sheet.txt'),
+                    '--background', str(root / 'no-doc.md')]
             errors = io.StringIO()
             with patched(), contextlib.redirect_stderr(errors):
                 code = m.main(argv)
@@ -563,6 +565,61 @@ class WeaponTableTest(unittest.TestCase):
     def test_raises_as_graph_rows_does(self):
         with self.assertRaises(ValueError):
             self.table(family('blaster'), {'thumper': 'grenade_launcher'})
+
+
+class RenderBackgroundTest(unittest.TestCase):
+    def render(self, files):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for name, text in files.items():
+                path = pathlib.Path(tmp) / name
+                path.write_text(text)
+                paths.append(str(path))
+            return m.render_background(paths)
+
+    def test_the_summary_is_quoted_verbatim_one_paragraph_per_block(self):
+        values = self.render({'world.md': '# World\n\nIntro.\n\n## Summary\n\n'
+                                          'One <b> line.\nNext line.\n\n'
+                                          'Second `code` **bold**.\n\n## Tone\n\n- x\n'})
+        self.assertEqual(values, {'STORY_WORLD':
+                                  '<p>One &lt;b&gt; line. Next line.</p>'
+                                  '<p>Second <code>code</code> <strong>bold</strong>.</p>'})
+
+    def test_a_role_colour_hex_table_becomes_swatches_in_order(self):
+        values = self.render({'core.md': '## Summary\n\nS.\n\n## Colours\n\n'
+                                         '| Role | Colour | Hex |\n|---|---|---|\n'
+                                         '| Primary | Dark Blue | `#303E55` |\n'
+                                         '| Emissive | Cyan | `#55CDEB` |\n'})
+        self.assertEqual(values['STORY_CORE_COLOURS'],
+                         '<div class="swatches">'
+                         '<span class="swatch"><i style="background:#303E55"></i>'
+                         'dark blue &middot; primary</span>'
+                         '<span class="swatch"><i style="background:#55CDEB"></i>'
+                         'cyan &middot; emissive</span></div>')
+
+    def test_a_colours_section_without_the_hex_header_gives_no_swatches(self):
+        values = self.render({'suit.md': '## Summary\n\nS.\n\n## Colours\n\n'
+                                         '| Role | Used for |\n|---|---|\n| Primary | Plates. |\n'})
+        self.assertEqual(set(values), {'STORY_SUIT'})
+
+    def test_a_missing_summary_raises_naming_the_file(self):
+        with self.assertRaisesRegex(ValueError, 'merc.md'):
+            self.render({'merc.md': '# MERC\n\n## History\n\n- x\n'})
+
+    def test_a_bad_hex_raises_naming_the_file(self):
+        with self.assertRaisesRegex(ValueError, 'deep.md'):
+            self.render({'deep.md': '## Summary\n\nS.\n\n## Colours\n\n'
+                                    '| Role | Colour | Hex |\n|---|---|---|\n'
+                                    '| Primary | Grey | grey |\n'})
+
+    def test_every_story_marker_of_the_template_has_a_background_doc(self):
+        here = pathlib.Path(__file__).resolve().parent
+        template = (here / 'info_page.html').read_text()
+        markers = {name for name in re.findall(r'<!--__([A-Z_]+)__-->', template)
+                   if name.startswith('STORY_')}
+        self.assertEqual(markers, {'STORY_WORLD', 'STORY_SUIT', 'STORY_CORE', 'STORY_CORE_COLOURS',
+                                   'STORY_DEEP', 'STORY_DEEP_COLOURS', 'STORY_MERC',
+                                   'STORY_MERC_COLOURS'})
 
 
 if __name__ == '__main__':

@@ -1,0 +1,7 @@
+# The background docs, as build inputs for the info page's story tab
+# (//src/unbound/serve:info_page). The files themselves are human-owned.
+filegroup(
+    name = "background_docs",
+    srcs = glob(["*.md"]),
+    visibility = ["//src/unbound/serve:__pkg__"],
+)

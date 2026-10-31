@@ -26,8 +26,8 @@ The only files you create are reference images and their source list, in the git
   The viewer draws the HUD and the menus when its script asks for them; in-game screenshots from the developer, when present, are in the same directory and named as such.
   Read the plan's goal, scope and design first so you know what is supposed to be visible and what is explicitly out of scope.
 - The knowledge base, in this order:
-  - `guidance/unbound - artwork prompt draft.md`: the factions (the core: dark blue, lime, cyan, flowing and octopus-like; the deep: dull grey, yellow, orange, layered and insectile), the three suit classes with their heights and silhouettes, the three-colour rule (primary dominates, secondary only thrusters and visor, tertiary only emissive glow), integrated backpack ridge, manipulator arm, paired auxiliary arms.
-  - `guidance/unbound - fluff.csv`: the setting (frontier mining worlds, post-future meets wild west) and the parties' design words.
+  - `docs/background/suit.md`: the three suit classes with their heights, masses and silhouettes, the three-colour rule (primary dominates, secondary only thrusters, optics and skiing disc, emissive only small glow), built-in thrusters, pack ridge, utility arm, paired auxiliary arms, the heavies' asymmetric back.
+  - `docs/background/core.md`, `deep.md`, `merc.md`: each faction's style and colours (CORE: slate blue, teal, cyan, grown and kraken-like; DEEP: dull grey, yellow, orange, scale mail and insectile; MERC: bone white, crimson, coral red, faceted). `docs/background/world.md`: the setting (post-future meets wild west, a sports league after the war).
   - `guidance/unbound - hud.csv` when the HUD is in scope; `guidance/unbound - menus.csv` when menus are.
   - `docs/backlog/add-advanced-customizable-color-handling.md`: colours have a default, a canonical (map- and skin-defined) and a local override mode; a player may paint every enemy red and every enemy projectile one colour.
   - `docs/TARGET.md` for the end state.
