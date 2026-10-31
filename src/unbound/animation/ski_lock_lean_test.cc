@@ -491,6 +491,140 @@ TEST(PromiseFTest, UnderTheLockTargetTheSoleAndHeadStayWithinTheCapsuleRadius) {
     }
 }
 
+// --- skiLockBoardUp: a steered board turns within the face ---
+
+// Sample tilts, up to the steepest a steered lock line takes; never a statement of that angle.
+constexpr std::array<double, 7> k_tilts_deg = {-45.0, -30.0, -10.0, 0.0, 10.0, 30.0, 45.0};
+
+// A lock face with its plan direction along -x: `z` is dot(normal, up).
+Vec3<double> faceWith(double z) { return Vec3<double>{-std::sqrt(1.0 - z * z), 0.0, z}; }
+constexpr std::array<double, 3> k_face_zs = {0.0, 0.4999, -0.03};  // plumb, 60 deg, overhanging
+
+Vec3<double> tiltedLine(Vec3<double> const& n, double tilt_deg) {
+    Vec3<double> const level = normalized(cross(k_world_up, n));
+    Vec3<double> const m = normalized(k_world_up - n * dot(k_world_up, n));
+    return level * std::cos(tilt_deg * k_deg) + m * std::sin(tilt_deg * k_deg);
+}
+
+PlayerState tiltedOn(suit::SuitType suit, Vec3<double> const& n, double tilt_deg) {
+    PlayerState state = lockedOn(suit, n);
+    state.live.body.ski_heading = tiltedLine(n, tilt_deg);
+    return state;
+}
+
+TEST(SkiLockBoardUpTest, IsEmptyExactlyWhenTheLeanIs) {
+    PlayerState unlocked = tiltedOn(suit::SuitType::k_medium, faceWith(0.0), 30.0);
+    unlocked.live.body.ski_locked = false;
+    EXPECT_FALSE(skiLockBoardUp(unlocked).has_value());
+    EXPECT_FALSE(skiLockBoardUp(lockedOn(suit::SuitType::k_medium, k_world_up)).has_value());
+    EXPECT_TRUE(
+        skiLockBoardUp(tiltedOn(suit::SuitType::k_medium, faceWith(0.0), 30.0)).has_value());
+}
+
+TEST(SkiLockBoardUpTest, IsUnitPerpendicularToTheLineAtTheLevelBoardsAngleToTheFace) {
+    for (double const z : k_face_zs) {
+        Vec3<double> const n = faceWith(z);
+        for (double const tilt : k_tilts_deg) {
+            SCOPED_TRACE(::testing::Message() << "z " << z << " tilt " << tilt);
+            PlayerState const state = tiltedOn(suit::SuitType::k_light, n, tilt);
+            std::optional<Vec3<double>> const board = skiLockBoardUp(state);
+            std::optional<Vec3<double>> const level = skiLockLeanUp(state, k_ski_lock_foot_lean);
+            ASSERT_TRUE(board.has_value());
+            ASSERT_TRUE(level.has_value());
+            EXPECT_NEAR(magnitude(*board), 1.0, 1e-12);
+            EXPECT_NEAR(dot(*board, state.live.body.ski_heading), 0.0, 1e-12);
+            EXPECT_NEAR(dot(*board, n), dot(*level, n), 1e-12);
+        }
+    }
+}
+
+TEST(SkiLockBoardUpTest, ALevelHeadingGivesTheLevelBoardAndNoHeadingExactly) {
+    for (double const z : k_face_zs) {
+        PlayerState state = tiltedOn(suit::SuitType::k_heavy, faceWith(z), 0.0);
+        std::optional<Vec3<double>> const level = skiLockLeanUp(state, k_ski_lock_foot_lean);
+        ASSERT_TRUE(level.has_value());
+        expectVecNear(*skiLockBoardUp(state), *level, 1e-12);
+        state.live.body.ski_heading = Vec3<double>{};
+        Vec3<double> const none = *skiLockBoardUp(state);
+        EXPECT_EQ(none.x, level->x);
+        EXPECT_EQ(none.y, level->y);
+        EXPECT_EQ(none.z, level->z);
+    }
+}
+
+TEST(SkiLockBoardUpTest, ANegatedHeadingGivesTheSameBoard) {
+    for (double const z : k_face_zs) {
+        for (double const tilt : k_tilts_deg) {
+            PlayerState state = tiltedOn(suit::SuitType::k_medium, faceWith(z), tilt);
+            Vec3<double> const forward = *skiLockBoardUp(state);
+            state.live.body.ski_heading = state.live.body.ski_heading * -1.0;
+            expectVecNear(*skiLockBoardUp(state), forward, 1e-12);
+        }
+    }
+}
+
+TEST(BodyMotionTargetSteerTest, TheSoleTakesTheBoardAndTheRollIgnoresTheTilt) {
+    for (double const z : k_face_zs) {
+        for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
+            WeaponAim const aim = aimAt(45.0 * yaw_step, 15.0);
+            double const level_roll =
+                bodyMotionTarget(tiltedOn(suit::SuitType::k_medium, faceWith(z), 0.0), aim)
+                    .board_roll;
+            for (double const tilt : k_tilts_deg) {
+                SCOPED_TRACE(::testing::Message()
+                             << "z " << z << " yaw " << 45 * yaw_step << " tilt " << tilt);
+                PlayerState const state = tiltedOn(suit::SuitType::k_medium, faceWith(z), tilt);
+                BodyMotion const m = bodyMotionTarget(state, aim);
+                expectVecNear(bodySoleFrame(state, aim.frame, m).up, *skiLockBoardUp(state), 1e-9);
+                EXPECT_NEAR(m.board_roll, level_roll, 1e-12);
+            }
+        }
+    }
+}
+
+TEST(BodyMotionTargetSteerTest, TheTargetDoesNotJumpAcrossALineFlip) {
+    WeaponAim const aim = aimAt(30.0, 0.0);
+    for (double const tilt : k_tilts_deg) {
+        PlayerState state = tiltedOn(suit::SuitType::k_light, faceWith(0.0), tilt);
+        BodyMotion const before = bodyMotionTarget(state, aim);
+        state.live.body.ski_heading = state.live.body.ski_heading * -1.0;
+        BodyMotion const after = bodyMotionTarget(state, aim);
+        EXPECT_NEAR(after.root_pitch, before.root_pitch, 1e-12) << tilt;
+        EXPECT_NEAR(after.root_roll, before.root_roll, 1e-12) << tilt;
+        EXPECT_NEAR(after.foot_pitch, before.foot_pitch, 1e-12) << tilt;
+        EXPECT_NEAR(after.foot_roll, before.foot_roll, 1e-12) << tilt;
+        EXPECT_NEAR(after.board_roll, before.board_roll, 1e-12) << tilt;
+    }
+}
+
+TEST(PromiseFTest, ATiltedLineKeepsTheSoleAndHeadWithinTheCapsuleRadius) {
+    for (suit::SuitType const suit : k_suits) {
+        double const radius_mm = MilliMeterF64{suit::describe(suit).radius}.numerical_value_in(mm);
+        for (Vec3<double> const& n : k_axis_normals) {
+            for (double const tilt : {-45.0, 45.0}) {
+                PlayerState const state = tiltedOn(suit, n, tilt);
+                for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
+                    for (int pitch = -45; pitch <= 45; pitch += 15) {
+                        WeaponAim const aim = aimAt(45.0 * yaw_step, pitch);
+                        BodyMotion const m = bodyMotionTarget(state, aim);
+                        SCOPED_TRACE(::testing::Message()
+                                     << suit::name(suit) << " tilt " << tilt << " yaw "
+                                     << 45 * yaw_step << " pitch " << pitch);
+                        EXPECT_LT(horizontalDistanceMm(bodySoleFrame(state, aim.frame, m).origin,
+                                                       feetOf(state)),
+                                  radius_mm);
+                        EXPECT_LT(horizontalDistanceMm(torsoSkeletonPose(state, aim.frame, m)
+                                                           .bones[toUnderlying(Bone::k_head)]
+                                                           .origin,
+                                                       feetOf(state)),
+                                  radius_mm);
+                    }
+                }
+            }
+        }
+    }
+}
+
 // --- promise G ---
 
 // The left side of promise G's inequality for `suit` at `body_lean`, minus its right side, in mm.
