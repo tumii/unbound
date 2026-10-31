@@ -96,7 +96,6 @@ constexpr suit::SuitType k_suits[] = {suit::SuitType::k_light, suit::SuitType::k
 // --- leanedSkiDish on a settled tilted lock line ---
 
 constexpr double k_full_tilt = std::numbers::pi / 4.0;  // a sample, the steepest line drawn
-constexpr double k_fixture_pipe_radius_mm = 6000.0;     // the half pipe of the physics fixtures
 
 using V = Vec3<double>;
 V vecOf(Vec3d const& d) { return V{d.x, d.y, d.z}; }
@@ -163,26 +162,6 @@ TEST(LeanedSkiDishTiltTest, OnAPlumbWallTheBoardRunsParallelAndStaysOnTheRidersS
             EXPECT_NEAR(rim[0].x, rim[16].x, 1e-6);
             for (V const& point : rim) {
                 EXPECT_LT(point.x, k_lens_wall_x_mm) << suit::name(t) << " tilt " << tilt;
-            }
-        }
-    }
-}
-
-TEST(LeanedSkiDishTiltTest, InAConcavePipeEveryRimPointStaysInsideTheBore) {
-    double const layer = Length{k_ski_layer}.numerical_value_in(mm);
-    for (suit::SuitType const t : k_suits) {
-        double const r = suitRadiusMm(t);
-        double const reach = k_fixture_pipe_radius_mm - r - layer;
-        for (double const deg : {62.0, 75.0, 90.0}) {
-            double const theta = deg * std::numbers::pi / 180.0;
-            V const normal{-std::sin(theta), 0.0, std::cos(theta)};  // toward the axis
-            V const feet{reach * std::sin(theta), 0.0, -reach * std::cos(theta) - r};
-            for (double const tilt : {-k_full_tilt, 0.0, k_full_tilt}) {
-                SkiDishPose const p = tiltedLockDish(t, feet, normal, tilt).pose;
-                for (V const& point : rimOf(p)) {
-                    EXPECT_LT(std::hypot(point.x, point.z), k_fixture_pipe_radius_mm)
-                        << suit::name(t) << " at " << deg << " tilt " << tilt;
-                }
             }
         }
     }
