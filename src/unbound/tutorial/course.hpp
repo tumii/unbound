@@ -212,8 +212,9 @@ struct BoothResult {
 /// \brief Weapon booth `booth.weapon` taken by a `suit` holding `weapons` (loadout form: the
 ///   k_arm entry is the arm weapon, k_none for the default throw) with `current_slot` equipped.
 /// \detail The slot: k_arm for a k_arm_weapon booth; for a k_weapon booth by weapon::category:
-///   side arm k_weapon_1, small k_weapon_2, medium k_weapon_3, large k_weapon_4, melee k_melee,
-///   arm k_arm. new = weapons with that slot set to
+///   side arm the lowest of k_weapon_1..4 already holding a side-arm-category weapon, else
+///   k_weapon_1; small k_weapon_2, medium k_weapon_3, large k_weapon_4, melee k_melee, arm k_arm.
+///   new = weapons with that slot set to
 ///   booth.weapon. validateLoadout(Loadout{suit, new}): refusal k_none, weapons new, current_slot
 ///   the booth's slot (unchanged `current_slot` for k_arm). Otherwise: weapons and current_slot
 ///   unchanged, refusal k_needs_medium when validateLoadout(Loadout{k_medium, new}) holds, else

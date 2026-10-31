@@ -72,16 +72,46 @@ TEST(LoadoutRowValidTest, AHandBuiltInvalidRowReadsFalse) {
 
 // --- weaponOptionsForSlot ---
 
+// The option lists on every suit: with a side arm chosen no other position offers one, its own
+// position offers them all, and the arm never does.
+TEST(WeaponOptionsForSlotTest, EverySuitOffersNoSecondSideArmAndNoSideArmOnTheArm) {
+    auto const side_arms_in = [](std::vector<weapon::WeaponType> const& options) {
+        return std::count_if(options.begin(), options.end(), [](weapon::WeaponType w) {
+            return w != weapon::WeaponType::k_none &&
+                   weapon::category(w) == weapon::WeaponCategoryType::k_side_arm;
+        });
+    };
+    std::ptrdiff_t const all_side_arms = std::count_if(
+        weapon::k_weapons.begin(), weapon::k_weapons.end(), [](weapon::WeaponDescription const& d) {
+            return d.category == weapon::WeaponCategoryType::k_side_arm;
+        });
+    ASSERT_GT(all_side_arms, 0);
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Loadout row{s, {}};
+        row.weapons.fill(weapon::WeaponType::k_none);
+        row.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+        row.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+            weapon::WeaponType::k_pistol;
+        EXPECT_EQ(side_arms_in(weaponOptionsForSlot(row, InventorySlot::k_weapon_1)), all_side_arms)
+            << suit::name(s);
+        EXPECT_EQ(side_arms_in(weaponOptionsForSlot(row, InventorySlot::k_weapon_2)), 0)
+            << suit::name(s);
+        EXPECT_EQ(side_arms_in(weaponOptionsForSlot(row, InventorySlot::k_arm)), 0)
+            << suit::name(s);
+    }
+}
+
 TEST(WeaponOptionsForSlotTest,
-     MediumSlotOnAMediumSuitIncludesPistolChainguSAndDiscMButExcludesMortar) {
+     MediumSlotOnAMediumSuitIncludesChainguSAndDiscMButExcludesSecondPistolAndMortar) {
     std::vector<weapon::WeaponType> const options =
         weaponOptionsForSlot(defaultLoadout(suit::SuitType::k_medium), InventorySlot::k_weapon_3);
     auto const has = [&](weapon::WeaponType w) {
         return std::find(options.begin(), options.end(), w) != options.end();
     };
     EXPECT_TRUE(has(weapon::WeaponType::k_none)) << "k_none must be a valid (empty-slot) option";
-    EXPECT_TRUE(has(weapon::WeaponType::k_pistol));  // sidearm-category, fits the capacity ladder
-    EXPECT_TRUE(has(weapon::WeaponType::k_chaingun_s));       // small-category
+    EXPECT_FALSE(has(weapon::WeaponType::k_pistol));     // the side-arm carrier is already taken
+    EXPECT_TRUE(has(weapon::WeaponType::k_chaingun_s));  // small-category
     EXPECT_TRUE(has(weapon::WeaponType::k_disc_launcher_m));  // medium's own category
     EXPECT_FALSE(has(weapon::WeaponType::k_mortar))
         << "mortar is large-category -- must not fit a medium suit's medium slot";

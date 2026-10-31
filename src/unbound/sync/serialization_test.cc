@@ -215,6 +215,40 @@ TEST(SerializationTest, WorldStateRoundTrips) {
     EXPECT_EQ(signature(restored), signature(original));
 }
 
+// An agent whose arm fires `arm_weapon`, so the arm item agrees and only fitsArmSlot can object.
+WorldState worldWithFiredArmWeapon(weapon::WeaponType arm_weapon) {
+    WorldState w = makeVariedWorld();
+    w.agents.front().spawn.arm_weapon = arm_weapon;
+    w.agents.front().live.arm.item = ArmItem::k_weapon;
+    return w;
+}
+
+TEST(SerializationTest, AnAgentWithASideArmAsArmWeaponFailsToDecode) {
+    std::size_t side_arms = 0;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.category != weapon::WeaponCategoryType::k_side_arm) continue;
+        ++side_arms;
+        std::vector<std::byte> const bytes =
+            serializeWorldState(worldWithFiredArmWeapon(d.type), k_with_loadouts);
+        EXPECT_THROW((void)deserializeWorldState(bytes), std::runtime_error)
+            << weapon::name(d.type);
+    }
+    EXPECT_GT(side_arms, 0U);
+}
+
+TEST(SerializationTest, AnAgentWithASmallGunAsArmWeaponRoundTrips) {
+    std::size_t small_guns = 0;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.category != weapon::WeaponCategoryType::k_small) continue;
+        ++small_guns;
+        WorldState const restored = deserializeWorldState(
+            serializeWorldState(worldWithFiredArmWeapon(d.type), k_with_loadouts));
+        EXPECT_EQ(restored.agents.front().spawn.arm_weapon, d.type) << weapon::name(d.type);
+        EXPECT_EQ(restored.agents.front().live.arm.item, ArmItem::k_weapon) << weapon::name(d.type);
+    }
+    EXPECT_GT(small_guns, 0U);
+}
+
 // The ski field's lock, normal and heading are authoritative
 // movement state the next tick reads, so a client rebuilding an agent from a snapshot must get
 // them back exactly.

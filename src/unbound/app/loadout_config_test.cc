@@ -119,16 +119,16 @@ TEST(InstallLoadoutChoicesTest, CallingTwiceLeavesTheChoicesUnchanged) {
 // fixed literal tokens... config stays physics-free without needing installLoadoutChoices for
 // these three") -- present without ever calling installLoadoutChoices.
 // The arm weapon's own choices are "none" plus every row that is arm_only
-// or whose own category is sidearm/small (the arm slot's own fixed capacity)
-// -- the railgun (arm_only), plus every sidearm/small weapon, but never
-// a medium-or-larger one.
+// or whose own category is small (the arm slot's own fixed capacity)
+// -- the railgun (arm_only), plus every small weapon, but never a side
+// arm or a medium-or-larger one.
 TEST(InstallLoadoutChoicesTest,
-     ArmWeaponChoicesIncludeRailgunPistolAndChaingunSNotChaingunMOrMortar) {
+     ArmWeaponChoicesIncludeRailgunAndChaingunSNotPistolChaingunMOrMortar) {
     installLoadoutChoices();
     std::vector<std::string_view> const& arm_weapon = choicesFor("loadout_1_arm_weapon");
     EXPECT_TRUE(contains(arm_weapon, "none"));
     EXPECT_TRUE(contains(arm_weapon, "railgun"));
-    EXPECT_TRUE(contains(arm_weapon, "pistol"));
+    EXPECT_FALSE(contains(arm_weapon, "pistol"));
     EXPECT_TRUE(contains(arm_weapon, "chaingun_s"));
     EXPECT_FALSE(contains(arm_weapon, "chaingun_m"));
     EXPECT_FALSE(contains(arm_weapon, "mortar"));
@@ -587,6 +587,78 @@ TEST(LoadoutNameTest, NonEmptyNameFieldIsReturnedVerbatim) {
     GameConfig config;
     config.loadout_7_name = "Ambusher";
     EXPECT_EQ(loadoutName(config, 7), "Ambusher");
+}
+
+// Every side-arm-category weapon token, read from the table.
+std::vector<std::string_view> sideArmTokens() {
+    std::vector<std::string_view> tokens;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.category == weapon::WeaponCategoryType::k_side_arm) {
+            tokens.push_back(weapon::name(d.type));
+        }
+    }
+    return tokens;
+}
+
+TEST(InstallLoadoutChoicesTest, ArmWeaponChoicesListNoSideArmOnAnyLoadout) {
+    installLoadoutChoices();
+    ASSERT_FALSE(sideArmTokens().empty());
+    for (std::string_view const key : {"loadout_1_arm_weapon", "loadout_9_arm_weapon"}) {
+        for (std::string_view const token : sideArmTokens()) {
+            EXPECT_FALSE(contains(choicesFor(key), token)) << key << " " << token;
+        }
+    }
+}
+
+TEST(LoadoutFromConfigTest, EverySideArmAsArmWeaponLoadsAsTheRailgun) {
+    for (std::string_view const token : sideArmTokens()) {
+        GameConfig config;
+        config.loadout_1_arm_item = "weapon";
+        config.loadout_1_arm_weapon = std::string(token);
+        Loadout const loadout = loadoutFromConfig(config, 1);
+        EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                  weapon::WeaponType::k_railgun)
+            << token;
+        EXPECT_TRUE(validateLoadout(loadout)) << token;
+    }
+}
+
+// An old heavy config: two side arms in the positions and a third on the arm. It is repaired on
+// load, and the repaired loadout goes through the entry point a live suit change uses.
+TEST(LoadoutConfigNetSmokeTest, AnOldConfigWithSideArmsEverywhereSpawnsTheLeftOneAndTheRailgun) {
+    ASSERT_EQ(weapon::category(weapon::WeaponType::k_pistol),
+              weapon::WeaponCategoryType::k_side_arm);
+    ASSERT_EQ(weapon::category(weapon::WeaponType::k_shotgun),
+              weapon::WeaponCategoryType::k_side_arm);
+    ASSERT_EQ(weapon::category(weapon::WeaponType::k_thumper),
+              weapon::WeaponCategoryType::k_side_arm);
+    LoadoutTokens tokens;
+    tokens.suit = "heavy";
+    tokens.melee = "melee";
+    tokens.weapon_1 = "pistol";
+    tokens.weapon_2 = "shotgun";
+    tokens.weapon_3 = "none";
+    tokens.weapon_4 = "none";
+    tokens.arm_item = "weapon";
+    tokens.arm_weapon = "thumper";
+    Loadout const loadout = loadoutFromTokens(tokens);
+    EXPECT_TRUE(validateLoadout(loadout));
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
+              weapon::WeaponType::k_pistol);
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+              weapon::WeaponType::k_none);
+    EXPECT_EQ(armWeapon(loadout), weapon::WeaponType::k_railgun);
+
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 5000.0));
+    ASSERT_TRUE(
+        server.setAgentSuit(id, loadout.suit, loadout.weapons, defaultSpawnSlot(loadout.weapons)));
+    server.tick();
+
+    WorldState const decoded = deserializeWorldState(server.snapshot());
+    ASSERT_EQ(decoded.agents.size(), 1U);
+    EXPECT_EQ(decoded.agents.front().spawn.arm_weapon, weapon::WeaponType::k_railgun);
+    EXPECT_EQ(decoded.agents.front().live.arm.item, ArmItem::k_weapon);
 }
 
 // --- Smoke: the designated end-to-end scenario ---
