@@ -62,10 +62,12 @@ int fireFamily(WeaponType w) {
         case WeaponType::k_shuriken_launcher_m:
         case WeaponType::k_shuriken_launcher_l:
             return 7;
+        case WeaponType::k_wrist_crossbow:
         case WeaponType::k_impaler_s:
         case WeaponType::k_impaler_m:
         case WeaponType::k_impaler_l:
             return 8;
+        case WeaponType::k_wrist_crossbow_ex:
         case WeaponType::k_impaler_ex_s:
         case WeaponType::k_impaler_ex_m:
         case WeaponType::k_impaler_ex_l:
