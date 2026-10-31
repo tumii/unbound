@@ -26,6 +26,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -219,16 +220,49 @@ TEST(HoldResidualTest, EveryResidualBreaksTheRuleItRelaxes) {
     }
 }
 
-// The ball launcher is a side-arm: every suit's hand-held hold sets cover it.
-TEST(HoldGunSetTest, TheBallLauncherIsInEveryHandHeldSet) {
+// The ball launcher is a side arm: only the side-arm class covers it; small guns fill the others.
+TEST(HoldGunSetTest, TheBallLauncherIsInTheSideArmSetAlone) {
     for (suit::SuitType const suit : k_suits) {
-        EXPECT_FALSE(holdGunSet(suit, HoldClass::k_side_arm).empty()) << suit::name(suit);
-        for (HoldClass const cls :
-             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+        std::vector<weapon::WeaponType> const side_arms = holdGunSet(suit, HoldClass::k_side_arm);
+        EXPECT_NE(
+            std::find(side_arms.begin(), side_arms.end(), weapon::WeaponType::k_ball_launcher),
+            side_arms.end())
+            << suit::name(suit);
+        for (HoldClass const cls : {HoldClass::k_small, HoldClass::k_medium}) {
             std::vector<weapon::WeaponType> const guns = holdGunSet(suit, cls);
             if (guns.empty()) continue;
-            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
+            EXPECT_EQ(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
                       guns.end())
+                << suit::name(suit) << " class " << static_cast<int>(cls);
+            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_chaingun_s),
+                      guns.end())
+                << suit::name(suit) << " class " << static_cast<int>(cls);
+        }
+    }
+}
+
+// Each hand-held class holds exactly the hand-held guns its carrier takes, ascending; a suit
+// without the carrier has an empty set.
+TEST(HoldGunSetTest, AHandHeldSetIsWhatItsCarrierTakes) {
+    using Category = weapon::WeaponCategoryType;
+    for (suit::SuitType const suit : k_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        for (HoldClass const cls :
+             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+            Category const carrier = holdClassCarrier(cls);
+            bool const has = cls == HoldClass::k_side_arm ? cap.sidearm > 0
+                             : cls == HoldClass::k_small  ? cap.small > 0
+                                                          : cap.medium > 0;
+            std::vector<weapon::WeaponType> want;
+            for (std::size_t i = 0;
+                 has && i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                bool const hand_held = own == Category::k_side_arm || own == Category::k_small ||
+                                       own == Category::k_medium;
+                if (hand_held && carrierTakes(carrier, own)) want.push_back(w);
+            }
+            EXPECT_EQ(holdGunSet(suit, cls), want)
                 << suit::name(suit) << " class " << static_cast<int>(cls);
         }
     }

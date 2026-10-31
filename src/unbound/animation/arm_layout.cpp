@@ -28,6 +28,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -555,11 +556,11 @@ std::vector<ArmLayoutStow> stowsOn(suit::SuitType suit, PlayerState const& state
                                    SkeletonPose const& torso, MilliMeterI32 stow_floor_up) {
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
     std::vector<ArmLayoutStow> stows;
-    auto const add_carrier = [&](Category carrier, std::initializer_list<Category> classes) {
+    auto const add_carrier = [&](Category carrier) {
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const c = weapon::category(w);
-            if (std::find(classes.begin(), classes.end(), c) == classes.end()) continue;
+            if (c == Category::k_large || !carrierTakes(carrier, c)) continue;
             WeaponBoxPose const box = tubeKeyPoseOn(
                 suit, torso, w, *tubeStowKeyAt(suit, *tubeStowSlot(carrier), w, stow_floor_up));
             ArmLayoutStow stow{
@@ -574,12 +575,8 @@ std::vector<ArmLayoutStow> stowsOn(suit::SuitType suit, PlayerState const& state
             stows.push_back(stow);
         }
     };
-    if (capacity.small > 0)
-        add_carrier(Category::k_small, {Category::k_side_arm, Category::k_small});
-    if (capacity.medium > 0) {
-        add_carrier(Category::k_medium,
-                    {Category::k_side_arm, Category::k_small, Category::k_medium});
-    }
+    if (capacity.small > 0) add_carrier(Category::k_small);
+    if (capacity.medium > 0) add_carrier(Category::k_medium);
     return stows;
 }
 
@@ -1509,11 +1506,7 @@ std::vector<HandMountViolation> handMountViolations(suit::SuitType suit,
                  ++i) {
                 auto const w = static_cast<weapon::WeaponType>(i);
                 Category const own = weapon::category(w);
-                if (own != Category::k_side_arm && own != Category::k_small &&
-                    own != Category::k_medium) {
-                    continue;
-                }
-                if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
+                if (own == Category::k_large || !carrierTakes(carrier, own)) continue;
                 int spinning = 0;
                 for (WeaponPart const& part : weaponParts(w)) spinning += part.spins ? 1 : 0;
                 std::vector<double> spins = {0.0};
