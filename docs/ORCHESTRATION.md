@@ -20,7 +20,7 @@ this page is the human-facing description and the place to change the setup deli
 | art-critic | Opus 5.5, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
 | debt-critic | Opus 5.5, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
 
-Human-owned: `docs/TARGET.md`, `docs/backlog/`, the CSVs in `guidance/`; no agent writes them.
+Human-owned: `docs/TARGET.md`, `docs/backlog/`, `docs/background/`, the CSVs in `guidance/`; no agent writes them.
 The orchestrator alone writes `guidance/deviation-*.md` (below).
 Nobody pushes to main; denied in `.claude/settings.json`.
 
@@ -91,7 +91,7 @@ Both read only and report to you through the orchestrator.
 **Art critic** (`art-critic`, Opus 5.5).
 The code reviewer no longer judges: too much questionable rendering was greenlit on the strength of code.
 The art critic looks at screenshots only, after the reviewer, and four things: clarity (nothing clutters, text legible, every asset at a glance), rendering artifacts (gaps, clipping, z-fighting,, popping), fidelity to the Tribes lineage and the unbound vision(rolling hills, clean futuristic structures, faction color roles and, and whether a visual survives both the coming cinematic mode and competitive mode with player-chosen outlines and grid lines), and, for ported from Tribes 1/2/Ascend, scale, orientation and base placement the originals.
-Its knowledge base is `guidance/` (the artwork prompt, fluff, hud, menus), the color-handling backlog draft and `TARGET.md`;
+Its knowledge base is `docs/background/` (setting, suits, factions), `guidance/` (hud, menus), the color-handling backlog draft and `TARGET.md`;
 cinematic/competitive vision is carried in the agent file as an interim you write it into `guidance/` or `TARGET.md`, then the agent file should there instead.
 
 Pictures come from the orchestrator: it builds `//tools/scene_viewer` in the, runs it outside the sandbox (no display inside) and hands over one of PNGs with the scene scripts; the script switches the HUD or a on when the plan touches them.
