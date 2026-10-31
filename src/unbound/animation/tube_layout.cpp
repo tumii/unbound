@@ -148,9 +148,10 @@ std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot)
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
         Category const category = weapon::describe(type).category;
-        bool const fits = category == Category::k_side_arm || category == Category::k_small ||
-                          (slot == StowSlot::k_medium && category == Category::k_medium);
-        if (fits) guns.push_back(type);
+        bool const stowable = category == Category::k_small || category == Category::k_medium;
+        Category const carrier =
+            slot == StowSlot::k_medium ? Category::k_medium : Category::k_small;
+        if (stowable && carrierTakes(carrier, category)) guns.push_back(type);
     }
     return guns;
 }

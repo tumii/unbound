@@ -219,8 +219,9 @@ struct ArmLayoutStow {
 };
 
 /// \brief The stow obstacles of `suit` at rest: for the small carrier (when `capacity.small > 0`)
-///   every `k_side_arm` and `k_small` weapon, then for the medium carrier (when `capacity.medium >
-///   0`) every `k_side_arm`, `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order;
+///   every `k_small` weapon, then for the medium carrier (when `capacity.medium > 0`) every
+///   `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order (no side arm: it stows on
+///   no tube);
 ///   each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
 ///   *tubeStowKey(suit, slot, weapon))` (animation/tube_switch.hpp; folded envelope, lying across
 ///   the pack, barrel left, grip back) on the torso of `armLayoutState(suit, 0)` plus, as a
@@ -541,9 +542,9 @@ struct HandMountViolation {
 /// \pre `suit` valid.
 /// \detail For every carrier class `c` of `k_side_arm`, `k_small`, `k_medium` that `suit` has
 ///   (`describe(suit).capacity`) and every weapon `w` whose category is `k_side_arm`, `k_small` or
-///   `k_medium` and ranks `<= c`, at every pitch `p` of `k_arm_layout_pitches`: with `A =
-///   armLayoutAim(suit, p)` and `F = detail::holdFrame(armLayoutState(suit, p), A.frame)`, the box
-///   `detail::heldGunBox(detail::heldGunAt(F, holdAt(curves[holdClass(c)],
+///   `k_medium` with `carrierTakes(c, category(w))`, at every pitch `p` of `k_arm_layout_pitches`:
+///   with `A = armLayoutAim(suit, p)` and `F = detail::holdFrame(armLayoutState(suit, p),
+///   A.frame)`, the box `detail::heldGunBox(detail::heldGunAt(F, holdAt(curves[holdClass(c)],
 ///   detail::aimElevationDeg(A.frame)), w, c), w)`; its parts `weaponPartPoses(box, w, spin, 0, 0,
 ///   c)` at spin 0 and at half a barrel step (`pi / n`, `n` the number of spinning parts; only 0
 ///   when there are none), the trigger box excepted when engaged (it sits in the fist), sampled as
