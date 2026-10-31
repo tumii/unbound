@@ -16,6 +16,7 @@ namespace {
 
 using weapon::WeaponType;
 
+constexpr double k_size_sa = 1.19;
 constexpr double k_size_m = 0.84;
 constexpr double k_size_l = 0.71;
 constexpr double k_remote_freq_scale = 0.8;
@@ -113,6 +114,28 @@ SynthRecipe chaingunFire(WeaponType w) {
     return sized(std::move(recipe), WeaponType::k_chaingun_s, w);
 }
 
+/// \brief The impaler family's fire cue at size s.
+SynthRecipe impalerFire() {
+    return SynthRecipe{{tone(Waveform::k_sine, 1100.0, 600.0, 35.0, 35.0, 0.8, 1.0),
+                        filtered(tone(Waveform::k_saw, 1100.0, 1100.0, 0.0, 60.0, 0.3),
+                                 FilterKind::k_lowpass, 2000.0)},
+                       0.24,
+                       1100.0};
+}
+
+/// \brief The ex-tip impaler family's fire cue at size s: the impaler's plus a low thump.
+SynthRecipe impalerExFire() {
+    SynthRecipe recipe = impalerFire();
+    recipe.layers.push_back(tone(Waveform::k_sine, 220.0, 220.0, 0.0, 80.0, 0.5));
+    return recipe;
+}
+
+/// \brief `recipe` at the side-arm size, one step above s.
+SynthRecipe sideArmSized(SynthRecipe recipe) {
+    scaleFrequencies(&recipe, k_size_sa);
+    return recipe;
+}
+
 /// \brief The k_fire cue of `w` by weapon family (local timbre).
 SynthRecipe fireRecipe(WeaponType w) {
     if (inFamily(WeaponType::k_chaingun_s, w)) return chaingunFire(w);
@@ -131,21 +154,10 @@ SynthRecipe fireRecipe(WeaponType w) {
         return sized(SynthRecipe{{metal}, 0.26, 680.0}, WeaponType::k_shuriken_launcher_s, w);
     }
     if (inFamily(WeaponType::k_impaler_s, w)) {
-        return sized(SynthRecipe{{tone(Waveform::k_sine, 1100.0, 600.0, 35.0, 35.0, 0.8, 1.0),
-                                  filtered(tone(Waveform::k_saw, 1100.0, 1100.0, 0.0, 60.0, 0.3),
-                                           FilterKind::k_lowpass, 2000.0)},
-                                 0.24,
-                                 1100.0},
-                     WeaponType::k_impaler_s, w);
+        return sized(impalerFire(), WeaponType::k_impaler_s, w);
     }
     if (inFamily(WeaponType::k_impaler_ex_s, w)) {
-        return sized(SynthRecipe{{tone(Waveform::k_sine, 1100.0, 600.0, 35.0, 35.0, 0.8, 1.0),
-                                  filtered(tone(Waveform::k_saw, 1100.0, 1100.0, 0.0, 60.0, 0.3),
-                                           FilterKind::k_lowpass, 2000.0),
-                                  tone(Waveform::k_sine, 220.0, 220.0, 0.0, 80.0, 0.5)},
-                                 0.24,
-                                 1100.0},
-                     WeaponType::k_impaler_ex_s, w);
+        return sized(impalerExFire(), WeaponType::k_impaler_ex_s, w);
     }
     if (inFamily(WeaponType::k_grenade_launcher_s, w)) {
         return sized(SynthRecipe{{tone(Waveform::k_sine, 240.0, 140.0, 80.0, 80.0, 0.9, 3.0),
@@ -174,6 +186,10 @@ SynthRecipe fireRecipe(WeaponType w) {
         case WeaponType::k_ball_launcher:
             return SynthRecipe{
                 {tone(Waveform::k_sine, 520.0, 880.0, 90.0, 90.0, 0.9)}, 0.25, 520.0};
+        case WeaponType::k_wrist_crossbow:
+            return sideArmSized(impalerFire());
+        case WeaponType::k_wrist_crossbow_ex:
+            return sideArmSized(impalerExFire());
         case WeaponType::k_mortar:
             return SynthRecipe{{tone(Waveform::k_sine, 120.0, 60.0, 200.0, 200.0, 0.9, 4.0),
                                 noise(FilterKind::k_lowpass, 400.0, 400.0, 0.0, 300.0, 0.5)},

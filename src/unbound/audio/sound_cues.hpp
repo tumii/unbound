@@ -17,15 +17,17 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 /// \brief The recipe of `event`.
 /// \detail By kind:
 ///   - k_fire: by weapon family. Families: pistol; shotgun; thumper; ball launcher; chaingun
-///     (s, m, l); disc launcher (s, m, l); shuriken launcher (s, m, l); impaler (s, m, l); impaler
-///     ex (s, m, l); grenade launcher (s, m, l); mortar; boom blaster (the
-///     loudest fire cue, played once per shot whatever its pellet count); railgun; grapple; marker;
-///     protector; arm throw (every k_grenade_*, k_mine_*, k_ground_mine_*, k_flag_throw); other
-///     (k_none, k_melee, k_shock_lance). Recipes of two families differ; within a sized family
-///     nominal_hz strictly falls s > m > l. A chaingun's recipeDurationNs <= 0.6 x
-///     weapon::describe(w).cooldown. The chaingun family's first layer is a k_sine whose end_hz <
-///     start_hz (a falling thump), and every chaingun's nominal_hz is below the pistol's (local
-///     origin).
+///     (s, m, l); disc launcher (s, m, l); shuriken launcher (s, m, l); impaler (wrist
+///     crossbow, s, m, l); impaler ex (wrist crossbow ex, s, m, l); grenade launcher (s, m, l);
+///     mortar; boom blaster (the loudest fire cue, played once per shot whatever its pellet count);
+///     railgun; grapple; marker; protector; arm throw (every k_grenade_*, k_mine_*,
+///     k_ground_mine_*, k_flag_throw); other (k_none, k_melee, k_shock_lance). Recipes of two
+///     families differ; within a sized family nominal_hz strictly falls s > m > l. In the two
+///     impaler families it strictly falls from the wrist crossbow through s, m, l; the wrist
+///     crossbow is the family's recipe with every frequency times `k_size_sa`. A chaingun's
+///     recipeDurationNs <= 0.6 x weapon::describe(w).cooldown. The chaingun family's first layer is
+///     a k_sine whose end_hz < start_hz (a falling thump), and every chaingun's nominal_hz is below
+///     the pistol's (local origin).
 ///   - k_explosion: by weapon::payload(weapon): explosive, impulse, shock (others as explosive);
 ///     the three differ. Within one payload a larger blastCentreHitpoints(weapon)
 ///     (unbound/game/damage.hpp, the blast load) gives nominal_hz not higher, duration not shorter
