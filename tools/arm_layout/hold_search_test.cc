@@ -219,15 +219,21 @@ TEST(HoldResidualTest, EveryResidualBreaksTheRuleItRelaxes) {
     }
 }
 
-// The ball launcher is a side-arm: every suit's hand-held hold sets cover it.
-TEST(HoldGunSetTest, TheBallLauncherIsInEveryHandHeldSet) {
+// The ball launcher is a side arm: only the side-arm class covers it; small guns fill the others.
+TEST(HoldGunSetTest, TheBallLauncherIsInTheSideArmSetAlone) {
     for (suit::SuitType const suit : k_suits) {
-        EXPECT_FALSE(holdGunSet(suit, HoldClass::k_side_arm).empty()) << suit::name(suit);
-        for (HoldClass const cls :
-             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+        std::vector<weapon::WeaponType> const side_arms = holdGunSet(suit, HoldClass::k_side_arm);
+        EXPECT_NE(
+            std::find(side_arms.begin(), side_arms.end(), weapon::WeaponType::k_ball_launcher),
+            side_arms.end())
+            << suit::name(suit);
+        for (HoldClass const cls : {HoldClass::k_small, HoldClass::k_medium}) {
             std::vector<weapon::WeaponType> const guns = holdGunSet(suit, cls);
             if (guns.empty()) continue;
-            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
+            EXPECT_EQ(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
+                      guns.end())
+                << suit::name(suit) << " class " << static_cast<int>(cls);
+            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_chaingun_s),
                       guns.end())
                 << suit::name(suit) << " class " << static_cast<int>(cls);
         }

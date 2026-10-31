@@ -349,15 +349,18 @@ TEST(ArmPoseTubeLiftTest, AWindupThrowReturnCarriedFlagOrReadyNeverLifts) {
     }
 }
 
-// The ball launcher is a side-arm, so every stow slot a suit has can carry it.
-TEST(TubeSlotGunsTest, EverySlotASuitHasCanStowTheBallLauncher) {
+// A side arm never rides a tube, and every stow slot a suit has carries a small gun.
+TEST(TubeSlotGunsTest, EverySlotASuitHasStowsSmallGunsAndNoSideArm) {
     int slots = 0;
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
             std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
             if (guns.empty()) continue;
             ++slots;
-            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
+            EXPECT_EQ(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
+                      guns.end())
+                << suit::name(suit) << " slot " << static_cast<int>(slot);
+            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_chaingun_s),
                       guns.end())
                 << suit::name(suit) << " slot " << static_cast<int>(slot);
         }
