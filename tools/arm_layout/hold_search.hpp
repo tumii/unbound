@@ -84,10 +84,10 @@ inline constexpr double k_hold_budget_s = 30.0;
 }
 
 /// \brief The guns the hold rules cover for `cls` on `suit`, ascending `WeaponType`: for a
-///   hand-held class every weapon whose category is `k_side_arm`, `k_small` or `k_medium` and
-///   ranks at or below the class; `k_large` (only on a suit with a large carrier, else empty)
-///   every `k_large` and `k_medium` weapon (the large carrier's guns); `k_arm` the railgun and the
-///   grapple. Empty for a class the suit has no carrier of. Pure.
+///   hand-held class every weapon whose category is `k_side_arm`, `k_small` or `k_medium` with
+///   `carrierTakes(holdClassCarrier(cls), category)`; `k_large` (only on a suit with a large
+///   carrier, else empty) every `k_large` and `k_medium` weapon (the large carrier's guns); `k_arm`
+///   the railgun and the grapple. Empty for a class the suit has no carrier of. Pure.
 [[nodiscard]] std::vector<weapon::WeaponType> holdGunSet(suit::SuitType suit, HoldClass cls);
 
 /// \brief One hold sample's state: `suit` holding `weapon` on `cls`'s carrier, at the origin with
