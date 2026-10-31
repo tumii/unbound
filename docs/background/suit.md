@@ -37,7 +37,7 @@ Each faction builds the same classes in its own style and three colours.
 | Thrusters | Built into the suit, not bolted on; no long external nozzles. Main thrust from the lower pack and the left and right upper back; secondary in boot shafts and shoulder pods; small extra thrusters on medium and heavy. Shoulder pods face back and down at rest and swivel outward for sideways dodges. |
 | Thruster glow | Slight glow when idle, bright when firing. Main thrusters leave a visible trail. |
 | Skiing boots | Built in, no visible feature when idle. Skiing shows a round glowing disc under the feet; steering narrows it to an ellipse pointing into the turn. |
-| Utility arm | One large arm from the top of the pack, between the shoulders. A third hand: throws grenades, grabs the flag, steadies tools and guns. Its hand is interchangeable (the arm slot); as a weapon it aims along the targeting laser. |
+| Utility arm | One large arm from the top of the pack, between the shoulders. A third hand: throws grenades, grabs the flag, steadies tools and guns. Its hand is interchangeable (the arm slot); as a weapon it aims along the targeting laser. The default hand tells the faction: CORE three prongs, DEEP four digits, MERC five fingers. |
 | Auxiliary arms | Pairs (left and right) along the sides of the spine ridge, folded at rest, larger toward the top. The upper pairs carry weapons on the back, reload them, pass them under the wearer's arm and steady the firing position. They must be large enough for that. |
 | Forearms | Melee weapon on the left forearm, ready to draw. Side arm on the right forearm; it snaps into the right hand. Targeting laser at the left wrist. |
 | Helmet | Faction-specific (see faction files). |
