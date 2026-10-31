@@ -341,7 +341,8 @@ def suit_summary(suit):
 
 
 def weapon_group(weapon):
-    """Which equipment group a weapon row belongs to; None for rows the page does not show."""
+    """Which equipment group a weapon row belongs to: 'melee', 'sidearm', 'sized', 'deployable',
+    'grenade' or 'arm'; None for rows the page does not show."""
     if weapon['family'] == 'flag':
         return None
     if weapon['category'] == 'melee':
@@ -405,6 +406,8 @@ def weapon_card(rows):
 
 
 def render_weapon_group(weapons, group):
+    """The cards of one `weapon_group` value ('melee', 'sidearm', 'sized', 'deployable', 'grenade'
+    or 'arm'): one card per family among the rows of that group, in first-row order."""
     families = {}
     for weapon in weapons:
         if weapon_group(weapon) == group:
