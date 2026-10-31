@@ -326,6 +326,25 @@ TEST(AttachFlowJumpTest, AJumpLeavesTheWallAndTheNextWallLocksWithTheSameKeysEve
     }
 }
 
+TEST(AttachFlowDefaultsTest, LockOnSkiRideJumpOffAndTheNextWallLocksEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        Flow f = flowFor(suit, KeymapSettings{}, k_along_wall_yaw);
+        ActionLevels const held = levelsOf({k_ski});
+        jumpOff(&f, held, suit::name(suit));
+        EXPECT_TRUE(locksWithinWindow(&f, withJump(held), 2)) << suit::name(suit);
+    }
+}
+
+TEST(AttachFlowDefaultsTest, ReleasingSkiLetsGoEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        Flow f = flowFor(suit, KeymapSettings{}, k_along_wall_yaw);
+        ASSERT_TRUE(locksWithinWindow(&f, levelsOf({k_ski}), 1)) << suit::name(suit);
+        f.once(levelsOf({}));
+        if (f.locked()) f.once(levelsOf({}));
+        EXPECT_FALSE(f.locked()) << suit::name(suit);
+    }
+}
+
 // The jump-off clears a toggle, so in toggle mode ski is pressed once more on the way across.
 TEST(AttachFlowJumpTest, AJumpLeavesTheWallInEveryModeAndTheNextWallLocks) {
     for (ModeCell const& cell : modeCells()) {
