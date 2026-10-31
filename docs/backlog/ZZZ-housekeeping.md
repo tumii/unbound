@@ -23,8 +23,6 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * add weapon: speed lance
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
   * animations - add reload animations for all weapons
-  * extended scoreboard is shown at game end, showing interesting statistics, e.g., number of midairs, longest hang-time midair, fastest grab, etc.
-    * evaluate if we can have a picture-in-picture replay player here so the scenes can be seen -> this would imply we recall "the best" events and mark them also in the replay/timeline, clicking on a stat would jump the player to the kill-cam, or a grab cam (that shows the setup of the route in faster time and the grab again in slowmo etc.)
   * revisit netcode, in detail (understand status quo vs vision)
   * story draft to page / rework art / decide on arms/flags style
   * three faction armors

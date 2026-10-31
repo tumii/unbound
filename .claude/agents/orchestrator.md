@@ -107,7 +107,7 @@ Record the run date and which clusters they accepted or dismissed in a `docs/rep
 The developer reports findings in chat, by `PLAYTEST.md` step ID where one exists.
 Confirmed steps are deleted from `PLAYTEST.md`, never struck through.
 A failed step becomes an issue file (observation verbatim, your best pointer into the code, code link added) and the step is deleted or rewritten.
-A deviation of the game from a CSV row that the developer accepts becomes a `guidance/deviation-<slug>.md`; one still awaiting their decision is a `Decide: ...` issue.
+A deviation of the game from a CSV row that the developer accepts becomes a `guidance/deviation-<slug>.md`; one they want to keep for now and judge in playtests becomes a `guidance/under-playtest-<slug>.md`; one still awaiting their decision is a `Decide: ...` issue.
 Feature ideas are theirs to add to `docs/backlog/`; tell them so rather than filing it for them.
 A defect that clearly belongs to a plan in flight goes to that coder as feedback.
 

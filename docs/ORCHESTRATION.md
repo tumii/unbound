@@ -9,7 +9,7 @@ this page is the human-facing description and the place to change the setup deli
 | Role | Model / effort | Runs as | May write | Enforced by |
 |---|---|---|---|---|
 | planner | Opus 5.5, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
-| orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `docs/issues/`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, `guidance/deviation-*.md` (only on the developer's word), plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
+| orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `docs/issues/`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (only on the developer's word), plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
 | coder | Opus 5.5, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `guidance/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
 | tester | Opus 5.5, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `*_test.py`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
 | reviewer | Opus 5.5, medium | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
@@ -21,7 +21,7 @@ this page is the human-facing description and the place to change the setup deli
 | debt-critic | Opus 5.5, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
 
 Human-owned: `docs/TARGET.md`, `docs/backlog/`, the CSVs in `guidance/`; no agent writes them.
-The orchestrator alone writes `guidance/deviation-*.md` (below).
+The orchestrator alone writes `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (below).
 Nobody pushes to main; denied in `.claude/settings.json`.
 
 The guards are `.claude/hooks/guard-paths.sh` and `guard-bash.sh`, wired as `PreToolUse` hooks in each agent's frontmatter.
@@ -204,7 +204,10 @@ A confirmed step is deleted, never struck through; a failed step becomes an issu
 `# <title>` / `CSV: <file> — "<row>"` / `Code: <what the game does instead>; where: <paths>` / `Why: ...` / `Confirmed by the developer: yes|no`.
 A deviation still awaiting your decision is a `Decide: ...` issue, not a deviation file.
 The orchestrator writes deviation files only on your word (or when migrating ones marked "Confirmed: no"); the CSVs stay human-owned.
-The planner checks `guidance/deviation-*.md` for every CSV row a plan touches.
+`guidance/under-playtest-<slug>.md` parks a small change or a likely deviation that is not finally decided: the game keeps it while playtests judge it, and it is neither a defect nor a `Decide: ...` issue.
+Same shape as a deviation, with `Playtest: <what is being judged>` in place of the confirmation line.
+It ends as a deviation file, or by the game following the CSV, and the file is deleted either way.
+The planner checks `guidance/deviation-*.md` and `guidance/under-playtest-*.md` for every CSV row a plan touches; an under-playtest file is not binding, so a plan may change it, and says so.
 
 ## Update checklist
 

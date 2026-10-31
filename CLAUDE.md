@@ -31,7 +31,7 @@ Never `git push` on main.
 | `docs/backlog/` | Human-owned rough drafts waiting for a plan. Agents never write here. |
 | `docs/plans/PLAN-*.md` | Refined, implementable plans. `PLAN-TEMPLATE.md` is the shape. |
 | `docs/ORCHESTRATION.md` | How the agent loop is run and who owns which file. |
-| `guidance/` | The game-design source of truth (CSVs). Human-owned. `deviation-*.md`: accepted deviations of the game from a CSV row. |
+| `guidance/` | The game-design source of truth (CSVs). Human-owned. `deviation-*.md`: accepted deviations of the game from a CSV row. `under-playtest-*.md`: changes parked for playtesting, not finally decided. |
 
 Issue files: `docs/issues/<sev>-<YY-MM-DD>-<NN>-<slug>.md`, sev crit|high|low|nit; the ID `<YY-MM-DD>-<NN>` omits the severity.
 Code links an issue with `/// \todo ISSUE <id> <title>` (Doxygen), `// ISSUE <id> ...` or `# ISSUE <id> ...`; closing an issue deletes the file and every link.
