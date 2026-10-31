@@ -99,6 +99,26 @@ TEST(GameConfigTest, SerializedDefaultsParseBackIdentically) {
     EXPECT_EQ(round.bind_weapon_prev.primary, defaults.bind_weapon_prev.primary);
 }
 
+TEST(GameConfigTest, AttachModeHoldAndToggleRoundTrip) {
+    for (std::string const mode : {"hold", "toggle"}) {
+        std::vector<std::string> warnings;
+        GameConfig const parsed = parseGameConfig("attach_mode = " + mode + "\n", &warnings);
+        EXPECT_TRUE(warnings.empty()) << mode;
+        EXPECT_EQ(parsed.attach_mode, mode);
+        GameConfig const round = parseGameConfig(serializeGameConfig(parsed), &warnings);
+        EXPECT_TRUE(warnings.empty()) << mode;
+        EXPECT_EQ(round.attach_mode, mode);
+    }
+}
+
+TEST(GameConfigTest, AttachModeSideWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("attach_mode = side\n", &warnings);
+    EXPECT_FALSE(warnings.empty());
+    EXPECT_EQ(config.attach_mode, GameConfig{}.attach_mode);
+    EXPECT_EQ(config.attach_mode, "hold");
+}
+
 TEST(GameConfigTest, OverridesParse) {
     std::string const text =
         "# my setup\n"

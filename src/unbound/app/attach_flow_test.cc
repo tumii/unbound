@@ -186,7 +186,6 @@ bool everLocked(Flow* f, ActionLevels const& levels, int ticks) {
     return any;
 }
 
-KeymapSettings sideSettings() { return KeymapSettings{}; }
 KeymapSettings holdSki() {
     KeymapSettings s;
     s.attach_mode = AttachMode::k_hold;
@@ -223,54 +222,30 @@ Flow flowFor(suit::SuitType suit, KeymapSettings settings, double yaw) {
 constexpr InputAction k_ski = InputAction::k_ski;
 constexpr InputAction k_fwd = InputAction::k_move_forward;
 constexpr InputAction k_left = InputAction::k_move_left;
-constexpr InputAction k_right = InputAction::k_move_right;
 constexpr InputAction k_jump = InputAction::k_jump;
 
 // Looking along +y, k_move_left points -x: toward wall 1.
 
-// -- Criteria 1-3: side mode, keys held before reach ------------------------------------------
+// -- Criteria 1-3: ski held before reach ------------------------------------------
 
-TEST(AttachFlowSideTest, SkiAndTheTowardKeyHeldBeforeReachLockEverySuit) {
+TEST(AttachFlowHoldTest, SkiAndTheTowardKeyHeldBeforeReachLockEverySuit) {
     for (suit::SuitType const suit : k_suits) {
-        Flow f = flowFor(suit, sideSettings(), k_along_wall_yaw);
+        Flow f = flowFor(suit, holdSki(), k_along_wall_yaw);
         EXPECT_TRUE(locksWithinWindow(&f, levelsOf({k_ski, k_left}), 1)) << suit::name(suit);
     }
 }
 
-TEST(AttachFlowSideTest, SkiAndForwardAlongTheWallLockEverySuit) {
+TEST(AttachFlowHoldTest, SkiAndForwardAlongTheWallLockEverySuit) {
     for (suit::SuitType const suit : k_suits) {
-        Flow f = flowFor(suit, sideSettings(), k_along_wall_yaw);
+        Flow f = flowFor(suit, holdSki(), k_along_wall_yaw);
         EXPECT_TRUE(locksWithinWindow(&f, levelsOf({k_ski, k_fwd}), 1)) << suit::name(suit);
     }
 }
 
-TEST(AttachFlowSideTest, SkiAndForwardLookingAtTheWallLockEverySuit) {
+TEST(AttachFlowHoldTest, SkiAndForwardLookingAtTheWallLockEverySuit) {
     for (suit::SuitType const suit : k_suits) {
-        Flow f = flowFor(suit, sideSettings(), std::numbers::pi);
+        Flow f = flowFor(suit, holdSki(), std::numbers::pi);
         EXPECT_TRUE(locksWithinWindow(&f, levelsOf({k_ski, k_fwd}), 1)) << suit::name(suit);
-    }
-}
-
-// -- Criterion 4: the away key ------------------------------------------------------------
-
-TEST(AttachFlowSideTest, TheAwayKeyHeldNeverLocks) {
-    for (suit::SuitType const suit : k_suits) {
-        for (bool const forward : {false, true}) {
-            Flow f = flowFor(suit, sideSettings(), k_along_wall_yaw);
-            ActionLevels const levels =
-                forward ? levelsOf({k_ski, k_fwd, k_right}) : levelsOf({k_ski, k_right});
-            EXPECT_FALSE(everLocked(&f, levels, 120)) << suit::name(suit) << " forward " << forward;
-        }
-    }
-}
-
-TEST(AttachFlowSideTest, PressingTheAwayKeyWhileLockedUnlocksWithinTwoTicks) {
-    for (suit::SuitType const suit : k_suits) {
-        Flow f = flowFor(suit, sideSettings(), k_along_wall_yaw);
-        ASSERT_TRUE(locksWithinWindow(&f, levelsOf({k_ski, k_fwd}), 1)) << suit::name(suit);
-        f.once(levelsOf({k_ski, k_fwd, k_right}));
-        if (f.locked()) f.once(levelsOf({k_ski, k_fwd, k_right}));
-        EXPECT_FALSE(f.locked()) << suit::name(suit);
     }
 }
 
@@ -284,7 +259,6 @@ struct ModeCell {
 
 std::vector<ModeCell> modeCells() {
     return {
-        {"side", sideSettings(), {k_ski, k_fwd}},
         {"hold+ski", holdSki(), {k_ski}},
         {"hold+key", holdKey(), {k_ski, InputAction::k_attach}},
         {"hold+direction", holdDirection(), {k_ski, k_left}},
@@ -343,12 +317,31 @@ void jumpOff(Flow* f, ActionLevels const& held, std::string_view name) {
     }
 }
 
-TEST(AttachFlowJumpTest, AJumpLeavesTheWallAndTheNextWallLocksWithTheSameKeysSideEverySuit) {
+TEST(AttachFlowJumpTest, AJumpLeavesTheWallAndTheNextWallLocksWithTheSameKeysEverySuit) {
     for (suit::SuitType const suit : k_suits) {
-        Flow f = flowFor(suit, sideSettings(), k_along_wall_yaw);
+        Flow f = flowFor(suit, holdSki(), k_along_wall_yaw);
         ActionLevels const held = levelsOf({k_ski, k_fwd});
         jumpOff(&f, held, suit::name(suit));
         EXPECT_TRUE(locksWithinWindow(&f, withJump(held), 2)) << suit::name(suit);
+    }
+}
+
+TEST(AttachFlowDefaultsTest, LockOnSkiRideJumpOffAndTheNextWallLocksEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        Flow f = flowFor(suit, KeymapSettings{}, k_along_wall_yaw);
+        ActionLevels const held = levelsOf({k_ski});
+        jumpOff(&f, held, suit::name(suit));
+        EXPECT_TRUE(locksWithinWindow(&f, withJump(held), 2)) << suit::name(suit);
+    }
+}
+
+TEST(AttachFlowDefaultsTest, ReleasingSkiLetsGoEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        Flow f = flowFor(suit, KeymapSettings{}, k_along_wall_yaw);
+        ASSERT_TRUE(locksWithinWindow(&f, levelsOf({k_ski}), 1)) << suit::name(suit);
+        f.once(levelsOf({}));
+        if (f.locked()) f.once(levelsOf({}));
+        EXPECT_FALSE(f.locked()) << suit::name(suit);
     }
 }
 
