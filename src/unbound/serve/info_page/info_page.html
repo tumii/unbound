@@ -5,6 +5,7 @@
 <meta name="description" content="Unbound: a jetpack shooter in the Starsiege: Tribes lineage.">
 <style>
 :root {
+  color-scheme:dark;
   --bg:#14141e; --panel:#1b1b28; --panel-2:#222232; --line:#2e2e42;
   --text:#dde; --dim:#8a8aa0; --accent:#8fd6a0; --accent-dim:#2a5c3a; --cyan:#38e6f0;
   --warn:#ffb454; --warn-bg:#3a2a12; --plan:#7fb3ff; --plan-bg:#16263f;
@@ -144,10 +145,18 @@ table.graph-matrix label { display:inline-flex; align-items:center; gap:0.2em; c
                   font:0.85em var(--mono); color:var(--dim); }
 .graph-controls label { display:flex; align-items:center; gap:0.5em; }
 .graph-controls input { width:10em; max-width:40vw; }
+.graph-controls output { display:inline-block; width:6ch; white-space:nowrap; text-align:right; }
+table.weapon-table.compact th, table.weapon-table.compact td { padding:0.3em 0.35em; }
+table.weapon-table td:last-child { white-space:normal; width:100%; min-width:12em; }
 @media (max-width:700px) {
   .graph-viewer { flex-direction:column; }
   .graph-main { width:100%; }
   .graph-plot { height:280px; }
+  .graph-controls { flex-direction:column; align-items:stretch; }
+  .graph-controls label { display:grid; grid-template-columns:21ch minmax(0, 1fr) 6ch; }
+  .graph-controls input { width:auto; max-width:none; min-width:0; }
+  table.weapon-table th:first-child, table.weapon-table td:first-child { position:sticky; left:0;
+                                                                         background:var(--bg); }
 }
 
 /* blog */
