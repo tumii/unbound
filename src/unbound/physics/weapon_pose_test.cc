@@ -855,6 +855,7 @@ TEST(GrappleMuzzlePointTest, IsUnchangedWhenTheArmSlotsContentChanges) {
 
 // For a single-muzzle side arm the muzzle is exactly the side-arm hold's muzzle anchor on every
 // suit, whatever the side arm's envelope.
+// ISSUE 26-10-31-04 Side-arm shots fly a fixed angle left of the crosshair
 TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySuit) {
     int checked = 0;
     for (suit::SuitType const suit :

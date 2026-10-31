@@ -18,8 +18,8 @@ When behaviour changes, rewrite the affected bullet in place.
 
 ## Current versions
 
-- Snapshot format `k_snapshot_format_version` = 71 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0x12aa6f8c08781feb` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
+- Snapshot format `k_snapshot_format_version` = 72 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
+- Kernel identity `k_kernel_identity_hash` = `0x4997577e2d16a303` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
 - Replay `k_replay_format_version` = 3 (`replay/replay_format.hpp`, "UBRP"; world records carry a replay-only `k_presentation` section); the header stores the snapshot version, so a snapshot bump invalidates recordings. Low period 5, keyframe 500, ring 6000 ticks.
 - `.fpsmap`: unversioned dev format (magic `UNBNDMAP`); rebake all on change.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field = one descriptor edit plus the default file. Wire has no protocol version.
@@ -71,6 +71,7 @@ When behaviour changes, rewrite the affected bullet in place.
 - Fired grenades (thumper, launchers) fly as `k_launcher_grenade` (grenade flight, 40 mm contact, a 40x210 mm cylinder) and spawn kinetic payloads at half damage and half cooldown; forced flag drop only for thrown grenades; fired kinetic push capped (`k_fired_kinetic_push_cap_vs_disc`).
 - Chaingun spin-up S/M/L 250/500/750 ms (`weaponSpinup`), spins down at the same rate, a switch resets; `FireGateInputs::spun_up` gates the deciding and in-time authored fire, not late. Chaingun L and shotgun alternate barrels (`muzzleIndexForShot`).
 - Magazines (`stepMagazine`): empty or off-hand auto-reloads (off-hand half rate); manual `bind_reload` (R) only when not full; a reload starting blocks that tick's fire.
+- Wrist crossbows (side arms, impaler and ex-tip families): one bolt, 1 s reload, not automatic; pistol-sized body with one folding bar that never turns, its bore narrower than the bolt by intent.
 - Melee (`resolveMeleeHits`): 250 ms swing latching yaw and pitch at commit; hit = 3D reach, arc in the tilted plane; knockback `hit_impulse`; hand fire and arm launch locked during a swing. Shock lance: commit needs energy >= 250, paid after regen hit or miss; takes 25 % of target energy as armor damage, overcharges, half knockback, never drops a flag.
 - Shock payload: `shockHitpoints` 25 % of target energy x falloff; sets overcharge even at 0 damage. Forced drops (`DamageEvent::flag_drop`): a kinetic grenade direct hit conc-drops (`k_flag_conc_speed_mm_s`), shock drops in place; never on self-hit, spawn-held or suppressed targets; `applyForcedFlagDrops` runs right after projectile collisions.
 - Laser ballistic aim (`physics/ballistic_aim.hpp`): heavy firing a gravity weapon from the large carrier in free heading, with the wrist laser ray ending on a solid or agent, launches the deciding `k_fire` along the low arc onto the mark (else nearest candidate); solver steps gravity and drag, ignores fuse; once per fire. `bind_marker_laser` on the large carrier toggles dumb fire (`AgentLook::large_laser_off`).
