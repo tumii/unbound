@@ -1,6 +1,6 @@
 # PLAN-ski-lock-steering: steer up and down while ski-locked
 
-Status: ready
+Status: in-progress
 Pair: normal
 Backlog source: docs/backlog/ASAP-ski-lock-steering.md ("The lock is not desired as it is ATM, you should be able to still steer up/down in pipes, currently you get locked in one height witch was not intended")
 Concept sources: guidance/unbound - movement.csv rows:
