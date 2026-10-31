@@ -1,9 +1,9 @@
-# Developer decisions: sidearm slots, grenade refill, own mines, committed throw
+# Developer decisions: grenade refill, own mines, committed throw
 
 Area: weapons
 Where: grenade pouch refill; stepMine (src/unbound/physics); src/unbound/physics/physics_world.cpp arm block; isOvercharged
 
-Developer decisions: sidearm slots, grenade refill, own mines, committed throw. Done when every item below is fixed, or recorded as a decision where it says developer call.
+Developer decisions: grenade refill, own mines, committed throw. Done when every item below is fixed, or recorded as a decision where it says developer call.
 
 - [ ] (b) Decide: grenade refill timer starts once when the pouch goes short: The grenade refill timer starts once when the pouch first goes short, not per throw (header-documented): a rapid triple throw refills ~10 s after the first, not the last. Developer to decide whether per-throw is wanted.
 - [ ] (c) A mine detonates on its placer as they walk away: A mine detonates on any contact, teammates included (decided), but its placer must be able to place it and walk away without setting it off. Today both throw variants land 2-4 m from the thrower, inside the 4.8 m radius, so the mine arms already alerted and detonates when the placer walks out. Done when a placer who walks straight out of a fresh mine does not detonate it, while a teammate or enemy contact still does.

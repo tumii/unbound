@@ -18,8 +18,8 @@ When behaviour changes, rewrite the affected bullet in place.
 
 ## Current versions
 
-- Snapshot format `k_snapshot_format_version` = 70 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0x457a515044dcaa22` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
+- Snapshot format `k_snapshot_format_version` = 71 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
+- Kernel identity `k_kernel_identity_hash` = `0x12aa6f8c08781feb` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
 - Replay `k_replay_format_version` = 3 (`replay/replay_format.hpp`, "UBRP"; world records carry a replay-only `k_presentation` section); the header stores the snapshot version, so a snapshot bump invalidates recordings. Low period 5, keyframe 500, ring 6000 ticks.
 - `.fpsmap`: unversioned dev format (magic `UNBNDMAP`); rebake all on change.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field = one descriptor edit plus the default file. Wire has no protocol version.
@@ -62,9 +62,9 @@ When behaviour changes, rewrite the affected bullet in place.
 ### Suits and loadouts
 - Light/medium/heavy rows in `unbound/common/suit`; dash share of the pool rises light to heavy (`static_assert`); eye height 1665/1840/2015 mm. A shield block (`DamageEvent::shield_blocked`) is a hit the shield absorbs.
 - Suit caps (`game/suit_cap.hpp`, `ModeRules::suit_cap_thirds`, keys `suit_cap_*`): ceil(thirds x team size / 3); duel medium only, TDM {3,2,1}. Over-cap spawns get a private line; the funnel greys " full" loadouts by the same rule.
-- `unbound/game/loadout.hpp`: positions `k_weapon_1..4` (light 2 / medium 3 / heavy 4) + melee + arm. Capacity per class light {1,1,0,0}, medium {1,1,1,0}, heavy {1,1,1,1}, cumulative ladder. `weaponFitsLoadout` is the one filter; `carrierClass` picks the carrier. `slotSwitchDuration` = suit duration, or a tenth of it rounded up to 10 ms (20 ms) onto the side-arm carrier; melee and arm throws are ungated.
+- `unbound/game/loadout.hpp`: positions `k_weapon_1..4` (light 2 / medium 3 / heavy 4) + melee + arm. Capacity per class light {1,1,0,0}, medium {1,1,1,0}, heavy {1,1,1,1}; a side arm rides the side-arm carrier only, small, medium and large are a cumulative ladder (`carrierTakes`). `weaponFitsLoadout` is the one filter; `carrierClass` picks the carrier. `slotSwitchDuration` = suit duration, or a tenth of it rounded up to 10 ms (20 ms) onto the side-arm carrier; melee and arm throws are ungated.
 - Loadout config: `loadout_N_{name,suit,melee,weapon_1..4,grenade_chassis,grenade_payload,arm_item,arm_weapon}`, N = 1..9; `bind_loadout_1..9` (keypad) pick for the next spawn. Loadout screen (L); browser tab `GET /loadout_tables`.
-- Arm (`AgentSpawn::arm_weapon`; `ArmItem`): grenade, `k_protector_turret` (needs >= 5 grenade slots: heavy), `k_marker_turret`, `k_weapon` (railgun or arm gun in `InventorySlot::k_arm`), `k_grapple`, `k_flag`. `armCanHandleFlag`: grenade, protector, marker. Pouch 3/4/5, refill one per `k_grenade_reload_ns` 10 s; turret slot cost `grenade_slots_per_unit`. Pouch carries over death.
+- Arm (`AgentSpawn::arm_weapon`; `ArmItem`): grenade, `k_protector_turret` (needs >= 5 grenade slots: heavy), `k_marker_turret`, `k_weapon` (railgun or a small gun in `InventorySlot::k_arm`; never a side arm), `k_grapple`, `k_flag`. `armCanHandleFlag`: grenade, protector, marker. Pouch 3/4/5, refill one per `k_grenade_reload_ns` 10 s; turret slot cost `grenade_slots_per_unit`. Pouch carries over death.
 
 ### Weapons, projectiles, deployables
 - Definitions in `unbound/common/weapon` (tables in MAP); launch speed and `pelletMix` in `weapon_table.hpp` (shotgun: centre + regular pentagon, mean on the aim). Mortar, thumper, launchers: rounded boxes (`roundedCornerRadius`); ball launcher a pistol-sized cylinder.
