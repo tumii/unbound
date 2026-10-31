@@ -815,6 +815,10 @@ def build(args):
 
 
 def main(argv=None):
+    """Parses the command line (`argv`, default sys.argv), builds the page and writes the requested
+    outputs. Returns 0; returns 1 with the message on stderr and no output written when `build`
+    raises ValueError: a schedule or graph-data error (naming weapon and suit for a schedule
+    mismatch) or a `--strict` failure raised that way."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--template', required=True)
     parser.add_argument('--timeline', required=True)
