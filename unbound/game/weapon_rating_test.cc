@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <utility>
 
+#include "unbound/common/extension.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -303,6 +304,28 @@ TEST(NominalShotImpulseTest, ImpulseArmRowIsTwiceTheExplosiveRowOfTheSameChassis
         EXPECT_TRUE(nominalShotImpulse(im) == 2.0 * nominalShotImpulse(ex)) << static_cast<int>(b);
     }
     EXPECT_GT(pairs, 0);
+}
+
+TEST(WristCrossbowRatingTest, BothAreRatedAndInsideTheTolerance) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex}) {
+        ASSERT_TRUE(ratingApplies(w)) << weapon::name(w);
+        weapon::WeaponDescription const& spec = weapon::describe(w);
+        double const target = targetDps(spec.category, spec.firing.profile, spec.payload);
+        EXPECT_NEAR(nominalDps(w), target, k_rating_tolerance * target) << weapon::name(w);
+    }
+}
+
+TEST(WristCrossbowRatingTest, ThePlainBoltTheRateOfFireAndTheBlastFollowTheSmallImpaler) {
+    weapon::WeaponType const small = weapon::WeaponType::k_impaler_s;
+    EXPECT_LT(nominalShotDamage(weapon::WeaponType::k_wrist_crossbow), nominalShotDamage(small));
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex}) {
+        EXPECT_GT(2 * magazineReload(w), weapon::describe(small).cooldown + magazineReload(small))
+            << weapon::name(w);
+    }
+    EXPECT_EQ(extension<weapon::Explosion>(weapon::WeaponType::k_wrist_crossbow_ex)->radius,
+              extension<weapon::Explosion>(weapon::WeaponType::k_impaler_ex_s)->radius);
 }
 
 }  // namespace
