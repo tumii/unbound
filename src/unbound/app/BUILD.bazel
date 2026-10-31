@@ -1459,6 +1459,31 @@ cc_test(
     ],
 )
 
+# Every suit rides a wall with default keys through KeyMapper and stepWorld: the side key toward
+# it climbs, the one away descends, a jump ends the lock.
+cc_test(
+    name = "ski_lock_steer_smoke_test",
+    srcs = ["ski_lock_steer_smoke_test.cc"],
+    deps = [
+        "//src/unbound/shell:ego_context",
+        ":session",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "large_arm_pose_test",
     size = "medium",

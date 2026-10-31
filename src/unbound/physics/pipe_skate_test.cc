@@ -346,4 +346,128 @@ TEST(PipeSkate, ASkiHeldSuitRidesIntoBothBowlsEitherWay) {
     }
 }
 
+namespace {
+
+// --- a ski lock steered in one straight structure half pipe, on its +x wall ---
+
+constexpr std::array<suit::SuitType, 3> k_every_suit = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+constexpr std::uint16_t k_view_py = 16384;  // right is +x, into the +x wall
+
+GameMap straightPipeMap() {
+    GameMap map = chainMap();
+    map.structures = {halfPipe(0.0, 0.0, 0.0)};
+    return map;
+}
+
+// At the ski layer of the wall `theta` up from the pipe's bottom, riding +y near the pipe's start.
+PlayerState onPipeWall(suit::SuitType suit, double theta, double speed) {
+    double const r = suitCapsule(suit).radius_mm.numerical_value_in(mm);
+    double const reach = k_pipe_r - r - Length{k_ski_layer}.numerical_value_in(mm);
+    Vec3<double> const feet{reach * std::sin(theta), -k_len / 2.0 + 500.0,
+                            k_cz - reach * std::cos(theta) - r};
+    return skierAt(suit, feet, {0.0, speed, 0.0});
+}
+
+PlayerInputState lockHeld(bool toward, bool away) {
+    PlayerInputState in;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.view_yaw = k_view_py;
+    in.controls.move_right = toward;
+    in.controls.move_left = away;
+    return in;
+}
+
+struct PipeRide {
+    GameMap const& map;
+    int tick = 0;
+    PlayerState once(PlayerState const& from, PlayerInputState in) {
+        ++tick;
+        TickPoint const now = tickFromNanos(static_cast<std::int64_t>(tick) * k_physics_tick_ns);
+        in.controls.tick = now;
+        return step(from, in, now, map, freeHeading(), map.structures).state;
+    }
+};
+
+double speedOf(PlayerState const& p) { return magnitude(velocityMms(p)); }
+
+void expectExitWithinTheBound(PlayerState const& last, PlayerState const& next,
+                              std::string const& name) {
+    Speed const speed = speedOf(last) * mm / s;
+    double const bound =
+        Speed{skiEdgeCap(speed) * k_physics_tick + Acceleration{k_gravity} * k_physics_tick}
+            .numerical_value_in(mm / s);
+    EXPECT_LE(speedOf(last) - speedOf(next), bound + 2.0) << name;
+}
+
+}  // namespace
+
+TEST(PipeLockSteer, TheSideKeysClimbAndDescendAgainstAnUnsteeredTwin) {
+    GameMap const map = straightPipeMap();
+    constexpr int k_ticks = 25;
+    for (suit::SuitType suit : k_every_suit) {
+        std::string const name(suit::name(suit));
+        PlayerState const start = onPipeWall(suit, 75.0 * k_deg, 14.0);
+        auto const ride = [&](PlayerInputState const& in) {
+            PipeRide pipe{map};
+            PlayerState p = start;
+            for (int t = 0; t < k_ticks; ++t) {
+                p = pipe.once(p, in);
+                EXPECT_TRUE(p.live.body.ski_locked) << name << " tick " << t;
+            }
+            return p;
+        };
+        PlayerState const level = ride(lockHeld(false, false));
+        PlayerState const up = ride(lockHeld(true, false));
+        PlayerState const down = ride(lockHeld(false, true));
+        EXPECT_GT(feetMm(up).z, feetMm(level).z) << name;
+        EXPECT_LT(speedOf(up), speedOf(level)) << name;
+        EXPECT_LT(feetMm(down).z, feetMm(level).z) << name;
+    }
+}
+
+TEST(PipeLockSteer, SteeringDownPastTheLockBandLeavesForSkiingWithinTheExitBound) {
+    GameMap const map = straightPipeMap();
+    for (suit::SuitType suit : k_every_suit) {
+        std::string const name(suit::name(suit));
+        PipeRide pipe{map};
+        PlayerState p = pipe.once(onPipeWall(suit, 66.0 * k_deg, 14.0), lockHeld(false, false));
+        ASSERT_TRUE(p.live.body.ski_locked) << name;
+        bool exited = false;
+        for (int t = 0; t < 120 && !exited; ++t) {
+            PlayerState const next = pipe.once(p, lockHeld(false, true));
+            if (!next.live.body.ski_locked) {
+                exited = true;
+                EXPECT_TRUE(next.live.body.skiing) << name;
+                expectExitWithinTheBound(p, next, name);
+            }
+            p = next;
+        }
+        EXPECT_TRUE(exited) << name;
+    }
+}
+
+TEST(PipeLockSteer, SteeringUpPastTheOverhangEndsTheLockWithinTheExitBound) {
+    GameMap const map = straightPipeMap();
+    for (suit::SuitType suit : k_every_suit) {
+        std::string const name(suit::name(suit));
+        PipeRide pipe{map};
+        PlayerState p = pipe.once(onPipeWall(suit, 80.0 * k_deg, 14.0), lockHeld(false, false));
+        ASSERT_TRUE(p.live.body.ski_locked) << name;
+        double const start_z = feetMm(p).z;
+        bool exited = false;
+        for (int t = 0; t < 120 && !exited; ++t) {
+            PlayerState const next = pipe.once(p, lockHeld(true, false));
+            if (!next.live.body.ski_locked) {
+                exited = true;
+                EXPECT_GT(feetMm(next).z, start_z) << name;
+                expectExitWithinTheBound(p, next, name);
+            }
+            p = next;
+        }
+        EXPECT_TRUE(exited) << name;
+    }
+}
+
 }  // namespace unbound
