@@ -506,7 +506,7 @@ TEST(ApplyDisplaySetupTest, TheSetupMinimumIsTheUiReferenceSize) {
 GameConfig keyDefaults() {
     GameConfig d;
     d.bind_melee = GameConfig::Binding{"V", ""};
-    d.attach_mode = "side";
+    d.attach_mode = "toggle";
     d.jet_down_enabled = true;
     return d;
 }
