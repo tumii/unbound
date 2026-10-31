@@ -795,6 +795,106 @@ TEST(SkiLockBoardClearanceTest, AMapWithoutTerrainIsInfinitelyClear) {
     EXPECT_GT(c, 0.0 * mm);
 }
 
+// --- the steered lock line ---
+
+// A face leaning `tilt_deg` back from plumb, its plan direction out of it along -x.
+Vec3<double> faceNormal(double tilt_deg) {
+    return Vec3<double>{-std::cos(tilt_deg * k_deg), 0.0, std::sin(tilt_deg * k_deg)};
+}
+Vec3<double> const k_line{0.0, 1.0, 0.0};
+constexpr double k_exact = 1e-12;
+
+TEST(SkiLockSteerTest, ReadsHowFarTheKeyPointsIntoTheFace) {
+    Vec3<double> const n = faceNormal(0.0);
+    EXPECT_NEAR(skiLockSteer(n, Vec3<double>{1.0, 0.0, 0.0}), 1.0, k_exact);
+    EXPECT_NEAR(skiLockSteer(n, Vec3<double>{-1.0, 0.0, 0.0}), -1.0, k_exact);
+    EXPECT_NEAR(skiLockSteer(n, Vec3<double>{0.0, 1.0, 0.0}), 0.0, k_exact);
+    EXPECT_NEAR(skiLockSteer(n, Vec3<double>{0.0, -1.0, 0.0}), 0.0, k_exact);
+    EXPECT_EQ(skiLockSteer(n, Vec3<double>{}), 0.0);
+}
+
+TEST(SkiLockSteerTest, AnObliqueKeySteersByTheCosine) {
+    Vec3<double> const n = faceNormal(0.0);
+    for (double deg : {15.0, 45.0, 60.0, 120.0, 170.0}) {
+        Vec3<double> const key{std::cos(deg * k_deg), std::sin(deg * k_deg), 0.0};
+        EXPECT_NEAR(skiLockSteer(n, key), std::cos(deg * k_deg), k_exact) << deg;
+    }
+}
+
+TEST(SkiLockSteerTest, ReadsOnlyTheFacesPlanDirection) {
+    for (double deg : {0.0, 30.0, 75.0, 180.0}) {
+        Vec3<double> const key{std::cos(deg * k_deg), std::sin(deg * k_deg), 0.0};
+        EXPECT_NEAR(skiLockSteer(faceNormal(30.0), key), skiLockSteer(faceNormal(0.0), key),
+                    k_exact)
+            << deg;
+    }
+}
+
+TEST(SkiLockSteerTest, StaysWithinOneEveryWayRound) {
+    for (int plan = 0; plan < 360; ++plan) {
+        double const a = plan * k_deg;
+        Vec3<double> const o{std::cos(a), std::sin(a), 0.0};
+        Vec3<double> const into{-o.x, -o.y, 0.0};
+        EXPECT_LE(skiLockSteer(o, into), 1.0) << plan;
+        EXPECT_GE(skiLockSteer(o, o), -1.0) << plan;
+    }
+}
+
+TEST(SkiLockSteeredLineTest, NoSteerReturnsTheLevelLineExactly) {
+    Vec3<Speed> const backward{0.0 * mm / s, -Speed{k_ski_min_speed}, 0.0 * mm / s};
+    for (Vec3<Speed> const& velocity : {Vec3<Speed>{}, backward}) {
+        Vec3<double> const line = skiLockSteeredLine(k_line, faceNormal(0.0), k_up, 0.0, velocity);
+        EXPECT_EQ(line.x, k_line.x);
+        EXPECT_EQ(line.y, k_line.y);
+        EXPECT_EQ(line.z, k_line.z);
+    }
+}
+
+TEST(SkiLockSteeredLineTest, TiltsByTheSteerTimesTheFullAngle) {
+    for (double steer : {1.0, -1.0, 0.5, -0.5}) {
+        Vec3<double> const line =
+            skiLockSteeredLine(k_line, faceNormal(0.0), k_up, steer, Vec3<Speed>{});
+        EXPECT_NEAR(angleBetween(line, k_line), std::abs(steer) * k_ski_lock_steer_angle, 1e-9)
+            << steer;
+    }
+}
+
+TEST(SkiLockSteeredLineTest, IsAUnitLineInTheFaceAheadOfLevelOnEveryLockFace) {
+    double const overhang_deg = -std::asin(k_ski_overhang_slack / 2.0) / k_deg;
+    for (double tilt : {0.0, 29.5, overhang_deg}) {
+        Vec3<double> const n = faceNormal(tilt);
+        ASSERT_TRUE(isSkiLockFace(n, k_up)) << tilt;
+        for (double steer : {1.0, -1.0, 0.5, -0.25}) {
+            Vec3<double> const line = skiLockSteeredLine(k_line, n, k_up, steer, Vec3<Speed>{});
+            EXPECT_NEAR(magnitude(line), 1.0, 1e-9) << tilt << " " << steer;
+            EXPECT_NEAR(dot(line, n), 0.0, 1e-9) << tilt << " " << steer;
+            EXPECT_GT(dot(line, k_line), 0.0) << tilt << " " << steer;
+        }
+    }
+}
+
+TEST(SkiLockSteeredLineTest, PositiveSteerRisesAtRestAndAlongTheLine) {
+    Vec3<Speed> const along{0.0 * mm / s, 12.0 * m / s, 0.0 * mm / s};
+    Vec3<double> const n = faceNormal(0.0);
+    for (Vec3<Speed> const& velocity : {Vec3<Speed>{}, along}) {
+        EXPECT_GT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, velocity), k_up), 0.0);
+        EXPECT_LT(dot(skiLockSteeredLine(k_line, n, k_up, -1.0, velocity), k_up), 0.0);
+    }
+}
+
+TEST(SkiLockSteeredLineTest, TheTiltMirrorsFromTheMinimumSpeedBackward) {
+    Vec3<double> const n = faceNormal(0.0);
+    Speed const gate{k_ski_min_speed};
+    Vec3<Speed> const at{0.0 * mm / s, -gate, 0.0 * mm / s};
+    Vec3<Speed> const faster{0.0 * mm / s, -2.0 * gate, 0.0 * mm / s};
+    Vec3<Speed> const slower{0.0 * mm / s, -(gate - 0.001 * mm / s), 0.0 * mm / s};
+    Vec3<double> const line_at = skiLockSteeredLine(k_line, n, k_up, 1.0, at);
+    EXPECT_LT(dot(line_at, k_up), 0.0);
+    EXPECT_GT(dot(line_at, k_line), 0.0);
+    EXPECT_LT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, faster), k_up), 0.0);
+    EXPECT_GT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, slower), k_up), 0.0);
+}
+
 TEST(SkiLockBoardClearanceTest, IsPure) {
     GameMap const map = slopeAt(25.0);
     Vec3<Length> const feet = feetMm(1300.0, -900.0, 2500.0);
