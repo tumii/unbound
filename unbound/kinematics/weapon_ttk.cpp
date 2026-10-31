@@ -21,19 +21,6 @@
 namespace unbound {
 namespace {
 
-/// \brief Whole ticks covering `duration`: `ceil(duration / k_physics_tick_ns)`, 0 for a
-///   non-positive duration. Pure.
-std::int64_t ticksCovering(NanosecondI64 duration) {
-    std::int64_t const nanoseconds = duration.numerical_value_in(ns);
-    if (nanoseconds <= 0) return 0;
-    return (nanoseconds + k_physics_tick_ns - 1) / k_physics_tick_ns;
-}
-
-/// \brief The hitpoint pool a fresh `suit` loses before dying: full shield plus full armor. Pure.
-std::int64_t killPool(suit::SuitType suit) {
-    return static_cast<std::int64_t>(k_shield_max_hitpoints) + suit::describe(suit).armor;
-}
-
 /// \brief The smallest n >= 1 with `n * per_hit >= pool`; 0 when `per_hit <= 0`. Pure.
 std::int32_t hitsCovering(std::int64_t pool, std::int64_t per_hit) {
     if (per_hit <= 0) return 0;
@@ -41,6 +28,16 @@ std::int32_t hitsCovering(std::int64_t pool, std::int64_t per_hit) {
 }
 
 }  // namespace
+
+std::int64_t ticksCovering(NanosecondI64 duration) {
+    std::int64_t const nanoseconds = duration.numerical_value_in(ns);
+    if (nanoseconds <= 0) return 0;
+    return (nanoseconds + k_physics_tick_ns - 1) / k_physics_tick_ns;
+}
+
+std::int64_t killHitpoints(suit::SuitType suit) {
+    return static_cast<std::int64_t>(k_shield_max_hitpoints) + suit::describe(suit).armor;
+}
 
 std::optional<DirectHit> directHit(weapon::WeaponType t) {
     if (!isSlotDamageRow(t) && t != weapon::WeaponType::k_railgun) return std::nullopt;
@@ -50,8 +47,11 @@ std::optional<DirectHit> directHit(weapon::WeaponType t) {
         std::max<long long>(1, std::llround(penetratingHitpoints(description.firing.hit_impulse))));
     hit.blast_hp = static_cast<std::int32_t>(std::llround(blastCentreHitpoints(t)));
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(t);
-    if (description.behavior == weapon::ImpactBehavior::k_sticky && fuse != nullptr) {
-        hit.blast_delay = fuse->fuse_after_impact;
+    if (fuse != nullptr) {
+        hit.blast_delay = fuse->arm_delay;
+        if (description.behavior == weapon::ImpactBehavior::k_sticky) {
+            hit.blast_delay = std::max(hit.blast_delay, fuse->fuse_after_impact);
+        }
     }
     hit.pellets = description.firing.pellets;
     return hit;
@@ -89,7 +89,7 @@ std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit) {
         return hitsCovering(suit::describe(suit).armor, meleeHitArmorDamage(t));
     }
     if (!isSlotDamageRow(t) && t != weapon::WeaponType::k_railgun) return 0;
-    return hitsCovering(killPool(suit), shotHitpoints(t));
+    return hitsCovering(killHitpoints(suit), shotHitpoints(t));
 }
 
 std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType suit) {
@@ -98,7 +98,7 @@ std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType sui
     std::int64_t const impact = static_cast<std::int64_t>(hit->pellets) * hit->impact_hp;
     std::int64_t const blast = static_cast<std::int64_t>(hit->pellets) * hit->blast_hp;
     std::int64_t const blast_ticks = ticksCovering(hit->blast_delay);
-    std::int64_t const pool = killPool(suit);
+    std::int64_t const pool = killHitpoints(suit);
     std::int32_t const shots = hitsToKill(t, suit);
     if (shots <= 0) return std::nullopt;
     std::map<std::int64_t, std::int64_t> damage_by_tick;

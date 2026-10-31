@@ -738,6 +738,10 @@ TEST(ConfigServerTest, GetInfoServesTheInfoPage) {
                                     "page-visuals", "page-story", "page-design", "page-blog"}) {
             EXPECT_NE(page->find(section), std::string::npos) << section;
         }
+        for (char const* part : {"id=\"weapon-graph-data\"", "class=\"graph-matrix\"",
+                                 "class=\"stats compact weapon-table\""}) {
+            EXPECT_NE(page->find(part), std::string::npos) << part;
+        }
     });
 }
 
