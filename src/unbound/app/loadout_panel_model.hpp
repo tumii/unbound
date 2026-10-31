@@ -65,7 +65,7 @@ struct LoadoutPanelModel {
     /// `loadoutPanelModel`.
     std::vector<WeaponCardView> weapon_cards;
     /// One line: `LoadoutStats::arm_line` verbatim -- always starts with "Arm: " (already reads
-    /// e.g. "Arm: 3 x Bouncy Explosive", "Arm: 5 shots (middle dot) Railgun", "Arm: Pistol",
+    /// e.g. "Arm: 3 x Bouncy Explosive", "Arm: 5 shots (middle dot) Railgun", "Arm: Chaingun S",
     /// "Arm: 1 x Protector turret", "Arm: 5 x Grapple" depending on `arm_item` -- see that
     /// field's own doc for the exact per-item text).
     std::vector<std::string> arm_lines;

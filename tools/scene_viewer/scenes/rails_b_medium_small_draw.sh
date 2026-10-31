@@ -3,8 +3,8 @@
 # broad flat rail and no trigger grip (it hangs on a robot arm); the claws ride the rail while the
 # gun hangs and through the draw. Accepted: the drawn small gun is out of the arm's reach at level
 # aim, so at 500 and 700 ms the claws stop short of the rail on the line from the arm root. Judge
-# whether the rail under the gun reads as a mounting plate. Run `bazel build //tools/scene_viewer` first; this only runs the already-built
-# binary.
+# whether the rail under the gun reads as a mounting plate. Run `bazel build //tools/scene_viewer`
+# first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
