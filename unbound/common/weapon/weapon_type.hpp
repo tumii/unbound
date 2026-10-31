@@ -15,6 +15,8 @@ enum class WeaponType : U8 {
     k_shotgun,
     k_thumper,
     k_ball_launcher,
+    k_wrist_crossbow,
+    k_wrist_crossbow_ex,
     k_chaingun_s,
     k_chaingun_m,
     k_chaingun_l,
