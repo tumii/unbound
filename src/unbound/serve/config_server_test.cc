@@ -738,9 +738,8 @@ TEST(ConfigServerTest, GetInfoServesTheInfoPage) {
                                     "page-visuals", "page-story", "page-design", "page-blog"}) {
             EXPECT_NE(page->find(section), std::string::npos) << section;
         }
-        // The weapon balance viewer: its data, its check-mark matrix and the weapon table.
-        for (char const* part :
-             {"id=\"weapon-graph-data\"", "class=\"graph-matrix\"", "weapon-table"}) {
+        for (char const* part : {"id=\"weapon-graph-data\"", "class=\"graph-matrix\"",
+                                 "class=\"stats compact weapon-table\""}) {
             EXPECT_NE(page->find(part), std::string::npos) << part;
         }
     });

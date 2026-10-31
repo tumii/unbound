@@ -19,6 +19,10 @@ A deviation note names its sheet in backticks on its `CSV:` line and pins the ro
 quoted fragment of the row's text (optionally led by `key:` naming the row's first cell) or by
 `column \\`key\\``. `--strict` exits 1 when a note pins no row.
 
+Every build checks the weapon schedule against the emitted times to kill: a mismatch, or a
+graph-data ValueError, prints its message (for a schedule mismatch naming weapon and suit) to
+stderr and exits 1, writing no output.
+
 A sheet listed in COLUMN_BANDS continues, from the row whose first cell is the listed text, as
 side-by-side sections: each non-empty cell of that row starts a band of columns that runs to the
 next one, and every band is rendered as a section of its own.
@@ -365,6 +369,9 @@ def ttk(index):
 
 
 def family_title(rows):
+    """The title of a weapon family: the first row's display_name, with a trailing size suffix
+    (' S', ' M', ' L') stripped only when `rows` holds more than one row; a single row keeps its
+    name unchanged."""
     name = rows[0]['display_name']
     return re.sub(r' [SML]$', '', name) if len(rows) > 1 else name
 
@@ -422,7 +429,7 @@ def graph_column(weapon):
 
 def graphed_weapons(weapons):
     """The weapons the viewer draws: `graphed` rows outside the flag family, in input order."""
-    return [w for w in weapons if w.get('graphed') and w['family'] != 'flag']
+    return [w for w in weapons if w['graphed'] and w['family'] != 'flag']
 
 
 def graph_rows(weapons):
@@ -432,8 +439,9 @@ def graph_rows(weapons):
     sidearm whose name or family is a SIDEARM_ROWS key is keyed by that key's value instead, so it
     joins that family's row; any other sidearm gets a row of its own. Row order: the rows of
     LEAD_FAMILIES first, in that order, then the remaining rows in first-appearance order in
-    `weapons` of their non-sidearm weapons (a row without any at its sidearm's position). The title is `family_title` of the row's
-    non-sidearm weapons, or the sidearm's display name for a row without any.
+    `weapons` of their non-sidearm weapons (a row without any at its sidearm's position). The
+    title is `family_title` of the row's non-sidearm weapons, or the sidearm's display name for a
+    row without any.
     Raises ValueError when a SIDEARM_ROWS key names no graphed weapon's name or family, or a
     value or a LEAD_FAMILIES entry names no graphed weapon's family."""
     shown = graphed_weapons(weapons)
@@ -598,12 +606,12 @@ def weapon_notes(w):
         notes.append(f'spin-up {number(w["spinup_s"])}&nbsp;s')
     if w['magazine'] > 0:
         notes.append(f'magazine {w["magazine"]} / {number(w["reload_s"])}&nbsp;s reload')
-    if w.get('arm_delay_s', 0) > 0:
+    if w['arm_delay_s'] > 0:
         notes.append(f'arms after {number(w["arm_delay_s"])}&nbsp;s')
     if w['behavior'] == 'bouncy':
         notes.append('bouncy')
     if w['behavior'] == 'sticky':
-        fuse = w.get('fuse_after_impact_s', 0)
+        fuse = w['fuse_after_impact_s']
         notes.append(f'sticky, blast after {number(fuse)}&nbsp;s' if fuse > 0 else 'sticky')
     if w['category'] == 'arm':
         notes.append('only arm slot')
@@ -628,14 +636,14 @@ def table_row(cells):
     return '<tr>' + ''.join(f'<td>{c}</td>' for c in cells) + '</tr>'
 
 
-def weapon_row(w):
-    """One weapon's row of the unified table."""
+def weapon_row(w, suit_count):
+    """One weapon's row of the unified table, with one TTK cell for each of `suit_count` suits."""
     name = f'<a href="#equipment/weapon-{slug(w["family"])}">{esc(w["display_name"])}</a>'
     per_projectile = w['impact_hp'] + w['blast_hp']
     force = w['hit_impulse'] + w['blast_push']
     cells = [name, TABLE_CATEGORIES.get(w['category'], esc(w['category'])),
              number(w['dps'], 0) if w['dps'] else '']
-    cells += [ttk(i)(w) for i in range(len(w['ttk_s']))]
+    cells += [ttk(i)(w) for i in range(suit_count)]
     cells += [
         f'{number(w["speed_kmh"], 0)}&nbsp;km/h' if w['speed_kmh'] else '',
         f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else '',
@@ -692,12 +700,12 @@ def weapon_table(weapons, suits):
     for _, cells in graph_rows(weapons):
         for column in GRAPH_COLUMNS:
             if column in cells:
-                body.append(weapon_row(cells[column]))
+                body.append(weapon_row(cells[column], len(initials)))
                 placed.add(cells[column]['name'])
-    body += [weapon_row(w) for w in weapons
+    body += [weapon_row(w, len(initials)) for w in weapons
              if weapon_group(w) in ('sidearm', 'sized') and w['name'] not in placed]
     for group in TABLE_GROUPS:
-        body += [weapon_row(w) for w in weapons if weapon_group(w) == group]
+        body += [weapon_row(w, len(initials)) for w in weapons if weapon_group(w) == group]
     payloads = {}
     for w in weapons:
         if weapon_group(w) == 'grenade':
