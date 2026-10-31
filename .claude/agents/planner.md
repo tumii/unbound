@@ -49,6 +49,17 @@ The sections that decide whether the coder and the tester can work without you a
 - **Playtest steps.** What only a human can confirm, with exact settings.
 - **Pair.** Recommend one and let the developer decide: `low` only when the plan is small and every decision is written down (few files, no sim, wire or threading change, a sequencing a cold coder can follow literally); `high` when the developer asks for it or the change is a hard rewrite; `normal` otherwise.
 
+**Containment decides what a plan costs.**
+A coder's cost grows with its turns and with the context those turns carry, and a build or test run grows with the number of targets a change invalidates.
+So split plans by where the change lands, not only by feature:
+- Before writing the plan, count the dependents of every header it changes (`bazel query 'rdeps(//..., <target>)' | wc -l`) and put the counts in the plan's "Blast radius" section.
+  A change to a header that most of the tree includes goes into a plan or a first sequencing step of its own, kept small and API-stable, so the feature plan after it works inside one module subtree.
+- Prefer a plan whose files lie in one module subtree and whose new code sits in new leaf headers and `.cpp` files over one that edits shared headers.
+  Where the draft cannot be built that way, say so in the plan and split the part that touches shared code.
+- A plan that needs more than about a dozen changed files, three or more modules, or more than about 150 coder turns is too large: split it into plans that each leave `main` green and each fit that size.
+  Say in the plan which part is the first one and what the next ones are, in "Out of scope / follow-ups".
+- If the architecture itself makes a draft expensive (a module everything depends on, a header that mixes data and algorithms), name that as a follow-up for the developer rather than absorbing a refactor into the feature.
+
 Decide, do not list options.
 Where the draft is ambiguous, resolve it with the developer now (use `AskUserQuestion`); the coder gets decisions, not choices.
 A plan becomes `Status: ready` only when its open questions are empty.

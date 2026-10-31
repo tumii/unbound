@@ -39,6 +39,10 @@ Each new or changed public declaration, with the Doxygen it will carry. The test
 ReturnType functionName(ArgType arg);
 ```
 
+### Blast radius
+
+Per changed header: its Bazel target and the number of targets that depend on it (`bazel query 'rdeps(//..., <target>)' | wc -l`). Name the headers the whole tree includes and say how the plan keeps edits to them in one small step of their own. State the expected size: changed files, modules touched, rough coder turns. A plan over about a dozen files, three modules or 150 turns is split before it is ready.
+
 ## Acceptance criteria
 
 Checkable statements, one per line. A reviewer compares the diff against these one by one.
@@ -64,6 +68,7 @@ Must be empty before `Status: ready`. Resolve with the developer, record the dec
 - [ ] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
 - [ ] Every number has a source.
 - [ ] No new dependency edge violates MAP.md; no include cycle.
+- [ ] Blast radius filled in; shared-header edits are a step of their own; the plan fits the size limit.
 - [ ] Simulation invariants in GUIDELINES.md hold (pure `stepWorld`, fixed-point state, affine time).
 - [ ] Acceptance criteria and test contract cover every "In" scope line.
 - [ ] Open questions empty.
