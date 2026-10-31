@@ -31,10 +31,10 @@ struct SteadyPitchEntry {
     SteadyPitchInterval interval;
 };
 
-/// \brief The searched steady intervals (`search --suit <suit> --steady`), every gun a small or
-///   medium carrier holds, of every suit; a gun not listed has `k_no_steady_pitch`, which is every
-///   side arm, since a side-arm carrier never steadies. An entry holds for every carrier that holds
-///   the weapon (`k_small` and `k_medium` alike), so the search clears it on all of them. A
+/// \brief The searched steady intervals (`search --suit <suit> --steady`): per suit, the guns that
+///   suit's own small and medium carriers hold; a gun not listed has `k_no_steady_pitch`, which is
+///   every side arm, since a side-arm carrier never steadies. An entry holds for every carrier that
+///   holds the weapon (`k_small` and `k_medium` alike), so the search clears it on all of them. A
 ///   non-empty interval contains level aim with `k_steady_release_pitch_band` to spare on each
 ///   side (`steadyPitchWeight(interval, 0) == 1`).
 /// \todo ISSUE 26-10-19-14 Heavy suit: thin hand-held guns get no left-hand steady
