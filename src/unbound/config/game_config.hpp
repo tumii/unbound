@@ -470,7 +470,8 @@ struct GameConfig {
     bool attach_with_direction = false;
     // "hold" (the default): attach_held tracks the engage signal directly. "toggle": the engage
     // signal's rising edge flips a latch that also clears itself the moment the ego stops being
-    // attached (input/keymap.hpp's KeyMapper).
+    // attached (input/keymap.hpp's KeyMapper). These are the only values: any other value,
+    // "side" included, warns as a bad value and keeps the default "hold".
     std::string attach_mode = "hold";
     // How large a window between two jet-key presses still counts as a
     // double-tap (triggering a dash), milliseconds.
