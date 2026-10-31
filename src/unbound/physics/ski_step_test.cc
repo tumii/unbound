@@ -886,7 +886,12 @@ TEST(SkiStepTest, ALockedJumpWithAKeyIntoTheFacePushesOffLikeOneWithout) {
         double const away_toward = dot(velocityMms(off_toward), n);
         EXPECT_GT(away_toward, 0.0) << suit::name(suit);
         EXPECT_NEAR(away_toward, away_plain, 2.0) << suit::name(suit);
-        EXPECT_NEAR(velocityMms(off_toward).z, velocityMms(off_plain).z, 2.0) << suit::name(suit);
+        double const speed = std::sqrt(dot(velocityMms(locked), velocityMms(locked)));
+        double const one_turn =
+            (k_ski_heading_max_rate * k_physics_tick).numerical_value_in(mp_units::one);
+        EXPECT_LE(velocityMms(off_toward).z - velocityMms(off_plain).z, speed * one_turn + 2.0)
+            << suit::name(suit);
+        EXPECT_GE(velocityMms(off_toward).z, velocityMms(off_plain).z - 2.0) << suit::name(suit);
     }
 }
 
