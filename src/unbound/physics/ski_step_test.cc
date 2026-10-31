@@ -1503,6 +1503,11 @@ TEST(SkiLockSteerStepTest, TheAwayKeyLeavesATerrainPipeLockForSkiingWithinTheExi
             if (!next.live.body.ski_locked) {
                 exited = true;
                 EXPECT_TRUE(next.live.body.skiing) << suit::name(suit);
+                // At the 60 degree contour: the face just left is no lock face, the last one was.
+                EXPECT_GE(next.live.body.ski_normal.z, k_ski_lock_max_up_cos - k_quantum_angle)
+                    << suit::name(suit);
+                EXPECT_LT(body.live.body.ski_normal.z, k_ski_lock_max_up_cos + k_quantum_angle)
+                    << suit::name(suit);
                 Speed const speed = speedMms(body) * mm / s;
                 double const cap_step =
                     Speed{skiEdgeCap(speed) * k_physics_tick}.numerical_value_in(mm / s);
@@ -1787,9 +1792,62 @@ TEST(SkiLockSteerStepTest, ASteeredLockReSimulatesBitIdentically) {
             ASSERT_EQ(x.body.velocity.y, y.body.velocity.y) << suit::name(suit) << " tick " << i;
             ASSERT_EQ(x.vitals.energy, y.vitals.energy) << suit::name(suit) << " tick " << i;
             ASSERT_EQ(x.body.ski_locked, y.body.ski_locked) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.position.x, y.body.position.x) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.velocity.x, y.body.velocity.x) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_heading.x, y.body.ski_heading.x) << suit::name(suit);
             ASSERT_EQ(x.body.ski_heading.y, y.body.ski_heading.y) << suit::name(suit);
             ASSERT_EQ(x.body.ski_heading.z, y.body.ski_heading.z) << suit::name(suit);
         }
+    }
+}
+
+TEST(SkiLockSteerStepTest, TheAwayKeyOverARisingTerrainFloorKeepsTheBoardOnTheLine) {
+    constexpr double k_deg_rise = 10.0;
+    GameMap const map = risingAlongWall(k_deg_rise);
+    for (suit::SuitType suit : k_suits) {
+        double const y0 = -8000.0;
+        double const ground0 = std::tan(k_deg_rise * k_deg) * y0;
+        PlayerState const start = bodyAt(suit, k_wall_face_x_mm - radiusMm(suit) - layerMm(), y0,
+                                         ground0 + minHeightMm(suit) + 50.0, 0.0, 10.0, 0.0);
+        expectLockNeverBelowTheLine(map, start, steered(skiAttach(k_yaw_py), false), k_one_second,
+                                    "rising, away key");
+    }
+}
+
+// flatWithWall plus a low box against the wall from y = 0 on: a structure floor under the line.
+constexpr double k_step_top_mm = 3000.0;
+GameMap wallWithStructureFloor() {
+    GameMap map = flatWithWall();
+    StructurePrimitive floor;
+    floor.kind = StructureKind::k_box;
+    floor.center_x_mm = k_wall_face_x_mm - 5000.0;
+    floor.center_y_mm = 15'000.0;
+    floor.center_z_mm = k_step_top_mm / 2.0;
+    floor.half_x_mm = 5000.0;
+    floor.half_y_mm = 15'000.0;
+    floor.half_z_mm = k_step_top_mm / 2.0;
+    map.structures.push_back(floor);
+    return map;
+}
+
+TEST(SkiLockSteerStepTest, TheAwayKeyOntoAStructureFloorEndsTheLockAsTheNearestSurface) {
+    GameMap const map = wallWithStructureFloor();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState body = bodyAt(suit, k_wall_face_x_mm - radiusMm(suit) - layerMm(), 1000.0,
+                                  k_step_top_mm + 900.0, 0.0, 10.0, 0.0);
+        Stepper stepper{map};
+        body = stepper.once(body, skiAttach(k_yaw_py)).state;
+        ASSERT_TRUE(body.live.body.ski_locked) << suit::name(suit);
+        PlayerInputState const away = steered(skiAttach(k_yaw_py), false);
+        bool ended = false;
+        for (int t = 0; t < k_one_second && !ended; ++t) {
+            body = stepper.once(body, away).state;
+            ended = !body.live.body.ski_locked;
+        }
+        EXPECT_TRUE(ended) << suit::name(suit);
+        EXPECT_TRUE(body.live.body.skiing) << suit::name(suit);
+        EXPECT_GT(body.live.body.ski_normal.z, k_ski_lock_max_up_cos) << suit::name(suit);
+        EXPECT_GE(zMm(body), k_step_top_mm) << suit::name(suit);
     }
 }
 

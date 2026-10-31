@@ -440,6 +440,9 @@ TEST(PipeLockSteer, SteeringDownPastTheLockBandLeavesForSkiingWithinTheExitBound
             if (!next.live.body.ski_locked) {
                 exited = true;
                 EXPECT_TRUE(next.live.body.skiing) << name;
+                // At the 60 degree contour, not earlier.
+                EXPECT_GE(next.live.body.ski_normal.z, k_ski_lock_max_up_cos - 1e-3) << name;
+                EXPECT_LT(p.live.body.ski_normal.z, k_ski_lock_max_up_cos + 1e-3) << name;
                 expectExitWithinTheBound(p, next, name);
             }
             p = next;
@@ -449,7 +452,10 @@ TEST(PipeLockSteer, SteeringDownPastTheLockBandLeavesForSkiingWithinTheExitBound
 }
 
 TEST(PipeLockSteer, SteeringUpPastTheOverhangEndsTheLockWithinTheExitBound) {
-    GameMap const map = straightPipeMap();
+    // The bore runs on past its equator here, so the lock meets the overhang and not a rim.
+    GameMap map = straightPipeMap();
+    map.structures[0].sweep_start_rad = -0.75 * k_pi;
+    map.structures[0].sweep_rad = 1.5 * k_pi;
     for (suit::SuitType suit : k_every_suit) {
         std::string const name(suit::name(suit));
         PipeRide pipe{map};
@@ -462,6 +468,15 @@ TEST(PipeLockSteer, SteeringUpPastTheOverhangEndsTheLockWithinTheExitBound) {
             if (!next.live.body.ski_locked) {
                 exited = true;
                 EXPECT_GT(feetMm(next).z, start_z) << name;
+                // Step 12's reason: no lock face bears the body at the end feet. The last locked
+                // face lay in the top of the band: an upright capsule's upper body meets the bore
+                // near the equator, so the lock ends a little before the face itself overhangs.
+                Vec3<double> const f = feetMm(next);
+                SkiSurface const end =
+                    skiSurface(map, map.structures, Vec3<Length>{f.x * mm, f.y * mm, f.z * mm},
+                               suitCapsule(suit), skiUp(next));
+                EXPECT_FALSE(end.found && isSkiLockFace(end.normal, skiUp(next))) << name;
+                EXPECT_LT(p.live.body.ski_normal.z, 0.2) << name;
                 expectExitWithinTheBound(p, next, name);
             }
             p = next;
