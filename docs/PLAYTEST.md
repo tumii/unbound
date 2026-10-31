@@ -841,6 +841,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Rebuild: change the chaingun M cooldown in `unbound/common/weapon/weapons.hpp`, rebuild the page: graph and table follow (revert afterwards).
 - P-CFG-31 Browser loadouts, side arms (`./play --configure`, Loadouts tab, each suit): the same lists as the loadout screen; the arm-weapon select shows `none` and small guns only. A config with `arm_weapon = pistol` shows `none`, which loads as the railgun. Wrong: a side arm on the arm or a second side arm offered. Over-corrected: small guns missing from the arm.
 - P-CFG-32 Info page, wrist crossbows (`/info`, Equipment, 1280x720 and 1920x1080): both cards under Sidearms; the impaler and ex-tip impaler rows show an SA cell in the graph and the table; each row's link lands on its own card, not on the sized card. Wrong: a jump to the wrong card, an empty SA cell.
+- P-CFG-33 Info page, story tab (`/info`, Story, 1280x720 and 1920x1080): setting and suits cards, then CORE, DEEP and MERC cards, each with its text from `docs/background/` and colour swatches whose names and hex values fit on one label. Wrong: raw markdown, an empty card, a swatch colour that does not match its name.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
