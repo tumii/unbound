@@ -17,7 +17,7 @@ right, gameplay, equipment, engine, visuals, story, original design, and the blo
 | equipment (`#equipment/<part>`) | stats explained, suit comparison table, suit cards, weapon cards per family, grenade chassis x payload matrix, deployables | template prose; every number from `info_stats.json` |
 | engine (`#engine`) | portability, deterministic physics, netcode | template |
 | visuals (`#visuals`) | configurability, watchability | template |
-| story (`#story`) | setting stub, The Core vs. The Deep | template |
+| story (`#story`) | setting, suits, CORE / DEEP / MERC cards with colour swatches | each `## Summary` and faction `## Colours` table of `docs/background/*.md`, verbatim; pictures still stubs |
 | original design (`#design/<sheet>`, `#design/deviation/<note id>`) | every design CSV as written; a pinned row carries a `deviation` button that opens the note under it; the sidebar shows one orange dot per deviation that jumps to and opens it | the CSVs + `deviation-*.md` |
 | blog (`#blog`) | the major milestones, newest first, grouped by month | `timeline.json` |
 
@@ -34,14 +34,14 @@ It is served two ways from one build product:
 ## Decisions taken with the developer
 
 - Served by the config server **and** built standalone (same bytes).
-- Factions are **The Core** and **The Deep** (names, colours and design elements from `docs/art/deep-core-armor-design-language.md`); the sheets' "alliance (army)" / "miners (rebels)" are shown as aliases, the sheets' third party "mercs" gets one line, no faction card.
+- Factions are **CORE**, **DEEP** and **MERC** (text and colours from `docs/background/`, the single source; the template holds only headings, aliases and picture stubs); the sheets' "alliance (army)" / "miners (rebels)" / "mercs" are shown as aliases.
 - Only the **accepted deviations** (the `deviation-*.md` notes) are marked. No per-row implemented/not-implemented audit.
 - Dates live only in `timeline.json`. `scripts/check_docs_refs.py` (a merge gate) rejects dates, `PLAN-`, and the design-sheet directory's path in tracked `.html/.py/.js/.bazel` files; `.json` is not scanned. Keep it that way: no dates in the template or the generator (month headings are filled in by the page's JS from `data-month`), and the generator receives file paths as arguments instead of naming the directory.
 
 ## Where everything is
 
-- `src/unbound/serve/info_page/make_info_page.py` — the generator. Reads the template, `timeline.json`, the logo (the raw SVG literal in `src/unbound/serve/logo_svg.hpp`), the sheets and deviation notes; writes `info.html` and `info_page_html.hpp` (`unbound::k_info_page_html`, raw string delimiter `INFO`). Module docstring documents the inputs and how a deviation note pins a row.
-- `src/unbound/serve/info_page/info_page.html` — the template: all CSS, the landing, story/faction stubs, features prose, and the small router script. Markers `<!--__NAME__-->` are filled by the generator (`LOGO_SVG`, `TIMELINE`, `MILESTONE_COUNT`, `DESIGN_TOC`, `DESIGN_SHEETS`, `DEVIATION_LIST`, `DEVIATION_COUNT`, `SHEET_COUNT`); an unknown or unfilled marker fails the build.
+- `src/unbound/serve/info_page/make_info_page.py` — the generator. Reads the template, `timeline.json`, the logo (the raw SVG literal in `src/unbound/serve/logo_svg.hpp`), the sheets and deviation notes, the background docs (`--background`); writes `info.html` and `info_page_html.hpp` (`unbound::k_info_page_html`, raw string delimiter `INFO`). Module docstring documents the inputs and how a deviation note pins a row.
+- `src/unbound/serve/info_page/info_page.html` — the template: all CSS, the landing, the story tab's skeleton, features prose, and the small router script. Markers `<!--__NAME__-->` are filled by the generator (`LOGO_SVG`, `TIMELINE`, `MILESTONE_COUNT`, `DESIGN_TOC`, `DESIGN_SHEETS`, `DEVIATION_LIST`, `DEVIATION_COUNT`, `SHEET_COUNT`, `STORY_<DOC>` and `STORY_<FACTION>_COLOURS`); an unknown or unfilled marker fails the build.
 - `src/unbound/serve/info_page/timeline.json` — the blog: list of `{date, title, tags, body}`; `body` paragraphs split on a blank line. Hand-curated from the full git history (229 plan merges since the first commit); only major steps.
 - `src/unbound/serve/BUILD.bazel` — genrule `:info_page` (runs the generator with `--strict`, system `python3`), and `:info_page_html.hpp` in `:serve`'s srcs.
 - `guidance/BUILD.bazel` — new; only `filegroup(name = "design_docs")` over `*.csv` and `deviation-*.md`, visible to `//src/unbound/serve`. The CSVs and notes themselves are human-owned and were not touched.
@@ -82,7 +82,7 @@ First thing to do: run those, fix what they find.
 - Blog: milestone selection and wording are the author's judgement from commit subjects; early entries (June–August) are summarised from terse commit messages. The last entry ("A logo") is the `feature/logo` work.
 - Features, Mobility: "the grapple, bouncy and kinetic grenades. Each is either not viable on the way out, or it blocks grabbing and returning the flag" — confirm this states the intended design. In code, `armCanHandleFlag` allows grenade, protector and marker; grapple and railgun cannot handle the flag.
 - Features status marks: Windows and the browser client `in progress`; enemy/own colour overrides and the Raspberry Pi server `planned`. Everything else is described as in the game; claims were checked against `docs/STATUS.md`, not by playing.
-- Story and both faction cards are stubs to be written (background text especially).
+- Story pictures are stubs; the concept drafts in `docs/art/<faction>/` are candidates once approved.
 - `docs/STATUS.md` was already over its 45 KB budget before this branch (~46.1 KB); this branch adds 121 bytes.
 - `info-page-handover.md` itself sits at the repo root; delete it once the work is merged (knowledge docs describe the present, not hand-overs).
 
