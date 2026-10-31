@@ -25,13 +25,16 @@ struct Fuse {
     MilliMeterF64 proximity_radius = 0.0 * mm;  ///< triggers with an agent this close
 };
 
-/// @brief \ref Fuse of every fused weapon (grenades, the ex-tip impaler, the mortar); everything
+/// @brief \ref Fuse of every fused weapon (grenades, the ex-tip crossbows, the mortar); everything
 ///        else triggers on contact or runs out its lifetime
 inline constexpr std::array k_fuse_extensions = std::to_array<ExtensionEntry<WeaponType, Fuse>>(  //
     {
         {//
          .key = WeaponType::k_thumper,
          .value = {.hard_fuse = 5'000'000'000 * ns}},
+        {//
+         .key = WeaponType::k_wrist_crossbow_ex,
+         .value = {.fuse_after_impact = 500'000'000 * ns}},
         {//
          .key = WeaponType::k_impaler_ex_s,
          .value = {.fuse_after_impact = 500'000'000 * ns}},

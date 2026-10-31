@@ -44,9 +44,10 @@ constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 constexpr MilliMeterF64 k_tol = 1e-6 * mm;
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
-constexpr std::array<weapon::WeaponType, 4> k_side_arms = {
-    weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun, weapon::WeaponType::k_thumper,
-    weapon::WeaponType::k_ball_launcher};
+constexpr std::array<weapon::WeaponType, 6> k_side_arms = {
+    weapon::WeaponType::k_pistol,         weapon::WeaponType::k_shotgun,
+    weapon::WeaponType::k_thumper,        weapon::WeaponType::k_ball_launcher,
+    weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex};
 constexpr std::array<double, 5> k_pitches_deg = {-89.0, -45.0, 0.0, 45.0, 89.0};
 
 Vec3<double> aimAt(double yaw_deg, double pitch_deg) {

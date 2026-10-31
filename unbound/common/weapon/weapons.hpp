@@ -114,6 +114,32 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 3'000'000'000 * ns,
          .firing = {}},
         {//
+         .type = WeaponType::k_wrist_crossbow,
+         .name = "wrist_crossbow",
+         .display_name = "Wrist Crossbow",
+         .family = "impaler",
+         .category = WeaponCategoryType::k_side_arm,
+         .projectile = ProjectileType::k_bolt,
+         .behavior = ImpactBehavior::k_impact,
+         .payload = PayloadType::k_kinetic,
+         .cooldown = 1'000'000'000 * ns,
+         .launch_speed = 104'167 * mm / s,
+         .lifetime = 4'000'000'000 * ns,
+         .firing = {.hit_impulse = 748.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
+        {//
+         .type = WeaponType::k_wrist_crossbow_ex,
+         .name = "wrist_crossbow_ex",
+         .display_name = "Ex-Tip Wrist Crossbow",
+         .family = "impaler_ex",
+         .category = WeaponCategoryType::k_side_arm,
+         .projectile = ProjectileType::k_bolt,
+         .behavior = ImpactBehavior::k_sticky,
+         .payload = PayloadType::k_explosive,
+         .cooldown = 1'000'000'000 * ns,
+         .launch_speed = 104'167 * mm / s,
+         .lifetime = 4'000'000'000 * ns,
+         .firing = {.hit_impulse = 112.5 * kg * m / s, .profile = DamageProfile::k_explosive}},
+        {//
          .type = WeaponType::k_chaingun_s,
          .name = "chaingun_s",
          .display_name = "Chaingun S",
@@ -741,8 +767,8 @@ static_assert(detail::everyHitImpulseRowLaunchesRounds(),
 ///          flag throw, boom blaster);
 ///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade,
 ///          k_launcher_grenade, k_mine or k_mortar_shell (disc and shuriken launchers, impalers
-///          incl. ex-tip, grenade launchers, thumper, mortar, ball launcher, every thrown grenade
-///          and hover mine)
+///          and wrist crossbows incl. ex-tip, grenade launchers, thumper, mortar, ball launcher,
+///          every thrown grenade and hover mine)
 [[nodiscard]] constexpr bool countsMidair(WeaponType w) { return describe(projectile(w)).midair; }
 
 /// @brief Whether \p t is thrown or placed by the arm: an arm-category weapon whose projectile is

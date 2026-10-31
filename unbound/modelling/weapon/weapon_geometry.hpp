@@ -101,10 +101,14 @@ inline constexpr MilliMeterI32 k_boom_blaster_half_thickness = 40 * mm;
     }
 }
 
-/// \brief Crossbow limbs: impaler / ex-tip impaler s 2, m 4, l 6 (design data); 0 otherwise.
-///   Counts whole bars: equals `(weaponParts(type).size() - 1) / 2` for those six weapons.
+/// \brief Crossbow bars: impaler / ex-tip impaler s 2, m 4, l 6 (design data); wrist crossbow /
+///   ex-tip wrist crossbow 1; 0 otherwise. Counts whole bars: equals
+///   `(weaponParts(type).size() - 1) / 2` for those eight weapons.
 [[nodiscard]] constexpr U8 crossbowLimbCount(weapon::WeaponType type) {
     switch (type) {
+        case weapon::WeaponType::k_wrist_crossbow:
+        case weapon::WeaponType::k_wrist_crossbow_ex:
+            return 1;
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_ex_s:
             return 2;
@@ -202,15 +206,17 @@ inline namespace modelling {
 }
 
 /// \brief The `(right, up)` half cross-section (`forward` is 0) of `type`'s bore: for every type
-///   but the ball launcher the smallest that holds its drawn round (`r = drawnRoundRadius(type)`)
-///   with `k_weapon_bore_wall` (`w`) around it; for the ball launcher its muzzle, narrower than its
-///   ball. By the constructions of this header:
+///   but the ball launcher and the wrist crossbows the smallest that holds its drawn round (`r =
+///   drawnRoundRadius(type)`) with `k_weapon_bore_wall` (`w`) around it; for those three their
+///   muzzle, narrower than their round. By the constructions of this header:
 ///   - a single bore on the axis (pistol, thumper, grenade launchers s/m/l, mortar, railgun):
 ///     `(r + w, r + w)`; the thumper and grenade launchers fire the 40 mm launcher shell, so
 ///     (45, 45);
 ///   - the ball launcher: its muzzle, the side-arm grip floor's section
 ///     `(k_weapon_side_arm_grip_min_half_section.right, 0,
 ///     k_weapon_side_arm_grip_min_half_section.up)` = (24, 0, 24), not its 150 mm ball plus wall;
+///   - the wrist crossbows: the side-arm grip floor's section, like the ball launcher: the muzzle
+///     is narrower than the bolt's physics radius, by intent;
 ///   - the shotgun (two barrels side by side, `k_shotgun_barrel_gap` apart): `(2 (r + w) +
 ///     k_shotgun_barrel_gap, r + w)`;
 ///   - a disc or shuriken launcher (a flat slot): `(r + w, r * 12 / 100 + w)` (`12/100` =
@@ -224,7 +230,9 @@ inline namespace modelling {
 ///   Zero for every other type (`k_none`, melee, and every arm item but the railgun: none of
 ///   them fires through a bore).
 [[nodiscard]] constexpr FrameOffsetMm weaponBoreHalfExtents(weapon::WeaponType type) {
-    if (type == weapon::WeaponType::k_ball_launcher) {
+    if (type == weapon::WeaponType::k_ball_launcher ||
+        type == weapon::WeaponType::k_wrist_crossbow ||
+        type == weapon::WeaponType::k_wrist_crossbow_ex) {
         return {.right = k_weapon_side_arm_grip_min_half_section.right,
                 .forward = 0 * mm,
                 .up = k_weapon_side_arm_grip_min_half_section.up};
@@ -271,8 +279,8 @@ namespace detail {
 ///   `right`/`up` the larger of `weaponBoreHalfExtents(type)`'s and the grip floor's: the grip
 ///   floor is `k_weapon_side_arm_grip_min_half_section` for a side arm,
 ///   `k_weapon_grip_min_half_section` for small, medium and large. The envelope of every such gun
-///   except the impalers, the thumper (shorter) and the grenade launchers (their own sections), and
-///   the impalers' spine.
+///   except the impalers, the wrist crossbows, the thumper (shorter) and the grenade launchers
+///   (their own sections), and the impalers' spine.
 [[nodiscard]] constexpr FrameOffsetMm classRuleHalfExtents(weapon::WeaponType type) {
     weapon::WeaponCategoryType const category = weapon::describe(type).category;
     FrameOffsetMm const target = weaponClassTarget(category);
@@ -293,9 +301,20 @@ inline constexpr MilliMeterI32 k_impaler_limb_half_thickness = 8 * mm;
 /// \brief How far a crossbow limb's hinge sits outside the spine's top face.
 inline constexpr MilliMeterI32 k_impaler_hinge_standoff = 10 * mm;
 
-/// \brief A crossbow half-limb's half span by size (s/m/l 90/110/130); 0 for a non-impaler.
+/// \brief A wrist crossbow half-limb's half extents across the bar (`forward`) and its half
+///   thickness (`up`): inside the spine's width when folded.
+inline constexpr MilliMeterI32 k_wrist_crossbow_limb_half_width = 15 * mm;
+inline constexpr MilliMeterI32 k_wrist_crossbow_limb_half_thickness = 5 * mm;
+
+/// \brief How far the wrist crossbow's hinge sits outside the spine's top face.
+inline constexpr MilliMeterI32 k_wrist_crossbow_hinge_standoff = 4 * mm;
+
+/// \brief A crossbow half-limb's half span: `spine.forward / 4` for one bar (half the gun's
+///   length, end to end), s/m/l 90/110/130 mm; 0 for a non-crossbow.
 [[nodiscard]] constexpr MilliMeterI32 impalerLimbHalfSpan(weapon::WeaponType type) {
     switch (crossbowLimbCount(type)) {
+        case 1:
+            return classRuleHalfExtents(weapon::WeaponType::k_pistol).forward / 4;
         case 2:
             return 90 * mm;
         case 4:
@@ -331,33 +350,38 @@ inline namespace modelling {
 /// \brief The weapon's box envelope as half extents in the weapon frame (`right` = half width,
 ///   `up` = half height, `forward` = half length).
 /// \detail For every weapon of category side arm, small, medium or large except the impalers, the
-///   thumper and the grenade launchers s/m/l (`c = weapon::describe(type).category`): `forward ==
-///   weaponClassTarget(c).forward` (the class length) and per cross axis the larger of
-///   `weaponBoreHalfExtents(type)` and the grip floor, `k_weapon_side_arm_grip_min_half_section`
-///   for a side arm and `k_weapon_grip_min_half_section` for small, medium and large (just big
-///   enough for the round with its walls and for a valid grip). So pistol (24, 156, 24),
-///   shotgun (36, 156, 24), ball launcher (24, 156, 24) (its bore is its muzzle, the grip floor).
-///   The class target is a maximum: the cross-section stays within `weaponClassTarget(c)` wherever
-///   the bore does; the wider bores set their own (the mortar, chaingun L and the disc and shuriken
-///   launchers' width). So a disc or shuriken launcher is a flat slot around its disc's bore (`up`
-///   20, 20, 24 mm for the disc launchers s/m/l and 20, 20, 21 mm for the shuriken launchers
-///   s/m/l). `k_thumper`: the class rule's cross-section (its bore, above the side-arm grip floor)
-///   with `forward = k_thumper_half_length` (its shell plus wall), so (45, 110, 45). Grenade
-///   launchers s/m/l: `right == up == k_grenade_launcher_half_section[0 / 1 / 2]` with the class
-///   length, so (50, 200, 50), (60, 250, 60), (70, 300, 70). `k_boom_blaster`: a flat slab
+///   wrist crossbows, the thumper and the grenade launchers s/m/l (`c =
+///   weapon::describe(type).category`): `forward == weaponClassTarget(c).forward` (the class
+///   length) and per cross axis the larger of `weaponBoreHalfExtents(type)` and the grip floor,
+///   `k_weapon_side_arm_grip_min_half_section` for a side arm and `k_weapon_grip_min_half_section`
+///   for small, medium and large (just big enough for the round with its walls and for a valid
+///   grip). So pistol (24, 156, 24), shotgun (36, 156, 24), ball launcher (24, 156, 24) (its bore
+///   is its muzzle, the grip floor). The class target is a maximum: the cross-section stays within
+///   `weaponClassTarget(c)` wherever the bore does; the wider bores set their own (the mortar,
+///   chaingun L and the disc and shuriken launchers' width). So a disc or shuriken launcher is a
+///   flat slot around its disc's bore (`up` 20, 20, 24 mm for the disc launchers s/m/l and 20, 20,
+///   21 mm for the shuriken launchers s/m/l). `k_thumper`: the class rule's cross-section (its
+///   bore, above the side-arm grip floor) with `forward = k_thumper_half_length` (its shell plus
+///   wall), so (45, 110, 45). Grenade launchers s/m/l: `right == up ==
+///   k_grenade_launcher_half_section[0 / 1 / 2]` with the class length, so (50, 200, 50), (60, 250,
+///   60), (70, 300, 70). `k_boom_blaster`: a flat slab
 ///   `(k_boom_blaster_half_width, class length, k_boom_blaster_half_thickness)`, as broad as the
-///   heavy's large hold admits. Impalers and ex-tip impalers (one envelope per size): `forward` the
-///   class length, `right == up` the smallest integer mm bounding every crossbow half-limb at every
-///   roll around a spine of that rule (see `weaponParts`), never below the spine. `k_railgun` (60,
-///   400, 60): 80 cm long. `k_melee`, `k_shock_lance` (15, 350, 50). Zero on every axis for
-///   `k_none` and every other `k_arm`-category weapon (throwables, grapple, protector, marker never
-///   occupy a drawn slot box). Strictly positive on every axis for every other weapon. Within each
-///   s/m/l family (chaingun, disc launcher, shuriken launcher, grenade launcher, impaler) `forward`
-///   strictly increases with size and `right` never decreases; `up` never decreases except from
-///   chaingun M to L (L's two clusters sit side by side, lower than M's single ring). Every
-///   weapon's cross-section holds its bore (`right >= weaponBoreHalfExtents(type).right`, `up >=
-///   weaponBoreHalfExtents(type).up`), and so its round, except the boom blaster, whose
-///   shockwave parts are not solid rounds (its bore is its box section).
+///   heavy's large hold admits. The wrist crossbows: `(max(spine.right, 2 * s), spine.forward,
+///   max(spine.up, r + t))` with `spine = classRuleHalfExtents(k_pistol)`, `s` the half span, `r`
+///   the hinge's `up`, `t` the half thickness: the open bar at its one roll, not at every roll,
+///   never longer than the pistol (static_asserted). Impalers and ex-tip impalers (one envelope per
+///   size): `forward` the class length, `right == up` the smallest integer mm bounding every
+///   crossbow half-limb at every roll around a spine of that rule (see `weaponParts`), never below
+///   the spine. `k_railgun` (60, 400, 60): 80 cm long. `k_melee`, `k_shock_lance` (15, 350, 50).
+///   Zero on every axis for `k_none` and every other `k_arm`-category weapon (throwables, grapple,
+///   protector, marker never occupy a drawn slot box). Strictly positive on every axis for every
+///   other weapon. Within each s/m/l family (chaingun, disc launcher, shuriken launcher, grenade
+///   launcher, impaler) `forward` strictly increases with size and `right` never decreases; `up`
+///   never decreases except from chaingun M to L (L's two clusters sit side by side, lower than M's
+///   single ring). Every weapon's cross-section holds its bore (`right >=
+///   weaponBoreHalfExtents(type).right`, `up >= weaponBoreHalfExtents(type).up`), and so its round,
+///   except the boom blaster, whose shockwave parts are not solid rounds (its bore is its box
+///   section).
 /// \todo ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 [[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
     switch (type) {
@@ -389,6 +413,13 @@ inline namespace modelling {
         }
         default:
             break;
+    }
+    if (crossbowLimbCount(type) == 1) {
+        FrameOffsetMm const spine = detail::classRuleHalfExtents(weapon::WeaponType::k_pistol);
+        return {.right = std::max(spine.right, 2 * detail::impalerLimbHalfSpan(type)),
+                .forward = spine.forward,
+                .up = std::max(spine.up, spine.up + detail::k_wrist_crossbow_hinge_standoff +
+                                             detail::k_wrist_crossbow_limb_half_thickness)};
     }
     if (crossbowLimbCount(type) > 0) return detail::impalerEnvelope(type);
     switch (weapon::describe(type).category) {
@@ -560,6 +591,35 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts =
                      spine.up + k_impaler_hinge_standoff);
 }
 
+/// \brief The wrist crossbows' spine box at offset 0: the pistol's half extents.
+inline constexpr WeaponPart k_wrist_crossbow_spine{
+    .shape = WeaponPartShape::k_box,
+    .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
+    .half_extents = classRuleHalfExtents(weapon::WeaponType::k_pistol)};
+
+/// \brief The wrist crossbows' parts: `k_wrist_crossbow_spine`, then the two half-limbs of the one
+///   bar at roll 0, folding and not spinning: half span `impalerLimbHalfSpan`, half width
+///   `k_wrist_crossbow_limb_half_width`, half thickness `k_wrist_crossbow_limb_half_thickness`,
+///   hinged at `up = spine.up + k_wrist_crossbow_hinge_standoff`, `forward = spine.forward * 3 /
+///   5`.
+[[nodiscard]] constexpr std::array<WeaponPart, 3> wristCrossbowParts() {
+    FrameOffsetMm const spine = k_wrist_crossbow_spine.half_extents;
+    MilliMeterI32 const half_span = impalerLimbHalfSpan(weapon::WeaponType::k_wrist_crossbow);
+    WeaponPart const plus{.shape = WeaponPartShape::k_box,
+                          .offset = {.right = half_span,
+                                     .forward = spine.forward * 3 / 5,
+                                     .up = spine.up + k_wrist_crossbow_hinge_standoff},
+                          .half_extents = {.right = half_span,
+                                           .forward = k_wrist_crossbow_limb_half_width,
+                                           .up = k_wrist_crossbow_limb_half_thickness},
+                          .folds = true};
+    WeaponPart minus = plus;
+    minus.offset = mirroredAcrossRight(plus.offset);
+    return {k_wrist_crossbow_spine, plus, minus};
+}
+
+inline constexpr std::array<WeaponPart, 3> k_wrist_crossbow_parts = wristCrossbowParts();
+
 inline constexpr std::array<WeaponPart, 2> k_impaler_s_limb =
     impalerLimb(weapon::WeaponType::k_impaler_s);
 inline constexpr std::array<WeaponPart, 2> k_impaler_m_limb =
@@ -615,6 +675,7 @@ inline constexpr std::array<WeaponPart, 13> k_impaler_l_parts =
     }
     return true;
 }
+static_assert(foldedLimbsStayOnTheSpine(k_wrist_crossbow_parts, k_wrist_crossbow_spine));
 static_assert(foldedLimbsStayOnTheSpine(k_impaler_s_parts, k_impaler_s_spine));
 static_assert(foldedLimbsStayOnTheSpine(k_impaler_m_parts, k_impaler_m_spine));
 static_assert(foldedLimbsStayOnTheSpine(k_impaler_l_parts, k_impaler_l_spine));
@@ -643,8 +704,9 @@ inline namespace modelling {
 /// \brief The solids `type` is built from, around the envelope centre in the weapon frame;
 ///   empty means "one box equal to the envelope".
 /// \detail Non-empty for the shotgun, the chaingun s/m/l, the railgun, the mortar, the thumper,
-///   the grenade launchers s/m/l, the ball launcher and the impaler / ex-tip impaler s/m/l, each
-///   built by a stated construction inside its envelope `E = weaponBoxHalfExtents(type)`:
+///   the grenade launchers s/m/l, the ball launcher, the wrist crossbows and the impaler / ex-tip
+///   impaler s/m/l, each built by a stated construction inside its envelope `E =
+///   weaponBoxHalfExtents(type)`:
 ///   - shotgun: 2 barrel boxes at `right = +-E.right / 2`, half extents `(E.right / 2 -
 ///     k_shotgun_barrel_gap / 2, E.forward, E.up)`;
 ///   - chaingun: 1 rear block, a box from `-E.forward` to the barrels' rear end (half extents
@@ -662,6 +724,13 @@ inline namespace modelling {
 ///     15 / 20 / 20 mm);
 ///   - ball launcher: 1 `k_cylinder` filling the envelope (24, 156, 24); its muzzle is the front
 ///     face centre;
+///   - wrist crossbow / ex-tip wrist crossbow (shared by both): 1 spine box at offset 0 with the
+///     pistol's half extents, then 2 half-limbs of one bar at roll 0 with `spins == false`, `folds
+///     == true`: the bar lies horizontal on the spine's top face, hinged at `up = spine.up +
+///     k_wrist_crossbow_hinge_standoff`, `forward = spine.forward * 3 / 5`, half width
+///     `k_wrist_crossbow_limb_half_width`, half thickness `k_wrist_crossbow_limb_half_thickness`.
+///     Non-spinning at roll 0, so these parts fall under the per-axis envelope rule, not the
+///     every-roll limb rule;
 ///   - impaler / ex-tip impaler (shared by both families of one size): 1 spine box at offset 0
 ///     whose half extents follow the class rule (`weaponGripHalfExtents`), then `2 *
 ///     crossbowLimbCount` spinning half-limbs with `folds == true`, consecutive pairs mirrored in
@@ -675,12 +744,12 @@ inline namespace modelling {
 ///   and `ring radius + barrel radius <= envelope.up + 1 mm` (ring radius = the barrel's distance
 ///   from its spin axis; the 1 mm allows for the whole-mm rounding of the trig-derived barrel
 ///   offsets) with its front end (`offset.forward + half_extents.forward`) at `+envelope.forward`;
-///   a crossbow half-limb (outer end `e = |offset.right| + half_extents.right`, half thickness `t`
-///   = its `half_extents.up`, radius `r` = its `offset.up`) satisfies `sqrt(e^2 + (r + t)^2) <=
-///   envelope.right` and `<= envelope.up`, and folded back from its hinge (forward `[f - 2s, f]`
-///   with `f = offset.forward`, `s = half_extents.right`) it stays within the spine's length:
-///   `f - 2s >= -spine.forward` and `f <= spine.forward` (both static_asserted). Every
-///   size is at most `k_weapon_part_max`.
+///   a spinning crossbow half-limb (outer end `e = |offset.right| + half_extents.right`, half
+///   thickness `t` = its `half_extents.up`, radius `r` = its `offset.up`) satisfies `sqrt(e^2 + (r
+///   + t)^2) <= envelope.right` and `<= envelope.up`, and folded back from its hinge (forward `[f -
+///   2s, f]` with `f = offset.forward`, `s = half_extents.right`) it stays within the spine's
+///   length: `f - 2s >= -spine.forward` and `f <= spine.forward` (both static_asserted). Every size
+///   is at most `k_weapon_part_max`.
 /// \todo ISSUE 26-09-29-03 Fix weapon model shapes and code nits
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(weapon::WeaponType type) {
     switch (type) {
@@ -706,6 +775,9 @@ inline namespace modelling {
             return detail::k_grenade_launcher_l_parts;
         case weapon::WeaponType::k_ball_launcher:
             return detail::k_ball_launcher_parts;
+        case weapon::WeaponType::k_wrist_crossbow:
+        case weapon::WeaponType::k_wrist_crossbow_ex:
+            return detail::k_wrist_crossbow_parts;
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_ex_s:
             return detail::k_impaler_s_parts;
@@ -740,13 +812,23 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_ext
 ///   half_extents.up`, `w = half_extents.forward`). So every part of the impaler, the spine
 ///   included and every half-limb fully folded (`weaponPartPoses` at `fold = 1`) at every roll,
 ///   lies inside this envelope. `k_melee` and `k_shock_lance`: `k_melee_grip_half_extents` (the
-///   grip alone; the blade is drawn only in the swing). Every other type:
+///   grip alone; the blade is drawn only in the swing). The wrist crossbows: `(max(spine.right, w),
+///   spine.forward, max(spine.up, r + t))` with `w` the limb's half width: the folded bar at its
+///   one roll; its `right` never exceeds the pistol's (static_asserted). Every other type:
 ///   `weaponBoxHalfExtents(type)`. Never larger than `weaponBoxHalfExtents(type)` on any axis.
 [[nodiscard]] constexpr FrameOffsetMm weaponFoldedHalfExtents(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_melee:
         case weapon::WeaponType::k_shock_lance:
             return k_melee_grip_half_extents;
+        case weapon::WeaponType::k_wrist_crossbow:
+        case weapon::WeaponType::k_wrist_crossbow_ex: {
+            WeaponPart const& spine = detail::k_wrist_crossbow_spine;
+            WeaponPart const& limb = detail::k_wrist_crossbow_parts[1];
+            return {.right = std::max(spine.half_extents.right, limb.half_extents.forward),
+                    .forward = spine.half_extents.forward,
+                    .up = std::max(spine.half_extents.up, limb.offset.up + limb.half_extents.up)};
+        }
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_ex_s:
         case weapon::WeaponType::k_impaler_m:
@@ -761,6 +843,13 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_ext
             return weaponBoxHalfExtents(type);
     }
 }
+
+static_assert(weaponBoxHalfExtents(weapon::WeaponType::k_wrist_crossbow).forward <=
+                  weaponBoxHalfExtents(weapon::WeaponType::k_pistol).forward,
+              "the wrist crossbow is never longer than the pistol");
+static_assert(weaponFoldedHalfExtents(weapon::WeaponType::k_wrist_crossbow).right <=
+                  weaponBoxHalfExtents(weapon::WeaponType::k_pistol).right,
+              "the folded wrist crossbow is never wider than the pistol");
 
 /// \brief The grapple launcher's own envelope (half extents, weapon frame); it has no slot row.
 inline constexpr FrameOffsetMm k_grapple_launcher_half_extents{
@@ -831,15 +920,16 @@ inline namespace modelling {
 ///   `k_large`, `k_arm`, `k_melee`, `k_none` or `k_count`. When engaged: `half_extents =
 ///   k_weapon_trigger_half_extents`, `offset = (0, -g.forward * n / 6, -(g.up +
 ///   k_weapon_trigger_half_extents.up))` with `g = weaponGripHalfExtents(type)` and `n = 3` for an
-///   impaler or ex-tip impaler (`crossbowLimbCount(type) > 0`), `n = 4` otherwise (integer mm, `/`
-///   truncating toward zero; `4 g / 6 == 2 g / 3`). So its top face touches the grip box's bottom
-///   face, centred under the grip box's rear third, or for the impalers half the spine's half
-///   length behind its centre (the right arm holding the long spine less bent, inside the human
-///   joint ranges in every body motion). For every type but the impalers the
-///   grip box is the envelope and the trigger box lies outside `weaponBoxHalfExtents(type)`,
-///   directly below it; for an impaler or ex-tip impaler it lies directly under the spine, inside
-///   the (taller) limb envelope. `spins`, `folds`, `breaks` false
-///   and `roll` 0: it never spins or folds. Not part of `weaponParts`. Pure, constexpr.
+///   impaler or ex-tip impaler (`crossbowLimbCount(type) > 1`), `n = 4` otherwise, the wrist
+///   crossbows included: the pistol's grip (integer mm, `/` truncating toward zero; `4 g / 6 == 2 g
+///   / 3`). So its top face touches the grip box's bottom face, centred under the grip box's rear
+///   third, or for the impalers half the spine's half length behind its centre (the right arm
+///   holding the long spine less bent, inside the human joint ranges in every body motion). For
+///   every type but the impalers the grip box is the envelope and the trigger box lies outside
+///   `weaponBoxHalfExtents(type)`, directly below it; for an impaler or ex-tip impaler it lies
+///   directly under the spine, inside the (taller) limb envelope; for a wrist crossbow directly
+///   under the spine. `spins`, `folds`, `breaks` false and `roll` 0: it never spins or folds. Not
+///   part of `weaponParts`. Pure, constexpr.
 [[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(
     weapon::WeaponType type, weapon::WeaponCategoryType carrier) {
     if (!detail::handHeldCategory(carrier) ||
@@ -847,7 +937,7 @@ inline namespace modelling {
         return std::nullopt;
     }
     FrameOffsetMm const grip = weaponGripHalfExtents(type);
-    I32 const rear_sixths = crossbowLimbCount(type) > 0 ? 3 : 4;
+    I32 const rear_sixths = crossbowLimbCount(type) > 1 ? 3 : 4;
     return WeaponPart{.shape = WeaponPartShape::k_box,
                       .offset = {.right = 0 * mm,
                                  .forward = -(grip.forward * rear_sixths / 6),
@@ -871,7 +961,7 @@ inline constexpr FrameOffsetMm k_weapon_rail_half_section{
 ///   k_weapon_rail_half_section`: `half_extents = (q.right, f, q.up)` and `offset = (0, c, -(g.up +
 ///   q.up))` (right, forward, up), so its top face lies on the grip box's bottom face; the section
 ///   is the same for every gun (one claw set fits all). `f`, `c`:
-///   - an impaler or ex-tip impaler (`crossbowLimbCount(type) > 0`; its rail is its folded
+///   - an impaler or ex-tip impaler (`crossbowLimbCount(type) > 1`; its rail is its folded
 ///     limb): `f = s`, `c = (g.forward * 3 / 5) - s` with `s =
 ///     detail::impalerLimbHalfSpan(type)` (integer mm, `/` truncating), the place of the bottom
 ///     limb folded back from its hinge (`impalerLimb`: hinge `g.forward * 3 / 5` forward, `g.up +
@@ -891,7 +981,7 @@ inline constexpr FrameOffsetMm k_weapon_rail_half_section{
         type == weapon::WeaponType::k_railgun || type == weapon::WeaponType::k_grapple;
     if (!rail_gun) return std::nullopt;
     FrameOffsetMm const grip = weaponGripHalfExtents(type);
-    bool const impaler = crossbowLimbCount(type) > 0;
+    bool const impaler = crossbowLimbCount(type) > 1;
     MilliMeterI32 const limb = detail::impalerLimbHalfSpan(type);
     return WeaponPart{.shape = WeaponPartShape::k_box,
                       .offset = {.right = 0 * mm,
