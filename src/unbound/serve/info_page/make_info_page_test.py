@@ -437,7 +437,7 @@ class CardSlugTest(unittest.TestCase):
                    + [sidearm('wrist_crossbow_ex', 'impaler_ex'), sidearm('pistol')])
         rendered = ''.join(m.render_weapon_group(weapons, g) for g in ('sidearm', 'sized'))
         ids = re.findall(r'\bid="([^"]+)"', rendered)
-        self.assertTrue(ids)
+        self.assertIn(f'equipment-weapon-{m.slug("impaler")}', ids)
         self.assertEqual(len(ids), len(set(ids)))
 
 

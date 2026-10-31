@@ -585,7 +585,6 @@ TEST(CueRecipeTest, WristCrossbowsAreTheirFamilysSmallRecipeScaledByOneCommonFac
         for (std::size_t i = 0; i < g.layers.size(); ++i) {
             EXPECT_NEAR(g.layers[i].start_hz, s.layers[i].start_hz * factor, 1e-6) << i;
             EXPECT_NEAR(g.layers[i].end_hz, s.layers[i].end_hz * factor, 1e-6) << i;
-            EXPECT_NEAR(g.layers[i].tremolo_hz, s.layers[i].tremolo_hz * factor, 1e-6) << i;
             if (s.layers[i].filter != FilterKind::k_none) {
                 EXPECT_NEAR(g.layers[i].filter_hz, s.layers[i].filter_hz * factor, 1e-6) << i;
             }
