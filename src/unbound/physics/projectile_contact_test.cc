@@ -1449,4 +1449,9 @@ TEST(MortarArmingSmokeTest, ShellFiredAtTheFloorNeverBlastsBeforeItsArmDelayAndB
         << "no blast before the shell is armed";
 }
 
+TEST(ContactRuleTest, TheExTipWristCrossbowSticksAndThePlainOneDoesNot) {
+    EXPECT_TRUE(contactRule(freeRound(WeaponType::k_wrist_crossbow_ex), at(0)).sticks);
+    EXPECT_FALSE(contactRule(freeRound(WeaponType::k_wrist_crossbow), at(0)).sticks);
+}
+
 }  // namespace unbound

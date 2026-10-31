@@ -145,7 +145,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   (a heavy-only push weapon: no damage by default, nothing to rate), an arm throwable
 ///   (`weapon::isArmThrowable`) (the arm's own hand-tuned throw), `k_pistol` (a magazine sidearm,
 ///   hand-tuned, per-shot damage pinned to its projectile's other users rather than the size x
-///   profile band), and `k_none` (an empty slot). True for every other row.
+///   profile band), and `k_none` (an empty slot). True for every other row, the wrist crossbows
+///   included.
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr bool ratingApplies(weapon::WeaponType t) {
@@ -162,6 +163,8 @@ inline constexpr double k_rating_tolerance = 0.15;
             return false;
         case weapon::WeaponType::k_shotgun:
         case weapon::WeaponType::k_thumper:
+        case weapon::WeaponType::k_wrist_crossbow:
+        case weapon::WeaponType::k_wrist_crossbow_ex:
         case weapon::WeaponType::k_chaingun_s:
         case weapon::WeaponType::k_chaingun_m:
         case weapon::WeaponType::k_chaingun_l:

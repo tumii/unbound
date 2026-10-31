@@ -1803,5 +1803,32 @@ TEST(ResolveCourseMapTest, FaceZoneIsNulloptWhenItsZoneIsMissing) {
     EXPECT_FALSE(resolveCourseMap(map).face_zone[static_cast<std::size_t>(Phase::k_capture)]);
 }
 
+TEST(BoothEquipTest, EachWristCrossbowFillsTheSideArmPositionOnEverySuit) {
+    int taken = 0;
+    for (Booth const& booth : booths()) {
+        if (booth.weapon != weapon::WeaponType::k_wrist_crossbow &&
+            booth.weapon != weapon::WeaponType::k_wrist_crossbow_ex) {
+            continue;
+        }
+        ++taken;
+        for (suit::SuitType const s :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            BoothResult const r = boothEquip(booth, s, defaultLoadout(s).weapons, 0);
+            EXPECT_EQ(r.refusal, BoothRefusal::k_none);
+            ASSERT_NE(r.current_slot, 0);
+            EXPECT_EQ(r.weapons[r.current_slot], booth.weapon);
+            int side_arms = 0;
+            for (weapon::WeaponType const w : r.weapons) {
+                if (w != weapon::WeaponType::k_none &&
+                    weapon::describe(w).category == weapon::WeaponCategoryType::k_side_arm) {
+                    ++side_arms;
+                }
+            }
+            EXPECT_EQ(side_arms, 1);
+        }
+    }
+    EXPECT_EQ(taken, 2);
+}
+
 }  // namespace
 }  // namespace unbound::tutorial

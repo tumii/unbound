@@ -341,7 +341,8 @@ def suit_summary(suit):
 
 
 def weapon_group(weapon):
-    """Which equipment group a weapon row belongs to; None for rows the page does not show."""
+    """Which equipment group a weapon row belongs to: 'melee', 'sidearm', 'sized', 'deployable',
+    'grenade' or 'arm'; None for rows the page does not show."""
     if weapon['family'] == 'flag':
         return None
     if weapon['category'] == 'melee':
@@ -389,15 +390,24 @@ def weapon_traits(weapon):
     return ' &middot; '.join(esc(p) for p in parts)
 
 
+def card_slug(weapon):
+    """The anchor of a weapon's card: slug of its name for a sidearm (each sidearm has a card of
+    its own, also when its family has sized rows), else slug of its family. `weapon_card` ids
+    read `equipment-weapon-<card_slug>`, and `weapon_row` links `#equipment/weapon-<card_slug>`."""
+    return slug(weapon['name'] if weapon_group(weapon) == 'sidearm' else weapon['family'])
+
+
 def weapon_card(rows):
     """One weapon family: picture stub, title and traits."""
     title = family_title(rows)
-    return (f'<article class="card weapon" id="equipment-weapon-{slug(rows[0]["family"])}">'
+    return (f'<article class="card weapon" id="equipment-weapon-{card_slug(rows[0])}">'
             f'<div class="shot stub small"><span>picture: {esc(title)}</span></div>'
             f'<h4>{esc(title)}</h4><p class="traits">{weapon_traits(rows[0])}</p></article>')
 
 
 def render_weapon_group(weapons, group):
+    """The cards of one `weapon_group` value ('melee', 'sidearm', 'sized', 'deployable', 'grenade'
+    or 'arm'): one card per family among the rows of that group, in first-row order."""
     families = {}
     for weapon in weapons:
         if weapon_group(weapon) == group:
@@ -639,7 +649,7 @@ def table_row(cells):
 
 def weapon_row(w, suit_count):
     """One weapon's row of the unified table, with one TTK cell for each of `suit_count` suits."""
-    name = f'<a href="#equipment/weapon-{slug(w["family"])}">{esc(w["display_name"])}</a>'
+    name = f'<a href="#equipment/weapon-{card_slug(w)}">{esc(w["display_name"])}</a>'
     per_projectile = w['impact_hp'] + w['blast_hp']
     force = w['hit_impulse'] + w['blast_push']
     cells = [name, TABLE_CATEGORIES.get(w['category'], esc(w['category'])),

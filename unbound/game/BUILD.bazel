@@ -179,6 +179,7 @@ cc_test(
     deps = [
         ":damage",
         ":weapon_rating",
+        "//unbound/common:extension",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "@googletest//:gtest",

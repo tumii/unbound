@@ -48,6 +48,11 @@ inline constexpr std::array k_explosion_extensions =
                        .peak_impulse = 4'000'000.0 * kg * mm / s,
                        .explosive_damage = 250.0}},
             {//
+             .key = WeaponType::k_wrist_crossbow_ex,
+             .value = {.radius = 3'000.0 * mm,
+                       .peak_impulse = 500'000.0 * kg * mm / s,
+                       .explosive_damage = 481.25}},
+            {//
              .key = WeaponType::k_impaler_ex_s,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
@@ -214,18 +219,18 @@ static_assert(detail::onlyExplosivePayloadsCarryExplosiveDamage(),
               "explosive_damage > 0 only on rows whose payload is k_explosive");
 
 namespace detail {
-consteval bool onlyTheExTipImpalersExplodeAndHitDirectly() {
+consteval bool onlyTheExTipCrossbowsExplodeAndHitDirectly() {
     for (auto const& e : k_explosion_extensions) {
-        bool const ex_tip = e.key == WeaponType::k_impaler_ex_s ||
-                            e.key == WeaponType::k_impaler_ex_m ||
-                            e.key == WeaponType::k_impaler_ex_l;
+        bool const ex_tip =
+            e.key == WeaponType::k_wrist_crossbow_ex || e.key == WeaponType::k_impaler_ex_s ||
+            e.key == WeaponType::k_impaler_ex_m || e.key == WeaponType::k_impaler_ex_l;
         if (!ex_tip && describe(e.key).firing.hit_impulse > 0.0 * kg * mm / s) return false;
     }
     return true;
 }
 }  // namespace detail
-static_assert(detail::onlyTheExTipImpalersExplodeAndHitDirectly(),
-              "exploding rows other than the ex-tip impalers have hit_impulse == 0");
+static_assert(detail::onlyTheExTipCrossbowsExplodeAndHitDirectly(),
+              "exploding rows other than the ex-tip crossbows have hit_impulse == 0");
 
 }  // namespace weapon
 }  // namespace common

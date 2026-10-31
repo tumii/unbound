@@ -788,5 +788,10 @@ TEST(BuildSummaryRowsTest, RowsPastTheCapAreDroppedFromTheEnd) {
     EXPECT_EQ(rows.back().agent_id, 3u);
 }
 
+TEST(CountsForAccuracyTest, TheWristCrossbowsCount) {
+    EXPECT_TRUE(countsForAccuracy(weapon::WeaponType::k_wrist_crossbow));
+    EXPECT_TRUE(countsForAccuracy(weapon::WeaponType::k_wrist_crossbow_ex));
+}
+
 }  // namespace
 }  // namespace unbound

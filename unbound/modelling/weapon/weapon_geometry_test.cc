@@ -56,12 +56,14 @@ void expectFamilyGrows(weapon::WeaponType s_type, weapon::WeaponType m_type,
 }
 
 TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) {
-    std::array<weapon::WeaponType, 18> const real_weapons = {
+    std::array<weapon::WeaponType, 20> const real_weapons = {
         weapon::WeaponType::k_melee,
         weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_shotgun,
         weapon::WeaponType::k_thumper,
         weapon::WeaponType::k_ball_launcher,
+        weapon::WeaponType::k_wrist_crossbow,
+        weapon::WeaponType::k_wrist_crossbow_ex,
         weapon::WeaponType::k_chaingun_s,
         weapon::WeaponType::k_chaingun_m,
         weapon::WeaponType::k_chaingun_l,
@@ -319,7 +321,10 @@ bool isChaingun(weapon::WeaponType type) {
 bool isImpaler(weapon::WeaponType type) {
     return type == weapon::WeaponType::k_impaler_s || type == weapon::WeaponType::k_impaler_m ||
            type == weapon::WeaponType::k_impaler_l || type == weapon::WeaponType::k_impaler_ex_s ||
-           type == weapon::WeaponType::k_impaler_ex_m || type == weapon::WeaponType::k_impaler_ex_l;
+           type == weapon::WeaponType::k_impaler_ex_m ||
+           type == weapon::WeaponType::k_impaler_ex_l ||
+           type == weapon::WeaponType::k_wrist_crossbow ||
+           type == weapon::WeaponType::k_wrist_crossbow_ex;
 }
 
 MilliMeterI32 absMm(MilliMeterI32 v) { return v < 0 * mm ? -v : v; }
@@ -406,7 +411,7 @@ TEST(WeaponPartsTest, UnrolledStaticPartsLieInsideTheEnvelopeOnEveryAxis) {
 TEST(WeaponPartsTest, CrossbowLimbsFitTheEnvelopeAtEveryRoll) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
-        if (!isImpaler(type)) continue;
+        if (crossbowLimbCount(type) < 2) continue;
         FrameOffsetMm const envelope = weaponBoxHalfExtents(type);
         int limbs = 0;
         for (WeaponPart const& part : weaponParts(type)) {
@@ -638,7 +643,7 @@ TEST(WeaponFoldedHalfExtentsTest, ImpalerRadiusIsTheSmallestWholeMmThatHoldsEver
     };
     for (std::size_t i = 0; i < k_type_count; ++i) {
         weapon::WeaponType const type = typeAt(i);
-        if (!isImpaler(type)) continue;
+        if (crossbowLimbCount(type) < 2) continue;
         std::span<WeaponPart const> const parts = weaponParts(type);
         FrameOffsetMm const folded = weaponFoldedHalfExtents(type);
         std::int64_t const radius = folded.right.numerical_value_in(mm);
@@ -797,7 +802,11 @@ TEST(WeaponBoreHalfExtentsTest, EveryBoreHoldsItsDrawnRound) {
         if (!isGunCategory(c) && type != weapon::WeaponType::k_railgun) continue;
         FrameOffsetMm const b = weaponBoreHalfExtents(type);
         if (chaingunBarrelCount(type) > 0) continue;  // barrels, not a bore around the tracer
-        if (type == weapon::WeaponType::k_ball_launcher) continue;
+        if (type == weapon::WeaponType::k_ball_launcher ||
+            type == weapon::WeaponType::k_wrist_crossbow ||
+            type == weapon::WeaponType::k_wrist_crossbow_ex) {
+            continue;
+        }
         EXPECT_GE(b.right, drawnRoundRadius(type) + k_weapon_bore_wall) << weapon::name(type);
         EXPECT_GT(b.up, k_weapon_bore_wall) << weapon::name(type);
     }
@@ -992,7 +1001,7 @@ TEST(WeaponTriggerBoxTest, HangsUnderTheRearThirdOfTheGripTouchingItsBottomFace)
         EXPECT_EQ(trigger->shape, WeaponPartShape::k_box) << weapon::name(type);
         EXPECT_EQ(trigger->half_extents, k_weapon_trigger_half_extents) << weapon::name(type);
         EXPECT_EQ(trigger->offset.right, 0 * mm) << weapon::name(type);
-        I32 const rear_sixths = crossbowLimbCount(type) > 0 ? 3 : 4;
+        I32 const rear_sixths = crossbowLimbCount(type) > 1 ? 3 : 4;
         EXPECT_EQ(trigger->offset.forward, -(g.forward * rear_sixths / 6)) << weapon::name(type);
         // Top face on the grip box's bottom face.
         EXPECT_EQ(trigger->offset.up + trigger->half_extents.up, -g.up) << weapon::name(type);
@@ -1078,7 +1087,7 @@ TEST(WeaponRailTest, RunsTheGripsLengthOrTheFoldedLimbWithItsTopFaceOnTheGripsBo
         EXPECT_EQ(rail->half_extents.right, k_weapon_rail_half_section.right) << weapon::name(type);
         EXPECT_EQ(rail->half_extents.up, k_weapon_rail_half_section.up) << weapon::name(type);
         EXPECT_EQ(rail->offset.right, 0 * mm) << weapon::name(type);
-        if (crossbowLimbCount(type) > 0) {
+        if (crossbowLimbCount(type) > 1) {
             EXPECT_EQ(rail->half_extents.forward, detail::impalerLimbHalfSpan(type))
                 << weapon::name(type);
             EXPECT_EQ(rail->offset.forward + rail->half_extents.forward, g.forward * 3 / 5)
@@ -1494,6 +1503,92 @@ TEST(WeaponPartTest, CheckersSeeARoundedBoxAsABox) {
     for (WeaponPartShape const s :
          {WeaponPartShape::k_box, WeaponPartShape::k_cylinder, WeaponPartShape::k_frustum}) {
         EXPECT_EQ(checkedShape(s), s);
+    }
+}
+
+// --- The wrist crossbows: one bar on the pistol's body. ---
+
+constexpr std::array<weapon::WeaponType, 2> k_wrist_crossbows = {
+    weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex};
+
+TEST(WristCrossbowGeometryTest, HasOneBarOfTwoMirroredFoldingHalfLimbsOnASpine) {
+    for (weapon::WeaponType const type : k_wrist_crossbows) {
+        EXPECT_EQ(crossbowLimbCount(type), 1) << weapon::name(type);
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        ASSERT_EQ(parts.size(), 3u) << weapon::name(type);
+        EXPECT_EQ(parts[1].roll, parts[2].roll) << weapon::name(type);
+        EXPECT_EQ(parts[1].roll, DegreeI32{}) << weapon::name(type);
+        EXPECT_EQ(parts[1].offset.right, -parts[2].offset.right) << weapon::name(type);
+        EXPECT_NE(parts[1].offset.right, 0 * mm) << weapon::name(type);
+        for (WeaponPart const& limb : parts.subspan(1)) {
+            EXPECT_TRUE(limb.folds) << weapon::name(type);
+            EXPECT_FALSE(limb.spins) << weapon::name(type);
+        }
+    }
+}
+
+TEST(WristCrossbowGeometryTest, BothGunsShareOneEnvelopeAndOneSetOfParts) {
+    weapon::WeaponType const plain = weapon::WeaponType::k_wrist_crossbow;
+    weapon::WeaponType const ex = weapon::WeaponType::k_wrist_crossbow_ex;
+    EXPECT_EQ(weaponBoxHalfExtents(plain), weaponBoxHalfExtents(ex));
+    EXPECT_EQ(weaponParts(plain).data(), weaponParts(ex).data());
+}
+
+TEST(WristCrossbowGeometryTest, EnvelopeHoldsEveryPartIsNoLongerThanThePistolAndSpansTheBar) {
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    for (weapon::WeaponType const type : k_wrist_crossbows) {
+        FrameOffsetMm const box = weaponBoxHalfExtents(type);
+        EXPECT_LE(box.forward, pistol.forward) << weapon::name(type);
+        EXPECT_EQ(box.right, 2 * detail::impalerLimbHalfSpan(type)) << weapon::name(type);
+        for (WeaponPart const& part : weaponParts(type)) {
+            EXPECT_LE(absMm(part.offset.right) + part.half_extents.right, box.right);
+            EXPECT_LE(absMm(part.offset.forward) + part.half_extents.forward, box.forward);
+            EXPECT_LE(absMm(part.offset.up) + part.half_extents.up, box.up);
+        }
+    }
+}
+
+TEST(WristCrossbowGeometryTest, BoreIsTheBallLaunchersAndGripThePistols) {
+    for (weapon::WeaponType const type : k_wrist_crossbows) {
+        EXPECT_EQ(weaponBoreHalfExtents(type),
+                  weaponBoreHalfExtents(weapon::WeaponType::k_ball_launcher));
+        EXPECT_EQ(weaponGripHalfExtents(type), weaponGripHalfExtents(weapon::WeaponType::k_pistol));
+    }
+}
+
+TEST(WristCrossbowGeometryTest, FoldedIsInsideTheBoxThePistolsWidthAndTheSideArmClassTarget) {
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    FrameOffsetMm const target = weaponClassTarget(weapon::WeaponCategoryType::k_side_arm);
+    for (weapon::WeaponType const type : k_wrist_crossbows) {
+        FrameOffsetMm const folded = weaponFoldedHalfExtents(type);
+        FrameOffsetMm const box = weaponBoxHalfExtents(type);
+        EXPECT_LT(folded.right, box.right) << weapon::name(type);
+        EXPECT_LE(folded.forward, box.forward) << weapon::name(type);
+        EXPECT_LE(folded.up, box.up) << weapon::name(type);
+        EXPECT_LE(folded.right, pistol.right) << weapon::name(type);
+        EXPECT_LE(folded.right, target.right) << weapon::name(type);
+        EXPECT_LE(folded.forward, target.forward) << weapon::name(type);
+        EXPECT_LE(folded.up, target.up) << weapon::name(type);
+    }
+}
+
+TEST(WristCrossbowGeometryTest, HalfSpanIsAQuarterOfTheSpineAndTheImpalersKeepTheirs) {
+    for (weapon::WeaponType const type : k_wrist_crossbows) {
+        EXPECT_EQ(detail::impalerLimbHalfSpan(type), weaponParts(type)[0].half_extents.forward / 4);
+    }
+    EXPECT_EQ(detail::impalerLimbHalfSpan(weapon::WeaponType::k_impaler_s), 90 * mm);
+    EXPECT_EQ(detail::impalerLimbHalfSpan(weapon::WeaponType::k_impaler_m), 110 * mm);
+    EXPECT_EQ(detail::impalerLimbHalfSpan(weapon::WeaponType::k_impaler_l), 130 * mm);
+}
+
+TEST(WristCrossbowGeometryTest, TriggerIsThePistolsOnTheSideArmCarrier) {
+    weapon::WeaponCategoryType const carrier = weapon::WeaponCategoryType::k_side_arm;
+    auto const pistol = weaponTriggerBox(weapon::WeaponType::k_pistol, carrier);
+    ASSERT_TRUE(pistol.has_value());
+    for (weapon::WeaponType const type : k_wrist_crossbows) {
+        auto const trigger = weaponTriggerBox(type, carrier);
+        ASSERT_TRUE(trigger.has_value()) << weapon::name(type);
+        EXPECT_EQ(trigger->offset, pistol->offset) << weapon::name(type);
     }
 }
 
