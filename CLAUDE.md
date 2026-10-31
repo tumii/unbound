@@ -25,6 +25,7 @@ Never `git push` on main.
 | `docs/STATUS.md` | Read second, whole; under 45 KB; current state only. |
 | `docs/GUIDELINES.md` | Before writing or reviewing any code. The coding contract and simulation invariants. |
 | `docs/TARGET.md` | To know the end state. Human-owned; changes only on the developer's word. |
+| `docs/background/` | Setting, suits and factions (`world`, `suit`, `core`, `deep`, `merc`): the art and story source of truth. Each `## Summary` is quoted verbatim by the info page. Human-owned. |
 | `docs/issues/` | One file per open defect or TODO. `ls` it, `grep -l` by area or path, `grep -rn 'ISSUE <id>'` for the code locus. Never read all. |
 | `docs/PLAYTEST.md` | What a human still has to confirm, as steps `P-<AREA>-<NN>`. |
 | `docs/KEYS.md` | Every key the game reads. |
