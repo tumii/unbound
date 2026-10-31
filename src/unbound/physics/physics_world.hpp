@@ -345,8 +345,9 @@ struct AgentStep {
 ///      face is exempt: it is itself the ground the board rides, so a terrain half pipe is not
 ///      affected. A lock that already holds is not re-tested; step 11b keeps it above that
 ///      height instead. With no side key steering it, a lock holds its height once upward
-///      momentum is spent and while the assist of step 9 is funded. A climbing lock in a bore
-///      ends before the face itself overhangs (step 12) and the body goes on with its momentum.
+///      momentum is spent and while the assist of step 9 is funded. A climbing lock ends at a
+///      half pipe's rim, or in a bore that runs on past its equator before the face itself
+///      overhangs (step 12), and the body goes on with its momentum.
 ///      On the tick a lock ends at either
 ///      edge of the lock band, this step takes no more speed than one tick of `skiEdgeCap` at
 ///      that speed plus one tick of gravity, air drag and contact resolution (step 11) aside.
@@ -421,15 +422,16 @@ struct AgentStep {
 ///      applied, else zero; the sample's `structure_supported` = a walkable structure top in
 ///      contact at the end feet (`classifyFaceSupport`); `grounded` = feet within
 ///      k_ground_epsilon_mm of the end-of-tick bearing ground, or that structure contact, or
-///      `skiing && s1.distance <= k_ski_layer + k_ski_layer_ramp`. In a structure bore `s1` is the
-///      capsule's one nearest contact: once the capsule's mid-height passes the bore's axis height
-///      that contact is at its upper end, its normal fails the overhang rule, and nothing counts,
-///      so `ski_locked` ends at a last normal with `dot(n, up)` of about `(height - 2 * radius) /
-///      2 / (bore radius - radius - k_ski_layer)`. `attach_work_mm_s` = on a
-///      tick that ends `ski_locked`, round(|edge hold's velocity change| + |layer acceleration| x
-///      tick while effectively skiing + sqrt(max(0, speed squared removed by this tick's wall and
-///      impact resolution))) in mm/s, saturated at 65535 (the lock assist excluded); 0 otherwise,
-///      and 0 on a held step. Never read by step().
+///      `skiing && s1.distance <= k_ski_layer + k_ski_layer_ramp`. In a structure bore that runs on
+///      past its equator, `s1` reads one contact per solid, at the capsule end furthest from the
+///      axis: once the capsule's mid-height passes the axis height that is the upper end, its
+///      normal fails the overhang rule, and nothing counts, so `ski_locked` ends at a last normal
+///      with `dot(n, up)` of about `(height - 2 * radius) / 2 / (bore radius - radius -
+///      k_ski_layer)`. A half pipe has no bore above its rim, so its lock ends at the rim.
+///      `attach_work_mm_s` = on a tick that ends `ski_locked`, round(|edge hold's velocity change|
+///      + |layer acceleration| x tick while effectively skiing + sqrt(max(0, speed squared removed
+///      by this tick's wall and impact resolution))) in mm/s, saturated at 65535 (the lock assist
+///      excluded); 0 otherwise, and 0 on a held step. Never read by step().
 ///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
 ///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
 ///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times

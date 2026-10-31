@@ -19,7 +19,7 @@
 #   from the open floor looking at the wall, the whole suit and the board in frame), front (an orbit
 #   camera) and side (the free camera above). Every camera reads the scripted look, so the pods pose
 #   alike and the steadying jets can be judged on any of them.
-#   Correct: the body hangs slightly (about 7 degrees) out from the wall and stays over its hit
+#   Correct: the body hangs slightly (about 6 degrees) out from the wall and stays over its hit
 #   capsule; the feet roll much further onto a lens board rolled 45 degrees with its sole against
 #   the wall (its up tipped away from the wall), long along the wall, its outer (low) edge above
 #   the floor; the lit pods all exhaust parallel, down and away from the wall, along the board's
