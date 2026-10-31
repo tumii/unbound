@@ -514,8 +514,7 @@ int main(int argc, char** argv) {
         keymap_settings.attach_with_ski = config.attach_with_ski;
         keymap_settings.attach_with_direction = config.attach_with_direction;
         keymap_settings.attach_mode = config.attach_mode == "toggle" ? unbound::AttachMode::k_toggle
-                                      : config.attach_mode == "hold" ? unbound::AttachMode::k_hold
-                                                                     : unbound::AttachMode::k_side;
+                                                                     : unbound::AttachMode::k_hold;
         keymap_settings.dash_double_tap_window =
             static_cast<std::int64_t>(config.dash_double_tap_ms) * 1'000'000 * unbound::ns;
         keymap_settings.dash_while_carrying = config.dash_while_carrying;

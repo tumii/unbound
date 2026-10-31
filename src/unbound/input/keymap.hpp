@@ -73,16 +73,16 @@ enum class InputAction : std::uint8_t {
 ///   test).
 using ActionLevels = std::array<bool, static_cast<std::size_t>(InputAction::k_count)>;
 
-/// \brief The least cosine between a side key's world direction and the direction into (or out
-///   of) the lock face for that key to latch (or release) the `k_side` attach (60 degrees).
-inline constexpr double k_side_attach_min_cos = 0.5;
+/// \brief The least cosine between a lock face's horizontal direction now and the one stored when
+///   the re-arm block was set for the face to count as the same face (60 degrees). A face turned
+///   further lifts the block.
+inline constexpr double k_rearm_face_min_cos = 0.5;
 
 /// \brief How an engaged attach signal turns into `attach_held`.
 enum class AttachMode : std::uint8_t {
     k_hold,    ///< the engage level itself, blocked after a jump-off until re-armed
     k_toggle,  ///< toggles on the engage level's rising edge; clears when the ego stops being
                ///< attached or jumps off
-    k_side,    ///< ski + forward or the side key toward the lock face, held; see KeyMapper::map
 };
 
 /// \brief Player preferences the mapper applies; filled by the app from GameConfig's input domain.
@@ -90,7 +90,8 @@ struct KeymapSettings {
     bool jet_down_enabled = true;
     bool attach_with_ski = true;
     bool attach_with_direction = false;
-    AttachMode attach_mode = AttachMode::k_side;
+    /// The shipped default (`configs/default.input.cfg`).
+    AttachMode attach_mode = AttachMode::k_hold;
     NanosecondI64 dash_double_tap_window = 300'000'000 * ns;
     /// Whether a dash is issued while the ego carries the flag (a dash overcharges the carrier and
     /// so drops it) -- false (the default) suppresses `dash_pressed`
@@ -132,7 +133,7 @@ struct MouseLookAngles {
 ///   between lives.
 /// \detail Stateful only in what edge detection needs (previous elemental jump/jet/fire/melee/
 ///   reload levels, previous raw levels for the weapon-select actions, the last jet rising-edge
-///   time, the attach toggle latch, the side-key attach latch and whether the ego was attached
+///   time, the attach toggle latch and whether the ego was attached
 ///   last frame, and the previous
 ///   ego slot so a change can be remembered for `k_weapon_last`). Elemental expansion:
 ///   `up_jump_jet` resolves to a jump when `ego.has_body && (ego.grounded || ego.attached)`,
@@ -145,34 +146,18 @@ struct MouseLookAngles {
 ///   dash overcharges its carrier, which drops the flag): the double-tap is simply consumed, not
 ///   deferred -- `m_last_jet_rise` still advances to `now` exactly as it would otherwise, so the
 ///   ordinary double-tap window rule (a later press outside the window behaves as a fresh first
-///   tap) is unaffected once the flag is not held. In `k_hold` and `k_toggle`, attach
-///   engages by `k_attach`, by `k_ski`/`k_ski_down` when `attach_with_ski`, or by a movement
-///   direction (rotated by `view`'s yaw) into `ego.facing_face_normal` when
-///   `attach_with_direction`; `attach_mode` selects between reporting that engage level directly
-///   (`k_hold`) or toggling on its rising edge and clearing itself the frame the ego stops being
-///   attached (`k_toggle`).
-///   In `k_side` (the default) `attach_held` is a latch and neither `k_attach`,
-///   `attach_with_ski` nor `attach_with_direction` is read. With `n_h` the normalized horizontal
-///   part of `ego.facing_face_normal`, `c = k_side_attach_min_cos`, forward `d_f = (cos yaw, sin
-///   yaw)` and the side keys' directions `k_move_right` `(sin yaw, -cos yaw)` / `k_move_left` its
-///   negation (yaw from `view`): the latch is set on a frame where the ski engage level
-///   (`k_ski` or `k_ski_down`) is held, `n_h` exists, and either a side key is HELD with
-///   `dot(dir, -n_h) >= c` (toward the face) or `k_move_forward` is HELD with `dot(d_f, n_h) < c`
-///   (forward not leading away), while no side key is held with `dot(dir, n_h) >= c` (away) and
-///   the re-arm block is off. Holding the keys before the face comes within reach therefore
-///   locks on the first frame it does. The latch clears on a frame where the ski engage level is
-///   not held, a side key away from the face rises, `ego.attached` is false after being true on
-///   the previous `map()`, or `jump_pressed` is set while `ego.attached`; and on `reset()`.
-///   Clearing wins over setting on the same frame.
-///   Re-arm block (every mode): set by a clear through a lost lock, a jump while attached, or (in
-///   `k_side`) an away-key rise; it stores the face normal of that frame (or, with none, the last
-///   one seen). While set, `attach_held` is false. It lifts on the first frame where
-///   `ego.facing_face_normal` is empty (or has no horizontal part), its horizontal part has
-///   `dot(n_h, stored) < c`, or the mode's engage signal rises again (`k_side`: ski, forward or a
-///   toward side key rising; `k_hold`/`k_toggle`: the engage level rising); the lift is judged
-///   before the frame's set, so a rising engage both lifts and engages. In `k_hold`,
-///   `attach_held = engage && !block`; in `k_toggle`, setting the block clears the toggle, and
-///   the toggle edge that lifts the block also toggles. `reset()` clears latch, toggle and
+///   tap) is unaffected once the flag is not held. Attach engages by `k_attach`, by
+///   `k_ski`/`k_ski_down` when `attach_with_ski`, or by a movement direction (rotated by `view`'s
+///   yaw) into `ego.facing_face_normal` when `attach_with_direction`; `attach_mode` selects between
+///   reporting that engage level directly (`k_hold`) or toggling on its rising edge and clearing
+///   itself the frame the ego stops being attached (`k_toggle`).
+///   Re-arm block (both modes): set by a lost lock or a jump while attached; it stores the face
+///   normal of that frame (or, with none, the last one seen). While set, `attach_held` is false.
+///   It lifts on the first frame where `ego.facing_face_normal` is empty (or has no horizontal
+///   part), its horizontal part has `dot(n_h, stored) < k_rearm_face_min_cos`, or the engage level
+///   rises; the lift is judged before the frame's set, so a rising engage both lifts and engages.
+///   In `k_hold`, `attach_held = engage && !block`; in `k_toggle`, setting the block clears the
+///   toggle, and the toggle edge that lifts the block also toggles. `reset()` clears toggle and
 ///   block. `melee_pressed` is the rising edge of `k_melee_attack`, independent of
 ///   `fire_pressed`/`select_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
 ///   also treats a `fire_pressed` edge as a melee request when the melee slot is equipped, so this
@@ -225,15 +210,9 @@ class KeyMapper {
     /// \brief Turns the re-arm block on, storing `face` (or the last face seen when empty).
     void setRearmBlock(std::optional<FaceDir> const& face);
 
-    /// \brief Lifts the re-arm block when `face` is empty, turned by `dot < k_side_attach_min_cos`
+    /// \brief Lifts the re-arm block when `face` is empty, turned by `dot < k_rearm_face_min_cos`
     ///   from the stored one, or `engage_rose`.
     void liftRearmBlock(std::optional<FaceDir> const& face, bool engage_rose);
-
-    /// \brief The `k_side` attach latch after this frame (KeyMapper::map's `k_side` rule), from
-    ///   this frame's `levels` against the previous frame's, with `ski` the ski engage level,
-    ///   `cos_yaw`/`sin_yaw` the view yaw's, `lock_lost` and `jump_off` the frame's clear causes.
-    bool sideLatch(ActionLevels const& levels, std::optional<FaceDir> const& face, bool ski,
-                   double cos_yaw, double sin_yaw, bool lock_lost, bool jump_off);
 
     ActionLevels m_prev_levels{};
     bool m_prev_jump = false;
@@ -244,7 +223,6 @@ class KeyMapper {
     bool m_prev_engage = false;
     bool m_prev_attached = false;
     bool m_attach_toggled = false;
-    bool m_side_latched = false;
     bool m_rearm_block = false;
     std::optional<FaceDir> m_rearm_face;
     std::optional<FaceDir> m_last_face;
