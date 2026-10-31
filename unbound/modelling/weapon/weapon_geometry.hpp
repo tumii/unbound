@@ -925,10 +925,11 @@ inline namespace modelling {
 ///   / 3`). So its top face touches the grip box's bottom face, centred under the grip box's rear
 ///   third, or for the impalers half the spine's half length behind its centre (the right arm
 ///   holding the long spine less bent, inside the human joint ranges in every body motion). For
-///   every type but the impalers the grip box is the envelope and the trigger box lies outside
+///   every type but the crossbows the grip box is the envelope and the trigger box lies outside
 ///   `weaponBoxHalfExtents(type)`, directly below it; for an impaler or ex-tip impaler it lies
-///   directly under the spine, inside the (taller) limb envelope; for a wrist crossbow directly
-///   under the spine. `spins`, `folds`, `breaks` false and `roll` 0: it never spins or folds. Not
+///   directly under the spine, inside the (taller) limb envelope; for a wrist crossbow it lies
+///   directly under the spine with its top reaching into the envelope's `up`, its bottom below the
+///   envelope. `spins`, `folds`, `breaks` false and `roll` 0: it never spins or folds. Not
 ///   part of `weaponParts`. Pure, constexpr.
 [[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(
     weapon::WeaponType type, weapon::WeaponCategoryType carrier) {
@@ -997,7 +998,7 @@ inline constexpr FrameOffsetMm k_weapon_rail_half_section{
 namespace detail {
 
 /// \brief True for every type when `weaponFoldedHalfExtents(type)` is no larger than
-///   `weaponBoxHalfExtents(type)` on any axis, and every impaler holds its spine at offset 0 plus
+///   `weaponBoxHalfExtents(type)` on any axis, and every crossbow holds its spine at offset 0 plus
 ///   two half-limbs per `crossbowLimbCount` bar.
 [[nodiscard]] constexpr bool foldedEnvelopesFitTheBox() {
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
