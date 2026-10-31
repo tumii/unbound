@@ -206,17 +206,16 @@ void installLoadoutChoices() {
         }
     }
     // The arm weapon: the arm slot has no suit dependency
-    // (suitHasSlot(suit, k_arm) is true for every suit) and its own fixed capacity (sidearm or
-    // small category, or an arm_only row like the railgun) -- independent of the four
-    // numbered positions above.
+    // (suitHasSlot(suit, k_arm) is true for every suit) and its own fixed capacity (small
+    // category, or an arm_only row like the railgun) -- independent of the four numbered
+    // positions above.
     std::vector<std::string_view> arm_weapon_choices = {"none"};
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category == weapon::WeaponCategoryType::k_melee ||
             weapon::isArmItemWeapon(row.type) || row.type == weapon::WeaponType::k_none) {
             continue;
         }
-        if (weapon::isArmOnly(row.type) || row.category == weapon::WeaponCategoryType::k_side_arm ||
-            row.category == weapon::WeaponCategoryType::k_small) {
+        if (weapon::isArmOnly(row.type) || row.category == weapon::WeaponCategoryType::k_small) {
             arm_weapon_choices.push_back(weapon::name(row.type));
         }
     }

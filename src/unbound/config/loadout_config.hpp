@@ -31,9 +31,9 @@ namespace unbound::app {
 ///   every `weapon::k_weapons` row whose own catalogue category IS melee, in table order (today:
 ///   `melee`, `shock_lance`) -- no `none` entry, the melee slot may never sit empty. The arm
 ///   weapon's choices are `none` plus every `weapon::k_weapons` row that is
-///   `arm_only` or whose own category is sidearm/small (the arm slot's own fixed capacity), in
-///   table order: the railgun (`arm_only`) plus every sidearm/small-category weapon (a pistol, a
-///   chaingun S...).
+///   `arm_only` or whose own category is small (the arm slot's own fixed capacity), in table
+///   order: the railgun (`arm_only`) plus every small-category weapon (a chaingun S...); never a
+///   side arm.
 void installLoadoutChoices();
 
 /// \brief A loadout's config tokens: the `loadouts` domain's per-loadout fields other than its

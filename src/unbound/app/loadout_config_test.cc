@@ -119,16 +119,16 @@ TEST(InstallLoadoutChoicesTest, CallingTwiceLeavesTheChoicesUnchanged) {
 // fixed literal tokens... config stays physics-free without needing installLoadoutChoices for
 // these three") -- present without ever calling installLoadoutChoices.
 // The arm weapon's own choices are "none" plus every row that is arm_only
-// or whose own category is sidearm/small (the arm slot's own fixed capacity)
-// -- the railgun (arm_only), plus every sidearm/small weapon, but never
-// a medium-or-larger one.
+// or whose own category is small (the arm slot's own fixed capacity)
+// -- the railgun (arm_only), plus every small weapon, but never a side
+// arm or a medium-or-larger one.
 TEST(InstallLoadoutChoicesTest,
-     ArmWeaponChoicesIncludeRailgunPistolAndChaingunSNotChaingunMOrMortar) {
+     ArmWeaponChoicesIncludeRailgunAndChaingunSNotPistolChaingunMOrMortar) {
     installLoadoutChoices();
     std::vector<std::string_view> const& arm_weapon = choicesFor("loadout_1_arm_weapon");
     EXPECT_TRUE(contains(arm_weapon, "none"));
     EXPECT_TRUE(contains(arm_weapon, "railgun"));
-    EXPECT_TRUE(contains(arm_weapon, "pistol"));
+    EXPECT_FALSE(contains(arm_weapon, "pistol"));
     EXPECT_TRUE(contains(arm_weapon, "chaingun_s"));
     EXPECT_FALSE(contains(arm_weapon, "chaingun_m"));
     EXPECT_FALSE(contains(arm_weapon, "mortar"));
