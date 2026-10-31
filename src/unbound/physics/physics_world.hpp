@@ -344,20 +344,27 @@ struct AgentStep {
 ///      terrain under the board's outer, low edge). A terrain lock
 ///      face is exempt: it is itself the ground the board rides, so a terrain half pipe is not
 ///      affected. A lock that already holds is not re-tested; step 11b keeps it above that
-///      height instead.
+///      height instead. A lock holds height only while no side key steers it.
 ///   5. Heading `h` (only while `effective_skiing`; otherwise `h = prev.live.body.ski_heading`):
 ///      - Clamped: `h` = `slice.direction` signed by the held left/right key, else by the sign of
 ///        `v_t` along it while `|v_t| > k_zero_velocity_threshold`, else by the sign of
 ///        `prev.live.body.ski_heading` along it (+ when that is 0), projected onto the plane
 ///        perpendicular to `n` and normalized; no rate limit. A command applies while `D`.
-///      - Unclamped: the command is `skiLockLine(n, up, view_forward, base, controls.move_back)`
-///        when `lock`, else the walk direction projected onto the plane perpendicular to `n` and
-///        normalized when that projection is nonzero, else none. `base` is the direction of `v_t`
-///        when `|v_t| > k_zero_velocity_threshold` and either `!prev.live.body.skiing` (the first
-///        engaged tick) or there is no command; otherwise `prev.live.body.ski_heading` projected
-///        onto the plane and normalized (zero when that projection is zero). With a command, `h =
-///        stepSkiHeading(base, command, n)`, or `h = command` when `base` is zero; without one,
-///        `h = base`. `view_forward` is the horizontal unit vector of `controls.view_yaw`.
+///      - Unclamped: when `lock`, with `level = skiLockLine(n, up, view_forward, base,
+///        controls.move_back)`, `steer = skiLockSteer(n, side)` and `side` the world direction of
+///        the held side keys (zero with none or both), the command is `skiLockSteeredLine(level,
+///        n, up, steer, prev velocity)`, so the key toward the face climbs and the key away
+///        descends while the lock holds. Otherwise the walk direction projected onto the plane
+///        perpendicular to `n` and normalized when that projection is nonzero, else none. `base`
+///        is the direction of `v_t` when `|v_t| > k_zero_velocity_threshold` and either
+///        `!prev.live.body.skiing` (the first engaged tick) or there is no command; otherwise
+///        `prev.live.body.ski_heading` projected onto the plane and normalized (zero when that
+///        projection is zero). With a command, `h = stepSkiHeading(base, command, n)`, or `h =
+///        command` when `base` is zero, or when `lock`, `prev.live.body.ski_locked` and
+///        `dot(base, level) < 0` (a reversed lock line applies in one tick: the edge and the
+///        assist do not read its sign, so the body never swings through the face's vertical).
+///        Without a command, `h = base`. `view_forward` is the horizontal unit vector of
+///        `controls.view_yaw`.
 ///      A command "applies" only when `h` ends up nonzero.
 ///   6. Accelerations: gravity, minus `b` times its `n` component, with the bearing share `b =
 ///      clamp((k_ski_layer + k_ski_layer_ramp - s0.distance) / k_ski_layer_ramp, 0, 1)` while
@@ -372,7 +379,9 @@ struct AgentStep {
 ///      surface), `groundModeAccel(suit, v, normal, walk direction, ski_held)` and
 ///      `walkDriveAccel(...)`. Leg drive is never applied while `effective_skiing`.
 ///   7. Integration: `new_v = prev velocity + accel * tick`.
-///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, lock)`.
+///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, one_sided)` with
+///      `one_sided = lock && steer >= 0` (`steer` from step 5, 0 when not locked): a level or
+///      climbing lock never removes upward speed, a descending one follows its line.
 ///   9. Lock assist: when `lock`, a command applied and not jetting, `new_v =
 ///      skiLockAssist(new_v, n, h, up, thrustAccel(suit), funded).velocity` with `funded =
 ///      min(1, prev.live.vitals.energy / (k_energy_drain_per_second * tick))`. The assist is
