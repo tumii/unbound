@@ -25,7 +25,7 @@
 #include "unbound/state/rules.hpp"
 
 // Smoke test: a light skis down a ramp off its lip beside a plumb
-// wall, presses the side key toward the wall through KeyMapper in k_side mode (its EgoContext
+// wall, holds the attach key at the wall through KeyMapper in k_hold mode (its EgoContext
 // built by egoContextFrom with skiLockFaceNear, as the app does), holds the lock for 2 s and
 // jumps, all through stepWorld.
 namespace unbound {
@@ -114,11 +114,11 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
     world.rules.constraint = freeHeading();
 
     KeyMapper mapper;
-    KeymapSettings const settings;  // k_side, the default
-    ASSERT_EQ(settings.attach_mode, AttachMode::k_side);
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
+    settings.attach_with_ski = false;
     MouseLookAngles const view{std::numbers::pi, 0.0};  // look along -x, down the ramp
 
-    // Looking along -x the right key points +y, toward the wall.
     enum class Phase : std::uint8_t { k_ramp, k_hold, k_jumped };
     Phase phase = Phase::k_ramp;
     int tick = 0;
@@ -144,15 +144,15 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
         if (face) face_d = Vec3d{face->x, face->y, face->z};
         EgoContext const ego = app::egoContextFrom(sv, face_d);
 
-        ActionLevels levels = with({InputAction::k_ski});
-        bool jump_now = false;
         // Press once the arrow points at the wall (the ramp's lip edge can show first).
         if (phase == Phase::k_ramp && face.has_value() && face->y < -0.9 && !pressed) {
-            levels = with({InputAction::k_ski, InputAction::k_move_right});
             pressed = true;
         }
+        ActionLevels levels = pressed ? with({InputAction::k_ski, InputAction::k_attach})
+                                      : with({InputAction::k_ski});
+        bool jump_now = false;
         if (phase == Phase::k_hold && hold_ticks >= k_two_seconds) {
-            levels = with({InputAction::k_ski, InputAction::k_jump});
+            levels = with({InputAction::k_ski, InputAction::k_attach, InputAction::k_jump});
             jump_now = true;
         }
         ++tick;
