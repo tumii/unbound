@@ -630,8 +630,10 @@ TEST(PromiseFTest, ATiltedLineKeepsTheSoleAndHeadWithinTheCapsuleRadius) {
 // The left side of promise G's inequality for `suit` at `body_lean`, minus its right side, in mm.
 double promiseGExcessMm(suit::SuitType suit, double body_lean) {
     Length const radius = MilliMeterF64{suit::describe(suit).radius};
-    Length const lhs =
-        shoulderUp(suit) * std::sin(body_lean) + radius * std::cos(k_ski_lock_foot_lean);
+    Length const lens_height = Length{k_ski_layer} - 10.0 * mm;  // the render tuning's surface gap
+    Length const lhs = shoulderUp(suit) * std::sin(body_lean) +
+                       radius * std::cos(k_ski_lock_foot_lean) +
+                       lens_height / 2.0 * std::sin(k_ski_lock_foot_lean);
     return (lhs - (radius + Length{k_ski_layer})).numerical_value_in(mm);
 }
 

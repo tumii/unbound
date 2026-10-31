@@ -140,7 +140,9 @@ struct SkiDiscLean {
 ///   normalized (world +y if that is degenerate too, as the omnidirectional rule);
 ///   `long_radius_mm`, `short_radius_mm`, `height_mm` = `pose`'s; `bottom_mm = lean.sole_mm -
 ///   lean.up * height_mm`. With `lean = {pose.bottom_mm + pose.up * pose.height_mm, pose.up}`
-///   the result equals `pose` (1e-9). Pure.
+///   the result equals `pose` (1e-9). Clearance: under the settled sole frame of a lock (the
+///   renderer's lean), every rim point stays on the rider's side of a plane lock face, by promise G
+///   of animation/body_motion_drive.hpp; a concave face may cut the rim. Pure.
 [[nodiscard]] SkiDishPose leanedSkiDish(SkiDishPose const& pose, SkiDiscLean const& lean);
 
 /// \brief `pose` thinned so that it ends above the layer-0 terrain under its top: the drawn lens

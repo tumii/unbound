@@ -59,17 +59,20 @@
 //      and the head bone's origin of `torsoSkeletonPose` lie within the suit's capsule radius of
 //      the capsule axis: their horizontal distance from `body.position` is below
 //      `describe(suit).radius`.
-//   G. The lock's board does not reach the face: for every
-//      suit, `shoulder_up * sin(k_ski_lock_body_lean) + radius * cos(k_ski_lock_foot_lean) <=
-//      radius + k_ski_layer` (`shoulder_up` of `suitGeometry(suit).body_proportions`, `radius` of
-//      `describe(suit)`): the sole origin, which the body leaning away moves toward the face by
-//      the first term, plus the board's wall-side half width stay within the ski layer distance
-//      the capsule rides at. `skiLockBoardUp` turns the level board within the face, about the
-//      wall normal, so that sum holds at every tilt: the long axis runs along the lock line
-//      parallel to the face and only the short half width leans toward it, tip to tip. In a
-//      concave pipe a tip also meets the sag of the line, `(long radius)^2 * sin(tilt)^2 / (2 *
-//      pipe radius)`, which the capsule radius between the board's centre line and the surface
-//      covers.
+//   G. The lock's board does not reach a plane face: for every suit, `shoulder_up *
+//      sin(k_ski_lock_body_lean) + radius * cos(k_ski_lock_foot_lean) + height / 2 *
+//      sin(k_ski_lock_foot_lean) <= radius + k_ski_layer` (`shoulder_up` of
+//      `suitGeometry(suit).body_proportions`, `radius` of `describe(suit)`, `height` the drawn
+//      lens's whole thickness, `k_ski_layer - k_ski_disc_surface_gap_mm`). The right side is how
+//      far the capsule rides the feet off a plumb face. The left side counts the sole origin, which
+//      the body leaning away moves toward the face; the board's wall-side half width (the short
+//      radius, one capsule radius, `render/ski_dish_tuning.hpp`); and the rim's plane, half the
+//      lens below the sole along the leaned up. The rim is the lens's deepest part toward the face.
+//      `skiLockBoardUp` turns the level board within the face, about the wall normal, so the sum
+//      holds at every tilt: the long axis runs along the lock line parallel to the face and only
+//      the short half width leans toward it, tip to tip. G holds for a plane face; a concave face
+//      may cut the rim, because a flat lens's tips do not follow the bore.
+//      ISSUE 26-07-19-03 Fix ski dish geometry and terrain lift
 //   H. The view ray clears the drawn body: standing, every hand-held gun,
 //      view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter turns, the target
 //      10 m and 1 km out, the ray from `eyePoint(state)` along the view sampled every 5 mm to 3 m
@@ -152,11 +155,11 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
     return 85.0 * mm;
 }
 
-/// \brief How far a ski lock leans the body away from its face, radians (7 degrees: the board
+/// \brief How far a ski lock leans the body away from its face, radians (6 degrees: the board
 ///   is at the wall, not the body). The largest whole degree that
 ///   keeps promise G (file comment) for every suit; the drawn sole stays within the capsule
 ///   radius of its axis (promise F). The lock is exempt from promises B and D (file comment).
-inline constexpr double k_ski_lock_body_lean = 7.0 * k_body_motion_degree;
+inline constexpr double k_ski_lock_body_lean = 6.0 * k_body_motion_degree;
 
 /// \brief How far a ski lock rolls the feet and the board from world up, radians, so the sole faces
 ///   the face it is locked onto
