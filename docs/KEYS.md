@@ -17,7 +17,7 @@ Two mechanisms exist:
 
 | Action | Field | Default |
 |---|---|---|
-| Move left / right | `bind_move_left` / `bind_move_right` | A, Left / D, Right |
+| Move left / right (while ski-locked, the key toward the face climbs and the key away descends) | `bind_move_left` / `bind_move_right` | A, Left / D, Right |
 | Move forward / back | `bind_move_forward` / `bind_move_back` | W / S |
 | Jet | `bind_jet` | Mouse Right |
 | Ski + jet down (composite) | `bind_ski_down` | unbound |
@@ -30,7 +30,7 @@ Two mechanisms exist:
 | Jump (elemental; repeat limited by `k_jump_min_interval`, a press during the wait is dropped) | `bind_jump` | unbound |
 | Ski (elemental; with `attach_mode = hold` and `attach_with_ski` it also holds the attach) | `bind_ski` | Space |
 | Jet up / down (elemental; each thrusts only while the jet is held) | `bind_up`, `bind_down` | unbound / Left Ctrl |
-| Attach (elemental; in the default `hold` mode, hold ski (with `attach_with_ski`) or this key near a face of 60 degrees or more within reach; releasing or a jump lets go. After a jump the same wall does not catch you again) | `bind_attach` | unbound |
+| Attach (elemental; in the default `hold` mode, hold ski (with `attach_with_ski`) or this key near a face of 60 degrees or more within reach; releasing or a jump lets go. With `attach_with_ski = false, attach_with_direction = true` the direction into the face both holds the lock and climbs, so the away key lets go. After a jump the same wall does not catch you again) | `bind_attach` | unbound |
 | View cycle: first person, each enabled third-person port (graphics `third_1..3_enabled`), first person. A following spectator cycles the same | `bind_toggle_view` | C |
 | Straight to first person / third-person port 1, 2, 3 (works on a disabled port) | `bind_view_first`, `bind_view_third_1` .. `_3` | unbound |
 | Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | unbound |
