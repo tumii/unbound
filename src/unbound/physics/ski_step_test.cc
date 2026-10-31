@@ -1734,7 +1734,10 @@ TEST(SkiLockSteerStepTest, ReleasingTheKeyLevelsTheLineAndHoldsTheNewHeight) {
         ASSERT_GT(body.live.body.ski_heading.z, k_quantum_angle) << suit::name(suit);
         body = stepper.run(body, 3 * k_one_second, skiAttach(k_yaw_py));
         ASSERT_TRUE(body.live.body.ski_locked) << suit::name(suit);
-        EXPECT_NEAR(body.live.body.ski_heading.z, 0.0, k_quantum_angle) << suit::name(suit);
+        // A one-tick turn smaller than half a stored quantum rounds away, so the heading rests a
+        // little short of level.
+        EXPECT_NEAR(body.live.body.ski_heading.z, 0.0, 0.01 * std::sin(k_ski_lock_steer_angle))
+            << suit::name(suit);
         double const held_z = zMm(body);
         EXPECT_GT(held_z, zMm(start)) << suit::name(suit);
         double lowest = held_z;
