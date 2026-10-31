@@ -569,7 +569,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"attach_with_direction", ConfigSection::k_input,
          BoolField{&GameConfig::attach_with_direction}},
         {"attach_mode", ConfigSection::k_input,
-         EnumField{&GameConfig::attach_mode, {"hold", "toggle", "side"}}},
+         EnumField{&GameConfig::attach_mode, {"hold", "toggle"}}},
         {"dash_double_tap_ms", ConfigSection::k_input,
          IntField{&GameConfig::dash_double_tap_ms, 0, 5000}},
         {"dash_while_carrying", ConfigSection::k_input,
