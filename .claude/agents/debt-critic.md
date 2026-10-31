@@ -27,7 +27,7 @@ You change nothing and you write no files; your report is your output.
 - Read these in full, they are the point of the exercise: the files in `docs/issues/` (by filename; open those that matter), `docs/PLAYTEST.md`, the list of files in `docs/backlog/` and `docs/plans/` with each one's `Status:` line and its first section.
 - Read `docs/STATUS.md` by its headings, and open a section when an issue or a plan points at it.
 - `git log --since=<previous run> --format='%h %ad %s' --date=short` on `main` tells you what landed; the commit subjects name plans and decisions.
-- `guidance/` is the game-design source of truth (CSVs) plus `deviation-*.md` for accepted deviations; read rows when you need to know whether a number or a behaviour is backed by the design.
+- `guidance/` is the game-design source of truth (CSVs) plus `deviation-*.md` for accepted deviations and `under-playtest-*.md` for changes parked for playtesting, not finally decided; read rows when you need to know whether a number or a behaviour is backed by the design.
 
 # The three questions
 

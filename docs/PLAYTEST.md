@@ -11,7 +11,7 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
 - P-MOV-03 Modes at ~20 m/s flat: forward = on rails (bumps do not deflect); forward+side = arc, little speed lost; side = braking slide (turns less, loses most). Wrong: forward turns like the side modes. Flick the view 180 deg holding forward: dish and path swing round over ~1.5 s.
 - P-MOV-04 Pipes: half-pipe and pipe run go up and around on momentum, no sticking, no curve damage, not held back going over the top.
 - P-MOV-05 Wall-run: ski + side key toward each of the six walls locks and runs horizontally; slow drains energy, fast (over ~10 m/s) barely; away key drops you; empty pool slides you down; arrow shows when near and while locked.
-  - Lock forms only once the 45 deg board's low edge clears the floor; a rising floor raises the lock line without a snap; terrain half-pipe and structure pipe lock from the floor.
+  - Lock forms only once the 45 deg board's low edge clears the floor; a rising floor raises the lock line without a snap (Known: fails, the lock holds its height, issue 26-10-30-03); terrain half-pipe and structure pipe lock from the floor.
   - Jump while locked leaves perpendicular to the opposite wall (1.4 s cooldown ok for rhythm?).
   - Edge cases: S press and view swing while locked at rest (slide ok?); pool empty while locked: slide, cannot jet out; wall at ground level: arrow only within ~10 cm.
   - `attach_mode = hold` and `toggle` both work.
