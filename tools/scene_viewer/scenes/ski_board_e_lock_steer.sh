@@ -4,6 +4,8 @@
 # then steers away from the wall, down off the lock and across the pipe floor, and momentum carries
 # it up the far wall. Checked with `scene_trace` (the same arguments plus `--out /dev/null --trace
 # -`): z holds near 19.6 m at 3000 ms, is lower at 4000 ms and is higher again at 5500 ms.
+# `move:l` at 4500 ms is the away key on that far wall, so 5500 ms is a steered descent there.
+# ski_board_f_lock_tilt.sh shows a settled tilt on a flat wall.
 # Correct: the suit level on the wall, then low in the pipe, then higher, with the board along its
 # line and no part of the suit or board inside the pipe. Wrong: the same height in all three shots.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.

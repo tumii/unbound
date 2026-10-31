@@ -344,7 +344,11 @@ struct AgentStep {
 ///      terrain under the board's outer, low edge). A terrain lock
 ///      face is exempt: it is itself the ground the board rides, so a terrain half pipe is not
 ///      affected. A lock that already holds is not re-tested; step 11b keeps it above that
-///      height instead. A lock holds height only while no side key steers it.
+///      height instead. With no side key steering it, a lock holds its height once upward
+///      momentum is spent and while the assist of step 9 is funded. A lock past the overhang
+///      ends (step 12) and the body goes on with its momentum. On the tick a lock ends at either
+///      edge of the lock band, this step takes no more speed than one tick of `skiEdgeCap` at
+///      that speed plus one tick of gravity, air drag and contact resolution (step 11) aside.
 ///   5. Heading `h` (only while `effective_skiing`; otherwise `h = prev.live.body.ski_heading`):
 ///      - Clamped: `h` = `slice.direction` signed by the held left/right key, else by the sign of
 ///        `v_t` along it while `|v_t| > k_zero_velocity_threshold`, else by the sign of
@@ -364,7 +368,9 @@ struct AgentStep {
 ///        `dot(base, level) < 0` (a reversed lock line applies in one tick: the edge and the
 ///        assist do not read its sign, so the body never swings through the face's vertical).
 ///        Without a command, `h = base`. `view_forward` is the horizontal unit vector of
-///        `controls.view_yaw`.
+///        `controls.view_yaw`. With the side key released `h` returns to the level line only to
+///        within what the stored heading's grid (`1 / k_attach_normal_scale` per component, step
+///        12) can resolve: `stepSkiHeading`'s shrinking last turns round away, not exactly level.
 ///      A command "applies" only when `h` ends up nonzero.
 ///   6. Accelerations: gravity, minus `b` times its `n` component, with the bearing share `b =
 ///      clamp((k_ski_layer + k_ski_layer_ramp - s0.distance) / k_ski_layer_ramp, 0, 1)` while
