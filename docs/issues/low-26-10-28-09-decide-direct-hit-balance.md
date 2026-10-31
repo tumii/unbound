@@ -3,7 +3,7 @@
 Area: game, weapons
 Where: `unbound/game/weapon_rating.hpp` (`nominalShotDamage`, `nominalDps`), `unbound/common/weapon/weapons.hpp`
 
-The info page now shows honest direct-hit numbers (dps, per shot, TTK L/M/H). Open questions they expose, for the balance pass:
+The info page's weapon table shows direct-hit numbers (DpS, DpP, TTK L/M/H). Open questions they expose, for the balance pass:
 - The ex-tip impaler's rating ignores its direct-hit impact, so its real DPS is above its rating.
 - Ex-tip impaler M breaks the S/L pattern (`hit_impulse` 140 vs 150, `explosive_damage` 497.5 vs 537.5).
 - Disc, thumper, grenade launchers and mortar deal only the 1-hp floor on a direct hit, against the weapons CSV's "medium direct hit dmg" / "miniscule direct hit".

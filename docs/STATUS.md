@@ -1,14 +1,13 @@
 # Status
 
-Cold-start handover: read after `docs/MAP.md`, before `docs/issues/`.
-Current state only: what each feature does, where it lives, invariants, version pins. Packages and dependency rules: MAP; per-symbol detail: Doxygen.
-Update rule: when behaviour changes, rewrite the affected bullet in place; never append a dated or historical entry.
+Cold-start handover: read after `docs/MAP.md`. Current state only; packages and dependency rules: MAP; per-symbol detail: Doxygen.
+When behaviour changes, rewrite the affected bullet in place.
 
 ## Build, run, test
 
 - Toolchain: C++20, Bazel bzlmod, clang-21 pinned in `.bazelrc` (`/usr/lib/llvm21/bin/clang-21`; clang-22 has an open mp-units regression); other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` on both OSes is a determinism requirement; never drop it.
-- Windows: clang-cl (LLVM 21.x) selected by execution platform `//:x64_windows_clang` + `--extra_toolchains` (not `--compiler`), `/std:c++20 /utf-8 /O2 /D_USE_MATH_DEFINES`, `--enable_runfiles`, `static_link_msvcrt`. Windows arms (`platform/*_windows.cpp`, `//dist:unbound_windows_zip`) and mp-units on clang-cl are unproven there. `kernel_identity_test` and `//maps/tools:ter_to_source_test` are Linux-only.
-- Hermetic deps: SDL3 3.4.14 CMake-built by `rules_foreign_cc` 0.15.1 into shared `libSDL3.so.0` (X11 + ALSA only; `//third_party/sdl3:sdl3` is a `select` with no default arm); ImGui (SDL_Renderer for 2D, SDLGPU3 for 3D); mp-units; miniupnpc 2.3.3; stb; nlohmann-json (map tools only).
+- Windows: clang-cl (LLVM 21.x) selected by execution platform `//:x64_windows_clang` + `--extra_toolchains` (not `--compiler`), flags in `.bazelrc`. Windows arms (`platform/*_windows.cpp`, `//dist:unbound_windows_zip`) and mp-units on clang-cl are unproven there. `kernel_identity_test` and `//maps/tools:ter_to_source_test` are Linux-only.
+- Hermetic deps (versions in `MODULE.bazel`): SDL3 CMake-built by `rules_foreign_cc` into shared `libSDL3.so.0` (X11 + ALSA only; `//third_party/sdl3:sdl3` is a `select` with no default arm); ImGui (SDL_Renderer for 2D, SDLGPU3 for 3D); mp-units; miniupnpc; stb; nlohmann-json (map tools only).
 - Bazel pinned in `.bazelversion` (Bazelisk). Docker dev image (`tools/docker/`, clang 21, lavapipe, offscreen SDL); Windows builds native (`tools/windows/`).
 - Shaders: checked-in SPIR-V beside the GLSL in `src/unbound/render/shaders/` (`tools/shaders/shader.bzl`); the build never runs `glslc`: after a `.vert`/`.frag` edit run `tools/shaders/recompile.sh` and commit the `.spv` (`--check` names stale ones).
 - Binaries: `//src/unbound/app:main` (client: local, `--host`, `--connect IP`, `--serve`, `--configure`, `--replay FILE`, `--play`, `--config`, `--config-dir`) and `:server_main` (headless). `server_main` links no SDL/ImGui; both run `runDedicatedServer`; argv in `app/cli_args.hpp`. `unbound.portable` beside the exe: a bare start opens the browser panel (`--play` starts local).
@@ -16,7 +15,6 @@ Update rule: when behaviour changes, rewrite the affected bullet in place; never
 - Runtime paths (`platform::resolveRuntimePath`): exe dir, runfiles, `./`, `UNBOUND_INSTALL_PREFIX`; else unchanged. Config dir: `--config-dir` > `UNBOUND_CONFIG_DIR` > `configs`.
 - Tests: `tools/run_tests.sh` = `bazel test //...` then `//:smoke`. Merge gates (MAP): `scripts/dependency-graph.sh --check`, `scripts/check_docs_refs.py --check`; pre-commit `tools/format_and_tidy.sh`. A `guidance/deviation-*.md` must pin a CSV row in the info page's format (else `serve:info_page` fails).
 - `.bazelignore` excludes `.claude` (worktree symlinks); `layering_check` off (`fmt` via mp-units).
-- No `#ifdef` on the OS above `platform/`; OS headers stay in `platform/` (guarded).
 
 ## Current versions
 
@@ -168,24 +166,23 @@ Update rule: when behaviour changes, rewrite the affected bullet in place; never
 - One descriptor table (`config/game_config_fields.*`) drives parse, serialize, `GET /schema` and both editors; bad values warn-and-default. Domains (`player` .. `server`, see `game_config_fields`), each `<name>.<domain>.cfg`; `active.cfg` selects per domain (missing: `default.<domain>.cfg`); a cross-domain key drops only its line. `default` is read-only (Save asks for a new name); only new config dirs are seeded. Shipped `default.*.cfg` may differ from code defaults.
 - Browser panel (`serve/ConfigServer`, `--configure`): loopback-only HTTP, controls from `GET /schema`. It tracks its starts; the red X right of the nameplate (confirm) quits it and stops them all (TERM, 2 s, kill). Tab focus rereads disk (unsaved edits: only `tutorial_completed` 1). Top bar: wordmark (home), five glyph icons over 14 sub-tabs (model: `--model-shot` child; info: `GET /info?embedded`). Opens on play > connect; play stays locked until `tutorial_completed`. The nameplate switches or edits player sets.
 - First start: a bare launch without `active.cfg` opens the panel on a wizard (`serve/first_start`): player (fresh active set from `default`), display (1280x720 and up; window mode, detail preset, HUD fitted once), keys (simplified or default), tutorial or skip. The tutorial adopts an active non-default set instead of asking for a name.
-- `main.cpp` is the SDL/ImGui shell: one SDL pump into `shell::FrameInputs`, then `shell::stepShell` before the panels (panel and settings edits act next frame); session threads are SDL-free.
+- `main.cpp`: the shell steps before the panels, so panel and settings edits act next frame; session threads are SDL-free.
 
 ### Maps, world, editor, tools
 - Maps (`maps/*_source/`): `cave`, `cave_stress`, `rolling_hills`, `testbed`, `tutorial`, `drop`, `slice_valley` (slice wars), classic ports `*_t2`, `*_t1`, `*_ta`. `transformMapOrientation` puts team 1 south. `skatepark` (five layers, void-region pits). Signs (manifest `signs`): text or table names/stats, 20-segment strokes, 3D only, unlit on a dark rim, face the camera unless yawed; `sign_tints` recolour or glow. Shipped maps author spawn zones.
-- Manifest: layers (16-bit PNG + optional kind mask, 1 = hole), `structures`, `regions`, `spawn_zones`, `zones` (capture|course), `objectives`, `play_bounds`, `skybox`, styles; `placements` lists must match their lists in length. `bakeMap` validates (team ids, footprints, zone anchors, layer order). `map_export` inverts.
+- Manifest: layers (16-bit PNG + optional kind mask, 1 = hole), `structures`, `regions`, `spawn_zones`, `zones` (capture|course), `objectives`, `play_bounds`, `skybox`, styles; `placements` lists must match their lists in length. `bakeMap` validates; `map_export` inverts.
 - Editor: `./run_map_editor` -> `maps/tools/map_editor_server.py` (127.0.0.1:8765, one bake at once); `maps/tools/map_pack.py pack|unpack|check` converts `_source/` <-> `.unbmap`.
 - Scene viewer (`tools/scene_viewer`, testonly): PNGs of a scripted scene into `generated/sv/<slug>/`; run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox; `front|side|back|top` orbit unclamped; `--camera free` is body-relative without `--camera-frame world`; exit 2 bad argument, 3 no GPU; `--map flat` the 400 m floor; grammar `scene_script.hpp`. `scene_runner`/`scene_trace` (sandbox-runnable) write a per-tick trace (exit 4 divergence, 5 map, config or trace write). `--hud default` = schema seed, not the shipped HUD.
 - Profiling (`//unbound/profile`): main, session threads and the client's worker threads (knowledge, overlays, 3D debris while it exists, via `Renderer::workerProfiles`) record frames and nested scopes always (2 s kept); summaries every 500 ms into `HudState`. F3: "Profile" window (starts collapsed per run), per-thread headers in Player Debug "Timing". `--profile-out DIR` writes `summary.json` and a Perfetto `trace.json` at exit. Budgets: main, overlays 16.7 ms, session 10, knowledge 100.
-- Bench (`tools/bench`, sandbox-runnable): headless sim, client frame, per-thread times (`scenarios/`; `compare.py A B` flags regressions); `profile.sh`. Skatepark, 16 agents (`-c opt`, mean): main 0.1, overlays ~14, knowledge ~0.2, sim ~1.2 ms/tick. Exact broad phases: `clearanceAlong` skips off-ray structures, clear columns, regions by z span; `castLaserRay` stops solids at the nearest agent.
+- Bench (`tools/bench`, sandbox-runnable): headless sim, client frame, per-thread times (`scenarios/`; `compare.py A B` flags regressions); `profile.sh`. Skatepark, 16 agents (`-c opt`, mean): main 0.1, overlays ~14, knowledge ~0.2, sim ~1.2 ms/tick.
 
 ## Non-obvious constraints
 
 - Every decoded wire coordinate and velocity is range-checked (`k_max_wire_coordinate_mm`, `k_max_wire_speed_mm_s`, `sync/serialization.hpp`) and throws beyond it.
 - Anything the sim reads must be serialized or re-applied after `applySnapshot`; `constraint`, `phase`, `friendly_fire` are the unserialized ones.
 - A serialized-field change bumps the snapshot version, rewrites the kernel hash and invalidates replays: do all three together. Sim-visible geometry (firing offsets, eye height, throw origin) lives in `//unbound/modelling` and changes the hash; presentation poses must not.
-- Layering: render, ui, audio, animation, overview never depend on `physics`; backends never on each other; `common`, `game`, `modelling`, `structure` are leaves; `//unbound` never reaches `//src` (`check_structural_deps.sh`).
 - Lean snapshots carry no projectile/explosion sections: empty means absent. Anything that must survive loss goes through the reliable stream.
 - Bodiless is two states (owed funnel vs asked-to-watch); gating funnel keys on `app_mode == k_playing` alone strands watchers. Nothing spawns before a team is chosen; promotion spawns replay only an explicit last request.
-- Determinism: `-ffp-contract=off`, no wall clock in the sim, no unordered-container iteration in the kernel, hash pinned for Linux clang only; replays are one-binary deterministic.
+- Determinism: no wall clock in the sim, no unordered-container iteration in the kernel, hash pinned for Linux clang only; replays are one-binary deterministic.
 - A tick may not depenetrate a body further than its own motion plus one body height: fix the face selection, not a clamp. A region's top or underside counts as exposed when it is at the boundary point or at the body's axis, so a face shared with abutting rock never pushes a body sideways into it.
 - Render is untyped (no mp-units) and crosses via `unbound/common/units.hpp`/`vec3.hpp`; authoritative state is typed; wire structs and damage/hitpoints are deliberately untyped.
