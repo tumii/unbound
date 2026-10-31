@@ -1673,7 +1673,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         --new_magazine_rounds[new_current_slot];
     }
 
-    // ISSUE 26-09-07-18 Developer decisions: sidearm slots, grenade refill, own mines, throw
+    // ISSUE 26-09-07-18 Developer decisions: grenade refill, own mines, throw
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
     // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.live.arm.item)
     // countdown; otherwise the running countdown just decays, granting one item back and
