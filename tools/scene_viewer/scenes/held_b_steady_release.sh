@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The heavy's left hand letting go across the upper edge of its steady interval
 # (k_steady_pitch_intervals), mid detail (--suit-model body), 1280x720, from the side: the chaingun
-# M (alone in slot 1, interval -40..25), pitches 17 to 33 in 2-degree steps. Switch at 0, look to <p> at 0, shot at 300. Output: <out>/<gun>/pitch<p>/side/.
+# M (alone in slot 1, interval -40..25), pitches 17 to 33 in 2-degree steps. Switch at 0, look to
+# <p> at 0, shot at 300. Output: <out>/<gun>/pitch<p>/side/.
 # Correct: inside the interval, 5 degrees or more from its edge, the left hand steadies under the
 # fore-end; over the 5 degrees at the edge it moves smoothly to the resting pose, a few
 # centimetres per step; at and beyond the edge it rests at the side.
