@@ -1,0 +1,99 @@
+"""Tests the JSON printed by info_stats, run as a subprocess, against the game's own values as
+printed by info_stats_reference."""
+
+import json
+import math
+import os
+import re
+import subprocess
+import unittest
+
+KILL_KEY = 'kill_hp'
+FUSE_KEYS = ('arm_delay_s', 'fuse_after_impact_s', 'bounce_window_s', 'hard_fuse_s')
+WEAPON_KEYS = FUSE_KEYS + ('color', 'graphed', 'shot_ticks', 'blast_delay_s', 'blast_delay_ticks')
+
+
+def run_tool(name):
+    """The parsed JSON stdout of the binary `name` of this package."""
+    path = os.path.join(os.environ['TEST_SRCDIR'], os.environ['TEST_WORKSPACE'], 'tools',
+                        'info_stats', name)
+    return json.loads(subprocess.run([path], check=True, capture_output=True, text=True).stdout)
+
+
+def setUpModule():
+    global STATS, REFERENCE
+    STATS = run_tool('info_stats')
+    REFERENCE = run_tool('info_stats_reference')
+
+
+def close(a, b):
+    """Equal up to the rounding of the printed numbers."""
+    return math.isclose(a, b, rel_tol=1e-4, abs_tol=1e-9)
+
+
+class GlobalTest(unittest.TestCase):
+    def test_tick_and_falloff_fraction_are_the_games(self):
+        for key in ('tick_s', 'full_falloff_fraction'):
+            self.assertTrue(close(STATS['global'][key], REFERENCE[key]), key)
+
+
+class SuitsTest(unittest.TestCase):
+    def test_kill_hp_is_shield_plus_armor(self):
+        self.assertTrue(STATS['suits'])
+        for suit in STATS['suits']:
+            self.assertEqual(suit[KILL_KEY], STATS['global']['shield'] + suit['armor'],
+                             suit['name'])
+
+    def test_kill_hp_is_the_games_kill_pool(self):
+        self.assertEqual({s['name']: s[KILL_KEY] for s in STATS['suits']},
+                         REFERENCE['kill_hp'])
+
+
+class WeaponsTest(unittest.TestCase):
+    def rows(self):
+        """Pairs of each printed weapon row and its reference row."""
+        self.assertTrue(STATS['weapons'])
+        return [(row, REFERENCE['weapons'][row['name']]) for row in STATS['weapons']]
+
+    def test_every_row_has_every_key(self):
+        for row, _ in self.rows():
+            self.assertLessEqual(set(WEAPON_KEYS), set(row), row['name'])
+
+    def test_color_is_rrggbb(self):
+        for row, _ in self.rows():
+            self.assertRegex(row['color'], re.compile(r'^#[0-9a-f]{6}$'), row['name'])
+
+    def test_graphed_is_the_slot_damage_row(self):
+        for row, game in self.rows():
+            self.assertEqual(row['graphed'], game['graphed'], row['name'])
+        self.assertTrue(any(row['graphed'] for row, _ in self.rows()))
+        self.assertFalse(all(row['graphed'] for row, _ in self.rows()))
+
+    def test_shot_ticks_cover_one_magazine_on_a_slot_row_and_are_empty_otherwise(self):
+        for row, _ in self.rows():
+            if row['graphed']:
+                self.assertEqual(len(row['shot_ticks']), max(1, row['magazine']) + 1, row['name'])
+            else:
+                self.assertEqual(row['shot_ticks'], [], row['name'])
+
+    def test_shot_ticks_are_the_games_schedule(self):
+        for row, game in self.rows():
+            self.assertEqual(row['shot_ticks'], game['shot_ticks'], row['name'])
+
+    def test_fuse_times_are_the_rows_fuse_and_zero_without_one(self):
+        for row, game in self.rows():
+            for key in FUSE_KEYS:
+                self.assertTrue(close(row[key], game[key]), (row['name'], key))
+
+    def test_bounce_window_and_hard_fuse_appear_on_real_rows(self):
+        for key in ('bounce_window_s', 'hard_fuse_s'):
+            self.assertTrue(any(row[key] > 0 for row, _ in self.rows()), key)
+
+    def test_blast_delay_is_the_direct_hits_and_covers_its_ticks(self):
+        for row, game in self.rows():
+            self.assertTrue(close(row['blast_delay_s'], game['blast_delay_s']), row['name'])
+            self.assertEqual(row['blast_delay_ticks'], game['blast_delay_ticks'], row['name'])
+
+
+if __name__ == '__main__':
+    unittest.main()

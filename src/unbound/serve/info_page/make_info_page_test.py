@@ -24,7 +24,8 @@ SIZES = {'S': 'small', 'M': 'medium', 'L': 'large'}
 
 
 def weapon(name, family=None, category='medium', **fields):
-    """A weapon row with every stats field present and neutral."""
+    """A weapon row with every stats field present and neutral; only sidearm and sized rows are
+    graphed, since graph_rows has a column for nothing else."""
     row = {
         'name': name, 'display_name': name.replace('_', ' ').title(),
         'family': family or name, 'category': category,
@@ -39,7 +40,6 @@ def weapon(name, family=None, category='medium', **fields):
         'fuse_after_impact_s': 0, 'bounce_window_s': 0, 'hard_fuse_s': 0,
         'to_kill': [10, 20, 30], 'ttk_s': [0.9, 1.9, 2.9],
     }
-    # Only sidearm and sized rows are graphed (graph_rows has a column for nothing else).
     row['graphed'] = category in ('sidearm', 'small', 'medium', 'large')
     row.update(fields)
     return row
@@ -193,8 +193,8 @@ class GraphRowsTest(unittest.TestCase):
 
 class PatternTtkTest(unittest.TestCase):
     def test_single_pellet_kills_on_shot_ceil_kill_over_shot_minus_one(self):
+        """ceil(100 / 30) - 1 = 3, so the fourth shot, on tick 30, kills."""
         w = weapon('w', impact_hp=30, shot_ticks=[0, 10])
-        # ceil(100 / 30) - 1 = 3, so the fourth shot, on tick 30, kills.
         self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), 3 * 10 * TICK_S)
 
     def test_an_exact_multiple_kills_on_the_shot_that_reaches_it(self):
@@ -202,10 +202,10 @@ class PatternTtkTest(unittest.TestCase):
         self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), 3 * 10 * TICK_S)
 
     def test_magazine_schedule_crosses_the_reload(self):
-        # Three shots 5 ticks apart, then a reload gap: shot 3 leaves on tick 50.
+        """Three shots 5 ticks apart, then a reload gap: shot 3 leaves on tick 50, and as the
+        schedule repeats, shot 5 leaves on tick 60."""
         w = weapon('w', impact_hp=25, magazine=3, shot_ticks=[0, 5, 10, 50])
         self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), 50 * TICK_S)
-        # The schedule repeats: shot 5 leaves on tick 60.
         self.assertAlmostEqual(m.pattern_ttk(w, 150, TICK_S), 60 * TICK_S)
 
     def test_every_pellet_counts(self):
@@ -219,8 +219,8 @@ class PatternTtkTest(unittest.TestCase):
         self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), 7 * TICK_S)
 
     def test_later_impacts_landing_before_an_earlier_blast_count(self):
-        # Impacts on 0, 10, 20 and the first blast on 25 reach 160 on tick 25, before
-        # the second shot's blast on 35.
+        """Impacts on 0, 10, 20 and the first blast on 25 reach 160 on tick 25, before the
+        second shot's blast on 35."""
         w = weapon('w', impact_hp=40, blast_hp=40, blast_delay_ticks=25, shot_ticks=[0, 10])
         self.assertAlmostEqual(m.pattern_ttk(w, 160, TICK_S), 25 * TICK_S)
 
@@ -246,7 +246,7 @@ class ShotTickTest(unittest.TestCase):
 
 class CheckGraphDataTest(unittest.TestCase):
     def consistent(self):
-        # impact 30 every 10 ticks: kills 100/200/300 hp on ticks 30, 60, 90.
+        """Impact 30 every 10 ticks: kills 100/200/300 hp on ticks 30, 60, 90."""
         return weapon('steady_m', 'steady', impact_hp=30, shot_ticks=[0, 10],
                       ttk_s=[0.3, 0.6, 0.9])
 
@@ -397,6 +397,22 @@ class RenderGraphMatrixTest(unittest.TestCase):
         self.assertEqual(checked, ['grenade_launcher_m'])
 
 
+class FamilyTitleTest(unittest.TestCase):
+    def test_several_rows_lose_the_first_rows_size_suffix(self):
+        for suffix in ('S', 'M', 'L'):
+            rows = [weapon('a', display_name=f'Disc Launcher {suffix}'),
+                    weapon('b', display_name='Other L')]
+            self.assertEqual(m.family_title(rows), 'Disc Launcher')
+
+    def test_a_single_row_keeps_its_name(self):
+        self.assertEqual(m.family_title([weapon('a', display_name='Disc Launcher M')]),
+                         'Disc Launcher M')
+
+    def test_a_name_without_a_size_suffix_is_unchanged(self):
+        rows = [weapon('a', display_name='Sam'), weapon('b', display_name='Bob')]
+        self.assertEqual(m.family_title(rows), 'Sam')
+
+
 class WeaponCardTest(unittest.TestCase):
     def test_a_card_has_its_title_and_no_table(self):
         card = m.weapon_card(family('blaster'))
@@ -425,6 +441,7 @@ class WeaponTableTest(unittest.TestCase):
         with patched():
             table = parse_table(m.weapon_table(family('blaster'), two))
         self.assertEqual([h for h in table.header if h.startswith('TTK')], ['TTK X', 'TTK Y'])
+        self.assertEqual([len(row) for row in table.rows], [len(table.header)] * 3)
 
     def test_grenades_and_mines_merge_into_one_row_per_payload(self):
         payloads = ('explosive', 'impulse', 'shock', 'rubber')
