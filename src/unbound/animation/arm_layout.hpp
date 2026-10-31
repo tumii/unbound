@@ -221,8 +221,7 @@ struct ArmLayoutStow {
 /// \brief The stow obstacles of `suit` at rest: for the small carrier (when `capacity.small > 0`)
 ///   every `k_small` weapon, then for the medium carrier (when `capacity.medium > 0`) every
 ///   `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order (no side arm: it stows on
-///   no tube);
-///   each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
+///   no tube); each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
 ///   *tubeStowKey(suit, slot, weapon))` (animation/tube_switch.hpp; folded envelope, lying across
 ///   the pack, barrel left, grip back) on the torso of `armLayoutState(suit, 0)` plus, as a
 ///   second solid, its trigger box posed in that box's frame. Each is taken alone (as if the only
