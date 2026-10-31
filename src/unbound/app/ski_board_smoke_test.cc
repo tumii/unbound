@@ -35,7 +35,7 @@
 // Smoke test, through stepWorld and the pure animation and render
 // functions the app draws with: a light falls onto a floor with ski held (it prepares, crouching,
 // before it skis, and the lens top sits at its feet), then skis off the lock smoke test's ramp
-// and side-key locks onto the wall (the steadying jets, the leaned board and the first-person
+// and attach-key locks onto the wall (the steadying jets, the leaned board and the first-person
 // tilt).
 namespace unbound {
 namespace {
@@ -183,15 +183,16 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
         ASSERT_TRUE(skied) << "never landed on skis";
     }
 
-    // 3. Off the ramp onto the wall with the side key; hold until a steadying tick.
+    // 3. Off the ramp onto the wall with the attach key; hold until a steadying tick.
     GameMap const map = rampIntoWall();
     WorldState world;
     world.agents = {
         lightAt(k_lip_x_mm + 0.8 * k_ramp_len_mm, k_lip_z_mm + 0.8 * k_ramp_drop_mm + 50.0)};
     world.rules.constraint = freeHeading();
     KeyMapper mapper;
-    KeymapSettings const settings;
-    ASSERT_EQ(settings.attach_mode, AttachMode::k_side);
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
+    settings.attach_with_ski = false;
     bool pressed = false;
     std::optional<PlayerState> assisted;
     AgentPresentation assisted_presentation;
@@ -206,11 +207,11 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
         std::optional<Vec3d> face_d;
         if (face) face_d = Vec3d{face->x, face->y, face->z};
         EgoContext const ego = app::egoContextFrom(sv, face_d);
-        ActionLevels levels = with({InputAction::k_ski});
         if (!me->live.body.ski_locked && face.has_value() && face->y < -0.9 && !pressed) {
-            levels = with({InputAction::k_ski, InputAction::k_move_right});
             pressed = true;
         }
+        ActionLevels const levels = pressed ? with({InputAction::k_ski, InputAction::k_attach})
+                                            : with({InputAction::k_ski});
         PlayerInputState const in = mapper.map(
             levels, ego, settings,
             tickFromNanos(static_cast<std::int64_t>(t + 1) * k_physics_tick_ns), Vec3d{}, view);

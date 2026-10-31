@@ -78,23 +78,18 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     std::optional<FaceDir> const face = horizontalFaceDir(ego);
     bool const lock_lost = !ego.attached && m_prev_attached;
     bool const jump_off = out.intents.jump_pressed && ego.attached;
-    if (settings.attach_mode == AttachMode::k_side) {
-        out.controls.attach_held =
-            sideLatch(levels, face, ski, cos_yaw, sin_yaw, lock_lost, jump_off);
-    } else {
-        bool const engage_rose = risingEdge(engage, m_prev_engage);
-        liftRearmBlock(face, engage_rose);
-        if (settings.attach_mode == AttachMode::k_toggle) {
-            if (engage_rose) m_attach_toggled = !m_attach_toggled;
-            if (ego.has_body && lock_lost) m_attach_toggled = false;
-        }
-        if (lock_lost || jump_off) {
-            setRearmBlock(face);
-            m_attach_toggled = false;
-        }
-        bool const level = settings.attach_mode == AttachMode::k_hold ? engage : m_attach_toggled;
-        out.controls.attach_held = level && !m_rearm_block;
+    bool const engage_rose = risingEdge(engage, m_prev_engage);
+    liftRearmBlock(face, engage_rose);
+    if (settings.attach_mode == AttachMode::k_toggle) {
+        if (engage_rose) m_attach_toggled = !m_attach_toggled;
+        if (ego.has_body && lock_lost) m_attach_toggled = false;
     }
+    if (lock_lost || jump_off) {
+        setRearmBlock(face);
+        m_attach_toggled = false;
+    }
+    bool const level = settings.attach_mode == AttachMode::k_hold ? engage : m_attach_toggled;
+    out.controls.attach_held = level && !m_rearm_block;
     if (face.has_value()) m_last_face = face;
 
     bool const jet_rising = risingEdge(jet, m_prev_jet);
@@ -208,51 +203,8 @@ void KeyMapper::liftRearmBlock(std::optional<FaceDir> const& face, bool engage_r
     if (!m_rearm_block) return;
     bool const face_changed =
         !face.has_value() || !m_rearm_face.has_value() ||
-        face->x * m_rearm_face->x + face->y * m_rearm_face->y < k_side_attach_min_cos;
+        face->x * m_rearm_face->x + face->y * m_rearm_face->y < k_rearm_face_min_cos;
     if (face_changed || engage_rose) m_rearm_block = false;
-}
-
-bool KeyMapper::sideLatch(ActionLevels const& levels, std::optional<FaceDir> const& face, bool ski,
-                          double cos_yaw, double sin_yaw, bool lock_lost, bool jump_off) {
-    auto const at = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
-    auto const rose = [&](InputAction action) {
-        auto const index = static_cast<std::size_t>(action);
-        return risingEdge(levels[index], m_prev_levels[index]);
-    };
-    bool const prev_ski = m_prev_levels[static_cast<std::size_t>(InputAction::k_ski)] ||
-                          m_prev_levels[static_cast<std::size_t>(InputAction::k_ski_down)];
-    bool toward = false;
-    bool toward_rose = false;
-    bool away_held = false;
-    bool away_rose = false;
-    bool forward_ok = false;
-    if (face.has_value()) {
-        double const right_toward_normal = sin_yaw * face->x - cos_yaw * face->y;
-        auto const judge = [&](InputAction key, double toward_normal) {
-            if (!at(key)) return;
-            if (-toward_normal >= k_side_attach_min_cos) {
-                toward = true;
-                if (rose(key)) toward_rose = true;
-            }
-            if (toward_normal >= k_side_attach_min_cos) {
-                away_held = true;
-                if (rose(key)) away_rose = true;
-            }
-        };
-        judge(InputAction::k_move_right, right_toward_normal);
-        judge(InputAction::k_move_left, -right_toward_normal);
-        forward_ok = at(InputAction::k_move_forward) &&
-                     cos_yaw * face->x + sin_yaw * face->y < k_side_attach_min_cos;
-    }
-    bool const engage_rose =
-        risingEdge(ski, prev_ski) || rose(InputAction::k_move_forward) || toward_rose;
-    liftRearmBlock(face, engage_rose);
-    if (ski && face.has_value() && (toward || forward_ok) && !away_held && !m_rearm_block) {
-        m_side_latched = true;
-    }
-    if (!ski || away_rose || lock_lost || jump_off) m_side_latched = false;
-    if (away_rose || lock_lost || jump_off) setRearmBlock(face);
-    return m_side_latched;
 }
 
 void KeyMapper::reset() {
@@ -265,7 +217,6 @@ void KeyMapper::reset() {
     m_prev_engage = true;
     m_prev_attached = false;
     m_attach_toggled = false;
-    m_side_latched = false;
     m_rearm_block = false;
     m_rearm_face.reset();
     m_last_face.reset();

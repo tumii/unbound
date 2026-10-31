@@ -1434,7 +1434,7 @@ cc_test(
     ],
 )
 
-# Smoke test: ramp, side-key lock through KeyMapper (k_side) with
+# Smoke test: ramp, attach-key lock through KeyMapper (k_hold) with
 # egoContextFrom + skiLockFaceNear, a 2 s hold and a jump, all through stepWorld.
 cc_test(
     name = "ski_lock_smoke_test",
