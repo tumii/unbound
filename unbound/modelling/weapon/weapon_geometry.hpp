@@ -856,11 +856,11 @@ inline constexpr FrameOffsetMm k_grapple_launcher_half_extents{
     .right = 40 * mm, .forward = 250 * mm, .up = 40 * mm};
 
 /// \brief The box the hands hold on `type` (and the box a rail runs under, `weaponRail`), as half
-///   extents centred on the envelope and sharing its axes: the impaler / ex-tip impaler spine (the
-///   first `weaponParts` entry, offset 0); `k_grapple`: the launcher's own envelope
-///   `k_grapple_launcher_half_extents` (its `weaponBoxHalfExtents` is zero), so the launcher's
-///   rail follows the same rule as every gun's; `weaponBoxHalfExtents(type)` for every other type.
-///   Pure, constexpr.
+///   extents centred on the envelope and sharing its axes: the spine of an impaler, ex-tip impaler
+///   or wrist crossbow (the first `weaponParts` entry, offset 0); `k_grapple`: the launcher's own
+///   envelope `k_grapple_launcher_half_extents` (its `weaponBoxHalfExtents` is zero), so the
+///   launcher's rail follows the same rule as every gun's; `weaponBoxHalfExtents(type)` for every
+///   other type. Pure, constexpr.
 [[nodiscard]] constexpr FrameOffsetMm weaponGripHalfExtents(weapon::WeaponType type) {
     if (type == weapon::WeaponType::k_grapple) return k_grapple_launcher_half_extents;
     if (crossbowLimbCount(type) > 0) return weaponParts(type)[0].half_extents;

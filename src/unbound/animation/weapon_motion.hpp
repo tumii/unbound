@@ -338,8 +338,9 @@ struct WeaponPartPoses {
 }
 
 /// \brief Crossbow spin angle in radians for the weapon in `slot` (Design "Spin"):
-///   0 for a non-crossbow weapon (`crossbowLimbCount(w) <= 0`) or a full magazine (`fired == 0`
-///   below). Otherwise, with `step = 2*pi / limbs` and `fired = magazineRounds(spec.type) -
+///   0 for a weapon of fewer than two bars (`crossbowLimbCount(w) < 2`: a non-crossbow, or a wrist
+///   crossbow, whose single bar has nothing to turn to) or a full magazine (`fired == 0` below).
+///   Otherwise, with `step = 2*pi / limbs` and `fired = magazineRounds(spec.type) -
 ///   state.live.slots.magazine_rounds[slot]`: while
 ///   `state.live.slots.magazine_reload_remaining[slot] > 0` the angle is frozen at `step * fired`
 ///   (the crossbow rearms in place); otherwise it is `step * (fired - 1 + progress)` with `progress
@@ -355,7 +356,7 @@ struct WeaponPartPoses {
     std::size_t const i = static_cast<std::size_t>(slot);
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[i];
     int const limbs = crossbowLimbCount(weapon);
-    if (limbs <= 0) return 0.0;
+    if (limbs < 2) return 0.0;
 
     weapon::WeaponDescription const& spec = weapon::describe(weapon);
     double const step = 2.0 * std::numbers::pi_v<double> / static_cast<double>(limbs);
