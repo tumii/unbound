@@ -14,9 +14,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <utility>
@@ -465,6 +467,54 @@ TEST(HandMountViolationsTest, HandGripsMovedBackClipTheBodyAndTheListIsSorted) {
         EXPECT_FALSE(v.empty()) << suit::name(suit);
         EXPECT_TRUE(std::is_sorted(v.begin(), v.end())) << suit::name(suit);
         EXPECT_TRUE(std::adjacent_find(v.begin(), v.end()) == v.end()) << suit::name(suit);
+    }
+}
+
+// Moved grips make the list non-empty, so its filter is exercised: only pairs the carrier takes.
+TEST(HandMountViolationsTest, NoViolationNamesAGunItsCarrierDoesNotTake) {
+    for (suit::SuitType const suit : k_suits) {
+        SuitHoldCurves curves = k_hold_curves[static_cast<std::size_t>(suit)];
+        for (HoldClass const cls :
+             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+            moveKeys(curves[toUnderlying(cls)],
+                     [](HoldKey& key) { key.grip.forward = key.grip.forward - 200 * mm; });
+        }
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        std::set<Category> carriers;
+        for (HandMountViolation const& v : handMountViolations(suit, curves)) {
+            Category const own = weapon::category(v.weapon);
+            EXPECT_TRUE(carrierTakes(v.carrier, own))
+                << suit::name(suit) << " " << weapon::name(v.weapon);
+            EXPECT_NE(own, Category::k_large) << weapon::name(v.weapon);
+            carriers.insert(v.carrier);
+        }
+        EXPECT_EQ(carriers.contains(Category::k_small), cap.small > 0) << suit::name(suit);
+        EXPECT_EQ(carriers.contains(Category::k_medium), cap.medium > 0) << suit::name(suit);
+    }
+}
+
+// The small carrier's small guns, then the medium carrier's small and medium guns; no side arm.
+TEST(ArmLayoutStowsTest, ListsTheTubeGunsOfEachCarrierInOrderAndNoSideArm) {
+    for (suit::SuitType const suit : k_suits) {
+        suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
+        std::vector<std::pair<Category, WeaponType>> want;
+        auto const add = [&](Category carrier, std::initializer_list<Category> categories) {
+            for (std::size_t i = 0; i < static_cast<std::size_t>(WeaponType::k_count); ++i) {
+                auto const w = static_cast<WeaponType>(i);
+                if (std::find(categories.begin(), categories.end(), weapon::category(w)) !=
+                    categories.end()) {
+                    want.emplace_back(carrier, w);
+                }
+            }
+        };
+        if (cap.small > 0) add(Category::k_small, {Category::k_small});
+        if (cap.medium > 0) add(Category::k_medium, {Category::k_small, Category::k_medium});
+        std::vector<std::pair<Category, WeaponType>> got;
+        for (ArmLayoutStow const& s : armLayoutStows(suit)) {
+            EXPECT_NE(weapon::category(s.weapon), Category::k_side_arm) << weapon::name(s.weapon);
+            got.emplace_back(s.carrier, s.weapon);
+        }
+        EXPECT_EQ(got, want) << suit::name(suit);
     }
 }
 

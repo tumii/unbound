@@ -13,6 +13,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 namespace {
@@ -41,6 +42,13 @@ Vec3<double> barrelUnit(DirectionMilli d) {
 }
 
 double length(Vec3<double> v) { return std::sqrt((v.x * v.x) + (v.y * v.y) + (v.z * v.z)); }
+
+TEST(HoldCoverResidualsTest, ASideArmRowIsOfTheSideArmClass) {
+    for (HoldCoverResidual const& residual : k_hold_cover_residuals) {
+        if (weapon::category(residual.weapon) != WeaponCategoryType::k_side_arm) continue;
+        EXPECT_EQ(residual.cls, HoldClass::k_side_arm) << weapon::name(residual.weapon);
+    }
+}
 
 void expectNear(Vec3<double> a, Vec3<double> b, double tol) {
     EXPECT_NEAR(a.x, b.x, tol);

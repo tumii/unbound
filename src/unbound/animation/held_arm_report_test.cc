@@ -102,7 +102,7 @@ std::size_t capacityOf(suit::SuitType suit, Category c) {
     }
 }
 
-// The guns heldCases holds on carrier `c`: every hand-held weapon ranked at or below `c`.
+// The guns heldCases holds on carrier `c`: every hand-held weapon `c` takes.
 std::vector<weapon::WeaponType> gunsOn(Category c) {
     std::vector<weapon::WeaponType> guns;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
@@ -218,6 +218,31 @@ TEST(HeldCasesTest, CountsAreTheDocumentedOnes) {
         EXPECT_GE(driven.size(), driven_guns);
         EXPECT_LE(driven.size(), driven_guns + 1);
         EXPECT_EQ(f.size(), search + band + (driven.size() * (1296 - 9) * 2)) << suit::name(suit);
+    }
+}
+
+// Both sets: exactly the (carrier, gun) pairs of `carrierTakes` on the carriers the suit has, so a
+// side arm sits on the side-arm carrier alone, and the pistol keeps its driven cases there.
+TEST(HeldCasesTest, EveryGunRidesExactlyTheCarriersThatTakeIt) {
+    for (suit::SuitType const suit : k_suits) {
+        std::set<std::pair<Category, weapon::WeaponType>> want;
+        for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+            if (capacityOf(suit, c) == 0) continue;
+            for (weapon::WeaponType const w : gunsOn(c)) want.insert({c, w});
+        }
+        for (HeldCaseSet const set : {HeldCaseSet::k_search, HeldCaseSet::k_full}) {
+            std::set<std::pair<Category, weapon::WeaponType>> got;
+            bool pistol_driven = false;
+            for (HeldArmCase const& c : heldCases(suit, set)) {
+                EXPECT_TRUE(carrierTakes(c.carrier, weapon::category(c.weapon))) << caseName(c);
+                got.insert({c.carrier, c.weapon});
+                pistol_driven = pistol_driven || (c.weapon == weapon::WeaponType::k_pistol &&
+                                                  c.carrier == Category::k_side_arm &&
+                                                  c.driven.family != HeldMotionFamily::k_standing);
+            }
+            EXPECT_EQ(got, want) << suit::name(suit);
+            EXPECT_EQ(pistol_driven, set == HeldCaseSet::k_full) << suit::name(suit);
+        }
     }
 }
 
