@@ -122,7 +122,7 @@ picker and the debug overlay in game; both it and F5 stay gated to
 screen or a deliberate watch), because the app's render mode reads `k_playing`
 while watching. The weapon-slot keys take the exact negation of that
 predicate, so 1/2/3 never mean two things at once. Held keys never repeat a
-toggle or a request: N, F3, F5, the view keys (C, `bind_toggle_slice_view`), the team, spectate and
+toggle or a request: N, F3, F5, the view keys (`bind_toggle_view` (C), `bind_toggle_slice_view`, `bind_view_first`, `bind_view_third_1..3`), the team, spectate and
 loadout keys and the tutorial's K act once per press.
 
 **The map/spawn screen is a funnel**, walked in order: select a team, then a
