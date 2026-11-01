@@ -43,8 +43,8 @@
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
-#include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
@@ -82,6 +82,7 @@
 namespace {
 
 using unbound::tools::SceneCamera;
+using unbound::tools::SceneFunnelStage;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 
@@ -577,7 +578,13 @@ int main(int argc, char** argv) {
             loadout_screen.rows[row - 1].loadout = unbound::tools::resolveLoadout(script, config);
         }
     }
-    unbound::ui::JoinFunnel const join_funnel{};
+    unbound::ui::JoinFunnel join_funnel{};
+    join_funnel.team_count = 2;
+    if (script.funnel_stage != SceneFunnelStage::k_team) join_funnel.team = std::uint8_t{1};
+    join_funnel.loadout_confirmed = script.funnel_stage == SceneFunnelStage::k_spawn ||
+                                    script.funnel_stage == SceneFunnelStage::k_reopen;
+    unbound::ui::FunnelPanels const funnel_panels = unbound::ui::funnelPanels(
+        {join_funnel, script.funnel_stage == SceneFunnelStage::k_reopen, true});
 
     std::int64_t const last_tick = unbound::tools::lastSceneTick(script);
     std::shared_ptr<unbound::profile::LiveProfile const> const scene_profile =
@@ -763,7 +770,12 @@ int main(int argc, char** argv) {
         }
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
-            scene.spawn_zone_team = 0;
+            scene.spawn_zone_team = script.funnel_hover.value_or(join_funnel.team.value_or(0));
+            scene.spawn_zone_own_dimmed =
+                !funnel_panels.map_active && !script.funnel_hover.has_value();
+            if (!funnel_panels.map_active) {
+                scene.spawn_zone_veil = unbound::ui::k_map_inactive_veil_alpha;
+            }
         }
 
         unbound::OverviewFrame overview_frame;
@@ -894,21 +906,39 @@ int main(int argc, char** argv) {
                 break;
             }
             case SceneMenu::k_map_select: {
-                unbound::app::FunnelPanelActions const no_op_actions;
-                float const panel_h = unbound::app::drawFunnelPanel(
-                    join_funnel, unbound::MatchViewState{}, config,
-                    /*selected_loadout=*/std::nullopt, /*suit_open=*/{true, true, true}, ui_w,
-                    no_op_actions);
-                float const anchor_y = unbound::ui::joinPromptAnchorY(
-                    /*loadout_panel_shown=*/true, panel_h,
-                    unbound::render::k_loadout_panel_margin_px,
-                    unbound::render::k_loadout_panel_margin_px);
-                unbound::render::SpawnConfirmSpec const confirm_spec{
-                    true, unbound::ui::canRequestSpawn(join_funnel), "Spawn Here", [] {}};
-                unbound::render::drawJoinPrompt(
-                    unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel), false,
-                                                    unbound::SpawnPickRefusal::k_none),
-                    ui_w, ui_h, anchor_y, confirm_spec);
+                unbound::app::FunnelColumnView column;
+                column.panels = funnel_panels;
+                column.layout = unbound::ui::funnelColumnLayout(
+                    {ui.width - unbound::render::k_loadout_panel_margin_px,
+                     unbound::render::k_loadout_panel_margin_px,
+                     unbound::render::k_funnel_dialog_width_px,
+                     unbound::render::k_loadout_panel_margin_px},
+                    join_funnel.team_count);
+                column.funnel = join_funnel;
+                unbound::MatchViewState const match;
+                column.match = &match;
+                column.config = &config;
+                column.palette = &palette;
+                column.selected_loadout = 1;
+                column.suit_open = {true, true, true};
+                std::uint8_t const funnel_team = join_funnel.team.value_or(0);
+                for (std::size_t s = 0; s < column.suit_counts.size(); ++s) {
+                    auto const suit = static_cast<unbound::suit::SuitType>(s);
+                    column.suit_counts[s] = unbound::ui::suitCountFor(
+                        match, std::nullopt, std::nullopt, funnel_team, suit,
+                        unbound::ui::bodiesInSuit(world.agents, funnel_team, suit));
+                }
+                column.spawn_text = unbound::ui::k_spawn_panel_hint;
+                column.edit_key = unbound::app::bindingKeyLabel(config.bind_loadout_screen);
+                unbound::app::drawFunnelColumn(column, unbound::app::FunnelColumnActions{});
+                if (funnel_panels.scoreboard_over_lower) {
+                    std::vector<unbound::ui::ScoreboardColumn> const board_columns =
+                        unbound::ui::compactScoreboardColumns(match.mode);
+                    unbound::render::drawScoreboardIn(
+                        unbound::tools::sceneScoreRows(world), board_columns, palette,
+                        column.layout.scoreboard.x, column.layout.scoreboard.y,
+                        column.layout.scoreboard.w, column.layout.scoreboard.h);
+                }
                 break;
             }
             case SceneMenu::k_none:

@@ -437,6 +437,7 @@ std::optional<SceneColor> parseHexColor(std::string_view text) {
 std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_view> const& args) {
     SceneScript script;
     bool third_port_given = false;
+    bool funnel_stage_given = false;
     bool have_out = false;
     // Agents[0] (the ego) is assembled from these plus the existing
     // suit/loadout/weapons/arm-item/ego-team fields only after the whole argv has been scanned
@@ -755,6 +756,25 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             } else {
                 return "unknown --menu '" + std::string(value) + "'";
             }
+        } else if (flag == "--funnel-stage") {
+            if (value == "team") {
+                script.funnel_stage = SceneFunnelStage::k_team;
+            } else if (value == "loadout") {
+                script.funnel_stage = SceneFunnelStage::k_loadout;
+            } else if (value == "spawn") {
+                script.funnel_stage = SceneFunnelStage::k_spawn;
+            } else if (value == "reopen") {
+                script.funnel_stage = SceneFunnelStage::k_reopen;
+            } else {
+                return "invalid --funnel-stage '" + std::string(value) + "'";
+            }
+            funnel_stage_given = true;
+        } else if (flag == "--funnel-hover") {
+            auto const team = parseI64(std::string(value));
+            if (!team || *team < 1 || *team > 4) {
+                return "invalid --funnel-hover '" + std::string(value) + "'";
+            }
+            script.funnel_hover = static_cast<std::uint8_t>(*team);
         } else if (flag == "--menu-focus") {
             if (value == "melee") {
                 script.menu_focus = InventorySlot::k_melee;
@@ -918,6 +938,14 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     }
     if (script.menu_advanced && script.menu != SceneMenu::k_config) {
         return std::string("--menu-advanced needs --menu config");
+    }
+    if (funnel_stage_given && script.menu != SceneMenu::k_map_select) {
+        return std::string("--funnel-stage needs --menu map-select");
+    }
+    if (script.funnel_hover.has_value() && (script.menu != SceneMenu::k_map_select ||
+                                            (script.funnel_stage != SceneFunnelStage::k_team &&
+                                             script.funnel_stage != SceneFunnelStage::k_reopen))) {
+        return std::string("--funnel-hover needs --funnel-stage team or reopen");
     }
     if (script.debug_tab.has_value() && !script.debug_panel) {
         return std::string("--debug-tab needs --debug-panel");
