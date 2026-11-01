@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D15, O8
+Next: D18, O9
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -20,6 +20,9 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D12: `PLAN-faction-style-axis` stays with `Status: done` until the series ends (it holds the series list and the brief). No art-critic pass on it: nothing visible changes; I ran `faction_a_lineup.sh` and looked at the front shot, nine suits differing by colour only. The STATUS clause its step 5 names waits for one faction bullet at the end of the series, because STATUS sits at its cap.
 - D13: Skins-merc-core went past the plan's design: the hex lattice needed a baked per-vertex ring and chains (`EntityVertex` 28 to 44 bytes, about 57 % more vertex data). Both rounds were art blockers; the plan's shader-only design could not hold hexagons round a limb. Plan constants changed too (`k_hex_fade_*`, `k_skin_fade_*`, far share 0.05).
 - D14: A tester was stranded when I left its worktree mid-run; a resumed background agent's shell follows the main session. I now stay in the worktree until it finishes, and spawned a fresh tester and reviewer for the last pass.
+- D15: Helmet-core: the plan's shell clearance cannot hold (today's helmet already passes `head_reach`), so the chin enters chest and yoke by 10/21/38 mm. Accepted after the critic saw it clean at rest and at -60 degrees; the header holds a narrower bound instead.
+- D16: Helmet-core socket walls are `k_undersuit`, against the plan's `k_primary` only, for the even dark ring.
+- D17: Helmet-core merged with a 58k to 110k triangle head rather than a third round, filed high (26-11-01-08): tests and verdicts were green, and the remedy is a mesher decision (O8).
 
 ## Open points for the developer
 
@@ -29,6 +32,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O5: DEEP, the faction whose look is meant to be final, still needs your eye: near-black rather than dull grey, mail gone by 5 m, hip patches as glossy balls (26-11-01-06). Shape and colour are out of the skins plan.
 - O6: CORE reads as regular chainmail at 1.5 m rather than organic pebbles (26-11-01-07 a); the plan names "grid or rows" as wrong. Not a blocker for the critic.
 - O7: The lattice breaks at bent knees and elbows; arms are not joined. Say if that is acceptable.
+- O8: The CORE head costs 58k to 110k triangles against about 1k. Choose: leave until a frame-time reading, a uniform 6 mm cell (cheap, may bring creases back), or an adaptive mesher around the sockets (5k to 8k, real work).
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -80,3 +84,9 @@ Checklist: issues touched (26-11-01-06); PLAYTEST touched (P-REN-05 Mail); MAP t
 MERC hex lattice, CORE rough skin, full-colour undersuits. Two counted rounds on art blockers (lattice distortion, wrap line, dots at 5 m, cuts, lost pebbles), plus one contract round whose arm change only shifts row phase. Critic and reviewer mergeable; motion unverified.
 MERGED 4f1602b, 520 + 2.
 Checklist: issues touched (26-11-01-06 e, 26-11-01-07 with link); PLAYTEST touched (P-REN-02, 07, new step); MAP touched (`mail_pattern`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-helmet-core
+
+CORE twin dome eyes and longer chin, per-style helmet leaf. Two rounds: socket rim creases, scene script, then a weapon row of mine that was wrong, plus contract fixes. Critic and reviewer mergeable; the last round's script change was not rerun.
+MERGED 987451c, 521 + 2.
+Checklist: issues touched (26-11-01-08, 26-11-01-09, links); PLAYTEST touched (two new steps); MAP touched (`surface_hit`, `helmet_style_mesh`, vertex size); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
