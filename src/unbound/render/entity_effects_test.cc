@@ -27,6 +27,8 @@
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/enum.hpp"
@@ -825,32 +827,62 @@ TEST(SuitMeshDrawsTest, WithoutArmourNoArmourMeshIsDrawn) {
     }
 }
 
-// With the armour layer drawn, exactly the parts' base draws carry the mail pattern; without it
-// no draw does (the table's base, armour and hand indices are disjoint).
-TEST(SuitMeshDrawsTest, OnlyBaseDrawsCarryTheMailPatternAndOnlyWithArmour) {
-    SuitMeshTable const table = madeUpSuitMeshTable();
-    for (suit::SuitType const suit : k_mesh_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        auto const s = static_cast<std::size_t>(suit);
-        PlayerState const state = meshAgent(suit);
-        for (SuitMeshScope const scope :
-             {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms,
-              SuitMeshScope::k_first_person_body}) {
-            for (bool const armor : {false, true}) {
-                std::vector<SuitMeshDraw> const draws =
-                    suitMeshDraws(state, AgentPresentation{}, egoAim(state),
-                                  tickFromNanos(k_pose_ns), BodyMotion{}, table, scope, armor);
-                std::size_t mailed = 0;
-                for (SuitMeshDraw const& draw : draws) {
-                    bool const hand = std::ranges::find(table.hand_mesh[s], draw.mesh) !=
-                                      table.hand_mesh[s].end();
-                    EXPECT_EQ(draw.skin != render3d::SkinPattern::k_none, armor && !hand)
-                        << draw.mesh;
-                    if (draw.skin != render3d::SkinPattern::k_none) ++mailed;
+// For each faction: with the armour layer drawn every base and armour draw carries the faction's
+// pattern, without it none does; hand draws never do (the table's indices are disjoint).
+TEST(SuitMeshDrawsTest, EveryNonHandDrawCarriesTheFactionsPatternExactlyWithArmour) {
+    for (Faction const faction : {Faction::k_merc, Faction::k_core, Faction::k_deep}) {
+        SCOPED_TRACE(factionIndex(faction));
+        SuitMeshTable table = madeUpSuitMeshTable();
+        table.faction = faction;
+        render3d::SkinPattern const pattern =
+            render3d::drawPatternOf(factionStyle(faction).mesh.skin);
+        for (suit::SuitType const suit : k_mesh_suits) {
+            SCOPED_TRACE(suit::name(suit));
+            auto const s = static_cast<std::size_t>(suit);
+            PlayerState const state = meshAgent(suit);
+            for (SuitMeshScope const scope :
+                 {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms,
+                  SuitMeshScope::k_first_person_body}) {
+                for (bool const armor : {false, true}) {
+                    std::vector<SuitMeshDraw> const draws =
+                        suitMeshDraws(state, AgentPresentation{}, egoAim(state),
+                                      tickFromNanos(k_pose_ns), BodyMotion{}, table, scope, armor);
+                    std::size_t hands = 0;
+                    std::size_t bases = 0;
+                    std::size_t armours = 0;
+                    for (SuitMeshDraw const& draw : draws) {
+                        bool const hand = std::ranges::find(table.hand_mesh[s], draw.mesh) !=
+                                          table.hand_mesh[s].end();
+                        bool const armour = std::ranges::find(table.armor_mesh[s], draw.mesh) !=
+                                            table.armor_mesh[s].end();
+                        (hand ? hands : armour ? armours : bases) += 1;
+                        render3d::SkinPattern const want =
+                            armor && !hand ? pattern : render3d::SkinPattern::k_none;
+                        EXPECT_EQ(draw.skin, want) << draw.mesh;
+                    }
+                    EXPECT_GT(hands, 0u);
+                    EXPECT_GT(bases, 0u);
+                    EXPECT_EQ(armours > 0, armor);
                 }
-                EXPECT_EQ(mailed > 0, armor);
             }
         }
+    }
+}
+
+// The faction picks the pattern only: the draw list keeps its meshes, frames and order.
+TEST(SuitMeshDrawsTest, TheDrawListIsTheDocumentedOneForEveryFaction) {
+    for (Faction const faction : {Faction::k_merc, Faction::k_core, Faction::k_deep}) {
+        SCOPED_TRACE(factionIndex(faction));
+        SuitMeshTable table = madeUpSuitMeshTable();
+        table.faction = faction;
+        PlayerState const state = meshAgent(suit::SuitType::k_medium);
+        WeaponAim const aim = egoAim(state);
+        TickPoint const now = tickFromNanos(k_pose_ns);
+        std::vector<SuitMeshDraw> const draws =
+            suitMeshDraws(state, AgentPresentation{}, aim, now, BodyMotion{}, table,
+                          SuitMeshScope::k_whole, true);
+        expectDocumentedDraws(state, aim, now, BodyMotion{}, table, SuitMeshScope::k_whole, true,
+                              draws);
     }
 }
 

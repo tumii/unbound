@@ -703,6 +703,8 @@ cc_test(
         ":api",
         ":entity_effects",
         ":entity_visual_tuning",
+        ":faction_style",
+        ":mail_pattern",
         ":visuals",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
@@ -2086,6 +2088,7 @@ cc_test(
     srcs = ["mail_pattern_test.cc"],
     deps = [
         ":entity_vertex",
+        ":faction_style",
         ":mail_pattern",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
