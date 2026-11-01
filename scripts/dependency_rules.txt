@@ -693,6 +693,7 @@ render:helmet_style_mesh -> render:mannequin_mesh
 render:helmet_style_mesh -> render:surface_hit
 render:helmet_style_mesh -> render:surface_nets
 render:backend_3d -> render:anatomy_mesh
+render:backend_3d -> render:helmet_style_mesh
 # The mesh-mode utility arm and large arm (segments, balls, chamfered blocks) from the arm and
 # gripper geometry; entity_effects draws them, the 3D backend uploads them.
 render:arm_mesh -> animation
