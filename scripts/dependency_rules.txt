@@ -643,6 +643,13 @@ render:debris_worker -> world
 render:debris_worker -> state
 render:debris_worker -> profile
 render:backend_3d -> render:debris_worker
+# The faction axis (team to faction, style rows), a leaf: the mesh builder takes a faction's style,
+# the backend picks a table per faction, debris pieces remember their faction.
+render:suit_mesh -> render:faction_style
+render:entity_effects -> render:faction_style
+render:debris -> render:faction_style
+render:backend_3d -> render:faction_style
+
 # The generated suit meshes (loft and faceted builders over the modelling body), built once by the
 # 3D backend and uploaded through the entity vertex.
 render:suit_mesh -> modelling

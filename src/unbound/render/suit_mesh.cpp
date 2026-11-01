@@ -1644,7 +1644,8 @@ EntityMeshData chinShell(suit::SuitType suit, FrameOffsetMm joint) {
 
 }  // namespace
 
-std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
+std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
+    suit::SuitType suit, [[maybe_unused]] render::SuitMeshStyle const& style) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
