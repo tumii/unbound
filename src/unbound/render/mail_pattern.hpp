@@ -175,4 +175,59 @@ inline constexpr float k_skin_specular_gain = 1.6f;
 [[nodiscard]] MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along,
                                        float footprint);
 
+/// \brief The MERC hex lattice at model-space point `point_mm` whose rows run along `along`, for
+///   a footprint of `footprint` cells per pixel. The written definition of the shader's
+///   `k_hex_lattice` term.
+/// \pre `footprint >= 0`; `point_mm` finite.
+/// \detail `t`, `arc` as `mailPatternAt`'s step 1; `q = (arc, t)`; `H = k_hex_cell_mm`:
+///   1. the cells are pointy, across flats `H`, centres on the lattice spanned by `(H, 0)` and
+///      `(H/2, H sqrt(3)/2)`. With `r = (H, H sqrt(3))`, `h = r / 2`, `g1 = mod(q, r) - h`, `g2 =
+///      mod(q - h, r) - h` (`mod` the floored remainder, per component), `g` is the shorter of
+///      the two (`g1` on a tie), the offset from the nearest centre;
+///   2. `d = H/2 - max(|g.x|, |g.x|/2 + |g.y| sqrt(3)/2)`, the distance to the cell's border, in
+///      `[0, H/2]`;
+///   3. `seam = 1 - smoothstep(0, k_hex_half_line_mm, d)`;
+///   4. `shade = mix(k_hex_bevel_shade, 1, smoothstep(0, k_hex_bevel_mm, d))`;
+///   5. `lean = k_hex_tilt (1 - smoothstep(0, k_hex_bevel_mm, d))`, `u = g / |g|` (zero at the
+///      centre), `tilt = lean u.y`, `tilt_around = lean u.x`: each cell's rim leans outward;
+///   6. `w` as `mailPatternAt`'s step 7; the result is `{mix(1, shade, w), w tilt, w tilt_around,
+///      mix(k_hex_far_seam_share, seam, w)}`.
+///   Consequences:
+///   - `0 <= seam <= 1`, `k_hex_bevel_shade <= shade <= 1`, `|tilt|, |tilt_around| <= k_hex_tilt`;
+///   - a cell centre (`g = 0`) gives `{1, 0, 0, 0}` at full detail; a point on a cell border
+///     (`d = 0`) gives `seam = 1` at full detail;
+///   - `footprint >= k_mail_fade_end` gives `{1, 0, 0, k_hex_far_seam_share}`;
+///     `footprint <= k_mail_fade_start` the full pattern;
+///   - translating `q` by a lattice vector (`(H, 0)` or `(H/2, H sqrt(3)/2)`) gives the same
+///     sample (away from the branch cut and float rounding at cell borders);
+///   - point symmetry about a cell centre: `q = c + g` and `c - g` give the same `shade` and
+///     `seam` and opposite `tilt` and `tilt_around`.
+///   Pure, deterministic.
+[[nodiscard]] MailSample hexLatticeAt(std::array<float, 3> const& point_mm, MeshAxis along,
+                                      float footprint);
+
+/// \brief The CORE rough skin at model-space point `point_mm` whose rows run along `along`, for a
+///   footprint of `footprint` cells per pixel. The written definition of the shader's
+///   `k_rough_skin` term.
+/// \pre `footprint >= 0`; `point_mm` finite.
+/// \detail `q`, `g`, `d`, `u` as `hexLatticeAt`'s with `H = k_skin_cell_mm`; each cell is a pebble:
+///   1. its centre `c = q - g`, its cell indices `(col, row) = (round(2 c.x / H), round(c.y /
+///      (H sqrt(3) / 2)))`;
+///   2. `b = k_skin_bump_min + (1 - k_skin_bump_min) skinHashUnit(skinCellHash(col, row))`, its
+///      height share;
+///   3. `lean = k_skin_tilt b min(1, |g| / (H / 2))`, `tilt = lean u.y`, `tilt_around = lean u.x`;
+///   4. `shade = 1 - k_skin_crevice_shade (1 - smoothstep(0, k_skin_crevice_mm, d))`;
+///   5. `w` as `mailPatternAt`'s step 7; the result is `{mix(1, shade, w), w tilt, w tilt_around,
+///      0}`.
+///   Consequences:
+///   - `seam == 0`; `1 - k_skin_crevice_shade <= shade <= 1`; `|tilt|, |tilt_around| <=
+///     k_skin_tilt`;
+///   - a pebble's centre gives no lean; two points at the same offset from the centres of two
+///     pebbles of different hash lean by amounts in the ratio of their `b`;
+///   - `footprint >= k_mail_fade_end` gives `{1, 0, 0, 0}`;
+///   - deterministic, and the same at every call for the same point (no state).
+///   Pure.
+[[nodiscard]] MailSample roughSkinAt(std::array<float, 3> const& point_mm, MeshAxis along,
+                                     float footprint);
+
 }  // namespace unbound::render3d

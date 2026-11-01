@@ -7,6 +7,9 @@ namespace unbound::render3d {
 
 namespace {
 
+/// \brief `sqrt(3)`.
+constexpr float k_sqrt3 = 1.7320508f;
+
 /// \brief `x - floor(x)`, in `[0, 1)`.
 float fract(float x) { return x - std::floor(x); }
 
@@ -27,9 +30,14 @@ float columnOffset(float arc_cells, float row) {
     return fract(arc_cells + (odd ? 0.5f : 0.0f)) - 0.5f;
 }
 
-}  // namespace
+/// \brief The pattern plane's point: `t` along the axis, `arc` around it (mm).
+struct PatternPoint {
+    float t = 0.0f;
+    float arc = 0.0f;
+};
 
-MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along, float footprint) {
+/// \brief `point_mm` in the pattern plane of axis `along` (`mailPatternAt`'s step 1).
+PatternPoint patternPoint(std::array<float, 3> const& point_mm, MeshAxis along) {
     std::array<float, 3> const a = meshAxisVector(along);
     float const t = point_mm[0] * a[0] + point_mm[1] * a[1] + point_mm[2] * a[2];
     float e1 = point_mm[0];
@@ -40,7 +48,52 @@ MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along, f
         e1 = point_mm[2];
         e2 = point_mm[1];
     }
-    float const arc = std::hypot(e1, e2) * std::atan2(e1, e2);
+    return PatternPoint{t, std::hypot(e1, e2) * std::atan2(e1, e2)};
+}
+
+/// \brief The fade weight `w` of `footprint` (`mailPatternAt`'s step 7).
+float fadeWeight(float footprint) {
+    return std::clamp((k_mail_fade_end - footprint) / (k_mail_fade_end - k_mail_fade_start), 0.0f,
+                      1.0f);
+}
+
+/// \brief The floored remainder of `x` by `r`.
+/// \pre `r > 0`.
+float floorMod(float x, float r) { return x - r * std::floor(x / r); }
+
+/// \brief A point's place in a hex lattice: offset `(gx, gy)` from its cell's centre and distance
+///   `d` to the cell's border (mm).
+struct HexPlace {
+    float gx = 0.0f;
+    float gy = 0.0f;
+    float d = 0.0f;
+};
+
+/// \brief The place of `(qx, qy)` in the lattice of across-flats `cell` (`hexLatticeAt`'s steps 1
+///   and 2).
+/// \pre `cell > 0`.
+HexPlace hexPlace(float qx, float qy, float cell) {
+    float const rx = cell;
+    float const ry = cell * k_sqrt3;
+    float const hx = rx / 2.0f;
+    float const hy = ry / 2.0f;
+    float gx = floorMod(qx, rx) - hx;
+    float gy = floorMod(qy, ry) - hy;
+    float const g2x = floorMod(qx - hx, rx) - hx;
+    float const g2y = floorMod(qy - hy, ry) - hy;
+    if (g2x * g2x + g2y * g2y < gx * gx + gy * gy) {
+        gx = g2x;
+        gy = g2y;
+    }
+    float const ax = std::abs(gx);
+    float const ay = std::abs(gy);
+    return HexPlace{gx, gy, cell / 2.0f - std::max(ax, ax / 2.0f + ay * k_sqrt3 / 2.0f)};
+}
+
+}  // namespace
+
+MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along, float footprint) {
+    auto const [t, arc] = patternPoint(point_mm, along);
     float const row_pos = t / k_mail_row_pitch_mm;
     float row = std::floor(row_pos);
     float const v = row_pos - row;
@@ -58,9 +111,41 @@ MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along, f
     float const side =
         mix(k_mail_side_seam_shade, 1.0f,
             smoothstep(0.0f, k_mail_seam_mm, (0.5f - std::abs(c)) * k_mail_scale_width_mm));
-    float const w = std::clamp(
-        (k_mail_fade_end - footprint) / (k_mail_fade_end - k_mail_fade_start), 0.0f, 1.0f);
+    float const w = fadeWeight(footprint);
     return MailSample{mix(1.0f, lip * side, w), w * (2.0f * s - 1.0f)};
+}
+
+MailSample hexLatticeAt(std::array<float, 3> const& point_mm, MeshAxis along, float footprint) {
+    auto const [t, arc] = patternPoint(point_mm, along);
+    HexPlace const place = hexPlace(arc, t, k_hex_cell_mm);
+    float const seam = 1.0f - smoothstep(0.0f, k_hex_half_line_mm, place.d);
+    float const bevel = smoothstep(0.0f, k_hex_bevel_mm, place.d);
+    float const shade = mix(k_hex_bevel_shade, 1.0f, bevel);
+    float const length = std::hypot(place.gx, place.gy);
+    float const lean = length > 0.0f ? k_hex_tilt * (1.0f - bevel) / length : 0.0f;
+    float const w = fadeWeight(footprint);
+    return MailSample{mix(1.0f, shade, w), w * lean * place.gy, w * lean * place.gx,
+                      mix(k_hex_far_seam_share, seam, w)};
+}
+
+MailSample roughSkinAt(std::array<float, 3> const& point_mm, MeshAxis along, float footprint) {
+    auto const [t, arc] = patternPoint(point_mm, along);
+    HexPlace const place = hexPlace(arc, t, k_skin_cell_mm);
+    float const centre_x = arc - place.gx;
+    float const centre_y = t - place.gy;
+    auto const col = static_cast<std::int32_t>(std::round(2.0f * centre_x / k_skin_cell_mm));
+    auto const row =
+        static_cast<std::int32_t>(std::round(centre_y / (k_skin_cell_mm * k_sqrt3 / 2.0f)));
+    float const height =
+        k_skin_bump_min + (1.0f - k_skin_bump_min) * skinHashUnit(skinCellHash(col, row));
+    float const length = std::hypot(place.gx, place.gy);
+    float const lean = length > 0.0f ? k_skin_tilt * height *
+                                           std::min(1.0f, length / (k_skin_cell_mm / 2.0f)) / length
+                                     : 0.0f;
+    float const shade =
+        1.0f - k_skin_crevice_shade * (1.0f - smoothstep(0.0f, k_skin_crevice_mm, place.d));
+    float const w = fadeWeight(footprint);
+    return MailSample{mix(1.0f, shade, w), w * lean * place.gy, w * lean * place.gx, 0.0f};
 }
 
 }  // namespace unbound::render3d

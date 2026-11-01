@@ -33,6 +33,13 @@
 // k_mail_tilt * tilt along the world mail axis, the primary highlight and no emissive term.
 // render/mail_pattern.hpp mailPatternAt is the written definition of the pattern; the footprint
 // is the larger screen derivative of the row and column coordinates, so a far suit draws flat.
+// With the hex lattice (2) a mail fragment takes the undersuit colour times the shade, mixed to the
+// secondary colour on the seam, its normal leaned by tilt along the mail axis and by tilt_around
+// around the part, the primary highlight times 1 - seam and an emissive term on the seam in the
+// secondary hue. With the rough skin (3) it takes the undersuit colour times the shade, the same
+// lean, the primary highlight times k_skin_specular_gain and no emissive term.
+// render/mail_pattern.hpp hexLatticeAt and roughSkinAt are their written definitions; the sign of
+// cross(axis, n) does not show, both patterns being point-symmetric about each cell centre.
 // With view.w 0 a mail fragment draws as its palette tone.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
@@ -59,9 +66,11 @@ layout(set = 3, binding = 0) uniform FragParams {
 // entities and terrain share one light direction.
 const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);  // normalized in main()
 
-// The skin pattern values and the plate-mail constants; source: render/mail_pattern.hpp. Keep the two in sync.
+// The skin pattern values and the pattern constants; source: render/mail_pattern.hpp. Keep the two in sync.
 const int k_skin_none = 0;
 const int k_skin_plate_mail = 1;
+const int k_skin_hex_lattice = 2;
+const int k_skin_rough_skin = 3;
 const float k_mail_scale_width_mm = 50.0;
 const float k_mail_row_pitch_mm = 48.0;
 const float k_mail_round_depth = 0.5;
@@ -72,6 +81,20 @@ const float k_mail_tilt = 0.35;
 const float k_mail_primary_shade = 0.6;
 const float k_mail_fade_start = 0.125;
 const float k_mail_fade_end = 0.25;
+const float k_hex_cell_mm = 48.0;
+const float k_hex_half_line_mm = 1.5;
+const float k_hex_bevel_mm = 6.0;
+const float k_hex_bevel_shade = 0.8;
+const float k_hex_tilt = 0.3;
+const float k_hex_seam_glow_share = 0.6;
+const float k_hex_far_seam_share = 2.0 * k_hex_half_line_mm / (k_hex_cell_mm / 2.0);
+const float k_skin_cell_mm = 10.0;
+const float k_skin_bump_min = 0.4;
+const float k_skin_tilt = 0.45;
+const float k_skin_crevice_mm = 1.5;
+const float k_skin_crevice_shade = 0.35;
+const float k_skin_specular_gain = 1.6;
+const float k_sqrt3 = 1.7320508;
 
 // render/entity_vertex.hpp meshAxisVector, indexed by MeshAxis.
 const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
@@ -85,15 +108,91 @@ float mailColumn(float arc_cells, float row) {
     return fract(arc_cells + offset) - 0.5;
 }
 
-// render/mail_pattern.hpp mailPatternAt: x = shade, y = tilt. Called in uniform control flow,
-// so the derivatives of the footprint are defined for every fragment.
-vec2 mailPattern(vec3 p, uint axis_index) {
+// The pattern plane's point of p on axis axis_index: x = arc, y = t (mm).
+vec2 patternPoint(vec3 p, uint axis_index) {
     vec3 a = k_mesh_axes[axis_index];
     vec2 cross_pair = axis_index >= 4u ? vec2(p.x, p.y)
                     : axis_index >= 2u ? vec2(p.x, p.z)
                                        : vec2(p.z, p.y);
-    float t = dot(p, a);
-    float arc = length(cross_pair) * atan(cross_pair.x, cross_pair.y);
+    return vec2(length(cross_pair) * atan(cross_pair.x, cross_pair.y), dot(p, a));
+}
+
+// The fade weight of a footprint in cells per pixel.
+float fadeWeight(float footprint) {
+    return clamp((k_mail_fade_end - footprint) / (k_mail_fade_end - k_mail_fade_start), 0.0, 1.0);
+}
+
+// The offset from the nearest centre of the hex lattice of across-flats `cell` at q.
+vec2 hexOffset(vec2 q, float cell) {
+    vec2 r = vec2(cell, cell * k_sqrt3);
+    vec2 h = r / 2.0;
+    vec2 g1 = mod(q, r) - h;
+    vec2 g2 = mod(q - h, r) - h;
+    return dot(g2, g2) < dot(g1, g1) ? g2 : g1;
+}
+
+// The distance to the border of the cell of across-flats `cell` at offset g from its centre.
+float hexBorder(vec2 g, float cell) {
+    vec2 a = abs(g);
+    return cell / 2.0 - max(a.x, a.x / 2.0 + a.y * k_sqrt3 / 2.0);
+}
+
+// render/mail_pattern.hpp skinCellHash, on wrapping uint.
+uint skinCellHash(int col, int row) {
+    uint h = uint(col) * 0x8da6b343u + uint(row) * 0xd8163841u;
+    h ^= h >> 15;
+    h *= 0x2c1b3c6du;
+    h ^= h >> 12;
+    h *= 0x297a2d39u;
+    h ^= h >> 15;
+    return h;
+}
+
+// render/mail_pattern.hpp skinHashUnit.
+float skinHashUnit(uint hash) {
+    return float(hash >> 8) / 16777215.0;
+}
+
+// render/mail_pattern.hpp hexLatticeAt: x = shade, y = tilt, z = tilt_around, w = seam.
+vec4 hexLattice(vec3 p, uint axis_index) {
+    vec2 q = patternPoint(p, axis_index);
+    vec2 cells = q / k_hex_cell_mm;
+    float w = fadeWeight(max(fwidth(cells.y), fwidth(cells.x)));
+    vec2 g = hexOffset(q, k_hex_cell_mm);
+    float d = hexBorder(g, k_hex_cell_mm);
+    float seam = 1.0 - smoothstep(0.0, k_hex_half_line_mm, d);
+    float bevel = smoothstep(0.0, k_hex_bevel_mm, d);
+    float shade = mix(k_hex_bevel_shade, 1.0, bevel);
+    float g_length = length(g);
+    vec2 u = g_length > 0.0 ? g / g_length : vec2(0.0);
+    vec2 lean = k_hex_tilt * (1.0 - bevel) * u;
+    return vec4(mix(1.0, shade, w), w * lean.y, w * lean.x, mix(k_hex_far_seam_share, seam, w));
+}
+
+// render/mail_pattern.hpp roughSkinAt: x = shade, y = tilt, z = tilt_around, w = seam (0).
+vec4 roughSkin(vec3 p, uint axis_index) {
+    vec2 q = patternPoint(p, axis_index);
+    vec2 cells = q / k_skin_cell_mm;
+    float w = fadeWeight(max(fwidth(cells.y), fwidth(cells.x)));
+    vec2 g = hexOffset(q, k_skin_cell_mm);
+    float d = hexBorder(g, k_skin_cell_mm);
+    vec2 c = q - g;
+    int col = int(round(2.0 * c.x / k_skin_cell_mm));
+    int row = int(round(c.y / (k_skin_cell_mm * k_sqrt3 / 2.0)));
+    float b = k_skin_bump_min + (1.0 - k_skin_bump_min) * skinHashUnit(skinCellHash(col, row));
+    float g_length = length(g);
+    vec2 u = g_length > 0.0 ? g / g_length : vec2(0.0);
+    vec2 lean = k_skin_tilt * b * min(1.0, g_length / (k_skin_cell_mm / 2.0)) * u;
+    float shade = 1.0 - k_skin_crevice_shade * (1.0 - smoothstep(0.0, k_skin_crevice_mm, d));
+    return vec4(mix(1.0, shade, w), w * lean.y, w * lean.x, 0.0);
+}
+
+// render/mail_pattern.hpp mailPatternAt: x = shade, y = tilt. Called in uniform control flow,
+// so the derivatives of the footprint are defined for every fragment.
+vec2 mailPattern(vec3 p, uint axis_index) {
+    vec2 q = patternPoint(p, axis_index);
+    float t = q.y;
+    float arc = q.x;
     float row_pos = t / k_mail_row_pitch_mm;
     float arc_cells = arc / k_mail_scale_width_mm;
     float footprint = max(fwidth(row_pos), fwidth(arc_cells));
@@ -108,7 +207,7 @@ vec2 mailPattern(vec3 p, uint axis_index) {
     float lip = mix(k_mail_seam_shade, 1.0, smoothstep(0.0, k_mail_seam_mm, s * k_mail_row_pitch_mm));
     float side = mix(k_mail_side_seam_shade, 1.0,
                      smoothstep(0.0, k_mail_seam_mm, (0.5 - abs(c)) * k_mail_scale_width_mm));
-    float w = clamp((k_mail_fade_end - footprint) / (k_mail_fade_end - k_mail_fade_start), 0.0, 1.0);
+    float w = fadeWeight(footprint);
     return vec2(mix(1.0, lip * side, w), w * (2.0 * s - 1.0));
 }
 
@@ -117,22 +216,49 @@ void main() {
     vec4 color = u.palette[tone];
     vec3 n = normalize(v_normal);
     int skin_pattern = int(u.view.w + 0.5);
-    vec2 mail_sample = vec2(1.0, 0.0);
+    uint axis_index = min((v_tone >> 3) & 7u, 5u);
+    vec4 skin_sample = vec4(1.0, 0.0, 0.0, 0.0);
     if (skin_pattern == k_skin_plate_mail) {
-        mail_sample = mailPattern(v_model_position, min((v_tone >> 3) & 7u, 5u));
+        skin_sample.xy = mailPattern(v_model_position, axis_index);
+    } else if (skin_pattern == k_skin_hex_lattice) {
+        skin_sample = hexLattice(v_model_position, axis_index);
+    } else if (skin_pattern == k_skin_rough_skin) {
+        skin_sample = roughSkin(v_model_position, axis_index);
     }
     float emissive_scale = 1.0;
+    float specular_scale = 1.0;
+    vec3 seam_glow = vec3(0.0);
     if ((v_tone & 4u) != 0u && skin_pattern != k_skin_none) {
         tone = 0u;
-        color = vec4(u.palette[0].rgb * (k_mail_primary_shade * mail_sample.x), u.palette[0].a);
-        n = normalize(n + k_mail_tilt * mail_sample.y * v_mail_axis);
         emissive_scale = 0.0;
+        if (skin_pattern == k_skin_plate_mail) {
+            color = vec4(u.palette[0].rgb * (k_mail_primary_shade * skin_sample.x), u.palette[0].a);
+            n = normalize(n + k_mail_tilt * skin_sample.y * v_mail_axis);
+        } else {
+            float seam = skin_sample.w;
+            color = vec4(u.palette[2].rgb * skin_sample.x, u.palette[2].a);
+            vec3 around = cross(v_mail_axis, n);
+            float around_length = length(around);
+            vec3 around_unit = around_length >= 1e-3 ? around / around_length : vec3(0.0);
+            n = normalize(n + skin_sample.y * v_mail_axis + skin_sample.z * around_unit);
+            if (skin_pattern == k_skin_hex_lattice) {
+                color.rgb = mix(color.rgb, u.palette[1].rgb, seam);
+                specular_scale = 1.0 - seam;
+                float seam_peak = max(max(u.palette[1].r, u.palette[1].g), u.palette[1].b);
+                if (seam_peak > 0.0) {
+                    seam_glow = u.palette[1].rgb / seam_peak *
+                                (u.glow.x * k_hex_seam_glow_share * seam);
+                }
+            } else {
+                specular_scale = k_skin_specular_gain;
+            }
+        }
     }
     vec3 light_dir = normalize(k_light_dir);
     float lambert = max(dot(n, light_dir), 0.0);
     float ambient = u.light.x + (u.light.y - u.light.x) * (n.z * 0.5 + 0.5);
     float highlight = 0.0;
-    float specular = u.tone_specular[tone];
+    float specular = u.tone_specular[tone] * specular_scale;
     if (specular > 0.0 && dot(u.view.xyz, u.view.xyz) > 0.0) {
         vec3 half_sum = light_dir + u.view.xyz;
         float half_length = length(half_sum);
@@ -151,5 +277,5 @@ void main() {
     vec3 emissive = peak_channel > 0.0
                         ? color.rgb / peak_channel * (u.glow.x * u.tone_glow[tone] * rim_weight * emissive_scale)
                         : vec3(0.0);
-    out_color = vec4(lit + emissive, color.a);
+    out_color = vec4(lit + emissive + seam_glow, color.a);
 }
