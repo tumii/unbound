@@ -8,6 +8,8 @@ Where: `src/unbound/render/mail_pattern.hpp`, `src/unbound/render/shaders/entity
 (c) `s = fract(v - edge)` jumps at the integer row line because the column shifts half a cell there, so by hand arithmetic each plate gets a straight dark dash across about half its width, a third of the way down. The rounded edge's depth doubles what the V edge had. Not confirmed on screen.
 (d) In the viewer a lone DEEP ego has white glow and teal thrusters, not the bot's orange and yellow; looks like the local player's palette.
 
+(e) Plate mail keeps the old around coordinate, so it keeps a wrap line and irregular cells on sides and backs; the MERC and CORE skins moved to a baked per-vertex ring (`bakeSkinRing`).
+
 Art critic and reviewer; (a), (b) high confidence, (c) medium, (d) medium.
 
 Done when a DEEP suit shows grey plates at 5 m and the hip patches read as plates.

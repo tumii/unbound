@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D13, O6
+Next: D15, O8
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -18,6 +18,8 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D10: The plan 5 coder ended its comment round without a report; I checked its commit on the branch and relied on the merge gate.
 - D11: Faction plans run one at a time in the series' order, though the series allows chain 7-9 beside chain 2-6: the merges touching `entity_effects` serialise anyway, and each plan's art review runs in its own worktree.
 - D12: `PLAN-faction-style-axis` stays with `Status: done` until the series ends (it holds the series list and the brief). No art-critic pass on it: nothing visible changes; I ran `faction_a_lineup.sh` and looked at the front shot, nine suits differing by colour only. The STATUS clause its step 5 names waits for one faction bullet at the end of the series, because STATUS sits at its cap.
+- D13: Skins-merc-core went past the plan's design: the hex lattice needed a baked per-vertex ring and chains (`EntityVertex` 28 to 44 bytes, about 57 % more vertex data). Both rounds were art blockers; the plan's shader-only design could not hold hexagons round a limb. Plan constants changed too (`k_hex_fade_*`, `k_skin_fade_*`, far share 0.05).
+- D14: A tester was stranded when I left its worktree mid-run; a resumed background agent's shell follows the main session. I now stay in the worktree until it finishes, and spawned a fresh tester and reviewer for the last pass.
 
 ## Open points for the developer
 
@@ -25,6 +27,8 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O3: Critic items that follow your numbers or the plan, for your call: the veil is a grey wash that lifts blacks, not an 80 % dim (terrain falls to about 44 %, the page rises); the done SELECT TEAM title, the only way back to the team, is the faintest thing on screen (about 1.9:1) with no hover cue; SELECT SPAWN shrinks when it becomes the active step; CORE and DEEP buttons share one default blue, and DEEP in blue contradicts `deep.md`; the CORE header on the board is about 2.9:1.
 - O4: Taste: 3D zones have no outline while 2D has; stars show through the column on large maps; the map is 424 px tall of 720 in 3D (640 in 2D).
 - O5: DEEP, the faction whose look is meant to be final, still needs your eye: near-black rather than dull grey, mail gone by 5 m, hip patches as glossy balls (26-11-01-06). Shape and colour are out of the skins plan.
+- O6: CORE reads as regular chainmail at 1.5 m rather than organic pebbles (26-11-01-07 a); the plan names "grid or rows" as wrong. Not a blocker for the critic.
+- O7: The lattice breaks at bent knees and elbows; arms are not joined. Say if that is acceptable.
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -70,3 +74,9 @@ Checklist: MAP touched (`faction_style`); STATUS deferred (D12); issues, PLAYTES
 Per-draw `SkinPattern` selector and DEEP plate mail with a rounded lower edge. No fix rounds; reviewer and critic mergeable, the critic's pre-existing notes filed. Reviewer nits (shader comment wording, rules comment) not fixed.
 MERGED c25cef9, 520 + 2.
 Checklist: issues touched (26-11-01-06); PLAYTEST touched (P-REN-05 Mail); MAP touched (`mail_pattern`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-skins-merc-core
+
+MERC hex lattice, CORE rough skin, full-colour undersuits. Two counted rounds on art blockers (lattice distortion, wrap line, dots at 5 m, cuts, lost pebbles), plus one contract round whose arm change only shifts row phase. Critic and reviewer mergeable; motion unverified.
+MERGED 4f1602b, 520 + 2.
+Checklist: issues touched (26-11-01-06 e, 26-11-01-07 with link); PLAYTEST touched (P-REN-02, 07, new step); MAP touched (`mail_pattern`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
