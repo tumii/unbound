@@ -34,6 +34,7 @@ inline constexpr double k_core_socket_gap_mm = 3.0;
 inline constexpr double k_core_socket_rim_mm = 4.0;
 /// \brief The surface-nets cell (mm) of the `k_twin_domes` shell: fine enough to resolve the
 ///   socket gap and rim. Engineering (tuned in playtest).
+// ISSUE 26-11-01-08 A uniform 3 mm cell costs 58k to 110k triangles per head.
 inline constexpr double k_core_shell_cell_mm = 3.0;
 /// \brief Rings pole to pole of a dome's sphere loft (the suit meshes' joint sphere resolution).
 inline constexpr int k_dome_rings = 12;

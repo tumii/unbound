@@ -369,6 +369,9 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - DEEP: unchanged from P-REN-05 (darker shade, plate mail; no mail on the light).
   - `mesh_armor` off: every faction's undersuit in its colour with no pattern.
   - Also check by eye, unphotographed: first-person arms and body, death debris of each faction, `mesh_armor` off, lines across a bent knee and elbow, shimmer while moving at 3 m to 12 m.
+- P-REN-36 Host a local match with bots on both teams (`./play --host`, default settings), stand 5 m and 30 m from a CORE bot in third person. Correct: two large glowing eyes in the player colour on a smooth dark head with a longer chin, readable as "CORE" at 30 m; the eyes stay seated when the bot looks up and down. Wrong: eyes floating off the head or buried, a dark gap ring wider than a finger, the chin poking into the chest when the bot looks down. Over-corrected: eyes so large they read as goggles covering the face, or the chin as a beak.
+- P-REN-37 Same match, a CORE bot holding a two-handed gun at aim, seen from the side at 3 m. Correct: no gun passes through a dome. Wrong: the gun stock or barrel inside an eye.
+  - Also check by eye, unphotographed: a CORE death debris head carries its domes; CORE told from DEEP by the head at 30 m; a full CORE team's frame time (issue 26-11-01-08).
 
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
