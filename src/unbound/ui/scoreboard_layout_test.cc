@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -331,6 +332,346 @@ TEST(ScoreboardLayoutTest, AbsentRowsSitBetweenTheLastPresentRowAndTheTotalInATe
     EXPECT_EQ(blocks[0].rows[2].player_index, 1U);  // bob, absent
     EXPECT_EQ(blocks[0].rows[3].kind, ScoreboardRowKind::k_total);
     EXPECT_EQ(blocks[0].rows[3].totals.kills, 6) << "the total must include the absent row too";
+}
+
+// -- scoreboardRowCapacity ------------------------------------------
+
+TEST(ScoreboardRowCapacityTest, FloorsToWholeRows) {
+    EXPECT_EQ(scoreboardRowCapacity(100.0F, 10.0F, 0.0F, 1), 10U);
+    EXPECT_EQ(scoreboardRowCapacity(99.0F, 10.0F, 0.0F, 1), 9U);
+}
+
+TEST(ScoreboardRowCapacityTest, TakesOneGapOffBetweenEachPairOfBlocks) {
+    EXPECT_EQ(scoreboardRowCapacity(100.0F, 10.0F, 5.0F, 3), 9U);
+    EXPECT_EQ(scoreboardRowCapacity(100.0F, 10.0F, 5.0F, 4), 8U);
+}
+
+TEST(ScoreboardRowCapacityTest, ZeroOrOneBlockCountsNoGap) {
+    EXPECT_EQ(scoreboardRowCapacity(100.0F, 10.0F, 50.0F, 0), 10U);
+    EXPECT_EQ(scoreboardRowCapacity(100.0F, 10.0F, 50.0F, 1), 10U);
+}
+
+TEST(ScoreboardRowCapacityTest, IsZeroWhenNothingFits) {
+    EXPECT_EQ(scoreboardRowCapacity(9.0F, 10.0F, 0.0F, 1), 0U);
+    EXPECT_EQ(scoreboardRowCapacity(0.0F, 10.0F, 0.0F, 1), 0U);
+    EXPECT_EQ(scoreboardRowCapacity(20.0F, 10.0F, 30.0F, 2), 0U);
+}
+
+// -- fitScoreboardBlocks --------------------------------------------
+
+struct TeamShape {
+    std::uint8_t team_id;
+    std::size_t present;
+    std::size_t absent;
+};
+
+// Team-contiguous rows, present before absent, every row with distinct stats so a total can only
+// match when it covers all of them.
+std::vector<unbound::ScoreRow> makeBoard(std::vector<TeamShape> const& teams) {
+    std::vector<unbound::ScoreRow> rows;
+    for (TeamShape const& team : teams) {
+        for (std::size_t i = 0; i < team.present + team.absent; ++i) {
+            auto const n = static_cast<std::int64_t>(rows.size()) + 1;
+            unbound::ScoreRow row = makeRow("player", team.team_id, n, n, n, n, n, n, n);
+            row.score = n;
+            row.present = i < team.present;
+            rows.push_back(row);
+        }
+    }
+    return rows;
+}
+
+std::size_t countKind(ScoreboardBlock const& block, ScoreboardRowKind kind) {
+    return static_cast<std::size_t>(
+        std::count_if(block.rows.begin(), block.rows.end(),
+                      [kind](ScoreboardRow const& row) { return row.kind == kind; }));
+}
+
+std::size_t countRows(std::vector<ScoreboardBlock> const& blocks) {
+    std::size_t count = 0;
+    for (ScoreboardBlock const& block : blocks) count += block.rows.size();
+    return count;
+}
+
+std::size_t countFixedRows(std::vector<ScoreboardBlock> const& blocks) {
+    std::size_t count = 0;
+    for (ScoreboardBlock const& block : blocks) {
+        count += block.rows.size() - countKind(block, ScoreboardRowKind::k_player);
+    }
+    return count;
+}
+
+std::size_t hiddenPlayers(ScoreboardBlock const& block) {
+    for (ScoreboardRow const& row : block.rows) {
+        if (row.kind == ScoreboardRowKind::k_more) return row.hidden_players;
+    }
+    return 0;
+}
+
+std::vector<ScoreboardRowKind> fixedKinds(ScoreboardBlock const& block) {
+    std::vector<ScoreboardRowKind> kinds;
+    for (ScoreboardRow const& row : block.rows) {
+        if (row.kind != ScoreboardRowKind::k_player && row.kind != ScoreboardRowKind::k_more) {
+            kinds.push_back(row.kind);
+        }
+    }
+    return kinds;
+}
+
+void expectSameTotals(ScoreboardBlock const& fitted, ScoreboardBlock const& original) {
+    ScoreboardTotals const& got = fitted.rows.back().totals;
+    ScoreboardTotals const& want = original.rows.back().totals;
+    for (ScoreboardColumn const& column : k_scoreboard_columns) {
+        EXPECT_EQ(got.*column.total_field, want.*column.total_field)
+            << "column " << static_cast<int>(column.id);
+    }
+}
+
+void expectSameBlocks(std::vector<ScoreboardBlock> const& got,
+                      std::vector<ScoreboardBlock> const& want) {
+    ASSERT_EQ(got.size(), want.size());
+    for (std::size_t b = 0; b < want.size(); ++b) {
+        EXPECT_EQ(got[b].has_team, want[b].has_team);
+        EXPECT_EQ(got[b].team_id, want[b].team_id);
+        ASSERT_EQ(got[b].rows.size(), want[b].rows.size());
+        for (std::size_t r = 0; r < want[b].rows.size(); ++r) {
+            EXPECT_EQ(got[b].rows[r].kind, want[b].rows[r].kind);
+            EXPECT_EQ(got[b].rows[r].player_index, want[b].rows[r].player_index);
+        }
+        expectSameTotals(got[b], want[b]);
+    }
+}
+
+TEST(FitScoreboardBlocksTest, EmptyBoardStaysEmpty) {
+    EXPECT_TRUE(fitScoreboardBlocks({}, {}, 0).empty());
+    EXPECT_TRUE(fitScoreboardBlocks({}, {}, 10).empty());
+}
+
+TEST(FitScoreboardBlocksTest, BlocksAreUnchangedWhenEveryRowFits) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 3, 2}, {2, 1, 0}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+    std::size_t const all_rows = countRows(blocks);
+
+    expectSameBlocks(fitScoreboardBlocks(blocks, rows, all_rows), blocks);
+    expectSameBlocks(fitScoreboardBlocks(blocks, rows, all_rows + 5), blocks);
+}
+
+TEST(FitScoreboardBlocksTest, OneRowShortDropsEveryAbsentRowOnEveryBlock) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 1, 1}, {2, 2, 2}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countRows(blocks) - 1);
+
+    for (ScoreboardBlock const& block : fitted) {
+        for (ScoreboardRow const& row : block.rows) {
+            if (row.kind == ScoreboardRowKind::k_player) {
+                EXPECT_TRUE(rows[row.player_index].present);
+            }
+        }
+    }
+}
+
+TEST(FitScoreboardBlocksTest, EqualTeamsShareTheRowsEvenly) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 5, 0}, {2, 5, 0}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 6);
+
+    ASSERT_EQ(fitted.size(), 2U);
+    for (ScoreboardBlock const& block : fitted) {
+        EXPECT_EQ(countKind(block, ScoreboardRowKind::k_player), 2U);
+        EXPECT_EQ(countKind(block, ScoreboardRowKind::k_more), 1U);
+        EXPECT_EQ(hiddenPlayers(block), 3U);
+    }
+}
+
+TEST(FitScoreboardBlocksTest, OddRowGoesToTheEarlierBlock) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 4, 0}, {2, 4, 0}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 3);
+
+    ASSERT_EQ(fitted.size(), 2U);
+    EXPECT_EQ(countKind(fitted[0], ScoreboardRowKind::k_player), 1U);
+    EXPECT_EQ(hiddenPlayers(fitted[0]), 3U);
+    EXPECT_EQ(countKind(fitted[1], ScoreboardRowKind::k_player), 0U);
+    EXPECT_EQ(hiddenPlayers(fitted[1]), 4U);
+}
+
+TEST(FitScoreboardBlocksTest, ShortTeamCedesWhatItDoesNotNeed) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 1, 0}, {2, 8, 0}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 6);
+
+    ASSERT_EQ(fitted.size(), 2U);
+    EXPECT_EQ(countKind(fitted[0], ScoreboardRowKind::k_player), 1U);
+    EXPECT_EQ(countKind(fitted[0], ScoreboardRowKind::k_more), 0U);
+    EXPECT_EQ(countKind(fitted[1], ScoreboardRowKind::k_player), 4U);
+    EXPECT_EQ(hiddenPlayers(fitted[1]), 4U);
+}
+
+TEST(FitScoreboardBlocksTest, MoreRowCountsHiddenPresentAndAbsentPlayers) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 3, 2}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 3);
+
+    ASSERT_EQ(fitted.size(), 1U);
+    EXPECT_EQ(countKind(fitted[0], ScoreboardRowKind::k_player), 2U);
+    EXPECT_EQ(hiddenPlayers(fitted[0]), 3U);
+}
+
+TEST(FitScoreboardBlocksTest, BlockDealtAllItWantsShowsPresentPlayersAndCountsItsAbsentOnes) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 2, 3}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 3);
+
+    ASSERT_EQ(fitted.size(), 1U);
+    EXPECT_EQ(countKind(fitted[0], ScoreboardRowKind::k_player), 2U);
+    EXPECT_EQ(hiddenPlayers(fitted[0]), 3U);
+}
+
+TEST(FitScoreboardBlocksTest, BlockOfOnlyAbsentPlayersCollapsesToItsMoreRow) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 0, 3}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 2);
+
+    ASSERT_EQ(fitted.size(), 1U);
+    EXPECT_EQ(countKind(fitted[0], ScoreboardRowKind::k_player), 0U);
+    EXPECT_EQ(hiddenPlayers(fitted[0]), 3U);
+}
+
+TEST(FitScoreboardBlocksTest, ShownPlayersAreTheTopPresentScorersBestFirst) {
+    std::vector<unbound::ScoreRow> rows = makeBoard({{1, 5, 0}});
+    rows[0].present = false;
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 3);
+
+    ASSERT_EQ(fitted.size(), 1U);
+    std::vector<std::size_t> shown;
+    for (ScoreboardRow const& row : fitted[0].rows) {
+        if (row.kind == ScoreboardRowKind::k_player) shown.push_back(row.player_index);
+    }
+    EXPECT_EQ(shown, (std::vector<std::size_t>{4, 3}));
+}
+
+TEST(FitScoreboardBlocksTest, MoreRowIsTheLastRowBeforeTheTotal) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 5, 1}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 2);
+
+    ASSERT_EQ(fitted.size(), 1U);
+    std::vector<ScoreboardRow> const& fitted_rows = fitted[0].rows;
+    ASSERT_GE(fitted_rows.size(), 2U);
+    EXPECT_EQ(fitted_rows.back().kind, ScoreboardRowKind::k_total);
+    EXPECT_EQ(fitted_rows[fitted_rows.size() - 2].kind, ScoreboardRowKind::k_more);
+}
+
+TEST(FitScoreboardBlocksTest, BlockDealtNoRowShowsNeitherPlayersNorAMoreRow) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 3, 0}, {2, 3, 0}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    std::vector<ScoreboardBlock> const fitted =
+        fitScoreboardBlocks(blocks, rows, countFixedRows(blocks) + 1);
+
+    ASSERT_EQ(fitted.size(), 2U);
+    EXPECT_EQ(hiddenPlayers(fitted[0]), 3U);
+    EXPECT_EQ(countKind(fitted[1], ScoreboardRowKind::k_player), 0U);
+    EXPECT_EQ(countKind(fitted[1], ScoreboardRowKind::k_more), 0U);
+}
+
+TEST(FitScoreboardBlocksTest, CapacityBelowTheFixedRowsStillReturnsThemAll) {
+    std::vector<unbound::ScoreRow> const rows = makeBoard({{1, 3, 1}, {2, 3, 0}});
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    for (std::size_t capacity : {std::size_t{0}, countFixedRows(blocks) - 1}) {
+        std::vector<ScoreboardBlock> const fitted = fitScoreboardBlocks(blocks, rows, capacity);
+
+        ASSERT_EQ(fitted.size(), blocks.size());
+        EXPECT_EQ(countRows(fitted), countFixedRows(blocks));
+        for (std::size_t b = 0; b < blocks.size(); ++b) {
+            EXPECT_EQ(fixedKinds(fitted[b]), fixedKinds(blocks[b]));
+            expectSameTotals(fitted[b], blocks[b]);
+        }
+    }
+}
+
+// Every documented property at once, across the capacity range of each board shape: teamless,
+// a team-0 group on a teamed board, two to four teams, short teams, absent players.
+TEST(FitScoreboardBlocksTest, OverflowKeepsItsPropertiesAtEveryCapacity) {
+    std::vector<std::vector<TeamShape>> const boards{
+        {{0, 7, 2}},
+        {{0, 1, 1}, {1, 6, 0}},
+        {{1, 6, 0}, {2, 1, 0}},
+        {{1, 4, 3}, {2, 0, 2}, {3, 5, 0}},
+        {{1, 6, 0}, {2, 1, 0}, {3, 6, 1}, {4, 3, 0}},
+        {{1, 8, 2}, {2, 8, 2}, {3, 8, 2}, {4, 8, 2}},
+    };
+
+    for (std::vector<TeamShape> const& board : boards) {
+        std::vector<unbound::ScoreRow> const rows = makeBoard(board);
+        std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+        ASSERT_EQ(blocks.size(), board.size());
+        std::size_t const fixed = countFixedRows(blocks);
+
+        for (std::size_t capacity = 0; capacity < countRows(blocks); ++capacity) {
+            SCOPED_TRACE(testing::Message() << "blocks " << board.size() << " cap " << capacity);
+            std::vector<ScoreboardBlock> const fitted = fitScoreboardBlocks(blocks, rows, capacity);
+            ASSERT_EQ(fitted.size(), blocks.size());
+            EXPECT_LE(countRows(fitted), std::max(capacity, fixed));
+
+            std::size_t wanted_sum = 0;
+            std::size_t dealt_sum = 0;
+            std::size_t fewest_short = rows.size() + 1;
+            std::size_t most_short = 0;
+            for (std::size_t b = 0; b < blocks.size(); ++b) {
+                TeamShape const& team = board[b];
+                ScoreboardBlock const& block = fitted[b];
+                EXPECT_EQ(block.has_team, blocks[b].has_team);
+                EXPECT_EQ(block.team_id, blocks[b].team_id);
+                EXPECT_EQ(fixedKinds(block), fixedKinds(blocks[b]));
+                expectSameTotals(block, blocks[b]);
+
+                std::size_t const shown = countKind(block, ScoreboardRowKind::k_player);
+                std::size_t const more = countKind(block, ScoreboardRowKind::k_more);
+                EXPECT_LE(more, 1U);
+                EXPECT_LE(shown, team.present);
+                if (more == 1) {
+                    EXPECT_EQ(shown + hiddenPlayers(block), team.present + team.absent);
+                } else {
+                    EXPECT_TRUE(shown == 0 || (shown == team.present && team.absent == 0));
+                }
+
+                std::size_t const wanted = team.present + (team.absent > 0 ? 1U : 0U);
+                std::size_t const dealt = shown + more;
+                wanted_sum += wanted;
+                dealt_sum += dealt;
+                if (dealt < wanted) {
+                    fewest_short = std::min(fewest_short, dealt);
+                    most_short = std::max(most_short, dealt);
+                }
+            }
+            std::size_t const spare = capacity > fixed ? capacity - fixed : 0;
+            EXPECT_EQ(dealt_sum, std::min(spare, wanted_sum));
+            if (most_short > 0) {
+                EXPECT_LE(most_short - fewest_short, 1U);
+            }
+        }
+    }
 }
 
 }  // namespace
