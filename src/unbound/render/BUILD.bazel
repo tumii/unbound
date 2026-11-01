@@ -703,6 +703,8 @@ cc_test(
         ":api",
         ":entity_effects",
         ":entity_visual_tuning",
+        ":faction_style",
+        ":mail_pattern",
         ":visuals",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
@@ -2056,13 +2058,17 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
-# The CPU statement of the entity shader's scale-mail pattern (mailPatternAt). Pure.
+# The skin patterns of the entity shader: the per-draw selector and the CPU statement of its
+# plate mail (mailPatternAt). Pure.
 cc_library(
     name = "mail_pattern",
     srcs = ["mail_pattern.cpp"],
     hdrs = ["mail_pattern.hpp"],
     visibility = ["//visibility:public"],
-    deps = [":entity_vertex"],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+    ],
 )
 
 # mailTone, paletteToneOf, mailAxisOf, meshAxisVector: round trips and the six axes.
@@ -2082,6 +2088,7 @@ cc_test(
     srcs = ["mail_pattern_test.cc"],
     deps = [
         ":entity_vertex",
+        ":faction_style",
         ":mail_pattern",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -2268,6 +2275,7 @@ cc_library(
         ":entity_shader_uniforms",
         ":entity_vert",
         ":entity_vertex",
+        ":mail_pattern",
         ":primitives",
         ":ski_dish_tuning",
         ":terrain_mesh",
@@ -2446,6 +2454,7 @@ cc_library(
         ":glow",
         ":glow_tuning",
         ":hover_mine_pose",
+        ":mail_pattern",
         ":melee_trail",
         ":ski_dish",
         ":suit_mesh",

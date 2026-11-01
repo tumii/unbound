@@ -11,6 +11,7 @@
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/primitives.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
@@ -664,7 +665,7 @@ void EntityRenderer::addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 cons
 void EntityRenderer::addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index,
                                   Vec3 const& origin_mm, Vec3 const& right, Vec3 const& up,
                                   Vec3 const& forward, std::array<SDL_FColor, 4> const& palette,
-                                  float alpha, float emissive_glow, bool mail_pattern) {
+                                  float alpha, float emissive_glow, SkinPattern skin) {
     if (mesh_index >= m_rigid_meshes.size()) return;
     RigidMeshRanges const& ranges = m_rigid_meshes[mesh_index];
     if (ranges.outward.num_indices == 0) return;
@@ -681,24 +682,24 @@ void EntityRenderer::addRigidDraw(std::vector<PendingDraw>* list, std::size_t me
         draw.tone_glow[tone] = 0.0f;
     }
     draw.tone_glow[static_cast<std::size_t>(MeshTone::k_emissive)] = 1.0f;
-    draw.mail_pattern = mail_pattern;
+    draw.skin = skin;
 }
 
 void EntityRenderer::addRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
                                   Vec3 const& up, Vec3 const& forward,
                                   std::array<SDL_FColor, 4> const& palette, float emissive_glow,
-                                  bool mail_pattern) {
+                                  SkinPattern skin) {
     addRigidDraw(&m_opaque, mesh_index, origin_mm, right, up, forward, palette, 1.0f, emissive_glow,
-                 mail_pattern);
+                 skin);
 }
 
 void EntityRenderer::addTranslucentRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm,
                                              Vec3 const& right, Vec3 const& up, Vec3 const& forward,
                                              std::array<SDL_FColor, 4> const& palette, float alpha,
-                                             float emissive_glow, bool mail_pattern) {
+                                             float emissive_glow, SkinPattern skin) {
     if (!(alpha > 0.0f)) return;
     addRigidDraw(&m_translucent, mesh_index, origin_mm, right, up, forward, palette, alpha,
-                 emissive_glow, mail_pattern);
+                 emissive_glow, skin);
 }
 
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
@@ -736,7 +737,7 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             frag_uniforms.view[0] = draw.view[0];
             frag_uniforms.view[1] = draw.view[1];
             frag_uniforms.view[2] = draw.view[2];
-            frag_uniforms.view[3] = draw.mail_pattern ? 1.0f : 0.0f;
+            frag_uniforms.view[3] = skinPatternSwitch(draw.skin);
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.mesh.num_indices, 1, draw.mesh.first_index,

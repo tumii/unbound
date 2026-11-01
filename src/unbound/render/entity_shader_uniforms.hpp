@@ -55,20 +55,21 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   camera-to-object direction times the rim exponent, or zero for a uniform emissive),
 ///   `tone_glow` (the emissive weight of each tone), `light` (`EntityLighting`'s ambient_ground,
 ///   ambient_sky, diffuse, shininess), `tone_specular` (`EntityLighting::tone_specular`) and `view`
-///   (xyz: the unit direction from the draw's centre to the camera, zero when unknown; w: 1 to draw
-///   the scale-mail pattern on mail-toned vertices (`mailTone`), 0 to draw them as their palette
-///   tone).
+///   (xyz: the unit direction from the draw's centre to the camera, zero when unknown; w:
+///   `skinPatternSwitch` of the draw's `SkinPattern`, the pattern on mail-toned vertices
+///   (`mailTone`)).
 /// \detail The fragment colour is `entityLitColor(lighting, palette[tone].rgb, tone, n,
 ///   light_dir, view.xyz) + hue(palette[tone]) * glow.x * tone_glow[tone] * rim_weight`
 ///   (render/entity_lighting.hpp; `hue(c)` is `c.rgb / max(c.r, c.g, c.b)`, zero for a black
 ///   colour), alpha `palette[tone].a`. With four equal palette entries, `tone_glow == (1, 1, 1,
 ///   1)` and `k_flat_entity_lighting` the output equals the one-colour shader's for every colour
 ///   within [0, 1]; with `glow[0] == 0` it equals the unlit-plus-key-light colour.
-///   A mail fragment of a draw with `view.w == 1` takes `palette[k_primary].rgb *
-///   k_mail_primary_shade * shade`, its normal leaned by `k_mail_tilt * tilt` along the mail
-///   axis, the `k_primary` highlight and no emissive term, with `{shade, tilt} =
-///   mailPatternAt(model position, axis, footprint)` (render/mail_pattern.hpp; the footprint is
-///   `max(fwidth(t / P), fwidth(arc / W))`).
+///   A mail fragment of a draw whose `view.w` is `skinPatternSwitch(SkinPattern::k_plate_mail)`
+///   takes `palette[k_primary].rgb * k_mail_primary_shade * shade`, its normal leaned by
+///   `k_mail_tilt * tilt` along the mail axis, the `k_primary` highlight and no emissive term,
+///   with `{shade, tilt} = mailPatternAt(model position, axis, footprint)`
+///   (render/mail_pattern.hpp; the footprint is `max(fwidth(t / P), fwidth(arc / W))`); with
+///   `view.w` 0 it draws as its palette tone.
 struct EntityFragUniforms {
     float palette[16];
     float glow[4];

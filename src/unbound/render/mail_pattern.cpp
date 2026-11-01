@@ -20,8 +20,8 @@ float smoothstep(float edge0, float edge1, float x) {
 /// \brief GLSL `mix(a, b, w)`.
 float mix(float a, float b, float w) { return a + (b - a) * w; }
 
-/// \brief The scale column coordinate `c` in `[-1/2, 1/2)` at `arc_cells` (arc / W) in row
-///   `row`; odd rows are offset by half a scale.
+/// \brief The plate column coordinate `c` in `[-1/2, 1/2)` at `arc_cells` (arc / W) in row
+///   `row`; odd rows are offset by half a plate.
 float columnOffset(float arc_cells, float row) {
     bool const odd = std::fmod(std::abs(row), 2.0f) == 1.0f;
     return fract(arc_cells + (odd ? 0.5f : 0.0f)) - 0.5f;
@@ -46,7 +46,8 @@ MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along, f
     float const v = row_pos - row;
     float const arc_cells = arc / k_mail_scale_width_mm;
     float c = columnOffset(arc_cells, row);
-    float const edge = 1.0f - 2.0f * k_mail_v_depth * std::abs(c);
+    float const edge =
+        1.0f - k_mail_round_depth * (1.0f - std::sqrt(std::max(0.0f, 1.0f - 4.0f * c * c)));
     float const s = fract(v - edge);
     if (v > edge) {
         row += 1.0f;
