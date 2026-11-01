@@ -27,6 +27,7 @@
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -2661,36 +2662,57 @@ MeshAxis documentedMailAxis(BodyPart const& part) {
     return x >= 0.0 ? MeshAxis::k_pos_x : MeshAxis::k_neg_x;
 }
 
-// Every anatomy-undersuit vertex of a mailed part carries `mailTone(k_undersuit, axis)`; no other
-// vertex (the shin's stalks, any armour, any part of an unmailed suit) has the mail bit.
-TEST_P(BuildSuitMeshesTest, MailedPartsCarryTheMailToneOnExactlyTheirUndersuit) {
-    ArmorLayout const layout = armorLayout(GetParam());
+class SuitSkinTest
+    : public ::testing::TestWithParam<std::tuple<suit::SuitType, render::SkinStyle>> {
+   protected:
+    static suit::SuitType suitType() { return std::get<0>(GetParam()); }
+    static render::SuitMeshStyle style() {
+        render::SuitMeshStyle style;
+        style.skin = std::get<1>(GetParam());
+        return style;
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuitAndSkin, SuitSkinTest,
+                         ::testing::Combine(::testing::Values(suit::SuitType::k_light,
+                                                              suit::SuitType::k_medium,
+                                                              suit::SuitType::k_heavy),
+                                            ::testing::Values(render::SkinStyle::k_plate_mail,
+                                                              render::SkinStyle::k_hex_lattice,
+                                                              render::SkinStyle::k_rough_skin)));
+
+// Every anatomy-undersuit vertex of a covered part carries `mailTone(k_undersuit, axis)`; no other
+// vertex (the shin's stalks, any armour, any part of a suit the skin is not on) has the mail bit.
+TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
+    suit::SuitType const type = suitType();
+    std::span<BodyPart const> const body = suitCoreBody(type);
+    std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(type, style());
+    bool const on_suit = skinOnSuit(style().skin, armorLayout(type).scale_mail);
     int mailed = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPart const& part = body()[i];
+        BodyPart const& part = body[i];
         SCOPED_TRACE(i);
-        for (EntityVertex const& v : m_layers[i].armor.vertices) {
+        for (EntityVertex const& v : layers[i].armor.vertices) {
             EXPECT_FALSE(mailAxisOf(v.tone).has_value());
         }
-        bool const mail = layout.scale_mail && scaleMailCovers(part.kind);
+        bool const mail = on_suit && scaleMailCovers(part.kind);
         // A left part is its right twin's mirrored: the twin's undersuit size, the twin's axis.
         std::size_t twin = i;
         if (part.side == BodySide::k_left) {
             for (std::size_t r = 0; r < k_body_part_max; ++r) {
-                if (body()[r].side == BodySide::k_right && body()[r].kind == part.kind) twin = r;
+                if (body[r].side == BodySide::k_right && body[r].kind == part.kind) twin = r;
             }
             ASSERT_NE(twin, i);
         }
-        std::size_t const undersuit =
-            mail ? buildUndersuitPartMesh(GetParam(), twin).vertices.size() : 0;
-        ASSERT_LE(undersuit, m_layers[i].base.vertices.size());
+        std::size_t const undersuit = mail ? buildUndersuitPartMesh(type, twin).vertices.size() : 0;
+        ASSERT_LE(undersuit, layers[i].base.vertices.size());
         std::uint32_t expected = 0u;
         if (mail) {
-            expected = mailTone(MeshTone::k_undersuit, documentedMailAxis(body()[twin]));
+            expected = mailTone(MeshTone::k_undersuit, documentedMailAxis(body[twin]));
             if (twin != i) expected = mirroredTone(expected);
         }
-        for (std::size_t v = 0; v < m_layers[i].base.vertices.size(); ++v) {
-            std::uint32_t const tone = m_layers[i].base.vertices[v].tone;
+        for (std::size_t v = 0; v < layers[i].base.vertices.size(); ++v) {
+            std::uint32_t const tone = layers[i].base.vertices[v].tone;
             if (v < undersuit) {
                 EXPECT_EQ(tone, expected) << v;
             } else {
@@ -2699,12 +2721,13 @@ TEST_P(BuildSuitMeshesTest, MailedPartsCarryTheMailToneOnExactlyTheirUndersuit) 
         }
         if (mail) {
             ++mailed;
-            if (part.kind == BodyPartKind::k_shin) {
-                EXPECT_GT(m_layers[i].base.vertices.size(), undersuit);
+            // The light's shin is all undersuit: only the scale-mail suits carry housings there.
+            if (part.kind == BodyPartKind::k_shin && armorLayout(type).scale_mail) {
+                EXPECT_GT(layers[i].base.vertices.size(), undersuit);
             }
         }
     }
-    EXPECT_EQ(mailed > 0, layout.scale_mail);
+    EXPECT_EQ(mailed > 0, on_suit);
 }
 
 TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
