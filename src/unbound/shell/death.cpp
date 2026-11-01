@@ -245,8 +245,11 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
 
     if (state.loadout_repick_pending) {
         state.loadout_repick_pending = false;
-        if (held && funnel.remembered_spawn.has_value() &&
-            screen.app_mode == AppMode::k_birds_eye_select_spawn && !funnel.map_edit_mode) {
+        bool const from_spawn_screen = screen.app_mode == AppMode::k_birds_eye_select_spawn ||
+                                       state.loadout_repick_closed_screen;
+        state.loadout_repick_closed_screen = false;
+        if (held && funnel.remembered_spawn.has_value() && from_spawn_screen &&
+            !funnel.map_edit_mode) {
             if (publishHeldRespawn(state, screen, funnel, in, context, ids, requests)) {
                 noteRespawnPublished(state);
             }

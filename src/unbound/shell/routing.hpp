@@ -249,9 +249,8 @@ struct RoutingState {
 ///   `view_keys_allowed` and `slice_toggle_allowed` are the tutorial and view-policy gates of
 ///   the view keys and the side-view key; `funnel_input_live` is ui::funnelInputLive of the join
 ///   funnel; `map_active` is ui::FunnelPanels::map_active of the funnel: a left press on the spawn
-///   screen picks a spawn. The two binding sets are the
-///   kill-cam's key sets (killcam_bindings) and the in-play release sets (play_release_bindings),
-///   never null.
+///   screen picks a spawn. The two binding sets are the kill-cam's key sets (killcam_bindings) and
+///   the in-play release sets (play_release_bindings), never null.
 ///   Terms the handler list of routeEventStep uses: "in play" is app_mode == k_playing, "on the
 ///   spawn screen" is k_birds_eye_select_spawn, "connecting" is k_connecting; "a mouselook
 ///   backend" is in.supports_mouselook; "in a replay" is session->replay_mode, "the tutorial"

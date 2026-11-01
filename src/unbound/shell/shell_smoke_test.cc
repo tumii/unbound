@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
@@ -209,15 +210,40 @@ TEST_F(ShellSmokeTest, FirstWalkThenReopensCloseOnALoadoutKeyAsTheSettingSays) {
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
 }
 
-// F8 on a fresh join: the watch start ends the spawn screen.
+// F8 on a fresh join ends the spawn screen on its own frame.
 TEST_F(ShellSmokeTest, SpectateOnAFreshJoinClosesTheScreen) {
     ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
     ShellOutputs const spectate = frame(view(false), {keyDown(k_key_f8)});
     ASSERT_TRUE(spectate.requests.team.has_value());
     EXPECT_TRUE(spectate.requests.team->spectate);
-    for (int i = 0; i < 3 && m_state.screen.app_mode != AppMode::k_playing; ++i) {
-        (void)frame(view(false));
-    }
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+}
+
+// A held body, M, a loadout key: the screen closes into the hold and the re-spawn carries the pick.
+TEST_F(ShellSmokeTest, HeldLoadoutKeyOnAReopenRespawnsWithTheNewLoadout) {
+    m_bindings.map.keys[0] = k_key_q;
+    m_bindings.loadout[1].keys[0] = k_key_2;
+    app::loadoutToConfig(m_config, 2, "Heavy", defaultLoadout(suit::SuitType::k_heavy));
+    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    ASSERT_TRUE(frame(view(false), {press, release}).requests.respawn.has_value());
+
+    auto const held = [this] {
+        auto v = view(true);
+        v->local.state.spawn.hold_until_release = true;
+        v->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+        return v;
+    };
+    (void)frame(held());
+    (void)frame(held(), {keyDown(k_key_q)});
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    ASSERT_TRUE(m_state.funnel.reopen_with_spot);
+    ShellOutputs const pick = frame(held(), {keyDown(k_key_2)});
+    ASSERT_TRUE(pick.requests.respawn.has_value());
+    EXPECT_FALSE(pick.requests.respawn->reserve_only);
+    EXPECT_EQ(pick.requests.respawn->loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
 }
 

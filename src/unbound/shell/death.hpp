@@ -77,6 +77,9 @@ struct DeathState {
     /// A loadout pick while the body waits for SPAWN NOW: the frame re-spawns it held with the
     /// new loadout.
     bool loadout_repick_pending = false;
+    /// The pending loadout pick closed the spawn screen this frame: the re-spawn is still owed
+    /// though app_mode is already k_playing.
+    bool loadout_repick_closed_screen = false;
     /// This frame: a kill-cam is on screen (the published one, unless the shell left it).
     bool killcam_on = false;
     /// This frame: the after-death view has been on screen for app::killCamSkipDelay.
@@ -163,8 +166,11 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   funnel.map_edit_mode as the watching start left them (startWatching sets k_playing and ends
 ///   map-edit mode). "Watching" is funnel.join_funnel.watching. "Publish the held re-spawn" ends
 ///   map-edit mode and, with a remembered spot, calls publishRespawn at it with
-///   state.had_real_spawn; without one nothing is published. In this order ("land" and "dismiss"
-///   as applyDeathCommand defines them; "held" is heldForRelease of the view):
+///   state.had_real_spawn; without one nothing is published. A loadout_repick_pending is consumed
+///   here: a held body with a remembered spot, off map-edit mode, on the spawn screen or with
+///   loadout_repick_closed_screen, gets the held re-spawn (noteRespawnPublished when published,
+///   app_mode untouched); in play without that flag nothing is published. In this order ("land" and
+///   "dismiss" as applyDeathCommand defines them; "held" is heldForRelease of the view):
 ///   - A kill-cam entering (on, none shown) becomes the shown one, starts the after-death clock
 ///     when unset, ends the grace, the picks end and k_playing. A kill-cam leaving (off, one
 ///     shown) clears the shown one and, when the view's kill-cam end count rose and the shell did

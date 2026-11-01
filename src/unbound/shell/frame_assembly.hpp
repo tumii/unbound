@@ -149,10 +149,15 @@ struct SceneOverlays {
     bool have_live_pick = false;
     Vec3d live_pick_point{};
     bool show_spawn_zones = false;
+    /// The team whose zones light: the hovered team while the team panel is active, else the
+    /// picking team.
     std::uint8_t spawn_zone_team = 0;
+    /// The own zones draw dimmed: the exit refusal's blink off with the map active; with the map
+    /// inactive always, except while a team is hovered on the active team panel.
     bool spawn_zone_own_dimmed = false;
-    /// The refused-pick veil's alpha: ui::spawnVeilAlpha(in.now_ns - funnel.spawn_veil_at_ns) *
-    /// ui::k_spawn_veil_max_alpha while show_spawn_zones and spawn_veil_at_ns is set, else 0.
+    /// While show_spawn_zones: ui::k_map_inactive_veil_alpha with the map inactive; with it active
+    /// the refused-pick veil, ui::spawnVeilAlpha(in.now_ns - funnel.spawn_veil_at_ns) *
+    /// ui::k_spawn_veil_max_alpha, when spawn_veil_at_ns is set. Else 0.
     float spawn_zone_veil = 0.0F;
     std::vector<std::uint8_t> spawn_zone_effective_teams;
     std::vector<SpawnMarker> spawn_markers;
