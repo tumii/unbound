@@ -20,7 +20,6 @@
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
-#include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -73,12 +72,6 @@ BodyLandmarks landmarks(suit::SuitType suit) {
 
 BodyPart const& coreHead(suit::SuitType suit) {
     return suitCoreBody(suit)[toUnderlying(BodyPartKind::k_head)];
-}
-
-double shellCellMm(suit::SuitType suit) {
-    return mannequinCellMm(inflatedPart(
-        coreHead(suit),
-        suitGeometry(suit).body_proportions.inflation - armorLayout(suit).plate_thickness));
 }
 
 double lowestUp(EntityMeshData const& m, suit::SuitType suit) {
@@ -390,7 +383,7 @@ TEST_P(HelmetStyleTest, TheCompoundHelmetIsTheHelmetShellWithNoOptics) {
 
 // --- buildHelmetStyleMeshes: k_twin_domes shell ---
 
-TEST_P(HelmetStyleTest, TheShellIsAClosedOutwardPrimaryMesh) {
+TEST_P(HelmetStyleTest, TheShellIsClosedOutwardPrimaryWithUndersuitSocketWalls) {
     EntityMeshData const& shell = twinDomes(suit()).shell;
     ASSERT_FALSE(shell.vertices.empty());
     expectClosed(shell);
@@ -425,7 +418,7 @@ TEST_P(HelmetStyleTest, EveryShellVertexLiesWithinOneCellOfTheShell) {
 }
 
 TEST_P(HelmetStyleTest, TheShellIsMirrorSymmetricWithinOneCell) {
-    expectMirrored(twinDomes(suit()).shell, shellCellMm(suit()));
+    expectMirrored(twinDomes(suit()).shell, k_core_shell_cell_mm);
 }
 
 TEST_P(HelmetStyleTest, TheShellsLowestVertexIsBelowTheCompoundShells) {

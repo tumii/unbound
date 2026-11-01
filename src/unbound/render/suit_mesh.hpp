@@ -233,31 +233,29 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for
 ///   `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model axis nearest the part's rest
 ///   direction `b - a` in its bone frame (ties: `y` before `z` before `x`); a left part's axis is
-///   its right twin's mirrored
-///   (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which
-///   `skinOnSuit` is false. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from
-///   the undersuit alone, before any housing is added (a left part: its right twin's with `sin phi`
-///   negated, so the ring still turns positively about the part's axis). The covered parts of
-///   one chain (neck to pelvis; thigh and shin), split into runs of consecutive parts on one axis,
-///   then share one `skin_girth_mm`, their mean, so one cell count. The arms are not joined: the
-///   upper arm and the forearm run along different axes. Within a run, ordered by the middle of
-///   their extents, a part's `skin_t_mm` is affine in its position along the axis with slope that
-///   mean girth over its own. A part's extent is its bake's range of `skin_t_mm` plus its joint
-///   along the axis. The junction of two neighbours is the plane in the middle of their overlap,
-///   half way between the upper part's high end and the lower part's low end. The first part
-///   anchors the run: its low end keeps its body-frame value. Each later part continues the
-///   previous one, so the two `skin_t_mm` agree at the junction plane to float rounding (0.05 mm)
-///   and rows are continuous there, at the rest pose. That is all that holds: columns line up only
-///   approximately, since each part's angle comes from its own outline, and away from the plane
-///   in a telescoping overlap the two parts' rows are off. A run of one part has `skin_t_mm` equal
-///   to its position along the axis plus an offset. A left part's `skin_t_mm` equals its right
-///   twin's.
-///   A later mesh takes the faction's skin the same way: a vertex toned
-///   `mailTone(k_undersuit, axis)` with a baked ring, `axis` the signed mesh axis its rows run
-///   along, draws as the faction's pattern (the hex lattice and the rough skin in the undersuit
-///   colour, the plate mail in its shade of the primary), armour draws carrying the pattern
-///   whenever the armour layer is drawn. No base vertex is `k_secondary`; the only `k_emissive`
-///   base vertices are the pans' lips.
+///   its right twin's mirrored (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit,
+///   and none on a suit for which `skinOnSuit` is false. Those vertices carry
+///   `bakeSkinRing(undersuit, axis)`'s ring, read from the undersuit alone, before any housing is
+///   added (a left part: its right twin's with `sin phi` negated, so the ring still turns
+///   positively about the part's axis). The covered parts of one chain (neck to pelvis; thigh and
+///   shin), split into runs of consecutive parts on one axis, then share one `skin_girth_mm`, their
+///   mean, so one cell count. The arms are not joined: the upper arm and the forearm run along
+///   different axes. Within a run, ordered by the middle of their extents, a part's `skin_t_mm` is
+///   affine in its position along the axis with slope that mean girth over its own. A part's extent
+///   is its bake's range of `skin_t_mm` plus its joint along the axis. The junction of two
+///   neighbours is the plane in the middle of their overlap, half way between the upper part's high
+///   end and the lower part's low end. The first part anchors the run: its low end keeps its
+///   body-frame value. Each later part continues the previous one, so the two `skin_t_mm` agree at
+///   the junction plane to float rounding (0.05 mm) and rows are continuous there, at the rest
+///   pose. That is all that holds: columns line up only approximately, since each part's angle
+///   comes from its own outline, and away from the plane in a telescoping overlap the two parts'
+///   rows are off. A run of one part has `skin_t_mm` equal to its position along the axis plus an
+///   offset. A left part's `skin_t_mm` equals its right twin's. A later mesh takes the faction's
+///   skin the same way: a vertex toned `mailTone(k_undersuit, axis)` with a baked ring, `axis` the
+///   signed mesh axis its rows run along, draws as the faction's pattern (the hex lattice and the
+///   rough skin in the undersuit colour, the plate mail in its shade of the primary), armour draws
+///   carrying the pattern whenever the armour layer is drawn. No base vertex is `k_secondary`; the
+///   only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is

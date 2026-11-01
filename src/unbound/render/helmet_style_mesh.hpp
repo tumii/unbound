@@ -87,8 +87,9 @@ struct HelmetDome {
 ///   inside unless it lies within a socket (`|q - c| < R + k_core_socket_gap_mm`); within the rim
 ///   band the value is up to `k_core_socket_rim_mm / 4` higher (the bevel). The chin reaches below
 ///   the `k_compound_optics` shell's lowest point; 5 mm above its own lowest point it is
-///   narrower than the compound chin 5 mm above that shell's lowest point (at equal height it is
-///   wider, the taper being spread over a longer chin). Each call casts the domes anew. Pure.
+///   narrower than the compound chin 5 mm above that shell's lowest point, both widths measured on
+///   the line `forward = jaw_forward` (at equal height it is wider, the taper being spread over a
+///   longer chin). Each call casts the domes anew. Pure.
 [[nodiscard]] double helmetStyleOutsideMm(suit::SuitType suit, render::HelmetStyle style,
                                           double right, double forward, double up);
 
@@ -112,8 +113,8 @@ struct HelmetDome {
 ///   every stow solid of `armLayoutStows(suit)` (`weaponBoxOutsideMm`); every shell vertex above
 ///   the jaw's top face (`up >= chin_up + 2 jaw_half.up`) within `head_reach` of `head_center`.
 ///   Below that the chin is not held to `head_reach`. It enters the drawn `k_chest` or `k_yoke`
-///   part on every suit; the `k_compound_optics` shell clears them on the light and the medium and
-///   enters them on the heavy. Deterministic.
+///   part on every suit; the `k_compound_optics` shell clears them on the light, stays within about
+///   1 mm of them on the medium and enters them on the heavy. Deterministic.
 [[nodiscard]] HelmetMeshes buildHelmetStyleMeshes(suit::SuitType suit, render::HelmetStyle style);
 
 }  // namespace unbound::render3d
