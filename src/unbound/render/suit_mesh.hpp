@@ -210,6 +210,16 @@ struct SuitPartMeshes {
     EntityMeshData armor;
 };
 
+/// \brief Gives every vertex of `mesh` its skin ring around axis `along`, so a pattern can wrap the
+///   part evenly and close on itself.
+/// \detail In the plane across `along`, about the mean of the vertices, the mean radius per one of
+///   72 equal angular bins gives the closed outline; `skin_girth_mm` is its length on every vertex,
+///   and `skin_ring = (cos phi, sin phi)` with `phi = 2 pi s / girth`, `s` the distance walked
+///   along the outline to the vertex's angle. `phi` turns positively about `along`. An empty bin
+///   takes the previous filled bin's radius. Any cross-section star-shaped about its mean works;
+///   a mesh of no extent across `along` keeps zero rings. Pure in `mesh`'s other fields.
+void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
+
 /// \brief The two mesh-mode layers of every part of `suitCoreBody(suit)` (the un-inflated
 ///   mannequin), in its order, each in the rest frame of the part's bone (`bodyPartBones(kind,
 ///   side).bone`): local `(x, y, z) = (right, up, forward)` of the body frame, origin on
@@ -230,18 +240,20 @@ struct SuitPartMeshes {
 ///   `A.pelvis_chevrons == 0 && A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with
 ///   `A.thigh_chevrons == 0` (the light).
 ///   Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every vertex of
-///   the part's anatomy
-///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings keep their
-///   tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`,
-///   `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the
-///   signed model axis nearest the part's rest direction `b - a` in its bone frame (ties: `y`
-///   before `z` before `x`); a left part's axis is its right twin's mirrored (`k_pos_x` and
-///   `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which `skinOnSuit`
-///   is false. A later mesh takes the faction's skin the same way: a vertex toned
-///   `mailTone(k_undersuit, axis)`, `axis` the signed mesh axis its rows run along, draws as the
-///   skin in the undersuit colour, armour draws carrying the faction's pattern whenever the armour
-///   layer is drawn.
-///   No base vertex is `k_secondary`; the only `k_emissive` base vertices are the pans' lips.
+///   the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices; the ankle housings of a
+///   shin that has them keep their tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y`
+///   for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`,
+///   `k_thigh`, `k_shin` the signed model axis nearest the part's rest direction `b - a` in its
+///   bone frame (ties: `y` before `z` before `x`); a left part's axis is its right twin's mirrored
+///   (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which
+///   `skinOnSuit` is false. Those vertices carry `bakeSkinRing(mesh, axis)`'s ring (a left part:
+///   its right twin's with `sin phi` negated, so the ring still turns positively about the part's
+///   axis). A later mesh takes the faction's skin the same way: a vertex toned
+///   `mailTone(k_undersuit, axis)` with a baked ring, `axis` the signed mesh axis its rows run
+///   along, draws as the faction's pattern (the hex lattice and the rough skin in the undersuit
+///   colour, the plate mail in its shade of the primary), armour draws carrying the pattern
+///   whenever the armour layer is drawn. No base vertex is `k_secondary`; the only `k_emissive`
+///   base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is
@@ -572,8 +584,7 @@ struct SuitPartMeshes {
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
-///   These clauses describe the style `SuitMeshStyle{}` (`k_compound_optics`, `k_scale_plates`,
-///   `k_plate_mail`), the only style there is.
+///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies, with `style.skin`.
 /// \pre `suit` valid; every field of `style` a declared enumerator.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
