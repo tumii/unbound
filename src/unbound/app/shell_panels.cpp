@@ -3,17 +3,16 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <string>
 
 #include "src/unbound/config/loadout_config.hpp"
-#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
-#include "unbound/common/suit/suits.hpp"
 
 namespace unbound::app {
 
@@ -162,9 +161,11 @@ void drawTeamPanelBody(FunnelColumnView const& view, FunnelColumnActions const& 
         }
         ImGui::SameLine();
     }
-    std::string const spectate_label =
-        std::string(ui::isLocalDuelist(*view.match) ? "FORFEIT  (" : "SPECTATE  (") +
-        ui::k_spectate_key_hint + ")";
+    std::string spectate_word(ui::spectateActionWord(*view.match));
+    std::ranges::transform(spectate_word, spectate_word.begin(), [](unsigned char letter) {
+        return static_cast<char>(std::toupper(letter));
+    });
+    std::string const spectate_label = spectate_word + "  (" + ui::k_spectate_key_hint + ")";
     if (glowButton(spectate_label.c_str(),
                    ImVec2(teamed ? half_w : inner_w, ui::k_funnel_auto_spectate_height_px),
                    plainGlow(funnel.watching)) &&
@@ -234,7 +235,7 @@ void drawColumnPanel(char const* window_name, char const* title, ui::PanelRect c
                      ui::PanelState state, bool nagging, FunnelColumnActions const& actions,
                      Body const& body) {
     placeNextWindow(rect);
-    ImGui::SetNextWindowBgAlpha(k_funnel_panel_bg_alpha);
+    ImGui::SetNextWindowBgAlpha(k_funnel_panel_bg_alpha * ui::panelAlpha(state));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ui::panelAlpha(state));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
                         ImVec2(ui::k_funnel_panel_padding_px, ui::k_funnel_panel_padding_px));

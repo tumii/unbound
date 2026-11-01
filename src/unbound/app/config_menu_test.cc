@@ -120,6 +120,16 @@ TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
     EXPECT_EQ(found, 5);
 }
 
+TEST(ConfigMenuFieldAppliesLiveTest, AutoCloseSpawnScreenIsLive) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "auto_close_spawn_screen") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_game);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "auto_close_spawn_screen missing from the descriptor table";
+}
+
 // window_mode is live despite living in the otherwise restart-only
 // `graphics` domain -- re-applied to the live SDL_Window* the moment it changes and written
 // back to the active graphics config (app/window_mode_apply.hpp, fieldAppliesLive's own \detail).
