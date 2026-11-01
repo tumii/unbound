@@ -213,11 +213,12 @@ struct SuitPartMeshes {
 /// \brief Gives every vertex of `mesh` its skin ring around axis `along`, so a pattern can wrap the
 ///   part evenly and close on itself.
 /// \detail In the plane across `along`, about the mean of the vertices, the mean radius per one of
-///   72 equal angular bins gives the closed outline; `skin_girth_mm` is its length on every vertex,
-///   and `skin_ring = (cos phi, sin phi)` with `phi = 2 pi s / girth`, `s` the distance walked
-///   along the outline to the vertex's angle. `phi` turns positively about `along`. An empty bin
-///   takes the previous filled bin's radius. Any cross-section star-shaped about its mean works;
-///   a mesh of no extent across `along` keeps zero rings. Pure in `mesh`'s other fields.
+///   72 equal angular bins, smoothed around the ring, gives the closed outline; `skin_girth_mm` is
+///   its length on every vertex, `skin_t_mm` is `dot(position, along)`, and `skin_ring = (cos phi,
+///   sin phi)` with `phi = 2 pi s / girth`, `s` the distance walked along the outline to the
+///   vertex's angle. `phi` turns positively about `along`. An empty bin takes the previous filled
+///   bin's radius. Any cross-section star-shaped about its mean works; a mesh of no extent across
+///   `along` keeps zero rings. Pure in `mesh`'s other fields.
 void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 
 /// \brief The two mesh-mode layers of every part of `suitCoreBody(suit)` (the un-inflated
@@ -229,10 +230,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   `buildUndersuitPartMesh` only up to the surface nets' sampling) of the kinds `k_neck`,
 ///   `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`,
 ///   the `k_chest` included (its undersuit draws no pack; the `k_backpack` base does), except
-///   that the `k_shin` base carries its ankle housings (below); the joint sphere lofts, the ankle,
-///   jaw and hand stand-ins, the helmet shell, the boot and the pack slot's shell and mounts as
-///   stated per kind below. Armour: the plates stated per kind below, in that order; empty (no
-///   vertices) exactly when the per-kind rule adds nothing: always for `k_jaw`, `k_neck`,
+///   that the `k_shin` base of a suit with ankle housings carries them (below); the joint sphere
+///   lofts, the ankle, jaw and hand stand-ins, the helmet shell, the boot and the pack slot's shell
+///   and mounts as stated per kind below. Armour: the plates stated per kind below, in that order;
+///   empty (no vertices) exactly when the per-kind rule adds nothing: always for `k_jaw`, `k_neck`,
 ///   `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`; for `k_head`
 ///   without `A.chin_shell`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
 ///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons ==
@@ -246,9 +247,14 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   `k_thigh`, `k_shin` the signed model axis nearest the part's rest direction `b - a` in its
 ///   bone frame (ties: `y` before `z` before `x`); a left part's axis is its right twin's mirrored
 ///   (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which
-///   `skinOnSuit` is false. Those vertices carry `bakeSkinRing(mesh, axis)`'s ring (a left part:
-///   its right twin's with `sin phi` negated, so the ring still turns positively about the part's
-///   axis). A later mesh takes the faction's skin the same way: a vertex toned
+///   `skinOnSuit` is false. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from
+///   the undersuit alone, before any housing is added (a left part: its right twin's with `sin phi`
+///   negated, so the ring still turns positively about the part's axis). The parts of one chain
+///   (neck to pelvis; upper arm and forearm; thigh and shin; consecutive parts on one axis) then
+///   share one `skin_girth_mm`, their mean, so one cell count, and `skin_t_mm` runs on from part
+///   to part, each part's scaled by that girth over its own, so the lattice stays regular and its
+///   lines continue across the rest pose's junctions.
+///   A later mesh takes the faction's skin the same way: a vertex toned
 ///   `mailTone(k_undersuit, axis)` with a baked ring, `axis` the signed mesh axis its rows run
 ///   along, draws as the faction's pattern (the hex lattice and the rough skin in the undersuit
 ///   colour, the plate mail in its shade of the primary), armour draws carrying the pattern

@@ -47,6 +47,7 @@ layout(location = 1) in vec3 in_normal;    // unit vector, model space
 layout(location = 2) in uint in_tone;      // palette index and mail bits
 layout(location = 3) in vec2 in_skin_ring;  // (cos, sin) of the angle around the part
 layout(location = 4) in float in_skin_girth_mm;
+layout(location = 5) in float in_skin_t_mm;
 
 layout(set = 1, binding = 0) uniform VertParams {
     mat4 mvp;             // view_proj * model
@@ -59,8 +60,9 @@ layout(location = 1) flat out uint v_tone;
 layout(location = 2) out vec3 v_model_position;  // model-space millimetres
 layout(location = 3) flat out vec3 v_mail_axis;  // world space, unit; zero off mail vertices
 layout(location = 4) out vec2 v_skin_ring;
-layout(location = 5) out float v_skin_girth_mm;
+layout(location = 5) flat out float v_skin_girth_mm;
 layout(location = 6) out vec3 v_around;  // world space, not unit; zero off mail vertices
+layout(location = 7) out float v_skin_t_mm;
 
 // render/entity_vertex.hpp meshAxisVector, indexed by MeshAxis.
 const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
@@ -78,6 +80,7 @@ void main() {
     v_around = vec3(0.0);
     v_skin_ring = in_skin_ring;
     v_skin_girth_mm = in_skin_girth_mm;
+    v_skin_t_mm = in_skin_t_mm;
     if ((in_tone & 4u) != 0u) {
         vec3 axis = k_mesh_axes[min((in_tone >> 3) & 7u, 5u)];
         v_mail_axis = normalize(mat3(u.normal_matrix) * axis);

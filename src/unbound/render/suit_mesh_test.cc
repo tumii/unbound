@@ -2762,7 +2762,6 @@ TEST_P(SuitSkinTest, CoveredVerticesCarryTheBakedRingAndNoOtherDoes) {
         for (std::size_t v = 0; v < baked.vertices.size(); ++v) {
             EXPECT_NEAR(base.vertices[v].skin_ring[0], baked.vertices[v].skin_ring[0], 1e-5f) << v;
             EXPECT_NEAR(base.vertices[v].skin_ring[1], baked.vertices[v].skin_ring[1], 1e-5f) << v;
-            EXPECT_NEAR(base.vertices[v].skin_girth_mm, baked.vertices[v].skin_girth_mm, 1e-3f);
         }
     }
 }

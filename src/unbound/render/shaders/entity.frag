@@ -54,8 +54,9 @@ layout(location = 1) flat in uint v_tone;
 layout(location = 2) in vec3 v_model_position;  // model-space millimetres
 layout(location = 3) flat in vec3 v_mail_axis;  // world space, unit; zero off mail vertices
 layout(location = 4) in vec2 v_skin_ring;  // (cos, sin) of the angle around the part
-layout(location = 5) in float v_skin_girth_mm;
+layout(location = 5) flat in float v_skin_girth_mm;
 layout(location = 6) in vec3 v_around;  // world space, toward increasing arc; zero off mail vertices
+layout(location = 7) in float v_skin_t_mm;
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
@@ -102,6 +103,8 @@ const float k_skin_tilt = 0.45;
 const float k_skin_crevice_mm = 1.5;
 const float k_skin_crevice_shade = 0.35;
 const float k_skin_specular_gain = 1.6;
+const float k_skin_fade_start = 0.25;
+const float k_skin_fade_end = 0.5;
 const float k_sqrt3 = 1.7320508;
 const float k_tau = 6.2831853;
 
@@ -136,19 +139,20 @@ float skinRingCells(float girth_mm, float cell) {
     return max(1.0, round(girth_mm / cell));
 }
 
-// The skin plane at this fragment for cells of across-flats `cell`: x = arc, y = t (mm),
-// z = footprint in cells per pixel. The ring's derivative has no jump at the angle's wrap.
-vec3 skinPlane(vec3 p, uint axis_index, float cell) {
+// The skin plane at this fragment for cells of across-flats `cell`: xy = (arc, t) (mm), zw = the
+// footprint along each, in cells per pixel. Rows scale with the ring so cells stay regular. The
+// ring's derivative has no jump at the angle's wrap.
+vec4 skinPlane(float cell) {
     float cells = skinRingCells(v_skin_girth_mm, cell);
     float arc = cells * cell * atan(v_skin_ring.y, v_skin_ring.x) / k_tau;
-    float t = dot(p, k_mesh_axes[axis_index]);
+    float t = v_skin_t_mm * cells * cell / max(v_skin_girth_mm, 1.0);
     float ring_square = dot(v_skin_ring, v_skin_ring);
     vec2 ring_dx = dFdx(v_skin_ring);
     vec2 ring_dy = dFdy(v_skin_ring);
     float turn = abs(v_skin_ring.x * ring_dx.y - v_skin_ring.y * ring_dx.x) +
                  abs(v_skin_ring.x * ring_dy.y - v_skin_ring.y * ring_dy.x);
     float arc_width = ring_square > 0.0 ? cells / k_tau * turn / ring_square : 0.0;
-    return vec3(arc, t, max(fwidth(t / cell), arc_width));
+    return vec4(arc, t, arc_width, fwidth(t) / cell);
 }
 
 // The offset from the nearest centre of the hex lattice of across-flats `cell` at q.
@@ -183,13 +187,14 @@ float skinHashUnit(uint hash) {
 }
 
 // render/mail_pattern.hpp hexLatticeAt: x = shade, y = tilt, z = tilt_around, w = seam.
-vec4 hexLattice(vec3 p, uint axis_index) {
-    vec3 plane = skinPlane(p, axis_index, k_hex_cell_mm);
-    float footprint = plane.z;
-    float w = fadeWeight(footprint, k_hex_fade_start, k_hex_fade_end);
+vec4 hexLattice() {
+    vec4 plane = skinPlane(k_hex_cell_mm);
+    float w = fadeWeight(max(plane.z, plane.w), k_hex_fade_start, k_hex_fade_end);
     vec2 g = hexOffset(plane.xy, k_hex_cell_mm);
     float d = hexBorder(g, k_hex_cell_mm);
-    float half_width = max(k_hex_half_line_mm, footprint * k_hex_cell_mm);
+    vec2 a = abs(g);
+    vec2 line_normal = a.x >= a.x / 2.0 + a.y * k_sqrt3 / 2.0 ? vec2(1.0, 0.0) : vec2(0.5, k_sqrt3 / 2.0);
+    float half_width = max(k_hex_half_line_mm, length(line_normal * plane.zw) * k_hex_cell_mm);
     float coverage = k_hex_half_line_mm / half_width;
     float strength = coverage * mix(k_hex_thin_seam_keep, 1.0, coverage);
     float seam = strength * (1.0 - smoothstep(0.0, half_width, d));
@@ -202,10 +207,10 @@ vec4 hexLattice(vec3 p, uint axis_index) {
 }
 
 // render/mail_pattern.hpp roughSkinAt: x = shade, y = tilt, z = tilt_around, w = seam (0).
-vec4 roughSkin(vec3 p, uint axis_index) {
-    vec3 plane = skinPlane(p, axis_index, k_skin_cell_mm);
+vec4 roughSkin() {
+    vec4 plane = skinPlane(k_skin_cell_mm);
     vec2 q = plane.xy;
-    float w = fadeWeight(plane.z, k_mail_fade_start, k_mail_fade_end);
+    float w = fadeWeight(max(plane.z, plane.w), k_skin_fade_start, k_skin_fade_end);
     vec2 g = hexOffset(q, k_skin_cell_mm);
     float d = hexBorder(g, k_skin_cell_mm);
     vec2 c = q - g;
@@ -255,9 +260,9 @@ void main() {
     if (skin_pattern == k_skin_plate_mail) {
         skin_sample.xy = mailPattern(v_model_position, axis_index);
     } else if (skin_pattern == k_skin_hex_lattice) {
-        skin_sample = hexLattice(v_model_position, axis_index);
+        skin_sample = hexLattice();
     } else if (skin_pattern == k_skin_rough_skin) {
-        skin_sample = roughSkin(v_model_position, axis_index);
+        skin_sample = roughSkin();
     }
     float emissive_scale = 1.0;
     float specular_scale = 1.0;

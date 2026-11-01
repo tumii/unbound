@@ -125,8 +125,12 @@ struct Q {
 };
 
 // The patterns at `q`.
-MailSample hexAt(Q const& q, float footprint) { return hexLatticeAt(q.arc, q.t, footprint); }
-MailSample roughAt(Q const& q, float footprint) { return roughSkinAt(q.arc, q.t, footprint); }
+MailSample hexAt(Q const& q, float footprint) {
+    return hexLatticeAt(q.arc, q.t, footprint, footprint);
+}
+MailSample roughAt(Q const& q, float footprint) {
+    return roughSkinAt(q.arc, q.t, footprint, 1.0e5f);
+}
 
 // Cell centres of the documented lattice of across-flats `h`.
 std::vector<Q> latticeCentres(float h) {
@@ -171,7 +175,8 @@ void expectFullSample(MailSample const& a, MailSample const& b, float tolerance)
 
 // The documented height share of pebble `(col, row)`.
 float pebbleHeight(int col, int row) {
-    return k_skin_bump_min + ((1.0f - k_skin_bump_min) * skinHashUnit(skinCellHash(col, row)));
+    return k_skin_bump_min +
+           ((1.0f - k_skin_bump_min) * skinHashUnit(skinCellHash((col + 20000) % 20000, row)));
 }
 
 TEST(SkinPatternSwitchTest, EachPatternMapsToItsEnumeratorValue) {
@@ -382,9 +387,9 @@ TEST(RoughSkinAtTest, EverySampleStaysInItsDocumentedRange) {
 }
 
 TEST(RoughSkinAtTest, TheSeamIsZeroAtEveryPointAndFootprint) {
-    float const mid_fade = 0.5f * (k_mail_fade_start + k_mail_fade_end);
+    float const mid_fade = 0.5f * (k_skin_fade_start + k_skin_fade_end);
     for (Q const& q : scanPoints(k_skin_cell_mm)) {
-        for (float const footprint : {0.0f, mid_fade, k_mail_fade_end}) {
+        for (float const footprint : {0.0f, mid_fade, k_skin_fade_end}) {
             EXPECT_EQ(roughAt(q, footprint).seam, 0.0f);
         }
     }
@@ -431,15 +436,15 @@ TEST(RoughSkinAtTest, TheLeanRatioBetweenTwoPebblesIsTheirHeightRatio) {
 
 TEST(RoughSkinAtTest, AFootprintFromTheFadeEndIsFlat) {
     for (Q const& q : scanPoints(k_skin_cell_mm)) {
-        expectFullSample(roughAt(q, k_mail_fade_end), MailSample{}, 0.0f);
-        expectFullSample(roughAt(q, 2.0f * k_mail_fade_end), MailSample{}, 0.0f);
+        expectFullSample(roughAt(q, k_skin_fade_end), MailSample{}, 0.0f);
+        expectFullSample(roughAt(q, 2.0f * k_skin_fade_end), MailSample{}, 0.0f);
     }
 }
 
 TEST(RoughSkinAtTest, AFootprintUpToTheFadeStartDrawsTheFullPattern) {
     for (Q const& q : scanPoints(k_skin_cell_mm)) {
         Q const p = q;
-        expectFullSample(roughAt(p, k_mail_fade_start), roughAt(p, 0.0f), 0.0f);
+        expectFullSample(roughAt(p, k_skin_fade_start), roughAt(p, 0.0f), 0.0f);
     }
 }
 
@@ -547,13 +552,6 @@ TEST_F(RoughSkinWrapTest, AWrappedColumnTakesItsHashInsideThePeriod) {
         EXPECT_NEAR(lean(at(-2, row, g)) / lean(at(0, row, g)),
                     pebbleHeight((2 * m_cells) - 2, row) / pebbleHeight(0, row), k_eps);
     }
-}
-
-TEST(RoughSkinAtTest, AZeroGirthLeavesTheColumnUnwrapped) {
-    Q const g{1.5f, 1.0f};
-    float const col = -2.0f;
-    expectFullSample(roughSkinAt((col * k_skin_cell_mm / 2.0f) + g.arc, g.t, 0.0f, 0.0f),
-                     roughAt(Q{(col * k_skin_cell_mm / 2.0f) + g.arc, g.t}, 0.0f), 0.0f);
 }
 
 TEST(MailPatternAtTest, LeavesTiltAroundAndSeamZero) {

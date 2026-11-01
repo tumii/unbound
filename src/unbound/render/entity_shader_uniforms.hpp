@@ -69,8 +69,8 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   `k_mail_tilt * tilt` along the mail axis, the `k_primary` highlight and no emissive term,
 ///   with `{shade, tilt} = mailPatternAt(model position, axis, footprint)`
 ///   (render/mail_pattern.hpp; the footprint is `max(fwidth(t / P), fwidth(arc / W))`).
-///   With `SkinPattern::k_hex_lattice`, and `{shade, tilt, tilt_around, seam} = hexLatticeAt(model
-///   position, axis, footprint)`, it takes colour `mix(palette[k_undersuit].rgb * shade,
+///   With `SkinPattern::k_hex_lattice`, and `{shade, tilt, tilt_around, seam} = hexLatticeAt(arc,
+///   t, footprint_arc, footprint_t)`, it takes colour `mix(palette[k_undersuit].rgb * shade,
 ///   palette[k_secondary].rgb, seam)` and alpha `palette[k_undersuit].a`, its normal leaned by
 ///   `tilt` along the mail axis and by `tilt_around` toward increasing arc (model
 ///   `cross(axis, normal)` through the normal matrix, normalised; no lean when shorter than 1e-3),
@@ -78,9 +78,9 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   glow.x * k_hex_seam_glow_share * seam`, independent of `tone_glow`. With
 ///   `SkinPattern::k_rough_skin`, and the sample of `roughSkinAt`, it takes colour
 ///   `palette[k_undersuit].rgb * shade`, alpha and lean as the hex lattice's, the `k_primary`
-///   highlight times `k_skin_specular_gain` and no emissive term. Their arc is
-///   `skinRingCells(girth, H) * H * phi / (2 pi)` of the vertex's skin ring, their footprint
-///   the larger of `fwidth(t / H)` and the arc's width in cells, taken from the ring's derivative.
+///   highlight times `k_skin_specular_gain` and no emissive term. Their
+///   arc is `n H phi / (2 pi)` and their t `skin_t_mm n H / girth`, `n = skinRingCells(girth, H)`;
+///   the arc's footprint comes from the ring's derivative, the t's from `fwidth(t / H)`.
 ///   With `view.w` 0 a mail fragment draws as its palette tone.
 struct EntityFragUniforms {
     float palette[16];
