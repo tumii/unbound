@@ -886,6 +886,64 @@ TEST(SuitMeshDrawsTest, TheDrawListIsTheDocumentedOneForEveryFaction) {
     }
 }
 
+// --- helmetOpticsDraw ---
+
+TEST(HelmetOpticsDrawTest, ATableWithoutAnOpticsMeshGivesNothing) {
+    SuitMeshTable const table = madeUpSuitMeshTable();
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        PlayerState const state = meshAgent(suit);
+        EXPECT_FALSE(helmetOpticsDraw(state, AgentPresentation{}, egoAim(state),
+                                      tickFromNanos(k_pose_ns), BodyMotion{}, table)
+                         .has_value());
+    }
+}
+
+TEST(HelmetOpticsDrawTest, AnOpticsMeshOfAnotherSuitGivesNothing) {
+    SuitMeshTable table = madeUpSuitMeshTable();
+    table.optics_mesh[static_cast<std::size_t>(suit::SuitType::k_heavy)] = 4242;
+    PlayerState const state = meshAgent(suit::SuitType::k_light);
+    EXPECT_FALSE(helmetOpticsDraw(state, AgentPresentation{}, egoAim(state),
+                                  tickFromNanos(k_pose_ns), BodyMotion{}, table)
+                     .has_value());
+}
+
+// Standing and with the head pitched: the optics ride exactly the head's base draw.
+TEST(HelmetOpticsDrawTest, TheOpticsMeshTakesTheFrameOfTheHeadsBaseDraw) {
+    constexpr std::size_t k_optics = 4242;
+    for (suit::SuitType const suit : k_mesh_suits) {
+        for (BodyMotion const& motion : meshMotions()) {
+            SCOPED_TRACE(static_cast<int>(suit));
+            SuitMeshTable table = madeUpSuitMeshTable();
+            auto const s = static_cast<std::size_t>(suit);
+            table.optics_mesh[s] = k_optics;
+            table.faction = Faction::k_core;
+            PlayerState const state = meshAgent(suit);
+            WeaponAim const aim = egoAim(state);
+            TickPoint const now = tickFromNanos(k_pose_ns);
+            std::optional<SuitMeshDraw> const optics =
+                helmetOpticsDraw(state, AgentPresentation{}, aim, now, motion, table);
+            ASSERT_TRUE(optics.has_value());
+            EXPECT_EQ(optics->skin, render3d::SkinPattern::k_none);
+
+            BodyPartPoses const parts = posedBodyPartPoses(state, aim, now, motion);
+            std::size_t head = parts.count;
+            for (std::size_t i = 0; i < parts.count; ++i) {
+                if (parts.parts[i].kind == BodyPartKind::k_head) head = i;
+            }
+            ASSERT_LT(head, parts.count);
+            std::vector<SuitMeshDraw> const draws = suitMeshDraws(
+                state, AgentPresentation{}, aim, now, motion, table, SuitMeshScope::k_whole, true);
+            auto const base = std::ranges::find_if(draws, [&](SuitMeshDraw const& draw) {
+                return draw.mesh == table.base_mesh[s][head];
+            });
+            ASSERT_NE(base, draws.end());
+            expectDrawOnFrame(*optics, k_optics, base->origin, base->right, base->up,
+                              base->forward);
+        }
+    }
+}
+
 TEST(SuitMeshDrawsTest, NoDrawUsesAHandsBaseMesh) {
     SuitMeshTable const table = madeUpSuitMeshTable();
     for (suit::SuitType const suit : k_mesh_suits) {

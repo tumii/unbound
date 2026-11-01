@@ -1483,6 +1483,7 @@ cc_test(
         ":anatomy_mesh",
         ":entity_vertex",
         ":faction_style",
+        ":helmet_style_mesh",
         ":mail_pattern",
         ":mount_mesh",
         ":suit_mesh",
@@ -2162,6 +2163,33 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+    ],
+)
+
+# The helmet per style against its Doxygen, relations only.
+cc_test(
+    name = "helmet_style_mesh_test",
+    size = "medium",
+    srcs = ["helmet_style_mesh_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":helmet_style_mesh",
+        ":mannequin_mesh",
+        ":surface_hit",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
