@@ -27,9 +27,9 @@
 // flat set (0.65, 0.65, 0.35, 1) and no highlight the output equals the unlit-plus-key-light
 // shader's for every colour within [0, 1].
 //
-// Scale mail. A vertex with tone bit 2 set is mail, its rows running along the axis in bits 3-5
-// (render/entity_vertex.hpp mailTone). When the draw's view.w is 1, a mail fragment takes the
-// primary colour times k_mail_primary_shade times the pattern's shade, its normal leaned by
+// Skin patterns. A vertex with tone bit 2 set is mail, its rows running along the axis in bits 3-5
+// (render/entity_vertex.hpp mailTone). view.w selects the draw's pattern (render/mail_pattern.hpp
+// SkinPattern). With plate mail (1), a mail fragment takes the primary colour times k_mail_primary_shade times the pattern's shade, its normal leaned by
 // k_mail_tilt * tilt along the world mail axis, the primary highlight and no emissive term.
 // render/mail_pattern.hpp mailPatternAt is the written definition of the pattern; the footprint
 // is the larger screen derivative of the row and column coordinates, so a far suit draws flat.
@@ -52,17 +52,19 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 tone_glow;      // emissive weight per tone
     vec4 light;          // ambient_ground, ambient_sky, diffuse, shininess
     vec4 tone_specular;  // highlight strength per tone
-    vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: mail switch
+    vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
 } u;
 
 // Same key light direction as terrain.frag -- keep the two in sync so
 // entities and terrain share one light direction.
 const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);  // normalized in main()
 
-// The scale-mail constants; source: render/mail_pattern.hpp. Keep the two in sync.
+// The skin pattern values and the plate-mail constants; source: render/mail_pattern.hpp. Keep the two in sync.
+const int k_skin_none = 0;
+const int k_skin_plate_mail = 1;
 const float k_mail_scale_width_mm = 50.0;
 const float k_mail_row_pitch_mm = 48.0;
-const float k_mail_v_depth = 0.25;
+const float k_mail_round_depth = 0.5;
 const float k_mail_seam_mm = 3.0;
 const float k_mail_seam_shade = 0.35;
 const float k_mail_side_seam_shade = 0.7;
@@ -98,7 +100,7 @@ vec2 mailPattern(vec3 p, uint axis_index) {
     float row = floor(row_pos);
     float v = row_pos - row;
     float c = mailColumn(arc_cells, row);
-    float edge = 1.0 - 2.0 * k_mail_v_depth * abs(c);
+    float edge = 1.0 - k_mail_round_depth * (1.0 - sqrt(max(0.0, 1.0 - 4.0 * c * c)));
     float s = fract(v - edge);
     if (v > edge) {
         c = mailColumn(arc_cells, row + 1.0);
@@ -114,9 +116,13 @@ void main() {
     uint tone = v_tone & 3u;
     vec4 color = u.palette[tone];
     vec3 n = normalize(v_normal);
-    vec2 mail_sample = mailPattern(v_model_position, min((v_tone >> 3) & 7u, 5u));
+    int skin_pattern = int(u.view.w + 0.5);
+    vec2 mail_sample = vec2(1.0, 0.0);
+    if (skin_pattern == k_skin_plate_mail) {
+        mail_sample = mailPattern(v_model_position, min((v_tone >> 3) & 7u, 5u));
+    }
     float emissive_scale = 1.0;
-    if ((v_tone & 4u) != 0u && u.view.w > 0.5) {
+    if ((v_tone & 4u) != 0u && skin_pattern != k_skin_none) {
         tone = 0u;
         color = vec4(u.palette[0].rgb * (k_mail_primary_shade * mail_sample.x), u.palette[0].a);
         n = normalize(n + k_mail_tilt * mail_sample.y * v_mail_axis);

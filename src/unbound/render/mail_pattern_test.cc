@@ -49,17 +49,17 @@ F3 pointAt(MeshAxis axis, float t, float r, float theta) {
     return p;
 }
 
-// The angle at `k_radius` whose arc is `cells` scale widths.
+// The angle at `k_radius` whose arc is `cells` plate widths.
 float thetaOfCells(float cells) { return cells * k_mail_scale_width_mm / k_radius; }
 
-// The point on even row 2k at row fraction v on a cell's centre line (c == 0, so its V edge is at
-// the row's end).
+// The point on even row 2k at row fraction v on a cell's centre line (c == 0, so its lower edge is
+// at the row's end).
 F3 centreLinePoint(MeshAxis axis, int k, float v) {
     return pointAt(axis, (static_cast<float>(2 * k) + v) * k_mail_row_pitch_mm, k_radius,
                    thetaOfCells(0.5f));
 }
 
-// Points well inside scales: row fraction mid-scale, a quarter cell off the centre line.
+// Points well inside plates: row fraction mid-plate, a quarter cell off the centre line.
 std::vector<F3> interiorPoints(MeshAxis axis) {
     std::vector<F3> ps;
     for (int row = -2; row <= 2; ++row) {
@@ -145,7 +145,7 @@ TEST(MailPatternAtTest, RepeatsEveryTwoRowsAlongTheAxis) {
     }
 }
 
-TEST(MailPatternAtTest, RepeatsEveryTwoScaleWidthsOfArcAround) {
+TEST(MailPatternAtTest, RepeatsEveryTwoPlateWidthsOfArcAround) {
     for (MeshAxis const axis : k_axes) {
         for (int row = -2; row <= 2; ++row) {
             for (float const v : {0.2f, 0.4f, 0.6f}) {
@@ -161,7 +161,7 @@ TEST(MailPatternAtTest, RepeatsEveryTwoScaleWidthsOfArcAround) {
     }
 }
 
-TEST(MailPatternAtTest, APointJustPastAVEdgeIsDarkerThanMidScale) {
+TEST(MailPatternAtTest, APointJustPastALowerEdgeIsDarkerThanMidPlate) {
     float const just_past = 0.1f * k_mail_seam_mm / k_mail_row_pitch_mm;
     for (MeshAxis const axis : k_axes) {
         for (int k = -1; k <= 1; ++k) {
