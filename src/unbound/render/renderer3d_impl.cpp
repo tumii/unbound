@@ -39,6 +39,7 @@
 #include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
+#include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
@@ -175,13 +176,14 @@ struct SuitMeshUpload {
 /// \brief Per suit (light, medium, heavy, in that order) and per faction (`Faction` order), unless
 ///   an earlier faction has an equal `factionStyle(f).mesh` and its indices are copied: the base
 ///   layers of `buildSuitMeshes(suit, factionStyle(f).mesh)` in part order, then its non-empty
-///   armour layers in part order; then, once per suit, its seven `buildHandPartMesh` boxes in
+///   armour layers in part order, then the non-empty `buildHelmetStyleMeshes(suit, style.helmet).
+///   optics` (`optics_mesh[s]`); then, once per suit, its seven `buildHandPartMesh` boxes in
 ///   `HandPart` order (`hand_mesh[s][p]`), its `armMeshSet` segments, balls and blocks in order
 ///   (`arm[s]`, keyed as the set), its `buildMannequinMeshes` part by part, then its
 ///   `buildThrusterOrb` (the radius of its first pod). `base_mesh[s][i]`, `armor_mesh[s][i]` (empty
 ///   for a part without armour), `mannequin_mesh[s][i]` and `pod_mesh[s]` are their indices in
 ///   `meshes`; `clearance[s]` is `buildThrusterClearance(suit, k_thruster_flame_length_mm)`. Every
-///   member but `base_mesh`, `armor_mesh` and `faction` is equal across `tables`;
+///   member but `base_mesh`, `armor_mesh`, `optics_mesh` and `faction` is equal across `tables`;
 ///   `tables[i].faction` is `Faction(i)`.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
@@ -198,6 +200,7 @@ struct SuitMeshUpload {
             if (twin != f) {
                 table.base_mesh[s] = upload.tables[twin].base_mesh[s];
                 table.armor_mesh[s] = upload.tables[twin].armor_mesh[s];
+                table.optics_mesh[s] = upload.tables[twin].optics_mesh[s];
                 continue;
             }
             std::array<render3d::SuitPartMeshes, k_body_part_max> parts =
@@ -210,6 +213,12 @@ struct SuitMeshUpload {
                 if (parts[i].armor.vertices.empty()) continue;
                 table.armor_mesh[s][i] = upload.meshes.size();
                 upload.meshes.push_back(std::move(parts[i].armor));
+            }
+            render3d::EntityMeshData optics =
+                render3d::buildHelmetStyleMeshes(suit, style.helmet).optics;
+            if (!optics.vertices.empty()) {
+                table.optics_mesh[s] = upload.meshes.size();
+                upload.meshes.push_back(std::move(optics));
             }
         }
         for (std::size_t p = 0; p < k_hand_part_count; ++p) {

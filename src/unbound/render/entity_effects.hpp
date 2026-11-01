@@ -99,15 +99,19 @@ struct ArmMeshIndices {
 ///   (animation/thruster_firing.hpp). The 3D backend fills it when it hands every suit's meshes
 ///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
 ///   them. `arm[s]` finds suit `s`'s arm meshes (`armMeshSet`, render/arm_mesh.hpp).
-///   `faction`: the faction whose body meshes `base_mesh` and `armor_mesh` hold (built by
-///   `buildSuitMeshes(suit, factionStyle(faction).mesh)`); every other member is the same for
-///   every faction.
+///   `optics_mesh[s]`: the glowing helmet parts of suit `s` in this table's faction style
+///   (`buildHelmetStyleMeshes(suit, factionStyle(faction).mesh.helmet).optics`), empty when that
+///   style has none (then the optics are the spheres of `eyeOrbPosesOn`).
+///   `faction`: the faction whose body meshes `base_mesh`, `armor_mesh` and `optics_mesh` hold
+///   (built by `buildSuitMeshes(suit, factionStyle(faction).mesh)`); every other member is the
+///   same for every faction.
 struct SuitMeshTable {
     static constexpr std::size_t k_suits =
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> base_mesh{};
     std::array<std::array<std::optional<std::size_t>, unbound::k_body_part_max>, k_suits>
         armor_mesh{};
+    std::array<std::optional<std::size_t>, k_suits> optics_mesh{};
     std::array<std::array<std::size_t, unbound::k_hand_part_count>, k_suits> hand_mesh{};
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
@@ -155,6 +159,17 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms, k_first_
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion,
     SuitMeshTable const& meshes, SuitMeshScope scope, bool armor);
+
+/// \brief The helmet optics draw of `state`: nothing when
+///   `meshes.optics_mesh[state.spawn.suit_type]` is empty; otherwise that mesh on the posed
+///   `k_head` part's bone frame of `posedBodyPartPoses(state, aim, now, motion, presentation)`
+///   (`frame_origin`, `frame_right`, `frame_up`, `frame_forward`; the same frame `suitMeshDraws`
+///   gives the head's base draw), `skin` `k_none`. Pure.
+/// \pre as `posedBodyPartPoses`.
+[[nodiscard]] std::optional<SuitMeshDraw> helmetOpticsDraw(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion,
+    SuitMeshTable const& meshes);
 
 /// \brief Which robot arm `armMeshDraws` draws: the utility arm or the large carrier arm.
 enum class RobotArm : std::uint8_t { k_utility, k_large };
@@ -847,11 +862,15 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addRigidMesh(meshes.mannequin_mesh[suit][i], frame_origin, frame_right, frame_up,
 ///   frame_forward, mannequinPalette(armor_color, body_color), 0)` on the part's posed bone frame
 ///   (no glow); the hands are the `k_hand` parts (the fourteen-box hand of animation/hand_pose.hpp
-///   is not drawn). Both `k_mesh` and `k_body` then draw the helmet optics of `eyeOrbPosesOn(state,
-///   posedSkeleton(state, aim, now, motion), seat)` (animation/body_pose.hpp; `seat` `k_mesh` for
-///   `k_mesh`, `k_drawn` for `k_body`; `2 * armorLayout(suit).eyes_per_side` optics), each
-///   `addSphere(center, radius, eyeOrbColor(body_color), glowForAlpha(k_glow_suit_optics, 1))` (the
-///   player colour in a dark shade, so the glow keeps its hue, entity_visual_tuning.hpp), then the
+///   is not drawn). `k_mesh` then, when `helmetOpticsDraw(state, presentation, aim, now, motion,
+///   meshes)` has a value, draws it with one `addRigidMesh` with all four palette entries
+///   `eyeOrbColor(body_color)` and glow `glowForAlpha(k_glow_suit_optics, 1)`, and no optic
+///   spheres. Otherwise `k_mesh`, and `k_body` always, draw the helmet optics of
+///   `eyeOrbPosesOn(state, posedSkeleton(state, aim, now, motion), seat)` (animation/body_pose.hpp;
+///   `seat` `k_mesh` for `k_mesh`, `k_drawn` for `k_body`; `2 * armorLayout(suit).eyes_per_side`
+///   optics), each `addSphere(center, radius, eyeOrbColor(body_color),
+///   glowForAlpha(k_glow_suit_optics, 1))` (the player colour in a dark shade, so the glow keeps
+///   its hue, entity_visual_tuning.hpp). Then the
 ///   wrist laser box `wristLaserBox(state, aim, now, motion)` (animation/human_arm_pose.hpp) as one
 ///   `addOrientedBox` in `body_color` (the player colour). `armor_color` and `meshes` are not read
 ///   for `k_capsule`; `effect_color` is read for `k_mesh` only. `k_capsule` draws no orb and no box
@@ -926,7 +945,9 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `meshes.base_mesh[suit_type][part_index]`, then
 ///   `meshes.armor_mesh[suit_type][part_index]` when it has a value (never affected by
 ///   `FrameScene::mesh_armor`), each in its `palette` with `k_glow_peak_suit_seam` and
-///   `drawPatternOf(factionStyle(piece.faction).mesh.skin)`;
+///   `drawPatternOf(factionStyle(piece.faction).mesh.skin)`, and a piece whose part is the suit's
+///   `k_head` part (`part.kind`) then also draws `meshes.optics_mesh[suit_type]`, when it has a
+///   value, in the same way (its domes take the palette's emissive entry);
 ///   with any other model one mesh, `meshes.mannequin_mesh[suit_type][part_index]` in its
 ///   `body_palette` without glow and with `k_none`, and nothing for a piece whose part is the
 ///   suit's `k_backpack` part (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha
