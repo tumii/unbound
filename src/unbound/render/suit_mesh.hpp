@@ -213,12 +213,14 @@ struct SuitPartMeshes {
 /// \brief Gives every vertex of `mesh` its skin ring around axis `along`, so a pattern can wrap the
 ///   part evenly and close on itself.
 /// \detail In the plane across `along`, about the mean of the vertices, the mean radius per one of
-///   72 equal angular bins, smoothed around the ring, gives the closed outline; `skin_girth_mm` is
+///   72 equal angular bins, smoothed by three passes of the circular kernel `(1/4, 1/2, 1/4)`,
+///   gives the closed outline; `skin_girth_mm` is
 ///   its length on every vertex, `skin_t_mm` is `dot(position, along)`, and `skin_ring = (cos phi,
 ///   sin phi)` with `phi = 2 pi s / girth`, `s` the distance walked along the outline to the
 ///   vertex's angle. `phi` turns positively about `along`. An empty bin takes the previous filled
 ///   bin's radius. Any cross-section star-shaped about its mean works; a mesh of no extent across
-///   `along` keeps zero rings. Pure in `mesh`'s other fields.
+///   `along` keeps zero `skin_ring`, `skin_girth_mm` and `skin_t_mm`. Pure in `mesh`'s other
+///   fields.
 void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 
 /// \brief The two mesh-mode layers of every part of `suitCoreBody(suit)` (the un-inflated
@@ -249,11 +251,21 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which
 ///   `skinOnSuit` is false. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from
 ///   the undersuit alone, before any housing is added (a left part: its right twin's with `sin phi`
-///   negated, so the ring still turns positively about the part's axis). The parts of one chain
-///   (neck to pelvis; upper arm and forearm; thigh and shin; consecutive parts on one axis) then
-///   share one `skin_girth_mm`, their mean, so one cell count, and `skin_t_mm` runs on from part
-///   to part, each part's scaled by that girth over its own, so the lattice stays regular and its
-///   lines continue across the rest pose's junctions.
+///   negated, so the ring still turns positively about the part's axis). The covered parts of
+///   one chain (neck to pelvis; thigh and shin), split into runs of consecutive parts on one axis,
+///   then share one `skin_girth_mm`, their mean, so one cell count. The arms are not joined: the
+///   upper arm and the forearm run along different axes. Within a run, ordered by the middle of
+///   their extents, a part's `skin_t_mm` is affine in its position along the axis with slope that
+///   mean girth over its own. A part's extent is its bake's range of `skin_t_mm` plus its joint
+///   along the axis. The junction of two neighbours is the plane in the middle of their overlap,
+///   half way between the upper part's high end and the lower part's low end. The first part
+///   anchors the run: its low end keeps its body-frame value. Each later part continues the
+///   previous one, so the two `skin_t_mm` agree at the junction plane to float rounding (0.05 mm)
+///   and rows are continuous there, at the rest pose. That is all that holds: columns line up only
+///   approximately, since each part's angle comes from its own outline, and away from the plane
+///   in a telescoping overlap the two parts' rows are off. A run of one part has `skin_t_mm` equal
+///   to its position along the axis plus an offset. A left part's `skin_t_mm` equals its right
+///   twin's.
 ///   A later mesh takes the faction's skin the same way: a vertex toned
 ///   `mailTone(k_undersuit, axis)` with a baked ring, `axis` the signed mesh axis its rows run
 ///   along, draws as the faction's pattern (the hex lattice and the rough skin in the undersuit

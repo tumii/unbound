@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -2793,9 +2794,6 @@ TEST_P(SuitSkinTest, ALeftPartsRingIsItsRightTwinsWithSinNegated) {
     EXPECT_EQ(compared > 0, skinOnSuit(style().skin, armorLayout(type).scale_mail));
 }
 
-// How far apart (mm of skin) two parts' lines may meet at their junction: half a seam line, so
-// the line reads as continued.
-constexpr double k_junction_band_mm = k_hex_half_line_mm;
 // The float rounding of a skin coordinate on a part-sized mesh (mm).
 constexpr double k_skin_t_tolerance_mm = 0.05;
 
@@ -2811,20 +2809,6 @@ double alongAxis(MeshAxis axis, FrameOffsetMm const& o) {
     return dot(v3(meshAxisVector(axis)), V3{p[0], p[2], p[1]});
 }
 
-// The part's two ends along `axis`, in the body frame: a capsule's axis ends, or its solid's tips
-// when it meets a box (`to_tips`), a box's top and bottom faces.
-std::array<double, 2> chainSpan(BodyPart const& part, MeshAxis axis, bool to_tips) {
-    double const a = alongAxis(axis, part.a);
-    if (part.shape == BodyPartShape::k_capsule) {
-        double const b = alongAxis(axis, part.b);
-        double const reach_a = to_tips ? mmOf(part.radius) : 0.0;
-        double const reach_b = to_tips ? mmOf(part.end_radius) : 0.0;
-        return {std::min(a - reach_a, b - reach_b), std::max(a + reach_a, b + reach_b)};
-    }
-    double const half = mmOf(part.half_extents.up);
-    return {a - half, a + half};
-}
-
 // The documented chains, each split where the mail axis changes; centre and right parts.
 std::vector<std::vector<std::size_t>> chainRuns(suit::SuitType type) {
     std::span<BodyPart const> const body = suitCoreBody(type);
@@ -2832,7 +2816,6 @@ std::vector<std::vector<std::size_t>> chainRuns(suit::SuitType type) {
     std::vector<std::vector<std::size_t>> runs;
     for (std::vector<K> const& chain :
          std::vector<std::vector<K>>{{K::k_neck, K::k_yoke, K::k_chest, K::k_abdomen, K::k_pelvis},
-                                     {K::k_upper_arm, K::k_forearm},
                                      {K::k_thigh, K::k_shin}}) {
         std::vector<std::size_t> run;
         for (K const kind : chain) {
@@ -2916,28 +2899,38 @@ TEST_P(SuitSkinTest, NeighboursInAChainMeetAtTheirJunction) {
         std::vector<ChainLink> const links = ownBakes(type, run);
         double const shared = meanGirth(links);
         MeshAxis const axis = documentedMailAxis(body[run[0]]);
-        // The part's built skin_t at the body-frame coordinate `at` along the axis.
-        auto const skin_at = [&](ChainLink const& link, double at) {
+        auto const joint_along = [&](ChainLink const& link) {
             BodyPart const& part = body[link.index];
-            FrameOffsetMm const joint =
-                suitSkeleton(type)
-                    .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+            return alongAxis(axis, suitSkeleton(type).joint[static_cast<std::size_t>(
+                                       bodyPartBones(part.kind, part.side).bone)]);
+        };
+        // The part's extent along the axis in the body frame, from its own bake.
+        auto const extent = [&](ChainLink const& link) {
+            auto const [low, high] = std::ranges::minmax(
+                link.own.vertices, {}, [](EntityVertex const& v) { return v.skin_t_mm; });
+            return std::array<double, 2>{low.skin_t_mm + joint_along(link),
+                                         high.skin_t_mm + joint_along(link)};
+        };
+        // The part's built skin_t at the body-frame coordinate `at`.
+        auto const skin_at = [&](ChainLink const& link, double at) {
             double const slope = shared / link.own_girth;
             double const offset =
                 static_cast<double>(layers[link.index].base.vertices[0].skin_t_mm) -
                 (slope * link.own.vertices[0].skin_t_mm);
-            return offset + (slope * (at - alongAxis(axis, joint)));
+            return offset + (slope * (at - joint_along(link)));
         };
-        for (std::size_t k = 0; k + 1 < links.size(); ++k) {
-            SCOPED_TRACE(links[k].index);
-            BodyPart const& upper = body[links[k].index];
-            BodyPart const& lower = body[links[k + 1].index];
-            bool const to_tips = upper.shape != lower.shape;
-            double const upper_end = chainSpan(upper, axis, to_tips)[1];
-            double const lower_start = chainSpan(lower, axis, to_tips)[0];
-            double const junction = 0.5 * (upper_end + lower_start);
-            EXPECT_NEAR(skin_at(links[k], junction), skin_at(links[k + 1], junction),
-                        k_junction_band_mm);
+        std::vector<std::size_t> order(links.size());
+        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::ranges::stable_sort(order, {}, [&](std::size_t k) {
+            std::array<double, 2> const e = extent(links[k]);
+            return e[0] + e[1];
+        });
+        for (std::size_t k = 0; k + 1 < order.size(); ++k) {
+            ChainLink const& upper = links[order[k]];
+            ChainLink const& lower = links[order[k + 1]];
+            SCOPED_TRACE(upper.index);
+            double const junction = 0.5 * (extent(upper)[1] + extent(lower)[0]);
+            EXPECT_NEAR(skin_at(upper, junction), skin_at(lower, junction), k_skin_t_tolerance_mm);
             ++junctions;
         }
     }
@@ -3079,6 +3072,7 @@ TEST(BakeSkinRingTest, AMeshOfNoExtentAcrossTheAxisKeepsZeroRings) {
             EXPECT_EQ(v.skin_ring[0], 0.0f);
             EXPECT_EQ(v.skin_ring[1], 0.0f);
             EXPECT_EQ(v.skin_girth_mm, 0.0f);
+            EXPECT_EQ(v.skin_t_mm, 0.0f);
         }
     }
 }

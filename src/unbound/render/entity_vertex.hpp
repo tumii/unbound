@@ -76,8 +76,9 @@ inline constexpr std::uint32_t k_tone_mail_axis_mask = 0x7u;
 ///   and mail bits, `mailTone`), and the skin ring (`bakeSkinRing`): `skin_ring` the unit vector
 ///   `(cos phi, sin phi)` of the vertex's angle `phi` around its part, proportional to the
 ///   distance walked along the part's surface, and `skin_girth_mm` the part's girth; zero on every
-///   vertex no ring was baked for; `skin_t_mm` the vertex's place along its part's axis, continued
-///   across the parts of one limb or the torso. 44 bytes, no padding (static_asserted).
+///   vertex no ring was baked for; `skin_t_mm` the vertex's place along its part's axis, zero on
+///   the same vertices, continued across the parts of the torso and of a leg (`buildSuitMeshes`;
+///   the arms are not joined). 44 bytes, no padding (static_asserted).
 struct EntityVertex {
     std::array<float, 3> position{};
     std::array<float, 3> normal{};
