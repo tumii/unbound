@@ -1458,6 +1458,7 @@ cc_library(
         ":mannequin_mesh",
         ":mount_mesh",
         ":plate_mesh",
+        ":surface_hit",
         ":surface_nets",
         "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:thruster_mount",
@@ -2136,6 +2137,14 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
+)
+
+# Sphere tracing onto a signed distance bound. Pure, standard library only.
+cc_library(
+    name = "surface_hit",
+    srcs = ["surface_hit.cpp"],
+    hdrs = ["surface_hit.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # The mesh-mode arm segments, balls and chamfered blocks, per suit. Pure.
