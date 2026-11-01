@@ -98,6 +98,7 @@
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/frame_pacing.hpp"
+#include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/hud_state.hpp"
@@ -112,10 +113,12 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
+#include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -1612,62 +1615,80 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Map-select loadout picker: a clickable alternative to the 1-9 keys (a click reaches the
-        // funnel next frame as the same saved-row pick the keys make). Anchored by its top-right
-        // corner to the viewport's top-right at the funnel dialog column's fixed width.
-        bool const loadout_panel_shown =
-            !config_menu.open && !loadout_screen.open && !playing && !connecting;
-        float loadout_panel_height_px = 0.0f;
-        if (loadout_panel_shown) {
-            unbound::app::FunnelPanelActions const funnel_panel_actions{
-                [&](std::uint8_t team) { next_panel_actions.pick_team = team; },
-                [&] { next_panel_actions.auto_team = true; },
-                [&] { next_panel_actions.spectate = true; },
-                [&](int index, unbound::Loadout const&) {
-                    next_panel_actions.funnel_loadout = unbound::shell::PanelLoadoutPick{
-                        index, unbound::app::loadoutFromConfig(config, index),
-                        unbound::app::loadoutName(config, index)};
-                },
-                open_settings_menu,
-                !tutorial_active};
-            std::uint8_t const funnel_team = shell.funnel.join_funnel.team.value_or(0);
-            std::array<bool, 3> suit_open{};
-            for (std::size_t s = 0; s < suit_open.size(); ++s) {
-                auto const suit = static_cast<unbound::suit::SuitType>(s);
-                suit_open[s] = unbound::ui::suitAllowedForTeam(
-                    view->match,
-                    unbound::ui::localBodyTeam(view->local.has_body, view->local.state),
-                    funnel_team, suit, unbound::ui::bodiesInSuit(*view->others, funnel_team, suit));
-            }
-            loadout_panel_height_px = unbound::app::drawFunnelPanel(
-                shell.funnel.join_funnel, view->match, config, shell.funnel.pending_loadout_index,
-                suit_open, ui_w, funnel_panel_actions);
-        }
-
-        // The join funnel's prompt: a fixed top-right window stacked directly under the Loadout
-        // panel, naming the step the funnel is waiting on. A refused M/Escape on the spawn screen
-        // nags for ui::k_spawn_exit_nag_ns -- the join prompt names what is owed.
-        if (!config_menu.open && !connecting && !playing) {
-            float const join_prompt_anchor_y = unbound::ui::joinPromptAnchorY(
-                loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
-                k_loadout_panel_margin_px);
-            // Mouse-only confirm: always the remembered spawn; disabled with nothing to confirm.
+        // The spawn screen's column: team, loadout and spawn panels and Settings. Every control
+        // reaches the shell next frame through next_panel_actions; hidden under the settings menu
+        // and the loadout editor.
+        if (!config_menu.open && !loadout_screen.open && !playing && !connecting) {
             unbound::shell::FunnelState const& funnel = shell.funnel;
-            unbound::render::SpawnConfirmSpec const confirm_spec{
-                true,
-                funnel.remembered_spawn.has_value() &&
-                    unbound::ui::canRequestSpawn(funnel.join_funnel),
-                funnel.map_edit_mode ? "Set Spawn" : "Spawn Here",
-                [&] { next_panel_actions.confirm_remembered_spawn = true; }};
-            unbound::render::drawJoinPrompt(
-                labels.spawn_exit_nagging
-                    ? unbound::ui::spawnExitRefusedPrompt(
-                          unbound::ui::joinStage(funnel.join_funnel),
-                          funnel.join_funnel.team_count > 0)
-                    : unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(funnel.join_funnel),
-                                                      funnel.join_funnel.team_count > 0,
-                                                      funnel.spawn_pick_refused),
-                ui_w, ui_h, join_prompt_anchor_y, confirm_spec);
+            std::uint8_t const funnel_team = funnel.join_funnel.team.value_or(0);
+            std::optional<std::uint8_t> const local_body_team =
+                unbound::ui::localBodyTeam(view->local.has_body, view->local.state);
+            std::optional<unbound::suit::SuitType> const local_body_suit =
+                view->local.has_body
+                    ? std::optional<unbound::suit::SuitType>(view->local.state.spawn.suit_type)
+                    : std::nullopt;
+
+            unbound::app::FunnelColumnView column;
+            column.panels = unbound::shell::funnelPanelsOf(funnel, shell_session);
+            column.layout = unbound::ui::funnelColumnLayout(
+                {static_cast<float>(ui_w) - k_loadout_panel_margin_px, k_loadout_panel_margin_px,
+                 k_funnel_dialog_width_px, k_loadout_panel_margin_px},
+                view->team_count);
+            column.funnel = funnel.join_funnel;
+            column.match = &view->match;
+            column.config = &config;
+            column.palette = &shell.palette;
+            column.selected_loadout = funnel.pending_loadout_index;
+            for (std::size_t s = 0; s < column.suit_open.size(); ++s) {
+                auto const suit = static_cast<unbound::suit::SuitType>(s);
+                std::size_t const others_in_suit =
+                    unbound::ui::bodiesInSuit(*view->others, funnel_team, suit);
+                column.suit_open[s] = unbound::ui::suitAllowedForTeam(
+                    view->match, local_body_team, funnel_team, suit, others_in_suit);
+                column.suit_counts[s] =
+                    unbound::ui::suitCountFor(view->match, local_body_team, local_body_suit,
+                                              funnel_team, suit, others_in_suit);
+            }
+            column.spawn_text = unbound::ui::spawnPanelText(
+                !view->local.has_body && unbound::ui::teamOutOfLives(view->match, funnel_team),
+                funnel.spawn_pick_refused);
+            if (labels.spawn_exit_nagging) {
+                column.nag_panel = unbound::ui::owedPanel(column.panels, funnel.join_funnel);
+                column.nag_blink_on =
+                    unbound::ui::spawnZoneBlinkOn(now_ns - *funnel.spawn_exit_refused_at_ns);
+            }
+            column.edit_key = unbound::app::bindingKeyLabel(config.bind_loadout_screen);
+            column.edit_loadouts_enabled =
+                !replay_mode && (!tutorial_front.has_value() ||
+                                 tutorial_view.gates.loadout_screen || tutorial_view.completed);
+
+            unbound::app::FunnelColumnActions const column_actions{
+                .request_team = [&](std::uint8_t team) { next_panel_actions.pick_team = team; },
+                .request_auto_team = [&] { next_panel_actions.auto_team = true; },
+                .request_spectate = [&] { next_panel_actions.spectate = true; },
+                .choose_loadout =
+                    [&](int index, unbound::Loadout const&) {
+                        next_panel_actions.funnel_loadout = unbound::shell::PanelLoadoutPick{
+                            index, unbound::app::loadoutFromConfig(config, index),
+                            unbound::app::loadoutName(config, index)};
+                    },
+                .open_team_panel = [&] { next_panel_actions.open_team_panel = true; },
+                .open_loadout_editor =
+                    [&] { unbound::app::openLoadoutScreen(&loadout_screen, config); },
+                .open_settings = open_settings_menu,
+                .hovered_team =
+                    [&](std::optional<std::uint8_t> team) {
+                        next_panel_actions.hovered_team = team;
+                    }};
+            unbound::app::drawFunnelColumn(column, column_actions);
+            if (column.panels.scoreboard_over_lower) {
+                std::vector<unbound::ui::ScoreboardColumn> const board_columns =
+                    unbound::ui::compactScoreboardColumns(view->match.mode);
+                unbound::render::drawScoreboardIn(
+                    out.frame.overlays.scoreboard, board_columns, shell.palette,
+                    column.layout.scoreboard.x, column.layout.scoreboard.y,
+                    column.layout.scoreboard.w, column.layout.scoreboard.h);
+            }
         }
 
         // The tutorial checklist panel; the pressed-keys overlay is the `keymap` HUD element.
