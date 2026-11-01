@@ -19,7 +19,7 @@ static_assert(offsetof(EntityFragUniforms, tone_glow) == 80);
 static_assert(offsetof(EntityFragUniforms, light) == 96);
 static_assert(offsetof(EntityFragUniforms, tone_specular) == 112);
 static_assert(offsetof(EntityFragUniforms, view) == 128);
-static_assert(sizeof(EntityVertex) == 28);
+static_assert(sizeof(EntityVertex) == 40);
 static_assert(offsetof(EntityVertex, position) == 0);
 static_assert(offsetof(EntityVertex, normal) == 12);
 static_assert(offsetof(EntityVertex, tone) == 24);

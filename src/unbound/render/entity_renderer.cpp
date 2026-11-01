@@ -299,7 +299,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
-    SDL_GPUVertexAttribute attrs[3] = {};
+    SDL_GPUVertexAttribute attrs[5] = {};
     attrs[0].location = 0;  // in_position
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
@@ -312,6 +312,14 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     attrs[2].buffer_slot = 0;
     attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UINT;
     attrs[2].offset = offsetof(EntityVertex, tone);
+    attrs[3].location = 3;
+    attrs[3].buffer_slot = 0;
+    attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
+    attrs[3].offset = offsetof(EntityVertex, skin_ring);
+    attrs[4].location = 4;
+    attrs[4].buffer_slot = 0;
+    attrs[4].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT;
+    attrs[4].offset = offsetof(EntityVertex, skin_girth_mm);
 
     auto const make_pipeline = [&](bool translucent, SDL_GPUCullMode cull_mode) {
         SDL_GPUColorTargetDescription color_target = {};
@@ -338,7 +346,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
         pipe.vertex_input_state.num_vertex_buffers = 1;
         pipe.vertex_input_state.vertex_attributes = attrs;
-        pipe.vertex_input_state.num_vertex_attributes = 3;
+        pipe.vertex_input_state.num_vertex_attributes = 5;
         pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         // Back-face culling ON for the opaque/translucent pipelines (unlike

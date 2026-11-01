@@ -1255,6 +1255,7 @@ EntityMeshData mirroredPart(EntityMeshData const& mesh) {
     for (EntityVertex& vertex : mirrored.vertices) {
         std::optional<MeshAxis> const axis = mailAxisOf(vertex.tone);
         if (!axis.has_value()) continue;
+        vertex.skin_ring[1] = -vertex.skin_ring[1];
         if (*axis == MeshAxis::k_pos_x) {
             vertex.tone = mailTone(paletteToneOf(vertex.tone), MeshAxis::k_neg_x);
         } else if (*axis == MeshAxis::k_neg_x) {
@@ -1645,6 +1646,76 @@ EntityMeshData chinShell(suit::SuitType suit, FrameOffsetMm joint) {
 
 }  // namespace
 
+void bakeSkinRing(EntityMeshData& mesh, MeshAxis along) {
+    if (mesh.vertices.empty()) return;
+    constexpr std::size_t k_bins = 72;
+    constexpr float k_tau = 6.2831853f;
+    float const bin_angle = k_tau / static_cast<float>(k_bins);
+    std::array<float, 3> const a = meshAxisVector(along);
+    std::array<float, 3> const e2 = a[1] != 0.0f ? std::array<float, 3>{0.0f, 0.0f, 1.0f}
+                                                 : std::array<float, 3>{0.0f, 1.0f, 0.0f};
+    std::array<float, 3> const e1{a[1] * e2[2] - a[2] * e2[1], a[2] * e2[0] - a[0] * e2[2],
+                                  a[0] * e2[1] - a[1] * e2[0]};
+    auto const dot = [](std::array<float, 3> const& u, std::array<float, 3> const& v) {
+        return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    };
+    float centre1 = 0.0f;
+    float centre2 = 0.0f;
+    for (EntityVertex const& vertex : mesh.vertices) {
+        centre1 += dot(vertex.position, e1);
+        centre2 += dot(vertex.position, e2);
+    }
+    centre1 /= static_cast<float>(mesh.vertices.size());
+    centre2 /= static_cast<float>(mesh.vertices.size());
+    auto const angle_of = [&](EntityVertex const& vertex) {
+        return std::atan2(dot(vertex.position, e1) - centre1, dot(vertex.position, e2) - centre2);
+    };
+    std::array<float, k_bins> radius{};
+    std::array<int, k_bins> count{};
+    for (EntityVertex const& vertex : mesh.vertices) {
+        float const bin = (angle_of(vertex) + k_tau / 2.0f) / bin_angle;
+        std::size_t const i = std::min(static_cast<std::size_t>(bin), k_bins - 1);
+        radius[i] +=
+            std::hypot(dot(vertex.position, e1) - centre1, dot(vertex.position, e2) - centre2);
+        ++count[i];
+    }
+    float last = 0.0f;
+    for (std::size_t i = 0; i < 2 * k_bins; ++i) {
+        std::size_t const b = i % k_bins;
+        if (i < k_bins && count[b] > 0) {
+            radius[b] /= static_cast<float>(count[b]);
+            last = radius[b];
+        } else if (count[b] == 0) {
+            radius[b] = last;
+        } else {
+            last = radius[b];
+        }
+    }
+    std::array<float, k_bins + 1> walked{};
+    for (std::size_t i = 0; i < k_bins; ++i) {
+        float const r0 = radius[i];
+        float const r1 = radius[(i + 1) % k_bins];
+        walked[i + 1] = walked[i] + std::hypot(0.5f * (r0 + r1) * bin_angle, r1 - r0);
+    }
+    float const girth = walked[k_bins];
+    if (girth <= 0.0f) return;
+    for (EntityVertex& vertex : mesh.vertices) {
+        float const place = (angle_of(vertex) + k_tau / 2.0f) / bin_angle - 0.5f;
+        float const whole = std::floor(place);
+        float const share = place - whole;
+        float s = 0.0f;
+        if (whole < 0.0f) {
+            s = (walked[k_bins - 1] - girth) * (1.0f - share) + walked[0] * share;
+        } else {
+            auto const i = std::min(static_cast<std::size_t>(whole), k_bins - 1);
+            s = walked[i] * (1.0f - share) + walked[i + 1] * share;
+        }
+        float const phi = k_tau * s / girth;
+        vertex.skin_ring = {std::cos(phi), std::sin(phi)};
+        vertex.skin_girth_mm = girth;
+    }
+}
+
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                                                             render::SuitMeshStyle const& style) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
@@ -1708,6 +1779,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             if (skinOnSuit(style.skin, layout.scale_mail) && scaleMailCovers(part.kind)) {
                 std::uint32_t const tone = mailTone(MeshTone::k_undersuit, mailAxis(part, joint));
                 for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
+                bakeSkinRing(meshes[i].base, mailAxis(part, joint));
             }
         }
         if (part.kind == BodyPartKind::k_head) {

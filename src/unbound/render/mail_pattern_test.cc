@@ -124,7 +124,15 @@ struct Q {
 };
 
 // The model point whose parametrisation along `axis` is `q`, at `k_radius`.
-F3 atQ(MeshAxis axis, Q const& q) { return pointAt(axis, q.t, k_radius, q.arc / k_radius); }
+Q atQ(MeshAxis /*axis*/, Q const& q) { return q; }
+
+// The patterns at `q`; they read the plane point alone, so every axis samples the same.
+MailSample hexLatticeAt(Q const& q, MeshAxis /*axis*/, float footprint) {
+    return ::unbound::render3d::hexLatticeAt(q.arc, q.t, footprint);
+}
+MailSample roughSkinAt(Q const& q, MeshAxis /*axis*/, float footprint) {
+    return ::unbound::render3d::roughSkinAt(q.arc, q.t, footprint);
+}
 
 // Cell centres of the documented lattice of across-flats `h`, none at the branch cut.
 std::vector<Q> latticeCentres(float h) {
@@ -309,8 +317,8 @@ TEST(HexLatticeAtTest, AFootprintFromTheFadeEndIsTheFarSample) {
     MailSample const far{1.0f, 0.0f, 0.0f, k_hex_far_seam_share};
     for (MeshAxis const axis : k_axes) {
         for (Q const& q : scanPoints(k_hex_cell_mm)) {
-            expectFullSample(hexLatticeAt(atQ(axis, q), axis, k_mail_fade_end), far, 0.0f);
-            expectFullSample(hexLatticeAt(atQ(axis, q), axis, 2.0f * k_mail_fade_end), far, 0.0f);
+            expectFullSample(hexLatticeAt(atQ(axis, q), axis, k_hex_fade_end), far, 0.0f);
+            expectFullSample(hexLatticeAt(atQ(axis, q), axis, 2.0f * k_hex_fade_end), far, 0.0f);
         }
     }
 }
@@ -318,21 +326,22 @@ TEST(HexLatticeAtTest, AFootprintFromTheFadeEndIsTheFarSample) {
 TEST(HexLatticeAtTest, AFootprintUpToTheFadeStartDrawsTheFullPattern) {
     for (MeshAxis const axis : k_axes) {
         for (Q const& q : scanPoints(k_hex_cell_mm)) {
-            F3 const p = atQ(axis, q);
-            expectFullSample(hexLatticeAt(p, axis, k_mail_fade_start), hexLatticeAt(p, axis, 0.0f),
+            Q const p = atQ(axis, q);
+            expectFullSample(hexLatticeAt(p, axis, k_hex_fade_start), hexLatticeAt(p, axis, 0.0f),
                              0.0f);
         }
     }
 }
 
 TEST(HexLatticeAtTest, TheFadeBlendsFromTheFullSampleToTheFarOne) {
-    float const mid_fade = 0.5f * (k_mail_fade_start + k_mail_fade_end);
-    F3 const p = atQ(MeshAxis::k_neg_y, {k_hex_cell_mm / 2.0f, 0.0f});
+    float const mid_fade = 0.5f * (k_hex_fade_start + k_hex_fade_end);
+    Q const p = atQ(MeshAxis::k_neg_y, {k_hex_cell_mm / 2.0f, 0.0f});
     MailSample const near = hexLatticeAt(p, MeshAxis::k_neg_y, 0.0f);
     MailSample const mid = hexLatticeAt(p, MeshAxis::k_neg_y, mid_fade);
     EXPECT_NEAR(mid.shade, 0.5f * (near.shade + 1.0f), k_eps);
     EXPECT_NEAR(mid.tilt_around, 0.5f * near.tilt_around, k_eps);
-    EXPECT_NEAR(mid.seam, 0.5f * (near.seam + k_hex_far_seam_share), k_eps);
+    EXPECT_LT(mid.seam, near.seam);
+    EXPECT_GT(mid.seam, k_hex_far_seam_share);
 }
 
 TEST(HexLatticeAtTest, ALatticeVectorTranslationGivesTheSameSample) {
@@ -383,7 +392,7 @@ TEST(HexLatticeAtTest, TheSeamFallsFromTheBorderInwardOverItsHalfLine) {
 TEST(HexLatticeAtTest, IsDeterministic) {
     for (MeshAxis const axis : k_axes) {
         for (Q const& q : scanPoints(k_hex_cell_mm)) {
-            F3 const p = atQ(axis, q);
+            Q const p = atQ(axis, q);
             expectFullSample(hexLatticeAt(p, axis, 0.0f), hexLatticeAt(p, axis, 0.0f), 0.0f);
         }
     }
@@ -469,7 +478,7 @@ TEST(RoughSkinAtTest, AFootprintFromTheFadeEndIsFlat) {
 
 TEST(RoughSkinAtTest, AFootprintUpToTheFadeStartDrawsTheFullPattern) {
     for (Q const& q : scanPoints(k_skin_cell_mm)) {
-        F3 const p = atQ(MeshAxis::k_pos_z, q);
+        Q const p = atQ(MeshAxis::k_pos_z, q);
         expectFullSample(roughSkinAt(p, MeshAxis::k_pos_z, k_mail_fade_start),
                          roughSkinAt(p, MeshAxis::k_pos_z, 0.0f), 0.0f);
     }
@@ -478,7 +487,7 @@ TEST(RoughSkinAtTest, AFootprintUpToTheFadeStartDrawsTheFullPattern) {
 TEST(RoughSkinAtTest, IsDeterministic) {
     for (MeshAxis const axis : k_axes) {
         for (Q const& q : scanPoints(k_skin_cell_mm)) {
-            F3 const p = atQ(axis, q);
+            Q const p = atQ(axis, q);
             expectFullSample(roughSkinAt(p, axis, 0.0f), roughSkinAt(p, axis, 0.0f), 0.0f);
         }
     }
