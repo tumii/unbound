@@ -13,8 +13,8 @@
 # floating off the head or buried in it; a jagged crease round a dome; a dark line only along part
 # of a dome; a pointed beak of a chin; a gun passing through a dome; a MERC helmet with optic spheres,
 # a slit dark or broken at a facet edge, stitches merged into one blob, a blade inside a stowed gun.
-# Extra arguments after the output directory go to the scene viewer. Run `bazel build //tools/scene_viewer` first; this only
-# runs the already-built binary.
+# Extra arguments after the output directory go to the scene viewer. Run
+# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
