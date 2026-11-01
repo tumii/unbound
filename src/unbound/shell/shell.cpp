@@ -420,9 +420,10 @@ class Frame {
                 } else if constexpr (std::is_same_v<T, SuicideKey>) {
                     issue(m_s.request_ids, m_out.requests, SuicideRequest{});
                 } else if constexpr (std::is_same_v<T, ChooseLoadout>) {
-                    chooseSavedLoadout(m_s.funnel, m_s.death, m_view, c.index,
+                    chooseSavedLoadout(m_s.funnel, m_s.screen, m_s.death, m_view, c.index,
                                        app::loadoutFromConfig(m_config, c.index),
-                                       app::loadoutName(m_config, c.index), m_in.now_ns);
+                                       app::loadoutName(m_config, c.index), m_in.now_ns,
+                                       m_config.auto_close_spawn_screen, m_session.tutorial_active);
                 } else if constexpr (std::is_same_v<T, MapWheel>) {
                     m_out.renderer.emplace_back(MapViewWheel{c.notches});
                 } else if constexpr (std::is_same_v<T, SpectatorClick>) {

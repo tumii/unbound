@@ -51,7 +51,8 @@ bool acceptSpawnPick(FunnelState& state, FrameInputs const& in, FunnelContext co
 
 bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& in,
                     FunnelContext const& context, bool had_real_spawn, Vec3d const& point,
-                    Vec3d const& direction, RequestState& ids, ShellRequests& requests) {
+                    Vec3d const& direction, RequestState& ids, ShellRequests& requests,
+                    AfterPick after) {
     if (!ui::canRequestSpawn(state.join_funnel)) return false;
     if (!acceptSpawnPick(state, in, context, point)) return false;
     state.remembered_spawn = Slice{point, direction};
@@ -65,8 +66,10 @@ bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& 
     if (state.map_edit_mode || in.session->tutorial_active) {
         respawn.reserve_only = true;
         issue(ids, requests, std::move(respawn));
-        state.map_edit_mode = false;
-        screen.app_mode = AppMode::k_playing;
+        if (after == AfterPick::k_close) {
+            state.map_edit_mode = false;
+            screen.app_mode = AppMode::k_playing;
+        }
         return false;
     }
     respawn.hold_until_release = had_real_spawn && !in.session->tutorial_active &&
@@ -82,6 +85,8 @@ void leaveSpawnPicks(FunnelState& state) {
     state.map_pan_active = false;
     state.map_edit_mode = false;
     state.spawn_veil_at_ns.reset();
+    state.team_panel_open = false;
+    state.reopen_with_spot = false;
 }
 
 void noteSpawnScreenOpened(FunnelState& state) {
