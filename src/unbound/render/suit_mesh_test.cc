@@ -2747,10 +2747,12 @@ TEST_P(SuitSkinTest, CoveredVerticesCarryTheBakedRingAndNoOtherDoes) {
                 EXPECT_EQ(v.skin_ring[0], 0.0f);
                 EXPECT_EQ(v.skin_ring[1], 0.0f);
                 EXPECT_EQ(v.skin_girth_mm, 0.0f);
+                EXPECT_EQ(v.skin_t_mm, 0.0f);
             }
         }
         for (EntityVertex const& v : layers[i].armor.vertices) {
             EXPECT_EQ(v.skin_girth_mm, 0.0f);
+            EXPECT_EQ(v.skin_t_mm, 0.0f);
         }
         if (!skinOnSuit(style().skin, armorLayout(type).scale_mail) ||
             !scaleMailCovers(body[i].kind)) {
@@ -2783,11 +2785,163 @@ TEST_P(SuitSkinTest, ALeftPartsRingIsItsRightTwinsWithSinNegated) {
                 EXPECT_EQ(left.skin_ring[0], right.skin_ring[0]) << v;
                 EXPECT_EQ(left.skin_ring[1], -right.skin_ring[1]) << v;
                 EXPECT_EQ(left.skin_girth_mm, right.skin_girth_mm) << v;
+                EXPECT_EQ(left.skin_t_mm, right.skin_t_mm) << v;
                 if (right.skin_girth_mm > 0.0f) ++compared;
             }
         }
     }
     EXPECT_EQ(compared > 0, skinOnSuit(style().skin, armorLayout(type).scale_mail));
+}
+
+// How far apart (mm of skin) two parts' lines may meet at their junction: half a seam line, so
+// the line reads as continued.
+constexpr double k_junction_band_mm = k_hex_half_line_mm;
+// The float rounding of a skin coordinate on a part-sized mesh (mm).
+constexpr double k_skin_t_tolerance_mm = 0.05;
+
+// One covered part's own bake, the reference for what `buildSuitMeshes` made of it.
+struct ChainLink {
+    std::size_t index = 0;
+    EntityMeshData own;
+    double own_girth = 0.0;
+};
+
+double alongAxis(MeshAxis axis, FrameOffsetMm const& o) {
+    V3 const p = rfu(o);
+    return dot(v3(meshAxisVector(axis)), V3{p[0], p[2], p[1]});
+}
+
+// The part's two ends along `axis`, in the body frame: a capsule's axis ends, or its solid's tips
+// when it meets a box (`to_tips`), a box's top and bottom faces.
+std::array<double, 2> chainSpan(BodyPart const& part, MeshAxis axis, bool to_tips) {
+    double const a = alongAxis(axis, part.a);
+    if (part.shape == BodyPartShape::k_capsule) {
+        double const b = alongAxis(axis, part.b);
+        double const reach_a = to_tips ? mmOf(part.radius) : 0.0;
+        double const reach_b = to_tips ? mmOf(part.end_radius) : 0.0;
+        return {std::min(a - reach_a, b - reach_b), std::max(a + reach_a, b + reach_b)};
+    }
+    double const half = mmOf(part.half_extents.up);
+    return {a - half, a + half};
+}
+
+// The documented chains, each split where the mail axis changes; centre and right parts.
+std::vector<std::vector<std::size_t>> chainRuns(suit::SuitType type) {
+    std::span<BodyPart const> const body = suitCoreBody(type);
+    using K = BodyPartKind;
+    std::vector<std::vector<std::size_t>> runs;
+    for (std::vector<K> const& chain :
+         std::vector<std::vector<K>>{{K::k_neck, K::k_yoke, K::k_chest, K::k_abdomen, K::k_pelvis},
+                                     {K::k_upper_arm, K::k_forearm},
+                                     {K::k_thigh, K::k_shin}}) {
+        std::vector<std::size_t> run;
+        for (K const kind : chain) {
+            for (std::size_t i = 0; i < body.size(); ++i) {
+                if (body[i].kind != kind || body[i].side == BodySide::k_left) continue;
+                if (!run.empty() &&
+                    documentedMailAxis(body[run.back()]) != documentedMailAxis(body[i])) {
+                    runs.push_back(run);
+                    run.clear();
+                }
+                run.push_back(i);
+            }
+        }
+        runs.push_back(run);
+    }
+    return runs;
+}
+
+std::vector<ChainLink> ownBakes(suit::SuitType type, std::vector<std::size_t> const& run) {
+    std::span<BodyPart const> const body = suitCoreBody(type);
+    std::vector<ChainLink> links;
+    for (std::size_t const i : run) {
+        ChainLink link{.index = i, .own = buildUndersuitPartMesh(type, i)};
+        bakeSkinRing(link.own, documentedMailAxis(body[i]));
+        link.own_girth = link.own.vertices.at(0).skin_girth_mm;
+        links.push_back(std::move(link));
+    }
+    return links;
+}
+
+double meanGirth(std::vector<ChainLink> const& links) {
+    double sum = 0.0;
+    for (ChainLink const& link : links) sum += link.own_girth;
+    return sum / static_cast<double>(links.size());
+}
+
+TEST_P(SuitSkinTest, TheJoinedPartsOfAChainShareTheMeanOfTheirGirths) {
+    suit::SuitType const type = suitType();
+    if (!skinOnSuit(style().skin, armorLayout(type).scale_mail)) return;
+    std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(type, style());
+    for (std::vector<std::size_t> const& run : chainRuns(type)) {
+        std::vector<ChainLink> const links = ownBakes(type, run);
+        double const shared = meanGirth(links);
+        for (ChainLink const& link : links) {
+            SCOPED_TRACE(link.index);
+            for (std::size_t v = 0; v < link.own.vertices.size(); ++v) {
+                EXPECT_NEAR(layers[link.index].base.vertices[v].skin_girth_mm, shared, 1e-2) << v;
+            }
+        }
+    }
+}
+
+TEST_P(SuitSkinTest, SkinTWithinAPartIsAffineWithSlopeSharedGirthOverOwn) {
+    suit::SuitType const type = suitType();
+    if (!skinOnSuit(style().skin, armorLayout(type).scale_mail)) return;
+    std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(type, style());
+    for (std::vector<std::size_t> const& run : chainRuns(type)) {
+        std::vector<ChainLink> const links = ownBakes(type, run);
+        double const shared = meanGirth(links);
+        for (ChainLink const& link : links) {
+            SCOPED_TRACE(link.index);
+            double const slope = shared / link.own_girth;
+            auto const offset_of = [&](std::size_t v) {
+                return static_cast<double>(layers[link.index].base.vertices[v].skin_t_mm) -
+                       (slope * link.own.vertices[v].skin_t_mm);
+            };
+            for (std::size_t v = 0; v < link.own.vertices.size(); ++v) {
+                EXPECT_NEAR(offset_of(v), offset_of(0), k_skin_t_tolerance_mm) << v;
+            }
+        }
+    }
+}
+
+TEST_P(SuitSkinTest, NeighboursInAChainMeetAtTheirJunction) {
+    suit::SuitType const type = suitType();
+    if (!skinOnSuit(style().skin, armorLayout(type).scale_mail)) return;
+    std::span<BodyPart const> const body = suitCoreBody(type);
+    std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(type, style());
+    int junctions = 0;
+    for (std::vector<std::size_t> const& run : chainRuns(type)) {
+        std::vector<ChainLink> const links = ownBakes(type, run);
+        double const shared = meanGirth(links);
+        MeshAxis const axis = documentedMailAxis(body[run[0]]);
+        // The part's built skin_t at the body-frame coordinate `at` along the axis.
+        auto const skin_at = [&](ChainLink const& link, double at) {
+            BodyPart const& part = body[link.index];
+            FrameOffsetMm const joint =
+                suitSkeleton(type)
+                    .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+            double const slope = shared / link.own_girth;
+            double const offset =
+                static_cast<double>(layers[link.index].base.vertices[0].skin_t_mm) -
+                (slope * link.own.vertices[0].skin_t_mm);
+            return offset + (slope * (at - alongAxis(axis, joint)));
+        };
+        for (std::size_t k = 0; k + 1 < links.size(); ++k) {
+            SCOPED_TRACE(links[k].index);
+            BodyPart const& upper = body[links[k].index];
+            BodyPart const& lower = body[links[k + 1].index];
+            bool const to_tips = upper.shape != lower.shape;
+            double const upper_end = chainSpan(upper, axis, to_tips)[1];
+            double const lower_start = chainSpan(lower, axis, to_tips)[0];
+            double const junction = 0.5 * (upper_end + lower_start);
+            EXPECT_NEAR(skin_at(links[k], junction), skin_at(links[k + 1], junction),
+                        k_junction_band_mm);
+            ++junctions;
+        }
+    }
+    EXPECT_GT(junctions, 0);
 }
 
 // A mesh of `count` vertices at `point(i)`, each with its own tone.
@@ -2893,6 +3047,20 @@ TEST(BakeSkinRingTest, PhiWalksAnEllipseEvenlyByDistance) {
         double const turn = turnBetween(ringAngle(mesh.vertices[i]),
                                         ringAngle(mesh.vertices[(i + k_stride) % k_count]));
         EXPECT_NEAR(turn, even, 0.25 * even) << i;
+    }
+}
+
+TEST(BakeSkinRingTest, SkinTFollowsThePositionAlongEveryAxis) {
+    constexpr int k_count = 48;
+    for (MeshAxis const axis : k_ring_axes) {
+        EntityMeshData mesh = ringMesh(k_count, [&](int i) {
+            double const theta = 2.0 * std::numbers::pi * i / k_count;
+            return acrossAxis(axis, 70.0 * std::cos(theta), 70.0 * std::sin(theta), 3.0 * i - 40.0);
+        });
+        bakeSkinRing(mesh, axis);
+        for (int i = 0; i < k_count; ++i) {
+            EXPECT_NEAR(mesh.vertices[i].skin_t_mm, 3.0 * i - 40.0, 1e-3) << i;
+        }
     }
 }
 

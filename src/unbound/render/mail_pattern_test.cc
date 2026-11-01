@@ -124,12 +124,15 @@ struct Q {
     float t = 0.0f;
 };
 
+// A girth so wide that no column of these tests reaches the rough skin's wrap.
+constexpr float k_wide_girth_mm = 1.0e5f;
+
 // The patterns at `q`.
 MailSample hexAt(Q const& q, float footprint) {
     return hexLatticeAt(q.arc, q.t, footprint, footprint);
 }
 MailSample roughAt(Q const& q, float footprint) {
-    return roughSkinAt(q.arc, q.t, footprint, 1.0e5f);
+    return roughSkinAt(q.arc, q.t, footprint, k_wide_girth_mm);
 }
 
 // Cell centres of the documented lattice of across-flats `h`.
@@ -173,10 +176,11 @@ void expectFullSample(MailSample const& a, MailSample const& b, float tolerance)
     EXPECT_NEAR(a.seam, b.seam, tolerance);
 }
 
-// The documented height share of pebble `(col, row)`.
+// The documented height share of pebble `(col, row)` on the wide girth.
 float pebbleHeight(int col, int row) {
+    int const period = 2 * static_cast<int>(skinRingCells(k_wide_girth_mm, k_skin_cell_mm));
     return k_skin_bump_min +
-           ((1.0f - k_skin_bump_min) * skinHashUnit(skinCellHash((col + 20000) % 20000, row)));
+           ((1.0f - k_skin_bump_min) * skinHashUnit(skinCellHash((col + period) % period, row)));
 }
 
 TEST(SkinPatternSwitchTest, EachPatternMapsToItsEnumeratorValue) {
@@ -467,20 +471,23 @@ TEST(SkinRingCellsTest, IsAtLeastOne) {
     EXPECT_EQ(skinRingCells(0.1f * k_hex_cell_mm, k_hex_cell_mm), 1.0f);
 }
 
-// The documented seam of a border-distance `d` at `footprint` (steps 3 and 6).
-float documentedSeam(float d, float footprint) {
+// The documented seam of a border-distance `d` with `across` the footprint across the nearest
+// edge and `f` the larger footprint (steps 3 and 6).
+float documentedSeam(float d, float across, float f) {
     auto const smoothstep = [](float edge, float x) {
         float const s = std::clamp(x / edge, 0.0f, 1.0f);
         return s * s * (3.0f - (2.0f * s));
     };
     auto const mix = [](float a, float b, float m) { return a + ((b - a) * m); };
-    float const half = std::max(k_hex_half_line_mm, footprint * k_hex_cell_mm);
+    float const half = std::max(k_hex_half_line_mm, across * k_hex_cell_mm);
     float const c = k_hex_half_line_mm / half;
     float const seam = c * mix(k_hex_thin_seam_keep, 1.0f, c) * (1.0f - smoothstep(half, d));
     float const w =
-        std::clamp((k_hex_fade_end - footprint) / (k_hex_fade_end - k_hex_fade_start), 0.0f, 1.0f);
+        std::clamp((k_hex_fade_end - f) / (k_hex_fade_end - k_hex_fade_start), 0.0f, 1.0f);
     return mix(k_hex_far_seam_share, seam, w);
 }
+
+float documentedSeam(float d, float footprint) { return documentedSeam(d, footprint, footprint); }
 
 TEST(HexLatticeAtTest, ASubPixelLineWidensWithTheFootprintAndThins) {
     constexpr int k_steps = 8;
@@ -516,6 +523,74 @@ TEST(HexLatticeAtTest, TheBorderSeamFallsAsTheFootprintGrows) {
         float const seam = hexAt(Q{edge, 0.0f}, footprint).seam;
         EXPECT_LE(seam, previous + k_eps);
         previous = seam;
+    }
+}
+
+// The two edge directions at a border distance `d`: an upright edge's normal is `(1, 0)`, a slanted
+// edge's `(1/2, sqrt(3)/2)`.
+Q uprightEdgePoint(float d) { return {(k_hex_cell_mm / 2.0f) - d, 0.0f}; }
+Q slantedEdgePoint(float d) {
+    float const r = (k_hex_cell_mm / 2.0f) - d;
+    return {r / 2.0f, r * std::numbers::sqrt3_v<float> / 2.0f};
+}
+
+constexpr std::array<float, 3> k_edge_shares = {0.0f, 0.4f, 0.8f};
+
+TEST(HexLatticeAtTest, AnUprightEdgeReadsOnlyTheArcFootprint) {
+    float const large = 0.5f * (k_hex_fade_start + k_hex_fade_end);
+    float const small = 0.5f * large;
+    for (float const share : k_edge_shares) {
+        float const d = share * large * k_hex_cell_mm;
+        Q const q = uprightEdgePoint(d);
+        EXPECT_NEAR(hexLatticeAt(q.arc, q.t, large, small).seam, documentedSeam(d, large, large),
+                    k_eps);
+        EXPECT_NEAR(hexLatticeAt(q.arc, q.t, small, large).seam, documentedSeam(d, small, large),
+                    k_eps);
+    }
+}
+
+TEST(HexLatticeAtTest, ASlantedEdgeReadsBothFootprintsByItsNormal) {
+    float const large = 0.5f * (k_hex_fade_start + k_hex_fade_end);
+    float const sqrt3_half = std::numbers::sqrt3_v<float> / 2.0f;
+    for (auto const& [arc, t] : {std::array{large, 0.0f}, std::array{0.0f, large},
+                                 std::array{large, large}, std::array{large, 0.5f * large}}) {
+        float const across = std::hypot(0.5f * arc, sqrt3_half * t);
+        for (float const share : k_edge_shares) {
+            float const d = share * large * k_hex_cell_mm;
+            Q const q = slantedEdgePoint(d);
+            EXPECT_NEAR(hexLatticeAt(q.arc, q.t, arc, t).seam, documentedSeam(d, across, large),
+                        k_eps);
+        }
+    }
+}
+
+TEST(HexLatticeAtTest, TheLargerFootprintDecidesTheFade) {
+    float const large = 0.5f * (k_hex_fade_start + k_hex_fade_end);
+    for (Q const& q : scanPoints(k_hex_cell_mm)) {
+        MailSample const both = hexLatticeAt(q.arc, q.t, large, large);
+        for (MailSample const& s :
+             {hexLatticeAt(q.arc, q.t, large, 0.0f), hexLatticeAt(q.arc, q.t, 0.0f, large)}) {
+            EXPECT_NEAR(s.shade, both.shade, k_eps);
+            EXPECT_NEAR(s.tilt, both.tilt, k_eps);
+            EXPECT_NEAR(s.tilt_around, both.tilt_around, k_eps);
+        }
+    }
+}
+
+TEST(HexLatticeAtTest, EitherFootprintAtTheFadeEndGivesTheFarSample) {
+    MailSample const far{1.0f, 0.0f, 0.0f, k_hex_far_seam_share};
+    for (Q const& q : scanPoints(k_hex_cell_mm)) {
+        expectFullSample(hexLatticeAt(q.arc, q.t, k_hex_fade_end, 0.0f), far, 0.0f);
+        expectFullSample(hexLatticeAt(q.arc, q.t, 0.0f, k_hex_fade_end), far, 0.0f);
+    }
+}
+
+TEST(HexLatticeAtTest, BothFootprintsUpToTheFadeStartDrawTheFullPattern) {
+    for (Q const& q : scanPoints(k_hex_cell_mm)) {
+        expectFullSample(hexLatticeAt(q.arc, q.t, k_hex_fade_start, 0.0f),
+                         hexLatticeAt(q.arc, q.t, 0.0f, 0.0f), k_eps);
+        expectFullSample(hexLatticeAt(q.arc, q.t, 0.0f, k_hex_fade_start),
+                         hexLatticeAt(q.arc, q.t, 0.0f, 0.0f), k_eps);
     }
 }
 
