@@ -32,6 +32,7 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spectate.hpp"
@@ -288,7 +289,7 @@ class Frame {
                 m_view.session.slice_view_allowed});
         context.funnel_input_live =
             ui::funnelInputLive(m_s.funnel.join_funnel, m_s.screen.app_mode != AppMode::k_playing);
-        context.can_request_spawn = ui::canRequestSpawn(m_s.funnel.join_funnel);
+        context.map_active = funnelPanelsOf(m_s.funnel, m_session).map_active;
         context.has_remembered_spawn = m_s.funnel.remembered_spawn.has_value();
         context.have_live_pick = m_s.funnel.have_live_pick;
         context.map_pan_active = m_s.funnel.map_pan_active;
@@ -420,10 +421,16 @@ class Frame {
                 } else if constexpr (std::is_same_v<T, SuicideKey>) {
                     issue(m_s.request_ids, m_out.requests, SuicideRequest{});
                 } else if constexpr (std::is_same_v<T, ChooseLoadout>) {
-                    chooseSavedLoadout(m_s.funnel, m_s.screen, m_s.death, m_view, c.index,
-                                       app::loadoutFromConfig(m_config, c.index),
-                                       app::loadoutName(m_config, c.index), m_in.now_ns,
-                                       m_config.auto_close_spawn_screen, m_session.tutorial_active);
+                    bool const team_panel_active =
+                        m_s.screen.app_mode == AppMode::k_birds_eye_select_spawn &&
+                        funnelPanelsOf(m_s.funnel, m_session).team == ui::PanelState::k_active;
+                    if (!team_panel_active) {
+                        chooseSavedLoadout(m_s.funnel, m_s.screen, m_s.death, m_view, c.index,
+                                           app::loadoutFromConfig(m_config, c.index),
+                                           app::loadoutName(m_config, c.index), m_in.now_ns,
+                                           m_config.auto_close_spawn_screen,
+                                           m_session.tutorial_active);
+                    }
                 } else if constexpr (std::is_same_v<T, MapWheel>) {
                     m_out.renderer.emplace_back(MapViewWheel{c.notches});
                 } else if constexpr (std::is_same_v<T, SpectatorClick>) {

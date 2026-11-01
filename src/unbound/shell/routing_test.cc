@@ -798,7 +798,7 @@ TEST_F(RoutingTest, WheelZoomsMapOnSpawnScreenElseWheel) {
 
 TEST_F(RoutingTest, MapPressCarriesPositionAndPick) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    m_context.can_request_spawn = true;
+    m_context.map_active = true;
     MouseButtonEvent event = press(k_button_left, 30.0F, 40.0F);
     event.world_pick = Vec3d{};
     EventRoute r = route(event);
@@ -816,7 +816,7 @@ TEST_F(RoutingTest, MapPressNeedsCanRequestSpawn) {
 
 TEST_F(RoutingTest, PressImGuiWantsStartsNoMapPickOrPan) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    m_context.can_request_spawn = true;
+    m_context.map_active = true;
     m_in.imgui.want_capture_mouse = true;
     EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
     EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 0u);
@@ -824,7 +824,7 @@ TEST_F(RoutingTest, PressImGuiWantsStartsNoMapPickOrPan) {
 
 TEST_F(RoutingTest, PickAndPanStartedOffPanelEndOnReleaseOverPanel) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    m_context.can_request_spawn = true;
+    m_context.map_active = true;
     EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 1u);
     EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 1u);
     m_context.have_live_pick = true;
@@ -839,7 +839,7 @@ TEST_F(RoutingTest, PickAndPanStartedOffPanelEndOnReleaseOverPanel) {
 
 TEST_F(RoutingTest, YieldedPressLeavesNoPickOrPanForItsReleaseAndMotion) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
-    m_context.can_request_spawn = true;
+    m_context.map_active = true;
     m_in.imgui.want_capture_mouse = true;
     EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
     EXPECT_EQ(countOf<MapPanStart>(route(press(k_button_right)).commands), 0u);
