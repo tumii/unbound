@@ -32,6 +32,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -609,6 +610,92 @@ TEST_F(FrameAssemblyTest, EgoWithoutABodyIsNotInTheWorld) {
     m_view->local.has_body = false;
     begin();
     EXPECT_FALSE(assemble().ego_in_world);
+}
+
+TEST_F(FrameAssemblyTest, TeamPanelActiveVeilsTheMapAndDimsTheOwnZones) {
+    spawnScreenWithAZone();
+    m_funnel.server_team = 1;
+    begin();
+    FrameAssembly const a = assemble();
+    ASSERT_TRUE(a.overlays.show_spawn_zones);
+    EXPECT_EQ(a.overlays.spawn_zone_team, 1);
+    EXPECT_TRUE(a.overlays.spawn_zone_own_dimmed);
+    EXPECT_FLOAT_EQ(a.overlays.spawn_zone_veil, ui::k_map_inactive_veil_alpha);
+}
+
+TEST_F(FrameAssemblyTest, AHoveredTeamLightsItsZonesWhileTheTeamPanelIsActive) {
+    spawnScreenWithAZone();
+    m_funnel.hovered_team = 2;
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.overlays.spawn_zone_team, 2);
+    EXPECT_FALSE(a.overlays.spawn_zone_own_dimmed);
+    EXPECT_FLOAT_EQ(a.overlays.spawn_zone_veil, ui::k_map_inactive_veil_alpha);
+}
+
+TEST_F(FrameAssemblyTest, TheLoadoutStepVeilsAndDimsAndIgnoresTheHover) {
+    spawnScreenWithAZone();
+    m_funnel.join_funnel.team = 1;
+    m_funnel.hovered_team = 2;
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.overlays.spawn_zone_team, 1);
+    EXPECT_TRUE(a.overlays.spawn_zone_own_dimmed);
+    EXPECT_FLOAT_EQ(a.overlays.spawn_zone_veil, ui::k_map_inactive_veil_alpha);
+}
+
+TEST_F(FrameAssemblyTest, AnActiveMapIgnoresTheHoverAndHasNoInactiveVeil) {
+    spawnScreenWithAZone();
+    m_funnel.join_funnel.team = 1;
+    m_funnel.join_funnel.loadout_confirmed = true;
+    m_funnel.hovered_team = 2;
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_EQ(a.overlays.spawn_zone_team, 1);
+    EXPECT_FALSE(a.overlays.spawn_zone_own_dimmed);
+    EXPECT_FLOAT_EQ(a.overlays.spawn_zone_veil, 0.0F);
+}
+
+TEST_F(FrameAssemblyTest, TheInactiveVeilReplacesARefusedPicksVeil) {
+    spawnScreenWithAZone();
+    m_funnel.spawn_veil_at_ns = m_in.now_ns;
+    begin();
+    EXPECT_FLOAT_EQ(assemble().overlays.spawn_zone_veil, ui::k_map_inactive_veil_alpha);
+}
+
+TEST_F(FrameAssemblyTest, ScoreRowsFillWhileTheTeamPanelIsActiveWithoutTheCentredBoard) {
+    spawnScreenWithAZone();
+    PlayerScore row;
+    row.agent_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_FALSE(a.overlays.scoreboard.empty());
+    EXPECT_FALSE(a.overlays.show_scoreboard);
+}
+
+TEST_F(FrameAssemblyTest, NoScoreRowsOnceTheTeamPanelIsDoneUntilTabIsHeld) {
+    spawnScreenWithAZone();
+    m_funnel.join_funnel.team = 1;
+    PlayerScore row;
+    row.agent_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    begin();
+    EXPECT_TRUE(assemble().overlays.scoreboard.empty());
+
+    m_in.held_keys[k_key_tab] = true;
+    FrameAssembly const held = assemble();
+    EXPECT_FALSE(held.overlays.scoreboard.empty());
+    EXPECT_TRUE(held.overlays.show_scoreboard);
+}
+
+TEST_F(FrameAssemblyTest, TheTeamPanelFillsNoScoreRowsInPlay) {
+    m_screen.app_mode = AppMode::k_playing;
+    PlayerScore row;
+    row.agent_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    begin();
+    EXPECT_TRUE(assemble().overlays.scoreboard.empty());
 }
 
 TEST_F(FrameAssemblyTest, ScoreboardShowsWhileTabIsHeldAtThePump) {
