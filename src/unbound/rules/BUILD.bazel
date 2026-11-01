@@ -49,9 +49,6 @@ cc_test(
     deps = [
         ":spawn_select",
         "//src/unbound/testing:map_fixtures",
-        # The picker's refusal prompt: this test is where the pick-validity rule
-        # and the wording the player sees are checked against each other.
-        "//src/unbound/ui:join_prompt",
         "//src/unbound/world",
         "//unbound/game:game_mode",
         "//unbound/common:types",

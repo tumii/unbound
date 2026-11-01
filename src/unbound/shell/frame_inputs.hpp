@@ -131,7 +131,6 @@ struct PanelActions {
     bool auto_team = false;                                 ///< the funnel panel's Auto button
     bool spectate = false;                                  ///< the funnel panel's Spectate button
     std::optional<PanelLoadoutPick> funnel_loadout;         ///< a saved row of the funnel panel
-    bool confirm_remembered_spawn = false;                  ///< the join prompt's spawn button
     bool open_team_panel = false;                           ///< a click on the done SELECT TEAM
     /// The team button under the mouse while the last frame drew; nullopt over anything else.
     std::optional<std::uint8_t> hovered_team;

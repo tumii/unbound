@@ -153,46 +153,25 @@ cc_test(
     ],
 )
 
-# The funnel's on-screen prompt: a pure JoinStage -> text/tone mapping.
+# The funnel's key hints and spawn-pick refusal texts. Pure constants.
 cc_library(
     name = "join_prompt",
     hdrs = ["join_prompt.hpp"],
     visibility = ["//visibility:public"],
-    deps = [
-        ":join_flow",
-        "//src/unbound/world",
-    ],
-)
-
-cc_test(
-    name = "join_prompt_test",
-    srcs = ["join_prompt_test.cc"],
-    deps = [
-        ":join_prompt",
-        "//src/unbound/world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
 )
 
 # What M and Escape do on the spawn screen (close, confirm or
-# nag), the nag's prompt and the own zones' blink. Pure.
+# nag) and the own zones' blink. Pure.
 cc_library(
     name = "spawn_screen_exit",
     hdrs = ["spawn_screen_exit.hpp"],
     visibility = ["//visibility:public"],
-    deps = [
-        ":join_flow",
-        ":join_prompt",
-    ],
 )
 
 cc_test(
     name = "spawn_screen_exit_test",
     srcs = ["spawn_screen_exit_test.cc"],
     deps = [
-        ":join_flow",
-        ":join_prompt",
         ":spawn_screen_exit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -218,23 +197,6 @@ cc_test(
         ":death_zoom",
         "//src/unbound/render:api",
         "//unbound/common:types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The funnel dialog column's stacking rule: pure arithmetic, no ImGui/renderer.
-cc_library(
-    name = "funnel_dialog_layout",
-    hdrs = ["funnel_dialog_layout.hpp"],
-    visibility = ["//visibility:public"],
-)
-
-cc_test(
-    name = "funnel_dialog_layout_test",
-    srcs = ["funnel_dialog_layout_test.cc"],
-    deps = [
-        ":funnel_dialog_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

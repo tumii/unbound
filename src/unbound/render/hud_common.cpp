@@ -435,7 +435,7 @@ namespace {
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Top CENTRE, below the default `score` HUD element (which draws the team scores/phase clock):
     // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
-    // bottom-left to the ego status bars, and the top-right to the map-select loadout panel.
+    // bottom-left to the ego status bars, and the top-right to the spawn screen's panel column.
     ImGui::SetNextWindowPos(
         ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_match_hud_top_px),
         ImGuiCond_Always, ImVec2(0.5f, 0.0f));
@@ -487,71 +487,6 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
                                  static_cast<int>(match.banner_color.b * 255.0f),
                                  static_cast<int>(match.banner_alpha * 255.0f));
     draw_list->AddText(ImGui::GetFont(), font_size, pos, color, match.banner_text.c_str());
-}
-
-void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int /*window_height*/,
-                    float column_anchor_top_y, SpawnConfirmSpec const& confirm) {
-    if (!prompt.show && !confirm.show) return;
-
-    // ISSUE 26-10-25-01 Join prompt "no button on steps 1 and 2" rule has no test
-    bool const team_or_loadout_step = prompt.show && (prompt.step == 1 || prompt.step == 2);
-    bool const show_confirm = confirm.show && !team_or_loadout_step;
-    bool const takes_input = show_confirm;
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-                             ImGuiWindowFlags_NoSavedSettings;
-    if (!takes_input) flags |= ImGuiWindowFlags_NoInputs;
-
-    // Fixed top-right corner, same edge as main.cpp's Loadout panel and the same FIXED width
-    // (view_tuning.hpp's k_funnel_dialog_width_px) -- text wraps within it (PushTextWrapPos
-    // below) instead of auto-sizing wide enough to bleed back over the map.
-    // `column_anchor_top_y` is the caller's own stacking decision (funnel_dialog_layout.hpp).
-    ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px, column_anchor_top_y),
-        ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(unbound::k_join_prompt_bg_alpha);
-    ImGui::Begin("JoinPrompt", nullptr, flags);
-    ImGui::PushTextWrapPos(0.0f);  // wrap at the window's own (now fixed) right edge
-
-    if (prompt.show) {
-        SDL_FColor const accent = prompt.tone == ui::JoinPromptTone::k_step
-                                      ? unbound::k_join_prompt_step_color
-                                      : unbound::k_join_prompt_resting_color;
-        ImGui::SetWindowFontScale(unbound::k_join_prompt_title_scale);
-        ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.title);
-        ImGui::SetWindowFontScale(1.0f);
-        if (prompt.step > 0) {
-            ImGui::TextColored(
-                ImVec4(unbound::k_join_prompt_hint_color.r, unbound::k_join_prompt_hint_color.g,
-                       unbound::k_join_prompt_hint_color.b, 1.0f),
-                "step %u of %u", static_cast<unsigned>(prompt.step),
-                static_cast<unsigned>(ui::k_join_prompt_step_count));
-        }
-        ImGui::Separator();
-        // A prompt with no key to press (the out-of-zone refusal) is all action.
-        if (prompt.keys[0] != '\0') {
-            ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.keys);
-            ImGui::SameLine();
-        }
-        ImGui::TextUnformatted(prompt.action);
-        if (prompt.aside_keys[0] != '\0') {
-            ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.aside_keys);
-            ImGui::SameLine();
-            ImGui::TextUnformatted(prompt.aside_action);
-        }
-    }
-
-    if (show_confirm) {
-        ImGui::BeginDisabled(!confirm.enabled);
-        if (ImGui::Button(confirm.label, ImVec2(-FLT_MIN, 0.0f)) && confirm.on_click) {
-            confirm.on_click();
-        }
-        ImGui::EndDisabled();
-    }
-
-    ImGui::PopTextWrapPos();
-    ImGui::End();
 }
 
 void drawTutorialPanel(ui::TutorialView const& view, ui::TutorialKeyNames const& names,

@@ -896,7 +896,6 @@ cc_library(
         ":hud_overlay_tuning",
         ":view_tuning",
         ":visuals",
-        "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:spawn_marker",
         "//src/unbound/ui:tutorial_view",

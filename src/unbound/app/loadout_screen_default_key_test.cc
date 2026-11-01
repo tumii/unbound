@@ -7,7 +7,7 @@
 #include "src/unbound/ui/join_prompt.hpp"
 
 // The loadout screen's default key is named in three places: the schema default, the shipped
-// input file and the join prompt's hint. They must agree, whatever the letter is.
+// input file and the funnel's key hint. They must agree, whatever the letter is.
 namespace unbound {
 namespace {
 
@@ -30,7 +30,7 @@ TEST(LoadoutScreenDefaultKeyTest, ShippedInputFileMatchesSchemaDefault) {
     EXPECT_EQ(parsed.config.bind_loadout_screen.secondary, d.bind_loadout_screen.secondary);
 }
 
-TEST(LoadoutScreenDefaultKeyTest, JoinPromptHintNamesSchemaDefault) {
+TEST(LoadoutScreenDefaultKeyTest, KeyHintNamesSchemaDefault) {
     EXPECT_EQ(std::string{ui::k_loadout_screen_key_hint}, GameConfig{}.bind_loadout_screen.primary);
 }
 

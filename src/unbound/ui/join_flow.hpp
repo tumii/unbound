@@ -231,8 +231,8 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
 /// \brief Whether the funnel's own input (team/suit keys, F8) should answer right
 ///   now.
 /// \detail `on_map_screen` is the ordinary case (whatever screen shows the
-///   picker). A watcher's OWN screen also answers to it -- its prompt promises
-///   "F1-F4 to join in whenever you want" -- even while the app's own render
+///   picker). A watcher's OWN screen also answers to it -- the team panel offers
+///   the team keys to a watcher -- even while the app's own render
 ///   mode still reads "playing" for the spectator cameras' unrelated sake; that
 ///   collision (one render mode, two meanings) is exactly what leaves a watcher
 ///   with no working way back if this is missed. `on_map_screen` is supplied by

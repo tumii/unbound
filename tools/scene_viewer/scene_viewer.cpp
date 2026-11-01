@@ -42,7 +42,6 @@
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/time_scale.hpp"
-#include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
