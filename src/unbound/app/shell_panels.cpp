@@ -11,6 +11,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 
@@ -180,6 +181,248 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
     float const height = ImGui::GetWindowHeight();
     ImGui::End();
     return height;
+}
+
+namespace {
+
+/// \brief A collapsed panel's title size, as a multiple of the font size (the SPAWN NOW label's).
+constexpr float k_panel_title_font_scale = 2.0f;
+/// \brief The panels' backdrop alpha, the value of the join prompt's backdrop.
+constexpr float k_funnel_panel_bg_alpha = 0.72f;
+/// \brief The text colour on a glowing button.
+constexpr ImVec4 k_glow_text{0.06f, 0.06f, 0.08f, 1.0f};
+/// \brief The fill of a glowing button that is not a team button.
+constexpr ImVec4 k_glow_fill{0.92f, 0.92f, 0.92f, 1.0f};
+/// \brief The nag border's thickness, px.
+constexpr float k_nag_border_px = 3.0f;
+/// \brief A loadout row's suit letter column width, px.
+constexpr float k_suit_letter_column_px = 16.0f;
+/// \brief A loadout row's readout column width, px.
+constexpr float k_suit_count_column_px = 56.0f;
+/// \brief The flags every window of the column shares.
+constexpr ImGuiWindowFlags k_funnel_window_flags =
+    ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
+    ImGuiWindowFlags_NoScrollWithMouse;
+
+/// \brief Places the next window on `rect`.
+void placeNextWindow(ui::PanelRect const& rect) {
+    ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_Always);
+}
+
+/// \brief A button that glows in `glow_fill` when set: fill, hover and active take that colour,
+///   the text k_glow_text. Returns whether it was clicked.
+bool glowButton(char const* label, ImVec2 size, std::optional<ImVec4> glow_fill) {
+    if (glow_fill.has_value()) {
+        ImGui::PushStyleColor(ImGuiCol_Button, *glow_fill);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, *glow_fill);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, *glow_fill);
+        ImGui::PushStyleColor(ImGuiCol_Text, k_glow_text);
+    }
+    bool const clicked = ImGui::Button(label, size);
+    if (glow_fill.has_value()) ImGui::PopStyleColor(4);
+    return clicked;
+}
+
+/// \brief k_glow_fill when `glowing`, else nullopt.
+std::optional<ImVec4> plainGlow(bool glowing) {
+    return glowing ? std::optional<ImVec4>(k_glow_fill) : std::nullopt;
+}
+
+/// \brief `team`'s effect colour, opaque.
+ImVec4 teamGlowFill(ColorPalette const& palette, std::uint8_t team) {
+    Color const effect = paletteTeam(palette, team).effect;
+    return ImVec4(static_cast<float>(effect.r) / 255.0f, static_cast<float>(effect.g) / 255.0f,
+                  static_cast<float>(effect.b) / 255.0f, 1.0f);
+}
+
+/// \brief Draws `title` centred in `rect` at k_panel_title_font_scale, in the current window's
+///   text colour and style alpha.
+void drawPanelTitle(char const* title, ui::PanelRect const& rect) {
+    float const size = ImGui::GetFontSize() * k_panel_title_font_scale;
+    ImVec2 const text_size =
+        ImGui::GetFont()->CalcTextSizeA(size, std::numeric_limits<float>::max(), 0.0f, title);
+    ImVec2 const position{rect.x + ((rect.w - text_size.x) * 0.5f),
+                          rect.y + ((rect.h - text_size.y) * 0.5f)};
+    ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), size, position,
+                                        ImGui::GetColorU32(ImGuiCol_Text), title);
+}
+
+/// \brief The active team panel's contents; reports the hovered team through `hovered`.
+void drawTeamPanelBody(FunnelColumnView const& view, FunnelColumnActions const& actions,
+                       std::optional<std::uint8_t>* hovered) {
+    ui::JoinFunnel const& funnel = view.funnel;
+    float const inner_w = ImGui::GetContentRegionAvail().x;
+    int const team_rows = funnel.team_count > 0 ? funnel.team_count : 1;
+    for (int row = 0; row < team_rows; ++row) {
+        std::uint8_t const team =
+            funnel.team_count > 0 ? static_cast<std::uint8_t>(row + 1) : k_merc_team;
+        std::string const label =
+            teamDisplayName(team) + "  (F" + std::to_string(funnel.team_count > 0 ? team : 1) + ")";
+        bool const glowing = !funnel.watching && funnel.team == team;
+        ImGui::PushID(team);
+        bool const clicked = glowButton(
+            label.c_str(), ImVec2(inner_w, ui::k_funnel_team_button_height_px),
+            glowing ? std::optional<ImVec4>(teamGlowFill(*view.palette, team)) : std::nullopt);
+        if (ImGui::IsItemHovered()) *hovered = team;
+        ImGui::PopID();
+        if (clicked && actions.request_team) actions.request_team(team);
+    }
+    bool const teamed = funnel.team_count > 0;
+    float const half_w = (inner_w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    if (teamed) {
+        std::string const auto_label = std::string("AUTO  (") + ui::k_auto_team_key_hint + ")";
+        if (glowButton(auto_label.c_str(), ImVec2(half_w, ui::k_funnel_auto_spectate_height_px),
+                       plainGlow(funnel.auto_pending)) &&
+            actions.request_auto_team) {
+            actions.request_auto_team();
+        }
+        ImGui::SameLine();
+    }
+    std::string const spectate_label =
+        std::string(ui::isLocalDuelist(*view.match) ? "FORFEIT  (" : "SPECTATE  (") +
+        ui::k_spectate_key_hint + ")";
+    if (glowButton(spectate_label.c_str(),
+                   ImVec2(teamed ? half_w : inner_w, ui::k_funnel_auto_spectate_height_px),
+                   plainGlow(funnel.watching)) &&
+        actions.request_spectate) {
+        actions.request_spectate();
+    }
+}
+
+/// \brief The active loadout panel's contents: nine rows and EDIT LOADOUTS.
+void drawLoadoutPanelBody(FunnelColumnView const& view, FunnelColumnActions const& actions) {
+    float const inner_w = ImGui::GetContentRegionAvail().x;
+    float const spacing = ImGui::GetStyle().ItemSpacing.x;
+    float const row_button_w =
+        inner_w - k_suit_letter_column_px - k_suit_count_column_px - (2.0f * spacing);
+    for (int i = 1; i <= 9; ++i) {
+        Loadout const loadout = loadoutFromConfig(*view.config, i);
+        auto const suit_index = static_cast<std::size_t>(loadout.suit);
+        std::string const label = std::to_string(i) + "  " + loadoutName(*view.config, i);
+        bool const glowing = view.funnel.loadout_confirmed && view.selected_loadout == i;
+        ImGui::PushID(i);
+        ImGui::BeginDisabled(!view.suit_open[suit_index] || !view.funnel.team.has_value());
+        bool const clicked =
+            glowButton(label.c_str(), ImVec2(row_button_w, ui::k_funnel_loadout_row_height_px),
+                       plainGlow(glowing));
+        ImVec2 const row_min = ImGui::GetItemRectMin();
+        ImVec2 const row_max = ImGui::GetItemRectMax();
+        float const text_y = row_min.y + ((row_max.y - row_min.y - ImGui::GetFontSize()) * 0.5f);
+        char const letter[2] = {ui::suitLetter(loadout.suit), '\0'};
+        float const letter_x = row_max.x + spacing +
+                               ((k_suit_letter_column_px - ImGui::CalcTextSize(letter).x) * 0.5f);
+        std::string const readout = ui::suitCountText(view.suit_counts[suit_index]);
+        float const readout_x = row_max.x + (2.0f * spacing) + k_suit_letter_column_px +
+                                k_suit_count_column_px - ImGui::CalcTextSize(readout.c_str()).x;
+        ImU32 const text_color = ImGui::GetColorU32(ImGuiCol_Text);
+        ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddText(ImVec2(letter_x, text_y), text_color, letter);
+        draw_list->AddText(ImVec2(readout_x, text_y), text_color, readout.c_str());
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        if (clicked && actions.choose_loadout) actions.choose_loadout(i, loadout);
+    }
+    std::string const edit_label = "EDIT LOADOUTS  (" + view.edit_key + ")";
+    ImGui::BeginDisabled(!view.edit_loadouts_enabled);
+    if (ImGui::Button(edit_label.c_str(), ImVec2(inner_w, ui::k_funnel_edit_loadouts_height_px)) &&
+        actions.open_loadout_editor) {
+        actions.open_loadout_editor();
+    }
+    ImGui::EndDisabled();
+}
+
+/// \brief The active spawn panel's contents: `text` centred, wrapped at the inner width.
+void drawSpawnPanelBody(char const* text) {
+    ImVec2 const avail = ImGui::GetContentRegionAvail();
+    ImVec2 const start = ImGui::GetCursorPos();
+    ImVec2 const block = ImGui::CalcTextSize(text, nullptr, false, avail.x);
+    float const text_x = start.x + ((avail.x - block.x) * 0.5f);
+    ImGui::SetCursorPos(ImVec2(text_x, start.y + ((avail.y - block.y) * 0.5f)));
+    ImGui::PushTextWrapPos(text_x + block.x + 1.0f);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+}
+
+/// \brief Opens a column panel window at `rect` and `state`'s alpha and draws what its state asks
+///   for; `body` draws an active panel's contents. Draws the nag border when `nagging`.
+template <typename Body>
+void drawColumnPanel(char const* window_name, char const* title, ui::PanelRect const& rect,
+                     ui::PanelState state, bool nagging, FunnelColumnActions const& actions,
+                     Body const& body) {
+    placeNextWindow(rect);
+    ImGui::SetNextWindowBgAlpha(k_funnel_panel_bg_alpha);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ui::panelAlpha(state));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                        ImVec2(ui::k_funnel_panel_padding_px, ui::k_funnel_panel_padding_px));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+                        ImVec2(ImGui::GetStyle().ItemSpacing.x, ui::k_funnel_row_gap_px));
+    ImGuiWindowFlags const flags =
+        k_funnel_window_flags |
+        (state == ui::PanelState::k_locked ? ImGuiWindowFlags_NoInputs : ImGuiWindowFlags_None);
+    ImGui::Begin(window_name, nullptr, flags);
+    if (state == ui::PanelState::k_active) {
+        body();
+    } else {
+        drawPanelTitle(title, rect);
+    }
+    if (state == ui::PanelState::k_done) {
+        ImGui::SetCursorScreenPos(ImVec2(rect.x, rect.y));
+        if (ImGui::InvisibleButton("##reopen", ImVec2(rect.w, rect.h)) && actions.open_team_panel) {
+            actions.open_team_panel();
+        }
+    }
+    ImGui::PopStyleVar(3);
+    if (nagging) {
+        float const inset = k_nag_border_px * 0.5f;
+        ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+        ImVec2 const rect_min{rect.x, rect.y};
+        ImVec2 const rect_max{rect.x + rect.w, rect.y + rect.h};
+        ImVec4 const nag_color{k_banner_alert_color.r, k_banner_alert_color.g,
+                               k_banner_alert_color.b, k_banner_alert_color.a};
+        draw_list->PushClipRect(rect_min, rect_max, false);
+        draw_list->AddRect(ImVec2(rect_min.x + inset, rect_min.y + inset),
+                           ImVec2(rect_max.x - inset, rect_max.y - inset),
+                           ImGui::ColorConvertFloat4ToU32(nag_color), 0.0f, 0, k_nag_border_px);
+        draw_list->PopClipRect();
+    }
+    ImGui::End();
+}
+
+}  // namespace
+
+void drawFunnelColumn(FunnelColumnView const& view, FunnelColumnActions const& actions) {
+    bool const nag_shows = view.nag_panel.has_value() && !view.nag_blink_on;
+    auto const nagging = [&](ui::FunnelPanelId panel) {
+        return nag_shows && *view.nag_panel == panel;
+    };
+
+    std::optional<std::uint8_t> hovered;
+    drawColumnPanel("##funnel_team", ui::k_team_panel_title, view.layout.team, view.panels.team,
+                    nagging(ui::FunnelPanelId::k_team), actions,
+                    [&] { drawTeamPanelBody(view, actions, &hovered); });
+    if (actions.hovered_team) actions.hovered_team(hovered);
+
+    if (!view.panels.scoreboard_over_lower) {
+        drawColumnPanel("##funnel_loadout", ui::k_loadout_panel_title, view.layout.loadout,
+                        view.panels.loadout, nagging(ui::FunnelPanelId::k_loadout), actions,
+                        [&] { drawLoadoutPanelBody(view, actions); });
+        drawColumnPanel("##funnel_spawn", ui::k_spawn_panel_title, view.layout.spawn,
+                        view.panels.spawn, nagging(ui::FunnelPanelId::k_spawn), actions,
+                        [&] { drawSpawnPanelBody(view.spawn_text); });
+    }
+
+    placeNextWindow(view.layout.settings);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::Begin("##funnel_settings", nullptr,
+                 k_funnel_window_flags | ImGuiWindowFlags_NoBackground);
+    ImGui::PopStyleVar();
+    if (ImGui::Button("Settings", ImVec2(view.layout.settings.w, view.layout.settings.h)) &&
+        actions.open_settings) {
+        actions.open_settings();
+    }
+    ImGui::End();
 }
 
 namespace {

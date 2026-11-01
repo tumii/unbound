@@ -13,9 +13,11 @@
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/tutorial/shell_state.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -104,6 +106,55 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
                       GameConfig const& config, std::optional<int> selected_loadout,
                       std::array<bool, 3> const& suit_open, int window_width,
                       FunnelPanelActions const& actions);
+
+/// \brief What the spawn screen's column shows this frame.
+struct FunnelColumnView {
+    ui::FunnelPanels panels;
+    ui::FunnelColumnLayout layout;
+    ui::JoinFunnel funnel;
+    MatchViewState const* match = nullptr;       ///< never null
+    GameConfig const* config = nullptr;          ///< never null; loadout rows and names
+    ColorPalette const* palette = nullptr;       ///< never null; team glow colours
+    std::optional<int> selected_loadout;         ///< 1..9, the row pending_loadout came from
+    std::array<bool, 3> suit_open{};             ///< index = SuitType: the team may field it
+    std::array<ui::SuitCount, 3> suit_counts{};  ///< index = SuitType
+    char const* spawn_text = "";                 ///< ui::spawnPanelText
+    std::optional<ui::FunnelPanelId> nag_panel;  ///< the owed panel during an exit nag
+    bool nag_blink_on = true;                    ///< ui::spawnZoneBlinkOn of the nag's age
+    std::string edit_key;                        ///< the loadout editor key's label
+    bool edit_loadouts_enabled = true;
+};
+
+/// \brief What the column's controls do. Each may be empty: the control draws, a click is a no-op.
+struct FunnelColumnActions {
+    std::function<void(std::uint8_t team)> request_team;
+    std::function<void()> request_auto_team;
+    std::function<void()> request_spectate;
+    std::function<void(int index, Loadout const&)> choose_loadout;  ///< index 1..9
+    std::function<void()> open_team_panel;      ///< a click on the done SELECT TEAM panel
+    std::function<void()> open_loadout_editor;  ///< EDIT LOADOUTS
+    std::function<void()> open_settings;        ///< Settings
+    /// Called once per draw: the team whose button the mouse is over, nullopt when none.
+    std::function<void(std::optional<std::uint8_t>)> hovered_team;
+};
+
+/// \brief Submits the spawn screen's right column: the team, loadout and spawn panels in their
+///   `view.layout` rects at ui::panelAlpha of their state, and the Settings button at full alpha.
+/// \pre An ImGui frame is open; the view's pointers are non-null.
+/// \detail A k_locked panel shows its title centred at 2x and takes no input; the k_done team
+///   panel shows its title and is one click target (`open_team_panel`). The active team panel
+///   shows a full-width button per team, labelled with the team's name and F key (teamless: one
+///   MERC button for team 0), then AUTO and SPECTATE/FORFEIT at half width each (teamless:
+///   spectate at full width, no AUTO; FORFEIT while ui::isLocalDuelist). The active loadout panel
+///   shows nine rows (button, suit letter, ui::suitCountText readout), a row disabled while its
+///   suit is closed or no team is picked, then EDIT LOADOUTS, disabled while
+///   `!edit_loadouts_enabled`. The active spawn panel shows `spawn_text`. The chosen team (while
+///   not watching), AUTO while pending, SPECTATE while watching and the confirmed loadout's row
+///   glow: dark text on a bright fill, a team in its effect colour. The nag border shows on
+///   `nag_panel` while `!nag_blink_on`, at full alpha. While `panels.scoreboard_over_lower` the
+///   loadout and spawn panels are not submitted: the caller draws the compact scoreboard in
+///   `layout.scoreboard` after this call. ImGui; not unit-tested.
+void drawFunnelColumn(FunnelColumnView const& view, FunnelColumnActions const& actions);
 
 /// \brief The name dialog's edit state, owned by main.cpp for the dialog's lifetime.
 /// \detail `name` is the edit buffer (k_tutorial_name_max_bytes + 1 bytes, NUL-terminated);
