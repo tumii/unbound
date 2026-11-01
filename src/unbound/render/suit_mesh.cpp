@@ -15,6 +15,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/surface_nets.hpp"
@@ -1644,8 +1645,8 @@ EntityMeshData chinShell(suit::SuitType suit, FrameOffsetMm joint) {
 
 }  // namespace
 
-std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
-    suit::SuitType suit, [[maybe_unused]] render::SuitMeshStyle const& style) {
+std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
+                                                            render::SuitMeshStyle const& style) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
@@ -1704,7 +1705,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
         meshes[i] = partMesh(part, joint, context);
         if (hasAnatomy(part.kind)) {
             meshes[i].base = buildUndersuitPartMesh(suit, i);
-            if (layout.scale_mail && scaleMailCovers(part.kind)) {
+            if (skinOnSuit(style.skin, layout.scale_mail) && scaleMailCovers(part.kind)) {
                 std::uint32_t const tone = mailTone(MeshTone::k_undersuit, mailAxis(part, joint));
                 for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
             }

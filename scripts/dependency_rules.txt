@@ -669,6 +669,7 @@ render:mail_pattern -> render:entity_vertex
 render:mail_pattern -> render:faction_style
 render:entity_renderer -> render:mail_pattern
 render:entity_effects -> render:mail_pattern
+render:suit_mesh -> render:mail_pattern
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh

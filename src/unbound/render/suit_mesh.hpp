@@ -229,13 +229,18 @@ struct SuitPartMeshes {
 ///   0`; for `k_upper_arm` with `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with
 ///   `A.pelvis_chevrons == 0 && A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with
 ///   `A.thigh_chevrons == 0` (the light).
-///   Scale mail: with `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy
+///   Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every vertex of
+///   the part's anatomy
 ///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings keep their
 ///   tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`,
 ///   `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the
 ///   signed model axis nearest the part's rest direction `b - a` in its bone frame (ties: `y`
 ///   before `z` before `x`); a left part's axis is its right twin's mirrored (`k_pos_x` and
-///   `k_neg_x` swap). No other vertex has the mail bit, and none on a suit without `A.scale_mail`.
+///   `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which `skinOnSuit`
+///   is false. A later mesh takes the faction's skin the same way: a vertex toned
+///   `mailTone(k_undersuit, axis)`, `axis` the signed mesh axis its rows run along, draws as the
+///   skin in the undersuit colour, armour draws carrying the faction's pattern whenever the armour
+///   layer is drawn.
 ///   No base vertex is `k_secondary`; the only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
