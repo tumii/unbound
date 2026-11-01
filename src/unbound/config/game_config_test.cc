@@ -154,8 +154,6 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.bind_ski.primary, GameConfig{}.bind_ski.primary);
 }
 
-// The kill-cam is on by default and can be turned off; SPAWN NOW's binding parses
-// and survives a serialize round trip.
 TEST(GameConfigTest, AutoCloseSpawnScreenDefaultsOnAndRoundTripsOff) {
     EXPECT_TRUE(GameConfig{}.auto_close_spawn_screen);
     std::vector<std::string> warnings;
@@ -166,6 +164,42 @@ TEST(GameConfigTest, AutoCloseSpawnScreenDefaultsOnAndRoundTripsOff) {
     EXPECT_FALSE(parseGameConfig(serializeGameConfig(off), &warnings).auto_close_spawn_screen);
 }
 
+TEST(GameConfigTest, AutoCloseSpawnScreenIsAnAdvancedGameDomainBool) {
+    auto const& descriptors = fieldDescriptors();
+    auto const it =
+        std::find_if(descriptors.begin(), descriptors.end(),
+                     [](FieldDescriptor const& f) { return f.key == "auto_close_spawn_screen"; });
+    ASSERT_NE(it, descriptors.end());
+    EXPECT_EQ(it->section, ConfigSection::k_game);
+    EXPECT_TRUE(it->advanced);
+    EXPECT_FALSE(it->hidden);
+    BoolField const* field = std::get_if<BoolField>(&it->spec);
+    ASSERT_NE(field, nullptr);
+    EXPECT_EQ(field->member, &GameConfig::auto_close_spawn_screen);
+}
+
+TEST(GameConfigTest, AutoCloseSpawnScreenSchemaEntryIsMarkedAdvanced) {
+    std::string const schema = configSchemaJson();
+    std::size_t const pos = schema.find("\"key\":\"auto_close_spawn_screen\"");
+    ASSERT_NE(pos, std::string::npos) << schema;
+    std::size_t const next = schema.find("\"key\":\"", pos + 1);
+    std::string const entry =
+        schema.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
+    EXPECT_NE(entry.find("\"advanced\":true"), std::string::npos) << entry;
+}
+
+TEST(GameConfigTest, AutoCloseSpawnScreenRoundTripsThroughTheGameDomain) {
+    GameConfig off;
+    off.auto_close_spawn_screen = false;
+    DomainParseResult const game = parseGameConfigDomain(
+        ConfigSection::k_game, serializeGameConfigDomain(ConfigSection::k_game, off));
+    EXPECT_TRUE(game.ok());
+    EXPECT_TRUE(game.warnings.empty());
+    EXPECT_FALSE(game.config.auto_close_spawn_screen);
+}
+
+// The kill-cam is on by default and can be turned off; SPAWN NOW's binding parses
+// and survives a serialize round trip.
 TEST(GameConfigTest, KillCamDefaultsOnAndParsesOff) {
     EXPECT_TRUE(GameConfig{}.kill_cam);
     std::vector<std::string> warnings;
