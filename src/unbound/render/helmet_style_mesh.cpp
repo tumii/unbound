@@ -8,6 +8,7 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/anatomy_mesh.hpp"
@@ -47,18 +48,6 @@ constexpr double k_merc_face_start_half_mm = 500.0;
 constexpr double k_merc_weld_mm = 0.01;
 /// \brief The longest step (mm) between two points of a stitch's grid.
 constexpr double k_merc_stitch_step_mm = 4.0;
-/// \brief The azimuth (degrees) of a blade's root on the side of the helmet.
-constexpr double k_merc_blade_root_azimuth_deg = 80.0;
-/// \brief The elevation (degrees) of a blade's upper root.
-constexpr double k_merc_blade_root_top_elevation_deg = 10.0;
-/// \brief The elevation (degrees) of a blade's lower root.
-constexpr double k_merc_blade_root_bottom_elevation_deg = -20.0;
-/// \brief The azimuth (degrees) of a blade's tip: far enough round that the tip, held inside the
-///   head-reach sphere, lies behind the rearmost facet vertex on every suit.
-constexpr double k_merc_blade_tip_azimuth_deg = 160.0;
-/// \brief The elevation (degrees) of a blade's tip.
-constexpr double k_merc_blade_tip_elevation_deg = 15.0;
-
 /// \brief `v` in millimetres.
 double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
@@ -354,7 +343,7 @@ MercBlade rightBlade(suit::SuitType suit, std::vector<MercPlane> const& facets) 
                              .point;
     Point const tip =
         moved(center, directionAt(k_merc_blade_tip_azimuth_deg, k_merc_blade_tip_elevation_deg),
-              mmOf(land.head_reach) - k_merc_blade_tip_margin_mm);
+              k_merc_blade_reach_share * mmOf(land.head_reach));
     Point inward = unitOf(crossOf(moved(bottom, top, -1.0), moved(tip, top, -1.0)));
     if (inward[0] > 0.0) inward = moved({}, inward, -1.0);
     std::array<Point, 3> const outer{top, bottom, tip};
