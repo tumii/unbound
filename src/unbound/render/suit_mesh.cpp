@@ -15,6 +15,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/surface_nets.hpp"
@@ -1254,6 +1255,7 @@ EntityMeshData mirroredPart(EntityMeshData const& mesh) {
     for (EntityVertex& vertex : mirrored.vertices) {
         std::optional<MeshAxis> const axis = mailAxisOf(vertex.tone);
         if (!axis.has_value()) continue;
+        vertex.skin_ring[1] = -vertex.skin_ring[1];
         if (*axis == MeshAxis::k_pos_x) {
             vertex.tone = mailTone(paletteToneOf(vertex.tone), MeshAxis::k_neg_x);
         } else if (*axis == MeshAxis::k_neg_x) {
@@ -1642,10 +1644,148 @@ EntityMeshData chinShell(suit::SuitType suit, FrameOffsetMm joint) {
     return mesh;
 }
 
+/// \brief The part of a skin chain: its mesh, axis and the offset of its `t` in the chain's frame.
+struct SkinLink {
+    std::reference_wrapper<EntityMeshData> mesh;
+    MeshAxis along = MeshAxis::k_neg_y;
+    float offset = 0.0f;
+};
+
+/// \brief Joins `links` (one chain of baked parts): one mean girth, and `skin_t_mm` running on
+///   across each junction, the middle of two neighbours' overlap, scaled per part by the mean
+///   girth over its own. Consecutive runs on different axes are joined apart.
+///   A mesh with no baked ring (empty, or of no extent across its axis) is left out.
+void joinSkinChain(std::vector<SkinLink> links) {
+    auto const range = [](SkinLink const& link) {
+        float low = link.mesh.get().vertices.front().skin_t_mm + link.offset;
+        float high = low;
+        for (EntityVertex const& vertex : link.mesh.get().vertices) {
+            low = std::min(low, vertex.skin_t_mm + link.offset);
+            high = std::max(high, vertex.skin_t_mm + link.offset);
+        }
+        return std::pair<float, float>{low, high};
+    };
+    std::erase_if(links, [](SkinLink const& link) {
+        return link.mesh.get().vertices.empty() ||
+               link.mesh.get().vertices.front().skin_girth_mm <= 0.0f;
+    });
+    std::size_t begin = 0;
+    while (begin < links.size()) {
+        std::size_t end = begin + 1;
+        while (end < links.size() && links[end].along == links[begin].along) ++end;
+        std::span<SkinLink> run(links.data() + begin, end - begin);
+        std::ranges::stable_sort(run, {}, [&](SkinLink const& link) {
+            auto const [low, high] = range(link);
+            return low + high;
+        });
+        float mean = 0.0f;
+        for (SkinLink const& link : run) mean += link.mesh.get().vertices.front().skin_girth_mm;
+        mean /= static_cast<float>(run.size());
+        float previous_end = 0.0f;
+        float placed_end = 0.0f;
+        for (std::size_t i = 0; i < run.size(); ++i) {
+            auto const [low, high] = range(run[i]);
+            float const own = run[i].mesh.get().vertices.front().skin_girth_mm;
+            float const scale = mean / own;
+            float const junction = i == 0 ? low : 0.5f * (previous_end + low);
+            float const start = i == 0 ? low : placed_end;
+            for (EntityVertex& vertex : run[i].mesh.get().vertices) {
+                vertex.skin_t_mm = start + scale * (vertex.skin_t_mm + run[i].offset - junction);
+                vertex.skin_girth_mm = mean;
+            }
+            if (i + 1 < run.size()) {
+                float const next_low = range(run[i + 1]).first;
+                float const next_junction = 0.5f * (high + next_low);
+                placed_end = start + scale * (next_junction - junction);
+            }
+            previous_end = high;
+        }
+        begin = end;
+    }
+}
+
 }  // namespace
 
-std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
-    suit::SuitType suit, [[maybe_unused]] render::SuitMeshStyle const& style) {
+void bakeSkinRing(EntityMeshData& mesh, MeshAxis along) {
+    if (mesh.vertices.empty()) return;
+    constexpr std::size_t k_bins = 72;
+    constexpr float k_tau = 6.2831853f;
+    float const bin_angle = k_tau / static_cast<float>(k_bins);
+    std::array<float, 3> const a = meshAxisVector(along);
+    std::array<float, 3> const e2 = a[1] != 0.0f ? std::array<float, 3>{0.0f, 0.0f, 1.0f}
+                                                 : std::array<float, 3>{0.0f, 1.0f, 0.0f};
+    std::array<float, 3> const e1{a[1] * e2[2] - a[2] * e2[1], a[2] * e2[0] - a[0] * e2[2],
+                                  a[0] * e2[1] - a[1] * e2[0]};
+    auto const dot = [](std::array<float, 3> const& u, std::array<float, 3> const& v) {
+        return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    };
+    float centre1 = 0.0f;
+    float centre2 = 0.0f;
+    for (EntityVertex const& vertex : mesh.vertices) {
+        centre1 += dot(vertex.position, e1);
+        centre2 += dot(vertex.position, e2);
+    }
+    centre1 /= static_cast<float>(mesh.vertices.size());
+    centre2 /= static_cast<float>(mesh.vertices.size());
+    auto const angle_of = [&](EntityVertex const& vertex) {
+        return std::atan2(dot(vertex.position, e1) - centre1, dot(vertex.position, e2) - centre2);
+    };
+    std::array<float, k_bins> radius{};
+    std::array<int, k_bins> count{};
+    for (EntityVertex const& vertex : mesh.vertices) {
+        float const bin = (angle_of(vertex) + k_tau / 2.0f) / bin_angle;
+        std::size_t const i = std::min(static_cast<std::size_t>(bin), k_bins - 1);
+        radius[i] +=
+            std::hypot(dot(vertex.position, e1) - centre1, dot(vertex.position, e2) - centre2);
+        ++count[i];
+    }
+    float last = 0.0f;
+    for (std::size_t i = 0; i < 2 * k_bins; ++i) {
+        std::size_t const b = i % k_bins;
+        if (i < k_bins && count[b] > 0) {
+            radius[b] /= static_cast<float>(count[b]);
+            last = radius[b];
+        } else if (count[b] == 0) {
+            radius[b] = last;
+        } else {
+            last = radius[b];
+        }
+    }
+    for (int pass = 0; pass < 3; ++pass) {
+        std::array<float, k_bins> const previous = radius;
+        for (std::size_t i = 0; i < k_bins; ++i) {
+            radius[i] = 0.25f * previous[(i + k_bins - 1) % k_bins] + 0.5f * previous[i] +
+                        0.25f * previous[(i + 1) % k_bins];
+        }
+    }
+    std::array<float, k_bins + 1> walked{};
+    for (std::size_t i = 0; i < k_bins; ++i) {
+        float const r0 = radius[i];
+        float const r1 = radius[(i + 1) % k_bins];
+        walked[i + 1] = walked[i] + std::hypot(0.5f * (r0 + r1) * bin_angle, r1 - r0);
+    }
+    float const girth = walked[k_bins];
+    if (girth <= 0.0f) return;
+    for (EntityVertex& vertex : mesh.vertices) {
+        float const place = (angle_of(vertex) + k_tau / 2.0f) / bin_angle - 0.5f;
+        float const whole = std::floor(place);
+        float const share = place - whole;
+        float s = 0.0f;
+        if (whole < 0.0f) {
+            s = (walked[k_bins - 1] - girth) * (1.0f - share) + walked[0] * share;
+        } else {
+            auto const i = std::min(static_cast<std::size_t>(whole), k_bins - 1);
+            s = walked[i] * (1.0f - share) + walked[i + 1] * share;
+        }
+        float const phi = k_tau * s / girth;
+        vertex.skin_ring = {std::cos(phi), std::sin(phi)};
+        vertex.skin_girth_mm = girth;
+        vertex.skin_t_mm = dot(vertex.position, a);
+    }
+}
+
+std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
+                                                            render::SuitMeshStyle const& style) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
@@ -1704,9 +1844,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
         meshes[i] = partMesh(part, joint, context);
         if (hasAnatomy(part.kind)) {
             meshes[i].base = buildUndersuitPartMesh(suit, i);
-            if (layout.scale_mail && scaleMailCovers(part.kind)) {
+            if (skinOnSuit(style.skin, layout.scale_mail) && scaleMailCovers(part.kind)) {
                 std::uint32_t const tone = mailTone(MeshTone::k_undersuit, mailAxis(part, joint));
                 for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
+                bakeSkinRing(meshes[i].base, mailAxis(part, joint));
             }
         }
         if (part.kind == BodyPartKind::k_head) {
@@ -1714,6 +1855,27 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
             if (layout.chin_shell) meshes[i].armor = chinShell(suit, joint);
         }
     }
+    auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {
+        std::vector<SkinLink> links;
+        for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
+            BodyPart const& part = body[i];
+            if (part.side == BodySide::k_left) continue;
+            if (std::ranges::find(kinds, part.kind) == kinds.end()) continue;
+            if (!skinOnSuit(style.skin, layout.scale_mail) || !scaleMailCovers(part.kind)) continue;
+            FrameOffsetMm const joint =
+                skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+            MeshAxis const along = mailAxis(part, joint);
+            P3 const shift = localPoint(part.a, FrameOffsetMm{}) - localPoint(part.a, joint);
+            std::array<float, 3> const a = meshAxisVector(along);
+            links.push_back(
+                SkinLink{std::ref(meshes[i].base), along,
+                         static_cast<float>(shift.x * a[0] + shift.y * a[1] + shift.z * a[2])});
+        }
+        joinSkinChain(std::move(links));
+    };
+    join_kinds({BodyPartKind::k_neck, BodyPartKind::k_yoke, BodyPartKind::k_chest,
+                BodyPartKind::k_abdomen, BodyPartKind::k_pelvis});
+    join_kinds({BodyPartKind::k_thigh, BodyPartKind::k_shin});
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {

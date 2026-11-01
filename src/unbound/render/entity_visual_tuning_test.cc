@@ -7,6 +7,7 @@
 #include <cstddef>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
@@ -102,6 +103,39 @@ TEST(SuitMeshPaletteTest, EachToneIsItsDocumentedColour) {
     EXPECT_NEAR(under.g, armor.g * k_undersuit_tone_scale, 1e-6);
     EXPECT_NEAR(under.b, armor.b * k_undersuit_tone_scale, 1e-6);
     EXPECT_FLOAT_EQ(under.a, armor.a);
+}
+
+TEST(UndersuitToneScaleTest, PlateMailDarkensByTheSharedScale) {
+    EXPECT_DOUBLE_EQ(undersuitToneScale(SkinStyle::k_plate_mail), k_undersuit_tone_scale);
+}
+
+TEST(UndersuitToneScaleTest, TheHexLatticeAndRoughSkinTakeTheFullColour) {
+    EXPECT_DOUBLE_EQ(undersuitToneScale(SkinStyle::k_hex_lattice), 1.0);
+    EXPECT_DOUBLE_EQ(undersuitToneScale(SkinStyle::k_rough_skin), 1.0);
+}
+
+TEST(SuitBodyPaletteTest, PlateMailIsTheSuitMeshPalette) {
+    SDL_FColor const armor{0.6F, 0.4F, 0.2F, 0.8F};
+    SDL_FColor const identity{0.1F, 0.9F, 0.3F, 1.0F};
+    SDL_FColor const effect{0.2F, 0.3F, 1.0F, 0.5F};
+    std::array<SDL_FColor, 4> const want = suitMeshPalette(armor, identity, effect);
+    std::array<SDL_FColor, 4> const got =
+        suitBodyPalette(armor, identity, effect, SkinStyle::k_plate_mail);
+    for (std::size_t t = 0; t < want.size(); ++t) expectColorEq(want[t], got[t], "tone");
+}
+
+TEST(SuitBodyPaletteTest, AFullColourSkinChangesOnlyTheUndersuitToTheArmourColour) {
+    SDL_FColor const armor{0.6F, 0.4F, 0.2F, 0.8F};
+    SDL_FColor const identity{0.1F, 0.9F, 0.3F, 1.0F};
+    SDL_FColor const effect{0.2F, 0.3F, 1.0F, 0.5F};
+    auto const under = static_cast<std::size_t>(render3d::MeshTone::k_undersuit);
+    std::array<SDL_FColor, 4> const mesh = suitMeshPalette(armor, identity, effect);
+    for (SkinStyle const skin : {SkinStyle::k_hex_lattice, SkinStyle::k_rough_skin}) {
+        std::array<SDL_FColor, 4> const got = suitBodyPalette(armor, identity, effect, skin);
+        for (std::size_t t = 0; t < got.size(); ++t) {
+            expectColorEq(t == under ? armor : mesh[t], got[t], "tone");
+        }
+    }
 }
 
 // The mid-detail mannequin palette, in MeshTone order.

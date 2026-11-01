@@ -38,10 +38,13 @@ enum class HelmetStyle : std::uint8_t { k_compound_optics };
 ///   greaves and heavy shells of `armorLayout`.
 enum class ArmourStyle : std::uint8_t { k_scale_plates };
 
-/// \brief The pattern on a suit's undersuit. `k_plate_mail`: small staggered plates with a rounded
-///   lower edge, each lapping the row below (render/mail_pattern.hpp `mailPatternAt`), on the
-///   parts `scaleMailCovers` names, on suits whose layout has `scale_mail`.
-enum class SkinStyle : std::uint8_t { k_plate_mail };
+/// \brief The pattern on a suit's undersuit (render/mail_pattern.hpp). `k_plate_mail`: DEEP's
+///   small staggered plates with a rounded lower edge, each lapping the row below
+///   (`mailPatternAt`), on suits whose layout has `scale_mail`. `k_hex_lattice`: MERC's hexagonal
+///   cells with glowing seams in the effect colour (`hexLatticeAt`), every suit. `k_rough_skin`:
+///   CORE's glistening pebbled skin (`roughSkinAt`), every suit. Each on the parts
+///   `scaleMailCovers` names (`skinOnSuit`).
+enum class SkinStyle : std::uint8_t { k_plate_mail, k_hex_lattice, k_rough_skin };
 
 /// \brief The style choices the suit's body meshes (`buildSuitMeshes`) depend on. Two factions
 ///   with equal `SuitMeshStyle` share their uploaded body meshes.
@@ -73,12 +76,13 @@ struct FactionStyle {
 
 /// \brief The style rows in `Faction` order.
 inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
-    FactionStyle{},
-    FactionStyle{},
-    FactionStyle{},
+    FactionStyle{.mesh = {.skin = SkinStyle::k_hex_lattice}},
+    FactionStyle{.mesh = {.skin = SkinStyle::k_rough_skin}},
+    FactionStyle{.mesh = {.skin = SkinStyle::k_plate_mail}},
 };
 
-/// \brief `faction`'s style row. Every row is the default `FactionStyle{}`. Pure.
+/// \brief `faction`'s style row: `FactionStyle{}` with `mesh.skin` `k_hex_lattice` for `k_merc`,
+///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`. Pure.
 /// \pre `faction` is one of the three enumerators.
 [[nodiscard]] constexpr FactionStyle factionStyle(Faction faction) {
     return k_faction_styles[factionIndex(faction)];

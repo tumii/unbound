@@ -1402,7 +1402,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
         addSuitMeshDraws(entity_renderer,
                          suitMeshDraws(state, presentation, aim, now, motion, meshes,
                                        SuitMeshScope::k_whole, mesh_armor),
-                         suitMeshPalette(armor_color, body_color, effect_color));
+                         suitBodyPalette(armor_color, body_color, effect_color,
+                                         factionStyle(meshes.faction).mesh.skin));
     } else {
         unbound::BodyPartPoses const poses = unbound::bodyPartPosesOn(state, skeleton);
         std::array<SDL_FColor, 4> const palette = mannequinPalette(armor_color, body_color);
@@ -1429,7 +1430,8 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
         addSuitMeshDraws(entity_renderer,
                          suitMeshDraws(state, presentation, aim, now, motion, meshes,
                                        SuitMeshScope::k_first_person_arms, mesh_armor),
-                         suitMeshPalette(armor_color, body_color, effect_color));
+                         suitBodyPalette(armor_color, body_color, effect_color,
+                                         factionStyle(meshes.faction).mesh.skin));
     } else {
         unbound::BodyPartPoses const poses =
             unbound::posedBodyPartPoses(state, aim, now, motion, presentation);
@@ -1456,7 +1458,8 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
         addSuitMeshDraws(entity_renderer,
                          suitMeshDraws(state, presentation, aim, now, motion, meshes,
                                        SuitMeshScope::k_first_person_body, mesh_armor),
-                         suitMeshPalette(armor_color, body_color, effect_color));
+                         suitBodyPalette(armor_color, body_color, effect_color,
+                                         factionStyle(meshes.faction).mesh.skin));
     } else {
         unbound::BodyPartPoses const poses =
             unbound::posedBodyPartPoses(state, aim, now, motion, presentation);
@@ -1503,12 +1506,16 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::render3d::Vec3 const up = toRenderDir(piece.frame_up);
         unbound::render3d::Vec3 const forward = toRenderDir(piece.frame_forward);
         float const glow = mesh_model ? suitMeshGlow() : 0.0f;
+        unbound::render3d::SkinPattern const skin =
+            mesh_model ? unbound::render3d::drawPatternOf(factionStyle(piece.faction).mesh.skin)
+                       : unbound::render3d::SkinPattern::k_none;
         for (std::size_t const mesh_index : mesh_indices) {
             if (alpha >= 1.0f) {
-                entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette, glow);
+                entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette, glow,
+                                             skin);
             } else {
                 entity_renderer.addTranslucentRigidMesh(mesh_index, origin, right, up, forward,
-                                                        palette, alpha, glow);
+                                                        palette, alpha, glow, skin);
             }
         }
     }

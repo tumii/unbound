@@ -23,7 +23,7 @@
 // Death debris: a suit that leaves the drawn set falls into its body parts, which keep the body's
 // velocity, are thrown by a nearby explosion, fall against the static map, fade and are gone.
 // Presentation only: no simulation, wire or replay code reads it. No SDL runtime; the palettes come
-// from `suitMeshPalette` and `mannequinPalette`, which speak `SDL_FColor`.
+// from `suitBodyPalette` and `mannequinPalette`, which speak `SDL_FColor`.
 namespace unbound::render {
 
 /// \brief How long a piece lives: it is removed when its age reaches this.
@@ -76,7 +76,7 @@ struct DebrisPiece {
     std::size_t part_index = 0;
     /// The faction the suit was drawn as: whose body meshes draw the piece.
     Faction faction = Faction::k_merc;
-    /// The suit's mesh palette (`suitMeshPalette`, in `MeshTone` order).
+    /// The suit's mesh palette (`suitBodyPalette`, in `MeshTone` order).
     std::array<RenderColor, 4> palette{};
     /// The suit's mid-detail mannequin palette (`mannequinPalette`, in `MeshTone` order).
     std::array<RenderColor, 4> body_palette{};
@@ -108,11 +108,12 @@ struct DebrisSuit {
 ///   radius (sphere; a capsule's `radius` at `a`) or its smallest half extent (box, ellipsoid); the
 ///   frame is the part's `frame_*` (`frame_origin` in mm); `suit_type =
 ///   suit.state.spawn.suit_type`; `part_index` the piece's index (the part's index in `suitBody`);
-///   `faction = factionOfTeam(suit.state.spawn.team_id)`; `palette = suitMeshPalette(armor_color,
-///   body_color, effect_color)`; `body_palette = mannequinPalette(armor_color, body_color)`.
-///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
-///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
-///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with
+///   `faction = factionOfTeam(suit.state.spawn.team_id)`; `palette = suitBodyPalette(armor_color,
+///   body_color, effect_color, factionStyle(faction).mesh.skin)`; `body_palette =
+///   mannequinPalette(armor_color, body_color)`. Velocity (mm/s) = the body's velocity +
+///   `k_debris_scatter_speed` along the unit vector from the body's middle (`body.position + (0, 0,
+///   suit::describe(suit_type).height / 2)`) to the piece's centre (world up when they coincide
+///   within 1 mm) + for every `e` of `explosions` with
 ///   `|pose_ns - toNanos(e.spawn_timestamp)| <= k_debris_blast_window_ns` and `d = |centre -
 ///   e.position| < R = explosionRadius(e)`: `k_debris_blast_speed * f` with `f =
 ///   explosionFalloff(e, centre)` (kinematics/explosion.hpp: 1 for `d <= R / 2`, then linear to 0

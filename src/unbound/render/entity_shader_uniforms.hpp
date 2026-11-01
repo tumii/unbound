@@ -68,8 +68,20 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   takes `palette[k_primary].rgb * k_mail_primary_shade * shade`, its normal leaned by
 ///   `k_mail_tilt * tilt` along the mail axis, the `k_primary` highlight and no emissive term,
 ///   with `{shade, tilt} = mailPatternAt(model position, axis, footprint)`
-///   (render/mail_pattern.hpp; the footprint is `max(fwidth(t / P), fwidth(arc / W))`); with
-///   `view.w` 0 it draws as its palette tone.
+///   (render/mail_pattern.hpp; the footprint is `max(fwidth(t / P), fwidth(arc / W))`).
+///   With `SkinPattern::k_hex_lattice`, and `{shade, tilt, tilt_around, seam} = hexLatticeAt(arc,
+///   t, footprint_arc, footprint_t)`, it takes colour `mix(palette[k_undersuit].rgb * shade,
+///   palette[k_secondary].rgb, seam)` and alpha `palette[k_undersuit].a`, its normal leaned by
+///   `tilt` along the mail axis and by `tilt_around` toward increasing arc (model
+///   `cross(axis, normal)` through the normal matrix, normalised; no lean when shorter than 1e-3),
+///   the `k_primary` highlight times `1 - seam`, and the emissive term `hue(palette[k_secondary]) *
+///   glow.x * k_hex_seam_glow_share * seam`, independent of `tone_glow`. With
+///   `SkinPattern::k_rough_skin`, and the sample of `roughSkinAt`, it takes colour
+///   `palette[k_undersuit].rgb * shade`, alpha and lean as the hex lattice's, the `k_primary`
+///   highlight times `k_skin_specular_gain` and no emissive term. Their
+///   arc is `n H phi / (2 pi)` and their t `skin_t_mm n H / girth`, `n = skinRingCells(girth, H)`;
+///   the arc's footprint comes from the ring's derivative, the t's from `fwidth(t / H)`.
+///   With `view.w` 0 a mail fragment draws as its palette tone.
 struct EntityFragUniforms {
     float palette[16];
     float glow[4];

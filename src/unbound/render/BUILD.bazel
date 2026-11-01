@@ -526,6 +526,7 @@ cc_library(
     visibility = ["//visibility:public"],
     hdrs = ["entity_visual_tuning.hpp"],
     deps = [
+        ":faction_style",
         ":overcharge_visual",
         ":visuals",
         "//third_party/sdl3",
@@ -541,6 +542,7 @@ cc_test(
     srcs = ["entity_visual_tuning_test.cc"],
     deps = [
         ":entity_vertex",
+        ":faction_style",
         ":overcharge_visual",
         ":visuals",
         "//unbound/common:color",
@@ -1452,6 +1454,7 @@ cc_library(
         ":entity_visual_tuning",
         ":faction_style",
         ":loft_mesh",
+        ":mail_pattern",
         ":mannequin_mesh",
         ":mount_mesh",
         ":plate_mesh",
@@ -1478,6 +1481,7 @@ cc_test(
         ":anatomy_mesh",
         ":entity_vertex",
         ":faction_style",
+        ":mail_pattern",
         ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:arm_layout",

@@ -35,14 +35,19 @@
 //
 // Every vertex carries a tone (render/entity_vertex.hpp MeshTone, 0 for every primitive and
 // spawn-zone vertex), passed on unchanged and unblended to the fragment stage, which picks its
-// palette entry with it. Bits 0-1 of the tone are the palette index; bit 2 marks a scale-mail
-// vertex and bits 3-5 hold its mail axis (render/entity_vertex.hpp mailTone). The model-space
+// palette entry with it. Bits 0-1 of the tone are the palette index; bit 2 marks a skin-pattern
+// vertex and bits 3-5 hold its axis (render/entity_vertex.hpp mailTone). The model-space
 // position and the mail axis rotated into world space go on to the fragment stage, which draws
-// the mail pattern there.
+// the pattern there, with the skin ring and the world direction of increasing arc: the mesh's
+// ring turns positively about the mail axis, so that is cross(axis, normal), carried through
+// normal_matrix so a mirroring draw keeps it.
 
 layout(location = 0) in vec3 in_position;  // model-space millimetres
 layout(location = 1) in vec3 in_normal;    // unit vector, model space
 layout(location = 2) in uint in_tone;      // palette index and mail bits
+layout(location = 3) in vec2 in_skin_ring;  // (cos, sin) of the angle around the part
+layout(location = 4) in float in_skin_girth_mm;
+layout(location = 5) in float in_skin_t_mm;
 
 layout(set = 1, binding = 0) uniform VertParams {
     mat4 mvp;             // view_proj * model
@@ -54,6 +59,10 @@ layout(location = 0) out vec3 v_normal;  // world space, normalized in the fragm
 layout(location = 1) flat out uint v_tone;
 layout(location = 2) out vec3 v_model_position;  // model-space millimetres
 layout(location = 3) flat out vec3 v_mail_axis;  // world space, unit; zero off mail vertices
+layout(location = 4) out vec2 v_skin_ring;
+layout(location = 5) flat out float v_skin_girth_mm;
+layout(location = 6) out vec3 v_around;  // world space, not unit; zero off mail vertices
+layout(location = 7) out float v_skin_t_mm;
 
 // render/entity_vertex.hpp meshAxisVector, indexed by MeshAxis.
 const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
@@ -68,7 +77,13 @@ void main() {
     gl_Position = u.mvp * vec4(scaled_position, 1.0);
     v_model_position = scaled_position;
     v_mail_axis = vec3(0.0);
+    v_around = vec3(0.0);
+    v_skin_ring = in_skin_ring;
+    v_skin_girth_mm = in_skin_girth_mm;
+    v_skin_t_mm = in_skin_t_mm;
     if ((in_tone & 4u) != 0u) {
-        v_mail_axis = normalize(mat3(u.normal_matrix) * k_mesh_axes[min((in_tone >> 3) & 7u, 5u)]);
+        vec3 axis = k_mesh_axes[min((in_tone >> 3) & 7u, 5u)];
+        v_mail_axis = normalize(mat3(u.normal_matrix) * axis);
+        v_around = mat3(u.normal_matrix) * cross(axis, in_normal);
     }
 }
