@@ -199,7 +199,8 @@ void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
     // frame drawn is the per-block AddRect below, around that block's own row span.
     int const column_count = 1 + static_cast<int>(columns.size());
     if (ImGui::BeginTable("scores", column_count, ImGuiTableFlags_RowBg | table_flags)) {
-        bool const stretch = (table_flags & ImGuiTableFlags_SizingStretchProp) != 0;
+        bool const stretch =
+            (table_flags & ImGuiTableFlags_SizingMask_) == ImGuiTableFlags_SizingStretchProp;
         ImGui::TableSetupColumn("player", stretch ? ImGuiTableColumnFlags_WidthStretch : 0);
         for (ui::ScoreboardColumn const& column : columns) {
             ImGui::TableSetupColumn(scoreboardColumnLabel(column.id),
