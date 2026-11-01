@@ -1,12 +1,36 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/faction_style.hpp"
 
-// The scale-mail pattern the entity shader draws on mail-toned vertices (`mailTone`), stated on
-// the CPU so it can be tested. shaders/entity.frag declares the same constants and steps.
+// The skin patterns the entity shader draws on mail-toned vertices (`mailTone`), stated on the CPU
+// so they can be tested. shaders/entity.frag declares the same constants and steps.
 namespace unbound::render3d {
+
+/// \brief The skin pattern one rigid-mesh draw puts on its mail-toned vertices (`mailTone`). The
+///   value is the entity shader's `view.w` (`skinPatternSwitch`). `k_none`: mail-toned vertices
+///   draw as their palette tone. `k_plate_mail`: `mailPatternAt`.
+enum class SkinPattern : std::uint8_t { k_none = 0, k_plate_mail = 1 };
+
+/// \brief The value `shaders/entity.frag` reads from `EntityFragUniforms::view[3]` for `pattern`:
+///   the enumerator's integer value as a float (`k_none` 0, `k_plate_mail` 1). Pure.
+[[nodiscard]] constexpr float skinPatternSwitch(SkinPattern pattern) {
+    return static_cast<float>(pattern);
+}
+
+/// \brief The draw pattern of a faction's undersuit skin `skin`: `k_plate_mail` for
+///   `SkinStyle::k_plate_mail`. Never `k_none`. Pure.
+/// \pre `skin` is a declared enumerator.
+[[nodiscard]] constexpr SkinPattern drawPatternOf(render::SkinStyle skin) {
+    switch (skin) {
+        case render::SkinStyle::k_plate_mail:
+            return SkinPattern::k_plate_mail;
+    }
+    return SkinPattern::k_plate_mail;
+}
 
 /// \brief One sample of the scale-mail pattern: `shade` multiplies the mail colour, `tilt`
 ///   weights how far the normal leans along the rows' axis (`-1` against it, `1` along it).
