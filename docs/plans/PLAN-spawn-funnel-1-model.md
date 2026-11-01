@@ -1,6 +1,6 @@
 # PLAN-spawn-funnel-1-model: the three-panel funnel as pure rules, and the auto-close setting
 
-Status: ready
+Status: done
 Pair: low
 Backlog source: none; the developer's request in the planning session, quoted verbatim under "Source request" below. Plans 2-5 of this series refer to it.
 Concept sources: guidance/unbound - gameplay.csv rows ",loadout (quick/graphical),choose the loadout you are going to spawn in next (either with graphical mouse interface or quick)" and ",spawn-where-you-want,after death choose spawn location inside your spawnzone; you will spawn shortly in chosen loadout"; guidance/unbound - gametypes.csv row ",spawn zones,usually approx 25% of the map close to your base; ...". No deviation file touches these rows.
