@@ -1274,6 +1274,37 @@ void expectEveryPieceFaction(std::uint8_t team_id, Faction expected) {
     for (DebrisPiece const& piece : pieces) EXPECT_EQ(piece.faction, expected);
 }
 
+void expectEveryPiecePalette(std::uint8_t team_id, SkinStyle skin) {
+    SCOPED_TRACE(static_cast<int>(team_id));
+    DebrisSuit suit = suitAt(7, 0, 0);
+    suit.state.spawn.team_id = team_id;
+    auto const sdl = [](auto const& c) { return SDL_FColor{c.r, c.g, c.b, c.a}; };
+    std::array<SDL_FColor, 4> const want =
+        suitBodyPalette(sdl(suit.armor_color), sdl(suit.body_color), sdl(suit.effect_color), skin);
+    std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, 0);
+    ASSERT_EQ(pieces.size(), k_pieces_per_suit);
+    for (DebrisPiece const& piece : pieces) {
+        for (std::size_t t = 0; t < want.size(); ++t) {
+            EXPECT_FLOAT_EQ(piece.palette[t].r, want[t].r);
+            EXPECT_FLOAT_EQ(piece.palette[t].g, want[t].g);
+            EXPECT_FLOAT_EQ(piece.palette[t].b, want[t].b);
+            EXPECT_FLOAT_EQ(piece.palette[t].a, want[t].a);
+        }
+    }
+}
+
+TEST(SpawnDebrisFactionTest, ATeamZeroSuitsPiecesCarryTheHexLatticePalette) {
+    expectEveryPiecePalette(0, SkinStyle::k_hex_lattice);
+}
+
+TEST(SpawnDebrisFactionTest, ATeamOneSuitsPiecesCarryTheRoughSkinPalette) {
+    expectEveryPiecePalette(1, SkinStyle::k_rough_skin);
+}
+
+TEST(SpawnDebrisFactionTest, ATeamTwoSuitsPiecesCarryThePlateMailPalette) {
+    expectEveryPiecePalette(2, SkinStyle::k_plate_mail);
+}
+
 TEST(SpawnDebrisFactionTest, ATeamOneSuitYieldsCorePieces) {
     expectEveryPieceFaction(1, Faction::k_core);
 }

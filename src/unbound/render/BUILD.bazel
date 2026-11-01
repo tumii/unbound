@@ -542,6 +542,7 @@ cc_test(
     srcs = ["entity_visual_tuning_test.cc"],
     deps = [
         ":entity_vertex",
+        ":faction_style",
         ":overcharge_visual",
         ":visuals",
         "//unbound/common:color",
@@ -1480,6 +1481,7 @@ cc_test(
         ":anatomy_mesh",
         ":entity_vertex",
         ":faction_style",
+        ":mail_pattern",
         ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:arm_layout",
