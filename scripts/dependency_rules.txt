@@ -623,6 +623,7 @@ render:hud -> render:hurt_ring
 render:hud -> render:overcharge_visual
 render:backend_2d -> render:overcharge_visual
 render:entity_visual_tuning -> render:overcharge_visual
+render:entity_visual_tuning -> render:faction_style
 render:overcharge_visual -> render:visuals
 
 # Death debris: a vanished suit's parts as loose pieces against the static map. :debris reads
@@ -668,6 +669,7 @@ render:mail_pattern -> render:entity_vertex
 render:mail_pattern -> render:faction_style
 render:entity_renderer -> render:mail_pattern
 render:entity_effects -> render:mail_pattern
+render:suit_mesh -> render:mail_pattern
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh

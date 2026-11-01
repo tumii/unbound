@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
@@ -98,6 +99,38 @@ constexpr double k_undersuit_tone_scale = 0.5;
                        static_cast<float>(armor_color.g * k_undersuit_tone_scale),
                        static_cast<float>(armor_color.b * k_undersuit_tone_scale), armor_color.a},
             identity_color};
+}
+
+/// \brief The share of the armour colour a suit's undersuit tone takes under skin `skin`:
+///   `k_undersuit_tone_scale` for `k_plate_mail` (DEEP: a shade darker than the plates), 1 for
+///   `k_hex_lattice` and `k_rough_skin` (MERC, CORE: the full team colour). Pure.
+/// \pre `skin` is a declared enumerator.
+[[nodiscard]] constexpr double undersuitToneScale(SkinStyle skin) {
+    switch (skin) {
+        case SkinStyle::k_plate_mail:
+            return k_undersuit_tone_scale;
+        case SkinStyle::k_hex_lattice:
+        case SkinStyle::k_rough_skin:
+            return 1.0;
+    }
+    return k_undersuit_tone_scale;
+}
+
+/// \brief The four-tone palette of a suit body drawn with skin `skin`: `suitMeshPalette(
+///   armor_color, identity_color, effect_color)` with its `k_undersuit` entry `armor_color`'s RGB
+///   times `undersuitToneScale(skin)` (alpha kept). Equals `suitMeshPalette` for `k_plate_mail`.
+///   Pure.
+/// \pre `skin` is a declared enumerator.
+[[nodiscard]] constexpr std::array<SDL_FColor, 4> suitBodyPalette(SDL_FColor armor_color,
+                                                                  SDL_FColor identity_color,
+                                                                  SDL_FColor effect_color,
+                                                                  SkinStyle skin) {
+    double const scale = undersuitToneScale(skin);
+    std::array<SDL_FColor, 4> palette = suitMeshPalette(armor_color, identity_color, effect_color);
+    palette[2] = SDL_FColor{static_cast<float>(armor_color.r * scale),
+                            static_cast<float>(armor_color.g * scale),
+                            static_cast<float>(armor_color.b * scale), armor_color.a};
+    return palette;
 }
 
 /// \brief The mid-detail mannequin palette (`MeshTone` order): primary `armor_color` (the agent's

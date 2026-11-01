@@ -19,10 +19,13 @@ static_assert(offsetof(EntityFragUniforms, tone_glow) == 80);
 static_assert(offsetof(EntityFragUniforms, light) == 96);
 static_assert(offsetof(EntityFragUniforms, tone_specular) == 112);
 static_assert(offsetof(EntityFragUniforms, view) == 128);
-static_assert(sizeof(EntityVertex) == 28);
+static_assert(sizeof(EntityVertex) == 44);
 static_assert(offsetof(EntityVertex, position) == 0);
 static_assert(offsetof(EntityVertex, normal) == 12);
 static_assert(offsetof(EntityVertex, tone) == 24);
+static_assert(offsetof(EntityVertex, skin_ring) == 28);
+static_assert(offsetof(EntityVertex, skin_girth_mm) == 36);
+static_assert(offsetof(EntityVertex, skin_t_mm) == 40);
 
 constexpr float k_color[4] = {0.1f, 0.2f, 0.3f, 0.4f};
 constexpr float k_glow[4] = {2.5f, 0.0f, -0.6f, 0.8f};
