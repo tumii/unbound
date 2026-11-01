@@ -667,19 +667,6 @@ inline constexpr double k_match_banner_fade_s = 1.0;
 inline constexpr float k_match_banner_screen_y = 0.24f;
 inline constexpr float k_match_banner_text_scale = 2.0f;
 
-// --- Join funnel prompt -----------------------------------------------------
-// Styling for the map/spawn screen's "what am I waiting for" window (the text
-// itself is ui/join_prompt.hpp's pure mapping). POSITION is not here: it is
-// fixed to the Loadout panel's own top-right corner and stacked under it
-// (ui/funnel_dialog_layout.hpp, render/view_tuning.hpp's k_funnel_dialog_width_px),
-// not a floating fraction of the viewport -- see hud_overlays_common.cpp's
-// drawJoinPrompt.
-inline constexpr float k_join_prompt_title_scale = 1.9f;
-inline constexpr float k_join_prompt_bg_alpha = 0.72f;
-inline constexpr SDL_FColor k_join_prompt_step_color = k_banner_alert_color;
-inline constexpr SDL_FColor k_join_prompt_resting_color = k_banner_neutral_color;
-inline constexpr SDL_FColor k_join_prompt_hint_color{0.78f, 0.82f, 0.88f, 1.0f};
-
 /// \brief One resolved banner. `text` is the fixed label; `shows_round` asks the draw site to
 ///   append the round number, which only a round-start banner names.
 /// \todo ISSUE 26-08-04-03 Duel banner is one line of text with no animation or sound
