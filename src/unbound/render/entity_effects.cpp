@@ -1290,6 +1290,28 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
     return draws;
 }
 
+std::optional<SuitMeshDraw> helmetOpticsDraw(unbound::PlayerState const& state,
+                                             unbound::AgentPresentation const& presentation,
+                                             unbound::WeaponAim const& aim, unbound::TickPoint now,
+                                             unbound::BodyMotion const& motion,
+                                             SuitMeshTable const& meshes) {
+    std::optional<std::size_t> const mesh =
+        meshes.optics_mesh[static_cast<std::size_t>(state.spawn.suit_type)];
+    if (!mesh.has_value()) return std::nullopt;
+    unbound::BodyPartPoses const poses =
+        unbound::posedBodyPartPoses(state, aim, now, motion, presentation);
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        unbound::BodyPartPose const& part = poses.parts[i];
+        if (part.kind != unbound::BodyPartKind::k_head) continue;
+        return SuitMeshDraw{.mesh = *mesh,
+                            .origin = part.frame_origin,
+                            .right = part.frame_right,
+                            .up = part.frame_up,
+                            .forward = part.frame_forward};
+    }
+    return std::nullopt;
+}
+
 ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,
                           unbound::AgentPresentation const& presentation,
                           unbound::WeaponAim const& aim, unbound::TickPoint now,
@@ -1398,6 +1420,9 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
     }
     unbound::SkeletonPose const skeleton =
         unbound::posedSkeleton(state, aim, now, motion, presentation);
+    std::optional<SuitMeshDraw> const optics =
+        model == SuitModel::k_mesh ? helmetOpticsDraw(state, presentation, aim, now, motion, meshes)
+                                   : std::nullopt;
     if (model == SuitModel::k_mesh) {
         addSuitMeshDraws(entity_renderer,
                          suitMeshDraws(state, presentation, aim, now, motion, meshes,
@@ -1414,8 +1439,17 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
             addMannequinPart(entity_renderer, part_meshes[i], poses.parts[i], palette);
         }
     }
-    addEyeOrbs(entity_renderer, state, skeleton, body_color,
-               model == SuitModel::k_mesh ? unbound::EyeSeat::k_mesh : unbound::EyeSeat::k_drawn);
+    if (optics.has_value()) {
+        SDL_FColor const eye = eyeOrbColor(body_color);
+        entity_renderer.addRigidMesh(optics->mesh, toRenderVec3(optics->origin),
+                                     toRenderDir(optics->right), toRenderDir(optics->up),
+                                     toRenderDir(optics->forward), {eye, eye, eye, eye},
+                                     glowForAlpha(k_glow_suit_optics, 1.0f));
+    } else {
+        addEyeOrbs(
+            entity_renderer, state, skeleton, body_color,
+            model == SuitModel::k_mesh ? unbound::EyeSeat::k_mesh : unbound::EyeSeat::k_drawn);
+    }
     addWristLaserBox(entity_renderer, state, presentation, aim, now, body_color, motion);
 }
 
@@ -1491,6 +1525,10 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
             mesh_indices.push_back(meshes.base_mesh[s][piece.part_index]);
             if (meshes.armor_mesh[s][piece.part_index].has_value()) {
                 mesh_indices.push_back(*meshes.armor_mesh[s][piece.part_index]);
+            }
+            if (piece.part.kind == unbound::BodyPartKind::k_head &&
+                meshes.optics_mesh[s].has_value()) {
+                mesh_indices.push_back(*meshes.optics_mesh[s]);
             }
         } else {
             mesh_indices.push_back(mannequinMeshesOf(meshes, piece.suit_type)[piece.part_index]);
