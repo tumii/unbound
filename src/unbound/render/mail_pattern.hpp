@@ -12,31 +12,61 @@ namespace unbound::render3d {
 
 /// \brief The skin pattern one rigid-mesh draw puts on its mail-toned vertices (`mailTone`). The
 ///   value is the entity shader's `view.w` (`skinPatternSwitch`). `k_none`: mail-toned vertices
-///   draw as their palette tone. `k_plate_mail`: `mailPatternAt`.
-enum class SkinPattern : std::uint8_t { k_none = 0, k_plate_mail = 1 };
+///   draw as their palette tone. `k_plate_mail`: `mailPatternAt`. `k_hex_lattice`: `hexLatticeAt`.
+///   `k_rough_skin`: `roughSkinAt`.
+enum class SkinPattern : std::uint8_t {
+    k_none = 0,
+    k_plate_mail = 1,
+    k_hex_lattice = 2,
+    k_rough_skin = 3
+};
 
 /// \brief The value `shaders/entity.frag` reads from `EntityFragUniforms::view[3]` for `pattern`:
-///   the enumerator's integer value as a float (`k_none` 0, `k_plate_mail` 1). Pure.
+///   the enumerator's integer value as a float (`k_none` 0, `k_plate_mail` 1, `k_hex_lattice` 2,
+///   `k_rough_skin` 3). Pure.
 [[nodiscard]] constexpr float skinPatternSwitch(SkinPattern pattern) {
     return static_cast<float>(pattern);
 }
 
-/// \brief The draw pattern of a faction's undersuit skin `skin`: `k_plate_mail` for
-///   `SkinStyle::k_plate_mail`. Never `k_none`. Pure.
+/// \brief The draw pattern of a faction's undersuit skin `skin`: the `SkinPattern` of the same
+///   name. Never `k_none`. Pure.
 /// \pre `skin` is a declared enumerator.
 [[nodiscard]] constexpr SkinPattern drawPatternOf(render::SkinStyle skin) {
     switch (skin) {
         case render::SkinStyle::k_plate_mail:
             return SkinPattern::k_plate_mail;
+        case render::SkinStyle::k_hex_lattice:
+            return SkinPattern::k_hex_lattice;
+        case render::SkinStyle::k_rough_skin:
+            return SkinPattern::k_rough_skin;
     }
     return SkinPattern::k_plate_mail;
 }
 
-/// \brief One sample of the plate-mail pattern: `shade` multiplies the mail colour, `tilt`
-///   weights how far the normal leans along the rows' axis (`-1` against it, `1` along it).
+/// \brief Whether a suit whose layout has `layout_scale_mail` wears `skin` at all:
+///   `layout_scale_mail` for `k_plate_mail`; true for `k_hex_lattice` and `k_rough_skin`. Pure.
+/// \pre `skin` is a declared enumerator.
+[[nodiscard]] constexpr bool skinOnSuit(render::SkinStyle skin, bool layout_scale_mail) {
+    switch (skin) {
+        case render::SkinStyle::k_plate_mail:
+            return layout_scale_mail;
+        case render::SkinStyle::k_hex_lattice:
+        case render::SkinStyle::k_rough_skin:
+            return true;
+    }
+    return layout_scale_mail;
+}
+
+/// \brief One sample of a skin pattern: `shade` multiplies the pattern's base colour, `tilt`
+///   weights the normal's lean along the rows' axis, `tilt_around` its lean around the part
+///   (positive toward increasing arc), `seam` the share of the seam colour (and its glow). The
+///   plate mail's `tilt` is `-1` against the axis and `1` along it, and it leaves `tilt_around`
+///   and `seam` 0.
 struct MailSample {
     float shade = 1.0f;
     float tilt = 0.0f;
+    float tilt_around = 0.0f;
+    float seam = 0.0f;
 };
 
 /// \brief The width `W` of one plate around the part (mm of arc).
@@ -60,6 +90,54 @@ inline constexpr float k_mail_primary_shade = 0.6f;
 inline constexpr float k_mail_fade_start = 0.125f;
 /// \brief The footprint (cells per pixel) from which the pattern draws flat (`{1, 0}`).
 inline constexpr float k_mail_fade_end = 0.25f;
+
+/// \brief The across-flats width `H` of one hex-lattice cell (mm).
+inline constexpr float k_hex_cell_mm = 48.0f;
+/// \brief Half the width of the lattice's seam line (mm).
+inline constexpr float k_hex_half_line_mm = 1.5f;
+/// \brief How far in from a cell's border its rim bevels (mm).
+inline constexpr float k_hex_bevel_mm = 6.0f;
+/// \brief The shade at a cell's border.
+inline constexpr float k_hex_bevel_shade = 0.8f;
+/// \brief The lean of the normal at a cell's border.
+inline constexpr float k_hex_tilt = 0.3f;
+/// \brief The seam's emissive share of the draw's glow peak.
+inline constexpr float k_hex_seam_glow_share = 0.6f;
+/// \brief The seam share of a far lattice: a cell's area within half a line of its border, to
+///   first order.
+inline constexpr float k_hex_far_seam_share = 2.0f * k_hex_half_line_mm / (k_hex_cell_mm / 2.0f);
+/// \brief The across-flats width `H` of one pebble of the rough skin (mm).
+inline constexpr float k_skin_cell_mm = 10.0f;
+/// \brief The lowest height share of a pebble.
+inline constexpr float k_skin_bump_min = 0.4f;
+/// \brief The lean of the normal at the rim of a pebble of height share 1.
+inline constexpr float k_skin_tilt = 0.45f;
+/// \brief How far in from a pebble's border the crevice shade reaches (mm).
+inline constexpr float k_skin_crevice_mm = 1.5f;
+/// \brief The share the crevice takes off the shade at a pebble's border.
+inline constexpr float k_skin_crevice_shade = 0.35f;
+/// \brief The rough skin's factor on the primary tone's highlight strength.
+inline constexpr float k_skin_specular_gain = 1.6f;
+
+/// \brief The hash of pebble cell `(col, row)`: `h = col * 0x8da6b343 + row * 0xd8163841; h ^= h
+///   >> 15; h *= 0x2c1b3c6d; h ^= h >> 12; h *= 0x297a2d39; h ^= h >> 15` on wrapping
+///   `std::uint32_t` (a negative input converts by two's complement), the same bits the shader
+///   computes. Pure.
+[[nodiscard]] constexpr std::uint32_t skinCellHash(std::int32_t col, std::int32_t row) {
+    std::uint32_t h = static_cast<std::uint32_t>(col) * 0x8da6b343u +
+                      static_cast<std::uint32_t>(row) * 0xd8163841u;
+    h ^= h >> 15;
+    h *= 0x2c1b3c6du;
+    h ^= h >> 12;
+    h *= 0x297a2d39u;
+    h ^= h >> 15;
+    return h;
+}
+
+/// \brief `hash`'s top 24 bits as a share in `[0, 1]`: `(hash >> 8) / 16777215`. Pure.
+[[nodiscard]] constexpr float skinHashUnit(std::uint32_t hash) {
+    return static_cast<float>(hash >> 8) / 16777215.0f;
+}
 
 /// \brief The plate-mail pattern `shaders/entity.frag` draws on a mail fragment at model-space
 ///   point `point_mm` whose rows run along `along`, for a fragment footprint of `footprint`
