@@ -40,15 +40,15 @@ enum class ConfigWidgetKind {
 ///   with no restart.
 /// \detail True for every field of the input, player, hud, sound and recording domains; in game
 ///   for color_scheme, the sixteen color_own_* / color_enemy_* keys, speed_unit, kill_cam,
-///   first_person_tilt_percent and the five fov_* keys (view_mode, third_* and spectator_* need a
-///   relaunch); in graphics for window_mode, suit_model, body_motion, death_debris, glow_percent,
-///   self_view, vsync and max_render_fps (window size, render backend and UI scale need a
-///   relaunch); in server for respawn_delay_s and spawn_reservation_distance_m (local play and
-///   hosting; a joined client uses the host's value). Everything else is restart-only. main.cpp
-///   republishes the volumes to the sound thread on change; window_mode is re-applied to the live
-///   SDL_Window* and written back to the active graphics config the moment it changes
-///   (app/window_mode_apply.hpp); the other live keys are read off `config` where they are used.
-///   Pure; drawConfigMenu uses this to annotate individual field rows.
+///   auto_close_spawn_screen, first_person_tilt_percent and the five fov_* keys (view_mode, third_*
+///   and spectator_* need a relaunch); in graphics for window_mode, suit_model, body_motion,
+///   death_debris, glow_percent, self_view, vsync and max_render_fps (window size, render backend
+///   and UI scale need a relaunch); in server for respawn_delay_s and spawn_reservation_distance_m
+///   (local play and hosting; a joined client uses the host's value). Everything else is
+///   restart-only. main.cpp republishes the volumes to the sound thread on change; window_mode is
+///   re-applied to the live SDL_Window* and written back to the active graphics config the moment
+///   it changes (app/window_mode_apply.hpp); the other live keys are read off `config` where they
+///   are used. Pure; drawConfigMenu uses this to annotate individual field rows.
 [[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
 
 /// \brief Whether drawConfigMenu draws `field`'s row: false for a hidden field; otherwise true

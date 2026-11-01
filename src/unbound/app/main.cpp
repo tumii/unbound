@@ -115,7 +115,6 @@
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
-#include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/view_state.hpp"
@@ -20,11 +21,13 @@ namespace unbound::ui {
 
 /// \brief A block row's role, in the fixed per-block order: the team name
 ///   (spanning the row -- omitted entirely for the single teamless block), a
-///   category header, one row per player, then the derived total.
+///   category header, one row per player, a "+N more" row when fitScoreboardBlocks hid players,
+///   then the derived total.
 enum class ScoreboardRowKind : std::uint8_t {
     k_team_name,
     k_header,
     k_player,
+    k_more,
     k_total,
 };
 
@@ -126,12 +129,14 @@ inline constexpr std::array<ScoreboardColumn, 8> k_scoreboard_columns{{
 /// \brief One row of a block.
 /// \detail `player_index` (valid iff kind == k_player) indexes the caller's
 ///   original `rows` vector -- the draw call reads name/stats from there rather
-///   than a second copy. `totals` is valid iff kind == k_total.
+///   than a second copy. `totals` is valid iff kind == k_total. `hidden_players` is
+///   valid iff kind == k_more: how many of the block's players that row stands for.
 /// \todo ISSUE 26-07-09-01 Decide: bots appear on the scoreboard
 struct ScoreboardRow {
     ScoreboardRowKind kind = ScoreboardRowKind::k_header;
     std::size_t player_index = 0;
     ScoreboardTotals totals;
+    std::size_t hidden_players = 0;
 };
 
 /// \brief One team's (or the sole teamless board's) standalone block.
@@ -207,6 +212,101 @@ struct ScoreboardBlock {
         block.rows.push_back(total_row);
     }
     return blocks;
+}
+
+/// \brief How many whole table rows fit in `height_px` for `block_count` blocks: `block_count - 1`
+///   gaps of `gap_px` come off the height first, then floor(rest / row_height_px); 0 when nothing
+///   fits. block_count 0 counts no gap. Pure.
+/// \pre row_height_px > 0.
+[[nodiscard]] inline std::size_t scoreboardRowCapacity(float height_px, float row_height_px,
+                                                       float gap_px, std::size_t block_count) {
+    float const gaps = block_count > 1 ? gap_px * static_cast<float>(block_count - 1) : 0.0F;
+    float const rest = std::max(height_px - gaps, 0.0F);
+    return static_cast<std::size_t>(rest / row_height_px);
+}
+
+/// \brief `blocks` cut down to at most `row_capacity` rows in all, every block keeping its fixed
+///   rows (k_team_name, k_header, k_total, with the totals of all its players).
+/// \pre `blocks` is layoutScoreboard(rows).
+/// \detail When every row fits, the result equals `blocks`. Otherwise no absent row
+///   (`!ScoreRow::present`) stays, on any block. The rows left after the fixed rows are dealt one
+///   at a time, in block order round and round, to the blocks still wanting one; a block wants one
+///   row per present player plus one when it has absent rows, so a short team cedes what it does
+///   not need and shares differ by at most one among blocks that want more. A block dealt all it
+///   wants without absent rows shows all its players. Any other block shows its first present
+///   players, in block order, and one k_more row, its last player-area row, whose hidden_players
+///   counts every player not shown (absent ones included); those two together take its dealt rows.
+///   A block dealt no row shows neither players nor a k_more row. The fixed rows are always
+///   returned, so a `row_capacity` below their count yields more rows than `row_capacity`. Pure.
+[[nodiscard]] inline std::vector<ScoreboardBlock> fitScoreboardBlocks(
+    std::vector<ScoreboardBlock> const& blocks, std::vector<unbound::ScoreRow> const& rows,
+    std::size_t row_capacity) {
+    std::size_t total_rows = 0;
+    std::size_t player_rows = 0;
+    for (ScoreboardBlock const& block : blocks) {
+        total_rows += block.rows.size();
+        player_rows += static_cast<std::size_t>(std::count_if(
+            block.rows.begin(), block.rows.end(),
+            [](ScoreboardRow const& row) { return row.kind == ScoreboardRowKind::k_player; }));
+    }
+    if (total_rows <= row_capacity) return blocks;
+
+    std::vector<std::size_t> wanted(blocks.size(), 0);
+    std::vector<std::size_t> dealt(blocks.size(), 0);
+    std::vector<bool> has_absent(blocks.size(), false);
+    for (std::size_t b = 0; b < blocks.size(); ++b) {
+        for (ScoreboardRow const& row : blocks[b].rows) {
+            if (row.kind != ScoreboardRowKind::k_player) continue;
+            if (rows[row.player_index].present) {
+                ++wanted[b];
+            } else {
+                has_absent[b] = true;
+            }
+        }
+        if (has_absent[b]) ++wanted[b];
+    }
+    std::size_t const fixed_rows = total_rows - player_rows;
+    std::size_t to_deal = row_capacity > fixed_rows ? row_capacity - fixed_rows : 0;
+    bool any_dealt = true;
+    while (to_deal > 0 && any_dealt) {
+        any_dealt = false;
+        for (std::size_t b = 0; b < blocks.size() && to_deal > 0; ++b) {
+            if (dealt[b] >= wanted[b]) continue;
+            ++dealt[b];
+            --to_deal;
+            any_dealt = true;
+        }
+    }
+
+    std::vector<ScoreboardBlock> fitted;
+    fitted.reserve(blocks.size());
+    for (std::size_t b = 0; b < blocks.size(); ++b) {
+        ScoreboardBlock block{blocks[b].has_team, blocks[b].team_id, {}};
+        bool const shows_all = !has_absent[b] && dealt[b] == wanted[b];
+        std::size_t const shown_budget = shows_all ? dealt[b] : dealt[b] - std::min(dealt[b], 1UZ);
+        std::size_t shown = 0;
+        std::size_t hidden = 0;
+        for (ScoreboardRow const& row : blocks[b].rows) {
+            if (row.kind == ScoreboardRowKind::k_player) {
+                if (rows[row.player_index].present && shown < shown_budget) {
+                    block.rows.push_back(row);
+                    ++shown;
+                } else {
+                    ++hidden;
+                }
+                continue;
+            }
+            if (row.kind == ScoreboardRowKind::k_total && hidden > 0 && dealt[b] > 0) {
+                ScoreboardRow more;
+                more.kind = ScoreboardRowKind::k_more;
+                more.hidden_players = hidden;
+                block.rows.push_back(more);
+            }
+            block.rows.push_back(row);
+        }
+        fitted.push_back(std::move(block));
+    }
+    return fitted;
 }
 
 }  // namespace unbound::ui

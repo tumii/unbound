@@ -522,7 +522,8 @@ struct SceneScript {
     /// `--menu-advanced`: the config menu's advanced tick. Needs `--menu config`, else
     ///   `"--menu-advanced needs --menu config"`.
     bool menu_advanced = false;
-    /// `--funnel-stage team|loadout|spawn|reopen`: see SceneFunnelStage. Needs `--menu map-select`,
+    /// `--funnel-stage team|loadout|spawn|reopen`: see SceneFunnelStage. Both funnel flags' "needs"
+    ///   checks run after the whole argv, so flag order does not matter. Needs `--menu map-select`,
     ///   else `"--funnel-stage needs --menu map-select"`; another value is
     ///   `"invalid --funnel-stage '<v>'"`.
     SceneFunnelStage funnel_stage = SceneFunnelStage::k_team;
