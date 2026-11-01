@@ -1364,6 +1364,19 @@ TEST_F(FunnelTest, AForcedMoveToTheSameTeamKeepsTheSpot) {
     EXPECT_TRUE(m_funnel.reopen_with_spot);
 }
 
+TEST_F(FunnelTest, AForcedMoveThatChangesOnlyTheFunnelClosesThePanel) {
+    walkToSpawnStep();
+    m_funnel.join_funnel.auto_pending = true;
+    m_funnel.team_panel_open = true;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    auto view = freshView();
+    view->local.server_team = k_spectator_team;
+    view->local.forced_team_moves = m_funnel.seen_forced_team_moves + 1;
+    syncFunnelFromView(m_funnel, *view);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_TRUE(m_funnel.remembered_spawn.has_value());
+}
+
 TEST_F(FunnelTest, AModeChangeForgetsTheSpot) {
     walkToSpawnStep();
     m_funnel.reopen_with_spot = true;
@@ -1641,6 +1654,25 @@ TEST_F(FunnelReopenTest, HeldLoadoutPickReturnsToTheHoldWithTheRepickPending) {
     pickSavedRowFromThePanel();
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
     EXPECT_TRUE(m_death.loadout_repick_pending);
+    EXPECT_TRUE(m_death.loadout_repick_closed_screen);
+}
+
+TEST_F(FunnelReopenTest, SpectateWhileWatchingOnAnOpenedScreenClosesIt) {
+    m_funnel.join_funnel.watching = true;
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_funnel.team_panel_open = true;
+    command(Spectate{});
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_TRUE(m_requests.team.has_value());
+}
+
+TEST_F(FunnelReopenTest, SpectateWithABodyLeavesTheScreenToTheWatchStart) {
+    inPlayWithASpot();
+    setHeldBody(true);
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    command(Spectate{});
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
 }
 
 TEST_F(FunnelReopenTest, HeldSpawnPickPublishesAndReturnsToPlay) {

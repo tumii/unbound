@@ -95,9 +95,12 @@ struct FunnelState {
     /// The spawn screen opened and the app has not reset the map view to the whole-map fit yet
     /// (takeFunnelAppEffects).
     bool map_view_reset_pending = false;
-    bool team_panel_open = false;  ///< the player reopened SELECT TEAM on the spawn screen
+    /// The player reopened SELECT TEAM on the spawn screen. A confirm that returns to play leaves
+    /// it set until the next opening clears it; only the spawn screen reads it.
+    bool team_panel_open = false;
     /// The spawn screen on screen was opened by M while ui::reopenWithSpot held: the only screen
-    /// GameConfig::auto_close_spawn_screen governs.
+    /// GameConfig::auto_close_spawn_screen governs. A confirm that returns to play leaves it set
+    /// until the next opening clears it; only the spawn screen reads it.
     bool reopen_with_spot = false;
     /// The team button under the mouse, as the last frame's panel reported it.
     std::optional<std::uint8_t> hovered_team;
@@ -155,10 +158,10 @@ struct FunnelAppEffects {
 ///   loadout, the facing. In map_edit_mode, and always in a tutorial session
 ///   (session.tutorial_active), the request is reserve_only and the result is false; with `after`
 ///   k_close map_edit_mode ends and app_mode becomes k_playing, with k_keep_open both are left as
-///   they are. Otherwise hold_until_release is
-///   `had_real_spawn`, outside a tutorial, with a positive hold on the body; the slice is
-///   {point, direction} in local play and context.active_slice otherwise; published_spawn is set
-///   to {point, direction}; the result is true, for either `after`.
+///   they are. Otherwise hold_until_release is `had_real_spawn`, outside a tutorial, with a
+///   positive hold on the body; the slice is {point, direction} in local play and
+///   context.active_slice otherwise; published_spawn is set to {point, direction}; the result is
+///   true, for either `after`.
 [[nodiscard]] bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& in,
                                   FunnelContext const& context, bool had_real_spawn,
                                   Vec3d const& point, Vec3d const& direction, RequestState& ids,

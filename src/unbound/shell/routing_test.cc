@@ -809,7 +809,7 @@ TEST_F(RoutingTest, MapPressCarriesPositionAndPick) {
     EXPECT_TRUE(p.pick.has_value());
 }
 
-TEST_F(RoutingTest, MapPressNeedsCanRequestSpawn) {
+TEST_F(RoutingTest, MapPressNeedsMapActive) {
     m_context.app_mode = AppMode::k_birds_eye_select_spawn;
     EXPECT_EQ(countOf<MapPress>(route(press(k_button_left)).commands), 0u);
 }

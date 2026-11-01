@@ -1161,8 +1161,8 @@ cc_library(
         "//src/unbound/render:fov",
         "//src/unbound/render:speed_unit",
         "//src/unbound/render:spectator_hud_geometry",
-        "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:death_zoom",
+        "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:spectate",
@@ -1182,6 +1182,7 @@ cc_test(
     name = "shell_smoke_test",
     srcs = ["shell_smoke_test.cc"],
     deps = [
+        "//src/unbound/config:loadout_config",
         ":frame_inputs",
         ":keys",
         ":routing",

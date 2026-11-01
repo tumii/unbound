@@ -93,7 +93,9 @@ bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& vie
 ///   was taken with a team picked and not watching, loadout_notice becomes
 ///   app::loadoutSelectedText(name) shown at `now_ns`. Then, when it was taken, app_mode is
 ///   k_birds_eye_select_spawn and ui::spawnScreenClosesOnPick(k_loadout, state.reopen_with_spot,
-///   `auto_close`, `tutorial`): the exit nag ends, leaveSpawnPicks, app_mode becomes k_playing.
+///   `auto_close`, `tutorial`): the exit nag ends (spawn_exit_refused_at_ns resets),
+///   leaveSpawnPicks, app_mode becomes k_playing and death.loadout_repick_closed_screen takes
+///   death.loadout_repick_pending, so updateDeath still re-spawns a held body with the new loadout.
 void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& death,
                         SessionView const& view, int index, Loadout const& loadout,
                         std::string_view name, std::int64_t now_ns, bool auto_close, bool tutorial);
@@ -112,7 +114,8 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
 ///   - Spectate: a TeamRequest with spectate, after ui::pickWatch unless
 ///     ui::isLocalDuelist(view.match) (a duelist's request is a forfeit: the funnel does not
 ///     park watching; the server's promotion moves the player to spectators); team_panel_open
-///     clears.
+///     clears. A bodiless non-duelist on the spawn screen leaves it at once (leaveSpawnPicks,
+///     k_playing), already watching or not; with a body the watch start ends the screen.
 ///   - RespawnKey: waiting -> on the spawn screen, or in play with no body held, the picks end,
 ///     app_mode becomes k_playing and the release fires (releaseSpawn) when the view says it is
 ///     ready, else it latches (death.spawn_release_latched); in play with a held body nothing
