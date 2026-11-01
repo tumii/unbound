@@ -38,16 +38,17 @@ enum class HelmetStyle : std::uint8_t { k_compound_optics };
 ///   greaves and heavy shells of `armorLayout`.
 enum class ArmourStyle : std::uint8_t { k_scale_plates };
 
-/// \brief The pattern on a suit's undersuit. `k_scale_mail`: the shader's scale mail on the parts
-///   `scaleMailCovers` names, on suits whose layout has `scale_mail`.
-enum class SkinStyle : std::uint8_t { k_scale_mail };
+/// \brief The pattern on a suit's undersuit. `k_plate_mail`: small staggered plates with a rounded
+///   lower edge, each lapping the row below (render/mail_pattern.hpp `mailPatternAt`), on the
+///   parts `scaleMailCovers` names, on suits whose layout has `scale_mail`.
+enum class SkinStyle : std::uint8_t { k_plate_mail };
 
 /// \brief The style choices the suit's body meshes (`buildSuitMeshes`) depend on. Two factions
 ///   with equal `SuitMeshStyle` share their uploaded body meshes.
 struct SuitMeshStyle {
     HelmetStyle helmet = HelmetStyle::k_compound_optics;
     ArmourStyle armour = ArmourStyle::k_scale_plates;
-    SkinStyle skin = SkinStyle::k_scale_mail;
+    SkinStyle skin = SkinStyle::k_plate_mail;
     friend constexpr bool operator==(SuitMeshStyle const&, SuitMeshStyle const&) = default;
 };
 

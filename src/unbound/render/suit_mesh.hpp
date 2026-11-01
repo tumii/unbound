@@ -568,7 +568,7 @@ struct SuitPartMeshes {
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
 ///   These clauses describe the style `SuitMeshStyle{}` (`k_compound_optics`, `k_scale_plates`,
-///   `k_scale_mail`), the only style there is.
+///   `k_plate_mail`), the only style there is.
 /// \pre `suit` valid; every field of `style` a declared enumerator.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts

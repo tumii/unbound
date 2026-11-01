@@ -7,9 +7,11 @@
 #include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/faction_style.hpp"
 
-// mailPatternAt against mail_pattern.hpp's documented consequences: ranges, the fade, the two
-// periods, the seam and tilt relations, the mirror. Points are placed by row fraction and cell
+// mail_pattern.hpp against its Doxygen: the draw selector's values, the faction skin's draw pattern
+// and mailPatternAt's documented consequences: ranges, the fade, the two periods, the rounded edge,
+// the seam and tilt relations, the mirror. Points are placed by row fraction and cell
 // position away from cell edges and the branch cut; no constant's value is assumed.
 namespace unbound::render3d {
 namespace {
@@ -49,17 +51,17 @@ F3 pointAt(MeshAxis axis, float t, float r, float theta) {
     return p;
 }
 
-// The angle at `k_radius` whose arc is `cells` scale widths.
+// The angle at `k_radius` whose arc is `cells` plate widths.
 float thetaOfCells(float cells) { return cells * k_mail_scale_width_mm / k_radius; }
 
-// The point on even row 2k at row fraction v on a cell's centre line (c == 0, so its V edge is at
-// the row's end).
+// The point on even row 2k at row fraction v on a cell's centre line (c == 0, so its lower edge is
+// at the row's end).
 F3 centreLinePoint(MeshAxis axis, int k, float v) {
     return pointAt(axis, (static_cast<float>(2 * k) + v) * k_mail_row_pitch_mm, k_radius,
                    thetaOfCells(0.5f));
 }
 
-// Points well inside scales: row fraction mid-scale, a quarter cell off the centre line.
+// Points well inside plates: row fraction mid-plate, a quarter cell off the centre line.
 std::vector<F3> interiorPoints(MeshAxis axis) {
     std::vector<F3> ps;
     for (int row = -2; row <= 2; ++row) {
@@ -76,6 +78,53 @@ std::vector<F3> interiorPoints(MeshAxis axis) {
 void expectSameSample(MailSample const& a, MailSample const& b) {
     EXPECT_NEAR(a.shade, b.shade, 1e-4f);
     EXPECT_NEAR(a.tilt, b.tilt, 1e-4f);
+}
+
+// The point at row fraction `v` of row `row`, `c` cells off that row's plate centre line.
+F3 rowPoint(MeshAxis axis, int row, float v, float c) {
+    float const stagger = row % 2 == 0 ? 0.0f : 0.5f;
+    return pointAt(axis, (static_cast<float>(row) + v) * k_mail_row_pitch_mm, k_radius,
+                   thetaOfCells(0.5f + stagger + c));
+}
+
+// How finely `darkestRowFraction` scans the band the documented edge lies in.
+constexpr int k_edge_scan_steps = 4000;
+
+// Where along row 0 the shade is darkest at `c`, within that band.
+float darkestRowFraction(MeshAxis axis, float c) {
+    float const low = 1.0f - k_mail_round_depth;
+    float best_v = low;
+    float best_shade = 2.0f;
+    for (int i = 0; i < k_edge_scan_steps; ++i) {
+        float const v = low + (k_mail_round_depth * static_cast<float>(i) / k_edge_scan_steps);
+        float const shade = mailPatternAt(rowPoint(axis, 0, v, c), axis, 0.0f).shade;
+        if (shade < best_shade) {
+            best_shade = shade;
+            best_v = v;
+        }
+    }
+    return best_v;
+}
+
+TEST(SkinPatternSwitchTest, EachPatternMapsToItsEnumeratorValue) {
+    static_assert(skinPatternSwitch(SkinPattern::k_none) == 0.0f);
+    EXPECT_EQ(skinPatternSwitch(SkinPattern::k_none), 0.0f);
+    EXPECT_EQ(skinPatternSwitch(SkinPattern::k_plate_mail), 1.0f);
+}
+
+TEST(SkinPatternSwitchTest, ThePatternsHaveDifferentSwitches) {
+    EXPECT_NE(skinPatternSwitch(SkinPattern::k_none), skinPatternSwitch(SkinPattern::k_plate_mail));
+}
+
+TEST(DrawPatternOfTest, PlateMailSkinDrawsPlateMail) {
+    static_assert(drawPatternOf(render::SkinStyle::k_plate_mail) == SkinPattern::k_plate_mail);
+    EXPECT_EQ(drawPatternOf(render::SkinStyle::k_plate_mail), SkinPattern::k_plate_mail);
+}
+
+TEST(DrawPatternOfTest, NoSkinStyleDrawsNoPattern) {
+    for (render::SkinStyle const skin : {render::SkinStyle::k_plate_mail}) {
+        EXPECT_NE(drawPatternOf(skin), SkinPattern::k_none);
+    }
 }
 
 TEST(MailPatternAtTest, ShadeAndTiltStayInTheirDocumentedRanges) {
@@ -145,7 +194,7 @@ TEST(MailPatternAtTest, RepeatsEveryTwoRowsAlongTheAxis) {
     }
 }
 
-TEST(MailPatternAtTest, RepeatsEveryTwoScaleWidthsOfArcAround) {
+TEST(MailPatternAtTest, RepeatsEveryTwoPlateWidthsOfArcAround) {
     for (MeshAxis const axis : k_axes) {
         for (int row = -2; row <= 2; ++row) {
             for (float const v : {0.2f, 0.4f, 0.6f}) {
@@ -161,7 +210,7 @@ TEST(MailPatternAtTest, RepeatsEveryTwoScaleWidthsOfArcAround) {
     }
 }
 
-TEST(MailPatternAtTest, APointJustPastAVEdgeIsDarkerThanMidScale) {
+TEST(MailPatternAtTest, APointJustPastALowerEdgeIsDarkerThanMidPlate) {
     float const just_past = 0.1f * k_mail_seam_mm / k_mail_row_pitch_mm;
     for (MeshAxis const axis : k_axes) {
         for (int k = -1; k <= 1; ++k) {
@@ -184,6 +233,40 @@ TEST(MailPatternAtTest, TiltRisesFromMinusOnePastAnEdgeToOneBeforeTheNext) {
             }
             EXPECT_NEAR(last, 1.0f, 0.05f);
         }
+    }
+}
+
+// Inside the rise of the edge the centre line is still on its plate (late in it, tilt above 0) and
+// a point near the side is already past the edge (early in the next plate, tilt below 0).
+TEST(MailPatternAtTest, MidEdgeBandTheCentreIsStillOnThePlateAndTheSideIsPastIt) {
+    float const v = 1.0f - (0.5f * k_mail_round_depth);
+    for (MeshAxis const axis : k_axes) {
+        for (int row = -2; row <= 2; ++row) {
+            SCOPED_TRACE(row);
+            float const centre = mailPatternAt(rowPoint(axis, row, v, 0.0f), axis, 0.0f).tilt;
+            EXPECT_GT(centre, 0.0f);
+            for (float const side : {-0.49f, 0.49f}) {
+                EXPECT_LT(mailPatternAt(rowPoint(axis, row, v, side), axis, 0.0f).tilt, 0.0f);
+            }
+        }
+    }
+}
+
+// The edge sits at the darkest point of the row. It moves up the row (to smaller `v`) as `|c|`
+// grows, staying inside the documented band.
+TEST(MailPatternAtTest, TheLowerEdgeRisesFromTheCentreLineToTheSides) {
+    float const step = k_mail_round_depth / static_cast<float>(k_edge_scan_steps);
+    for (MeshAxis const axis : k_axes) {
+        float const nearest_centre = darkestRowFraction(axis, 0.1f);
+        float previous = nearest_centre;
+        for (float const c : {0.2f, 0.3f, 0.4f, 0.45f}) {
+            SCOPED_TRACE(c);
+            float const edge = darkestRowFraction(axis, c);
+            EXPECT_LE(edge, previous + step);
+            EXPECT_GT(edge, 1.0f - k_mail_round_depth);
+            previous = edge;
+        }
+        EXPECT_LT(previous, nearest_centre);
     }
 }
 

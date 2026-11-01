@@ -83,6 +83,13 @@ TEST(FactionStyleTest, EveryRowHoldsTheDefaultMeshStyle) {
     }
 }
 
+TEST(FactionStyleTest, TheDefaultSkinIsPlateMailOnEveryRow) {
+    EXPECT_EQ(SuitMeshStyle{}.skin, SkinStyle::k_plate_mail);
+    for (Faction const faction : k_factions) {
+        EXPECT_EQ(factionStyle(faction).mesh.skin, SkinStyle::k_plate_mail);
+    }
+}
+
 TEST(FactionStyleTest, DefaultStylesCompareEqual) {
     EXPECT_EQ(SuitMeshStyle{}, SuitMeshStyle{});
     EXPECT_EQ(FactionStyle{}, FactionStyle{});
