@@ -646,6 +646,8 @@ render:backend_3d -> render:debris_worker
 # The generated suit meshes (loft and faceted builders over the modelling body), built once by the
 # 3D backend and uploaded through the entity vertex.
 render:suit_mesh -> modelling
+render:suit_mesh -> render:faction_style
+render:backend_3d -> render:faction_style
 render:suit_mesh -> render:entity_vertex
 # The thruster stalks on the pack slot and the shins read thrusterStalks (animation:thruster_mount).
 render:suit_mesh -> animation

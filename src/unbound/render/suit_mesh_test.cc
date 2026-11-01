@@ -26,6 +26,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -492,8 +493,9 @@ double stalkOutsideMm(ThrusterStalk const& stalk, V3 const& p) {
 // Every suit's meshes, built once for the whole run (the determinism tests build again).
 std::array<SuitPartMeshes, k_body_part_max> const& cachedLayers(suit::SuitType suit) {
     static std::array<std::array<SuitPartMeshes, k_body_part_max>, 3> const k_layers{
-        buildSuitMeshes(suit::SuitType::k_light), buildSuitMeshes(suit::SuitType::k_medium),
-        buildSuitMeshes(suit::SuitType::k_heavy)};
+        buildSuitMeshes(suit::SuitType::k_light, render::SuitMeshStyle{}),
+        buildSuitMeshes(suit::SuitType::k_medium, render::SuitMeshStyle{}),
+        buildSuitMeshes(suit::SuitType::k_heavy, render::SuitMeshStyle{})};
     return k_layers[static_cast<std::size_t>(suit)];
 }
 
@@ -852,7 +854,8 @@ TEST(BuildSuitMeshesBootTest, TheBootGrowsPastTheCoreBoxFromTheLightToTheHeavy) 
     std::array const suits{suit::SuitType::k_light, suit::SuitType::k_medium,
                            suit::SuitType::k_heavy};
     for (std::size_t s = 0; s < suits.size(); ++s) {
-        std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(suits[s]);
+        std::array<SuitPartMeshes, k_body_part_max> const layers =
+            buildSuitMeshes(suits[s], render::SuitMeshStyle{});
         std::span<BodyPart const> const core = suitCoreBody(suits[s]);
         for (std::size_t i = 0; i < k_body_part_max; ++i) {
             BodyPart const& part = core[i];
@@ -944,7 +947,7 @@ TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheShellThenTheChestHousingsThenTheSock
 
 TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalMeshes) {
     std::array<EntityMeshData, k_body_part_max> const again =
-        combinedLayers(buildSuitMeshes(GetParam()));
+        combinedLayers(buildSuitMeshes(GetParam(), render::SuitMeshStyle{}));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         ASSERT_EQ(again[i].vertices.size(), m_meshes[i].vertices.size()) << i;
         EXPECT_EQ(again[i].indices, m_meshes[i].indices) << i;
@@ -2728,7 +2731,8 @@ TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
 }
 
 TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalLayers) {
-    std::array<SuitPartMeshes, k_body_part_max> const again = buildSuitMeshes(GetParam());
+    std::array<SuitPartMeshes, k_body_part_max> const again =
+        buildSuitMeshes(GetParam(), render::SuitMeshStyle{});
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
         EXPECT_EQ(again[i].base.indices, m_layers[i].base.indices);

@@ -33,6 +33,7 @@
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
@@ -185,7 +186,7 @@ struct SuitMeshUpload {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::array<render3d::SuitPartMeshes, k_body_part_max> parts =
-            render3d::buildSuitMeshes(suit);
+            render3d::buildSuitMeshes(suit, render::SuitMeshStyle{});
         auto const s = static_cast<std::size_t>(suit);
         for (std::size_t i = 0; i < parts.size(); ++i) {
             upload.table.base_mesh[s][i] = upload.meshes.size();
