@@ -105,11 +105,11 @@ struct GameMap;
 [[nodiscard]] bool mapZoneContains(GameMap const& map, MapZone const& zone, double x_mm,
                                    double y_mm, double z_mm);
 
-/// \brief Why a spawn-screen pick was refused, for the on-screen prompt.
-/// \detail Lives here (not rules/spawn_select.hpp, which computes it, or ui/join_prompt.hpp,
-///   which reads it to word the prompt) because both of those already depend on `world` and
+/// \brief Why a spawn-screen pick was refused, for the spawn panel's text.
+/// \detail Lives here (not rules/spawn_select.hpp, which computes it, or ui/funnel_panels.hpp,
+///   which reads it to word the panel) because both of those already depend on `world` and
 ///   neither may depend on the other -- rules/spawn_select.hpp's `spawnPickRefusal` returns this,
-///   ui/join_prompt.hpp's `spawnPickPromptFor` takes it, and putting it in the one package both
+///   ui/funnel_panels.hpp's `spawnPanelText` takes it, and putting it in the one package both
 ///   already reach avoids inventing a dependency edge just to move one enum value.
 /// \todo ISSUE 26-08-04-09 Uneven teams and spawn-funnel leftovers
 enum class SpawnPickRefusal : std::uint8_t {
