@@ -1646,7 +1646,7 @@ EntityMeshData chinShell(suit::SuitType suit, FrameOffsetMm joint) {
 
 /// \brief The part of a skin chain: its mesh, axis and the offset of its `t` in the chain's frame.
 struct SkinLink {
-    EntityMeshData* mesh = nullptr;
+    std::reference_wrapper<EntityMeshData> mesh;
     MeshAxis along = MeshAxis::k_neg_y;
     float offset = 0.0f;
 };
@@ -1654,19 +1654,20 @@ struct SkinLink {
 /// \brief Joins `links` (one chain of baked parts): one mean girth, and `skin_t_mm` running on
 ///   across each junction, the middle of two neighbours' overlap, scaled per part by the mean
 ///   girth over its own. Consecutive runs on different axes are joined apart.
-/// \pre every mesh has a baked ring.
+///   A mesh with no baked ring (empty, or of no extent across its axis) is left out.
 void joinSkinChain(std::vector<SkinLink> links) {
     auto const range = [](SkinLink const& link) {
-        float low = link.mesh->vertices.front().skin_t_mm + link.offset;
+        float low = link.mesh.get().vertices.front().skin_t_mm + link.offset;
         float high = low;
-        for (EntityVertex const& vertex : link.mesh->vertices) {
+        for (EntityVertex const& vertex : link.mesh.get().vertices) {
             low = std::min(low, vertex.skin_t_mm + link.offset);
             high = std::max(high, vertex.skin_t_mm + link.offset);
         }
         return std::pair<float, float>{low, high};
     };
     std::erase_if(links, [](SkinLink const& link) {
-        return link.mesh->vertices.empty() || link.mesh->vertices.front().skin_girth_mm <= 0.0f;
+        return link.mesh.get().vertices.empty() ||
+               link.mesh.get().vertices.front().skin_girth_mm <= 0.0f;
     });
     std::size_t begin = 0;
     while (begin < links.size()) {
@@ -1678,17 +1679,17 @@ void joinSkinChain(std::vector<SkinLink> links) {
             return low + high;
         });
         float mean = 0.0f;
-        for (SkinLink const& link : run) mean += link.mesh->vertices.front().skin_girth_mm;
+        for (SkinLink const& link : run) mean += link.mesh.get().vertices.front().skin_girth_mm;
         mean /= static_cast<float>(run.size());
         float previous_end = 0.0f;
         float placed_end = 0.0f;
         for (std::size_t i = 0; i < run.size(); ++i) {
             auto const [low, high] = range(run[i]);
-            float const own = run[i].mesh->vertices.front().skin_girth_mm;
+            float const own = run[i].mesh.get().vertices.front().skin_girth_mm;
             float const scale = mean / own;
             float const junction = i == 0 ? low : 0.5f * (previous_end + low);
             float const start = i == 0 ? low : placed_end;
-            for (EntityVertex& vertex : run[i].mesh->vertices) {
+            for (EntityVertex& vertex : run[i].mesh.get().vertices) {
                 vertex.skin_t_mm = start + scale * (vertex.skin_t_mm + run[i].offset - junction);
                 vertex.skin_girth_mm = mean;
             }
@@ -1867,14 +1868,13 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             P3 const shift = localPoint(part.a, FrameOffsetMm{}) - localPoint(part.a, joint);
             std::array<float, 3> const a = meshAxisVector(along);
             links.push_back(
-                SkinLink{&meshes[i].base, along,
+                SkinLink{std::ref(meshes[i].base), along,
                          static_cast<float>(shift.x * a[0] + shift.y * a[1] + shift.z * a[2])});
         }
         joinSkinChain(std::move(links));
     };
     join_kinds({BodyPartKind::k_neck, BodyPartKind::k_yoke, BodyPartKind::k_chest,
                 BodyPartKind::k_abdomen, BodyPartKind::k_pelvis});
-    join_kinds({BodyPartKind::k_upper_arm, BodyPartKind::k_forearm});
     join_kinds({BodyPartKind::k_thigh, BodyPartKind::k_shin});
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];

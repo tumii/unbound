@@ -234,7 +234,8 @@ inline constexpr float k_skin_specular_gain = 1.6f;
 ///   mail axis, for a footprint of `footprint` cells per pixel. The written definition of the
 ///   shader's `k_rough_skin` term (`arc_mm`, `t_mm` as `hexLatticeAt`'s, with `H =
 ///   k_skin_cell_mm`).
-/// \pre `footprint >= 0`; `arc_mm`, `t_mm` finite; `girth_mm >= 0`.
+///   The shader's `footprint` is the larger of its arc and t footprints.
+/// \pre `footprint >= 0`; `arc_mm`, `t_mm` finite; `girth_mm > 0`.
 /// \detail `q`, `g`, `d`, `u` as `hexLatticeAt`'s with `H = k_skin_cell_mm`; each cell is a pebble:
 ///   1. its centre `c = q - g`, its cell indices `(col, row) = (round(2 c.x / H), round(c.y /
 ///      (H sqrt(3) / 2)))`, `col` taken modulo `2 skinRingCells(girth_mm, H)` into `[0, period)`,
