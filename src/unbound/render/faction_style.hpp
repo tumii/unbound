@@ -31,10 +31,10 @@ inline constexpr std::size_t k_faction_count = 3;
 }
 
 /// \brief The helmet a suit mesh draws. `k_compound_optics`: the dome with the chin guard and
-///   `2 * eyes_per_side` small optics (MERC, DEEP). `k_twin_domes`: a smooth head tapering into an
+///   `2 * eyes_per_side` small optics (DEEP). `k_twin_domes`: a smooth head tapering into an
 ///   elongated chin, with two large glowing dome eyes in sockets (CORE). `k_slit_visor`: a
 ///   flat-faceted dome with one glowing slit visor, glowing stitch marks across it (light 1, medium
-///   2, heavy 4) and two blades sweeping back from the sides of the head.
+///   2, heavy 4) and two blades sweeping back from the sides of the head (MERC).
 enum class HelmetStyle : std::uint8_t { k_compound_optics, k_twin_domes, k_slit_visor };
 
 /// \brief The armour layer a suit mesh draws. `k_scale_plates`: the chevron cascades, hulls,
@@ -79,14 +79,14 @@ struct FactionStyle {
 
 /// \brief The style rows in `Faction` order.
 inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
-    FactionStyle{.mesh = {.skin = SkinStyle::k_hex_lattice}},
+    FactionStyle{.mesh = {.helmet = HelmetStyle::k_slit_visor, .skin = SkinStyle::k_hex_lattice}},
     FactionStyle{.mesh = {.helmet = HelmetStyle::k_twin_domes, .skin = SkinStyle::k_rough_skin}},
     FactionStyle{.mesh = {.skin = SkinStyle::k_plate_mail}},
 };
 
 /// \brief `faction`'s style row: `FactionStyle{}` with `mesh.skin` `k_hex_lattice` for `k_merc`,
-///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`; `mesh.helmet` `k_twin_domes` for
-///   `k_core`. Pure.
+///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`; `mesh.helmet` `k_slit_visor` for
+///   `k_merc`, `k_twin_domes` for `k_core`. Pure.
 /// \pre `faction` is one of the three enumerators.
 [[nodiscard]] constexpr FactionStyle factionStyle(Faction faction) {
     return k_faction_styles[factionIndex(faction)];
