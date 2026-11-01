@@ -337,10 +337,14 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `g_s + 3 t` outside `{D, U}` (nor inside it). Envelope: the pauldron and shell are held to
 ///     `armorReach(A, k_shoulder_joint)` outside `{D, U}` (of the part's side), not outside the
 ///     core joint part; this envelope is stated at rest only;
-///   - `k_head`: base `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the
-///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
-///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
-///     apply); armour empty unless `A.chin_shell`, then the two chin plates, right side first, each
+///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet).shell` (render/
+///     helmet_style_mesh.hpp), every vertex `k_primary` (the team-colour shell); the armour-reach
+///     envelope above does not apply. With any helmet style but `k_compound_optics`: armour empty
+///     (a faction's own armour seats its chin armour with `helmetStyleOutsideMm`) and the base
+///     obeys `buildHelmetStyleMeshes`' clearance clause instead of the envelope. With
+///     `k_compound_optics`: `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin
+///     guard blended in); armour empty unless `A.chin_shell`, then the two chin plates, right side
+///     first, each
 ///     a `buildShellPlate` (render/plate_mesh.hpp) of 3 rows x 3 columns, `y_i = y_b + (y_t - y_b)
 ///     i / 2`, `y_b = chin_up + k_chin_plate_bottom_mm`, `y_t` the lowest `suitHelmetOptics(suit)`
 ///     centre's height `- k_eye_orb_radius - k_shell_gap`; column `j` of row `i` at `x = σ (x_in

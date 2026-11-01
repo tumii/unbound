@@ -683,6 +683,7 @@ render:anatomy_mesh -> render:mannequin_mesh
 render:anatomy_mesh -> render:surface_nets
 render:suit_mesh -> render:anatomy_mesh
 render:suit_mesh -> render:surface_hit
+render:suit_mesh -> render:helmet_style_mesh
 render:helmet_style_mesh -> modelling
 render:helmet_style_mesh -> render:anatomy_mesh
 render:helmet_style_mesh -> render:entity_vertex
