@@ -78,12 +78,13 @@ struct FactionStyle {
 /// \brief The style rows in `Faction` order.
 inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
     FactionStyle{.mesh = {.skin = SkinStyle::k_hex_lattice}},
-    FactionStyle{.mesh = {.skin = SkinStyle::k_rough_skin}},
+    FactionStyle{.mesh = {.helmet = HelmetStyle::k_twin_domes, .skin = SkinStyle::k_rough_skin}},
     FactionStyle{.mesh = {.skin = SkinStyle::k_plate_mail}},
 };
 
 /// \brief `faction`'s style row: `FactionStyle{}` with `mesh.skin` `k_hex_lattice` for `k_merc`,
-///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`. Pure.
+///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`; `mesh.helmet` `k_twin_domes` for
+///   `k_core`. Pure.
 /// \pre `faction` is one of the three enumerators.
 [[nodiscard]] constexpr FactionStyle factionStyle(Faction faction) {
     return k_faction_styles[factionIndex(faction)];
