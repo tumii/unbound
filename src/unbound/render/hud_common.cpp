@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <span>
 #include <string>
 
 #include "src/unbound/render/hud_overlay_tuning.hpp"
@@ -160,7 +161,7 @@ void drawScoreboardStatCell(ui::ScoreboardColumnId id, std::int64_t value) {
 
 // Draws one row's stat cells (columns [1, columns.size()]) by reading `field` (a player row) off
 // each visible ui::ScoreboardColumn in turn.
-void drawScoreboardStatCells(std::vector<ui::ScoreboardColumn> const& columns,
+void drawScoreboardStatCells(std::span<ui::ScoreboardColumn const> columns,
                              unbound::ScoreRow const& row) {
     for (std::size_t i = 0; i < columns.size(); ++i) {
         ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
@@ -170,7 +171,7 @@ void drawScoreboardStatCells(std::vector<ui::ScoreboardColumn> const& columns,
 
 // The k_total row's own counterpart: reads each visible column's aggregated figure off
 // `totals` instead of a player row.
-void drawScoreboardTotalsCells(std::vector<ui::ScoreboardColumn> const& columns,
+void drawScoreboardTotalsCells(std::span<ui::ScoreboardColumn const> columns,
                                ui::ScoreboardTotals const& totals) {
     for (std::size_t i = 0; i < columns.size(); ++i) {
         ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
@@ -178,17 +179,15 @@ void drawScoreboardTotalsCells(std::vector<ui::ScoreboardColumn> const& columns,
     }
 }
 
-}  // namespace
-
-void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
-                    ColorPalette const& palette, int window_width, int window_height) {
-    ImGui::SetNextWindowPos(ImVec2(window_width * 0.5f, window_height * 0.12f), ImGuiCond_Always,
-                            ImVec2(0.5f, 0.0f));
-    ImGui::Begin("Scoreboard", nullptr,
-                 ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
-
-    std::vector<ui::ScoreboardColumn> const columns = ui::visibleScoreboardColumns(mode);
+/// \brief The window-independent scoreboard body shared by drawScoreboard and drawScoreboardIn:
+///   one table in the current window with the player column plus `columns`, one framed block per
+///   ui::layoutScoreboard(rows) entry.
+/// \pre An ImGui window is open; `table_flags` carries the table's sizing policy.
+/// \detail With ImGuiTableFlags_SizingStretchProp the player column stretches and the stat columns
+///   are fixed-fit; otherwise every column takes ImGui's default for the policy.
+void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
+                        std::span<ui::ScoreboardColumn const> columns, ColorPalette const& palette,
+                        ImGuiTableFlags table_flags) {
     std::vector<ui::ScoreboardBlock> const blocks = ui::layoutScoreboard(rows);
     std::vector<ScoreboardBlockFrame> frames;
     frames.reserve(blocks.size());
@@ -199,11 +198,13 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
     // can drift from another's -- the "single large table". No ImGuiTableFlags_Borders: the only
     // frame drawn is the per-block AddRect below, around that block's own row span.
     int const column_count = 1 + static_cast<int>(columns.size());
-    if (ImGui::BeginTable("scores", column_count,
-                          ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableSetupColumn("player");
+    if (ImGui::BeginTable("scores", column_count, ImGuiTableFlags_RowBg | table_flags)) {
+        bool const stretch =
+            (table_flags & ImGuiTableFlags_SizingMask_) == ImGuiTableFlags_SizingStretchProp;
+        ImGui::TableSetupColumn("player", stretch ? ImGuiTableColumnFlags_WidthStretch : 0);
         for (ui::ScoreboardColumn const& column : columns) {
-            ImGui::TableSetupColumn(scoreboardColumnLabel(column.id));
+            ImGui::TableSetupColumn(scoreboardColumnLabel(column.id),
+                                    stretch ? ImGuiTableColumnFlags_WidthFixed : 0);
         }
         for (std::size_t block_i = 0; block_i < blocks.size(); ++block_i) {
             ui::ScoreboardBlock const& block = blocks[block_i];
@@ -276,6 +277,34 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
                                frame.color, 0.0f, 0, k_scoreboard_frame_thickness_px);
         }
     }
+}
+
+}  // namespace
+
+void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
+                    ColorPalette const& palette, int window_width, int window_height) {
+    ImGui::SetNextWindowPos(ImVec2(window_width * 0.5f, window_height * 0.12f), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.0f));
+    ImGui::Begin("Scoreboard", nullptr,
+                 ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+    std::vector<ui::ScoreboardColumn> const columns = ui::visibleScoreboardColumns(mode);
+    drawScoreboardBody(rows, columns, palette, ImGuiTableFlags_SizingFixedFit);
+    ImGui::End();
+}
+
+void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
+                      std::span<ui::ScoreboardColumn const> columns, ColorPalette const& palette,
+                      float x, float y, float w, float h) {
+    ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(unbound::k_hud_panel_bg_alpha);
+    ImGui::Begin("##funnel_scoreboard", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
+    drawScoreboardBody(rows, columns, palette, ImGuiTableFlags_SizingStretchProp);
     ImGui::End();
 }
 

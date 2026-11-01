@@ -4,11 +4,13 @@
 #include <SDL3/SDL.h>
 
 #include <functional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -55,6 +57,18 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
 ///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
                     ColorPalette const& palette, int window_width, int window_height);
+
+/// \brief Draws the scoreboard as drawScoreboard does (the same blocks, frames and team rows from
+///   ui::layoutScoreboard(rows)), with the given `columns` after the player column, inside a
+///   fixed window at (`x`, `y`) of size `w` x `h` in the logical UI viewport.
+/// \pre An ImGui frame is open; w > 0 && h > 0; `columns` is a subset of
+///   ui::visibleScoreboardColumns of the board's mode, in that order.
+/// \detail The window takes no input and never scrolls: rows below `y + h` are clipped. The
+///   table stretches to `w`: the player column takes the width the stat columns leave. Empty
+///   `rows` draws the empty window. ImGui; not unit-tested.
+void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
+                      std::span<ui::ScoreboardColumn const> columns, ColorPalette const& palette,
+                      float x, float y, float w, float h);
 
 /// \brief Whether the top-centre match strip has anything to show: a slice-wars front label
 ///   (`!match.front_label.empty()`) or the spectator line (`match.spectating`). Ignores
