@@ -665,6 +665,7 @@ render:mannequin_mesh -> modelling
 render:mannequin_mesh -> render:entity_vertex
 # The CPU statement of the entity shader's scale-mail pattern.
 render:mail_pattern -> render:entity_vertex
+render:mail_pattern -> render:faction_style
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
