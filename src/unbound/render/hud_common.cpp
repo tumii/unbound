@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -144,51 +145,130 @@ char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
     return "";
 }
 
+/// \brief The compact board's header word for `id`: the full word where a column has a short
+///   label, else that label.
+char const* scoreboardWideColumnLabel(ui::ScoreboardColumnId id) {
+    switch (id) {
+        case ui::ScoreboardColumnId::k_kills:
+            return "KILLS";
+        case ui::ScoreboardColumnId::k_deaths:
+            return "DEATHS";
+        default:
+            return scoreboardColumnLabel(id);
+    }
+}
+
+/// \brief The name column's header word.
+constexpr char const* k_scoreboard_player_label = "player";
+/// \brief The width the compact board's name column keeps before headers fall back to short
+///   labels, px.
+constexpr float k_compact_name_min_px = 120.0f;
+
 // A departed row's text color: clearly below the HUD's 165 inactive-caption grey, still readable on
 // the scoreboard's dark panel; below the team colours, so a departed row never reads as a live
 // one even inside a team block. No strike-through, no suffix -- the color alone marks it.
 constexpr ImU32 k_scoreboard_absent_text_color = IM_COL32(120, 120, 120, 255);
 
+/// \brief Draws `text` in the current table cell, against the cell's right edge when
+///   `right_aligned`, else at its left.
+void drawScoreboardCellText(char const* text, bool right_aligned) {
+    if (right_aligned) {
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x -
+                             ImGui::CalcTextSize(text).x);
+    }
+    ImGui::TextUnformatted(text);
+}
+
 // One column's cell text for `value` -- top speed reads as m/s to one decimal, every other
 // column (including SCORE) as a plain integer.
-void drawScoreboardStatCell(ui::ScoreboardColumnId id, std::int64_t value) {
+std::array<char, 32> scoreboardStatText(ui::ScoreboardColumnId id, std::int64_t value) {
+    std::array<char, 32> text{};
     if (id == ui::ScoreboardColumnId::k_top_speed) {
-        ImGui::Text("%.1f", static_cast<double>(value) / 1000.0);
+        std::snprintf(text.data(), text.size(), "%.1f", static_cast<double>(value) / 1000.0);
     } else {
-        ImGui::Text("%lld", static_cast<long long>(value));
+        std::snprintf(text.data(), text.size(), "%lld", static_cast<long long>(value));
     }
+    return text;
+}
+
+/// \brief Draws one stat cell of `value`.
+void drawScoreboardStatCell(ui::ScoreboardColumnId id, std::int64_t value, bool right_aligned) {
+    drawScoreboardCellText(scoreboardStatText(id, value).data(), right_aligned);
+}
+
+/// \brief The compact board's column text extents: per column of `columns`, the widest of its
+///   header word and every cell of `blocks` (totals included), in this frame's font.
+/// \detail Pre-measured because right-aligned cells end at the column edge, so ImGui's auto width
+///   would never grow past the current width.
+std::vector<float> scoreboardCompactWidths(std::vector<unbound::ScoreRow> const& rows,
+                                           std::vector<ui::ScoreboardBlock> const& blocks,
+                                           std::span<ui::ScoreboardColumn const> columns,
+                                           bool wide_labels) {
+    std::vector<float> widths;
+    widths.reserve(columns.size());
+    for (ui::ScoreboardColumn const& column : columns) {
+        char const* const label =
+            wide_labels ? scoreboardWideColumnLabel(column.id) : scoreboardColumnLabel(column.id);
+        float width = ImGui::CalcTextSize(label).x;
+        for (ui::ScoreboardBlock const& block : blocks) {
+            for (ui::ScoreboardRow const& row : block.rows) {
+                if (row.kind != ui::ScoreboardRowKind::k_player &&
+                    row.kind != ui::ScoreboardRowKind::k_total) {
+                    continue;
+                }
+                std::int64_t const value = row.kind == ui::ScoreboardRowKind::k_player
+                                               ? rows[row.player_index].*column.field
+                                               : row.totals.*column.total_field;
+                width = std::max(
+                    width, ImGui::CalcTextSize(scoreboardStatText(column.id, value).data()).x);
+            }
+        }
+        widths.push_back(width);
+    }
+    return widths;
+}
+
+/// \brief Whether `widths` leave the name column k_compact_name_min_px in a table of `table_w`.
+bool scoreboardCompactWidthsFit(std::vector<float> const& widths, float table_w) {
+    float const cell_padding_w = 2.0f * ImGui::GetStyle().CellPadding.x;
+    float used = k_compact_name_min_px + cell_padding_w;
+    for (float const width : widths) used += width + cell_padding_w;
+    return used <= table_w;
 }
 
 // Draws one row's stat cells (columns [1, columns.size()]) by reading `field` (a player row) off
 // each visible ui::ScoreboardColumn in turn.
 void drawScoreboardStatCells(std::span<ui::ScoreboardColumn const> columns,
-                             unbound::ScoreRow const& row) {
+                             unbound::ScoreRow const& row, bool right_aligned) {
     for (std::size_t i = 0; i < columns.size(); ++i) {
         ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
-        drawScoreboardStatCell(columns[i].id, row.*columns[i].field);
+        drawScoreboardStatCell(columns[i].id, row.*columns[i].field, right_aligned);
     }
 }
 
 // The k_total row's own counterpart: reads each visible column's aggregated figure off
 // `totals` instead of a player row.
 void drawScoreboardTotalsCells(std::span<ui::ScoreboardColumn const> columns,
-                               ui::ScoreboardTotals const& totals) {
+                               ui::ScoreboardTotals const& totals, bool right_aligned) {
     for (std::size_t i = 0; i < columns.size(); ++i) {
         ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
-        drawScoreboardStatCell(columns[i].id, totals.*columns[i].total_field);
+        drawScoreboardStatCell(columns[i].id, totals.*columns[i].total_field, right_aligned);
     }
 }
 
 /// \brief The window-independent scoreboard body shared by drawScoreboard and drawScoreboardIn:
 ///   one table in the current window with the player column plus `columns`, one framed block per
-///   ui::layoutScoreboard(rows) entry.
+///   `blocks` entry.
 /// \pre An ImGui window is open; `table_flags` carries the table's sizing policy.
 /// \detail With ImGuiTableFlags_SizingStretchProp the player column stretches and the stat columns
-///   are fixed-fit; otherwise every column takes ImGui's default for the policy.
+///   take the width of their text this frame, widest of header and cells, with stat headers and
+///   numbers against the columns' right edges; headers read as full words unless those leave the
+///   name column under k_compact_name_min_px. Otherwise every column takes ImGui's default for
+///   the policy.
 void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
+                        std::vector<ui::ScoreboardBlock> const& blocks,
                         std::span<ui::ScoreboardColumn const> columns, ColorPalette const& palette,
                         ImGuiTableFlags table_flags) {
-    std::vector<ui::ScoreboardBlock> const blocks = ui::layoutScoreboard(rows);
     std::vector<ScoreboardBlockFrame> frames;
     frames.reserve(blocks.size());
 
@@ -198,13 +278,21 @@ void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
     // can drift from another's -- the "single large table". No ImGuiTableFlags_Borders: the only
     // frame drawn is the per-block AddRect below, around that block's own row span.
     int const column_count = 1 + static_cast<int>(columns.size());
+    bool const stretch =
+        (table_flags & ImGuiTableFlags_SizingMask_) == ImGuiTableFlags_SizingStretchProp;
+    bool wide_labels = false;
+    std::vector<float> stat_widths(columns.size(), 0.0f);
+    if (stretch) {
+        stat_widths = scoreboardCompactWidths(rows, blocks, columns, true);
+        wide_labels = scoreboardCompactWidthsFit(stat_widths, ImGui::GetContentRegionAvail().x);
+        if (!wide_labels) stat_widths = scoreboardCompactWidths(rows, blocks, columns, false);
+    }
     if (ImGui::BeginTable("scores", column_count, ImGuiTableFlags_RowBg | table_flags)) {
-        bool const stretch =
-            (table_flags & ImGuiTableFlags_SizingMask_) == ImGuiTableFlags_SizingStretchProp;
-        ImGui::TableSetupColumn("player", stretch ? ImGuiTableColumnFlags_WidthStretch : 0);
-        for (ui::ScoreboardColumn const& column : columns) {
-            ImGui::TableSetupColumn(scoreboardColumnLabel(column.id),
-                                    stretch ? ImGuiTableColumnFlags_WidthFixed : 0);
+        ImGui::TableSetupColumn(k_scoreboard_player_label,
+                                stretch ? ImGuiTableColumnFlags_WidthStretch : 0);
+        for (std::size_t i = 0; i < columns.size(); ++i) {
+            ImGui::TableSetupColumn(scoreboardColumnLabel(columns[i].id),
+                                    stretch ? ImGuiTableColumnFlags_WidthFixed : 0, stat_widths[i]);
         }
         for (std::size_t block_i = 0; block_i < blocks.size(); ++block_i) {
             ui::ScoreboardBlock const& block = blocks[block_i];
@@ -232,7 +320,22 @@ void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
                         break;
                     }
                     case ui::ScoreboardRowKind::k_header: {
-                        ImGui::TableHeadersRow();
+                        if (!stretch) {
+                            ImGui::TableHeadersRow();
+                            break;
+                        }
+                        ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+                        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0,
+                                               ImGui::GetColorU32(ImGuiCol_TableHeaderBg));
+                        ImGui::TableSetColumnIndex(0);
+                        ImGui::TextUnformatted(k_scoreboard_player_label);
+                        for (std::size_t i = 0; i < columns.size(); ++i) {
+                            ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
+                            drawScoreboardCellText(wide_labels
+                                                       ? scoreboardWideColumnLabel(columns[i].id)
+                                                       : scoreboardColumnLabel(columns[i].id),
+                                                   true);
+                        }
                         break;
                     }
                     case ui::ScoreboardRowKind::k_player: {
@@ -245,8 +348,17 @@ void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
                         if (departed)
                             ImGui::PushStyleColor(ImGuiCol_Text, k_scoreboard_absent_text_color);
                         ImGui::TextUnformatted(s.name.c_str());
-                        drawScoreboardStatCells(columns, s);
+                        drawScoreboardStatCells(columns, s, stretch);
                         if (departed) ImGui::PopStyleColor();
+                        break;
+                    }
+                    case ui::ScoreboardRowKind::k_more: {
+                        ImGui::TableNextRow();
+                        ImGui::TableSetColumnIndex(0);
+                        std::string const more = "+" + std::to_string(row.hidden_players) + " more";
+                        ImGui::PushStyleColor(ImGuiCol_Text, k_scoreboard_absent_text_color);
+                        ImGui::TextUnformatted(more.c_str());
+                        ImGui::PopStyleColor();
                         break;
                     }
                     case ui::ScoreboardRowKind::k_total: {
@@ -255,7 +367,7 @@ void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
                                                k_scoreboard_total_row_bg_color);
                         ImGui::TableSetColumnIndex(0);
                         ImGui::TextUnformatted("total");
-                        drawScoreboardTotalsCells(columns, row.totals);
+                        drawScoreboardTotalsCells(columns, row.totals, stretch);
                         break;
                     }
                 }
@@ -289,7 +401,8 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
     std::vector<ui::ScoreboardColumn> const columns = ui::visibleScoreboardColumns(mode);
-    drawScoreboardBody(rows, columns, palette, ImGuiTableFlags_SizingFixedFit);
+    drawScoreboardBody(rows, ui::layoutScoreboard(rows), columns, palette,
+                       ImGuiTableFlags_SizingFixedFit);
     ImGui::End();
 }
 
@@ -304,7 +417,14 @@ void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
-    drawScoreboardBody(rows, columns, palette, ImGuiTableFlags_SizingStretchProp);
+    std::vector<ui::ScoreboardBlock> const blocks = ui::layoutScoreboard(rows);
+    ImGuiStyle const& style = ImGui::GetStyle();
+    std::size_t const row_capacity = ui::scoreboardRowCapacity(
+        h - (2.0f * style.WindowPadding.y) - k_scoreboard_frame_thickness_px,
+        ImGui::GetTextLineHeight() + (2.0f * style.CellPadding.y), k_scoreboard_block_gap_px,
+        blocks.size());
+    drawScoreboardBody(rows, ui::fitScoreboardBlocks(blocks, rows, row_capacity), columns, palette,
+                       ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX);
     ImGui::End();
 }
 

@@ -447,8 +447,8 @@ TEST(SceneViewerSmokeTest, NonexistentHudFileExitsWithArgumentError) {
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--hud", missing_hud, "--at", "0"}), 2);
 }
 
-// The map-select scenario, on the real testbed map: bird's-eye camera, spawn zones, the funnel
-// panel, the join prompt and the disabled spawn button, over the default HUD layout. Needs a
+// The map-select scenario, on the real testbed map: bird's-eye camera, spawn zones and the funnel
+// column, over the default HUD layout. Needs a
 // GPU/display like the other screenshot tests above.
 TEST(SceneViewerSmokeTest, HudDefaultAndMapSelectOnTestbedWritesAScreenshot) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_map_select";

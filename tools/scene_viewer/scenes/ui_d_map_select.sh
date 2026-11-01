@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Shot D: the map-select screen (bird's-eye camera, spawn zones, the funnel "Loadout" panel at its
-# first stage, the join prompt, the disabled "Spawn Here" button) over the testbed map. Run `bazel
-# build //tools/scene_viewer //maps:all` first; this only runs the already-built binary (never
-# builds it itself; run it outside the sandbox).
+# Shot D: the map-select screen (bird's-eye camera, spawn zones, the funnel column at its first
+# stage) over the testbed map. Run `bazel build //tools/scene_viewer //maps:all` first; this only
+# runs the already-built binary (never builds it itself; run it outside the sandbox).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
