@@ -124,6 +124,42 @@ cc_library(
     ],
 )
 
+# The spawn screen's three-panel funnel as pure rules: panel states, the close rule, the suit
+# readout, the spawn panel text and the column geometry. Renderer-free, unit-tested.
+cc_library(
+    name = "funnel_panels",
+    hdrs = ["funnel_panels.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":join_flow",
+        ":join_prompt",
+        ":scoreboard_layout",
+        "//src/unbound/render:api",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:suit_cap",
+    ],
+)
+
+cc_test(
+    name = "funnel_panels_test",
+    srcs = ["funnel_panels_test.cc"],
+    deps = [
+        ":funnel_panels",
+        ":join_flow",
+        ":join_prompt",
+        ":scoreboard_layout",
+        "//src/unbound/render:api",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:suit_cap",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The funnel's on-screen prompt: a pure JoinStage -> text/tone mapping.
 cc_library(
     name = "join_prompt",
