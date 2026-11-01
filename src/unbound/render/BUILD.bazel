@@ -1157,6 +1157,14 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The faction axis of the drawn suit: team to faction, each faction's style row. Standard library
+# only.
+cc_library(
+    name = "faction_style",
+    hdrs = ["faction_style.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The contact shadow under a mesh suit: pure, render -> common, state, world.
 cc_library(
     name = "contact_shadow",
