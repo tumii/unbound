@@ -842,10 +842,11 @@ TEST(SuitMeshDrawsTest, OnlyBaseDrawsCarryTheMailPatternAndOnlyWithArmour) {
                                   tickFromNanos(k_pose_ns), BodyMotion{}, table, scope, armor);
                 std::size_t mailed = 0;
                 for (SuitMeshDraw const& draw : draws) {
-                    bool const base = std::ranges::find(table.base_mesh[s], draw.mesh) !=
-                                      table.base_mesh[s].end();
-                    EXPECT_EQ(draw.mail_pattern, armor && base) << draw.mesh;
-                    if (draw.mail_pattern) ++mailed;
+                    bool const hand = std::ranges::find(table.hand_mesh[s], draw.mesh) !=
+                                      table.hand_mesh[s].end();
+                    EXPECT_EQ(draw.skin != render3d::SkinPattern::k_none, armor && !hand)
+                        << draw.mesh;
+                    if (draw.skin != render3d::SkinPattern::k_none) ++mailed;
                 }
                 EXPECT_EQ(mailed > 0, armor);
             }
@@ -922,7 +923,7 @@ TEST(SuitMeshDrawsTest, FirstPersonArmsIncludeAnUpperArmDraw) {
 }
 
 bool sameDraw(SuitMeshDraw const& a, SuitMeshDraw const& b) {
-    return a.mesh == b.mesh && a.mail_pattern == b.mail_pattern &&
+    return a.mesh == b.mesh && a.skin == b.skin &&
            std::abs((a.origin.x - b.origin.x).numerical_value_in(mm)) < k_tol_mm &&
            std::abs((a.origin.y - b.origin.y).numerical_value_in(mm)) < k_tol_mm &&
            std::abs((a.origin.z - b.origin.z).numerical_value_in(mm)) < k_tol_mm;
@@ -965,7 +966,7 @@ TEST(SuitMeshDrawsTest, FirstPersonBodyIsTheWholeSuitWithoutHeadAndJawDraws) {
                     SCOPED_TRACE(k);
                     expectDrawOnFrame(body[k], want[k].mesh, want[k].origin, want[k].right,
                                       want[k].up, want[k].forward);
-                    EXPECT_EQ(body[k].mail_pattern, want[k].mail_pattern);
+                    EXPECT_EQ(body[k].skin, want[k].skin);
                 }
                 expectDocumentedDraws(state, aim, now, motion, table,
                                       SuitMeshScope::k_first_person_body, armor, body);

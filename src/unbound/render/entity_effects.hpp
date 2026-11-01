@@ -22,6 +22,7 @@
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
+#include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_model.hpp"
@@ -117,15 +118,16 @@ struct SuitMeshTable {
 
 /// \brief One rigid mesh draw of a mesh-mode suit: uploaded mesh `mesh` on the world frame
 ///   `origin`, `right`, `up`, `forward` (axes unit, orthogonal, `up == cross(right, forward)`).
-///   `mail_pattern`: true for a part's base draw when the armour layer is drawn, false for armour
-///   draws, hand draws and when it is not (the scale mail is part of the armour look).
+///   `skin`: for a part's base and armour draws `drawPatternOf(factionStyle(meshes.faction).mesh.
+///   skin)` when the armour layer is drawn, `SkinPattern::k_none` when it is not (the pattern is
+///   part of the armour look); `k_none` for every hand draw.
 struct SuitMeshDraw {
     std::size_t mesh = 0;
     unbound::Vec3<unbound::Length> origin{};
     unbound::Vec3<double> right{};
     unbound::Vec3<double> up{};
     unbound::Vec3<double> forward{};
-    bool mail_pattern = false;
+    unbound::render3d::SkinPattern skin = unbound::render3d::SkinPattern::k_none;
 };
 
 /// \brief Which draws `suitMeshDraws` makes: the whole suit, the first-person arms, or the
@@ -135,11 +137,11 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms, k_first_
 /// \brief The mesh-mode draws of `state`'s suit, in draw order. `k_whole`: for every part `i` of
 ///   `posedBodyPartPoses(state, aim, now, motion)` in part order except the two `k_hand` parts,
 ///   `base_mesh[s][i]` on the part's posed bone frame (`frame_origin`, `frame_right`, `frame_up`,
-///   `frame_forward`) with `mail_pattern = armor`, then, when `armor` and `armor_mesh[s][i]` has a
-///   value, that mesh on the same frame (`mail_pattern` false); then the left hand's seven boxes in
-///   `HandPart` order, then the right hand's, each `hand_mesh[s][p]` on its box of
+///   `frame_forward`), then, when `armor` and `armor_mesh[s][i]` has a value, that mesh on the same
+///   frame, both with the `SuitMeshDraw::skin` of the rule there; then the left hand's seven boxes
+///   in `HandPart` order, then the right hand's, each `hand_mesh[s][p]` on its box of
 ///   `humanHandPoses(state, aim, now, motion)` (origin the box centre, axes the box's `right`,
-///   `up`, `forward`; `mail_pattern` false).
+///   `up`, `forward`; `skin` `k_none`).
 ///   `k_first_person_arms`: the same rule restricted to the `k_shoulder_joint`, `k_upper_arm`,
 ///   `k_elbow_joint` and `k_forearm` parts (both sides, base and armour), then the two hands.
 ///   `k_first_person_body`: the `k_whole` list without the draws on the `k_head` and `k_jaw`
@@ -839,7 +841,7 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   per entry of `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_whole,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitMeshPalette(armor_color, body_color, effect_color),
-///   k_glow_peak_suit_seam, draw.mail_pattern)`. `k_body`: per part `i` except the
+///   k_glow_peak_suit_seam, draw.skin)`. `k_body`: per part `i` except the
 ///   `k_backpack` part (the pack is not drawn; the orbs still ride its posed frame), one
 ///   `addRigidMesh(meshes.mannequin_mesh[suit][i], frame_origin, frame_right, frame_up,
 ///   frame_forward, mannequinPalette(armor_color, body_color), 0)` on the part's posed bone frame
