@@ -263,6 +263,7 @@ TEST_P(HelmetStyleTest, TwoDomeCastsAreIdentical) {
 TEST_P(HelmetStyleTest, EachDomeStandsOutOfTheShellAroundIt) {
     double const ring = k_core_socket_gap_mm + k_core_socket_rim_mm;
     for (HelmetDome const& dome : coreHelmetDomes(suit())) {
+        int hits = 0;
         double const front = dome.center[1] + dome.radius;
         EXPECT_GT(outside(suit(), k_domes, {dome.center[0], front, dome.center[2]}), 0.0);
         for (auto const [dr, du] : {std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0},
@@ -273,10 +274,11 @@ TEST_P(HelmetStyleTest, EachDomeStandsOutOfTheShellAroundIt) {
             std::optional<SurfaceHit> const hit =
                 surfaceHit([&](V3 const& q) { return outside(suit(), k_domes, q); }, origin,
                            {0.0, -1.0, 0.0}, 2000.0);
-            if (hit.has_value()) {
-                EXPECT_LT(hit->point[1], front);
-            }
+            if (!hit.has_value()) continue;
+            EXPECT_LT(hit->point[1], front);
+            ++hits;
         }
+        EXPECT_GE(hits, 3);
     }
 }
 
@@ -392,13 +394,29 @@ TEST_P(HelmetStyleTest, TheShellIsAClosedOutwardPrimaryMesh) {
     EntityMeshData const& shell = twinDomes(suit()).shell;
     ASSERT_FALSE(shell.vertices.empty());
     expectClosed(shell);
-    expectTone(shell, MeshTone::k_primary);
+    int primary = 0;
+    int wall = 0;
+    double const rim = k_core_socket_gap_mm + k_core_socket_rim_mm;
+    auto const domes = coreHelmetDomes(suit());
+    for (EntityVertex const& v : shell.vertices) {
+        if (v.tone == static_cast<std::uint32_t>(MeshTone::k_primary)) {
+            ++primary;
+            continue;
+        }
+        ASSERT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_undersuit));
+        ++wall;
+        V3 const p = bodyPoint(v, suit());
+        EXPECT_LE(std::min(dist(p, domes[0].center), dist(p, domes[1].center)),
+                  domes[0].radius + rim);
+    }
+    EXPECT_GT(wall, 0);
+    EXPECT_GT(primary, wall);
     expectUnitNormals(shell);
     EXPECT_GT(volume6(shell), 0.0);
 }
 
 TEST_P(HelmetStyleTest, EveryShellVertexLiesWithinOneCellOfTheShell) {
-    double const cell = shellCellMm(suit());
+    double const cell = k_core_shell_cell_mm;
     double worst = 0.0;
     for (EntityVertex const& v : twinDomes(suit()).shell.vertices) {
         worst = std::max(worst, std::fabs(outside(suit(), k_domes, bodyPoint(v, suit()))));
@@ -469,6 +487,34 @@ TEST_P(HelmetStyleTest, EveryOpticsVertexClearsTheShellByTheSocketGap) {
 }
 
 // --- clearance ---
+
+TEST_P(HelmetStyleTest, EveryShellVertexAboveTheJawLiesWithinHeadReach) {
+    BodyProportions const& p = suitGeometry(suit()).body_proportions;
+    double const jaw_top = mmOf(p.chin_up) + 2.0 * mmOf(p.jaw_half.up);
+    V3 const c = rfu(landmarks(suit()).head_center);
+    for (EntityVertex const& v : twinDomes(suit()).shell.vertices) {
+        V3 const q = bodyPoint(v, suit());
+        if (q[2] < jaw_top) continue;
+        EXPECT_LE(dist(q, c), mmOf(landmarks(suit()).head_reach));
+    }
+}
+
+TEST_P(HelmetStyleTest, TheChinTipIsNarrowerThanTheCompoundChinTip) {
+    double const forward = mmOf(suitGeometry(suit()).body_proportions.jaw_forward);
+    auto const tip_half_width = [&](HelmetStyle style, EntityMeshData const& shell) {
+        double const up = lowestUp(shell, suit()) + 5.0;
+        double width = 0.0;
+        for (double r = 0.0; r < 200.0; r += 0.5) {
+            if (outside(suit(), style, {r, forward, up}) < 0.0) width = r;
+        }
+        return width;
+    };
+    double const compound =
+        tip_half_width(HelmetStyle::k_compound_optics,
+                       buildHelmetStyleMeshes(suit(), HelmetStyle::k_compound_optics).shell);
+    EXPECT_GT(compound, 0.0);
+    EXPECT_LT(tip_half_width(k_domes, twinDomes(suit()).shell), compound);
+}
 
 TEST_P(HelmetStyleTest, EveryOpticsVertexLiesWithinHeadReach) {
     BodyLandmarks const land = landmarks(suit());

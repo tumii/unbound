@@ -8,7 +8,7 @@
 // Pure; standard library only.
 namespace unbound::render3d {
 
-/// \brief Where a cast hit a set of parts: the point and the unit outward normal there.
+/// \brief Where a cast hit a solid: the point and the unit outward normal there.
 struct SurfaceHit {
     std::array<double, 3> point{};
     std::array<double, 3> normal{};

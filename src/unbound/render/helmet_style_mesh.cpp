@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -11,7 +12,6 @@
 
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
-#include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
@@ -90,8 +90,9 @@ double blendedOutsideMm(CoreHeadSolid const& solid, Point const& q) {
                      bodyPartOutsideMm(solid.chin, q[0], q[1], q[2]), solid.blend_mm);
 }
 
-/// \brief The domes of `solid` on `suit` (`coreHelmetDomes`). A miss cannot happen on a shipped
-///   suit (the cast starts in front of the head, aimed through it).
+/// \brief The domes of `solid` on `suit` (`coreHelmetDomes`).
+/// \pre The cast hits; it does on every shipped suit (it starts in front of the head, aimed
+///   through it); otherwise the program aborts rather than seat a dome nowhere.
 std::array<HelmetDome, 2> domesOn(suit::SuitType suit, CoreHeadSolid const& solid) {
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     double const half_right = mmOf(p.helmet_half.right);
@@ -101,6 +102,7 @@ std::array<HelmetDome, 2> domesOn(suit::SuitType suit, CoreHeadSolid const& soli
         {k_core_dome_right_share * half_right,
          mmOf(bodyLandmarks(p).head_center.forward) + k_dome_cast_start_mm, mmOf(p.eye_up)},
         {0.0, -1.0, 0.0}, k_dome_cast_reach_mm);
+    if (!hit.has_value()) std::abort();
     double const sink = radius * (1.0 - k_core_dome_proud_share);
     Point const center{hit->point[0] - (sink * hit->normal[0]),
                        hit->point[1] - (sink * hit->normal[1]),
@@ -109,16 +111,22 @@ std::array<HelmetDome, 2> domesOn(suit::SuitType suit, CoreHeadSolid const& soli
             HelmetDome{.center = {-center[0], center[1], center[2]}, .radius = radius}};
 }
 
-/// \brief The `k_twin_domes` shell's distance at `q` (body frame).
-double socketedOutsideMm(CoreHeadSolid const& solid, std::array<HelmetDome, 2> const& domes,
-                         Point const& q) {
+/// \brief `S` of `helmetStyleOutsideMm` at `q` (body frame).
+double socketOutsideMm(std::array<HelmetDome, 2> const& domes, Point const& q) {
     double socket = -std::numeric_limits<double>::infinity();
     for (HelmetDome const& dome : domes) {
         double const away =
             std::hypot(q[0] - dome.center[0], q[1] - dome.center[1], q[2] - dome.center[2]);
         socket = std::max(socket, k_core_socket_gap_mm + dome.radius - away);
     }
-    return -smoothMin(-blendedOutsideMm(solid, q), -socket, k_core_socket_rim_mm);
+    return socket;
+}
+
+/// \brief The `k_twin_domes` shell's distance at `q` (body frame).
+double socketedOutsideMm(CoreHeadSolid const& solid, std::array<HelmetDome, 2> const& domes,
+                         Point const& q) {
+    return -smoothMin(-blendedOutsideMm(solid, q), -socketOutsideMm(domes, q),
+                      k_core_socket_rim_mm);
 }
 
 /// \brief The surface-nets grid over the bounds of `solid` in the frame whose origin is `joint`
@@ -182,8 +190,15 @@ HelmetMeshes twinDomeMeshes(suit::SuitType suit) {
                                  {local[0] + joint[0], local[2] + joint[1], local[1] + joint[2]});
     };
     HelmetMeshes meshes;
-    meshes.shell = buildSurfaceNets(outside, gridAround(solid, joint, mannequinCellMm(solid.head)),
+    meshes.shell = buildSurfaceNets(outside, gridAround(solid, joint, k_core_shell_cell_mm),
                                     MeshTone::k_primary);
+    for (EntityVertex& vertex : meshes.shell.vertices) {
+        Point const q{vertex.position[0] + joint[0], vertex.position[2] + joint[1],
+                      vertex.position[1] + joint[2]};
+        if (socketOutsideMm(domes, q) > blendedOutsideMm(solid, q)) {
+            vertex.tone = static_cast<std::uint32_t>(MeshTone::k_undersuit);
+        }
+    }
     for (HelmetDome const& dome : domes) {
         EntityMeshData const mesh = domeMesh({static_cast<float>(dome.center[0] - joint[0]),
                                               static_cast<float>(dome.center[2] - joint[2]),

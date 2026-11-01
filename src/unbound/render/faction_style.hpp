@@ -31,7 +31,7 @@ inline constexpr std::size_t k_faction_count = 3;
 }
 
 /// \brief The helmet a suit mesh draws. `k_compound_optics`: the dome with the chin guard and
-///   `2 * eyes_per_side` small optics (DEEP). `k_twin_domes`: a smooth head tapering into an
+///   `2 * eyes_per_side` small optics (MERC, DEEP). `k_twin_domes`: a smooth head tapering into an
 ///   elongated chin, with two large glowing dome eyes in sockets (CORE).
 enum class HelmetStyle : std::uint8_t { k_compound_optics, k_twin_domes };
 

@@ -689,7 +689,6 @@ render:helmet_style_mesh -> render:anatomy_mesh
 render:helmet_style_mesh -> render:entity_vertex
 render:helmet_style_mesh -> render:faction_style
 render:helmet_style_mesh -> render:loft_mesh
-render:helmet_style_mesh -> render:mannequin_mesh
 render:helmet_style_mesh -> render:surface_hit
 render:helmet_style_mesh -> render:surface_nets
 render:backend_3d -> render:anatomy_mesh
