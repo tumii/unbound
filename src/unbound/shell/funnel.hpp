@@ -128,7 +128,8 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
 ///     remembered spot, alive, waiting): k_return ends the nag and the picks and goes to play;
 ///     k_confirm is confirmRespawn at the remembered spot; k_refuse sets spawn_exit_refused_at_ns
 ///     to in.now_ns.
-///   - ConfirmRememberedSpawn: confirmRespawn at the remembered spot (nothing without one).
+///   - ConfirmRememberedSpawn: confirmRespawn at the remembered spot (nothing without one); in a
+///     tutorial session publishRespawn only reserves the spot (its reserve-only outcome).
 ///   - MapPanStart / MapPanEnd: map_pan_active set / cleared.
 ///   - MapPress: a pick that acceptSpawnPick takes becomes pending_spawn_point (its y set to 0 in
 ///     a networked session without a free heading) with the press pixel as the drag anchor, and
@@ -152,8 +153,8 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
 ///   auto_team and spectate act as PickTeam, AutoTeam and Spectate, except in a tutorial session
 ///   (in.session->tutorial_active), where they are dropped (no TeamRequest); funnel_loadout is
 ///   chooseSavedLoadout at in.now_ns with in.config->auto_close_spawn_screen and
-///   in.session->tutorial_active. Frame
-///   order (shell::stepShell): this runs before the frame's events and before this frame's
+///   in.session->tutorial_active.
+///   Frame order (shell::stepShell): this runs before the frame's events and before this frame's
 ///   syncFunnelFromView, so it reads has_body, server_team and local_agent_id as last frame's sync
 ///   left them against this frame's view.
 void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState& death,

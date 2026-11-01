@@ -119,9 +119,8 @@ constexpr float k_loadout_panel_margin_px = 16.0f;
 
 // The join funnel's fixed panel column: the panels live at a FIXED width in the top-right
 // corner, stacked with k_loadout_panel_margin_px as the gap between them, instead of floating
-// over the map. The map
-// overview (both backends' makeBirdsEyeCamera/makeMapSelectCamera) shrinks and
-// re-centers into what's left of the window so the column never overlaps it.
+// over the map. The map overview (both backends' makeBirdsEyeCamera/makeMapSelectCamera) shrinks
+// and re-centers into what's left of the window so the column never overlaps it.
 constexpr float k_funnel_dialog_width_px = 320.0f;
 /// \todo ISSUE 26-09-21-00 Bird's-eye camera shifts the world 176 px left while connecting
 constexpr float k_funnel_dialog_reserved_width_px =

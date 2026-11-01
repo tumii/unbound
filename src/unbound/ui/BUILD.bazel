@@ -166,7 +166,6 @@ cc_library(
     name = "spawn_screen_exit",
     hdrs = ["spawn_screen_exit.hpp"],
     visibility = ["//visibility:public"],
-    deps = [],
 )
 
 cc_test(

@@ -30,7 +30,7 @@ TEST(LoadoutScreenDefaultKeyTest, ShippedInputFileMatchesSchemaDefault) {
     EXPECT_EQ(parsed.config.bind_loadout_screen.secondary, d.bind_loadout_screen.secondary);
 }
 
-TEST(LoadoutScreenDefaultKeyTest, JoinPromptHintNamesSchemaDefault) {
+TEST(LoadoutScreenDefaultKeyTest, KeyHintNamesSchemaDefault) {
     EXPECT_EQ(std::string{ui::k_loadout_screen_key_hint}, GameConfig{}.bind_loadout_screen.primary);
 }
 

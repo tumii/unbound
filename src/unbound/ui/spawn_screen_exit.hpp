@@ -7,7 +7,7 @@
 // and the player's own spawn zones blink for a moment. Pure, renderer-free.
 namespace unbound::ui {
 
-/// \brief How long a refused exit nags (prompt and blinking zones).
+/// \brief How long a refused exit nags (the owed panel's blinking border and the blinking zones).
 inline constexpr std::int64_t k_spawn_exit_nag_ns = 2'000'000'000;
 /// \brief Half the period of the own spawn zones' blink during the nag (engineering: the death
 ///   prompt's rate).
