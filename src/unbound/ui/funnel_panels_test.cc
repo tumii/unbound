@@ -296,7 +296,6 @@ TEST(FunnelPanelsTest, NoTeamChoiceIgnoresAutoPendingAndAnOpenTeamPanel) {
 
 TEST(FunnelPanelsTest, NoTeamChoiceWithoutATeamLeavesEveryPanelLockedAndNoScoreboard) {
     for (bool const team : {false, true}) {
-        // No team yet, or a team while watching: neither reaches the loadout panel.
         FunnelPanels const p =
             funnelPanels({funnelWith(team, false, team, false, false), false, false});
         EXPECT_EQ(p.team, PanelState::k_locked);

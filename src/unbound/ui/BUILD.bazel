@@ -125,7 +125,7 @@ cc_library(
 )
 
 # The spawn screen's three-panel funnel as pure rules: panel states, the close rule, the suit
-# readout, the spawn panel text and the column geometry. Renderer-free, unit-tested.
+# readout, the spawn panel text and the column geometry. Data and rules only (no drawing), unit-tested.
 cc_library(
     name = "funnel_panels",
     hdrs = ["funnel_panels.hpp"],
