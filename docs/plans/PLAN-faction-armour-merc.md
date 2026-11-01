@@ -6,7 +6,7 @@ Backlog source: developer brief in the planning session of the faction series, q
 
 > Armor plates: […] Merc: under-arm and shin become simple cylinders with one edge on the outside (middle finger to elbow line and front of shins) (radar breaking stealth fighter style); body armor also become one plate with at least one outwards facing angle; breast plate should have a vertical and horizontal line; no under armor like Deep, the large off-white plates themselves have a low glow to them.
 
-Clarified by the developer after the first draft (binding): the MERC main plates carry no emissive feature: the chest plate and every other torso, shoulder, upper-arm, thigh and shell plate is pure bone white; only the forearm and shin plates have a low glow; the glowing pattern belongs to the undersuit (`PLAN-faction-skins-merc-core`).
+Clarified by the developer after the first draft (binding): the MERC main plates carry no emissive feature: the chest plate and every other torso, shoulder, upper-arm, thigh and shell plate is pure bone white; only the forearm and shin plates have a low glow; the glowing pattern belongs to the undersuit (`PLAN-faction-skins-merc-core`). The breastplate's "vertical and horizontal line" are ridges in the plate's shape, not drawn lines, seams or gaps: stealth-fighter facets that break radar waves, and every MERC plate is built that way (flat facets meeting at sharp outward ridges).
 
 Decision taken with the developer (recorded in `PLAN-faction-style-axis.md`): "MERC armour per class: light forearms, shins and the chest plate; medium adds upper arms and thighs as edged cylinders, the torso plate down to the pelvis and flat shoulder plates; heavy adds today's heavy shell sites (chest, shoulders, shins, boots, chin) as flat faceted double plates."
 Concept sources: `docs/background/merc.md` "Suit style" ("Flat, faceted plates with straight edges, angled to deflect radar"; "Bone white, clean and bright"), "Colours" (emissive coral red `#F05252`); `docs/background/suit.md` "Classes" (light: plates only at the thrusters and a breastplate; medium: layered armour; heavy: the medium's plus an outer shell; "A heavier class adds armour to the lighter one; it never replaces it"; "identifiable by silhouette at thumbnail size"), "Colours" (emissive: "small glowing elements: status lights, seams, stripes"). No `guidance/` row covers suit art.
@@ -20,13 +20,13 @@ Landed before this plan starts: `PLAN-faction-style-axis` (`faction_style.hpp`, 
 
 ## Goal
 
-MERC suits stop wearing DEEP's chevrons: their armour becomes a few large, flat-faceted, pure bone-white plates, the forearm and shin plates each with one sharp outward edge and a low glow, a keeled torso plate whose chest shows a vertical and a horizontal seam line, and per class the plate set the developer chose, so a MERC reads as MERC at a glance and its class still reads by silhouette.
+MERC suits stop wearing DEEP's chevrons: their armour becomes a few large, flat-faceted, pure bone-white plates, the forearm and shin plates each with one sharp outward edge and a low glow, every plate made of flat facets meeting at sharp outward ridges (stealth-fighter style), the chest plate with a vertical and a horizontal ridge, and per class the plate set the developer chose, so a MERC reads as MERC at a glance and its class still reads by silhouette.
 
 ## Scope
 
 - In:
   - `ArmourStyle::k_faceted_plates`, and MERC's row `factionStyle(k_merc).mesh.armour = k_faceted_plates`.
-  - A new render leaf with the MERC plate set per class (`MercArmour`, `mercArmour`), the edged-tube builder (`buildEdgedTube`), the chest seam gap and the MERC reach.
+  - A new render leaf with the MERC plate set per class (`MercArmour`, `mercArmour`), the edged-tube builder (`buildEdgedTube`), the ridge rule for the faceted plates and the MERC reach.
   - `buildSuitMeshes(suit, style)` with `style.armour == k_faceted_plates`: the MERC armour layer of every part (below); bases unchanged.
   - The low glow of the MERC forearm and shin plates only: a self-glow tone bit (`k_tone_self_glow_bit`, render/entity_vertex.hpp) set on exactly those vertices, read by the entity shader. No other MERC plate glows, and no MERC plate has an emissive vertex.
 - Out (non-goals and follow-ups):
@@ -81,29 +81,34 @@ Per part (right side; the left is the mirror, as every left part), in the part's
 - Upper arm (medium, heavy): `start = a + 0.1 L u`, `end = a + (L - min(R_b / 2, L / 3)) u`, outer radii `r(x) + g_s + t`, `edge` = `+x` made orthogonal to `u`, `arc = 1`.
 - Thigh (medium, heavy): `start = a + (L / 4) u`, `end = a + (L - min(R_b / 2, L / 3)) u` (today's thigh-chevron span), outer radii `r(x) + g_s + t`, `edge = unit(0.6, 0, 1)` made orthogonal to `u` (front-outer, today's thigh-chevron direction), `arc = 0.75` (open toward the inner thigh, so the two thighs never cross in a stride).
 
+### The ridge rule (every MERC plate)
+
+Every MERC plate is a set of flat facets that meet at sharp, outward ridges (the developer: stealth-fighter style, to break radar waves). The edged tubes carry one ridge each (above). Every grid plate (`buildShellPlate`) gets its ridges from its grid offsets: a ridge line is a grid row or column whose offset is raised, and the offset falls off linearly to the plate's edges, so that between a ridge and an edge each facet is flat in offset (a plane over the near-flat front of the torso; on a curved site it follows the cast surface, the ridge still the sharpest fold). With a ridge column `j_r` and, where stated, a ridge row `i_r`, and a rise `ρ_r`:
+
+`offset_ij = base + ρ_r (1 - |σ_j| / σ_max) + ρ_r (1 - |y_i - y_r| / Y_i)`, the second term only for plates with a ridge row, `σ_j` the column's across share (0 on the ridge column), `σ_max` the outermost share, `y_r` the ridge row's height, `Y_i` the distance from `y_r` to the plate's top edge for rows above it and to its bottom edge for rows below. No plate has a gap, a groove, a strip or any emissive vertex. The rule is the pure function `mercRidgeOffset` (API sketch); every MERC grid plate takes its offsets from it.
+
 ### The torso plate (chest every class; abdomen and pelvis medium and heavy)
 
-One plate in look, three meshes in fact (the chest, abdomen and pelvis ride their own bones): each piece a single-layer `buildShellPlate` of `R` rows by 5 columns, seated by front casts onto the core part (as today's breastplate: a cast at `(x, y)` from `(x, y, c.z + 1000)` along `-z`, point moved `o` along the hit normal), tone `k_primary`, thickness `t`. Columns at `x_j = σ_j hx(y)` with `σ = (-0.9, -0.45, 0, 0.45, 0.9)`; every column at offset `g_s`, the middle column (`j = 2`) at `g_s + 2 t`: the keel, one vertical outward edge down the centre, two flat faces falling away from it on each side (the "outwards facing angle").
+One plate in look, three meshes in fact (the chest, abdomen and pelvis ride their own bones): each piece a single-layer `buildShellPlate` of `R` rows by 5 columns, seated by front casts onto the core part (as today's breastplate: a cast at `(x, y)` from `(x, y, c.z + 1000)` along `-z`, point moved `o` along the hit normal), tone `k_primary`, thickness `t`. Columns at `x_j = σ_j hx(y)` with `σ = (-0.9, -0.45, 0, 0.45, 0.9)`; offsets by the ridge rule with `base = g_s`, `ρ_r = t`, ridge column `j = 2` (the keel: one vertical outward edge down the centre, a flat face falling away on each side, the "outwards facing angle").
 
-- Chest: 4 rows from `y = hy - ρ / 4` to `y = -hy + ρ` (today's breastplate rows' top and bottom).
-- Abdomen: 3 rows from `hy - ρ / 4` to `-hy + t`.
-- Pelvis: 3 rows from `hy - t` to `-hy + 2 t`; the column shares scale linearly from `σ` at the top row to `0.45 σ` at the bottom row (the plate narrows to the crotch).
+- Chest (every class): 5 rows, the top at `y = hy - ρ / 4`, the bottom at `y = -hy + ρ` (today's breastplate rows' top and bottom), the middle row the ridge row at `y_r = c.y + 0.1 hy` (just below the pectoral line), one row halfway between it and each edge. The keel and this horizontal ridge are the developer's "vertical and horizontal line": the plate rises `2 t` above `g_s` where they cross and falls to `g_s` at its four corners, four flat facets (one per quadrant). One continuous plate, no gap.
+- Abdomen: 3 rows from `hy - ρ / 4` to `-hy + t`; keel only (no ridge row).
+- Pelvis: 3 rows from `hy - t` to `-hy + 2 t`; the column shares scale linearly from `σ` at the top row to `0.45 σ` at the bottom row (the plate narrows to the crotch); keel only.
 - Each piece's top edge sits under the piece above at rest only as close as the core parts lie; the rest gap between pieces is measured, not promised (the suit test prints it).
-- The chest seam lines (every class): the chest piece is built as four quadrant plates separated by two straight gaps `k_merc_seam_gap_mm = 6` wide (engineering: a line that reads at 10 m), one vertical along the keel and one horizontal at `y_h = c.y + 0.1 hy` (just below the pectoral line), so the developer's "vertical and horizontal line" is a seam through which the undersuit shows (MERC's glowing hex lattice, `PLAN-faction-skins-merc-core`), while the plate itself stays pure bone white with no emissive vertex. The keel column `j = 2` becomes two columns at `x = ±k_merc_seam_gap_mm / 2`, both at offset `g_s + 2 t` (each half keeps its rising face up to the keel edge); the row nearest `y_h` is replaced by two rows at `y_h ± k_merc_seam_gap_mm / 2`; each quadrant is its own single-layer `buildShellPlate` on its share of the grid, tone `k_primary`. The abdomen and pelvis pieces have no seam (the line is the breastplate's).
 
 ### Shoulder plates (medium, heavy)
 
-A single-layer, 3 rows by 3 columns flat plate on the shoulder cap, seated with today's shoulder-shell casts (`shoulderArmour`'s cap frame `n_c`, `e_x`, `e_y`; rows at `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`; column `j` at the angle `(-1 + j) 0.4 π`), offset `g_s`, thickness `t`, `k_primary`: three columns make two flat facets per row with a ridge over the top of the shoulder.
+A single-layer, 3 rows by 3 columns flat plate on the shoulder cap, seated with today's shoulder-shell casts (`shoulderArmour`'s cap frame `n_c`, `e_x`, `e_y`; rows at `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`; column `j` at the angle `(-1 + j) 0.4 π`), thickness `t`, `k_primary`, offsets by the ridge rule with `base = g_s`, `ρ_r = t`, ridge column `j = 1`: two flat facets with a sharp ridge over the top of the shoulder.
 
 ### Heavy shells (heavy)
 
-Today's five heavy shell sites, with today's casts, layers, gaps, standoffs and tones, but each grid coarsened to 3 rows by 3 columns (the first, middle and last of today's rows and columns parameters), so each layer reads as four flat facets:
+Today's five heavy shell sites, with today's casts, layers, gaps, standoffs and tones, but each grid coarsened to 3 rows by 3 columns (the first, middle and last of today's rows and columns parameters) and ridged by the ridge rule (`ρ_r = t` added to each layer's offsets, the outer layer following the inner), so each layer reads as flat facets meeting at sharp ridges:
 
-- Chest shell: rows `0.55 hy`, `0.1 hy`, `-0.35 hy`; columns `x = (-1 + j) 0.6 hx(y)`; offset `g_s + t + k_shell_gap`, the middle column `+ 2 t` (it follows the keel); `standoff = t + k_shell_gap`; layers `k_chest_shell_layer`, `k_shell_layer_gap` apart.
-- Shoulder shell: rows `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`, columns at `(-1 + j) 0.4 π`, offset `g_s + t + k_shell_gap`, `standoff = t + k_shell_gap`, layer `t`.
-- Shin shell: rows `x_i = L (0.2 + 0.3 i)`, columns `φ_j = -0.3 π + 0.3 π j`, each point at radius `(1 + e)(r(x_i) + t) + k_shell_gap` (it clears the ridge's apex), `standoff = e (r(x_i) + t) + k_shell_gap` at the row's mid radius, layer `t`.
-- Boot shell: today's `bootShell` with `α_i ∈ {0.35, 0.65, 0.95}` and `σ_j ∈ {-0.7, 0, 0.7}`.
-- Chin plates: today's two chin plates (already 3 by 3), cast onto the MERC helmet: `surfaceHit` on `helmetStyleOutsideMm(suit, factionStyle(Faction::k_merc).mesh.helmet, ·)` (render/helmet_style_mesh.hpp, added by `PLAN-faction-helmet-core` and extended by `PLAN-faction-helmet-merc`) in place of `helmetShellOutsideMm`; the top row's height `y_t` from the lowest point of the MERC visor slit and its marks (that plan's optics) minus `k_shell_gap`, in place of the lowest optic; offset and layers as today.
+- Chest shell: rows `0.55 hy`, `0.1 hy`, `-0.35 hy`; columns `x = (-1 + j) 0.6 hx(y)`; offsets by the ridge rule with `base = g_s + t + k_shell_gap`, ridge column 1 and ridge row 1 (it echoes the breastplate's vertical and horizontal ridges); `standoff = t + k_shell_gap`; layers `k_chest_shell_layer`, `k_shell_layer_gap` apart.
+- Shoulder shell: rows `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`, columns at `(-1 + j) 0.4 π`, offsets by the ridge rule with `base = g_s + t + k_shell_gap`, ridge column 1 (over the top), `standoff = t + k_shell_gap`, layer `t`.
+- Shin shell: rows `x_i = L (0.2 + 0.3 i)`, columns `φ_j = -0.3 π + 0.3 π j`, each point at radius `(1 + e)(r(x_i) + t) + k_shell_gap` (it clears the ridge's apex) plus the ridge rule's rise with ridge column 1 (straight down the front, over the tube's ridge), `standoff = e (r(x_i) + t) + k_shell_gap` at the row's mid radius, layer `t`.
+- Boot shell: today's `bootShell` with `α_i ∈ {0.35, 0.65, 0.95}` and `σ_j ∈ {-0.7, 0, 0.7}`, ridge column 1 (along the instep) by the ridge rule.
+- Chin plates: today's two chin plates (already 3 by 3), cast onto the MERC helmet: `surfaceHit` on `helmetStyleOutsideMm(suit, factionStyle(Faction::k_merc).mesh.helmet, ·)` (render/helmet_style_mesh.hpp, added by `PLAN-faction-helmet-core` and extended by `PLAN-faction-helmet-merc`) in place of `helmetShellOutsideMm`; the top row's height `y_t` from the lowest point of the MERC visor slit and its marks (that plan's optics) minus `k_shell_gap`, in place of the lowest optic; layers as today; each plate ridged by the ridge rule along its middle column.
 
 ### Glow
 
@@ -153,9 +158,18 @@ struct MercArmour {
 
 /// \brief How far an edged tube's ridge apex stands out, as a share of the round radius.
 inline constexpr float k_merc_edge_share = 0.25f;
-/// \brief Width (mm) of the two seam gaps (vertical along the keel, horizontal below the
-///   pectoral line) that split the MERC chest plate into four quadrants.
-inline constexpr float k_merc_seam_gap_mm = 6.0f;
+
+/// \brief A MERC grid plate's offset (mm) at one grid point by the ridge rule: `base + rise (1 -
+///   |sigma| / sigma_max) + (with_ridge_row ? rise (1 - |y - y_ridge| / half_span) : 0)`.
+///   `sigma` is the point's across share (0 on the ridge column), `y - y_ridge` its distance from
+///   the ridge row, `half_span` the distance from the ridge row to the plate's edge on that
+///   point's side. The result is linear in `|sigma|` and in `|y - y_ridge|` on each side of the
+///   ridges, so each facet between a ridge and an edge is flat in offset. Pure.
+/// \pre `rise >= 0`; `sigma_max > 0` and `|sigma| <= sigma_max`; with `with_ridge_row`,
+///   `half_span > 0` and `|y - y_ridge| <= half_span`.
+[[nodiscard]] constexpr float mercRidgeOffset(float base, float rise, float sigma, float sigma_max,
+                                              float y, float y_ridge, float half_span,
+                                              bool with_ridge_row);
 
 /// \brief A conic tube with one sharp outward ridge (see `buildEdgedTube`).
 struct EdgedTubeShape {
@@ -197,7 +211,7 @@ struct EdgedTubeShape {
 /// \brief How far (mm) `suit`'s MERC armour of a part of `kind` may reach outside the part's
 ///   primitive solid: forearm `t + e (r_e + t)`; shin `t + e (R_a + t)` plus, with `shin_shell`,
 ///   `k_shell_gap + k_shell_layer_gap + 2 t`; upper arm and thigh `g_s + t + e (r_a + g_s + t)`
-///   when set, else 0; chest `g_s + 3 t` (keel and cross) plus, with `chest_shell`, `k_shell_gap
+///   when set, else 0; chest `g_s + 3 t` (the ridge crossing `2 t` up plus the plate) plus, with `chest_shell`, `k_shell_gap
 ///   + k_shell_layer_gap + 2 k_chest_shell_layer`; abdomen and pelvis `g_s + 3 t` when set;
 ///   shoulder joint `g_s + t` plus, with `shoulder_shell`, `k_shell_gap + k_shell_layer_gap + 2
 ///   t`; head and foot as today's `armorReach`-free rules (helmet envelope, drawn foot); 0 for
@@ -249,28 +263,29 @@ No header the whole tree includes is touched. Expected size: 3 new files (`merc_
 
 - `factionStyle(k_merc).mesh.armour == k_faceted_plates`; CORE and DEEP rows unchanged; DEEP's meshes (`buildSuitMeshes(suit, SuitMeshStyle{})`) unchanged byte for byte (every existing armour test passes untouched).
 - `mercArmour` holds the table above for each suit, and every heavier suit's set contains the lighter's.
-- MERC armour, every suit: forearms and shins are edged tubes with the ridge outward on the forearm and forward on the shin; no chevron, strap, tasset, greave or hull; the chest plate has a keel and the two seam gaps (vertical, horizontal) through which the undersuit shows; the medium and heavy add edged upper arms and thighs, abdomen and pelvis plates and shoulder plates; the heavy adds the five coarse double shells.
+- MERC armour, every suit: forearms and shins are edged tubes with the ridge outward on the forearm and forward on the shin; no chevron, strap, tasset, greave or hull; every plate is flat facets meeting at sharp outward ridges by the ridge rule; the chest plate is one continuous plate with a vertical and a horizontal ridge crossing below the pectoral line, no gap; the medium and heavy add edged upper arms and thighs, abdomen and pelvis plates and shoulder plates; the heavy adds the five coarse double shells.
 - The side-arm strap, pin, melee rail and wrist laser of a MERC suit draw where they did before (their poses read no armour; the forearm tube's round part passes through the hull ridge line at the hull's outer radius).
 - Every `k_faceted_plates` clause of `buildSuitMeshes` holds on every suit (envelope, clearance, mirror, tones, budget); any trimmed value is written in the `\detail`.
 - `k_tone_self_glow_bit` is set on exactly the MERC forearm and shin tube vertices and on no other vertex of any faction's suit meshes; no MERC armour vertex is `k_emissive`; `k_tone_self_glow_weight * k_glow_peak_suit_seam < k_bloom_threshold`.
-- In `faction_a_lineup.sh` (5 m front, side, back; 50 m front) the MERC row reads: few large, pure bone-white faceted plates, a faint self-glow on forearms and shins only, one hard ridge per forearm and shin plate, a keeled chest with a vertical and a horizontal seam showing the undersuit; light, medium and heavy told apart at 50 m by silhouette; no plate floating off or sunk into the undersuit; no z-fighting at the seams.
+- In `faction_a_lineup.sh` (5 m front, side, back; 50 m front) the MERC row reads: few large, pure bone-white faceted plates, a faint self-glow on forearms and shins only, one hard ridge per forearm and shin plate, a chest with a vertical and a horizontal ridge, its four facets catching the light differently; light, medium and heavy told apart at 50 m by silhouette; no plate floating off or sunk into the undersuit; no undersuit showing through the chest plate.
 - The merge gate passes (`bazel build //...`, `tools/run_tests.sh`, `unused_deps`, `dependency-graph --check`, `check_docs_refs`).
 
 ## Test contract
 
 - `buildEdgedTube` (`merc_armour_mesh_test.cc`): classes: cylindrical (`end_radius` 0) and conic; `arc = 1` and `arc = 0.75`; `edge_share` small (0.1) and the shipped value. Relations: every vertex within `(1 + e) r(x)` of the axis and at along-coordinate in `[0, L]`; the outermost vertices at each end lie at `(1 + e) r(x)` along `edge` (1e-3); every outer round vertex at `r(x)` (1e-3); closed (every geometric edge two faces up to shared positions), positive volume, outward winding; mirror symmetry in the plane through the segment and `edge`; all vertices `tone`; `arc = 0.75` leaves no vertex within `0.25 π - 1e-3` of `-edge`'s angle; deterministic. Precondition violations: each listed one returns an empty mesh. Do not pin vertex counts or `segments`' exact sampling.
 - `mercArmour`: each suit's row equals the table; heavier extends lighter.
+- `mercRidgeOffset`: on the ridge column and row the offset is `base + 2 rise` (with a ridge row) or `base + rise` (keel only); at a corner (`|sigma| = sigma_max`, `|y - y_ridge| = half_span`) it is `base`; it is symmetric in `sigma` and in `y - y_ridge`; it decreases strictly with `|sigma|` and with `|y - y_ridge|` when `rise > 0`; it is affine on each quadrant (the midpoint of two points of one quadrant has the mean offset); `rise = 0` gives `base` everywhere.
 - `mercArmourReachMm`: zero exactly for the kinds the docs say, for each suit; grows (non-strictly) from light to heavy per kind.
-- `buildSuitMeshes(suit, {k_compound_optics, k_faceted_plates, <skin>})` (`suit_mesh_test.cc`, every suit): armour empty exactly as listed; tones as stated (no `k_emissive` vertex; the self-glow bit set on every `k_forearm` and `k_shin` edged-tube vertex and on no other armour vertex, the heavy's shin shell included); envelope with `mercArmourReachMm`; the torso and arm clearance clauses (reuse the helpers today's armour tests call); the forearm tube's outer round surface passes within 0.5 mm of `forearmRidgePoint(H, x)` for `x` in `[s_0, H.front_along]` (the mounts' seat); left parts mirror right parts; the medium's armour vertex set per part contains a piece wherever the light's has one (not the same vertices: the plates differ in thickness). Print, do not assert, the rest gaps between the torso pieces.
+- `buildSuitMeshes(suit, {k_compound_optics, k_faceted_plates, <skin>})` (`suit_mesh_test.cc`, every suit): armour empty exactly as listed; the chest armour is one continuous `buildShellPlate` (5 rows by 5 columns: no gap), its outer-face vertex farthest along `+z` (part frame) lying within one grid step of `(0, y_r)` (the ridge crossing); tones as stated (no `k_emissive` vertex; the self-glow bit set on every `k_forearm` and `k_shin` edged-tube vertex and on no other armour vertex, the heavy's shin shell included); envelope with `mercArmourReachMm`; the torso and arm clearance clauses (reuse the helpers today's armour tests call); the forearm tube's outer round surface passes within 0.5 mm of `forearmRidgePoint(H, x)` for `x` in `[s_0, H.front_along]` (the mounts' seat); left parts mirror right parts; the medium's armour vertex set per part contains a piece wherever the light's has one (not the same vertices: the plates differ in thickness). Print, do not assert, the rest gaps between the torso pieces.
 - `buildEdgedTube` with `self_glow`: every vertex's tone is the shape's `tone` with `k_tone_self_glow_bit` set; without it, no vertex has the bit.
 - `entity_vertex`: `paletteToneOf` and `mailAxisOf` ignore `k_tone_self_glow_bit` (a mail tone with the bit added keeps its palette index and axis); the bit differs from the palette mask, the mail bit and the mail axis bits.
 - Shader: no test (no draw sink, ISSUE 26-10-12-01); the glow is read in the art shots.
 - Smoke: `faction_a_lineup.sh`, plus `faction_a_lineup.sh <out> --ego-team 0` passed through a first-person script (`deep_plates_d_first_person.sh <out> --ego-team 0`) for the forearm in view.
-- Do not test: `k_merc_edge_share`, `k_tone_self_glow_weight`'s value, `k_merc_seam_gap_mm`, column shares, row heights, trimmed values.
+- Do not test: `k_merc_edge_share`, `k_tone_self_glow_weight`'s value, column shares, row heights, trimmed values.
 
 ## Playtest steps
 
-- MERC armour (`suit_model = mesh`; free-for-all, so every agent is MERC; bots in all three suits; at 2, 10 and 50 m, front, side, back, in daylight and on a dark map). Correct: bone-white plates read as few, large, flat facets; each forearm and shin plate shows one sharp ridge line (forearm outward, shin forward); the chest shows a keel and a thin vertical and horizontal seam with the undersuit's lattice behind; the chest, torso, shoulder, upper-arm, thigh and shell plates are pure bone white with no glow; forearm and shin plates have a faint self-glow that keeps them visible in shadow but never blooms; the light shows plates only on forearms, shins and chest; the heavy's double shells stand off visibly. Wrong: plates reading as DEEP's scales; ridge invisible from the side; any glow on the chest or other main plates; the forearm and shin glow washing out the shading or blooming; side-arm, melee rail or wrist laser floating off the forearm. Over-corrected: forearms and shins glowing like lamps; seams wide enough to read as missing plates; ridges like blades.
+- MERC armour (`suit_model = mesh`; free-for-all, so every agent is MERC; bots in all three suits; at 2, 10 and 50 m, front, side, back, in daylight and on a dark map). Correct: bone-white plates read as few, large, flat facets; each forearm and shin plate shows one sharp ridge line (forearm outward, shin forward); the chest shows a vertical and a horizontal ridge, read by the light breaking differently on its four facets; the chest, torso, shoulder, upper-arm, thigh and shell plates are pure bone white with no glow; forearm and shin plates have a faint self-glow that keeps them visible in shadow but never blooms; the light shows plates only on forearms, shins and chest; the heavy's double shells stand off visibly. Wrong: plates reading as DEEP's scales; ridge invisible from the side; any glow on the chest or other main plates; the forearm and shin glow washing out the shading or blooming; side-arm, melee rail or wrist laser floating off the forearm. Over-corrected: forearms and shins glowing like lamps; ridges so high the plates read as spikes; ridges like blades.
 - First person (`self_view` med and high, as MERC): forearm plates look clean in view, no ridge clipping the gun or the side arm.
 
 ## Sequencing
