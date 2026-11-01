@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D8, O2
+Next: D10, O5
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -13,9 +13,14 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D5: Funnel plan 1 closed confirmed contract gaps in a comment-only round (not counted, checked by suite and gate, not re-reviewed).
 - D6: `PLAN-spawn-funnel-1-model` stays with `Status: done` until the series ends, because plans 2, 4 and 5 quote the developer's request from it.
 - D7: The `STATUS.md` rewrite of the funnel waits for plan 4, when the behaviour is reachable by a player; the bullet is out of date between plans 2 and 4.
+- D8: Funnel plan 4: the compact board had to fit its rect, which the plan did not design. I chose "+N more" per team, absent rows folded first, top scorers kept. My round 2 brief also asked for full KILLS and DEATHS headers, against the plan's "name, K, D, SCORE" (see O2).
+- D9: The local player's row is not pinned on the compact board, because that needs new wire data; filed as 26-11-01-04.
 
 ## Open points for the developer
 
+- O2: Compact board headers read KILLS, DEATHS, SCORE, not the agreed K, D, SCORE; my brief, not the coder's choice. They cost about 130 px of name column. Say if you want K and D back.
+- O3: Critic items that follow your numbers or the plan, for your call: the veil is a grey wash that lifts blacks, not an 80 % dim (terrain falls to about 44 %, the page rises); the done SELECT TEAM title, the only way back to the team, is the faintest thing on screen (about 1.9:1) with no hover cue; SELECT SPAWN shrinks when it becomes the active step; CORE and DEEP buttons share one default blue, and DEEP in blue contradicts `deep.md`; the CORE header on the board is about 2.9:1.
+- O4: Taste: 3D zones have no outline while 2D has; stars show through the column on large maps; the map is 424 px tall of 720 in 3D (640 in 2D).
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -37,3 +42,9 @@ Checklist: MAP touched (`ui` leaf list); STATUS, PLAYTEST, KEYS unchanged (not w
 Panel state, auto-close and map gating in the shell. Round 1 fixed an auto-closing held loadout pick that never re-spawned and SPECTATE on an M-opened screen; two comment-only edits followed.
 MERGED 5b4cea0, 521 + 2.
 Checklist: issues touched (26-11-01-00, kill-cam M, code link); STATUS deferred (D7); PLAYTEST carried by plan 4; KEYS, MAP unchanged (no header added); plan deleted; worktree and branch removed.
+
+### spawn-funnel-4-column
+
+The spawn screen is the three-panel column with the compact board. Two rounds: the board clipped a two-team roster, then its stat columns locked narrow and showed wrong digits; both closed, plus the backdrop that did not dim. Critic mergeable, reviewer mergeable; the states in P-FUNNEL-11 and 12 are unphotographed.
+MERGED 3a910d8, 521 + 2.
+Checklist: STATUS touched (Join funnel); issues touched (26-11-01-01 to 04, code links); PLAYTEST touched (new FUNNEL section, P-HUD-19 deleted); MAP touched (`shell_panels`, `scene_fixtures`); KEYS unchanged (no binding changed); plan deleted; worktree and branch removed.
