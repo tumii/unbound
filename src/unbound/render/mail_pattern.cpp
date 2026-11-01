@@ -119,9 +119,15 @@ float skinRingCells(float girth_mm, float cell) {
     return std::max(1.0f, std::round(girth_mm / cell));
 }
 
-MailSample hexLatticeAt(float arc_mm, float t_mm, float footprint) {
+MailSample hexLatticeAt(float arc_mm, float t_mm, float footprint_arc, float footprint_t) {
     HexPlace const place = hexPlace(arc_mm, t_mm, k_hex_cell_mm);
-    float const half_width = std::max(k_hex_half_line_mm, footprint * k_hex_cell_mm);
+    float const ax = std::abs(place.gx);
+    bool const flank = ax >= ax / 2.0f + std::abs(place.gy) * k_sqrt3 / 2.0f;
+    float const normal_x = flank ? 1.0f : 0.5f;
+    float const normal_y = flank ? 0.0f : k_sqrt3 / 2.0f;
+    float const half_width =
+        std::max(k_hex_half_line_mm,
+                 k_hex_cell_mm * std::hypot(normal_x * footprint_arc, normal_y * footprint_t));
     float const coverage = k_hex_half_line_mm / half_width;
     float const seam = coverage * mix(k_hex_thin_seam_keep, 1.0f, coverage) *
                        (1.0f - smoothstep(0.0f, half_width, place.d));
@@ -129,7 +135,8 @@ MailSample hexLatticeAt(float arc_mm, float t_mm, float footprint) {
     float const shade = mix(k_hex_bevel_shade, 1.0f, bevel);
     float const length = std::hypot(place.gx, place.gy);
     float const lean_per_mm = length > 0.0f ? k_hex_tilt * (1.0f - bevel) / length : 0.0f;
-    float const w = fadeWeight(footprint, k_hex_fade_start, k_hex_fade_end);
+    float const w =
+        fadeWeight(std::max(footprint_arc, footprint_t), k_hex_fade_start, k_hex_fade_end);
     return MailSample{mix(1.0f, shade, w), w * lean_per_mm * place.gy, w * lean_per_mm * place.gx,
                       mix(k_hex_far_seam_share, seam, w)};
 }
@@ -139,11 +146,8 @@ MailSample roughSkinAt(float arc_mm, float t_mm, float footprint, float girth_mm
     float const centre_x = arc_mm - place.gx;
     float const centre_y = t_mm - place.gy;
     auto col = static_cast<std::int32_t>(std::round(2.0f * centre_x / k_skin_cell_mm));
-    if (girth_mm > 0.0f) {
-        auto const period =
-            static_cast<std::int32_t>(2.0f * skinRingCells(girth_mm, k_skin_cell_mm));
-        col = ((col % period) + period) % period;
-    }
+    auto const period = static_cast<std::int32_t>(2.0f * skinRingCells(girth_mm, k_skin_cell_mm));
+    col = ((col % period) + period) % period;
     auto const row =
         static_cast<std::int32_t>(std::round(centre_y / (k_skin_cell_mm * k_sqrt3 / 2.0f)));
     float const height =
@@ -155,7 +159,7 @@ MailSample roughSkinAt(float arc_mm, float t_mm, float footprint, float girth_mm
             : 0.0f;
     float const shade =
         1.0f - k_skin_crevice_shade * (1.0f - smoothstep(0.0f, k_skin_crevice_mm, place.d));
-    float const w = fadeWeight(footprint, k_mail_fade_start, k_mail_fade_end);
+    float const w = fadeWeight(footprint, k_skin_fade_start, k_skin_fade_end);
     return MailSample{mix(1.0f, shade, w), w * lean_per_mm * place.gy, w * lean_per_mm * place.gx,
                       0.0f};
 }

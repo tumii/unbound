@@ -5,7 +5,7 @@
 #include <optional>
 #include <vector>
 
-// The vertex every entity-shader draw reads (shaders/entity.vert, locations 0..4) and the
+// The vertex every entity-shader draw reads (shaders/entity.vert, locations 0..5) and the
 // standalone mesh built from it. Data leaf, no deps: the suit mesh builders produce it,
 // `EntityRenderer` and `SpawnZoneRenderer` upload it.
 namespace unbound::render3d {
@@ -76,15 +76,17 @@ inline constexpr std::uint32_t k_tone_mail_axis_mask = 0x7u;
 ///   and mail bits, `mailTone`), and the skin ring (`bakeSkinRing`): `skin_ring` the unit vector
 ///   `(cos phi, sin phi)` of the vertex's angle `phi` around its part, proportional to the
 ///   distance walked along the part's surface, and `skin_girth_mm` the part's girth; zero on every
-///   vertex no ring was baked for. 40 bytes, no padding (static_asserted).
+///   vertex no ring was baked for; `skin_t_mm` the vertex's place along its part's axis, continued
+///   across the parts of one limb or the torso. 44 bytes, no padding (static_asserted).
 struct EntityVertex {
     std::array<float, 3> position{};
     std::array<float, 3> normal{};
     std::uint32_t tone = 0;
     std::array<float, 2> skin_ring{};
     float skin_girth_mm = 0.0f;
+    float skin_t_mm = 0.0f;
 };
-static_assert(sizeof(EntityVertex) == 40);
+static_assert(sizeof(EntityVertex) == 44);
 
 /// \brief A standalone entity mesh: triangle-list indices (3 per triangle, into `vertices`),
 ///   counter-clockwise seen from outside.
