@@ -106,14 +106,13 @@ struct DebrisSuit {
 ///   tickFromNanos(pose_ns), suit.motion, suit.presentation)` in order (the hands are its `k_hand`
 ///   parts). For each: `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's
 ///   radius (sphere; a capsule's `radius` at `a`) or its smallest half extent (box, ellipsoid); the
-///   frame is the part's `frame_*` (`frame_origin` in mm); `suit_type = suit.state.suit_type`;
-///   `part_index` the piece's index (the part's index in `suitBody`); `faction =
-///   factionOfTeam(suit.state.spawn.team_id)`; `palette =
-///   suitMeshPalette(armor_color, body_color, effect_color)`; `body_palette =
-///   mannequinPalette(armor_color, body_color)`. Velocity (mm/s) = the body's velocity +
-///   `k_debris_scatter_speed` along the unit vector from the body's middle (`body.position + (0, 0,
-///   suit::describe(suit_type).height / 2)`) to the piece's centre (world up when they coincide
-///   within 1 mm) + for every `e` of `explosions` with
+///   frame is the part's `frame_*` (`frame_origin` in mm); `suit_type =
+///   suit.state.spawn.suit_type`; `part_index` the piece's index (the part's index in `suitBody`);
+///   `faction = factionOfTeam(suit.state.spawn.team_id)`; `palette = suitMeshPalette(armor_color,
+///   body_color, effect_color)`; `body_palette = mannequinPalette(armor_color, body_color)`.
+///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
+///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
+///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with
 ///   `|pose_ns - toNanos(e.spawn_timestamp)| <= k_debris_blast_window_ns` and `d = |centre -
 ///   e.position| < R = explosionRadius(e)`: `k_debris_blast_speed * f` with `f =
 ///   explosionFalloff(e, centre)` (kinematics/explosion.hpp: 1 for `d <= R / 2`, then linear to 0

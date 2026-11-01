@@ -16,6 +16,7 @@ enum class Faction : std::uint8_t { k_merc = 0, k_core = 1, k_deep = 2 };
 inline constexpr std::size_t k_faction_count = 3;
 
 /// \brief `faction` as an array index: `k_merc` 0, `k_core` 1, `k_deep` 2. Pure.
+/// \pre `faction` is one of the three enumerators.
 [[nodiscard]] constexpr std::size_t factionIndex(Faction faction) {
     return static_cast<std::size_t>(faction);
 }
@@ -77,6 +78,7 @@ inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
 };
 
 /// \brief `faction`'s style row. Every row is the default `FactionStyle{}`. Pure.
+/// \pre `faction` is one of the three enumerators.
 [[nodiscard]] constexpr FactionStyle factionStyle(Faction faction) {
     return k_faction_styles[factionIndex(faction)];
 }
