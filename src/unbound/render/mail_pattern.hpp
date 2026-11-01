@@ -44,6 +44,7 @@ inline constexpr float k_mail_scale_width_mm = 50.0f;
 /// \brief The pitch `P` of the plate rows along the mail axis (mm).
 inline constexpr float k_mail_row_pitch_mm = 48.0f;
 /// \brief How far (rows) a plate's lower edge rises from its centre line to its sides.
+// ISSUE 26-11-01-06 The edge jumps at the row line, and DEEP mail reads weakly.
 inline constexpr float k_mail_round_depth = 0.5f;
 /// \brief The width of the dark seams under a plate's lip and at its sides (mm).
 inline constexpr float k_mail_seam_mm = 3.0f;
