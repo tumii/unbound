@@ -653,6 +653,16 @@ TEST_F(FunnelTest, ConfirmRememberedSpawnWithoutASpotDoesNothing) {
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
 }
 
+// The tutorial drops the panels' team actions, not the confirm key.
+TEST_F(FunnelTest, TutorialConfirmRememberedSpawnStillConfirmsTheSpot) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    command(ConfirmRememberedSpawn{});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+}
+
 // --- RespawnKey ---
 
 TEST_F(FunnelTest, RespawnKeyWithALiveBodyInPlayAsksToDie) {
@@ -1057,15 +1067,6 @@ TEST_F(FunnelTest, PanelLoadoutScreenSelectTakesItsRowWithoutANotice) {
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
 }
 
-TEST_F(FunnelTest, PanelSpawnButtonConfirmsTheRememberedSpot) {
-    walkToSpawnStep();
-    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
-    m_in.panel_actions.confirm_remembered_spawn = true;
-    panels();
-    ASSERT_TRUE(m_requests.respawn.has_value());
-    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
-}
-
 TEST_F(FunnelTest, TutorialDropsPanelTeamAutoAndSpectateEachAloneAndTogether) {
     m_session.tutorial_active = true;
     for (int variant = 0; variant < 4; ++variant) {
@@ -1097,17 +1098,6 @@ TEST_F(FunnelTest, TutorialPanelLoadoutActionsStillAct) {
     panels();
     EXPECT_EQ(m_funnel.pending_loadout_index, std::optional<int>{5});
     EXPECT_TRUE(m_funnel.loadout_notice.has_value());
-}
-
-TEST_F(FunnelTest, TutorialPanelSpawnButtonStillConfirmsTheRememberedSpot) {
-    m_session.tutorial_active = true;
-    walkToSpawnStep();
-    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
-    m_in.panel_actions.confirm_remembered_spawn = true;
-    m_in.panel_actions.spectate = true;
-    panels();
-    EXPECT_TRUE(m_requests.respawn.has_value());
-    EXPECT_FALSE(m_requests.team.has_value());
 }
 
 TEST_F(FunnelTest, NoPanelActionsChangeNothing) {

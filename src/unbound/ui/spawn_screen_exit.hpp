@@ -2,15 +2,12 @@
 
 #include <cstdint>
 
-#include "src/unbound/ui/join_flow.hpp"
-#include "src/unbound/ui/join_prompt.hpp"
-
 // What M and Escape do on the spawn screen. With a team, a
-// loadout and a spot they close it; without them they refuse ("nag"): the prompt says what is
-// owed and the player's own spawn zones blink for a moment. Pure, renderer-free.
+// loadout and a spot they close it; without them they refuse ("nag"): the owed panel blinks
+// and the player's own spawn zones blink for a moment. Pure, renderer-free.
 namespace unbound::ui {
 
-/// \brief How long a refused exit nags (prompt and blinking zones).
+/// \brief How long a refused exit nags (the owed panel's blinking border and the blinking zones).
 inline constexpr std::int64_t k_spawn_exit_nag_ns = 2'000'000'000;
 /// \brief Half the period of the own spawn zones' blink during the nag (engineering: the death
 ///   prompt's rate).
@@ -49,16 +46,6 @@ struct SpawnScreenExitInputs {
                                                 : SpawnScreenExit::k_return;
     }
     return in.body_waiting ? SpawnScreenExit::k_return : SpawnScreenExit::k_confirm;
-}
-
-/// \brief The prompt a refused exit shows for `k_spawn_exit_nag_ns`: for `k_pick_spawn` title
-///   "SELECT A SPAWN POSITION", step 3, action "click inside a blinking zone, aim, release", tone
-///   `k_step` (no keys, no aside); for every other stage `joinPromptFor(stage, has_teams)`. Pure.
-[[nodiscard]] constexpr JoinPrompt spawnExitRefusedPrompt(JoinStage stage, bool has_teams) {
-    if (stage != JoinStage::k_pick_spawn) return joinPromptFor(stage, has_teams);
-    return JoinPrompt{
-        true, 3,  "SELECT A SPAWN POSITION", "", "click inside a blinking zone, aim, release",
-        "",   "", JoinPromptTone::k_step};
 }
 
 /// \brief Whether the own spawn zones draw at full strength `since_refused_ns` after a refused

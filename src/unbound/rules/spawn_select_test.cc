@@ -8,7 +8,6 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -654,22 +653,15 @@ TEST(SpawnPickRefusalTest, InsideBoundsButOutsideEveryZoneReadsAsOutsideZone) {
     EXPECT_FALSE(spawnPickAllowed(map, 1, {}, 0.0, 0.0, {}, k_separation_mm));
 }
 
-// The refusal a player actually sees: exactly the invalid pick raises the
-// out-of-zone prompt; a valid one leaves the funnel's own step prompt standing.
-TEST(SpawnPickAllowed, RefusedPickRaisesTheOutOfZonePrompt) {
+// The refusal a player actually sees: exactly the invalid pick raises the out-of-zone refusal; a
+// valid one raises none.
+TEST(SpawnPickAllowed, RefusedPickRaisesTheOutOfZoneRefusal) {
     GameMap const map = twoTeamZoneMap();
 
-    ui::JoinPrompt const refused =
-        ui::spawnPickPromptFor(ui::JoinStage::k_pick_spawn, /*has_teams=*/true,
-                               spawnPickRefusal(map, 1, {}, 6000.0, 0.0, {}, k_separation_mm));
-    EXPECT_TRUE(refused.show);
-    EXPECT_STREQ(refused.action, ui::k_spawn_zone_refusal_text);
-
-    ui::JoinPrompt const accepted =
-        ui::spawnPickPromptFor(ui::JoinStage::k_pick_spawn, /*has_teams=*/true,
-                               spawnPickRefusal(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm));
-    EXPECT_STRNE(accepted.action, ui::k_spawn_zone_refusal_text);
-    EXPECT_STREQ(accepted.title, "CHOOSE YOUR SPAWN POINT");
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, 6000.0, 0.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_none);
 }
 
 // --- circle play area ---------------------------------------------------

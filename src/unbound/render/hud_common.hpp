@@ -3,13 +3,11 @@
 
 #include <SDL3/SDL.h>
 
-#include <functional>
 #include <span>
 #include <vector>
 
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
-#include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -87,27 +85,6 @@ void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
 ///   when `matchStripHasContent(match)`; the banner draws regardless.
 ///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height);
-
-/// \brief The confirm button the spawn-step prompt hosts.
-struct SpawnConfirmSpec {
-    bool show = false;
-    bool enabled = false;
-    char const* label = "Spawn Here";
-    std::function<void()> on_click;  ///< may be empty (tools/scene_viewer): a click is a no-op
-};
-
-/// \brief Draws the join prompt in the top-right dialog column: right edge `window_width -
-///   k_loadout_panel_margin_px`, top `column_anchor_top_y`, width k_funnel_dialog_width_px, and,
-///   when `confirm.show` and the prompt is not the team or loadout step (`prompt.show && (step == 1
-///   || step == 2)`, which never host a button), a full-width button labelled `confirm.label` under
-///   the text, disabled unless `confirm.enabled`, calling `confirm.on_click`.
-///   `window_width`/`window_height` are the logical UI viewport.
-/// \detail Draws nothing when `!prompt.show && !confirm.show`; with `!prompt.show && confirm.show`
-///   the column window holds only the button (the alive re-pick, whose funnel is complete). The
-///   window accepts input only when the button shows. Title/keys/action/aside text as today.
-/// \pre window_width > 0 && window_height > 0.
-void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_height,
-                    float column_anchor_top_y, SpawnConfirmSpec const& confirm);
 
 /// \brief Draws the tutorial checklist panel: title, one row per task in `view.tasks` (`[x]`
 ///   green #5AD25A for done, `[>]` white for active), the prompt (wrapped) and the hint. No key
