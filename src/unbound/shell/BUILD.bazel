@@ -700,6 +700,7 @@ cc_library(
         ":screen_state",
         ":session_datums",
         "//src/unbound/render:api",
+        "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:spawn_marker",
         "//src/unbound/ui:spawn_screen_exit",

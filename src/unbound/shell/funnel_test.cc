@@ -347,8 +347,9 @@ TEST_F(FunnelTest, TutorialPublishIsReserveOnlyAndPublishesNoSpawn) {
     m_session.tutorial_active = true;
     walkToSpawnStep();
     ASSERT_FALSE(m_funnel.map_edit_mode);
-    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one,
-                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    bool const published =
+        publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(published);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_TRUE(m_requests.respawn->reserve_only);
@@ -362,8 +363,9 @@ TEST_F(FunnelTest, TutorialMapEditPublishIsReserveOnlyAndEndsMapEdit) {
     m_screen.app_mode = AppMode::k_playing;
     setLiveBody();
     command(MapKey{});
-    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one,
-                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    bool const published =
+        publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(published);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_TRUE(m_requests.respawn->reserve_only);
@@ -527,8 +529,9 @@ TEST_F(FunnelTest, LocalPlaySpawnIsPublishedForTheAppOnce) {
 TEST_F(FunnelTest, RespawnAfterARealSpawnHoldsUntilRelease) {
     walkToSpawnStep();
     m_context.respawn_hold = k_second_ns * ns;
-    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one,
-                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    bool const published =
+        publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, AfterPick::k_close);
     EXPECT_TRUE(published);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_TRUE(m_requests.respawn->hold_until_release);
@@ -538,7 +541,7 @@ TEST_F(FunnelTest, FirstSpawnDoesNotHoldUntilRelease) {
     walkToSpawnStep();
     m_context.respawn_hold = k_second_ns * ns;
     (void)publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one, Vec3d{1.0, 0.0, 0.0},
-                         m_ids, m_requests);
+                         m_ids, m_requests, AfterPick::k_close);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.respawn->hold_until_release);
 }
@@ -826,7 +829,8 @@ TEST_F(FunnelTest, EscapeWithABodyWaitingReturnsWithoutConfirming) {
 TEST_F(FunnelTest, SavedLoadoutPickConfirmsTheStepAndShowsTheNoticeAtTheFrameTime) {
     m_funnel.join_funnel.team = 1;
     Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
-    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 3, heavy, "Tank", m_in.now_ns);
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 3, heavy, "Tank", m_in.now_ns, true,
+                       false);
     EXPECT_EQ(m_funnel.pending_loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(m_funnel.pending_loadout_index, std::optional<int>{3});
     EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
@@ -836,8 +840,8 @@ TEST_F(FunnelTest, SavedLoadoutPickConfirmsTheStepAndShowsTheNoticeAtTheFrameTim
 }
 
 TEST_F(FunnelTest, SavedLoadoutPickBeforeATeamShowsNoNotice) {
-    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_medium),
-                       "Mid", m_in.now_ns);
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 2,
+                       defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns, true, false);
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
     EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
 }
@@ -845,8 +849,8 @@ TEST_F(FunnelTest, SavedLoadoutPickBeforeATeamShowsNoNotice) {
 TEST_F(FunnelTest, SavedLoadoutPickWhileWatchingShowsNoNotice) {
     m_funnel.join_funnel.team = 1;
     m_funnel.join_funnel.watching = true;
-    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_medium),
-                       "Mid", m_in.now_ns);
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 2,
+                       defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns, true, false);
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
     EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
 }
@@ -870,8 +874,8 @@ TEST_F(FunnelTest, EachAcceptedLoadoutPickAddsOneToThePickCount) {
     ASSERT_TRUE(chooseLoadout(m_funnel, m_death, *m_in.view, std::nullopt,
                               defaultLoadout(suit::SuitType::k_heavy)));
     EXPECT_EQ(m_funnel.loadout_picks, before + 2) << "the same loadout again still counts";
-    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_medium),
-                       "Mid", m_in.now_ns);
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 2,
+                       defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns, true, false);
     EXPECT_EQ(m_funnel.loadout_picks, before + 3);
 }
 
@@ -947,7 +951,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithACappedPendingLoadoutRewindsToTheLoadoutSte
     view->match.local_team = 1;
 
     confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
-                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
     EXPECT_EQ(g_bodies_made, 0);
@@ -968,7 +972,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithAnAllowedPendingLoadoutPublishes) {
     view->match.local_team = 1;
 
     confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
-                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests, AfterPick::k_close);
     EXPECT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
 }
@@ -990,7 +994,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithoutATeamPickInADuelShowsNoSuitFullNotice) {
     view->match.team_count = 2;
     ASSERT_FALSE(m_funnel.join_funnel.team.has_value());
     confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
-                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(m_funnel.loadout_notice.has_value() &&
                  m_funnel.loadout_notice->text == app::suitFullText(suit::SuitType::k_light));
 }

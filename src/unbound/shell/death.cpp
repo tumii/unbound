@@ -53,7 +53,7 @@ bool publishHeldRespawn(DeathState const& state, ScreenState& screen, FunnelStat
     if (!funnel.remembered_spawn.has_value()) return false;
     Slice const spot = *funnel.remembered_spawn;
     return publishRespawn(funnel, screen, in, context, state.had_real_spawn, spot.origin,
-                          spot.direction, ids, requests);
+                          spot.direction, ids, requests, AfterPick::k_close);
 }
 
 }  // namespace
