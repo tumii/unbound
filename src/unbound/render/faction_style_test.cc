@@ -70,11 +70,12 @@ TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
     }
 }
 
-TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultStyleOnlyInItsSkin) {
+TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultStyleOnlyInItsSkinAndHelmet) {
     for (Faction const faction : k_factions) {
         SCOPED_TRACE(factionIndex(faction));
         FactionStyle expected{};
         expected.mesh.skin = factionStyle(faction).mesh.skin;
+        expected.mesh.helmet = factionStyle(faction).mesh.helmet;
         EXPECT_EQ(factionStyle(faction), expected);
     }
 }
