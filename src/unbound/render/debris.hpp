@@ -9,6 +9,7 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -73,6 +74,8 @@ struct DebrisPiece {
     /// draws it.
     suit::SuitType suit_type = suit::SuitType::k_light;
     std::size_t part_index = 0;
+    /// The faction the suit was drawn as: whose body meshes draw the piece.
+    Faction faction = Faction::k_merc;
     /// The suit's mesh palette (`suitMeshPalette`, in `MeshTone` order).
     std::array<RenderColor, 4> palette{};
     /// The suit's mid-detail mannequin palette (`mannequinPalette`, in `MeshTone` order).
@@ -104,7 +107,8 @@ struct DebrisSuit {
 ///   parts). For each: `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's
 ///   radius (sphere; a capsule's `radius` at `a`) or its smallest half extent (box, ellipsoid); the
 ///   frame is the part's `frame_*` (`frame_origin` in mm); `suit_type = suit.state.suit_type`;
-///   `part_index` the piece's index (the part's index in `suitBody`); `palette =
+///   `part_index` the piece's index (the part's index in `suitBody`); `faction =
+///   factionOfTeam(suit.state.spawn.team_id)`; `palette =
 ///   suitMeshPalette(armor_color, body_color, effect_color)`; `body_palette =
 ///   mannequinPalette(armor_color, body_color)`. Velocity (mm/s) = the body's velocity +
 ///   `k_debris_scatter_speed` along the unit vector from the body's middle (`body.position + (0, 0,
