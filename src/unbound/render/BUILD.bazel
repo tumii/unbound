@@ -2139,6 +2139,30 @@ cc_library(
     ],
 )
 
+# The helmet per style: shell, glowing optics and the shell's signed distance. Pure, no SDL.
+cc_library(
+    name = "helmet_style_mesh",
+    srcs = ["helmet_style_mesh.cpp"],
+    hdrs = ["helmet_style_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":loft_mesh",
+        ":mannequin_mesh",
+        ":surface_hit",
+        ":surface_nets",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # Sphere tracing onto a signed distance bound. Pure, standard library only.
 cc_library(
     name = "surface_hit",
