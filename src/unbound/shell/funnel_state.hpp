@@ -87,7 +87,7 @@ struct FunnelState {
     double client_respawn_delay_s = 0.0;          ///< the server's announced respawn delay
     double client_reservation_distance_m = 0.0;   ///< the server's announced reservation distance
     /// The wall time (FrameInputs::now_ns) M or Escape last tried to leave the spawn screen with
-    /// nothing to confirm: the nag prompt and the own zones' blink run from it.
+    /// nothing to confirm: the owed panel's blinking border and the own zones' blink run from it.
     std::optional<std::int64_t> spawn_exit_refused_at_ns;
     /// A published (not reserve-only) spawn at this point and facing that the app has not applied
     /// yet (takeFunnelAppEffects).

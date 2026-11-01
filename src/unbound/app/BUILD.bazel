@@ -2315,7 +2315,7 @@ cc_test(
 )
 
 # The loadout screen's default key agrees across GameConfig, configs/default.input.cfg and the
-# join prompt's hint.
+# ui::k_loadout_screen_key_hint.
 cc_test(
     name = "loadout_screen_default_key_test",
     srcs = ["loadout_screen_default_key_test.cc"],

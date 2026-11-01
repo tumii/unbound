@@ -68,7 +68,7 @@ namespace {
 
 /// \brief A collapsed panel's title size, as a multiple of the font size (the SPAWN NOW label's).
 constexpr float k_panel_title_font_scale = 2.0f;
-/// \brief The panels' backdrop alpha, tuned to read over the map.
+/// \brief The panels' backdrop alpha.
 constexpr float k_funnel_panel_bg_alpha = 0.72f;
 /// \brief The text colour on a glowing button.
 constexpr ImVec4 k_glow_text{0.06f, 0.06f, 0.08f, 1.0f};
