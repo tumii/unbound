@@ -7,7 +7,7 @@
 #include "src/unbound/ui/join_prompt.hpp"
 
 // The loadout screen's default key is named in three places: the schema default, the shipped
-// input file and the join prompt's hint. They must agree, whatever the letter is.
+// input file and the funnel's key hint. They must agree, whatever the letter is.
 namespace unbound {
 namespace {
 
