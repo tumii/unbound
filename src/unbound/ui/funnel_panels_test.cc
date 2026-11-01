@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/ui/join_prompt.hpp"
 
@@ -257,6 +259,219 @@ TEST(FunnelPanelsTest, ColumnLayoutStacksWithoutOverlapAndFits720p) {
             EXPECT_GT(l.team.h, previous_team_height);
         }
         previous_team_height = l.team.h;
+    }
+}
+
+TEST(FunnelPanelsTest, EveryFieldFollowsTheTeamOwedRuleOverEveryInputClass) {
+    for (int bits = 0; bits < 64; ++bits) {
+        bool const team = (bits & 1) != 0;
+        bool const loadout = (bits & 2) != 0;
+        bool const watching = (bits & 4) != 0;
+        bool const pending = (bits & 8) != 0;
+        bool const open = (bits & 16) != 0;
+        bool const choice = (bits & 32) != 0;
+        SCOPED_TRACE(bits);
+        FunnelPanels const p =
+            funnelPanels({funnelWith(team, loadout, watching, pending, false), open, choice});
+        bool const owed = choice && (!team || watching || pending || open);
+        bool const loadout_on = !owed && team && !watching;
+        bool const spawn_on = loadout_on && loadout;
+        PanelState const settled = choice ? PanelState::k_done : PanelState::k_locked;
+        EXPECT_EQ(p.team, owed ? PanelState::k_active : settled);
+        EXPECT_EQ(p.loadout, loadout_on ? PanelState::k_active : PanelState::k_locked);
+        EXPECT_EQ(p.spawn, spawn_on ? PanelState::k_active : PanelState::k_locked);
+        EXPECT_EQ(p.map_active, spawn_on);
+        EXPECT_EQ(p.scoreboard_over_lower, owed);
+    }
+}
+
+TEST(FunnelPanelsTest, NoTeamChoiceIgnoresAutoPendingAndAnOpenTeamPanel) {
+    FunnelPanels const p = funnelPanels({funnelWith(true, true, false, true, false), true, false});
+    EXPECT_EQ(p.team, PanelState::k_locked);
+    EXPECT_EQ(p.loadout, PanelState::k_active);
+    EXPECT_EQ(p.spawn, PanelState::k_active);
+    EXPECT_TRUE(p.map_active);
+    EXPECT_FALSE(p.scoreboard_over_lower);
+}
+
+TEST(FunnelPanelsTest, NoTeamChoiceWithoutATeamLeavesEveryPanelLockedAndNoScoreboard) {
+    for (bool const team : {false, true}) {
+        // No team yet, or a team while watching: neither reaches the loadout panel.
+        FunnelPanels const p =
+            funnelPanels({funnelWith(team, false, team, false, false), false, false});
+        EXPECT_EQ(p.team, PanelState::k_locked);
+        EXPECT_EQ(p.loadout, PanelState::k_locked);
+        EXPECT_EQ(p.spawn, PanelState::k_locked);
+        EXPECT_FALSE(p.map_active);
+        EXPECT_FALSE(p.scoreboard_over_lower);
+    }
+}
+
+TEST(FunnelPanelsTest, OwedPanelIsTheTeamWhileItIsReopenedOverAFullFunnel) {
+    JoinFunnel const full = funnelWith(true, true, false, false, false);
+    EXPECT_EQ(owedPanel(funnelPanels({full, true, true}), full), FunnelPanelId::k_team);
+}
+
+TEST(FunnelPanelsTest, OwedPanelSkipsALockedTeamPanel) {
+    JoinFunnel const team = funnelWith(true, false, false, false, false);
+    EXPECT_EQ(owedPanel(funnelPanels({team, false, false}), team), FunnelPanelId::k_loadout);
+    JoinFunnel const full = funnelWith(true, true, false, false, false);
+    EXPECT_EQ(owedPanel(funnelPanels({full, false, false}), full), FunnelPanelId::k_spawn);
+}
+
+TEST(FunnelPanelsTest, ReopenWithSpotIsCanRequestSpawnWhileNotWatchingWithASpot) {
+    for (int bits = 0; bits < 32; ++bits) {
+        JoinFunnel const funnel = funnelWith((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0,
+                                             (bits & 8) != 0, (bits & 16) != 0);
+        SCOPED_TRACE(bits);
+        EXPECT_FALSE(reopenWithSpot(funnel, false));
+        EXPECT_EQ(reopenWithSpot(funnel, true), canRequestSpawn(funnel) && !funnel.watching);
+    }
+}
+
+TEST(FunnelPanelsTest, SuitCapTeamSizeLetsTheBodyDecideOverTheQueue) {
+    MatchViewState match;
+    match.team_count = 2;
+    match.team_population[1] = 3;
+    match.local_agent_id = 7;
+    match.local_team = 1;
+    match.queue = {7};
+    EXPECT_EQ(suitCapTeamSize(match, std::uint8_t{2}, 1), 4U);
+}
+
+TEST(FunnelPanelsTest, SuitCapTeamSizeDoesNotCountAQueuedEntrantOfAnotherTeam) {
+    MatchViewState match;
+    match.team_count = 2;
+    match.team_population[1] = 3;
+    match.local_agent_id = 7;
+    match.local_team = 2;
+    match.queue = {8, 7};
+    EXPECT_EQ(suitCapTeamSize(match, std::nullopt, 1), 4U);
+    match.local_team = 1;
+    EXPECT_EQ(suitCapTeamSize(match, std::nullopt, 1), 3U);
+}
+
+TEST(FunnelPanelsTest, SuitCapTeamSizeOfAnEmptyTeamCountsACountedBodyOnlyOnce) {
+    MatchViewState match;
+    match.team_count = 2;
+    EXPECT_EQ(suitCapTeamSize(match, std::uint8_t{1}, 1), 0U);
+    EXPECT_EQ(suitCapTeamSize(match, std::uint8_t{2}, 1), 1U);
+}
+
+TEST(FunnelPanelsTest, SuitCapTeamSizeReadsTheHighestTeamSlot) {
+    MatchViewState match;
+    match.team_population[k_max_teams] = 5;
+    EXPECT_EQ(suitCapTeamSize(match, k_max_teams, k_max_teams), 5U);
+}
+
+TEST(FunnelPanelsTest, SuitCountForIgnoresAOwnSuitWithoutABodyTeam) {
+    MatchViewState match;
+    match.team_count = 2;
+    using suit::SuitType;
+    EXPECT_EQ(suitCountFor(match, std::nullopt, SuitType::k_light, 1, SuitType::k_light, 2).in_suit,
+              2U);
+}
+
+TEST(FunnelPanelsTest, SuitCountForMeasuresTheCapAgainstAnUncountedPlayer) {
+    MatchViewState match;
+    match.team_count = 2;
+    match.team_population[1] = 4;
+    match.suit_cap_thirds = {1, 2, 1};
+    using suit::SuitType;
+    SuitCount const count =
+        suitCountFor(match, std::nullopt, std::nullopt, 1, SuitType::k_medium, 0);
+    ASSERT_TRUE(count.cap.has_value());
+    EXPECT_EQ(*count.cap, suitCap(2, suitCapTeamSize(match, std::nullopt, 1)));
+}
+
+TEST(FunnelPanelsTest, SuitCountForKeepsAClosedSuitCappedAndTreatsAboveLimitAsUnlimited) {
+    MatchViewState match;
+    match.team_count = 2;
+    match.team_population[1] = 4;
+    match.suit_cap_thirds = {0, 4, 1};
+    using suit::SuitType;
+    SuitCount const closed =
+        suitCountFor(match, std::nullopt, std::nullopt, 1, SuitType::k_light, 0);
+    ASSERT_TRUE(closed.cap.has_value());
+    EXPECT_EQ(*closed.cap, suitCap(0, suitCapTeamSize(match, std::nullopt, 1)));
+    EXPECT_FALSE(
+        suitCountFor(match, std::nullopt, std::nullopt, 1, SuitType::k_medium, 0).cap.has_value());
+}
+
+TEST(FunnelPanelsTest, SuitCountForTeamlessModePlaysTeamZeroAndNoOther) {
+    MatchViewState match;
+    match.team_count = 0;
+    match.team_population[0] = 6;
+    match.suit_cap_thirds = {1, 1, 1};
+    using suit::SuitType;
+    SuitCount const zero = suitCountFor(match, std::nullopt, std::nullopt, 0, SuitType::k_light, 1);
+    ASSERT_TRUE(zero.cap.has_value());
+    EXPECT_EQ(*zero.cap, suitCap(1, suitCapTeamSize(match, std::nullopt, 0)));
+    EXPECT_FALSE(
+        suitCountFor(match, std::nullopt, std::nullopt, 1, SuitType::k_light, 1).cap.has_value());
+}
+
+TEST(FunnelPanelsTest, SuitCountForAnUnplayableTeamStillCountsTheSuit) {
+    MatchViewState match;
+    match.team_count = 2;
+    match.suit_cap_thirds = {1, 1, 1};
+    using suit::SuitType;
+    SuitCount const count =
+        suitCountFor(match, std::uint8_t{0}, SuitType::k_light, 0, SuitType::k_light, 2);
+    EXPECT_EQ(count.in_suit, 3U);
+    EXPECT_FALSE(count.cap.has_value());
+}
+
+TEST(FunnelPanelsTest, SuitCountTextPrintsAZeroCapAsANumber) {
+    EXPECT_EQ(suitCountText({0, 0}), "0 / 0");
+}
+
+TEST(FunnelPanelsTest, CompactScoreboardIsTheSameInEveryMode) {
+    for (ModeKind const mode : k_all_mode_kinds) {
+        SCOPED_TRACE(modeName(mode));
+        std::vector<ScoreboardColumn> const columns = compactScoreboardColumns(mode);
+        ASSERT_EQ(columns.size(), 3U);
+        EXPECT_EQ(columns[0].id, ScoreboardColumnId::k_kills);
+        EXPECT_EQ(columns[1].id, ScoreboardColumnId::k_deaths);
+        EXPECT_EQ(columns[2].id, ScoreboardColumnId::k_score);
+        for (ScoreboardColumn const& column : columns) EXPECT_FALSE(column.ctf_only);
+    }
+}
+
+TEST(FunnelPanelsTest, ColumnLayoutStartsAtTheFrameTopAndKeepsTheGapBetweenItsParts) {
+    ColumnFrame const frame{900.0F, 40.0F, 250.0F, 11.0F};
+    for (std::uint8_t teams = 0; teams <= 4; ++teams) {
+        SCOPED_TRACE(static_cast<int>(teams));
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        EXPECT_FLOAT_EQ(l.team.y, frame.top_px);
+        EXPECT_FLOAT_EQ(l.team.y + l.team.h + frame.gap_px, l.loadout.y);
+        EXPECT_FLOAT_EQ(l.loadout.y + l.loadout.h + frame.gap_px, l.spawn.y);
+        EXPECT_FLOAT_EQ(l.spawn.y + l.spawn.h + frame.gap_px, l.settings.y);
+    }
+}
+
+TEST(FunnelPanelsTest, ColumnLayoutScoreboardClearsTheTeamPanelAndTheSettingsButton) {
+    ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
+    for (std::uint8_t teams = 0; teams <= 4; ++teams) {
+        SCOPED_TRACE(static_cast<int>(teams));
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        EXPECT_LE(l.team.y + l.team.h, l.scoreboard.y);
+        EXPECT_LE(l.scoreboard.y + l.scoreboard.h, l.settings.y);
+    }
+}
+
+TEST(FunnelPanelsTest, ColumnLayoutGrowsOnlyTheTeamPanelByOneEqualStepPerTeam) {
+    ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
+    FunnelColumnLayout const one = funnelColumnLayout(frame, 1);
+    float const step = funnelColumnLayout(frame, 2).team.h - one.team.h;
+    EXPECT_GT(step, 0.0F);
+    for (std::uint8_t teams = 2; teams <= 4; ++teams) {
+        SCOPED_TRACE(static_cast<int>(teams));
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        EXPECT_FLOAT_EQ(l.team.h - one.team.h, step * static_cast<float>(teams - 1));
+        EXPECT_FLOAT_EQ(l.loadout.h, one.loadout.h);
+        EXPECT_FLOAT_EQ(l.spawn.h, one.spawn.h);
+        EXPECT_FLOAT_EQ(l.settings.h, one.settings.h);
     }
 }
 
