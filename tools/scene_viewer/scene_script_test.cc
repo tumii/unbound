@@ -38,6 +38,7 @@ using unbound::tools::SceneCameraFrame;
 using unbound::tools::SceneColor;
 using unbound::tools::SceneDeathPrompt;
 using unbound::tools::SceneDebugTab;
+using unbound::tools::SceneFunnelStage;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
@@ -1938,6 +1939,78 @@ TEST(ParseSceneArgsTest, MenuAdvancedNeedsTheConfigMenu) {
     expectParseError({"--menu-advanced"}, needs);
     expectParseError({"--menu-advanced", "--menu", "loadout"}, needs);
     expectParseError({"--menu", "loadout", "--menu-advanced"}, needs);
+}
+
+TEST(ParseSceneArgsTest, FunnelStageDefaultsToTeamAndNoHover) {
+    EXPECT_EQ(parsedOk({}).funnel_stage, SceneFunnelStage::k_team);
+    EXPECT_EQ(parsedOk({"--menu", "map-select"}).funnel_stage, SceneFunnelStage::k_team);
+    EXPECT_FALSE(parsedOk({"--menu", "map-select"}).funnel_hover.has_value());
+}
+
+TEST(ParseSceneArgsTest, FunnelStageNamesItsFourStepsInEitherFlagOrder) {
+    EXPECT_EQ(parsedOk({"--menu", "map-select", "--funnel-stage", "team"}).funnel_stage,
+              SceneFunnelStage::k_team);
+    EXPECT_EQ(parsedOk({"--menu", "map-select", "--funnel-stage", "loadout"}).funnel_stage,
+              SceneFunnelStage::k_loadout);
+    EXPECT_EQ(parsedOk({"--menu", "map-select", "--funnel-stage", "spawn"}).funnel_stage,
+              SceneFunnelStage::k_spawn);
+    EXPECT_EQ(parsedOk({"--menu", "map-select", "--funnel-stage", "reopen"}).funnel_stage,
+              SceneFunnelStage::k_reopen);
+    EXPECT_EQ(parsedOk({"--funnel-stage", "spawn", "--menu", "map-select"}).funnel_stage,
+              SceneFunnelStage::k_spawn);
+}
+
+TEST(ParseSceneArgsTest, FunnelStageRejectsAnUnknownValue) {
+    expectParseError({"--menu", "map-select", "--funnel-stage", "nope"},
+                     "invalid --funnel-stage 'nope'");
+    expectParseError({"--menu", "map-select", "--funnel-stage", "Team"},
+                     "invalid --funnel-stage 'Team'");
+}
+
+TEST(ParseSceneArgsTest, FunnelStageNeedsTheMapSelectMenu) {
+    std::string const needs = "--funnel-stage needs --menu map-select";
+    expectParseError({"--funnel-stage", "spawn"}, needs);
+    expectParseError({"--funnel-stage", "spawn", "--menu", "config"}, needs);
+    expectParseError({"--menu", "config", "--funnel-stage", "spawn"}, needs);
+}
+
+TEST(ParseSceneArgsTest, FunnelHoverAcceptsTeamsOneToFour) {
+    EXPECT_EQ(parsedOk({"--menu", "map-select", "--funnel-stage", "team", "--funnel-hover", "1"})
+                  .funnel_hover,
+              std::uint8_t{1});
+    EXPECT_EQ(parsedOk({"--menu", "map-select", "--funnel-stage", "team", "--funnel-hover", "4"})
+                  .funnel_hover,
+              std::uint8_t{4});
+}
+
+TEST(ParseSceneArgsTest, FunnelHoverRejectsValuesOutsideOneToFour) {
+    for (std::string_view const bad : {"0", "5", "-1", "x", ""}) {
+        expectParseError({"--menu", "map-select", "--funnel-hover", bad},
+                         "invalid --funnel-hover '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, FunnelHoverWorksAtTheTeamAndReopenStagesInEitherFlagOrder) {
+    EXPECT_EQ(parsedOk({"--menu", "map-select", "--funnel-hover", "2"}).funnel_hover,
+              std::uint8_t{2});
+    EXPECT_EQ(parsedOk({"--menu", "map-select", "--funnel-stage", "reopen", "--funnel-hover", "3"})
+                  .funnel_hover,
+              std::uint8_t{3});
+    EXPECT_EQ(parsedOk({"--funnel-hover", "3", "--funnel-stage", "reopen", "--menu", "map-select"})
+                  .funnel_hover,
+              std::uint8_t{3});
+}
+
+TEST(ParseSceneArgsTest, FunnelHoverIsRejectedAtTheLaterStagesAndOutsideMapSelect) {
+    std::string const needs = "--funnel-hover needs --funnel-stage team or reopen";
+    expectParseError({"--menu", "map-select", "--funnel-stage", "loadout", "--funnel-hover", "1"},
+                     needs);
+    expectParseError({"--menu", "map-select", "--funnel-stage", "spawn", "--funnel-hover", "1"},
+                     needs);
+    expectParseError({"--funnel-hover", "1", "--funnel-stage", "spawn", "--menu", "map-select"},
+                     needs);
+    expectParseError({"--funnel-hover", "1"}, needs);
+    expectParseError({"--menu", "config", "--funnel-hover", "1"}, needs);
 }
 
 TEST(ParseSceneArgsTest, DebugTabNamesItsThreeTabsAndNeedsTheDebugPanel) {
