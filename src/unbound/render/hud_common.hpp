@@ -59,14 +59,16 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
                     ColorPalette const& palette, int window_width, int window_height);
 
 /// \brief Draws the scoreboard as drawScoreboard does (the same frames and team rows), with the
-/// given `columns` after the player column, inside a
-///   fixed window at (`x`, `y`) of size `w` x `h` in the logical UI viewport.
+///   given `columns` after the player column, inside a fixed window at (`x`, `y`) of size `w` x `h`
+///   in the logical UI viewport.
 /// \pre An ImGui frame is open; w > 0 && h > 0; `columns` is a subset of
 ///   ui::visibleScoreboardColumns of the board's mode, in that order.
 /// \detail The window takes no input and never scrolls. The blocks are
 ///   ui::fitScoreboardBlocks of the rows that fit the window (ui::scoreboardRowCapacity), so team
-///   names, headers and totals stay whole and no row is sliced. The table stretches to `w`: the
-///   player column takes the width the stat columns leave; cells keep a padding from the frames
+///   names, headers and totals stay whole and no row is sliced, as long as `h` holds every
+///   block's fixed rows (below that the last rows clip). The table stretches to `w`: stat columns
+///   take the width of their widest text this frame, full header words while the name column
+///   keeps a readable width, and the player column the rest; cells keep a padding from the frames
 ///   and stat headers and numbers sit against their columns' right edges. Empty `rows` draws the
 ///   empty window. ImGui; not unit-tested.
 void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,

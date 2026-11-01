@@ -144,7 +144,8 @@ struct ScoreboardRow {
 ///   teamless board (no row anywhere carries a nonzero team_id) or, inside an
 ///   otherwise-teamed board, the group of rows that still carry team_id == 0.
 ///   `rows` holds the block's k_team_name (present iff the board is teamed) /
-///   k_header / k_player* / k_total rows, in that exact draw order.
+///   k_header / k_player* / k_more (fitScoreboardBlocks only) / k_total rows, in that exact draw
+///   order.
 struct ScoreboardBlock {
     bool has_team = false;
     std::uint8_t team_id = 0;
@@ -233,9 +234,11 @@ struct ScoreboardBlock {
 ///   at a time, in block order round and round, to the blocks still wanting one; a block wants one
 ///   row per present player plus one when it has absent rows, so a short team cedes what it does
 ///   not need and shares differ by at most one among blocks that want more. A block dealt all it
-///   wants without absent rows shows all its players. Any other block shows its first present
-///   players, in block order, and one k_more row, its last player-area row, whose hidden_players
-///   counts every player not shown (absent ones included); those two together take its dealt rows.
+///   wants without absent rows shows all its players. Any other block shows its top present
+///   players by scoreRowBefore, whatever the input order, and one k_more row, its last
+///   player-area row, whose hidden_players counts every player not shown (absent ones included);
+///   those two together take its dealt rows. Shown players are listed best first on any fitted
+///   block. ScoreRow does not identify the local player, so the local row gets no special place.
 ///   A block dealt no row shows neither players nor a k_more row. The fixed rows are always
 ///   returned, so a `row_capacity` below their count yields more rows than `row_capacity`. Pure.
 [[nodiscard]] inline std::vector<ScoreboardBlock> fitScoreboardBlocks(
@@ -283,24 +286,30 @@ struct ScoreboardBlock {
     for (std::size_t b = 0; b < blocks.size(); ++b) {
         ScoreboardBlock block{blocks[b].has_team, blocks[b].team_id, {}};
         bool const shows_all = !has_absent[b] && dealt[b] == wanted[b];
-        std::size_t const shown_budget = shows_all ? dealt[b] : dealt[b] - std::min(dealt[b], 1UZ);
-        std::size_t shown = 0;
-        std::size_t hidden = 0;
+        std::size_t const shown_budget =
+            shows_all ? dealt[b] : dealt[b] - std::min(dealt[b], std::size_t{1});
+        std::vector<ScoreboardRow> present_rows;
+        std::size_t players = 0;
         for (ScoreboardRow const& row : blocks[b].rows) {
-            if (row.kind == ScoreboardRowKind::k_player) {
-                if (rows[row.player_index].present && shown < shown_budget) {
-                    block.rows.push_back(row);
-                    ++shown;
-                } else {
-                    ++hidden;
+            if (row.kind != ScoreboardRowKind::k_player) continue;
+            ++players;
+            if (rows[row.player_index].present) present_rows.push_back(row);
+        }
+        std::ranges::stable_sort(present_rows, [&](ScoreboardRow const& x, ScoreboardRow const& y) {
+            return scoreRowBefore(rows[x.player_index], rows[y.player_index]);
+        });
+        std::size_t const shown = std::min(shown_budget, present_rows.size());
+        for (ScoreboardRow const& row : blocks[b].rows) {
+            if (row.kind == ScoreboardRowKind::k_player) continue;
+            if (row.kind == ScoreboardRowKind::k_total) {
+                block.rows.insert(block.rows.end(), present_rows.begin(),
+                                  present_rows.begin() + static_cast<std::ptrdiff_t>(shown));
+                if (players > shown && dealt[b] > 0) {
+                    ScoreboardRow more;
+                    more.kind = ScoreboardRowKind::k_more;
+                    more.hidden_players = players - shown;
+                    block.rows.push_back(more);
                 }
-                continue;
-            }
-            if (row.kind == ScoreboardRowKind::k_total && hidden > 0 && dealt[b] > 0) {
-                ScoreboardRow more;
-                more.kind = ScoreboardRowKind::k_more;
-                more.hidden_players = hidden;
-                block.rows.push_back(more);
             }
             block.rows.push_back(row);
         }

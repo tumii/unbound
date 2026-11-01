@@ -551,7 +551,7 @@ TEST(FitScoreboardBlocksTest, BlockOfOnlyAbsentPlayersCollapsesToItsMoreRow) {
     EXPECT_EQ(hiddenPlayers(fitted[0]), 3U);
 }
 
-TEST(FitScoreboardBlocksTest, ShownPlayersAreTheFirstPresentOnesInBlockOrder) {
+TEST(FitScoreboardBlocksTest, ShownPlayersAreTheTopPresentScorersBestFirst) {
     std::vector<unbound::ScoreRow> rows = makeBoard({{1, 5, 0}});
     rows[0].present = false;
     std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
@@ -564,7 +564,7 @@ TEST(FitScoreboardBlocksTest, ShownPlayersAreTheFirstPresentOnesInBlockOrder) {
     for (ScoreboardRow const& row : fitted[0].rows) {
         if (row.kind == ScoreboardRowKind::k_player) shown.push_back(row.player_index);
     }
-    EXPECT_EQ(shown, (std::vector<std::size_t>{1, 2}));
+    EXPECT_EQ(shown, (std::vector<std::size_t>{4, 3}));
 }
 
 TEST(FitScoreboardBlocksTest, MoreRowIsTheLastRowBeforeTheTotal) {
