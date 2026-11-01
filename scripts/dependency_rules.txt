@@ -633,6 +633,8 @@ render:debris -> world
 render:debris -> animation
 render:debris -> render:entity_visual_tuning
 render:debris -> render:api
+render:debris -> render:faction_style
+render:entity_effects -> render:faction_style
 render:entity_effects -> render:debris
 render:backend_2d -> render:debris
 render:backend_3d -> render:debris

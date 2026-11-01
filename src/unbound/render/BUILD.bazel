@@ -1294,6 +1294,7 @@ cc_library(
     deps = [
         ":api",
         ":entity_visual_tuning",
+        ":faction_style",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
         "//src/unbound/world",
@@ -2429,6 +2430,7 @@ cc_library(
         ":debris",
         ":entity_renderer",
         ":entity_visual_tuning",
+        ":faction_style",
         ":glow",
         ":glow_tuning",
         ":hover_mine_pose",
