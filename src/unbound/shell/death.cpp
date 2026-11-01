@@ -123,8 +123,8 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
                     state.death_zoom.reset();
                 }
                 landAfterDeath(state, screen, funnel, has_body);
-                // ISSUE 26-11-01-00 M during a kill-cam leaves reopen_with_spot false.
             } else if constexpr (std::is_same_v<T, KillCamMapKey>) {
+                // ISSUE 26-11-01-00 M during a kill-cam leaves reopen_with_spot false.
                 if (state.killcam_on) dismissKillcam(state, death_ns, ids, requests);
                 state.killcam_on = false;
                 openSpawnScreen(state, screen, funnel);
