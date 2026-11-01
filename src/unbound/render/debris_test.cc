@@ -16,6 +16,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -1110,6 +1111,15 @@ TEST_F(UpdateDebrisFieldTest, SpawnedPiecesAreSteppedByTheFramesElapsedTime) {
     expectSamePieces(expected, m_field.pieces);
 }
 
+TEST_F(UpdateDebrisFieldTest, AFallenSuitsPiecesCarryItsTeamsFaction) {
+    m_b.state.spawn.team_id = 2;
+    update({m_a, m_b});
+    m_now += k_frame_ns;
+    update({m_a});
+    ASSERT_EQ(m_field.pieces.size(), k_pieces_per_suit);
+    for (DebrisPiece const& p : m_field.pieces) EXPECT_EQ(p.faction, Faction::k_deep);
+}
+
 TEST_F(UpdateDebrisFieldTest, ASuitPresentInBothFramesSpawnsNothingEvenAfterALargeMove) {
     update({m_a, m_b});
     m_now += k_frame_ns;
@@ -1252,6 +1262,27 @@ std::vector<DebrisPiece> flyingPieces() {
     return {spherePiece({0.0, 0.0, 6000.0}, 100.0, {1000.0, -300.0, 200.0}),
             boxPiece({1000.0, 0.0, 6000.0}, {0.0, 500.0, -100.0}),
             capsulePiece({-1000.0, 0.0, 6000.0}, {-200.0, 0.0, 0.0})};
+}
+
+void expectEveryPieceFaction(std::uint8_t team_id, Faction expected) {
+    SCOPED_TRACE(static_cast<int>(team_id));
+    DebrisSuit suit = suitAt(7, 0, 0);
+    suit.state.spawn.team_id = team_id;
+    std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, 0);
+    ASSERT_EQ(pieces.size(), k_pieces_per_suit);
+    for (DebrisPiece const& piece : pieces) EXPECT_EQ(piece.faction, expected);
+}
+
+TEST(SpawnDebrisFactionTest, ATeamOneSuitYieldsCorePieces) {
+    expectEveryPieceFaction(1, Faction::k_core);
+}
+
+TEST(SpawnDebrisFactionTest, ATeamTwoSuitYieldsDeepPieces) {
+    expectEveryPieceFaction(2, Faction::k_deep);
+}
+
+TEST(SpawnDebrisFactionTest, ATeamlessSuitYieldsMercPieces) {
+    expectEveryPieceFaction(0, Faction::k_merc);
 }
 
 TEST(DebrisAtTest, ANonPositiveElapsedTimeChangesNothing) {
