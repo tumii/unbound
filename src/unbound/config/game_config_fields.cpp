@@ -270,8 +270,9 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 41> k_advanced_keys = {
+constexpr std::array<std::string_view, 42> k_advanced_keys = {
     "tutorial_completed",
+    "auto_close_spawn_screen",
     "spectator_fly_speed_mps",
     "spectator_fly_boost",
     "spectator_flyto_max_speed_mps",
@@ -467,6 +468,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"spectator_rewind_buffer", ConfigSection::k_recording,
          BoolField{&GameConfig::spectator_rewind_buffer}},
         {"kill_cam", ConfigSection::k_game, BoolField{&GameConfig::kill_cam}},
+        {"auto_close_spawn_screen", ConfigSection::k_game,
+         BoolField{&GameConfig::auto_close_spawn_screen}},
 
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},

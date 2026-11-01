@@ -156,6 +156,16 @@ TEST(GameConfigTest, OverridesParse) {
 
 // The kill-cam is on by default and can be turned off; SPAWN NOW's binding parses
 // and survives a serialize round trip.
+TEST(GameConfigTest, AutoCloseSpawnScreenDefaultsOnAndRoundTripsOff) {
+    EXPECT_TRUE(GameConfig{}.auto_close_spawn_screen);
+    std::vector<std::string> warnings;
+    EXPECT_TRUE(parseGameConfig("", &warnings).auto_close_spawn_screen);
+    GameConfig const off = parseGameConfig("auto_close_spawn_screen = false\n", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+    EXPECT_FALSE(off.auto_close_spawn_screen);
+    EXPECT_FALSE(parseGameConfig(serializeGameConfig(off), &warnings).auto_close_spawn_screen);
+}
+
 TEST(GameConfigTest, KillCamDefaultsOnAndParsesOff) {
     EXPECT_TRUE(GameConfig{}.kill_cam);
     std::vector<std::string> warnings;
@@ -978,6 +988,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
+        "auto_close_spawn_screen",
         "spectator_fly_speed_mps",
         "spectator_fly_boost",
         "spectator_flyto_max_speed_mps",

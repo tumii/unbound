@@ -252,6 +252,9 @@ struct GameConfig {
     // with the rewind buffer on, replay the last 2 s before your death from the killer's eyes
     // while your held re-spawn waits (on by default). Read once at session start.
     bool kill_cam = true;
+    // Whether a spawn screen opened by M with a complete funnel and a remembered spot closes
+    // on a loadout or spawn pick (on by default); off, the player leaves it with M or Escape.
+    bool auto_close_spawn_screen = true;
 
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
