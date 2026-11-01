@@ -526,6 +526,7 @@ cc_library(
     visibility = ["//visibility:public"],
     hdrs = ["entity_visual_tuning.hpp"],
     deps = [
+        ":faction_style",
         ":overcharge_visual",
         ":visuals",
         "//third_party/sdl3",
