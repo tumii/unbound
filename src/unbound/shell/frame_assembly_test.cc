@@ -1030,6 +1030,8 @@ TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheSpawnVeil) {
 
 TEST_F(FrameAssemblyTest, SpawnVeilIsTheVeilAlphaOfItsAgeTimesTheMaximum) {
     spawnScreenWithAZone();
+    m_funnel.join_funnel.team = 1;
+    m_funnel.join_funnel.loadout_confirmed = true;
     std::int64_t const age = ui::k_spawn_veil_hold_ns + (ui::k_spawn_veil_fade_ns / 2);
     m_in.now_ns = 10 * k_second_ns;
     m_funnel.spawn_veil_at_ns = m_in.now_ns - age;
@@ -1054,6 +1056,8 @@ TEST_F(FrameAssemblyTest, NoSpawnVeilWhileTheSpawnZonesAreHidden) {
 
 TEST_F(FrameAssemblyTest, NoSpawnVeilWithoutARefusedPress) {
     spawnScreenWithAZone();
+    m_funnel.join_funnel.team = 1;
+    m_funnel.join_funnel.loadout_confirmed = true;
     begin();
     FrameAssembly const a = assemble();
     ASSERT_TRUE(a.overlays.show_spawn_zones);

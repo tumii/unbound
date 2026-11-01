@@ -295,7 +295,12 @@ void endHudDrags(AssemblyState& state);
 ///   refusal blinks off); spawn_zone_veil = ui::spawnVeilAlpha(in.now_ns -
 ///   funnel.spawn_veil_at_ns) * ui::k_spawn_veil_max_alpha while show_spawn_zones and
 ///   funnel.spawn_veil_at_ns is set, else 0 (show_spawn_zones is the only screen gate, so the veil
-///   shows on any non-play, non-connecting screen of a map with spawn zones); the view's spawn
+///   shows on any non-play, non-connecting screen of a map with spawn zones). While
+///   show_spawn_zones, with panels = funnelPanelsOf(funnel, *in.session): panels.team k_active ->
+///   spawn_zone_team is funnel.hovered_team, else the picking team, and spawn_zone_own_dimmed is
+///   whether no team is hovered; any other !panels.map_active -> spawn_zone_own_dimmed true (the
+///   hover does not count); !panels.map_active -> spawn_zone_veil is ui::k_map_inactive_veil_alpha
+///   in place of the refused-pick veil; panels.map_active leaves the values above. The view's spawn
 ///   markers (roster colours and name, else grey "player"; an exclusion ring of
 ///   reservation_distance_mm on the picking team's side) plus, in local play off play, the
 ///   remembered spawn in the player's colours; the tutorial's checkpoint marker in its own fixed
@@ -306,9 +311,10 @@ void endHudDrags(AssemblyState& state);
 ///   half_y_mm / floor_z_mm; course_glows, one per context.tutorial->glows entry in order (centre,
 ///   radius, and colour with alpha 1, copied; empty without a tutorial); show_flag_markers, false
 ///   exactly while context.tutorial is non-null and its show_flags is false (true without a
-///   tutorial); the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the
-///   pump, where, while context.tutorial is non-null and its show_teams is false, every row's
-///   team_id is 0 (one table); and
+///   tutorial); the scoreboard rows (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at
+///   the pump or app_mode is k_birds_eye_select_spawn with panels.scoreboard_over_lower
+///   (show_scoreboard stays Tab-only), where, while context.tutorial is non-null and its show_teams
+///   is false, every row's team_id is 0 (one table); and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`
