@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstddef>
-#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -11,6 +10,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
 #include "src/unbound/render/plate_mesh.hpp"
+#include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
@@ -168,19 +168,14 @@ struct NozzleOutlet {
 ///   k_pod_outlet_depth_share * radius)`, radius `k_pod_outlet_radius_share * radius`.
 [[nodiscard]] NozzleOutlet thrusterPodOutlet(float radius);
 
-/// \brief Where a cast hit a set of parts: the point and the unit outward normal there.
-struct SurfaceHit {
-    std::array<double, 3> point{};
-    std::array<double, 3> normal{};
-};
-
 /// \brief The first point where the ray from `origin` along `direction` meets the union of
 ///   `parts` (all in one frame, mm, axes `(right, forward, up)` as `bodyPartOutsideMm` reads
 ///   them), by sphere tracing `F = min over parts of bodyPartOutsideMm`: steps of `0.9 F` while
 ///   `F > 0.01`, at most `max_mm` along the ray and 512 steps; the normal is the unit
 ///   central-difference gradient of `F` with half step 0.5 mm. Nothing on a miss (the ray leaves
 ///   `max_mm` or the step budget without reaching `F <= 0.01`), or when `origin` is inside the
-///   union (`F(origin) < 0`). An origin with `0 <= F(origin) <= 0.01` is its own hit.
+///   union (`F(origin) < 0`). An origin with `0 <= F(origin) <= 0.01` is its own hit. Calls the
+///   `outside` overload (render/surface_hit.hpp) with the least `bodyPartOutsideMm` over `parts`.
 /// \pre `direction` unit; `max_mm > 0`; `parts` non-empty and well formed.
 /// \detail Safe because `bodyPartOutsideMm` never exceeds the Euclidean distance: no step passes
 ///   through the surface. The returned point has `|F| <= 0.01 mm`. Pure, deterministic.
@@ -188,16 +183,6 @@ struct SurfaceHit {
                                                    std::array<double, 3> const& origin,
                                                    std::array<double, 3> const& direction,
                                                    double max_mm);
-
-/// \brief As the parts overload, on the signed function `outside` (mm, negative inside, never
-///   above the Euclidean distance to its zero set), in the frame `outside` reads: the same sphere
-///   tracing, step budget, epsilon, normal and miss rules with `F = outside`. The parts overload
-///   calls this with the least `bodyPartOutsideMm` over its parts.
-/// \pre `direction` unit; `max_mm > 0`; `outside` a lower bound as stated (otherwise a step may
-///   cross the surface and the hit is unspecified).
-[[nodiscard]] std::optional<SurfaceHit> surfaceHit(
-    std::function<double(std::array<double, 3> const&)> const& outside,
-    std::array<double, 3> const& origin, std::array<double, 3> const& direction, double max_mm);
 
 /// \brief Appends `mesh` to `into`: its vertices after `into`'s, its indices offset by `into`'s
 ///   former vertex count. Appending to an empty mesh copies `mesh`.
@@ -237,41 +222,40 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   and mounts as stated per kind below. Armour: the plates stated per kind below, in that order;
 ///   empty (no vertices) exactly when the per-kind rule adds nothing: always for `k_jaw`, `k_neck`,
 ///   `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`; for `k_head`
-///   without `A.chin_shell`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
-///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons ==
-///   0`; for `k_upper_arm` with `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with
-///   `A.pelvis_chevrons == 0 && A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with
-///   `A.thigh_chevrons == 0` (the light).
-///   Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every vertex of
-///   the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices; the ankle housings of a
-///   shin that has them keep their tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y`
-///   for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`,
-///   `k_thigh`, `k_shin` the signed model axis nearest the part's rest direction `b - a` in its
-///   bone frame (ties: `y` before `z` before `x`); a left part's axis is its right twin's mirrored
-///   (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which
-///   `skinOnSuit` is false. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from
-///   the undersuit alone, before any housing is added (a left part: its right twin's with `sin phi`
-///   negated, so the ring still turns positively about the part's axis). The covered parts of
-///   one chain (neck to pelvis; thigh and shin), split into runs of consecutive parts on one axis,
-///   then share one `skin_girth_mm`, their mean, so one cell count. The arms are not joined: the
-///   upper arm and the forearm run along different axes. Within a run, ordered by the middle of
-///   their extents, a part's `skin_t_mm` is affine in its position along the axis with slope that
-///   mean girth over its own. A part's extent is its bake's range of `skin_t_mm` plus its joint
-///   along the axis. The junction of two neighbours is the plane in the middle of their overlap,
-///   half way between the upper part's high end and the lower part's low end. The first part
-///   anchors the run: its low end keeps its body-frame value. Each later part continues the
-///   previous one, so the two `skin_t_mm` agree at the junction plane to float rounding (0.05 mm)
-///   and rows are continuous there, at the rest pose. That is all that holds: columns line up only
-///   approximately, since each part's angle comes from its own outline, and away from the plane
-///   in a telescoping overlap the two parts' rows are off. A run of one part has `skin_t_mm` equal
-///   to its position along the axis plus an offset. A left part's `skin_t_mm` equals its right
-///   twin's.
-///   A later mesh takes the faction's skin the same way: a vertex toned
-///   `mailTone(k_undersuit, axis)` with a baked ring, `axis` the signed mesh axis its rows run
-///   along, draws as the faction's pattern (the hex lattice and the rough skin in the undersuit
-///   colour, the plate mail in its shade of the primary), armour draws carrying the pattern
-///   whenever the armour layer is drawn. No base vertex is `k_secondary`; the only `k_emissive`
-///   base vertices are the pans' lips.
+///   without `A.chin_shell` or with `style.helmet` other than `k_compound_optics`; for `k_foot`
+///   without `A.boot_shell`; for `k_abdomen` with `A.abdomen_chevrons == 0` (the light); for
+///   `k_shoulder_joint` with `A.shoulder_chevrons == 0`; for `k_upper_arm` with
+///   `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with `A.pelvis_chevrons == 0 &&
+///   A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with `A.thigh_chevrons == 0` (the
+///   light). Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every
+///   vertex of the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices; the ankle
+///   housings of a shin that has them keep their tones) has tone `mailTone(k_undersuit, axis)`:
+///   `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for
+///   `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model axis nearest the part's rest
+///   direction `b - a` in its bone frame (ties: `y` before `z` before `x`); a left part's axis is
+///   its right twin's mirrored (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit,
+///   and none on a suit for which `skinOnSuit` is false. Those vertices carry
+///   `bakeSkinRing(undersuit, axis)`'s ring, read from the undersuit alone, before any housing is
+///   added (a left part: its right twin's with `sin phi` negated, so the ring still turns
+///   positively about the part's axis). The covered parts of one chain (neck to pelvis; thigh and
+///   shin), split into runs of consecutive parts on one axis, then share one `skin_girth_mm`, their
+///   mean, so one cell count. The arms are not joined: the upper arm and the forearm run along
+///   different axes. Within a run, ordered by the middle of their extents, a part's `skin_t_mm` is
+///   affine in its position along the axis with slope that mean girth over its own. A part's extent
+///   is its bake's range of `skin_t_mm` plus its joint along the axis. The junction of two
+///   neighbours is the plane in the middle of their overlap, half way between the upper part's high
+///   end and the lower part's low end. The first part anchors the run: its low end keeps its
+///   body-frame value. Each later part continues the previous one, so the two `skin_t_mm` agree at
+///   the junction plane to float rounding (0.05 mm) and rows are continuous there, at the rest
+///   pose. That is all that holds: columns line up only approximately, since each part's angle
+///   comes from its own outline, and away from the plane in a telescoping overlap the two parts'
+///   rows are off. A run of one part has `skin_t_mm` equal to its position along the axis plus an
+///   offset. A left part's `skin_t_mm` equals its right twin's. A later mesh takes the faction's
+///   skin the same way: a vertex toned `mailTone(k_undersuit, axis)` with a baked ring, `axis` the
+///   signed mesh axis its rows run along, draws as the faction's pattern (the hex lattice and the
+///   rough skin in the undersuit colour, the plate mail in its shade of the primary), armour draws
+///   carrying the pattern whenever the armour layer is drawn. No base vertex is `k_secondary`; the
+///   only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is
@@ -351,12 +335,16 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `g_s + 3 t` outside `{D, U}` (nor inside it). Envelope: the pauldron and shell are held to
 ///     `armorReach(A, k_shoulder_joint)` outside `{D, U}` (of the part's side), not outside the
 ///     core joint part; this envelope is stated at rest only;
-///   - `k_head`: base `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the
-///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
-///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
-///     apply); armour empty unless `A.chin_shell`, then the two chin plates, right side first, each
-///     a `buildShellPlate` (render/plate_mesh.hpp) of 3 rows x 3 columns, `y_i = y_b + (y_t - y_b)
-///     i / 2`, `y_b = chin_up + k_chin_plate_bottom_mm`, `y_t` the lowest `suitHelmetOptics(suit)`
+///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet).shell`
+///     (render/helmet_style_mesh.hpp), its tones as stated there (`k_primary`, the team-colour
+///     shell; `k_undersuit` on a socket wall); the armour-reach envelope above does not apply.
+///     With any helmet style but `k_compound_optics`: armour empty (a faction's own armour seats
+///     its chin armour with `helmetStyleOutsideMm`) and the base obeys `buildHelmetStyleMeshes`'
+///     clearance clause instead of the envelope. With `k_compound_optics`:
+///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin guard blended in);
+///     armour empty unless `A.chin_shell`, then the two chin plates, right side first, each a
+///     `buildShellPlate` (render/plate_mesh.hpp) of 3 rows x 3 columns, `y_i = y_b + (y_t - y_b) i
+///     / 2`, `y_b = chin_up + k_chin_plate_bottom_mm`, `y_t` the lowest `suitHelmetOptics(suit)`
 ///     centre's height `- k_eye_orb_radius - k_shell_gap`; column `j` of row `i` at `x = σ (x_in
 ///     + (x_out - x_in) j / 2)`, `x_in = (k_mandible_gap_mm + k_mandible_flare_mm i) / 2` (the
 ///     gap between the plates widens upward), `x_out = k_mandible_span (jaw_half.right +
@@ -602,7 +590,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
-///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies, with `style.skin`.
+///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies with `style.skin`,
+///   and `style.helmet` changes only the `k_head` part: its base and whether it has chin plates.
 /// \pre `suit` valid; every field of `style` a declared enumerator.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts

@@ -28,6 +28,7 @@
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -3585,6 +3586,52 @@ TEST(SurfaceHitFunctionTest, ThePartsOverloadEqualsItOnTheLeastPartOutside) {
         if (!by_parts) continue;
         EXPECT_EQ(by_parts->point, by_function->point);
         EXPECT_EQ(by_parts->normal, by_function->normal);
+    }
+}
+
+// --- the helmet per style ---
+
+constexpr render::SuitMeshStyle k_twin_domes_style{.helmet = render::HelmetStyle::k_twin_domes};
+
+std::array<SuitPartMeshes, k_body_part_max> const& cachedTwinDomesLayers(suit::SuitType suit) {
+    static std::array<std::array<SuitPartMeshes, k_body_part_max>, 3> const k_layers{
+        buildSuitMeshes(suit::SuitType::k_light, k_twin_domes_style),
+        buildSuitMeshes(suit::SuitType::k_medium, k_twin_domes_style),
+        buildSuitMeshes(suit::SuitType::k_heavy, k_twin_domes_style)};
+    return k_layers[static_cast<std::size_t>(suit)];
+}
+
+class HelmetStyleLayersTest : public ::testing::TestWithParam<suit::SuitType> {
+   protected:
+    std::size_t head() const { return partIndex(suitCoreBody(GetParam()), BodyPartKind::k_head); }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, HelmetStyleLayersTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+TEST_P(HelmetStyleLayersTest, TheTwinDomesHeadIsTheStylesShellWithNoArmour) {
+    SuitPartMeshes const& layers = cachedTwinDomesLayers(GetParam())[head()];
+    expectSameMesh(layers.base,
+                   buildHelmetStyleMeshes(GetParam(), render::HelmetStyle::k_twin_domes).shell);
+    EXPECT_TRUE(layers.armor.vertices.empty());
+    EXPECT_EQ(toneCount(layers.base, MeshTone::k_secondary), 0u);
+}
+
+TEST_P(HelmetStyleLayersTest, TheDefaultHeadIsTheCompoundShellWithItsChinPlatesOnChinShellSuits) {
+    SuitPartMeshes const& layers = cachedLayers(GetParam())[head()];
+    expectSameMesh(layers.base, buildHelmetShellMesh(GetParam()));
+    EXPECT_EQ(layers.armor.vertices.empty(), !armorLayout(GetParam()).chin_shell);
+}
+
+TEST_P(HelmetStyleLayersTest, TheHelmetStyleChangesNoPartButTheHead) {
+    auto const& plain = cachedLayers(GetParam());
+    auto const& domes = cachedTwinDomesLayers(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (i == head()) continue;
+        SCOPED_TRACE(i);
+        expectSameMesh(domes[i].base, plain[i].base);
+        expectSameMesh(domes[i].armor, plain[i].armor);
     }
 }
 

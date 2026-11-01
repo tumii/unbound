@@ -1453,11 +1453,13 @@ cc_library(
         ":entity_vertex",
         ":entity_visual_tuning",
         ":faction_style",
+        ":helmet_style_mesh",
         ":loft_mesh",
         ":mail_pattern",
         ":mannequin_mesh",
         ":mount_mesh",
         ":plate_mesh",
+        ":surface_hit",
         ":surface_nets",
         "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:thruster_mount",
@@ -1481,6 +1483,7 @@ cc_test(
         ":anatomy_mesh",
         ":entity_vertex",
         ":faction_style",
+        ":helmet_style_mesh",
         ":mail_pattern",
         ":mount_mesh",
         ":suit_mesh",
@@ -1802,6 +1805,7 @@ cc_library(
         ":glow_tuning",
         ":gpu_context",
         ":heightfield_pick",
+        ":helmet_style_mesh",
         ":hover_mine_pose",
         ":hud",
         ":hud_common",
@@ -2136,6 +2140,63 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
+)
+
+# The helmet per style: shell, glowing optics and the shell's signed distance. Pure, no SDL.
+cc_library(
+    name = "helmet_style_mesh",
+    srcs = ["helmet_style_mesh.cpp"],
+    hdrs = ["helmet_style_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":loft_mesh",
+        ":surface_hit",
+        ":surface_nets",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# The helmet per style against its Doxygen, relations only.
+cc_test(
+    name = "helmet_style_mesh_test",
+    size = "medium",
+    srcs = ["helmet_style_mesh_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":helmet_style_mesh",
+        ":surface_hit",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Sphere tracing onto a signed distance bound. Pure, standard library only.
+cc_library(
+    name = "surface_hit",
+    srcs = ["surface_hit.cpp"],
+    hdrs = ["surface_hit.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # The mesh-mode arm segments, balls and chamfered blocks, per suit. Pure.
