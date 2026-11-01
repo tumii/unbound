@@ -119,6 +119,7 @@ inline constexpr float k_skin_cell_mm = 10.0f;
 /// \brief The lowest height share of a pebble.
 inline constexpr float k_skin_bump_min = 0.4f;
 /// \brief The lean of the normal at the rim of a pebble of height share 1.
+// ISSUE 26-11-01-07 CORE reads as regular chainmail at 1.5 m.
 inline constexpr float k_skin_tilt = 0.45f;
 /// \brief How far in from a pebble's border the crevice shade reaches (mm).
 inline constexpr float k_skin_crevice_mm = 1.5f;
