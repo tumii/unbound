@@ -132,7 +132,10 @@ struct PanelActions {
     bool spectate = false;                                  ///< the funnel panel's Spectate button
     std::optional<PanelLoadoutPick> funnel_loadout;         ///< a saved row of the funnel panel
     bool confirm_remembered_spawn = false;                  ///< the join prompt's spawn button
-    std::optional<ui::HighlightPick> highlight_pick;        ///< a replayable award of the summary
+    bool open_team_panel = false;                           ///< a click on the done SELECT TEAM
+    /// The team button under the mouse while the last frame drew; nullopt over anything else.
+    std::optional<std::uint8_t> hovered_team;
+    std::optional<ui::HighlightPick> highlight_pick;  ///< a replayable award of the summary
     /// The chat field's Enter with what was typed (possibly empty): the field closes and a
     /// non-empty line is sent in the field's scope.
     std::optional<std::string> chat_send;
