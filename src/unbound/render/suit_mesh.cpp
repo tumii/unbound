@@ -1503,41 +1503,7 @@ double unionOutsideMm(std::span<BodyPart const> parts, P3 const& p) {
     return outside;
 }
 
-/// \brief How close (mm) to the surface a sphere trace stops.
-constexpr double k_trace_epsilon_mm = 0.01;
-/// \brief A sphere trace's step as a share of the field.
-constexpr double k_trace_step_share = 0.9;
-/// \brief The most steps a sphere trace takes.
-constexpr int k_trace_max_steps = 512;
-/// \brief The half step (mm) of the trace normal's central differences.
-constexpr double k_trace_normal_half_step_mm = 0.5;
-
 }  // namespace
-
-std::optional<SurfaceHit> surfaceHit(
-    std::function<double(std::array<double, 3> const&)> const& outside,
-    std::array<double, 3> const& origin, std::array<double, 3> const& direction, double max_mm) {
-    auto const field_at = [&outside](P3 const& p) { return outside({p.x, p.y, p.z}); };
-    P3 const from{origin[0], origin[1], origin[2]};
-    P3 const along{direction[0], direction[1], direction[2]};
-    if (field_at(from) < 0.0) return std::nullopt;
-    double travelled = 0.0;
-    for (int step = 0; step < k_trace_max_steps; ++step) {
-        P3 const p = from + (along * travelled);
-        double const field = field_at(p);
-        if (field <= k_trace_epsilon_mm) {
-            double const h = k_trace_normal_half_step_mm;
-            P3 const gradient{field_at(p + P3{h, 0.0, 0.0}) - field_at(p - P3{h, 0.0, 0.0}),
-                              field_at(p + P3{0.0, h, 0.0}) - field_at(p - P3{0.0, h, 0.0}),
-                              field_at(p + P3{0.0, 0.0, h}) - field_at(p - P3{0.0, 0.0, h})};
-            P3 const normal = unitOrZero(gradient);
-            return SurfaceHit{.point = {p.x, p.y, p.z}, .normal = {normal.x, normal.y, normal.z}};
-        }
-        travelled += k_trace_step_share * field;
-        if (travelled > max_mm) return std::nullopt;
-    }
-    return std::nullopt;
-}
 
 std::optional<SurfaceHit> surfaceHit(std::span<BodyPart const> parts,
                                      std::array<double, 3> const& origin,
