@@ -2175,7 +2175,6 @@ cc_test(
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
-        ":mannequin_mesh",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:thruster_layout_check",

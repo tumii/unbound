@@ -19,7 +19,7 @@ shift || true
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 suits=(
-    "light:1670:melee,pistol,none,none,none,none:switch:2@0"
+    "light:1670:melee,pistol,chaingun_s,none,none,none:switch:2@0"
     "medium:1845:melee,pistol,chaingun_s,chaingun_m,none,none:switch:3@0"
     "heavy:2020:melee,pistol,chaingun_s,chaingun_m,none,none:switch:3@0"
 )
