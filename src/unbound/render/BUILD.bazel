@@ -2153,6 +2153,7 @@ cc_library(
         ":entity_vertex",
         ":faction_style",
         ":loft_mesh",
+        ":plate_mesh",
         ":surface_hit",
         ":surface_nets",
         "//unbound/common:enum",
