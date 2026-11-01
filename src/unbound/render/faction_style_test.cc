@@ -77,7 +77,7 @@ TEST(FactionStyleTest, EveryRowIsTheDefaultStyle) {
     }
 }
 
-TEST(FactionStyleTest, EqualFactionRowsShareTheirBodyMeshStyle) {
+TEST(FactionStyleTest, EveryRowHoldsTheDefaultMeshStyle) {
     for (Faction const faction : k_factions) {
         EXPECT_EQ(factionStyle(faction).mesh, SuitMeshStyle{});
     }
