@@ -213,14 +213,14 @@ unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
 float suitMeshGlow() { return k_glow_peak_suit_seam; }
 
 /// \brief Draws every entry of `draws` in `palette`, glowing at `suitMeshGlow()`, with its
-///   `mail_pattern`.
+///   `skin`.
 void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
                       std::vector<SuitMeshDraw> const& draws,
                       std::array<SDL_FColor, 4> const& palette) {
     for (SuitMeshDraw const& draw : draws) {
         entity_renderer.addRigidMesh(draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right),
                                      toRenderDir(draw.up), toRenderDir(draw.forward), palette,
-                                     suitMeshGlow(), draw.mail_pattern);
+                                     suitMeshGlow(), draw.skin);
     }
 }
 
@@ -1253,6 +1253,9 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
     unbound::BodyPartPoses const poses =
         unbound::posedBodyPartPoses(state, aim, now, motion, presentation);
     auto const s = static_cast<std::size_t>(state.spawn.suit_type);
+    unbound::render3d::SkinPattern const skin =
+        armor ? unbound::render3d::drawPatternOf(factionStyle(meshes.faction).mesh.skin)
+              : unbound::render3d::SkinPattern::k_none;
     std::vector<SuitMeshDraw> draws;
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::BodyPartPose const& part = poses.parts[i];
@@ -1264,11 +1267,10 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
                                 .origin = part.frame_origin,
                                 .right = part.frame_right,
                                 .up = part.frame_up,
-                                .forward = part.frame_forward};
+                                .forward = part.frame_forward,
+                                .skin = skin};
         };
-        SuitMeshDraw base = on_part(meshes.base_mesh[s][i]);
-        base.mail_pattern = armor;
-        draws.push_back(base);
+        draws.push_back(on_part(meshes.base_mesh[s][i]));
         if (armor && meshes.armor_mesh[s][i].has_value()) {
             draws.push_back(on_part(*meshes.armor_mesh[s][i]));
         }
