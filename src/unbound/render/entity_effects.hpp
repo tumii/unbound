@@ -840,7 +840,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (`addCapsule(suitMeshIndex(suit), feet, armor_color)`). `k_mesh`:
 ///   per entry of `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_whole,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
-///   draw.forward, suitMeshPalette(armor_color, body_color, effect_color),
+///   draw.forward, suitBodyPalette(armor_color, body_color, effect_color,
+///   factionStyle(meshes.faction).mesh.skin),
 ///   k_glow_peak_suit_seam, draw.skin)`. `k_body`: per part `i` except the
 ///   `k_backpack` part (the pack is not drawn; the orbs still ride its posed frame), one
 ///   `addRigidMesh(meshes.mannequin_mesh[suit][i], frame_origin, frame_right, frame_up,
@@ -873,7 +874,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   both sides: shoulder joint, upper arm, elbow joint, forearm and hand in every model.
 ///   `k_mesh`: one `addRigidMesh` per entry of `suitMeshDraws(state, aim, now, motion,
 ///   meshes, SuitMeshScope::k_first_person_arms, mesh_armor)`, in order, in
-///   `suitMeshPalette(armor_color, body_color, effect_color)` with `k_glow_peak_suit_seam`. Any
+///   `suitBodyPalette(armor_color, body_color, effect_color,
+///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam`. Any
 ///   other model: the arm-side parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`,
 ///   `k_forearm`, `k_hand`), each its mesh from `meshes.mannequin_mesh` on its bone frame in
 ///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
@@ -899,7 +901,8 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `posedBodyPartPoses(state, aim, now, motion)`. `k_mesh`: one `addRigidMesh` per entry of
 ///   `suitMeshDraws(state, presentation, aim, now, motion, meshes,
 ///   SuitMeshScope::k_first_person_body, mesh_armor)`, in order, in
-///   `suitMeshPalette(armor_color, body_color, effect_color)` with `k_glow_peak_suit_seam` (as
+///   `suitBodyPalette(armor_color, body_color, effect_color,
+///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` (as
 ///   `addSuitBody`'s `k_mesh`). Any other model: per part as `addSuitBody`'s `k_body` (mannequin
 ///   mesh on its bone frame in `mannequinPalette(armor_color, body_color)`, no glow, backpack not
 ///   drawn) except the `k_head` and `k_jaw` parts. Then the wrist laser box (`wristLaserBox`, one
@@ -922,11 +925,12 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `frame_forward`), with `meshes = tables[factionIndex(piece.faction)]`: with `model == k_mesh`
 ///   `meshes.base_mesh[suit_type][part_index]`, then
 ///   `meshes.armor_mesh[suit_type][part_index]` when it has a value (never affected by
-///   `FrameScene::mesh_armor`), each in its `palette` with `k_glow_peak_suit_seam`;
+///   `FrameScene::mesh_armor`), each in its `palette` with `k_glow_peak_suit_seam` and
+///   `drawPatternOf(factionStyle(piece.faction).mesh.skin)`;
 ///   with any other model one mesh, `meshes.mannequin_mesh[suit_type][part_index]` in its
-///   `body_palette` without glow, and nothing for a piece whose part is the suit's `k_backpack`
-///   part (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha is 1,
-///   `addTranslucentRigidMesh` with that alpha below 1. A piece with `part_index >=
+///   `body_palette` without glow and with `k_none`, and nothing for a piece whose part is the
+///   suit's `k_backpack` part (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha
+///   is 1, `addTranslucentRigidMesh` with that alpha below 1. A piece with `part_index >=
 ///   k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,

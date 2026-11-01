@@ -570,7 +570,8 @@ TEST_P(SpawnDebrisTest, EveryPieceCarriesItsSuitAndTheSuitsMeshPalette) {
                             suit.effect_color.a};
     SDL_FColor const armor{suit.armor_color.r, suit.armor_color.g, suit.armor_color.b,
                            suit.armor_color.a};
-    std::array<SDL_FColor, 4> const palette = suitMeshPalette(armor, body, effect);
+    std::array<SDL_FColor, 4> const palette = suitBodyPalette(
+        armor, body, effect, factionStyle(factionOfTeam(suit.state.spawn.team_id)).mesh.skin);
     for (std::size_t i = 0; i < pieces.size(); ++i) {
         SCOPED_TRACE(i);
         EXPECT_EQ(pieces[i].suit_type, GetParam());

@@ -209,7 +209,9 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
         pieces.push_back(makePiece(poses.parts[i], pose_ns));
         pieces.back().part_index = i;
     }
-    std::array<SDL_FColor, 4> const mesh_palette = suitMeshPalette(armor, body, effect);
+    Faction const faction = factionOfTeam(suit.state.spawn.team_id);
+    std::array<SDL_FColor, 4> const mesh_palette =
+        suitBodyPalette(armor, body, effect, factionStyle(faction).mesh.skin);
     std::array<RenderColor, 4> palette{};
     std::array<RenderColor, 4> body_palette{};
     for (std::size_t tone = 0; tone < palette.size(); ++tone) {
@@ -220,7 +222,7 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
     }
     for (DebrisPiece& piece : pieces) {
         piece.suit_type = suit.state.spawn.suit_type;
-        piece.faction = factionOfTeam(suit.state.spawn.team_id);
+        piece.faction = faction;
         piece.palette = palette;
         piece.body_palette = body_palette;
     }
