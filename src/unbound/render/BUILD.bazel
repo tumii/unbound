@@ -1157,6 +1157,25 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The faction axis of the drawn suit: team to faction, each faction's style row. Standard library
+# only.
+cc_library(
+    name = "faction_style",
+    hdrs = ["faction_style.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "faction_style_test",
+    srcs = ["faction_style_test.cc"],
+    deps = [
+        ":faction_style",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The contact shadow under a mesh suit: pure, render -> common, state, world.
 cc_library(
     name = "contact_shadow",
@@ -1286,6 +1305,7 @@ cc_library(
     deps = [
         ":api",
         ":entity_visual_tuning",
+        ":faction_style",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
         "//src/unbound/world",
@@ -1310,6 +1330,7 @@ cc_test(
         ":api",
         ":debris",
         ":entity_visual_tuning",
+        ":faction_style",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
         "//src/unbound/testing:map_fixtures",
@@ -1427,6 +1448,7 @@ cc_library(
         ":anatomy_mesh",
         ":entity_vertex",
         ":entity_visual_tuning",
+        ":faction_style",
         ":loft_mesh",
         ":mannequin_mesh",
         ":mount_mesh",
@@ -1453,6 +1475,7 @@ cc_test(
     deps = [
         ":anatomy_mesh",
         ":entity_vertex",
+        ":faction_style",
         ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:arm_layout",
@@ -1767,6 +1790,7 @@ cc_library(
         ":entity_effects",
         ":entity_renderer",
         ":entity_visual_tuning",
+        ":faction_style",
         ":fov",
         ":glow",
         ":glow_tuning",
@@ -2418,6 +2442,7 @@ cc_library(
         ":debris",
         ":entity_renderer",
         ":entity_visual_tuning",
+        ":faction_style",
         ":glow",
         ":glow_tuning",
         ":hover_mine_pose",

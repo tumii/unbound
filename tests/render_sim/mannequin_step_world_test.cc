@@ -21,6 +21,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -212,7 +213,7 @@ TEST(MannequinStepWorldSmokeTest, AStandingHeavyAndLightKeepTheHipBallHiddenAndT
         std::array<render3d::EntityMeshData, k_body_part_max> const body_mode =
             render3d::buildMannequinMeshes(t);
         std::array<render3d::SuitPartMeshes, k_body_part_max> const mesh_mode =
-            render3d::buildSuitMeshes(t);
+            render3d::buildSuitMeshes(t, render::SuitMeshStyle{});
         for (std::size_t p = 0; p < k_body_part_max; ++p) {
             if (!leg_or_torso(suitBody(t)[p].kind)) continue;
             EXPECT_FALSE(body_mode[p].indices.empty()) << suit::name(t) << " part " << p;

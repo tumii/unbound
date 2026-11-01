@@ -26,6 +26,7 @@
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -288,7 +289,7 @@ TEST(PackShellMeasureTest, BuildTimes) {
     for (suit::SuitType const suit : k_suits) {
         auto const start = std::chrono::steady_clock::now();
         std::array<render3d::SuitPartMeshes, k_body_part_max> const meshes =
-            render3d::buildSuitMeshes(suit);
+            render3d::buildSuitMeshes(suit, render::SuitMeshStyle{});
         auto const meshed = std::chrono::steady_clock::now();
         ThrusterClearance const table = buildThrusterClearance(suit, flame);
         auto const cleared = std::chrono::steady_clock::now();

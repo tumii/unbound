@@ -1,0 +1,86 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+// The faction axis of the drawn suit: which faction an agent is drawn as and each faction's style
+// choices. Pure constexpr data; a team id comes in as a plain integer. Every `switch` over a style
+// enum is exhaustive with no `default`, so a new enumerator is a compile error until handled.
+namespace unbound::render {
+
+/// \brief The faction a suit is drawn as. The values index per-faction arrays (`factionIndex`).
+enum class Faction : std::uint8_t { k_merc = 0, k_core = 1, k_deep = 2 };
+
+/// \brief How many `Faction` values there are.
+inline constexpr std::size_t k_faction_count = 3;
+
+/// \brief `faction` as an array index: `k_merc` 0, `k_core` 1, `k_deep` 2. Pure.
+/// \pre `faction` is one of the three enumerators.
+[[nodiscard]] constexpr std::size_t factionIndex(Faction faction) {
+    return static_cast<std::size_t>(faction);
+}
+
+/// \brief The faction team `team_id` is drawn as: `k_core` for 1, `k_deep` for 2, `k_merc` for
+///   every other value (0 the teamless modes, 3 and 4, the spectator sentinel, any other id).
+///   Total. Pure.
+[[nodiscard]] constexpr Faction factionOfTeam(std::uint8_t team_id) {
+    if (team_id == 1) return Faction::k_core;
+    if (team_id == 2) return Faction::k_deep;
+    return Faction::k_merc;
+}
+
+/// \brief The helmet a suit mesh draws. `k_compound_optics`: the dome with the chin guard and
+///   `2 * eyes_per_side` small optics.
+enum class HelmetStyle : std::uint8_t { k_compound_optics };
+
+/// \brief The armour layer a suit mesh draws. `k_scale_plates`: the chevron cascades, hulls,
+///   greaves and heavy shells of `armorLayout`.
+enum class ArmourStyle : std::uint8_t { k_scale_plates };
+
+/// \brief The pattern on a suit's undersuit. `k_scale_mail`: the shader's scale mail on the parts
+///   `scaleMailCovers` names, on suits whose layout has `scale_mail`.
+enum class SkinStyle : std::uint8_t { k_scale_mail };
+
+/// \brief The style choices the suit's body meshes (`buildSuitMeshes`) depend on. Two factions
+///   with equal `SuitMeshStyle` share their uploaded body meshes.
+struct SuitMeshStyle {
+    HelmetStyle helmet = HelmetStyle::k_compound_optics;
+    ArmourStyle armour = ArmourStyle::k_scale_plates;
+    SkinStyle skin = SkinStyle::k_scale_mail;
+    friend constexpr bool operator==(SuitMeshStyle const&, SuitMeshStyle const&) = default;
+};
+
+/// \brief How the utility arm and the large (heavy-weapon) arm are drawn. `k_jointed`: segments,
+///   joint balls and the gripper (`addArm`, `addCarrierArms`).
+enum class RobotArmStyle : std::uint8_t { k_jointed };
+
+/// \brief How the auxiliary (tube) arms are drawn. `k_striped_tube`: `addTubeArms`.
+enum class AuxArmStyle : std::uint8_t { k_striped_tube };
+
+/// \brief How the thrusters are drawn. `k_orb`: the orbs of `addThrusters`.
+enum class ThrusterStyle : std::uint8_t { k_orb };
+
+/// \brief Every style choice of one faction.
+struct FactionStyle {
+    SuitMeshStyle mesh;
+    RobotArmStyle arms = RobotArmStyle::k_jointed;
+    AuxArmStyle aux_arms = AuxArmStyle::k_striped_tube;
+    ThrusterStyle thrusters = ThrusterStyle::k_orb;
+    friend constexpr bool operator==(FactionStyle const&, FactionStyle const&) = default;
+};
+
+/// \brief The style rows in `Faction` order.
+inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
+    FactionStyle{},
+    FactionStyle{},
+    FactionStyle{},
+};
+
+/// \brief `faction`'s style row. Every row is the default `FactionStyle{}`. Pure.
+/// \pre `faction` is one of the three enumerators.
+[[nodiscard]] constexpr FactionStyle factionStyle(Faction faction) {
+    return k_faction_styles[factionIndex(faction)];
+}
+
+}  // namespace unbound::render

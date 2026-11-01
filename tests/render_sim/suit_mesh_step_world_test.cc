@@ -25,6 +25,7 @@
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
@@ -159,7 +160,7 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         SCOPED_TRACE(suit::name(suit));
         std::array<render3d::SuitPartMeshes, k_body_part_max> const meshes =
-            render3d::buildSuitMeshes(suit);
+            render3d::buildSuitMeshes(suit, render::SuitMeshStyle{});
 
         WorldState world;
         world.rules.constraint = freeHeading();
@@ -345,7 +346,7 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
         std::array<render3d::EntityMeshData, k_body_part_max> const body_mode =
             render3d::buildMannequinMeshes(suit);
         std::array<render3d::SuitPartMeshes, k_body_part_max> const mesh_mode =
-            render3d::buildSuitMeshes(suit);
+            render3d::buildSuitMeshes(suit, render::SuitMeshStyle{});
         for (std::size_t i : {k_chest_index, k_abdomen_index, k_pelvis_index}) {
             EXPECT_FALSE(body_mode[i].vertices.empty()) << i;
             EXPECT_FALSE(body_mode[i].indices.empty()) << i;
@@ -398,7 +399,7 @@ TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheShellAndStraightDownFire
     BodyMotion const motion = bodyMotionTarget(state, aim);
 
     std::array<render3d::SuitPartMeshes, k_body_part_max> const meshes =
-        render3d::buildSuitMeshes(suit);
+        render3d::buildSuitMeshes(suit, render::SuitMeshStyle{});
     std::vector<render3d::EntityMeshData> uploaded;
     render::SuitMeshTable table;
     auto const s = static_cast<std::size_t>(suit);

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
 #include "src/unbound/render/plate_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -566,12 +567,16 @@ struct SuitPartMeshes {
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
+///   These clauses describe the style `SuitMeshStyle{}` (`k_compound_optics`, `k_scale_plates`,
+///   `k_scale_mail`), the only style there is.
+/// \pre `suit` valid; every field of `style` a declared enumerator.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
 /// \todo ISSUE 26-10-24-02 Pack wings: straps meet the wing post, waist cups read as pegs
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
 /// columns
 /// \todo ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
-[[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
+[[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
+    suit::SuitType suit, render::SuitMeshStyle const& style);
 
 }  // namespace unbound::render3d

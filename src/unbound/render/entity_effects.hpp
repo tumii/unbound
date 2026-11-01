@@ -20,6 +20,7 @@
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
+#include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/ski_dish.hpp"
@@ -97,6 +98,9 @@ struct ArmMeshIndices {
 ///   (animation/thruster_firing.hpp). The 3D backend fills it when it hands every suit's meshes
 ///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
 ///   them. `arm[s]` finds suit `s`'s arm meshes (`armMeshSet`, render/arm_mesh.hpp).
+///   `faction`: the faction whose body meshes `base_mesh` and `armor_mesh` hold (built by
+///   `buildSuitMeshes(suit, factionStyle(faction).mesh)`); every other member is the same for
+///   every faction.
 struct SuitMeshTable {
     static constexpr std::size_t k_suits =
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
@@ -108,6 +112,7 @@ struct SuitMeshTable {
     std::array<std::size_t, k_suits> pod_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
     std::array<ArmMeshIndices, k_suits> arm{};
+    Faction faction = Faction::k_merc;
 };
 
 /// \brief One rigid mesh draw of a mesh-mode suit: uploaded mesh `mesh` on the world frame
@@ -912,7 +917,8 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief Draws every piece of `pieces` (render/debris.hpp) at pose time `pose_ns` while
 ///   `debrisAlpha(pose_ns - born_ns)` is above 0 (a piece at alpha 0 draws nothing). A piece with
 ///   `part_index < k_body_part_max` draws on its frame (`frame_origin`, `frame_right`, `frame_up`,
-///   `frame_forward`): with `model == k_mesh` `meshes.base_mesh[suit_type][part_index]`, then
+///   `frame_forward`), with `meshes = tables[factionIndex(piece.faction)]`: with `model == k_mesh`
+///   `meshes.base_mesh[suit_type][part_index]`, then
 ///   `meshes.armor_mesh[suit_type][part_index]` when it has a value (never affected by
 ///   `FrameScene::mesh_armor`), each in its `palette` with `k_glow_peak_suit_seam`;
 ///   with any other model one mesh, `meshes.mannequin_mesh[suit_type][part_index]` in its
@@ -922,7 +928,7 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
-               SuitMeshTable const& meshes);
+               std::span<SuitMeshTable const, k_faction_count> tables);
 
 }  // namespace unbound::render
 
