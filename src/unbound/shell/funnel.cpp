@@ -295,9 +295,6 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
                            actions.funnel_loadout->loadout, actions.funnel_loadout->name, in.now_ns,
                            in.config->auto_close_spawn_screen, in.session->tutorial_active);
     }
-    if (actions.confirm_remembered_spawn) {
-        confirmRemembered(state, screen, death, in, context, ids, requests);
-    }
 }
 
 void syncFunnelFromView(FunnelState& state, SessionView const& view) {
