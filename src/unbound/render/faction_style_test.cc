@@ -17,9 +17,9 @@ namespace {
 constexpr std::array<Faction, k_faction_count> k_factions{Faction::k_merc, Faction::k_core,
                                                           Faction::k_deep};
 
-static_assert(factionStyle(Faction::k_merc) == FactionStyle{});
-static_assert(factionStyle(Faction::k_core) == FactionStyle{});
-static_assert(factionStyle(Faction::k_deep) == FactionStyle{});
+static_assert(factionStyle(Faction::k_merc).mesh.skin == SkinStyle::k_hex_lattice);
+static_assert(factionStyle(Faction::k_core).mesh.skin == SkinStyle::k_rough_skin);
+static_assert(factionStyle(Faction::k_deep).mesh.skin == SkinStyle::k_plate_mail);
 static_assert(factionOfTeam(1) == Faction::k_core);
 static_assert(factionIndex(Faction::k_deep) == 2);
 
@@ -70,24 +70,20 @@ TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
     }
 }
 
-TEST(FactionStyleTest, EveryRowIsTheDefaultStyle) {
+TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultStyleOnlyInItsSkin) {
     for (Faction const faction : k_factions) {
         SCOPED_TRACE(factionIndex(faction));
-        EXPECT_EQ(factionStyle(faction), FactionStyle{});
+        FactionStyle expected{};
+        expected.mesh.skin = factionStyle(faction).mesh.skin;
+        EXPECT_EQ(factionStyle(faction), expected);
     }
 }
 
-TEST(FactionStyleTest, EveryRowHoldsTheDefaultMeshStyle) {
-    for (Faction const faction : k_factions) {
-        EXPECT_EQ(factionStyle(faction).mesh, SuitMeshStyle{});
-    }
-}
-
-TEST(FactionStyleTest, TheDefaultSkinIsPlateMailOnEveryRow) {
+TEST(FactionStyleTest, EachFactionWearsItsSkin) {
     EXPECT_EQ(SuitMeshStyle{}.skin, SkinStyle::k_plate_mail);
-    for (Faction const faction : k_factions) {
-        EXPECT_EQ(factionStyle(faction).mesh.skin, SkinStyle::k_plate_mail);
-    }
+    EXPECT_EQ(factionStyle(Faction::k_merc).mesh.skin, SkinStyle::k_hex_lattice);
+    EXPECT_EQ(factionStyle(Faction::k_core).mesh.skin, SkinStyle::k_rough_skin);
+    EXPECT_EQ(factionStyle(Faction::k_deep).mesh.skin, SkinStyle::k_plate_mail);
 }
 
 TEST(FactionStyleTest, DefaultStylesCompareEqual) {
