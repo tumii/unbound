@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstddef>
-#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -223,17 +222,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   and mounts as stated per kind below. Armour: the plates stated per kind below, in that order;
 ///   empty (no vertices) exactly when the per-kind rule adds nothing: always for `k_jaw`, `k_neck`,
 ///   `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`; for `k_head`
-///   without `A.chin_shell`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
-///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons ==
-///   0`; for `k_upper_arm` with `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with
-///   `A.pelvis_chevrons == 0 && A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with
-///   `A.thigh_chevrons == 0` (the light).
-///   Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every vertex of
-///   the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices; the ankle housings of a
-///   shin that has them keep their tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y`
-///   for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`,
-///   `k_thigh`, `k_shin` the signed model axis nearest the part's rest direction `b - a` in its
-///   bone frame (ties: `y` before `z` before `x`); a left part's axis is its right twin's mirrored
+///   without `A.chin_shell` or with `style.helmet` other than `k_compound_optics`; for `k_foot`
+///   without `A.boot_shell`; for `k_abdomen` with `A.abdomen_chevrons == 0` (the light); for
+///   `k_shoulder_joint` with `A.shoulder_chevrons == 0`; for `k_upper_arm` with
+///   `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with `A.pelvis_chevrons == 0 &&
+///   A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with `A.thigh_chevrons == 0` (the
+///   light). Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every
+///   vertex of the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices; the ankle
+///   housings of a shin that has them keep their tones) has tone `mailTone(k_undersuit, axis)`:
+///   `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for
+///   `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model axis nearest the part's rest
+///   direction `b - a` in its bone frame (ties: `y` before `z` before `x`); a left part's axis is
+///   its right twin's mirrored
 ///   (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which
 ///   `skinOnSuit` is false. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from
 ///   the undersuit alone, before any housing is added (a left part: its right twin's with `sin phi`
@@ -337,16 +337,16 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `g_s + 3 t` outside `{D, U}` (nor inside it). Envelope: the pauldron and shell are held to
 ///     `armorReach(A, k_shoulder_joint)` outside `{D, U}` (of the part's side), not outside the
 ///     core joint part; this envelope is stated at rest only;
-///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet).shell` (render/
-///     helmet_style_mesh.hpp), every vertex `k_primary` (the team-colour shell); the armour-reach
-///     envelope above does not apply. With any helmet style but `k_compound_optics`: armour empty
-///     (a faction's own armour seats its chin armour with `helmetStyleOutsideMm`) and the base
-///     obeys `buildHelmetStyleMeshes`' clearance clause instead of the envelope. With
-///     `k_compound_optics`: `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin
-///     guard blended in); armour empty unless `A.chin_shell`, then the two chin plates, right side
-///     first, each
-///     a `buildShellPlate` (render/plate_mesh.hpp) of 3 rows x 3 columns, `y_i = y_b + (y_t - y_b)
-///     i / 2`, `y_b = chin_up + k_chin_plate_bottom_mm`, `y_t` the lowest `suitHelmetOptics(suit)`
+///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet).shell`
+///     (render/helmet_style_mesh.hpp), its tones as stated there (`k_primary`, the team-colour
+///     shell; `k_undersuit` on a socket wall); the armour-reach envelope above does not apply.
+///     With any helmet style but `k_compound_optics`: armour empty (a faction's own armour seats
+///     its chin armour with `helmetStyleOutsideMm`) and the base obeys `buildHelmetStyleMeshes`'
+///     clearance clause instead of the envelope. With `k_compound_optics`:
+///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin guard blended in);
+///     armour empty unless `A.chin_shell`, then the two chin plates, right side first, each a
+///     `buildShellPlate` (render/plate_mesh.hpp) of 3 rows x 3 columns, `y_i = y_b + (y_t - y_b) i
+///     / 2`, `y_b = chin_up + k_chin_plate_bottom_mm`, `y_t` the lowest `suitHelmetOptics(suit)`
 ///     centre's height `- k_eye_orb_radius - k_shell_gap`; column `j` of row `i` at `x = σ (x_in
 ///     + (x_out - x_in) j / 2)`, `x_in = (k_mandible_gap_mm + k_mandible_flare_mm i) / 2` (the
 ///     gap between the plates widens upward), `x_out = k_mandible_span (jaw_half.right +
@@ -592,7 +592,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
-///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies, with `style.skin`.
+///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies with `style.skin`,
+///   and `style.helmet` changes only the `k_head` part: its base and whether it has chin plates.
 /// \pre `suit` valid; every field of `style` a declared enumerator.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
