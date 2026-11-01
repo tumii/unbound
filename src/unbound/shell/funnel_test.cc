@@ -20,6 +20,7 @@
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -30,6 +31,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 
 namespace unbound::shell {
@@ -347,8 +349,9 @@ TEST_F(FunnelTest, TutorialPublishIsReserveOnlyAndPublishesNoSpawn) {
     m_session.tutorial_active = true;
     walkToSpawnStep();
     ASSERT_FALSE(m_funnel.map_edit_mode);
-    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one,
-                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    bool const published =
+        publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(published);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_TRUE(m_requests.respawn->reserve_only);
@@ -362,8 +365,9 @@ TEST_F(FunnelTest, TutorialMapEditPublishIsReserveOnlyAndEndsMapEdit) {
     m_screen.app_mode = AppMode::k_playing;
     setLiveBody();
     command(MapKey{});
-    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one,
-                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    bool const published =
+        publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(published);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_TRUE(m_requests.respawn->reserve_only);
@@ -527,8 +531,9 @@ TEST_F(FunnelTest, LocalPlaySpawnIsPublishedForTheAppOnce) {
 TEST_F(FunnelTest, RespawnAfterARealSpawnHoldsUntilRelease) {
     walkToSpawnStep();
     m_context.respawn_hold = k_second_ns * ns;
-    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one,
-                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    bool const published =
+        publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, AfterPick::k_close);
     EXPECT_TRUE(published);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_TRUE(m_requests.respawn->hold_until_release);
@@ -538,7 +543,7 @@ TEST_F(FunnelTest, FirstSpawnDoesNotHoldUntilRelease) {
     walkToSpawnStep();
     m_context.respawn_hold = k_second_ns * ns;
     (void)publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one, Vec3d{1.0, 0.0, 0.0},
-                         m_ids, m_requests);
+                         m_ids, m_requests, AfterPick::k_close);
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_requests.respawn->hold_until_release);
 }
@@ -826,7 +831,8 @@ TEST_F(FunnelTest, EscapeWithABodyWaitingReturnsWithoutConfirming) {
 TEST_F(FunnelTest, SavedLoadoutPickConfirmsTheStepAndShowsTheNoticeAtTheFrameTime) {
     m_funnel.join_funnel.team = 1;
     Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
-    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 3, heavy, "Tank", m_in.now_ns);
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 3, heavy, "Tank", m_in.now_ns, true,
+                       false);
     EXPECT_EQ(m_funnel.pending_loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(m_funnel.pending_loadout_index, std::optional<int>{3});
     EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
@@ -836,8 +842,8 @@ TEST_F(FunnelTest, SavedLoadoutPickConfirmsTheStepAndShowsTheNoticeAtTheFrameTim
 }
 
 TEST_F(FunnelTest, SavedLoadoutPickBeforeATeamShowsNoNotice) {
-    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_medium),
-                       "Mid", m_in.now_ns);
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 2,
+                       defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns, true, false);
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
     EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
 }
@@ -845,8 +851,8 @@ TEST_F(FunnelTest, SavedLoadoutPickBeforeATeamShowsNoNotice) {
 TEST_F(FunnelTest, SavedLoadoutPickWhileWatchingShowsNoNotice) {
     m_funnel.join_funnel.team = 1;
     m_funnel.join_funnel.watching = true;
-    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_medium),
-                       "Mid", m_in.now_ns);
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 2,
+                       defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns, true, false);
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
     EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
 }
@@ -870,8 +876,8 @@ TEST_F(FunnelTest, EachAcceptedLoadoutPickAddsOneToThePickCount) {
     ASSERT_TRUE(chooseLoadout(m_funnel, m_death, *m_in.view, std::nullopt,
                               defaultLoadout(suit::SuitType::k_heavy)));
     EXPECT_EQ(m_funnel.loadout_picks, before + 2) << "the same loadout again still counts";
-    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_medium),
-                       "Mid", m_in.now_ns);
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 2,
+                       defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns, true, false);
     EXPECT_EQ(m_funnel.loadout_picks, before + 3);
 }
 
@@ -947,7 +953,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithACappedPendingLoadoutRewindsToTheLoadoutSte
     view->match.local_team = 1;
 
     confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
-                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
     EXPECT_EQ(g_bodies_made, 0);
@@ -968,7 +974,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithAnAllowedPendingLoadoutPublishes) {
     view->match.local_team = 1;
 
     confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
-                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests, AfterPick::k_close);
     EXPECT_TRUE(m_requests.respawn.has_value());
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
 }
@@ -990,7 +996,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithoutATeamPickInADuelShowsNoSuitFullNotice) {
     view->match.team_count = 2;
     ASSERT_FALSE(m_funnel.join_funnel.team.has_value());
     confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
-                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests, AfterPick::k_close);
     EXPECT_FALSE(m_funnel.loadout_notice.has_value() &&
                  m_funnel.loadout_notice->text == app::suitFullText(suit::SuitType::k_light));
 }
@@ -1177,6 +1183,597 @@ TEST_F(FunnelTest, ReplayStartsWatching) {
     replay.replay_mode = true;
     EXPECT_TRUE(makeFunnelState(replay, m_config).join_funnel.watching);
     EXPECT_FALSE(makeFunnelState(m_session, m_config).join_funnel.watching);
+}
+
+// --- the panels ---
+
+TEST_F(FunnelTest, FunnelPanelsOfGivesTheTeamChoiceOutsideATutorial) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    ui::FunnelPanels const got = funnelPanelsOf(m_funnel, m_session);
+    ui::FunnelPanels const want = ui::funnelPanels({m_funnel.join_funnel, true, true});
+    EXPECT_EQ(got.team, want.team);
+    EXPECT_EQ(got.map_active, want.map_active);
+    EXPECT_EQ(got.team, ui::PanelState::k_active);
+}
+
+TEST_F(FunnelTest, FunnelPanelsOfGivesNoTeamChoiceInATutorial) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    ui::FunnelPanels const got = funnelPanelsOf(m_funnel, m_session);
+    ui::FunnelPanels const want = ui::funnelPanels({m_funnel.join_funnel, true, false});
+    EXPECT_EQ(got.team, want.team);
+    EXPECT_EQ(got.map_active, want.map_active);
+    EXPECT_EQ(got.team, ui::PanelState::k_locked);
+}
+
+TEST_F(FunnelTest, OpenTeamPanelReopensADoneTeamPanel) {
+    walkToSpawnStep();
+    m_in.panel_actions.open_team_panel = true;
+    panels();
+    EXPECT_TRUE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, OpenTeamPanelIsIgnoredWhileTheTeamPanelIsActive) {
+    m_in.panel_actions.open_team_panel = true;
+    panels();
+    EXPECT_FALSE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, OpenTeamPanelIsIgnoredInATutorial) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    m_in.panel_actions.open_team_panel = true;
+    panels();
+    EXPECT_FALSE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, HoveredTeamFollowsEveryPanelActionSet) {
+    m_in.panel_actions.hovered_team = 2;
+    panels();
+    EXPECT_EQ(m_funnel.hovered_team, std::optional<std::uint8_t>{2});
+    m_in.panel_actions.hovered_team.reset();
+    panels();
+    EXPECT_FALSE(m_funnel.hovered_team.has_value());
+}
+
+// --- team picks on a reopened panel ---
+
+TEST_F(FunnelTest, SameTeamPickOnlyClosesTheTeamPanel) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    command(PickTeam{1});
+    EXPECT_FALSE(m_requests.team.has_value());
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_TRUE(m_funnel.remembered_spawn.has_value());
+}
+
+TEST_F(FunnelTest, SameTeamButtonOnlyClosesTheTeamPanel) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    m_in.panel_actions.pick_team = 1;
+    panels();
+    EXPECT_FALSE(m_requests.team.has_value());
+    EXPECT_FALSE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, SameTeamPickWhileWatchingIssuesATeamRequest) {
+    walkToSpawnStep();
+    m_funnel.join_funnel.watching = true;
+    command(PickTeam{1});
+    ASSERT_TRUE(m_requests.team.has_value());
+    EXPECT_EQ(m_requests.team->team_id, 1);
+}
+
+TEST_F(FunnelTest, SameTeamPickWithAnAutoPendingIssuesATeamRequest) {
+    walkToSpawnStep();
+    m_funnel.join_funnel.auto_pending = true;
+    command(PickTeam{1});
+    EXPECT_TRUE(m_requests.team.has_value());
+}
+
+TEST_F(FunnelTest, OtherTeamPickRewindsToTheLoadoutStepAndForgetsTheSpot) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    m_funnel.reopen_with_spot = true;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    command(PickTeam{2});
+    ASSERT_TRUE(m_requests.team.has_value());
+    EXPECT_EQ(m_requests.team->team_id, 2);
+    EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_FALSE(m_funnel.remembered_spawn.has_value());
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, RefusedTeamPickLeavesTheTeamPanelOpen) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    command(PickTeam{3});
+    EXPECT_TRUE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, AutoTeamClosesTheTeamPanel) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    command(AutoTeam{});
+    EXPECT_FALSE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, SpectateClosesTheTeamPanel) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    command(Spectate{});
+    EXPECT_FALSE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, ADuelistsForfeitClosesTheTeamPanelAndStaysOnTheScreen) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    auto view = freshView();
+    view->match.round_based = true;
+    view->match.team_count = 2;
+    view->match.local_agent_id = 7;
+    view->match.queue = {7, 8};
+    command(Spectate{});
+    ASSERT_TRUE(m_requests.team.has_value());
+    EXPECT_TRUE(m_requests.team->spectate);
+    EXPECT_FALSE(m_funnel.join_funnel.watching);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+// --- the view moves the team ---
+
+TEST_F(FunnelTest, AnAutoAnswerClosesTheTeamPanel) {
+    walkToSpawnStep();
+    command(AutoTeam{});
+    m_funnel.team_panel_open = true;
+    auto view = freshView();
+    view->local.server_team = 1;
+    syncFunnelFromView(m_funnel, *view);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+}
+
+TEST_F(FunnelTest, AForcedMoveToAnotherTeamClosesThePanelAndForgetsTheSpot) {
+    walkToSpawnStep();
+    m_funnel.team_panel_open = true;
+    m_funnel.reopen_with_spot = true;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    auto view = freshView();
+    view->local.server_team = 2;
+    view->local.forced_team_moves = m_funnel.seen_forced_team_moves + 1;
+    syncFunnelFromView(m_funnel, *view);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_FALSE(m_funnel.remembered_spawn.has_value());
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelTest, AForcedMoveToTheSameTeamKeepsTheSpot) {
+    walkToSpawnStep();
+    m_funnel.reopen_with_spot = true;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    auto view = freshView();
+    view->local.server_team = 1;
+    view->local.forced_team_moves = m_funnel.seen_forced_team_moves + 1;
+    syncFunnelFromView(m_funnel, *view);
+    EXPECT_TRUE(m_funnel.remembered_spawn.has_value());
+    EXPECT_TRUE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelTest, AForcedMoveThatChangesOnlyTheFunnelClosesThePanel) {
+    walkToSpawnStep();
+    m_funnel.join_funnel.auto_pending = true;
+    m_funnel.team_panel_open = true;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    auto view = freshView();
+    view->local.server_team = k_spectator_team;
+    view->local.forced_team_moves = m_funnel.seen_forced_team_moves + 1;
+    syncFunnelFromView(m_funnel, *view);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_TRUE(m_funnel.remembered_spawn.has_value());
+}
+
+TEST_F(FunnelTest, AModeChangeForgetsTheSpot) {
+    walkToSpawnStep();
+    m_funnel.reopen_with_spot = true;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    auto view = freshView();
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.remembered_spawn.has_value());
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelTest, ATeamTheCountLacksForgetsTheSpot) {
+    m_funnel.join_funnel.team = 2;
+    m_funnel.remembered_spawn = Slice{k_in_two, Vec3d{1.0, 0.0, 0.0}};
+    auto view = freshView();
+    view->team_count = 0;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.remembered_spawn.has_value());
+}
+
+TEST_F(FunnelTest, ATutorialFrameWithAnUnchangedTeamKeepsTheSpot) {
+    m_session.tutorial_active = true;
+    m_screen.spawn_screen_by_map_key = true;
+    walkToSpawnStep();
+    m_funnel.reopen_with_spot = true;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    auto view = freshView();
+    view->local.server_team = 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_TRUE(m_funnel.remembered_spawn.has_value());
+    EXPECT_TRUE(m_funnel.reopen_with_spot);
+}
+
+// --- AfterPick ---
+
+TEST_F(FunnelTest, KeepOpenReserveOnlyPickLeavesMapEditAndTheScreen) {
+    walkToSpawnStep();
+    setLiveBody();
+    m_funnel.map_edit_mode = true;
+    bool const published =
+        publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, AfterPick::k_keep_open);
+    EXPECT_FALSE(published);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_TRUE(m_funnel.map_edit_mode);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_TRUE(m_funnel.remembered_spawn.has_value());
+}
+
+TEST_F(FunnelTest, CloseReserveOnlyPickEndsMapEditAndReturnsToPlay) {
+    walkToSpawnStep();
+    setLiveBody();
+    m_funnel.map_edit_mode = true;
+    bool const published =
+        publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, AfterPick::k_close);
+    EXPECT_FALSE(published);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(FunnelTest, ARealPublishIsTheSameForBothAfterPicks) {
+    for (AfterPick const after : {AfterPick::k_close, AfterPick::k_keep_open}) {
+        FunnelState funnel = m_funnel;
+        funnel.join_funnel.team = 1;
+        funnel.join_funnel.loadout_confirmed = true;
+        ScreenState screen = m_screen;
+        ShellRequests requests;
+        EXPECT_TRUE(publishRespawn(funnel, screen, m_in, m_context, false, k_in_one,
+                                   Vec3d{1.0, 0.0, 0.0}, m_ids, requests, after));
+        ASSERT_TRUE(requests.respawn.has_value());
+        EXPECT_FALSE(requests.respawn->reserve_only);
+        EXPECT_TRUE(funnel.published_spawn.has_value());
+        EXPECT_EQ(screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    }
+}
+
+TEST_F(FunnelTest, ConfirmRespawnKeepOpenNotesThePublishAndStaysOnTheScreen) {
+    walkToSpawnStep();
+    m_death.automatic_respawn_in_flight = true;
+    confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                   m_ids, m_requests, AfterPick::k_keep_open);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_death.awaiting_respawn);
+    EXPECT_FALSE(m_death.automatic_respawn_in_flight);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(FunnelTest, ConfirmRespawnCloseReturnsToPlay) {
+    walkToSpawnStep();
+    confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                   m_ids, m_requests, AfterPick::k_close);
+    EXPECT_TRUE(m_death.awaiting_respawn);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(FunnelTest, ConfirmRespawnOutOfLivesPublishesNothingForBothAfterPicks) {
+    walkToSpawnStep();
+    auto view = freshView();
+    view->match.mode = ModeKind::k_tdm;
+    view->match.phase = MatchPhase::k_live;
+    view->match.team_count = 2;
+    ASSERT_TRUE(ui::teamOutOfLives(view->match, 1));
+    for (AfterPick const after : {AfterPick::k_close, AfterPick::k_keep_open}) {
+        confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, after);
+        EXPECT_FALSE(m_requests.respawn.has_value());
+        EXPECT_FALSE(m_death.awaiting_respawn);
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    }
+}
+
+TEST_F(FunnelTest, ConfirmRespawnSuitFullRewindsForBothAfterPicks) {
+    auto view = freshView();
+    view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_count = 2;
+    view->match.team_population[1] = 1;
+    view->match.local_team = 1;
+    m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
+    for (AfterPick const after : {AfterPick::k_close, AfterPick::k_keep_open}) {
+        walkToSpawnStep();
+        confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one, Vec3d{1.0, 0.0, 0.0},
+                       m_ids, m_requests, after);
+        EXPECT_FALSE(m_requests.respawn.has_value());
+        EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    }
+}
+
+// --- the close rule ---
+
+TEST_F(FunnelTest, SavedLoadoutPickClosesOnlyAnAutoClosingReopenOutsideATutorial) {
+    for (bool const reopen : {false, true}) {
+        for (bool const auto_close : {false, true}) {
+            for (bool const tutorial : {false, true}) {
+                FunnelState funnel = m_funnel;
+                funnel.join_funnel.team = 1;
+                funnel.reopen_with_spot = reopen;
+                funnel.spawn_exit_refused_at_ns = 0;
+                ScreenState screen;
+                screen.app_mode = AppMode::k_birds_eye_select_spawn;
+                chooseSavedLoadout(funnel, screen, m_death, *m_in.view, 2,
+                                   defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns,
+                                   auto_close, tutorial);
+                bool const closes = reopen && auto_close && !tutorial;
+                EXPECT_EQ(screen.app_mode == AppMode::k_playing, closes)
+                    << reopen << auto_close << tutorial;
+                EXPECT_EQ(funnel.reopen_with_spot, reopen && !closes);
+                EXPECT_EQ(funnel.spawn_exit_refused_at_ns.has_value(), !closes);
+                EXPECT_EQ(funnel.pending_loadout_index, std::optional<int>{2});
+            }
+        }
+    }
+}
+
+TEST_F(FunnelTest, SavedLoadoutPickOffTheSpawnScreenNeverTouchesTheMode) {
+    for (AppMode const mode : {AppMode::k_playing, AppMode::k_connecting}) {
+        m_screen.app_mode = mode;
+        m_funnel.reopen_with_spot = true;
+        chooseSavedLoadout(m_funnel, m_screen, m_death, *m_in.view, 2,
+                           defaultLoadout(suit::SuitType::k_medium), "Mid", m_in.now_ns, true,
+                           false);
+        EXPECT_EQ(m_screen.app_mode, mode);
+    }
+}
+
+TEST_F(FunnelTest, RefusedSavedLoadoutPickNeverCloses) {
+    m_funnel.join_funnel.team = 1;
+    m_funnel.reopen_with_spot = true;
+    auto view = freshView();
+    view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_count = 2;
+    view->match.team_population[1] = 1;
+    view->match.local_team = 1;
+    chooseSavedLoadout(m_funnel, m_screen, m_death, *view, 2,
+                       defaultLoadout(suit::SuitType::k_heavy), "Tank", m_in.now_ns, true, false);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_TRUE(m_funnel.reopen_with_spot);
+}
+
+class FunnelReopenTest : public FunnelTest {
+   protected:
+    // Team and loadout done, a spot remembered, in play.
+    void inPlayWithASpot() {
+        walkToSpawnStep();
+        m_screen.app_mode = AppMode::k_playing;
+        m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    }
+
+    void pressAndRelease() {
+        command(MapPress{100.0F, 100.0F, k_in_one});
+        command(MapRelease{100.0F, 100.0F, k_in_one});
+    }
+
+    void pickSavedRowFromThePanel() {
+        m_in.panel_actions.funnel_loadout =
+            PanelLoadoutPick{2, defaultLoadout(suit::SuitType::k_medium), "Mid"};
+        panels();
+    }
+};
+
+TEST_F(FunnelReopenTest, MapKeyWithACompleteFunnelAndASpotIsAReopen) {
+    inPlayWithASpot();
+    setLiveBody();
+    command(MapKey{});
+    EXPECT_TRUE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelReopenTest, MapKeyWithoutASpotIsNoReopen) {
+    inPlayWithASpot();
+    m_funnel.remembered_spawn.reset();
+    setLiveBody();
+    command(MapKey{});
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelReopenTest, MapKeyWhileWatchingIsNoReopen) {
+    inPlayWithASpot();
+    m_funnel.join_funnel.watching = true;
+    command(MapKey{});
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelReopenTest, AliveLoadoutPickReturnsToPlayWithTheBodyKeptAndTheLoadoutQueued) {
+    inPlayWithASpot();
+    setLiveBody();
+    command(MapKey{});
+    pickSavedRowFromThePanel();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_EQ(m_funnel.pending_loadout.suit, suit::SuitType::k_medium);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
+    EXPECT_FALSE(m_death.loadout_repick_pending);
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.suicide.has_value());
+}
+
+TEST_F(FunnelReopenTest, AliveSpawnPickReservesAndReturnsToPlay) {
+    inPlayWithASpot();
+    setLiveBody();
+    command(MapKey{});
+    command(MapPress{100.0F, 100.0F, k_in_one});
+    command(MapRelease{100.0F, 100.0F, k_in_one});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
+}
+
+TEST_F(FunnelReopenTest, WithAutoCloseOffBothPicksStayAndAReservePickKeepsMapEdit) {
+    m_config.auto_close_spawn_screen = false;
+    inPlayWithASpot();
+    setLiveBody();
+    command(MapKey{});
+    pickSavedRowFromThePanel();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    pressAndRelease();
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_TRUE(m_funnel.map_edit_mode);
+
+    command(SpawnScreenExit{ui::SpawnScreenExitKey::k_escape});
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(FunnelReopenTest, HeldLoadoutPickReturnsToTheHoldWithTheRepickPending) {
+    inPlayWithASpot();
+    setHeldBody(true);
+    m_funnel.join_funnel.has_body = true;
+    command(MapKey{});
+    ASSERT_TRUE(m_funnel.reopen_with_spot);
+    pickSavedRowFromThePanel();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_TRUE(m_death.loadout_repick_pending);
+    EXPECT_TRUE(m_death.loadout_repick_closed_screen);
+}
+
+TEST_F(FunnelReopenTest, SpectateWhileWatchingOnAnOpenedScreenClosesIt) {
+    m_funnel.join_funnel.watching = true;
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_funnel.team_panel_open = true;
+    command(Spectate{});
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_TRUE(m_requests.team.has_value());
+}
+
+TEST_F(FunnelReopenTest, SpectateWithABodyLeavesTheScreenToTheWatchStart) {
+    inPlayWithASpot();
+    setHeldBody(true);
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    command(Spectate{});
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(FunnelReopenTest, HeldSpawnPickPublishesAndReturnsToPlay) {
+    inPlayWithASpot();
+    setHeldBody(true);
+    m_funnel.join_funnel.has_body = true;
+    command(MapKey{});
+    pressAndRelease();
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.respawn->reserve_only);
+    EXPECT_TRUE(m_death.awaiting_respawn);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(FunnelReopenTest, TheLoadoutEditorsPickNeverLeavesTheScreen) {
+    inPlayWithASpot();
+    setLiveBody();
+    command(MapKey{});
+    m_in.panel_actions.loadout_screen_select =
+        PanelLoadoutPick{2, defaultLoadout(suit::SuitType::k_medium), ""};
+    panels();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_EQ(m_funnel.pending_loadout.suit, suit::SuitType::k_medium);
+}
+
+TEST_F(FunnelReopenTest, AScreenNotOpenedByMapKeyClosesOnASpawnPickAndNotOnALoadoutPick) {
+    for (bool const auto_close : {false, true}) {
+        m_config.auto_close_spawn_screen = auto_close;
+        walkToSpawnStep();
+        m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+        pickSavedRowFromThePanel();
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+        pressAndRelease();
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    }
+}
+
+TEST_F(FunnelReopenTest, ADeathLandingOnTheScreenIsNoReopen) {
+    inPlayWithASpot();
+    m_funnel.reopen_with_spot = true;
+    openSpawnScreen(m_death, m_screen, m_funnel);
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelReopenTest, TheSettingHasNoEffectInATutorial) {
+    m_session.tutorial_active = true;
+    for (bool const auto_close : {false, true}) {
+        m_config.auto_close_spawn_screen = auto_close;
+        inPlayWithASpot();
+        setLiveBody();
+        command(MapKey{});
+        pickSavedRowFromThePanel();
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+        pressAndRelease();
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+        EXPECT_FALSE(m_funnel.map_edit_mode);
+    }
+}
+
+TEST_F(FunnelTest, LeaveSpawnPicksClearsThePanelAndTheReopen) {
+    m_funnel.team_panel_open = true;
+    m_funnel.reopen_with_spot = true;
+    leaveSpawnPicks(m_funnel);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelTest, FollowingAMapChangeIsNoReopen) {
+    m_screen.app_mode = AppMode::k_playing;
+    m_funnel.team_panel_open = true;
+    m_funnel.reopen_with_spot = true;
+    followSessionMap(m_funnel, m_screen, *m_in.view, true);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelTest, TheSessionMapArrivingIsNoReopen) {
+    m_screen.app_mode = AppMode::k_connecting;
+    m_funnel.team_panel_open = true;
+    m_funnel.reopen_with_spot = true;
+    auto view = freshView();
+    view->session.map_name = "arena";
+    followSessionMap(m_funnel, m_screen, *view, false);
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelTest, NotFollowingAnyMapLeavesThePanelAndTheReopen) {
+    m_screen.app_mode = AppMode::k_playing;
+    m_funnel.team_panel_open = true;
+    m_funnel.reopen_with_spot = true;
+    followSessionMap(m_funnel, m_screen, *m_in.view, false);
+    EXPECT_TRUE(m_funnel.team_panel_open);
+    EXPECT_TRUE(m_funnel.reopen_with_spot);
+}
+
+TEST_F(FunnelTest, StartWatchingEndsTheSpawnScreen) {
+    m_funnel.map_edit_mode = true;
+    startWatching(m_funnel, m_screen);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 
 TEST_F(FunnelTest, OtherCommandsAreIgnored) {

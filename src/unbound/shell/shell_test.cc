@@ -457,6 +457,55 @@ TEST_F(StepShellTest, MapKeyFromPlayOpensTheSpawnScreenAndResetsTheMapView) {
     EXPECT_FALSE(out.requests.respawn.has_value());
 }
 
+// The spawn screen's gates: map presses and keys 1-9 follow the active panel.
+
+bool anyMapPress(ShellOutputs const& out) {
+    for (EventRoute const& route : out.routes) {
+        for (ShellCommand const& command : route.commands) {
+            if (std::holds_alternative<MapPress>(command)) return true;
+        }
+    }
+    return false;
+}
+
+MouseButtonEvent leftPress() {
+    return MouseButtonEvent{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+}
+
+TEST_F(StepShellTest, AFreshJoinIgnoresMapPressesAndLoadoutKeys) {
+    EXPECT_FALSE(anyMapPress(frame(view(false), {leftPress()})));
+    frame(view(false), {keyDown(k_key_1)});
+    EXPECT_EQ(m_state.funnel.loadout_picks, 0U);
+    EXPECT_FALSE(m_state.funnel.pending_loadout_index.has_value());
+}
+
+TEST_F(StepShellTest, TheLoadoutStepIgnoresMapPressesAndKeysPickWithoutClosing) {
+    frame(view(false), {keyDown(k_key_f1)});
+    EXPECT_FALSE(anyMapPress(frame(view(false), {leftPress()})));
+    frame(view(false), {keyDown(k_key_1)});
+    EXPECT_EQ(m_state.funnel.pending_loadout_index, std::optional<int>(1));
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(StepShellTest, AReopenedTeamPanelBlocksMapPressesAndLoadoutKeys) {
+    frame(view(false), {keyDown(k_key_f1)});
+    frame(view(false), {keyDown(k_key_1)});
+    std::uint32_t const picks = m_state.funnel.loadout_picks;
+    m_state.funnel.team_panel_open = true;
+    EXPECT_FALSE(anyMapPress(frame(view(false), {leftPress()})));
+    frame(view(false), {keyDown(k_key_1)});
+    EXPECT_EQ(m_state.funnel.loadout_picks, picks);
+}
+
+TEST_F(StepShellTest, LoadoutKeysStillPickInPlay) {
+    m_bindings.loadout[1].keys[0] = k_key_2;
+    pickAndSpawn();
+    frame(view(true));
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    frame(view(true), {keyDown(k_key_2)});
+    EXPECT_EQ(m_state.funnel.pending_loadout_index, std::optional<int>(2));
+}
+
 // The colour palette
 
 void setFullOverride(GameConfig& config) {

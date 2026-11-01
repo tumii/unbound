@@ -95,6 +95,22 @@ struct FunnelState {
     /// The spawn screen opened and the app has not reset the map view to the whole-map fit yet
     /// (takeFunnelAppEffects).
     bool map_view_reset_pending = false;
+    /// The player reopened SELECT TEAM on the spawn screen. A confirm or a watch start that
+    /// returns to play leaves it set until the next opening clears it; funnelPanelsOf reads it
+    /// every frame, but it has effect only on the spawn screen.
+    bool team_panel_open = false;
+    /// The spawn screen on screen was opened by M while ui::reopenWithSpot held: the only screen
+    /// GameConfig::auto_close_spawn_screen governs. A confirm or a watch start that returns to
+    /// play leaves it set until the next opening clears it; only spawn-screen picks read it.
+    bool reopen_with_spot = false;
+    /// The team button under the mouse, as the last frame's panel reported it.
+    std::optional<std::uint8_t> hovered_team;
+};
+
+/// \brief Whether a pick leaves the spawn screen on screen.
+enum class AfterPick : std::uint8_t {
+    k_close,      ///< the pick returns to play
+    k_keep_open,  ///< the spawn screen stays; a reserve-only pick keeps map_edit_mode
 };
 
 /// \brief What the app must apply after a funnel or death call.
@@ -141,18 +157,19 @@ struct FunnelAppEffects {
 ///   refuses `point`. Otherwise the spot is remembered and a RespawnRequest issued: the body from
 ///   context.make_body at (point.x, point.y) with pending_loadout and context.respawn_hold, the
 ///   loadout, the facing. In map_edit_mode, and always in a tutorial session
-///   (session.tutorial_active), the request is reserve_only, map_edit_mode ends,
-///   app_mode becomes k_playing and the result is false. Otherwise hold_until_release is
-///   `had_real_spawn`, outside a tutorial, with a positive hold on the body; the slice is
-///   {point, direction} in local play and context.active_slice otherwise; published_spawn is set
-///   to {point, direction}; the result is true.
+///   (session.tutorial_active), the request is reserve_only and the result is false; with `after`
+///   k_close map_edit_mode ends and app_mode becomes k_playing, with k_keep_open both are left as
+///   they are. Otherwise hold_until_release is `had_real_spawn`, outside a tutorial, with a
+///   positive hold on the body; the slice is {point, direction} in local play and
+///   context.active_slice otherwise; published_spawn is set to {point, direction}; the result is
+///   true, for either `after`.
 [[nodiscard]] bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& in,
                                   FunnelContext const& context, bool had_real_spawn,
                                   Vec3d const& point, Vec3d const& direction, RequestState& ids,
-                                  ShellRequests& requests);
+                                  ShellRequests& requests, AfterPick after);
 
-/// \brief Ends the map screen's live spawn pick, its pan, map-edit mode and the spawn veil
-///   (spawn_veil_at_ns).
+/// \brief Ends the map screen's live spawn pick, its pan, map-edit mode, the spawn veil
+///   (spawn_veil_at_ns), team_panel_open and reopen_with_spot.
 void leaveSpawnPicks(FunnelState& state);
 
 /// \brief The spawn screen opened: leaveSpawnPicks, the spawn-exit nag ends and the map view
