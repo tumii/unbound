@@ -2730,6 +2730,208 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
     EXPECT_EQ(mailed > 0, on_suit);
 }
 
+// Covered vertices carry a unit ring and the bake of their right or centre part; the rest none.
+TEST_P(SuitSkinTest, CoveredVerticesCarryTheBakedRingAndNoOtherDoes) {
+    suit::SuitType const type = suitType();
+    std::span<BodyPart const> const body = suitCoreBody(type);
+    std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(type, style());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        if (body[i].side == BodySide::k_left) continue;
+        EntityMeshData const& base = layers[i].base;
+        for (EntityVertex const& v : base.vertices) {
+            if (mailAxisOf(v.tone).has_value()) {
+                EXPECT_NEAR(std::hypot(v.skin_ring[0], v.skin_ring[1]), 1.0, 1e-5);
+                EXPECT_GT(v.skin_girth_mm, 0.0f);
+            } else {
+                EXPECT_EQ(v.skin_ring[0], 0.0f);
+                EXPECT_EQ(v.skin_ring[1], 0.0f);
+                EXPECT_EQ(v.skin_girth_mm, 0.0f);
+            }
+        }
+        for (EntityVertex const& v : layers[i].armor.vertices) {
+            EXPECT_EQ(v.skin_girth_mm, 0.0f);
+        }
+        if (!skinOnSuit(style().skin, armorLayout(type).scale_mail) ||
+            !scaleMailCovers(body[i].kind)) {
+            continue;
+        }
+        EntityMeshData baked = buildUndersuitPartMesh(type, i);
+        bakeSkinRing(baked, documentedMailAxis(body[i]));
+        ASSERT_LE(baked.vertices.size(), base.vertices.size());
+        for (std::size_t v = 0; v < baked.vertices.size(); ++v) {
+            EXPECT_NEAR(base.vertices[v].skin_ring[0], baked.vertices[v].skin_ring[0], 1e-5f) << v;
+            EXPECT_NEAR(base.vertices[v].skin_ring[1], baked.vertices[v].skin_ring[1], 1e-5f) << v;
+            EXPECT_NEAR(base.vertices[v].skin_girth_mm, baked.vertices[v].skin_girth_mm, 1e-3f);
+        }
+    }
+}
+
+TEST_P(SuitSkinTest, ALeftPartsRingIsItsRightTwinsWithSinNegated) {
+    suit::SuitType const type = suitType();
+    std::span<BodyPart const> const body = suitCoreBody(type);
+    std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(type, style());
+    int compared = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body[i].side != BodySide::k_left) continue;
+        for (std::size_t r = 0; r < k_body_part_max; ++r) {
+            if (body[r].side != BodySide::k_right || body[r].kind != body[i].kind) continue;
+            SCOPED_TRACE(i);
+            ASSERT_EQ(layers[i].base.vertices.size(), layers[r].base.vertices.size());
+            for (std::size_t v = 0; v < layers[i].base.vertices.size(); ++v) {
+                EntityVertex const& left = layers[i].base.vertices[v];
+                EntityVertex const& right = layers[r].base.vertices[v];
+                EXPECT_EQ(left.skin_ring[0], right.skin_ring[0]) << v;
+                EXPECT_EQ(left.skin_ring[1], -right.skin_ring[1]) << v;
+                EXPECT_EQ(left.skin_girth_mm, right.skin_girth_mm) << v;
+                if (right.skin_girth_mm > 0.0f) ++compared;
+            }
+        }
+    }
+    EXPECT_EQ(compared > 0, skinOnSuit(style().skin, armorLayout(type).scale_mail));
+}
+
+// A mesh of `count` vertices at `point(i)`, each with its own tone.
+template <typename Point>
+EntityMeshData ringMesh(int count, Point point) {
+    EntityMeshData mesh;
+    for (int i = 0; i < count; ++i) {
+        EntityVertex v;
+        v.position = point(i);
+        v.tone = static_cast<std::uint32_t>(i);
+        mesh.vertices.push_back(v);
+    }
+    return mesh;
+}
+
+// The model point `(p, q)` in a positively turning plane basis across `along`, `t` along it.
+std::array<float, 3> acrossAxis(MeshAxis along, double p, double q, double t) {
+    std::array<float, 3> const a = meshAxisVector(along);
+    V3 const axis = v3(a);
+    V3 const helper = std::abs(axis[1]) > 0.5 ? V3{0.0, 0.0, 1.0} : V3{0.0, 1.0, 0.0};
+    V3 const u = cross(helper, axis);
+    V3 const w = cross(axis, u);
+    V3 const r = add(add(scale(u, p), scale(w, q)), scale(axis, t));
+    return {static_cast<float>(r[0]), static_cast<float>(r[1]), static_cast<float>(r[2])};
+}
+
+double ringAngle(EntityVertex const& v) { return std::atan2(v.skin_ring[1], v.skin_ring[0]); }
+
+// `to - from` as a turn in (-pi, pi].
+double turnBetween(double from, double to) {
+    return std::remainder(to - from, 2.0 * std::numbers::pi);
+}
+
+constexpr std::array<MeshAxis, 6> k_ring_axes = {MeshAxis::k_pos_x, MeshAxis::k_neg_x,
+                                                 MeshAxis::k_pos_y, MeshAxis::k_neg_y,
+                                                 MeshAxis::k_pos_z, MeshAxis::k_neg_z};
+
+TEST(BakeSkinRingTest, ACircleTurnsOnceAndPositivelyAboutEveryAxisAndCloses) {
+    constexpr int k_count = 180;
+    constexpr double k_r = 80.0;
+    for (MeshAxis const along : k_ring_axes) {
+        EntityMeshData mesh = ringMesh(k_count, [&](int i) {
+            double const theta = 2.0 * std::numbers::pi * i / k_count;
+            return acrossAxis(along, k_r * std::cos(theta), k_r * std::sin(theta),
+                              i % 2 == 0 ? 30.0 : -30.0);
+        });
+        bakeSkinRing(mesh, along);
+        double total = 0.0;
+        for (int i = 0; i < k_count; ++i) {
+            double const turn = turnBetween(ringAngle(mesh.vertices[i]),
+                                            ringAngle(mesh.vertices[(i + 1) % k_count]));
+            EXPECT_GT(turn, 0.0) << i;
+            total += turn;
+        }
+        EXPECT_NEAR(total, 2.0 * std::numbers::pi, 1e-3);
+    }
+}
+
+TEST(BakeSkinRingTest, EveryVertexHoldsAUnitRingAndTheCirclesGirth) {
+    constexpr int k_count = 180;
+    constexpr double k_r = 80.0;
+    EntityMeshData mesh = ringMesh(k_count, [&](int i) {
+        double const theta = 2.0 * std::numbers::pi * i / k_count;
+        return acrossAxis(MeshAxis::k_pos_y, k_r * std::cos(theta), k_r * std::sin(theta), 0.0);
+    });
+    bakeSkinRing(mesh, MeshAxis::k_pos_y);
+    for (EntityVertex const& v : mesh.vertices) {
+        EXPECT_NEAR(std::hypot(v.skin_ring[0], v.skin_ring[1]), 1.0, 1e-5);
+        EXPECT_EQ(v.skin_girth_mm, mesh.vertices[0].skin_girth_mm);
+    }
+    EXPECT_NEAR(mesh.vertices[0].skin_girth_mm, 2.0 * std::numbers::pi * k_r,
+                0.01 * 2.0 * std::numbers::pi * k_r);
+}
+
+// Vertices spaced evenly along an ellipse's outline: `phi` advances evenly although the polar angle
+// does not, and the girth is the outline's length.
+TEST(BakeSkinRingTest, PhiWalksAnEllipseEvenlyByDistance) {
+    constexpr int k_fine = 7200;
+    constexpr int k_count = 360;
+    constexpr int k_stride = 20;  // Compare well above one angular bin's noise.
+    constexpr double k_a = 120.0;
+    constexpr double k_b = 60.0;
+    std::vector<std::array<double, 2>> outline;
+    double length = 0.0;
+    std::vector<double> walked{0.0};
+    for (int i = 0; i <= k_fine; ++i) {
+        double const theta = 2.0 * std::numbers::pi * i / k_fine;
+        outline.push_back({k_a * std::cos(theta), k_b * std::sin(theta)});
+        if (i == 0) continue;
+        length += std::hypot(outline[i][0] - outline[i - 1][0], outline[i][1] - outline[i - 1][1]);
+        walked.push_back(length);
+    }
+    EntityMeshData mesh = ringMesh(k_count, [&](int i) {
+        double const s = length * i / k_count;
+        auto const it = std::lower_bound(walked.begin(), walked.end(), s);
+        auto const& p = outline[static_cast<std::size_t>(it - walked.begin())];
+        return acrossAxis(MeshAxis::k_neg_y, p[0], p[1], 0.0);
+    });
+    bakeSkinRing(mesh, MeshAxis::k_neg_y);
+    EXPECT_NEAR(mesh.vertices[0].skin_girth_mm, length, 0.02 * length);
+    double const even = 2.0 * std::numbers::pi * k_stride / k_count;
+    for (int i = 0; i < k_count; ++i) {
+        double const turn = turnBetween(ringAngle(mesh.vertices[i]),
+                                        ringAngle(mesh.vertices[(i + k_stride) % k_count]));
+        EXPECT_NEAR(turn, even, 0.25 * even) << i;
+    }
+}
+
+TEST(BakeSkinRingTest, AnEmptyMeshStaysEmpty) {
+    EntityMeshData mesh;
+    bakeSkinRing(mesh, MeshAxis::k_pos_z);
+    EXPECT_TRUE(mesh.vertices.empty());
+}
+
+TEST(BakeSkinRingTest, AMeshOfNoExtentAcrossTheAxisKeepsZeroRings) {
+    for (MeshAxis const along : k_ring_axes) {
+        EntityMeshData mesh =
+            ringMesh(8, [&](int i) { return acrossAxis(along, 0.0, 0.0, 10.0 * i); });
+        bakeSkinRing(mesh, along);
+        for (EntityVertex const& v : mesh.vertices) {
+            EXPECT_EQ(v.skin_ring[0], 0.0f);
+            EXPECT_EQ(v.skin_ring[1], 0.0f);
+            EXPECT_EQ(v.skin_girth_mm, 0.0f);
+        }
+    }
+}
+
+TEST(BakeSkinRingTest, TheMeshsOtherFieldsAreUntouched) {
+    EntityMeshData mesh = ringMesh(32, [&](int i) {
+        double const theta = 2.0 * std::numbers::pi * i / 32;
+        return acrossAxis(MeshAxis::k_pos_x, 50.0 * std::cos(theta), 50.0 * std::sin(theta), 5.0);
+    });
+    mesh.indices = {0, 1, 2};
+    EntityMeshData const before = mesh;
+    bakeSkinRing(mesh, MeshAxis::k_pos_x);
+    EXPECT_EQ(mesh.indices, before.indices);
+    for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
+        EXPECT_EQ(mesh.vertices[i].position, before.vertices[i].position);
+        EXPECT_EQ(mesh.vertices[i].normal, before.vertices[i].normal);
+        EXPECT_EQ(mesh.vertices[i].tone, before.vertices[i].tone);
+    }
+}
+
 TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_head) continue;

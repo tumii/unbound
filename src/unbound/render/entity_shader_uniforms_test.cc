@@ -23,6 +23,8 @@ static_assert(sizeof(EntityVertex) == 40);
 static_assert(offsetof(EntityVertex, position) == 0);
 static_assert(offsetof(EntityVertex, normal) == 12);
 static_assert(offsetof(EntityVertex, tone) == 24);
+static_assert(offsetof(EntityVertex, skin_ring) == 28);
+static_assert(offsetof(EntityVertex, skin_girth_mm) == 36);
 
 constexpr float k_color[4] = {0.1f, 0.2f, 0.3f, 0.4f};
 constexpr float k_glow[4] = {2.5f, 0.0f, -0.6f, 0.8f};
