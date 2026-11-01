@@ -57,8 +57,8 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
         case ConfigSection::k_game:
             return field.key == "color_scheme" || field.key.starts_with("color_own_") ||
                    field.key.starts_with("color_enemy_") || field.key == "speed_unit" ||
-                   field.key == "kill_cam" || field.key == "first_person_tilt_percent" ||
-                   field.key.starts_with("fov_");
+                   field.key == "kill_cam" || field.key == "auto_close_spawn_screen" ||
+                   field.key == "first_person_tilt_percent" || field.key.starts_with("fov_");
         case ConfigSection::k_graphics:
             return field.key == "window_mode" || field.key == "suit_model" ||
                    field.key == "body_motion" || field.key == "death_debris" ||
