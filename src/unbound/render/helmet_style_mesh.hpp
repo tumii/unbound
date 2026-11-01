@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
@@ -41,6 +42,37 @@ inline constexpr int k_dome_rings = 12;
 /// \brief Points per ring of a dome's sphere loft (the suit meshes' joint sphere resolution).
 inline constexpr int k_dome_segments = 24;
 
+/// \brief Azimuths per elevation ring of the `k_slit_visor` facets. Engineering (tuned in
+/// playtest).
+inline constexpr int k_merc_helmet_azimuths = 10;
+/// \brief How far (mm) inside the head-reach sphere a `k_slit_visor` blade's tip lies: the sphere
+///   the idle arms keep clear of. Engineering (tuned in playtest).
+inline constexpr double k_merc_blade_tip_margin_mm = 8.0;
+/// \brief How thick (mm) a `k_slit_visor` blade is: enough to show at 30 m. Engineering (tuned in
+///   playtest).
+inline constexpr double k_merc_blade_thickness_mm = 8.0;
+/// \brief How far (degrees of azimuth) the slit runs each way round the face. Engineering (tuned in
+///   playtest).
+inline constexpr double k_merc_slit_half_angle_deg = 70.0;
+/// \brief Half the slit's height (mm), about one small optic's radius. Engineering (tuned in
+///   playtest).
+inline constexpr double k_merc_slit_half_height_mm = 6.0;
+/// \brief The slit's sampling step (degrees of azimuth). Engineering (tuned in playtest).
+inline constexpr double k_merc_cast_step_deg = 2.0;
+/// \brief How far (mm) the optics stand out of the shell, and how thick their slabs are.
+///   Engineering (tuned in playtest).
+inline constexpr double k_merc_optics_proud_mm = 1.5;
+/// \brief A stitch triangle's base half width (mm). Engineering (tuned in playtest).
+inline constexpr double k_merc_stitch_half_width_mm = 6.0;
+/// \brief A stitch triangle's height (mm). Engineering (tuned in playtest).
+inline constexpr double k_merc_stitch_height_mm = 10.0;
+/// \brief The medium's stitch offset (mm) from the centre line: `k_eye_inner_right +
+///   k_eye_line_step` (unbound/modelling/suit/body.hpp), the middle of a side's optics line.
+inline constexpr double k_merc_stitch_right_mm = 39.0;
+/// \brief Half the distance (mm) between the two stitches of a heavy's pair. Engineering (tuned in
+///   playtest).
+inline constexpr double k_merc_stitch_pair_half_gap_mm = 9.0;
+
 /// \brief One helmet: `shell` the team-colour head mesh (the `k_head` part's base), `optics` the
 ///   glowing parts drawn in the optics colour, empty when the style draws the small optic spheres
 ///   instead. Both in the head bone's rest frame (local `(x, y, z) = (right, up, forward)` minus
@@ -71,6 +103,12 @@ struct HelmetDome {
 ///   Pure, deterministic.
 [[nodiscard]] std::array<HelmetDome, 2> coreHelmetDomes(suit::SuitType suit);
 
+/// \brief The `right` coordinates (mm, ascending) of the stitch marks on `suit`'s `k_slit_visor`
+///   slit: light `{0}`; medium `{-s, s}`; heavy `{-s - g, -s + g, s - g, s + g}` with `s =
+///   k_merc_stitch_right_mm`, `g = k_merc_stitch_pair_half_gap_mm`. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] std::vector<double> mercStitchRights(suit::SuitType suit);
+
 /// \brief How far body-frame point `(right, forward, up)` (mm) lies outside the shell of `suit`'s
 ///   helmet in `style`; negative inside; never above the Euclidean distance to the shell (usable
 ///   by `surfaceHit`).
@@ -90,7 +128,18 @@ struct HelmetDome {
 ///   the `k_compound_optics` shell's lowest point; 5 mm above its own lowest point it is
 ///   narrower than the compound chin 5 mm above that shell's lowest point, both widths measured on
 ///   the line `forward = jaw_forward` (at equal height it is wider, the taper being spread over a
-///   longer chin). Each call casts the domes anew. Pure.
+///   longer chin). Each call casts the domes anew.
+///   `k_slit_visor`: `min(P, blade_+, blade_-)` with `P(q) = max over the facet normals n of (n · q
+///   - h(n))` and each blade the max of its five face planes' signed distances. The facet normals
+///   are `d(a, e) = (sin a cos e, cos a cos e, sin e)` for `e` in 60, 30, 0, -30, -60 degrees and
+///   `a = 360 k / k_merc_helmet_azimuths` degrees, plus straight up and straight down; `h(n)` is
+///   the largest `n · v` over the vertices `v` of `buildHelmetShellMesh(suit)` in the body frame
+///   and their mirror images in `right`. A blade (side `σ`) is the triangle `R1, R2, T` extruded
+///   `k_merc_blade_thickness_mm` along its unit normal pointing toward the centre line: `R1`, `R2`
+///   where the rays from `head_center` along `d(σ 80, 10)` and `d(σ 80, -20)` leave `P`, `T =
+///   head_center + (head_reach - k_merc_blade_tip_margin_mm) d(σ 160, 15)`. Consequences: every
+///   vertex of `buildHelmetShellMesh(suit)` lies inside or on `P` (within 1e-3 mm). The solid is
+///   built once per suit. Pure.
 [[nodiscard]] double helmetStyleOutsideMm(suit::SuitType suit, render::HelmetStyle style,
                                           double right, double forward, double up);
 
@@ -115,7 +164,33 @@ struct HelmetDome {
 ///   the jaw's top face (`up >= chin_up + 2 jaw_half.up`) within `head_reach` of `head_center`.
 ///   Below that the chin is not held to `head_reach`. It enters the drawn `k_chest` or `k_yoke`
 ///   part on every suit; the `k_compound_optics` shell clears them on the light, stays within about
-///   1 mm of them on the medium and enters them on the heavy. Deterministic.
+///   1 mm of them on the medium and enters them on the heavy.
+///   `k_slit_visor`: `shell` the faces of `P` (`helmetStyleOutsideMm`; each plane's polygon
+///   clipped by the others, faces with fewer than 3 corners dropped, equal corners welded so
+///   neighbouring faces share them exactly) followed by the right blade's five faces and the left
+///   blade's, all through `buildFacetedSolid`, every vertex `k_primary`, flat normals. Both blade
+///   tips lie behind `P`'s rearmost vertex. `optics` the slit slab followed by one pair of stitch
+///   slabs (up triangle, then down triangle) per entry of `mercStitchRights(suit)` in order, all
+///   through `buildFacetedSolid` as single triangles, every vertex `k_emissive`, flat normals. The
+///   slit: heights `eye_up ± k_merc_slit_half_height_mm`, azimuths `±k_merc_slit_half_angle_deg`
+///   in steps of `k_merc_cast_step_deg`, each sample where the horizontal ray from `(0,
+///   head_center.forward, height)` along `(sin a, cos a, 0)` leaves `P`. A stitch at `right = x`:
+///   the triangle of base half width `k_merc_stitch_half_width_mm` on the slit's edge and height
+///   `k_merc_stitch_height_mm` away from the slit, at most 4 mm between grid points, each point
+///   the front of `P` at its `(right, up)`. Each slab's outer face is its samples moved
+///   `k_merc_optics_proud_mm` along the normal of the face they lie on, its inner face the samples
+///   themselves, so every optics vertex lies between 0 and `k_merc_optics_proud_mm` outside `P`
+///   (1e-3), where an optics triangle spanning a facet edge dips under the edge only on its inner
+///   face. The slit and the stitches lie on the horizontal `e = 0` facets, so the slit's vertices
+///   have `up` within `k_merc_slit_half_height_mm` (1e-3) of `eye_up` and every stitch's vertices
+///   within `k_merc_slit_half_height_mm + k_merc_stitch_height_mm` (1e-3) of `eye_up`; the proud
+///   offset follows the facet sideways, so a stitch's vertices lie within
+///   `k_merc_stitch_half_width_mm + k_merc_optics_proud_mm` of its `right`. Both meshes:
+///   mirror-symmetric in `right` (1e-3 mm), closed, counter-clockwise seen from outside. Clearance
+///   (body frame, at rest): as `k_twin_domes` for `head_reach` and the stow solids. Below the jaw's
+///   top face the shell is not held to `head_reach`; its chin enters the drawn `k_chest` or
+///   `k_yoke` part on every suit, up to about 4 mm deeper than the `k_compound_optics` shell.
+///   Deterministic.
 [[nodiscard]] HelmetMeshes buildHelmetStyleMeshes(suit::SuitType suit, render::HelmetStyle style);
 
 }  // namespace unbound::render3d
