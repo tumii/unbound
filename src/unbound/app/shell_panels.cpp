@@ -17,14 +17,6 @@
 
 namespace unbound::app {
 
-namespace {
-
-// The wide Auto button's width: 2 * the 120 px team/spectate column width plus ImGui's default
-// item spacing (8 px), so it spans exactly both columns of the table below it.
-constexpr float k_funnel_auto_button_w_px = 248.0f;
-
-}  // namespace
-
 void drawModalDim() {
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
     ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
@@ -71,116 +63,6 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
         ImGui::TextUnformatted(text.c_str());
     }
     ImGui::End();
-}
-
-float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
-                      GameConfig const& config, std::optional<int> selected_loadout,
-                      std::array<bool, 3> const& suit_open, int window_width,
-                      FunnelPanelActions const& actions) {
-    ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) - render::k_loadout_panel_margin_px,
-               render::k_loadout_panel_margin_px),
-        ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowSize(ImVec2(render::k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
-    ImGui::Begin("Loadout", nullptr, ImGuiWindowFlags_NoResize);
-    ui::JoinPrompt const panel_prompt =
-        ui::joinPromptFor(ui::joinStage(funnel), funnel.team_count > 0);
-    ImGui::TextUnformatted(panel_prompt.show ? panel_prompt.title : "NEXT SPAWN");
-    if (actions.team_choice) {
-        std::string const team_heading =
-            std::string("Team (") +
-            (funnel.team_count > 0 ? ui::k_team_keys_hint : ui::k_play_key_hint) + " / " +
-            ui::k_spectate_key_hint + "):";
-        ImGui::TextUnformatted(team_heading.c_str());
-
-        // Auto spans both columns, above the team/spectate table -- only meaningful with real
-        // teams.
-        if (funnel.team_count > 0) {
-            bool const auto_selected = funnel.auto_pending;
-            if (auto_selected) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-            }
-            if (ImGui::Button("Auto (F5)", ImVec2(k_funnel_auto_button_w_px, 0.0f)) &&
-                actions.request_auto_team) {
-                actions.request_auto_team();
-            }
-            if (auto_selected) ImGui::PopStyleColor();
-        }
-
-        // Column 1: one team button per row (or the single teamless `F1: MERC`). Column 2: spectate
-        // in row 1, nothing below.
-        int const team_rows = funnel.team_count > 0 ? funnel.team_count : 1;
-        if (ImGui::BeginTable("funnel_teams", 2)) {
-            for (int row = 0; row < team_rows; ++row) {
-                ImGui::TableNextRow();
-
-                ImGui::TableSetColumnIndex(0);
-                std::uint8_t const team =
-                    funnel.team_count > 0 ? static_cast<std::uint8_t>(row + 1) : std::uint8_t{0};
-                bool const team_selected = !funnel.watching && funnel.team == team;
-                if (team_selected) {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-                }
-                std::string const label = "F" + std::to_string(team == k_merc_team ? 1 : team) +
-                                          ": " + teamDisplayName(team);
-                ImGui::PushID(0x100 + team);
-                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_team) {
-                    actions.request_team(team);
-                }
-                ImGui::PopID();
-                if (team_selected) ImGui::PopStyleColor();
-
-                ImGui::TableSetColumnIndex(1);
-                if (row == 0) {
-                    bool const spectate_selected = funnel.watching;
-                    if (spectate_selected) {
-                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-                    }
-                    std::string const spectate_label = std::string(ui::k_spectate_key_hint) + ": " +
-                                                       std::string(ui::spectateActionWord(match));
-                    if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f)) &&
-                        actions.request_spectate) {
-                        actions.request_spectate();
-                    }
-                    if (spectate_selected) ImGui::PopStyleColor();
-                }
-            }
-            ImGui::EndTable();
-        }
-        ImGui::Separator();
-    }
-    if (!funnel.has_body && ui::teamOutOfLives(match, funnel.team.value_or(0))) {
-        ImGui::TextUnformatted("No lives left: watching until the match ends");
-    }
-    std::string const loadout_heading = std::string("Loadout (") + ui::k_loadout_keys_hint + ", " +
-                                        ui::k_loadout_screen_key_hint + " to edit):";
-    ImGui::TextUnformatted(loadout_heading.c_str());
-    for (int i = 1; i <= 9; ++i) {
-        Loadout const loadout = loadoutFromConfig(config, i);
-        bool const open = suit_open[static_cast<std::size_t>(loadout.suit)];
-        bool const selected = funnel.loadout_confirmed && selected_loadout == i;
-        if (selected) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-        }
-        std::string const label = std::to_string(i) + ": " + loadoutName(config, i) + " (" +
-                                  std::string(suit::displayName(loadout.suit)) + ")" +
-                                  (open ? "" : " full");
-        ImGui::PushID(i);
-        ImGui::BeginDisabled(!funnel.team.has_value() || !open);
-        if (ImGui::Button(label.c_str(), ImVec2(220.0f, 0.0f)) && actions.choose_loadout) {
-            actions.choose_loadout(i, loadout);
-        }
-        ImGui::EndDisabled();
-        ImGui::PopID();
-        if (selected) ImGui::PopStyleColor();
-    }
-    ImGui::Separator();
-    if (ImGui::Button("Settings", ImVec2(-1.0f, 0.0f)) && actions.open_settings) {
-        actions.open_settings();
-    }
-    float const height = ImGui::GetWindowHeight();
-    ImGui::End();
-    return height;
 }
 
 namespace {

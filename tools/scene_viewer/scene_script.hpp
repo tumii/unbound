@@ -94,11 +94,15 @@ struct SceneColor {
 /// \brief Which of the game's screens `--menu` puts on top of the scene.
 /// \detail `k_config`: the settings menu (app/config_menu) over a dim backdrop; `k_loadout`: the
 ///   loadout screen (app/loadout_screen) over a dim backdrop; `k_map_select`: the game's join
-///   screen -- bird's-eye camera (`AppMode::k_birds_eye_select_spawn`), spawn zones, the funnel
-///   "Loadout" panel at its first stage (no team picked), the join prompt and the disabled spawn
-///   confirm button; `k_connecting`: `AppMode::k_connecting` with the "Connecting to ..." box.
-///   Menus receive no input: nothing is hovered or clicked.
+///   screen -- bird's-eye camera (`AppMode::k_birds_eye_select_spawn`), spawn zones and the funnel
+///   column at the `--funnel-stage` step; `k_connecting`: `AppMode::k_connecting` with the
+///   "Connecting to ..." box. Menus receive no input: nothing is hovered or clicked.
 enum class SceneMenu { k_none, k_config, k_loadout, k_map_select, k_connecting };
+
+/// \brief Which step of the spawn funnel `--menu map-select` shows, with two teams.
+/// \detail `k_team`: no team picked; `k_loadout`: team 1 picked; `k_spawn`: team 1 and a confirmed
+///   loadout; `k_reopen`: as k_spawn with SELECT TEAM reopened.
+enum class SceneFunnelStage { k_team, k_loadout, k_spawn, k_reopen };
 
 /// \brief Where the scripted agent starts, vertically.
 /// \detail `k_ground` places it standing on the highest surface over its column
@@ -518,6 +522,14 @@ struct SceneScript {
     /// `--menu-advanced`: the config menu's advanced tick. Needs `--menu config`, else
     ///   `"--menu-advanced needs --menu config"`.
     bool menu_advanced = false;
+    /// `--funnel-stage team|loadout|spawn|reopen`: see SceneFunnelStage. Needs `--menu map-select`,
+    ///   else `"--funnel-stage needs --menu map-select"`; another value is
+    ///   `"invalid --funnel-stage '<v>'"`.
+    SceneFunnelStage funnel_stage = SceneFunnelStage::k_team;
+    /// `--funnel-hover N`: team N (1..4, else `"invalid --funnel-hover '<v>'"`) counts as hovered:
+    ///   its zones light. Needs `--menu map-select` at stage team or reopen, else
+    ///   `"--funnel-hover needs --funnel-stage team or reopen"`.
+    std::optional<std::uint8_t> funnel_hover;
     /// `--debug-tab`: see SceneDebugTab.
     std::optional<SceneDebugTab> debug_tab;
     /// `--profile-fixture`: feeds `sceneLiveProfile` to the Timing tab and the Profile window, the
@@ -547,7 +559,8 @@ struct SceneScript {
 ///   (`agents[0]`'s x/y and, with a third value, its exact feet z as `--agent z=`, which wins over
 ///   `--spawn`; two or three finite numbers, else `"invalid --spawn-xy '<v>'"`), `--slot`,
 ///   `--structure`, `--backend`, `--scoreboard`, `--connect-seconds`, `--menu-advanced`,
-///   `--debug-tab`, `--profile-fixture`, `--death-prompt`, `--death-prompt-blink`,
+///   `--funnel-stage`, `--funnel-hover`, `--debug-tab`, `--profile-fixture`, `--death-prompt`,
+///   `--death-prompt-blink`,
 ///   `--killcam-label` (see the `SceneScript` fields), the `aim_point` action (see
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
