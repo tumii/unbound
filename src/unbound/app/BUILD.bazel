@@ -1336,7 +1336,6 @@ cc_binary(
         "//src/unbound/shell:time_scale",
         "//src/unbound/sync",
         "//src/unbound/visibility:knowledge",
-        "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:match_summary_layout",

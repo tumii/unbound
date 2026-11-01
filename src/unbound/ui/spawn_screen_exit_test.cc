@@ -3,13 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <string_view>
-
-#include "src/unbound/ui/join_flow.hpp"
-#include "src/unbound/ui/join_prompt.hpp"
 
 // spawn_screen_exit.hpp: what M and Escape do on the spawn
-// screen, the refused exit's prompt and the own zones' blink.
+// screen and the own zones' blink.
 namespace unbound::ui {
 namespace {
 
@@ -67,36 +63,6 @@ TEST(SpawnScreenExitTest, DeadWithAWaitingBodyReturnsForBothKeys) {
 TEST(SpawnScreenExitTest, DeadWithoutAWaitingBodyConfirmsForBothKeys) {
     for (SpawnScreenExitKey const key : k_keys) {
         EXPECT_EQ(spawnScreenExit(ready(), key), SpawnScreenExit::k_confirm);
-    }
-}
-
-TEST(SpawnExitRefusedPromptTest, PickSpawnAsksForASpawnPosition) {
-    for (bool const teams : {false, true}) {
-        JoinPrompt const p = spawnExitRefusedPrompt(JoinStage::k_pick_spawn, teams);
-        EXPECT_TRUE(p.show);
-        EXPECT_EQ(p.step, 3);
-        EXPECT_EQ(std::string_view{p.title}, "SELECT A SPAWN POSITION");
-        EXPECT_EQ(std::string_view{p.action}, "click inside a blinking zone, aim, release");
-        EXPECT_EQ(std::string_view{p.keys}, "");
-        EXPECT_EQ(std::string_view{p.aside_keys}, "");
-        EXPECT_EQ(std::string_view{p.aside_action}, "");
-        EXPECT_EQ(p.tone, JoinPromptTone::k_step);
-    }
-}
-
-TEST(SpawnExitRefusedPromptTest, OtherStagesAreTheJoinPrompt) {
-    for (JoinStage const stage : {JoinStage::k_pick_team, JoinStage::k_pick_loadout,
-                                  JoinStage::k_playing, JoinStage::k_watching}) {
-        for (bool const teams : {false, true}) {
-            JoinPrompt const got = spawnExitRefusedPrompt(stage, teams);
-            JoinPrompt const want = joinPromptFor(stage, teams);
-            EXPECT_EQ(got.show, want.show);
-            EXPECT_EQ(got.step, want.step);
-            EXPECT_EQ(std::string_view{got.title}, std::string_view{want.title});
-            EXPECT_EQ(std::string_view{got.keys}, std::string_view{want.keys});
-            EXPECT_EQ(std::string_view{got.action}, std::string_view{want.action});
-            EXPECT_EQ(got.tone, want.tone);
-        }
     }
 }
 
