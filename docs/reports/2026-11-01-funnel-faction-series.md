@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D13, O5
+Next: D13, O6
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -24,6 +24,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O2: Compact board headers read KILLS, DEATHS, SCORE, not the agreed K, D, SCORE; my brief, not the coder's choice. They cost about 130 px of name column. Say if you want K and D back.
 - O3: Critic items that follow your numbers or the plan, for your call: the veil is a grey wash that lifts blacks, not an 80 % dim (terrain falls to about 44 %, the page rises); the done SELECT TEAM title, the only way back to the team, is the faintest thing on screen (about 1.9:1) with no hover cue; SELECT SPAWN shrinks when it becomes the active step; CORE and DEEP buttons share one default blue, and DEEP in blue contradicts `deep.md`; the CORE header on the board is about 2.9:1.
 - O4: Taste: 3D zones have no outline while 2D has; stars show through the column on large maps; the map is 424 px tall of 720 in 3D (640 in 2D).
+- O5: DEEP, the faction whose look is meant to be final, still needs your eye: near-black rather than dull grey, mail gone by 5 m, hip patches as glossy balls (26-11-01-06). Shape and colour are out of the skins plan.
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -63,3 +64,9 @@ Checklist: issues touched (26-09-02-00 and 26-10-25-01 deleted by the coder, 26-
 `render/faction_style`: one mesh table per faction, every suit and debris draw reads its own. No visible change. One comment-only round.
 MERGED eb8fed1, 520 + 2.
 Checklist: MAP touched (`faction_style`); STATUS deferred (D12); issues, PLAYTEST, KEYS unchanged; plan kept as done; worktree and branch removed.
+
+### faction-skins
+
+Per-draw `SkinPattern` selector and DEEP plate mail with a rounded lower edge. No fix rounds; reviewer and critic mergeable, the critic's pre-existing notes filed. Reviewer nits (shader comment wording, rules comment) not fixed.
+MERGED c25cef9, 520 + 2.
+Checklist: issues touched (26-11-01-06); PLAYTEST touched (P-REN-05 Mail); MAP touched (`mail_pattern`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
