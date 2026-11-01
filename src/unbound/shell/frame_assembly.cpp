@@ -12,11 +12,13 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/replay_label.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/follow_announcement.hpp"
+#include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
@@ -432,6 +434,16 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         overlays.spawn_zone_veil =
             ui::spawnVeilAlpha(now_ns - *funnel.spawn_veil_at_ns) * ui::k_spawn_veil_max_alpha;
     }
+    ui::FunnelPanels const panels = funnelPanelsOf(funnel, *in.session);
+    if (overlays.show_spawn_zones) {
+        if (panels.team == ui::PanelState::k_active) {
+            overlays.spawn_zone_team = funnel.hovered_team.value_or(pickingTeam(funnel));
+            overlays.spawn_zone_own_dimmed = !funnel.hovered_team.has_value();
+        } else if (!panels.map_active) {
+            overlays.spawn_zone_own_dimmed = true;
+        }
+        if (!panels.map_active) overlays.spawn_zone_veil = ui::k_map_inactive_veil_alpha;
+    }
     if (overlays.show_spawn_zones) {
         overlays.spawn_zone_effective_teams.reserve(map.spawn_zones.size());
         for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
@@ -483,7 +495,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         overlays.show_flag_markers = context.tutorial->show_flags;
     }
     overlays.show_scoreboard = k_key_tab < in.held_keys.size() && in.held_keys[k_key_tab];
-    if (overlays.show_scoreboard) {
+    bool const scoreboard_in_column =
+        screen.app_mode == AppMode::k_birds_eye_select_spawn && panels.scoreboard_over_lower;
+    if (overlays.show_scoreboard || scoreboard_in_column) {
         overlays.scoreboard = ui::scoreRowsFrom(*view.stats, roster, bots, state.bot_suit_memory);
         if (context.tutorial != nullptr && !context.tutorial->show_teams) {
             for (auto& row : overlays.scoreboard) row.team_id = 0;

@@ -664,7 +664,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     bool const map_takes_press = on_spawn_screen && !in.imgui.want_capture_mouse;
                     if (button_event->button == k_button_right && map_takes_press) {
                         commands.emplace_back(MapPanStart{});
-                    } else if (left && map_takes_press && context.can_request_spawn) {
+                    } else if (left && map_takes_press && context.map_active) {
                         commands.emplace_back(
                             MapPress{button_event->x, button_event->y, button_event->world_pick});
                     }

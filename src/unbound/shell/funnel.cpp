@@ -1,6 +1,7 @@
 #include "src/unbound/shell/funnel.hpp"
 
 #include <cmath>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <variant>
@@ -16,23 +17,49 @@
 namespace unbound::shell {
 namespace {
 
-/// \brief A team pick: an accepted one issues its TeamRequest.
+/// \brief Forgets the spot (remembered_spawn, reopen_with_spot) when the funnel's team is no
+///   longer `team_before`.
+void forgetSpotOnTeamChange(FunnelState& state, std::optional<std::uint8_t> team_before) {
+    if (state.join_funnel.team == team_before) return;
+    state.remembered_spawn.reset();
+    state.reopen_with_spot = false;
+}
+
+/// \brief A team pick: the funnel's settled team only closes the team panel; an accepted other
+///   pick closes it, forgets the spot on a team change and issues its TeamRequest.
 void pickTeam(FunnelState& state, std::uint8_t team, RequestState& ids, ShellRequests& requests) {
+    ui::JoinFunnel const& funnel = state.join_funnel;
+    if (funnel.team == team && !funnel.watching && !funnel.auto_pending) {
+        state.team_panel_open = false;
+        return;
+    }
+    std::optional<std::uint8_t> const team_before = funnel.team;
     if (!ui::pickTeam(&state.join_funnel, team)) return;
+    state.team_panel_open = false;
+    forgetSpotOnTeamChange(state, team_before);
     issue(ids, requests, TeamRequest{0, team, /*spectate=*/false});
 }
 
 /// \brief An auto-team request: the funnel waits for the server's answer.
 void requestAutoTeam(FunnelState& state, RequestState& ids, ShellRequests& requests) {
     ui::requestAutoTeam(&state.join_funnel);
+    state.team_panel_open = false;
     issue(ids, requests, TeamRequest{0, 0, /*spectate=*/false, /*auto_pick=*/true});
 }
 
 /// \brief A spectate request: the funnel parks watching, except for a current duelist, whose
-///   request is a forfeit the server answers (its promotion moves the player to spectators).
-void requestSpectate(FunnelState& state, SessionView const& view, RequestState& ids,
-                     ShellRequests& requests) {
-    if (!ui::isLocalDuelist(view.match)) ui::pickWatch(&state.join_funnel);
+///   request is a forfeit the server answers (its promotion moves the player to spectators). A
+///   bodiless non-duelist on the spawn screen leaves it at once (leaveSpawnPicks, k_playing), also
+///   when already watching, where no watch start would end it.
+void requestSpectate(FunnelState& state, ScreenState& screen, SessionView const& view,
+                     RequestState& ids, ShellRequests& requests) {
+    bool const duelist = ui::isLocalDuelist(view.match);
+    if (!duelist) ui::pickWatch(&state.join_funnel);
+    state.team_panel_open = false;
+    if (!duelist && !view.local.has_body && screen.app_mode == AppMode::k_birds_eye_select_spawn) {
+        leaveSpawnPicks(state);
+        screen.app_mode = AppMode::k_playing;
+    }
     issue(ids, requests, TeamRequest{0, 0, /*spectate=*/true});
 }
 
@@ -42,13 +69,20 @@ void confirmRemembered(FunnelState& state, ScreenState& screen, DeathState& deat
                        ShellRequests& requests) {
     if (!state.remembered_spawn.has_value()) return;
     Slice const spot = *state.remembered_spawn;
-    confirmRespawn(state, screen, death, in, context, spot.origin, spot.direction, ids, requests);
+    confirmRespawn(state, screen, death, in, context, spot.origin, spot.direction, ids, requests,
+                   AfterPick::k_close);
 }
 
 }  // namespace
 
+ui::FunnelPanels funnelPanelsOf(FunnelState const& state, ShellSession const& session) {
+    return ui::funnelPanels(
+        ui::FunnelPanelInputs{state.join_funnel, state.team_panel_open, !session.tutorial_active});
+}
+
 void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
                       SessionView const& view, ShellSession const& session) {
+    std::optional<std::uint8_t> const team_before = state.join_funnel.team;
     if (session.tutorial_active && !screen.spawn_screen_by_map_key) {
         screen.app_mode = AppMode::k_playing;
     }
@@ -65,6 +99,7 @@ void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death
         state.join_funnel.loadout_confirmed = true;
         state.join_funnel.watching = false;
     }
+    forgetSpotOnTeamChange(state, team_before);
 }
 
 void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view,
@@ -74,12 +109,15 @@ void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const
     if (!joined && !map_reset) return;
     screen.app_mode = AppMode::k_birds_eye_select_spawn;
     state.map_pan_active = false;
+    state.team_panel_open = false;
+    state.reopen_with_spot = false;
     state.map_view_reset_pending = true;
 }
 
 void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
                     FrameInputs const& in, FunnelContext const& context, Vec3d const& point,
-                    Vec3d const& direction, RequestState& ids, ShellRequests& requests) {
+                    Vec3d const& direction, RequestState& ids, ShellRequests& requests,
+                    AfterPick after) {
     if (in.view != nullptr && !in.view->local.has_body &&
         ui::teamOutOfLives(in.view->match, state.join_funnel.team.value_or(0))) {
         return;
@@ -96,9 +134,9 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
         }
     }
     if (publishRespawn(state, screen, in, context, death.had_real_spawn, point, direction, ids,
-                       requests)) {
+                       requests, after)) {
         noteRespawnPublished(death);
-        screen.app_mode = AppMode::k_playing;
+        if (after == AfterPick::k_close) screen.app_mode = AppMode::k_playing;
     }
 }
 
@@ -118,11 +156,21 @@ bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& vie
     return true;
 }
 
-void chooseSavedLoadout(FunnelState& state, DeathState& death, SessionView const& view, int index,
-                        Loadout const& loadout, std::string_view name, std::int64_t now_ns) {
-    if (chooseLoadout(state, death, view, index, loadout) && state.join_funnel.team.has_value() &&
-        !state.join_funnel.watching) {
+void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& death,
+                        SessionView const& view, int index, Loadout const& loadout,
+                        std::string_view name, std::int64_t now_ns, bool auto_close,
+                        bool tutorial) {
+    if (!chooseLoadout(state, death, view, index, loadout)) return;
+    if (state.join_funnel.team.has_value() && !state.join_funnel.watching) {
         state.loadout_notice = LoadoutNotice{app::loadoutSelectedText(name), now_ns};
+    }
+    if (screen.app_mode == AppMode::k_birds_eye_select_spawn &&
+        ui::spawnScreenClosesOnPick(ui::FunnelPick::k_loadout, state.reopen_with_spot, auto_close,
+                                    tutorial)) {
+        state.spawn_exit_refused_at_ns.reset();
+        leaveSpawnPicks(state);
+        screen.app_mode = AppMode::k_playing;
+        death.loadout_repick_closed_screen = death.loadout_repick_pending;
     }
 }
 
@@ -141,7 +189,7 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
             } else if constexpr (std::is_same_v<T, AutoTeam>) {
                 requestAutoTeam(state, ids, requests);
             } else if constexpr (std::is_same_v<T, Spectate>) {
-                requestSpectate(state, *in.view, ids, requests);
+                requestSpectate(state, screen, *in.view, ids, requests);
             } else if constexpr (std::is_same_v<T, RespawnKey>) {
                 bool const on_spawn_screen = screen.app_mode == AppMode::k_birds_eye_select_spawn;
                 if (waiting) {
@@ -162,6 +210,8 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
             } else if constexpr (std::is_same_v<T, MapKey>) {
                 openSpawnScreen(death, screen, state);
                 state.map_edit_mode = ui::mapKeyReopen(alive).preserve_body;
+                state.reopen_with_spot =
+                    ui::reopenWithSpot(state.join_funnel, state.remembered_spawn.has_value());
                 screen.spawn_screen_by_map_key = true;
             } else if constexpr (std::is_same_v<T, SpawnScreenExit>) {
                 ui::SpawnScreenExitInputs const inputs{
@@ -207,7 +257,14 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                 Vec3d const direction =
                     ui::spawnDirectionFromDrag(state.pending_spawn_point, c.pick, moved_px);
                 Vec3d const point = state.pending_spawn_point;
-                confirmRespawn(state, screen, death, in, context, point, direction, ids, requests);
+                AfterPick const after =
+                    ui::spawnScreenClosesOnPick(ui::FunnelPick::k_spawn, state.reopen_with_spot,
+                                                in.config->auto_close_spawn_screen,
+                                                in.session->tutorial_active)
+                        ? AfterPick::k_close
+                        : AfterPick::k_keep_open;
+                confirmRespawn(state, screen, death, in, context, point, direction, ids, requests,
+                               after);
             }
         },
         command);
@@ -218,6 +275,11 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
                              ShellRequests& requests) {
     PanelActions const& actions = in.panel_actions;
     SessionView const& view = *in.view;
+    state.hovered_team = actions.hovered_team;
+    if (actions.open_team_panel &&
+        funnelPanelsOf(state, *in.session).team == ui::PanelState::k_done) {
+        state.team_panel_open = true;
+    }
     if (actions.loadout_screen_select.has_value()) {
         static_cast<void>(chooseLoadout(state, death, view, actions.loadout_screen_select->index,
                                         actions.loadout_screen_select->loadout));
@@ -225,12 +287,12 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
     if (!in.session->tutorial_active) {
         if (actions.pick_team.has_value()) pickTeam(state, *actions.pick_team, ids, requests);
         if (actions.auto_team) requestAutoTeam(state, ids, requests);
-        if (actions.spectate) requestSpectate(state, *in.view, ids, requests);
+        if (actions.spectate) requestSpectate(state, screen, *in.view, ids, requests);
     }
     if (actions.funnel_loadout.has_value()) {
-        chooseSavedLoadout(state, death, view, actions.funnel_loadout->index,
-                           actions.funnel_loadout->loadout, actions.funnel_loadout->name,
-                           in.now_ns);
+        chooseSavedLoadout(state, screen, death, view, actions.funnel_loadout->index,
+                           actions.funnel_loadout->loadout, actions.funnel_loadout->name, in.now_ns,
+                           in.config->auto_close_spawn_screen, in.session->tutorial_active);
     }
     if (actions.confirm_remembered_spawn) {
         confirmRemembered(state, screen, death, in, context, ids, requests);
@@ -244,11 +306,15 @@ void syncFunnelFromView(FunnelState& state, SessionView const& view) {
     if (ui::teamPlayable(local.server_team, state.join_funnel.team_count)) {
         state.server_team = local.server_team;
     }
-    static_cast<void>(ui::adoptServerTeam(&state.join_funnel, local.server_team));
+    std::optional<std::uint8_t> const team_before = state.join_funnel.team;
+    if (ui::adoptServerTeam(&state.join_funnel, local.server_team)) state.team_panel_open = false;
     if (local.forced_team_moves != state.seen_forced_team_moves) {
         state.seen_forced_team_moves = local.forced_team_moves;
-        static_cast<void>(ui::adoptForcedTeam(&state.join_funnel, local.server_team));
+        if (ui::adoptForcedTeam(&state.join_funnel, local.server_team)) {
+            state.team_panel_open = false;
+        }
     }
+    forgetSpotOnTeamChange(state, team_before);
 }
 
 void startWatching(FunnelState& state, ScreenState& screen) {

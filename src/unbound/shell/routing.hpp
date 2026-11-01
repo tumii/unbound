@@ -247,10 +247,10 @@ struct RoutingState {
 ///   press lies on a spectator HUD control or on the shown SPAWN NOW button (false for any other
 ///   event). `relative_mouse` is whether the window holds the mouse in relative mode.
 ///   `view_keys_allowed` and `slice_toggle_allowed` are the tutorial and view-policy gates of
-///   the view keys and the side-view key; `funnel_input_live` and `can_request_spawn` are
-///   ui::funnelInputLive and ui::canRequestSpawn of the join funnel. The two binding sets are the
-///   kill-cam's key sets (killcam_bindings) and the in-play release sets (play_release_bindings),
-///   never null.
+///   the view keys and the side-view key; `funnel_input_live` is ui::funnelInputLive of the join
+///   funnel; `map_active` is ui::FunnelPanels::map_active of the funnel: a left press on the spawn
+///   screen picks a spawn. The two binding sets are the kill-cam's key sets (killcam_bindings) and
+///   the in-play release sets (play_release_bindings), never null.
 ///   Terms the handler list of routeEventStep uses: "in play" is app_mode == k_playing, "on the
 ///   spawn screen" is k_birds_eye_select_spawn, "connecting" is k_connecting; "a mouselook
 ///   backend" is in.supports_mouselook; "in a replay" is session->replay_mode, "the tutorial"
@@ -280,7 +280,7 @@ struct RouteContext {
     bool view_keys_allowed = true;
     bool slice_toggle_allowed = true;
     bool funnel_input_live = false;
-    bool can_request_spawn = false;
+    bool map_active = false;
     bool has_remembered_spawn = false;
     bool have_live_pick = false;
     bool map_pan_active = false;
@@ -491,7 +491,7 @@ void beginRouteFrame(RoutingState& state);
 ///     spectating in play on a mouselook backend without ImGui wanting the mouse; HudPress for a
 ///     left press while spectating or in a replay, in play, without ImGui wanting the mouse and
 ///     with the mouse not relative; then MapPanStart for a right press on the spawn screen, or
-///     MapPress (with the event's world_pick) for a left press there with can_request_spawn; both
+///     MapPress (with the event's world_pick) for a left press there with map_active; both
 ///     only without ImGui wanting the mouse, so a press on a panel over the map starts no pan
 ///     and no pick. The releases and the pan motion below do not read want_capture_mouse: a
 ///     yielded press sets neither have_live_pick nor map_pan_active (so MapRelease and MapPan

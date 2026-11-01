@@ -29,16 +29,18 @@ struct DeathZoom {
 /// \brief The death state carried from frame to frame.
 /// \detail The death module and the funnel (shell/funnel.hpp) write each other's state; this is
 ///   the accepted design, unlike a single writer per state datum. The death module writes into
-///   FunnelState: map_edit_mode (cleared by a death edge and the held re-spawn), have_live_pick
-///   and map_pan_active (leaveSpawnPicks, whenever it returns to play or opens the spawn screen),
-///   spawn_exit_refused_at_ns and map_view_reset_pending (noteSpawnScreenOpened, when it opens the
-///   spawn screen), and remembered_spawn, spawn_pick_refused and published_spawn (publishRespawn,
-///   for the held re-spawn a death publishes). The funnel writes into DeathState: had_real_spawn
-///   (cleared on a mode change), awaiting_respawn and automatic_respawn_in_flight
-///   (noteRespawnPublished, on a published spawn), loadout_repick_pending (a loadout pick while
-///   the body is held), spawn_release_latched (a release asked for before the body is ready), and
-///   killcam_grace_until_ns, death_zoom and pending_crater_zoom (releaseSpawn and openSpawnScreen,
-///   which it calls for K, M, SPAWN NOW and the release).
+///   FunnelState: map_edit_mode (cleared by a death edge and the held re-spawn), have_live_pick,
+///   map_pan_active, team_panel_open and reopen_with_spot (leaveSpawnPicks, whenever it returns to
+///   play or opens the spawn screen), spawn_exit_refused_at_ns and map_view_reset_pending
+///   (noteSpawnScreenOpened, when it opens the spawn screen), and remembered_spawn,
+///   spawn_pick_refused and published_spawn (publishRespawn, for the held re-spawn a death
+///   publishes). The funnel writes into DeathState: had_real_spawn (cleared on a mode change),
+///   awaiting_respawn and automatic_respawn_in_flight (noteRespawnPublished, on a published spawn),
+///   loadout_repick_pending (a loadout pick while the body is held),
+///   loadout_repick_closed_screen (that pick also closed the spawn screen), spawn_release_latched
+///   (a release asked for before the body is ready), and killcam_grace_until_ns, death_zoom and
+///   pending_crater_zoom (releaseSpawn and openSpawnScreen, which it calls for K, M, SPAWN NOW and
+///   the release).
 /// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
 struct DeathState {
     /// A respawn was published and its body has not arrived alive yet: the stale dead snapshots
@@ -76,6 +78,9 @@ struct DeathState {
     /// A loadout pick while the body waits for SPAWN NOW: the frame re-spawns it held with the
     /// new loadout.
     bool loadout_repick_pending = false;
+    /// The pending loadout pick closed the spawn screen this frame: the re-spawn is still owed
+    /// though app_mode is already k_playing.
+    bool loadout_repick_closed_screen = false;
     /// This frame: a kill-cam is on screen (the published one, unless the shell left it).
     bool killcam_on = false;
     /// This frame: the after-death view has been on screen for app::killCamSkipDelay.
@@ -162,8 +167,11 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   funnel.map_edit_mode as the watching start left them (startWatching sets k_playing and ends
 ///   map-edit mode). "Watching" is funnel.join_funnel.watching. "Publish the held re-spawn" ends
 ///   map-edit mode and, with a remembered spot, calls publishRespawn at it with
-///   state.had_real_spawn; without one nothing is published. In this order ("land" and "dismiss"
-///   as applyDeathCommand defines them; "held" is heldForRelease of the view):
+///   state.had_real_spawn; without one nothing is published. A loadout_repick_pending is consumed
+///   here: a held body with a remembered spot, off map-edit mode, on the spawn screen or with
+///   loadout_repick_closed_screen, gets the held re-spawn (noteRespawnPublished when published,
+///   app_mode untouched); in play without that flag nothing is published. In this order ("land" and
+///   "dismiss" as applyDeathCommand defines them; "held" is heldForRelease of the view):
 ///   - A kill-cam entering (on, none shown) becomes the shown one, starts the after-death clock
 ///     when unset, ends the grace, the picks end and k_playing. A kill-cam leaving (off, one
 ///     shown) clears the shown one and, when the view's kill-cam end count rose and the shell did
@@ -181,8 +189,10 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   - A latched release lapses when nothing is held or in flight, off k_playing or with a
 ///     kill-cam on; else, once the body is release-ready, the latch clears and it fires
 ///     (releaseSpawn).
-///   - A pending loadout re-pick clears; held, with a remembered spot, on the spawn screen and not
-///     in map-edit mode, it publishes the held re-spawn (noted when published).
+///   - A pending loadout re-pick clears, and loadout_repick_closed_screen with it, the frame the
+///     pick was made; held, with a remembered spot, on the spawn screen or with
+///     loadout_repick_closed_screen, and not in map-edit mode, it publishes the held re-spawn
+///     (noted when published).
 ///   - A body sets had_real_spawn. A live body (armor above 0) clears awaiting_respawn and the
 ///     automatic respawn, and leaves a spawn screen for play unless in map-edit mode or held.
 ///     Otherwise, outside a tutorial, in play, with nothing awaited, not watching, and no kill-cam,
