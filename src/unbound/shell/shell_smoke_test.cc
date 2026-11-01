@@ -181,6 +181,46 @@ TEST_F(ShellSmokeTest, PressOutsideTheZonesVeilsTheMapUntilTheFadeEnds) {
     EXPECT_FLOAT_EQ(faded.frame.overlays.spawn_zone_veil, 0.0F);
 }
 
+// The first walk closes on the spawn pick; M with a spot is a reopen a loadout key closes, unless
+// the setting is off, and then Escape leaves.
+TEST_F(ShellSmokeTest, FirstWalkThenReopensCloseOnALoadoutKeyAsTheSettingSays) {
+    m_bindings.map.keys[0] = k_key_q;
+    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    ShellOutputs const spawn = frame(view(false), {press, release});
+    ASSERT_TRUE(spawn.requests.respawn.has_value());
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    (void)frame(view(true));
+
+    (void)frame(view(true), {keyDown(k_key_q)});
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_TRUE(m_state.funnel.reopen_with_spot);
+    (void)frame(view(true), {keyDown(k_key_1)});
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+
+    m_config.auto_close_spawn_screen = false;
+    (void)frame(view(true), {keyDown(k_key_q)});
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    (void)frame(view(true), {keyDown(k_key_1)});
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    (void)frame(view(true), {keyDown(k_key_escape)});
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+}
+
+// F8 on a fresh join: the watch start ends the spawn screen.
+TEST_F(ShellSmokeTest, SpectateOnAFreshJoinClosesTheScreen) {
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    ShellOutputs const spectate = frame(view(false), {keyDown(k_key_f8)});
+    ASSERT_TRUE(spectate.requests.team.has_value());
+    EXPECT_TRUE(spectate.requests.team->spectate);
+    for (int i = 0; i < 3 && m_state.screen.app_mode != AppMode::k_playing; ++i) {
+        (void)frame(view(false));
+    }
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+}
+
 // V, G, S through stepShell in play, with the default voice-menu key (V) and move-back key (S):
 // one VoiceRequest in the S frame only, the menu shown while open, and S's gameplay action
 // masked in the frame the menu took it, released after.
