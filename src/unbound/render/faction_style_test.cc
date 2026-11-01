@@ -87,10 +87,10 @@ TEST(FactionStyleTest, EachFactionWearsItsSkin) {
     EXPECT_EQ(factionStyle(Faction::k_deep).mesh.skin, SkinStyle::k_plate_mail);
 }
 
-TEST(FactionStyleTest, CoreWearsTheTwinDomesAndTheOthersTheDefaultHelmet) {
+TEST(FactionStyleTest, EachFactionWearsItsHelmet) {
     EXPECT_EQ(SuitMeshStyle{}.helmet, HelmetStyle::k_compound_optics);
     EXPECT_EQ(factionStyle(Faction::k_core).mesh.helmet, HelmetStyle::k_twin_domes);
-    EXPECT_EQ(factionStyle(Faction::k_merc).mesh.helmet, HelmetStyle::k_compound_optics);
+    EXPECT_EQ(factionStyle(Faction::k_merc).mesh.helmet, HelmetStyle::k_slit_visor);
     EXPECT_EQ(factionStyle(Faction::k_deep).mesh.helmet, HelmetStyle::k_compound_optics);
 }
 
