@@ -15,6 +15,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
@@ -1817,8 +1818,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             }
         }
         if (part.kind == BodyPartKind::k_head) {
-            meshes[i].base = buildHelmetShellMesh(suit);
-            if (layout.chin_shell) meshes[i].armor = chinShell(suit, joint);
+            meshes[i].base = buildHelmetStyleMeshes(suit, style.helmet).shell;
+            if (layout.chin_shell && style.helmet == render::HelmetStyle::k_compound_optics) {
+                meshes[i].armor = chinShell(suit, joint);
+            }
         }
     }
     auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {
