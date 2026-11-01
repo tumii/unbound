@@ -241,6 +241,7 @@ void drawColumnPanel(char const* window_name, char const* title, ui::PanelRect c
                         ImVec2(ui::k_funnel_panel_padding_px, ui::k_funnel_panel_padding_px));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                         ImVec2(ImGui::GetStyle().ItemSpacing.x, ui::k_funnel_row_gap_px));
+    // ISSUE 26-11-01-02 A NoInputs panel passes presses to the map.
     ImGuiWindowFlags const flags =
         k_funnel_window_flags |
         (state == ui::PanelState::k_locked ? ImGuiWindowFlags_NoInputs : ImGuiWindowFlags_None);

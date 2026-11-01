@@ -411,7 +411,6 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-HUD-16 Odd sizes via `configs/<set>.graphics.cfg` (`window_mode = windowed`): 1600x900, 1366x768, 1280x1024, and 2560x1080 if the desktop allows. Correct: no overlap; on 1280x1024 the bars keep their 720p length (no re-fit) and nothing touches. Wrong: an element off screen or overlapping.
 - P-HUD-17 Clicks at scale, 1920x1080 and 1600x900: open Escape, change a value with a drag and by click-to-type; open L, pick from a combo at the bottom of the left column; type in chat; on the map screen click a team, a loadout and Spawn Here; in F8 click a list row, scrub the replay timeline and the speed dial. Correct: every click hits the widget under the cursor. Wrong: an offset that grows toward the bottom-right (scale applied twice or not at all).
 - P-HUD-18 Layering: on the map screen the Loadout panel shows no `ms`/`fps` beside or through it (they are hidden there and under menus, shown in play); with Escape open no HUD shows through; in third person (C) no nameplate on your own suit, crosshair and laser clear. Correct: a remote nameplate near the top passes under the event log, a CAPTURE/RETURN marker passes under the kill feed. Wrong: any world label over a HUD element or window. Judge: an enemy nameplate behind the unplated announcement lines is unreadable while a line shows; acceptable?
-- P-HUD-19 Join prompts: fresh join on `rolling_hills` CTF. Correct: "CHOOSE YOUR TEAM", "CHOOSE YOUR LOADOUT" and "CHOOSE YOUR SPAWN POINT" all in the right column under the Loadout panel, never over the map or its spawn zones; no button under the first two; at 1280x768 the east spawn circle of `slice_valley` is uncovered.
 - P-HUD-21 Spawn veil (`./play` on the tutorial map, 3D, past the map step (M); then skatepark in a team mode: F1, then the spawn screen):
   - Click a pillar's side or an empty field: everything greys for about a second except the coloured spawn discs, then fades (Wrong: no grey, or the zones grey too; Over: grey that never fades, or grey on a valid click).
   - Click inside a disc: no grey, the pick lands.
@@ -753,6 +752,21 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Check both with a body (the host in intermission) and as a spectator: the view is the winner's, your live body is not drawn in the recorded world. Your own HUD stays up with a body (issue 26-10-29-21 (a)): judge it.
   - CTF: "Fastest grab" shows the grabber's view of the grab. Count and ratio awards are not clickable.
   - Wrong: wrong moment or player, the K/M death prompt, or the game thinking you died.
+
+## FUNNEL Spawn screen column
+
+- P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
+- P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a dim title, SELECT LOADOUT bright, SELECT SPAWN at the in-between brightness. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
+- P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
+- P-FUNNEL-04 Alive, press M. Correct: loadout and spawn both active. Pick another loadout: back in your body at once, it applies at the next spawn. M, drag a new spot: back in your body; die: you respawn there.
+- P-FUNNEL-05 Die and wait in the spawn hold, M, pick a loadout. Correct: back in the hold, the held body in the new loadout. Repeat with a spot. Wrong: the old loadout on release.
+- P-FUNNEL-06 Settings, advanced, `auto_close_spawn_screen` off, repeat P-FUNNEL-04. Correct: the screen stays after each pick; M or Escape leaves (to the body alive, the hold dead), and the change acts without a restart.
+- P-FUNNEL-07 M, click SELECT TEAM: the team buttons and board return, CORE glowing. Click CORE: the panel closes, nothing else changed. Click it again, pick DEEP: SELECT LOADOUT active again and a new spot needed.
+- P-FUNNEL-08 From M, L, change a loadout's name and suit, close L. Correct: back on M, the row shows the new name and letter, M did not close.
+- P-FUNNEL-09 Pick SPECTATE: the screen closes into the spectator cameras. Press M: SELECT TEAM active with SPECTATE glowing, the board over the lower panels.
+- P-FUNNEL-10 Repeat P-FUNNEL-01 to 03 at 1920x1080 and with the 2D backend.
+- P-FUNNEL-11 Not photographed, check by eye: a four-team mode's column fits at 1280x720; a full suit greys its row; teamless layout; the refusal nag border on a refused M or Escape; AUTO and DEEP glow; FORFEIT as a duelist; a long loadout name and a long Edit key label; a dark team colour override on a glowing button.
+- P-FUNNEL-12 Board on a full server: long player names, a four- or five-digit score, 12 + 12 players. Correct: every digit visible, both totals, "+N more" per team, no row sliced. Wrong: a clipped score. Over-corrected: names cut to nothing.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 

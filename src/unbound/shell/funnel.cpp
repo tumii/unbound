@@ -41,6 +41,7 @@ void pickTeam(FunnelState& state, std::uint8_t team, RequestState& ids, ShellReq
 }
 
 /// \brief An auto-team request: the funnel waits for the server's answer.
+// ISSUE 26-11-01-03 The respawn key can publish on the old team while this is pending.
 void requestAutoTeam(FunnelState& state, RequestState& ids, ShellRequests& requests) {
     ui::requestAutoTeam(&state.join_funnel);
     state.team_panel_open = false;

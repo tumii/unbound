@@ -241,6 +241,7 @@ struct ScoreboardBlock {
 ///   block. ScoreRow does not identify the local player, so the local row gets no special place.
 ///   A block dealt no row shows neither players nor a k_more row. The fixed rows are always
 ///   returned, so a `row_capacity` below their count yields more rows than `row_capacity`. Pure.
+// ISSUE 26-11-01-04 ScoreRow does not identify the local player, so its row can fold.
 [[nodiscard]] inline std::vector<ScoreboardBlock> fitScoreboardBlocks(
     std::vector<ScoreboardBlock> const& blocks, std::vector<unbound::ScoreRow> const& rows,
     std::size_t row_capacity) {
