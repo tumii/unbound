@@ -1,5 +1,7 @@
 #pragma once
 
+// ISSUE 26-11-01-05 k_loadout_screen_key_hint is read by no production code.
+
 // The join funnel's key hints and spawn-pick refusal texts: the words the spawn screen's panels
 // (ui/funnel_panels.hpp) and the picker print, named once so they never advertise different keys.
 // The loadout-screen hint is read only by the test that pins it to the schema default.

@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D10, O5
+Next: D11, O5
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -15,6 +15,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D7: The `STATUS.md` rewrite of the funnel waits for plan 4, when the behaviour is reachable by a player; the bullet is out of date between plans 2 and 4.
 - D8: Funnel plan 4: the compact board had to fit its rect, which the plan did not design. I chose "+N more" per team, absent rows folded first, top scorers kept. My round 2 brief also asked for full KILLS and DEATHS headers, against the plan's "name, K, D, SCORE" (see O2).
 - D9: The local player's row is not pinned on the compact board, because that needs new wire data; filed as 26-11-01-04.
+- D10: The plan 5 coder ended its comment round without a report; I checked its commit on the branch and relied on the merge gate.
 
 ## Open points for the developer
 
@@ -48,3 +49,9 @@ Checklist: issues touched (26-11-01-00, kill-cam M, code link); STATUS deferred 
 The spawn screen is the three-panel column with the compact board. Two rounds: the board clipped a two-team roster, then its stat columns locked narrow and showed wrong digits; both closed, plus the backdrop that did not dim. Critic mergeable, reviewer mergeable; the states in P-FUNNEL-11 and 12 are unphotographed.
 MERGED 3a910d8, 521 + 2.
 Checklist: STATUS touched (Join funnel); issues touched (26-11-01-01 to 04, code links); PLAYTEST touched (new FUNNEL section, P-HUD-19 deleted); MAP touched (`shell_panels`, `scene_fixtures`); KEYS unchanged (no binding changed); plan deleted; worktree and branch removed.
+
+### spawn-funnel-5-cleanup
+
+Join prompt, exit-refusal prompt, dialog layout rule and the panel confirm action deleted; two test targets went with them. One comment-only round.
+MERGED 606d97f, 519 + 2.
+Checklist: issues touched (26-09-02-00 and 26-10-25-01 deleted by the coder, 26-11-01-05 new, 26-09-30-05 reworded); PLAYTEST touched (P-HUD-17, P-CFG-25); MAP touched (`ui` list); STATUS, KEYS unchanged; plans 1 and 5 deleted; worktree and branch removed.
