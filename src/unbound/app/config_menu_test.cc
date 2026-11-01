@@ -317,8 +317,8 @@ TEST(ConfigMenuFieldAppliesLiveTest, WholeSoundAndRecordingDomainsAreLive) {
     EXPECT_GT(recording, 0);
 }
 
-// The game domain splits by key: colours, speed unit, kill-cam, tilt and FOV are live; view mode,
-// third-person cameras and spectator flight need a relaunch.
+// The game domain splits by key: colours, speed unit, kill-cam, auto-close of the spawn screen,
+// tilt and FOV are live; view mode, third-person cameras and spectator flight need a relaunch.
 TEST(ConfigMenuFieldAppliesLiveTest, GameDomainIsLiveExceptViewModeThirdAndSpectatorKeys) {
     bool saw_live = false;
     bool saw_restart = false;

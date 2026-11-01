@@ -17,8 +17,8 @@
 #include "unbound/game/suit_cap.hpp"
 
 // The spawn screen's three-panel funnel as pure rules: which panel is active, what is dimmed,
-// when the screen closes, what a loadout row reads and where each panel sits. Renderer-free, so
-// the behaviour is unit-tested without a window.
+// when the screen closes, what a loadout row reads and where each panel sits. Data and rules only,
+// no drawing, so the behaviour is unit-tested without a window.
 namespace unbound::ui {
 
 /// \brief How one of the spawn screen's three panels draws and whether it takes clicks.
@@ -34,6 +34,7 @@ inline constexpr float k_done_panel_alpha = 0.2F;
 /// \brief The veil alpha over an inactive map (FrameScene::spawn_zone_veil).
 inline constexpr float k_map_inactive_veil_alpha = 0.8F;
 
+/// \brief The titles a collapsed panel shows.
 inline constexpr char const* k_team_panel_title = "SELECT TEAM";
 inline constexpr char const* k_loadout_panel_title = "SELECT LOADOUT";
 inline constexpr char const* k_spawn_panel_title = "SELECT SPAWN";
@@ -150,7 +151,8 @@ struct SuitCount {
 };
 
 /// \brief The readout for `suit` on `team`.
-/// \pre `suit` is a valid SuitType; team <= k_max_teams.
+/// \pre `suit` is a valid SuitType; `team` may be any value, an unplayable team (not
+///   teamPlayable(team, match.team_count), e.g. k_spectator_team) has an unlimited cap.
 /// \detail in_suit = others_in_suit + 1 when local_body_suit is set, local_body_team == team and
 ///   *local_body_suit == suit, else others_in_suit. cap is nullopt when the suit's
 ///   match.suit_cap_thirds entry is >= k_suit_cap_unlimited or !teamPlayable(team,
