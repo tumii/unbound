@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D11, O5
+Next: D13, O5
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -16,6 +16,8 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D8: Funnel plan 4: the compact board had to fit its rect, which the plan did not design. I chose "+N more" per team, absent rows folded first, top scorers kept. My round 2 brief also asked for full KILLS and DEATHS headers, against the plan's "name, K, D, SCORE" (see O2).
 - D9: The local player's row is not pinned on the compact board, because that needs new wire data; filed as 26-11-01-04.
 - D10: The plan 5 coder ended its comment round without a report; I checked its commit on the branch and relied on the merge gate.
+- D11: Faction plans run one at a time in the series' order, though the series allows chain 7-9 beside chain 2-6: the merges touching `entity_effects` serialise anyway, and each plan's art review runs in its own worktree.
+- D12: `PLAN-faction-style-axis` stays with `Status: done` until the series ends (it holds the series list and the brief). No art-critic pass on it: nothing visible changes; I ran `faction_a_lineup.sh` and looked at the front shot, nine suits differing by colour only. The STATUS clause its step 5 names waits for one faction bullet at the end of the series, because STATUS sits at its cap.
 
 ## Open points for the developer
 
@@ -55,3 +57,9 @@ Checklist: STATUS touched (Join funnel); issues touched (26-11-01-01 to 04, code
 Join prompt, exit-refusal prompt, dialog layout rule and the panel confirm action deleted; two test targets went with them. One comment-only round.
 MERGED 606d97f, 519 + 2.
 Checklist: issues touched (26-09-02-00 and 26-10-25-01 deleted by the coder, 26-11-01-05 new, 26-09-30-05 reworded); PLAYTEST touched (P-HUD-17, P-CFG-25); MAP touched (`ui` list); STATUS, KEYS unchanged; plans 1 and 5 deleted; worktree and branch removed.
+
+### faction-style-axis
+
+`render/faction_style`: one mesh table per faction, every suit and debris draw reads its own. No visible change. One comment-only round.
+MERGED eb8fed1, 520 + 2.
+Checklist: MAP touched (`faction_style`); STATUS deferred (D12); issues, PLAYTEST, KEYS unchanged; plan kept as done; worktree and branch removed.
