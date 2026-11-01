@@ -653,6 +653,16 @@ TEST_F(FunnelTest, ConfirmRememberedSpawnWithoutASpotDoesNothing) {
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
 }
 
+// The tutorial drops the panels' team actions, not the confirm key.
+TEST_F(FunnelTest, TutorialConfirmRememberedSpawnStillConfirmsTheSpot) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    command(ConfirmRememberedSpawn{});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+}
+
 // --- RespawnKey ---
 
 TEST_F(FunnelTest, RespawnKeyWithALiveBodyInPlayAsksToDie) {
