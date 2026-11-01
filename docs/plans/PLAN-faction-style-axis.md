@@ -1,6 +1,6 @@
 # PLAN-faction-style-axis: a faction axis for the drawn suit
 
-Status: ready
+Status: done
 Pair: normal
 Backlog source: developer brief in the planning session of the faction series (no backlog file); quoted in full under "Developer brief" below. Every plan of the series quotes the part it implements.
 Concept sources: `docs/background/suit.md` ("Each faction builds the same classes in its own style and three colours"), `docs/background/world.md` ("The faction (CORE, DEEP, MERC) is livery and style only"; "Team matches are CORE against DEEP. Free-for-all matches are played as MERC"), `docs/background/core.md`, `deep.md`, `merc.md` "Suit style". No `guidance/` row covers suit art; `guidance/deviation-thruster-orb-pairs.md` (orb count) is untouched.
