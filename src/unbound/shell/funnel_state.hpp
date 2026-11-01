@@ -95,12 +95,13 @@ struct FunnelState {
     /// The spawn screen opened and the app has not reset the map view to the whole-map fit yet
     /// (takeFunnelAppEffects).
     bool map_view_reset_pending = false;
-    /// The player reopened SELECT TEAM on the spawn screen. A confirm that returns to play leaves
-    /// it set until the next opening clears it; only the spawn screen reads it.
+    /// The player reopened SELECT TEAM on the spawn screen. A confirm or a watch start that
+    /// returns to play leaves it set until the next opening clears it; funnelPanelsOf reads it
+    /// every frame, but it has effect only on the spawn screen.
     bool team_panel_open = false;
     /// The spawn screen on screen was opened by M while ui::reopenWithSpot held: the only screen
-    /// GameConfig::auto_close_spawn_screen governs. A confirm that returns to play leaves it set
-    /// until the next opening clears it; only the spawn screen reads it.
+    /// GameConfig::auto_close_spawn_screen governs. A confirm or a watch start that returns to
+    /// play leaves it set until the next opening clears it; only spawn-screen picks read it.
     bool reopen_with_spot = false;
     /// The team button under the mouse, as the last frame's panel reported it.
     std::optional<std::uint8_t> hovered_team;

@@ -36,8 +36,9 @@ struct DeathZoom {
 ///   spawn_pick_refused and published_spawn (publishRespawn, for the held re-spawn a death
 ///   publishes). The funnel writes into DeathState: had_real_spawn (cleared on a mode change),
 ///   awaiting_respawn and automatic_respawn_in_flight (noteRespawnPublished, on a published spawn),
-///   loadout_repick_pending (a loadout pick while the body is held), spawn_release_latched (a
-///   release asked for before the body is ready), and killcam_grace_until_ns, death_zoom and
+///   loadout_repick_pending (a loadout pick while the body is held),
+///   loadout_repick_closed_screen (that pick also closed the spawn screen), spawn_release_latched
+///   (a release asked for before the body is ready), and killcam_grace_until_ns, death_zoom and
 ///   pending_crater_zoom (releaseSpawn and openSpawnScreen, which it calls for K, M, SPAWN NOW and
 ///   the release).
 /// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
@@ -188,8 +189,10 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   - A latched release lapses when nothing is held or in flight, off k_playing or with a
 ///     kill-cam on; else, once the body is release-ready, the latch clears and it fires
 ///     (releaseSpawn).
-///   - A pending loadout re-pick clears; held, with a remembered spot, on the spawn screen and not
-///     in map-edit mode, it publishes the held re-spawn (noted when published).
+///   - A pending loadout re-pick clears, and loadout_repick_closed_screen with it, the frame the
+///     pick was made; held, with a remembered spot, on the spawn screen or with
+///     loadout_repick_closed_screen, and not in map-edit mode, it publishes the held re-spawn
+///     (noted when published).
 ///   - A body sets had_real_spawn. A live body (armor above 0) clears awaiting_respawn and the
 ///     automatic respawn, and leaves a spawn screen for play unless in map-edit mode or held.
 ///     Otherwise, outside a tutorial, in play, with nothing awaited, not watching, and no kill-cam,
