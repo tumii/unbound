@@ -6,9 +6,14 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
 #include <limits>
 #include <numbers>
 #include <set>
+#include <sstream>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
@@ -195,14 +200,40 @@ TEST(SkinPatternSwitchTest, EachPatternMapsToItsEnumeratorValue) {
     EXPECT_EQ(skinPatternSwitch(SkinPattern::k_plate_mail), 1.0f);
     EXPECT_EQ(skinPatternSwitch(SkinPattern::k_hex_lattice), 2.0f);
     EXPECT_EQ(skinPatternSwitch(SkinPattern::k_rough_skin), 3.0f);
+    EXPECT_EQ(skinPatternSwitch(SkinPattern::k_milk_shell), 4.0f);
+    EXPECT_EQ(skinPatternSwitch(SkinPattern::k_glass_orb), 5.0f);
 }
 
 TEST(SkinPatternSwitchTest, ThePatternsHaveDifferentSwitches) {
-    std::set<float> const switches{skinPatternSwitch(SkinPattern::k_none),
-                                   skinPatternSwitch(SkinPattern::k_plate_mail),
-                                   skinPatternSwitch(SkinPattern::k_hex_lattice),
-                                   skinPatternSwitch(SkinPattern::k_rough_skin)};
-    EXPECT_EQ(switches.size(), 4u);
+    std::set<float> const switches{
+        skinPatternSwitch(SkinPattern::k_none),        skinPatternSwitch(SkinPattern::k_plate_mail),
+        skinPatternSwitch(SkinPattern::k_hex_lattice), skinPatternSwitch(SkinPattern::k_rough_skin),
+        skinPatternSwitch(SkinPattern::k_milk_shell),  skinPatternSwitch(SkinPattern::k_glass_orb)};
+    EXPECT_EQ(switches.size(), 6u);
+}
+
+// The shader's mirror of the enum, read from its source.
+TEST(SkinPatternSwitchTest, TheShaderDeclaresTheSameValues) {
+    char const* const root = std::getenv("TEST_SRCDIR");
+    ASSERT_NE(root, nullptr);
+    std::ifstream file(std::string(root) + "/_main/src/unbound/render/shaders/entity.frag");
+    ASSERT_TRUE(file.good());
+    std::stringstream source;
+    source << file.rdbuf();
+    std::string const text = source.str();
+    for (auto const& [name, pattern] : {std::pair{"k_skin_none", SkinPattern::k_none},
+                                        std::pair{"k_skin_plate_mail", SkinPattern::k_plate_mail},
+                                        std::pair{"k_skin_hex_lattice", SkinPattern::k_hex_lattice},
+                                        std::pair{"k_skin_rough_skin", SkinPattern::k_rough_skin},
+                                        std::pair{"k_skin_milk_shell", SkinPattern::k_milk_shell},
+                                        std::pair{"k_skin_glass_orb", SkinPattern::k_glass_orb}}) {
+        SCOPED_TRACE(name);
+        std::string const declaration = std::string("const int ") + name + " = ";
+        std::size_t const at = text.find(declaration);
+        ASSERT_NE(at, std::string::npos);
+        EXPECT_EQ(std::strtof(text.c_str() + at + declaration.size(), nullptr),
+                  skinPatternSwitch(pattern));
+    }
 }
 
 TEST(DrawPatternOfTest, PlateMailSkinDrawsPlateMail) {
