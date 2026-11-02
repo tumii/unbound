@@ -10,3 +10,5 @@ Art critic, on the shipped tubes:
 - [ ] (d) Mesh tubes are primitives (per piece a sphere plus a cylinder or box, plus stripe chains), about 80 per tube, 320 per medium or heavy agent; the plan's swept 16x12 mesh and its draw-budget claim are unmeasured.
 - [ ] (e) The stripes cannot be observed by a test (no draw sink); only `tubeDrawSegments` is tested.
 Done when the tubes read as flexible tubes curling onto the guns at rest and the draw cost is measured.
+
+The CORE tentacle has the same cost: 26 spheres of 720 triangles each, about 22k per utility arm and 15k for the large arm against about 3.7k and 2.7k for jointed arms. Interior spheres show only a lune as wide as the local turn, so a low sphere of 12x8 would save about 12k per arm.
