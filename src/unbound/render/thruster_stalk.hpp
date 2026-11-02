@@ -80,6 +80,7 @@ struct ThrusterStalk {
 ///   k_thruster_tentacle_end_clearance_mm`: `A <= 0` gives an empty path; otherwise every sample
 ///   with `arc_mm < A`, in order, then `tubeSampleAt(path, A)`. So the last ball's centre is `R +
 ///   k_thruster_tentacle_end_clearance_mm` of arc before the path's end. Pure, deterministic.
+/// \todo ISSUE 26-11-02-07 Thruster stalks on a strong fold
 [[nodiscard]] std::vector<TubeSample> thrusterTentaclePath(std::span<TubeSample const> path);
 
 }  // namespace unbound::render

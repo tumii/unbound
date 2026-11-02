@@ -384,6 +384,10 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-REN-39 Same match, the heavy with a heavy weapon idle (tilted back) seen from behind at 3 m: no blade inside the weapon.
   - Also check by eye, unphotographed: stitch marks at 30 m; a MERC debris head keeps its slit; the heavy's stowed mortar from the side; the idle and utility arms against the blades (issue 26-11-02-00); a dotted line where a blade meets a facet, in motion.
   - Also check by eye, unphotographed: class read at 50 m from the side, one suit alone; the chest in motion; a held gun against the wedge chest; the heavy's shoulder shell from the side (issue 26-11-02-01).
+- P-REN-40 `./play`, local match, team CORE, heavy; third person, `suit_model mesh`. Stand, then jet up, forward, sideways (dash) and down. Correct: each orb's place holds a short, thick striped trunk, straight at idle with a dimly glowing disc at its end; jetting, each firing nozzle turns away from the motion with the trunk bending into it, and the flame leaves at the spot a MERC orb's flame would. Wrong: flames starting elsewhere, nozzles facing away from their flame, trunks snapping between poses. Over-corrected: trunks so bright they read as extra limbs from 20 m. On a strong fold the disc is covered and the stripes shrink to specks (ISSUE 26-11-02-07): judge whether that stands. Scene: `tools/scene_viewer/scenes/faction_d_thrusters.sh`.
+- P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
+- P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
+- P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
 
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
