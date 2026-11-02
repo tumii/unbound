@@ -2690,6 +2690,7 @@ cc_library(
         ":suit_mesh",
         ":suit_model",
         ":suit_render",
+        ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
         ":visuals",
