@@ -4,9 +4,11 @@
 # at 200ms, a medium's throw cycle from the side and a light at idle from the side.
 # Output: <out>/<faction>_{heavy_back,medium_throw,light_idle}/.
 # Correct: CORE's utility arm and large arm are one smooth round tube from the pack to the gripper
-# with three glowing stripes following it, the gripper and held items where MERC's are; MERC and
-# DEEP keep their jointed arms of cylinders and balls. Wrong: kinks or gaps at the old joints, the
-# tube missing the hub, stripes off the tube, a CORE arm through the helmet. Extra arguments after
+# with three glowing stripes following it, the gripper and held items where MERC's are; MERC keeps
+# its jointed arm of cylinders and balls; DEEP's arms are conic sleeves in the team colour along
+# CORE's curve, a ring in the player's hue at every junction, the gripper where MERC's is. Wrong:
+# kinks or gaps at the old joints, the tube missing the hub, stripes off the tube, a CORE arm through
+# the helmet, DEEP sleeves detached, rings white or off the tube. Extra arguments after
 # the output directory go to the scene viewer. Run `bazel build //tools/scene_viewer` first; this
 # only runs the already-built binary.
 set -euo pipefail
