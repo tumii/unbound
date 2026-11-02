@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -94,6 +95,15 @@ struct Measured {
     std::int64_t first_tick_impact = 0;   ///< k_projectile hitpoints on the first damage tick
     std::int64_t first_tick_blast = 0;    ///< k_explosion hitpoints on the first damage tick
     std::int64_t first_tick_removed = 0;  ///< shield + armor the target lost on that tick
+    std::vector<std::int32_t> first_tick_impacts;  ///< each k_projectile amount of that tick
+    int damage_ticks = 0;                          ///< ticks the target took any event on
+};
+
+/// \brief What `holdFireAt` changes about its target, and whether it stops after the first hit.
+struct HoldFireOptions {
+    std::optional<std::int32_t> shield;
+    std::optional<std::int32_t> armor;
+    bool stop_after_first_damage = false;
 };
 
 /// \brief Fires `w` from a heavy at a fresh `suit` under weapon_ttk.hpp's reference condition and
@@ -109,7 +119,7 @@ struct Measured {
 ///   impact_hp + 1]`, `r` being the target suit's reduction, which a hit pays only on what reaches
 ///   armor; gravity adds a little speed to a falling round in flight and can round its hit up by
 ///   one.
-Measured holdFireAt(WeaponType w, suit::SuitType suit) {
+Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& options = {}) {
     Measured out;
     std::optional<std::pair<Loadout, InventorySlot>> const setup = heavyLoadoutWith(w);
     if (!setup) {
@@ -126,8 +136,10 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
     shooter.live.slots.current = static_cast<std::uint8_t>(setup->second);
     Loadout target_loadout;
     target_loadout.suit = suit;
-    PlayerState const target =
+    PlayerState target =
         makeAgent(k_target, suit, target_loadout, Vec3Point<ExactLength>{half_gap, 0 * mm, 0 * mm});
+    if (options.shield) target.live.vitals.shield = *options.shield;
+    if (options.armor) target.live.vitals.armor = *options.armor;
     WorldState world;
     world.rules.constraint = freeHeading();
     world.agents.push_back(shooter);
@@ -161,10 +173,15 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
         }
         PlayerState* const victim = findAgent(world, k_target);
         bool const dead = victim == nullptr || victim->live.vitals.armor <= 0;
+        bool damaged = false;
         for (DamageEvent const& d : events.damage) {
             if (d.target_agent != k_target) continue;
+            damaged = true;
             if (!out.first_damage) out.first_damage = t;
             if (t == *out.first_damage) {
+                if (d.source != DamageSource::k_explosion) {
+                    out.first_tick_impacts.push_back(d.amount);
+                }
                 (d.source == DamageSource::k_explosion ? out.first_tick_blast
                                                        : out.first_tick_impact) += d.amount;
             }
@@ -178,6 +195,7 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
                 EXPECT_LE(d.amount, hit.impact_hp + 1) << "tick " << t;
             }
         }
+        if (damaged) ++out.damage_ticks;
         if (victim != nullptr && out.first_damage == t) {
             out.first_tick_removed =
                 hp_before - victim->live.vitals.shield - victim->live.vitals.armor;
@@ -186,6 +204,7 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
             out.kill = t;
             return out;
         }
+        if (options.stop_after_first_damage && out.first_damage) return out;
         PlayerState* const anchored_shooter = findAgent(world, k_shooter);
         if (anchored_shooter == nullptr) return out;
         anchored_shooter->live.body.position = shooter.live.body.position;
@@ -208,6 +227,43 @@ TEST(WeaponTtkSimTest, DiscSOnAStationaryLightRemovesDirectPlusBlastInTheSameTic
               hit.blast_hp - suit::describe(suit::SuitType::k_light).armor_damage_reduction);
     EXPECT_LE(m.first_tick_blast, hit.blast_hp);
     EXPECT_EQ(m.first_tick_removed, m.first_tick_impact + m.first_tick_blast);
+}
+
+TEST(WeaponTtkSimTest, DiscSDirectHitsKillAFreshSuitOnTheModelledShot) {
+    WeaponType const w = WeaponType::k_disc_launcher_s;
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        Measured const m = holdFireAt(w, suit.type);
+        ASSERT_TRUE(m.kill.has_value()) << suit.name;
+        EXPECT_EQ(m.damage_ticks, hitsToKill(w, suit.type)) << suit.name;
+    }
+}
+
+// One shot of every multi-pellet row on an empty shield: each pellet that lands pays the reduction
+// on its own, so every event is a pellet's hit less the reduction and they add up to the armor
+// lost.
+TEST(WeaponTtkSimTest, AMultiPelletShotPaysTheReductionOncePerPellet) {
+    constexpr std::int32_t k_armor = 1'000'000;
+    int rows = 0;
+    for (weapon::WeaponDescription const& weapon : weapon::k_weapons) {
+        if (!isSlotDamageRow(weapon.type) || weapon.firing.pellets < 2) continue;
+        ++rows;
+        DirectHit const hit = *directHit(weapon.type);
+        for (suit::SuitDescription const& suit : suit::k_suits) {
+            SCOPED_TRACE(std::string(weapon.name) + " vs " + std::string(suit.name));
+            Measured const m = holdFireAt(
+                weapon.type, suit.type,
+                HoldFireOptions{.shield = 0, .armor = k_armor, .stop_after_first_damage = true});
+            ASSERT_GE(m.first_tick_impacts.size(), 2U);
+            std::int64_t removed = 0;
+            for (std::int32_t const amount : m.first_tick_impacts) {
+                EXPECT_GE(amount, hit.impact_hp - suit.armor_damage_reduction);
+                EXPECT_LE(amount, hit.impact_hp + 1 - suit.armor_damage_reduction);
+                removed += amount;
+            }
+            EXPECT_EQ(m.first_tick_removed, removed + m.first_tick_blast);
+        }
+    }
+    EXPECT_GT(rows, 0);
 }
 
 TEST(WeaponTtkSimTest, EverySlotRowKillsEverySuitOnTheModelledTick) {
