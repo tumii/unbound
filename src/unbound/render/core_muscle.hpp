@@ -61,6 +61,8 @@ inline constexpr float k_thigh_side_z = 0.857493f;
 ///   Held by the table's values, as the clearance clause of `buildSuitMeshes`, on every suit: at
 ///   `rounding / 2` of the abdomen above its bottom plane, the pelvis skin stands at or past the
 ///   abdomen skin on `+-x`.
+/// \todo ISSUE 26-11-02-04 CORE muscles: what the art review left open
+/// \todo ISSUE 26-11-02-05 CORE forearm mounts stand off the grown forearm
 inline constexpr std::array<CoreMuscle, 31> k_core_muscles{{
     {BodyPartKind::k_chest,
      MuscleAnchor::k_box,
