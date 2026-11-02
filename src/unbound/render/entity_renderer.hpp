@@ -309,8 +309,8 @@ class EntityRenderer {
     void addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                                 double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
-    /// \brief `addOrientedCylinder`'s placement and ignore rules on a coarse capless mesh of
-    ///   `k_entity_stripe_sides` sides: a thin glowing line along a surface.
+    /// \brief `addOrientedCylinder`'s placement and ignore rules on a coarse capless mesh: a thin
+    /// glowing line along a surface.
     void addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                            double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
 
