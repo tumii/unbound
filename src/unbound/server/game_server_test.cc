@@ -983,9 +983,9 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     EXPECT_EQ(server.roundIndex(), 1u);
 }
 
-// The PhaseTransitionsOnScoreLimit world: agent 7's round waits at the origin; one tick later
-// (live once warmup_s is 0) one-armor victim 2 is spawned onto it, so the kill lands on the next
-// tick.
+// The PhaseTransitionsOnScoreLimit world: agent 7's round flies toward the origin; one tick
+// later (live once warmup_s is 0) one-armor victim 2 is spawned in its path, so the kill lands on
+// the next tick.
 GameServer killOnFirstTicks(std::int32_t warmup_s) {
     WorldState initial;
     initial.rules.slice = Slice{};
