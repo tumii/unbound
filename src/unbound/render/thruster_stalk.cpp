@@ -4,15 +4,25 @@
 
 namespace unbound::render {
 
-ThrusterStalk thrusterStalk(Vec3<double> const& center_mm, Vec3<double> const& idle_axis,
-                            Vec3<double> const& axis, double orb_radius_mm, double outlet_depth_mm,
-                            double radius_mm) {
-    Vec3<double> const socket = center_mm - idle_axis * orb_radius_mm;
+ThrusterStalk thrusterStalk(Vec3<double> const& root_mm, Vec3<double> const& root_tangent,
+                            Vec3<double> const& center_mm, Vec3<double> const& axis,
+                            double outlet_depth_mm, double radius_mm) {
     Vec3<double> const nozzle = center_mm + axis * outlet_depth_mm;
-    double const third = magnitude(nozzle - socket) / 3.0;
-    return ThrusterStalk{.curve = {.control_mm = {socket, socket + idle_axis * third,
-                                                  nozzle - axis * third, nozzle}},
-                         .socket_mm = socket,
+    double const span_mm = magnitude(nozzle - root_mm);
+    double const handle = k_thruster_stiffness * span_mm;
+    Vec3<double> arrival = axis;
+    if (span_mm > 0.0) {
+        Vec3<double> const chord = (nozzle - root_mm) / span_mm;
+        double const along_chord = dot(axis, chord);
+        if (along_chord < 0.0) {
+            Vec3<double> const turned =
+                axis - chord * (along_chord * (1.0 + k_thruster_arrival_lead));
+            arrival = turned / magnitude(turned);
+        }
+    }
+    return ThrusterStalk{.curve = {.control_mm = {root_mm, root_mm + root_tangent * handle,
+                                                  nozzle - arrival * handle, nozzle}},
+                         .root_mm = root_mm,
                          .nozzle_mm = nozzle,
                          .axis = axis,
                          .radius_mm = radius_mm};

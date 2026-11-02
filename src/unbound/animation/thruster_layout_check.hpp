@@ -99,8 +99,9 @@ struct ThrusterCheckFiring {
 ///   suitThrusters(suit).size()`; orb `i` (bone `B_i = thrusterBone`) has `centers[i] =
 ///   restPointOn(suit, scene.torso, B_i, its centre)` (mm) and input axes those of
 ///   `scene.torso.bones[B_i]`; `fires = thrusterFiring(suit, clearance, inputs, (0, 1, 0), that
-///   exhaust, true, length)`. These are `render::thrusterPodPoses`' centres, axes and firing flags
-///   for the scene's state, aim and motion with the thrust opposite the exhaust. Pure.
+///   exhaust, true, length)`. These are `render::thrusterPodPoses`' centres, firing flags and the
+///   axes of firing pods for the scene's state, aim and motion with the thrust opposite the
+///   exhaust. Pure.
 /// \pre `suit` valid; `clearance == buildThrusterClearance(suit, length)`; `exhaust < 26`;
 ///   `length >= 0`.
 [[nodiscard]] ThrusterCheckFiring thrusterCheckFiring(suit::SuitType suit,
