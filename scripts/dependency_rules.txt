@@ -686,6 +686,11 @@ render:suit_mesh -> render:surface_hit
 render:suit_mesh -> render:helmet_style_mesh
 render:suit_mesh -> render:merc_armour_mesh
 render:merc_armour_mesh -> modelling
+render:suit_mesh -> render:core_muscle
+render:core_muscle -> modelling
+render:core_muscle -> render:anatomy_mesh
+render:core_muscle -> render:entity_vertex
+render:core_muscle -> render:surface_nets
 render:merc_armour_mesh -> render:entity_vertex
 render:merc_armour_mesh -> render:plate_mesh
 render:helmet_style_mesh -> modelling

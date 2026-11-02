@@ -36,7 +36,9 @@ inline constexpr int k_pod_rings = 12;
 inline constexpr int k_pod_dish_rings = 4;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
-/// \brief The most vertices one body part's mesh may have.
+/// \brief The most vertices one body part's mesh may have, but for the `k_head` base with
+///   `k_twin_domes`.
+/// \todo ISSUE 26-11-01-08 The CORE head is heavier than this maximum
 inline constexpr std::size_t k_suit_mesh_vertex_max = 32000;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
@@ -260,7 +262,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is
 ///   the base followed by the armour):
-///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone's
+///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices (with that constant's
+///     `k_head` exception), unit normals, every tone's
 ///     palette index (`paletteToneOf`) a `MeshTone` value, mail bits only as stated above,
 ///     counter-clockwise seen from outside (positive enclosed volume);
 ///   - anatomy base (`hasAnatomy` kinds but `k_shin`): every vertex lies within
@@ -592,9 +595,29 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   limb. Deterministic: two calls give identical meshes.
 ///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies with `style.skin`,
 ///   `style.helmet` changes only the `k_head` part: its base and whether it has chin plates, and
-///   `style.armour == k_faceted_plates` replaces every armour clause above by the block below.
-///   Every clause not about armour (bases, mail tones, mirror rule, vertex budget, unit normals,
-///   winding, determinism) holds for both armour styles.
+///   `style.armour` other than `k_scale_plates` replaces every armour clause above by its block
+///   below, and `k_grown_muscle` the anatomy bases too.
+///   Every clause not about armour or anatomy bases (mail tones, mirror rule, vertex budget with
+///   its `k_head` exception, unit normals, winding, determinism) holds for every armour style but
+///   as the `k_grown_muscle` block states. With `style.armour == k_grown_muscle` (`U` the plain
+///   `undersuitOutsideMm(suit, i, ·)`):
+///   - every part's armour is empty, on every suit;
+///   - the base of every `hasAnatomy` part is `buildCoreSkinPartMesh(suit, i)`
+///     (render/core_muscle.hpp) in place of `buildUndersuitPartMesh`, followed on `k_shin` by the
+///     housings as above, with the Skin clause's tones; every other base as above;
+///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
+///     outside the drawn part `suitBody(suit)[i]`;
+///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit; the thigh
+///     and shin are not joined, so each keeps its own girth and its pattern's cells one size; a
+///     `k_forearm` skin vertex past the host's end `b` along its axis stays plain `k_undersuit`,
+///     so no pattern pinches on the domed wrist end;
+///   - clearance at rest: every skin vertex with `U > 1 mm` (a muscle's, not plain skin) of
+///     `k_chest`, `k_abdomen`, `k_pelvis`, `k_yoke`, `k_thigh` lies outside every
+///     firable column (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`), and of those kinds and
+///     `k_upper_arm`, `k_forearm`, `k_shin` at least `k_stow_gap - 1 mm` from every stow solid and
+///     `k_pack_orb_gap_mm` outside every orb; it holds by the table's values, nothing is carved;
+///   - the bases of one suit's `hasAnatomy` parts together have at most
+///     `k_core_skin_suit_triangle_max` triangles.
 ///   With `style.armour == k_faceted_plates`, `M = mercArmour(suit)`, `e = k_merc_edge_share`,
 ///   every piece named by its flag in `M` (render/merc_armour_mesh.hpp):
 ///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack`, every joint kind but
