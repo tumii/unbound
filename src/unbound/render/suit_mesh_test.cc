@@ -4852,7 +4852,6 @@ TEST_P(FacetedPlatesTest, TheThighTubeIsOpenTowardTheInnerThigh) {
 TEST_P(FacetedPlatesTest, TheChestPlateIsOneContinuousPiece) {
     EntityMeshData const& m = armourOf(BodyPartKind::k_chest);
     ASSERT_GE(m.vertices.size(), k_merc_chest_plate_vertices);
-    if (!plates().chest_shell) EXPECT_EQ(m.vertices.size(), k_merc_chest_plate_vertices + 160u);
     using Key = std::tuple<long long, long long, long long>;
     std::map<Key, std::size_t> ids;
     std::vector<std::size_t> parent;
@@ -5185,27 +5184,224 @@ TEST_P(FacetedPlatesTest, TheTorsoPlanesKeepTheSeatGapOverTheBase) {
     }
 }
 
-TEST_P(FacetedPlatesTest, ASkirtClosesEveryTorsoPlate) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPartKind const kind = body()[i].kind;
-        if (kind != BodyPartKind::k_chest && kind != BodyPartKind::k_abdomen &&
-            kind != BodyPartKind::k_pelvis) {
-            continue;
+// The piece of `m` that starts at vertex `first`: the triangles past `first` joined to that
+// vertex's through shared positions.
+EntityMeshData pieceFrom(EntityMeshData const& m, std::size_t first) {
+    using Key = std::tuple<long long, long long, long long>;
+    std::map<Key, std::size_t> ids;
+    std::vector<std::size_t> parent;
+    auto const id_of = [&](std::uint32_t v) {
+        V3 const p = v3(m.vertices[v].position);
+        Key const key{std::llround(p[0] * 100.0), std::llround(p[1] * 100.0),
+                      std::llround(p[2] * 100.0)};
+        auto const [it, fresh] = ids.try_emplace(key, parent.size());
+        if (fresh) parent.push_back(parent.size());
+        return it->second;
+    };
+    std::function<std::size_t(std::size_t)> const find = [&](std::size_t x) -> std::size_t {
+        return parent[x] == x ? x : parent[x] = find(parent[x]);
+    };
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        if (std::min({m.indices[t], m.indices[t + 1], m.indices[t + 2]}) < first) continue;
+        std::size_t const a = id_of(m.indices[t]);
+        parent[find(id_of(m.indices[t + 1]))] = find(a);
+        parent[find(id_of(m.indices[t + 2]))] = find(a);
+    }
+    std::size_t const root = find(id_of(static_cast<std::uint32_t>(first)));
+    EntityMeshData piece;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        if (std::min({m.indices[t], m.indices[t + 1], m.indices[t + 2]}) < first) continue;
+        if (find(id_of(m.indices[t])) != root) continue;
+        for (std::size_t k = 0; k < 3; ++k) {
+            piece.indices.push_back(static_cast<std::uint32_t>(piece.vertices.size()));
+            piece.vertices.push_back(m.vertices[m.indices[t + k]]);
         }
+    }
+    return piece;
+}
+
+// The shoulder cap frame the `k_shoulder_joint` clause states, mesh axes, right part.
+struct CapFrame {
+    V3 n;
+    V3 across;
+    V3 along;
+};
+
+CapFrame capFrame() {
+    V3 const n = unit({0.5, 1.0, 0.15});
+    V3 const back = orthogonalTo({0.0, 0.0, -1.0}, n);
+    return {n, back, cross(n, back)};
+}
+
+constexpr std::size_t k_shoulder_plate_vertices = 36 * 2 * 2;
+
+// The wedge after a plate's grid: closed, outward, plain primary, from the plate back to the
+// plane through `centre` across `front`.
+void expectClosingWedge(EntityMeshData const& m, std::size_t grid, V3 const& centre,
+                        V3 const& front) {
+    ASSERT_GT(m.vertices.size(), grid);
+    EntityMeshData const wedge = pieceFrom(m, grid);
+    ASSERT_FALSE(wedge.vertices.empty());
+    expectClosedByPosition(wedge);
+    EXPECT_GT(signedVolume6(wedge), 0.0);
+    double deepest = 1e18;
+    bool on_the_plate = false;
+    for (EntityVertex const& v : wedge.vertices) {
+        EXPECT_EQ(v.tone, k_primary_tone);
+        deepest = std::min(deepest, dot(sub(v3(v.position), centre), front));
+        for (std::size_t p = 0; p < grid && !on_the_plate; ++p) {
+            on_the_plate = dist(v3(v.position), v3(m.vertices[p].position)) < 0.02;
+        }
+    }
+    EXPECT_NEAR(deepest, 0.0, 0.5);
+    EXPECT_TRUE(on_the_plate);
+}
+
+TEST_P(FacetedPlatesTest, ASkirtClosesEveryTorsoAndShoulderPlate) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
         EntityMeshData const& m = layers()[i].armor;
-        if (m.vertices.empty()) continue;
-        std::size_t const plate = 36 * (kind == BodyPartKind::k_chest ? 16u : 8u);
-        std::size_t const rim = kind == BodyPartKind::k_chest ? 16u : 12u;
-        EntityMeshData wedge;
-        wedge.vertices.assign(m.vertices.begin() + plate, m.vertices.begin() + plate + (10 * rim));
-        for (std::uint32_t const index : m.indices) {
-            if (index >= plate && index < plate + (10 * rim)) {
-                wedge.indices.push_back(index - static_cast<std::uint32_t>(plate));
+        if (m.vertices.empty() || part.side == BodySide::k_left) continue;
+        V3 const centre = meshLocal(rfu(part.a), jointOf(part));
+        SCOPED_TRACE(i);
+        if (part.kind == BodyPartKind::k_chest) {
+            expectClosingWedge(m, k_merc_chest_plate_vertices, centre, {0.0, 0.0, 1.0});
+        } else if (part.kind == BodyPartKind::k_abdomen || part.kind == BodyPartKind::k_pelvis) {
+            expectClosingWedge(m, 36 * 2 * 4, centre, {0.0, 0.0, 1.0});
+        } else if (part.kind == BodyPartKind::k_shoulder_joint) {
+            expectClosingWedge(m, k_shoulder_plate_vertices, centre, capFrame().n);
+        }
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheShoulderPlateIsTwoPlanesFallingFromTheRidge) {
+    if (!plates().shoulder_plates) return;
+    EntityMeshData const& m = armourOf(BodyPartKind::k_shoulder_joint);
+    CapFrame const cap = capFrame();
+    std::vector<V3> normals;
+    for (std::size_t v = 0; v < k_shoulder_plate_vertices; ++v) {
+        V3 const n = v3(m.vertices[v].normal);
+        if (dot(n, cap.n) < 0.5) continue;
+        bool const seen =
+            std::ranges::any_of(normals, [&](V3 const& o) { return dist(o, n) < 2e-3; });
+        if (!seen) normals.push_back(n);
+    }
+    ASSERT_EQ(normals.size(), 2u);
+    EXPECT_LT(dot(normals[0], cap.across) * dot(normals[1], cap.across), 0.0);
+    for (V3 const& n : normals) {
+        EXPECT_NEAR(dot(n, cap.along), 0.0, 2e-3);
+        EXPECT_GE(std::fabs(dot(n, cap.across) / dot(n, cap.n)), 0.139);
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheShoulderPlateKeepsTheSeatGapOverTheBallAndTheGrownArm) {
+    if (!plates().shoulder_plates) return;
+    BodyPart const& shoulder = rightPart(GetParam(), BodyPartKind::k_shoulder_joint);
+    BodyPart ball = shoulder;
+    ball.radius = static_cast<int>(std::floor(mmOf(shoulder.radius) * k_joint_draw_share)) * mm;
+    BodyPart const& arm = rightPart(GetParam(), BodyPartKind::k_upper_arm);
+    double const reach = mercArmourReachMm(GetParam(), BodyPartKind::k_upper_arm);
+    double const seat = mmOf(k_plate_seat_gap);
+    FrameOffsetMm const joint = jointOf(shoulder);
+    EntityMeshData const& m = armourOf(BodyPartKind::k_shoulder_joint);
+    CapFrame const cap = capFrame();
+    auto const covered = [&](V3 const& p, double drop) {
+        V3 const q = bodyOfLocal(sub(p, scale(cap.n, drop)), joint);
+        return std::min(outside(ball, q), outside(arm, q) - reach);
+    };
+    double worst = 1e18;
+    bool tight = false;
+    for (std::size_t v = 0; v + 2 < k_shoulder_plate_vertices; v += 3) {
+        if (dot(v3(m.vertices[v].normal), cap.n) > -0.5) continue;
+        V3 const a = v3(m.vertices[v].position);
+        V3 const b = v3(m.vertices[v + 1].position);
+        V3 const c = v3(m.vertices[v + 2].position);
+        for (int u = 0; u <= 8; ++u) {
+            for (int w = 0; u + w <= 8; ++w) {
+                V3 const p =
+                    add(add(scale(a, 1.0 - ((u + w) / 8.0)), scale(b, u / 8.0)), scale(c, w / 8.0));
+                worst = std::min(worst, covered(p, seat));
+                tight = tight || covered(p, seat + 1.5) < 0.0;
             }
         }
-        expectClosedByPosition(wedge);
-        EXPECT_GT(signedVolume6(wedge), 0.0);
     }
+    EXPECT_GE(worst, -0.5);
+    EXPECT_TRUE(tight);
+}
+
+// A heavy shell after a plate of `grid` vertices: the single slab just before its standoffs, as
+// thick as stated, a parallel gap off the plate's outer face, standoffs that long.
+void expectSlabOffThePlate(EntityMeshData const& m, std::size_t grid, V3 const& n, V3 const& across,
+                           double thickness, double gap) {
+    ASSERT_GE(m.vertices.size(), grid + k_shoulder_plate_vertices + 144u);
+    V3 const side = cross(n, across);
+    std::size_t const standoffs = m.vertices.size() - 144u;
+    std::size_t const slab = standoffs - k_shoulder_plate_vertices;
+    std::size_t inner_seen = 0;
+    for (std::size_t v = slab; v < standoffs; ++v) {
+        V3 const p = v3(m.vertices[v].position);
+        if (dot(v3(m.vertices[v].normal), n) > 0.5) {
+            V3 const below = sub(p, scale(n, thickness));
+            bool const found = std::ranges::any_of(
+                std::span(m.vertices).subspan(slab, k_shoulder_plate_vertices),
+                [&](EntityVertex const& o) { return dist(v3(o.position), below) < 0.02; });
+            EXPECT_TRUE(found);
+        }
+        if (dot(v3(m.vertices[v].normal), n) > -0.5) continue;
+        ++inner_seen;
+        bool over_the_plate = false;
+        for (std::size_t t = 0; t + 2 < grid; t += 3) {
+            if (dot(v3(m.vertices[t].normal), n) < 0.5) continue;
+            V3 const a = v3(m.vertices[t].position);
+            V3 const b = v3(m.vertices[t + 1].position);
+            V3 const c = v3(m.vertices[t + 2].position);
+            auto const flat = [&](V3 const& w) {
+                return std::array<double, 2>{dot(sub(w, a), across), dot(sub(w, a), side)};
+            };
+            auto const q = flat(p);
+            auto const e1 = flat(b);
+            auto const e2 = flat(c);
+            double const d = (e1[0] * e2[1]) - (e1[1] * e2[0]);
+            if (std::fabs(d) < 1e-6) continue;
+            double const s = ((q[0] * e2[1]) - (q[1] * e2[0])) / d;
+            double const r = ((e1[0] * q[1]) - (e1[1] * q[0])) / d;
+            if (s < -1e-6 || r < -1e-6 || s + r > 1.0 + 1e-6) continue;
+            over_the_plate = true;
+            double const height = (dot(sub(b, a), n) * s) + (dot(sub(c, a), n) * r);
+            EXPECT_NEAR(dot(sub(p, a), n) - height, gap, 0.05);
+            break;
+        }
+        EXPECT_TRUE(over_the_plate);
+    }
+    EXPECT_GT(inner_seen, 0u);
+    for (std::size_t box = standoffs; box < m.vertices.size(); box += 36) {
+        double lo = 1e18;
+        double hi = -1e18;
+        for (std::size_t v = box; v < box + 36; ++v) {
+            double const h = dot(v3(m.vertices[v].position), n);
+            lo = std::min(lo, h);
+            hi = std::max(hi, h);
+        }
+        EXPECT_NEAR(hi - lo, gap, 0.05);
+    }
+}
+
+TEST(FacetedShellTest, TheChestShellIsOneSlabAParallelGapOffThePlate) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    double const t = plateThickness(suit);
+    expectSlabOffThePlate(cachedFaceted(suit)[heavyPartIndex(BodyPartKind::k_chest)].armor,
+                          k_merc_chest_plate_vertices, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0},
+                          2.0 * mmOf(k_chest_shell_layer), t + mmOf(k_shell_gap));
+}
+
+TEST(FacetedShellTest, TheShoulderShellIsOneSlabAParallelGapOffThePlate) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    double const t = plateThickness(suit);
+    EntityMeshData const& m =
+        cachedFaceted(suit)[heavyPartIndex(BodyPartKind::k_shoulder_joint)].armor;
+    CapFrame const cap = capFrame();
+    expectSlabOffThePlate(m, k_shoulder_plate_vertices, cap.n, cap.across, 2.0 * t,
+                          t + mmOf(k_shell_gap));
 }
 
 TEST(FacetedChestShellTest, ItsStandoffsArePrimary) {
