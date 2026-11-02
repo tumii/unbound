@@ -604,7 +604,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   as the `k_grown_muscle` block states. With `style.armour == k_grown_muscle` (`U` the plain
 ///   `undersuitOutsideMm(suit, i, ·)`):
 ///   - every part's armour is empty, on every suit, but the heavy's dome bands on seven parts
-///   (below); - the base of every `hasAnatomy` part is `buildCoreSkinPartMesh(suit, i)`
+///     (below);
+///   - the base of every `hasAnatomy` part is `buildCoreSkinPartMesh(suit, i)`
 ///     (render/core_muscle.hpp) in place of `buildUndersuitPartMesh`, followed on `k_shin` by the
 ///     housings as above, with the Skin clause's tones; every other base as above;
 ///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
@@ -631,8 +632,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     right twin's mirrored (the mirror rule above). Each grid point `(ρ, θ)`, `ρ = ring /
 ///     k_core_dome_rings`, `θ = 2 π j / k_core_dome_segments`, has a spoke; its floor is where the
 ///     spoke, cast inward, first stands `lift = g + H (1 - ρ²)` off the site's outside function `F`
-///     by the first-order distance `D = F / |∇F|` (central differences, half step 0.5 mm), settled
-///     in 0.5 mm steps and never closer than `F = 0.5`; `g = k_core_dome_gap_mm`. Shipped
+///     by the first-order distance `D = F / max(|∇F|, 0.05)` (central differences, half step 0.5
+///     mm), settled in at most 120 steps of 0.5 mm and never closer than `F = 0.5`; `g =
+///     k_core_dome_gap_mm`. Shipped
 ///     sites (right side), in the bone frame: chest: spokes along `+z` through `c + (0.7 hx ρ cos
 ///     θ, 0.15 hy + 0.55 hy ρ sin θ)`, outside `coreSkinOutsideMm(suit, chest)`, `H = 0.12 hz`;
 ///     shoulder (`k_shoulder_joint`, which rides the upper-arm bone; `J`, the cap frame `n_c`,
@@ -658,9 +660,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     its floors, every inner point on or above its own, so a dome bridges the grooves between
 ///     muscles instead of following them; a few free passes then round the creases and the whole
 ///     dome rises by what they took off. So at every inner-face grid point of a cast site `D >=
-///     lift - 0.6 mm` or `F <= 1 mm` (the settling's stop), `F > 0`, and `F <=
-///     k_core_dome_standoff_max_mm`, on its outer ring `outside <=
-///     k_core_dome_rim_standoff_max_mm`. Normals are the grid's differences; two neighbouring grid
+///     g - 0.6 mm`, `F > 0` and `F <= k_core_dome_standoff_max_mm`; on its outer ring, which the
+///     settling's stop places and the free passes only raise, `D >= lift - 0.6 mm = g - 0.6 mm`
+///     and `F <= k_core_dome_rim_standoff_max_mm`. An inner point stands on or above its floor,
+///     so `D >= lift` is not implied there. Normals are the grid's differences; two neighbouring
+///     grid
 ///     vertices turn at most `k_core_dome_turn_max_deg`. Every chin dome vertex lies at least
 ///     `k_core_dome_gap_mm` below the lower edge (centre up minus radius) of `coreHelmetDomes`'
 ///     lower dome. At rest every shell and band vertex lies outside every orb cavity, at least
