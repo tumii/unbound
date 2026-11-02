@@ -309,10 +309,15 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     offset `o + 2 t`, row 1 the lip band `b = min(6 mm, h / 3)` further along the chevron at
 ///     offset `o + 2 t (1 - b / h)`, row 2 `h` further at offset `o` (`o` the plate's base
 ///     offset; every offset runs along the hit's surface normal), thickness `t`, lit or unlit: a
-///     lit plate's lip (row 0's outer face and the inner 0.3 of row 0's edge face) is `k_emissive`
-///     (`36 * 2 * 2K + 6 * 2K` vertices, `24 K` of them `k_emissive`), an unlit plate is all
-///     `k_primary` (`36 * 2 * 2K` vertices); each lower chevron's top edge lies `2 t` out over the
-///     upper one's lower edge where they lap (measured along the hit normal);
+///     lit plate is `r = min(k_chevron_lip_rise_mm, t / 2)` thinner at row 0, its lip (row 0's
+///     outer face alone, a shallow slant) `k_emissive`, one line at its top edge, `36 * 2 * 2K`
+///     vertices with `12 K` of them `k_emissive`; at column `j` a lit vertex is exactly
+///     `p_0j + (t - r) n_0j` or `p_1j + t n_1j` (`p`, `n` a grid point and its normal), so in
+///     height it lies at most `(t - r) |n_0j.y|` from row 0's inner point on the row-0 side and at
+///     most `t |n_1j.y|` from row 1's on the row-1 side, and may lie above row 0's inner point only
+///     by such a normal lean; an unlit plate is all `k_primary`, `36 * 2 * 2K` vertices; each lower
+///     chevron's top edge lies `2 t` out over the upper one's lower edge where they lap (measured
+///     along the hit normal);
 ///   - `k_shoulder_joint` armour (right part: `J` its centre, `r` its radius, in the upper-arm
 ///     bone's frame; casts onto `{D, U}`, `D` the drawn shoulder ball (the core part with radius
 ///     `⌊k_joint_draw_share r⌋` mm) and `U` the drawn right `k_upper_arm` of `suitBody(suit)`, so
@@ -411,26 +416,21 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (j - K) / K`, row 0 (the top edge) at `y = y_e - d_k (1 - |j - K| / K)` with offset `g_s +
 ///     3 t` (on the breastplate, lifted `2 t`), row 1 the lip band `b = min(6 mm, h / 3)` below
 ///     it with offset `g_s + t + 2 t (1 - b / h)`, row 2 at `y - h` with offset `g_s + t`, front
-///     casts; lip `k_emissive` for `k > 0` (`k_primary` for `k = 0`): row 0's outer face
-///     (`lip_outer_face`) and the inner 0.3 of row 0's edge face (`lip_share`; the rest of the step
-///     keeps `k_primary`), so the lip reads from the front as a band `b` tall: on the chest's front
-///     face, where the hit normals are about `+z`, every lit vertex lies within `b + 0.3 t`
-///     below and `0` above row 0's inner point at its column, in height (the band from row 0 to
-///     row 1, and the lit inner share of the edge face, which runs along the normal) (`36 * 2 * 2K`
-///     vertices for `k = 0`, `36 * 2 * 2K + 6 * 2K` for `k > 0`, `24 K` of them `k_emissive`), so
-///     each lower chevron's top edge lies `2 t` out over the upper one's lower edge; then with
-///     `A.chest_shell` the shell, 4 rows x 5 columns, rows from `0.55 hy` down to `-0.35 hy`,
-///     column `j` at `x = (-1 + j / 2) 0.6 hx(y)`, front casts at offset `g_s + 4 t +
-///     k_shell_gap`, two layers of `k_chest_shell_layer` `k_shell_layer_gap` apart, inset
-///     `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down to the breastplate),
-///     `standoff_half = k_shell_standoff_half_share t`, standoffs `k_undersuit` (`2 * 36 * 12 +
-///     144` vertices). No other `k_emissive` vertex;
+///     casts; lit for `k > 0` (`k = 0` unlit, its edge square): the seated chevrons' bevel and its
+///     lit-vertex rule, so the lip reads from the front as a band about `b` tall (`36 * 2 * 2K`
+///     vertices, for `k > 0` `12 K` of them `k_emissive`); each lower chevron's top edge lies `2 t`
+///     out over the upper one's lower edge; then with `A.chest_shell` the shell, 4 rows x 5
+///     columns, rows from `0.55 hy` down to `-0.35 hy`, column `j` at `x = (-1 + j / 2) 0.6 hx(y)`,
+///     front casts at offset `g_s + 4 t + k_shell_gap`, two layers of `k_chest_shell_layer`
+///     `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down
+///     to the breastplate), `standoff_half = k_shell_standoff_half_share t`, standoffs
+///     `k_undersuit` (`2 * 36 * 12 + 144` vertices). No other `k_emissive` vertex;
 ///   - `k_abdomen` (core abdomen `A_b`, casts onto `{A_b}`, in the abdomen bone's frame): armour
 ///     with `A.abdomen_chevrons > 0` a cascade as the chest's from `top = 13/20 hy` to `bottom =
 ///     -hy + t`, chevron `k` of `n` of span linear from `A.abdomen_top_span_percent / 100` (`k =
 ///     0`) to `A.abdomen_bottom_span_percent / 100` (`k = n - 1`; one chevron takes the top
 ///     value), spans `s_k` themselves (no breastplate), row offsets `g_s + 2 t`, interpolated, and
-///     `g_s`; lips as the chest's;
+///     `g_s`; lips as the chest's, the same lit-vertex rule;
 ///   - `k_yoke` (in the chest bone's frame, casts onto `{C, Y, K}`, the core chest, yoke and pack
 ///     parts; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
 ///     the right `k_shoulder_joint` part's centre): base as every anatomy part. Armour the two
@@ -472,33 +472,34 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     whole (`L`'s outer face sags back at its bottom rounding by up to 8 mm, measured, not
 ///     promised, over the pelvis' top edge); the last one's point's lower edge at `bottom = -hy + 2
 ///     t`; chevron `k` of span linear from `x_L / hx(top)` (`k = 0`) to 0.35 (`k = n - 1`; one
-///     chevron takes the first value); the first chevron unlifted (all rows at offset `g_s`, its
-///     outer face about flush with `L`'s), each further one with row offsets `g_s + 2 t`,
-///     interpolated, and `g_s`, so its top edge lies `2 t` out over the one above's lower edge, as
-///     every seated cascade (above); every chevron's lip `k_emissive` (the first one's marks the
-///     joint under `L`). Then with `m = A.hip_tasset_chevrons > 0` the right tasset followed
-///     by the left (the right mirrored in `x`, the same vertex order): `m`
-///     down-pointing seated chevrons over the heights `[y_0, y_1] = [c.y + hy - t, c.y - hy - 60]`
-///     (60 mm below the crotch, the pelvis' bottom face, so it laps the thigh's top), `l = (y_0 -
-///     y_1) / (3/2 + (m - 1) 2/3)`, chevron `k` (0 at the top) with its ends at `y_0 - k 2l/3` and
-///     its point `l / 2` below them, `h = l`; column `j` at depth `z_j = c.z + 0.7 hz(y) (j - K) /
-///     K` (`hz(y)` the pelvis' half depth at the row's height `y` clamped to `[c.y - hy, c.y +
-///     hy]`, linear from `half_extents.forward` at the top face to `taper_bottom_half_forward` at
-///     the bottom face, or the top's when 0), row 0 at `y = y_0 - k 2l/3 - (l / 2)(1 - |j - K| /
-///     K)`, row 1 `b` below it, then rows in the fewest equal steps of at most 20 mm down to the
-///     lower edge `l` below row 0 (offsets interpolated linearly in drop, `g_s + 2 t (1 - drop /
-///     l)`, as row 1's; the step is in drop, not along the surface: where the hip ball
-///     turns away from the `-x` cast the chord between two rows is longer), `36 * (R - 1) * 2K`
-///     vertices for `R` rows plus the lip's `6 * 2K` for `k > 0`; each grid point cast along `-x`
-///     from `(c.x + 1000, y, z_j)` onto `{P_v, B, T}` (`B` the drawn right hip ball, the core
-///     `k_hip_joint` part with radius `⌊min(r, r_thigh)⌋` mm as the base sphere draws it, `T` the
-///     core right `k_thigh`: the tasset rides over the hip ball and the thigh's top); base offset
-///     `g_s`; lit for `k > 0`. The inner face dips into `{P_v, B, T}` (measured, not promised) at a
-///     grid point in the crease between the pelvis, the ball and the thigh (up to 1.1 mm, heavy)
-///     and between the rear columns over the ball's flank and the pelvis' rounded rear edge (up
-///     to 3.3 mm medium, 4.8 mm heavy); nothing in the construction bounds it (the column spacing
-///     is not tied to the cast set's curvature), but on every shipped suit it stays under half a
-///     plate (checked by the seat test), so the cast set does not show through the outer face;
+///     chevron takes the first value); the first chevron lifted only `r` (row 0 at offset `g_s +
+///     r`, so its top outer corner lies at `g_s + t`, about flush with `L`'s lower edge, its lit
+///     slant proud of it; interpolated, `g_s` at the lower edge), each further one with row offsets
+///     `g_s + 2 t`, interpolated, and `g_s`, so its top edge lies `2 t` out over the one above's
+///     lower edge, as every seated cascade (above); every chevron's lip `k_emissive` (the first
+///     one's marks the joint under `L`). Then with `m = A.hip_tasset_chevrons > 0` the right tasset
+///     followed by the left (the right mirrored in `x`, the same vertex order): `m` down-pointing
+///     seated chevrons over the heights `[y_0, y_1] = [c.y + hy - t, c.y - hy - 60]` (60 mm below
+///     the crotch, the pelvis' bottom face, so it laps the thigh's top), `l = (y_0 - y_1) / (3/2 +
+///     (m - 1) 2/3)`, chevron `k` (0 at the top) with its ends at `y_0 - k 2l/3` and its point `l /
+///     2` below them, `h = l`; column `j` at depth `z_j = c.z + 0.7 hz(y) (j - K) / K` (`hz(y)` the
+///     pelvis' half depth at the row's height `y` clamped to `[c.y - hy, c.y + hy]`, linear from
+///     `half_extents.forward` at the top face to `taper_bottom_half_forward` at the bottom face, or
+///     the top's when 0), row 0 at `y = y_0 - k 2l/3 - (l / 2)(1 - |j - K| / K)`, row 1 `b` below
+///     it, then rows in the fewest equal steps of at most 20 mm down to the lower edge `l` below
+///     row 0 (offsets interpolated linearly in drop, `g_s + 2 t (1 - drop / l)`, as row 1's; the
+///     step is in drop, not along the surface: where the hip ball turns away from the `-x` cast the
+///     chord between two rows is longer), `36 * (R - 1) * 2K` vertices for `R` rows; each grid
+///     point cast along `-x` from `(c.x + 1000, y, z_j)` onto `{P_v, B, T}` (`B` the drawn right
+///     hip ball, the core `k_hip_joint` part with radius `⌊min(r, r_thigh)⌋` mm as the base sphere
+///     draws it, `T` the core right `k_thigh`: the tasset rides over the hip ball and the thigh's
+///     top); base offset `g_s`; lit for `k > 0`. The inner face dips into `{P_v, B, T}` (measured,
+///     not promised) at a grid point in the crease between the pelvis, the ball and the thigh (up
+///     to 1.1 mm, heavy) and between the rear columns over the ball's flank and the pelvis' rounded
+///     rear edge (up to 3.3 mm medium, 4.8 mm heavy); nothing in the construction bounds it (the
+///     column spacing is not tied to the cast set's curvature), but on every shipped suit it stays
+///     under half a plate (checked by the seat test), so the cast set does not show through the
+///     outer face;
 ///   - `k_thigh` (`L = |b - a|`, `u` the unit direction `a -> b`, `R_b` its end radius, casts onto
 ///     `{the core part}`): armour empty when `m = A.thigh_chevrons == 0`, else `m` down-pointing
 ///     seated chevrons on its front-outer side by the upper arm's rule below, but over `[x_0, x_1]

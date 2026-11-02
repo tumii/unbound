@@ -436,12 +436,12 @@ constexpr auto k_sphere_ring_points =
 // The vertices and the lip vertices of one suit-mesh chevron (`k_chevron_facets` per wing).
 constexpr std::size_t k_chevron_vertices = 72 * static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_chevron_lips = 12 * static_cast<std::size_t>(k_chevron_facets);
-// A seated torso chevron (`buildSuitMeshes`, 3 rows x 2K + 1 columns, lit lips split): the first
+// A seated torso chevron (`buildSuitMeshes`, 3 rows x 2K + 1 columns, lit lips bevelled): the first
 // one's vertices, a later one's vertices and a later one's lip vertices.
 constexpr std::size_t k_torso_k = static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_torso_first_chevron_vertices = 36 * 2 * 2 * k_torso_k;
-constexpr std::size_t k_torso_chevron_vertices = (36 * 2 * 2 * k_torso_k) + (6 * 2 * k_torso_k);
-constexpr std::size_t k_torso_chevron_lips = 24 * k_torso_k;
+constexpr std::size_t k_torso_chevron_vertices = 36 * 2 * 2 * k_torso_k;
+constexpr std::size_t k_torso_chevron_lips = 12 * k_torso_k;
 // The documented vertex count of a seated cascade of `n` chevrons.
 std::size_t torsoCascadeVertices(std::size_t n) {
     return n == 0 ? 0u : k_torso_first_chevron_vertices + ((n - 1) * k_torso_chevron_vertices);
@@ -3331,39 +3331,6 @@ TEST_P(BuildSuitMeshesTest, EveryChestChevronLiesInsideTheBreastplatesSpan) {
     }
 }
 
-// The torso lip clause: a lit chest chevron's lip reads from the front as a band at most
-// `b = min(6 mm, h / 3)` tall; on the front face every lit point lies within `b + 0.3 t` below and
-// `0` above row 0's inner point at its column, so a column's lit points span at most `b + 0.3 t`.
-TEST_P(BuildSuitMeshesTest, ALitChestChevronsLipIsANarrowBandAtEveryColumn) {
-    ArmorLayout const a = armorLayout(GetParam());
-    if (a.chest_chevrons < 2) GTEST_SKIP() << "no lit chest chevron";
-    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
-    EntityMeshData const& m = m_layers[chest].armor;
-    FrameOffsetMm const joint = jointOf(body()[chest]);
-    double const t = mmOf(a.plate_thickness);
-    std::size_t const breastplate = 36 * 5 * 6;
-    ASSERT_GE(m.vertices.size(), breastplate + torsoCascadeVertices(a.chest_chevrons));
-    std::size_t at = breastplate + k_torso_first_chevron_vertices;
-    for (std::size_t k = 1; k < a.chest_chevrons; ++k) {
-        SCOPED_TRACE(k);
-        std::map<long, std::pair<double, double>> column;
-        std::size_t lit = 0;
-        for (std::size_t v = at; v < at + k_torso_chevron_vertices; ++v) {
-            if (paletteToneOf(m.vertices[v].tone) != MeshTone::k_emissive) continue;
-            ++lit;
-            V3 const p = bodyFramePoint(m.vertices[v], joint);
-            auto [it, fresh] = column.try_emplace(std::lround(p[0]), p[2], p[2]);
-            it->second.first = std::min(it->second.first, p[2]);
-            it->second.second = std::max(it->second.second, p[2]);
-        }
-        EXPECT_EQ(lit, k_torso_chevron_lips);
-        for (auto const& [x, span] : column) {
-            EXPECT_LE(span.second - span.first, 6.0 + (0.3 * t) + 0.5) << "column x " << x;
-        }
-        at += k_torso_chevron_vertices;
-    }
-}
-
 // The chevron span clause per height: a chevron point at height `y` lies inside the
 // breastplate's span `0.85 hx(y)`, down to its lowest point, on every shipped layout.
 TEST_P(BuildSuitMeshesTest, EveryChestChevronPointLiesInsideTheBreastplatesSpanAtItsHeight) {
@@ -4020,11 +3987,10 @@ std::size_t tassetRows(suit::SuitType suit) {
     double const band = std::min(6.0, l / 3.0);
     return 2u + static_cast<std::size_t>(std::max(1.0, std::ceil((l - band) / 20.0)));
 }
-// The documented vertex count of tasset chevron `k`: `36` per grid cell's two faces' triangles,
-// as the three-row chevron, and the lip's `6 * 2K` for `k > 0`.
+// The documented vertex count of tasset chevron `k`: 36 per grid cell, as the three-row chevron.
 std::size_t tassetChevronVertices(suit::SuitType suit, std::size_t k) {
     std::size_t const cells = (tassetRows(suit) - 1) * 2 * k_torso_k;
-    return (36 * cells) + (k == 0 ? 0u : 6 * 2 * k_torso_k);
+    return 36 * cells;
 }
 std::size_t tassetStart(suit::SuitType suit, std::size_t k) {
     std::size_t at = 0;
@@ -4064,6 +4030,318 @@ double minOutsideOf(std::vector<BodyPart> const& parts, V3 const& body_point) {
     double f = 1e9;
     for (BodyPart const& part : parts) f = std::min(f, outside(part, body_point));
     return f;
+}
+
+// One seated chevron plate of a part's armour: its first vertex, its rows of cells and whether the
+// clauses of `buildSuitMeshes` light it.
+struct SeatedPlate {
+    std::size_t part = 0;
+    std::size_t begin = 0;
+    std::size_t row_cells = 2;
+    bool lit = false;
+};
+
+constexpr std::size_t k_seated_row_vertices = 36 * 2 * k_torso_k;
+
+// Every seated chevron plate of `suit`, by the part clauses' order of their armour.
+std::vector<SeatedPlate> seatedPlates(suit::SuitType suit) {
+    ArmorLayout const a = armorLayout(suit);
+    std::vector<SeatedPlate> out;
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    auto const cascade = [&](std::size_t part, std::size_t first, std::size_t n, bool first_lit) {
+        for (std::size_t k = 0; k < n; ++k) {
+            out.push_back({part, first + cascadeStart(k), 2, k > 0 || first_lit});
+        }
+    };
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        switch (body[i].kind) {
+            case BodyPartKind::k_chest:
+                cascade(i, 36 * 5 * 6, a.chest_chevrons, false);
+                break;
+            case BodyPartKind::k_abdomen:
+                cascade(i, 0, a.abdomen_chevrons, false);
+                break;
+            case BodyPartKind::k_shoulder_joint:
+                cascade(i, 0, a.shoulder_chevrons, false);
+                break;
+            case BodyPartKind::k_upper_arm:
+                cascade(i, 0, a.upper_arm_chevrons, false);
+                break;
+            case BodyPartKind::k_thigh:
+                cascade(i, 0, a.thigh_chevrons, false);
+                break;
+            case BodyPartKind::k_pelvis: {
+                cascade(i, 0, a.pelvis_chevrons, true);
+                std::size_t const cascade_end = torsoCascadeVertices(a.pelvis_chevrons);
+                for (std::size_t side = 0; side < 2; ++side) {
+                    for (std::size_t k = 0; k < a.hip_tasset_chevrons; ++k) {
+                        out.push_back(
+                            {i, cascade_end + (side * tassetVertices(suit)) + tassetStart(suit, k),
+                             tassetRows(suit) - 1, k > 0});
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+    return out;
+}
+
+// The distinct corners of `count` vertices from `first`.
+std::vector<V3> cornersOf(EntityMeshData const& m, std::size_t first, std::size_t count) {
+    std::vector<V3> out;
+    for (std::size_t i = first; i < first + count; ++i) {
+        V3 const p = v3(m.vertices[i].position);
+        bool const known =
+            std::any_of(out.begin(), out.end(), [&](V3 const& q) { return dist(p, q) < 1e-3; });
+        if (!known) out.push_back(p);
+    }
+    return out;
+}
+
+// The two shortest sides of a cell's four edge corners: its thickness at either column.
+std::array<double, 2> thicknessesOf(std::vector<V3> const& quad) {
+    std::vector<double> sides;
+    for (std::size_t a = 0; a < quad.size(); ++a) {
+        for (std::size_t b = a + 1; b < quad.size(); ++b) sides.push_back(dist(quad[a], quad[b]));
+    }
+    std::sort(sides.begin(), sides.end());
+    return {sides[0], sides[1]};
+}
+
+// How much thinner a lit chevron is at row 0, of a plate `t` thick.
+double litRise(double t) { return std::min<double>(k_chevron_lip_rise_mm, t / 2.0); }
+
+bool isCorner(std::vector<V3> const& corners, V3 const& p) {
+    return std::any_of(corners.begin(), corners.end(),
+                       [&](V3 const& q) { return dist(p, q) < 1e-3; });
+}
+
+// A cell's corners (36 vertices from `first`) on its upper row and on the row it shares with the
+// cell below it.
+std::array<std::vector<V3>, 2> rowCorners(EntityMeshData const& m, std::size_t first) {
+    std::vector<V3> const next = cornersOf(m, first + k_seated_row_vertices, 36);
+    std::array<std::vector<V3>, 2> out;
+    for (V3 const& p : cornersOf(m, first, 36)) out[isCorner(next, p) ? 1 : 0].push_back(p);
+    return out;
+}
+
+// The corners of the cell at `first` that are not on its upper row `upper`.
+std::vector<V3> lowerCorners(EntityMeshData const& m, std::size_t first,
+                             std::vector<V3> const& upper) {
+    std::vector<V3> out;
+    for (V3 const& p : cornersOf(m, first, 36)) {
+        if (!isCorner(upper, p)) out.push_back(p);
+    }
+    return out;
+}
+
+// The distinct `k_emissive` corners of the cell at `first`.
+std::vector<V3> litCorners(EntityMeshData const& m, std::size_t first) {
+    std::vector<V3> lit;
+    for (std::size_t v = first; v < first + 36; ++v) {
+        if (paletteToneOf(m.vertices[v].tone) != MeshTone::k_emissive) continue;
+        V3 const p = v3(m.vertices[v].position);
+        if (!isCorner(lit, p)) lit.push_back(p);
+    }
+    return lit;
+}
+
+// The inner and outer corner, in that order, of a front-cast row's left (0) or right (1) column.
+std::array<V3, 2> columnOf(std::vector<V3> row, std::size_t side) {
+    std::sort(row.begin(), row.end(), [](V3 const& l, V3 const& r) { return l[0] < r[0]; });
+    V3 const& a = row[2 * side];
+    V3 const& b = row[(2 * side) + 1];
+    return a[2] < b[2] ? std::array<V3, 2>{a, b} : std::array<V3, 2>{b, a};
+}
+
+// The height a front cast ran at, of a column whose inner corner stands at `offset` along its
+// normal (the normal read off the column itself).
+double castHeight(std::array<V3, 2> const& column, double offset) {
+    V3 const& in = column[0];
+    V3 const& out = column[1];
+    return in[1] - (offset * (out[1] - in[1]) / dist(in, out));
+}
+
+TEST_P(BuildSuitMeshesTest, EveryLitChevronIsEmissiveInItsRowZeroCellsAndNowhereElse) {
+    std::size_t lit_plates = 0;
+    for (SeatedPlate const& plate : seatedPlates(GetParam())) {
+        SCOPED_TRACE(testing::Message() << plate.part << " at " << plate.begin);
+        EntityMeshData const& m = m_layers[plate.part].armor;
+        std::size_t const end = plate.begin + (plate.row_cells * k_seated_row_vertices);
+        ASSERT_LE(end, m.vertices.size());
+        lit_plates += plate.lit ? 1 : 0;
+        for (std::size_t cell = 0; cell < 2 * k_torso_k; ++cell) {
+            std::size_t lit = 0;
+            for (std::size_t v = plate.begin + (36 * cell); v < plate.begin + (36 * (cell + 1));
+                 ++v) {
+                lit += paletteToneOf(m.vertices[v].tone) == MeshTone::k_emissive ? 1 : 0;
+            }
+            EXPECT_EQ(lit, plate.lit ? 6u : 0u) << "cell " << cell;
+        }
+        for (std::size_t v = plate.begin + k_seated_row_vertices; v < end; ++v) {
+            EXPECT_EQ(paletteToneOf(m.vertices[v].tone), MeshTone::k_primary) << v;
+        }
+    }
+    EXPECT_GT(lit_plates, 0u);
+}
+
+TEST_P(BuildSuitMeshesTest, ALitChevronTapersToItsSeamAndAnUnlitOneKeepsItsSquareEdge) {
+    double const t = mmOf(armorLayout(GetParam()).plate_thickness);
+    for (SeatedPlate const& plate : seatedPlates(GetParam())) {
+        SCOPED_TRACE(testing::Message() << plate.part << " at " << plate.begin);
+        EntityMeshData const& m = m_layers[plate.part].armor;
+        for (std::size_t cell = 0; cell < 2 * k_torso_k; ++cell) {
+            SCOPED_TRACE(cell);
+            std::size_t const first = plate.begin + (36 * cell);
+            std::vector<V3> const next = cornersOf(m, first + k_seated_row_vertices, 36);
+            std::vector<V3> row_one;
+            std::vector<V3> row_zero;
+            for (V3 const& p : cornersOf(m, first, 36)) {
+                bool const shared = std::any_of(next.begin(), next.end(),
+                                                [&](V3 const& q) { return dist(p, q) < 1e-3; });
+                (shared ? row_one : row_zero).push_back(p);
+            }
+            ASSERT_EQ(row_one.size(), 4u);
+            ASSERT_EQ(row_zero.size(), 4u);
+            for (double const side : thicknessesOf(row_one)) EXPECT_NEAR(side, t, k_tol);
+            for (double const side : thicknessesOf(row_zero)) {
+                if (plate.lit) {
+                    EXPECT_NEAR(side, t - litRise(t), k_tol);
+                } else {
+                    EXPECT_NEAR(side, t, k_tol);
+                }
+            }
+        }
+    }
+}
+
+// At column `j` a lit vertex is exactly `p_0j + (t - r) n_0j` or `p_1j + t n_1j`: of a lit cell's
+// eight corners the lit ones are one per column at row 0 and one per column at row 1, each off
+// the other corner of its column by the plate's depth there.
+TEST_P(BuildSuitMeshesTest, EveryLitVertexIsExactlyAnOuterCornerOfRowZeroOrRowOne) {
+    double const t = mmOf(armorLayout(GetParam()).plate_thickness);
+    std::size_t lit_cells = 0;
+    for (SeatedPlate const& plate : seatedPlates(GetParam())) {
+        if (!plate.lit) continue;
+        EntityMeshData const& m = m_layers[plate.part].armor;
+        for (std::size_t cell = 0; cell < 2 * k_torso_k; ++cell) {
+            SCOPED_TRACE(testing::Message() << plate.part << " at " << plate.begin << " " << cell);
+            auto const rows = rowCorners(m, plate.begin + (36 * cell));
+            ASSERT_EQ(rows[0].size(), 4u);
+            ASSERT_EQ(rows[1].size(), 4u);
+            std::vector<V3> const lit = litCorners(m, plate.begin + (36 * cell));
+            ASSERT_EQ(lit.size(), 4u);
+            auto const check = [&](std::vector<V3> const& row, double depth) {
+                std::size_t on_row = 0;
+                for (V3 const& p : row) {
+                    if (!isCorner(lit, p)) continue;
+                    ++on_row;
+                    double nearest = 1e9;
+                    for (V3 const& q : row) {
+                        if (!isCorner(lit, q)) nearest = std::min(nearest, dist(p, q));
+                    }
+                    EXPECT_NEAR(nearest, depth, k_tol);
+                }
+                EXPECT_EQ(on_row, 2u);
+            };
+            check(rows[0], t - litRise(t));
+            check(rows[1], t);
+            ++lit_cells;
+        }
+    }
+    EXPECT_GT(lit_cells, 0u);
+}
+
+// Row 0 lies `b = min(6 mm, h / 3)` above row 1 before the normals: taking each corner back along
+// its own normal to the cast's height leaves the band itself, whatever the normals lean, so the lip
+// reads as one line of the documented height at every column of every lit cascade chevron.
+TEST_P(BuildSuitMeshesTest, TheCastsOfALitCascadeChevronsRowsZeroAndOneLieTheLipBandApart) {
+    ArmorLayout const a = armorLayout(GetParam());
+    double const t = mmOf(a.plate_thickness);
+    double const gs = mmOf(k_plate_seat_gap);
+    struct Cascade {
+        BodyPartKind kind;
+        std::size_t first;
+        std::size_t n;
+        double base;
+    };
+    std::array<Cascade, 3> const cascades = {
+        {{BodyPartKind::k_chest, 36 * 5 * 6, a.chest_chevrons, gs + t},
+         {BodyPartKind::k_abdomen, 0, a.abdomen_chevrons, gs},
+         {BodyPartKind::k_pelvis, 0, a.pelvis_chevrons, gs}}};
+    std::size_t checked = 0;
+    for (Cascade const& c : cascades) {
+        bool const pelvis = c.kind == BodyPartKind::k_pelvis;
+        EntityMeshData const& m = m_layers[partIndex(body(), c.kind)].armor;
+        for (std::size_t k = pelvis ? 0 : 1; k < c.n; ++k) {
+            double const lift = pelvis && k == 0 ? litRise(t) : 2.0 * t;
+            std::size_t const begin = c.first + cascadeStart(k);
+            for (std::size_t cell = 0; cell < 2 * k_torso_k; ++cell) {
+                SCOPED_TRACE(testing::Message()
+                             << static_cast<int>(c.kind) << " k " << k << " cell " << cell);
+                auto const rows = rowCorners(m, begin + (36 * cell));
+                std::vector<V3> const row_two =
+                    lowerCorners(m, begin + k_seated_row_vertices + (36 * cell), rows[1]);
+                ASSERT_EQ(rows[0].size(), 4u);
+                ASSERT_EQ(rows[1].size(), 4u);
+                ASSERT_EQ(row_two.size(), 4u);
+                for (std::size_t side = 0; side < 2; ++side) {
+                    SCOPED_TRACE(side);
+                    double const y0 = castHeight(columnOf(rows[0], side), c.base + lift);
+                    double const y2 = castHeight(columnOf(row_two, side), c.base);
+                    double const h = y0 - y2;
+                    double const b = std::min(6.0, h / 3.0);
+                    double const y1 =
+                        castHeight(columnOf(rows[1], side), c.base + (lift * (1.0 - (b / h))));
+                    EXPECT_NEAR(y0 - y1, b, 0.1);
+                    ++checked;
+                }
+            }
+        }
+    }
+    if (a.chest_chevrons < 2 && a.abdomen_chevrons < 2 && a.pelvis_chevrons == 0) return;
+    EXPECT_GT(checked, 0u);
+}
+
+// The first pelvis chevron is lifted only `r`: its row 0's inner corners at `g_s + r` (its outer
+// ones `t - r` further, the lit-vertex rule's), where a further chevron's stand `2 t` off the base.
+TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronsRowZeroIsLiftedOnlyTheLitRise) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.pelvis_chevrons == 0) GTEST_SKIP() << "no pelvis chevrons";
+    double const t = mmOf(a.plate_thickness);
+    double const gs = mmOf(k_plate_seat_gap);
+    std::size_t const pv = partIndex(body(), BodyPartKind::k_pelvis);
+    ASSERT_LT(pv, k_body_part_max);
+    EntityMeshData const& m = m_layers[pv].armor;
+    FrameOffsetMm const joint = jointOf(body()[pv]);
+    auto const standing = [&](std::size_t k, std::size_t cell) {
+        std::vector<double> out;
+        for (V3 const& p : rowCorners(m, cascadeStart(k) + (36 * cell))[0]) {
+            out.push_back(outside(body()[pv], bodyOfLocal(p, joint)));
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    for (std::size_t cell = 0; cell < 2 * k_torso_k; ++cell) {
+        SCOPED_TRACE(cell);
+        std::vector<double> const first = standing(0, cell);
+        ASSERT_EQ(first.size(), 4u);
+        EXPECT_NEAR(first[0], gs + litRise(t), 0.5) << "the inner corners";
+        EXPECT_NEAR(first[1], gs + litRise(t), 0.5) << "the inner corners";
+        if (a.pelvis_chevrons < 2) continue;
+        EXPECT_NEAR(standing(1, cell)[0], gs + (2.0 * t), 0.5) << "a further chevron";
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheStrapPlatesStayAllPrimary) {
+    EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
+    ASSERT_FALSE(y.vertices.empty());
+    for (EntityVertex const& v : y.vertices) {
+        EXPECT_EQ(paletteToneOf(v.tone), MeshTone::k_primary);
+    }
 }
 
 TEST_P(BuildSuitMeshesTest, ThePelvisArmourIsItsLitCascadeThenTheRightTassetThenTheLeft) {
@@ -4191,8 +4469,8 @@ TEST_P(BuildSuitMeshesTest, ThePelvisCascadeChevronsLapTwoPlatesOutAtTheCentreLi
 }
 
 // The first pelvis chevron continues the abdomen's cascade: as wide as the abdomen's last chevron
-// `L`, its top edge (row 0, unlifted) runs along `L`'s lower edge at every column, and no pelvis
-// inner-face grid vertex lies above that edge. Compared in the body frame, binned by `x`.
+// `L`, its top edge (row 0, lifted only `r`) runs along `L`'s lower edge at every column, and no
+// pelvis inner-face grid vertex lies above that edge. Compared in the body frame, binned by `x`.
 TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongItsLowerEdge) {
     ArmorLayout const a = armorLayout(GetParam());
     if (a.pelvis_chevrons == 0 || a.abdomen_chevrons == 0) GTEST_SKIP() << "no joint";
@@ -4213,11 +4491,14 @@ TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongI
         V3 const p = bodyFramePoint(am.vertices[v], jointOf(body()[ab]));
         if (outside(body()[ab], p) < gs + 0.5) abd.push_back(p);
     }
+    // The pelvis selection reaches the first chevron's row 0 at `g_s + r` and stops short of every
+    // outer face, at `g_s + t` or more.
+    double const r = litRise(plateThickness(GetParam()));
     std::vector<V3> pel;
     std::vector<V3> first;
     for (std::size_t v = 0; v < a.pelvis_chevrons * k_torso_chevron_vertices; ++v) {
         V3 const p = bodyFramePoint(pm.vertices[v], jointOf(body()[pv]));
-        if (outside(body()[pv], p) >= gs + 0.5) continue;
+        if (outside(body()[pv], p) >= gs + r + 0.5) continue;
         pel.push_back(p);
         if (v < k_torso_chevron_vertices) first.push_back(p);
     }

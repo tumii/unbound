@@ -57,11 +57,10 @@ ShellPlateShape flatShape() {
     return s;
 }
 
-std::size_t expectedVertices(ShellPlateShape const& s, bool split) {
+std::size_t expectedVertices(ShellPlateShape const& s) {
     std::size_t const cells = static_cast<std::size_t>((s.rows - 1) * (s.cols - 1));
     std::size_t const layers = s.double_layer ? 2 : 1;
-    return (36 * cells * layers) + (split ? 6 * static_cast<std::size_t>(s.cols - 1) : 0) +
-           (s.standoff > 0.0f ? 144 : 0);
+    return (36 * cells * layers) + (s.standoff > 0.0f ? 144 : 0);
 }
 
 double signedVolume6(EntityMeshData const& m, std::size_t first, std::size_t count) {
@@ -100,108 +99,37 @@ void expectClosedByPosition(EntityMeshData const& m, std::size_t first, std::siz
 TEST(BuildShellPlateTest, TheVertexCountFollowsTheDocumentedFormula) {
     for (bool const dbl : {true, false}) {
         for (float const standoff : {0.0f, 3.0f}) {
-            for (bool const split : {false, true}) {
+            for (bool const bevel : {false, true}) {
                 ShellPlateShape s = flatShape();
                 s.double_layer = dbl;
                 s.standoff = standoff;
-                if (split) {
-                    s.lip_tone = MeshTone::k_emissive;
-                    s.lip_share = 0.4f;
-                }
+                s.lip_tone = MeshTone::k_emissive;
+                if (bevel) s.lip_edge_thickness = 0.5f;
                 EntityMeshData const m = buildShellPlate(s);
-                SCOPED_TRACE(testing::Message() << dbl << " " << standoff << " " << split);
-                EXPECT_EQ(m.vertices.size(), expectedVertices(s, split));
+                SCOPED_TRACE(testing::Message() << dbl << " " << standoff << " " << bevel);
+                EXPECT_EQ(m.vertices.size(), expectedVertices(s));
                 EXPECT_EQ(m.indices.size(), m.vertices.size());
             }
         }
     }
 }
 
-TEST(BuildShellPlateTest, AWholeLipFaceOrALipOfTheBodyToneIsNotSplit) {
-    ShellPlateShape whole = flatShape();
-    whole.lip_tone = MeshTone::k_emissive;
-    whole.lip_share = 1.0f;
-    EXPECT_EQ(buildShellPlate(whole).vertices.size(), expectedVertices(whole, false));
-    ShellPlateShape same = flatShape();
-    same.lip_share = 0.4f;
-    EXPECT_EQ(buildShellPlate(same).vertices.size(), expectedVertices(same, false));
-}
-
-TEST(BuildShellPlateTest, ExactlyTheInnerLipShareOfTheRowZeroEdgeFacesCarriesTheLipTone) {
-    for (float const share : {0.4f, 1.0f}) {
-        SCOPED_TRACE(share);
-        ShellPlateShape s = flatShape();
-        s.lip_tone = MeshTone::k_emissive;
-        s.lip_share = share;
-        EntityMeshData const m = buildShellPlate(s);
-        std::size_t lip = 0;
-        double area = 0.0;
-        for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
-            std::uint32_t const tone = m.vertices[m.indices[3 * t]].tone;
-            if (paletteToneOf(tone) != MeshTone::k_emissive) continue;
-            for (int k = 0; k < 3; ++k) {
-                ++lip;
-                V3 const p = v3(m.vertices[m.indices[3 * t + k]].position);
-                EXPECT_NEAR(p[1], 0.0, k_eps) << "on the row-0 edge";
-                EXPECT_GE(p[2], -k_eps);
-                EXPECT_LE(p[2], (share * s.thickness) + k_eps) << "within the inner lip share";
-            }
-            V3 const p0 = v3(m.vertices[m.indices[3 * t]].position);
-            area += 0.5 * len(cross(sub(v3(m.vertices[m.indices[3 * t + 1]].position), p0),
-                                    sub(v3(m.vertices[m.indices[3 * t + 2]].position), p0)));
-        }
-        EXPECT_EQ(lip, 6u * (k_cols - 1));
-        EXPECT_NEAR(area, k_width * share * s.thickness, 1e-2) << "the whole strip";
-    }
-}
-
-TEST(BuildShellPlateTest, ALipOuterFaceTonesRowZerosOuterFacesWithoutChangingTheCount) {
-    for (float const share : {0.4f, 1.0f}) {
-        SCOPED_TRACE(share);
-        ShellPlateShape s = flatShape();
-        s.lip_tone = MeshTone::k_emissive;
-        s.lip_share = share;
-        s.lip_outer_face = true;
-        EntityMeshData const m = buildShellPlate(s);
-        EXPECT_EQ(m.vertices.size(), expectedVertices(s, share < 1.0f));
-        std::size_t edge = 0;
-        std::size_t outer = 0;
-        for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
-            if (paletteToneOf(m.vertices[m.indices[3 * t]].tone) != MeshTone::k_emissive) continue;
-            bool on_edge = true;
-            bool on_outer = true;
-            for (int k = 0; k < 3; ++k) {
-                V3 const p = v3(m.vertices[m.indices[3 * t + k]].position);
-                on_edge = on_edge && std::abs(p[1]) < k_eps;
-                on_outer = on_outer && std::abs(p[2] - s.thickness) < k_eps && p[1] > -k_eps &&
-                           p[1] < k_dy + k_eps;
-            }
-            EXPECT_TRUE(on_edge || on_outer) << "a lip triangle off row 0's edge and outer face";
-            if (on_edge) {
-                edge += 3;
-            } else if (on_outer) {
-                outer += 3;
-            }
-        }
-        EXPECT_EQ(edge, 6u * (k_cols - 1));
-        EXPECT_EQ(outer, 6u * (k_cols - 1));
-    }
-}
-
-TEST(BuildShellPlateTest, ALipOuterFaceOfTheBodyToneAddsNoLipTone) {
+TEST(BuildShellPlateTest, ExactlyTheRowZeroEdgeFacesCarryTheLipToneWithoutABevel) {
     ShellPlateShape s = flatShape();
-    s.tone = MeshTone::k_secondary;
-    s.lip_tone = MeshTone::k_secondary;
-    s.lip_outer_face = true;
+    s.lip_tone = MeshTone::k_emissive;
     EntityMeshData const m = buildShellPlate(s);
-    EXPECT_EQ(m.vertices.size(), expectedVertices(s, false));
-    for (EntityVertex const& v : m.vertices) {
-        MeshTone const t = paletteToneOf(v.tone);
-        EXPECT_TRUE(t == MeshTone::k_secondary || t == MeshTone::k_undersuit);
+    std::size_t lip = 0;
+    for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
+        if (paletteToneOf(m.vertices[m.indices[3 * t]].tone) != MeshTone::k_emissive) continue;
+        for (int k = 0; k < 3; ++k) {
+            ++lip;
+            EXPECT_NEAR(m.vertices[m.indices[3 * t + k]].position[1], 0.0, k_eps);
+        }
     }
+    EXPECT_EQ(lip, 6u * (k_cols - 1));
 }
 
-TEST(BuildShellPlateTest, AViolatedSizeThicknessStandoffHalfOrLipShareGivesAnEmptyMesh) {
+TEST(BuildShellPlateTest, AViolatedSizeThicknessStandoffHalfOrLipEdgeGivesAnEmptyMesh) {
     std::vector<ShellPlateShape> bad;
     ShellPlateShape s = flatShape();
     s.rows = 1;
@@ -222,10 +150,13 @@ TEST(BuildShellPlateTest, AViolatedSizeThicknessStandoffHalfOrLipShareGivesAnEmp
     s.standoff_half = 0.0f;
     bad.push_back(s);
     s = flatShape();
-    s.lip_share = 0.0f;
+    s.lip_edge_thickness = 0.0f;
     bad.push_back(s);
     s = flatShape();
-    s.lip_share = 1.5f;
+    s.lip_edge_thickness = -0.5f;
+    bad.push_back(s);
+    s = flatShape();
+    s.lip_edge_thickness = s.thickness + 1.0f;
     bad.push_back(s);
     for (std::size_t k = 0; k < bad.size(); ++k) {
         EntityMeshData const m = buildShellPlate(bad[k]);
@@ -235,7 +166,7 @@ TEST(BuildShellPlateTest, AViolatedSizeThicknessStandoffHalfOrLipShareGivesAnEmp
 }
 
 TEST(BuildShellPlateTest, EveryPieceIsClosedWithPositiveVolumeAndUnitNormals) {
-    ShellPlateShape const s = flatShape();  // unsplit: every piece is 36 vertices in order
+    ShellPlateShape const s = flatShape();
     EntityMeshData const m = buildShellPlate(s);
     ASSERT_EQ(m.vertices.size() % 36, 0u);
     for (std::size_t first = 0; first < m.vertices.size(); first += 36) {
@@ -318,10 +249,188 @@ TEST(BuildShellPlateTest, TheLayersCarryTheToneAndEveryVertexStaysInItsBand) {
     }
 }
 
+// A flat plate with a bevel, its lip lit.
+ShellPlateShape bevelledShape() {
+    ShellPlateShape s = flatShape();
+    s.lip_tone = MeshTone::k_emissive;
+    s.lip_edge_thickness = 0.5f;
+    return s;
+}
+
+// A grid on a cylinder about the y axis of radius 100 mm: every column has its own normal.
+ShellPlateShape curvedShape() {
+    ShellPlateShape s = bevelledShape();
+    s.inner.clear();
+    s.normal.clear();
+    for (int i = 0; i < k_rows; ++i) {
+        for (int j = 0; j < k_cols; ++j) {
+            float const a = 0.2f * static_cast<float>(j - 1);
+            float const nx = std::sin(a);
+            float const nz = std::cos(a);
+            s.inner.push_back({100.0f * nx, k_dy * static_cast<float>(i), 100.0f * nz});
+            s.normal.push_back({nx, 0.0f, nz});
+        }
+    }
+    return s;
+}
+
+std::size_t countTone(EntityMeshData const& m, MeshTone tone) {
+    return static_cast<std::size_t>(
+        std::count_if(m.vertices.begin(), m.vertices.end(),
+                      [&](EntityVertex const& v) { return paletteToneOf(v.tone) == tone; }));
+}
+
+bool hasCorner(EntityMeshData const& m, std::size_t count, V3 const& corner) {
+    for (std::size_t i = 0; i < count; ++i) {
+        if (len(sub(v3(m.vertices[i].position), corner)) < k_eps) return true;
+    }
+    return false;
+}
+
+TEST(BuildShellPlateTest, WithALipOfTheBodyToneEveryPlateVertexHasTheTone) {
+    for (bool const bevel : {false, true}) {
+        ShellPlateShape s = flatShape();
+        if (bevel) s.lip_edge_thickness = 0.5f;
+        EntityMeshData const m = buildShellPlate(s);
+        EXPECT_EQ(countTone(m, s.tone), m.vertices.size() - 144) << bevel;
+        EXPECT_EQ(countTone(m, s.standoff_tone), 144u) << bevel;
+    }
+}
+
+TEST(BuildShellPlateTest, ABevelLightsExactlyTheRowZeroOuterFaceOfEveryCell) {
+    for (bool const dbl : {true, false}) {
+        ShellPlateShape s = bevelledShape();
+        s.double_layer = dbl;
+        EntityMeshData const m = buildShellPlate(s);
+        SCOPED_TRACE(dbl);
+        EXPECT_EQ(countTone(m, MeshTone::k_emissive), 6u * (k_cols - 1));
+        for (std::size_t cell = 0; cell < k_cols - 1; ++cell) {
+            SCOPED_TRACE(cell);
+            std::size_t edge = 0;
+            std::size_t outer = 0;
+            for (std::size_t t = 12 * cell; t < 12 * (cell + 1); ++t) {
+                std::uint32_t const i = m.indices[3 * t];
+                if (paletteToneOf(m.vertices[i].tone) != MeshTone::k_emissive) continue;
+                V3 const n = v3(m.vertices[i].normal);
+                if (n[2] > 0.5) {
+                    ++outer;
+                } else {
+                    ++edge;
+                }
+            }
+            EXPECT_EQ(edge, 0u) << "the edge face keeps the tone";
+            EXPECT_EQ(outer, 2u) << "triangles";
+        }
+        for (std::size_t i = 36 * (k_cols - 1); i < m.vertices.size(); ++i) {
+            EXPECT_NE(paletteToneOf(m.vertices[i].tone), MeshTone::k_emissive)
+                << "past row 0's cells " << i;
+        }
+    }
+}
+
+TEST(BuildShellPlateTest, EveryLitVertexLiesBetweenRowsZeroAndOneAlongTheGrid) {
+    EntityMeshData const m = buildShellPlate(bevelledShape());
+    for (EntityVertex const& v : m.vertices) {
+        if (paletteToneOf(v.tone) != MeshTone::k_emissive) continue;
+        EXPECT_GE(v.position[1], -k_eps);
+        EXPECT_LE(v.position[1], k_dy + k_eps);
+    }
+}
+
+TEST(BuildShellPlateTest, ARowZeroOuterCornerStandsTheLipEdgeOutAndEveryOtherTheThickness) {
+    ShellPlateShape const s = curvedShape();
+    EntityMeshData const m = buildShellPlate(s);
+    std::size_t const inner_n = 36 * (k_rows - 1) * (k_cols - 1);
+    float const edge = *s.lip_edge_thickness;
+    for (int i = 0; i < k_rows; ++i) {
+        for (int j = 0; j < k_cols; ++j) {
+            SCOPED_TRACE(testing::Message() << i << " " << j);
+            auto const at = static_cast<std::size_t>((i * k_cols) + j);
+            V3 const p = v3(s.inner[at]);
+            V3 const n = v3(s.normal[at]);
+            double const stands = i == 0 ? edge : s.thickness;
+            V3 const corner{p[0] + stands * n[0], p[1] + stands * n[1], p[2] + stands * n[2]};
+            EXPECT_TRUE(hasCorner(m, inner_n, corner));
+            if (i == 0) {
+                V3 const full{p[0] + s.thickness * n[0], p[1] + s.thickness * n[1],
+                              p[2] + s.thickness * n[2]};
+                EXPECT_FALSE(hasCorner(m, inner_n, full)) << "the taper replaces the corner";
+            }
+        }
+    }
+}
+
+TEST(BuildShellPlateTest, ABevelMovesOnlyTheRowZeroCellsOfTheInnerLayer) {
+    ShellPlateShape const s = curvedShape();
+    ShellPlateShape square = s;
+    square.lip_edge_thickness.reset();
+    EntityMeshData const a = buildShellPlate(s);
+    EntityMeshData const b = buildShellPlate(square);
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    EXPECT_EQ(a.indices, b.indices);
+    for (std::size_t i = 36 * (k_cols - 1); i < a.vertices.size(); ++i) {
+        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
+        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
+        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone) << i;
+    }
+}
+
+TEST(BuildShellPlateTest, ALipEdgeEqualToTheThicknessGivesTheGeometryOfTheUnsetCase) {
+    ShellPlateShape s = curvedShape();
+    s.lip_edge_thickness = s.thickness;
+    ShellPlateShape square = s;
+    square.lip_edge_thickness.reset();
+    EntityMeshData const a = buildShellPlate(s);
+    EntityMeshData const b = buildShellPlate(square);
+    ASSERT_FALSE(a.vertices.empty()) << "the upper boundary is valid";
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    EXPECT_EQ(a.indices, b.indices);
+    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
+        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
+    }
+    EXPECT_EQ(countTone(a, MeshTone::k_emissive), 6u * (k_cols - 1)) << "set, the slant is lit";
+    EXPECT_EQ(countTone(b, MeshTone::k_emissive), 6u * (k_cols - 1));
+}
+
+TEST(BuildShellPlateTest, EveryBevelledPieceIsClosedOutwardAndHasNoDegenerateTriangle) {
+    for (float const edge : {0.5f, 1e-2f, 2.0f}) {
+        for (ShellPlateShape s : {bevelledShape(), curvedShape()}) {
+            s.lip_edge_thickness = edge;
+            EntityMeshData const m = buildShellPlate(s);
+            SCOPED_TRACE(edge);
+            ASSERT_EQ(m.vertices.size(), expectedVertices(s));
+            for (std::size_t first = 0; first < m.vertices.size(); first += 36) {
+                SCOPED_TRACE(first / 36);
+                expectClosedByPosition(m, first, 36);
+                EXPECT_GT(signedVolume6(m, first, 36), 0.0);
+            }
+            for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
+                V3 const p0 = v3(m.vertices[m.indices[3 * t]].position);
+                V3 const p1 = v3(m.vertices[m.indices[3 * t + 1]].position);
+                V3 const p2 = v3(m.vertices[m.indices[3 * t + 2]].position);
+                EXPECT_GT(len(cross(sub(p1, p0), sub(p2, p0))), 0.0) << t;
+            }
+            for (EntityVertex const& v : m.vertices) EXPECT_NEAR(len(v3(v.normal)), 1.0, 1e-5);
+        }
+    }
+}
+
+TEST(BuildShellPlateTest, ABevelledSingleLayerStaysInsideItsThicknessBand) {
+    ShellPlateShape s = bevelledShape();
+    s.double_layer = false;
+    s.standoff = 0.0f;
+    EntityMeshData const m = buildShellPlate(s);
+    for (EntityVertex const& v : m.vertices) {
+        EXPECT_GE(v.position[2], -k_eps);
+        EXPECT_LE(v.position[2], s.thickness + k_eps);
+    }
+}
+
 TEST(BuildShellPlateTest, IsDeterministic) {
     ShellPlateShape s = flatShape();
     s.lip_tone = MeshTone::k_emissive;
-    s.lip_share = 0.3f;
+    s.lip_edge_thickness = 0.5f;
     EntityMeshData const a = buildShellPlate(s);
     EntityMeshData const b = buildShellPlate(s);
     ASSERT_EQ(a.vertices.size(), b.vertices.size());
