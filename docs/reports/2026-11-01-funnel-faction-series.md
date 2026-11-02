@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D28, O15
+Next: D30, O16
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -33,6 +33,8 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D25: Armour-core merged with its acceptance line "no crease where a muscle meets the skin" unmet at the waist, on the critic's call that no other blocker remains; filed as 26-11-02-04. See O12.
 - D26: Thrusters overrode the plan: effect colour through `eyeOrbColor` with the arms' peaks, 2 sleeves, `thrusterAntenna` ring cap, `thrusterTentaclePath` and a plain neck. All from critic blockers.
 - D27: Thrusters merged with discs covered past about 90 degrees from rest, on the critic's call that it reads fine at 720p; headers state it.
+- D28: Domes overrode the plan: 12 x 48 grid, stretched heights over floors settled by first-order distance, a 12 mm opaque rim band in the `armor` layer at 0.7 seam glow instead of a thin translucent rim, alpha 0.55, no band on the chin. From critic blockers. Heavy about 84000 triangles; the skin budget counts anatomy bases only.
+- D29: Domes merged with raised-arm and first-person clearance unproven; P-ARM-43 and 26-11-02-08 (f) carry them.
 
 ## Open points for the developer
 
@@ -49,6 +51,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O12: The CORE waist still has a hard crease and the chest still reads as a vest (26-11-02-04). Merged as filed work; your call whether that stands after a look. Fixing it means the torso outline, not more muscle rows.
 - O13: At 50 m the CORE light and medium both measure 4 px of leg; they read by height only. No muscle tuning moves that. Accept it, move the test to 25-30 m, or widen the medium's frame. Separately, the cyan body stripes went with the plates, the largest loss of faction read at range.
 - O14: Thrusters: DEEP's antennae have two sleeves and one ring instead of three, CORE's stripes stop short of the nozzle so the disc shows, and on a strong fold the disc is buried (26-11-02-07). Flames from cold effect colours render pale cyan-white, in the open flame issue 26-09-05-00. Also `deep.md` says secondary-coloured nozzles, the disc is effect-coloured.
+- O15: Domes: the rims now carry the "shelled" read and are clean ellipses, not grown forms; the chin dome has no ring because a ring gave the head a mouth (filed 26-11-02-08). Your call in play, along with whether the heavy needs to read shelled from behind.
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -142,3 +145,22 @@ Checklist: issues touched (26-11-02-04, 05, 06, links); PLAYTEST touched (P-ARM-
 CORE striped trunks and DEEP ringed antennae in the orbs' places, new `thruster_stalk` leaf; flames unchanged. Two rounds and a contract pass: shattered rings on a fold went with the third sleeve, CORE's hidden disc with a neck. Critic and reviewer mergeable, fold filed.
 MERGED 0278344, 525 + 2.
 Checklist: issues touched (26-11-02-07, link); PLAYTEST touched (P-REN steps); MAP touched (`thruster_stalk`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-armour-core-domes
+
+Eight translucent dome shells on the CORE heavy with a rim band, new `dome_shell_mesh` leaf. Two rounds and a contract pass. Critic and reviewer mergeable.
+MERGED 39ec418, 526 + 2.
+Checklist: issues touched (26-11-02-08, link); PLAYTEST touched (P-ARM-42 to 44); MAP touched (`dome_shell_mesh`); STATUS touched (factions bullet, one for the series per D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+## Points of attention
+
+- Plans: every art plan's numbers met 720p and lost. Anything thinner than about 12 mm breaks at 5 m. A plan with a visible line should state its width at 5 m, 720p, and name the fall-back up front.
+- Plans: a surface built by a distance function must name the cell against the relief. Armour-core lost a whole round to relief under cell size.
+- Plans: series plans sharing one style table conflict on every merge. Give each row one line per field, or have the coder merge `main` as a last step in the brief.
+- Agents: asking the reviewer for causes from code, not repeats of the pictures, ended the art impasses: the muscle window, the true-distance settle. Do this from round 1 on any art plan.
+- Agents: a coder cannot render, so "green" says nothing about the look; expect at least one round on every visible plan.
+- Tools: a resumed agent follows my working directory, not its spawn directory; a spawn from a worktree branches from its tip. Only move once nothing spawned there runs.
+- Tools: `--body-color` does not move the effect colour; use `--effect-color` for stalks, flames and rims. Default ego shots are white; judge hue on a bot or with a set colour.
+- Tools: the tester guard misses a `grep` after `cd`, seen once.
+- Tools: `.git/config.lock`, empty, read-only, dated 28 Oct, makes `git branch -d` warn. Left alone.
+- Me: a gate piped through `tail` hid a conflicted merge once; read the merge result first.

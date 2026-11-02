@@ -36,6 +36,7 @@ struct DomeShellShape {
 ///   edge two faces); every outer vertex `thickness` from its inner point (1e-3 mm); exactly the
 ///   rim's vertices have `rim_tone` (when it differs from `tone`). Vertices `2 (1 + rings
 ///   segments) + 4 segments`, in the order inner face, outer face, rim. Deterministic.
+/// \todo ISSUE 26-11-02-08 CORE dome shells: what the art review left open
 [[nodiscard]] EntityMeshData buildDomeShell(DomeShellShape const& shape);
 
 /// \brief A closed band along `shape`'s edge, lying on its outer face, so the edge reads from the
