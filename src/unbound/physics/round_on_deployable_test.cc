@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -71,8 +72,11 @@ Outcome step(WorldState const& world) {
     Outcome out;
     ProjectileState const& round = world.projectiles[0];
     out.expected = projectileImpactDamage(round, Vec3<Speed>{round.live.velocity});
+    GameMap const map = flatFloor();
+    EXPECT_EQ(worldSolids(map, world.deployables).size(), map.structures.size() + 1)
+        << "setup: the box is a solid past the map's own structures";
     WorldStepEvents events;
-    out.next = stepWorld(world, WorldInput{}, flatFloor(), nullptr, &events);
+    out.next = stepWorld(world, WorldInput{}, map, nullptr, &events);
     out.removed = k_box_hitpoints - out.next.deployables[0].live.hitpoints;
     out.events = events.deployable_damage;
     return out;
