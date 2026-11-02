@@ -598,6 +598,55 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+namespace {
+
+/// \brief The tentacle of `curve`: the collar sphere on its first knot in `armor_color`, then the
+///   striped tube along it, body `armor_color`, stripes `body_color`.
+void addTentacle(unbound::render3d::EntityRenderer& entity_renderer, RobotArmCurve const& curve,
+                 SDL_FColor body_color, SDL_FColor armor_color) {
+    entity_renderer.addSphere(toRenderVec3(curve.knots_mm.front()),
+                              curve.root_radius_mm * unbound::k_arm_root_joint_radius_scale,
+                              armor_color);
+    std::vector<CubicSpan> const spans = knotSpline(curve.knots_mm);
+    std::vector<TubeSample> const path =
+        sampleTube(spans, k_tentacle_samples_per_span, curve.root_radius_mm, curve.tip_radius_mm);
+    addStripedTube(entity_renderer, path, armor_color, body_color,
+                   glowForAlpha(k_glow_tube_stripe, 1.0f));
+}
+
+/// \brief Draws `arm` in the mesh model, in the style `factionStyle(meshes.faction).arms`.
+///   `k_jointed`: `armMeshDraws`. `k_tentacle`: `addTentacle` of `robotArmCurve`, then
+///   `gripperMeshDraws`. Nothing for `k_large` on a suit without a large arm.
+void addMeshRobotArm(unbound::render3d::EntityRenderer& entity_renderer,
+                     unbound::PlayerState const& state,
+                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
+                     unbound::TickPoint now, std::span<unbound::FlagState const> flags,
+                     std::span<unbound::FlagPresentation const> flag_presentation,
+                     unbound::BodyMotion const& motion, SuitMeshTable const& meshes, RobotArm arm,
+                     SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color) {
+    switch (factionStyle(meshes.faction).arms) {
+        case RobotArmStyle::k_jointed:
+            addArmMeshDraws(entity_renderer,
+                            armMeshDraws(state, presentation, aim, now, flags, flag_presentation,
+                                         motion, meshes, arm),
+                            body_color, armor_color, effect_color);
+            return;
+        case RobotArmStyle::k_tentacle: {
+            std::optional<RobotArmCurve> const curve =
+                robotArmCurve(state, presentation, aim, now, flags, flag_presentation, motion, arm);
+            if (!curve.has_value()) return;
+            addTentacle(entity_renderer, *curve, body_color, armor_color);
+            addArmMeshDraws(entity_renderer,
+                            gripperMeshDraws(state, presentation, aim, now, flags,
+                                             flag_presentation, motion, meshes, arm),
+                            body_color, armor_color, effect_color);
+            return;
+        }
+    }
+}
+
+}  // namespace
+
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
             unbound::TickPoint now, std::span<unbound::FlagState const> flags,
@@ -605,10 +654,8 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
             SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
             SuitMeshTable const& meshes, SDL_FColor armor_color) {
     if (model == SuitModel::k_mesh) {
-        addArmMeshDraws(entity_renderer,
-                        armMeshDraws(state, presentation, aim, now, flags, flag_presentation,
-                                     motion, meshes, RobotArm::k_utility),
-                        body_color, armor_color, effect_color);
+        addMeshRobotArm(entity_renderer, state, presentation, aim, now, flags, flag_presentation,
+                        motion, meshes, RobotArm::k_utility, body_color, armor_color, effect_color);
         return;
     }
     unbound::ArmPose const pose =
@@ -981,10 +1028,8 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::largeArmPose(state, aim, now, motion, presentation);
     if (!arm.has_value()) return;
     if (model == SuitModel::k_mesh) {
-        addArmMeshDraws(
-            entity_renderer,
-            armMeshDraws(state, presentation, aim, now, {}, {}, motion, meshes, RobotArm::k_large),
-            body_color, armor_color, effect_color);
+        addMeshRobotArm(entity_renderer, state, presentation, aim, now, {}, {}, motion, meshes,
+                        RobotArm::k_large, body_color, armor_color, effect_color);
         return;
     }
     unbound::GripperPose const gripper =

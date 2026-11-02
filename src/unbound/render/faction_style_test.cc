@@ -70,13 +70,14 @@ TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
     }
 }
 
-TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultStyleOnlyInItsSkinHelmetAndMercsArmour) {
+TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetMercsArmourAndCoresArms) {
     for (Faction const faction : k_factions) {
         SCOPED_TRACE(factionIndex(faction));
         FactionStyle expected{};
         expected.mesh.skin = factionStyle(faction).mesh.skin;
         expected.mesh.helmet = factionStyle(faction).mesh.helmet;
         if (faction == Faction::k_merc) expected.mesh.armour = ArmourStyle::k_faceted_plates;
+        if (faction == Faction::k_core) expected.arms = RobotArmStyle::k_tentacle;
         EXPECT_EQ(factionStyle(faction), expected);
     }
 }
