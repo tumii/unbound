@@ -45,6 +45,11 @@ struct FacetedFace {
 ///   between lines.
 inline constexpr float k_chevron_lip_rise_mm = 3.0f;
 
+/// \brief The band (mm) of a shell plate's glowing rim, seen from the front. On a shell of 3 mm
+///   rise the slant is a little steeper than a chevron's; with the lit side face the top edge holds
+///   the plate's thickness plus about 1 mm from 80 degrees above, so it stays a line at 1.5 m.
+inline constexpr float k_shell_rim_band_mm = 5.0f;
+
 /// \brief How far the outer layer of a shell plate is inset from the inner layer's edges, as a
 ///   share of the grid's parameter range at every edge (engineering).
 inline constexpr float k_shell_outer_inset = 0.15f;
@@ -58,7 +63,8 @@ inline constexpr float k_shell_standoff_half_share = 0.4f;
 ///   unset, the lip is the row-0 edge face alone; set, the inner layer tapers to this thickness at
 ///   row 0 and the lip is the outer face of every row-0 cell alone, a slant reading as one line
 ///   from the front and from above, the edge face under it keeping `tone`. `underside_tone`: set,
-///   the tone of the inner layer's inner face, the side a shell turns to the body.
+///   the tone of the inner layer's inner face, the side a shell turns to the body. `rim_band_mm`:
+///   above 0, the whole outline is a lip (see `buildShellPlate`).
 struct ShellPlateShape {
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
@@ -75,13 +81,16 @@ struct ShellPlateShape {
     MeshTone lip_tone = MeshTone::k_primary;
     std::optional<float> lip_edge_thickness;
     std::optional<MeshTone> underside_tone;
+    float rim_band_mm = 0.0f;
 };
 
 /// \brief The two layers and four standoffs of `shape`, each a closed hard-edged piece.
 /// \pre `rows >= 2`, `cols >= 2`, `inner.size() == normal.size() == rows * cols`, normals unit;
 ///   `thickness > 0`, `layer_gap >= 0`, `0 <= inset < 0.5`, `standoff >= 0`, `standoff_half > 0`;
-///   when set, `0 < lip_edge_thickness <= thickness`. Returns an empty mesh when a size,
-///   `thickness`, `standoff_half` or `lip_edge_thickness` condition is violated; a violated
+///   when set, `0 < lip_edge_thickness <= thickness`; `rim_band_mm >= 0`, and `rim_band_mm > 0`
+///   needs `lip_edge_thickness` set and a band below half of every chord between neighbouring grid
+///   points. Returns an empty mesh when a size, `thickness`, `standoff_half`, `lip_edge_thickness`
+///   or `rim_band_mm` condition is violated; a violated
 ///   `layer_gap`, `inset`, `standoff` or normal condition gives an unspecified mesh.
 /// \detail Inner layer: `(rows - 1)(cols - 1)` hexahedra, cell `(i, j)` with inner corners
 ///   `p_ij, p_i(j+1), p_(i+1)j, p_(i+1)(j+1)` and outer corners each plus `thickness` times its
@@ -113,6 +122,19 @@ struct ShellPlateShape {
 ///   inside and `2 thickness + layer_gap` (double layer) or `thickness` (single) outside of the
 ///   inner grid along the normals (on a grid whose normals are those of a smooth surface).
 ///   Deterministic.
+///
+///   Rim, `rim_band_mm > 0`: the grid of the inner layer is first refined, the outer layer and
+///   the standoffs stay on the unrefined parameters. One new row `rim_band_mm` from row 0 and one
+///   from the last row, each point on its column's chord to the neighbouring row; then on the grid
+///   so made one new column `rim_band_mm` from column 0 and one from the last, each point on its
+///   row's chord to the neighbouring column; normals interpolated linearly along the same chord and
+///   renormalised. So `rows' = rows + 2`, `cols' = cols + 2`, and the inner layer is built on them.
+///   Every boundary point of the refined grid has its outer corner `lip_edge_thickness` out. In
+///   every cell with a boundary point the outer face and every side face on the boundary have
+///   `lip_tone`; row 0 is no longer special and nothing else has `lip_tone`. So the outline is one
+///   closed lit line, at most `rim_band_mm` wide seen from the front, whose lit edge joins the
+///   slant to the underside. `vertices = 36 (rows' - 1)(cols' - 1) + 36 (rows - 1)(cols - 1)
+///   [double layer] + 144 [standoff > 0]`. `rim_band_mm == 0` gives the unrefined mesh.
 /// \todo ISSUE 26-10-21-19 Heavy shell plates read as one slab; light ankle cuff
 [[nodiscard]] EntityMeshData buildShellPlate(ShellPlateShape const& shape);
 
