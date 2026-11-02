@@ -45,10 +45,10 @@ struct FacetedFace {
 ///   between lines.
 inline constexpr float k_chevron_lip_rise_mm = 3.0f;
 
-/// \brief The band (mm) of a shell plate's glowing rim, seen from the front. On a shell of 3 mm
-///   rise the slant is a little steeper than a chevron's; with the lit side face the top edge holds
-///   the plate's thickness plus about 1 mm from 80 degrees above, so it stays a line at 1.5 m.
-inline constexpr float k_shell_rim_band_mm = 5.0f;
+/// \brief The band (mm) of a shell plate's glowing rim, seen from the front: as heavy as the
+///   chevrons' lines at 3 m. From 80 degrees above the slant and the lit side face hold the plate's
+///   thickness plus about a fifth of the band.
+inline constexpr float k_shell_rim_band_mm = 12.0f;
 
 /// \brief How far the outer layer of a shell plate is inset from the inner layer's edges, as a
 ///   share of the grid's parameter range at every edge (engineering).
@@ -63,8 +63,9 @@ inline constexpr float k_shell_standoff_half_share = 0.4f;
 ///   unset, the lip is the row-0 edge face alone; set, the inner layer tapers to this thickness at
 ///   row 0 and the lip is the outer face of every row-0 cell alone, a slant reading as one line
 ///   from the front and from above, the edge face under it keeping `tone`. `underside_tone`: set,
-///   the tone of the inner layer's inner face, the side a shell turns to the body. `rim_band_mm`:
-///   above 0, the whole outline is a lip (see `buildShellPlate`).
+///   the tone of the inner layer's inner face, the side a shell turns to the body (with a rim,
+///   inside the rim's ring). `rim_band_mm`: above 0, the whole outline is a lip (see
+///   `buildShellPlate`).
 struct ShellPlateShape {
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
@@ -131,10 +132,14 @@ struct ShellPlateShape {
 ///   renormalised. So `rows' = rows + 2`, `cols' = cols + 2`, and the inner layer is built on them.
 ///   Every boundary point of the refined grid has its outer corner `lip_edge_thickness` out. In
 ///   every cell with a boundary point the outer face and every side face on the boundary have
-///   `lip_tone`; row 0 is no longer special and nothing else has `lip_tone`. So the outline is one
-///   closed lit line, at most `rim_band_mm` wide seen from the front, whose lit edge joins the
-///   slant to the underside. `vertices = 36 (rows' - 1)(cols' - 1) + 36 (rows - 1)(cols - 1)
-///   [double layer] + 144 [standoff > 0]`. `rim_band_mm == 0` gives the unrefined mesh.
+///   `lip_tone`, and with `underside_tone` set its inner face too (so `underside_tone` holds only
+///   the cells inside the ring); row 0 is no longer special and nothing else has `lip_tone`. So the
+///   outline is one closed lit line, at most `rim_band_mm` wide seen from the front, that turns
+///   over the lit edge into a band as wide on the inner face. Every inner-layer cell's inner and
+///   outer faces split on the same diagonal, the one that makes a non-planar outer face a ridge, so
+///   a grid and its mirror image fold alike. `vertices = 36 (rows' - 1)(cols' - 1) + 36 (rows -
+///   1)(cols - 1) [double layer] + 144 [standoff > 0]`. `rim_band_mm == 0` gives the unrefined
+///   mesh.
 /// \todo ISSUE 26-10-21-19 Heavy shell plates read as one slab; light ankle cuff
 [[nodiscard]] EntityMeshData buildShellPlate(ShellPlateShape const& shape);
 

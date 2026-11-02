@@ -47,6 +47,9 @@
 // A vertex with tone bit 6 set glows faintly in its own colour: k_tone_self_glow_weight of the
 // draw's emissive peak, whatever tone_glow says for its tone.
 //
+// A vertex with tone bit 7 set is an ember: its colour and its emissive term are multiplied by
+// k_tone_ember_weight.
+//
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
 // fragment uniform buffers live in set = 3. Pushed per-draw via
 // SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...) -- a std140 vec4[4]
@@ -77,6 +80,8 @@ const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);  // normalized in main()
 
 // The self-glow share; source: render/entity_vertex.hpp. Keep the two in sync.
 const float k_tone_self_glow_weight = 0.1;
+// The ember share; source: render/entity_vertex.hpp. Keep the two in sync.
+const float k_tone_ember_weight = 0.2;
 
 // The skin pattern values and the pattern constants; source: render/mail_pattern.hpp. Keep the two in sync.
 const int k_skin_none = 0;
@@ -261,6 +266,8 @@ vec2 mailPattern(vec3 p, uint axis_index) {
 void main() {
     uint tone = v_tone & 3u;
     vec4 color = u.palette[tone];
+    float ember = (v_tone & 0x80u) != 0u ? k_tone_ember_weight : 1.0;
+    color.rgb *= ember;
     vec3 n = normalize(v_normal);
     int skin_pattern = int(u.view.w + 0.5);
     uint axis_index = min((v_tone >> 3) & 7u, 5u);
@@ -275,7 +282,7 @@ void main() {
                                        abs(dot(n, normalize(v_mail_axis + vec3(1e-6)))));
         skin_sample = vec4(mix(1.0, skin_sample.x, cap), cap * skin_sample.yz, skin_sample.w);
     }
-    float emissive_scale = 1.0;
+    float emissive_scale = ember;
     float specular_scale = 1.0;
     vec3 seam_glow = vec3(0.0);
     if ((v_tone & 4u) != 0u && skin_pattern != k_skin_none) {

@@ -682,15 +682,21 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
     }
 }
 
-// A glowing shell plate of `rows` x `cols` grid points: its vertices, and of them the lit ones (the
-// refined grid's underside, its boundary ring's outer faces, the side faces on its boundary).
+// A glowing shell plate of `rows` x `cols` grid points: its vertices, and of them the lit ones (its
+// boundary ring's outer and inner faces, the side faces on its boundary).
 constexpr std::size_t shellPlateVertices(std::size_t rows, std::size_t cols) {
     return (36 * (rows + 1) * (cols + 1)) + (36 * (rows - 1) * (cols - 1)) + 144;
 }
 constexpr std::size_t shellGlowVertices(std::size_t rows, std::size_t cols) {
     std::size_t const r = rows + 1;
     std::size_t const c = cols + 1;
-    return 6 * ((r * c) + (2 * (r + c)) + (2 * (r + c)) - 4);
+    return 6 * ((2 * ((2 * (r + c)) - 4)) + (2 * (r + c)));
+}
+// The embers: the inner faces inside the boundary ring.
+constexpr std::size_t shellEmberVertices(std::size_t rows, std::size_t cols) {
+    std::size_t const r = rows + 1;
+    std::size_t const c = cols + 1;
+    return 6 * ((r * c) - ((2 * (r + c)) - 4));
 }
 constexpr std::size_t k_shell_plate_vertices = shellPlateVertices(4, 5);
 constexpr std::size_t k_shell_glow_vertices = shellGlowVertices(4, 5);
@@ -1653,8 +1659,9 @@ TEST_P(BuildSuitMeshesTest, TheShinCarriesItsGreaveItsChevronStackOverTheKneeAnd
             (k_chevron_lips * (n - 1)) + (shell ? k_shin_shell_glow_vertices : 0u);
         EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lit);
         EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), shell ? k_shell_standoff_vertices : 0u);
-        EXPECT_EQ(toneCount(m, MeshTone::k_primary),
-                  m.vertices.size() - lit - (shell ? k_shell_standoff_vertices : 0u));
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size() - lit -
+                                                         (shell ? shellEmberVertices(6, 9) : 0u) -
+                                                         (shell ? k_shell_standoff_vertices : 0u));
         // The chevrons reach past `a`, at most L / 6.
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
@@ -1687,7 +1694,9 @@ TEST_P(BuildSuitMeshesTest, TheShoulderArmourIsThePauldronThenTheShellByTheLayou
         ASSERT_EQ(m.vertices.size(), torsoCascadeVertices(n) + shell);
         EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lips);
         EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), standoffs);
-        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size() - lips - standoffs);
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary),
+                  m.vertices.size() - lips - standoffs -
+                      (a.shoulder_shell ? shellEmberVertices(4, 5) : 0u));
     }
     EXPECT_EQ(checked, 2);
 }
@@ -1989,7 +1998,8 @@ TEST_P(BuildSuitMeshesTest, TheShinShellStandsOffTheChevronsReachAndItsPostsReac
         }
         // The plate clears the chevrons' reach (4 t) by the shell gap; the posts reach into the
         // greave (between its inner face on the undersuit and its outer radius), so none floats.
-        EXPECT_GE(plate_least, (4.0 * t) + gap - 1.0);
+        // The rim's points lie on chords, which sag toward the shin between the columns.
+        EXPECT_GE(plate_least, (4.0 * t) + gap - 1.5);
         EXPECT_GE(post_least, 0.0);
         EXPECT_LE(post_least, t + 1.0);
     }
@@ -2006,7 +2016,8 @@ TEST_P(BuildSuitMeshesTest, TheFootArmourIsTheBootShellExactlyWithTheLayoutFlag)
         EXPECT_EQ(m.vertices.size(), shell ? k_shell_plate_vertices : 0u);
         EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), shell ? k_shell_standoff_vertices : 0u);
         EXPECT_EQ(toneCount(m, MeshTone::k_primary),
-                  shell ? k_shell_plate_vertices - k_shell_standoff_vertices - k_shell_glow_vertices
+                  shell ? k_shell_plate_vertices - k_shell_standoff_vertices -
+                              k_shell_glow_vertices - shellEmberVertices(4, 5)
                         : 0u);
         EXPECT_EQ(toneCount(m, MeshTone::k_emissive), shell ? k_shell_glow_vertices : 0u);
     }
@@ -3681,13 +3692,15 @@ void expectGlowingShell(EntityMeshData const& m, std::size_t first, std::size_t 
                 if (!row_edge && !col_edge) {
                     V3 const p = v3(m.vertices[v].position);
                     EXPECT_LT(dot(v3(m.vertices[v].normal), out(p)), 0.0) << "the body side " << v;
+                    EXPECT_EQ(m.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_ember))
+                        << v;
                 }
             }
             EXPECT_EQ(cell_lit, 6 + ((row_edge || col_edge) ? 6u : 0u) + (6 * sides));
             lit += cell_lit;
         }
     }
-    EXPECT_EQ(lit, shellGlowVertices(rows, cols));
+    EXPECT_EQ(lit, shellGlowVertices(rows, cols) + shellEmberVertices(rows, cols));
     for (std::size_t v = first + inner; v < first + inner + outer; ++v) {
         EXPECT_EQ(paletteToneOf(m.vertices[v].tone), MeshTone::k_primary) << "outer layer " << v;
     }
@@ -6576,6 +6589,51 @@ TEST_P(BuildSuitMeshesTest, TheChestShellIsOneCurvedChevronOverTheBreast) {
     for (std::size_t j = 0; j < cols; ++j) {
         for (std::size_t i = 0; i + 1 < rows; ++i) EXPECT_GT(at(i, j)[2], at(i + 1, j)[2]);
     }
+}
+
+// The least height along `+z` of the triangles of `shell` that face the body over the points
+// `[begin, end)` of `m`, per wing (index 0 at `x < 0`): the surface the chevrons pass under.
+std::array<double, 2> leastGapUnder(EntityMeshData const& m, std::size_t begin, std::size_t end,
+                                    std::size_t shell, std::size_t shell_end) {
+    std::array<double, 2> least{1e18, 1e18};
+    for (std::size_t v = begin; v < end; ++v) {
+        V3 const q = v3(m.vertices[v].position);
+        for (std::size_t k = shell; k + 2 < shell_end; k += 3) {
+            V3 const a = v3(m.vertices[m.indices[k]].position);
+            V3 const b = v3(m.vertices[m.indices[k + 1]].position);
+            V3 const c = v3(m.vertices[m.indices[k + 2]].position);
+            if (m.vertices[m.indices[k]].normal[2] > -0.1f) continue;
+            double const det = ((b[1] - c[1]) * (a[0] - c[0])) + ((c[0] - b[0]) * (a[1] - c[1]));
+            if (std::abs(det) < 1e-9) continue;
+            double const l0 =
+                (((b[1] - c[1]) * (q[0] - c[0])) + ((c[0] - b[0]) * (q[1] - c[1]))) / det;
+            double const l1 =
+                (((c[1] - a[1]) * (q[0] - c[0])) + ((a[0] - c[0]) * (q[1] - c[1]))) / det;
+            double const l2 = 1.0 - l0 - l1;
+            if (l0 < 0.0 || l1 < 0.0 || l2 < 0.0) continue;
+            double const z = (l0 * a[2]) + (l1 * b[2]) + (l2 * c[2]);
+            std::size_t const wing = q[0] < 0.0 ? 0 : 1;
+            least[wing] = std::min(least[wing], z - q[2]);
+        }
+    }
+    return least;
+}
+
+TEST_P(BuildSuitMeshesTest, EveryChestChevronPassesUnderTheShellsSurfaceOnBothWings) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (!a.chest_shell) GTEST_SKIP() << "no chest shell";
+    EntityMeshData const& m = m_layers[partIndex(body(), BodyPartKind::k_chest)].armor;
+    std::size_t const cascade = 36 * 5 * 6;
+    std::size_t const first = cascade + torsoCascadeVertices(a.chest_chevrons);
+    std::size_t const inner_layer = 36 * 6 * 10;
+    ASSERT_LE(first + inner_layer, m.vertices.size());
+    std::array<double, 2> const least =
+        leastGapUnder(m, cascade, first, first, first + inner_layer);
+    EXPECT_LT(least[0], 1e17) << "a chevron point lies under the left wing";
+    EXPECT_LT(least[1], 1e17) << "and under the right";
+    EXPECT_GE(least[0], mmOf(k_shell_gap) - 1.0);
+    EXPECT_GE(least[1], mmOf(k_shell_gap) - 1.0);
+    EXPECT_NEAR(least[0], least[1], 0.5) << "both wings alike";
 }
 
 TEST_P(BuildSuitMeshesTest, TheShinShellIsOneChevronFromOverTheKneeToTheFoot) {
