@@ -676,7 +676,7 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
             EXPECT_EQ(toneCount(m, MeshTone::k_secondary), 0u);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
-            EXPECT_EQ(toneCount(m, MeshTone::k_emissive), 0u);
+            EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_emissive), 0u);
         }
     }
 }
@@ -2560,10 +2560,9 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
 // --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_jaw ||
-           k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
-           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
-           k == BodyPartKind::k_ankle_joint;
+    return k == BodyPartKind::k_jaw || k == BodyPartKind::k_elbow_joint ||
+           k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
+           k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint;
 }
 
 bool armourBareLimbOrNeck(BodyPartKind k) { return k == BodyPartKind::k_neck; }
@@ -2585,7 +2584,9 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPartKind const kind = body()[i].kind;
         SCOPED_TRACE(i);
-        bool const bare_abdomen = kind == BodyPartKind::k_abdomen && layout.abdomen_chevrons == 0;
+        bool const bare_abdomen =
+            (kind == BodyPartKind::k_abdomen || kind == BodyPartKind::k_backpack) &&
+            layout.abdomen_chevrons == 0;
         bool const bare_shoulder =
             kind == BodyPartKind::k_shoulder_joint && layout.shoulder_chevrons == 0;
         bool const bare_foot = kind == BodyPartKind::k_foot && !layout.boot_shell;

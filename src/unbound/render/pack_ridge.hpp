@@ -65,6 +65,12 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 /// \pre `suit` valid.
 [[nodiscard]] double spineRidgeHalfWidthMm(suit::SuitType suit, double up);
 
+/// \brief The height `c` (mm, body frame) where the crown of `suit`'s spine ridge starts, `T - h`
+///   as `spineRidgeOutsideMm` states; nullopt on a suit with a socket on the ridge, which has no
+///   crown. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] std::optional<double> spineRidgeCrownFootMm(suit::SuitType suit);
+
 /// \brief The `forward` (mm) of the spine ridge's section rear on the mirror plane at height `up`:
 ///   `L.backpack_rear` for `x <= k_spine_ridge_knee_share`, then eased by `τ² (3 - 2 τ)`, `τ = (x -
 ///   κ) / (1 - κ)`, to the core back `-torsoHalfForwardAt(p, F)` at `x = 1`, with `x`, `L`, `p`
