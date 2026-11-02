@@ -38,4 +38,17 @@ struct DomeShellShape {
 ///   segments) + 4 segments`, in the order inner face, outer face, rim. Deterministic.
 [[nodiscard]] EntityMeshData buildDomeShell(DomeShellShape const& shape);
 
+/// \brief A closed band along `shape`'s edge, lying on its outer face, so the edge reads from the
+///   front as a closed outline.
+/// \pre as `buildDomeShell`, and `width > 0`, `lift > 0`; otherwise the mesh is empty.
+/// \detail Per spoke `j`, walking the outer face's grid polyline from the outer ring toward the
+///   centre by `width` (stopping at the centre) gives the point `W_j` with its interpolated unit
+///   normal `m_j`. With `E_j`, `n_j`, `I_j` the outer ring point, its normal and its inner point,
+///   the band's cross-section is `E_j + lift n_j`, `W_j + lift m_j`, `W_j - thickness m_j`, `I_j`;
+///   so its top stands `lift` over the outer face and its wall covers the shell's rim. Four faces
+///   of one quad per segment, `16 segments` vertices (one pair per face per spoke), each face
+///   smooth around the band, every vertex `rim_tone`. Closed, counter-clockwise seen from outside
+///   whichever way `j` turns. Deterministic.
+[[nodiscard]] EntityMeshData buildDomeRimBand(DomeShellShape const& shape, float width, float lift);
+
 }  // namespace unbound::render3d

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace unbound::render3d {
 
@@ -49,13 +50,111 @@ void addFaceTriangles(EntityMeshData& mesh, std::uint32_t first, int rings, int 
     }
 }
 
-}  // namespace
-
-EntityMeshData buildDomeShell(DomeShellShape const& shape) {
-    if (shape.rings < 1 || shape.segments < 3 || !(shape.thickness > 0.0f)) return {};
+/// \brief Whether `shape` has its documented counts and a positive thickness.
+bool wellFormed(DomeShellShape const& shape) {
+    if (shape.rings < 1 || shape.segments < 3 || !(shape.thickness > 0.0f)) return false;
     std::size_t const points =
         1 + (static_cast<std::size_t>(shape.rings) * static_cast<std::size_t>(shape.segments));
-    if (shape.inner.size() != points || shape.normal.size() != points) return {};
+    return shape.inner.size() == points && shape.normal.size() == points;
+}
+
+/// \brief Whether `j` turns counter-clockwise about the centre, seen from the centre's `+normal`.
+bool turnsCounterClockwise(DomeShellShape const& shape) {
+    float turn = 0.0f;
+    for (int j = 0; j < shape.segments; ++j) {
+        auto const here = static_cast<std::size_t>(1 + j);
+        auto const next = static_cast<std::size_t>(1 + ((j + 1) % shape.segments));
+        turn += dotProduct(crossProduct(difference(shape.inner[here], shape.inner[0]),
+                                        difference(shape.inner[next], shape.inner[0])),
+                           shape.normal[0]);
+    }
+    return turn >= 0.0f;
+}
+
+/// \brief `a + share (b - a)`.
+Point mixed(Point const& a, Point const& b, float share) {
+    return {a[0] + (share * (b[0] - a[0])), a[1] + (share * (b[1] - a[1])),
+            a[2] + (share * (b[2] - a[2]))};
+}
+
+/// \brief `p + scale n`.
+Point moved(Point const& p, Point const& n, float scale) {
+    return {p[0] + (scale * n[0]), p[1] + (scale * n[1]), p[2] + (scale * n[2])};
+}
+
+}  // namespace
+
+EntityMeshData buildDomeRimBand(DomeShellShape const& shape, float width, float lift) {
+    if (!wellFormed(shape) || !(width > 0.0f) || !(lift > 0.0f)) return {};
+    auto const segments = static_cast<std::size_t>(shape.segments);
+    auto const grid = [&](int ring, std::size_t j) {
+        if (ring == 0) return std::size_t{0};
+        return 1 + (static_cast<std::size_t>(ring - 1) * segments) + j;
+    };
+    auto const outer_at = [&](std::size_t i) {
+        return moved(shape.inner[i], shape.normal[i], shape.thickness);
+    };
+    std::array<std::vector<Point>, 4> sections;
+    for (std::size_t j = 0; j < segments; ++j) {
+        float left = width;
+        Point walked = outer_at(grid(shape.rings, j));
+        Point walked_normal = shape.normal[grid(shape.rings, j)];
+        for (int ring = shape.rings; ring > 0 && left > 0.0f; --ring) {
+            std::size_t const from = grid(ring, j);
+            std::size_t const to = grid(ring - 1, j);
+            Point const a = outer_at(from);
+            Point const b = outer_at(to);
+            Point const step = difference(b, a);
+            float const length = std::sqrt(dotProduct(step, step));
+            float const share = length > left ? left / length : 1.0f;
+            walked = mixed(a, b, share);
+            walked_normal = unitOf(mixed(shape.normal[from], shape.normal[to], share));
+            left -= length;
+        }
+        std::size_t const edge = grid(shape.rings, j);
+        sections[0].push_back(moved(outer_at(edge), shape.normal[edge], lift));
+        sections[1].push_back(moved(walked, walked_normal, lift));
+        sections[2].push_back(moved(walked, walked_normal, -shape.thickness));
+        sections[3].push_back(shape.inner[edge]);
+    }
+    float const sign = turnsCounterClockwise(shape) ? 1.0f : -1.0f;
+    auto const tone = static_cast<std::uint32_t>(shape.rim_tone);
+    EntityMeshData mesh;
+    auto const segment_count = static_cast<std::uint32_t>(segments);
+    for (std::size_t face = 0; face < sections.size(); ++face) {
+        std::vector<Point> const& from = sections[face];
+        std::vector<Point> const& to = sections[(face + 1) % sections.size()];
+        auto const first = static_cast<std::uint32_t>(mesh.vertices.size());
+        for (std::size_t j = 0; j < segments; ++j) {
+            std::size_t const next = (j + 1) % segments;
+            std::size_t const last = (j + segments - 1) % segments;
+            Point const raw = unitOf(
+                crossProduct(difference(from[next], from[last]), difference(to[j], from[j])));
+            Point const normal{sign * raw[0], sign * raw[1], sign * raw[2]};
+            for (Point const& position : {from[j], to[j]}) {
+                EntityVertex vertex{};
+                vertex.position = position;
+                vertex.normal = normal;
+                vertex.tone = tone;
+                mesh.vertices.push_back(vertex);
+            }
+        }
+        for (std::uint32_t j = 0; j < segment_count; ++j) {
+            std::uint32_t const a = first + (2 * j);
+            std::uint32_t const d = a + 1;
+            std::uint32_t const b = first + (2 * ((j + 1) % segment_count));
+            std::uint32_t const c = b + 1;
+            std::array<std::uint32_t, 6> const ccw{a, b, c, a, c, d};
+            std::array<std::uint32_t, 6> const cw{a, c, b, a, d, c};
+            for (std::uint32_t const index : sign > 0.0f ? ccw : cw) mesh.indices.push_back(index);
+        }
+    }
+    return mesh;
+}
+
+EntityMeshData buildDomeShell(DomeShellShape const& shape) {
+    if (!wellFormed(shape)) return {};
+    std::size_t const points = shape.inner.size();
     EntityMeshData mesh;
     auto const tone = static_cast<std::uint32_t>(shape.tone);
     auto const rim_tone = static_cast<std::uint32_t>(shape.rim_tone);
@@ -77,15 +176,7 @@ EntityMeshData buildDomeShell(DomeShellShape const& shape) {
         add_vertex(shape.inner[i], {-n[0], -n[1], -n[2]}, tone);
     }
     for (std::size_t i = 0; i < points; ++i) add_vertex(outer_of(i), shape.normal[i], tone);
-    float turn = 0.0f;
-    for (int j = 0; j < shape.segments; ++j) {
-        auto const here = static_cast<std::size_t>(1 + j);
-        auto const next = static_cast<std::size_t>(1 + ((j + 1) % shape.segments));
-        turn += dotProduct(crossProduct(difference(shape.inner[here], shape.inner[0]),
-                                        difference(shape.inner[next], shape.inner[0])),
-                           shape.normal[0]);
-    }
-    bool const counter_clockwise = turn >= 0.0f;
+    bool const counter_clockwise = turnsCounterClockwise(shape);
     addFaceTriangles(mesh, 0, shape.rings, shape.segments, counter_clockwise);
     addFaceTriangles(mesh, static_cast<std::uint32_t>(points), shape.rings, shape.segments,
                      !counter_clockwise);

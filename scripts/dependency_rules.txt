@@ -648,10 +648,9 @@ render:backend_3d -> render:debris_worker
 # the backend picks a table per faction, debris pieces remember their faction.
 render:suit_mesh -> render:faction_style
 render:entity_effects -> render:faction_style
-# The smooth shell builder, a leaf; the heavy CORE suit's domes use it, the body draws read their alpha.
+# The smooth shell builder, a leaf; the heavy CORE suit's domes use it.
 render:dome_shell_mesh -> render:entity_vertex
 render:suit_mesh -> render:dome_shell_mesh
-render:entity_effects -> render:core_muscle
 render:debris -> render:faction_style
 render:backend_3d -> render:faction_style
 

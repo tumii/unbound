@@ -603,7 +603,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   its `k_head` exception, unit normals, winding, determinism) holds for every armour style but
 ///   as the `k_grown_muscle` block states. With `style.armour == k_grown_muscle` (`U` the plain
 ///   `undersuitOutsideMm(suit, i, ·)`):
-///   - every part's armour is empty, on every suit;
+///   - every part's armour is empty, on every suit, but the heavy's dome bands (below);
 ///   - the base of every `hasAnatomy` part is `buildCoreSkinPartMesh(suit, i)`
 ///     (render/core_muscle.hpp) in place of `buildUndersuitPartMesh`, followed on `k_shin` by the
 ///     housings as above, with the Skin clause's tones; every other base as above;
@@ -623,38 +623,46 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - `shell` is empty for every part of every style and suit but this style's `k_heavy`; there
 ///     it is non-empty exactly for `k_chest`, both `k_shoulder_joint`, both `k_shin`, both `k_foot`
 ///     and `k_head`, each one dome (`buildDomeShell`, render/dome_shell_mesh.hpp) of
-///     `k_core_dome_rings` x `k_core_dome_segments`, `k_core_dome_thickness_mm`, tone `k_primary`,
-///     rim `k_emissive`. A left part's shell is its right twin's mirrored (the mirror rule below).
+///     `k_core_dome_rings` x `k_core_dome_segments`, `k_core_dome_thickness_mm`, every vertex
+///     `k_primary`, drawn translucent. Those eight parts' armour is the dome's opaque glowing edge,
+///     and only that: `buildDomeRimBand` of the same grid, `k_core_dome_rim_width_mm`,
+///     `k_core_dome_rim_lift_mm`, every vertex `k_emissive`, drawn and scaled as every seam.
+///     A left part's layers are its right twin's mirrored (the mirror rule above).
 ///     Each grid point `(ρ, θ)`, `ρ = ring / k_core_dome_rings`, `θ = 2 π j /
 ///     k_core_dome_segments`, has a spoke; its floor is where the spoke, cast inward, first stands
-///     `lift = g + H (1 - ρ²)` off the site's outside function, `g = k_core_dome_gap_mm`. Sites
-///     (right side), in the bone frame, shipped shares: chest: spokes along `+z` through `c + (0.7
-///     hx ρ cos θ, 0.15 hy + 0.55 hy ρ sin θ)`, outside `coreSkinOutsideMm(suit, chest)`, `H = 0.12
-///     hz`; shoulder (`k_shoulder_joint`, which rides the upper-arm bone; `J`, the cap frame `n_c`,
-///     `e_x`, `e_y` as the shoulder armour's): spokes from `J` along `cos(0.3 π ρ) n_c + sin(0.3 π
-///     ρ)(cos θ e_x + sin θ e_y)`, outside the least of the drawn ball and `coreSkinOutsideMm(suit,
-///     upper arm)`, `H = 0.15 r`;
+///     `lift = g + H (1 - ρ²)` off the site's outside function, `g = k_core_dome_gap_mm`. Shipped
+///     sites (right side), in the bone frame: chest: spokes along `+z` through `c + (0.7 hx ρ cos
+///     θ, 0.15 hy + 0.55 hy ρ sin θ)`, outside `coreSkinOutsideMm(suit, chest)`, `H = 0.12 hz`;
+///     shoulder (`k_shoulder_joint`, which rides the upper-arm bone; `J`, the cap frame `n_c`,
+///     `e_x`, `e_y` as the shoulder armour's): spokes from `J` along `cos(0.22 π ρ) n_c + sin(0.22
+///     π ρ)(cos θ e_x + sin θ e_y)`, outside the least of the drawn ball and
+///     `coreSkinOutsideMm(suit, upper arm)`, `H = 0.1 r`; at rest every shell vertex stands at
+///     least 70 mm off the `armSockets` roots' joint balls;
 ///     shin (`a`, `u`, `L`, `f`, `s` as the `k_shin` clause): spokes from `a + L (0.45 + 0.3 ρ sin
 ///     θ) u` along `cos φ f + sin φ s`, `φ = 0.3 π ρ cos θ`, outside `coreSkinOutsideMm(suit,
 ///     shin)`, `H = 0.25 r(0.45 L)`;
-///     boot: no cast: the floor is the point at along `α = 0.7 + 0.2 ρ sin θ`, across `σ = 0.7 ρ
-///     cos θ` of the boot box's interpolated profile ring moved `lift` along the ellipse's normal,
-///     the spoke from the sole under `α = 0.7` to it, `H = 0.2 B(0.7)`; the shares are trimmed so
-///     the dome stays forward of the ankle;
-///     chin: spokes along `+z` through `(0.6 jaw_half.right ρ cos θ, j_c + 0.45 jaw_half.up ρ sin
+///     boot: no cast: the floor is the point at along `α = 0.7 + 0.2 ρ sin θ`, across `σ = 0.5 ρ
+///     cos θ` of the boot box's interpolated profile ring (half width `A(α)`, half height `B(α)`)
+///     moved `lift` along the ellipse's normal, which lies in the ring's plane (`z` 0), the spoke
+///     from the sole under `α = 0.7` to it, `H = 0.2 B(0.7)`. So every shell vertex lies forward of
+///     the ankle joint's centre, and every shell and band vertex within the boot box's half width
+///     `H.x` of its centre across;
+///     chin: spokes along `+z` through `(0.8 jaw_half.right ρ cos θ, j_c + 0.45 jaw_half.up ρ sin
 ///     θ)`, `j_c` the core jaw box centre's height, outside `helmetStyleOutsideMm(suit,
-///     k_twin_domes, ·)`, `H = 0.15 jaw_half.forward`.
+///     k_twin_domes, ·)` whatever `style.helmet` is, `H = 0.06 jaw_half.forward`.
 ///     Every dome stays on one bone's solids: it assumes no surface shared across a joint.
 ///     The heights along the spokes are stretched smooth over the floors: the outer ring stays on
 ///     its floors, every inner point on or above its own, so a dome bridges the grooves between
 ///     muscles instead of following them; a few free passes then round the creases and the whole
-///     dome rises by what they took off. So at every inner-face grid point `outside >= lift` (0.05
-///     mm), and the boot's point lies at least `lift` along its normal. Normals are the grid's
-///     differences (smooth; neighbouring vertices turn at most 13 degrees, measured). How far a
-///     point stands off is measured, not promised: rim up to 11.8 mm, any point up to 28.4 mm
-///     (chest). Every chin dome vertex lies at least `k_core_dome_gap_mm` below the lower edge of
-///     `coreHelmetDomes`' lower dome. At rest every shell vertex lies outside every orb cavity, at
-///     least `k_stow_gap - 1 mm` from every stow solid and outside every firable column.
+///     dome rises by what they took off. So at every inner-face grid point of a cast site `outside
+///     >= lift` (0.05 mm) and `outside <= k_core_dome_standoff_max_mm`, on its outer ring `outside
+///     <= k_core_dome_rim_standoff_max_mm`. The boot has no signed distance: its guarantee is the
+///     `lift` in the ring's plane, so a point keeps at least `g - 0.5 mm` from every boot vertex.
+///     Normals are the grid's differences; two neighbouring grid vertices turn at most
+///     `k_core_dome_turn_max_deg`. Every chin dome vertex lies at least `k_core_dome_gap_mm` below
+///     the lower edge (centre up minus radius) of `coreHelmetDomes`' lower dome. At rest every
+///     shell and band vertex lies outside every orb cavity, at least `k_stow_gap - 1 mm` from every
+///     stow solid and outside every firable column.
 ///   With `style.armour == k_faceted_plates`, `M = mercArmour(suit)`, `e = k_merc_edge_share`,
 ///   every piece named by its flag in `M` (render/merc_armour_mesh.hpp):
 ///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack`, every joint kind but
