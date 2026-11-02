@@ -286,6 +286,11 @@ constexpr double k_abdomen_chevron_top_share = 0.65;
 /// \brief A torso chevron's point drops below its ends by this share of the ends' distance from
 ///   the centre line.
 constexpr double k_chevron_drop_slope = 0.35;
+/// \brief The spine chevrons of a `k_scale_plates` ridge: their count, their span as a share of the
+///   ridge's half width, the stack's length as a share of the ridge's height.
+constexpr int k_spine_chevrons = 3;
+constexpr double k_spine_chevron_span = 0.8;
+constexpr double k_spine_chevron_length_share = 0.75;
 /// \brief A pauldron chevron's point drops below its ends by this share of its height.
 constexpr double k_pauldron_drop_height_share = 0.5;
 /// \brief The pauldron's half extent along its cap frame (toward the neck and away from it), as a
@@ -301,6 +306,16 @@ constexpr double k_pauldron_half_arc = 0.4 * std::numbers::pi;
 /// \brief The plate thickness of `layout` in mm.
 double thicknessMm(ArmorLayout const& layout) {
     return static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
+}
+
+/// \brief How far (mm) the `k_scale_plates` spine ridge's rear stands forward of the pack's rear
+///   plane: the reach of a lapped cast layer with `layout.abdomen_chevrons > 0`, so a chevron stack
+///   on it ends on that plane; else 0.
+double spineRidgeInsetMm(ArmorLayout const& layout) {
+    return layout.abdomen_chevrons > 0
+               ? static_cast<double>(k_plate_seat_gap.numerical_value_in(mm)) +
+                     (3.0 * thicknessMm(layout))
+               : 0.0;
 }
 
 /// \brief `mesh` turned into the frame of the orthonormal right-handed basis `(x_axis, y_axis,
@@ -638,6 +653,50 @@ EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double
         };
         appendMesh(mesh, seatedChevron(seat_at, c.height, thickness, base, first_lit || k > 0,
                                        !first_flat || k > 0));
+    }
+    return mesh;
+}
+
+/// \brief The `k_spine_chevrons` chevrons down the rear of `suit`'s spine ridge with rear inset
+///   `inset`, in the frame of the chest bone's rest joint `chest_joint`. The stack is a cascade on
+///   the ridge's outline as a `TorsoBox`, seated by `spineRidgeRearSeat` at base offset
+///   `k_plate_seat_gap`, lit for `k > 0`. Its top is `spineRidgeWholeSectionTopMm`, clear of the
+///   socket's boss and of the crown. Columns run from `+x`, so the plate faces `-z`.
+EntityMeshData spineChevrons(suit::SuitType suit, ArmorLayout const& layout,
+                             FrameOffsetMm chest_joint, double inset) {
+    BodyLandmarks const landmarks = bodyLandmarks(suitGeometry(suit).body_proportions);
+    double const ridge_top = mmD(landmarks.backpack_top);
+    double const ridge_floor = mmD(suitGeometry(suit).stow_floor_up);
+    double const half_height = (ridge_top - ridge_floor) / 2.0;
+    double const center_up = (ridge_top + ridge_floor) / 2.0;
+    double const top_half_x = spineRidgeHalfWidthMm(suit, ridge_top);
+    double const thickness = thicknessMm(layout);
+    TorsoBox const box{.center = P3{0.0, center_up, 0.0},
+                       .half = P3{top_half_x, half_height, 0.0},
+                       .bottom_half_x = top_half_x / 2.0,
+                       .rounding = 0.0};
+    double const top = spineRidgeWholeSectionTopMm(suit) - center_up;
+    double const bottom = half_height - (k_spine_chevron_length_share * 2.0 * half_height);
+    double const overlap = layout.chevron_overlap_percent / 100.0;
+    auto const span_of = [](int) { return k_spine_chevron_span; };
+    P3 const joint{mmD(chest_joint.right), mmD(chest_joint.up), mmD(chest_joint.forward)};
+    EntityMeshData mesh;
+    for (int k = 0; k < k_spine_chevrons; ++k) {
+        CascadeChevron const c =
+            cascadeChevron(box, top, bottom, k_spine_chevrons, overlap, span_of, k);
+        auto const seat_at = [&](int j, double row_drop,
+                                 double offset) -> std::optional<SeatedPoint> {
+            double const share = static_cast<double>(k_chevron_facets - j) / k_chevron_facets;
+            double const edge_y = c.ends_y - (c.drop * (1.0 - std::fabs(share)));
+            std::optional<SpineRidgeSeat> const hit =
+                spineRidgeRearSeat(suit, share * c.reach, center_up + edge_y - row_drop, inset);
+            if (!hit.has_value()) return std::nullopt;
+            P3 const normal{hit->normal[0], hit->normal[2], hit->normal[1]};
+            P3 const point{hit->point[0], hit->point[2], hit->point[1]};
+            return SeatedPoint{.point = point + (joint * -1.0) + (normal * offset),
+                               .normal = normal};
+        };
+        appendMesh(mesh, seatedChevron(seat_at, c.height, thickness, mmD(k_plate_seat_gap), k > 0));
     }
     return mesh;
 }
@@ -2949,13 +3008,24 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].kind != BodyPartKind::k_backpack) continue;
-        EntityMeshData slot = style.armour == render::ArmourStyle::k_faceted_plates
-                                  ? buildPackRidgeMesh(suit, chest_joint)
-                                  : buildSpineRidgeMesh(suit, chest_joint);
+        EntityMeshData slot;
+        EntityMeshData plates;
+        if (style.armour == render::ArmourStyle::k_faceted_plates) {
+            slot = buildPackRidgeMesh(suit, chest_joint);
+        } else if (!grown) {
+            double const inset = spineRidgeInsetMm(layout);
+            slot = buildSpineRidgeMesh(suit, chest_joint, inset);
+            std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
+            for (EntityVertex& vertex : slot.vertices) vertex.tone = tone;
+            bakeSkinRing(slot, MeshAxis::k_neg_y);
+            if (layout.abdomen_chevrons > 0) {
+                plates = spineChevrons(suit, layout, chest_joint, inset);
+            }
+        }
         for (ArmSocket const& socket : armSockets(suit)) {
             appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
         }
-        meshes[i] = SuitPartMeshes{.base = std::move(slot), .armor = {}};
+        meshes[i] = SuitPartMeshes{.base = std::move(slot), .armor = std::move(plates)};
     }
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].side != BodySide::k_left) continue;

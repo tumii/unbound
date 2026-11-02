@@ -236,7 +236,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model
 ///   axis nearest the part's rest direction `b - a` in its bone frame (ties: `y` before `z` before
 ///   `x`); a left part's axis is its right twin's mirrored (`k_pos_x` and `k_neg_x` swap). No other
-///   vertex has the mail bit, and none on a suit for which `skinOnSuit` is false. Those vertices
+///   vertex has the mail bit, and none on a suit for which `skinOnSuit` is false, except the
+///   `k_scale_plates` ridge of `k_backpack`, on every suit, as its clause states. Those vertices
 ///   carry `bakeSkinRing(undersuit, axis)`'s ring, read from the undersuit alone (a left part: its
 ///   right twin's with `sin phi` negated, so the ring still turns positively about the part's
 ///   axis). The covered parts of one chain (neck to pelvis; thigh and shin), split into runs of
@@ -379,10 +380,24 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - `k_backpack` (in the chest bone's frame, `chest_joint =
 ///     suitSkeleton(suit).joint[Bone::k_chest]`): base `buildPackRidgeMesh(suit, chest_joint)`
 ///     (render/pack_ridge.hpp, the pack body cut off at the stow floor) with `style.armour ==
-///     k_faceted_plates`, else `buildSpineRidgeMesh(suit, chest_joint)`, then
-///     `buildArmSocketMesh` of every `armSockets(suit)` entry; no housing, no
-///     stalk tube, no emissive vertex (no other clause draws a housing or a stalk either); armour
-///     empty (the pack part stays the landmark the orbs, carrier roots and arm roots ride). No
+///     k_faceted_plates`; with `k_scale_plates`, `I = g_s + 3 t` with `A.abdomen_chevrons > 0`,
+///     else 0, `buildSpineRidgeMesh(suit, chest_joint, I)`, every vertex `mailTone(k_undersuit,
+///     k_neg_y)` with `bakeSkinRing(·, k_neg_y)`, on every suit, joining no skin chain; then
+///     `buildArmSocketMesh` of every `armSockets(suit)` entry, keeping their tones (the
+///     `k_grown_muscle` block replaces this base); no housing, no
+///     stalk tube, no base vertex emissive (no other clause draws a housing or a stalk either).
+///     Armour: with `k_scale_plates` and `A.abdomen_chevrons > 0`, three `seatedChevron` plates of
+///     3 rows x `2K + 1` columns down the ridge's rear, counted from the top, the first unlit, each
+///     non-empty, no grid cell folded, each cell a closed slab of positive volume, lit as the
+///     chest's cascade: placed as a cascade on the ridge's outline (half width
+///     `spineRidgeHalfWidthMm`), top `spineRidgeWholeSectionTopMm`, so the socket's boss and the
+///     crown stay bare, same count on every such suit;
+///     lowest point `3/4 (T - F)` below `T`; span 4/5 of the half width; overlap
+///     `A.chevron_overlap_percent / 100`, every grid point on `spineRidgeRearSeat(suit, x, y, I)`
+///     moved along its normal, base offset `g_s`, in the chest bone's frame. At rest every such
+///     vertex lies outside every firable column, at least `k_stow_gap - 1 mm` from every stow solid
+///     and outside every orb's cavity. Armour empty otherwise (the pack part stays the landmark
+///     the orbs, carrier roots and arm roots ride). No
 ///     vertex of the slot, ridge or socket, lies below `suitGeometry(suit).stow_floor_up` less
 ///     `k_pack_cell_mm` in the body frame. At rest every vertex of either ridge lies at least
 ///     `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)` and from each solid's
@@ -629,7 +644,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (render/core_muscle.hpp) in place of `buildUndersuitPartMesh`, with the Skin clause's tones;
 ///     every other base as above;
 ///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
-///     outside the drawn part `suitBody(suit)[i]`;
+///     outside the drawn part `suitBody(suit)[i]`, or on `k_chest` within `coreSkinCellMm(suit, i)`
+///     of the spine ridge, which the chest's skin carries;
+///   - `k_backpack`: base the arm sockets alone (`buildArmSocketMesh` of every `armSockets(suit)`
+///     entry), armour empty: the ridge is the chest skin's;
 ///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `k_loft_segments` points per
 ///     ring through the rings of the `k_foot` clause, every vertex `mailTone(k_undersuit, k_pos_z)`
 ///     with `bakeSkinRing(base, k_pos_z)`'s `skin_t_mm`; ring laid per loft ring: ring point `j`
@@ -698,7 +716,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     cavity, at least `k_stow_gap - 1 mm` from every stow solid and outside every firable column.
 ///   With `style.armour == k_faceted_plates`, `M = mercArmour(suit)`, `e = k_merc_edge_share`,
 ///   every piece named by its flag in `M` (render/merc_armour_mesh.hpp):
-///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack`, every joint kind but
+///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack` (base as before: the
+///     pack ridge and the sockets), every joint kind but
 ///     `k_shoulder_joint`, `k_hand`; `k_head` without `M.chin_shell` (whatever `style.helmet`);
 ///     `k_foot` without `M.boot_shell`; `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_thigh` without
 ///     their flags; `k_shoulder_joint` without `M.shoulder_plates`;

@@ -383,9 +383,13 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   folded in table order by `smin(·, ·, k_core_muscle_union_mm)`, `U = undersuitOutsideMm(suit,
 ///   part_index, ·)`, `m = (|D⁻¹ R (p - C)| - 1) min(radii)` the muscle's ellipsoid bound (`R` into
 ///   its axes, `D` its radii), `smin(f, g, k) = min(f, g) - max(k - |f - g|, 0)² / (4 k)`. A left
-///   part's value is its right twin's at the point mirrored in `right`. Negative inside; never
-///   above the Euclidean distance to its zero set. Every point inside the plain undersuit is
-///   inside. A part with no muscle is exactly its undersuit.
+///   part's value is its right twin's at the point mirrored in `right`. On the `k_chest` part `U`
+///   is `smin(undersuitOutsideMm(suit, part_index, ·), spineRidgeOutsideMm(suit, ·),
+///   k_core_muscle_union_mm)` (render/pack_ridge.hpp), so the chest's skin carries the ridge as one
+///   solid. Negative inside; never above the Euclidean distance to its zero set, but on `k_chest`
+///   only away from the ridge: the ridge's own value is a bound its cuts raise, and the chest
+///   dome's spokes lie on the front, where it holds. Every point inside the plain undersuit or, on
+///   `k_chest`, the spine ridge is inside. A part with no muscle is exactly its undersuit.
 /// \detail End planes: `M` is first windowed by `M = smax(M, k_core_muscle_blend_mm + t,
 ///   k_core_muscle_union_mm)` folded over the part's end planes, `t` the signed distance past the
 ///   plane (`k_upper_arm` and `k_thigh`: `b`; `k_forearm` and `k_shin`: `a` and `b`; `k_abdomen`:
@@ -414,9 +418,13 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   surface nets of `coreSkinOutsideMm(suit, part_index, ·)` over the axis-aligned bounds of the
 ///   drawn part and the muscles' ellipsoids, grown by `k_core_muscle_blend_mm / 4 +
 ///   k_core_muscle_union_mm / 2` and two cells on every side (rounded up to whole cells, centred on
-///   the bounds), cell `coreSkinCellMm(suit, part_index)`. Every vertex `k_undersuit`. Closed,
+///   the bounds), cell `coreSkinCellMm(suit, part_index)`; on `k_chest` the bounds also hold
+///   `spineRidgeBounds(suit)` with its low `up` set to the stow floor less two cells, in the chest
+///   bone's frame as the chest. Every vertex `k_undersuit`. Closed,
 ///   non-empty, deterministic; every vertex within one cell of the skin's surface
-///   (`|coreSkinOutsideMm| <= coreSkinCellMm` at it).
+///   (`|coreSkinOutsideMm| <= coreSkinCellMm` at it). On `k_chest` the mesh reaches the ridge's
+///   rear on the mirror plane: within one cell of `spineRidgeRearMm` at each height, outside a
+///   column's rounded rim, the ridge's own clause holds it inside.
 /// \pre as `coreSkinOutsideMm`.
 [[nodiscard]] EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index);
 

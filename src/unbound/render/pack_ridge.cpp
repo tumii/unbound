@@ -95,12 +95,19 @@ double spineHalfWidth(SpineModel const& model, double x) {
     return model.top_half_width * (1.0 - (x / 2.0));
 }
 
-/// \brief `spineRidgeRearMm` at share `x`.
-double spineRear(SpineModel const& model, double x) {
+/// \brief `spineRidgeRearMm` at share `x` with its top plane moved `rear_inset_mm` forward.
+double spineRear(SpineModel const& model, double x, double rear_inset_mm) {
     double const eased =
         std::clamp((x - k_spine_ridge_knee_share) / (1.0 - k_spine_ridge_knee_share), 0.0, 1.0);
-    return model.rear +
-           ((model.back_at_floor - model.rear) * eased * eased * (3.0 - (2.0 * eased)));
+    double const plane = model.rear + rear_inset_mm;
+    return plane + ((model.back_at_floor - plane) * eased * eased * (3.0 - (2.0 * eased)));
+}
+
+/// \brief The height `c` where `model`'s crown starts, `spineRidgeOutsideMm`'s `T - h`; nullopt on
+///   a ridge with a socket on it, which has no crown.
+std::optional<double> crownFootMm(SpineModel const& model) {
+    if (model.pedestal_half_width.has_value()) return std::nullopt;
+    return model.top_up - (k_spine_ridge_crown_share * model.top_half_width);
 }
 
 }  // namespace
@@ -123,12 +130,18 @@ double spineRidgeHalfWidthMm(suit::SuitType suit, double up) {
     return spineHalfWidth(model, spineShare(model, up));
 }
 
-double spineRidgeRearMm(suit::SuitType suit, double up) {
+double spineRidgeWholeSectionTopMm(suit::SuitType suit) {
     SpineModel const& model = cachedSpineModel(suit);
-    return spineRear(model, spineShare(model, up));
+    return crownFootMm(model).value_or(model.top_up - (3.0 * k_pack_shell_mm));
 }
 
-double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
+double spineRidgeRearMm(suit::SuitType suit, double up, double rear_inset_mm) {
+    SpineModel const& model = cachedSpineModel(suit);
+    return spineRear(model, spineShare(model, up), rear_inset_mm);
+}
+
+double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
+                           double rear_inset_mm) {
     SpineModel const& model = cachedSpineModel(suit);
     double const t = k_pack_shell_mm;
     double const side = std::fabs(r);
@@ -136,7 +149,7 @@ double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
     double const half_width = spineHalfWidth(model, x);
     double const front =
         model.back_at_top + ((model.back_at_floor - model.back_at_top) * x) + k_spine_ridge_sink_mm;
-    double const depth = front - spineRear(model, x);
+    double const depth = front - spineRear(model, x, rear_inset_mm);
     double solid = 0.0;
     if (!model.pedestal_half_width.has_value()) {
         double const crown_height = k_spine_ridge_crown_share * model.top_half_width;
@@ -168,12 +181,42 @@ PackBounds spineRidgeBounds(suit::SuitType suit) {
     return bounds;
 }
 
-EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
+EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint,
+                                   double rear_inset_mm) {
     PackBounds bounds = spineRidgeBounds(suit);
     bounds.low[2] = ridgeFloorMm(suit) - (2.0 * k_pack_cell_mm);
     return buildPackSurfaceMesh(
-        bounds, [suit](double r, double f, double u) { return spineRidgeOutsideMm(suit, r, f, u); },
+        bounds,
+        [suit, rear_inset_mm](double r, double f, double u) {
+            return spineRidgeOutsideMm(suit, r, f, u, rear_inset_mm);
+        },
         chest_joint);
+}
+
+std::optional<SpineRidgeSeat> spineRidgeRearSeat(suit::SuitType suit, double r, double u,
+                                                 double rear_inset_mm) {
+    constexpr int k_bisections = 24;
+    auto const outside = [&](double right, double forward, double up) {
+        return spineRidgeOutsideMm(suit, right, forward, up, rear_inset_mm);
+    };
+    PackBounds const bounds = spineRidgeBounds(suit);
+    double behind = bounds.low[1];
+    double ahead = behind + k_spine_seat_step_mm;
+    while (ahead <= bounds.high[1] && outside(r, ahead, u) >= 0.0) {
+        behind = ahead;
+        ahead += k_spine_seat_step_mm;
+    }
+    if (ahead > bounds.high[1]) return std::nullopt;
+    for (int i = 0; i < k_bisections; ++i) {
+        double const middle = (behind + ahead) / 2.0;
+        (outside(r, middle, u) >= 0.0 ? behind : ahead) = middle;
+    }
+    double const f = ahead;
+    double const dr = outside(r + 1.0, f, u) - outside(r - 1.0, f, u);
+    double const df = outside(r, f + 1.0, u) - outside(r, f - 1.0, u);
+    double const du = outside(r, f, u + 1.0) - outside(r, f, u - 1.0);
+    double const length = std::hypot(dr, df, du);
+    return SpineRidgeSeat{.point = {r, f, u}, .normal = {dr / length, df / length, du / length}};
 }
 
 }  // namespace unbound::render3d

@@ -676,7 +676,7 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
             EXPECT_EQ(toneCount(m, MeshTone::k_secondary), 0u);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
-            EXPECT_EQ(toneCount(m, MeshTone::k_emissive), 0u);
+            EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_emissive), 0u);
         }
     }
 }
@@ -894,17 +894,26 @@ TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
     EXPECT_EQ(pairs, static_cast<int>(k_body_side_part_count));
 }
 
-// The k_backpack base: the pack ridge, then the arm sockets, all in the chest bone's frame; armour
-// empty.
+// How far the scale-plate ridge's rear moves in for the spine chevrons; 0 on a suit without them.
+double spineInset(suit::SuitType suit) {
+    ArmorLayout const layout = armorLayout(suit);
+    return layout.abdomen_chevrons > 0 ? mmOf(k_plate_seat_gap + (3 * layout.plate_thickness))
+                                       : 0.0;
+}
+
+// The k_backpack base: the mailed, ringed spine ridge, then the arm sockets with their own tones,
+// all in the chest bone's frame.
 TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
-    EntityMeshData expected = buildSpineRidgeMesh(suit, chest);
+    EntityMeshData expected = buildSpineRidgeMesh(suit, chest, spineInset(suit));
+    for (EntityVertex& v : expected.vertices)
+        v.tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
+    bakeSkinRing(expected, MeshAxis::k_neg_y);
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
         SuitPartMeshes const& got = m_layers[i];
-        EXPECT_TRUE(got.armor.vertices.empty());
         EXPECT_FALSE(expected.vertices.empty());
         EXPECT_LE(got.base.vertices.size(), k_suit_mesh_vertex_max);
         ASSERT_EQ(got.base.vertices.size(), expected.vertices.size());
@@ -912,6 +921,9 @@ TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
             EXPECT_EQ(got.base.vertices[v].position, expected.vertices[v].position) << v;
             EXPECT_EQ(got.base.vertices[v].normal, expected.vertices[v].normal) << v;
             EXPECT_EQ(got.base.vertices[v].tone, expected.vertices[v].tone) << v;
+            EXPECT_EQ(got.base.vertices[v].skin_ring, expected.vertices[v].skin_ring) << v;
+            EXPECT_EQ(got.base.vertices[v].skin_girth_mm, expected.vertices[v].skin_girth_mm) << v;
+            EXPECT_EQ(got.base.vertices[v].skin_t_mm, expected.vertices[v].skin_t_mm) << v;
             EXPECT_NE(got.base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
         }
         EXPECT_EQ(got.base.indices, expected.indices);
@@ -2555,10 +2567,9 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
 // --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_jaw ||
-           k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
-           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
-           k == BodyPartKind::k_ankle_joint;
+    return k == BodyPartKind::k_jaw || k == BodyPartKind::k_elbow_joint ||
+           k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
+           k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint;
 }
 
 bool armourBareLimbOrNeck(BodyPartKind k) { return k == BodyPartKind::k_neck; }
@@ -2580,7 +2591,9 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPartKind const kind = body()[i].kind;
         SCOPED_TRACE(i);
-        bool const bare_abdomen = kind == BodyPartKind::k_abdomen && layout.abdomen_chevrons == 0;
+        bool const bare_abdomen =
+            (kind == BodyPartKind::k_abdomen || kind == BodyPartKind::k_backpack) &&
+            layout.abdomen_chevrons == 0;
         bool const bare_shoulder =
             kind == BodyPartKind::k_shoulder_joint && layout.shoulder_chevrons == 0;
         bool const bare_foot = kind == BodyPartKind::k_foot && !layout.boot_shell;
@@ -2666,6 +2679,7 @@ INSTANTIATE_TEST_SUITE_P(EverySuitAndSkin, SuitSkinTest,
 
 // Every anatomy-undersuit vertex of a covered part carries `mailTone(k_undersuit, axis)`; no other
 // vertex (the shin's stalks, any armour, any part of a suit the skin is not on) has the mail bit.
+// The pack slot's ridge wears its own, on every suit.
 TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
     suit::SuitType const type = suitType();
     std::span<BodyPart const> const body = suitCoreBody(type);
@@ -2677,6 +2691,22 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
         SCOPED_TRACE(i);
         for (EntityVertex const& v : layers[i].armor.vertices) {
             EXPECT_FALSE(mailAxisOf(v.tone).has_value());
+        }
+        if (part.kind == BodyPartKind::k_backpack) {
+            FrameOffsetMm const chest =
+                suitSkeleton(type).joint[static_cast<std::size_t>(Bone::k_chest)];
+            std::size_t const ridge =
+                buildSpineRidgeMesh(type, chest, spineInset(type)).vertices.size();
+            ASSERT_LT(ridge, layers[i].base.vertices.size());
+            for (std::size_t v = 0; v < layers[i].base.vertices.size(); ++v) {
+                std::uint32_t const tone = layers[i].base.vertices[v].tone;
+                if (v < ridge) {
+                    EXPECT_EQ(tone, mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y)) << v;
+                } else {
+                    EXPECT_FALSE(mailAxisOf(tone).has_value()) << v;
+                }
+            }
+            continue;
         }
         bool const mail = on_suit && scaleMailCovers(part.kind);
         // A left part is its right twin's mirrored: the twin's undersuit size, the twin's axis.
@@ -5824,6 +5854,190 @@ TEST(FacetedChestShellTest, ItsStandoffsArePrimary) {
     }
 }
 
+// --- the spine chevrons of the k_backpack clause ---
+
+std::size_t packPart(suit::SuitType suit) {
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body[i].kind == BodyPartKind::k_backpack) return i;
+    }
+    ADD_FAILURE() << "no pack part";
+    return 0;
+}
+
+// The triangles of `m` with every corner among vertices `[first, first + count)`, rebased.
+EntityMeshData sliceOf(EntityMeshData const& m, std::size_t first, std::size_t count) {
+    EntityMeshData out;
+    out.vertices.assign(m.vertices.begin() + static_cast<std::ptrdiff_t>(first),
+                        m.vertices.begin() + static_cast<std::ptrdiff_t>(first + count));
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        bool within = true;
+        for (std::size_t k = 0; k < 3; ++k) {
+            within = within && m.indices[t + k] >= first && m.indices[t + k] < first + count;
+        }
+        if (!within) continue;
+        for (std::size_t k = 0; k < 3; ++k) {
+            out.indices.push_back(m.indices[t + k] - static_cast<std::uint32_t>(first));
+        }
+    }
+    return out;
+}
+
+constexpr std::size_t k_spine_chevron_count = 3;
+constexpr std::size_t k_spine_plate_vertices = 2 * k_seated_row_vertices;
+
+TEST_P(BuildSuitMeshesTest, TheSpineChevronsAreThreeOnAnArmouredSuitTheFirstUnlitNoneOnTheLight) {
+    suit::SuitType const suit = GetParam();
+    EntityMeshData const& armour = m_layers[packPart(suit)].armor;
+    if (armorLayout(suit).abdomen_chevrons == 0) {
+        expectEmpty(armour);
+        return;
+    }
+    ASSERT_EQ(armour.vertices.size(), k_spine_chevron_count * k_spine_plate_vertices);
+    for (std::size_t k = 0; k < k_spine_chevron_count; ++k) {
+        SCOPED_TRACE(k);
+        EntityMeshData const plate =
+            sliceOf(armour, k * k_spine_plate_vertices, k_spine_plate_vertices);
+        EXPECT_EQ(plate.indices.size(), k_spine_plate_vertices);
+        std::size_t const lips = k == 0 ? 0 : k_chevron_lips;
+        EXPECT_EQ(toneCount(plate, MeshTone::k_emissive), lips);
+        EXPECT_EQ(toneCount(plate, MeshTone::k_primary), k_spine_plate_vertices - lips);
+    }
+}
+
+// Each cell of a seated plate is a closed slab of 36 vertices: a turned wing or a turned cell
+// shows here even where the plate's whole volume stays positive.
+TEST_P(BuildSuitMeshesTest, EverySpineChevronCellEnclosesAPositiveVolumeSeenFromOutside) {
+    EntityMeshData const& armour = m_layers[packPart(GetParam())].armor;
+    expectIndicesValid(armour);
+    expectUnitNormals(armour);
+    for (std::size_t first = 0; first < armour.vertices.size(); first += 36) {
+        SCOPED_TRACE(first);
+        EntityMeshData const cell = sliceOf(armour, first, 36);
+        EXPECT_EQ(cell.indices.size(), 36u);
+        expectClosedByPosition(cell);
+        if (HasFailure()) continue;  // An open cell's signed volume means nothing.
+        EXPECT_GT(signedVolume6(cell), 0.0);
+    }
+    for (std::size_t k = 0; k * k_spine_plate_vertices < armour.vertices.size(); ++k) {
+        EXPECT_GT(
+            signedVolume6(sliceOf(armour, k * k_spine_plate_vertices, k_spine_plate_vertices)),
+            0.0);
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheSpineChevronsDescendTheRidgesRearCentredAndPointingDown) {
+    suit::SuitType const suit = GetParam();
+    EntityMeshData const& armour = m_layers[packPart(suit)].armor;
+    if (armour.vertices.empty()) GTEST_SKIP() << "no spine chevrons";
+    FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    double previous_low = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < k_spine_chevron_count; ++k) {
+        SCOPED_TRACE(k);
+        double low = std::numeric_limits<double>::infinity();
+        double low_right = 0.0;
+        double left = 0.0;
+        double right = 0.0;
+        for (std::size_t v = k * k_spine_plate_vertices; v < (k + 1) * k_spine_plate_vertices;
+             ++v) {
+            V3 const p = bodyFramePoint(armour.vertices[v], chest);
+            if (p[2] < low) {
+                low = p[2];
+                low_right = p[0];
+            }
+            left = std::min(left, p[0]);
+            right = std::max(right, p[0]);
+        }
+        EXPECT_LT(low, previous_low) << "each plate ends below the one above";
+        previous_low = low;
+        EXPECT_NEAR(left, -right, 1e-2) << "mirror symmetric about the spine";
+        EXPECT_LT(std::fabs(low_right), right / 2.0) << "the point is on the spine";
+    }
+}
+
+// Every vertex is a grid point on the seat moved at most the reach along the seat's normal.
+TEST_P(BuildSuitMeshesTest, TheSpineChevronsStartAtTheWholeSectionsTopAndLieOnTheRidge) {
+    suit::SuitType const suit = GetParam();
+    EntityMeshData const& armour = m_layers[packPart(suit)].armor;
+    if (armour.vertices.empty()) GTEST_SKIP() << "no spine chevrons";
+    FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    double const reach = spineInset(suit);
+    double const floor = mmOf(suitGeometry(suit).stow_floor_up);
+    double const top = spineRidgeWholeSectionTopMm(suit);
+    double const landmark = mmOf(bodyLandmarks(suitGeometry(suit).body_proportions).backpack_top);
+    double const flank = spineRidgeHalfWidthMm(suit, landmark);
+    constexpr double k_seat_step = 4.0;
+    std::vector<V3> seats;
+    double lean = 0.0;
+    for (double u = floor; u <= top; u += k_seat_step) {
+        for (double r = -flank; r <= flank; r += k_seat_step) {
+            std::optional<SpineRidgeSeat> const seat = spineRidgeRearSeat(suit, r, u, reach);
+            if (!seat.has_value()) continue;
+            seats.push_back(seat->point);
+            lean = std::max(lean, seat->normal[2]);
+        }
+    }
+    ASSERT_FALSE(seats.empty());
+    double seen_low = std::numeric_limits<double>::infinity();
+    double seen_high = -seen_low;
+    for (EntityVertex const& v : armour.vertices) {
+        V3 const p = bodyFramePoint(v, chest);
+        seen_low = std::min(seen_low, p[2]);
+        seen_high = std::max(seen_high, p[2]);
+        EXPECT_GT(spineRidgeOutsideMm(suit, p[0], p[1], p[2], reach), 0.0) << "not sunk";
+        double nearest = std::numeric_limits<double>::infinity();
+        for (V3 const& seat : seats) nearest = std::min(nearest, dist(p, seat));
+        EXPECT_LE(nearest, reach + (2.0 * k_seat_step)) << "on the ridge";
+    }
+    EXPECT_LE(seen_high, top + (reach * lean)) << "the boss and the crown stay bare";
+    EXPECT_GE(seen_high, top - reach) << "the stack starts at the top";
+    EXPECT_GT(seen_low, floor);
+    EXPECT_LT(seen_low, top);
+}
+
+TEST_P(BuildSuitMeshesTest, EverySpineChevronVertexKeepsTheColumnsTheStowsAndTheOrbs) {
+    suit::SuitType const suit = GetParam();
+    FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
+    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
+    for (EntityVertex const& v : m_layers[packPart(suit)].armor.vertices) {
+        V3 const p = bodyFramePoint(v, chest);
+        EXPECT_LE(exhaustCarveMm(m_rays, Vec3<double>{p[0], p[1], p[2]}), 0.0);
+        for (ArmLayoutStow const& s : stows) {
+            for (std::size_t k = 0; k < s.solid_count; ++k) {
+                EXPECT_GE(weaponBoxOutsideMm(s.solids[k], Vec3<double>{p[0], p[1], p[2]}),
+                          stow_gap);
+                EXPECT_GE(weaponBoxOutsideMm(s.solids[k], Vec3<double>{-p[0], p[1], p[2]}),
+                          stow_gap)
+                    << "the solid's mirror image";
+            }
+        }
+        for (std::size_t pod = 0; pod < suitThrusters(suit).size(); ++pod) {
+            ThrusterHousing const orb = thrusterHousing(suit, pod);
+            EXPECT_GE(dist(p, V3{orb.center.x, orb.center.y, orb.center.z}),
+                      orb.ball_radius_mm + k_pack_orb_gap_mm);
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, OnlyTheScalePlateRidgeOfThePackSlotWearsMail) {
+    suit::SuitType const suit = GetParam();
+    FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    std::size_t const ridge = buildSpineRidgeMesh(suit, chest, spineInset(suit)).vertices.size();
+    std::size_t const pack = packPart(suit);
+    for (render::Faction const faction :
+         {render::Faction::k_merc, render::Faction::k_core, render::Faction::k_deep}) {
+        render::SuitMeshStyle const style = render::factionStyle(faction).mesh;
+        SuitPartMeshes const layers = buildSuitMeshes(suit, style)[pack];
+        bool const scale = style.armour == render::ArmourStyle::k_scale_plates;
+        EXPECT_EQ(scale, faction == render::Faction::k_deep);
+        for (std::size_t v = 0; v < layers.base.vertices.size(); ++v) {
+            EXPECT_EQ(mailAxisOf(layers.base.vertices[v].tone).has_value(), scale && v < ridge)
+                << v;
+        }
+    }
+}
+
 // --- k_grown_muscle ---
 
 render::SuitMeshStyle grownStyle() { return render::factionStyle(render::Faction::k_core).mesh; }
@@ -5916,10 +6130,29 @@ TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkin) {
 TEST_P(GrownMuscleTest, EveryNonAnatomyBaseIsThatOfTheScalePlateStyle) {
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (hasAnatomy(body()[i].kind) || body()[i].kind == BodyPartKind::k_foot) continue;
+        BodyPartKind const kind = body()[i].kind;
+        if (hasAnatomy(kind) || kind == BodyPartKind::k_foot || kind == BodyPartKind::k_backpack) {
+            continue;
+        }
         SCOPED_TRACE(i);
         expectSameMeshExactly(layers()[i].base, plates[i].base);
     }
+}
+
+TEST_P(GrownMuscleTest, ThePackBaseIsTheSocketsAlone) {
+    FrameOffsetMm const chest =
+        suitSkeleton(GetParam()).joint[static_cast<std::size_t>(Bone::k_chest)];
+    EntityMeshData sockets;
+    for (ArmSocket const& s : armSockets(GetParam())) {
+        appendMesh(sockets, buildArmSocketMesh(s, chest));
+    }
+    int packs = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_backpack) continue;
+        ++packs;
+        expectSameMeshExactly(layers()[i].base, sockets);
+    }
+    EXPECT_EQ(packs, 1);
 }
 
 TEST_P(GrownMuscleTest, EverySkinVertexLiesWithinTheReachAndACellOfTheDrawnPart) {
@@ -5928,13 +6161,16 @@ TEST_P(GrownMuscleTest, EverySkinVertexLiesWithinTheReachAndACellOfTheDrawnPart)
         BodyPartKind const kind = body()[i].kind;
         if (!hasAnatomy(kind)) continue;
         SCOPED_TRACE(i);
-        double const limit = static_cast<double>(coreMuscleReachMm(GetParam(), kind)) +
-                             undersuitCellMm(GetParam(), i);
+        double const cell = coreSkinCellMm(GetParam(), i);
+        double const limit = static_cast<double>(coreMuscleReachMm(GetParam(), kind)) + cell;
         FrameOffsetMm const joint = jointOf(body()[i]);
         std::size_t const count = layers()[i].base.vertices.size();
         for (std::size_t v = 0; v < count; ++v) {
-            ASSERT_LE(outside(drawn[i], bodyFramePoint(layers()[i].base.vertices[v], joint)),
-                      limit);
+            V3 const p = bodyFramePoint(layers()[i].base.vertices[v], joint);
+            bool const on_ridge =
+                kind == BodyPartKind::k_chest &&
+                std::fabs(spineRidgeOutsideMm(GetParam(), p[0], p[1], p[2])) <= cell;
+            if (!on_ridge) ASSERT_LE(outside(drawn[i], p), limit);
         }
     }
 }
