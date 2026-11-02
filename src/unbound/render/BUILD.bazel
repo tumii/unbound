@@ -709,6 +709,7 @@ cc_test(
         ":entity_visual_tuning",
         ":faction_style",
         ":mail_pattern",
+        ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
         ":visuals",
@@ -1246,6 +1247,24 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "thruster_root_test",
+    srcs = ["thruster_root_test.cc"],
+    deps = [
+        ":thruster_root",
+        ":thruster_stalk",
+        ":tube_path",
+        "//src/unbound/animation:thruster_firing",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
