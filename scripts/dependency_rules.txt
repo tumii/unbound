@@ -813,3 +813,8 @@ render:entity_effects -> render:tube_path
 render:thruster_stalk -> common
 render:thruster_stalk -> render:tube_path
 render:entity_effects -> render:thruster_stalk
+# The roots of the thruster trunks: cast on the drawn body, toward the rest nozzle.
+render:thruster_root -> animation
+render:thruster_root -> modelling
+render:thruster_root -> render:surface_hit
+render:entity_effects -> render:thruster_root

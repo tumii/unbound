@@ -709,6 +709,7 @@ cc_test(
         ":entity_visual_tuning",
         ":faction_style",
         ":mail_pattern",
+        ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
         ":visuals",
@@ -1223,6 +1224,43 @@ cc_test(
         ":thruster_stalk",
         ":tube_path",
         "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Where a thruster grows from the drawn body: cast once per suit, pure.
+cc_library(
+    name = "thruster_root",
+    srcs = ["thruster_root.cpp"],
+    hdrs = ["thruster_root.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":surface_hit",
+        "//src/unbound/animation:thruster_firing",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "thruster_root_test",
+    srcs = ["thruster_root_test.cc"],
+    deps = [
+        ":thruster_root",
+        ":thruster_stalk",
+        ":tube_path",
+        "//src/unbound/animation:thruster_firing",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -2670,6 +2708,7 @@ cc_library(
         ":suit_mesh",
         ":suit_model",
         ":suit_render",
+        ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
         ":visuals",
@@ -2685,6 +2724,7 @@ cc_library(
         "//src/unbound/animation:skeleton",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_exhaust",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:tube_switch",
         "//src/unbound/animation:weapon",
