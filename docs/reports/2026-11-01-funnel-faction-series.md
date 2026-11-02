@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D18, O9
+Next: D19, O10
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -23,6 +23,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D15: Helmet-core: the plan's shell clearance cannot hold (today's helmet already passes `head_reach`), so the chin enters chest and yoke by 10/21/38 mm. Accepted after the critic saw it clean at rest and at -60 degrees; the header holds a narrower bound instead.
 - D16: Helmet-core socket walls are `k_undersuit`, against the plan's `k_primary` only, for the even dark ring.
 - D17: Helmet-core merged with a 58k to 110k triangle head rather than a third round, filed high (26-11-01-08): tests and verdicts were green, and the remedy is a mesher decision (O8).
+- D18: Helmet-merc: inside `head_reach` the blades did not read at all, so I let them pass it (1.75 reach, tip azimuth 150, root 100), overriding the plan's Out. The arm layout was not re-searched; filed 26-11-02-00.
 
 ## Open points for the developer
 
@@ -33,6 +34,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O6: CORE reads as regular chainmail at 1.5 m rather than organic pebbles (26-11-01-07 a); the plan names "grid or rows" as wrong. Not a blocker for the critic.
 - O7: The lattice breaks at bent knees and elbows; arms are not joined. Say if that is acceptable.
 - O8: The CORE head costs 58k to 110k triangles against about 1k. Choose: leave until a frame-time reading, a uniform 6 mm cell (cheap, may bring creases back), or an adaptive mesher around the sockets (5k to 8k, real work).
+- O9: MERC blades read as elf ears from the back and a rear spike from the side, near the plan's "horns" line; the art lays them closer along the head. Your call whether the shape stays.
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -90,3 +92,9 @@ Checklist: issues touched (26-11-01-06 e, 26-11-01-07 with link); PLAYTEST touch
 CORE twin dome eyes and longer chin, per-style helmet leaf. Two rounds: socket rim creases, scene script, then a weapon row of mine that was wrong, plus contract fixes. Critic and reviewer mergeable; the last round's script change was not rerun.
 MERGED 987451c, 521 + 2.
 Checklist: issues touched (26-11-01-08, 26-11-01-09, links); PLAYTEST touched (two new steps); MAP touched (`surface_hit`, `helmet_style_mesh`, vertex size); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-helmet-merc
+
+MERC faceted helmet, slit visor, stitches 1/2/4, back blades, about 1k triangles a head. One round: the blades did not read, then lengthened past head reach. Critic and reviewer mergeable.
+MERGED 5648dc3, 521 + 2.
+Checklist: issues touched (26-11-02-00, link); PLAYTEST touched; MAP touched; STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
