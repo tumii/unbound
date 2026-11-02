@@ -96,7 +96,8 @@ inline constexpr float k_tone_ember_weight = 0.2f;
 ///   distance walked along the part's surface, and `skin_girth_mm` the part's girth; zero on every
 ///   vertex no ring was baked for; `skin_t_mm` the vertex's place along its part's axis, zero on
 ///   the same vertices, continued across the parts of the torso and of a leg (`buildSuitMeshes`;
-///   the arms are not joined). 44 bytes, no padding (static_asserted).
+///   the arms are not joined). On a dome shell (`buildDomeShell`) `skin_t_mm` is not millimetres
+///   but the dimensionless `ring / rings`, 1 on the rim. 44 bytes, no padding (static_asserted).
 struct EntityVertex {
     std::array<float, 3> position{};
     std::array<float, 3> normal{};

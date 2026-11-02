@@ -217,7 +217,7 @@ unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
 float suitMeshGlow() { return k_glow_peak_suit_seam; }
 
 /// \brief Draws every entry of `draws` in `palette`, glowing at `suitMeshGlow()`, with its
-///   `skin`; a `translucent` entry at `k_core_dome_alpha`.
+///   `skin`, times its `glow_share`; a `translucent` entry at `k_core_dome_alpha`.
 void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
                       std::vector<SuitMeshDraw> const& draws,
                       std::array<SDL_FColor, 4> const& palette) {
@@ -225,7 +225,8 @@ void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
         if (draw.translucent) {
             entity_renderer.addTranslucentRigidMesh(
                 draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right), toRenderDir(draw.up),
-                toRenderDir(draw.forward), palette, k_core_dome_alpha, suitMeshGlow(), draw.skin);
+                toRenderDir(draw.forward), palette, k_core_dome_alpha,
+                suitMeshGlow() * draw.glow_share, draw.skin);
             continue;
         }
         entity_renderer.addRigidMesh(draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right),
@@ -1516,14 +1517,13 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
         };
         draws.push_back(on_part(meshes.base_mesh[s][i]));
         if (armor && meshes.armor_mesh[s][i].has_value()) {
-            SuitMeshDraw armour = on_part(*meshes.armor_mesh[s][i]);
-            if (meshes.shell_mesh[s][i].has_value()) armour.glow_share = k_core_dome_rim_glow_share;
-            draws.push_back(armour);
+            draws.push_back(on_part(*meshes.armor_mesh[s][i]));
         }
         if (armor && meshes.shell_mesh[s][i].has_value()) {
             SuitMeshDraw shell = on_part(*meshes.shell_mesh[s][i]);
-            shell.skin = unbound::render3d::SkinPattern::k_none;
+            shell.skin = unbound::render3d::SkinPattern::k_milk_shell;
             shell.translucent = true;
+            shell.glow_share = k_core_dome_glow_share;
             draws.push_back(shell);
         }
     }
@@ -1542,6 +1542,18 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
     return draws;
 }
 
+namespace {
+
+/// \brief The pattern `faction`'s helmet optics draw with: `k_glass_orb` on a `k_twin_domes`
+///   helmet, else `k_none`.
+unbound::render3d::SkinPattern opticsPattern(Faction faction) {
+    return factionStyle(faction).mesh.helmet == render::HelmetStyle::k_twin_domes
+               ? unbound::render3d::SkinPattern::k_glass_orb
+               : unbound::render3d::SkinPattern::k_none;
+}
+
+}  // namespace
+
 std::optional<SuitMeshDraw> helmetOpticsDraw(unbound::PlayerState const& state,
                                              unbound::AgentPresentation const& presentation,
                                              unbound::WeaponAim const& aim, unbound::TickPoint now,
@@ -1559,7 +1571,8 @@ std::optional<SuitMeshDraw> helmetOpticsDraw(unbound::PlayerState const& state,
                             .origin = part.frame_origin,
                             .right = part.frame_right,
                             .up = part.frame_up,
-                            .forward = part.frame_forward};
+                            .forward = part.frame_forward,
+                            .skin = opticsPattern(meshes.faction)};
     }
     return std::nullopt;
 }
@@ -1825,7 +1838,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
         entity_renderer.addRigidMesh(optics->mesh, toRenderVec3(optics->origin),
                                      toRenderDir(optics->right), toRenderDir(optics->up),
                                      toRenderDir(optics->forward), {eye, eye, eye, eye},
-                                     glowForAlpha(k_glow_suit_optics, 1.0f));
+                                     glowForAlpha(k_glow_suit_optics, 1.0f), optics->skin);
     } else {
         addEyeOrbs(
             entity_renderer, state, skeleton, body_color,
@@ -1928,22 +1941,26 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::render3d::SkinPattern const skin =
             mesh_model ? unbound::render3d::drawPatternOf(factionStyle(piece.faction).mesh.skin)
                        : unbound::render3d::SkinPattern::k_none;
-        bool const domed = mesh_model && meshes.shell_mesh[s][piece.part_index].has_value();
         for (std::size_t const mesh_index : mesh_indices) {
-            bool const band = domed && mesh_index == meshes.armor_mesh[s][piece.part_index];
-            float const mesh_glow = band ? glow * k_core_dome_rim_glow_share : glow;
+            bool const eyes = mesh_model && piece.part.kind == unbound::BodyPartKind::k_head &&
+                              mesh_index == meshes.optics_mesh[s];
+            unbound::render3d::SkinPattern const mesh_skin =
+                eyes && opticsPattern(piece.faction) != unbound::render3d::SkinPattern::k_none
+                    ? opticsPattern(piece.faction)
+                    : skin;
             if (alpha >= 1.0f) {
-                entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette,
-                                             mesh_glow, skin);
+                entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette, glow,
+                                             mesh_skin);
             } else {
                 entity_renderer.addTranslucentRigidMesh(mesh_index, origin, right, up, forward,
-                                                        palette, alpha, mesh_glow, skin);
+                                                        palette, alpha, glow, mesh_skin);
             }
         }
         if (mesh_model && meshes.shell_mesh[s][piece.part_index].has_value()) {
             entity_renderer.addTranslucentRigidMesh(
                 *meshes.shell_mesh[s][piece.part_index], origin, right, up, forward, palette,
-                k_core_dome_alpha * alpha, glow, unbound::render3d::SkinPattern::k_none);
+                k_core_dome_alpha * alpha, glow * k_core_dome_glow_share,
+                unbound::render3d::SkinPattern::k_milk_shell);
         }
     }
 }

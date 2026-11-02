@@ -147,9 +147,9 @@ constexpr double k_lap_lift_share = 2.0;
 /// \brief Points per ring of the faceted boot shell (a multiple of 4: one point on the sole).
 constexpr int k_boot_segments = 8;
 
-/// \brief The foot in its box (centre `center`, half sizes `half`): a faceted `k_primary` boot
-///   shell of `k_boot_segments` points per ring through the foot profile's rings.
-EntityMeshData footMesh(P3 const& center, P3 const& half) {
+/// \brief The foot profile's rings in the foot's box (centre `center`, half sizes `half`).
+std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> footRings(P3 const& center,
+                                                                       P3 const& half) {
     std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
     double const sole = center.y - half.y;
     double const rear = center.z - half.z;
@@ -159,7 +159,46 @@ EntityMeshData footMesh(P3 const& center, P3 const& half) {
         rings[i] = makeRing(P3{center.x, sole + half_height, rear + 2.0 * half.z * ring.along},
                             P3{half.x * ring.width, 0.0, 0.0}, P3{0.0, half_height, 0.0});
     }
-    return buildFacetedLoft(rings, k_boot_segments, MeshTone::k_primary);
+    return rings;
+}
+
+/// \brief The foot in its box (centre `center`, half sizes `half`): a faceted `k_primary` boot
+///   shell of `k_boot_segments` points per ring through `footRings`.
+EntityMeshData footMesh(P3 const& center, P3 const& half) {
+    return buildFacetedLoft(footRings(center, half), k_boot_segments, MeshTone::k_primary);
+}
+
+/// \brief The foot in its box as `footMesh`, smooth: `k_loft_segments` points per ring through
+///   `footRings`, every vertex `k_undersuit`.
+EntityMeshData footSkinMesh(P3 const& center, P3 const& half) {
+    return buildLoft(footRings(center, half), k_loft_segments, MeshTone::k_undersuit);
+}
+
+/// \brief Lays the skin of `footSkinMesh`'s `mesh` ring by ring: a vertex of ring point `j` takes
+///   `phi = 2 pi j / k_loft_segments` about its own ring, not the mean of the whole foot, and every
+///   vertex the girth of the largest ring, so the scales shrink evenly to toe and heel. The two fan
+///   centres keep their ring.
+void ringFootSkin(EntityMeshData& mesh) {
+    auto const segments = static_cast<std::size_t>(k_loft_segments);
+    std::size_t const points = mesh.vertices.size() - 2;
+    float girth = 0.0f;
+    for (std::size_t first = 0; first < points; first += segments) {
+        float length = 0.0f;
+        for (std::size_t j = 0; j < segments; ++j) {
+            auto const& a = mesh.vertices[first + j].position;
+            auto const& b = mesh.vertices[first + ((j + 1) % segments)].position;
+            length += std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        }
+        girth = std::max(girth, length);
+    }
+    for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {
+        mesh.vertices[v].skin_girth_mm = girth;
+        if (v >= points) continue;
+        double const phi = 2.0 * std::numbers::pi * static_cast<double>(v % segments) /
+                           static_cast<double>(segments);
+        mesh.vertices[v].skin_ring = {static_cast<float>(std::cos(phi)),
+                                      static_cast<float>(std::sin(phi))};
+    }
 }
 
 /// \brief The six quads of a hexahedron of corners `corner[bits]` (bit 0: `+x` side, bit 1: `+y`
@@ -891,6 +930,7 @@ struct PartContext {
     double strap_x;
     double shin_overshoot;
     double foot_growth;
+    bool skin_boot;
     std::array<BodyPart, 3> strap_parts;
     BodyPart upper_arm;
     BodyPart core_upper_arm;
@@ -1359,7 +1399,7 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_foot: {
             P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
                           half.z + context.foot_growth};
-            return {.base = footMesh(a, boot),
+            return {.base = context.skin_boot ? footSkinMesh(a, boot) : footMesh(a, boot),
                     .armor = layout.boot_shell ? bootShell(a, boot, layout) : EntityMeshData{}};
         }
     }
@@ -2601,8 +2641,7 @@ std::vector<double> relaxedDome(std::vector<double> const& height, bool free_rim
 ///   rim on its own, so the rim follows the skin and the dome stretches over the muscles and
 ///   bridges the grooves between them; `k_dome_ease_passes` free passes round its creases, and the
 ///   whole dome rises by what that took off, so every point keeps its floor. Normals from the
-///   grid's differences. Thickness `k_core_dome_thickness_mm`, tone `k_primary`, `rim_tone`
-///   `k_emissive` for the band over the edge.
+///   grid's differences. Thickness `k_core_dome_thickness_mm`, every vertex `k_emissive`.
 DomeShellShape domeOverSpokes(std::vector<DomeSpoke> const& spokes) {
     int const rings = k_core_dome_rings;
     int const segments = k_core_dome_segments;
@@ -2631,7 +2670,7 @@ DomeShellShape domeOverSpokes(std::vector<DomeSpoke> const& spokes) {
     DomeShellShape shape{.rings = rings,
                          .segments = segments,
                          .thickness = k_core_dome_thickness_mm,
-                         .tone = MeshTone::k_primary,
+                         .tone = MeshTone::k_emissive,
                          .rim_tone = MeshTone::k_emissive};
     std::vector<P3> normals(points.size(), P3{});
     for (int ring = 1; ring <= rings; ++ring) {
@@ -2838,6 +2877,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         .strap_x = (neck_radius + shoulder_x) / 2.0,
         .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
         .foot_growth = bootGrowth(suit),
+        .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
         .strap_parts = strap_parts,
         .upper_arm = upper_arm,
         .core_upper_arm = core_upper_arm,
@@ -2876,14 +2916,14 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             meshes[i].armor = mercPartArmour(part, joint, context, suit, meshes[i].base);
         }
         if (grown) meshes[i].armor = {};
+        if (grown && part.kind == BodyPartKind::k_foot) {
+            std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z);
+            for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
+            bakeSkinRing(meshes[i].base, MeshAxis::k_pos_z);
+            ringFootSkin(meshes[i].base);
+        }
         if (grown && suit == suit::SuitType::k_heavy) {
-            DomeShellShape shape = coreDomeShape(suit, body, i, joint, context);
-            if (part.kind != BodyPartKind::k_head) {
-                meshes[i].armor =
-                    buildDomeRimBand(shape, k_core_dome_rim_width_mm, k_core_dome_rim_lift_mm);
-            }
-            shape.rim_tone = MeshTone::k_primary;
-            meshes[i].shell = buildDomeShell(shape);
+            meshes[i].shell = buildDomeShell(coreDomeShape(suit, body, i, joint, context));
         }
     }
     auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {

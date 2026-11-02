@@ -28,6 +28,7 @@
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/thruster_root.hpp"
@@ -1020,16 +1021,15 @@ void expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, TickP
         if (armor && table.armor_mesh[s][i].has_value()) {
             ASSERT_LT(at, draws.size());
             EXPECT_FALSE(draws[at].translucent);
-            EXPECT_EQ(draws[at].glow_share,
-                      table.shell_mesh[s][i].has_value() ? k_core_dome_rim_glow_share : 1.0f);
+            EXPECT_EQ(draws[at].glow_share, 1.0f);
             expectDrawOnFrame(draws[at++], *table.armor_mesh[s][i], part.frame_origin,
                               part.frame_right, part.frame_up, part.frame_forward);
         }
         if (armor && table.shell_mesh[s][i].has_value()) {
             ASSERT_LT(at, draws.size());
             EXPECT_TRUE(draws[at].translucent);
-            EXPECT_EQ(draws[at].skin, render3d::SkinPattern::k_none);
-            EXPECT_EQ(draws[at].glow_share, 1.0f);
+            EXPECT_EQ(draws[at].skin, render3d::SkinPattern::k_milk_shell);
+            EXPECT_EQ(draws[at].glow_share, k_core_dome_glow_share);
             expectDrawOnFrame(draws[at++], *table.shell_mesh[s][i], part.frame_origin,
                               part.frame_right, part.frame_up, part.frame_forward);
         }
@@ -1194,7 +1194,7 @@ TEST(HelmetOpticsDrawTest, TheOpticsMeshTakesTheFrameOfTheHeadsBaseDraw) {
             std::optional<SuitMeshDraw> const optics =
                 helmetOpticsDraw(state, AgentPresentation{}, aim, now, motion, table);
             ASSERT_TRUE(optics.has_value());
-            EXPECT_EQ(optics->skin, render3d::SkinPattern::k_none);
+            EXPECT_EQ(optics->skin, render3d::SkinPattern::k_glass_orb);
 
             BodyPartPoses const parts = posedBodyPartPoses(state, aim, now, motion);
             std::size_t head = parts.count;
@@ -1211,6 +1211,48 @@ TEST(HelmetOpticsDrawTest, TheOpticsMeshTakesTheFrameOfTheHeadsBaseDraw) {
             expectDrawOnFrame(*optics, k_optics, base->origin, base->right, base->up,
                               base->forward);
         }
+    }
+}
+
+// The table as the backend fills it: each faction's own helmet, read from the suit data.
+TEST(HelmetOpticsDrawTest, BuiltFromTheSuitDataOnlyTwinDomesEyesAreGlassOrbs) {
+    constexpr std::size_t k_optics = 4242;
+    for (Faction const faction : {Faction::k_merc, Faction::k_core, Faction::k_deep}) {
+        SCOPED_TRACE(factionIndex(faction));
+        HelmetStyle const helmet = factionStyle(faction).mesh.helmet;
+        for (suit::SuitType const suit : k_mesh_suits) {
+            SCOPED_TRACE(suit::name(suit));
+            SuitMeshTable table = madeUpSuitMeshTable();
+            table.faction = faction;
+            bool const has_optics =
+                !render3d::buildHelmetStyleMeshes(suit, helmet).optics.vertices.empty();
+            if (has_optics) table.optics_mesh[static_cast<std::size_t>(suit)] = k_optics;
+            PlayerState const state = meshAgent(suit);
+            std::optional<SuitMeshDraw> const optics =
+                helmetOpticsDraw(state, AgentPresentation{}, egoAim(state),
+                                 tickFromNanos(k_pose_ns), BodyMotion{}, table);
+            ASSERT_EQ(optics.has_value(), has_optics);
+            EXPECT_EQ(has_optics, faction != Faction::k_deep);
+            if (!has_optics) continue;
+            EXPECT_EQ(optics->skin, faction == Faction::k_core ? render3d::SkinPattern::k_glass_orb
+                                                               : render3d::SkinPattern::k_none);
+        }
+    }
+}
+
+// The helmet of the table's faction decides, not the mesh it happens to hold.
+TEST(HelmetOpticsDrawTest, AnyOpticsMeshOnAnotherHelmetStaysPlain) {
+    for (Faction const faction : {Faction::k_merc, Faction::k_deep}) {
+        SCOPED_TRACE(factionIndex(faction));
+        SuitMeshTable table = madeUpSuitMeshTable();
+        table.faction = faction;
+        table.optics_mesh[static_cast<std::size_t>(suit::SuitType::k_medium)] = 4242;
+        PlayerState const state = meshAgent(suit::SuitType::k_medium);
+        std::optional<SuitMeshDraw> const optics =
+            helmetOpticsDraw(state, AgentPresentation{}, egoAim(state), tickFromNanos(k_pose_ns),
+                             BodyMotion{}, table);
+        ASSERT_TRUE(optics.has_value());
+        EXPECT_EQ(optics->skin, render3d::SkinPattern::k_none);
     }
 }
 
@@ -1288,7 +1330,7 @@ std::vector<BodyPartKind> shellDrawKinds(PlayerState const& state, SuitMeshTable
 constexpr std::array<SuitMeshScope, 3> k_mesh_scopes = {
     SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms, SuitMeshScope::k_first_person_body};
 
-TEST(SuitMeshDrawsShellTest, AShellDrawFollowsItsPartsLayersTranslucentAndWithoutPattern) {
+TEST(SuitMeshDrawsShellTest, AShellDrawFollowsItsPartsLayersTranslucentAndMilky) {
     SuitMeshTable const table = shelledSuitMeshTable();
     ASSERT_NE(render3d::drawPatternOf(factionStyle(table.faction).mesh.skin),
               render3d::SkinPattern::k_none);

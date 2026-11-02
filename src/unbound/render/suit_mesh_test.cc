@@ -27,7 +27,6 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/core_muscle.hpp"
-#include "src/unbound/render/dome_shell_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
@@ -5879,9 +5878,6 @@ INSTANTIATE_TEST_SUITE_P(EverySuit, GrownMuscleTest,
 TEST_P(GrownMuscleTest, EveryPartsArmourIsEmpty) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        if (GetParam() == suit::SuitType::k_heavy && !layers()[i].shell.vertices.empty()) {
-            continue;
-        }
         expectEmpty(layers()[i].armor);
     }
 }
@@ -5920,7 +5916,7 @@ TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkin) {
 TEST_P(GrownMuscleTest, EveryNonAnatomyBaseIsThatOfTheScalePlateStyle) {
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (hasAnatomy(body()[i].kind)) continue;
+        if (hasAnatomy(body()[i].kind) || body()[i].kind == BodyPartKind::k_foot) continue;
         SCOPED_TRACE(i);
         expectSameMeshExactly(layers()[i].base, plates[i].base);
     }
@@ -6016,12 +6012,14 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
     int wrist_end = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        bool const mail = scaleMailCovers(body()[i].kind);
+        bool const foot = body()[i].kind == BodyPartKind::k_foot;
+        bool const mail = foot || scaleMailCovers(body()[i].kind);
         std::size_t const twin = twinOf(i);
         std::uint32_t expected = 0u;
         if (mail) {
             ++mailed;
-            expected = mailTone(MeshTone::k_undersuit, documentedMailAxis(body()[twin]));
+            expected = mailTone(MeshTone::k_undersuit,
+                                foot ? MeshAxis::k_pos_z : documentedMailAxis(body()[twin]));
             if (twin != i) expected = mirroredTone(expected);
         }
         std::size_t const skin = mail ? layers()[i].base.vertices.size() : 0;
@@ -6081,6 +6079,169 @@ TEST_P(GrownMuscleTest, TwoCallsGiveIdenticalBases) {
         SCOPED_TRACE(i);
         expectSameMeshExactly(again[i].base, layers()[i].base);
     }
+}
+
+// --- k_grown_muscle: the skin boot ---
+
+TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSize) {
+    int feet = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_foot) continue;
+        ++feet;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = layers()[i].base;
+        ASSERT_GT(m.vertices.size(), 2u);
+        std::size_t const points = m.vertices.size() - 2;
+        auto const segments = static_cast<std::size_t>(k_loft_segments);
+        EXPECT_EQ(points % segments, 0u);
+        EXPECT_EQ(triangleCount(m), 2 * points);
+        expectIndicesValid(m);
+        expectUnitNormals(m);
+        expectClosedByIndex(m);
+        EXPECT_GT(signedVolume6(m), 0.0);
+    }
+    EXPECT_EQ(feet, 2);
+}
+
+// The faceted boot's 8 ring points are among the smooth boot's 24, so the shape stays the boot's.
+TEST_P(GrownMuscleTest, TheSkinBootRunsThroughTheRingsOfTheFacetedBoot) {
+    std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
+    std::size_t const i = rightIndex(BodyPartKind::k_foot);
+    EntityMeshData const& smooth = layers()[i].base;
+    EntityMeshData const& faceted = plates[i].base;
+    ASSERT_FALSE(faceted.vertices.empty());
+    for (EntityVertex const& f : faceted.vertices) {
+        EXPECT_TRUE(std::any_of(
+            smooth.vertices.begin(), smooth.vertices.end(),
+            [&f](EntityVertex const& v) { return dist(v3(v.position), v3(f.position)) < k_tol; }));
+    }
+    for (EntityVertex const& v : smooth.vertices) {
+        EXPECT_TRUE(std::any_of(faceted.vertices.begin(), faceted.vertices.end(),
+                                [&v](EntityVertex const& f) {
+                                    return std::abs(v.position[2] - f.position[2]) < k_tol;
+                                }));
+    }
+}
+
+TEST_P(GrownMuscleTest, TheSkinBootsLowestVerticesLieOnTheBootsBottomFace) {
+    std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
+    auto const lowest = [](EntityMeshData const& m) {
+        double low = std::numeric_limits<double>::max();
+        for (EntityVertex const& v : m.vertices) {
+            low = std::min(low, static_cast<double>(v.position[1]));
+        }
+        return low;
+    };
+    std::size_t const i = rightIndex(BodyPartKind::k_foot);
+    EXPECT_NEAR(lowest(layers()[i].base), lowest(plates[i].base), k_tol);
+}
+
+TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
+    std::size_t const i = rightIndex(BodyPartKind::k_foot);
+    EntityMeshData const& base = layers()[i].base;
+    EntityMeshData baked = base;
+    bakeSkinRing(baked, MeshAxis::k_pos_z);
+    for (std::size_t v = 0; v < base.vertices.size(); ++v) {
+        EntityVertex const& got = base.vertices[v];
+        EXPECT_EQ(got.tone, mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z)) << v;
+        EXPECT_NEAR(std::hypot(got.skin_ring[0], got.skin_ring[1]), 1.0, 1e-5) << v;
+        EXPECT_GT(got.skin_girth_mm, 0.0f) << v;
+        EXPECT_EQ(got.skin_t_mm, baked.vertices[v].skin_t_mm) << v;
+        EXPECT_EQ(got.skin_girth_mm, base.vertices[0].skin_girth_mm) << v;
+        if (v + 2 >= base.vertices.size()) {
+            EXPECT_EQ(got.skin_ring, baked.vertices[v].skin_ring) << v;
+            continue;
+        }
+        double const phi = 2.0 * std::numbers::pi * static_cast<double>(v % k_loft_segments) /
+                           static_cast<double>(k_loft_segments);
+        EXPECT_NEAR(got.skin_ring[0], std::cos(phi), 1e-5) << v;
+        EXPECT_NEAR(got.skin_ring[1], std::sin(phi), 1e-5) << v;
+    }
+}
+
+// The rings are polygons of the drawn ellipses, so the perimeter holds to the chords' error.
+TEST_P(GrownMuscleTest, EveryFootVertexCarriesTheLargestRingsPerimeterAsItsGirth) {
+    EntityMeshData const& base = layers()[rightIndex(BodyPartKind::k_foot)].base;
+    auto const segments = static_cast<std::size_t>(k_loft_segments);
+    ASSERT_GT(base.vertices.size(), 2u);
+    double largest = 0.0;
+    for (std::size_t r = 0; r < (base.vertices.size() - 2) / segments; ++r) {
+        double perimeter = 0.0;
+        for (std::size_t j = 0; j < segments; ++j) {
+            perimeter += dist(v3(base.vertices[(r * segments) + j].position),
+                              v3(base.vertices[(r * segments) + ((j + 1) % segments)].position));
+        }
+        largest = std::max(largest, perimeter);
+    }
+    EXPECT_NEAR(base.vertices[0].skin_girth_mm, largest, 0.01 * largest);
+}
+
+TEST_P(GrownMuscleTest, TheLeftFootIsTheRightMirroredWithItsRingStillTurningAboutTheAxis) {
+    std::size_t const r = rightIndex(BodyPartKind::k_foot);
+    std::size_t l = r;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind == BodyPartKind::k_foot && body()[i].side == BodySide::k_left) l = i;
+    }
+    ASSERT_NE(l, r);
+    EntityMeshData const& left = layers()[l].base;
+    EntityMeshData const& right = layers()[r].base;
+    ASSERT_EQ(left.vertices.size(), right.vertices.size());
+    for (std::size_t v = 0; v < left.vertices.size(); ++v) {
+        EntityVertex const& a = left.vertices[v];
+        EntityVertex const& b = right.vertices[v];
+        EXPECT_FLOAT_EQ(a.normal[1], b.normal[1]) << v;
+        EXPECT_FLOAT_EQ(a.normal[2], b.normal[2]) << v;
+        EXPECT_EQ(a.tone, b.tone) << v;
+        EXPECT_FLOAT_EQ(a.skin_ring[0], b.skin_ring[0]) << v;
+        EXPECT_FLOAT_EQ(a.skin_ring[1], -b.skin_ring[1]) << v;
+        EXPECT_FLOAT_EQ(a.skin_girth_mm, b.skin_girth_mm) << v;
+        EXPECT_FLOAT_EQ(a.skin_t_mm, b.skin_t_mm) << v;
+    }
+}
+
+TEST_P(GrownMuscleTest, EverySkinBootVertexLiesInsideTheDrawnFoot) {
+    int feet = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_foot) continue;
+        ++feet;
+        SCOPED_TRACE(i);
+        BodyPart const& drawn = suitBody(GetParam())[i];
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        for (EntityVertex const& v : layers()[i].base.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            EXPECT_LE(bodyPartOutsideMm(drawn, p[0], p[1], p[2]),
+                      k_suit_mesh_envelope_tolerance_mm);
+        }
+    }
+    EXPECT_EQ(feet, 2);
+}
+
+// The skin boot is `k_grown_muscle`'s alone: every other armour style keeps the plain faceted boot,
+// whatever skin it wears, and they all keep the same one.
+TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysThePlainFacetedOne) {
+    std::array<SuitPartMeshes, k_body_part_max> const merc =
+        buildSuitMeshes(GetParam(), render::factionStyle(render::Faction::k_merc).mesh);
+    std::array<SuitPartMeshes, k_body_part_max> const deep =
+        buildSuitMeshes(GetParam(), render::factionStyle(render::Faction::k_deep).mesh);
+    std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
+    int feet = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_foot) continue;
+        ++feet;
+        SCOPED_TRACE(i);
+        for (auto const* style : {&merc, &deep, &plates}) {
+            EntityMeshData const& m = (*style)[i].base;
+            ASSERT_FALSE(m.vertices.empty());
+            expectHardEdged(m);
+            expectClosedByPosition(m);
+            for (EntityVertex const& v : m.vertices) {
+                EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_primary));
+            }
+        }
+        expectSameMeshExactly(merc[i].base, deep[i].base);
+        expectSameMeshExactly(merc[i].base, plates[i].base);
+    }
+    EXPECT_EQ(feet, 2);
 }
 
 // --- k_grown_muscle: the heavy's dome shells ---
@@ -6197,7 +6358,7 @@ TEST(CoreDomeShellTest, EachShellIsOneClosedOutwardDomeOfTheDocumentedGridAndTon
         expectClosedByPosition(shell);
         EXPECT_GT(signedVolume6(shell), 0.0);
         for (std::size_t v = 0; v < shell.vertices.size(); ++v) {
-            EXPECT_EQ(paletteToneOf(shell.vertices[v].tone), MeshTone::k_primary) << v;
+            EXPECT_EQ(paletteToneOf(shell.vertices[v].tone), MeshTone::k_emissive) << v;
         }
         for (std::size_t v = 0; v < n; ++v) {
             V3 const out = add(v3(shell.vertices[v].position),
@@ -6277,89 +6438,12 @@ TEST(CoreDomeShellTest, NeighbouringGridNormalsTurnAtMostTheBound) {
     }
 }
 
-TEST(CoreDomeShellTest, EachShellPartsArmourIsItsDomesRimBand) {
-    std::size_t const n = domeGridPoints();
-    for (BodyPartKind const kind : k_dome_kinds) {
-        std::size_t const i = domePart(kind);
-        SCOPED_TRACE(i);
-        EntityMeshData const& shell = domeLayers()[i].shell;
-        ASSERT_FALSE(shell.vertices.empty());
-        if (kind == BodyPartKind::k_head) {
-            expectEmpty(domeLayers()[i].armor);
-            continue;
-        }
-        DomeShellShape shape;
-        shape.rings = k_core_dome_rings;
-        shape.segments = k_core_dome_segments;
-        shape.thickness = k_core_dome_thickness_mm;
-        shape.rim_tone = MeshTone::k_emissive;
-        for (std::size_t v = 0; v < n; ++v) {
-            std::array<float, 3> const in = shell.vertices[v].normal;
-            shape.inner.push_back(shell.vertices[v].position);
-            shape.normal.push_back({-in[0], -in[1], -in[2]});
-        }
-        expectSameMeshExactly(
-            domeLayers()[i].armor,
-            buildDomeRimBand(shape, k_core_dome_rim_width_mm, k_core_dome_rim_lift_mm));
-    }
-}
-
-TEST(CoreDomeShellTest, SevenPartsHaveABandAndTheChinDomeHasNone) {
-    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
-    int bands = 0;
+TEST(CoreDomeShellTest, NoPartHasArmourAndEveryShellVertexIsEmissive) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        bool const band = !domeLayers()[i].armor.vertices.empty();
-        EXPECT_EQ(band, wearsDome(body[i].kind) && body[i].kind != BodyPartKind::k_head);
-        if (band) ++bands;
-    }
-    EXPECT_EQ(bands, 7);
-}
-
-TEST(CoreDomeShellTest, ALeftRimBandIsItsRightTwinsMirroredInX) {
-    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
-    int pairs = 0;
-    for (std::size_t l = 0; l < k_body_part_max; ++l) {
-        if (body[l].side != BodySide::k_left || !wearsDome(body[l].kind)) continue;
-        ++pairs;
-        SCOPED_TRACE(l);
-        EntityMeshData const& left = domeLayers()[l].armor;
-        EntityMeshData const& right = domeLayers()[domePart(body[l].kind)].armor;
-        ASSERT_EQ(left.vertices.size(), right.vertices.size());
-        ASSERT_FALSE(left.vertices.empty());
-        for (std::size_t v = 0; v < left.vertices.size(); ++v) {
-            EXPECT_FLOAT_EQ(left.vertices[v].position[0], -right.vertices[v].position[0]);
-            EXPECT_FLOAT_EQ(left.vertices[v].position[1], right.vertices[v].position[1]);
-            EXPECT_FLOAT_EQ(left.vertices[v].position[2], right.vertices[v].position[2]);
-            EXPECT_FLOAT_EQ(left.vertices[v].normal[0], -right.vertices[v].normal[0]);
-            EXPECT_EQ(left.vertices[v].tone, right.vertices[v].tone);
-        }
-    }
-    EXPECT_EQ(pairs, 3);
-}
-
-TEST(CoreDomeShellTest, EveryBandVertexKeepsItsClearancesAtRest) {
-    std::vector<ExhaustRay> const rays = suitExhaustRays(k_dome_suit);
-    std::vector<ArmLayoutStow> const stows = armLayoutStows(k_dome_suit);
-    std::span<ThrusterGeometry const> const pods = suitThrusters(k_dome_suit);
-    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
-    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (!wearsDome(body[i].kind)) continue;
-        SCOPED_TRACE(i);
-        FrameOffsetMm const joint = domeJoint(body[i]);
-        for (EntityVertex const& v : domeLayers()[i].armor.vertices) {
-            V3 const p = bodyFramePoint(v, joint);
-            Vec3<double> const q{p[0], p[1], p[2]};
-            EXPECT_LE(exhaustCarveMm(rays, q), 0.0);
-            for (ArmLayoutStow const& s : stows) {
-                for (std::size_t k = 0; k < s.solid_count; ++k) {
-                    EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol);
-                }
-            }
-            for (ThrusterGeometry const& pod : pods) {
-                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol);
-            }
+        expectEmpty(domeLayers()[i].armor);
+        for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
+            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
         }
     }
 }
@@ -6433,7 +6517,7 @@ TEST(CoreDomeShellTest, EveryBootShellVertexLiesForwardOfTheAnkleJointsCentre) {
 }
 
 // The widest section's centre and half width across, read off the boot itself.
-TEST(CoreDomeShellTest, EveryBootShellAndBandVertexStaysWithinTheBootBoxAcross) {
+TEST(CoreDomeShellTest, EveryBootShellVertexStaysWithinTheBootBoxAcross) {
     std::size_t const i = domePart(BodyPartKind::k_foot);
     double low = std::numeric_limits<double>::max();
     double high = std::numeric_limits<double>::lowest();
@@ -6441,12 +6525,10 @@ TEST(CoreDomeShellTest, EveryBootShellAndBandVertexStaysWithinTheBootBoxAcross) 
         low = std::min(low, static_cast<double>(v.position[0]));
         high = std::max(high, static_cast<double>(v.position[0]));
     }
-    ASSERT_FALSE(domeLayers()[i].armor.vertices.empty());
-    for (EntityMeshData const* mesh : {&domeLayers()[i].shell, &domeLayers()[i].armor}) {
-        for (EntityVertex const& v : mesh->vertices) {
-            EXPECT_GE(v.position[0], low - k_tol);
-            EXPECT_LE(v.position[0], high + k_tol);
-        }
+    ASSERT_FALSE(domeLayers()[i].shell.vertices.empty());
+    for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
+        EXPECT_GE(v.position[0], low - k_tol);
+        EXPECT_LE(v.position[0], high + k_tol);
     }
 }
 
@@ -6489,6 +6571,68 @@ TEST(CoreDomeShellTest, EveryShellVertexKeepsItsClearancesAtRest) {
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+// The clause states vertices; the orb and column solids are curved, so a chord between two clear
+// vertices could still cut one: the interior of every triangle is sampled too.
+TEST(CoreDomeShellTest, EveryShellSurfaceKeepsItsClearancesBetweenItsVertices) {
+    std::vector<ExhaustRay> const rays = suitExhaustRays(k_dome_suit);
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(k_dome_suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(k_dome_suit);
+    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
+    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
+    constexpr int k_steps = 4;
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EntityMeshData const& shell = domeLayers()[i].shell;
+        FrameOffsetMm const joint = domeJoint(body[i]);
+        for (std::size_t t = 0; t < triangleCount(shell); ++t) {
+            V3 const a = v3(shell.vertices[shell.indices[3 * t]].position);
+            V3 const b = v3(shell.vertices[shell.indices[(3 * t) + 1]].position);
+            V3 const c = v3(shell.vertices[shell.indices[(3 * t) + 2]].position);
+            for (int u = 0; u <= k_steps; ++u) {
+                for (int w = 0; u + w <= k_steps; ++w) {
+                    V3 const local = add(a, add(scale(sub(b, a), double(u) / k_steps),
+                                                scale(sub(c, a), double(w) / k_steps)));
+                    EntityVertex sample{};
+                    sample.position = {static_cast<float>(local[0]), static_cast<float>(local[1]),
+                                       static_cast<float>(local[2])};
+                    V3 const p = bodyFramePoint(sample, joint);
+                    Vec3<double> const q{p[0], p[1], p[2]};
+                    ++checked;
+                    ASSERT_LE(exhaustCarveMm(rays, q), 0.0) << t;
+                    for (ArmLayoutStow const& s : stows) {
+                        for (std::size_t k = 0; k < s.solid_count; ++k) {
+                            ASSERT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << t;
+                        }
+                    }
+                    for (ThrusterGeometry const& pod : pods) {
+                        ASSERT_GE(dist(p, rfu(pod.center)),
+                                  mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol)
+                            << t;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// The milk shader's soft edge reads this share, on both sides of the body.
+TEST(CoreDomeShellTest, EveryShellRunsItsEdgeShareFromTheCentreToItsRim) {
+    int shells = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        EntityMeshData const& shell = domeLayers()[i].shell;
+        if (shell.vertices.empty()) continue;
+        SCOPED_TRACE(i);
+        ++shells;
+        auto const [low, high] = std::ranges::minmax_element(
+            shell.vertices, {}, [](EntityVertex const& v) { return v.skin_t_mm; });
+        EXPECT_EQ(low->skin_t_mm, 0.0f);
+        EXPECT_EQ(high->skin_t_mm, 1.0f);
+    }
+    EXPECT_GT(shells, 0);
 }
 
 TEST(CoreDomeShellTest, ALeftShellIsItsRightTwinsMirroredInX) {

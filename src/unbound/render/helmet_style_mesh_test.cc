@@ -12,6 +12,8 @@
 #include <numbers>
 #include <numeric>
 #include <optional>
+#include <sstream>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -174,6 +176,57 @@ void expectMirrored(EntityMeshData const& m, double tolerance) {
     EXPECT_LE(worst, tolerance);
 }
 
+// What keeps `m` from being closed, empty when it is: every edge between positions (rounded to 1e-3
+// mm) needs one triangle each way. Names the first bad edges by their distance off the sockets, for
+// a mesh whose closure is a property of the tuning and not of the mesher.
+std::string twinDomesClosureFailure(EntityMeshData const& m, suit::SuitType suit) {
+    using Key = std::tuple<long long, long long, long long>;
+    auto const key = [&](std::uint32_t i) {
+        auto const& p = m.vertices[i].position;
+        return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                   std::llround(p[2] * 1000.0)};
+    };
+    std::map<std::pair<Key, Key>, int> edges;
+    std::map<std::pair<Key, Key>, std::uint32_t> corner;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            Key const a = key(m.indices[t + k]);
+            Key const b = key(m.indices[t + ((k + 1) % 3)]);
+            if (a == b) continue;
+            ++edges[{a, b}];
+            corner[{a, b}] = m.indices[t + k];
+        }
+    }
+    auto const domes = coreHelmetDomes(suit);
+    int open = 0;
+    int crowded = 0;
+    std::ostringstream where;
+    for (auto const& [edge, count] : edges) {
+        auto const reverse = edges.find({edge.second, edge.first});
+        bool const is_open = reverse == edges.end();
+        if (!is_open && count == 1 && reverse->second == 1) continue;
+        (is_open ? open : crowded) += 1;
+        if (open + crowded > 5) continue;
+        V3 const p = bodyPoint(m.vertices[corner[edge]], suit);
+        double const nearest = std::min(dist(p, domes[0].center), dist(p, domes[1].center));
+        where << "\n  " << (is_open ? "open" : "crowded") << " edge at (right, forward, up) = ("
+              << p[0] << ", " << p[1] << ", " << p[2] << "), "
+              << nearest - (domes[0].radius + k_core_socket_gap_mm) << " mm off the socket wall";
+    }
+    if (open + crowded == 0) return {};
+    std::ostringstream report;
+    report << "the k_twin_domes shell of suit " << static_cast<int>(suit)
+           << " is not closed: " << open << " open edges, " << crowded
+           << " edges with more than two faces, of " << edges.size() << "; k_core_socket_rim_mm "
+           << k_core_socket_rim_mm << ", k_core_shell_cell_mm " << k_core_shell_cell_mm
+           << ", k_core_socket_gap_mm " << k_core_socket_gap_mm << ", dome radius "
+           << domes[0].radius
+           << ". Closure holds by test only: a retune of the domes, the rim or the cell can "
+              "reopen it (k_core_socket_rim_mm)."
+           << where.str();
+    return report.str();
+}
+
 // How many connected pieces the triangles of `m` form, joining equal positions.
 std::size_t components(EntityMeshData const& m) {
     std::vector<std::size_t> parent(m.vertices.size());
@@ -239,10 +292,31 @@ TEST_P(HelmetStyleTest, TheRightDomeComesFirstAndTheLeftIsItsExactMirror) {
     EXPECT_EQ(left.radius, right.radius);
 }
 
+// The cast's hit lies on the line of the share of the grown head's half width at the eye height,
+// and the centre is the hit moved by `R (1 - k_core_dome_proud_share)`, whatever the normal.
+TEST_P(HelmetStyleTest, EachDomeIsCastFromItsShareOfTheGrownHeadAtTheEyeHeight) {
+    auto const& body = suitGeometry(suit()).body_proportions;
+    double const grown = mmOf(body.helmet_half.right) + mmOf(body.inflation) -
+                         mmOf(armorLayout(suit()).plate_thickness);
+    double const cast_right = k_core_dome_right_share * grown;
+    double const eye = mmOf(body.eye_up);
+    auto const [right, left] = coreHelmetDomes(suit());
+    double const moved = right.radius * (1.0 - k_core_dome_proud_share);
+    EXPECT_LE(std::hypot(right.center[0] - cast_right, right.center[2] - eye), moved + 1e-3);
+    EXPECT_LE(std::hypot(left.center[0] + cast_right, left.center[2] - eye), moved + 1e-3);
+}
+
 TEST_P(HelmetStyleTest, TheDomesAreLargerThanTheSmallOpticsAndDisjoint) {
     auto const [right, left] = coreHelmetDomes(suit());
     EXPECT_GT(right.radius, 2.0 * mmOf(k_eye_orb_radius));
     EXPECT_GT(dist(right.center, left.center), 2.0 * right.radius);
+}
+
+TEST_P(HelmetStyleTest, TheDomeRadiusIsItsShareOfTheHelmetHalfWidth) {
+    double const half_right = mmOf(suitGeometry(suit()).body_proportions.helmet_half.right);
+    for (HelmetDome const& dome : coreHelmetDomes(suit())) {
+        EXPECT_DOUBLE_EQ(dome.radius, k_core_dome_radius_share * half_right);
+    }
 }
 
 TEST_P(HelmetStyleTest, TwoDomeCastsAreIdentical) {
@@ -256,20 +330,29 @@ TEST_P(HelmetStyleTest, TwoDomeCastsAreIdentical) {
 
 TEST_P(HelmetStyleTest, EachDomeStandsOutOfTheShellAroundIt) {
     double const ring = k_core_socket_gap_mm + k_core_socket_rim_mm;
+    double const axis =
+        mmOf(bodyLandmarks(suitGeometry(suit()).body_proportions).head_center.forward);
     for (HelmetDome const& dome : coreHelmetDomes(suit())) {
         int hits = 0;
-        double const front = dome.center[1] + dome.radius;
-        EXPECT_GT(outside(suit(), k_domes, {dome.center[0], front, dome.center[2]}), 0.0);
+        double const span = std::hypot(dome.center[0], dome.center[1] - axis);
+        V3 const out{dome.center[0] / span, (dome.center[1] - axis) / span, 0.0};
+        V3 const across{-out[1], out[0], 0.0};
+        double const pole =
+            dot(V3{dome.center[0], dome.center[1], dome.center[2]}, out) + dome.radius;
+        V3 const tip{dome.center[0] + dome.radius * out[0], dome.center[1] + dome.radius * out[1],
+                     dome.center[2]};
+        EXPECT_GT(outside(suit(), k_domes, tip), 0.0);
         for (auto const [dr, du] : {std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0},
                                     std::pair{0.0, -1.0}}) {
             double const away = dome.radius + ring;
-            V3 const origin{dome.center[0] + (dr * away), front + 1000.0,
+            V3 const origin{dome.center[0] + (dr * away * across[0]) + (1000.0 * out[0]),
+                            dome.center[1] + (dr * away * across[1]) + (1000.0 * out[1]),
                             dome.center[2] + (du * away)};
             std::optional<SurfaceHit> const hit =
                 surfaceHit([&](V3 const& q) { return outside(suit(), k_domes, q); }, origin,
-                           {0.0, -1.0, 0.0}, 2000.0);
+                           {-out[0], -out[1], 0.0}, 2000.0);
             if (!hit.has_value()) continue;
-            EXPECT_LT(hit->point[1], front);
+            EXPECT_LT(dot(hit->point, out), pole);
             ++hits;
         }
         EXPECT_GE(hits, 3);
@@ -384,10 +467,27 @@ TEST_P(HelmetStyleTest, TheCompoundHelmetIsTheHelmetShellWithNoOptics) {
 
 // --- buildHelmetStyleMeshes: k_twin_domes shell ---
 
-TEST_P(HelmetStyleTest, TheShellIsClosedOutwardPrimaryWithUndersuitSocketWalls) {
+TEST_P(HelmetStyleTest, TheShellIsClosedAtTheShippedRimAndCell) {
     EntityMeshData const& shell = twinDomes(suit()).shell;
     ASSERT_FALSE(shell.vertices.empty());
-    expectClosed(shell);
+    std::string const failure = twinDomesClosureFailure(shell, suit());
+    EXPECT_TRUE(failure.empty()) << failure;
+}
+
+// A retune cannot be run from here, so the report is proved on a shell with a hole cut in it.
+TEST_P(HelmetStyleTest, AHoleInTheShellIsReportedWithItsEdgesAndTheTuning) {
+    EntityMeshData holed = twinDomes(suit()).shell;
+    ASSERT_GE(holed.indices.size(), 3u);
+    holed.indices.resize(holed.indices.size() - 3);
+    std::string const failure = twinDomesClosureFailure(holed, suit());
+    EXPECT_NE(failure.find("3 open edges"), std::string::npos) << failure;
+    EXPECT_NE(failure.find("k_core_socket_rim_mm"), std::string::npos) << failure;
+    EXPECT_NE(failure.find("mm off the socket wall"), std::string::npos) << failure;
+}
+
+TEST_P(HelmetStyleTest, TheShellIsOutwardPrimaryWithUndersuitSocketWalls) {
+    EntityMeshData const& shell = twinDomes(suit()).shell;
+    ASSERT_FALSE(shell.vertices.empty());
     int primary = 0;
     int wall = 0;
     double const rim = k_core_socket_gap_mm + k_core_socket_rim_mm;

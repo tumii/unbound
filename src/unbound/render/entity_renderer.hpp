@@ -357,7 +357,8 @@ class EntityRenderer {
     ///   `mesh_index` out of range or an empty mesh draws nothing. `skin`: the pattern
     ///   drawn on the mesh's mail-toned vertices (`mailTone`), pushed as
     ///   `EntityFragUniforms::view[3] = skinPatternSwitch(skin)`; `SkinPattern::k_none` draws them
-    ///   as their palette tone.
+    ///   as their palette tone; `k_milk_shell` and `k_glass_orb` shade every fragment of the draw,
+    ///   whatever its tone.
     void addRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
                       Vec3 const& up, Vec3 const& forward, std::array<SDL_FColor, 4> const& palette,
                       float emissive_glow = 0.0f, SkinPattern skin = SkinPattern::k_none);
@@ -422,8 +423,8 @@ class EntityRenderer {
         // The unit direction from the draw's centre to the camera, zero when the camera sits on
         // the centre; pushed as EntityFragUniforms::view.
         float view[3] = {};
-        // The pattern on mail-toned vertices; pushed as EntityFragUniforms::view[3]
-        // (skinPatternSwitch).
+        // The pattern on mail-toned vertices, or on every fragment for k_milk_shell and
+        // k_glass_orb; pushed as EntityFragUniforms::view[3] (skinPatternSwitch).
         SkinPattern skin = SkinPattern::k_none;
     };
 

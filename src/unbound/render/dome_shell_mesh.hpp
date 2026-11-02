@@ -35,23 +35,10 @@ struct DomeShellShape {
 ///   normal pointing away from the dome's centre point, tone `rim_tone`. Closed (every geometric
 ///   edge two faces); every outer vertex `thickness` from its inner point (1e-3 mm); exactly the
 ///   rim's vertices have `rim_tone` (when it differs from `tone`). Vertices `2 (1 + rings
-///   segments) + 4 segments`, in the order inner face, outer face, rim. Deterministic.
+///   segments) + 4 segments`, in the order inner face, outer face, rim. `skin_t_mm` of a face
+///   vertex is its `ring / rings` (the centre 0), of a rim vertex 1: the shell's soft edge reads
+///   it. Deterministic.
 /// \todo ISSUE 26-11-02-08 CORE dome shells: what the art review left open
 [[nodiscard]] EntityMeshData buildDomeShell(DomeShellShape const& shape);
-
-/// \brief A closed band along `shape`'s edge, lying on its outer face, so the edge reads from the
-///   front as a closed outline.
-/// \pre as `buildDomeShell`, and `width > 0`, `lift > 0`; otherwise the mesh is empty.
-/// \detail Per spoke `j`, walking the outer face's grid polyline from the outer ring toward the
-///   centre by `width` (stopping at the centre) gives the point `W_j` with its normalised linear
-///   normal `m_j`. With `E_j`, `n_j`, `I_j` the outer ring point, its normal and its inner point,
-///   with `o_j = unit(E_j - W_j)` the band's cross-section is `E_j + lift n_j + lift o_j`, `W_j +
-///   lift m_j`, `W_j - (thickness / 2) m_j`, `I_j + lift o_j`; so its top stands `lift` over the
-///   outer face, its wall `lift` past the shell's rim, and no band face shares a plane with a shell
-///   face. Four faces of one quad per segment, `8 segments` vertices (one pair per face per
-///   spoke), each face
-///   smooth around the band, every vertex `rim_tone`. Closed, counter-clockwise seen from outside
-///   whichever way `j` turns. Deterministic.
-[[nodiscard]] EntityMeshData buildDomeRimBand(DomeShellShape const& shape, float width, float lift);
 
 }  // namespace unbound::render3d

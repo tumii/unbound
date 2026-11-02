@@ -708,6 +708,7 @@ cc_test(
         ":entity_effects",
         ":entity_visual_tuning",
         ":faction_style",
+        ":helmet_style_mesh",
         ":mail_pattern",
         ":thruster_root",
         ":thruster_stalk",
@@ -1707,7 +1708,6 @@ cc_test(
     deps = [
         ":anatomy_mesh",
         ":core_muscle",
-        ":dome_shell_mesh",
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
@@ -2323,6 +2323,7 @@ cc_test(
 cc_test(
     name = "mail_pattern_test",
     srcs = ["mail_pattern_test.cc"],
+    data = ["shaders/entity.frag"],
     deps = [
         ":entity_vertex",
         ":faction_style",
