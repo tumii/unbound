@@ -15,7 +15,9 @@ enum class MeshTone : std::uint32_t {
     k_primary = 0,
     k_secondary = 1,
     k_undersuit = 2,
-    k_emissive = 3
+    k_emissive = 3,
+    /// The emissive palette entry at the dim ember level (`k_tone_ember_bit`).
+    k_ember = 3u | 0x80u
 };
 
 /// \brief A signed model axis: the direction the scale mail's rows run along (`mailTone`).
@@ -23,7 +25,8 @@ enum class MeshAxis : std::uint32_t { k_pos_x, k_neg_x, k_pos_y, k_neg_y, k_pos_
 
 /// \brief The mask of a tone's palette index (bits 0-1, a `MeshTone`). Bit 2 is the mail flag
 ///   (`k_tone_mail_bit`), bits 3-5 the mail's `MeshAxis` (`k_tone_mail_axis_shift`), bit 6 the
-///   self-glow (`k_tone_self_glow_bit`); every other bit is zero.
+///   self-glow (`k_tone_self_glow_bit`), bit 7 the ember (`k_tone_ember_bit`); every other bit is
+///   zero.
 inline constexpr std::uint32_t k_tone_palette_mask = 0x3u;
 /// \brief The tone bit that marks a scale-mail vertex.
 inline constexpr std::uint32_t k_tone_mail_bit = 0x4u;
@@ -38,6 +41,14 @@ inline constexpr std::uint32_t k_tone_self_glow_bit = 0x40u;
 /// \brief The share of a draw's emissive glow a self-glow vertex adds (mirrored in
 ///   shaders/entity.frag). Engineering, tuned in playtest.
 inline constexpr float k_tone_self_glow_weight = 0.1f;
+
+/// \brief The tone bit that dims a vertex to an ember: the entity shader multiplies its palette
+///   colour and its emissive term by `k_tone_ember_weight`, so it keeps the hue, well below the
+///   full glow and above a dark plate.
+inline constexpr std::uint32_t k_tone_ember_bit = 0x80u;
+/// \brief The share of colour and glow an ember vertex keeps (mirrored in shaders/entity.frag).
+///   Engineering, tuned in playtest.
+inline constexpr float k_tone_ember_weight = 0.2f;
 
 /// \brief The tone of a mail vertex of palette `palette` whose rows run along `along`:
 ///   `palette | k_tone_mail_bit | (along << k_tone_mail_axis_shift)`. Pure.

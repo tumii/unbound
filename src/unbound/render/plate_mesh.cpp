@@ -48,8 +48,15 @@ constexpr std::array<std::array<std::size_t, 4>, 6> k_hexahedron_faces{{
     {4, 5, 7, 6},
 }};
 
+/// \brief The side quads' indices in `k_hexahedron_faces`: toward the previous and the next
+///   column, the next row (the previous row's is `k_hexahedron_bottom_face`).
+constexpr std::size_t k_hexahedron_prev_column_face = 0;
+constexpr std::size_t k_hexahedron_next_column_face = 1;
+constexpr std::size_t k_hexahedron_next_row_face = 3;
 /// \brief The bottom (`-y`) quad's index in `k_hexahedron_faces`.
 constexpr std::size_t k_hexahedron_bottom_face = 2;
+/// \brief The inner (`-z`) quad's index in `k_hexahedron_faces`.
+constexpr std::size_t k_hexahedron_inner_face = 4;
 /// \brief The outer (`+z`) quad's index in `k_hexahedron_faces`.
 constexpr std::size_t k_hexahedron_outer_face = 5;
 
@@ -72,23 +79,91 @@ void appendQuadTriangles(std::vector<FacetedFace>& faces, std::array<P3, 4> q, P
         FacetedFace{.corners = {toFloat3(q[0]), toFloat3(q[2]), toFloat3(q[3])}, .tone = tone});
 }
 
+/// \brief The tones of a hexahedron's six sides, by index in `k_hexahedron_faces`.
+using HexahedronTones = std::array<MeshTone, k_hexahedron_faces.size()>;
+
 /// \brief A closed hexahedron of `corner[bits]` (bit 0: next column, bit 1: next row, bit 2:
-///   outer) in `tone`, each side two triangles wound outward; with `lip_edge` its row-side face
-///   (`k_hexahedron_bottom_face`) is `lip_tone`, with `lip_outer` its outer face
-///   (`k_hexahedron_outer_face`).
-EntityMeshData shellHexahedron(std::array<P3, 8> const& corner, MeshTone tone, MeshTone lip_tone,
-                               bool lip_edge, bool lip_outer) {
+///   outer), each side two triangles wound outward, side `f` of `k_hexahedron_faces` in `tones[f]`.
+///   With `ridge_fold` the inner and outer faces split on the same diagonal, the one that makes a
+///   non-planar outer face a ridge, which does not depend on the grid's direction: mirrored cells
+///   fold alike.
+EntityMeshData shellHexahedron(std::array<P3, 8> const& corner, HexahedronTones const& tones,
+                               bool ridge_fold) {
     P3 centroid{};
     for (P3 const& c : corner) centroid = centroid + (c * (1.0 / 8.0));
+    P3 const outer_normal = crossP(corner[7] - corner[4], corner[6] - corner[5]);
+    bool const other_diagonal =
+        ridge_fold && dotP((corner[5] + corner[6]) - (corner[4] + corner[7]), outer_normal) > 0.0;
     std::vector<FacetedFace> faces;
     for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
-        std::array<std::size_t, 4> const& q = k_hexahedron_faces[f];
+        std::array<std::size_t, 4> q = k_hexahedron_faces[f];
+        if (other_diagonal && (f == k_hexahedron_inner_face || f == k_hexahedron_outer_face)) {
+            std::rotate(q.begin(), q.begin() + 1, q.end());
+        }
         std::array<P3, 4> const quad{corner[q[0]], corner[q[1]], corner[q[2]], corner[q[3]]};
-        bool const lit = (f == k_hexahedron_bottom_face && lip_edge) ||
-                         (f == k_hexahedron_outer_face && lip_outer);
-        appendQuadTriangles(faces, quad, centroid, lit ? lip_tone : tone);
+        appendQuadTriangles(faces, quad, centroid, tones[f]);
     }
     return buildFacetedSolid(faces);
+}
+
+/// \brief A grid of points and unit normals, row-major.
+struct DrapedGrid {
+    std::vector<P3> point;
+    std::vector<P3> normal;
+    int rows = 0;
+    int cols = 0;
+};
+
+/// \brief `grid` with rows and columns swapped.
+DrapedGrid transposed(DrapedGrid const& grid) {
+    DrapedGrid out{.rows = grid.cols, .cols = grid.rows};
+    for (int j = 0; j < grid.cols; ++j) {
+        for (int i = 0; i < grid.rows; ++i) {
+            auto const k = static_cast<std::size_t>((i * grid.cols) + j);
+            out.point.push_back(grid.point[k]);
+            out.normal.push_back(grid.normal[k]);
+        }
+    }
+    return out;
+}
+
+/// \brief `grid` with one more row `band` from its first and from its last row: on each column,
+///   the point on the chord to the neighbouring row, its normal interpolated linearly and
+///   renormalised.
+DrapedGrid withBandRows(DrapedGrid const& grid, double band) {
+    DrapedGrid out{.rows = grid.rows + 2, .cols = grid.cols};
+    auto const index = [&](int i, int j) { return static_cast<std::size_t>((i * grid.cols) + j); };
+    auto const append_row = [&](int i) {
+        for (int j = 0; j < grid.cols; ++j) {
+            out.point.push_back(grid.point[index(i, j)]);
+            out.normal.push_back(grid.normal[index(i, j)]);
+        }
+    };
+    auto const append_band = [&](int edge, int neighbour) {
+        for (int j = 0; j < grid.cols; ++j) {
+            P3 const from = grid.point[index(edge, j)];
+            P3 const to = grid.point[index(neighbour, j)];
+            P3 const chord = to - from;
+            double const share = band / std::sqrt(dotP(chord, chord));
+            P3 const n = (grid.normal[index(edge, j)] * (1.0 - share)) +
+                         (grid.normal[index(neighbour, j)] * share);
+            out.point.push_back(from + (chord * share));
+            out.normal.push_back(unitOrZero(n));
+        }
+    };
+    append_row(0);
+    append_band(0, 1);
+    for (int i = 1; i + 1 < grid.rows; ++i) append_row(i);
+    append_band(grid.rows - 1, grid.rows - 2);
+    append_row(grid.rows - 1);
+    return out;
+}
+
+/// \brief All six sides of a hexahedron in `tone`.
+HexahedronTones uniformTones(MeshTone tone) {
+    HexahedronTones tones{};
+    tones.fill(tone);
+    return tones;
 }
 
 }  // namespace
@@ -135,6 +210,12 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
         (!(*shape.lip_edge_thickness > 0.0f) || !(*shape.lip_edge_thickness <= shape.thickness))) {
         return {};
     }
+    double const band = shape.rim_band_mm;
+    bool const rimmed = band > 0.0;
+    if (!(band >= 0.0) || !(shape.rim_side_band_mm >= 0.0f) ||
+        (rimmed && !shape.lip_edge_thickness.has_value())) {
+        return {};
+    }
     auto const at = [&](std::vector<std::array<float, 3>> const& grid, int i, int j) {
         return toP3(grid[(static_cast<std::size_t>(i) * static_cast<std::size_t>(cols)) +
                          static_cast<std::size_t>(j)]);
@@ -150,54 +231,92 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                (at(grid, i0, j0 + 1) * ((1.0 - du) * dv)) +
                (at(grid, i0 + 1, j0) * (du * (1.0 - dv))) + (at(grid, i0 + 1, j0 + 1) * (du * dv));
     };
+    DrapedGrid grid{.rows = rows, .cols = cols};
+    for (std::size_t k = 0; k < count; ++k) {
+        grid.point.push_back(toP3(shape.inner[k]));
+        grid.normal.push_back(toP3(shape.normal[k]));
+    }
+    if (rimmed) {
+        double const side_band = shape.rim_side_band_mm > 0.0f ? shape.rim_side_band_mm : band;
+        double const column_limit =
+            shape.rim_side_band_mm > 0.0f && cols > 2 ? side_band : 2.0 * side_band;
+        for (int i = 0; i < rows; ++i) {
+            for (int j = 0; j < cols; ++j) {
+                P3 const p = at(shape.inner, i, j);
+                auto const chord = [&](P3 const& q) { return std::sqrt(dotP(q - p, q - p)); };
+                if (i + 1 < rows && chord(at(shape.inner, i + 1, j)) <= 2.0 * band) return {};
+                if (j + 1 < cols && chord(at(shape.inner, i, j + 1)) <= column_limit) return {};
+            }
+        }
+        grid = transposed(withBandRows(transposed(withBandRows(grid, band)), side_band));
+    }
     double const thickness = shape.thickness;
     bool const bevelled = shape.lip_edge_thickness.has_value();
-    double const row_zero_thickness =
+    double const edge_thickness =
         bevelled ? static_cast<double>(*shape.lip_edge_thickness) : thickness;
     EntityMeshData mesh;
-    auto const layer = [&](std::vector<P3> const& point, std::vector<P3> const& normal,
-                           bool with_lip) {
-        for (int i = 0; i + 1 < rows; ++i) {
-            for (int j = 0; j + 1 < cols; ++j) {
+    auto const layer = [&](DrapedGrid const& drape, bool inner_layer) {
+        int const last_row = drape.rows - 1;
+        int const last_col = drape.cols - 1;
+        for (int i = 0; i < last_row; ++i) {
+            for (int j = 0; j < last_col; ++j) {
                 std::array<P3, 8> corner{};
                 for (std::size_t bits = 0; bits < corner.size(); ++bits) {
+                    int const row = i + ((bits & 2U) != 0U ? 1 : 0);
+                    int const col = j + ((bits & 1U) != 0U ? 1 : 0);
+                    bool const tapered = inner_layer && (rimmed ? row == 0 || row == last_row ||
+                                                                      col == 0 || col == last_col
+                                                                : row == 0);
+                    double const outer_thickness = tapered ? edge_thickness : thickness;
                     std::size_t const index =
-                        (static_cast<std::size_t>(i + ((bits & 2U) != 0U ? 1 : 0)) *
-                         static_cast<std::size_t>(cols)) +
-                        static_cast<std::size_t>(j + ((bits & 1U) != 0U ? 1 : 0));
-                    bool const tapered = with_lip && i == 0 && (bits & 2U) == 0U;
-                    double const outer_thickness = tapered ? row_zero_thickness : thickness;
-                    corner[bits] = point[index] +
-                                   (normal[index] * ((bits & 4U) != 0U ? outer_thickness : 0.0));
+                        (static_cast<std::size_t>(row) * static_cast<std::size_t>(drape.cols)) +
+                        static_cast<std::size_t>(col);
+                    corner[bits] =
+                        drape.point[index] +
+                        (drape.normal[index] * ((bits & 4U) != 0U ? outer_thickness : 0.0));
                 }
-                bool const lipped = with_lip && i == 0;
-                appendInto(mesh, shellHexahedron(corner, shape.tone, shape.lip_tone,
-                                                 lipped && !bevelled, lipped && bevelled));
+                HexahedronTones tones = uniformTones(shape.tone);
+                if (inner_layer && shape.underside_tone.has_value()) {
+                    tones[k_hexahedron_inner_face] = *shape.underside_tone;
+                }
+                if (inner_layer && rimmed) {
+                    bool const first_row = i == 0;
+                    bool const end_row = i + 1 == last_row;
+                    bool const first_col = j == 0;
+                    bool const end_col = j + 1 == last_col;
+                    if (first_row) tones[k_hexahedron_bottom_face] = shape.lip_tone;
+                    if (end_row) tones[k_hexahedron_next_row_face] = shape.lip_tone;
+                    if (first_col) tones[k_hexahedron_prev_column_face] = shape.lip_tone;
+                    if (end_col) tones[k_hexahedron_next_column_face] = shape.lip_tone;
+                    if (first_row || end_row || first_col || end_col) {
+                        tones[k_hexahedron_outer_face] = shape.lip_tone;
+                        if (shape.underside_tone.has_value()) {
+                            tones[k_hexahedron_inner_face] = shape.lip_tone;
+                        }
+                    }
+                } else if (inner_layer && i == 0) {
+                    tones[bevelled ? k_hexahedron_outer_face : k_hexahedron_bottom_face] =
+                        shape.lip_tone;
+                }
+                appendInto(mesh, shellHexahedron(corner, tones, rimmed));
             }
         }
     };
-    std::vector<P3> inner_points;
-    std::vector<P3> inner_normals;
-    for (std::size_t k = 0; k < count; ++k) {
-        inner_points.push_back(toP3(shape.inner[k]));
-        inner_normals.push_back(toP3(shape.normal[k]));
-    }
-    layer(inner_points, inner_normals, true);
+    layer(grid, true);
     double const inset = shape.inset;
     if (shape.double_layer) {
-        std::vector<P3> outer_points;
-        std::vector<P3> outer_normals;
+        DrapedGrid outer{.rows = rows, .cols = cols};
         for (int i = 0; i < rows; ++i) {
             double const u = inset + ((1.0 - (2.0 * inset)) * i / (rows - 1));
             for (int j = 0; j < cols; ++j) {
                 double const v = inset + ((1.0 - (2.0 * inset)) * j / (cols - 1));
                 P3 const n = unitOrZero(bilinear(shape.normal, u, v));
-                outer_normals.push_back(n);
-                outer_points.push_back(bilinear(shape.inner, u, v) +
-                                       (n * (thickness + shape.layer_gap)));
+                outer.normal.push_back(n);
+                outer.point.push_back(bilinear(shape.inner, u, v) +
+                                      (n * (thickness + shape.layer_gap)));
             }
         }
-        layer(outer_points, outer_normals, false);
+        layer(outer, false);
     }
     if (shape.standoff > 0.0f) {
         double const half = shape.standoff_half;
@@ -217,8 +336,7 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                 double const c = (bits & 4U) != 0U ? 0.0 : -static_cast<double>(shape.standoff);
                 corner[bits] = base + (side * a) + (other * b) + (n * c);
             }
-            appendInto(mesh, shellHexahedron(corner, shape.standoff_tone, shape.standoff_tone,
-                                             false, false));
+            appendInto(mesh, shellHexahedron(corner, uniformTones(shape.standoff_tone), false));
         }
     }
     return mesh;
