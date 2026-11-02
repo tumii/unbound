@@ -60,8 +60,10 @@ struct SuitMeshStyle {
 };
 
 /// \brief How the utility arm and the large (heavy-weapon) arm are drawn. `k_jointed`: segments,
-///   joint balls and the gripper (`addArm`, `addCarrierArms`).
-enum class RobotArmStyle : std::uint8_t { k_jointed };
+///   joint balls and the gripper (`addArm`, `addCarrierArms`). `k_tentacle`: a round tube with
+///   three glowing stripes along a spline through the arm's joints to the gripper hub, then the
+///   same gripper (`addArm`, `addCarrierArms`).
+enum class RobotArmStyle : std::uint8_t { k_jointed, k_tentacle };
 
 /// \brief How the auxiliary (tube) arms are drawn. `k_striped_tube`: `addTubeArms`.
 enum class AuxArmStyle : std::uint8_t { k_striped_tube };
@@ -83,13 +85,15 @@ inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
     FactionStyle{.mesh = {.helmet = HelmetStyle::k_slit_visor,
                           .armour = ArmourStyle::k_faceted_plates,
                           .skin = SkinStyle::k_hex_lattice}},
-    FactionStyle{.mesh = {.helmet = HelmetStyle::k_twin_domes, .skin = SkinStyle::k_rough_skin}},
+    FactionStyle{.mesh = {.helmet = HelmetStyle::k_twin_domes, .skin = SkinStyle::k_rough_skin},
+                 .arms = RobotArmStyle::k_tentacle},
     FactionStyle{.mesh = {.skin = SkinStyle::k_plate_mail}},
 };
 
 /// \brief `faction`'s style row: `FactionStyle{}` with `mesh.skin` `k_hex_lattice` for `k_merc`,
 ///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`; `mesh.helmet` `k_slit_visor` for
-///   `k_merc`, `k_twin_domes` for `k_core`; `mesh.armour` `k_faceted_plates` for `k_merc`. Pure.
+///   `k_merc`, `k_twin_domes` for `k_core`; `mesh.armour` `k_faceted_plates` for `k_merc`; `arms`
+///   `k_tentacle` for `k_core`. Pure.
 /// \pre `faction` is one of the three enumerators.
 [[nodiscard]] constexpr FactionStyle factionStyle(Faction faction) {
     return k_faction_styles[factionIndex(faction)];
