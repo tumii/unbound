@@ -33,7 +33,7 @@ namespace unbound::render3d {
 ///   zero set; at most `k_suit_mesh_vertex_max` vertices.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-20-07 Pack ridge look: shading streaks, dark on dark
-/// \todo ISSUE 26-11-02-14 The pack reads as a wide panel, not a ridge
+/// \todo ISSUE 26-11-02-14 MERC's pack panel keeps a hanging lower end and a straight top ledge
 [[nodiscard]] EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint);
 
 /// \brief The spine ridge's top half width as a share of `bodySilhouette(p).chest`.

@@ -398,6 +398,7 @@ struct SceneScript {
     /// release restores the arm item of its own `arm_weapon`) -- off by default. With `--map
     /// dangerous_crossing_t2` the map's own flag stands draw in addition.
     bool flags = false;
+    /// \todo ISSUE 26-11-02-17 Faction colours look wrong in the scene viewer
     /// `--ego-team <0..4>`: the ego's team; 0 is teamless. Anything else: `"--ego-team must be
     /// 0..4"`. Default 1, set regardless of `--flags`, so a bodiless-team-border shot needs no
     /// flags of its own. With
