@@ -2567,6 +2567,7 @@ cc_library(
         ":suit_mesh",
         ":suit_model",
         ":suit_render",
+        ":tube_path",
         ":visuals",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",

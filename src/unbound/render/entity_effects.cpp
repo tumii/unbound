@@ -32,6 +32,7 @@
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/tube_path.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -1312,6 +1313,172 @@ std::optional<SuitMeshDraw> helmetOpticsDraw(unbound::PlayerState const& state,
     return std::nullopt;
 }
 
+namespace {
+
+/// \brief A robot arm's chain as `armMeshDraws` reads it: `segment_count` segments starting at
+///   `joints`, the last ending on `gripper.hub_center`.
+struct RobotArmChain {
+    std::array<unbound::Vec3<unbound::Length>, 6> joints{};
+    std::size_t segment_count = 0;
+    unbound::Length segment_radius{};
+    unbound::GripperPose gripper{};
+};
+
+/// \brief The chain of `arm` of `state`; nullopt for `k_large` on a suit without a large arm.
+std::optional<RobotArmChain> robotArmChain(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now,
+    std::span<unbound::FlagState const> flags,
+    std::span<unbound::FlagPresentation const> flag_presentation, unbound::BodyMotion const& motion,
+    RobotArm arm) {
+    RobotArmChain chain;
+    if (arm == RobotArm::k_utility) {
+        unbound::ArmPose const pose =
+            unbound::armPose(state, aim, now, flags, motion, presentation, flag_presentation);
+        for (std::size_t i = 0; i < pose.joint.size(); ++i) chain.joints[i] = pose.joint[i];
+        chain.segment_count = pose.segment_count;
+        chain.segment_radius = pose.segment_radius;
+        chain.gripper = unbound::utilityGripperPose(state, aim, now, flags, motion, presentation,
+                                                    flag_presentation);
+        return chain;
+    }
+    std::optional<unbound::LargeArmPose> const pose =
+        unbound::largeArmPose(state, aim, now, motion, presentation);
+    if (!pose.has_value()) return std::nullopt;
+    for (std::size_t i = 0; i < pose->joint.size(); ++i) chain.joints[i] = pose->joint[i];
+    chain.segment_count = pose->joint.size() - 1;
+    chain.segment_radius = pose->segment_radius;
+    chain.gripper = *unbound::largeGripperPose(state, aim, now, motion, presentation);
+    return chain;
+}
+
+/// \brief Whether two arm mesh keys match within `k_arm_mesh_match_mm`.
+bool armMeshKeyNear(double a, double b) {
+    return std::fabs(a - b) <= unbound::render3d::k_arm_mesh_match_mm;
+}
+
+/// \brief Appends the ball at `center` of `radius` to `out`: the first mesh of `table` matching
+///   its radius, else a fallback ball.
+void appendArmBall(ArmMeshDraws& out, ArmMeshIndices const& table,
+                   unbound::Vec3<unbound::Length> const& center, unbound::Length radius) {
+    double const radius_mm = radius.numerical_value_in(unbound::mm);
+    for (auto const& [key, mesh] : table.balls) {
+        if (!armMeshKeyNear(key, radius_mm)) continue;
+        out.draws.push_back(SuitMeshDraw{.mesh = mesh,
+                                         .origin = center,
+                                         .right = {1.0, 0.0, 0.0},
+                                         .up = {0.0, 0.0, 1.0},
+                                         .forward = {0.0, 1.0, 0.0}});
+        return;
+    }
+    out.fallback_balls.push_back(ArmFallbackBall{.center = center, .radius = radius});
+}
+
+/// \brief Appends `gripper`'s hub ball, then its parts, to `out`, each matched in `table` by
+///   `armMeshDraws`'s rules, else a fallback.
+void appendGripper(ArmMeshDraws& out, ArmMeshIndices const& table,
+                   unbound::GripperPose const& gripper) {
+    appendArmBall(out, table, gripper.hub_center, gripper.hub_radius);
+    for (std::size_t i = 0; i < gripper.count; ++i) {
+        unbound::WeaponBoxPose const& box = gripper.parts[i];
+        unbound::render3d::Vec3 const half = toRenderVec3(box.half_extents);
+        bool matched = false;
+        for (auto const& [key, mesh] : table.blocks) {
+            if (!armMeshKeyNear(key[0], half.x) || !armMeshKeyNear(key[1], half.y) ||
+                !armMeshKeyNear(key[2], half.z)) {
+                continue;
+            }
+            out.draws.push_back(SuitMeshDraw{.mesh = mesh,
+                                             .origin = box.center,
+                                             .right = box.right,
+                                             .up = box.up,
+                                             .forward = box.forward});
+            matched = true;
+            break;
+        }
+        if (!matched) out.fallback_boxes.push_back(box);
+    }
+}
+
+/// \brief The world-mm point of `point`.
+unbound::Vec3<double> pointInMm(unbound::Vec3<unbound::Length> const& point) {
+    unbound::render3d::Vec3 const mm = toRenderVec3(point);
+    return {mm.x, mm.y, mm.z};
+}
+
+}  // namespace
+
+std::optional<RobotArmCurve> robotArmCurve(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now,
+    std::span<unbound::FlagState const> flags,
+    std::span<unbound::FlagPresentation const> flag_presentation, unbound::BodyMotion const& motion,
+    RobotArm arm) {
+    std::optional<RobotArmChain> const chain =
+        robotArmChain(state, presentation, aim, now, flags, flag_presentation, motion, arm);
+    if (!chain.has_value()) return std::nullopt;
+    RobotArmCurve curve;
+    curve.knots_mm.reserve(chain->segment_count + 1);
+    for (std::size_t i = 0; i < chain->segment_count; ++i) {
+        curve.knots_mm.push_back(pointInMm(chain->joints[i]));
+    }
+    curve.knots_mm.push_back(pointInMm(chain->gripper.hub_center));
+    curve.root_radius_mm = chain->segment_radius.numerical_value_in(unbound::mm);
+    curve.tip_radius_mm = k_tentacle_tip_share * curve.root_radius_mm;
+    return curve;
+}
+
+ArmMeshDraws gripperMeshDraws(unbound::PlayerState const& state,
+                              unbound::AgentPresentation const& presentation,
+                              unbound::WeaponAim const& aim, unbound::TickPoint now,
+                              std::span<unbound::FlagState const> flags,
+                              std::span<unbound::FlagPresentation const> flag_presentation,
+                              unbound::BodyMotion const& motion, SuitMeshTable const& meshes,
+                              RobotArm arm) {
+    ArmMeshDraws out;
+    std::optional<RobotArmChain> const chain =
+        robotArmChain(state, presentation, aim, now, flags, flag_presentation, motion, arm);
+    if (!chain.has_value()) return out;
+    appendGripper(out, meshes.arm[static_cast<std::size_t>(state.spawn.suit_type)], chain->gripper);
+    return out;
+}
+
+void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
+                    std::span<TubeSample const> path, SDL_FColor body_color,
+                    SDL_FColor stripe_color, float stripe_glow) {
+    if (path.size() < 2) return;
+    for (std::size_t j = 0; j < path.size(); ++j) {
+        entity_renderer.addSphere(toRenderVec3(path[j].center_mm), path[j].radius_mm, body_color);
+        if (j + 1 == path.size()) break;
+        if (unbound::magnitude(path[j + 1].center_mm - path[j].center_mm) <= 1e-6) continue;
+        entity_renderer.addOrientedFrustum(toRenderVec3(path[j].center_mm),
+                                           toRenderVec3(path[j + 1].center_mm), path[j].radius_mm,
+                                           path[j + 1].radius_mm, body_color);
+    }
+    double const sides = static_cast<double>(k_tube_draw_sides);
+    auto const stripe_width_mm = [sides](TubeSample const& sample) {
+        return std::numbers::pi * sample.radius_mm / sides;
+    };
+    auto const stripe_point = [&](TubeSample const& sample, double angle) {
+        double const offset_mm = sample.radius_mm + (0.5 * stripe_width_mm(sample));
+        return sample.center_mm + sample.across * (offset_mm * std::cos(angle)) +
+               sample.normal * (offset_mm * std::sin(angle));
+    };
+    for (std::size_t k = 0; k < k_tube_stripe_count; ++k) {
+        double const angle = 2.0 * std::numbers::pi * static_cast<double>(k) /
+                             static_cast<double>(k_tube_stripe_count);
+        for (std::size_t j = 0; j + 1 < path.size(); ++j) {
+            unbound::Vec3<double> const start = stripe_point(path[j], angle);
+            unbound::Vec3<double> const delta = stripe_point(path[j + 1], angle) - start;
+            double const length = unbound::magnitude(delta);
+            if (length <= 1e-6) continue;
+            entity_renderer.addOrientedCylinder(
+                toRenderVec3(start + delta * 0.5), toRenderDir(delta * (1.0 / length)),
+                stripe_width_mm(path[j]), length * 0.5, stripe_color, stripe_glow);
+        }
+    }
+}
+
 ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,
                           unbound::AgentPresentation const& presentation,
                           unbound::WeaponAim const& aim, unbound::TickPoint now,
@@ -1320,47 +1487,15 @@ ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,
                           unbound::BodyMotion const& motion, SuitMeshTable const& meshes,
                           RobotArm arm) {
     ArmMeshDraws out;
-    std::array<unbound::Vec3<unbound::Length>, 6> joints{};
-    std::size_t segment_count = 0;
-    unbound::Length segment_radius{};
-    unbound::GripperPose gripper{};
-    if (arm == RobotArm::k_utility) {
-        unbound::ArmPose const pose =
-            unbound::armPose(state, aim, now, flags, motion, presentation, flag_presentation);
-        for (std::size_t i = 0; i < pose.joint.size(); ++i) joints[i] = pose.joint[i];
-        segment_count = pose.segment_count;
-        segment_radius = pose.segment_radius;
-        gripper = unbound::utilityGripperPose(state, aim, now, flags, motion, presentation,
-                                              flag_presentation);
-    } else {
-        std::optional<unbound::LargeArmPose> const pose =
-            unbound::largeArmPose(state, aim, now, motion, presentation);
-        if (!pose.has_value()) return out;
-        for (std::size_t i = 0; i < pose->joint.size(); ++i) joints[i] = pose->joint[i];
-        segment_count = pose->joint.size() - 1;
-        segment_radius = pose->segment_radius;
-        gripper = *unbound::largeGripperPose(state, aim, now, motion, presentation);
-    }
+    std::optional<RobotArmChain> const chain =
+        robotArmChain(state, presentation, aim, now, flags, flag_presentation, motion, arm);
+    if (!chain.has_value()) return out;
+    auto const& [joints, segment_count, segment_radius, gripper] = *chain;
     ArmMeshIndices const& table = meshes.arm[static_cast<std::size_t>(state.spawn.suit_type)];
-    auto const near = [](double a, double b) {
-        return std::fabs(a - b) <= unbound::render3d::k_arm_mesh_match_mm;
-    };
-    auto const add_ball = [&](unbound::Vec3<unbound::Length> const& center,
-                              unbound::Length radius) {
-        double const radius_mm = radius.numerical_value_in(unbound::mm);
-        for (auto const& [key, mesh] : table.balls) {
-            if (!near(key, radius_mm)) continue;
-            out.draws.push_back(SuitMeshDraw{.mesh = mesh,
-                                             .origin = center,
-                                             .right = {1.0, 0.0, 0.0},
-                                             .up = {0.0, 0.0, 1.0},
-                                             .forward = {0.0, 1.0, 0.0}});
-            return;
-        }
-        out.fallback_balls.push_back(ArmFallbackBall{.center = center, .radius = radius});
-    };
     unbound::Length const joint_radius = segment_radius * unbound::k_arm_elbow_joint_radius_scale;
-    for (std::size_t i = 0; i < segment_count; ++i) add_ball(joints[i], joint_radius);
+    for (std::size_t i = 0; i < segment_count; ++i) {
+        appendArmBall(out, table, joints[i], joint_radius);
+    }
     for (std::size_t i = 0; i < segment_count; ++i) {
         unbound::Vec3<unbound::Length> const& start = joints[i];
         unbound::Vec3<unbound::Length> const& end =
@@ -1377,7 +1512,7 @@ ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,
         unbound::Vec3<double> const up = unbound::cross(right, forward);
         bool matched = false;
         for (auto const& [key, mesh] : table.segments) {
-            if (!near(key, length_mm)) continue;
+            if (!armMeshKeyNear(key, length_mm)) continue;
             out.draws.push_back(SuitMeshDraw{
                 .mesh = mesh, .origin = start, .right = right, .up = up, .forward = forward});
             matched = true;
@@ -1388,23 +1523,7 @@ ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,
                 ArmFallbackSegment{.start = start, .end = end, .radius = segment_radius});
         }
     }
-    add_ball(gripper.hub_center, gripper.hub_radius);
-    for (std::size_t i = 0; i < gripper.count; ++i) {
-        unbound::WeaponBoxPose const& box = gripper.parts[i];
-        unbound::render3d::Vec3 const half = toRenderVec3(box.half_extents);
-        bool matched = false;
-        for (auto const& [key, mesh] : table.blocks) {
-            if (!near(key[0], half.x) || !near(key[1], half.y) || !near(key[2], half.z)) continue;
-            out.draws.push_back(SuitMeshDraw{.mesh = mesh,
-                                             .origin = box.center,
-                                             .right = box.right,
-                                             .up = box.up,
-                                             .forward = box.forward});
-            matched = true;
-            break;
-        }
-        if (!matched) out.fallback_boxes.push_back(box);
-    }
+    appendGripper(out, table, gripper);
     return out;
 }
 
