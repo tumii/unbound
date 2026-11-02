@@ -418,8 +418,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     it with offset `g_s + t + 2 t (1 - b / h)`, row 2 at `y - h` with offset `g_s + t`, front
 ///     casts; lit for `k > 0` (`k = 0` unlit, its edge square): the seated chevrons' bevel and its
 ///     lit-vertex rule, so the lip reads from the front as a band about `b` tall (`36 * 2 * 2K`
-///     vertices, for `k > 0` `12 K` of them `k_emissive`), so each lower chevron's top edge lies `2
-///     t` out over the upper one's lower edge; then with `A.chest_shell` the shell, 4 rows x 5
+///     vertices, for `k > 0` `12 K` of them `k_emissive`); each lower chevron's top edge lies `2 t`
+///     out over the upper one's lower edge; then with `A.chest_shell` the shell, 4 rows x 5
 ///     columns, rows from `0.55 hy` down to `-0.35 hy`, column `j` at `x = (-1 + j / 2) 0.6 hx(y)`,
 ///     front casts at offset `g_s + 4 t + k_shell_gap`, two layers of `k_chest_shell_layer`
 ///     `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down

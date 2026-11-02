@@ -534,8 +534,9 @@ CascadeChevron cascadeChevron(TorsoBox const& box, double top, double bottom, in
 ///   `k` of span `span_of(k)` (a share of the half width) with its point `k_chevron_drop_slope *
 ///   span * hx(y_e)` below its ends (`hx(y_e)` the half width at its ends' height), lapping the
 ///   next by `overlap` of the pitch; each a `seatedChevron` of front casts on base offset `base`,
-///   lit for `k > 0`, and for `k = 0` too when `first_lit`; every chevron lifted but the first
-///   when `first_flat` (all its rows at `base`).
+///   lit for `k > 0`, and for `k = 0` too when `first_lit`; every chevron lifted `2 t` but the
+///   first when `first_flat`, which takes `seatedChevron`'s unlifted form: lifted only by the bevel
+///   rise when lit (row 0 at `base + r`), all its rows at `base` when unlit.
 template <typename SpanOf>
 EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double top, double bottom,
                              int count, double overlap, double thickness, double base,
@@ -692,7 +693,8 @@ P3 jointShift(FrameOffsetMm from, FrameOffsetMm to) {
 ///   pelvis_chevrons > 0` the front cascade cast onto the pelvis alone, every chevron lit,
 ///   continuing the abdomen's: with `L` the abdomen cascade's last chevron (`cascadeChevron` of
 ///   `abdomenArmour`'s cascade) moved into the pelvis' frame, the first chevron's ends at `L.ends_y
-///   - L.height` and its reach `L.reach` (so its top edge runs along `L`'s lower edge), unlifted;
+///   - L.height` and its reach `L.reach` (so its top edge runs along `L`'s lower edge), lifted
+///   only by the bevel rise `r` (row 0 at `k_plate_seat_gap + r`);
 ///   spans linear from that share of the pelvis' half width to `k_pelvis_bottom_span`, the last
 ///   one's point's lower edge at `-hy + 2 t`, base offset `k_plate_seat_gap`. Then the right hip
 ///   tasset (`hipTasset`, cast onto the pelvis and `hip_parts`) and the left (the right mirrored in
