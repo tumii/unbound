@@ -136,11 +136,17 @@ TEST(KnotSplineTest, AtEveryInteriorKnotBothSpansLeaveInTheSameDirection) {
     }
 }
 
-TEST(KnotSplineTest, TheInteriorTangentIsAlongTheNeighboursChord) {
+TEST(KnotSplineTest, TheInteriorTangentIsTheChordDirectionsWeightedByTheOtherChordsLength) {
     std::vector<CubicSpan> const spans = knotSpline(k_bent_three);
     ASSERT_EQ(spans.size(), 2u);
-    expectSameDirection(sub(spans[1].control_mm[1], spans[1].control_mm[0]),
-                        sub(k_bent_three[2], k_bent_three[0]));
+    V const before = sub(k_bent_three[1], k_bent_three[0]);
+    V const after = sub(k_bent_three[2], k_bent_three[1]);
+    double const before_mm = norm(before);
+    double const after_mm = norm(after);
+    V const weighted{(before.x * after_mm / before_mm) + (after.x * before_mm / after_mm),
+                     (before.y * after_mm / before_mm) + (after.y * before_mm / after_mm),
+                     (before.z * after_mm / before_mm) + (after.z * before_mm / after_mm)};
+    expectSameDirection(sub(spans[1].control_mm[1], spans[1].control_mm[0]), weighted);
 }
 
 TEST(KnotSplineTest, AKnotFoldingBackOnItsNeighbourKeepsTheIncomingTangent) {
@@ -247,7 +253,6 @@ TEST(SampleTubeTest, EqualRootAndTipGiveAConstantRadius) {
 }
 
 TEST(SampleTubeTest, APointPathKeepsTheRootRadiusAndTheDefaultFrame) {
-    // The origin, so the Bernstein sum is exact and `L` is exactly the documented 0.
     V const p{0, 0, 0};
     std::array<CubicSpan, 1> const spans{CubicSpan{{p, p, p, p}}};
     std::vector<TubeSample> const path = sampleTube(spans, 3, 10.0, 2.0);

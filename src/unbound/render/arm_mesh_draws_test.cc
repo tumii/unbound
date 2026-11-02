@@ -27,6 +27,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
+#include "unbound/state/flag.hpp"
 
 // ArmMeshDraws' draw order, matching and frames against a SuitMeshTable built from armMeshSet with
 // made-up indices (no GPU), the fallback path, and A3: over the static pose set no element falls
@@ -449,7 +450,18 @@ TEST(ArmMeshDrawsTest, A3NoPoseOfThePoseSetFallsBack) {
 struct ArmScene {
     PlayerState state;
     std::string what;
+    std::vector<FlagState> flags{};
 };
+
+// A dropped enemy flag a metre ahead of `agent`, inside the arm's reach.
+std::vector<FlagState> flagInReach(PlayerState const& state) {
+    FlagState flag;
+    flag.spawn.team_id = 2;
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = state.live.body.position;
+    flag.live.position.x += 1000 * mm;
+    return {flag};
+}
 
 // Per suit: at rest, the windup and return of a throw, holding a flag, the arm gun, and the large
 // arm drawn where the suit has one.
@@ -458,6 +470,9 @@ std::vector<ArmScene> armScenes(suit::SuitType suit) {
     for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_flag, ArmItem::k_grapple}) {
         scenes.push_back({agent(suit, item, 0.0), "rest"});
     }
+    PlayerState reaching = agent(suit, ArmItem::k_grenade, 0.0);
+    reaching.spawn.team_id = 1;
+    scenes.push_back({reaching, "flag reach", flagInReach(reaching)});
     for (int k = 1; k <= 4; ++k) {
         PlayerState windup = agent(suit, ArmItem::k_grenade, 0.0);
         windup.live.arm.charge_ns = (k * toNanos(k_arm_spinup_ns) / 4) * ns;
@@ -478,9 +493,22 @@ std::vector<ArmScene> armScenes(suit::SuitType suit) {
     return scenes;
 }
 
-std::optional<RobotArmCurve> curveOf(PlayerState const& state, RobotArm arm) {
-    return robotArmCurve(state, AgentPresentation{}, aimAt(state, 0.0), t0(), {}, {}, BodyMotion{},
-                         arm);
+std::optional<RobotArmCurve> curveOf(PlayerState const& state, RobotArm arm,
+                                     std::span<FlagState const> flags = {}) {
+    return robotArmCurve(state, AgentPresentation{}, aimAt(state, 0.0), t0(), flags, {},
+                         BodyMotion{}, arm);
+}
+
+TEST(RobotArmCurveTest, AFlagInReachMovesTheHub) {
+    PlayerState state = agent(suit::SuitType::k_medium, ArmItem::k_grenade, 0.0);
+    state.spawn.team_id = 1;
+    std::vector<FlagState> const flags = flagInReach(state);
+    std::optional<RobotArmCurve> const idle = curveOf(state, RobotArm::k_utility);
+    std::optional<RobotArmCurve> const reach = curveOf(state, RobotArm::k_utility, flags);
+    ASSERT_TRUE(idle.has_value());
+    ASSERT_TRUE(reach.has_value());
+    Vec3<double> const moved = idle->knots_mm.back() - reach->knots_mm.back();
+    EXPECT_GT(dot(moved, moved), 1.0);
 }
 
 TEST(RobotArmCurveTest, KnotsAreTheArmsJointsThenTheGripperHub) {
@@ -489,8 +517,8 @@ TEST(RobotArmCurveTest, KnotsAreTheArmsJointsThenTheGripperHub) {
             for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
                 SCOPED_TRACE(std::string(suit::name(suit)) + " " + scene.what);
                 std::optional<ArmAndGripper> const a =
-                    posed(scene.state, aimAt(scene.state, 0.0), t0(), {}, arm);
-                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm);
+                    posed(scene.state, aimAt(scene.state, 0.0), t0(), scene.flags, arm);
+                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm, scene.flags);
                 ASSERT_EQ(curve.has_value(), a.has_value());
                 if (!a.has_value()) continue;
                 ASSERT_EQ(curve->knots_mm.size(), a->n + 1);
@@ -515,8 +543,8 @@ TEST(RobotArmCurveTest, RootIsTheSegmentRadiusAndTipItsTentacleShare) {
         for (ArmScene const& scene : armScenes(suit)) {
             for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
                 std::optional<ArmAndGripper> const a =
-                    posed(scene.state, aimAt(scene.state, 0.0), t0(), {}, arm);
-                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm);
+                    posed(scene.state, aimAt(scene.state, 0.0), t0(), scene.flags, arm);
+                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm, scene.flags);
                 if (!a.has_value()) continue;
                 ASSERT_TRUE(curve.has_value());
                 EXPECT_NEAR(curve->root_radius_mm, a->radius_mm, 1e-6);
@@ -532,7 +560,7 @@ TEST(RobotArmCurveTest, TheSampledPathRunsFromTheRootJointToTheHub) {
         for (ArmScene const& scene : armScenes(suit)) {
             for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
                 SCOPED_TRACE(std::string(suit::name(suit)) + " " + scene.what);
-                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm);
+                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm, scene.flags);
                 if (!curve.has_value()) continue;
                 std::vector<CubicSpan> const spans = knotSpline(curve->knots_mm);
                 std::vector<TubeSample> const path =
@@ -572,14 +600,16 @@ void expectGripperIsTail(ArmMeshDraws const& gripper, ArmMeshDraws const& whole)
     EXPECT_TRUE(gripper.fallback_segments.empty());
 }
 
-ArmMeshDraws gripperOf(PlayerState const& state, SuitMeshTable const& table, RobotArm arm) {
-    return gripperMeshDraws(state, AgentPresentation{}, aimAt(state, 0.0), t0(), {}, {},
+ArmMeshDraws gripperOf(PlayerState const& state, SuitMeshTable const& table, RobotArm arm,
+                       std::span<FlagState const> flags = {}) {
+    return gripperMeshDraws(state, AgentPresentation{}, aimAt(state, 0.0), t0(), flags, {},
                             BodyMotion{}, table, arm);
 }
 
-ArmMeshDraws wholeArmOf(PlayerState const& state, SuitMeshTable const& table, RobotArm arm) {
-    return armMeshDraws(state, AgentPresentation{}, aimAt(state, 0.0), t0(), {}, {}, BodyMotion{},
-                        table, arm);
+ArmMeshDraws wholeArmOf(PlayerState const& state, SuitMeshTable const& table, RobotArm arm,
+                        std::span<FlagState const> flags = {}) {
+    return armMeshDraws(state, AgentPresentation{}, aimAt(state, 0.0), t0(), flags, {},
+                        BodyMotion{}, table, arm);
 }
 
 TEST(GripperMeshDrawsTest, EqualsTheTailOfArmMeshDrawsFromTheHubBallOn) {
@@ -588,9 +618,9 @@ TEST(GripperMeshDrawsTest, EqualsTheTailOfArmMeshDrawsFromTheHubBallOn) {
         for (ArmScene const& scene : armScenes(suit)) {
             for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
                 SCOPED_TRACE(std::string(suit::name(suit)) + " " + scene.what);
-                ArmMeshDraws const got = gripperOf(scene.state, table, arm);
+                ArmMeshDraws const got = gripperOf(scene.state, table, arm, scene.flags);
                 std::optional<ArmAndGripper> const a =
-                    posed(scene.state, aimAt(scene.state, 0.0), t0(), {}, arm);
+                    posed(scene.state, aimAt(scene.state, 0.0), t0(), scene.flags, arm);
                 EXPECT_TRUE(noFallback(got));
                 if (!a.has_value()) {
                     EXPECT_TRUE(got.draws.empty());
@@ -599,7 +629,7 @@ TEST(GripperMeshDrawsTest, EqualsTheTailOfArmMeshDrawsFromTheHubBallOn) {
                 EXPECT_EQ(got.draws.size(), 1 + std::size_t{a->gripper.count});
                 ASSERT_FALSE(got.draws.empty());
                 expectPointNear(got.draws.front().origin, a->gripper.hub_center, "hub ball");
-                expectGripperIsTail(got, wholeArmOf(scene.state, table, arm));
+                expectGripperIsTail(got, wholeArmOf(scene.state, table, arm, scene.flags));
             }
         }
     }

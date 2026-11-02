@@ -30,13 +30,14 @@ struct CubicSpan {
 /// \pre every knot finite.
 /// \detail Knots closer than 1e-6 mm to the previous kept knot are dropped first; with fewer than
 ///   two left the result is empty. With the kept knots `K_0 .. K_m` (`m >= 1`), `d_i = |K_{i+1} -
-///   K_i|` and the unit tangents `T_0 = unit(K_1 - K_0)`, `T_m = unit(K_m - K_{m-1})`, `T_i =
-///   unit(K_{i+1} - K_{i-1})` for `0 < i < m` (when that difference is shorter than 1e-9 mm,
-///   `unit(K_i - K_{i-1})`): span `i` is `(K_i, K_i + T_i d_i / 3, K_{i+1} - T_{i+1} d_i / 3,
-///   K_{i+1})`. Consequences: `m` spans; span `i` starts on `K_i` and ends on `K_{i+1}`; at every
-///   interior knot the two spans' tangent directions are equal (both `T_i`); two knots give the
-///   straight segment; every point of span `i` lies within `d_i / 3` of the segment `K_i K_{i+1}`
-///   (the curve lies in its control polygon's hull). Pure, deterministic.
+///   K_i|`, `u_i = unit(K_{i+1} - K_i)` and the unit tangents `T_0 = u_0`, `T_m = u_{m-1}`, `T_i =
+///   unit(d_i u_{i-1} + d_{i-1} u_i)` for `0 < i < m`, so the shorter neighbouring span's direction
+///   weighs more (when that sum is shorter than 1e-9 mm, a fold back, `u_{i-1}`): span `i` is
+///   `(K_i, K_i + T_i d_i / 3, K_{i+1} - T_{i+1} d_i / 3, K_{i+1})`. Consequences: `m` spans; span
+///   `i` starts on `K_i` and ends on `K_{i+1}`; at every interior knot the two spans' tangent
+///   directions are equal (both `T_i`); two knots give the straight segment; every point of span
+///   `i` lies within `d_i / 3` of the segment `K_i K_{i+1}` (the curve lies in its control
+///   polygon's hull). Pure, deterministic.
 [[nodiscard]] std::vector<CubicSpan> knotSpline(std::span<Vec3<double> const> knots);
 
 /// \brief One sample of a tube along a curve: its centre, unit tangent, the transported unit
@@ -73,8 +74,9 @@ struct TubeSample {
 /// \brief The sample of `path` at arc length `arc_mm`, clamped to `[0, L]` (`L` the last
 ///   sample's `arc_mm`): `center_mm` and `radius_mm` linear between the two samples around it,
 ///   `tangent`, `normal`, `across` those of the lower one, `arc_mm` the clamped arc. At a sample's
-///   own arc it returns that sample.
-/// \pre `path` non-empty, its `arc_mm` non-decreasing (as `sampleTube` makes it).
+///   own arc it returns that sample; of several samples at one arc, the last.
+/// \pre `path` non-empty, its first `arc_mm` 0, its `arc_mm` non-decreasing (as `sampleTube` makes
+///   it).
 [[nodiscard]] TubeSample tubeSampleAt(std::span<TubeSample const> path, double arc_mm);
 
 }  // namespace unbound::render

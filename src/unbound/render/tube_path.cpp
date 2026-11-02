@@ -50,10 +50,14 @@ std::vector<CubicSpan> knotSpline(std::span<Vec3<double> const> knots) {
     tangents.front() = normalized(kept[1] - kept[0]);
     tangents.back() = normalized(kept[last] - kept[last - 1]);
     for (std::size_t i = 1; i < last; ++i) {
-        Vec3<double> const across_neighbours = kept[i + 1] - kept[i - 1];
-        tangents[i] = magnitude(across_neighbours) < k_chord_min_mm
-                          ? normalized(kept[i] - kept[i - 1])
-                          : normalized(across_neighbours);
+        Vec3<double> const before = kept[i] - kept[i - 1];
+        Vec3<double> const after = kept[i + 1] - kept[i];
+        double const before_mm = magnitude(before);
+        double const after_mm = magnitude(after);
+        Vec3<double> const weighted =
+            (before * (1.0 / before_mm)) * after_mm + (after * (1.0 / after_mm)) * before_mm;
+        tangents[i] =
+            magnitude(weighted) < k_chord_min_mm ? normalized(before) : normalized(weighted);
     }
     std::vector<CubicSpan> spans;
     spans.reserve(last);
