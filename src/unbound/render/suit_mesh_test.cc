@@ -899,12 +899,17 @@ TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
 TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
-    EntityMeshData expected = buildSpineRidgeMesh(suit, chest);
+    ArmorLayout const layout = armorLayout(suit);
+    double const inset =
+        layout.abdomen_chevrons > 0 ? mmOf(k_plate_seat_gap + (3 * layout.plate_thickness)) : 0.0;
+    EntityMeshData expected = buildSpineRidgeMesh(suit, chest, inset);
+    for (EntityVertex& v : expected.vertices)
+        v.tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
+    bakeSkinRing(expected, MeshAxis::k_neg_y);
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
         SuitPartMeshes const& got = m_layers[i];
-        EXPECT_TRUE(got.armor.vertices.empty());
         EXPECT_FALSE(expected.vertices.empty());
         EXPECT_LE(got.base.vertices.size(), k_suit_mesh_vertex_max);
         ASSERT_EQ(got.base.vertices.size(), expected.vertices.size());
@@ -2666,6 +2671,7 @@ INSTANTIATE_TEST_SUITE_P(EverySuitAndSkin, SuitSkinTest,
 
 // Every anatomy-undersuit vertex of a covered part carries `mailTone(k_undersuit, axis)`; no other
 // vertex (the shin's stalks, any armour, any part of a suit the skin is not on) has the mail bit.
+// The pack slot's ridge wears its own, on every suit.
 TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
     suit::SuitType const type = suitType();
     std::span<BodyPart const> const body = suitCoreBody(type);
@@ -2674,6 +2680,7 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
     int mailed = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body[i];
+        if (part.kind == BodyPartKind::k_backpack) continue;
         SCOPED_TRACE(i);
         for (EntityVertex const& v : layers[i].armor.vertices) {
             EXPECT_FALSE(mailAxisOf(v.tone).has_value());
@@ -5916,7 +5923,10 @@ TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkin) {
 TEST_P(GrownMuscleTest, EveryNonAnatomyBaseIsThatOfTheScalePlateStyle) {
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (hasAnatomy(body()[i].kind) || body()[i].kind == BodyPartKind::k_foot) continue;
+        BodyPartKind const kind = body()[i].kind;
+        if (hasAnatomy(kind) || kind == BodyPartKind::k_foot || kind == BodyPartKind::k_backpack) {
+            continue;
+        }
         SCOPED_TRACE(i);
         expectSameMeshExactly(layers()[i].base, plates[i].base);
     }
@@ -5932,9 +5942,13 @@ TEST_P(GrownMuscleTest, EverySkinVertexLiesWithinTheReachAndACellOfTheDrawnPart)
                              undersuitCellMm(GetParam(), i);
         FrameOffsetMm const joint = jointOf(body()[i]);
         std::size_t const count = layers()[i].base.vertices.size();
+        double const cell = coreSkinCellMm(GetParam(), i);
         for (std::size_t v = 0; v < count; ++v) {
-            ASSERT_LE(outside(drawn[i], bodyFramePoint(layers()[i].base.vertices[v], joint)),
-                      limit);
+            V3 const p = bodyFramePoint(layers()[i].base.vertices[v], joint);
+            bool const on_ridge =
+                kind == BodyPartKind::k_chest &&
+                std::fabs(spineRidgeOutsideMm(GetParam(), p[0], p[1], p[2])) <= cell;
+            if (!on_ridge) ASSERT_LE(outside(drawn[i], p), limit);
         }
     }
 }

@@ -303,6 +303,16 @@ double thicknessMm(ArmorLayout const& layout) {
     return static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
 }
 
+/// \brief How far (mm) the `k_scale_plates` spine ridge's rear stands forward of the pack's rear
+///   plane: the reach of a lapped cast layer with `layout.abdomen_chevrons > 0`, so a chevron stack
+///   on it ends on that plane; else 0.
+double spineRidgeInsetMm(ArmorLayout const& layout) {
+    return layout.abdomen_chevrons > 0
+               ? static_cast<double>(k_plate_seat_gap.numerical_value_in(mm)) +
+                     (3.0 * thicknessMm(layout))
+               : 0.0;
+}
+
 /// \brief `mesh` turned into the frame of the orthonormal right-handed basis `(x_axis, y_axis,
 ///   z_axis)` (a mesh point `p` goes to `x_axis p.x + y_axis p.y + z_axis p.z`, normals alike) and
 ///   moved by `origin`; the winding is kept.
@@ -2949,9 +2959,16 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].kind != BodyPartKind::k_backpack) continue;
-        EntityMeshData slot = style.armour == render::ArmourStyle::k_faceted_plates
-                                  ? buildPackRidgeMesh(suit, chest_joint)
-                                  : buildSpineRidgeMesh(suit, chest_joint);
+        EntityMeshData slot;
+        if (style.armour == render::ArmourStyle::k_faceted_plates) {
+            slot = buildPackRidgeMesh(suit, chest_joint);
+        } else if (!grown) {
+            double const inset = spineRidgeInsetMm(layout);
+            slot = buildSpineRidgeMesh(suit, chest_joint, inset);
+            std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
+            for (EntityVertex& vertex : slot.vertices) vertex.tone = tone;
+            bakeSkinRing(slot, MeshAxis::k_neg_y);
+        }
         for (ArmSocket const& socket : armSockets(suit)) {
             appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
         }
