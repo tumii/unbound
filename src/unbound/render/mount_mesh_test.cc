@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <numbers>
 #include <tuple>
 #include <vector>
@@ -248,6 +249,40 @@ TEST(BuildPackShellMeshTest, NoVertexLiesWithinTheStowGapLessACellOfAStowSolid) 
                     << suit::name(suit);
             }
         }
+    }
+}
+
+// --- buildPackSurfaceMesh ---
+
+TEST(BuildPackSurfaceMeshTest, OverTheShellItIsTheShellMeshByteForByte) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        EntityMeshData const shell = buildPackShellMesh(suit, k_joint);
+        EntityMeshData const surface = buildPackSurfaceMesh(
+            packShellBounds(suit),
+            [suit](double r, double f, double u) { return packShellOutsideMm(suit, r, f, u); },
+            k_joint);
+        ASSERT_EQ(surface.vertices.size(), shell.vertices.size());
+        EXPECT_EQ(surface.indices, shell.indices);
+        EXPECT_EQ(std::memcmp(surface.vertices.data(), shell.vertices.data(),
+                              shell.vertices.size() * sizeof(EntityVertex)),
+                  0);
+    }
+}
+
+TEST(BuildPackSurfaceMeshTest, AnySolidBuildsAClosedPrimaryMeshOnItsZeroSetInTheBonesFrame) {
+    constexpr V3 k_center{20.0, -130.0, 1250.0};
+    constexpr double k_radius = 50.0;
+    PackBounds const bounds{.low = {-40.0, -190.0, 1190.0}, .high = {80.0, -70.0, 1310.0}};
+    auto const ball = [&](double r, double f, double u) {
+        return norm(sub({r, f, u}, k_center)) - k_radius;
+    };
+    EntityMeshData const mesh = buildPackSurfaceMesh(bounds, ball, k_joint);
+    expectWellFormed(mesh);
+    EXPECT_EQ(toneCount(mesh, MeshTone::k_primary), mesh.vertices.size());
+    for (EntityVertex const& v : mesh.vertices) {
+        V3 const p = bodyPoint(v, k_joint);
+        EXPECT_LE(std::fabs(ball(p[0], p[1], p[2])), k_pack_cell_mm + k_surface_tol);
     }
 }
 
