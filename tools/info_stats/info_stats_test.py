@@ -48,6 +48,23 @@ class SuitsTest(unittest.TestCase):
         self.assertEqual({s['name']: s[KILL_KEY] for s in STATS['suits']},
                          REFERENCE['kill_hp'])
 
+    def test_armor_damage_reduction_directly_follows_armor(self):
+        self.assertTrue(STATS['suits'])
+        for suit in STATS['suits']:
+            keys = list(suit)
+            self.assertIn('armor_damage_reduction', keys, suit['name'])
+            self.assertEqual(keys.index('armor_damage_reduction'), keys.index('armor') + 1,
+                             suit['name'])
+
+    def test_armor_damage_reduction_is_the_games_per_suit(self):
+        self.assertEqual({s['name']: s['armor_damage_reduction'] for s in STATS['suits']},
+                         REFERENCE['armor_damage_reduction'])
+
+    def test_armor_damage_reduction_is_a_non_negative_integer(self):
+        for suit in STATS['suits']:
+            self.assertIs(type(suit['armor_damage_reduction']), int, suit['name'])
+            self.assertGreaterEqual(suit['armor_damage_reduction'], 0, suit['name'])
+
 
 class WeaponsTest(unittest.TestCase):
     def rows(self):

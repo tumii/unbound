@@ -138,6 +138,16 @@ cc_library(
     hdrs = ["armor_hit.hpp"],
 )
 
+cc_test(
+    name = "armor_hit_test",
+    srcs = ["armor_hit_test.cc"],
+    deps = [
+        ":armor_hit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "shield",
     hdrs = ["shield.hpp"],
