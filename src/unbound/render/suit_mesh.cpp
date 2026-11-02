@@ -1652,6 +1652,9 @@ constexpr double k_merc_pelvis_narrowing = 0.45;
 constexpr double k_merc_upper_arm_from = 0.1;
 /// \brief The heavy's coarse shell grid: rows and columns of every MERC shell.
 constexpr int k_merc_shell_grid = 3;
+/// \brief The cells of a MERC shell's grid, and the vertices of one `buildShellPlate` cell.
+constexpr std::size_t k_merc_shell_cells = 4;
+constexpr std::size_t k_plate_cell_vertices = 36;
 /// \brief The MERC boot shell's foot-profile rows and across columns.
 constexpr std::array<double, 3> k_merc_boot_along{0.35, 0.65, 0.95};
 constexpr std::array<double, 3> k_merc_boot_across{-0.7, 0.0, 0.7};
@@ -1863,13 +1866,13 @@ EntityMeshData mercChestArmour(BodyPart const& part, FrameOffsetMm joint, double
         }
     }
     EntityMeshData shell = buildShellPlate(shape);
-    std::size_t const cell_vertices = 36;
-    for (std::size_t cell = 0; cell < 4; ++cell) {
+    for (std::size_t cell = 0; cell < k_merc_shell_cells; ++cell) {
         auto const first =
-            shell.vertices.begin() + static_cast<std::ptrdiff_t>(cell * cell_vertices);
-        auto const last = first + static_cast<std::ptrdiff_t>(cell_vertices);
+            shell.vertices.begin() + static_cast<std::ptrdiff_t>(cell * k_plate_cell_vertices);
+        auto const last = first + static_cast<std::ptrdiff_t>(k_plate_cell_vertices);
         auto const face = std::find_if(
             first, last, [](EntityVertex const& vertex) { return vertex.normal[2] > 0.9f; });
+        if (face == last) continue;
         std::array<float, 3> const outer = face->normal;
         std::for_each(first, last, [&outer](EntityVertex& vertex) {
             if (std::fabs(vertex.normal[2]) < 0.5f) vertex.normal = outer;

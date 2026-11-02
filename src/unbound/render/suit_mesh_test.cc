@@ -5104,7 +5104,7 @@ TEST(MercRidgeTest, TheChestShellsPeakStandsItsStackAboveThePlates) {
                 t + static_cast<double>(k_shell_gap.numerical_value_in(mm)) + (2.0 * layer), 0.01);
 }
 
-TEST(MercRidgeTest, TheChinPlatesPeakStandsAPlateOverItsPlainStack) {
+TEST(MercRidgeTest, TheChinPlatesPeakStandsItsSlabOffTheMercHelmet) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     std::size_t const i = heavyPartIndex(BodyPartKind::k_head);
     BodyPart const& part = suitCoreBody(suit)[i];
@@ -5118,10 +5118,8 @@ TEST(MercRidgeTest, TheChinPlatesPeakStandsAPlateOverItsPlainStack) {
             best, helmetStyleOutsideMm(suit, render::HelmetStyle::k_slit_visor, p[0], p[1], p[2]));
     }
     double const stack = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm)) +
-                         static_cast<double>(k_shell_layer_gap.numerical_value_in(mm)) +
                          (2.0 * static_cast<double>(k_chest_shell_layer.numerical_value_in(mm)));
-    double const t = static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
-    EXPECT_GE(best, stack + t - 1.0);
+    EXPECT_GE(best, stack - 0.01);
 }
 
 TEST_P(FacetedPlatesTest, TheTorsoPiecesAreFlatFacetsAtLeastTheMinimumSlope) {

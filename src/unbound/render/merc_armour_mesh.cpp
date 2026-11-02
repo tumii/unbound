@@ -234,7 +234,8 @@ float mercArmourReachMm(suit::SuitType suit, BodyPartKind kind) {
         case BodyPartKind::k_chest:
             return static_cast<float>(
                 seat + (3.0 * t) + k_merc_chest_stand_off_mm +
-                worn(armour.chest_shell, gaps + t + (2.0 * mm_of(k_chest_shell_layer))));
+                worn(armour.chest_shell,
+                     mm_of(k_shell_gap) + t + (2.0 * mm_of(k_chest_shell_layer))));
         case BodyPartKind::k_abdomen:
             return static_cast<float>(worn(armour.abdomen_plate, torso_reach));
         case BodyPartKind::k_pelvis:
@@ -242,7 +243,7 @@ float mercArmourReachMm(suit::SuitType suit, BodyPartKind kind) {
         case BodyPartKind::k_shoulder_joint:
             return static_cast<float>(
                 worn(armour.shoulder_plates, seat + (2.0 * t) + k_merc_shoulder_stand_off_mm) +
-                worn(armour.shoulder_shell, gaps + (2.0 * t)));
+                worn(armour.shoulder_shell, mm_of(k_shell_gap) + (2.0 * t)));
         default:
             return 0.0f;
     }

@@ -617,13 +617,14 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `u`; upper arm from `L / 10` to `L - min(R_b / 2, L / 3)`, radius `r(x) + g_s + t`, `edge` =
 ///     `+x` made orthogonal to `u`; thigh from `L / 4` to `L - min(R_b / 2, L / 3)`, radius `r(x) +
 ///     g_s + t`, `edge = unit(0.6, 0, 1)` made orthogonal to `u`, `arc = 0.75`;
-///   - grid plates: the shin and boot shells' and the chin plates' offsets are `mercRidgeOffset`'s,
-///     rise `t`, `σ` the across share from the ridge column; the torso and shoulder plates lie on
-///     planes instead (below). No plate has a gap, groove or strip;
+///   - grid plates: the shin and boot shells' offsets are `mercRidgeOffset`'s, rise `t`, `σ` the
+///     across share from the ridge column; the torso, shoulder and chin plates and the chest and
+///     shoulder shells lie on planes instead (below). No plate has a gap, groove or strip;
 ///   - torso plate (`buildShellPlate` single layer, thickness `t`, normals `+z`, ridge column the
 ///     middle one of 5, `x_j = σ_j hx(y)`, heights relative to the part's centre): every grid point
 ///     lies on the piece's planes, one per facet, at depth `peak - a |x| - b |y - y_r|`, not on the
-///     cast surface. `a` and `b` follow the core's fall from the ridges to the edge plus `t` over
+///     cast surface, `b` the upward slope above `y_r` and the downward slope below it (two values
+///     on the chest). `a` and `b` follow the core's fall from the ridges to the edge plus `t` over
 ///     the run, at least 0.14; `peak` is the lowest that keeps the planes `g_s` in front of the
 ///     core and of the base's front vertices inside the footprint, so no undersuit shows through.
 ///     A piece without a ridge row is two planes either side of the keel, tilted as the part's
@@ -638,18 +639,19 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     plane, a back face and a lid, so no background shows between plate and body;
 ///   - shoulder plate (`M.shoulder_plates`): single layer, two planes in the cap frame, 3 rows x 3
 ///     columns, rows at `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`, `u = (-1 + j) sin(0.4 π) r` along `e_x`,
-///     height `P - a |u|` along `n_c`, `a` at least 0.14, `P` the lowest keeping `g_s` over the
-///     drawn ball `D` and the core upper arm with its radius `r_a` grown by `g_s + t + e (r_a + g_s
+///     height `P - a |u|` along `n_c`, `a = max(0.14, t / w)`, `w = sin(0.4 π) r`, `P` the lowest
+///     keeping `g_s` over the drawn ball `D` and the core upper arm with its radius `r_a` grown by
+///     `g_s + t + e (r_a + g_s
 ///     + t)`, rounded up to a whole mm (the upper-arm tube's apex radius), sampled under the
 ///     footprint;
 ///   - heavy shells, 3 rows x 3 columns, ridge column 1; the shin and boot shells double layer.
-///   Chest shell after the chest plate and its wedge, one slab `2
-///     k_chest_shell_layer` thick, rows `0.55 hy`, `0.1 hy`, `-0.35 hy`, `x = (-1 + j) 0.6 hx(y)`,
-///     on the plate's planes lifted `2 t + k_shell_gap` along `+z`: a parallel gap `t +
-///     k_shell_gap` off the plate's outer face, standoffs that long and `k_primary`, its side faces
-///     lit as its outer face. Shoulder shell after the plate's wedge, one slab `2 t` thick on the
-///     plate's planes lifted likewise, standoffs `t + k_shell_gap`. Shin shell after the tube, `x_i
-///     = L (0.2 + 0.3 i)`, `φ_j = (-1 + j) 0.3 π` from the shin's `edge`, each point at radius `(1
+///     Chest shell after the chest plate and its wedge, one slab `2 k_chest_shell_layer` thick,
+///     rows `0.55 hy`, `0.1 hy`, `-0.35 hy`, `x = (-1 + j) 0.6 hx(y)`, on the plate's planes lifted
+///     `2 t + k_shell_gap` along `+z`: a parallel gap `t + k_shell_gap` off the plate's outer face,
+///     standoffs that long and `k_primary`, its side faces lit as its outer face. Shoulder shell
+///     after the plate's wedge, one slab `2 t` thick on the plate's planes lifted likewise,
+///     standoffs `t + k_shell_gap`. Shin shell after the tube, `x_i = L (0.2 + 0.3 i)`, `φ_j = (-1
+///     + j) 0.3 π` from the shin's `edge`, each point at radius `(1
 ///     + e)(r(x_i) + t) + k_shell_gap` plus the rise, normal radial, `standoff = e (r(x_1) + t) +
 ///     k_shell_gap`, layers `t`. Boot shell as the `k_foot` clause with `α_i` in `{0.35, 0.65,
 ///     0.95}`, `σ_j` in `{-0.7, 0, 0.7}`, the rise added along each normal. Chin plates: per side
