@@ -147,9 +147,9 @@ constexpr double k_lap_lift_share = 2.0;
 /// \brief Points per ring of the faceted boot shell (a multiple of 4: one point on the sole).
 constexpr int k_boot_segments = 8;
 
-/// \brief The foot in its box (centre `center`, half sizes `half`): a faceted `k_primary` boot
-///   shell of `k_boot_segments` points per ring through the foot profile's rings.
-EntityMeshData footMesh(P3 const& center, P3 const& half) {
+/// \brief The foot profile's rings in the foot's box (centre `center`, half sizes `half`).
+std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> footRings(P3 const& center,
+                                                                       P3 const& half) {
     std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
     double const sole = center.y - half.y;
     double const rear = center.z - half.z;
@@ -159,7 +159,19 @@ EntityMeshData footMesh(P3 const& center, P3 const& half) {
         rings[i] = makeRing(P3{center.x, sole + half_height, rear + 2.0 * half.z * ring.along},
                             P3{half.x * ring.width, 0.0, 0.0}, P3{0.0, half_height, 0.0});
     }
-    return buildFacetedLoft(rings, k_boot_segments, MeshTone::k_primary);
+    return rings;
+}
+
+/// \brief The foot in its box (centre `center`, half sizes `half`): a faceted `k_primary` boot
+///   shell of `k_boot_segments` points per ring through `footRings`.
+EntityMeshData footMesh(P3 const& center, P3 const& half) {
+    return buildFacetedLoft(footRings(center, half), k_boot_segments, MeshTone::k_primary);
+}
+
+/// \brief The foot in its box as `footMesh`, smooth: `k_loft_segments` points per ring through
+///   `footRings`, every vertex `k_undersuit`.
+EntityMeshData footSkinMesh(P3 const& center, P3 const& half) {
+    return buildLoft(footRings(center, half), k_loft_segments, MeshTone::k_undersuit);
 }
 
 /// \brief The six quads of a hexahedron of corners `corner[bits]` (bit 0: `+x` side, bit 1: `+y`
@@ -891,6 +903,7 @@ struct PartContext {
     double strap_x;
     double shin_overshoot;
     double foot_growth;
+    bool skin_boot;
     std::array<BodyPart, 3> strap_parts;
     BodyPart upper_arm;
     BodyPart core_upper_arm;
@@ -1359,7 +1372,7 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_foot: {
             P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
                           half.z + context.foot_growth};
-            return {.base = footMesh(a, boot),
+            return {.base = context.skin_boot ? footSkinMesh(a, boot) : footMesh(a, boot),
                     .armor = layout.boot_shell ? bootShell(a, boot, layout) : EntityMeshData{}};
         }
     }
@@ -2838,6 +2851,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         .strap_x = (neck_radius + shoulder_x) / 2.0,
         .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
         .foot_growth = bootGrowth(suit),
+        .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
         .strap_parts = strap_parts,
         .upper_arm = upper_arm,
         .core_upper_arm = core_upper_arm,
@@ -2876,6 +2890,11 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             meshes[i].armor = mercPartArmour(part, joint, context, suit, meshes[i].base);
         }
         if (grown) meshes[i].armor = {};
+        if (grown && part.kind == BodyPartKind::k_foot) {
+            std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z);
+            for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
+            bakeSkinRing(meshes[i].base, MeshAxis::k_pos_z);
+        }
         if (grown && suit == suit::SuitType::k_heavy) {
             DomeShellShape shape = coreDomeShape(suit, body, i, joint, context);
             if (part.kind != BodyPartKind::k_head) {

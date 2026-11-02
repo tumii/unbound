@@ -631,6 +631,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     every other base as above;
 ///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
 ///     outside the drawn part `suitBody(suit)[i]`;
+///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `k_loft_segments` points per
+///     ring through the rings of the `k_foot` clause, every vertex `mailTone(k_undersuit, k_pos_z)`
+///     with `bakeSkinRing(base, k_pos_z)`; its lowest vertices lie on its bottom face. Every base
+///     vertex lies inside the drawn foot part as the `k_foot` clause states;
 ///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit; the thigh
 ///     and shin are not joined, so each keeps its own girth and its pattern's cells one size; a
 ///     `k_forearm` skin vertex past the host's end `b` along its axis stays plain `k_undersuit`,

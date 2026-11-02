@@ -5920,7 +5920,7 @@ TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkin) {
 TEST_P(GrownMuscleTest, EveryNonAnatomyBaseIsThatOfTheScalePlateStyle) {
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (hasAnatomy(body()[i].kind)) continue;
+        if (hasAnatomy(body()[i].kind) || body()[i].kind == BodyPartKind::k_foot) continue;
         SCOPED_TRACE(i);
         expectSameMeshExactly(layers()[i].base, plates[i].base);
     }
@@ -6016,12 +6016,14 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
     int wrist_end = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        bool const mail = scaleMailCovers(body()[i].kind);
+        bool const foot = body()[i].kind == BodyPartKind::k_foot;
+        bool const mail = foot || scaleMailCovers(body()[i].kind);
         std::size_t const twin = twinOf(i);
         std::uint32_t expected = 0u;
         if (mail) {
             ++mailed;
-            expected = mailTone(MeshTone::k_undersuit, documentedMailAxis(body()[twin]));
+            expected = mailTone(MeshTone::k_undersuit,
+                                foot ? MeshAxis::k_pos_z : documentedMailAxis(body()[twin]));
             if (twin != i) expected = mirroredTone(expected);
         }
         std::size_t const skin = mail ? layers()[i].base.vertices.size() : 0;
