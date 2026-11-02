@@ -57,7 +57,8 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   ambient_sky, diffuse, shininess), `tone_specular` (`EntityLighting::tone_specular`) and `view`
 ///   (xyz: the unit direction from the draw's centre to the camera, zero when unknown; w:
 ///   `skinPatternSwitch` of the draw's `SkinPattern`, the pattern on mail-toned vertices
-///   (`mailTone`)).
+///   (`mailTone`), or for `k_milk_shell` and `k_glass_orb` the shading of every fragment of the
+///   draw).
 /// \detail The fragment colour is `entityLitColor(lighting, palette[tone].rgb, tone, n,
 ///   light_dir, view.xyz) + hue(palette[tone]) * glow.x * tone_glow[tone] * rim_weight`
 ///   (render/entity_lighting.hpp; `hue(c)` is `c.rgb / max(c.r, c.g, c.b)`, zero for a black
@@ -70,13 +71,14 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   capped at 1 and shaded down as `f` falls, plus one broad faint white sheen, so before blending
 ///   a white core peaks about 1 and blended stays below clipping; its alpha is the palette's, times
 ///   a fade to a faint floor, never 0, as `ρ` nears 1 and a fade toward the silhouette as `f` nears
-///   0. At `glow.x` 0 the body stays at its base brightness: the shell glows of itself,
-///   `glow_percent` only adds to it. A fragment of a draw whose `view.w` is
+///   0. `glow.x` is 0 only with glow off (`glow_percent` 0) and otherwise the draw's peak whatever
+///   the percent, the rest being bloom; at 0 the body stays at its base brightness: the shell
+///   glows of itself. A fragment of a draw whose `view.w` is
 ///   `skinPatternSwitch(SkinPattern::k_glass_orb)`: with `h` its palette entry scaled to peak 1
 ///   (zero for black), `f` as above, a dark gloss base, the key light's shading across the sphere,
 ///   the inner glow `h`, weaker on an unsaturated `h`, weighted toward `f = 1` (rising with
 ///   `glow.x`, saturating at `glow.x` 1, so its peak channel stays well under 1 and the hue holds
-///   at any `glow_percent`), a pale edge reflection as `f` nears 0 and one small white highlight,
+///   with glow on or off), a pale edge reflection as `f` nears 0 and one small white highlight,
 ///   the only term that may reach 1. Alpha the palette's. A mail fragment of a draw whose `view.w`
 ///   is `skinPatternSwitch(SkinPattern::k_plate_mail)` takes `palette[k_primary].rgb *
 ///   k_mail_primary_shade * shade`, its normal leaned by `k_mail_tilt * tilt` along the mail axis,
@@ -91,8 +93,10 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   term `hue(palette[k_secondary]) * glow.x * k_hex_seam_glow_share * seam`, independent of
 ///   `tone_glow`. With `SkinPattern::k_rough_skin`, and the sample of `roughSkinAt`, it takes
 ///   colour `palette[k_undersuit].rgb * shade`, alpha and lean as the hex lattice's, the
-///   `k_primary` highlight times `k_skin_specular_gain` and no emissive term. With `cap = 1 -
-///   smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end, |dot(n, axis)|)` the sample `{shade,
+///   `k_primary` highlight times `k_skin_specular_gain * cap` and no emissive term, on every rough
+///   skin fragment of every part, so a surface turned toward the axis loses its gloss with its
+///   pattern. With `cap = 1 - smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end, |dot(n,
+///   axis)|)` the sample `{shade,
 ///   tilt, tilt_around, seam}` first becomes `{mix(1, shade, cap), cap tilt, cap tilt_around,
 ///   seam}`. Their
 ///   arc is `n H phi / (2 pi)` and their t `skin_t_mm n H / girth`, `n = skinRingCells(girth, H)`;
