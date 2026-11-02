@@ -15,8 +15,10 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/pack_ridge.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -487,6 +489,90 @@ TEST_P(CoreSkinTest, TheCellIsTheUndersuitsCappedAtTheCoarsest) {
         EXPECT_EQ(coreSkinCellMm(GetParam(), i),
                   std::min(undersuitCellMm(GetParam(), i), k_core_skin_cell_max_mm));
     }
+}
+
+// The chest part, and the heights up the spine ridge's rear.
+std::size_t chestPart(suit::SuitType suit) { return apexPart(suit, BodyPartKind::k_chest); }
+
+template <typename Check>
+void forRidgeRear(suit::SuitType suit, Check const& check) {
+    double const floor =
+        static_cast<double>(suitGeometry(suit).stow_floor_up.numerical_value_in(mm));
+    PackBounds const box = spineRidgeBounds(suit);
+    for (double u = floor + 1.0; u <= box.high[2]; u += 5.0) {
+        check(u, spineRidgeRearMm(suit, u));
+    }
+}
+
+TEST_P(CoreSkinTest, EveryPointInsideTheSpineRidgeIsInsideTheChestSkin) {
+    suit::SuitType const suit = GetParam();
+    std::size_t const chest = chestPart(suit);
+    PackBounds const box = spineRidgeBounds(suit);
+    int inside = 0;
+    for (double r = box.low[0]; r <= box.high[0]; r += 5.0) {
+        for (double f = box.low[1]; f <= box.high[1]; f += 5.0) {
+            for (double u = box.low[2]; u <= box.high[2]; u += 5.0) {
+                if (spineRidgeOutsideMm(suit, r, f, u) >= 0.0) continue;
+                ++inside;
+                ASSERT_LT(skin(suit, chest, {r, f, u}), 0.0) << r << " " << f << " " << u;
+            }
+        }
+    }
+    EXPECT_GT(inside, 0);
+}
+
+TEST_P(CoreSkinTest, ThePointAClearMarginBehindTheRidgesRearIsOutsideTheChestSkin) {
+    suit::SuitType const suit = GetParam();
+    std::size_t const chest = chestPart(suit);
+    double const margin = static_cast<double>(coreMuscleReachMm(suit, BodyPartKind::k_chest)) +
+                          k_core_muscle_union_mm;
+    int checked = 0;
+    forRidgeRear(suit, [&](double u, double rear) {
+        ++checked;
+        EXPECT_GT(skin(suit, chest, {0.0, rear - margin, u}), 0.0) << u;
+    });
+    EXPECT_GT(checked, 0);
+}
+
+TEST_P(CoreSkinTest, NoPartButTheChestCarriesTheRidge) {
+    suit::SuitType const suit = GetParam();
+    int checked = 0;
+    for (std::size_t const i : anatomyParts(suit)) {
+        if (body()[i].kind == BodyPartKind::k_chest) continue;
+        SCOPED_TRACE(i);
+        double const clear = static_cast<double>(coreMuscleReachMm(suit, body()[i].kind)) +
+                             k_core_muscle_union_mm + k_core_muscle_blend_mm;
+        forRidgeRear(suit, [&](double u, double rear) {
+            V3 const p{0.0, rear + 1.0, u};
+            if (spineRidgeOutsideMm(suit, p[0], p[1], p[2]) >= 0.0 || plain(suit, i, p) <= clear) {
+                return;
+            }
+            ++checked;
+            EXPECT_GT(skin(suit, i, p), 0.0) << u;
+        });
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST_P(CoreSkinTest, TheChestMeshReachesTheRidgesRearOnTheMirrorPlane) {
+    suit::SuitType const suit = GetParam();
+    std::size_t const chest = chestPart(suit);
+    double const cell = coreSkinCellMm(suit, chest);
+    std::vector<V3> points;
+    for (EntityVertex const& v : cachedSkin(suit, chest).vertices) {
+        points.push_back(bodyPoint(suit, body()[chest], v));
+    }
+    int checked = 0;
+    forRidgeRear(suit, [&](double u, double rear) {
+        if (spineRidgeOutsideMm(suit, 0.0, rear + 1.0, u) >= 0.0) return;
+        ++checked;
+        bool const reached = std::ranges::any_of(points, [&](V3 const& p) {
+            return std::fabs(p[0]) <= 2.0 * cell && std::fabs(p[2] - u) <= 2.0 * cell &&
+                   p[1] <= rear + (2.0 * cell);
+        });
+        EXPECT_TRUE(reached) << u;
+    });
+    EXPECT_GT(checked, 0);
 }
 
 TEST_P(CoreSkinTest, TheSuitsMeshesKeepTheTriangleBudget) {
