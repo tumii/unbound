@@ -680,6 +680,7 @@ cc_test(
     deps = [
         ":arm_mesh",
         ":entity_effects",
+        ":tube_path",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:large_arm",
@@ -1187,6 +1188,17 @@ cc_library(
     hdrs = ["tube_path.hpp"],
     visibility = ["//visibility:public"],
     deps = ["//unbound/common:vec3"],
+)
+
+cc_test(
+    name = "tube_path_test",
+    srcs = ["tube_path_test.cc"],
+    deps = [
+        ":tube_path",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 # The contact shadow under a mesh suit: pure, render -> common, state, world.

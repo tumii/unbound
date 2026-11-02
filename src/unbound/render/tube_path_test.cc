@@ -1,0 +1,380 @@
+// render/tube_path.hpp against its Doxygen: the Bezier span, the knot spline's relations, the
+// sampled tube path's samples, arcs, radii and frames, and the lookup by arc length.
+#include "src/unbound/render/tube_path.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <span>
+#include <vector>
+
+#include "unbound/common/vec3.hpp"
+
+namespace unbound::render {
+namespace {
+
+using V = Vec3<double>;
+
+constexpr double k_exact_tol = 1e-9;
+
+V add(V const& a, V const& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V sub(V const& a, V const& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V scale(V const& a, double s) { return {a.x * s, a.y * s, a.z * s}; }
+double dot(V const& a, V const& b) { return (a.x * b.x) + (a.y * b.y) + (a.z * b.z); }
+V cross(V const& a, V const& b) {
+    return {(a.y * b.z) - (a.z * b.y), (a.z * b.x) - (a.x * b.z), (a.x * b.y) - (a.y * b.x)};
+}
+double norm(V const& a) { return std::sqrt(dot(a, a)); }
+V unit(V const& a) { return scale(a, 1.0 / norm(a)); }
+
+void expectNear(V const& got, V const& want, double tol = k_exact_tol) {
+    EXPECT_NEAR(got.x, want.x, tol);
+    EXPECT_NEAR(got.y, want.y, tol);
+    EXPECT_NEAR(got.z, want.z, tol);
+}
+
+void expectSameDirection(V const& a, V const& b) { expectNear(unit(a), unit(b)); }
+
+void expectSameSpans(std::vector<CubicSpan> const& got, std::vector<CubicSpan> const& want) {
+    ASSERT_EQ(got.size(), want.size());
+    for (std::size_t s = 0; s < got.size(); ++s) {
+        for (std::size_t c = 0; c < 4; ++c) expectNear(got[s].control_mm[c], want[s].control_mm[c]);
+    }
+}
+
+void expectSameSample(TubeSample const& got, TubeSample const& want) {
+    expectNear(got.center_mm, want.center_mm);
+    expectNear(got.tangent, want.tangent);
+    expectNear(got.normal, want.normal);
+    expectNear(got.across, want.across);
+    EXPECT_NEAR(got.radius_mm, want.radius_mm, k_exact_tol);
+    EXPECT_NEAR(got.arc_mm, want.arc_mm, k_exact_tol);
+}
+
+double distanceToSegment(V const& p, V const& a, V const& b) {
+    V const ab = sub(b, a);
+    double const t = std::fmin(1.0, std::fmax(0.0, dot(sub(p, a), ab) / dot(ab, ab)));
+    return norm(sub(p, add(a, scale(ab, t))));
+}
+
+// The straight span from `a` to `b` with evenly spaced controls.
+CubicSpan straight(V const& a, V const& b) {
+    return {{a, add(a, scale(sub(b, a), 1.0 / 3.0)), add(a, scale(sub(b, a), 2.0 / 3.0)), b}};
+}
+
+std::vector<V> const k_bent_three{{0, 0, 0}, {300, 40, 120}, {420, 260, 90}};
+std::vector<V> const k_bent_four{{0, 0, 0}, {300, 40, 120}, {420, 260, 90}, {380, 500, -60}};
+
+std::vector<CubicSpan> bentSpans() { return knotSpline(k_bent_four); }
+
+void expectFrameOrthonormal(TubeSample const& s) {
+    EXPECT_NEAR(norm(s.tangent), 1.0, k_exact_tol);
+    EXPECT_NEAR(norm(s.normal), 1.0, k_exact_tol);
+    EXPECT_NEAR(norm(s.across), 1.0, k_exact_tol);
+    EXPECT_NEAR(dot(s.tangent, s.normal), 0.0, k_exact_tol);
+    EXPECT_NEAR(dot(s.tangent, s.across), 0.0, k_exact_tol);
+    EXPECT_NEAR(dot(s.normal, s.across), 0.0, k_exact_tol);
+    expectNear(s.across, cross(s.tangent, s.normal));
+}
+
+TEST(CubicSpanPointTest, TheEndsAreTheFirstAndLastControl) {
+    CubicSpan const span{{V{1, 2, 3}, V{40, -5, 6}, V{-7, 80, 9}, V{10, 11, 120}}};
+    expectNear(cubicSpanPoint(span, 0.0), span.control_mm[0]);
+    expectNear(cubicSpanPoint(span, 1.0), span.control_mm[3]);
+}
+
+TEST(CubicSpanPointTest, TheMidpointIsTheBernsteinWeightedControls) {
+    CubicSpan const span{{V{0, 0, 0}, V{8, 0, 0}, V{0, 16, 0}, V{0, 0, 8}}};
+    expectNear(cubicSpanPoint(span, 0.5), {3, 6, 1});
+}
+
+TEST(CubicSpanPointTest, EvenCollinearControlsInterpolateLinearlyAndExtrapolateOutside) {
+    V const a{10, -20, 30};
+    V const b{70, 40, -30};
+    CubicSpan const span = straight(a, b);
+    for (double const t : {-0.5, 0.0, 0.1, 0.25, 0.5, 0.9, 1.0, 1.5}) {
+        SCOPED_TRACE(t);
+        expectNear(cubicSpanPoint(span, t), add(a, scale(sub(b, a), t)));
+    }
+}
+
+TEST(KnotSplineTest, NoKnotOrOneKnotIsEmpty) {
+    EXPECT_TRUE(knotSpline({}).empty());
+    std::array<V, 1> const one{V{1, 2, 3}};
+    EXPECT_TRUE(knotSpline(one).empty());
+}
+
+TEST(KnotSplineTest, TwoKnotsGiveOneStraightSpanWithControlsAtTheThirds) {
+    std::array<V, 2> const knots{V{10, 0, 5}, V{100, 60, -40}};
+    expectSameSpans(knotSpline(knots), {straight(knots[0], knots[1])});
+}
+
+TEST(KnotSplineTest, BentKnotsGiveOneSpanPerPairFromKnotToKnot) {
+    for (std::vector<V> const* knots : {&k_bent_three, &k_bent_four}) {
+        SCOPED_TRACE(knots->size());
+        std::vector<CubicSpan> const spans = knotSpline(*knots);
+        ASSERT_EQ(spans.size(), knots->size() - 1);
+        for (std::size_t i = 0; i < spans.size(); ++i) {
+            expectNear(spans[i].control_mm[0], (*knots)[i]);
+            expectNear(spans[i].control_mm[3], (*knots)[i + 1]);
+        }
+    }
+}
+
+TEST(KnotSplineTest, AtEveryInteriorKnotBothSpansLeaveInTheSameDirection) {
+    for (std::vector<V> const* knots : {&k_bent_three, &k_bent_four}) {
+        SCOPED_TRACE(knots->size());
+        std::vector<CubicSpan> const spans = knotSpline(*knots);
+        ASSERT_EQ(spans.size(), knots->size() - 1);
+        for (std::size_t i = 1; i < spans.size(); ++i) {
+            SCOPED_TRACE(i);
+            expectSameDirection(sub(spans[i - 1].control_mm[3], spans[i - 1].control_mm[2]),
+                                sub(spans[i].control_mm[1], spans[i].control_mm[0]));
+        }
+    }
+}
+
+TEST(KnotSplineTest, TheInteriorTangentIsAlongTheNeighboursChord) {
+    std::vector<CubicSpan> const spans = knotSpline(k_bent_three);
+    ASSERT_EQ(spans.size(), 2u);
+    expectSameDirection(sub(spans[1].control_mm[1], spans[1].control_mm[0]),
+                        sub(k_bent_three[2], k_bent_three[0]));
+}
+
+TEST(KnotSplineTest, AKnotFoldingBackOnItsNeighbourKeepsTheIncomingTangent) {
+    std::array<V, 3> const knots{V{0, 0, 0}, V{100, 0, 0}, V{0, 0, 0}};
+    std::vector<CubicSpan> const spans = knotSpline(knots);
+    ASSERT_EQ(spans.size(), 2u);
+    expectSameDirection(sub(spans[1].control_mm[1], spans[1].control_mm[0]), V{1, 0, 0});
+}
+
+TEST(KnotSplineTest, EverySpanStaysWithinAThirdOfItsChordOfTheChordSegment) {
+    std::vector<CubicSpan> const spans = bentSpans();
+    ASSERT_EQ(spans.size(), k_bent_four.size() - 1);
+    for (std::size_t i = 0; i < spans.size(); ++i) {
+        V const a = k_bent_four[i];
+        V const b = k_bent_four[i + 1];
+        double const limit = norm(sub(b, a)) / 3.0;
+        for (int k = 0; k <= 64; ++k) {
+            V const p = cubicSpanPoint(spans[i], k / 64.0);
+            EXPECT_LE(distanceToSegment(p, a, b), limit + k_exact_tol);
+        }
+    }
+}
+
+TEST(KnotSplineTest, ARepeatedKnotIsDroppedWhereverItSits) {
+    std::vector<CubicSpan> const want = knotSpline(k_bent_three);
+    V const k0 = k_bent_three[0];
+    V const k1 = k_bent_three[1];
+    V const k2 = k_bent_three[2];
+    expectSameSpans(knotSpline(std::vector<V>{k0, k0, k1, k2}), want);
+    expectSameSpans(knotSpline(std::vector<V>{k0, k1, k1, k1, k2}), want);
+    expectSameSpans(knotSpline(std::vector<V>{k0, k1, k2, k2}), want);
+}
+
+TEST(KnotSplineTest, AllKnotsEqualIsEmpty) {
+    EXPECT_TRUE(knotSpline(std::vector<V>{{5, 5, 5}, {5, 5, 5}, {5, 5, 5}}).empty());
+}
+
+TEST(KnotSplineTest, KnotsAreDroppedOnlyBelowTheMinimumDistance) {
+    EXPECT_TRUE(knotSpline(std::vector<V>{{0, 0, 0}, {5e-7, 0, 0}}).empty());
+    EXPECT_EQ(knotSpline(std::vector<V>{{0, 0, 0}, {2e-6, 0, 0}}).size(), 1u);
+}
+
+TEST(KnotSplineTest, TheDropDistanceIsMeasuredFromThePreviousKeptKnot) {
+    std::vector<V> const creeping{{0, 0, 0}, {6e-7, 0, 0}, {1.2e-6, 0, 0}};
+    std::vector<CubicSpan> const spans = knotSpline(creeping);
+    ASSERT_EQ(spans.size(), 1u);
+    EXPECT_NEAR(spans[0].control_mm[3].x, creeping[2].x, 1e-12);
+}
+
+TEST(SampleTubeTest, NoSpansIsEmpty) { EXPECT_TRUE(sampleTube({}, 4, 10.0, 8.0).empty()); }
+
+TEST(SampleTubeTest, OneSpanOnePieceIsItsTwoEnds) {
+    std::array<CubicSpan, 1> const spans{straight({1, 2, 3}, {50, 2, 3})};
+    std::vector<TubeSample> const path = sampleTube(spans, 1, 10.0, 8.0);
+    ASSERT_EQ(path.size(), 2u);
+    expectNear(path[0].center_mm, {1, 2, 3});
+    expectNear(path[1].center_mm, {50, 2, 3});
+}
+
+TEST(SampleTubeTest, SamplesWalkEverySpanAtEvenParametersThenTheLastEnd) {
+    std::vector<CubicSpan> const spans = bentSpans();
+    constexpr std::size_t k_n = 5;
+    std::vector<TubeSample> const path = sampleTube(spans, k_n, 10.0, 8.0);
+    ASSERT_EQ(path.size(), (k_n * spans.size()) + 1);
+    for (std::size_t s = 0; s < spans.size(); ++s) {
+        for (std::size_t j = 0; j < k_n; ++j) {
+            expectNear(path[(s * k_n) + j].center_mm,
+                       cubicSpanPoint(spans[s], static_cast<double>(j) / k_n));
+        }
+    }
+    expectNear(path.front().center_mm, spans.front().control_mm[0]);
+    expectNear(path.back().center_mm, spans.back().control_mm[3]);
+}
+
+TEST(SampleTubeTest, ArcStartsAtZeroAndIsTheRunningChordSum) {
+    std::vector<TubeSample> const path = sampleTube(bentSpans(), 6, 10.0, 8.0);
+    ASSERT_FALSE(path.empty());
+    EXPECT_DOUBLE_EQ(path[0].arc_mm, 0.0);
+    double sum = 0.0;
+    for (std::size_t j = 1; j < path.size(); ++j) {
+        sum += norm(sub(path[j].center_mm, path[j - 1].center_mm));
+        EXPECT_GE(path[j].arc_mm, path[j - 1].arc_mm);
+        EXPECT_NEAR(path[j].arc_mm, sum, k_exact_tol);
+    }
+}
+
+TEST(SampleTubeTest, RadiusRunsFromRootToTipLinearlyInArc) {
+    constexpr double k_root = 12.0;
+    constexpr double k_tip = 7.0;
+    std::vector<TubeSample> const path = sampleTube(bentSpans(), 6, k_root, k_tip);
+    ASSERT_FALSE(path.empty());
+    double const total = path.back().arc_mm;
+    EXPECT_NEAR(path.front().radius_mm, k_root, k_exact_tol);
+    EXPECT_NEAR(path.back().radius_mm, k_tip, k_exact_tol);
+    for (TubeSample const& s : path) {
+        EXPECT_NEAR(s.radius_mm, k_root + ((k_tip - k_root) * s.arc_mm / total), k_exact_tol);
+    }
+}
+
+TEST(SampleTubeTest, EqualRootAndTipGiveAConstantRadius) {
+    for (TubeSample const& s : sampleTube(bentSpans(), 4, 9.0, 9.0)) {
+        EXPECT_NEAR(s.radius_mm, 9.0, k_exact_tol);
+    }
+}
+
+TEST(SampleTubeTest, APointPathKeepsTheRootRadiusAndTheDefaultFrame) {
+    // The origin, so the Bernstein sum is exact and `L` is exactly the documented 0.
+    V const p{0, 0, 0};
+    std::array<CubicSpan, 1> const spans{CubicSpan{{p, p, p, p}}};
+    std::vector<TubeSample> const path = sampleTube(spans, 3, 10.0, 2.0);
+    ASSERT_EQ(path.size(), 4u);
+    for (TubeSample const& s : path) {
+        EXPECT_DOUBLE_EQ(s.radius_mm, 10.0);
+        EXPECT_DOUBLE_EQ(s.arc_mm, 0.0);
+        expectNear(s.tangent, {1, 0, 0});
+        expectNear(s.normal, {0, 0, 1});
+        expectFrameOrthonormal(s);
+    }
+}
+
+TEST(SampleTubeTest, TangentIsTheUnitChordToTheNextSampleAndTheLastFromThePrevious) {
+    std::vector<TubeSample> const path = sampleTube(bentSpans(), 4, 10.0, 8.0);
+    ASSERT_GE(path.size(), 2u);
+    for (std::size_t j = 0; j + 1 < path.size(); ++j) {
+        expectNear(path[j].tangent, unit(sub(path[j + 1].center_mm, path[j].center_mm)));
+    }
+    std::size_t const last = path.size() - 1;
+    expectNear(path[last].tangent, unit(sub(path[last].center_mm, path[last - 1].center_mm)));
+}
+
+TEST(SampleTubeTest, AZeroChordKeepsThePreviousTangent) {
+    V const corner{10, 0, 0};
+    std::array<CubicSpan, 3> const spans{straight({0, 0, 0}, corner),
+                                         CubicSpan{{corner, corner, corner, corner}},
+                                         straight(corner, {10, 10, 0})};
+    std::vector<TubeSample> const path = sampleTube(spans, 1, 5.0, 5.0);
+    ASSERT_EQ(path.size(), 4u);
+    expectNear(path[1].tangent, {1, 0, 0});
+    expectNear(path[2].tangent, {0, 1, 0});
+    EXPECT_DOUBLE_EQ(path[2].arc_mm, path[1].arc_mm);
+}
+
+TEST(SampleTubeTest, EveryFrameIsOrthonormalAndRightHanded) {
+    for (TubeSample const& s : sampleTube(bentSpans(), 8, 10.0, 8.0)) expectFrameOrthonormal(s);
+}
+
+TEST(SampleTubeTest, TheFirstNormalIsWorldUpOrthogonalToTheTangent) {
+    std::array<CubicSpan, 1> const spans{straight({0, 0, 0}, {300, 0, 400})};
+    std::vector<TubeSample> const path = sampleTube(spans, 2, 5.0, 5.0);
+    ASSERT_FALSE(path.empty());
+    expectNear(path[0].normal, {-0.8, 0, 0.6});
+}
+
+TEST(SampleTubeTest, AVerticalStartTakesWorldXAsItsNormal) {
+    std::array<CubicSpan, 1> const spans{straight({0, 0, 0}, {0, 0, 100})};
+    std::vector<TubeSample> const path = sampleTube(spans, 2, 5.0, 5.0);
+    ASSERT_FALSE(path.empty());
+    expectNear(path[0].normal, {1, 0, 0});
+    expectNear(path[0].across, {0, 1, 0});
+}
+
+TEST(SampleTubeTest, AStraightPathKeepsOneFrame) {
+    std::array<CubicSpan, 2> const spans{straight({0, 0, 0}, {120, 50, 30}),
+                                         straight({120, 50, 30}, {240, 100, 60})};
+    std::vector<TubeSample> const path = sampleTube(spans, 4, 5.0, 3.0);
+    ASSERT_FALSE(path.empty());
+    for (TubeSample const& s : path) {
+        expectNear(s.tangent, path[0].tangent);
+        expectNear(s.normal, path[0].normal);
+        expectNear(s.across, path[0].across);
+    }
+}
+
+TEST(SampleTubeTest, APathThroughAVerticalTangentKeepsAFiniteTransportedFrame) {
+    std::vector<V> const knots{{0, 0, 0}, {100, 0, 100}, {100, 0, 300}, {200, 0, 400}};
+    std::vector<CubicSpan> const spans = knotSpline(knots);
+    std::vector<TubeSample> const path = sampleTube(spans, 8, 5.0, 4.0);
+    ASSERT_FALSE(path.empty());
+    for (std::size_t j = 0; j < path.size(); ++j) {
+        expectFrameOrthonormal(path[j]);
+        if (j > 0) EXPECT_GT(dot(path[j].normal, path[j - 1].normal), 0.0);
+    }
+}
+
+TEST(SampleTubeTest, ATangentTurningOntoThePreviousNormalTakesThePreviousAcross) {
+    std::array<CubicSpan, 2> const spans{straight({0, 0, 0}, {100, 0, 0}),
+                                         straight({100, 0, 0}, {100, 0, 100})};
+    std::vector<TubeSample> const path = sampleTube(spans, 1, 5.0, 5.0);
+    ASSERT_EQ(path.size(), 3u);
+    expectNear(path[0].normal, {0, 0, 1});
+    expectNear(path[1].tangent, {0, 0, 1});
+    expectNear(path[1].normal, path[0].across);
+    expectFrameOrthonormal(path[1]);
+}
+
+TEST(TubeSampleAtTest, ArcOutsideThePathClampsToItsEnds) {
+    std::vector<TubeSample> const path = sampleTube(bentSpans(), 4, 10.0, 8.0);
+    ASSERT_FALSE(path.empty());
+    expectSameSample(tubeSampleAt(path, -50.0), path.front());
+    expectSameSample(tubeSampleAt(path, path.back().arc_mm + 50.0), path.back());
+}
+
+TEST(TubeSampleAtTest, ASamplesOwnArcReturnsThatSample) {
+    std::vector<TubeSample> const path = sampleTube(bentSpans(), 4, 10.0, 8.0);
+    for (TubeSample const& s : path) expectSameSample(tubeSampleAt(path, s.arc_mm), s);
+}
+
+TEST(TubeSampleAtTest, MidwayIsTheAverageWithTheLowerSamplesFrameAndTheAskedArc) {
+    std::vector<TubeSample> const path = sampleTube(bentSpans(), 4, 10.0, 8.0);
+    ASSERT_GE(path.size(), 2u);
+    for (std::size_t j = 0; j + 1 < path.size(); ++j) {
+        TubeSample const& lo = path[j];
+        TubeSample const& hi = path[j + 1];
+        double const arc = (lo.arc_mm + hi.arc_mm) / 2.0;
+        TubeSample const got = tubeSampleAt(path, arc);
+        expectNear(got.center_mm, scale(add(lo.center_mm, hi.center_mm), 0.5));
+        EXPECT_NEAR(got.radius_mm, (lo.radius_mm + hi.radius_mm) / 2.0, k_exact_tol);
+        expectNear(got.tangent, lo.tangent);
+        expectNear(got.normal, lo.normal);
+        expectNear(got.across, lo.across);
+        EXPECT_NEAR(got.arc_mm, arc, k_exact_tol);
+    }
+}
+
+TEST(TubeSampleAtTest, ASingleSamplePathReturnsItForAnyArc) {
+    TubeSample const only{.center_mm = {1, 2, 3},
+                          .tangent = {1, 0, 0},
+                          .normal = {0, 0, 1},
+                          .across = {0, -1, 0},
+                          .radius_mm = 4.0,
+                          .arc_mm = 0.0};
+    std::array<TubeSample, 1> const path{only};
+    for (double const arc : {-1.0, 0.0, 1.0}) expectSameSample(tubeSampleAt(path, arc), only);
+}
+
+}  // namespace
+}  // namespace unbound::render
