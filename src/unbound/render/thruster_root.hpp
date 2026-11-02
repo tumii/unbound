@@ -10,8 +10,7 @@
 // Where each thruster of a suit grows from the drawn body: cast once per suit on the rest body.
 namespace unbound::render {
 
-/// \brief How far the lower row of lower-back roots sits below the upper row (mm), so the roots of
-///   five pods per side stay apart (engineering).
+/// \brief How far the lower row of lower-back roots sits below the upper row (mm) (engineering).
 inline constexpr double k_root_stagger_mm = 36.0;
 /// \brief How far the upper row of lower-back roots sits below the stow floor (mm) (engineering).
 inline constexpr double k_root_floor_margin_mm = 12.0;
@@ -43,7 +42,7 @@ struct ThrusterRoot {
 ///   centre. Rules:
 ///   - every chest pod but `k_shoulder`: `bone == k_pelvis`. Per side the pods sort by `|right|`,
 ///     ties by index; pod `i` of `n` sits at height `u = stow_floor_up - k_root_floor_margin_mm`
-///     when some lower-back pod of its side has a lower centre, so it heads upward, else `u` less
+///     when some lower-back pod of its side has a lower centre, else `u` less
 ///     `k_root_stagger_mm`, and across `k_root_band_span (i + 1/2) / n W(u)`, `W` the drawn
 ///     pelvis's half width at that height (its top's above the pelvis, its bottom's below). Cast
 ///     from behind the body along `+forward` onto the drawn pelvis, abdomen and hip joints. So
@@ -65,7 +64,8 @@ struct ThrusterRoot {
 ///     >= cos 45°` whenever `n` and `w` do not point apart.
 ///   On a trunk `thrusterStalk(root, tangent, c, e, ...)` of any jet direction `e` allowed by
 ///   `thrusterForbiddenMask`, with the root and `c` at rest: every sample past the first stays
-///   ahead of the root, `(p - point) · tangent > 0`. At rest, along `k_thruster_idle_axis`, no
+///   ahead of the root (the rest pose and the allowed jets only; trunks on a posed body are not
+///   covered), `(p - point) · tangent > 0`. At rest, along `k_thruster_idle_axis`, no
 ///   sample lies deeper inside the drawn body than its radius plus `k_root_sink_mm`. A cast that
 ///   misses is a programming error on a shipped suit: the first call throws
 ///   `std::bad_optional_access`. Thread safe, deterministic.

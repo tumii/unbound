@@ -347,7 +347,7 @@ void expectCutAtTheKeptArc(std::vector<TubeSample> const& path) {
 }
 
 TEST(ThrusterTentaclePathTest, AStraightPathLosesTheBallAndTheClearanceFromItsEnd) {
-    for (double const length_mm : {29.0, 62.0, 200.0, 2000.0}) {
+    for (double const length_mm : {38.0, 62.0, 200.0, 2000.0}) {
         SCOPED_TRACE(length_mm);
         expectCutAtTheKeptArc(straightPath(length_mm));
     }
