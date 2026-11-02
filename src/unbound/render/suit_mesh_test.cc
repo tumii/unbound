@@ -6159,6 +6159,23 @@ TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
     }
 }
 
+// The rings are polygons of the drawn ellipses, so the perimeter holds to the chords' error.
+TEST_P(GrownMuscleTest, EveryFootVertexCarriesTheLargestRingsPerimeterAsItsGirth) {
+    EntityMeshData const& base = layers()[rightIndex(BodyPartKind::k_foot)].base;
+    auto const segments = static_cast<std::size_t>(k_loft_segments);
+    ASSERT_GT(base.vertices.size(), 2u);
+    double largest = 0.0;
+    for (std::size_t r = 0; r < (base.vertices.size() - 2) / segments; ++r) {
+        double perimeter = 0.0;
+        for (std::size_t j = 0; j < segments; ++j) {
+            perimeter += dist(v3(base.vertices[(r * segments) + j].position),
+                              v3(base.vertices[(r * segments) + ((j + 1) % segments)].position));
+        }
+        largest = std::max(largest, perimeter);
+    }
+    EXPECT_NEAR(base.vertices[0].skin_girth_mm, largest, 0.01 * largest);
+}
+
 TEST_P(GrownMuscleTest, TheLeftFootIsTheRightMirroredWithItsRingStillTurningAboutTheAxis) {
     std::size_t const r = rightIndex(BodyPartKind::k_foot);
     std::size_t l = r;
@@ -6600,6 +6617,22 @@ TEST(CoreDomeShellTest, EveryShellSurfaceKeepsItsClearancesBetweenItsVertices) {
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+// The milk shader's soft edge reads this share, on both sides of the body.
+TEST(CoreDomeShellTest, EveryShellRunsItsEdgeShareFromTheCentreToItsRim) {
+    int shells = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        EntityMeshData const& shell = domeLayers()[i].shell;
+        if (shell.vertices.empty()) continue;
+        SCOPED_TRACE(i);
+        ++shells;
+        auto const [low, high] = std::ranges::minmax_element(
+            shell.vertices, {}, [](EntityVertex const& v) { return v.skin_t_mm; });
+        EXPECT_EQ(low->skin_t_mm, 0.0f);
+        EXPECT_EQ(high->skin_t_mm, 1.0f);
+    }
+    EXPECT_GT(shells, 0);
 }
 
 TEST(CoreDomeShellTest, ALeftShellIsItsRightTwinsMirroredInX) {

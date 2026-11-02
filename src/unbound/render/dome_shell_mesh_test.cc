@@ -209,6 +209,26 @@ TEST_P(BuildDomeShellTest, ExactlyTheRimsVerticesHaveTheRimTone) {
     }
 }
 
+TEST_P(BuildDomeShellTest, AFaceVertexCarriesItsRingShareAndARimVertexOne) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeShell(s);
+    std::size_t const grid = gridPoints(s);
+    ASSERT_EQ(m.vertices.size(), rimStart(s) + (4 * static_cast<std::size_t>(s.segments)));
+    for (std::size_t face = 0; face < 2; ++face) {
+        EXPECT_EQ(m.vertices[face * grid].skin_t_mm, 0.0f);
+        for (int k = 1; k <= s.rings; ++k) {
+            for (int j = 0; j < s.segments; ++j) {
+                std::size_t const at =
+                    (face * grid) + 1 + (static_cast<std::size_t>(k - 1) * s.segments) + j;
+                EXPECT_FLOAT_EQ(m.vertices[at].skin_t_mm, static_cast<float>(k) / s.rings) << at;
+            }
+        }
+    }
+    for (std::size_t i = rimStart(s); i < m.vertices.size(); ++i) {
+        EXPECT_EQ(m.vertices[i].skin_t_mm, 1.0f) << i;
+    }
+}
+
 TEST_P(BuildDomeShellTest, WithARimToneEqualToTheToneEveryVertexHasIt) {
     DomeShellShape s = shape();
     s.rim_tone = s.tone;
