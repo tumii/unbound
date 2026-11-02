@@ -4956,7 +4956,8 @@ TEST_P(FacetedPlatesTest, TheChinPlatesSitOutsideTheMercHelmet) {
     std::size_t const head = partIndex(body(), BodyPartKind::k_head);
     FrameOffsetMm const joint = jointOf(body()[head]);
     for (EntityVertex const& v : layers()[head].armor.vertices) {
-        if (v.tone != k_primary_tone) continue;
+        // The skirt's walls and back root into the helmet by design.
+        if (v.tone != k_primary_tone || v.normal[2] < 0.5f) continue;
         V3 const p = bodyFramePoint(v, joint);
         EXPECT_GE(
             helmetStyleOutsideMm(GetParam(), render::HelmetStyle::k_slit_visor, p[0], p[1], p[2]),
@@ -5341,10 +5342,14 @@ void expectSlabOffThePlate(EntityMeshData const& m, std::size_t grid, V3 const& 
     for (std::size_t v = slab; v < standoffs; ++v) {
         V3 const p = v3(m.vertices[v].position);
         if (dot(v3(m.vertices[v].normal), n) > 0.5) {
+            // A side face lit as the outer face has the partner above instead.
             V3 const below = sub(p, scale(n, thickness));
+            V3 const above = add(p, scale(n, thickness));
             bool const found = std::ranges::any_of(
                 std::span(m.vertices).subspan(slab, k_shoulder_plate_vertices),
-                [&](EntityVertex const& o) { return dist(v3(o.position), below) < 0.02; });
+                [&](EntityVertex const& o) {
+                    return dist(v3(o.position), below) < 0.02 || dist(v3(o.position), above) < 0.02;
+                });
             EXPECT_TRUE(found);
         }
         if (dot(v3(m.vertices[v].normal), n) > -0.5) continue;
