@@ -65,32 +65,33 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   1)` and `k_flat_entity_lighting` the output equals the one-colour shader's for every colour
 ///   within [0, 1]; with `glow[0] == 0` it equals the unlit-plus-key-light colour.
 ///   A fragment of a draw whose `view.w` is `skinPatternSwitch(SkinPattern::k_milk_shell)` ignores
-///   the lights: with `P` its palette entry paled toward white, `f = |dot(n, view)|`, `ρ` the
-///   vertex's `skin_t_mm`, its colour is `P` times a body brightness rising with `glow.x`, capped,
-///   plus one broad white highlight; its alpha is the palette's, times a fade to 0 as `ρ` nears 1
-///   and a fade toward the silhouette as `f` nears 0. At `glow.x` 0 the body stays at its base
-///   brightness: the shell glows of itself, `glow_percent` only adds to it.
-///   A fragment of a draw whose `view.w` is `skinPatternSwitch(SkinPattern::k_glass_orb)`: with `h`
-///   its palette entry scaled to peak 1 (zero for black), `f` as above, a dark gloss base, the
-///   key light's shading across the sphere, the inner glow `h` weighted toward `f = 1` (rising
-///   with `glow.x`, saturating at `glow.x` 1, so its peak channel stays well under 1 and the hue
-///   holds at any `glow_percent`), a pale edge reflection as `f` nears 0 and one small white
-///   highlight, the only term that may reach 1. Alpha the palette's.
-///   A mail fragment of a draw whose `view.w` is `skinPatternSwitch(SkinPattern::k_plate_mail)`
-///   takes `palette[k_primary].rgb * k_mail_primary_shade * shade`, its normal leaned by
-///   `k_mail_tilt * tilt` along the mail axis, the `k_primary` highlight and no emissive term,
-///   with `{shade, tilt} = mailPatternAt(model position, axis, footprint)`
-///   (render/mail_pattern.hpp; the footprint is `max(fwidth(t / P), fwidth(arc / W))`).
-///   With `SkinPattern::k_hex_lattice`, and `{shade, tilt, tilt_around, seam} = hexLatticeAt(arc,
-///   t, footprint_arc, footprint_t)`, it takes colour `mix(palette[k_undersuit].rgb * shade,
-///   palette[k_secondary].rgb, seam)` and alpha `palette[k_undersuit].a`, its normal leaned by
-///   `tilt` along the mail axis and by `tilt_around` toward increasing arc (model
-///   `cross(axis, normal)` through the normal matrix, normalised; no lean when shorter than 1e-3),
-///   the `k_primary` highlight times `1 - seam`, and the emissive term `hue(palette[k_secondary]) *
-///   glow.x * k_hex_seam_glow_share * seam`, independent of `tone_glow`. With
-///   `SkinPattern::k_rough_skin`, and the sample of `roughSkinAt`, it takes colour
-///   `palette[k_undersuit].rgb * shade`, alpha and lean as the hex lattice's, the `k_primary`
-///   highlight times `k_skin_specular_gain` and no emissive term. With `cap = 1 -
+///   the lights: with `P` its palette entry barely paled toward white, `f = |dot(n, view)|`, `ρ`
+///   the vertex's `skin_t_mm`, its colour is `P` times a body brightness rising with `glow.x`,
+///   capped at 1 and shaded down as `f` falls, plus one broad faint white sheen, so before blending
+///   a white core peaks about 1 and blended stays below clipping; its alpha is the palette's, times
+///   a fade to a faint floor, never 0, as `ρ` nears 1 and a fade toward the silhouette as `f` nears
+///   0. At `glow.x` 0 the body stays at its base brightness: the shell glows of itself,
+///   `glow_percent` only adds to it. A fragment of a draw whose `view.w` is
+///   `skinPatternSwitch(SkinPattern::k_glass_orb)`: with `h` its palette entry scaled to peak 1
+///   (zero for black), `f` as above, a dark gloss base, the key light's shading across the sphere,
+///   the inner glow `h`, weaker on an unsaturated `h`, weighted toward `f = 1` (rising with
+///   `glow.x`, saturating at `glow.x` 1, so its peak channel stays well under 1 and the hue holds
+///   at any `glow_percent`), a pale edge reflection as `f` nears 0 and one small white highlight,
+///   the only term that may reach 1. Alpha the palette's. A mail fragment of a draw whose `view.w`
+///   is `skinPatternSwitch(SkinPattern::k_plate_mail)` takes `palette[k_primary].rgb *
+///   k_mail_primary_shade * shade`, its normal leaned by `k_mail_tilt * tilt` along the mail axis,
+///   the `k_primary` highlight and no emissive term, with `{shade, tilt} = mailPatternAt(model
+///   position, axis, footprint)` (render/mail_pattern.hpp; the footprint is `max(fwidth(t / P),
+///   fwidth(arc / W))`). With `SkinPattern::k_hex_lattice`, and `{shade, tilt, tilt_around, seam} =
+///   hexLatticeAt(arc, t, footprint_arc, footprint_t)`, it takes colour
+///   `mix(palette[k_undersuit].rgb * shade, palette[k_secondary].rgb, seam)` and alpha
+///   `palette[k_undersuit].a`, its normal leaned by `tilt` along the mail axis and by `tilt_around`
+///   toward increasing arc (model `cross(axis, normal)` through the normal matrix, normalised; no
+///   lean when shorter than 1e-3), the `k_primary` highlight times `1 - seam`, and the emissive
+///   term `hue(palette[k_secondary]) * glow.x * k_hex_seam_glow_share * seam`, independent of
+///   `tone_glow`. With `SkinPattern::k_rough_skin`, and the sample of `roughSkinAt`, it takes
+///   colour `palette[k_undersuit].rgb * shade`, alpha and lean as the hex lattice's, the
+///   `k_primary` highlight times `k_skin_specular_gain` and no emissive term. With `cap = 1 -
 ///   smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end, |dot(n, axis)|)` the sample `{shade,
 ///   tilt, tilt_around, seam}` first becomes `{mix(1, shade, cap), cap tilt, cap tilt_around,
 ///   seam}`. Their

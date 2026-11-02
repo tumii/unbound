@@ -153,7 +153,7 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms, k_first_
 ///   `frame_forward`), then, when `armor` and `armor_mesh[s][i]` has a value, that mesh on the same
 ///   frame, both with the `SuitMeshDraw::skin` of the rule there, then, when `armor` and
 ///   `shell_mesh[s][i]` has a value, that mesh on the same frame with `translucent` true and `skin`
-///   `k_none`; then the left hand's seven boxes
+///   `k_milk_shell`; then the left hand's seven boxes
 ///   in `HandPart` order, then the right hand's, each `hand_mesh[s][p]` on its box of
 ///   `humanHandPoses(state, aim, now, motion)` (origin the box centre, axes the box's `right`,
 ///   `up`, `forward`; `skin` `k_none`).

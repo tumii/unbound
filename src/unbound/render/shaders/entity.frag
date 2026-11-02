@@ -93,17 +93,21 @@ const int k_skin_glass_orb = 5;
 const float k_orb_base = 0.03;
 const float k_orb_shade = 0.1;
 const float k_orb_glow = 0.6;
+const float k_orb_glow_white = 0.38;
 const float k_orb_glow_power = 2.5;
 const float k_orb_edge = 0.14;
 const float k_orb_gloss = 0.95;
 const float k_orb_gloss_power = 160.0;
-const float k_milk_pale_share = 0.25;
-const float k_milk_body = 0.75;
-const float k_milk_body_max = 1.25;
+const float k_milk_pale_share = 0.06;
+const float k_milk_body = 0.55;
+const float k_milk_body_glow = 0.55;
+const float k_milk_side_shade = 0.6;
+const float k_milk_edge_floor = 0.12;
+const float k_milk_body_max = 1.0;
 const float k_milk_edge_start = 0.45;
 const float k_milk_silhouette_alpha = 0.35;
-const float k_milk_gloss = 0.5;
-const float k_milk_gloss_power = 40.0;
+const float k_milk_gloss = 0.2;
+const float k_milk_gloss_power = 10.0;
 const float k_mail_scale_width_mm = 50.0;
 const float k_mail_row_pitch_mm = 48.0;
 const float k_mail_round_depth = 0.5;
@@ -292,8 +296,11 @@ void main() {
         float gloss = k_milk_gloss * pow(max(dot(n, milk_half), 0.0), k_milk_gloss_power);
         float facing = smoothstep(0.1, 0.8, abs(dot(n, u.view.xyz)));
         float edge = 1.0 - smoothstep(k_milk_edge_start, 1.0, v_skin_t_mm);
-        out_color = vec4(pale * min(k_milk_body + u.glow.x, k_milk_body_max) + gloss,
-                         color.a * edge * mix(k_milk_silhouette_alpha, 1.0, facing));
+        float body = min(k_milk_body + k_milk_body_glow * u.glow.x, k_milk_body_max) *
+                     mix(k_milk_side_shade, 1.0, facing);
+        out_color = vec4(pale * body + gloss,
+                         color.a * mix(k_milk_edge_floor, 1.0, edge) *
+                             mix(k_milk_silhouette_alpha, 1.0, facing));
         return;
     }
     if (skin_pattern == k_skin_glass_orb) {
@@ -302,11 +309,12 @@ void main() {
         vec3 orb_light = normalize(k_light_dir);
         float orb_facing = abs(dot(n, u.view.xyz));
         float orb_shade = max(dot(n, orb_light), 0.0);
+        float orb_sat = sqrt(1.0 - min(min(hue.r, hue.g), hue.b));
         float inner = pow(orb_facing, k_orb_glow_power) * (0.5 + 0.5 * min(u.glow.x, 1.0));
         float orb_gloss =
             k_orb_gloss * pow(max(dot(n, normalize(orb_light + u.view.xyz)), 0.0), k_orb_gloss_power);
         vec3 orb = vec3(k_orb_base + k_orb_shade * orb_shade) +
-                   hue * (k_orb_glow * inner + k_orb_shade * orb_shade) +
+                   hue * (mix(k_orb_glow_white, k_orb_glow, orb_sat) * inner + k_orb_shade * orb_shade) +
                    vec3(k_orb_edge * pow(1.0 - orb_facing, 3.0));
         out_color = vec4(orb + orb_gloss, color.a);
         return;

@@ -28,7 +28,7 @@ enum class SkinPattern : std::uint8_t {
 
 /// \brief The value `shaders/entity.frag` reads from `EntityFragUniforms::view[3]` for `pattern`:
 ///   the enumerator's integer value as a float (`k_none` 0, `k_plate_mail` 1, `k_hex_lattice` 2,
-///   `k_rough_skin` 3). Pure.
+///   `k_rough_skin` 3, `k_milk_shell` 4, `k_glass_orb` 5). Pure.
 [[nodiscard]] constexpr float skinPatternSwitch(SkinPattern pattern) {
     return static_cast<float>(pattern);
 }
