@@ -802,3 +802,6 @@ render:sign_mesh -> render:segment_font
 render:backend_3d -> render:sign_mesh
 render:tube_path -> common
 render:entity_effects -> render:tube_path
+render:thruster_stalk -> common
+render:thruster_stalk -> render:tube_path
+render:entity_effects -> render:thruster_stalk

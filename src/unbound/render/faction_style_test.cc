@@ -77,10 +77,14 @@ TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetMercsArmourA
         expected.mesh.skin = factionStyle(faction).mesh.skin;
         expected.mesh.helmet = factionStyle(faction).mesh.helmet;
         if (faction == Faction::k_merc) expected.mesh.armour = ArmourStyle::k_faceted_plates;
-        if (faction == Faction::k_core) expected.arms = RobotArmStyle::k_tentacle;
+        if (faction == Faction::k_core) {
+            expected.arms = RobotArmStyle::k_tentacle;
+            expected.thrusters = ThrusterStyle::k_tentacle_stalk;
+        }
         if (faction == Faction::k_deep) {
             expected.arms = RobotArmStyle::k_telescoping;
             expected.aux_arms = AuxArmStyle::k_telescoping;
+            expected.thrusters = ThrusterStyle::k_antenna_stalk;
         }
         EXPECT_EQ(factionStyle(faction), expected);
     }
