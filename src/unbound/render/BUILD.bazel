@@ -1707,7 +1707,6 @@ cc_test(
     deps = [
         ":anatomy_mesh",
         ":core_muscle",
-        ":dome_shell_mesh",
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",

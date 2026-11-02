@@ -21,10 +21,10 @@
 // submission code in entity_effects.cpp / main.cpp.
 namespace unbound::render {
 
-/// \brief The draw alpha of the CORE heavy's dome shells: the muscles read through them.
-inline constexpr float k_core_dome_alpha = 0.55f;
-/// \brief The share of the seam glow a dome's edge band draws at.
-inline constexpr float k_core_dome_rim_glow_share = 0.7f;
+/// \brief The draw alpha of the CORE heavy's dome shells: milky, the muscles read faintly through.
+inline constexpr float k_core_dome_alpha = 0.7f;
+/// \brief The share of the suit glow a dome shell draws at.
+inline constexpr float k_core_dome_glow_share = 0.25f;
 
 // The 3D shield shell's own translucency; its rgb is the agent's resolved effect colour. An agent's
 // shell/border is invisible except while flashing (render::shieldFlashAlpha) -- 2D draws the border
