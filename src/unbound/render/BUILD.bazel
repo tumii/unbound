@@ -1393,6 +1393,21 @@ cc_test(
     ],
 )
 
+# MERC's plate set, ridge rule, edged tube and reach. Pure, no SDL.
+cc_library(
+    name = "merc_armour_mesh",
+    srcs = ["merc_armour_mesh.cpp"],
+    hdrs = ["merc_armour_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":plate_mesh",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
@@ -1457,6 +1472,7 @@ cc_library(
         ":loft_mesh",
         ":mail_pattern",
         ":mannequin_mesh",
+        ":merc_armour_mesh",
         ":mount_mesh",
         ":plate_mesh",
         ":surface_hit",

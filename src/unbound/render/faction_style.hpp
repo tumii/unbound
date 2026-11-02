@@ -37,9 +37,10 @@ inline constexpr std::size_t k_faction_count = 3;
 ///   2, heavy 4) and two blades sweeping back from the sides of the head (MERC).
 enum class HelmetStyle : std::uint8_t { k_compound_optics, k_twin_domes, k_slit_visor };
 
-/// \brief The armour layer a suit mesh draws. `k_scale_plates`: the chevron cascades, hulls,
-///   greaves and heavy shells of `armorLayout`.
-enum class ArmourStyle : std::uint8_t { k_scale_plates };
+/// \brief The armour layer a suit mesh draws. `k_scale_plates`: DEEP's chevron cascades, hulls,
+///   greaves and heavy shells (`armorLayout`). `k_faceted_plates`: MERC's flat faceted plates
+///   (`mercArmour`, render/merc_armour_mesh.hpp).
+enum class ArmourStyle : std::uint8_t { k_scale_plates, k_faceted_plates };
 
 /// \brief The pattern on a suit's undersuit (render/mail_pattern.hpp). `k_plate_mail`: DEEP's
 ///   small staggered plates with a rounded lower edge, each lapping the row below
