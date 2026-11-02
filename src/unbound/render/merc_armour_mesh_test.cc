@@ -528,6 +528,8 @@ TEST(MercArmourReachTest, TheChestAndShoulderAddTheirShellsStackOnlyWithTheShell
 
 TEST(SelfGlowTest, TheWeightedSeamPeakStaysBelowTheBloomThreshold) {
     EXPECT_LT(k_tone_self_glow_weight * render::k_glow_peak_suit_seam, render::k_bloom_threshold);
+    EXPECT_LT(k_tone_ember_weight * render::k_glow_peak_suit_seam, render::k_bloom_threshold)
+        << "a shell's ember stays dull";
 }
 
 }  // namespace

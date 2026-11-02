@@ -2311,6 +2311,7 @@ cc_library(
 cc_test(
     name = "entity_vertex_test",
     srcs = ["entity_vertex_test.cc"],
+    data = ["shaders/entity.frag"],
     deps = [
         ":entity_vertex",
         "@googletest//:gtest",
