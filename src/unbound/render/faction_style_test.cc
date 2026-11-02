@@ -70,13 +70,14 @@ TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
     }
 }
 
-TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultStyleOnlyInItsSkinHelmetAndMercsArmour) {
+TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetMercsArmourAndCoresArms) {
     for (Faction const faction : k_factions) {
         SCOPED_TRACE(factionIndex(faction));
         FactionStyle expected{};
         expected.mesh.skin = factionStyle(faction).mesh.skin;
         expected.mesh.helmet = factionStyle(faction).mesh.helmet;
         if (faction == Faction::k_merc) expected.mesh.armour = ArmourStyle::k_faceted_plates;
+        if (faction == Faction::k_core) expected.arms = RobotArmStyle::k_tentacle;
         EXPECT_EQ(factionStyle(faction), expected);
     }
 }
@@ -100,6 +101,13 @@ TEST(FactionStyleTest, OnlyMercWearsFacetedPlates) {
     EXPECT_EQ(factionStyle(Faction::k_merc).mesh.armour, ArmourStyle::k_faceted_plates);
     EXPECT_EQ(factionStyle(Faction::k_core).mesh.armour, ArmourStyle::k_scale_plates);
     EXPECT_EQ(factionStyle(Faction::k_deep).mesh.armour, ArmourStyle::k_scale_plates);
+}
+
+TEST(FactionStyleTest, OnlyCoreDrawsTentacleArms) {
+    EXPECT_EQ(FactionStyle{}.arms, RobotArmStyle::k_jointed);
+    EXPECT_EQ(factionStyle(Faction::k_core).arms, RobotArmStyle::k_tentacle);
+    EXPECT_EQ(factionStyle(Faction::k_merc).arms, RobotArmStyle::k_jointed);
+    EXPECT_EQ(factionStyle(Faction::k_deep).arms, RobotArmStyle::k_jointed);
 }
 
 TEST(FactionStyleTest, DefaultStylesCompareEqual) {

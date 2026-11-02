@@ -88,6 +88,11 @@ static_assert(k_glow_peak_suit_seam < k_bloom_threshold);
 /// The stripes along the tube arms glow faintly in the body colour, so the bloom pass picks them
 /// up.
 inline constexpr GlowLevel k_glow_tube_stripe = GlowLevel::k_faint;
+/// The emissive peak of the stripes along a tentacle: a thin line in a dark shade of the player
+/// colour. Below the bloom threshold and below the clip, so the line has no halo and two player
+/// colours stay apart.
+inline constexpr float k_glow_peak_tentacle_stripe = 0.75f;
+static_assert(k_glow_peak_tentacle_stripe < k_bloom_threshold);
 /// The suit's optics (the eye orbs). Faint: a small halo in the player's colour around each orb.
 /// The orb's core keeps that colour because it is drawn in a dark shade of it (`eyeOrbColor`,
 /// entity_visual_tuning.hpp), not because of this level: drawn in the full colour, the lit colour
