@@ -39,9 +39,11 @@ struct FacetedFace {
 /// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces);
 
-/// \brief How far (mm) a lit chevron's bevel rises from its top edge to its row 1: shallow, so the
-///   lit slant is a line seen from above as well as from the front (engineering).
-inline constexpr float k_chevron_lip_rise_mm = 1.0f;
+/// \brief How far (mm) a lit chevron's bevel rises from its top edge to its row 1: with the 6 mm
+/// lip
+///   band the lit slant shows about 4 mm from 80 degrees above, 2 to 2.5 pixels at 1.5 m, an
+///   unbroken line; the rest of the top edge stays a dark step between lines.
+inline constexpr float k_chevron_lip_rise_mm = 3.0f;
 
 /// \brief How far the outer layer of a shell plate is inset from the inner layer's edges, as a
 ///   share of the grid's parameter range at every edge (engineering).

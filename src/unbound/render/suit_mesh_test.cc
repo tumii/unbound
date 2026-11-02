@@ -4354,7 +4354,7 @@ TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongI
     std::vector<V3> first;
     for (std::size_t v = 0; v < a.pelvis_chevrons * k_torso_chevron_vertices; ++v) {
         V3 const p = bodyFramePoint(pm.vertices[v], jointOf(body()[pv]));
-        if (outside(body()[pv], p) >= gs + 1.5) continue;
+        if (outside(body()[pv], p) >= gs + k_chevron_lip_rise_mm + 0.5) continue;
         pel.push_back(p);
         if (v < k_torso_chevron_vertices) first.push_back(p);
     }
