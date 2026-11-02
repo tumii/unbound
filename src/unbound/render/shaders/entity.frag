@@ -111,6 +111,8 @@ const float k_skin_crevice_shade = 0.35;
 const float k_skin_specular_gain = 1.6;
 const float k_skin_fade_start = 0.25;
 const float k_skin_fade_end = 0.5;
+const float k_skin_cap_fade_start = 0.5;
+const float k_skin_cap_fade_end = 0.85;
 const float k_sqrt3 = 1.7320508;
 const float k_tau = 6.2831853;
 
@@ -269,6 +271,9 @@ void main() {
         skin_sample = hexLattice();
     } else if (skin_pattern == k_skin_rough_skin) {
         skin_sample = roughSkin();
+        float cap = 1.0 - smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end,
+                                       abs(dot(n, normalize(v_mail_axis + vec3(1e-6)))));
+        skin_sample = vec4(mix(1.0, skin_sample.x, cap), cap * skin_sample.yz, skin_sample.w);
     }
     float emissive_scale = 1.0;
     float specular_scale = 1.0;

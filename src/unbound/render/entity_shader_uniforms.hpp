@@ -78,7 +78,10 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   glow.x * k_hex_seam_glow_share * seam`, independent of `tone_glow`. With
 ///   `SkinPattern::k_rough_skin`, and the sample of `roughSkinAt`, it takes colour
 ///   `palette[k_undersuit].rgb * shade`, alpha and lean as the hex lattice's, the `k_primary`
-///   highlight times `k_skin_specular_gain` and no emissive term. Their
+///   highlight times `k_skin_specular_gain` and no emissive term. With `cap = 1 -
+///   smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end, |dot(n, axis)|)` the sample `{shade,
+///   tilt, tilt_around, seam}` first becomes `{mix(1, shade, cap), cap tilt, cap tilt_around,
+///   seam}`. Their
 ///   arc is `n H phi / (2 pi)` and their t `skin_t_mm n H / girth`, `n = skinRingCells(girth, H)`;
 ///   the arc's footprint comes from the ring's derivative, the t's from `fwidth(t / H)`.
 ///   With `view.w` 0 a mail fragment draws as its palette tone. A fragment whose vertex tone has
