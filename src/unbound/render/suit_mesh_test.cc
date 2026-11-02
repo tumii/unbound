@@ -4606,8 +4606,7 @@ TEST_P(FacetedPlatesTest, OnlyAShellHasStandoffs) {
             standoffs += v.tone == k_undersuit_tone ? 1u : 0u;
         }
         BodyPartKind const kind = body()[i].kind;
-        bool const shell = (kind == BodyPartKind::k_chest && plates().chest_shell) ||
-                           (kind == BodyPartKind::k_shoulder_joint && plates().shoulder_shell) ||
+        bool const shell = (kind == BodyPartKind::k_shoulder_joint && plates().shoulder_shell) ||
                            (kind == BodyPartKind::k_shin && plates().shin_shell) ||
                            (kind == BodyPartKind::k_foot && plates().boot_shell) ||
                            (kind == BodyPartKind::k_head && plates().chin_shell);
@@ -4973,6 +4972,143 @@ TEST_P(FacetedPlatesTest, TheTorsoPiecesRestGapsArePrinted) {
                 std::string(suit::name(GetParam())).c_str(),
                 span(BodyPartKind::k_chest).first - span(BodyPartKind::k_abdomen).second,
                 span(BodyPartKind::k_abdomen).first - span(BodyPartKind::k_pelvis).second);
+}
+
+// The scale-plate armour's geometry, quantised to 0.01 mm: a change here moves DEEP's plates.
+// Update the value only when DEEP's armour is meant to change.
+std::uint64_t scalePlateArmourHash(suit::SuitType suit) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (SuitPartMeshes const& layer : cachedLayers(suit)) {
+        for (EntityVertex const& v : layer.armor.vertices) {
+            for (float const c : v.position) {
+                hash ^= static_cast<std::uint64_t>(std::llround(c * 100.0f));
+                hash *= 1099511628211ULL;
+            }
+        }
+    }
+    return hash;
+}
+
+TEST(ScalePlateArmourTest, KeepsItsGeometry) {
+    EXPECT_EQ(scalePlateArmourHash(suit::SuitType::k_light), 4843400376531259627ULL);
+    EXPECT_EQ(scalePlateArmourHash(suit::SuitType::k_medium), 18117456609749986791ULL);
+    EXPECT_EQ(scalePlateArmourHash(suit::SuitType::k_heavy), 16234769834436966440ULL);
+}
+
+std::size_t heavyPartIndex(BodyPartKind kind) {
+    std::span<BodyPart const> const parts = suitCoreBody(suit::SuitType::k_heavy);
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (parts[i].kind == kind && parts[i].side != BodySide::k_left) return i;
+    }
+    return 0;
+}
+
+TEST(MercRidgeTest, TheBootRidgeStandsAPlateAboveTheScaleShell) {
+    std::size_t const i = heavyPartIndex(BodyPartKind::k_foot);
+    auto const top = [](EntityMeshData const& m, std::size_t cells) {
+        double best = -1e18;
+        for (std::size_t v = 0; v < 36 * cells; ++v) {
+            best = std::max(best, static_cast<double>(m.vertices[v].position[1]));
+        }
+        return best;
+    };
+    double const t = static_cast<double>(
+        armorLayout(suit::SuitType::k_heavy).plate_thickness.numerical_value_in(mm));
+    EXPECT_NEAR(top(cachedFaceted(suit::SuitType::k_heavy)[i].armor, 2) -
+                    top(cachedLayers(suit::SuitType::k_heavy)[i].armor, 4),
+                t, 0.01);
+}
+
+TEST(MercRidgeTest, TheShinShellsRidgeStandsAPlateOverItsPlainStack) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::size_t const i = heavyPartIndex(BodyPartKind::k_shin);
+    BodyPart const& part = suitCoreBody(suit)[i];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit)
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    double const t = static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
+    double const r_a = static_cast<double>(part.radius.numerical_value_in(mm));
+    double const r_b = static_cast<double>(part.end_radius.numerical_value_in(mm));
+    double const stack = ((1.0 + k_merc_edge_share) * ((r_a + r_b) / 2.0 + t)) +
+                         static_cast<double>(k_shell_gap.numerical_value_in(mm)) +
+                         static_cast<double>(k_shell_layer_gap.numerical_value_in(mm)) + (2.0 * t);
+    double best = -1e18;
+    V3 const a = rfu(part.a);
+    for (EntityVertex const& v : cachedFaceted(suit)[i].armor.vertices) {
+        V3 const p = bodyFramePoint(v, joint);
+        best = std::max(best, p[1] - a[1]);
+    }
+    EXPECT_GE(best, stack + t - 1.0);
+}
+
+TEST(MercRidgeTest, TheChestShellsPeakStandsItsStackAboveThePlates) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    EntityMeshData const& m = cachedFaceted(suit)[heavyPartIndex(BodyPartKind::k_chest)].armor;
+    double plate = -1e18;
+    double shell = -1e18;
+    for (std::size_t v = 0; v < m.vertices.size(); ++v) {
+        double const z = m.vertices[v].position[2];
+        (v < k_merc_chest_plate_vertices ? plate : shell) =
+            std::max(v < k_merc_chest_plate_vertices ? plate : shell, z);
+    }
+    double const t = static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
+    double const layer = static_cast<double>(k_chest_shell_layer.numerical_value_in(mm));
+    EXPECT_NEAR(shell - plate,
+                t + static_cast<double>(k_shell_gap.numerical_value_in(mm)) +
+                    static_cast<double>(k_shell_layer_gap.numerical_value_in(mm)) + (2.0 * layer),
+                0.01);
+}
+
+TEST(MercRidgeTest, TheChinPlatesPeakStandsAPlateOverItsPlainStack) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::size_t const i = heavyPartIndex(BodyPartKind::k_head);
+    BodyPart const& part = suitCoreBody(suit)[i];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit)
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    double best = -1e18;
+    for (EntityVertex const& v : cachedFaceted(suit)[i].armor.vertices) {
+        V3 const p = bodyFramePoint(v, joint);
+        best = std::max(
+            best, helmetStyleOutsideMm(suit, render::HelmetStyle::k_slit_visor, p[0], p[1], p[2]));
+    }
+    double const stack = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm)) +
+                         static_cast<double>(k_shell_layer_gap.numerical_value_in(mm)) +
+                         (2.0 * static_cast<double>(k_chest_shell_layer.numerical_value_in(mm)));
+    double const t = static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
+    EXPECT_GE(best, stack + t - 1.0);
+}
+
+TEST(MercRidgeTest, TheShoulderPlatesPeakStandsAPlateOverItsPlainStack) {
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::span<BodyPart const> const parts = suitCoreBody(suit);
+        std::size_t const i = heavyPartIndex(BodyPartKind::k_shoulder_joint);
+        std::size_t const arm = heavyPartIndex(BodyPartKind::k_upper_arm);
+        BodyPart ball = parts[i];
+        ball.radius =
+            static_cast<int>(std::floor(static_cast<double>(ball.radius.numerical_value_in(mm)) *
+                                        k_joint_draw_share)) *
+            mm;
+        FrameOffsetMm const joint =
+            suitSkeleton(suit)
+                .joint[static_cast<std::size_t>(bodyPartBones(parts[i].kind, parts[i].side).bone)];
+        double best = -1e18;
+        for (EntityVertex const& v : cachedFaceted(suit)[i].armor.vertices) {
+            if (v.tone == k_undersuit_tone) continue;
+            V3 const p = bodyFramePoint(v, joint);
+            best = std::max(best, std::min(bodyPartOutsideMm(ball, p[0], p[1], p[2]),
+                                           bodyPartOutsideMm(parts[arm], p[0], p[1], p[2])));
+        }
+        double const t =
+            static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
+        double const seat = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm));
+        double const shell = mercArmour(suit).shoulder_shell
+                                 ? (2.0 * t) +
+                                       static_cast<double>(k_shell_gap.numerical_value_in(mm)) +
+                                       static_cast<double>(k_shell_layer_gap.numerical_value_in(mm))
+                                 : 0.0;
+        EXPECT_GE(best, seat + t + t + shell - 1.0);
+    }
 }
 
 }  // namespace

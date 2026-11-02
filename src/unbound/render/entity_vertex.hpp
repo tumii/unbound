@@ -37,7 +37,7 @@ inline constexpr std::uint32_t k_tone_mail_axis_mask = 0x7u;
 inline constexpr std::uint32_t k_tone_self_glow_bit = 0x40u;
 /// \brief The share of a draw's emissive glow a self-glow vertex adds (mirrored in
 ///   shaders/entity.frag). Engineering, tuned in playtest.
-inline constexpr float k_tone_self_glow_weight = 0.3f;
+inline constexpr float k_tone_self_glow_weight = 0.1f;
 
 /// \brief The tone of a mail vertex of palette `palette` whose rows run along `along`:
 ///   `palette | k_tone_mail_bit | (along << k_tone_mail_axis_shift)`. Pure.

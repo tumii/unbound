@@ -75,10 +75,11 @@ layout(set = 3, binding = 0) uniform FragParams {
 // entities and terrain share one light direction.
 const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);  // normalized in main()
 
+// The self-glow share; source: render/entity_vertex.hpp. Keep the two in sync.
+const float k_tone_self_glow_weight = 0.1;
+
 // The skin pattern values and the pattern constants; source: render/mail_pattern.hpp. Keep the two in sync.
 const int k_skin_none = 0;
-// The self-glow share; source: render/entity_vertex.hpp. Keep the two in sync.
-const float k_tone_self_glow_weight = 0.3;
 const int k_skin_plate_mail = 1;
 const int k_skin_hex_lattice = 2;
 const int k_skin_rough_skin = 3;

@@ -224,6 +224,8 @@ TEST(BuildEdgedTubeTest, EveryTriangleFacesTheSideItsVertexNormalsDo) {
             V3 const facing = cross(sub(v3(m.vertices[m.indices[t + 1]].position), p0),
                                     sub(v3(m.vertices[m.indices[t + 2]].position), p0));
             if (len(facing) < 1e-6) continue;
+            // An end face keeps its wall's radial normal, so it lights as the wall.
+            if (std::fabs(dot(facing, frameOf(s).u)) > 0.99 * len(facing)) continue;
             EXPECT_GT(dot(facing, v3(m.vertices[m.indices[t]].normal)), 0.0) << t;
         }
     }
@@ -495,10 +497,11 @@ TEST(MercArmourReachTest, TheChestAndShoulderAddTheirShellsStackOnlyWithTheShell
     double const layer = k_chest_shell_layer.numerical_value_in(mm);
     suit::SuitType const medium = suit::SuitType::k_medium;
     suit::SuitType const heavy = suit::SuitType::k_heavy;
-    EXPECT_NEAR(mercArmourReachMm(medium, BodyPartKind::k_chest), gs + (3.0 * thicknessMm(medium)),
-                1e-4);
+    EXPECT_NEAR(mercArmourReachMm(medium, BodyPartKind::k_chest),
+                gs + (3.0 * thicknessMm(medium)) + k_merc_chest_stand_off_mm, 1e-4);
     EXPECT_NEAR(mercArmourReachMm(heavy, BodyPartKind::k_chest),
-                gs + (3.0 * thicknessMm(heavy)) + gaps + (2.0 * layer), 1e-4);
+                gs + (4.0 * thicknessMm(heavy)) + k_merc_chest_stand_off_mm + gaps + (2.0 * layer),
+                1e-4);
     EXPECT_NEAR(mercArmourReachMm(medium, BodyPartKind::k_shoulder_joint),
                 gs + (2.0 * thicknessMm(medium)), 1e-4);
     EXPECT_NEAR(mercArmourReachMm(heavy, BodyPartKind::k_shoulder_joint),

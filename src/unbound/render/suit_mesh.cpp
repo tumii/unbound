@@ -798,6 +798,7 @@ struct PartContext {
     double foot_growth;
     std::array<BodyPart, 3> strap_parts;
     BodyPart upper_arm;
+    BodyPart core_upper_arm;
     std::array<BodyPart, 2> hip_parts;
     BodyPart abdomen;
     FrameOffsetMm abdomen_joint;
@@ -1141,9 +1142,9 @@ EntityMeshData bootShellOver(P3 const& center, P3 const& half, std::span<double 
         double const half_height = half.y * depth;
         P3 const ring_center{center.x, sole + half_height, rear + (2.0 * half.z * along)};
         for (double const across : acrosses) {
-            double const rise = std::sqrt(1.0 - (across * across));
-            P3 const n = unitOrZero(P3{across / half_width, rise / half_height, 0.0});
-            P3 const point = ring_center + P3{across * half_width, half_height * rise, 0.0};
+            double const up = std::sqrt(1.0 - (across * across));
+            P3 const n = unitOrZero(P3{across / half_width, up / half_height, 0.0});
+            P3 const point = ring_center + P3{across * half_width, half_height * up, 0.0};
             double const offset = mercRidgeOffset(
                 static_cast<float>(gap), static_cast<float>(rise), static_cast<float>(across),
                 static_cast<float>(acrosses.back()), 0.0f, 0.0f, 0.0f, false);
@@ -1669,41 +1670,111 @@ std::vector<double> evenRows(double top, double bottom, int rows) {
     return heights;
 }
 
-/// \brief The ridge rule at height `y` of a plate from `top` to `bottom` whose ridge row lies at
-///   `y_ridge`, keel at `sigma = 0`.
-double crossedRidge(double base, double rise, double sigma, double sigma_max, double y,
-                    double y_ridge, double top, double bottom) {
-    double const half_span = y >= y_ridge ? top - y_ridge : y_ridge - bottom;
-    return mercRidgeOffset(static_cast<float>(base), static_cast<float>(rise),
-                           static_cast<float>(sigma), static_cast<float>(sigma_max),
-                           static_cast<float>(y), static_cast<float>(y_ridge),
-                           static_cast<float>(half_span), true);
+/// \brief The least slope (rise over run) of a torso facet, so that neighbouring facets differ
+///   clearly in tone. Engineering.
+constexpr double k_merc_torso_min_slope = 0.14;
+/// \brief The samples per side of the grid a torso facet is fitted over.
+constexpr int k_merc_fit_samples = 9;
+
+/// \brief The two to four planes of a torso piece, in the part's box frame: the height along `+z`
+///   at `(x, y)` is `peak - across |x| - (y >= y_ridge ? up (y - y_ridge) : down (y_ridge - y))`.
+struct TorsoFacets {
+    double peak = 0.0;
+    double across = 0.0;
+    double up = 0.0;
+    double down = 0.0;
+    double y_ridge = 0.0;
+};
+
+/// \brief The height of `facets` at `(x, y)`.
+double facetHeight(TorsoFacets const& facets, double x, double y) {
+    double const above = y - facets.y_ridge;
+    return facets.peak - (facets.across * std::fabs(x)) -
+           (above >= 0.0 ? facets.up * above : -facets.down * above);
+}
+
+/// \brief The half width of a torso piece at height `y`: `sigma_max hx(y)`, scaled linearly from 1
+///   at the top height to `narrowing` at the bottom height.
+double footprintAt(TorsoBox const& box, std::span<double const> heights, double sigma_max,
+                   double narrowing, double y) {
+    double const along = (heights.front() - y) / (heights.front() - heights.back());
+    return sigma_max * (1.0 + ((narrowing - 1.0) * along)) * halfWidthAt(box, y);
+}
+
+/// \brief The planes of a torso piece over `heights`: `across` and, with a ridge row at `ridge`,
+///   `up` and `down` follow the part's fall from the ridge to the piece's edge plus `t` over the
+///   run, at least `k_merc_torso_min_slope`; without a ridge row one plane on each side of the
+///   keel, tilted as the part's front. `peak` is the lowest that keeps the facets
+///   `k_plate_seat_gap` in front of every cast sample and every front vertex of `base` inside the
+///   piece's footprint, so nothing of the undersuit shows through.
+TorsoFacets fitFacets(CastFrame const& frame, TorsoBox const& box, EntityMeshData const& base,
+                      std::span<double const> heights, std::optional<double> const& ridge,
+                      double sigma_max, double narrowing, double t) {
+    auto const front_at = [&](double x, double y) {
+        std::optional<SeatedPoint> const hit = frontSeat(frame, box, x, y, 0.0);
+        return hit.has_value() ? std::optional<double>(hit->point.z) : std::nullopt;
+    };
+    double const top = heights.front();
+    double const bottom = heights.back();
+    double const y_ridge = ridge.value_or(top);
+    auto const slope = [&](double x_0, double y_0, double x_1, double y_1) {
+        std::optional<double> const from = front_at(x_0, y_0);
+        std::optional<double> const to = front_at(x_1, y_1);
+        double const run = std::hypot(x_1 - x_0, y_1 - y_0);
+        double const fall = from.has_value() && to.has_value() ? *from - *to : 0.0;
+        return std::max((fall + t) / run, k_merc_torso_min_slope);
+    };
+    double const x_edge = footprintAt(box, heights, sigma_max, narrowing, y_ridge);
+    TorsoFacets facets{.across = slope(0.0, y_ridge, x_edge, y_ridge), .y_ridge = y_ridge};
+    if (ridge.has_value()) {
+        facets.up = slope(0.0, y_ridge, 0.0, top);
+        facets.down = slope(0.0, y_ridge, 0.0, bottom);
+    } else {
+        std::optional<double> const upper = front_at(0.0, top);
+        std::optional<double> const lower = front_at(0.0, bottom);
+        facets.down =
+            upper.has_value() && lower.has_value() ? (*upper - *lower) / (top - bottom) : 0.0;
+    }
+    double peak = -std::numeric_limits<double>::infinity();
+    auto const keep_clear = [&](double x, double y, double z) {
+        peak = std::max(peak, z + mmD(k_plate_seat_gap) - facetHeight(facets, x, y));
+    };
+    for (int i = 0; i < k_merc_fit_samples; ++i) {
+        double const y = top + ((bottom - top) * i / (k_merc_fit_samples - 1));
+        double const reach = footprintAt(box, heights, sigma_max, narrowing, y);
+        for (int j = 0; j < k_merc_fit_samples; ++j) {
+            double const x = reach * (-1.0 + (2.0 * j / (k_merc_fit_samples - 1)));
+            std::optional<double> const z = front_at(x, y);
+            if (z.has_value()) keep_clear(x, y, *z);
+        }
+    }
+    for (EntityVertex const& vertex : base.vertices) {
+        P3 const p = toP3(vertex.position) - box.center;
+        if (p.z <= 0.0 || p.y > top || p.y < bottom) continue;
+        if (std::fabs(p.x) <= footprintAt(box, heights, sigma_max, narrowing, p.y)) {
+            keep_clear(p.x, p.y, p.z + box.center.z);
+        }
+    }
+    facets.peak = peak;
+    return facets;
 }
 
 /// \brief One single-layer piece of the torso plate on `box`: rows at `heights`, column `j` at
 ///   `σ_j s_i hx(y)` (`σ` = `columns`, `s_i` falling linearly from 1 at the top row to `narrowing`
-///   at the bottom row), ridge-rule offsets of base `k_plate_seat_gap` and rise `t` with the keel
-///   on the middle column and, with `y_ridge`, the ridge row at that height.
-EntityMeshData mercTorsoPiece(CastFrame const& frame, TorsoBox const& box,
-                              std::vector<double> const& heights,
-                              std::optional<double> const& y_ridge, double narrowing,
+///   at the bottom row), every grid point on `facets`, normals `+z`: each facet is one plane.
+EntityMeshData mercTorsoPiece(TorsoBox const& box, TorsoFacets const& facets,
+                              std::span<double const> heights, double narrowing,
                               std::array<double, 5> const& columns, double t) {
-    double const seat_gap = mmD(k_plate_seat_gap);
-    double const sigma_max = columns.back();
     auto const rows = static_cast<int>(heights.size());
     std::vector<std::optional<SeatedPoint>> points;
     for (int i = 0; i < rows; ++i) {
         double const y = heights[static_cast<std::size_t>(i)];
         double const share = 1.0 + ((narrowing - 1.0) * i / (rows - 1));
         for (double const sigma : columns) {
-            double const offset =
-                y_ridge.has_value()
-                    ? crossedRidge(seat_gap, t, sigma, sigma_max, y, *y_ridge, heights.front(),
-                                   heights.back())
-                    : mercRidgeOffset(static_cast<float>(seat_gap), static_cast<float>(t),
-                                      static_cast<float>(sigma), static_cast<float>(sigma_max),
-                                      0.0f, 0.0f, 0.0f, false);
-            points.push_back(frontSeat(frame, box, sigma * share * halfWidthAt(box, y), y, offset));
+            double const x = sigma * share * halfWidthAt(box, y);
+            points.push_back(SeatedPoint{
+                .point = P3{box.center.x + x, box.center.y + y, facetHeight(facets, x, y)},
+                .normal = P3{0.0, 0.0, 1.0}});
         }
     }
     return seatedPlate(points, rows, static_cast<int>(columns.size()), t, MeshTone::k_primary,
@@ -1711,44 +1782,42 @@ EntityMeshData mercTorsoPiece(CastFrame const& frame, TorsoBox const& box,
 }
 
 /// \brief The chest's MERC armour: the chest piece, 5 rows, then with `chest_shell` the coarse
-///   double shell.
+///   double shell, parallel to the plate's facets, `k_shell_gap + t` off
+///   its outer face, on `k_primary` standoffs.
 EntityMeshData mercChestArmour(BodyPart const& part, FrameOffsetMm joint, double t,
-                               MercArmour const& armour) {
+                               MercArmour const& armour, EntityMeshData const& base) {
     std::array<BodyPart, 1> const parts{part};
     CastFrame const frame{.parts = parts, .joint = joint};
     TorsoBox const box = torsoBox(part, joint);
     double const top = box.half.y - (box.rounding / 4.0);
     double const bottom = -box.half.y + box.rounding;
     double const ridge = k_merc_chest_ridge_share * box.half.y;
-    EntityMeshData mesh = mercTorsoPiece(
-        frame, box, {top, (top + ridge) / 2.0, ridge, (ridge + bottom) / 2.0, bottom}, ridge, 1.0,
-        k_merc_torso_columns, t);
+    std::array<double, 5> const heights{top, (top + ridge) / 2.0, ridge, (ridge + bottom) / 2.0,
+                                        bottom};
+    TorsoFacets const facets =
+        fitFacets(frame, box, base, heights, ridge, k_merc_torso_span, 1.0, t);
+    EntityMeshData mesh = mercTorsoPiece(box, facets, heights, 1.0, k_merc_torso_columns, t);
     if (!armour.chest_shell) return mesh;
-    double const shell_top = k_chest_shell_top_share * box.half.y;
-    double const shell_bottom = k_chest_shell_bottom_share * box.half.y;
-    double const base = mmD(k_plate_seat_gap) + t + mmD(k_shell_gap);
+    double const lift = t + mmD(k_shell_gap) + t;
     ShellPlateShape shape{
         .rows = k_merc_shell_grid,
         .cols = k_merc_shell_grid,
         .thickness = static_cast<float>(mmD(k_chest_shell_layer)),
         .layer_gap = static_cast<float>(mmD(k_shell_layer_gap)),
         .inset = k_shell_outer_inset,
-        .standoff = static_cast<float>(t + mmD(k_shell_gap)),
+        .standoff = static_cast<float>(lift - t),
         .standoff_half = static_cast<float>(k_shell_standoff_half_share * t),
         .tone = MeshTone::k_primary,
-        .standoff_tone = MeshTone::k_undersuit,
+        .standoff_tone = MeshTone::k_primary,
     };
-    for (double const y : evenRows(shell_top, shell_bottom, k_merc_shell_grid)) {
+    for (double const y :
+         {k_chest_shell_top_share * box.half.y, ridge, k_chest_shell_bottom_share * box.half.y}) {
         double const reach = k_chest_shell_span * halfWidthAt(box, y);
         for (int j = 0; j < k_merc_shell_grid; ++j) {
-            double const sigma = j - 1.0;
-            double const offset =
-                crossedRidge(base, t, sigma, 1.0, y, ridge, shell_top, shell_bottom);
-            std::optional<SeatedPoint> const point =
-                frontSeat(frame, box, sigma * reach, y, offset);
-            if (!point.has_value()) return mesh;
-            shape.inner.push_back(toFloat3(point->point));
-            shape.normal.push_back(toFloat3(point->normal));
+            double const x = (j - 1.0) * reach;
+            shape.inner.push_back(
+                toFloat3(P3{box.center.x + x, box.center.y + y, facetHeight(facets, x, y) + lift}));
+            shape.normal.push_back(toFloat3(P3{0.0, 0.0, 1.0}));
         }
     }
     appendMesh(mesh, buildShellPlate(shape));
@@ -1867,7 +1936,7 @@ EntityMeshData mercChinShell(suit::SuitType suit, FrameOffsetMm joint, double t)
 /// \brief The MERC armour of `part` (a centre or right-side part of `suit`) in the frame of its
 ///   bone, whose rest joint is `joint` (`buildSuitMeshes`' `k_faceted_plates` clauses).
 EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartContext const& context,
-                              suit::SuitType suit) {
+                              suit::SuitType suit, EntityMeshData const& base) {
     MercArmour const armour = mercArmour(suit);
     P3 const a = localPoint(part.a, joint);
     P3 const b = localPoint(part.b, joint);
@@ -1886,29 +1955,27 @@ EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartCon
     };
     switch (part.kind) {
         case BodyPartKind::k_chest:
-            return mercChestArmour(part, joint, t, armour);
-        case BodyPartKind::k_abdomen: {
-            if (!armour.abdomen_plate) return {};
-            std::array<BodyPart, 1> const parts{part};
-            TorsoBox const box = torsoBox(part, joint);
-            return mercTorsoPiece(CastFrame{.parts = parts, .joint = joint}, box,
-                                  evenRows(box.half.y - (box.rounding / 4.0), -box.half.y + t, 3),
-                                  std::nullopt, 1.0, k_merc_lower_torso_columns, t);
-        }
+            return mercChestArmour(part, joint, t, armour, base);
+        case BodyPartKind::k_abdomen:
         case BodyPartKind::k_pelvis: {
-            if (!armour.pelvis_plate) return {};
+            bool const abdomen = part.kind == BodyPartKind::k_abdomen;
+            if (!(abdomen ? armour.abdomen_plate : armour.pelvis_plate)) return {};
             std::array<BodyPart, 1> const parts{part};
             TorsoBox const box = torsoBox(part, joint);
-            return mercTorsoPiece(CastFrame{.parts = parts, .joint = joint}, box,
-                                  evenRows(box.half.y - t, -box.half.y + (2.0 * t), 3),
-                                  std::nullopt, k_merc_pelvis_narrowing, k_merc_lower_torso_columns,
-                                  t);
+            std::vector<double> const heights =
+                abdomen ? evenRows(box.half.y - (box.rounding / 4.0), -box.half.y + t, 3)
+                        : evenRows(box.half.y - t, -box.half.y + (2.0 * t), 3);
+            double const narrowing = abdomen ? 1.0 : k_merc_pelvis_narrowing;
+            TorsoFacets const facets =
+                fitFacets(CastFrame{.parts = parts, .joint = joint}, box, base, heights,
+                          std::nullopt, k_merc_lower_torso_columns.back(), narrowing, t);
+            return mercTorsoPiece(box, facets, heights, narrowing, k_merc_lower_torso_columns, t);
         }
         case BodyPartKind::k_shoulder_joint: {
             if (!armour.shoulder_plates) return {};
             BodyPart ball = part;
             ball.radius = static_cast<int>(std::floor(radius * k_joint_draw_share)) * mm;
-            std::array<BodyPart, 2> const parts{ball, context.upper_arm};
+            std::array<BodyPart, 2> const parts{ball, context.core_upper_arm};
             return mercShoulderArmour(CastFrame{.parts = parts, .joint = joint}, a, radius, t,
                                       armour, context.layout);
         }
@@ -2116,6 +2183,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     ArmorLayout const layout = armorLayout(suit);
     std::array<BodyPart, 3> strap_parts{};
     BodyPart upper_arm{};
+    BodyPart core_upper_arm{};
     std::array<BodyPart, 2> hip_parts{};
     BodyPart abdomen{};
     for (BodyPart const& part : suitBody(suit)) {
@@ -2132,6 +2200,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             hip_parts[1] = part;
         }
         if (part.kind == BodyPartKind::k_abdomen) abdomen = part;
+        if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
+            core_upper_arm = part;
+        }
         if (part.kind == BodyPartKind::k_neck) neck_radius = radiusMm(part);
         if (part.kind == BodyPartKind::k_shoulder_joint && part.side == BodySide::k_right) {
             shoulder_x = std::fabs(static_cast<double>(part.a.right.numerical_value_in(mm)));
@@ -2153,6 +2224,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         .foot_growth = bootGrowth(suit),
         .strap_parts = strap_parts,
         .upper_arm = upper_arm,
+        .core_upper_arm = core_upper_arm,
         .hip_parts = hip_parts,
         .abdomen = abdomen,
         .abdomen_joint = skeleton.joint[toUnderlying(
@@ -2179,7 +2251,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             }
         }
         if (style.armour == render::ArmourStyle::k_faceted_plates) {
-            meshes[i].armor = mercPartArmour(part, joint, context, suit);
+            meshes[i].armor = mercPartArmour(part, joint, context, suit, meshes[i].base);
         }
     }
     auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {
