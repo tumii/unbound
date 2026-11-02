@@ -83,6 +83,10 @@ const int k_skin_none = 0;
 const int k_skin_plate_mail = 1;
 const int k_skin_hex_lattice = 2;
 const int k_skin_rough_skin = 3;
+// The rough skin fades out where the surface turns to face along the mail axis (a part's end):
+// the ring coordinates smear there. The shares of |dot(normal, axis)|.
+const float k_skin_cap_fade_start = 0.5;
+const float k_skin_cap_fade_end = 0.85;
 const float k_mail_scale_width_mm = 50.0;
 const float k_mail_row_pitch_mm = 48.0;
 const float k_mail_round_depth = 0.5;
@@ -269,6 +273,9 @@ void main() {
         skin_sample = hexLattice();
     } else if (skin_pattern == k_skin_rough_skin) {
         skin_sample = roughSkin();
+        float cap = 1.0 - smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end,
+                                       abs(dot(n, normalize(v_mail_axis + vec3(1e-6)))));
+        skin_sample = vec4(mix(1.0, skin_sample.x, cap), cap * skin_sample.yz, skin_sample.w);
     }
     float emissive_scale = 1.0;
     float specular_scale = 1.0;

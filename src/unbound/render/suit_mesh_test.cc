@@ -5614,7 +5614,7 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
     int wrist_end = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        bool const mail = scaleMailCovers(body()[i].kind) || body()[i].kind == BodyPartKind::k_yoke;
+        bool const mail = scaleMailCovers(body()[i].kind);
         std::size_t const twin = twinOf(i);
         std::uint32_t expected = 0u;
         if (mail) {

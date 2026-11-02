@@ -305,18 +305,21 @@ TEST_P(CoreSkinTest, EveryMeshVertexLiesWithinOneCellOfTheSkin) {
     }
 }
 
-// A clipped muscle would leave no vertex where the skin's surface stands past its apex. Two cells:
-// surface nets puts a vertex in the cell the surface crosses, whose diagonal is under that.
+// The mesh carries the muscle: near the skin's surface past the apex a vertex stands at least half
+// the muscle's height off the plain undersuit, which a mesh with the muscle clipped has not.
 TEST_P(CoreSkinTest, TheMeshReachesTheSkinsSurfacePastEveryApex) {
     for (CoreMuscle const& muscle : k_core_muscles) {
         SCOPED_TRACE(&muscle - k_core_muscles.data());
         std::size_t const i = apexPart(GetParam(), muscle.kind);
         V3 const surface = surfacePastApex(GetParam(), i, muscle);
-        double nearest = std::numeric_limits<double>::max();
+        double highest = -std::numeric_limits<double>::max();
         for (EntityVertex const& v : cachedSkin(GetParam(), i).vertices) {
-            nearest = std::min(nearest, dist(bodyPoint(GetParam(), body()[i], v), surface));
+            V3 const p = bodyPoint(GetParam(), body()[i], v);
+            if (dist(p, surface) <= 2.0 * coreSkinCellMm(GetParam(), i)) {
+                highest = std::max(highest, plain(GetParam(), i, p));
+            }
         }
-        EXPECT_LE(nearest, 2.0 * coreSkinCellMm(GetParam(), i));
+        EXPECT_GE(highest, heightOverUndersuit(GetParam(), i, muscle) / 2.0);
     }
 }
 

@@ -143,15 +143,42 @@ double ellipsoidOutsideMm(PlacedMuscle const& muscle, Point const& p) {
     return (std::sqrt(squared) - 1.0) * smallest;
 }
 
+/// \brief An end plane: through `point`, `normal` unit and pointing out of the part.
+struct EndPlane {
+    Point point;
+    Point normal;
+};
+
 /// \brief A part's skin resolved once, so that meshing it asks the suit tables only here.
 struct SkinSolid {
     BodyPart host;
     std::vector<PlacedMuscle> muscles;
+    std::vector<EndPlane> ends;
 };
+
+/// \brief The end planes that hold `host`'s muscles back (`coreSkinOutsideMm`).
+std::vector<EndPlane> endPlanes(BodyPart const& host) {
+    Point const a = pointOf(host.a);
+    if (host.kind == BodyPartKind::k_abdomen) {
+        return {EndPlane{{a[0], a[1], a[2] - mmOf(host.half_extents.up)}, {0.0, 0.0, -1.0}}};
+    }
+    bool const far_end = host.kind == BodyPartKind::k_upper_arm ||
+                         host.kind == BodyPartKind::k_forearm ||
+                         host.kind == BodyPartKind::k_thigh || host.kind == BodyPartKind::k_shin;
+    if (!far_end) return {};
+    Point const b = pointOf(host.b);
+    Point const u = unit({b[0] - a[0], b[1] - a[1], b[2] - a[2]});
+    std::vector<EndPlane> ends{EndPlane{b, u}};
+    if (host.kind == BodyPartKind::k_forearm || host.kind == BodyPartKind::k_shin) {
+        ends.push_back(EndPlane{a, {-u[0], -u[1], -u[2]}});
+    }
+    return ends;
+}
 
 /// \brief The skin of the right or centre part `part_index` of `suit`.
 SkinSolid skinSolid(suit::SuitType suit, std::size_t part_index) {
-    SkinSolid solid{.host = anatomyHost(suit, part_index), .muscles = {}};
+    SkinSolid solid{.host = anatomyHost(suit, part_index), .muscles = {}, .ends = {}};
+    solid.ends = endPlanes(solid.host);
     for (CoreMuscle const& muscle : k_core_muscles) {
         if (muscle.kind == solid.host.kind) {
             solid.muscles.push_back(placed(suit, part_index, muscle));
@@ -167,6 +194,12 @@ double skinOutsideMm(SkinSolid const& solid, Point const& p) {
     double muscle = ellipsoidOutsideMm(solid.muscles.front(), p);
     for (PlacedMuscle const& other : std::span(solid.muscles).subspan(1)) {
         muscle = smoothMin(muscle, ellipsoidOutsideMm(other, p), k_core_muscle_union_mm);
+    }
+    for (EndPlane const& end : solid.ends) {
+        Point const off{p[0] - end.point[0], p[1] - end.point[1], p[2] - end.point[2]};
+        double const window = k_core_muscle_blend_mm + dot(off, end.normal);
+        double const h = std::max(k_core_muscle_union_mm - std::fabs(muscle - window), 0.0);
+        muscle = std::max(muscle, window) + (h * h / (4.0 * k_core_muscle_union_mm));
     }
     return smoothMin(plain, muscle, k_core_muscle_blend_mm);
 }
