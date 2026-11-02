@@ -66,7 +66,9 @@ struct ThrusterRoot {
 ///   `thrusterForbiddenMask`, with the root and `c` at rest: every sample past the first stays
 ///   ahead of the root (the rest pose and the allowed jets only; trunks on a posed body are not
 ///   covered), `(p - point) · tangent > 0`. At rest, along `k_thruster_idle_axis`, no
-///   sample lies deeper inside the drawn body than its radius plus `k_root_sink_mm`. A cast that
+///   sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
+///   radius plus `k_root_sink_mm`, and no sample's centre lies inside the drawn ridge
+///   (`packRidgeOutsideMm`, render/pack_ridge.hpp). A cast that
 ///   misses is a programming error on a shipped suit: the first call throws
 ///   `std::bad_optional_access`. Thread safe, deterministic.
 [[nodiscard]] std::span<ThrusterRoot const> thrusterRoots(suit::SuitType suit);

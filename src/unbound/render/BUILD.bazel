@@ -1253,6 +1253,7 @@ cc_test(
     name = "thruster_root_test",
     srcs = ["thruster_root_test.cc"],
     deps = [
+        ":pack_ridge",
         ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
@@ -1569,6 +1570,51 @@ cc_test(
     ],
 )
 
+# The drawn pack: the pack body cut off at the stow floor.
+cc_library(
+    name = "pack_ridge",
+    srcs = ["pack_ridge.cpp"],
+    hdrs = ["pack_ridge.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mount_mesh",
+        "//src/unbound/animation:pack_shell",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "pack_ridge_test",
+    srcs = ["pack_ridge_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":core_muscle",
+        ":entity_vertex",
+        ":faction_style",
+        ":mount_mesh",
+        ":pack_ridge",
+        ":suit_mesh",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
+        "//src/unbound/animation:thruster_layout_check",
+        "//src/unbound/animation:thruster_mount",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
@@ -1637,10 +1683,10 @@ cc_library(
         ":mannequin_mesh",
         ":merc_armour_mesh",
         ":mount_mesh",
+        ":pack_ridge",
         ":plate_mesh",
         ":surface_hit",
         ":surface_nets",
-        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1668,9 +1714,9 @@ cc_test(
         ":mail_pattern",
         ":merc_armour_mesh",
         ":mount_mesh",
+        ":pack_ridge",
         ":suit_mesh",
         "//src/unbound/animation:arm_layout",
-        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
         "//src/unbound/animation:thruster_layout_check",

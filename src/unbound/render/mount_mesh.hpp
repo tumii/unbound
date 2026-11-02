@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 
+#include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -38,6 +40,15 @@ namespace unbound::render3d {
 ///   feature, keeps the heavy's `k_backpack` base under `k_suit_mesh_vertex_max`.
 inline constexpr double k_pack_cell_mm = 6.0;
 
+/// \brief The surface nets of `outside` (body frame, mm) over `bounds` in the frame of the bone
+///   whose rest joint is `chest_joint`: the grid, the nine shifts, the folded-triangle choice and
+///   the mesh's guarantees as `buildPackShellMesh` states them, with `outside` for the shell's
+///   solid and `bounds` for its bounds. Every vertex `k_primary`.
+/// \pre `outside` finite; every boundary corner of the grown grid outside.
+[[nodiscard]] EntityMeshData buildPackSurfaceMesh(
+    PackBounds const& bounds, std::function<double(double, double, double)> const& outside,
+    FrameOffsetMm chest_joint);
+
 /// \brief The pack shell of `suit` in the frame of the chest bone (rest joint `chest_joint`):
 ///   local `(x, y, z) = (right, up, forward)` of the body-frame point minus `chest_joint`, mm.
 ///   Surface nets (`buildSurfaceNets`, render/surface_nets.hpp) of `packShellOutsideMm(suit, ·)`
@@ -52,7 +63,8 @@ inline constexpr double k_pack_cell_mm = 6.0;
 ///   `k_emissive` or `k_secondary` vertex. Closed (every boundary corner of the grid is outside),
 ///   non-empty, deterministic, counter-clockwise seen from outside; every vertex lies within one
 ///   cell of the shell's zero set (`|packShellOutsideMm| <= k_pack_cell_mm` at the vertex moved
-///   back to the body frame); unit normals; at most `k_suit_mesh_vertex_max` vertices.
+///   back to the body frame); unit normals; at most `k_suit_mesh_vertex_max` vertices. It is
+///   `buildPackSurfaceMesh(packShellBounds(suit), packShellOutsideMm(suit, ·), chest_joint)`.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-20-06 Pack shell has sub-cell features that the grid-alignment search hides
 [[nodiscard]] EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint);
