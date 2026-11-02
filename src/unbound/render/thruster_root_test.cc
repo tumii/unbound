@@ -161,6 +161,50 @@ TEST(ThrusterRootsTest, PerSideLowerBackRootsSpreadInTheOrderOfTheirPods) {
     }
 }
 
+// A lower-back pod of its side with a lower centre puts a pod's root on the upper row.
+bool isOnUpperRow(std::span<ThrusterGeometry const> pods, ThrusterGeometry const& pod) {
+    return std::ranges::any_of(pods, [&](ThrusterGeometry const& other) {
+        return isLowerBack(other) && other.side == pod.side && other.center.up < pod.center.up;
+    });
+}
+
+TEST(ThrusterRootsTest, EachLowerBackRootSitsOnTheRowItsPodsHeightsChoose) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isLowerBack(pod)) return;
+        double const upper = whole(suitGeometry(suit).stow_floor_up) - k_root_floor_margin_mm;
+        double const row =
+            isOnUpperRow(suitThrusters(suit), pod) ? upper : upper - k_root_stagger_mm;
+        EXPECT_NEAR(whole(root.point.up), row, k_root_sink_mm + k_sink_tol_mm);
+    });
+}
+
+TEST(ThrusterRootsTest, TheLowerRowSitsBelowTheUpperRow) {
+    int both_rows = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            double lowest_upper = std::numeric_limits<double>::infinity();
+            double highest_lower = -std::numeric_limits<double>::infinity();
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                if (!isLowerBack(pods[i]) || pods[i].side != side) continue;
+                double const up = whole(roots[i].point.up);
+                if (isOnUpperRow(pods, pods[i])) {
+                    lowest_upper = std::min(lowest_upper, up);
+                } else {
+                    highest_lower = std::max(highest_lower, up);
+                }
+            }
+            if (std::isinf(lowest_upper) || std::isinf(highest_lower)) continue;
+            ++both_rows;
+            EXPECT_GE(lowest_upper - highest_lower,
+                      k_root_stagger_mm - (2.0 * k_root_sink_mm) - k_sink_tol_mm)
+                << "suit " << static_cast<int>(suit);
+        }
+    }
+    EXPECT_GT(both_rows, 0);
+}
+
 TEST(ThrusterRootsTest, LeftAndRightTwinsMirrorExactly) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -240,6 +284,27 @@ TEST(ThrusterRootsTest, AtRestATrunkStaysAheadOfItsRoot) {
         V const start = mmOf(root.point);
         for (std::size_t j = 1; j < trunk.size(); ++j) {
             EXPECT_GT(dot(trunk[j].center_mm - start, root.tangent), 0.0) << "sample " << j;
+        }
+    });
+}
+
+TEST(ThrusterRootsTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRootAtRest) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
+        V const start = mmOf(root.point);
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            if (((forbidden >> k) & 1U) != 0U) continue;
+            ThrusterStalk const stalk = thrusterStalk(
+                start, root.tangent, mmOf(pod.center), thrusterJetDirection(k, pod.side),
+                k_pod_outlet_depth_share * whole(pod.radius), k_thruster_stalk_radius_mm);
+            std::array<CubicSpan, 1> const spans{stalk.curve};
+            std::vector<TubeSample> const trunk =
+                sampleTube(spans, k_thruster_stalk_samples, k_thruster_root_share * stalk.radius_mm,
+                           stalk.radius_mm);
+            for (std::size_t j = 1; j < trunk.size(); ++j) {
+                EXPECT_GT(dot(trunk[j].center_mm - start, root.tangent), 0.0)
+                    << "direction " << k << " sample " << j;
+            }
         }
     });
 }

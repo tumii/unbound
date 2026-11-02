@@ -843,6 +843,97 @@ TEST(ThrusterPodPosesTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRoot) {
     }
 }
 
+// Calls `check(suit, spec, pod, poses, demand)` for every dark pod of a jetting agent over a sweep
+// of thrusts, motions and headings.
+template <typename Check>
+void forEveryDarkPod(Check const& check) {
+    double const k = std::numbers::pi / 180.0;
+    for (suit::SuitType const suit : k_pod_suits) {
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (BodyMotion const& motion : podMotions()) {
+            for (double const heading : {0.0, 130.0}) {
+                for (int yaw = 0; yaw < 360; yaw += 30) {
+                    for (int pitch = -90; pitch <= 90; pitch += 30) {
+                        SCOPED_TRACE(::testing::Message()
+                                     << suit::name(suit) << " heading " << heading << " thrust "
+                                     << yaw << " " << pitch);
+                        PlayerState state = podState(suit);
+                        state.live.body.jetting = true;
+                        state.live.body.jet_thrust_dir = Vec3<double>{
+                            std::cos(pitch * k) * std::cos(yaw * k),
+                            std::cos(pitch * k) * std::sin(yaw * k), std::sin(pitch * k)};
+                        ThrusterPodPoses const poses = thrusterPodPoses(
+                            state, AgentPresentation{}, aimAt(heading, 0.0), motion, table);
+                        ThrusterDemand const demand =
+                            thrusterDemand(state, AgentPresentation{},
+                                           poses.torso.bones[toUnderlying(Bone::k_right_foot)].up);
+                        for (std::size_t i = 0; i < poses.count; ++i) {
+                            if (poses.pods[i].firing) continue;
+                            SCOPED_TRACE(i);
+                            check(suit, specs[i], poses.pods[i], poses, demand);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+Vec3<double> rootToCenter(ThrusterPodPose const& pod) {
+    return normalized(pod.center_mm - pod.root_mm);
+}
+
+TEST(ThrusterPodPosesTest, ADarkPodUnderALitDemandHoldsTheDocumentedCalmAxis) {
+    int on_exhaust = 0;
+    int on_a_jet = 0;
+    forEveryDarkPod([&](suit::SuitType suit, ThrusterGeometry const& spec,
+                        ThrusterPodPose const& pod, ThrusterPodPoses const& poses,
+                        ThrusterDemand const& demand) {
+        ASSERT_TRUE(demand.lit);
+        BoneFrame const& f = poses.torso.bones[toUnderlying(thrusterBone(spec))];
+        Vec3<double> const e = demand.exhaust;
+        Vec3<double> const u = rootToCenter(pod);
+        Vec3<double> const in_bone{dot(e, f.right), dot(e, f.forward), dot(e, f.up)};
+        if (!thrusterForbidden(suit, spec.role, spec.side, in_bone) && dot(e, u) >= 0.0) {
+            ++on_exhaust;
+            expectPodVecNear(pod.axis, e);
+            return;
+        }
+        U32 const forbidden = thrusterForbiddenMask(suit, spec.role);
+        std::vector<Vec3<double>> allowed;
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            if (((forbidden >> k) & 1U) != 0U) continue;
+            Vec3<double> const d = thrusterJetDirection(k, spec.side);
+            Vec3<double> const world = f.right * d.x + f.forward * d.y + f.up * d.z;
+            if (dot(world, u) >= 0.0) allowed.push_back(world);
+        }
+        if (allowed.empty()) {
+            expectPodVecNear(pod.axis, pod.idle_axis);
+            return;
+        }
+        ++on_a_jet;
+        double nearest = -2.0;
+        bool is_a_candidate = false;
+        for (Vec3<double> const& d : allowed) {
+            nearest = std::max(nearest, dot(d, e));
+            is_a_candidate = is_a_candidate || magnitude(d - pod.axis) < 1e-9;
+        }
+        EXPECT_TRUE(is_a_candidate);
+        EXPECT_NEAR(dot(pod.axis, e), nearest, 1e-9);
+    });
+    EXPECT_GT(on_exhaust, 0);
+    EXPECT_GT(on_a_jet, 0);
+}
+
+TEST(ThrusterPodPosesTest, ADarkOutletNeverFacesItsRootUnderALitDemand) {
+    forEveryDarkPod([](suit::SuitType, ThrusterGeometry const&, ThrusterPodPose const& pod,
+                       ThrusterPodPoses const&, ThrusterDemand const&) {
+        EXPECT_NEAR(dot(pod.axis, pod.axis), 1.0, 1e-9);
+        EXPECT_GE(dot(pod.axis, rootToCenter(pod)), -1e-9);
+    });
+}
+
 /// \brief A dark orb's dish colour is the effect colour dimmed: `k_thruster_dish_idle_scale` lies
 ///   strictly between 0 and 1 (addThrusters, entity_visual_tuning.hpp).
 TEST(ThrusterDishTuningTest, TheIdleDishScaleDimsWithoutBlackingOut) {
