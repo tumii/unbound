@@ -6,7 +6,7 @@ Backlog source: docs/backlog/weapon-balancing.md ("all same projectiles must hav
 Concept sources: guidance/unbound - numbers - weapons.csv rows "pistol ... fast, low", "shotgun ... slow, low (high burst) ... fixed spread pattern", "small impaler ... medium+ ... 2", "small disc launcher ... medium+ ... medium direct hit dmg", "small shuriken launcher ... medium, high-".
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Last of four plans, after PLAN-armor-reduction-sim.
+Fourth of eight plans, after PLAN-armor-reduction-sim.
 
 ## Goal
 
