@@ -147,6 +147,7 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   W_t + k_pack_shell_mm` and, below `T - 3 k_pack_shell_mm`, `forward >= L.backpack_rear +
 ///   rear_inset_mm`.
 /// \pre as `spineRidgeRearMm`.
+/// \todo ISSUE 26-11-02-18 Decide: the spine ridge cannot be found at 5 m on the light and medium
 [[nodiscard]] EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint,
                                                  double rear_inset_mm = 0.0);
 
