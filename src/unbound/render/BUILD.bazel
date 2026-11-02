@@ -1253,6 +1253,7 @@ cc_test(
     name = "thruster_root_test",
     srcs = ["thruster_root_test.cc"],
     deps = [
+        ":pack_ridge",
         ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
@@ -1583,6 +1584,34 @@ cc_library(
         "//unbound/common:units",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "pack_ridge_test",
+    srcs = ["pack_ridge_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":core_muscle",
+        ":entity_vertex",
+        ":faction_style",
+        ":mount_mesh",
+        ":pack_ridge",
+        ":suit_mesh",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
+        "//src/unbound/animation:thruster_layout_check",
+        "//src/unbound/animation:thruster_mount",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

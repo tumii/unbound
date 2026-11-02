@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/thruster_stalk.hpp"
 #include "src/unbound/render/tube_path.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -314,6 +315,18 @@ TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
         std::span<BodyPart const> const body = suitBody(suit);
         for (TubeSample const& sample : restTrunk(pod, root)) {
             EXPECT_GE(outsideMm(body, sample.center_mm), -(sample.radius_mm + k_root_sink_mm))
+                << "arc " << sample.arc_mm;
+        }
+    });
+}
+
+// The drawn pack is the ridge, not the k_backpack landmark the test above reads.
+TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnRidge) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        for (TubeSample const& sample : restTrunk(pod, root)) {
+            V const& p = sample.center_mm;
+            EXPECT_GE(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z),
+                      -(sample.radius_mm + k_root_sink_mm))
                 << "arc " << sample.arc_mm;
         }
     });
