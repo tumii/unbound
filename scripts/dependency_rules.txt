@@ -729,6 +729,11 @@ render:mount_mesh -> render:loft_mesh
 # The pack shell is meshed by surface nets (render/mount_mesh.hpp buildPackShellMesh).
 render:mount_mesh -> render:surface_nets
 render:suit_mesh -> render:mount_mesh
+render:suit_mesh -> render:pack_ridge
+render:pack_ridge -> animation
+render:pack_ridge -> modelling
+render:pack_ridge -> render:entity_vertex
+render:pack_ridge -> render:mount_mesh
 render:suit_mesh -> render:surface_nets
 render:suit_mesh -> render:entity_visual_tuning
 render:backend_3d -> render:mount_mesh

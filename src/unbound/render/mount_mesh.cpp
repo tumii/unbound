@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <limits>
 #include <numbers>
 #include <utility>
@@ -45,7 +46,7 @@ std::array<float, 3> meshDirection(V const& d) {
     return {static_cast<float>(d.x), static_cast<float>(d.z), static_cast<float>(d.y)};
 }
 
-/// \brief The grid shifts `buildPackShellMesh` tries, in order: thirds of a cell along local `y`
+/// \brief The grid shifts `buildPackSurfaceMesh` tries, in order: thirds of a cell along local `y`
 ///   and `z` (the grid stays centred in `x`).
 constexpr std::array<std::array<double, 2>, 9> k_pack_grid_shifts{{{0.0, 0.0},
                                                                    {1.0 / 3.0, 0.0},
@@ -122,8 +123,9 @@ EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_j
     return buildLoft(rings, k_socket_segments, MeshTone::k_primary);
 }
 
-EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
-    PackBounds const bounds = packShellBounds(suit);
+EntityMeshData buildPackSurfaceMesh(PackBounds const& bounds,
+                                    std::function<double(double, double, double)> const& outside,
+                                    FrameOffsetMm chest_joint) {
     std::array<double, 3> const joint{mmOf(chest_joint.right), mmOf(chest_joint.forward),
                                       mmOf(chest_joint.up)};
     std::array<std::size_t, 3> constexpr k_body_axis_of_local{0, 2, 1};
@@ -137,9 +139,8 @@ EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint
         centred.cells[axis] = cells;
         centred.min_mm[axis] = ((low + high) * 0.5) - (0.5 * k_pack_cell_mm * cells);
     }
-    auto const outside = [&](std::array<double, 3> const& local) {
-        return packShellOutsideMm(suit, local[0] + joint[0], local[2] + joint[1],
-                                  local[1] + joint[2]);
+    auto const field = [&](std::array<double, 3> const& local) {
+        return outside(local[0] + joint[0], local[2] + joint[1], local[1] + joint[2]);
     };
     EntityMeshData best;
     std::size_t best_folded = std::numeric_limits<std::size_t>::max();
@@ -149,7 +150,7 @@ EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint
             grid.min_mm[axis] -= shift[axis - 1] * k_pack_cell_mm;
             grid.cells[axis] += 1;
         }
-        EntityMeshData mesh = buildSurfaceNets(outside, grid, MeshTone::k_primary);
+        EntityMeshData mesh = buildSurfaceNets(field, grid, MeshTone::k_primary);
         std::size_t const folded = foldedTriangles(mesh);
         if (folded < best_folded) {
             best_folded = folded;
@@ -158,6 +159,13 @@ EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint
         if (best_folded == 0) break;
     }
     return best;
+}
+
+EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
+    return buildPackSurfaceMesh(
+        packShellBounds(suit),
+        [suit](double r, double f, double u) { return packShellOutsideMm(suit, r, f, u); },
+        chest_joint);
 }
 
 namespace {

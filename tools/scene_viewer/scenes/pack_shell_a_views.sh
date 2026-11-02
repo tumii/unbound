@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
-# The mesh-mode pack shell, each suit standing, 1280x720, mesh mode. Output:
+# The mesh-mode pack ridge, each suit standing, 1280x720, mesh mode. Output:
 # <out>/<suit>/<loadout>/<view>/ with loadout "bare" (`--weapons melee,none,none,none,none,none`,
 # nothing stowed) and "default" (the suit's default loadout), views "back" (body-frame camera
 # 2.5 m behind at 1.3 m), "side" (2.5 m to the right, level with the back) and "three_quarter"
 # (behind, right and above).
-# Correct: one team-colour pack on the back, joined to the body; from each top corner a wing
-# reaches out to its shoulder orb, which sits in a cup; from behind each wing reads as one part
-# with the pack (tubes and web, no bare antennae); the heavy's waist orbs sit in cups that grow out
-# of the torso's sides; stowed guns lie clear of every wing.
-# Wrong: an orb on bare tubes; a gun through a wing; a wing through the helmet or a resting arm; a
-# cup covering the orb's glowing dish; holes or thin slivers in a wing.
-# Over-corrected: wings as broad as the shoulders, a wing hiding the orb, a pack that reads as a
-# cape.
+# Correct: one team-colour ridge along the upper spine, joined to the body, down to the stows and
+# nothing below; the lower back is bare suit with the thruster roots; no shoulder wing, no cup at
+# any orb or trunk; stowed guns lie on the ridge.
+# Wrong: a floating tube root; a stowed gun with nothing behind it; a hole in the back; a slab below
+# the lowest stow.
+# Over-corrected: the ridge gone above the stows.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail

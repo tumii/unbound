@@ -23,8 +23,8 @@
 # chevrons over the scales. On every stack the lower chevron sits further out with a thin glow
 # along its upper edge. Round things are round: smooth silhouettes and smooth shading on the
 # helmet dome, the joints and the orbs; plates crisp-edged. Pack and straps: the pack reads as
-# part of the suit (curved shell, a chevron spine, straps over the shoulders, pods in cups on its
-# corners), not a box strapped on.
+# part of the suit (a ridge along the upper spine, straps over the shoulders), not a box strapped
+# on.
 # Wrong: undersuit poking through scales or plates, a stack whose upper chevron is outside, plates
 # flickering inside each other, a hip ball smaller than the thigh, visible facets on the dome or
 # the orbs, a pod inside the pack. Over-corrected: the medium/heavy limbs look inflated (say which
