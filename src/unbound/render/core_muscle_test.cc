@@ -139,6 +139,19 @@ double heightOverUndersuit(suit::SuitType suit, std::size_t i, CoreMuscle const&
     return inner;
 }
 
+// Where the skin's surface crosses the line from the apex, not outside, to the point the reach past
+// it, outside.
+V3 surfacePastApex(suit::SuitType suit, std::size_t i, CoreMuscle const& muscle) {
+    auto const [apex, dir] = coreMuscleApex(suit, i, muscle);
+    double inner = 0.0;
+    double outer = coreMuscleReachMm(suit, muscle.kind) + 1.0;
+    for (int k = 0; k < 40; ++k) {
+        double const middle = (inner + outer) / 2.0;
+        (skin(suit, i, along(apex, dir, middle)) > 0.0 ? outer : inner) = middle;
+    }
+    return along(apex, dir, inner);
+}
+
 class CoreSkinTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
     static std::span<BodyPart const> body() { return suitCoreBody(GetParam()); }
@@ -285,31 +298,57 @@ TEST_P(CoreSkinTest, EveryPartsMeshIsNonEmptyClosedAndUndersuitToned) {
 TEST_P(CoreSkinTest, EveryMeshVertexLiesWithinOneCellOfTheSkin) {
     for (std::size_t const i : anatomyParts(GetParam())) {
         SCOPED_TRACE(i);
-        double const cell = undersuitCellMm(GetParam(), i);
+        double const cell = coreSkinCellMm(GetParam(), i);
         for (EntityVertex const& v : cachedSkin(GetParam(), i).vertices) {
             ASSERT_LE(std::abs(skin(GetParam(), i, bodyPoint(GetParam(), body()[i], v))), cell);
         }
     }
 }
 
-// The grid must hold the whole muscle: the mesh reaches every apex, at most the blend's quarter
-// past it, within two cells of sampling.
-// The mesh carries the muscle's height: within a cell of the apex some vertex stands most of that
-// height off the plain undersuit, which a mesh with the muscle clipped has not.
-TEST_P(CoreSkinTest, TheMeshCarriesEveryMusclesHeight) {
+// A clipped muscle would leave no vertex where the skin's surface stands past its apex. Two cells:
+// surface nets puts a vertex in the cell the surface crosses, whose diagonal is under that.
+TEST_P(CoreSkinTest, TheMeshReachesTheSkinsSurfacePastEveryApex) {
+    for (CoreMuscle const& muscle : k_core_muscles) {
+        SCOPED_TRACE(&muscle - k_core_muscles.data());
+        std::size_t const i = apexPart(GetParam(), muscle.kind);
+        V3 const surface = surfacePastApex(GetParam(), i, muscle);
+        double nearest = std::numeric_limits<double>::max();
+        for (EntityVertex const& v : cachedSkin(GetParam(), i).vertices) {
+            nearest = std::min(nearest, dist(bodyPoint(GetParam(), body()[i], v), surface));
+        }
+        EXPECT_LE(nearest, 2.0 * coreSkinCellMm(GetParam(), i));
+    }
+}
+
+// The mesh is closed around the skin, and its vertices stand within a cell of the surface.
+TEST_P(CoreSkinTest, EveryApexLiesInsideTheMeshsBounds) {
     for (CoreMuscle const& muscle : k_core_muscles) {
         SCOPED_TRACE(&muscle - k_core_muscles.data());
         std::size_t const i = apexPart(GetParam(), muscle.kind);
         V3 const apex = coreMuscleApex(GetParam(), i, muscle).first;
-        double const cell = coreSkinCellMm(GetParam(), i);
-        double const height = heightOverUndersuit(GetParam(), i, muscle);
-        double highest = -std::numeric_limits<double>::max();
+        double const big = std::numeric_limits<double>::max();
+        V3 lo{big, big, big};
+        V3 hi{-big, -big, -big};
         for (EntityVertex const& v : cachedSkin(GetParam(), i).vertices) {
             V3 const p = bodyPoint(GetParam(), body()[i], v);
-            if (dist(p, apex) <= cell + k_core_muscle_blend_mm / 4.0)
-                highest = std::max(highest, plain(GetParam(), i, p));
+            for (std::size_t k = 0; k < 3; ++k) {
+                lo[k] = std::min(lo[k], p[k]);
+                hi[k] = std::max(hi[k], p[k]);
+            }
         }
-        EXPECT_GE(highest, 0.6 * height);
+        double const cell = coreSkinCellMm(GetParam(), i);
+        for (std::size_t k = 0; k < 3; ++k) {
+            EXPECT_GE(apex[k], lo[k] - cell);
+            EXPECT_LE(apex[k], hi[k] + cell);
+        }
+    }
+}
+
+TEST_P(CoreSkinTest, TheCellIsTheUndersuitsCappedAtTheCoarsest) {
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(coreSkinCellMm(GetParam(), i),
+                  std::min(undersuitCellMm(GetParam(), i), k_core_skin_cell_max_mm));
     }
 }
 
