@@ -375,6 +375,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-REN-38 `./play --host` an FFA mode with bots (every agent MERC). At 5 m and 30 m third person: correct: a faceted white helmet with one glowing slit; light 1, medium 2, heavy 4 stitch marks readable at 5 m; the helmet reads as MERC at 30 m. Wrong: the slit dark or broken at facet edges, stitches merging into one blob at 5 m, blades poking through the utility arm or a stowed gun. Over-corrected: the slit as wide as a visor band, blades like horns.
 - P-REN-39 Same match, the heavy with a heavy weapon idle (tilted back) seen from behind at 3 m: no blade inside the weapon.
   - Also check by eye, unphotographed: stitch marks at 30 m; a MERC debris head keeps its slit; the heavy's stowed mortar from the side; the idle and utility arms against the blades (issue 26-11-02-00); a dotted line where a blade meets a facet, in motion.
+  - Also check by eye, unphotographed: class read at 50 m from the side, one suit alone; the chest in motion; a held gun against the wedge chest; the heavy's shoulder shell from the side (issue 26-11-02-01).
 
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.

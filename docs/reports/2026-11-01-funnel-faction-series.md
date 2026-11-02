@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D19, O10
+Next: D21, O11
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -24,6 +24,8 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D16: Helmet-core socket walls are `k_undersuit`, against the plan's `k_primary` only, for the even dark ring.
 - D17: Helmet-core merged with a 58k to 110k triangle head rather than a third round, filed high (26-11-01-08): tests and verdicts were green, and the remedy is a mesher decision (O8).
 - D18: Helmet-merc: inside `head_reach` the blades did not read at all, so I let them pass it (1.75 reach, tip azimuth 150, root 100), overriding the plan's Out. The arm layout was not re-searched; filed 26-11-02-00.
+- D19: Armour-merc left the plan's shape well behind: flat fitted planes with skirts instead of cast plates, single slab shells instead of double, glow weight 0.1 instead of 0.3, radial end normals, shoulder and chin as fitted planes. Each came from an art blocker. Third round taken with your approval.
+- D20: Arms-core ran beside the armour chain. Its coder branched from the armour tip because a spawn inherits my worktree, so it merges after armour-merc.
 
 ## Open points for the developer
 
@@ -35,6 +37,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O7: The lattice breaks at bent knees and elbows; arms are not joined. Say if that is acceptable.
 - O8: The CORE head costs 58k to 110k triangles against about 1k. Choose: leave until a frame-time reading, a uniform 6 mm cell (cheap, may bring creases back), or an adaptive mesher around the sockets (5k to 8k, real work).
 - O9: MERC blades read as elf ears from the back and a rear spike from the side, near the plan's "horns" line; the art lays them closer along the head. Your call whether the shape stays.
+- O10: The critic flags CORE and DEEP boots as changed against its first armour round. That baseline carried a shadowing bug; the coder verified DEEP armour against `main` by hash, and a later tester rerun passed. No action.
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -98,3 +101,9 @@ Checklist: issues touched (26-11-01-08, 26-11-01-09, links); PLAYTEST touched (t
 MERC faceted helmet, slit visor, stitches 1/2/4, back blades, about 1k triangles a head. One round: the blades did not read, then lengthened past head reach. Critic and reviewer mergeable.
 MERGED 5648dc3, 521 + 2.
 Checklist: issues touched (26-11-02-00, link); PLAYTEST touched; MAP touched; STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-armour-merc
+
+MERC's bone-white faceted plates per class, self-glow bit on forearm and shin. Three rounds (the third approved) on a shadowed variable that also moved DEEP's boots, rims, floating plates and chin. Critic and reviewer mergeable; leftovers filed.
+MERGED e1575e5, 522 + 2.
+Checklist: issues touched (26-11-02-01, link); PLAYTEST touched; MAP touched (`merc_armour_mesh`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
