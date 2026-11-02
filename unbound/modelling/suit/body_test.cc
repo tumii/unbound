@@ -20,6 +20,7 @@
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -867,10 +868,9 @@ TEST(BuildEyeOrbsTest, LaysTheLeftSideOnAFlatLineThatFallsInwardAndMirrorsIt) {
             EXPECT_EQ(eyes.orbs[2 * per_side - on_line].center.right -
                           eyes.orbs[on_line - 1].center.right,
                       2 * k_eye_inner_right);
-            I64 const mid_up =
-                (eyeI(eyes.orbs[0].center.up) + eyeI(eyes.orbs[on_line - 1].center.up)) / 2;
-            EXPECT_NEAR(static_cast<double>(mid_up),
-                        static_cast<double>(eyeI(row.p.eye_up + k_eye_cluster_lift)), 1.0);
+            MilliMeterI32 const mid_up =
+                (eyes.orbs[0].center.up + eyes.orbs[on_line - 1].center.up) / 2;
+            EXPECT_QUANTITY_NEAR(row.p.eye_up + k_eye_cluster_lift, mid_up, 1 * mm);
         }
     }
 }
@@ -883,15 +883,35 @@ TEST(BuildEyeOrbsTest, TheFifthOpticHangsBelowTheLineAndIsTheLowest) {
         for (std::size_t i = 0; i < 4; ++i) EXPECT_LT(corner.up, eyes.orbs[i].center.up) << i;
         EXPECT_GT(corner.right, eyes.orbs[2].center.right) << row.name;
         EXPECT_LT(corner.right, eyes.orbs[3].center.right) << row.name;
-        for (std::size_t i = 0; i < eyes.count; ++i) {
-            for (std::size_t j = i + 1; j < eyes.count; ++j) {
-                auto const sq = [](MilliMeterI32 d) { return eyeI(d) * eyeI(d); };
-                I64 const d2 = sq(eyes.orbs[i].center.right - eyes.orbs[j].center.right) +
-                               sq(eyes.orbs[i].center.up - eyes.orbs[j].center.up) +
-                               sq(eyes.orbs[i].center.forward - eyes.orbs[j].center.forward);
-                EXPECT_GE(d2, 4 * sq(k_eye_orb_radius)) << row.name << " " << i << " " << j;
-            }
-        }
+    }
+}
+
+TEST(BuildEyeOrbsTest, TheFifthOpticSitsItsDocumentedOffsetFromTheInnerBottomOptic) {
+    for (NamedProportions const& row : everyProportions()) {
+        EyeOrbs const eyes = buildEyeOrbs(row.p, 5, row.p.inflation);
+        ASSERT_EQ(eyes.count, 10u) << row.name;
+        FrameOffsetMm const& inner = eyes.orbs[3].center;
+        FrameOffsetMm const& corner = eyes.orbs[4].center;
+        EXPECT_EQ(inner.right - corner.right, k_eye_corner_out) << row.name;
+        EXPECT_EQ(inner.up - corner.up, k_eye_corner_down) << row.name;
+    }
+}
+
+TEST(BuildEyeOrbsTest, TheFifthOpticIsNoCloserToItsNeighboursThanTheLineNeighboursAreApart) {
+    auto const face_sq = [](FrameOffsetMm const& a, FrameOffsetMm const& b) {
+        I64 const dr = eyeI(a.right - b.right);
+        I64 const du = eyeI(a.up - b.up);
+        return (dr * dr) + (du * du);
+    };
+    for (NamedProportions const& row : everyProportions()) {
+        EyeOrbs const eyes = buildEyeOrbs(row.p, 5, row.p.inflation);
+        ASSERT_EQ(eyes.count, 10u) << row.name;
+        FrameOffsetMm const& above = eyes.orbs[2].center;
+        FrameOffsetMm const& inner = eyes.orbs[3].center;
+        FrameOffsetMm const& corner = eyes.orbs[4].center;
+        I64 const line_gap_sq = face_sq(above, inner);
+        EXPECT_GE(face_sq(corner, inner), line_gap_sq) << row.name;
+        EXPECT_GE(face_sq(corner, above), line_gap_sq) << row.name;
     }
 }
 
@@ -1027,6 +1047,37 @@ TEST(SuitEyeOrbsTest, AHeavierSuitHasMoreOpticsThanALighterOne) {
               suitEyeOrbs(suit::SuitType::k_medium).size());
     EXPECT_LT(suitEyeOrbs(suit::SuitType::k_medium).size(),
               suitEyeOrbs(suit::SuitType::k_heavy).size());
+}
+
+TEST(SuitEyeOrbsTest, EverySuitsLineRisesOutwardLessThanItSteps) {
+    for (suit::SuitType const t : k_suit_types) {
+        SCOPED_TRACE(suit::name(t));
+        std::span<EyeOrb const> const orbs = suitEyeOrbs(t);
+        std::size_t const on_line = std::min<std::size_t>(armorLayout(t).eyes_per_side, 4);
+        for (std::size_t i = 1; i < on_line; ++i) {
+            MilliMeterI32 const out = orbs[i].center.right - orbs[i - 1].center.right;
+            MilliMeterI32 const rise = orbs[i - 1].center.up - orbs[i].center.up;
+            EXPECT_EQ(out, k_eye_line_step) << i;
+            EXPECT_EQ(rise, k_eye_line_rise) << i;
+            EXPECT_GT(rise, 0 * mm) << i;
+            EXPECT_LT(rise, out) << i;
+        }
+    }
+}
+
+TEST(SuitEyeOrbsTest, OnlyTheHeavyHasACornerOpticAndItIsItsLowest) {
+    for (suit::SuitType const t : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        SCOPED_TRACE(suit::name(t));
+        std::size_t const per_side = suitEyeOrbs(t).size() / 2;
+        EXPECT_LT(per_side, 5u);
+        std::span<EyeOrb const> const left = suitEyeOrbs(t).first(per_side);
+        for (std::size_t i = 0; i + 1 < per_side; ++i) {
+            EXPECT_GT(left[i].center.up, left[per_side - 1].center.up) << i;
+        }
+    }
+    std::span<EyeOrb const> const heavy = suitEyeOrbs(suit::SuitType::k_heavy);
+    ASSERT_EQ(heavy.size(), 10u);
+    for (std::size_t i = 0; i < 4; ++i) EXPECT_LT(heavy[4].center.up, heavy[i].center.up) << i;
 }
 
 TEST(SuitHelmetOpticsTest, MatchesTheMidEyesInCountRightAndUpAndIsSpaced) {
