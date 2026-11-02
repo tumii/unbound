@@ -292,7 +292,9 @@ INSTANTIATE_TEST_SUITE_P(EveryFactionAndSuit, DrawnPackTest,
 TEST_P(DrawnPackTest, ThePackSlotIsTheRidgeThenTheSocketsWithNoArmourAndNothingBelowTheFloor) {
     suit::SuitType const suit = suitType();
     FrameOffsetMm const chest = chestJoint(suit);
-    EntityMeshData expected = buildPackRidgeMesh(suit, chest);
+    EntityMeshData expected = style().armour == render::ArmourStyle::k_faceted_plates
+                                  ? buildPackRidgeMesh(suit, chest)
+                                  : buildSpineRidgeMesh(suit, chest);
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     auto const layers = buildSuitMeshes(suit, style());
     std::span<BodyPart const> const body = suitCoreBody(suit);
