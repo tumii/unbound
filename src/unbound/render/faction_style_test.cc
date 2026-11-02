@@ -70,7 +70,7 @@ TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
     }
 }
 
-TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetMercsArmourAndCoreDeepArms) {
+TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetMercsArmourAndCoreDeepLimbs) {
     for (Faction const faction : k_factions) {
         SCOPED_TRACE(factionIndex(faction));
         FactionStyle expected{};
@@ -123,6 +123,13 @@ TEST(FactionStyleTest, OnlyDeepTelescopesItsAuxiliaryArms) {
     EXPECT_EQ(factionStyle(Faction::k_core).aux_arms, AuxArmStyle::k_striped_tube);
     EXPECT_EQ(factionStyle(Faction::k_merc).aux_arms, AuxArmStyle::k_striped_tube);
     EXPECT_EQ(factionStyle(Faction::k_deep).aux_arms, AuxArmStyle::k_telescoping);
+}
+
+TEST(FactionStyleTest, EachFactionDrawsItsThrusters) {
+    EXPECT_EQ(FactionStyle{}.thrusters, ThrusterStyle::k_orb);
+    EXPECT_EQ(factionStyle(Faction::k_merc).thrusters, ThrusterStyle::k_orb);
+    EXPECT_EQ(factionStyle(Faction::k_core).thrusters, ThrusterStyle::k_tentacle_stalk);
+    EXPECT_EQ(factionStyle(Faction::k_deep).thrusters, ThrusterStyle::k_antenna_stalk);
 }
 
 TEST(FactionStyleTest, DefaultStylesCompareEqual) {
