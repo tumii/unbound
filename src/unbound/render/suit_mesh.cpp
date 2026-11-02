@@ -2333,6 +2333,21 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along) {
     }
 }
 
+namespace {
+
+/// \brief Gives every vertex of `mesh` past `end` along `start -> end` the plain undersuit tone.
+void clearSkinPastEnd(EntityMeshData& mesh, P3 const& start, P3 const& end) {
+    P3 const axis{end.x - start.x, end.y - start.y, end.z - start.z};
+    for (EntityVertex& vertex : mesh.vertices) {
+        double const past = ((vertex.position[0] - end.x) * axis.x) +
+                            ((vertex.position[1] - end.y) * axis.y) +
+                            ((vertex.position[2] - end.z) * axis.z);
+        if (past > 0.0) vertex.tone = static_cast<std::uint32_t>(MeshTone::k_undersuit);
+    }
+}
+
+}  // namespace
+
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                                                             render::SuitMeshStyle const& style) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
@@ -2389,6 +2404,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         .abdomen = abdomen,
         .abdomen_joint = skeleton.joint[toUnderlying(
             bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)]};
+    bool const grown = style.armour == render::ArmourStyle::k_grown_muscle;
+    auto const skin_covers = [&](BodyPartKind kind) {
+        return scaleMailCovers(kind) || (grown && kind == BodyPartKind::k_yoke);
+    };
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
@@ -2397,13 +2416,16 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         FrameOffsetMm const joint = skeleton.joint[toUnderlying(bone)];
         meshes[i] = partMesh(part, joint, context);
         if (hasAnatomy(part.kind)) {
-            meshes[i].base = style.armour == render::ArmourStyle::k_grown_muscle
-                                 ? buildCoreSkinPartMesh(suit, i)
-                                 : buildUndersuitPartMesh(suit, i);
-            if (skinOnSuit(style.skin, layout.scale_mail) && scaleMailCovers(part.kind)) {
+            meshes[i].base =
+                grown ? buildCoreSkinPartMesh(suit, i) : buildUndersuitPartMesh(suit, i);
+            if (skinOnSuit(style.skin, layout.scale_mail) && skin_covers(part.kind)) {
                 std::uint32_t const tone = mailTone(MeshTone::k_undersuit, mailAxis(part, joint));
                 for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
                 bakeSkinRing(meshes[i].base, mailAxis(part, joint));
+                if (grown && part.kind == BodyPartKind::k_forearm) {
+                    clearSkinPastEnd(meshes[i].base, localPoint(part.a, joint),
+                                     localPoint(part.b, joint));
+                }
             }
         }
         if (part.kind == BodyPartKind::k_head) {
@@ -2415,7 +2437,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         if (style.armour == render::ArmourStyle::k_faceted_plates) {
             meshes[i].armor = mercPartArmour(part, joint, context, suit, meshes[i].base);
         }
-        if (style.armour == render::ArmourStyle::k_grown_muscle) meshes[i].armor = {};
+        if (grown) meshes[i].armor = {};
     }
     auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {
         std::vector<SkinLink> links;
@@ -2423,7 +2445,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             BodyPart const& part = body[i];
             if (part.side == BodySide::k_left) continue;
             if (std::ranges::find(kinds, part.kind) == kinds.end()) continue;
-            if (!skinOnSuit(style.skin, layout.scale_mail) || !scaleMailCovers(part.kind)) continue;
+            if (!skinOnSuit(style.skin, layout.scale_mail) || !skin_covers(part.kind)) continue;
             FrameOffsetMm const joint =
                 skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
             MeshAxis const along = mailAxis(part, joint);
@@ -2437,7 +2459,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     };
     join_kinds({BodyPartKind::k_neck, BodyPartKind::k_yoke, BodyPartKind::k_chest,
                 BodyPartKind::k_abdomen, BodyPartKind::k_pelvis});
-    join_kinds({BodyPartKind::k_thigh, BodyPartKind::k_shin});
+    if (!grown) join_kinds({BodyPartKind::k_thigh, BodyPartKind::k_shin});
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {

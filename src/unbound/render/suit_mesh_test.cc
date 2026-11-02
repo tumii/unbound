@@ -5606,7 +5606,7 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
     int mailed = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        bool const mail = scaleMailCovers(body()[i].kind);
+        bool const mail = scaleMailCovers(body()[i].kind) || body()[i].kind == BodyPartKind::k_yoke;
         std::size_t const twin = twinOf(i);
         std::uint32_t expected = 0u;
         if (mail) {
@@ -5617,7 +5617,11 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
         std::size_t const skin = mail ? skinVertices(i) : 0;
         EntityMeshData const& base = layers()[i].base;
         for (std::size_t v = 0; v < base.vertices.size(); ++v) {
-            if (v < skin) {
+            bool const wrist_end =
+                body()[i].kind == BodyPartKind::k_forearm &&
+                base.vertices[v].tone == static_cast<std::uint32_t>(MeshTone::k_undersuit) &&
+                outside(body()[i], bodyFramePoint(base.vertices[v], jointOf(body()[i]))) > -30.0;
+            if (v < skin && !wrist_end) {
                 EXPECT_EQ(base.vertices[v].tone, expected) << v;
             } else {
                 EXPECT_FALSE(mailAxisOf(base.vertices[v].tone).has_value()) << v;
