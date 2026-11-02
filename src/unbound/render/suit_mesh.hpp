@@ -632,9 +632,14 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     outside the drawn part `suitBody(suit)[i]`;
 ///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `k_loft_segments` points per
 ///     ring through the rings of the `k_foot` clause, every vertex `mailTone(k_undersuit, k_pos_z)`
-///     with `bakeSkinRing(base, k_pos_z)`; its lowest vertices lie on its bottom face. Every base
-///     vertex lies inside the drawn foot part as the `k_foot` clause states;
-///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit; the thigh
+///     with `bakeSkinRing(base, k_pos_z)`'s `skin_t_mm`; ring laid per loft ring: ring point `j`
+///     has `phi = 2 pi j / k_loft_segments` about its own ring, on the right foot, sin phi negated
+///     on the left by the mirror rule, the fan centres keeping the bake's ring, and every vertex's
+///     `skin_girth_mm` the largest ring's perimeter, so the scales shrink evenly to toe and heel.
+///     Its lowest vertices lie on its bottom face. Every base vertex lies inside the drawn foot
+///     part as the `k_foot` clause states;
+///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit, and the
+///     foot wears them too, as its clause above states; the thigh
 ///     and shin are not joined, so each keeps its own girth and its pattern's cells one size; a
 ///     `k_forearm` skin vertex past the host's end `b` along its axis stays plain `k_undersuit`,
 ///     so no pattern pinches on the domed wrist end;
@@ -649,9 +654,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     it is non-empty exactly for `k_chest`, both `k_shoulder_joint`, both `k_shin`, both `k_foot`
 ///     and `k_head`, each one dome (`buildDomeShell`, render/dome_shell_mesh.hpp) of
 ///     `k_core_dome_rings` x `k_core_dome_segments`, `k_core_dome_thickness_mm`, every vertex
-///     `k_emissive`, drawn translucent, so a dome takes the palette's player colour. No part has a
-///     band. A left part's layers are its right twin's mirrored (the mirror rule above). Each grid
-///     point `(ρ, θ)`, `ρ = ring /
+///     `k_emissive`, drawn translucent with `SkinPattern::k_milk_shell`, so a dome is a milky body
+///     of the palette's player colour. No part has a band. A left part's layers are its right
+///     twin's mirrored (the mirror rule above). Each grid point `(ρ, θ)`, `ρ = ring /
 ///     k_core_dome_rings`, `θ = 2 π j / k_core_dome_segments`, has a spoke; its floor is where the
 ///     spoke, cast inward, first stands `lift = g + H (1 - ρ²)` off the site's outside function `F`
 ///     by the first-order distance `D = F / max(|∇F|, 0.05)` (central differences, half step 0.5
@@ -689,8 +694,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     grid
 ///     vertices turn at most `k_core_dome_turn_max_deg`. Every chin dome vertex lies at least
 ///     `k_core_dome_gap_mm` below the lower edge (centre up minus radius) of `coreHelmetDomes`'
-///     lower dome. At rest every shell vertex lies outside every orb cavity, at least
-///     `k_stow_gap - 1 mm` from every stow solid and outside every firable column.
+///     lower dome. At rest the shell's surface, between its vertices too, lies outside every orb
+///     cavity, at least `k_stow_gap - 1 mm` from every stow solid and outside every firable column.
 ///   With `style.armour == k_faceted_plates`, `M = mercArmour(suit)`, `e = k_merc_edge_share`,
 ///   every piece named by its flag in `M` (render/merc_armour_mesh.hpp):
 ///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack`, every joint kind but

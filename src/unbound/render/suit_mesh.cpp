@@ -174,6 +174,33 @@ EntityMeshData footSkinMesh(P3 const& center, P3 const& half) {
     return buildLoft(footRings(center, half), k_loft_segments, MeshTone::k_undersuit);
 }
 
+/// \brief Lays the skin of `footSkinMesh`'s `mesh` ring by ring: a vertex of ring point `j` takes
+///   `phi = 2 pi j / k_loft_segments` about its own ring, not the mean of the whole foot, and every
+///   vertex the girth of the largest ring, so the scales shrink evenly to toe and heel. The two fan
+///   centres keep their ring.
+void ringFootSkin(EntityMeshData& mesh) {
+    auto const segments = static_cast<std::size_t>(k_loft_segments);
+    std::size_t const points = mesh.vertices.size() - 2;
+    float girth = 0.0f;
+    for (std::size_t first = 0; first < points; first += segments) {
+        float length = 0.0f;
+        for (std::size_t j = 0; j < segments; ++j) {
+            auto const& a = mesh.vertices[first + j].position;
+            auto const& b = mesh.vertices[first + ((j + 1) % segments)].position;
+            length += std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        }
+        girth = std::max(girth, length);
+    }
+    for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {
+        mesh.vertices[v].skin_girth_mm = girth;
+        if (v >= points) continue;
+        double const phi = 2.0 * std::numbers::pi * static_cast<double>(v % segments) /
+                           static_cast<double>(segments);
+        mesh.vertices[v].skin_ring = {static_cast<float>(std::cos(phi)),
+                                      static_cast<float>(std::sin(phi))};
+    }
+}
+
 /// \brief The six quads of a hexahedron of corners `corner[bits]` (bit 0: `+x` side, bit 1: `+y`
 ///   side, bit 2: `+z` side), each counter-clockwise seen from outside.
 constexpr std::array<std::array<std::size_t, 4>, 6> k_hexahedron_faces{{
@@ -2893,6 +2920,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z);
             for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
             bakeSkinRing(meshes[i].base, MeshAxis::k_pos_z);
+            ringFootSkin(meshes[i].base);
         }
         if (grown && suit == suit::SuitType::k_heavy) {
             meshes[i].shell = buildDomeShell(coreDomeShape(suit, body, i, joint, context));

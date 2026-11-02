@@ -22,9 +22,9 @@
 namespace unbound::render {
 
 /// \brief The draw alpha of the CORE heavy's dome shells: milky, the muscles read faintly through.
-inline constexpr float k_core_dome_alpha = 0.7f;
+inline constexpr float k_core_dome_alpha = 0.8f;
 /// \brief The share of the suit glow a dome shell draws at.
-inline constexpr float k_core_dome_glow_share = 0.25f;
+inline constexpr float k_core_dome_glow_share = 1.0f;
 
 // The 3D shield shell's own translucency; its rgb is the agent's resolved effect colour. An agent's
 // shell/border is invisible except while flashing (render::shieldFlashAlpha) -- 2D draws the border

@@ -1521,7 +1521,7 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
         }
         if (armor && meshes.shell_mesh[s][i].has_value()) {
             SuitMeshDraw shell = on_part(*meshes.shell_mesh[s][i]);
-            shell.skin = unbound::render3d::SkinPattern::k_none;
+            shell.skin = unbound::render3d::SkinPattern::k_milk_shell;
             shell.translucent = true;
             shell.glow_share = k_core_dome_glow_share;
             draws.push_back(shell);
@@ -1941,7 +1941,7 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
             entity_renderer.addTranslucentRigidMesh(
                 *meshes.shell_mesh[s][piece.part_index], origin, right, up, forward, palette,
                 k_core_dome_alpha * alpha, glow * k_core_dome_glow_share,
-                unbound::render3d::SkinPattern::k_none);
+                unbound::render3d::SkinPattern::k_milk_shell);
         }
     }
 }

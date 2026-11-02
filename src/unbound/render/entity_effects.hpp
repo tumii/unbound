@@ -128,7 +128,7 @@ struct SuitMeshTable {
 ///   `origin`, `right`, `up`, `forward` (axes unit, orthogonal, `up == cross(right, forward)`).
 ///   `skin`: for a part's base and armour draws `drawPatternOf(factionStyle(meshes.faction).mesh.
 ///   skin)` when the armour layer is drawn, `SkinPattern::k_none` when it is not (the pattern is
-///   part of the armour look); `k_none` for every hand draw and every shell draw.
+///   part of the armour look); `k_none` for every hand draw, `k_milk_shell` for every shell draw.
 ///   `translucent`: the draw is a part's shell layer, drawn with `addTranslucentRigidMesh` at
 ///   `k_core_dome_alpha`; false for every other draw. `glow_share`: the share of the suit glow the
 ///   draw takes: `k_core_dome_glow_share` for a translucent draw, 1 for every other draw.
@@ -1100,7 +1100,7 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   is 1, `addTranslucentRigidMesh` with that alpha below 1. With `model == k_mesh` the piece then
 ///   draws `meshes.shell_mesh[suit_type][part_index]`, when it has a value, always with
 ///   `addTranslucentRigidMesh` at `k_core_dome_alpha * alpha`, same palette, glow times
-///   `k_core_dome_glow_share`, pattern `k_none`. A piece with `part_index >=
+///   `k_core_dome_glow_share`, pattern `k_milk_shell`. A piece with `part_index >=
 ///   k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,

@@ -64,6 +64,11 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   colour), alpha `palette[tone].a`. With four equal palette entries, `tone_glow == (1, 1, 1,
 ///   1)` and `k_flat_entity_lighting` the output equals the one-colour shader's for every colour
 ///   within [0, 1]; with `glow[0] == 0` it equals the unlit-plus-key-light colour.
+///   A fragment of a draw whose `view.w` is `skinPatternSwitch(SkinPattern::k_milk_shell)` ignores
+///   the lights: with `P` its palette entry paled toward white, `f = |dot(n, view)|`, `ρ` the
+///   vertex's `skin_t_mm`, its colour is `P` times a body brightness rising with `glow.x`, capped,
+///   plus one broad white highlight; its alpha is the palette's, times a fade to 0 as `ρ` nears 1
+///   and a fade toward the silhouette as `f` nears 0.
 ///   A mail fragment of a draw whose `view.w` is `skinPatternSwitch(SkinPattern::k_plate_mail)`
 ///   takes `palette[k_primary].rgb * k_mail_primary_shade * shade`, its normal leaned by
 ///   `k_mail_tilt * tilt` along the mail axis, the `k_primary` highlight and no emissive term,

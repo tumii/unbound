@@ -6146,9 +6146,16 @@ TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
         EXPECT_EQ(got.tone, mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z)) << v;
         EXPECT_NEAR(std::hypot(got.skin_ring[0], got.skin_ring[1]), 1.0, 1e-5) << v;
         EXPECT_GT(got.skin_girth_mm, 0.0f) << v;
-        EXPECT_EQ(got.skin_ring, baked.vertices[v].skin_ring) << v;
-        EXPECT_EQ(got.skin_girth_mm, baked.vertices[v].skin_girth_mm) << v;
         EXPECT_EQ(got.skin_t_mm, baked.vertices[v].skin_t_mm) << v;
+        EXPECT_EQ(got.skin_girth_mm, base.vertices[0].skin_girth_mm) << v;
+        if (v + 2 >= base.vertices.size()) {
+            EXPECT_EQ(got.skin_ring, baked.vertices[v].skin_ring) << v;
+            continue;
+        }
+        double const phi = 2.0 * std::numbers::pi * static_cast<double>(v % k_loft_segments) /
+                           static_cast<double>(k_loft_segments);
+        EXPECT_NEAR(got.skin_ring[0], std::cos(phi), 1e-5) << v;
+        EXPECT_NEAR(got.skin_ring[1], std::sin(phi), 1e-5) << v;
     }
 }
 

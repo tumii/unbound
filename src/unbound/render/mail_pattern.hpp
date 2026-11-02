@@ -13,12 +13,14 @@ namespace unbound::render3d {
 /// \brief The skin pattern one rigid-mesh draw puts on its mail-toned vertices (`mailTone`). The
 ///   value is the entity shader's `view.w` (`skinPatternSwitch`). `k_none`: mail-toned vertices
 ///   draw as their palette tone. `k_plate_mail`: `mailPatternAt`. `k_hex_lattice`: `hexLatticeAt`.
-///   `k_rough_skin`: `roughSkinAt`.
+///   `k_rough_skin`: `roughSkinAt`. `k_milk_shell`: the draw is a dome shell, every vertex a
+///   luminous pale body of its palette entry with a soft edge (`EntityFragUniforms`).
 enum class SkinPattern : std::uint8_t {
     k_none = 0,
     k_plate_mail = 1,
     k_hex_lattice = 2,
-    k_rough_skin = 3
+    k_rough_skin = 3,
+    k_milk_shell = 4
 };
 
 /// \brief The value `shaders/entity.frag` reads from `EntityFragUniforms::view[3]` for `pattern`:

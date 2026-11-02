@@ -35,7 +35,9 @@ struct DomeShellShape {
 ///   normal pointing away from the dome's centre point, tone `rim_tone`. Closed (every geometric
 ///   edge two faces); every outer vertex `thickness` from its inner point (1e-3 mm); exactly the
 ///   rim's vertices have `rim_tone` (when it differs from `tone`). Vertices `2 (1 + rings
-///   segments) + 4 segments`, in the order inner face, outer face, rim. Deterministic.
+///   segments) + 4 segments`, in the order inner face, outer face, rim. `skin_t_mm` of a face
+///   vertex is its `ring / rings` (the centre 0), of a rim vertex 1: the shell's soft edge reads
+///   it. Deterministic.
 /// \todo ISSUE 26-11-02-08 CORE dome shells: what the art review left open
 [[nodiscard]] EntityMeshData buildDomeShell(DomeShellShape const& shape);
 
