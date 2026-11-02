@@ -875,11 +875,20 @@ void expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, TickP
         }
         SCOPED_TRACE(i);
         ASSERT_LT(at, draws.size());
+        EXPECT_FALSE(draws[at].translucent);
         expectDrawOnFrame(draws[at++], table.base_mesh[s][i], part.frame_origin, part.frame_right,
                           part.frame_up, part.frame_forward);
         if (armor && table.armor_mesh[s][i].has_value()) {
             ASSERT_LT(at, draws.size());
+            EXPECT_FALSE(draws[at].translucent);
             expectDrawOnFrame(draws[at++], *table.armor_mesh[s][i], part.frame_origin,
+                              part.frame_right, part.frame_up, part.frame_forward);
+        }
+        if (armor && table.shell_mesh[s][i].has_value()) {
+            ASSERT_LT(at, draws.size());
+            EXPECT_TRUE(draws[at].translucent);
+            EXPECT_EQ(draws[at].skin, render3d::SkinPattern::k_none);
+            expectDrawOnFrame(draws[at++], *table.shell_mesh[s][i], part.frame_origin,
                               part.frame_right, part.frame_up, part.frame_forward);
         }
     }
@@ -887,6 +896,7 @@ void expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, TickP
         for (std::size_t p = 0; p < k_hand_part_count; ++p) {
             SCOPED_TRACE(p);
             ASSERT_LT(at, draws.size());
+            EXPECT_FALSE(draws[at].translucent);
             WeaponBoxPose const& box = hand->parts[p];
             expectDrawOnFrame(draws[at++], table.hand_mesh[s][p], box.center, box.right, box.up,
                               box.forward);
@@ -1101,6 +1111,105 @@ TEST(SuitMeshDrawsTest, FirstPersonArmsDrawTheFourArmPartKindsThenTheHands) {
             }
         }
     }
+}
+
+// `madeUpSuitMeshTable` with a shell on every part, the hands' too, on parts with and without
+// armour: shell 1000 s + 400 + i.
+SuitMeshTable shelledSuitMeshTable() {
+    SuitMeshTable table = madeUpSuitMeshTable();
+    for (std::size_t s = 0; s < SuitMeshTable::k_suits; ++s) {
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            table.shell_mesh[s][i] = (1000 * s) + 400 + i;
+        }
+    }
+    return table;
+}
+
+// The part kind of every draw of `state` in `scope` that uses a shell of `table`.
+std::vector<BodyPartKind> shellDrawKinds(PlayerState const& state, SuitMeshTable const& table,
+                                         SuitMeshScope scope, bool armor) {
+    auto const s = static_cast<std::size_t>(state.spawn.suit_type);
+    WeaponAim const aim = egoAim(state);
+    TickPoint const now = tickFromNanos(k_pose_ns);
+    BodyPartPoses const parts = posedBodyPartPoses(state, aim, now, BodyMotion{});
+    std::vector<BodyPartKind> kinds;
+    for (SuitMeshDraw const& draw :
+         suitMeshDraws(state, AgentPresentation{}, aim, now, BodyMotion{}, table, scope, armor)) {
+        for (std::size_t i = 0; i < parts.count; ++i) {
+            if (table.shell_mesh[s][i] == draw.mesh) kinds.push_back(parts.parts[i].kind);
+        }
+    }
+    return kinds;
+}
+
+constexpr std::array<SuitMeshScope, 3> k_mesh_scopes = {
+    SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms, SuitMeshScope::k_first_person_body};
+
+TEST(SuitMeshDrawsShellTest, AShellDrawFollowsItsPartsLayersTranslucentAndWithoutPattern) {
+    SuitMeshTable const table = shelledSuitMeshTable();
+    ASSERT_NE(render3d::drawPatternOf(factionStyle(table.faction).mesh.skin),
+              render3d::SkinPattern::k_none);
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const state = meshAgent(suit);
+        WeaponAim const aim = egoAim(state);
+        TickPoint const now = tickFromNanos(k_pose_ns);
+        for (BodyMotion const& motion : meshMotions()) {
+            for (SuitMeshScope const scope : k_mesh_scopes) {
+                expectDocumentedDraws(state, aim, now, motion, table, scope, true,
+                                      suitMeshDraws(state, AgentPresentation{}, aim, now, motion,
+                                                    table, scope, true));
+            }
+        }
+    }
+}
+
+TEST(SuitMeshDrawsShellTest, WithoutArmourNoShellIsDrawnInAnyScope) {
+    SuitMeshTable const table = shelledSuitMeshTable();
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const state = meshAgent(suit);
+        for (SuitMeshScope const scope : k_mesh_scopes) {
+            EXPECT_TRUE(shellDrawKinds(state, table, scope, false).empty());
+            for (SuitMeshDraw const& draw :
+                 suitMeshDraws(state, AgentPresentation{}, egoAim(state), tickFromNanos(k_pose_ns),
+                               BodyMotion{}, table, scope, false)) {
+                EXPECT_FALSE(draw.translucent);
+            }
+        }
+    }
+}
+
+TEST(SuitMeshDrawsShellTest, ATableWithoutShellsMakesNoTranslucentDraw) {
+    SuitMeshTable const table = madeUpSuitMeshTable();
+    PlayerState const state = meshAgent(suit::SuitType::k_heavy);
+    for (SuitMeshDraw const& draw :
+         suitMeshDraws(state, AgentPresentation{}, egoAim(state), tickFromNanos(k_pose_ns),
+                       BodyMotion{}, table, SuitMeshScope::k_whole, true)) {
+        EXPECT_FALSE(draw.translucent);
+    }
+}
+
+TEST(SuitMeshDrawsShellTest, TheFirstPersonBodyDrawsNoHeadOrJawShell) {
+    SuitMeshTable const table = shelledSuitMeshTable();
+    PlayerState const state = meshAgent(suit::SuitType::k_heavy);
+    std::vector<BodyPartKind> const kinds =
+        shellDrawKinds(state, table, SuitMeshScope::k_first_person_body, true);
+    EXPECT_FALSE(kinds.empty());
+    EXPECT_EQ(std::ranges::count(kinds, BodyPartKind::k_head), 0);
+    EXPECT_EQ(std::ranges::count(kinds, BodyPartKind::k_jaw), 0);
+    EXPECT_EQ(std::ranges::count(shellDrawKinds(state, table, SuitMeshScope::k_whole, true),
+                                 BodyPartKind::k_head),
+              1);
+}
+
+TEST(SuitMeshDrawsShellTest, TheFirstPersonArmsDrawBothShoulderShells) {
+    SuitMeshTable const table = shelledSuitMeshTable();
+    PlayerState const state = meshAgent(suit::SuitType::k_heavy);
+    EXPECT_EQ(
+        std::ranges::count(shellDrawKinds(state, table, SuitMeshScope::k_first_person_arms, true),
+                           BodyPartKind::k_shoulder_joint),
+        2);
 }
 
 // The upper arms are part of the first-person arms: some draw sits on a `k_upper_arm` frame.
