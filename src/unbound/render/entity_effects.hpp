@@ -408,8 +408,11 @@ struct ThrusterPodPoses {
 ///     idle_axis, axis, spec.radius, thrusterPodOutlet(spec.radius) depth,
 ///     k_thruster_stalk_radius_mm)` and `Q = sampleTube({T.curve}, k_thruster_stalk_samples,
 ///     T.radius_mm, T.radius_mm)`: a socket sphere of the stalk radius at `T.socket_mm` in
-///     `armor_color`; the stalk along `Q`, body `armor_color` (`k_tentacle_stalk`: `addStripedTube`
-///     with stripes `eyeOrbColor(effect_color)` at `k_glow_peak_tentacle_stripe`;
+///     `armor_color`; the stalk along `Q`, body `armor_color` (`k_tentacle_stalk`:
+///     `addStripedTube(thrusterTentaclePath(Q))`, whose end ball would otherwise cover the disc,
+///     with stripes `eyeOrbColor(effect_color)` at `k_glow_peak_tentacle_stripe`, then a plain
+///     frustum of the stalk radius from its last centre, or `T.socket_mm` when it is empty, to the
+///     bell's back;
 ///     `k_antenna_stalk`: `addTelescopingTube(thrusterAntenna(Q))` with rings
 ///     `eyeOrbColor(effect_color)` at `k_glow_peak_telescope_ring`, a dark shade so lit colour plus
 ///     glow keeps the hue); the bell, a frustum ending on `T.nozzle_mm`,

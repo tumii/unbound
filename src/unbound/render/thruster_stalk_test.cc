@@ -21,6 +21,10 @@ using V = Vec3<double>;
 
 constexpr double k_exact_tol = 1e-9;
 constexpr double k_position_rounding_mm = 1e-12;
+// A handle can be 1e-8 mm long, so the coordinates' rounding sets its direction's error.
+constexpr auto k_handle_tol = [](double handle_mm) {
+    return k_exact_tol + (k_position_rounding_mm / handle_mm);
+};
 constexpr int k_curve_points = 64;
 constexpr V k_center{1200.0, -800.0, 450.0};
 constexpr V k_rest{1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0};
@@ -93,8 +97,8 @@ TEST(ThrusterStalkTest, TheCurveLeavesAlongTheRestDirectionAndArrivesAlongTheAxi
         V const arriving = minus(control[3], control[2]);
         ASSERT_GT(length(leaving), 0.0);
         ASSERT_GT(length(arriving), 0.0);
-        expectNear(unit(leaving), k_rest, k_exact_tol + (k_position_rounding_mm / length(leaving)));
-        expectNear(unit(arriving), axis, k_exact_tol + (k_position_rounding_mm / length(arriving)));
+        expectNear(unit(leaving), k_rest, k_handle_tol(length(leaving)));
+        expectNear(unit(arriving), axis, k_handle_tol(length(arriving)));
     });
 }
 
