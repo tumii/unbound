@@ -91,6 +91,7 @@ inline constexpr GlowLevel k_glow_tube_stripe = GlowLevel::k_faint;
 /// The emissive peak of the stripes along a tentacle: a thin line in a dark shade of the player
 /// colour. Below the bloom threshold and below the clip, so the line has no halo and two player
 /// colours stay apart.
+// ISSUE 26-11-02-02 Suit and aux tube stripes still clip beside this.
 inline constexpr float k_glow_peak_tentacle_stripe = 0.75f;
 static_assert(k_glow_peak_tentacle_stripe < k_bloom_threshold);
 /// The suit's optics (the eye orbs). Faint: a small halo in the player's colour around each orb.
