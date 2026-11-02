@@ -154,6 +154,7 @@ struct TelescopeTube {
 ///   ring's radius exceeds `k_telescope_cone_share` of that sleeve's start radius, which on a
 ///   linear taper with `s` tip over root radius holds for `s > 1.833 / (N + 1.833)`. Pure,
 ///   deterministic.
+/// \todo ISSUE 26-11-02-03 DEEP telescopes: what the review left open
 [[nodiscard]] TelescopeTube telescopeTube(std::span<TubeSample const> path,
                                           std::size_t sleeve_count);
 
