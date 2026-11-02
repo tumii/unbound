@@ -19,6 +19,7 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -724,9 +725,7 @@ Vec3<MomentumF64> projectileHitImpulse(ProjectileState const& projectile,
 
 std::int32_t projectileImpactDamage(ProjectileState const& projectile,
                                     Vec3<Speed> const& relative_velocity) {
-    MomentumF64 const impulse = magnitude(projectileHitImpulse(projectile, relative_velocity));
-    return static_cast<std::int32_t>(
-        std::max<std::int64_t>(1, std::llround(penetratingHitpoints(impulse))));
+    return directImpactHitpoints(projectile.spawn.weapon, magnitude(relative_velocity));
 }
 
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
@@ -901,8 +900,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             positions[i] = positions[i] + best_normal * best_penetration;
             MomentumF64 const bounce_impulse{
                 agent_masses[best_agent] * magnitude(agent_velocities[best_agent] - agent_before)};
-            direct_hit_damage = static_cast<std::int32_t>(
-                std::max<std::int64_t>(1, std::llround(bluntHitpoints(bounce_impulse))));
+            direct_hit_damage =
+                static_cast<std::int32_t>(std::llround(bluntHitpoints(bounce_impulse)));
         } else {
             Vec3<MomentumF64> const hit_impulse =
                 projectileHitImpulse((*projectiles)[i], impact_velocity);

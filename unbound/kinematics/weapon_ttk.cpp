@@ -15,6 +15,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -43,8 +44,7 @@ std::optional<DirectHit> directHit(weapon::WeaponType t) {
     if (!isSlotDamageRow(t) && t != weapon::WeaponType::k_railgun) return std::nullopt;
     weapon::WeaponDescription const& description = weapon::describe(t);
     DirectHit hit;
-    hit.impact_hp = static_cast<std::int32_t>(
-        std::max<long long>(1, std::llround(penetratingHitpoints(description.firing.hit_impulse))));
+    hit.impact_hp = directImpactHitpoints(t, Speed{description.launch_speed});
     hit.blast_hp = static_cast<std::int32_t>(std::llround(blastCentreHitpoints(t)));
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(t);
     if (fuse != nullptr) {

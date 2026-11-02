@@ -1235,6 +1235,7 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {round};
 
     LoopbackLink link;
@@ -1398,6 +1399,7 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
         round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
         round.live.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 100 * mm};
         round.live.prev_position = round.live.position;
+        round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
         return round;
     };
     initial.projectiles = {round_on(2, 0), round_on(k_ego_agent_id, 20000)};
@@ -1962,11 +1964,13 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     round_on_ally.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round_on_ally.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round_on_ally.live.prev_position = round_on_ally.live.position;
+    round_on_ally.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     ProjectileState round_on_foe;
     round_on_foe.spawn.owner = k_ego_agent_id;
     round_on_foe.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round_on_foe.live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 100 * mm};
     round_on_foe.live.prev_position = round_on_foe.live.position;
+    round_on_foe.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {round_on_ally, round_on_foe};
 
     LoopbackLink link;

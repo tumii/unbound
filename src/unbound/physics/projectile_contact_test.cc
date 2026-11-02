@@ -22,6 +22,7 @@
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -1342,20 +1343,26 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
 }
 
 // weapon_description.hpp Firing::hit_impulse: an exploding row (other than the ex-tip impalers)
-// has hit_impulse 0, so its round despawning on an agent pushes nothing and deals the 1-hp floor.
+// has hit_impulse 0, so its round despawning on an agent pushes nothing and deals its blunt direct
+// hit.
 TEST(ResolveProjectileCollisionsBehaviorTest,
-     ExplodingRoundDespawningOnAnAgentDealsOneAndPushesNothing) {
+     ExplodingRoundDespawningOnAnAgentDealsItsBluntHitAndPushesNothing) {
     for (WeaponType const w :
          {WeaponType::k_disc_launcher_s, WeaponType::k_grenade_launcher_m, WeaponType::k_mortar}) {
         TickPoint const now =
             hasExtension<weapon::Fuse>(w) ? at(nanos(fuseOf(w).arm_delay)) : at(0);
         PlayerState const before = standingAgent(2);
         std::vector<PlayerState> agents = {before};
-        std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
+        ProjectileState const sweeping = roundSweepingIntoAgent(w);
+        std::vector<ProjectileState> rounds = {sweeping};
         ASSERT_TRUE(contactRule(rounds[0], now).armed) << static_cast<int>(w);
         resolveProjectileCollisions(&agents, now, &rounds, nullptr, false);
         EXPECT_TRUE(rounds[0].live.should_despawn) << static_cast<int>(w);
-        EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), 1) << static_cast<int>(w);
+        Speed const relative_speed =
+            magnitude(Vec3<Speed>{sweeping.live.velocity} - Vec3<Speed>{before.live.body.velocity});
+        EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]),
+                  directImpactHitpoints(w, relative_speed))
+            << static_cast<int>(w);
         expectZeroVelocity(agents[0].live.body.velocity);
     }
 }

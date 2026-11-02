@@ -17,6 +17,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -80,9 +81,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         auto const hit = directHit(w.type);
         if (!hit) continue;
-        auto const expected_impact =
-            std::max<std::int64_t>(1, std::llround(penetratingHitpoints(w.firing.hit_impulse)));
-        EXPECT_EQ(hit->impact_hp, expected_impact) << w.name;
+        EXPECT_EQ(hit->impact_hp, directImpactHitpoints(w.type, Speed{w.launch_speed})) << w.name;
         EXPECT_EQ(hit->blast_hp, std::llround(blastCentreHitpoints(w.type))) << w.name;
         EXPECT_EQ(hit->pellets, w.firing.pellets) << w.name;
         weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
@@ -104,7 +103,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
             ++exploding_impact;
         }
         if (explodes && penetratingHitpoints(w.firing.hit_impulse) == 0.0) {
-            EXPECT_EQ(hit->impact_hp, 1) << w.name << ": exploding row without impulse";
+            EXPECT_GT(hit->impact_hp, 1) << w.name << ": exploding row without impulse";
         }
         if (w.firing.pellets > 1) ++multi_pellet;
     }

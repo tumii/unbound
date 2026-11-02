@@ -27,7 +27,7 @@ namespace unbound {
 /// \brief What one pellet of a weapon deals on a centre-mass direct hit, split the way the sim
 ///   applies it.
 struct DirectHit {
-    std::int32_t impact_hp = 0;  ///< the penetrating hit, applied on the hit tick
+    std::int32_t impact_hp = 0;  ///< the direct hit, applied on the hit tick
     std::int32_t blast_hp = 0;   ///< the blast at falloff 1; 0 for a row without weapon::Explosion
     NanosecondI64 blast_delay = 0 * ns;  ///< hit to blast: the larger of Fuse::fuse_after_impact
                                          ///< of a sticky row and Fuse::arm_delay of any fused
@@ -60,9 +60,8 @@ struct DirectHit {
 
 /// \brief The direct hit of one pellet of `t`; empty unless `isSlotDamageRow(t)` or
 ///   `t == k_railgun`.
-/// \detail `impact_hp = max(1, llround(penetratingHitpoints(describe(t).firing.hit_impulse)))`
-///   (projectileImpactDamage at relative speed = launch_speed; an exploding row with
-///   hit_impulse 0 gets the 1-hp floor). `blast_hp = llround(blastCentreHitpoints(t))`, 0 without
+/// \detail `impact_hp = directImpactHitpoints(t, launch speed of t)` (projectileImpactDamage at
+///   relative speed = launch_speed). `blast_hp = llround(blastCentreHitpoints(t))`, 0 without
 ///   an Explosion. With a `fuse = extension<weapon::Fuse>(t)`, `blast_delay` is
 ///   `max(fuse->arm_delay, fuse->fuse_after_impact)` when `describe(t).behavior == k_sticky` and
 ///   `fuse->arm_delay` otherwise; 0 without a Fuse. The arming delay models a round that reaches
