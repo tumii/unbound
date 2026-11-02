@@ -346,11 +346,13 @@ struct ThrusterDemand {
                                             unbound::AgentPresentation const& presentation,
                                             unbound::Vec3<double> const& board_up);
 
-/// \brief One pod as drawn: centre (mm, world), unit exhaust axis (world), whether it fires.
+/// \brief One pod as drawn: centre (mm, world), unit exhaust axis (world), whether it fires, its
+///   unit rest exhaust direction (world).
 struct ThrusterPodPose {
     unbound::Vec3<double> center_mm;
     unbound::Vec3<double> axis;
     bool firing = false;
+    unbound::Vec3<double> idle_axis;
 };
 
 /// \brief Every pod of a suit as drawn, and the torso they ride: `pods[i]` for `i < count` is pod
@@ -373,11 +375,13 @@ struct ThrusterPodPoses {
 ///   F.up`; with `D = thrusterDemand(state, presentation, torso.bones[k_right_foot].up)` (the
 ///   foot's up is the board's) and `fires = thrusterFiring(state.spawn.suit_type, clearance,
 ///   inputs, detail::headingBasis(aim.frame).horizontal, D.exhaust, D.lit,
-///   k_thruster_flame_length_mm)`, `pods[i] = {center_mm, fires[i].axis, fires[i].firing}`.
-///   Consequence: each chest orb's centre, expressed in
-///   the posed `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`,
-///   `frame_up` of `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm);
-///   each ankle orb's likewise in its `k_shin` part's frame. Pure.
+///   k_thruster_flame_length_mm)`, `pods[i] = {center_mm, fires[i].axis, fires[i].firing,
+///   idle_axis}`, `idle_axis = F.right a.x + F.forward a.y + F.up a.z` with `a =
+///   k_thruster_idle_axis` (animation/thruster_firing.hpp), unit; when `D` is not lit, `axis ==
+///   idle_axis`. Consequence: each chest orb's centre, expressed in the posed `k_backpack` part's
+///   frame (`frame_origin`, `frame_right`, `frame_forward`, `frame_up` of `posedBodyPartPoses`),
+///   does not depend on `aim` or `motion` (within 1e-6 mm); each ankle orb's likewise in its
+///   `k_shin` part's frame. Pure.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
@@ -386,18 +390,40 @@ struct ThrusterPodPoses {
                                                 unbound::BodyMotion const& motion,
                                                 unbound::ThrusterClearance const& clearance);
 
-/// \brief Thruster orbs (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
+/// \brief The thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, presentation, aim,
-///   motion, meshes.clearance[suit])`. In every suit model each orb is one `addRigidMesh(
-///   meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb` of the suit's orb radius) with
-///   forward `axis`, in the model's palette (`k_body`, `k_capsule`: `mannequinPalette(armor_color,
-///   body_color)`; `k_mesh`: `suitMeshPalette(armor_color, body_color, effect_color)`) with its
-///   `k_emissive` entry `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark and
-///   `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing, glowing at
-///   `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
-///   k_glow_thruster_outlet_firing, 1)` while firing. No
-///   housing, nozzle disc or outlet sphere. A firing orb draws exactly one flame cone along the
-///   axis: its base on the dish floor (`thrusterPodOutlet` along the axis) with radius
+///   motion, meshes.clearance[suit])`, one pod body plus, when firing, its flame and backfire.
+///   The dish colour of a pod is `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark
+///   and `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing; its dish glow
+///   is `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
+///   k_glow_thruster_outlet_firing, 1)` while firing.
+///   The pod body follows the style `S`: `factionStyle(meshes.faction).thrusters` in `k_mesh`,
+///   `k_orb` in `k_body` and `k_capsule`.
+///   - `k_orb`: one `addRigidMesh(meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb`
+///     of the suit's orb radius) with forward `axis`, in the model's palette (`k_body`,
+///     `k_capsule`: `mannequinPalette(armor_color, body_color)`; `k_mesh`:
+///     `suitMeshPalette(armor_color, body_color, effect_color)`) with its `k_emissive` entry the
+///     dish colour, at the dish glow. No housing, nozzle disc or outlet sphere.
+///   - `k_tentacle_stalk`, `k_antenna_stalk`: no orb mesh; with `T = thrusterStalk(center_mm,
+///     idle_axis, axis, spec.radius, thrusterPodOutlet(spec.radius) depth,
+///     k_thruster_stalk_radius_mm)` and `Q = sampleTube({T.curve}, k_thruster_stalk_samples,
+///     T.radius_mm, T.radius_mm)`: a socket sphere of the stalk radius at `T.socket_mm` in
+///     `armor_color`; the stalk along `Q`, body `armor_color` (`k_tentacle_stalk`:
+///     `addStripedTube(thrusterTentaclePath(Q))`, whose end ball would otherwise cover the disc
+///     at any bend,
+///     with stripes `eyeOrbColor(effect_color)` at `k_glow_peak_tentacle_stripe`, then a plain
+///     frustum of the stalk radius, the neck, from its last centre, or `T.socket_mm` when it is
+///     empty, to the bell's back, skipped when those two points are at most 1e-6 mm apart;
+///     `k_antenna_stalk`: `addTelescopingTube(thrusterAntenna(Q))` with rings
+///     `eyeOrbColor(effect_color)` at `k_glow_peak_telescope_ring`, a dark shade so lit colour plus
+///     glow keeps the hue); the bell, a frustum ending on `T.nozzle_mm`,
+///     `k_thruster_nozzle_length_mm` long, from the stalk radius to
+///     `k_thruster_nozzle_mouth_share` of it, in `armor_color`; a nozzle disc on `T.nozzle_mm`
+///     about `T.axis` of the flame's base radius in the dish colour, at the dish glow. The disc
+///     shows at rest and in mild bends; on a strongly bent stalk the neck or the socket ball covers
+///     it (render/thruster_stalk.hpp).
+///   Every style fires alike. A firing pod draws exactly one flame cone along the axis: its base on
+///   the outlet (`thrusterPodOutlet` along the axis, equal to `T.nozzle_mm` on a stalk) with radius
 ///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share
 ///   * r`, narrower than the ball), its apex `k_thruster_flame_length_mm` further along, so its
 ///   radius shrinks linearly to 0 and is `thrusterFlameRadiusMm` at every point; during
@@ -405,8 +431,7 @@ struct ThrusterPodPoses {
 ///   sphere from `world::clearanceAlong` along the axis -- the render-side counterpart of
 ///   `kinematics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
 ///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
-///   it passes to `addSuitBody` for that agent, so the orbs ride the drawn torso. The stalks are
-///   static parts of the mesh-mode suit (`suitMeshDraws`); no model draws a moving mount.
+///   it passes to `addSuitBody` for that agent, so the pods ride the drawn torso.
 /// \pre `aim.frame` unit; every field of `motion` finite. `meshes` filled for the `EntityRenderer`
 /// drawn into.
 /// \todo ISSUE 26-09-05-00 Tune thruster flame, plume and backfire look

@@ -70,18 +70,22 @@ TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
     }
 }
 
-TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetArmourAndArms) {
+TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetArmourAndLimbs) {
     for (Faction const faction : k_factions) {
         SCOPED_TRACE(factionIndex(faction));
         FactionStyle expected{};
         expected.mesh.skin = factionStyle(faction).mesh.skin;
         expected.mesh.helmet = factionStyle(faction).mesh.helmet;
         if (faction == Faction::k_merc) expected.mesh.armour = ArmourStyle::k_faceted_plates;
-        if (faction == Faction::k_core) expected.mesh.armour = ArmourStyle::k_grown_muscle;
-        if (faction == Faction::k_core) expected.arms = RobotArmStyle::k_tentacle;
+        if (faction == Faction::k_core) {
+            expected.mesh.armour = ArmourStyle::k_grown_muscle;
+            expected.arms = RobotArmStyle::k_tentacle;
+            expected.thrusters = ThrusterStyle::k_tentacle_stalk;
+        }
         if (faction == Faction::k_deep) {
             expected.arms = RobotArmStyle::k_telescoping;
             expected.aux_arms = AuxArmStyle::k_telescoping;
+            expected.thrusters = ThrusterStyle::k_antenna_stalk;
         }
         EXPECT_EQ(factionStyle(faction), expected);
     }
@@ -120,6 +124,13 @@ TEST(FactionStyleTest, OnlyDeepTelescopesItsAuxiliaryArms) {
     EXPECT_EQ(factionStyle(Faction::k_core).aux_arms, AuxArmStyle::k_striped_tube);
     EXPECT_EQ(factionStyle(Faction::k_merc).aux_arms, AuxArmStyle::k_striped_tube);
     EXPECT_EQ(factionStyle(Faction::k_deep).aux_arms, AuxArmStyle::k_telescoping);
+}
+
+TEST(FactionStyleTest, EachFactionDrawsItsThrusters) {
+    EXPECT_EQ(FactionStyle{}.thrusters, ThrusterStyle::k_orb);
+    EXPECT_EQ(factionStyle(Faction::k_merc).thrusters, ThrusterStyle::k_orb);
+    EXPECT_EQ(factionStyle(Faction::k_core).thrusters, ThrusterStyle::k_tentacle_stalk);
+    EXPECT_EQ(factionStyle(Faction::k_deep).thrusters, ThrusterStyle::k_antenna_stalk);
 }
 
 TEST(FactionStyleTest, DefaultStylesCompareEqual) {

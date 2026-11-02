@@ -709,6 +709,8 @@ cc_test(
         ":entity_visual_tuning",
         ":faction_style",
         ":mail_pattern",
+        ":thruster_stalk",
+        ":tube_path",
         ":visuals",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
@@ -1197,6 +1199,31 @@ cc_test(
     deps = [
         ":tube_path",
         "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The stalk that takes a thruster orb's place: pure geometry, render -> tube_path, common.
+cc_library(
+    name = "thruster_stalk",
+    srcs = ["thruster_stalk.cpp"],
+    hdrs = ["thruster_stalk.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":tube_path",
+        "//unbound/common:vec3",
+    ],
+)
+
+cc_test(
+    name = "thruster_stalk_test",
+    srcs = ["thruster_stalk_test.cc"],
+    deps = [
+        ":thruster_stalk",
+        ":tube_path",
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -2620,6 +2647,7 @@ cc_library(
         ":suit_mesh",
         ":suit_model",
         ":suit_render",
+        ":thruster_stalk",
         ":tube_path",
         ":visuals",
         "//src/unbound/animation:body",
