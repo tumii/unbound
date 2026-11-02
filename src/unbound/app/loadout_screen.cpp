@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -19,6 +20,7 @@
 
 #include "src/unbound/app/loadout_panel_model.hpp"
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/render/keycaps.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
@@ -306,8 +308,19 @@ void drawRowList(LoadoutScreen* screen) {
     for (int i = 1; i <= 9; ++i) {
         LoadoutScreenRow const& row = screen->rows[i - 1];
         ImGui::PushID(i);
-        std::string const label = std::to_string(i) + ": " + row.name;
-        if (ImGui::Selectable(label.c_str(), screen->selected_row == i)) screen->selected_row = i;
+        std::string const number = std::to_string(i);
+        render::Keycap const cap{number, {}, screen->selected_row == i, 0, 0};
+        float const cap_px = std::round(ImGui::GetTextLineHeight());
+        ImVec2 const cap_origin = ImGui::GetCursorScreenPos();
+        render::drawKeycaps(
+            ImGui::GetWindowDrawList(), ImVec2(std::round(cap_origin.x), std::round(cap_origin.y)),
+            cap_px, 0.0f, std::span(&cap, 1), false,
+            ImGui::ColorConvertFloat4ToU32(render::k_keycap_glow_fill), ImGui::GetStyle().Alpha);
+        ImGui::Dummy(ImVec2(cap_px, cap_px));
+        ImGui::SameLine();
+        if (ImGui::Selectable(row.name.c_str(), screen->selected_row == i)) {
+            screen->selected_row = i;
+        }
         if (!loadoutRowValid(row)) {
             ImGui::SameLine();
             ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "INVALID");

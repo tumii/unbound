@@ -72,7 +72,7 @@ std::string fitTextToWidth(std::string_view text, float max_width_px, float font
 }  // namespace
 
 void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_px,
-                 std::span<Keycap const> caps, bool show_key_names, ImU32 lit_color) {
+                 std::span<Keycap const> caps, bool show_key_names, ImU32 lit_color, float alpha) {
     constexpr float k_label_font_px = 12.0f;
     constexpr float k_label_min_font_px = 9.0f;
     constexpr float k_key_name_font_px = 9.0f;
@@ -89,15 +89,20 @@ void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_p
     constexpr ImU32 k_border = IM_COL32(200, 200, 200, 255);
     constexpr ImU32 k_lit_text = IM_COL32(10, 10, 10, 255);
     constexpr ImU32 k_unlit_text = IM_COL32(200, 200, 200, 255);
+    auto const faded = [alpha](ImU32 color) {
+        ImVec4 rgba = ImGui::ColorConvertU32ToFloat4(color);
+        rgba.w *= alpha;
+        return ImGui::ColorConvertFloat4ToU32(rgba);
+    };
     float const max_label_width_px = cap_px - 2.0f * k_label_margin_px;
     float const max_tag_width_px = cap_px - 2.0f * k_tag_margin_px;
     for (Keycap const& cap : caps) {
         ImVec2 const cell_origin(origin.x + static_cast<float>(cap.col) * (cap_px + gap_px),
                                  origin.y + static_cast<float>(cap.row) * (cap_px + gap_px));
         ImVec2 const cell_end(cell_origin.x + cap_px, cell_origin.y + cap_px);
-        draw_list->AddRectFilled(cell_origin, cell_end, cap.lit ? lit_color : k_unlit_fill);
-        draw_list->AddRect(cell_origin, cell_end, k_border);
-        ImU32 const text_color = cap.lit ? k_lit_text : k_unlit_text;
+        draw_list->AddRectFilled(cell_origin, cell_end, faded(cap.lit ? lit_color : k_unlit_fill));
+        draw_list->AddRect(cell_origin, cell_end, faded(k_border));
+        ImU32 const text_color = faded(cap.lit ? k_lit_text : k_unlit_text);
         draw_list->PushClipRect(cell_origin, cell_end, true);
         std::string_view const short_label = shortKeyName(cap.label);
         float const label_font_px =
