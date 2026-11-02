@@ -1,0 +1,172 @@
+// stepWorld's "Rounds on deployables" contract (world_state.hpp): one tick of a round reaching a
+// box deployable on a flat floor, for each class of round the contract names.
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
+
+namespace unbound {
+namespace {
+
+using weapon::WeaponType;
+
+constexpr std::uint64_t k_owner = 7;
+constexpr std::uint64_t k_box = 3;
+constexpr std::int32_t k_box_hitpoints = 1'000'000;
+
+/// \brief A world with `w`'s round just short of a box's face, closing at `speed_mm_s`.
+WorldState roundFacingBox(WeaponType w, std::int64_t speed_mm_s, std::uint8_t owner_team = 0,
+                          std::uint8_t box_team = 0) {
+    WorldState world;
+    world.rules.constraint = freeHeading();
+
+    PlayerState owner;
+    owner.spawn.agent_id = k_owner;
+    owner.spawn.team_id = owner_team;
+    owner.live.vitals.armor = 1'000'000;
+    owner.live.body.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
+    world.agents = {owner};
+
+    DeployableState box;
+    box.spawn.id = k_box;
+    box.spawn.team_id = box_team;
+    box.spawn.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 800 * mm};
+    box.spawn.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+    box.spawn.hitpoints_max = k_box_hitpoints;
+    box.live.hitpoints = k_box_hitpoints;
+    world.deployables = {box};
+
+    ProjectileState round;
+    round.spawn.weapon = w;
+    round.spawn.owner = k_owner;
+    round.spawn.owner_team = owner_team;
+    round.spawn.spawn_timestamp = world.tick;
+    round.live.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 800 * mm};
+    round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+    world.projectiles = {round};
+    return world;
+}
+
+/// \brief What one tick did to the box.
+struct Outcome {
+    std::int32_t expected = 0;  ///< projectileImpactDamage at the round's pre-step velocity
+    std::int32_t removed = 0;   ///< hitpoints the box lost
+    std::vector<DeployableDamageEvent> events;
+    WorldState next;
+};
+
+Outcome step(WorldState const& world) {
+    Outcome out;
+    ProjectileState const& round = world.projectiles[0];
+    out.expected = projectileImpactDamage(round, Vec3<Speed>{round.live.velocity});
+    WorldStepEvents events;
+    out.next = stepWorld(world, WorldInput{}, flatFloor(), nullptr, &events);
+    out.removed = k_box_hitpoints - out.next.deployables[0].live.hitpoints;
+    out.events = events.deployable_damage;
+    return out;
+}
+
+void expectOneEventOfTheDemand(Outcome const& o) {
+    ASSERT_GT(o.expected, 0);
+    EXPECT_EQ(o.removed, o.expected);
+    ASSERT_EQ(o.events.size(), 1u);
+    EXPECT_EQ(o.events[0].amount, o.expected);
+    EXPECT_EQ(o.events[0].source_owner, k_owner);
+    EXPECT_EQ(o.events[0].deployable_id, k_box);
+}
+
+TEST(RoundOnDeployableTest, AnExplodingRoundDealsItsDirectHitOnTopOfItsBlast) {
+    Outcome const o = step(roundFacingBox(WeaponType::k_disc_launcher_s, 100'000));
+    ASSERT_GT(o.expected, 0);
+    std::int32_t matching = 0;
+    std::int32_t total = 0;
+    for (DeployableDamageEvent const& e : o.events) {
+        total += e.amount;
+        if (e.amount == o.expected) ++matching;
+    }
+    EXPECT_GE(matching, 1);
+    EXPECT_GE(o.removed, o.expected);
+    EXPECT_EQ(total, o.removed);
+}
+
+TEST(RoundOnDeployableTest, ABouncingRoundDealsItsDemandAndKeepsFlying) {
+    Outcome const o = step(roundFacingBox(WeaponType::k_ball_launcher, 100'000));
+    expectOneEventOfTheDemand(o);
+    ASSERT_EQ(o.next.projectiles.size(), 1u);
+    EXPECT_LT(o.next.projectiles[0].live.velocity.x, 0 * mm / s) << "it bounced back";
+}
+
+TEST(RoundOnDeployableTest, AnUnarmedRoundDealsItsDemand) {
+    WorldState const world = roundFacingBox(WeaponType::k_mortar, 100'000);
+    ASSERT_FALSE(contactRule(world.projectiles[0], world.tick).armed);
+    expectOneEventOfTheDemand(step(world));
+}
+
+TEST(RoundOnDeployableTest, AShockwavePartDealsItsDemand) {
+    ASSERT_EQ(weapon::projectile(WeaponType::k_boom_blaster), weapon::ProjectileType::k_shockwave);
+    Outcome const o = step(roundFacingBox(WeaponType::k_boom_blaster, 30'000));
+    ASSERT_EQ(o.next.projectiles.size(), 1u);
+    ASSERT_EQ(o.next.projectiles[0].live.shockwave_hits.bounces, 1)
+        << "setup: the part must touch the box";
+    expectOneEventOfTheDemand(o);
+}
+
+// projectile.hpp: a part's solid contact is resolved for its centre, and structure contact is
+// swept, so a tick whose segment crosses the whole box still touches it.
+TEST(RoundOnDeployableTest, AShockwavePartWhoseTickCrossesTheWholeBoxStillTouchesIt) {
+    Outcome const o = step(roundFacingBox(WeaponType::k_boom_blaster, 100'000));
+    ASSERT_EQ(o.next.projectiles.size(), 1u);
+    EXPECT_EQ(o.next.projectiles[0].live.shockwave_hits.bounces, 1);
+    expectOneEventOfTheDemand(o);
+}
+
+TEST(RoundOnDeployableTest, ALandingRoundDealsNone) {
+    Outcome const o = step(roundFacingBox(WeaponType::k_flag_throw, 100'000));
+    ASSERT_GT(o.expected, 0) << "setup: its rule alone would demand hitpoints";
+    EXPECT_EQ(o.removed, 0);
+    EXPECT_TRUE(o.events.empty());
+}
+
+TEST(RoundOnDeployableTest, ARoundOnItsOwnNumberedTeamsBoxDealsNoneWithoutFriendlyFire) {
+    Outcome const o = step(roundFacingBox(WeaponType::k_ball_launcher, 100'000, 1, 1));
+    ASSERT_GT(o.expected, 0);
+    EXPECT_EQ(o.removed, 0);
+    EXPECT_TRUE(o.events.empty());
+}
+
+TEST(RoundOnDeployableTest, ARoundOnItsOwnTeamsBoxLandsWithFriendlyFire) {
+    WorldState world = roundFacingBox(WeaponType::k_ball_launcher, 100'000, 1, 1);
+    world.rules.friendly_fire = true;
+    expectOneEventOfTheDemand(step(world));
+}
+
+TEST(RoundOnDeployableTest, ARoundOnAnotherTeamsBoxLands) {
+    expectOneEventOfTheDemand(step(roundFacingBox(WeaponType::k_ball_launcher, 100'000, 1, 2)));
+}
+
+TEST(RoundOnDeployableTest, ADemandThatRoundsToZeroEmitsNoEvent) {
+    WorldState world = roundFacingBox(WeaponType::k_ball_launcher, 1);
+    // The ball's surface overlaps the face, so the slow round touches it this tick.
+    world.projectiles[0].live.position.x = 560 * mm;
+    world.projectiles[0].live.prev_position = world.projectiles[0].live.position;
+    Outcome const o = step(world);
+    ASSERT_LE(o.next.projectiles[0].live.velocity.x, 0 * mm / s)
+        << "setup: the ball must touch the box";
+    EXPECT_EQ(o.expected, 0);
+    EXPECT_EQ(o.removed, 0);
+    EXPECT_TRUE(o.events.empty());
+}
+
+}  // namespace
+}  // namespace unbound

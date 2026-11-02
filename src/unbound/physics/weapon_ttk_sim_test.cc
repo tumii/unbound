@@ -198,7 +198,8 @@ TEST(WeaponTtkSimTest, DiscSOnAStationaryLightRemovesDirectPlusBlastInTheSameTic
     Measured const m = holdFireAt(w, suit::SuitType::k_light);
     ASSERT_TRUE(m.first_damage.has_value());
     EXPECT_GT(m.first_tick_impact, 0);
-    EXPECT_NEAR(m.first_tick_impact, hit.impact_hp, 1) << "drag can round the arrival speed down";
+    EXPECT_GE(m.first_tick_impact, hit.impact_hp);  // holdFireAt's band for a non-lethal impact
+    EXPECT_LE(m.first_tick_impact, hit.impact_hp + 1);
     EXPECT_EQ(m.first_tick_blast, hit.blast_hp);
     EXPECT_EQ(m.first_tick_removed, m.first_tick_impact + m.first_tick_blast);
 }

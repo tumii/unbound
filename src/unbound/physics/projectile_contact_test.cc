@@ -1281,7 +1281,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, UnarmedMortarHitsAnAgentThenBounce
         << "pushed out on the side it came from";
 }
 
-// --- bouncing contacts and zero-impulse penetrating hits ---------------
+// --- bouncing contacts and blunt direct hits ---------------
 
 namespace {
 
@@ -1426,6 +1426,37 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
             EXPECT_TRUE(damage.empty()) << static_cast<int>(w);
         }
     }
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest, ADemandThatRoundsToZeroAtASmallSpeedEmitsNoEvent) {
+    RestingContact c = restingContact(WeaponType::k_disc_launcher_s,
+                                      Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s});
+    c.round.live.velocity = Vec3<ExactSpeed>{1 * mm / s, 0 * mm / s, 0 * mm / s};
+    ASSERT_EQ(directImpactHitpoints(WeaponType::k_disc_launcher_s, Speed{1 * mm / s}), 0);
+    std::vector<PlayerState> agents = {c.agent};
+    std::vector<ProjectileState> rounds = {c.round};
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, at(0), &rounds, &damage, false);
+    EXPECT_TRUE(rounds[0].live.should_despawn);
+    EXPECT_EQ(hitpointsOf(agents[0]), hitpointsOf(c.agent));
+    EXPECT_TRUE(damage.empty());
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     AnArmThrowableAtRelativeSpeedZeroStillEmitsItsForcedFlagDropWithNothingRemoved) {
+    WeaponType const w = WeaponType::k_grenade_impact_impulse;
+    ASSERT_TRUE(weapon::isArmThrowable(w));
+    TickPoint const now = hasExtension<weapon::Fuse>(w) ? at(nanos(fuseOf(w).arm_delay)) : at(0);
+    RestingContact c = restingContact(w, Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s});
+    c.agent.live.arm.item = ArmItem::k_flag;
+    std::vector<PlayerState> agents = {c.agent};
+    std::vector<ProjectileState> rounds = {c.round};
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, now, &rounds, &damage, false);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].amount, 0);
+    EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_conc);
+    EXPECT_EQ(hitpointsOf(agents[0]), hitpointsOf(c.agent));
 }
 
 // The same contact once armed (inside the bounce window) is a blast.
