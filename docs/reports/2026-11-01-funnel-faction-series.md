@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D24, O12
+Next: D26, O14
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -29,6 +29,8 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D21: Arms-core overrode the plan on stripes (dark shade, thinner, centre on the surface, mitred, peak 0.75 instead of `k_glow_tube_stripe`) and on the interior tangent rule (weighted to the short span, the plan had it as decided), on the critic's and reviewer's findings. Later plans inherit `addStripedTube` as changed.
 - D22: Arms-deep overrode the plan on ring colour (`eyeOrbColor(body_color)` with `k_glow_peak_telescope_ring`, because `body_color` plus the stripe glow clips to white) and added a ring half-width floor of 6 mm, because aux rings broke up at 5 m.
 - D23: Arms-deep merged with the acceptance line "compress to stacked rings" replaced by "spacing follows path length"; see O11. The scene header and P-ARM-37 say so.
+- D24: Armour-core left the plan's field and table: finer cell, smooth union, ±x masses, a muscle window ending at limb and abdomen planes, thigh and shin not joined, 31 rows, fullness 0.55 / 0.8 / 1.0, a rough fade on faces along the axis, hamstring narrowed rather than bulge lowered. All from critic blockers and reviewer causes, within the two rounds.
+- D25: Armour-core merged with its acceptance line "no crease where a muscle meets the skin" unmet at the waist, on the critic's call that no other blocker remains; filed as 26-11-02-04. See O12.
 
 ## Open points for the developer
 
@@ -42,6 +44,8 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O9: MERC blades read as elf ears from the back and a rear spike from the side, near the plan's "horns" line; the art lays them closer along the head. Your call whether the shape stays.
 - O10: The critic flags CORE and DEEP boots as changed against its first armour round. That baseline carried a shadowing bug; the coder verified DEEP armour against `main` by hash, and a later tester rerun passed. No action.
 - O11: "Ring next to ring" on a folded DEEP tube cannot happen with the plan's equal spacing: a rest tube is at least 156 mm long, so rings stand at least 31 mm apart, and the utility arm's length is fixed by its joints (spacing about 133 mm). The large arm and the aux tubes do read tighter when short. If you want true stacking, the spacing rule has to change (rings bunched towards the root at rest), which is a new plan.
+- O12: The CORE waist still has a hard crease and the chest still reads as a vest (26-11-02-04). Merged as filed work; your call whether that stands after a look. Fixing it means the torso outline, not more muscle rows.
+- O13: At 50 m the CORE light and medium both measure 4 px of leg; they read by height only. No muscle tuning moves that. Accept it, move the test to 25-30 m, or widen the medium's frame. Separately, the cyan body stripes went with the plates, the largest loss of faction read at range.
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -123,3 +127,9 @@ Checklist: issues touched (26-11-02-02, link; 26-10-19-03 note); PLAYTEST touche
 DEEP's arms and aux tubes as telescopes, new `telescopeTube`. One round: a 12 mm ring width floor cleared the 5 m break-up; contract and wording fixes rode along. Critic and reviewer mergeable.
 MERGED c3e03d8, 523 + 2.
 Checklist: issues touched (26-11-02-03, link; 26-10-19-02 note); PLAYTEST touched (P-ARM-37 to 39); MAP touched (`tube_path`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-armour-core
+
+CORE's plates replaced by a grown muscle skin, new `core_muscle` leaf. Two rounds, one contract-only pass and a merge of `main`; the knee step is gone by proof, the waist is filed (D25). Heavy mesh 65808 triangles against a budget of 72000.
+MERGED 5e7a1dc, 524 + 2.
+Checklist: issues touched (26-11-02-04, 05, 06, links); PLAYTEST touched (P-ARM-40, 41); MAP touched (`core_muscle`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
