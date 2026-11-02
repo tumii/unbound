@@ -114,6 +114,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:arm",
+        "//unbound/game:armor_hit",
         "//unbound/game:damage",
         "//unbound/game:deployable",
         "//unbound/game:direct_hit",
