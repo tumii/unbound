@@ -89,6 +89,14 @@ const int k_skin_plate_mail = 1;
 const int k_skin_hex_lattice = 2;
 const int k_skin_rough_skin = 3;
 const int k_skin_milk_shell = 4;
+const int k_skin_glass_orb = 5;
+const float k_orb_base = 0.03;
+const float k_orb_shade = 0.1;
+const float k_orb_glow = 0.6;
+const float k_orb_glow_power = 2.5;
+const float k_orb_edge = 0.14;
+const float k_orb_gloss = 0.95;
+const float k_orb_gloss_power = 160.0;
 const float k_milk_pale_share = 0.25;
 const float k_milk_body = 0.75;
 const float k_milk_body_max = 1.25;
@@ -286,6 +294,21 @@ void main() {
         float edge = 1.0 - smoothstep(k_milk_edge_start, 1.0, v_skin_t_mm);
         out_color = vec4(pale * min(k_milk_body + u.glow.x, k_milk_body_max) + gloss,
                          color.a * edge * mix(k_milk_silhouette_alpha, 1.0, facing));
+        return;
+    }
+    if (skin_pattern == k_skin_glass_orb) {
+        float orb_peak = max(max(color.r, color.g), color.b);
+        vec3 hue = orb_peak > 0.0 ? color.rgb / orb_peak : vec3(0.0);
+        vec3 orb_light = normalize(k_light_dir);
+        float orb_facing = abs(dot(n, u.view.xyz));
+        float orb_shade = max(dot(n, orb_light), 0.0);
+        float inner = pow(orb_facing, k_orb_glow_power) * (0.5 + 0.5 * min(u.glow.x, 1.0));
+        float orb_gloss =
+            k_orb_gloss * pow(max(dot(n, normalize(orb_light + u.view.xyz)), 0.0), k_orb_gloss_power);
+        vec3 orb = vec3(k_orb_base + k_orb_shade * orb_shade) +
+                   hue * (k_orb_glow * inner + k_orb_shade * orb_shade) +
+                   vec3(k_orb_edge * pow(1.0 - orb_facing, 3.0));
+        out_color = vec4(orb + orb_gloss, color.a);
         return;
     }
     uint axis_index = min((v_tone >> 3) & 7u, 5u);

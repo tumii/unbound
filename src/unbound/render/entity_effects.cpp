@@ -1542,6 +1542,18 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
     return draws;
 }
 
+namespace {
+
+/// \brief The pattern `faction`'s helmet optics draw with: `k_glass_orb` on a `k_twin_domes`
+///   helmet, else `k_none`.
+unbound::render3d::SkinPattern opticsPattern(Faction faction) {
+    return factionStyle(faction).mesh.helmet == render::HelmetStyle::k_twin_domes
+               ? unbound::render3d::SkinPattern::k_glass_orb
+               : unbound::render3d::SkinPattern::k_none;
+}
+
+}  // namespace
+
 std::optional<SuitMeshDraw> helmetOpticsDraw(unbound::PlayerState const& state,
                                              unbound::AgentPresentation const& presentation,
                                              unbound::WeaponAim const& aim, unbound::TickPoint now,
@@ -1559,7 +1571,8 @@ std::optional<SuitMeshDraw> helmetOpticsDraw(unbound::PlayerState const& state,
                             .origin = part.frame_origin,
                             .right = part.frame_right,
                             .up = part.frame_up,
-                            .forward = part.frame_forward};
+                            .forward = part.frame_forward,
+                            .skin = opticsPattern(meshes.faction)};
     }
     return std::nullopt;
 }
@@ -1825,7 +1838,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
         entity_renderer.addRigidMesh(optics->mesh, toRenderVec3(optics->origin),
                                      toRenderDir(optics->right), toRenderDir(optics->up),
                                      toRenderDir(optics->forward), {eye, eye, eye, eye},
-                                     glowForAlpha(k_glow_suit_optics, 1.0f));
+                                     glowForAlpha(k_glow_suit_optics, 1.0f), optics->skin);
     } else {
         addEyeOrbs(
             entity_renderer, state, skeleton, body_color,
@@ -1929,12 +1942,18 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
             mesh_model ? unbound::render3d::drawPatternOf(factionStyle(piece.faction).mesh.skin)
                        : unbound::render3d::SkinPattern::k_none;
         for (std::size_t const mesh_index : mesh_indices) {
+            bool const eyes = mesh_model && piece.part.kind == unbound::BodyPartKind::k_head &&
+                              mesh_index == meshes.optics_mesh[s];
+            unbound::render3d::SkinPattern const mesh_skin =
+                eyes && opticsPattern(piece.faction) != unbound::render3d::SkinPattern::k_none
+                    ? opticsPattern(piece.faction)
+                    : skin;
             if (alpha >= 1.0f) {
                 entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette, glow,
-                                             skin);
+                                             mesh_skin);
             } else {
                 entity_renderer.addTranslucentRigidMesh(mesh_index, origin, right, up, forward,
-                                                        palette, alpha, glow, skin);
+                                                        palette, alpha, glow, mesh_skin);
             }
         }
         if (mesh_model && meshes.shell_mesh[s][piece.part_index].has_value()) {
