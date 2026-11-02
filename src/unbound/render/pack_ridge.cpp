@@ -137,10 +137,17 @@ double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
     double const front =
         model.back_at_top + ((model.back_at_floor - model.back_at_top) * x) + k_spine_ridge_sink_mm;
     double const depth = front - spineRear(model, x);
-    double const ellipse =
-        (std::hypot(side / half_width, (front - f) / depth) - 1.0) * std::min(half_width, depth);
-    double solid = smoothMax(smoothMax(ellipse, f - front, t), u - model.top_up, 2.0 * t);
-    if (model.pedestal_half_width.has_value()) {
+    double solid = 0.0;
+    if (!model.pedestal_half_width.has_value()) {
+        double const crown_height = k_spine_ridge_crown_share * model.top_half_width;
+        double const above = std::max(u - (model.top_up - crown_height), 0.0) / crown_height;
+        double const ellipse = (std::hypot(side / half_width, (front - f) / depth, above) - 1.0) *
+                               std::min({half_width, depth, crown_height});
+        solid = smoothMax(ellipse, f - front, t);
+    } else {
+        double const ellipse = (std::hypot(side / half_width, (front - f) / depth) - 1.0) *
+                               std::min(half_width, depth);
+        solid = smoothMax(smoothMax(ellipse, f - front, t), u - model.top_up, 2.0 * t);
         double const clip =
             std::max(side - *model.pedestal_half_width, model.top_up - (2.0 * t) - u);
         solid = smoothMin(solid, smoothMax(packBodyOutsideMm(suit, side, f, u), clip, t), t);
