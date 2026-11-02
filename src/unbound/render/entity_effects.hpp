@@ -411,6 +411,7 @@ struct ThrusterPodPoses {
 ///   `k_shin` part's frame. Pure.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
+/// \todo ISSUE 26-11-02-10 Thruster trunks flip in one step
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                                                 unbound::AgentPresentation const& presentation,
                                                 unbound::WeaponAim const& aim,
@@ -469,6 +470,7 @@ struct ThrusterPodPoses {
 /// \todo ISSUE 26-10-01-01 Close plate contract and test gaps
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
+/// \todo ISSUE 26-11-02-11 Thruster bands near the roots
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                   unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
