@@ -308,9 +308,11 @@ constexpr double k_strap_half_width_mm = 25.0;
 /// \brief How tall (mm) a chevron plate's glowing lip band is: its row 0 to row 1 on the outer
 ///   face, thin, yet an unbroken line at 3 m at 720p.
 constexpr double k_chevron_lip_band_mm = 6.0;
-/// \brief A lit chevron plate's thickness (mm) at its top edge, where the bevel starts: thin enough
-///   to be no second line, thick enough that no triangle degenerates.
-constexpr double k_chevron_lip_edge_mm = 0.5;
+/// \brief A lit chevron's bevel rise for plate thickness `thickness`: `k_chevron_lip_rise_mm`, at
+///   most half the plate, so the top edge keeps a real thickness on any suit.
+double chevronLipRise(double thickness) {
+    return std::min(static_cast<double>(k_chevron_lip_rise_mm), thickness / 2.0);
+}
 /// \brief The heavy's chest shell: its rows from and to these shares of the chest's half height,
 ///   its columns across this share of the half width at the row's height.
 constexpr double k_chest_shell_top_share = 0.55;
@@ -354,7 +356,7 @@ std::optional<SeatedPoint> seat(CastFrame const& frame, P3 const& origin, P3 con
 /// \brief A single-layer `buildShellPlate` of `rows` x `cols` grid points `points` (row-major) of
 ///   plate thickness `thickness`, every vertex `k_primary` but the row-0 lip (`lip_tone`): without
 ///   `lip_edge_thickness` the row-0 edge face; with it the plate tapers to that thickness at row 0
-///   and the lip is row 0's outer face and edge face. Empty when a cast missed (a point is absent).
+///   and the lip is row 0's outer face. Empty when a cast missed (a point is absent).
 EntityMeshData seatedPlate(std::vector<std::optional<SeatedPoint>> const& points, int rows,
                            int cols, double thickness, MeshTone lip_tone,
                            std::optional<float> lip_edge_thickness) {
@@ -467,19 +469,21 @@ EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_
 ///   columns: grid point `(row, j)` is `seat_at(j, drop, offset)` with row 0 (the top edge) at
 ///   drop 0 and offset `base + k_lap_lift_share thickness`, row 1 at drop `band = min(
 ///   k_chevron_lip_band_mm, height / 3)` and the offset interpolated linearly toward row 2, row 2
-///   (the lower edge) at drop `height` and offset `base`; with `lit` the plate tapers to
-///   `k_chevron_lip_edge_mm` at row 0 and the lip (row 0's outer face and edge face) is
-///   `k_emissive`, else every vertex `k_primary` and the thickness whole; without `lifted` every
-///   row at offset `base` (a plate nothing laps from above). With `max_row_gap > 0` the span from
-///   row 1 to the lower edge is split into the fewest equal steps no longer than `max_row_gap`,
-///   each a further grid row whose offset is interpolated linearly in drop as row 1's (`base + lift
-///   (1 - drop / height)`), so the plate follows a curved surface down its height. Empty when a
-///   cast missed.
+///   (the lower edge) at drop `height` and offset `base`; with `lit` the plate is `r =
+///   chevronLipRise(thickness)` thinner at row 0 and the lip (row 0's outer face) is `k_emissive`,
+///   else every vertex `k_primary` and the thickness whole; without `lifted` a lift of `r` when
+///   `lit`, else every row at offset `base` (a plate lapping nothing: its top outer corner flush
+///   with a plate butted above at `base`, its lit slant proud). With `max_row_gap > 0` the span
+///   from row 1 to the lower edge is split into the fewest equal steps no longer than
+///   `max_row_gap`, each a further grid row whose offset is interpolated linearly in drop as row
+///   1's (`base + lift (1 - drop / height)`), so the plate follows a curved surface down its
+///   height. Empty when a cast missed.
 template <typename SeatAt>
 EntityMeshData seatedChevron(SeatAt seat_at, double height, double thickness, double base, bool lit,
                              bool lifted = true, double max_row_gap = 0.0) {
     double const band = std::min(k_chevron_lip_band_mm, height / 3.0);
-    double const lift = lifted ? k_lap_lift_share * thickness : 0.0;
+    double const lip_rise = chevronLipRise(thickness);
+    double const lift = lifted ? k_lap_lift_share * thickness : (lit ? lip_rise : 0.0);
     int const steps = max_row_gap > 0.0
                           ? std::max(1, static_cast<int>(std::ceil((height - band) / max_row_gap)))
                           : 1;
@@ -494,7 +498,7 @@ EntityMeshData seatedChevron(SeatAt seat_at, double height, double thickness, do
     return seatedPlate(
         points, static_cast<int>(row_drop.size()), columns, thickness,
         lit ? MeshTone::k_emissive : MeshTone::k_primary,
-        lit ? std::optional<float>{static_cast<float>(k_chevron_lip_edge_mm)} : std::nullopt);
+        lit ? std::optional<float>{static_cast<float>(thickness - lip_rise)} : std::nullopt);
 }
 
 /// \brief Chevron `k` of a cascade on a torso box: its ends' height `ends_y` (relative to the

@@ -441,7 +441,7 @@ constexpr std::size_t k_chevron_lips = 12 * static_cast<std::size_t>(k_chevron_f
 constexpr std::size_t k_torso_k = static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_torso_first_chevron_vertices = 36 * 2 * 2 * k_torso_k;
 constexpr std::size_t k_torso_chevron_vertices = 36 * 2 * 2 * k_torso_k;
-constexpr std::size_t k_torso_chevron_lips = 24 * k_torso_k;
+constexpr std::size_t k_torso_chevron_lips = 12 * k_torso_k;
 // The documented vertex count of a seated cascade of `n` chevrons.
 std::size_t torsoCascadeVertices(std::size_t n) {
     return n == 0 ? 0u : k_torso_first_chevron_vertices + ((n - 1) * k_torso_chevron_vertices);
@@ -3331,39 +3331,6 @@ TEST_P(BuildSuitMeshesTest, EveryChestChevronLiesInsideTheBreastplatesSpan) {
     }
 }
 
-// The torso lip clause: a lit chest chevron's lip reads from the front as a band at most
-// `b = min(6 mm, h / 3)` tall, and the tilted normals along which row 1's outer corner stands widen
-// a column's lit points to at most `b + 0.3 t`.
-TEST_P(BuildSuitMeshesTest, ALitChestChevronsLipIsANarrowBandAtEveryColumn) {
-    ArmorLayout const a = armorLayout(GetParam());
-    if (a.chest_chevrons < 2) GTEST_SKIP() << "no lit chest chevron";
-    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
-    EntityMeshData const& m = m_layers[chest].armor;
-    FrameOffsetMm const joint = jointOf(body()[chest]);
-    double const t = mmOf(a.plate_thickness);
-    std::size_t const breastplate = 36 * 5 * 6;
-    ASSERT_GE(m.vertices.size(), breastplate + torsoCascadeVertices(a.chest_chevrons));
-    std::size_t at = breastplate + k_torso_first_chevron_vertices;
-    for (std::size_t k = 1; k < a.chest_chevrons; ++k) {
-        SCOPED_TRACE(k);
-        std::map<long, std::pair<double, double>> column;
-        std::size_t lit = 0;
-        for (std::size_t v = at; v < at + k_torso_chevron_vertices; ++v) {
-            if (paletteToneOf(m.vertices[v].tone) != MeshTone::k_emissive) continue;
-            ++lit;
-            V3 const p = bodyFramePoint(m.vertices[v], joint);
-            auto [it, fresh] = column.try_emplace(std::lround(p[0]), p[2], p[2]);
-            it->second.first = std::min(it->second.first, p[2]);
-            it->second.second = std::max(it->second.second, p[2]);
-        }
-        EXPECT_EQ(lit, k_torso_chevron_lips);
-        for (auto const& [x, span] : column) {
-            EXPECT_LE(span.second - span.first, 6.0 + (0.3 * t) + 0.5) << "column x " << x;
-        }
-        at += k_torso_chevron_vertices;
-    }
-}
-
 // The chevron span clause per height: a chevron point at height `y` lies inside the
 // breastplate's span `0.85 hx(y)`, down to its lowest point, on every shipped layout.
 TEST_P(BuildSuitMeshesTest, EveryChestChevronPointLiesInsideTheBreastplatesSpanAtItsHeight) {
@@ -4158,7 +4125,7 @@ TEST_P(BuildSuitMeshesTest, EveryLitChevronIsEmissiveInItsRowZeroCellsAndNowhere
                  ++v) {
                 lit += paletteToneOf(m.vertices[v].tone) == MeshTone::k_emissive ? 1 : 0;
             }
-            EXPECT_EQ(lit, plate.lit ? 12u : 0u) << "cell " << cell;
+            EXPECT_EQ(lit, plate.lit ? 6u : 0u) << "cell " << cell;
         }
         for (std::size_t v = plate.begin + k_seated_row_vertices; v < end; ++v) {
             EXPECT_EQ(paletteToneOf(m.vertices[v].tone), MeshTone::k_primary) << v;
@@ -4198,8 +4165,8 @@ TEST_P(BuildSuitMeshesTest, ALitChevronTapersToItsSeamAndAnUnlitOneKeepsItsSquar
     }
 }
 
-// The chest clause's bound on the tilted normals, column by column of the grid: a cell's six lit
-// corners are three at each of its columns, which lie further apart in x than a normal tilts.
+// The lit band stays narrow on tilted normals: a cell's four lit corners are two at each of its
+// columns, which lie further apart in x than a normal tilts.
 TEST_P(BuildSuitMeshesTest, AColumnsLitChestVerticesSpanAtMostTheBandPlusTheTiltAllowance) {
     ArmorLayout const a = armorLayout(GetParam());
     double const t = mmOf(a.plate_thickness);
@@ -4218,12 +4185,10 @@ TEST_P(BuildSuitMeshesTest, AColumnsLitChestVerticesSpanAtMostTheBandPlusTheTilt
                                                [&](V3 const& q) { return dist(p, q) < 1e-3; });
                 if (!known) lit.push_back(p);
             }
-            ASSERT_EQ(lit.size(), 6u);
+            ASSERT_EQ(lit.size(), 4u);
             std::sort(lit.begin(), lit.end(), [](V3 const& l, V3 const& r) { return l[0] < r[0]; });
             for (std::size_t side = 0; side < 2; ++side) {
-                auto const up = [&](std::size_t i) { return lit[(3 * side) + i][1]; };
-                double const span =
-                    std::max({up(0), up(1), up(2)}) - std::min({up(0), up(1), up(2)});
+                double const span = std::abs(lit[2 * side][1] - lit[(2 * side) + 1][1]);
                 EXPECT_LE(span, 6.0 + (0.3 * t) + k_tol);
             }
         }
@@ -4389,7 +4354,7 @@ TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongI
     std::vector<V3> first;
     for (std::size_t v = 0; v < a.pelvis_chevrons * k_torso_chevron_vertices; ++v) {
         V3 const p = bodyFramePoint(pm.vertices[v], jointOf(body()[pv]));
-        if (outside(body()[pv], p) >= gs + 0.5) continue;
+        if (outside(body()[pv], p) >= gs + 1.5) continue;
         pel.push_back(p);
         if (v < k_torso_chevron_vertices) first.push_back(p);
     }

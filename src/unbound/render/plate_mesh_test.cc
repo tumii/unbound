@@ -166,7 +166,7 @@ TEST(BuildShellPlateTest, AViolatedSizeThicknessStandoffHalfOrLipEdgeGivesAnEmpt
 }
 
 TEST(BuildShellPlateTest, EveryPieceIsClosedWithPositiveVolumeAndUnitNormals) {
-    ShellPlateShape const s = flatShape();  // every piece is 36 vertices in order
+    ShellPlateShape const s = flatShape();
     EntityMeshData const m = buildShellPlate(s);
     ASSERT_EQ(m.vertices.size() % 36, 0u);
     for (std::size_t first = 0; first < m.vertices.size(); first += 36) {
@@ -297,13 +297,13 @@ TEST(BuildShellPlateTest, WithALipOfTheBodyToneEveryPlateVertexHasTheTone) {
     }
 }
 
-TEST(BuildShellPlateTest, ABevelLightsExactlyTheRowZeroEdgeAndOuterFacesOfEveryCell) {
+TEST(BuildShellPlateTest, ABevelLightsExactlyTheRowZeroOuterFaceOfEveryCell) {
     for (bool const dbl : {true, false}) {
         ShellPlateShape s = bevelledShape();
         s.double_layer = dbl;
         EntityMeshData const m = buildShellPlate(s);
         SCOPED_TRACE(dbl);
-        EXPECT_EQ(countTone(m, MeshTone::k_emissive), 12u * (k_cols - 1));
+        EXPECT_EQ(countTone(m, MeshTone::k_emissive), 6u * (k_cols - 1));
         for (std::size_t cell = 0; cell < k_cols - 1; ++cell) {
             SCOPED_TRACE(cell);
             std::size_t edge = 0;
@@ -313,13 +313,12 @@ TEST(BuildShellPlateTest, ABevelLightsExactlyTheRowZeroEdgeAndOuterFacesOfEveryC
                 if (paletteToneOf(m.vertices[i].tone) != MeshTone::k_emissive) continue;
                 V3 const n = v3(m.vertices[i].normal);
                 if (n[2] > 0.5) {
-                    ++outer;  // the slant faces out
+                    ++outer;
                 } else {
                     ++edge;
-                    EXPECT_NEAR(n[1], -1.0, k_eps) << "the row-0 edge face";
                 }
             }
-            EXPECT_EQ(edge, 2u) << "triangles";
+            EXPECT_EQ(edge, 0u) << "the edge face keeps the tone";
             EXPECT_EQ(outer, 2u) << "triangles";
         }
         for (std::size_t i = 36 * (k_cols - 1); i < m.vertices.size(); ++i) {
@@ -390,7 +389,7 @@ TEST(BuildShellPlateTest, ALipEdgeEqualToTheThicknessGivesTheGeometryOfTheUnsetC
         EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
         EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
     }
-    EXPECT_EQ(countTone(a, MeshTone::k_emissive), 12u * (k_cols - 1)) << "set, the slant is lit";
+    EXPECT_EQ(countTone(a, MeshTone::k_emissive), 6u * (k_cols - 1)) << "set, the slant is lit";
     EXPECT_EQ(countTone(b, MeshTone::k_emissive), 6u * (k_cols - 1));
 }
 
