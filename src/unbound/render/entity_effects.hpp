@@ -389,16 +389,23 @@ struct ThrusterPodPoses {
 ///   F.up`; with `D = thrusterDemand(state, presentation, torso.bones[k_right_foot].up)` (the
 ///   foot's up is the board's) and `fires = thrusterFiring(state.spawn.suit_type, clearance,
 ///   inputs, detail::headingBasis(aim.frame).horizontal, D.exhaust, D.lit,
-///   k_thruster_flame_length_mm)`, `pods[i] = {center_mm, fires[i].axis, fires[i].firing,
-///   idle_axis}`, `idle_axis = F.right a.x + F.forward a.y + F.up a.z` with `a =
-///   k_thruster_idle_axis` (animation/thruster_firing.hpp), unit; when `D` is not lit, `axis ==
-///   idle_axis`. With `R` the pod's `thrusterRoots` entry and `G = torso.bones[R.bone]`: `root_mm =
-///   restPointOn(state.spawn.suit_type, torso, R.bone, R.point)` in mm, `root_tangent = G.right t.x
+///   k_thruster_flame_length_mm)`, `pods[i] = {center_mm, A, fires[i].firing, idle_axis}`,
+///   `A = fires[i].axis` unless `D` is lit and the pod is dark, `idle_axis = F.right a.x +
+///   F.forward a.y + F.up a.z` with `a = k_thruster_idle_axis` (animation/thruster_firing.hpp),
+///   unit; when `D` is not lit, `axis == idle_axis`. With `R` the pod's `thrusterRoots` entry and
+///   `G = torso.bones[R.bone]`: `root_mm = restPointOn(state.spawn.suit_type, torso, R.bone,
+///   R.point)` in mm, `root_tangent = G.right t.x
 ///   + G.forward t.y + G.up t.z`, `t = R.tangent`, unit. So a root rides its own bone, which need
-///   not be the pod's. Consequence: each chest orb's centre, expressed in the posed `k_backpack`
-///   part's frame (`frame_origin`, `frame_right`, `frame_forward`, `frame_up` of
-///   `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm); each ankle orb's
-///   likewise in its `k_shin` part's frame. Pure.
+///   not be the pod's. A dark pod under a lit `D` holds a calm pose instead of `fires[i].axis`:
+///   with `u = unit(center_mm - root_mm)`, `A = D.exhaust` when its bone-frame direction is not
+///   `thrusterForbidden` and `D.exhaust · u >= 0` (a pod dark only for clearance stays on the
+///   exhaust, so it does not move when it lights); otherwise `A` is the jet direction allowed by
+///   `thrusterForbiddenMask`, in the pod's bone axes, nearest `D.exhaust` among those with
+///   `direction · u >= 0`, or `idle_axis` when there is none. So a dark pod's outlet never faces
+///   its own root. Consequence: each chest orb's centre, expressed in the posed `k_backpack` part's
+///   frame (`frame_origin`, `frame_right`, `frame_forward`, `frame_up` of `posedBodyPartPoses`),
+///   does not depend on `aim` or `motion` (within 1e-6 mm); each ankle orb's likewise in its
+///   `k_shin` part's frame. Pure.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,

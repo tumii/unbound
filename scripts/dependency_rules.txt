@@ -817,5 +817,4 @@ render:entity_effects -> render:thruster_stalk
 render:thruster_root -> animation
 render:thruster_root -> modelling
 render:thruster_root -> render:surface_hit
-render:thruster_root -> render:thruster_stalk
 render:entity_effects -> render:thruster_root

@@ -17,8 +17,12 @@ inline constexpr double k_thruster_stalk_radius_mm = 25.0;
 /// \brief How far a trunk's cubic handles reach, as a share of its span: small enough that a bow
 ///   goes away from its root, large enough to leave the root along its tangent (engineering).
 inline constexpr double k_thruster_stiffness = 0.35;
+/// \brief How much of an exhaust pointing back at the root a trunk's arrival turns into going
+///   forward along its chord, so it comes to the nozzle from the side and not over a hairpin
+///   (engineering).
+inline constexpr double k_thruster_arrival_lead = 0.5;
 /// \brief A trunk's radius at its root as a share of its stalk radius (engineering).
-inline constexpr double k_thruster_root_share = 1.3;
+inline constexpr double k_thruster_root_share = 0.75;
 /// \brief Pieces of a stalk's sampled path (engineering).
 inline constexpr std::size_t k_thruster_stalk_samples = 12;
 /// \brief A MERC stilt's radius at the root (mm) (engineering).
@@ -54,11 +58,14 @@ struct ThrusterStalk {
 /// \pre `root_tangent` and `axis` unit; `outlet_depth_mm >= 0`; `radius_mm > 0`; every input
 ///   finite. A root on the nozzle gives a curve of four equal points.
 /// \detail `nozzle_mm = center_mm + outlet_depth_mm axis`, `L = |nozzle_mm - root_mm|`, `s =
-///   k_thruster_stiffness`, `curve = (root_mm, root_mm + s L root_tangent, nozzle_mm - s L axis,
-///   nozzle_mm)`, `axis` and `radius_mm` as given. Consequences: the curve starts on the root along
-///   `root_tangent`; it ends on the nozzle moving along `axis`, so the stalk arrives on the side
-///   opposite the flame; the nozzle lies on the orb's outlet sphere exactly as an orb's does, so a
-///   flame starts where an orb's flame starts; the nozzle moves continuously with `axis`. For
+///   k_thruster_stiffness`, `u = (nozzle_mm - root_mm) / L`, `c = axis · u`, the arrival `a = axis`
+///   when `c >= 0` or `L == 0`, else `a = unit(axis - (1 + k_thruster_arrival_lead) c u)`; `curve =
+///   (root_mm, root_mm + s L root_tangent, nozzle_mm - s L a, nozzle_mm)`, `axis` and `radius_mm`
+///   as given. Consequences: the curve starts on the root along `root_tangent`; it ends on the
+///   nozzle moving along `axis` when the exhaust does not point back at the root, and otherwise
+///   moving forward along the chord (`a · u > 0`), so no hairpin forms and `a` varies continuously
+///   with `axis`; the nozzle lies on the orb's outlet sphere exactly as an orb's does, so a flame
+///   starts where an orb's flame starts; the nozzle moves continuously with `axis`. For
 ///   `root_tangent == axis` along the chord the curve is straight. Pure, deterministic.
 [[nodiscard]] ThrusterStalk thrusterStalk(Vec3<double> const& root_mm,
                                           Vec3<double> const& root_tangent,

@@ -8,9 +8,20 @@ ThrusterStalk thrusterStalk(Vec3<double> const& root_mm, Vec3<double> const& roo
                             Vec3<double> const& center_mm, Vec3<double> const& axis,
                             double outlet_depth_mm, double radius_mm) {
     Vec3<double> const nozzle = center_mm + axis * outlet_depth_mm;
-    double const handle = k_thruster_stiffness * magnitude(nozzle - root_mm);
+    double const span_mm = magnitude(nozzle - root_mm);
+    double const handle = k_thruster_stiffness * span_mm;
+    Vec3<double> arrival = axis;
+    if (span_mm > 0.0) {
+        Vec3<double> const chord = (nozzle - root_mm) / span_mm;
+        double const along_chord = dot(axis, chord);
+        if (along_chord < 0.0) {
+            Vec3<double> const turned =
+                axis - chord * (along_chord * (1.0 + k_thruster_arrival_lead));
+            arrival = turned / magnitude(turned);
+        }
+    }
     return ThrusterStalk{.curve = {.control_mm = {root_mm, root_mm + root_tangent * handle,
-                                                  nozzle - axis * handle, nozzle}},
+                                                  nozzle - arrival * handle, nozzle}},
                          .root_mm = root_mm,
                          .nozzle_mm = nozzle,
                          .axis = axis,

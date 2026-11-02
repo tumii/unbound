@@ -8,7 +8,6 @@
 
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/render/surface_hit.hpp"
-#include "src/unbound/render/thruster_stalk.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
@@ -22,7 +21,9 @@ using render3d::SurfaceHit;
 using render3d::surfaceHit;
 using V = Vec3<double>;
 
+/// \brief The longest cast (mm): past any suit from any start.
 constexpr double k_root_cast_reach_mm = 3000.0;
+/// \brief How far behind the body frame's origin a lower-back cast starts (mm): behind every suit.
 constexpr double k_root_cast_setback_mm = 1000.0;
 
 /// \brief `value` as plain millimetres.
@@ -73,11 +74,24 @@ double pelvisHalfWidthMm(BodyPart const& pelvis, double up_mm) {
     return bottom + ((top - bottom) * share);
 }
 
-/// \brief The right-side lower-back cast of rank `rank` of `count`.
-SurfaceHit lowerBackHit(suit::SuitType suit, std::size_t rank, std::size_t count) {
+/// \brief Whether `pod` takes a lower-back root.
+bool isLowerBackPod(ThrusterGeometry const& pod) {
+    return thrusterBone(pod) == Bone::k_chest && pod.role != ThrusterRole::k_shoulder;
+}
+
+/// \brief Whether lower-back pod `index` sits above the lowest lower-back pod of its side.
+bool takesUpperRow(std::span<ThrusterGeometry const> pods, std::size_t index) {
+    return std::ranges::any_of(pods, [&](ThrusterGeometry const& other) {
+        return isLowerBackPod(other) && other.side == pods[index].side &&
+               other.center.up < pods[index].center.up;
+    });
+}
+
+/// \brief The right-side lower-back cast of rank `rank` of `count`, in the upper or lower row.
+SurfaceHit lowerBackHit(suit::SuitType suit, std::size_t rank, std::size_t count, bool upper_row) {
     BodyPart const& pelvis = drawnPart(suit, BodyPartKind::k_pelvis, BodySide::k_center);
-    double const up_mm = plainMm(suitGeometry(suit).stow_floor_up) - k_thruster_stalk_radius_mm -
-                         (rank % 2 == 1 ? k_root_stagger_mm : 0.0);
+    double const up_mm = plainMm(suitGeometry(suit).stow_floor_up) - k_root_floor_margin_mm -
+                         (upper_row ? 0.0 : k_root_stagger_mm);
     double const right_mm = k_root_band_span * (static_cast<double>(rank) + 0.5) /
                             static_cast<double>(count) * pelvisHalfWidthMm(pelvis, up_mm);
     return castOnto({pelvis, drawnPart(suit, BodyPartKind::k_abdomen, BodySide::k_center),
@@ -127,11 +141,6 @@ ThrusterRoot rootFromHit(ThrusterGeometry const& pod, SurfaceHit const& hit, V c
                         .tangent = V{-tangent.x, tangent.y, tangent.z}};
 }
 
-/// \brief Whether `pod` takes a lower-back root.
-bool isLowerBackPod(ThrusterGeometry const& pod) {
-    return thrusterBone(pod) == Bone::k_chest && pod.role != ThrusterRole::k_shoulder;
-}
-
 /// \brief The rank of pod `index` among the lower-back pods of its side, by `|right|` then index,
 ///   and how many there are.
 std::array<std::size_t, 2> lowerBackRank(std::span<ThrusterGeometry const> pods,
@@ -162,7 +171,8 @@ ThrusterRoot rootOf(suit::SuitType suit, std::size_t index) {
                    plainMm(pod.center.up)};
     if (isLowerBackPod(pod)) {
         auto const [rank, count] = lowerBackRank(pods, index);
-        return rootFromHit(pod, lowerBackHit(suit, rank, count), center, Bone::k_pelvis);
+        return rootFromHit(pod, lowerBackHit(suit, rank, count, takesUpperRow(pods, index)), center,
+                           Bone::k_pelvis);
     }
     if (pod.role == ThrusterRole::k_shoulder) {
         return rootFromHit(pod, shoulderHit(suit, center), center, Bone::k_chest);

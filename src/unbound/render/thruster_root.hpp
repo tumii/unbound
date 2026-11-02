@@ -10,9 +10,11 @@
 // Where each thruster of a suit grows from the drawn body: cast once per suit on the rest body.
 namespace unbound::render {
 
-/// \brief How far a lower-back root of an odd rank sits below its even neighbours (mm), so five
-///   roots per side fit the band (engineering).
-inline constexpr double k_root_stagger_mm = 25.0;
+/// \brief How far the lower row of lower-back roots sits below the upper row (mm), so the roots of
+///   five pods per side stay apart (engineering).
+inline constexpr double k_root_stagger_mm = 36.0;
+/// \brief How far the upper row of lower-back roots sits below the stow floor (mm) (engineering).
+inline constexpr double k_root_floor_margin_mm = 12.0;
 /// \brief The share of the pelvis's half width the lower-back roots spread over (engineering).
 inline constexpr double k_root_band_span = 0.9;
 /// \brief A shoulder root's distance from the mirror plane as a share of the shoulder joint's
@@ -26,7 +28,8 @@ inline constexpr double k_root_sink_mm = 10.0;
 
 /// \brief Where a thruster grows from: the bone it rides, the point in the body frame at rest, a
 ///   little under the drawn surface, and the unit direction it leaves along, as components
-///   `(right, forward, up)` of the bone's axes.
+///   `(right, forward, up)` of the bone's axes. At rest a bone's axes are the body axes, so these
+///   are also the direction's components in the body frame.
 struct ThrusterRoot {
     Bone bone = Bone::k_pelvis;
     FrameOffsetMm point{};
@@ -35,11 +38,13 @@ struct ThrusterRoot {
 
 /// \brief One root per pod of `suitThrusters(suit)`, in that order.
 /// \pre `suit` valid.
-/// \detail Built once per suit from the drawn parts of `suitBody(suit)`, whatever the faction. `r =
-///   k_thruster_stalk_radius_mm`, `c` the pod's centre. Rules:
+/// \detail Built once per suit from the drawn parts of `suitBody(suit)`, whatever the faction. `c`
+/// the pod's
+///   centre. Rules:
 ///   - every chest pod but `k_shoulder`: `bone == k_pelvis`. Per side the pods sort by `|right|`,
-///     ties by index; pod `i` of `n` sits at height `u = stow_floor_up - r - (i odd ?
-///     k_root_stagger_mm : 0)` and across `k_root_band_span (i + 1/2) / n W(u)`, `W` the drawn
+///     ties by index; pod `i` of `n` sits at height `u = stow_floor_up - k_root_floor_margin_mm`
+///     when some lower-back pod of its side has a lower centre, so it heads upward, else `u` less
+///     `k_root_stagger_mm`, and across `k_root_band_span (i + 1/2) / n W(u)`, `W` the drawn
 ///     pelvis's half width at that height (its top's above the pelvis, its bottom's below). Cast
 ///     from behind the body along `+forward` onto the drawn pelvis, abdomen and hip joints. So
 ///     `hip_up < point.up <= stow_floor_up` (up to `k_root_sink_mm` along the normal) and per side
@@ -58,7 +63,11 @@ struct ThrusterRoot {
 ///     k_pod_outlet_depth_share radius k_thruster_idle_axis`: `tangent = unit(n + w)` when `n · w
 ///     >= 0`, else `n`. So `tangent` is unit, turns less than 90 degrees from `n`, and `tangent · w
 ///     >= cos 45°` whenever `n` and `w` do not point apart.
-///   A cast that misses is a programming error on a shipped suit: the first call throws
+///   On a trunk `thrusterStalk(root, tangent, c, e, ...)` of any jet direction `e` allowed by
+///   `thrusterForbiddenMask`, with the root and `c` at rest: every sample past the first stays
+///   ahead of the root, `(p - point) · tangent > 0`. At rest, along `k_thruster_idle_axis`, no
+///   sample lies deeper inside the drawn body than its radius plus `k_root_sink_mm`. A cast that
+///   misses is a programming error on a shipped suit: the first call throws
 ///   `std::bad_optional_access`. Thread safe, deterministic.
 [[nodiscard]] std::span<ThrusterRoot const> thrusterRoots(suit::SuitType suit);
 
