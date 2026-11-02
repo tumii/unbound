@@ -775,10 +775,9 @@ double stalkSurfaceReachMm(ThrusterPodPoses const& poses, std::span<ThrusterGeom
     return reach;
 }
 
-// Each pod's posed stalk stays inside its orb's ball on the centre line, its nozzle on the pod's
-// outlet. Description of the measurement: "stalk surface reach" on stdout gives, per suit, the
-// largest surface distance from the orb centre at rest and jetting up (measured 65 mm on all three
-// suits in both poses: the orb radius plus the stalk radius, reached at the socket).
+// Each pod's posed stalk stays inside its orb's ball on the centre line. Description of the
+// measurement: "stalk surface reach" on stdout gives, per suit, the largest surface distance from
+// the orb centre at rest and jetting up.
 TEST(ThrusterPodPosesTest, PosedStalksStayInTheOrbsPlaceAndTheirSurfaceReachIsMeasured) {
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(suit::name(suit));

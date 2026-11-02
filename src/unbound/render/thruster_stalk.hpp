@@ -16,7 +16,7 @@ inline constexpr double k_thruster_stalk_radius_mm = 25.0;
 /// \brief Pieces of a stalk's sampled path (engineering).
 inline constexpr std::size_t k_thruster_stalk_samples = 6;
 /// \brief Sleeves of a DEEP antenna (engineering).
-inline constexpr std::size_t k_thruster_antenna_sleeves = 3;
+inline constexpr std::size_t k_thruster_antenna_sleeves = 2;
 /// \brief The most of a DEEP antenna's arc spacing a ring's half width may take: bands cover at
 ///   most 70% of the spacing, so sleeve shows between them on a folded stalk (engineering).
 inline constexpr double k_thruster_ring_max_spacing_share = 0.35;
@@ -60,7 +60,9 @@ struct ThrusterStalk {
 ///   `half_width_mm` becomes `min(half_width_mm, k_thruster_ring_max_spacing_share L / N)`; every
 ///   other field is `telescopeTube`'s. So consecutive bands leave at least `(1 - 2
 ///   k_thruster_ring_max_spacing_share) L / N` of sleeve between them at any `L > 0`. A path that
-///   gives `telescopeTube` nothing gives an empty tube. Pure, deterministic.
+///   gives `telescopeTube` nothing gives an empty tube. The cap can undercut
+///   `k_telescope_ring_min_half_width_mm`: it trades that legibility floor for sleeve visibility on
+///   a strongly bent stalk. Pure, deterministic.
 [[nodiscard]] TelescopeTube thrusterAntenna(std::span<TubeSample const> path);
 
 }  // namespace unbound::render
