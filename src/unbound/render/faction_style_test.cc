@@ -70,13 +70,14 @@ TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
     }
 }
 
-TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultStyleOnlyInItsSkinHelmetAndMercsArmour) {
+TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultStyleOnlyInItsSkinHelmetAndArmour) {
     for (Faction const faction : k_factions) {
         SCOPED_TRACE(factionIndex(faction));
         FactionStyle expected{};
         expected.mesh.skin = factionStyle(faction).mesh.skin;
         expected.mesh.helmet = factionStyle(faction).mesh.helmet;
         if (faction == Faction::k_merc) expected.mesh.armour = ArmourStyle::k_faceted_plates;
+        if (faction == Faction::k_core) expected.mesh.armour = ArmourStyle::k_grown_muscle;
         EXPECT_EQ(factionStyle(faction), expected);
     }
 }
@@ -95,10 +96,10 @@ TEST(FactionStyleTest, EachFactionWearsItsHelmet) {
     EXPECT_EQ(factionStyle(Faction::k_deep).mesh.helmet, HelmetStyle::k_compound_optics);
 }
 
-TEST(FactionStyleTest, OnlyMercWearsFacetedPlates) {
+TEST(FactionStyleTest, EachFactionWearsItsArmour) {
     EXPECT_EQ(SuitMeshStyle{}.armour, ArmourStyle::k_scale_plates);
     EXPECT_EQ(factionStyle(Faction::k_merc).mesh.armour, ArmourStyle::k_faceted_plates);
-    EXPECT_EQ(factionStyle(Faction::k_core).mesh.armour, ArmourStyle::k_scale_plates);
+    EXPECT_EQ(factionStyle(Faction::k_core).mesh.armour, ArmourStyle::k_grown_muscle);
     EXPECT_EQ(factionStyle(Faction::k_deep).mesh.armour, ArmourStyle::k_scale_plates);
 }
 
