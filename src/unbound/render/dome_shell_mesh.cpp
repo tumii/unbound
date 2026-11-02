@@ -90,6 +90,7 @@ EntityMeshData buildDomeShell(DomeShellShape const& shape) {
         vertex.position = position;
         vertex.normal = normal;
         vertex.tone = t;
+        vertex.skin_t_mm = 1.0f;
         mesh.vertices.push_back(vertex);
     };
     for (std::size_t i = 0; i < points; ++i) {
@@ -97,6 +98,14 @@ EntityMeshData buildDomeShell(DomeShellShape const& shape) {
         add_vertex(shape.inner[i], {-n[0], -n[1], -n[2]}, tone);
     }
     for (std::size_t i = 0; i < points; ++i) add_vertex(outer_of(i), shape.normal[i], tone);
+    for (std::size_t i = 0; i < 2 * points; ++i) {
+        std::size_t const point = i % points;
+        int const ring =
+            point == 0
+                ? 0
+                : 1 + static_cast<int>((point - 1) / static_cast<std::size_t>(shape.segments));
+        mesh.vertices[i].skin_t_mm = static_cast<float>(ring) / static_cast<float>(shape.rings);
+    }
     bool const counter_clockwise = turnsCounterClockwise(shape);
     addFaceTriangles(mesh, 0, shape.rings, shape.segments, counter_clockwise);
     addFaceTriangles(mesh, static_cast<std::uint32_t>(points), shape.rings, shape.segments,

@@ -106,11 +106,12 @@ double blendedOutsideMm(CoreHeadSolid const& solid, Point const& q) {
 ///   through it); otherwise the program aborts rather than seat a dome nowhere.
 std::array<HelmetDome, 2> domesOn(suit::SuitType suit, CoreHeadSolid const& solid) {
     BodyProportions const& p = suitGeometry(suit).body_proportions;
-    double const half_right = mmOf(p.helmet_half.right);
-    double const radius = k_core_dome_radius_share * half_right;
+    double const radius = k_core_dome_radius_share * mmOf(p.helmet_half.right);
+    double const grown_half_right =
+        mmOf(p.helmet_half.right + p.inflation - armorLayout(suit).plate_thickness);
     std::optional<SurfaceHit> const hit = surfaceHit(
         [&solid](Point const& q) { return blendedOutsideMm(solid, q); },
-        {k_core_dome_right_share * half_right,
+        {k_core_dome_right_share * grown_half_right,
          mmOf(bodyLandmarks(p).head_center.forward) + k_dome_cast_start_mm, mmOf(p.eye_up)},
         {0.0, -1.0, 0.0}, k_dome_cast_reach_mm);
     if (!hit.has_value()) std::abort();

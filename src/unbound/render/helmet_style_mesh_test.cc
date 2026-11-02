@@ -263,20 +263,29 @@ TEST_P(HelmetStyleTest, TwoDomeCastsAreIdentical) {
 
 TEST_P(HelmetStyleTest, EachDomeStandsOutOfTheShellAroundIt) {
     double const ring = k_core_socket_gap_mm + k_core_socket_rim_mm;
+    double const axis =
+        mmOf(bodyLandmarks(suitGeometry(suit()).body_proportions).head_center.forward);
     for (HelmetDome const& dome : coreHelmetDomes(suit())) {
         int hits = 0;
-        double const front = dome.center[1] + dome.radius;
-        EXPECT_GT(outside(suit(), k_domes, {dome.center[0], front, dome.center[2]}), 0.0);
+        double const span = std::hypot(dome.center[0], dome.center[1] - axis);
+        V3 const out{dome.center[0] / span, (dome.center[1] - axis) / span, 0.0};
+        V3 const across{-out[1], out[0], 0.0};
+        double const pole =
+            dot(V3{dome.center[0], dome.center[1], dome.center[2]}, out) + dome.radius;
+        V3 const tip{dome.center[0] + dome.radius * out[0], dome.center[1] + dome.radius * out[1],
+                     dome.center[2]};
+        EXPECT_GT(outside(suit(), k_domes, tip), 0.0);
         for (auto const [dr, du] : {std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0},
                                     std::pair{0.0, -1.0}}) {
             double const away = dome.radius + ring;
-            V3 const origin{dome.center[0] + (dr * away), front + 1000.0,
+            V3 const origin{dome.center[0] + (dr * away * across[0]) + (1000.0 * out[0]),
+                            dome.center[1] + (dr * away * across[1]) + (1000.0 * out[1]),
                             dome.center[2] + (du * away)};
             std::optional<SurfaceHit> const hit =
                 surfaceHit([&](V3 const& q) { return outside(suit(), k_domes, q); }, origin,
-                           {0.0, -1.0, 0.0}, 2000.0);
+                           {-out[0], -out[1], 0.0}, 2000.0);
             if (!hit.has_value()) continue;
-            EXPECT_LT(hit->point[1], front);
+            EXPECT_LT(dot(hit->point, out), pole);
             ++hits;
         }
         EXPECT_GE(hits, 3);

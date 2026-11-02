@@ -88,6 +88,14 @@ const int k_skin_none = 0;
 const int k_skin_plate_mail = 1;
 const int k_skin_hex_lattice = 2;
 const int k_skin_rough_skin = 3;
+const int k_skin_milk_shell = 4;
+const float k_milk_pale_share = 0.25;
+const float k_milk_body = 0.75;
+const float k_milk_body_max = 1.25;
+const float k_milk_edge_start = 0.45;
+const float k_milk_silhouette_alpha = 0.35;
+const float k_milk_gloss = 0.5;
+const float k_milk_gloss_power = 40.0;
 const float k_mail_scale_width_mm = 50.0;
 const float k_mail_row_pitch_mm = 48.0;
 const float k_mail_round_depth = 0.5;
@@ -270,8 +278,19 @@ void main() {
     color.rgb *= ember;
     vec3 n = normalize(v_normal);
     int skin_pattern = int(u.view.w + 0.5);
+    if (skin_pattern == k_skin_milk_shell) {
+        vec3 pale = mix(color.rgb, vec3(1.0), k_milk_pale_share);
+        vec3 milk_half = normalize(normalize(k_light_dir) + u.view.xyz);
+        float gloss = k_milk_gloss * pow(max(dot(n, milk_half), 0.0), k_milk_gloss_power);
+        float facing = smoothstep(0.1, 0.8, abs(dot(n, u.view.xyz)));
+        float edge = 1.0 - smoothstep(k_milk_edge_start, 1.0, v_skin_t_mm);
+        out_color = vec4(pale * min(k_milk_body + u.glow.x, k_milk_body_max) + gloss,
+                         color.a * edge * mix(k_milk_silhouette_alpha, 1.0, facing));
+        return;
+    }
     uint axis_index = min((v_tone >> 3) & 7u, 5u);
     vec4 skin_sample = vec4(1.0, 0.0, 0.0, 0.0);
+    float skin_cap = 1.0;
     if (skin_pattern == k_skin_plate_mail) {
         skin_sample.xy = mailPattern(v_model_position, axis_index);
     } else if (skin_pattern == k_skin_hex_lattice) {
@@ -281,6 +300,7 @@ void main() {
         float cap = 1.0 - smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end,
                                        abs(dot(n, normalize(v_mail_axis + vec3(1e-6)))));
         skin_sample = vec4(mix(1.0, skin_sample.x, cap), cap * skin_sample.yz, skin_sample.w);
+        skin_cap = cap;
     }
     float emissive_scale = ember;
     float specular_scale = 1.0;
@@ -306,7 +326,7 @@ void main() {
                                 (u.glow.x * k_hex_seam_glow_share * seam);
                 }
             } else {
-                specular_scale = k_skin_specular_gain;
+                specular_scale = k_skin_specular_gain * skin_cap;
             }
         }
     }
