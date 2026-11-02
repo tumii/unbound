@@ -507,19 +507,21 @@ double thicknessMm(suit::SuitType suit) {
 
 TEST(MercArmourReachTest, TheChestAndShoulderAddTheirShellsStackOnlyWithTheShell) {
     double const gs = k_plate_seat_gap.numerical_value_in(mm);
-    double const gaps = (k_shell_gap + k_shell_layer_gap).numerical_value_in(mm);
     double const layer = k_chest_shell_layer.numerical_value_in(mm);
     suit::SuitType const medium = suit::SuitType::k_medium;
     suit::SuitType const heavy = suit::SuitType::k_heavy;
     EXPECT_NEAR(mercArmourReachMm(medium, BodyPartKind::k_chest),
                 gs + (3.0 * thicknessMm(medium)) + k_merc_chest_stand_off_mm, 1e-4);
     EXPECT_NEAR(mercArmourReachMm(heavy, BodyPartKind::k_chest),
-                gs + (4.0 * thicknessMm(heavy)) + k_merc_chest_stand_off_mm + gaps + (2.0 * layer),
+                gs + (4.0 * thicknessMm(heavy)) + k_merc_chest_stand_off_mm +
+                    k_shell_gap.numerical_value_in(mm) + (2.0 * layer),
                 1e-4);
     EXPECT_NEAR(mercArmourReachMm(medium, BodyPartKind::k_shoulder_joint),
                 gs + (2.0 * thicknessMm(medium)) + k_merc_shoulder_stand_off_mm, 1e-4);
     EXPECT_NEAR(mercArmourReachMm(heavy, BodyPartKind::k_shoulder_joint),
-                gs + (4.0 * thicknessMm(heavy)) + k_merc_shoulder_stand_off_mm + gaps, 1e-4);
+                gs + (4.0 * thicknessMm(heavy)) + k_merc_shoulder_stand_off_mm +
+                    k_shell_gap.numerical_value_in(mm),
+                1e-4);
 }
 
 // --- the glow's bound ---

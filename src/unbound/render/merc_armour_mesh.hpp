@@ -164,13 +164,13 @@ inline constexpr double k_merc_shoulder_stand_off_mm = 20.0;
 ///   primitive solid: forearm `t + e (r_e + t)`; shin `t + e (R_a + t)` plus, with `shin_shell`,
 ///   `k_shell_gap + k_shell_layer_gap + 3 t`; upper arm and thigh `g_s + t + e (r_a + g_s + t)`
 ///   when set, else 0; chest `g_s + 3 t + k_merc_chest_stand_off_mm` plus, with `chest_shell`,
-///   `k_shell_gap + k_shell_layer_gap + t + 2 k_chest_shell_layer`; abdomen and pelvis `g_s + 3 t +
+///   `k_shell_gap + t + 2 k_chest_shell_layer`; abdomen and pelvis `g_s + 3 t +
 ///   k_merc_lower_torso_stand_off_mm` when set, else 0; shoulder joint `g_s + 2 t +
-///   k_merc_shoulder_stand_off_mm` when set, else 0, plus, with `shoulder_shell`, `k_shell_gap +
-///   k_shell_layer_gap + 2 t`; 0 for every other kind, `k_head` and `k_foot` included: their armour
-///   is bounded by the helmet and drawn-foot clauses of `buildSuitMeshes` (`t =
-///   armorLayout(suit).plate_thickness`, `g_s = k_plate_seat_gap`, `e = k_merc_edge_share`, `r_e`,
-///   `R_a`, `r_a` the part's radius in `suitCoreBody(suit)` at its near joint). Pure.
+///   k_merc_shoulder_stand_off_mm` when set, else 0, plus, with `shoulder_shell`, `k_shell_gap + 2
+///   t`; 0 for every other kind, `k_head` and `k_foot` included: their armour is bounded by the
+///   helmet and drawn-foot clauses of `buildSuitMeshes` (`t = armorLayout(suit).plate_thickness`,
+///   `g_s = k_plate_seat_gap`, `e = k_merc_edge_share`, `r_e`, `R_a`, `r_a` the part's radius in
+///   `suitCoreBody(suit)` at its near joint). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] float mercArmourReachMm(suit::SuitType suit, BodyPartKind kind);
 
