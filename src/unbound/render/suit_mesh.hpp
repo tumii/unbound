@@ -598,19 +598,21 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   `style.armour` other than `k_scale_plates` replaces every armour clause above by its block
 ///   below, and `k_grown_muscle` the anatomy bases too.
 ///   Every clause not about armour or anatomy bases (mail tones, mirror rule, vertex budget with
-///   its `k_head` exception, unit normals, winding, determinism) holds for every armour style.
-///   With `style.armour == k_grown_muscle` (`U` the plain `undersuitOutsideMm(suit, i, ·)`):
+///   its `k_head` exception, unit normals, winding, determinism) holds for every armour style but
+///   as the `k_grown_muscle` block states. With `style.armour == k_grown_muscle` (`U` the plain
+///   `undersuitOutsideMm(suit, i, ·)`):
 ///   - every part's armour is empty, on every suit;
 ///   - the base of every `hasAnatomy` part is `buildCoreSkinPartMesh(suit, i)`
 ///     (render/core_muscle.hpp) in place of `buildUndersuitPartMesh`, followed on `k_shin` by the
 ///     housings as above, with the Skin clause's tones; every other base as above;
-///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + undersuitCellMm(suit, i)`
+///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
 ///     outside the drawn part `suitBody(suit)[i]`;
-///   - the Skin clause also covers `k_yoke`; the thigh and shin are not joined, so each keeps its
+///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit; the thigh
+///     and shin are not joined, so each keeps its
 ///     own girth and its pattern's cells one size; a `k_forearm` skin vertex past the host's end
 ///     `b` along its axis stays plain `k_undersuit`, so no pattern pinches on the domed wrist end;
 ///   - clearance at rest: every skin vertex with `U > 1 mm` (a muscle's, not plain skin) of
-///   `k_chest`, `k_abdomen`, `k_pelvis`, `k_yoke`, `k_thigh` lies outside every
+///     `k_chest`, `k_abdomen`, `k_pelvis`, `k_yoke`, `k_thigh` lies outside every
 ///     firable column (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`), and of those kinds and
 ///     `k_upper_arm`, `k_forearm`, `k_shin` at least `k_stow_gap - 1 mm` from every stow solid and
 ///     `k_pack_orb_gap_mm` outside every orb; it holds by the table's values, nothing is carved;
