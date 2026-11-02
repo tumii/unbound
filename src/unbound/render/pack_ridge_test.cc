@@ -677,12 +677,21 @@ INSTANTIATE_TEST_SUITE_P(EveryFactionAndSuit, DrawnPackTest,
                          ::testing::Combine(::testing::ValuesIn(k_factions),
                                             ::testing::ValuesIn(k_suits)));
 
-TEST_P(DrawnPackTest, ThePackSlotIsTheRidgeThenTheSocketsWithNoArmourAndNothingBelowTheFloor) {
+TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelowTheFloor) {
     suit::SuitType const suit = suitType();
     FrameOffsetMm const chest = chestJoint(suit);
-    EntityMeshData expected = style().armour == render::ArmourStyle::k_faceted_plates
-                                  ? buildPackRidgeMesh(suit, chest)
-                                  : buildSpineRidgeMesh(suit, chest);
+    ArmorLayout const layout = armorLayout(suit);
+    EntityMeshData expected;
+    if (style().armour == render::ArmourStyle::k_faceted_plates) {
+        expected = buildPackRidgeMesh(suit, chest);
+    } else if (style().armour == render::ArmourStyle::k_scale_plates) {
+        double const inset =
+            layout.abdomen_chevrons > 0
+                ? static_cast<double>(
+                      (k_plate_seat_gap + (3 * layout.plate_thickness)).numerical_value_in(mm))
+                : 0.0;
+        expected = buildSpineRidgeMesh(suit, chest, inset);
+    }
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     auto const layers = buildSuitMeshes(suit, style());
     std::span<BodyPart const> const body = suitCoreBody(suit);
@@ -691,7 +700,9 @@ TEST_P(DrawnPackTest, ThePackSlotIsTheRidgeThenTheSocketsWithNoArmourAndNothingB
         if (body[i].kind != BodyPartKind::k_backpack) continue;
         ++packs;
         expectSameGeometry(layers[i].base, expected);
-        EXPECT_TRUE(layers[i].armor.vertices.empty());
+        EXPECT_EQ(
+            layers[i].armor.vertices.empty(),
+            style().armour != render::ArmourStyle::k_scale_plates || layout.abdomen_chevrons == 0);
         for (EntityVertex const& v : layers[i].base.vertices) {
             EXPECT_NE(v.tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
             EXPECT_GE(bodyPoint(v, chest)[2], floorOf(suit) - k_pack_cell_mm - k_tol);

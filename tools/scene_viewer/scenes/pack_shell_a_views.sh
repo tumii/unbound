@@ -6,7 +6,8 @@
 # (behind, right and above).
 # Correct on CORE and DEEP: one narrow rounded team-colour ridge along the upper spine, deepest high
 # up, fading into the back at the stow floor, bare back either side; tubes grow from beside it. On
-# MERC: the wide panel, cut at the stow floor, tubes leaving near its side edges. On all: the lower
+# CORE it is one solid with the chest, in the same rough skin; on DEEP it wears the plate mail, and
+# on the medium and heavy three chevrons run down it, the heavy's crown bare above them. On MERC: the wide panel, cut at the stow floor, tubes leaving near its side edges. On all: the lower
 # back is bare suit with the thruster roots; no shoulder wing, no cup at any orb or trunk.
 # Wrong: a floating or buried tube root; a stowed gun through the ridge; a gap between ridge and
 # back in the side view; a hole in the back; a square edge on the ridge; a tube leaving through the

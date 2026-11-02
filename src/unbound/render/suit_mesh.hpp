@@ -385,8 +385,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     k_neg_y)` with `bakeSkinRing(·, k_neg_y)`, on every suit, joining no skin chain; then
 ///     `buildArmSocketMesh` of every `armSockets(suit)` entry, keeping their tones (the
 ///     `k_grown_muscle` block replaces this base); no housing, no
-///     stalk tube, no emissive vertex (no other clause draws a housing or a stalk either); armour
-///     empty (the pack part stays the landmark the orbs, carrier roots and arm roots ride). No
+///     stalk tube, no base vertex emissive (no other clause draws a housing or a stalk either).
+///     Armour: with `k_scale_plates` and `A.abdomen_chevrons > 0`, three `seatedChevron` plates of
+///     3 rows x `2K + 1` columns down the ridge's rear, the first unlit, each non-empty, lit as the
+///     chest's cascade: placed as a cascade on the ridge's outline (half width
+///     `spineRidgeHalfWidthMm`), top `T - t`, or on a crowned ridge the crown's foot
+///     `spineRidgeCrownFootMm`, where the section is whole, so the crown stays bare, same count;
+///     lowest point `3/4 (T - F)` below `T`; span 4/5 of the half width; overlap
+///     `A.chevron_overlap_percent / 100`, every grid point on `spineRidgeRearSeat(suit, x, y, I)`
+///     moved along its normal, base offset `g_s`, in the chest bone's frame. At rest every such
+///     vertex lies outside every firable column, at least `k_stow_gap - 1 mm` from every stow solid
+///     and outside every orb's cavity. Armour empty otherwise (the pack part stays the landmark
+///     the orbs, carrier roots and arm roots ride). No
 ///     vertex of the slot, ridge or socket, lies below `suitGeometry(suit).stow_floor_up` less
 ///     `k_pack_cell_mm` in the body frame. At rest every vertex of either ridge lies at least
 ///     `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)` and from each solid's
@@ -705,7 +715,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     cavity, at least `k_stow_gap - 1 mm` from every stow solid and outside every firable column.
 ///   With `style.armour == k_faceted_plates`, `M = mercArmour(suit)`, `e = k_merc_edge_share`,
 ///   every piece named by its flag in `M` (render/merc_armour_mesh.hpp):
-///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack`, every joint kind but
+///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack` (base as before: the
+///     pack ridge and the sockets), every joint kind but
 ///     `k_shoulder_joint`, `k_hand`; `k_head` without `M.chin_shell` (whatever `style.helmet`);
 ///     `k_foot` without `M.boot_shell`; `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_thigh` without
 ///     their flags; `k_shoulder_joint` without `M.shoulder_plates`;
