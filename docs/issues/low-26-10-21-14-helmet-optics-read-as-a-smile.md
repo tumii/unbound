@@ -1,9 +1,8 @@
-# Decide: helmet optics read as a smile; heavy corner optics nearly touch
+# Decide: helmet optics read as a smile
 
 Area: render-3d
-Where: `unbound/modelling/suit/body.hpp` (`buildEyeOrbs`, `k_eye_line_step`, `k_eye_corner_out`, `k_eye_corner_up`); shots in `generated/sv/armor-1-eyes/` (`shoot.sh` beside them)
+Where: `unbound/modelling/suit/body.hpp` (`buildEyeOrbs`, `k_eye_line_step`, `k_eye_line_rise`, `k_eye_corner_out`, `k_eye_corner_down`); shots in `generated/sv/deep-optic-line/`
 
-Art review of the optic cluster (two falling lines, 3 / 4 / 5 per side). Done when the developer has judged the heavy front shot and each item is changed or accepted.
+Art review of the optic cluster (two lines falling at a slope of about 28 degrees, 3 / 4 / 5 per side, the heavy's fifth optic below the inner pair). Done when the developer has judged the front shots and the item is changed or accepted.
 
-- [ ] (a) [all suits, front, 1.2 m and 5 m] The V of evenly sized dots on the blank faceplate reads as a smiling mouth, not as insect eyes; the heavy's two corner optics sit almost level with the inner two, so its cluster ends in a flat row of four (a grin), and at 5 m the light and heavy read as a row of teeth. The plan's playtest criterion "reads as insect eyes at 1.2 m" fails. A corrected picture shows two compound-eye groups, the heavy's fifth optic visibly below the inner pair. Re-judge after the heavy's chin plates (mandibles below the optics) are on main, which may change the reading.
-- [ ] (b) [heavy, front, 1.2 m, mesh and body] Each corner optic and its inner neighbour have 1-3 px between them at 720p (1 px on `body`): the 21 mm centre spacing barely clears the 20 mm optic, and the glow closes the rest, so they read as touching. A corrected picture shows a clear dark gap between every pair.
+- [ ] (a) [all suits, front, 1.2 m and 5 m] The optics read as one band, not two compound-eye groups. At 1.2 m the centre gap is about 20 px against about 14 px between neighbours, too small to split the sides: the medium reads as a beaded garland, the light as a short smile arc, the heavy best, a shallow V with two drops under it. At 5 m the medium and light collapse into a jagged row of teeth. A wider centre gap alone may not do it, since one row of dots per side is still a stroke; the heavy's fifth optic shows what helps, leaving the single line. A corrected picture shows two separate compact groups and an empty middle of the face.
