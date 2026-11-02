@@ -411,6 +411,7 @@ cc_test(
         ":weapon_ttk",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/game:armor_hit",
         "//unbound/game:damage",
         "//unbound/game:shield",
         "@googletest//:gtest",
