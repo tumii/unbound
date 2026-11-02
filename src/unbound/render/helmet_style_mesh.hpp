@@ -18,12 +18,12 @@ inline constexpr double k_core_chin_drop_share = 0.6;
 ///   rounded to whole mm (`lround`). Floor: the rounded width must stay above the jaw's `rounding`
 ///   (a well-formed box); the light keeps a margin of 1 mm. Engineering (tuned in playtest).
 inline constexpr double k_core_chin_taper_share = 0.6;
-/// \brief Where a `k_twin_domes` dome is cast from: `right = ±share * helmet_half.right`.
-///   Engineering (tuned in playtest).
-inline constexpr double k_core_dome_right_share = 0.5;
+/// \brief Where a `k_twin_domes` dome is cast from: `right = ±share * helmet_half.right`, near the
+///   head's side, as in the concept art. Engineering (tuned in playtest).
+inline constexpr double k_core_dome_right_share = 0.68;
 /// \brief A `k_twin_domes` dome's radius as a share of `helmet_half.right`. Engineering (tuned in
 ///   playtest).
-inline constexpr double k_core_dome_radius_share = 0.36;
+inline constexpr double k_core_dome_radius_share = 0.48;
 /// \brief How far a dome stands out of the unsocketed shell, as a share of its radius. Engineering
 ///   (tuned in playtest).
 inline constexpr double k_core_dome_proud_share = 0.5;
@@ -32,7 +32,7 @@ inline constexpr double k_core_socket_gap_mm = 3.0;
 /// \brief The width (mm) of the smooth maximum that rounds a socket's rim: a narrow bevel, wide
 ///   enough that the rim is no knife edge thinner than a mesh cell. Engineering (tuned in
 ///   playtest).
-inline constexpr double k_core_socket_rim_mm = 4.0;
+inline constexpr double k_core_socket_rim_mm = 6.0;
 /// \brief The surface-nets cell (mm) of the `k_twin_domes` shell: fine enough to resolve the
 ///   socket gap and rim. Engineering (tuned in playtest).
 // ISSUE 26-11-01-08 A uniform 3 mm cell costs 58k to 110k triangles per head.
