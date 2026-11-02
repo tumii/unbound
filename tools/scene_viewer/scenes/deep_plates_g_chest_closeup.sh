@@ -4,7 +4,7 @@
 # (mesh). Output: <out>/<suit>_<size>/.
 # Correct: a breastplate on the chest front whose edges show around the chevrons; on the medium
 # 5 chest and 4 abdomen chevron plates, each lower one lapping outside the one above, every lip but
-# the topmost a thin unbroken glowing line over a visible plate step; two straps from the
+# the topmost one thin unbroken glowing bevel along the seam under the plate above; two straps from the
 # breastplate's top edge over the shoulders onto the pack's top; on the heavy a two-layer shell
 # plate on dark posts over the cascade's middle, chevrons framing it. Wrong: dotted or wide white
 # lips, wing ends sunk into the body, plates floating off the chest, a gap between strap and pack.

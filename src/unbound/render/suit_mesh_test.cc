@@ -436,11 +436,11 @@ constexpr auto k_sphere_ring_points =
 // The vertices and the lip vertices of one suit-mesh chevron (`k_chevron_facets` per wing).
 constexpr std::size_t k_chevron_vertices = 72 * static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_chevron_lips = 12 * static_cast<std::size_t>(k_chevron_facets);
-// A seated torso chevron (`buildSuitMeshes`, 3 rows x 2K + 1 columns, lit lips split): the first
+// A seated torso chevron (`buildSuitMeshes`, 3 rows x 2K + 1 columns, lit lips bevelled): the first
 // one's vertices, a later one's vertices and a later one's lip vertices.
 constexpr std::size_t k_torso_k = static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_torso_first_chevron_vertices = 36 * 2 * 2 * k_torso_k;
-constexpr std::size_t k_torso_chevron_vertices = (36 * 2 * 2 * k_torso_k) + (6 * 2 * k_torso_k);
+constexpr std::size_t k_torso_chevron_vertices = 36 * 2 * 2 * k_torso_k;
 constexpr std::size_t k_torso_chevron_lips = 24 * k_torso_k;
 // The documented vertex count of a seated cascade of `n` chevrons.
 std::size_t torsoCascadeVertices(std::size_t n) {
@@ -3332,8 +3332,8 @@ TEST_P(BuildSuitMeshesTest, EveryChestChevronLiesInsideTheBreastplatesSpan) {
 }
 
 // The torso lip clause: a lit chest chevron's lip reads from the front as a band at most
-// `b = min(6 mm, h / 3)` tall; on the front face every lit point lies within `b + 0.3 t` below and
-// `0` above row 0's inner point at its column, so a column's lit points span at most `b + 0.3 t`.
+// `b = min(6 mm, h / 3)` tall, and the tilted normals along which row 1's outer corner stands widen
+// a column's lit points to at most `b + 0.3 t`.
 TEST_P(BuildSuitMeshesTest, ALitChestChevronsLipIsANarrowBandAtEveryColumn) {
     ArmorLayout const a = armorLayout(GetParam());
     if (a.chest_chevrons < 2) GTEST_SKIP() << "no lit chest chevron";
@@ -4024,7 +4024,7 @@ std::size_t tassetRows(suit::SuitType suit) {
 // as the three-row chevron, and the lip's `6 * 2K` for `k > 0`.
 std::size_t tassetChevronVertices(suit::SuitType suit, std::size_t k) {
     std::size_t const cells = (tassetRows(suit) - 1) * 2 * k_torso_k;
-    return (36 * cells) + (k == 0 ? 0u : 6 * 2 * k_torso_k);
+    return 36 * cells;
 }
 std::size_t tassetStart(suit::SuitType suit, std::size_t k) {
     std::size_t at = 0;

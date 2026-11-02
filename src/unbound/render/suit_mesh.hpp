@@ -309,10 +309,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     offset `o + 2 t`, row 1 the lip band `b = min(6 mm, h / 3)` further along the chevron at
 ///     offset `o + 2 t (1 - b / h)`, row 2 `h` further at offset `o` (`o` the plate's base
 ///     offset; every offset runs along the hit's surface normal), thickness `t`, lit or unlit: a
-///     lit plate's lip (row 0's outer face and the inner 0.3 of row 0's edge face) is `k_emissive`
-///     (`36 * 2 * 2K + 6 * 2K` vertices, `24 K` of them `k_emissive`), an unlit plate is all
-///     `k_primary` (`36 * 2 * 2K` vertices); each lower chevron's top edge lies `2 t` out over the
-///     upper one's lower edge where they lap (measured along the hit normal);
+///     lit plate tapers to `k_chevron_lip_edge_mm` at row 0, its lip (row 0's outer face and edge
+///     face) `k_emissive`, one line at the seam, `36 * 2 * 2K` vertices with `24 K` of them
+///     `k_emissive`; an unlit plate is all `k_primary`, `36 * 2 * 2K` vertices; each lower
+///     chevron's top edge lies `2 t` out over the upper one's lower edge where they lap (measured
+///     along the hit normal);
 ///   - `k_shoulder_joint` armour (right part: `J` its centre, `r` its radius, in the upper-arm
 ///     bone's frame; casts onto `{D, U}`, `D` the drawn shoulder ball (the core part with radius
 ///     `⌊k_joint_draw_share r⌋` mm) and `U` the drawn right `k_upper_arm` of `suitBody(suit)`, so
@@ -411,20 +412,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (j - K) / K`, row 0 (the top edge) at `y = y_e - d_k (1 - |j - K| / K)` with offset `g_s +
 ///     3 t` (on the breastplate, lifted `2 t`), row 1 the lip band `b = min(6 mm, h / 3)` below
 ///     it with offset `g_s + t + 2 t (1 - b / h)`, row 2 at `y - h` with offset `g_s + t`, front
-///     casts; lip `k_emissive` for `k > 0` (`k_primary` for `k = 0`): row 0's outer face
-///     (`lip_outer_face`) and the inner 0.3 of row 0's edge face (`lip_share`; the rest of the step
-///     keeps `k_primary`), so the lip reads from the front as a band `b` tall: on the chest's front
-///     face, where the hit normals are about `+z`, every lit vertex lies within `b + 0.3 t`
-///     below and `0` above row 0's inner point at its column, in height (the band from row 0 to
-///     row 1, and the lit inner share of the edge face, which runs along the normal) (`36 * 2 * 2K`
-///     vertices for `k = 0`, `36 * 2 * 2K + 6 * 2K` for `k > 0`, `24 K` of them `k_emissive`), so
-///     each lower chevron's top edge lies `2 t` out over the upper one's lower edge; then with
-///     `A.chest_shell` the shell, 4 rows x 5 columns, rows from `0.55 hy` down to `-0.35 hy`,
-///     column `j` at `x = (-1 + j / 2) 0.6 hx(y)`, front casts at offset `g_s + 4 t +
-///     k_shell_gap`, two layers of `k_chest_shell_layer` `k_shell_layer_gap` apart, inset
-///     `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down to the breastplate),
-///     `standoff_half = k_shell_standoff_half_share t`, standoffs `k_undersuit` (`2 * 36 * 12 +
-///     144` vertices). No other `k_emissive` vertex;
+///     casts; lit for `k > 0` (`k = 0` unlit, its edge square): the seated chevrons'
+///     bevel, so the lip reads from the front as a band `b` tall: every lit vertex lies within `b`
+///     below row 0's inner point at its column, in height, where the hit normals are level, and a
+///     column's lit vertices span at most `b + 0.3 t` in height on the shipped suits, where the
+///     chest's taper tilts the normals along which row 1's outer corner stands (`36 * 2 * 2K`
+///     vertices, for `k > 0` `24 K` of them `k_emissive`), so each lower chevron's top edge lies `2
+///     t` out over the upper one's lower edge; then with `A.chest_shell` the shell, 4 rows x 5
+///     columns, rows from `0.55 hy` down to `-0.35 hy`, column `j` at `x = (-1 + j / 2) 0.6 hx(y)`,
+///     front casts at offset `g_s + 4 t + k_shell_gap`, two layers of `k_chest_shell_layer`
+///     `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down
+///     to the breastplate), `standoff_half = k_shell_standoff_half_share t`, standoffs
+///     `k_undersuit` (`2 * 36 * 12 + 144` vertices). No other `k_emissive` vertex;
 ///   - `k_abdomen` (core abdomen `A_b`, casts onto `{A_b}`, in the abdomen bone's frame): armour
 ///     with `A.abdomen_chevrons > 0` a cascade as the chest's from `top = 13/20 hy` to `bottom =
 ///     -hy + t`, chevron `k` of `n` of span linear from `A.abdomen_top_span_percent / 100` (`k =
