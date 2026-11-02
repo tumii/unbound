@@ -4,12 +4,14 @@
 # draw their small gun (slot 1) at 300 and switch to their medium gun (slot 2) at 800, from the back
 # and the side.
 # Output: <out>/<faction>/<suit>/<camera>/.
-# Correct: DEEP's tubes compress to stacked rings when folded at rest and spread while carrying a
-# gun to the hand-over, rings at sleeve joints only and in the player's hue, sleeves continuous
-# along the curve; CORE's and MERC's tubes as in tubes_a_switch.sh. Wrong: sleeves detached from each
+# Correct: DEEP's ring spacing follows each tube's path length, so a folded tube's rings sit closer
+# and spread as the tube stretches carrying a gun to the hand-over; the utility arm's length is
+# fixed by its joints, so it does not compress. Rings at sleeve joints only, in the player's hue,
+# unbroken bands, sleeves continuous along the curve; CORE's and MERC's tubes as in tubes_a_switch.sh. Wrong: sleeves detached from each
 # other, rings floating off the tube or white, a telescope through the pack. Extra arguments after
 # the output directory go to the scene viewer. Run `bazel build //tools/scene_viewer` first; this
-# only runs the already-built binary.
+# only runs the already-built binary. Re-shoot of the rings at range and in a warm player colour:
+# add `--distance 5000 --body-color F0783C`.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

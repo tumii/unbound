@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -622,7 +623,10 @@ TEST(TelescopeTubeTest, EverySleeveAndRingIsTheDocumentedCutOfThePath) {
         expectNear(ring.center_mm, at(k).center_mm);
         expectNear(ring.axis, at(k).tangent);
         EXPECT_NEAR(ring.radius_mm, k_telescope_ring_radius_share * at(k).radius_mm, k_exact_tol);
-        EXPECT_NEAR(ring.half_width_mm, k_telescope_ring_half_width_share * at(k).radius_mm,
+        double const spacing_mm = path.back().arc_mm / static_cast<double>(k_n);
+        double const floor_mm = std::min(k_telescope_ring_min_half_width_mm, spacing_mm / 2.0);
+        EXPECT_NEAR(ring.half_width_mm,
+                    std::max(k_telescope_ring_half_width_share * at(k).radius_mm, floor_mm),
                     k_exact_tol);
     }
 }
