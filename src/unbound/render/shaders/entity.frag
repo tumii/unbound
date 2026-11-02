@@ -37,12 +37,16 @@
 // secondary colour on the seam, its normal leaned by tilt along the mail axis and by tilt_around
 // around the part, the primary highlight times 1 - seam and an emissive term on the seam in the
 // secondary hue. With the rough skin (3) it takes the undersuit colour times the shade, the same
-// lean, the primary highlight times k_skin_specular_gain and no emissive term.
+// lean, the primary highlight times k_skin_specular_gain times the end-cap fade (on every rough
+// skin fragment, 1 away from an end, falling where the normal turns to the mail axis) and no
+// emissive term.
 // render/mail_pattern.hpp hexLatticeAt and roughSkinAt are their written definitions. Their arc is
 // the skin ring's angle times a whole number of cells, so the lattice closes around a part with no
 // wrap line, and its footprint comes from the ring's derivative, which has no jump either. v_around
 // points toward increasing arc on every axis and through a mirroring draw.
 // With view.w 0 a mail fragment draws as its palette tone.
+// Milk shell (4) and glass orb (5) are not mail patterns: they shade every fragment of the draw,
+// whatever its tone bits, as render/entity_shader_uniforms.hpp states.
 //
 // A vertex with tone bit 6 set glows faintly in its own colour: k_tone_self_glow_weight of the
 // draw's emissive peak, whatever tone_glow says for its tone.
@@ -90,6 +94,7 @@ const int k_skin_hex_lattice = 2;
 const int k_skin_rough_skin = 3;
 const int k_skin_milk_shell = 4;
 const int k_skin_glass_orb = 5;
+// The k_milk_* and k_orb_* looks exist only in this shader; they have no CPU source.
 const float k_orb_base = 0.03;
 const float k_orb_shade = 0.1;
 const float k_orb_glow = 0.6;
@@ -283,6 +288,13 @@ vec2 mailPattern(vec3 p, uint axis_index) {
     return vec2(mix(1.0, lip * side, w), w * (2.0 * s - 1.0));
 }
 
+// The unit half vector of unit `a` and `b`, zero when they cancel.
+vec3 halfVector(vec3 a, vec3 b) {
+    vec3 sum = a + b;
+    float sum_length = length(sum);
+    return sum_length > 0.0 ? sum / sum_length : vec3(0.0);
+}
+
 void main() {
     uint tone = v_tone & 3u;
     vec4 color = u.palette[tone];
@@ -292,7 +304,7 @@ void main() {
     int skin_pattern = int(u.view.w + 0.5);
     if (skin_pattern == k_skin_milk_shell) {
         vec3 pale = mix(color.rgb, vec3(1.0), k_milk_pale_share);
-        vec3 milk_half = normalize(normalize(k_light_dir) + u.view.xyz);
+        vec3 milk_half = halfVector(normalize(k_light_dir), u.view.xyz);
         float gloss = k_milk_gloss * pow(max(dot(n, milk_half), 0.0), k_milk_gloss_power);
         float facing = smoothstep(0.1, 0.8, abs(dot(n, u.view.xyz)));
         float edge = 1.0 - smoothstep(k_milk_edge_start, 1.0, v_skin_t_mm);
@@ -312,10 +324,10 @@ void main() {
         float orb_sat = sqrt(1.0 - min(min(hue.r, hue.g), hue.b));
         float inner = pow(orb_facing, k_orb_glow_power) * (0.5 + 0.5 * min(u.glow.x, 1.0));
         float orb_gloss =
-            k_orb_gloss * pow(max(dot(n, normalize(orb_light + u.view.xyz)), 0.0), k_orb_gloss_power);
+            k_orb_gloss * pow(max(dot(n, halfVector(orb_light, u.view.xyz)), 0.0), k_orb_gloss_power);
         vec3 orb = vec3(k_orb_base + k_orb_shade * orb_shade) +
                    hue * (mix(k_orb_glow_white, k_orb_glow, orb_sat) * inner + k_orb_shade * orb_shade) +
-                   vec3(k_orb_edge * pow(1.0 - orb_facing, 3.0));
+                   vec3(k_orb_edge * pow(max(1.0 - orb_facing, 0.0), 3.0));
         out_color = vec4(orb + orb_gloss, color.a);
         return;
     }
