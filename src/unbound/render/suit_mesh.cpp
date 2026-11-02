@@ -11,7 +11,6 @@
 #include <span>
 #include <utility>
 
-#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/core_muscle.hpp"
@@ -22,6 +21,7 @@
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/merc_armour_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -2810,27 +2810,14 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     join_kinds({BodyPartKind::k_neck, BodyPartKind::k_yoke, BodyPartKind::k_chest,
                 BodyPartKind::k_abdomen, BodyPartKind::k_pelvis});
     if (!grown) join_kinds({BodyPartKind::k_thigh, BodyPartKind::k_shin});
-    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
-        BodyPart const& part = body[i];
-        if (part.kind == BodyPartKind::k_backpack) {
-            EntityMeshData slot = buildPackShellMesh(suit, chest_joint);
-            for (std::size_t const pod : packChestHousings(suit)) {
-                appendMesh(slot, buildThrusterHousingMesh(suit, pod, chest_joint));
-            }
-            for (ArmSocket const& socket : armSockets(suit)) {
-                appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
-            }
-            meshes[i] = SuitPartMeshes{.base = std::move(slot), .armor = {}};
+        if (body[i].kind != BodyPartKind::k_backpack) continue;
+        EntityMeshData slot = buildPackRidgeMesh(suit, chest_joint);
+        for (ArmSocket const& socket : armSockets(suit)) {
+            appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
         }
-        if (part.kind == BodyPartKind::k_shin && part.side == BodySide::k_right) {
-            FrameOffsetMm const shin_joint = skeleton.joint[toUnderlying(Bone::k_right_shin)];
-            for (std::size_t m = 1; m < pods.size(); m += 2) {
-                if (thrusterBone(pods[m]) != Bone::k_right_shin) continue;
-                appendMesh(meshes[i].base, buildThrusterHousingMesh(suit, m, shin_joint));
-            }
-        }
+        meshes[i] = SuitPartMeshes{.base = std::move(slot), .armor = {}};
     }
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].side != BodySide::k_left) continue;

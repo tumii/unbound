@@ -220,46 +220,44 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   its right twin's mirrored, as every left layer below; it equals the left part's own
 ///   `buildUndersuitPartMesh` only up to the surface nets' sampling) of the kinds `k_neck`,
 ///   `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`,
-///   the `k_chest` included (its undersuit draws no pack; the `k_backpack` base does), except
-///   that the `k_shin` base of a suit with ankle housings carries them (below); the joint sphere
-///   lofts, the ankle, jaw and hand stand-ins, the helmet shell, the boot and the pack slot's shell
-///   and mounts as stated per kind below. Armour: the plates stated per kind below, in that order;
-///   empty (no vertices) exactly when the per-kind rule adds nothing: always for `k_jaw`, `k_neck`,
-///   `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`; for `k_head`
-///   without `A.chin_shell` or with `style.helmet` other than `k_compound_optics`; for `k_foot`
-///   without `A.boot_shell`; for `k_abdomen` with `A.abdomen_chevrons == 0` (the light); for
-///   `k_shoulder_joint` with `A.shoulder_chevrons == 0`; for `k_upper_arm` with
+///   the `k_chest` included (its undersuit draws no pack; the `k_backpack` base does); the
+///   joint sphere lofts, the ankle, jaw and hand stand-ins, the helmet shell, the boot and the pack
+///   slot's ridge and sockets as stated per kind below. Armour: the plates stated per kind below,
+///   in that order; empty (no vertices) exactly when the per-kind rule adds nothing: always for
+///   `k_jaw`, `k_neck`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`;
+///   for `k_head` without `A.chin_shell` or with `style.helmet` other than `k_compound_optics`; for
+///   `k_foot` without `A.boot_shell`; for `k_abdomen` with `A.abdomen_chevrons == 0` (the light);
+///   for `k_shoulder_joint` with `A.shoulder_chevrons == 0`; for `k_upper_arm` with
 ///   `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with `A.pelvis_chevrons == 0 &&
 ///   A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with `A.thigh_chevrons == 0` (the
 ///   light). Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every
-///   vertex of the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices; the ankle
-///   housings of a shin that has them keep their tones) has tone `mailTone(k_undersuit, axis)`:
-///   `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for
-///   `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model axis nearest the part's rest
-///   direction `b - a` in its bone frame (ties: `y` before `z` before `x`); a left part's axis is
-///   its right twin's mirrored (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit,
-///   and none on a suit for which `skinOnSuit` is false. Those vertices carry
-///   `bakeSkinRing(undersuit, axis)`'s ring, read from the undersuit alone, before any housing is
-///   added (a left part: its right twin's with `sin phi` negated, so the ring still turns
-///   positively about the part's axis). The covered parts of one chain (neck to pelvis; thigh and
-///   shin), split into runs of consecutive parts on one axis, then share one `skin_girth_mm`, their
-///   mean, so one cell count. The arms are not joined: the upper arm and the forearm run along
-///   different axes. Within a run, ordered by the middle of their extents, a part's `skin_t_mm` is
-///   affine in its position along the axis with slope that mean girth over its own. A part's extent
-///   is its bake's range of `skin_t_mm` plus its joint along the axis. The junction of two
-///   neighbours is the plane in the middle of their overlap, half way between the upper part's high
-///   end and the lower part's low end. The first part anchors the run: its low end keeps its
-///   body-frame value. Each later part continues the previous one, so the two `skin_t_mm` agree at
-///   the junction plane to float rounding (0.05 mm) and rows are continuous there, at the rest
-///   pose. That is all that holds: columns line up only approximately, since each part's angle
-///   comes from its own outline, and away from the plane in a telescoping overlap the two parts'
-///   rows are off. A run of one part has `skin_t_mm` equal to its position along the axis plus an
-///   offset. A left part's `skin_t_mm` equals its right twin's. A later mesh takes the faction's
-///   skin the same way: a vertex toned `mailTone(k_undersuit, axis)` with a baked ring, `axis` the
-///   signed mesh axis its rows run along, draws as the faction's pattern (the hex lattice and the
-///   rough skin in the undersuit colour, the plate mail in its shade of the primary), armour draws
-///   carrying the pattern whenever the armour layer is drawn. No base vertex is `k_secondary`; the
-///   only `k_emissive` base vertices are the pans' lips.
+///   vertex of the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices) has tone
+///   `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`,
+///   `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model
+///   axis nearest the part's rest direction `b - a` in its bone frame (ties: `y` before `z` before
+///   `x`); a left part's axis is its right twin's mirrored (`k_pos_x` and `k_neg_x` swap). No other
+///   vertex has the mail bit, and none on a suit for which `skinOnSuit` is false. Those vertices
+///   carry `bakeSkinRing(undersuit, axis)`'s ring, read from the undersuit alone (a left part: its
+///   right twin's with `sin phi` negated, so the ring still turns positively about the part's
+///   axis). The covered parts of one chain (neck to pelvis; thigh and shin), split into runs of
+///   consecutive parts on one axis, then share one `skin_girth_mm`, their mean, so one cell count.
+///   The arms are not joined: the upper arm and the forearm run along different axes. Within a run,
+///   ordered by the middle of their extents, a part's `skin_t_mm` is affine in its position along
+///   the axis with slope that mean girth over its own. A part's extent is its bake's range of
+///   `skin_t_mm` plus its joint along the axis. The junction of two neighbours is the plane in the
+///   middle of their overlap, half way between the upper part's high end and the lower part's low
+///   end. The first part anchors the run: its low end keeps its body-frame value. Each later part
+///   continues the previous one, so the two `skin_t_mm` agree at the junction plane to float
+///   rounding (0.05 mm) and rows are continuous there, at the rest pose. That is all that holds:
+///   columns line up only approximately, since each part's angle comes from its own outline, and
+///   away from the plane in a telescoping overlap the two parts' rows are off. A run of one part
+///   has `skin_t_mm` equal to its position along the axis plus an offset. A left part's `skin_t_mm`
+///   equals its right twin's. A later mesh takes the faction's skin the same way: a vertex toned
+///   `mailTone(k_undersuit, axis)` with a baked ring, `axis` the signed mesh axis its rows run
+///   along, draws as the faction's pattern (the hex lattice and the rough skin in the undersuit
+///   colour, the plate mail in its shade of the primary), armour draws carrying the pattern
+///   whenever the armour layer is drawn. No base vertex is `k_secondary`; the only `k_emissive`
+///   base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is
@@ -290,10 +288,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (`k_foot` below) past the core box and ignores the box's rounding. By design the heavy's
 ///     shin shell reaches `6 t + k_shell_gap + k_shell_layer_gap` (67 mm) past the core shin, 7 mm
 ///     past the full-inflation envelope (nothing is cleared against the front of the shin).
-///     `k_backpack` has no envelope: its slot holds the pack shell and the mounts, which reach past
-///     the pack part;
+///     `k_backpack` has no envelope: its slot holds the pack ridge and the arm sockets, which reach
+///     past the pack part;
 ///   - every plate (chevron, seated torso plate, hull, tube facet, boot, shell plate) is
-///     hard-edged; the joint spheres, the helmet dome, the pack shell and the mounts are smooth
+///     hard-edged; the joint spheres, the helmet dome, the pack ridge and the sockets are smooth
 ///     (vertices shared between neighbouring triangles);
 ///   - `k_jaw`, `k_hand`, `k_ankle_joint` (no dedicated builder): base
 ///     `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) of the core part with
@@ -375,13 +373,13 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `g_s + 2 k_chest_shell_layer + k_shell_layer_gap - t` on the heavy) and lies below the
 ///     lowest optic by at least `k_eye_orb_radius`; no `k_head` vertex is `k_secondary`;
 ///   - `k_backpack` (in the chest bone's frame, `chest_joint =
-///     suitSkeleton(suit).joint[Bone::k_chest]`): base `buildPackShellMesh(suit, chest_joint)`
-///     (render/mount_mesh.hpp, the pack shell: spine, cowls, socket bosses, shoulder wings), then
-///     `buildThrusterHousingMesh(suit, pod, chest_joint)` for every `pod` of
-///     `packChestHousings(suit)` (animation/pack_wings.hpp) in that order, then
-///     `buildArmSocketMesh` of every `armSockets(suit)` entry; no stalk tube (no emissive
-///     vertices; no other clause draws a stalk either); armour empty (the pack part stays the
-///     landmark the orbs, carrier roots and arm roots ride);
+///     suitSkeleton(suit).joint[Bone::k_chest]`): base `buildPackRidgeMesh(suit, chest_joint)`
+///     (render/pack_ridge.hpp, the pack body cut off at the stow floor), then
+///     `buildArmSocketMesh` of every `armSockets(suit)` entry, in every style; no housing, no
+///     stalk tube, no emissive vertex (no other clause draws a housing or a stalk either); armour
+///     empty (the pack part stays the landmark the orbs, carrier roots and arm roots ride). At
+///     rest every ridge vertex lies at least `k_stow_gap - 1 mm` from every stow solid of
+///     `armLayoutStows(suit)` and outside every firable column;
 ///   - torso plates: every torso plate below is a `buildShellPlate` grid (render/plate_mesh.hpp)
 ///     seated by casting: a cast is `surfaceHit` onto the named core parts of `suitCoreBody(suit)`
 ///     in the body frame, its point and normal then moved into the part's bone rest frame; a
@@ -452,10 +450,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     at least `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)`
 ///     (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
 ///     + k_pack_orb_gap_mm` for every orb of `suitThrusters(suit)`, centre `c`, radius `R`; it
-///     holds by the distances). The straps' clearance from the pack wings and the drawn pack shell
-///     (`packShellOutsideMm`, animation/pack_wings.hpp) is measured, not promised: the light's
-///     strap ends lie up to 12.4 mm inside the wing post where it enters the pack's top corner,
-///     the medium's up to 0.43 mm, the heavy's are clear;
+///     holds by the distances). The straps end on the pack part's top face, above the stow floor;
+///     their clearance from the drawn ridge (`packRidgeOutsideMm`, render/pack_ridge.hpp) is not
+///     promised;
 ///   - `k_neck`: armour empty (no plate band);
 ///   - `k_pelvis`, `k_thigh` (cast onto the core parts: there the visible undersuit lies on or
 ///     inside the core part, so plates seated on it lie close on what is drawn);
@@ -565,12 +562,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `rays = suitExhaustRays(suit)` and every orb of `suitThrusters(suit)` (centre `c`, radius
 ///     `R`), every armour vertex moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
 ///     `|v - c| >= R + k_pack_orb_gap_mm` (animation/thruster_housing.hpp; it holds by the
-///     distances, nothing is carved). Base the undersuit followed by, for each pod riding this
-///     shin's bone, in suit order, `buildThrusterHousingMesh(suit, pod, shin_joint)` (only the
-///     foot roles ride a shin, `thrusterBone`), so no stalk tube is drawn; on every shipped suit
-///     each foot-role housing touches the leg (some of its vertices lie inside the drawn
-///     `k_shin`, `k_ankle_joint` or `k_foot` part of `suitBody(suit)`; measured, not implied by the
-///     housing's construction alone);
+///     distances, nothing is carved). Base the undersuit alone; no housing on any part of any
+///     suit;
 ///   - `k_foot` (every suit): base `k_primary` vertices, a closed `buildFacetedLoft` boot
 ///     shell (8 points per ring) through rings inscribed in the core foot box with half sizes
 ///     grown by `γ = min(drawnInflation(k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) ρ⌋)` (mm)
@@ -607,8 +600,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - every part's armour is empty, on every suit, but the heavy's dome bands on seven parts
 ///     (below);
 ///   - the base of every `hasAnatomy` part is `buildCoreSkinPartMesh(suit, i)`
-///     (render/core_muscle.hpp) in place of `buildUndersuitPartMesh`, followed on `k_shin` by the
-///     housings as above, with the Skin clause's tones; every other base as above;
+///     (render/core_muscle.hpp) in place of `buildUndersuitPartMesh`, with the Skin clause's tones;
+///     every other base as above;
 ///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
 ///     outside the drawn part `suitBody(suit)[i]`;
 ///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit; the thigh

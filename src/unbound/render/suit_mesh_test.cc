@@ -21,7 +21,6 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
-#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
@@ -35,6 +34,7 @@
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/merc_armour_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/pack_ridge.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -619,22 +619,7 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
             double const cell = undersuitCellMm(GetParam(), i);
             for (EntityVertex const& v : m_layers[i].base.vertices) {
                 V3 const p = bodyFramePoint(v, joint);
-                double value = outside(drawn, p);
-                if (part.kind == BodyPartKind::k_shin) {
-                    for (std::size_t m = 0; m < m_stalks.size(); ++m) {
-                        ThrusterGeometry const& pod = suitThrusters(GetParam())[m];
-                        if (thrusterBone(pod) != bodyPartBones(part.kind, part.side).bone) {
-                            continue;
-                        }
-                        bool const foot = pod.role == ThrusterRole::k_foot_rear ||
-                                          pod.role == ThrusterRole::k_foot_outer;
-                        value = std::min(value, foot ? std::fabs(thrusterHousingOutsideMm(
-                                                           thrusterHousing(GetParam(), m), m_rays,
-                                                           Vec3<double>{p[0], p[1], p[2]})) -
-                                                           k_housing_cell_mm + cell
-                                                     : stalkOutsideMm(m_stalks[m], p));
-                    }
-                }
+                double const value = outside(drawn, p);
                 EXPECT_LE(value, cell) << "part " << i;
             }
         }
@@ -797,38 +782,14 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
     EXPECT_EQ(feet, 2);
 }
 
-// The shin's base: the undersuit, then for each orb riding the shin's bone in suit order its
-// housing mesh; only the foot roles ride a shin, and no stalk tube follows.
-TEST_P(BuildSuitMeshesTest, TheShinBaseIsTheUndersuitThenItsFootOrbHousingsInSuitOrder) {
-    std::span<ThrusterGeometry const> const pods = suitThrusters(GetParam());
+// The shin's base is the undersuit alone: no housing, no stalk tube.
+TEST_P(BuildSuitMeshesTest, TheShinBaseIsTheUndersuitAlone) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_shin || part.side == BodySide::k_left) continue;
         SCOPED_TRACE(i);
-        std::vector<std::size_t> riding;
-        for (std::size_t m = 0; m < pods.size(); ++m) {
-            if (thrusterBone(pods[m]) == bodyPartBones(part.kind, part.side).bone) {
-                riding.push_back(m);
-            }
-        }
-        for (std::size_t const m : riding) {
-            EXPECT_TRUE(pods[m].role == ThrusterRole::k_foot_rear ||
-                        pods[m].role == ThrusterRole::k_foot_outer)
-                << "pod " << m << " rides a shin but is no foot role";
-        }
-        EntityMeshData const& base = m_layers[i].base;
-        std::size_t offset = buildUndersuitPartMesh(GetParam(), i).vertices.size();
-        for (std::size_t const m : riding) {
-            EntityMeshData const housing = buildThrusterHousingMesh(GetParam(), m, jointOf(part));
-            ASSERT_LE(offset + housing.vertices.size(), base.vertices.size()) << "pod " << m;
-            for (std::size_t v = 0; v < housing.vertices.size(); ++v) {
-                EXPECT_EQ(base.vertices[offset + v].position, housing.vertices[v].position)
-                    << "pod " << m << " vertex " << v;
-                EXPECT_EQ(base.vertices[offset + v].tone, housing.vertices[v].tone);
-            }
-            offset += housing.vertices.size();
-        }
-        EXPECT_EQ(offset, base.vertices.size()) << "nothing but the housings follow";
+        EXPECT_EQ(m_layers[i].base.vertices.size(),
+                  buildUndersuitPartMesh(GetParam(), i).vertices.size());
     }
 }
 
@@ -925,16 +886,13 @@ TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
     EXPECT_EQ(pairs, static_cast<int>(k_body_side_part_count));
 }
 
-// The k_backpack base: the pack shell, then the housings of the chest orbs packChestHousings
-// names, in that order, then the arm sockets, all in the chest bone's frame; armour empty.
-TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheShellThenTheChestHousingsThenTheSockets) {
+// The k_backpack base: the pack ridge, then the arm sockets, all in the chest bone's frame; armour
+// empty.
+TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
-    EntityMeshData expected = buildPackShellMesh(suit, chest);
+    EntityMeshData expected = buildPackRidgeMesh(suit, chest);
     std::size_t const shell_vertices = expected.vertices.size();
-    for (std::size_t const pod : packChestHousings(suit)) {
-        appendMesh(expected, buildThrusterHousingMesh(suit, pod, chest));
-    }
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
@@ -2728,10 +2686,6 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
         }
         if (mail) {
             ++mailed;
-            // The light's shin is all undersuit: only the scale-mail suits carry housings there.
-            if (part.kind == BodyPartKind::k_shin && armorLayout(type).scale_mail) {
-                EXPECT_GT(layers[i].base.vertices.size(), undersuit);
-            }
         }
     }
     EXPECT_EQ(mailed > 0, on_suit);
@@ -5746,11 +5700,8 @@ class GrownMuscleTest : public ::testing::TestWithParam<suit::SuitType> {
         ADD_FAILURE() << "no right part";
         return 0;
     }
-    // How many leading base vertices are skin: the shin's housings follow them.
-    static std::size_t skinVertices(std::size_t i) {
-        if (body()[i].kind != BodyPartKind::k_shin) return layers()[i].base.vertices.size();
-        return buildCoreSkinPartMesh(GetParam(), twinOf(i)).vertices.size();
-    }
+    // How many leading base vertices are skin: all of them.
+    static std::size_t skinVertices(std::size_t i) { return layers()[i].base.vertices.size(); }
 };
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, GrownMuscleTest,
@@ -5782,16 +5733,13 @@ TEST_P(GrownMuscleTest, EveryPartIsAnOutwardMeshWithUnitNormalsWithinTheBudget) 
     }
 }
 
-TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkinFollowedOnTheShinByItsHousings) {
+TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkin) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (!hasAnatomy(body()[i].kind) || body()[i].side == BodySide::k_left) continue;
         SCOPED_TRACE(i);
         EntityMeshData const skin = buildCoreSkinPartMesh(GetParam(), i);
         EntityMeshData const& base = layers()[i].base;
-        ASSERT_GE(base.vertices.size(), skin.vertices.size());
-        if (body()[i].kind != BodyPartKind::k_shin) {
-            ASSERT_EQ(base.vertices.size(), skin.vertices.size());
-        }
+        ASSERT_EQ(base.vertices.size(), skin.vertices.size());
         EXPECT_TRUE(std::equal(skin.indices.begin(), skin.indices.end(), base.indices.begin()));
         for (std::size_t v = 0; v < skin.vertices.size(); ++v) {
             EXPECT_EQ(base.vertices[v].position, skin.vertices[v].position) << v;
