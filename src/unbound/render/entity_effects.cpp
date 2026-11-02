@@ -615,9 +615,37 @@ void addTentacle(unbound::render3d::EntityRenderer& entity_renderer, RobotArmCur
                    k_glow_peak_tentacle_stripe);
 }
 
+/// \brief `path` as a telescope of `sleeves` sleeves, body `armor_color`, rings
+///   `eyeOrbColor(body_color)`: a dark shade, so lit colour plus glow keeps the player's hue.
+void addTelescope(unbound::render3d::EntityRenderer& entity_renderer,
+                  std::span<TubeSample const> path, std::size_t sleeves, SDL_FColor body_color,
+                  SDL_FColor armor_color) {
+    addTelescopingTube(entity_renderer, telescopeTube(path, sleeves), armor_color,
+                       eyeOrbColor(body_color), k_glow_peak_telescope_ring);
+}
+
+/// \brief The telescoping arm of `curve`: the collar sphere on its first knot in `armor_color`,
+///   then `addTelescope` of the sampled curve, `k_telescope_utility_sleeves` sleeves for
+///   `k_utility`, `k_telescope_large_sleeves` for `k_large`.
+void addTelescopingArm(unbound::render3d::EntityRenderer& entity_renderer,
+                       RobotArmCurve const& curve, RobotArm arm, SDL_FColor body_color,
+                       SDL_FColor armor_color) {
+    entity_renderer.addSphere(toRenderVec3(curve.knots_mm.front()),
+                              curve.root_radius_mm * unbound::k_arm_root_joint_radius_scale,
+                              armor_color);
+    std::vector<CubicSpan> const spans = knotSpline(curve.knots_mm);
+    std::vector<TubeSample> const path =
+        sampleTube(spans, k_tentacle_samples_per_span, curve.root_radius_mm, curve.tip_radius_mm);
+    addTelescope(
+        entity_renderer, path,
+        arm == RobotArm::k_utility ? k_telescope_utility_sleeves : k_telescope_large_sleeves,
+        body_color, armor_color);
+}
+
 /// \brief Draws `arm` in the mesh model, in the style `factionStyle(meshes.faction).arms`.
 ///   `k_jointed`: `armMeshDraws`. `k_tentacle`: `addTentacle` of `robotArmCurve`, then
-///   `gripperMeshDraws`. Nothing for `k_large` on a suit without a large arm.
+///   `gripperMeshDraws`. `k_telescoping`: `addTelescopingArm` of it, then `gripperMeshDraws`.
+///   Nothing for `k_large` on a suit without a large arm.
 void addMeshRobotArm(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state,
                      unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
@@ -637,6 +665,17 @@ void addMeshRobotArm(unbound::render3d::EntityRenderer& entity_renderer,
                 robotArmCurve(state, presentation, aim, now, flags, flag_presentation, motion, arm);
             if (!curve.has_value()) return;
             addTentacle(entity_renderer, *curve, body_color, armor_color);
+            addArmMeshDraws(entity_renderer,
+                            gripperMeshDraws(state, presentation, aim, now, flags,
+                                             flag_presentation, motion, meshes, arm),
+                            body_color, armor_color, effect_color);
+            return;
+        }
+        case RobotArmStyle::k_telescoping: {
+            std::optional<RobotArmCurve> const curve =
+                robotArmCurve(state, presentation, aim, now, flags, flag_presentation, motion, arm);
+            if (!curve.has_value()) return;
+            addTelescopingArm(entity_renderer, *curve, arm, body_color, armor_color);
             addArmMeshDraws(entity_renderer,
                             gripperMeshDraws(state, presentation, aim, now, flags,
                                              flag_presentation, motion, meshes, arm),
@@ -888,11 +927,27 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                  unbound::WeaponAim const& aim, unbound::TickPoint now,
                  unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
-                 SDL_FColor body_color) {
+                 SDL_FColor body_color, AuxArmStyle aux_style) {
     bool const mesh = model == SuitModel::k_mesh;
     float const stripe_glow = glowForAlpha(k_glow_tube_stripe, 1.0f);
     for (unbound::TubeCurve const& curve :
          unbound::tubeCurves(state, aim, now, motion, presentation)) {
+        if (mesh) {
+            switch (aux_style) {
+                case AuxArmStyle::k_striped_tube:
+                    break;
+                case AuxArmStyle::k_telescoping: {
+                    CubicSpan const span{.control_mm = {curve.control_mm[0], curve.control_mm[1],
+                                                        curve.control_mm[2], curve.control_mm[3]}};
+                    std::vector<TubeSample> const path =
+                        sampleTube(std::span<CubicSpan const>(&span, 1), k_tube_draw_segments,
+                                   curve.radius_mm, curve.radius_mm);
+                    addTelescope(entity_renderer, path, k_telescope_aux_sleeves, body_color,
+                                 armor_color);
+                    continue;
+                }
+            }
+        }
         std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, mesh);
         double const stripe_radius =
             std::numbers::pi * curve.radius_mm / static_cast<double>(k_tube_draw_sides);
@@ -1024,7 +1079,7 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
     addSidearmHarness(entity_renderer, state, presentation, aim, now, motion);
     addMeleeRail(entity_renderer, state, presentation, aim, now, motion);
     addTubeArms(entity_renderer, state, presentation, aim, now, motion, model, armor_color,
-                body_color);
+                body_color, factionStyle(meshes.faction).aux_arms);
     std::optional<unbound::LargeArmPose> const arm =
         unbound::largeArmPose(state, aim, now, motion, presentation);
     if (!arm.has_value()) return;
@@ -1487,6 +1542,22 @@ ArmMeshDraws gripperMeshDraws(unbound::PlayerState const& state,
     if (!chain.has_value()) return out;
     appendGripper(out, meshes.arm[static_cast<std::size_t>(state.spawn.suit_type)], chain->gripper);
     return out;
+}
+
+void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
+                        TelescopeTube const& tube, SDL_FColor body_color, SDL_FColor ring_color,
+                        float ring_glow) {
+    for (TelescopeSleeve const& sleeve : tube.sleeves) {
+        if (unbound::magnitude(sleeve.end_mm - sleeve.start_mm) <= 1e-6) continue;
+        entity_renderer.addOrientedFrustum(toRenderVec3(sleeve.start_mm),
+                                           toRenderVec3(sleeve.end_mm), sleeve.start_radius_mm,
+                                           sleeve.end_radius_mm, body_color);
+    }
+    for (TelescopeRing const& ring : tube.rings) {
+        entity_renderer.addOrientedCylinder(toRenderVec3(ring.center_mm), toRenderDir(ring.axis),
+                                            ring.radius_mm, ring.half_width_mm, ring_color,
+                                            ring_glow);
+    }
 }
 
 void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,

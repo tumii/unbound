@@ -94,6 +94,11 @@ inline constexpr GlowLevel k_glow_tube_stripe = GlowLevel::k_faint;
 // ISSUE 26-11-02-02 Suit and aux tube stripes still clip beside this.
 inline constexpr float k_glow_peak_tentacle_stripe = 0.75f;
 static_assert(k_glow_peak_tentacle_stripe < k_bloom_threshold);
+/// The emissive peak of a telescope's rings: a band in a dark shade of the player colour, below
+/// the bloom threshold and below the clip, so it reads as lit metal in that hue and not as a
+/// white line.
+inline constexpr float k_glow_peak_telescope_ring = 0.75f;
+static_assert(k_glow_peak_telescope_ring < k_bloom_threshold);
 /// The suit's optics (the eye orbs). Faint: a small halo in the player's colour around each orb.
 /// The orb's core keeps that colour because it is drawn in a dark shade of it (`eyeOrbColor`,
 /// entity_visual_tuning.hpp), not because of this level: drawn in the full colour, the lit colour
