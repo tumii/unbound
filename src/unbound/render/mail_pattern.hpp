@@ -262,6 +262,7 @@ inline constexpr float k_skin_specular_gain = 1.6f;
 ///   - `footprint >= k_skin_fade_end` gives `{1, 0, 0, 0}`;
 ///   - deterministic, and the same at every call for the same point (no state).
 ///   Pure.
+/// \todo ISSUE 26-11-02-06 CORE rough skin is mapped around a part's axis
 [[nodiscard]] MailSample roughSkinAt(float arc_mm, float t_mm, float footprint, float girth_mm);
 
 }  // namespace unbound::render3d
