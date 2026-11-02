@@ -39,8 +39,10 @@ enum class HelmetStyle : std::uint8_t { k_compound_optics, k_twin_domes, k_slit_
 
 /// \brief The armour layer a suit mesh draws. `k_scale_plates`: DEEP's chevron cascades, hulls,
 ///   greaves and heavy shells (`armorLayout`). `k_faceted_plates`: MERC's flat faceted plates
-///   (`mercArmour`, render/merc_armour_mesh.hpp).
-enum class ArmourStyle : std::uint8_t { k_scale_plates, k_faceted_plates };
+///   (`mercArmour`, render/merc_armour_mesh.hpp). `k_grown_muscle`: CORE's; no plates, the
+///   undersuit of every anatomy part is grown into muscle forms (`buildCoreSkinPartMesh`,
+///   render/core_muscle.hpp).
+enum class ArmourStyle : std::uint8_t { k_scale_plates, k_faceted_plates, k_grown_muscle };
 
 /// \brief The pattern on a suit's undersuit (render/mail_pattern.hpp). `k_plate_mail`: DEEP's
 ///   small staggered plates with a rounded lower edge, each lapping the row below
