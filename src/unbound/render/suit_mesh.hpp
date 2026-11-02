@@ -452,8 +452,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     value), spans `s_k` themselves (no breastplate), row offsets `g_s + 2 t`, interpolated, and
 ///     `g_s`; lips as the chest's, the same lit-vertex rule;
 ///   - `k_yoke` (in the chest bone's frame, casts onto `{C, Y}`, the core chest and yoke parts;
-///     `x_s =
-///     (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a` the right
+///     `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a` the right
 ///     `k_shoulder_joint` part's centre): base as every anatomy part. Armour the two shoulder
 ///     straps, the right (`+x`) one first, the left one the right mirrored in `x`: 8 rows x 2
 ///     columns, columns at `x = x_s -+ 25 mm`; row 0 cast along `-z` from `(x, c.y + hy - ρ / 4,

@@ -340,7 +340,7 @@ constexpr int k_breastplate_cols = 7;
 constexpr double k_breastplate_span = 0.85;
 /// \brief A shoulder strap's fan rows (every 30 degrees from the front over the top to the back),
 ///   its rows in all (the fan's first replaced by a front cast onto the breastplate, one back row
-///   onto the pack's top edge added) and half width (mm).
+///   onto the back at the pack's top face height added) and half width (mm).
 constexpr int k_strap_fan_rows = 7;
 constexpr int k_strap_rows = k_strap_fan_rows + 1;
 constexpr double k_strap_half_width_mm = 25.0;
