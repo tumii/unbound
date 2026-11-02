@@ -2053,6 +2053,31 @@ TEST(ProjectileImpactDamageTest, AnExplodingRoundDealsItsBluntDirectHit) {
               directImpactHitpoints(shot.spawn.weapon, speed));
 }
 
+TEST(ProjectileImpactDamageTest, EqualsDirectImpactHitpointsAtTheVelocityMagnitudeForEachClass) {
+    Vec3<Speed> const v{30.0 * (m / s), -10.0 * (m / s), 5.0 * (m / s)};
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_s}) {
+        ProjectileState shot;
+        shot.spawn.weapon = w;
+        EXPECT_EQ(projectileImpactDamage(shot, v), directImpactHitpoints(w, magnitude(v)))
+            << static_cast<int>(w);
+    }
+}
+
+TEST(ProjectileImpactDamageTest, AHeadOnTargetTakesMoreThanAFleeingOne) {
+    Speed const round = 100.0 * (m / s);
+    Speed const target = 50.0 * (m / s);
+    Speed const none = 0.0 * (m / s);
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_s}) {
+        ProjectileState shot;
+        shot.spawn.weapon = w;
+        EXPECT_GT(projectileImpactDamage(shot, Vec3<Speed>{round + target, none, none}),
+                  projectileImpactDamage(shot, Vec3<Speed>{round - target, none, none}))
+            << static_cast<int>(w);
+    }
+}
+
 // --- projectileHitImpulse ------------------------------------------
 
 namespace {

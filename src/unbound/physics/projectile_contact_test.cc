@@ -1289,7 +1289,7 @@ std::int32_t hitpointsOf(PlayerState const& a) {
     return a.live.vitals.shield + a.live.vitals.armor;
 }
 
-// max(1, llround(bluntHitpoints(agent mass · |Δv|))): a bouncing contact's documented demand.
+// llround(bluntHitpoints(agent mass · |Δv|)): a bouncing contact's documented demand.
 std::int64_t bouncingDemand(PlayerState const& before, PlayerState const& after) {
     Vec3<ExactSpeed> const dv = after.live.body.velocity - before.live.body.velocity;
     double const x = static_cast<double>(dv.x.numerical_value_in(mm / s));
@@ -1297,7 +1297,7 @@ std::int64_t bouncingDemand(PlayerState const& before, PlayerState const& after)
     double const z = static_cast<double>(dv.z.numerical_value_in(mm / s));
     MomentumF64 const j{suit::describe(before.spawn.suit_type).mass *
                         std::sqrt(x * x + y * y + z * z) * mm / s};
-    return std::max<std::int64_t>(1, std::llround(bluntHitpoints(j)));
+    return std::llround(bluntHitpoints(j));
 }
 
 }  // namespace
@@ -1364,6 +1364,67 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
                   directImpactHitpoints(w, relative_speed))
             << static_cast<int>(w);
         expectZeroVelocity(agents[0].live.body.velocity);
+    }
+}
+
+namespace {
+
+// A round and an agent at the middle of its capsule, both moving at `velocity`, so the two touch
+// at relative speed 0.
+struct RestingContact {
+    PlayerState agent;
+    ProjectileState round;
+};
+
+RestingContact restingContact(WeaponType w, Vec3<ExactSpeed> const& velocity) {
+    RestingContact c{standingAgent(2), freeRound(w)};
+    Millimeters const mid = static_cast<Millimeters>(
+        toMillimetersF64(suit::describe(suit::SuitType::k_light).height) / 2);
+    c.agent.live.body.velocity = velocity;
+    c.round.spawn.owner = 7;
+    c.round.spawn.id = 99;
+    c.round.live.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, mid * mm};
+    c.round.live.position = c.round.live.prev_position;
+    c.round.live.velocity = velocity;
+    return c;
+}
+
+}  // namespace
+
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     BouncingContactExchangingNoImpulseRemovesNothingAndEmitsNoEvent) {
+    for (WeaponType const w : {WeaponType::k_ball_launcher, WeaponType::k_mortar}) {
+        RestingContact const c =
+            restingContact(w, Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s});
+        std::vector<PlayerState> agents = {c.agent};
+        std::vector<ProjectileState> rounds = {c.round};
+        std::vector<DamageEvent> damage;
+        resolveProjectileCollisions(&agents, at(0), &rounds, &damage, false);
+        ASSERT_FALSE(rounds[0].live.should_despawn) << "setup: a bouncing contact keeps flying";
+        expectZeroVelocity(agents[0].live.body.velocity);
+        EXPECT_EQ(hitpointsOf(agents[0]), hitpointsOf(c.agent)) << static_cast<int>(w);
+        EXPECT_TRUE(damage.empty()) << static_cast<int>(w);
+    }
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     ArmedRoundHittingAtRelativeSpeedZeroRemovesNothingAndEmitsNoEvent) {
+    for (WeaponType const w :
+         {WeaponType::k_disc_launcher_s, WeaponType::k_chaingun_s, WeaponType::k_mortar}) {
+        TickPoint const now =
+            hasExtension<weapon::Fuse>(w) ? at(nanos(fuseOf(w).arm_delay)) : at(0);
+        for (std::int64_t const speed_mm_s : {std::int64_t{0}, std::int64_t{4000}}) {
+            Vec3<ExactSpeed> const velocity{speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+            RestingContact const c = restingContact(w, velocity);
+            std::vector<PlayerState> agents = {c.agent};
+            std::vector<ProjectileState> rounds = {c.round};
+            std::vector<DamageEvent> damage;
+            ASSERT_TRUE(contactRule(rounds[0], now).armed) << static_cast<int>(w);
+            resolveProjectileCollisions(&agents, now, &rounds, &damage, false);
+            EXPECT_TRUE(rounds[0].live.should_despawn) << static_cast<int>(w);
+            EXPECT_EQ(hitpointsOf(agents[0]), hitpointsOf(c.agent)) << static_cast<int>(w);
+            EXPECT_TRUE(damage.empty()) << static_cast<int>(w);
+        }
     }
 }
 

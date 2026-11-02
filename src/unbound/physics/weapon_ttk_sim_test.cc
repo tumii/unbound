@@ -91,6 +91,9 @@ struct Measured {
     std::optional<int> first_fire;
     std::optional<int> first_damage;
     std::optional<int> kill;
+    std::int64_t first_tick_impact = 0;   ///< k_projectile hitpoints on the first damage tick
+    std::int64_t first_tick_blast = 0;    ///< k_explosion hitpoints on the first damage tick
+    std::int64_t first_tick_removed = 0;  ///< shield + armor the target lost on that tick
 };
 
 /// \brief Fires `w` from a heavy at a fresh `suit` under weapon_ttk.hpp's reference condition and
@@ -146,6 +149,9 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
         idle.controls.tick = in.controls.tick;
         wi.agent_inputs.push_back(AgentInput(idle));
         WorldStepEvents events;
+        PlayerState const* const victim_before = findAgent(world, k_target);
+        std::int64_t const hp_before =
+            victim_before->live.vitals.shield + victim_before->live.vitals.armor;
         world = stepWorld(world, wi, map, nullptr, &events);
         for (FireEvent const& f : events.fires) {
             if (f.owner == k_shooter && !out.first_fire) out.first_fire = t;
@@ -155,6 +161,10 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
         for (DamageEvent const& d : events.damage) {
             if (d.target_agent != k_target) continue;
             if (!out.first_damage) out.first_damage = t;
+            if (t == *out.first_damage) {
+                (d.source == DamageSource::k_explosion ? out.first_tick_blast
+                                                       : out.first_tick_impact) += d.amount;
+            }
             if (dead) continue;
             if (d.source == DamageSource::k_explosion) {
                 EXPECT_EQ(d.amount, hit.blast_hp) << "tick " << t;
@@ -163,6 +173,10 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
                 EXPECT_GE(d.amount, hit.impact_hp) << "tick " << t;
                 EXPECT_LE(d.amount, hit.impact_hp + 1) << "tick " << t;
             }
+        }
+        if (victim != nullptr && out.first_damage == t) {
+            out.first_tick_removed =
+                hp_before - victim->live.vitals.shield - victim->live.vitals.armor;
         }
         if (dead) {
             out.kill = t;
@@ -176,6 +190,17 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
         victim->live.body.velocity = target.live.body.velocity;
     }
     return out;
+}
+
+TEST(WeaponTtkSimTest, DiscSOnAStationaryLightRemovesDirectPlusBlastInTheSameTick) {
+    WeaponType const w = WeaponType::k_disc_launcher_s;
+    DirectHit const hit = *directHit(w);
+    Measured const m = holdFireAt(w, suit::SuitType::k_light);
+    ASSERT_TRUE(m.first_damage.has_value());
+    EXPECT_GT(m.first_tick_impact, 0);
+    EXPECT_NEAR(m.first_tick_impact, hit.impact_hp, 1) << "drag can round the arrival speed down";
+    EXPECT_EQ(m.first_tick_blast, hit.blast_hp);
+    EXPECT_EQ(m.first_tick_removed, m.first_tick_impact + m.first_tick_blast);
 }
 
 TEST(WeaponTtkSimTest, EverySlotRowKillsEverySuitOnTheModelledTick) {
