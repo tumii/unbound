@@ -3185,11 +3185,20 @@ TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
     }
     if (a.chest_shell) {
         std::size_t const shell = c.vertices.size() - at;
-        // The standoffs reach down to the breastplate, on the chest's curve into its thickness,
-        // never through it.
-        double const lowest = minOutside(c, at, shell, on_chest, jointOf(body()[chest]));
-        EXPECT_GE(lowest, gs - 0.5) << "chest shell";
-        EXPECT_LE(lowest, gs + t + 0.5) << "chest shell";
+        ASSERT_GT(shell, std::size_t{144});
+        std::size_t const posts = c.vertices.size() - 144;
+        // Each of the four standoffs ends in the breastplate: none floats off its outer face, none
+        // passes its inner face.
+        for (std::size_t post = 0; post < 4; ++post) {
+            SCOPED_TRACE(post);
+            double const end =
+                minOutside(c, posts + (36 * post), 36, on_chest, jointOf(body()[chest]));
+            EXPECT_GE(end, gs - 0.5) << "chest shell post";
+            EXPECT_LE(end, gs + t + 0.5) << "chest shell post";
+        }
+        // The plates, sag and all, stay out past the top of the chevrons' base.
+        EXPECT_GE(minOutside(c, at, shell - 144, on_chest, jointOf(body()[chest])), gs + (3.0 * t))
+            << "chest shell plates";
     }
 
     EntityMeshData const& b = m_layers[abdomen].armor;
@@ -3575,6 +3584,118 @@ TEST_P(HelmetStyleLayersTest, TheHelmetStyleChangesNoPartButTheHead) {
     }
 }
 
+// --- reading a shell plate's refined inner grid back ---
+
+EntityVertex meshPoint(V3 const& p) {
+    EntityVertex v{};
+    v.position = {static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+    return v;
+}
+
+// The inner points (row-major) of a glowing shell plate at `first` of `m`, read from the lit inner
+// faces of its `rows` x `cols` refined grid; `out` points away from the body at a plate point. A
+// grid point is the one corner its touching cells share and no other cell next to it has.
+std::vector<V3> shellInnerGrid(EntityMeshData const& m, std::size_t first, std::size_t rows,
+                               std::size_t cols, std::function<V3(V3 const&)> const& out) {
+    auto const same = [](V3 const& a, V3 const& b) { return dist(a, b) < 1e-3; };
+    std::vector<std::vector<V3>> cells;
+    for (std::size_t c = 0; c < (rows - 1) * (cols - 1); ++c) {
+        std::vector<std::pair<double, V3>> lit;
+        for (std::size_t v = first + (36 * c); v < first + (36 * (c + 1)); ++v) {
+            if (paletteToneOf(m.vertices[v].tone) != MeshTone::k_emissive) continue;
+            V3 const p = v3(m.vertices[v].position);
+            lit.emplace_back(dot(v3(m.vertices[v].normal), unit(out(p))), p);
+        }
+        std::stable_sort(lit.begin(), lit.end(),
+                         [](auto const& a, auto const& b) { return a.first < b.first; });
+        std::vector<V3> corners;
+        for (std::size_t k = 0; k < 6 && k < lit.size(); ++k) {
+            bool const known = std::any_of(corners.begin(), corners.end(),
+                                           [&](V3 const& q) { return same(q, lit[k].second); });
+            if (!known) corners.push_back(lit[k].second);
+        }
+        cells.push_back(corners);
+    }
+    auto const has = [&](std::size_t cell, V3 const& p) {
+        return std::any_of(cells[cell].begin(), cells[cell].end(),
+                           [&](V3 const& q) { return same(q, p); });
+    };
+    auto const r_cells = static_cast<int>(rows) - 1;
+    auto const c_cells = static_cast<int>(cols) - 1;
+    std::vector<V3> grid;
+    for (int i = 0; i < static_cast<int>(rows); ++i) {
+        for (int j = 0; j < static_cast<int>(cols); ++j) {
+            std::vector<std::size_t> touching;
+            std::vector<std::size_t> others;
+            for (int ci = std::max(i - 2, 0); ci <= std::min(i + 1, r_cells - 1); ++ci) {
+                for (int cj = std::max(j - 2, 0); cj <= std::min(j + 1, c_cells - 1); ++cj) {
+                    bool const touches = (ci == i || ci == i - 1) && (cj == j || cj == j - 1);
+                    (touches ? touching : others)
+                        .push_back(static_cast<std::size_t>((ci * c_cells) + cj));
+                }
+            }
+            V3 found{};
+            int matches = 0;
+            for (V3 const& p : cells[touching.front()]) {
+                bool const in_all = std::all_of(touching.begin(), touching.end(),
+                                                [&](std::size_t c) { return has(c, p); });
+                bool const in_other = std::any_of(others.begin(), others.end(),
+                                                  [&](std::size_t c) { return has(c, p); });
+                if (in_all && !in_other) {
+                    found = p;
+                    ++matches;
+                }
+            }
+            EXPECT_EQ(matches, 1) << i << " " << j;
+            grid.push_back(found);
+        }
+    }
+    return grid;
+}
+
+// One glowing plate of `rows` x `cols` grid points at `first`: the lit vertices are exactly those
+// of the refined inner layer, every interior cell's on its body side, the outer layer stays
+// `k_primary`, the standoffs `k_undersuit`.
+void expectGlowingShell(EntityMeshData const& m, std::size_t first, std::size_t rows,
+                        std::size_t cols, std::function<V3(V3 const&)> const& out) {
+    std::size_t const r = rows + 1;
+    std::size_t const c = cols + 1;
+    std::size_t const inner = 36 * r * c;
+    std::size_t const outer = 36 * (rows - 1) * (cols - 1);
+    ASSERT_LE(first + inner + outer + 144, m.vertices.size());
+    std::size_t lit = 0;
+    for (std::size_t ci = 0; ci < r; ++ci) {
+        for (std::size_t cj = 0; cj < c; ++cj) {
+            std::size_t const at = first + (36 * ((ci * c) + cj));
+            bool const row_edge = ci == 0 || ci + 1 == r;
+            bool const col_edge = cj == 0 || cj + 1 == c;
+            std::size_t const sides = ((ci == 0) ? 1u : 0u) + ((ci + 1 == r) ? 1u : 0u) +
+                                      ((cj == 0) ? 1u : 0u) + ((cj + 1 == c) ? 1u : 0u);
+            std::size_t cell_lit = 0;
+            for (std::size_t v = at; v < at + 36; ++v) {
+                if (paletteToneOf(m.vertices[v].tone) != MeshTone::k_emissive) {
+                    EXPECT_EQ(paletteToneOf(m.vertices[v].tone), MeshTone::k_primary) << v;
+                    continue;
+                }
+                ++cell_lit;
+                if (!row_edge && !col_edge) {
+                    V3 const p = v3(m.vertices[v].position);
+                    EXPECT_LT(dot(v3(m.vertices[v].normal), out(p)), 0.0) << "the body side " << v;
+                }
+            }
+            EXPECT_EQ(cell_lit, 6 + ((row_edge || col_edge) ? 6u : 0u) + (6 * sides));
+            lit += cell_lit;
+        }
+    }
+    EXPECT_EQ(lit, shellGlowVertices(rows, cols));
+    for (std::size_t v = first + inner; v < first + inner + outer; ++v) {
+        EXPECT_EQ(paletteToneOf(m.vertices[v].tone), MeshTone::k_primary) << "outer layer " << v;
+    }
+    for (std::size_t v = first + inner + outer; v < first + inner + outer + 144; ++v) {
+        EXPECT_EQ(paletteToneOf(m.vertices[v].tone), MeshTone::k_undersuit) << "standoff " << v;
+    }
+}
+
 // --- the helmet's chin plates (suits with `chin_shell`) ---
 
 // One chin plate: a glowing `buildShellPlate` of 3 x 3 points, double layer, with standoffs.
@@ -3666,10 +3787,21 @@ TEST_P(ChinPlatesTest, EachPlatesInnerFaceSitsTheSeatGapOutOnTheHelmetShell) {
         for (std::size_t v = at; v < at + k_chin_plate_layer_vertices; ++v) {
             plate_least = std::min(plate_least, shellOutside(v));
         }
-        // The cast points sit the gap out; the rim's refined points lie on the chords between
-        // them, which sag into the helmet's curve.
+        // The cast points sit the gap out, unloosened; the rim's refined points lie on the chords
+        // between them, which sag into the helmet's curve by the amount the glow clause states.
+        std::span<BodyPart const> const body = suitCoreBody(GetParam());
+        V3 const centre = meshLocal(rfu(body[partIndex(body, BodyPartKind::k_head)].a), m_joint);
+        std::vector<V3> const grid =
+            shellInnerGrid(m_armor, at, 5, 5, [&](V3 const& q) { return sub(q, centre); });
+        for (std::size_t r : {0u, 2u, 4u}) {
+            for (std::size_t c : {0u, 2u, 4u}) {
+                V3 const body_p = bodyFramePoint(meshPoint(grid[(r * 5) + c]), m_joint);
+                expectSeatedAt(helmetShellOutsideMm(GetParam(), body_p[0], body_p[1], body_p[2]),
+                               gs, "chin plate cast point");
+            }
+        }
         EXPECT_LE(plate_least, gs + 0.5);
-        EXPECT_GE(plate_least, gs - 3.0);
+        EXPECT_GE(plate_least, gs - 3.6);
     }
 }
 
@@ -6383,6 +6515,198 @@ TEST(CoreDomeShellTest, TwoCallsGiveIdenticalShells) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
         expectSameMeshExactly(again[i].shell, domeLayers()[i].shell);
+    }
+}
+
+// --- the shells' chevrons and glow ---
+
+constexpr std::size_t k_chest_shell_grid_rows = 5;
+constexpr std::size_t k_chest_shell_grid_cols = 9;
+constexpr std::size_t k_shin_shell_grid_rows = 6;
+constexpr std::size_t k_shin_shell_grid_cols = 9;
+
+// The refined index of original row or column `i` of `n`: the rim's line follows the first and
+// precedes the last.
+std::size_t refinedIndex(std::size_t i, std::size_t n) {
+    if (i == 0) return 0;
+    return i + 1 == n ? n + 1 : i + 1;
+}
+
+TEST_P(BuildSuitMeshesTest, TheChestShellIsOneCurvedChevronOverTheBreast) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (!a.chest_shell) GTEST_SKIP() << "no chest shell";
+    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
+    BodyPart const& part = body()[chest];
+    EntityMeshData const& m = m_layers[chest].armor;
+    std::size_t const first = (36 * 5 * 6) + torsoCascadeVertices(a.chest_chevrons);
+    ASSERT_EQ(m.vertices.size(), first + shellPlateVertices(5, 9)) << "double layer, four posts";
+    std::size_t const rows = k_chest_shell_grid_rows;
+    std::size_t const cols = k_chest_shell_grid_cols;
+    std::vector<V3> const grid =
+        shellInnerGrid(m, first, rows + 2, cols + 2, [](V3 const&) { return V3{0.0, 0.0, 1.0}; });
+    V3 const c = rfu(part.a);
+    FrameOffsetMm const joint = jointOf(part);
+    auto const at = [&](std::size_t i, std::size_t j) {
+        std::size_t const k = (refinedIndex(i, rows) * (cols + 2)) + refinedIndex(j, cols);
+        V3 const p = bodyFramePoint(meshPoint(grid[k]), joint);
+        return V3{p[0] - c[0], p[1] - c[1], p[2] - c[2]};
+    };
+    double const hx = mmOf(part.half_extents.right);
+    double const hx_b =
+        mmOf(part.taper_bottom_half_right) > 0.0 ? mmOf(part.taper_bottom_half_right) : hx;
+    double const hy = mmOf(part.half_extents.up);
+    double const y_e = hy - (mmOf(part.rounding) / 4.0);
+    double const hx_e = hx_b + ((hx - hx_b) * (y_e + hy) / (2.0 * hy));
+    // A cast point moves off its hit along the surface normal by the offset at most.
+    double const offset =
+        mmOf(k_plate_seat_gap) + (4.0 * mmOf(a.plate_thickness)) + mmOf(k_shell_gap);
+    std::size_t const mid = cols / 2;
+    for (std::size_t const j : {std::size_t{0}, cols - 1}) {
+        EXPECT_NEAR(at(0, j)[2], y_e, offset) << "the ends' height";
+        EXPECT_GE(std::abs(at(0, j)[0]), 0.85 * hx_e) << "the full breast";
+    }
+    EXPECT_LE(at(rows - 1, mid)[2], -0.8 * hy) << "the point";
+    for (std::size_t i = 0; i < rows; ++i) {
+        SCOPED_TRACE(i);
+        for (std::size_t j = 0; j < mid; ++j) {
+            EXPECT_GT(at(i, j)[2], at(i, j + 1)[2]) << "falling to the centre from the left";
+            EXPECT_GT(at(i, cols - 1 - j)[2], at(i, cols - 2 - j)[2]) << "and from the right";
+        }
+    }
+    for (std::size_t j = 0; j < cols; ++j) {
+        for (std::size_t i = 0; i + 1 < rows; ++i) EXPECT_GT(at(i, j)[2], at(i + 1, j)[2]);
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheShinShellIsOneChevronFromOverTheKneeToTheFoot) {
+    ArmorLayout const layout = armorLayout(GetParam());
+    if (!layout.shin_shell) GTEST_SKIP() << "no shin shell";
+    double const t = plateThickness(GetParam());
+    std::size_t const first = k_greave_vertices + (k_chevron_vertices * layout.shin_chevrons);
+    std::size_t const rows = k_shin_shell_grid_rows;
+    std::size_t const cols = k_shin_shell_grid_cols;
+    for (std::size_t p = 0; p < k_body_part_max; ++p) {
+        BodyPart const& part = body()[p];
+        if (part.kind != BodyPartKind::k_shin) continue;
+        SCOPED_TRACE(p);
+        EntityMeshData const& m = m_layers[p].armor;
+        ASSERT_EQ(m.vertices.size(), first + k_shin_shell_vertices) << "double layer, four posts";
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const a = meshLocal(rfu(part.a), joint);
+        V3 const b = meshLocal(rfu(part.b), joint);
+        double const length = dist(a, b);
+        V3 const u = unit(sub(b, a));
+        std::vector<V3> const grid = shellInnerGrid(m, first, rows + 2, cols + 2, [&](V3 const& q) {
+            V3 const d = sub(q, a);
+            return sub(d, scale(u, dot(d, u)));
+        });
+        auto const along = [&](std::size_t i, std::size_t j) {
+            std::size_t const k = (refinedIndex(i, rows) * (cols + 2)) + refinedIndex(j, cols);
+            return grid[k];
+        };
+        double const ra = mmOf(part.radius);
+        double const rb = mmOf(part.end_radius);
+        double const off = (4.0 * t) + mmOf(k_shell_gap);
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t j = 0; j < cols; ++j) {
+                V3 const d = sub(along(i, j), a);
+                double const x = dot(d, u);
+                double const r = ra + ((rb - ra) * std::max(x, 0.0) / length);
+                EXPECT_NEAR(len(sub(d, scale(u, x))), r + off, 0.01) << i << " " << j;
+            }
+        }
+        auto const x_of = [&](std::size_t i, std::size_t j) { return dot(sub(along(i, j), a), u); };
+        std::size_t const mid = cols / 2;
+        EXPECT_NEAR(x_of(0, mid), -armorOvershoot(GetParam(), BodyPartKind::k_shin), 0.01)
+            << "the tip as far over the knee as the chevrons";
+        EXPECT_LT(x_of(0, mid), 0.0);
+        for (std::size_t j = 0; j < mid; ++j) {
+            EXPECT_LT(x_of(0, j + 1), x_of(0, j)) << "up to the centre from one wing";
+            EXPECT_LT(x_of(0, cols - 2 - j), x_of(0, cols - 1 - j)) << "and from the other";
+        }
+        for (std::size_t j = 0; j < cols; ++j) {
+            EXPECT_NEAR(x_of(rows - 1, j), length, 0.01) << "ending at b";
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheChestShellGlowsOnItsBodySideAndItsRimOnly) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (!a.chest_shell) GTEST_SKIP() << "no chest shell";
+    expectGlowingShell(m_layers[partIndex(body(), BodyPartKind::k_chest)].armor,
+                       (36 * 5 * 6) + torsoCascadeVertices(a.chest_chevrons), 5, 9,
+                       [](V3 const&) { return V3{0.0, 0.0, 1.0}; });
+}
+
+TEST_P(BuildSuitMeshesTest, TheShinShellGlowsOnItsBodySideAndItsRimOnly) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (!a.shin_shell) GTEST_SKIP() << "no shin shell";
+    for (std::size_t p = 0; p < k_body_part_max; ++p) {
+        BodyPart const& part = body()[p];
+        if (part.kind != BodyPartKind::k_shin) continue;
+        SCOPED_TRACE(p);
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const start = meshLocal(rfu(part.a), joint);
+        V3 const u = unit(sub(meshLocal(rfu(part.b), joint), start));
+        expectGlowingShell(m_layers[p].armor,
+                           k_greave_vertices + (k_chevron_vertices * a.shin_chevrons), 6, 9,
+                           [=](V3 const& q) {
+                               V3 const d = sub(q, start);
+                               return sub(d, scale(u, dot(d, u)));
+                           });
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheShoulderShellGlowsOnItsBodySideAndItsRimOnly) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (!a.shoulder_shell) GTEST_SKIP() << "no shoulder shell";
+    for (std::size_t p = 0; p < k_body_part_max; ++p) {
+        BodyPart const& part = body()[p];
+        if (part.kind != BodyPartKind::k_shoulder_joint) continue;
+        SCOPED_TRACE(p);
+        V3 const j = meshLocal(rfu(part.a), jointOf(part));
+        expectGlowingShell(m_layers[p].armor, torsoCascadeVertices(a.shoulder_chevrons), 4, 5,
+                           [=](V3 const& q) { return sub(q, j); });
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheBootShellGlowsOnItsBodySideAndItsRimOnly) {
+    if (!armorLayout(GetParam()).boot_shell) GTEST_SKIP() << "no boot shell";
+    for (std::size_t p = 0; p < k_body_part_max; ++p) {
+        if (body()[p].kind != BodyPartKind::k_foot) continue;
+        SCOPED_TRACE(p);
+        expectGlowingShell(m_layers[p].armor, 0, 4, 5, [](V3 const&) { return V3{0.0, 1.0, 0.0}; });
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, BothChinPlatesGlowOnTheirBodySideAndTheirRimOnly) {
+    if (!armorLayout(GetParam()).chin_shell) GTEST_SKIP() << "no chin shell";
+    EntityMeshData const& m = m_layers[partIndex(body(), BodyPartKind::k_head)].armor;
+    for (std::size_t plate = 0; plate < 2; ++plate) {
+        SCOPED_TRACE(plate);
+        expectGlowingShell(m, plate * shellPlateVertices(3, 3), 3, 3,
+                           [](V3 const&) { return V3{0.0, 0.0, 1.0}; });
+    }
+}
+
+TEST(ShellGlowTest, AMercShellDrawsNoGlow) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        render::SuitMeshStyle style{};
+        style.armour = render::ArmourStyle::k_faceted_plates;
+        std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(t, style);
+        std::array<SuitPartMeshes, k_body_part_max> const& scale_layers = cachedLayers(t);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            SCOPED_TRACE(i);
+            if (suitCoreBody(t)[i].kind != BodyPartKind::k_foot) continue;
+            // The MERC boot wears the scale boot's plate unrefined and dark.
+            std::size_t lit = 0;
+            for (EntityVertex const& v : layers[i].armor.vertices) {
+                lit += paletteToneOf(v.tone) == MeshTone::k_emissive ? 1u : 0u;
+            }
+            EXPECT_EQ(lit, 0u);
+            EXPECT_EQ(scale_layers[i].armor.vertices.empty(), layers[i].armor.vertices.empty());
+        }
     }
 }
 
