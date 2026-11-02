@@ -843,7 +843,7 @@ TEST(BuildEyeOrbsTest, SeatsEveryOpticOnTheDocumentedEllipsoid) {
     }
 }
 
-TEST(BuildEyeOrbsTest, LaysTheLeftSideOnA45DegreeLineThatFallsInwardAndMirrorsIt) {
+TEST(BuildEyeOrbsTest, LaysTheLeftSideOnAFlatLineThatFallsInwardAndMirrorsIt) {
     for (NamedProportions const& row : everyProportions()) {
         for (std::size_t const per_side : {std::size_t{3}, std::size_t{4}, std::size_t{5}}) {
             SCOPED_TRACE(row.name + " per side " + std::to_string(per_side));
@@ -860,7 +860,7 @@ TEST(BuildEyeOrbsTest, LaysTheLeftSideOnA45DegreeLineThatFallsInwardAndMirrorsIt
                 EXPECT_EQ(eyes.orbs[i].center.right - eyes.orbs[i - 1].center.right,
                           k_eye_line_step)
                     << i;
-                EXPECT_EQ(eyes.orbs[i - 1].center.up - eyes.orbs[i].center.up, k_eye_line_step)
+                EXPECT_EQ(eyes.orbs[i - 1].center.up - eyes.orbs[i].center.up, k_eye_line_rise)
                     << i;
             }
             EXPECT_EQ(eyes.orbs[on_line - 1].center.right, -k_eye_inner_right);
@@ -875,23 +875,23 @@ TEST(BuildEyeOrbsTest, LaysTheLeftSideOnA45DegreeLineThatFallsInwardAndMirrorsIt
     }
 }
 
-TEST(BuildEyeOrbsTest, TheFifthOpticHangsBelowTheLinesLowerTwoAtEqualDistance) {
+TEST(BuildEyeOrbsTest, TheFifthOpticHangsBelowTheLineAndIsTheLowest) {
     for (NamedProportions const& row : everyProportions()) {
         EyeOrbs const eyes = buildEyeOrbs(row.p, 5, row.p.inflation);
         ASSERT_EQ(eyes.count, 10u) << row.name;
-        FrameOffsetMm const& inner = eyes.orbs[3].center;
-        FrameOffsetMm const& above = eyes.orbs[2].center;
         FrameOffsetMm const& corner = eyes.orbs[4].center;
-        EXPECT_LT(corner.right, inner.right) << row.name;
-        EXPECT_GT(corner.up, inner.up) << row.name;
-        EXPECT_GT(corner.right, above.right) << row.name;
-        EXPECT_LT(corner.up, above.up) << row.name;
-        EXPECT_EQ(corner.right - inner.right, -k_eye_corner_out) << row.name;
-        EXPECT_EQ(corner.up - inner.up, k_eye_corner_up) << row.name;
-        auto const sq = [](MilliMeterI32 d) { return eyeI(d) * eyeI(d); };
-        EXPECT_EQ(sq(corner.right - inner.right) + sq(corner.up - inner.up),
-                  sq(corner.right - above.right) + sq(corner.up - above.up))
-            << row.name;
+        for (std::size_t i = 0; i < 4; ++i) EXPECT_LT(corner.up, eyes.orbs[i].center.up) << i;
+        EXPECT_GT(corner.right, eyes.orbs[2].center.right) << row.name;
+        EXPECT_LT(corner.right, eyes.orbs[3].center.right) << row.name;
+        for (std::size_t i = 0; i < eyes.count; ++i) {
+            for (std::size_t j = i + 1; j < eyes.count; ++j) {
+                auto const sq = [](MilliMeterI32 d) { return eyeI(d) * eyeI(d); };
+                I64 const d2 = sq(eyes.orbs[i].center.right - eyes.orbs[j].center.right) +
+                               sq(eyes.orbs[i].center.up - eyes.orbs[j].center.up) +
+                               sq(eyes.orbs[i].center.forward - eyes.orbs[j].center.forward);
+                EXPECT_GE(d2, 4 * sq(k_eye_orb_radius)) << row.name << " " << i << " " << j;
+            }
+        }
     }
 }
 
