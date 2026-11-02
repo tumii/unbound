@@ -307,6 +307,8 @@ def render_suit_table(suits, shield):
     rows = [
         row(stat_link('hitpoints', 'Hitpoints'), [str(s['armor']) for s in suits]),
         row(stat_link('shield', 'Shield'), [str(shield)] * len(suits)),
+        row(stat_link('hitpoints', 'Damage reduction'),
+            [str(s['armor_damage_reduction']) for s in suits]),
         row(stat_link('energy', 'Energy'), [str(s['energy']) for s in suits]),
         row(stat_link('energy', 'Energy regen'), [f'{s["energy_regen_per_s"]}/s' for s in suits]),
         row(stat_link('energy', 'Dash cost'),
@@ -498,35 +500,54 @@ def shot_tick(shot_ticks, k):
     return shot_ticks[k % period] + (k // period) * (shot_ticks[period] - shot_ticks[0])
 
 
-def pattern_ttk(weapon, kill_hp, tick_s):
-    """Seconds until the cumulative direct-hit damage of `weapon` (every projectile hits,
-    distance 0) reaches `kill_hp`: events from shot_ticks (periodic), pellets, impact_hp,
-    blast_hp, blast_delay_ticks; None when kill_hp is never reached because a shot deals 0 (or
-    the schedule has fewer than two entries). Shot k deals pellets * impact_hp on its tick and,
-    when blast_hp > 0, pellets * blast_hp blast_delay_ticks later; the result is the first event
-    tick on which the running sum reaches kill_hp, times tick_s."""
+def take_instances(pools, damage, count, reduction):
+    """Applies `count` separate instances of `damage` to `pools`, a [shield, armor] list, in place:
+    each goes to the shield first; what overflows loses `reduction`, at least 0, and comes off
+    armor, which may fall below 0."""
+    for _ in range(count):
+        absorbed = min(pools[0], damage)
+        pools[0] -= absorbed
+        if damage > absorbed:
+            pools[1] -= max(0, damage - absorbed - reduction)
+
+
+def pattern_ttk(weapon, suit, shield, tick_s):
+    """Seconds until `weapon` (every projectile hits, distance 0) kills `suit` from full `shield`
+    and full `suit['armor']`: shot k deals `pellets` separate impacts of impact_hp on its tick and,
+    when blast_hp > 0, `pellets` separate blasts of blast_hp blast_delay_ticks later, impacts first
+    within a tick. Each instance goes to the shield first; what overflows loses
+    suit['armor_damage_reduction'], at least 0, and comes off armor. The result is the first event
+    tick on which armor reaches 0, times tick_s; None when no instance exceeds the reduction, or
+    the schedule has fewer than two entries."""
     schedule = weapon['shot_ticks']
     pellets = weapon['pellets']
-    impact = pellets * weapon['impact_hp']
-    blast = pellets * weapon['blast_hp']
-    per_shot = impact + blast
-    if per_shot <= 0 or len(schedule) < 2:
+    impact = weapon['impact_hp']
+    blast = weapon['blast_hp']
+    armor = suit['armor']
+    reduction = suit['armor_damage_reduction']
+    if pellets <= 0 or max(impact, blast) <= reduction or len(schedule) < 2:
         return None
-    shots = max(1, -(-kill_hp // per_shot))
+    pools = [shield, armor]
+    shots = 0
+    while pools[1] > 0:
+        shots += 1
+        take_instances(pools, impact, pellets, reduction)
+        take_instances(pools, blast, pellets, reduction)
     delay = weapon['blast_delay_ticks']
-    deadline = shot_tick(schedule, shots - 1) + delay
-    damage = {}
+    deadline = shot_tick(schedule, shots) + delay
+    instances = {}
     k = 0
     while shot_tick(schedule, k) <= deadline:
         tick = shot_tick(schedule, k)
-        damage[tick] = damage.get(tick, 0) + impact
+        instances.setdefault(tick, [0, 0])[0] += pellets
         if blast > 0:
-            damage[tick + delay] = damage.get(tick + delay, 0) + blast
+            instances.setdefault(tick + delay, [0, 0])[1] += pellets
         k += 1
-    dealt = 0
-    for tick in sorted(damage):
-        dealt += damage[tick]
-        if dealt >= kill_hp:
+    pools = [shield, armor]
+    for tick in sorted(instances):
+        take_instances(pools, impact, instances[tick][0], reduction)
+        take_instances(pools, blast, instances[tick][1], reduction)
+        if pools[1] <= 0:
             return tick * tick_s
     return None
 
@@ -539,7 +560,7 @@ def check_graph_data(stats):
     for w in graphed_weapons(stats['weapons']):
         for index, suit in enumerate(stats['suits']):
             expected = w['ttk_s'][index]
-            got = pattern_ttk(w, suit['kill_hp'], tick_s)
+            got = pattern_ttk(w, suit, stats['global']['shield'], tick_s)
             if expected < 0 and got is None:
                 continue
             if got is None or expected < 0 or abs(got - expected) > tick_s / 2:
@@ -577,14 +598,16 @@ def render_graph_matrix(weapons):
 
 def graph_json(stats):
     """The viewer's data as a JSON string, graphed weapons only, with '</' written as '<\\/':
-    {tick_s, full_falloff_fraction, suits: [{name, display_name, kill_hp}], weapons: [{name,
-    display_name, column, color, shot_ticks, pellets, impact_hp, blast_hp, blast_delay_ticks,
+    {tick_s, full_falloff_fraction, shield, suits: [{name, display_name, kill_hp, armor,
+    armor_damage_reduction}], weapons: [{name, display_name, column, color, shot_ticks, pellets, impact_hp, blast_hp, blast_delay_ticks,
     blast_radius_m}]}."""
     g = stats['global']
     data = {
         'tick_s': g['tick_s'],
         'full_falloff_fraction': g['full_falloff_fraction'],
-        'suits': [{'name': s['name'], 'display_name': s['display_name'], 'kill_hp': s['kill_hp']}
+        'shield': g['shield'],
+        'suits': [{'name': s['name'], 'display_name': s['display_name'], 'kill_hp': s['kill_hp'],
+                   'armor': s['armor'], 'armor_damage_reduction': s['armor_damage_reduction']}
                   for s in stats['suits']],
         'weapons': [{'name': w['name'], 'display_name': w['display_name'],
                      'column': graph_column(w), 'color': w['color'],
