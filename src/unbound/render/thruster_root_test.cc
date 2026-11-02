@@ -320,13 +320,13 @@ TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
     });
 }
 
-// The drawn pack is the ridge, not the k_backpack landmark the test above reads.
-TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnRidge) {
+// The drawn pack is the ridge, not the k_backpack landmark the test above reads. The ridge's field
+// is clamped, so depth cannot be read from it: the sign says whether a centre line enters it.
+TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheDrawnRidge) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         for (TubeSample const& sample : restTrunk(pod, root)) {
             V const& p = sample.center_mm;
-            EXPECT_GE(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z),
-                      -(sample.radius_mm + k_root_sink_mm))
+            EXPECT_GE(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
                 << "arc " << sample.arc_mm;
         }
     });

@@ -15,7 +15,8 @@ namespace unbound::render3d {
 ///   suitGeometry(suit).stow_floor_up`, `t = k_pack_shell_mm`, `smax_k(a, b) = -smin_k(-a, -b)`
 ///   (`smin_k` as animation/pack_shell.hpp). Consequences: value >= the pack body's everywhere, so
 ///   every point outside the pack body is outside, and each of the body's cuts and exhaust
-///   clearances holds; every point below `floor` is outside; every point at least `3 t` above
+///   clearances holds; every point below `floor` is outside; the ridge has an inside above
+///   `floor`, on every suit; every point at least `3 t` above
 ///   `floor` has exactly the body's value, because the body is never below `-t`; `value(r) ==
 ///   value(-r)` exactly. The rounding raises the value by up to `t / 2` near the cut, so this is
 ///   not a lower bound of the Euclidean distance: do not hand it to `surfaceHit`. Pure,
