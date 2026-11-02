@@ -71,8 +71,10 @@ enum class RobotArmStyle : std::uint8_t { k_jointed, k_tentacle, k_telescoping }
 ///   sleeves with a glowing ring at every junction.
 enum class AuxArmStyle : std::uint8_t { k_striped_tube, k_telescoping };
 
-/// \brief How the thrusters are drawn. `k_orb`: the orbs of `addThrusters`.
-enum class ThrusterStyle : std::uint8_t { k_orb };
+/// \brief How the thrusters are drawn in the mesh model (`addThrusters`). `k_orb`: the orbs.
+///   `k_tentacle_stalk`: a striped tentacle stalk to a turning nozzle (CORE). `k_antenna_stalk`: a
+///   ringed telescoping antenna to a turning nozzle (DEEP).
+enum class ThrusterStyle : std::uint8_t { k_orb, k_tentacle_stalk, k_antenna_stalk };
 
 /// \brief Every style choice of one faction.
 struct FactionStyle {
@@ -89,17 +91,19 @@ inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
                           .armour = ArmourStyle::k_faceted_plates,
                           .skin = SkinStyle::k_hex_lattice}},
     FactionStyle{.mesh = {.helmet = HelmetStyle::k_twin_domes, .skin = SkinStyle::k_rough_skin},
-                 .arms = RobotArmStyle::k_tentacle},
+                 .arms = RobotArmStyle::k_tentacle,
+                 .thrusters = ThrusterStyle::k_tentacle_stalk},
     FactionStyle{.mesh = {.skin = SkinStyle::k_plate_mail},
                  .arms = RobotArmStyle::k_telescoping,
-                 .aux_arms = AuxArmStyle::k_telescoping},
+                 .aux_arms = AuxArmStyle::k_telescoping,
+                 .thrusters = ThrusterStyle::k_antenna_stalk},
 };
 
 /// \brief `faction`'s style row: `FactionStyle{}` with `mesh.skin` `k_hex_lattice` for `k_merc`,
 ///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`; `mesh.helmet` `k_slit_visor` for
 ///   `k_merc`, `k_twin_domes` for `k_core`; `mesh.armour` `k_faceted_plates` for `k_merc`; `arms`
 ///   `k_tentacle` for `k_core`, `k_telescoping` for `k_deep`; `aux_arms` `k_telescoping` for
-///   `k_deep`. Pure.
+///   `k_deep`; `thrusters` `k_tentacle_stalk` for `k_core`, `k_antenna_stalk` for `k_deep`. Pure.
 /// \pre `faction` is one of the three enumerators.
 [[nodiscard]] constexpr FactionStyle factionStyle(Faction faction) {
     return k_faction_styles[factionIndex(faction)];

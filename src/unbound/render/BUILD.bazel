@@ -1202,6 +1202,18 @@ cc_test(
     ],
 )
 
+# The stalk that takes a thruster orb's place: pure geometry, render -> tube_path, common.
+cc_library(
+    name = "thruster_stalk",
+    srcs = ["thruster_stalk.cpp"],
+    hdrs = ["thruster_stalk.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":tube_path",
+        "//unbound/common:vec3",
+    ],
+)
+
 # The contact shadow under a mesh suit: pure, render -> common, state, world.
 cc_library(
     name = "contact_shadow",
@@ -2580,6 +2592,7 @@ cc_library(
         ":suit_mesh",
         ":suit_model",
         ":suit_render",
+        ":thruster_stalk",
         ":tube_path",
         ":visuals",
         "//src/unbound/animation:body",
