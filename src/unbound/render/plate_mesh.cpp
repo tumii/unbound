@@ -171,8 +171,8 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                                    (normal[index] * ((bits & 4U) != 0U ? outer_thickness : 0.0));
                 }
                 bool const lipped = with_lip && i == 0;
-                appendInto(mesh, shellHexahedron(corner, shape.tone, shape.lip_tone, lipped,
-                                                 lipped && bevelled));
+                appendInto(mesh, shellHexahedron(corner, shape.tone, shape.lip_tone,
+                                                 lipped && !bevelled, lipped && bevelled));
             }
         }
     };
