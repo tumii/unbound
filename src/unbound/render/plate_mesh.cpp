@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -74,36 +73,20 @@ void appendQuadTriangles(std::vector<FacetedFace>& faces, std::array<P3, 4> q, P
 }
 
 /// \brief A closed hexahedron of `corner[bits]` (bit 0: next column, bit 1: next row, bit 2:
-///   outer) in `tone`, each side two triangles wound outward; when `lip_share` is set, its
-///   row-side face (`k_hexahedron_bottom_face`) is split along the thickness at that share from
-///   its inner edge, the inner strip `lip_tone` (`lip_share == 1`: the whole face, unsplit); with
-///   `lip_outer` set too, its outer face (`k_hexahedron_outer_face`) is `lip_tone`.
-EntityMeshData shellHexahedron(std::array<P3, 8> const& corner, MeshTone tone,
-                               std::optional<float> lip_share, MeshTone lip_tone,
-                               bool lip_outer = false) {
+///   outer) in `tone`, each side two triangles wound outward; with `lip_edge` its row-side face
+///   (`k_hexahedron_bottom_face`) is `lip_tone`, with `lip_outer` its outer face
+///   (`k_hexahedron_outer_face`).
+EntityMeshData shellHexahedron(std::array<P3, 8> const& corner, MeshTone tone, MeshTone lip_tone,
+                               bool lip_edge, bool lip_outer) {
     P3 centroid{};
     for (P3 const& c : corner) centroid = centroid + (c * (1.0 / 8.0));
     std::vector<FacetedFace> faces;
     for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
         std::array<std::size_t, 4> const& q = k_hexahedron_faces[f];
         std::array<P3, 4> const quad{corner[q[0]], corner[q[1]], corner[q[2]], corner[q[3]]};
-        if (f == k_hexahedron_outer_face && lip_share.has_value() && lip_outer) {
-            appendQuadTriangles(faces, quad, centroid, lip_tone);
-            continue;
-        }
-        if (f != k_hexahedron_bottom_face || !lip_share.has_value()) {
-            appendQuadTriangles(faces, quad, centroid, tone);
-            continue;
-        }
-        double const share = *lip_share;
-        if (share >= 1.0) {
-            appendQuadTriangles(faces, quad, centroid, lip_tone);
-            continue;
-        }
-        P3 const mid0 = quad[0] + ((quad[3] - quad[0]) * share);
-        P3 const mid1 = quad[1] + ((quad[2] - quad[1]) * share);
-        appendQuadTriangles(faces, {quad[0], quad[1], mid1, mid0}, centroid, lip_tone);
-        appendQuadTriangles(faces, {mid0, mid1, quad[2], quad[3]}, centroid, tone);
+        bool const lit = (f == k_hexahedron_bottom_face && lip_edge) ||
+                         (f == k_hexahedron_outer_face && lip_outer);
+        appendQuadTriangles(faces, quad, centroid, lit ? lip_tone : tone);
     }
     return buildFacetedSolid(faces);
 }
@@ -145,7 +128,11 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
     if (rows < 2 || cols < 2) return {};
     auto const count = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
     if (shape.inner.size() != count || shape.normal.size() != count || !(shape.thickness > 0.0f) ||
-        !(shape.standoff_half > 0.0f) || !(shape.lip_share > 0.0f) || !(shape.lip_share <= 1.0f)) {
+        !(shape.standoff_half > 0.0f)) {
+        return {};
+    }
+    if (shape.lip_edge_thickness.has_value() &&
+        (!(*shape.lip_edge_thickness > 0.0f) || !(*shape.lip_edge_thickness <= shape.thickness))) {
         return {};
     }
     auto const at = [&](std::vector<std::array<float, 3>> const& grid, int i, int j) {
@@ -164,8 +151,9 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                (at(grid, i0 + 1, j0) * (du * (1.0 - dv))) + (at(grid, i0 + 1, j0 + 1) * (du * dv));
     };
     double const thickness = shape.thickness;
-    std::optional<float> const lip =
-        shape.lip_tone != shape.tone ? std::optional<float>{shape.lip_share} : std::nullopt;
+    bool const bevelled = shape.lip_edge_thickness.has_value();
+    double const row_zero_thickness =
+        bevelled ? static_cast<double>(*shape.lip_edge_thickness) : thickness;
     EntityMeshData mesh;
     auto const layer = [&](std::vector<P3> const& point, std::vector<P3> const& normal,
                            bool with_lip) {
@@ -177,12 +165,14 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                         (static_cast<std::size_t>(i + ((bits & 2U) != 0U ? 1 : 0)) *
                          static_cast<std::size_t>(cols)) +
                         static_cast<std::size_t>(j + ((bits & 1U) != 0U ? 1 : 0));
-                    corner[bits] =
-                        point[index] + (normal[index] * ((bits & 4U) != 0U ? thickness : 0.0));
+                    bool const tapered = with_lip && i == 0 && (bits & 2U) == 0U;
+                    double const outer_thickness = tapered ? row_zero_thickness : thickness;
+                    corner[bits] = point[index] +
+                                   (normal[index] * ((bits & 4U) != 0U ? outer_thickness : 0.0));
                 }
                 bool const lipped = with_lip && i == 0;
-                appendInto(mesh, shellHexahedron(corner, shape.tone, lipped ? lip : std::nullopt,
-                                                 shape.lip_tone, shape.lip_outer_face));
+                appendInto(mesh, shellHexahedron(corner, shape.tone, shape.lip_tone, lipped,
+                                                 lipped && bevelled));
             }
         }
     };
@@ -227,8 +217,8 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                 double const c = (bits & 4U) != 0U ? 0.0 : -static_cast<double>(shape.standoff);
                 corner[bits] = base + (side * a) + (other * b) + (n * c);
             }
-            appendInto(mesh,
-                       shellHexahedron(corner, shape.standoff_tone, std::nullopt, shape.tone));
+            appendInto(mesh, shellHexahedron(corner, shape.standoff_tone, shape.standoff_tone,
+                                             false, false));
         }
     }
     return mesh;
