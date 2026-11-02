@@ -608,9 +608,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
 ///     outside the drawn part `suitBody(suit)[i]`;
 ///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit; the thigh
-///     and shin are not joined, so each keeps its
-///     own girth and its pattern's cells one size; a `k_forearm` skin vertex past the host's end
-///     `b` along its axis stays plain `k_undersuit`, so no pattern pinches on the domed wrist end;
+///     and shin are not joined, so each keeps its own girth and its pattern's cells one size; a
+///     `k_forearm` skin vertex past the host's end `b` along its axis stays plain `k_undersuit`,
+///     so no pattern pinches on the domed wrist end;
 ///   - clearance at rest: every skin vertex with `U > 1 mm` (a muscle's, not plain skin) of
 ///     `k_chest`, `k_abdomen`, `k_pelvis`, `k_yoke`, `k_thigh` lies outside every
 ///     firable column (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`), and of those kinds and
