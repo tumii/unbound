@@ -80,7 +80,8 @@ void printGlobals() {
 }
 
 /// \brief Writes one row of `suit::k_suits` with the kinematics derived from it as a JSON object.
-/// \detail `thrust_m_s2` is the jet acceleration (`thrustAccel`), `thrust_to_weight` that over
+/// \detail `armor_damage_reduction` directly follows `armor`. `thrust_m_s2` is the jet acceleration
+/// (`thrustAccel`), `thrust_to_weight` that over
 ///   gravity, `dash_kmh` the level dash's velocity change (`dashImpulse(t, 0)`),
 ///   `dash_overcharge_s` how long a dash suspends regeneration, `air_drag_relative` the suit's
 ///   relative air drag force (`SuitDescription::relative_air_drag`), `kill_hp` the hitpoints it
@@ -102,6 +103,8 @@ void printSuit(suit::SuitDescription const& row) {
     std::printf("%g, ", row.radius.numerical_value_in(mm) / 1000.0);
     printKey("armor");
     std::printf("%d, ", static_cast<int>(row.armor));
+    printKey("armor_damage_reduction");
+    std::printf("%d, ", static_cast<int>(row.armor_damage_reduction));
     printKey("energy");
     std::printf("%d, ", static_cast<int>(row.energy));
     printKey("energy_regen_per_s");

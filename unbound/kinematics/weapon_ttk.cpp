@@ -14,6 +14,7 @@
 #include "unbound/common/weapon/impact_behavior.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/armor_hit.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
@@ -27,6 +28,28 @@ std::int32_t hitsCovering(std::int64_t pool, std::int64_t per_hit) {
     if (per_hit <= 0) return 0;
     return static_cast<std::int32_t>(std::max<std::int64_t>(1, (pool + per_hit - 1) / per_hit));
 }
+
+/// \brief The shield and armor a fresh target has left while a kill is walked.
+struct FreshTarget {
+    std::int32_t shield = 0;
+    std::int32_t armor = 0;
+
+    /// \brief Applies `count` separate instances of `damage` through `splitArmorHit`; `armor` may
+    ///   fall below 0.
+    void take(std::int32_t damage, std::int32_t count, std::int32_t reduction) {
+        for (std::int32_t i = 0; i < count; ++i) {
+            ArmorHit const split = splitArmorHit(shield, damage, reduction);
+            shield -= split.shield_absorbed;
+            armor -= split.armor_demand;
+        }
+    }
+};
+
+/// \brief How many instances land on one tick.
+struct TickInstances {
+    std::int32_t impacts = 0;
+    std::int32_t blasts = 0;
+};
 
 }  // namespace
 
@@ -85,33 +108,42 @@ double sustainedDps(weapon::WeaponType t) {
 }
 
 std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit) {
+    suit::SuitDescription const& row = suit::describe(suit);
+    std::int32_t const reduction = row.armor_damage_reduction;
     if (t == weapon::WeaponType::k_melee) {
-        return hitsCovering(suit::describe(suit).armor, meleeHitArmorDamage(t));
+        return hitsCovering(row.armor, reducedArmorDamage(meleeHitArmorDamage(t), reduction));
     }
-    if (!isSlotDamageRow(t) && t != weapon::WeaponType::k_railgun) return 0;
-    return hitsCovering(killHitpoints(suit), shotHitpoints(t));
+    std::optional<DirectHit> const hit = directHit(t);
+    if (!hit || hit->pellets == 0 || std::max(hit->impact_hp, hit->blast_hp) <= reduction) return 0;
+    FreshTarget target{k_shield_max_hitpoints, row.armor};
+    std::int32_t shots = 0;
+    while (target.armor > 0) {
+        ++shots;
+        target.take(hit->impact_hp, hit->pellets, reduction);
+        target.take(hit->blast_hp, hit->pellets, reduction);
+    }
+    return shots;
 }
 
 std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType suit) {
     if (!isSlotDamageRow(t)) return std::nullopt;
-    std::optional<DirectHit> const hit = directHit(t);
-    std::int64_t const impact = static_cast<std::int64_t>(hit->pellets) * hit->impact_hp;
-    std::int64_t const blast = static_cast<std::int64_t>(hit->pellets) * hit->blast_hp;
-    std::int64_t const blast_ticks = ticksCovering(hit->blast_delay);
-    std::int64_t const pool = killHitpoints(suit);
     std::int32_t const shots = hitsToKill(t, suit);
     if (shots <= 0) return std::nullopt;
-    std::map<std::int64_t, std::int64_t> damage_by_tick;
-    std::int64_t const deadline = *shotTick(t, static_cast<std::size_t>(shots) - 1) + blast_ticks;
+    std::optional<DirectHit> const hit = directHit(t);
+    std::int64_t const blast_ticks = ticksCovering(hit->blast_delay);
+    std::int64_t const deadline = *shotTick(t, static_cast<std::size_t>(shots)) + blast_ticks;
+    std::map<std::int64_t, TickInstances> instances_by_tick;
     for (std::size_t k = 0; *shotTick(t, k) <= deadline; ++k) {
         std::int64_t const tick = *shotTick(t, k);
-        damage_by_tick[tick] += impact;
-        if (blast > 0) damage_by_tick[tick + blast_ticks] += blast;
+        instances_by_tick[tick].impacts += hit->pellets;
+        if (hit->blast_hp > 0) instances_by_tick[tick + blast_ticks].blasts += hit->pellets;
     }
-    std::int64_t dealt = 0;
-    for (auto const& [tick, damage] : damage_by_tick) {
-        dealt += damage;
-        if (dealt >= pool) return NanosecondI64{tick * k_physics_tick_ns * ns};
+    suit::SuitDescription const& row = suit::describe(suit);
+    FreshTarget target{k_shield_max_hitpoints, row.armor};
+    for (auto const& [tick, instances] : instances_by_tick) {
+        target.take(hit->impact_hp, instances.impacts, row.armor_damage_reduction);
+        target.take(hit->blast_hp, instances.blasts, row.armor_damage_reduction);
+        if (target.armor <= 0) return NanosecondI64{tick * k_physics_tick_ns * ns};
     }
     return std::nullopt;
 }

@@ -19,10 +19,10 @@ namespace suit {
 /// \detail Invariants checked by static_assert next to the table: one entry per SuitType, keyed by
 ///   index. For every row: mass, radius, energy, energy_regen_per_second and
 ///   relative_air_drag > 0;
-///   height > 2 * radius (a valid capsule); 0 < dash_energy_cost <= energy (a full pool affords a
-///   dash); thruster_count >= 1; slot_switch_duration > 0. The dash's share of the pool rises
-///   strictly from light to medium to heavy (`a.dash_energy_cost * b.energy <
-///   b.dash_energy_cost * a.energy` for each lighter a before heavier b), so the light affords
+///   armor_damage_reduction >= 0; height > 2 * radius (a valid capsule); 0 < dash_energy_cost <=
+///   energy (a full pool affords a dash); thruster_count >= 1; slot_switch_duration > 0. The dash's
+///   share of the pool rises strictly from light to medium to heavy (`a.dash_energy_cost * b.energy
+///   < b.dash_energy_cost * a.energy` for each lighter a before heavier b), so the light affords
 ///   more, weaker dashes per full pool than the heavy.
 inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
     {
@@ -35,6 +35,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .height = 1800 * mm,
          .radius = 300 * mm,
          .armor = 500,
+         .armor_damage_reduction = 0,
          .energy = 1000,
          .energy_regen_per_second = 500,
          // 50 % of the pool
@@ -55,6 +56,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .height = 2000 * mm,
          .radius = 500 * mm,
          .armor = 1500,
+         .armor_damage_reduction = 0,
          .energy = 2000,
          .energy_regen_per_second = 750,
          // 65 % of the pool
@@ -75,6 +77,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .height = 2200 * mm,
          .radius = 700 * mm,
          .armor = 3500,
+         .armor_damage_reduction = 0,
          .energy = 4000,
          .energy_regen_per_second = 1000,
          // 80 % of the pool
@@ -97,6 +100,7 @@ static_assert(
                 d.energy_regen_per_second <= 0 || d.relative_air_drag == 0) {
                 return false;
             }
+            if (d.armor_damage_reduction < 0) return false;
             if (d.height <= 2 * d.radius) return false;
             if (d.dash_energy_cost <= 0 || d.dash_energy_cost > d.energy) return false;
             if (d.thruster_count < 1) return false;

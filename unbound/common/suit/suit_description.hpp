@@ -30,7 +30,10 @@ struct SuitDescription {
     MilliMeterI32 height;  ///< capsule height, feet to head top
     MilliMeterI32 radius;  ///< capsule radius
     I32 armor;             ///< armor hitpoints at spawn
-    I32 energy;            ///< energy pool
+    /// Hitpoints taken off each damage instance that reaches armor. Never applies to the shield.
+    /// >= 0 for every row.
+    I32 armor_damage_reduction;
+    I32 energy;  ///< energy pool
     I32 energy_regen_per_second;
     I32 dash_energy_cost;  ///< energy one dash spends; its share of `energy` rises with the suit
                            ///< (see `k_suits`)

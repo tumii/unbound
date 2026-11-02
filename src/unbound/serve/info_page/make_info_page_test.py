@@ -56,12 +56,13 @@ def sidearm(name, fam=None, **fields):
 
 
 def suits():
-    return [{'name': n.lower(), 'display_name': n, 'kill_hp': hp}
+    return [{'name': n.lower(), 'display_name': n, 'kill_hp': hp, 'armor': hp,
+             'armor_damage_reduction': 0}
             for n, hp in (('Light', 100), ('Medium', 200), ('Heavy', 300))]
 
 
 def stats(weapons):
-    return {'global': {'tick_s': TICK_S, 'full_falloff_fraction': 0.5},
+    return {'global': {'tick_s': TICK_S, 'full_falloff_fraction': 0.5, 'shield': 0},
             'suits': suits(), 'weapons': weapons}
 
 
@@ -193,50 +194,109 @@ class GraphRowsTest(unittest.TestCase):
                          ['alpha_l', 'pistol', 'beta_l'])
 
 
+def ttk(w, armor):
+    """pattern_ttk against no shield and `armor` with no reduction."""
+    return m.pattern_ttk(w, {'armor': armor, 'armor_damage_reduction': 0}, 0, TICK_S)
+
+
 class PatternTtkTest(unittest.TestCase):
     def test_single_pellet_kills_on_shot_ceil_kill_over_shot_minus_one(self):
         """ceil(100 / 30) - 1 = 3, so the fourth shot, on tick 30, kills."""
         w = weapon('w', impact_hp=30, shot_ticks=[0, 10])
-        self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), 3 * 10 * TICK_S)
+        self.assertAlmostEqual(ttk(w, 100), 3 * 10 * TICK_S)
 
     def test_an_exact_multiple_kills_on_the_shot_that_reaches_it(self):
         w = weapon('w', impact_hp=25, shot_ticks=[0, 10])
-        self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), 3 * 10 * TICK_S)
+        self.assertAlmostEqual(ttk(w, 100), 3 * 10 * TICK_S)
 
     def test_magazine_schedule_crosses_the_reload(self):
         """Three shots 5 ticks apart, then a reload gap: shot 3 leaves on tick 50, and as the
         schedule repeats, shot 5 leaves on tick 60."""
         w = weapon('w', impact_hp=25, magazine=3, shot_ticks=[0, 5, 10, 50])
-        self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), 50 * TICK_S)
-        self.assertAlmostEqual(m.pattern_ttk(w, 150, TICK_S), 60 * TICK_S)
+        self.assertAlmostEqual(ttk(w, 100), 50 * TICK_S)
+        self.assertAlmostEqual(ttk(w, 150), 60 * TICK_S)
 
     def test_every_pellet_counts(self):
         single = weapon('w', impact_hp=10, pellets=1, shot_ticks=[0, 10])
         multi = weapon('w', impact_hp=10, pellets=4, shot_ticks=[0, 10])
-        self.assertAlmostEqual(m.pattern_ttk(multi, 100, TICK_S), 2 * 10 * TICK_S)
-        self.assertLess(m.pattern_ttk(multi, 100, TICK_S), m.pattern_ttk(single, 100, TICK_S))
+        self.assertAlmostEqual(ttk(multi, 100), 2 * 10 * TICK_S)
+        self.assertLess(ttk(multi, 100), ttk(single, 100))
 
     def test_blast_lands_blast_delay_ticks_after_its_shot(self):
         w = weapon('w', impact_hp=1, blast_hp=99, blast_delay_ticks=7, shot_ticks=[0, 100])
-        self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), 7 * TICK_S)
+        self.assertAlmostEqual(ttk(w, 100), 7 * TICK_S)
 
     def test_later_impacts_landing_before_an_earlier_blast_count(self):
         """Impacts on 0, 10, 20 and the first blast on 25 reach 160 on tick 25, before the
         second shot's blast on 35."""
         w = weapon('w', impact_hp=40, blast_hp=40, blast_delay_ticks=25, shot_ticks=[0, 10])
-        self.assertAlmostEqual(m.pattern_ttk(w, 160, TICK_S), 25 * TICK_S)
+        self.assertAlmostEqual(ttk(w, 160), 25 * TICK_S)
 
     def test_the_first_shots_offset_counts(self):
         w = weapon('w', impact_hp=25, shot_ticks=[8, 18])
-        self.assertAlmostEqual(m.pattern_ttk(w, 100, TICK_S), (8 + 3 * 10) * TICK_S)
+        self.assertAlmostEqual(ttk(w, 100), (8 + 3 * 10) * TICK_S)
 
     def test_zero_damage_never_kills(self):
         w = weapon('w', impact_hp=0, blast_hp=0)
-        self.assertIsNone(m.pattern_ttk(w, 100, TICK_S))
+        self.assertIsNone(ttk(w, 100))
 
     def test_a_schedule_of_one_entry_has_no_time(self):
         w = weapon('w', impact_hp=10, shot_ticks=[0])
-        self.assertIsNone(m.pattern_ttk(w, 100, TICK_S))
+        self.assertIsNone(ttk(w, 100))
+
+
+class PatternTtkReductionTest(unittest.TestCase):
+    def ttk(self, w, shield, armor, reduction):
+        suit = {'armor': armor, 'armor_damage_reduction': reduction}
+        return m.pattern_ttk(w, suit, shield, TICK_S)
+
+    def test_without_a_reduction_the_shield_and_armor_add_up(self):
+        w = weapon('w', impact_hp=30, shot_ticks=[0, 10])
+        self.assertAlmostEqual(self.ttk(w, 50, 50, 0), 3 * 10 * TICK_S)
+
+    def test_a_hit_exactly_equal_to_the_shield_pays_no_reduction(self):
+        """Shot 0 only empties the shield of 50; shot 1 then demands 40 of the 40 armor. Were the
+        reduction taken off the first hit, 10 shield would survive and shot 1 would not kill."""
+        w = weapon('w', impact_hp=50, shot_ticks=[0, 10])
+        self.assertAlmostEqual(self.ttk(w, 50, 40, 10), 10 * TICK_S)
+
+    def test_a_hit_straddling_the_shield_pays_the_reduction_on_its_overflow(self):
+        w = weapon('w', impact_hp=80, shot_ticks=[0, 10])
+        self.assertAlmostEqual(self.ttk(w, 50, 20, 10), 0.0)
+        self.assertAlmostEqual(self.ttk(w, 50, 21, 10), 10 * TICK_S)
+
+    def test_a_many_pellet_weapon_pays_once_per_pellet(self):
+        """Four pellets of 10 less 5 are 20 per shot, not 40 less 5, so 30 armor takes two."""
+        w = weapon('w', impact_hp=10, pellets=4, shot_ticks=[0, 10])
+        self.assertAlmostEqual(self.ttk(w, 0, 30, 5), 10 * TICK_S)
+
+    def test_impact_and_blast_each_pay_the_reduction(self):
+        w = weapon('w', impact_hp=20, blast_hp=20, blast_delay_ticks=5, shot_ticks=[0, 100])
+        self.assertAlmostEqual(self.ttk(w, 0, 30, 5), 5 * TICK_S)
+
+    def test_impacts_reach_the_shield_before_blasts_on_one_shots_tick(self):
+        """The impact is all absorbed, so the blast overflows 30 less 5: 25, the whole armor."""
+        w = weapon('w', impact_hp=10, blast_hp=30, blast_delay_ticks=0, shot_ticks=[0, 100])
+        self.assertAlmostEqual(self.ttk(w, 10, 25, 5), 0.0)
+
+    def test_a_later_shots_impact_comes_before_an_earlier_shots_blast_on_a_shared_tick(self):
+        """Tick 10 holds shot 1's impact and shot 0's blast. Impact first leaves the blast 10 of
+        the shield and an overflow of 20 less 5, the whole armor of 15."""
+        w = weapon('w', impact_hp=10, blast_hp=30, blast_delay_ticks=10, shot_ticks=[0, 10])
+        self.assertAlmostEqual(self.ttk(w, 30, 15, 5), 10 * TICK_S)
+
+    def test_no_instance_above_the_reduction_never_kills(self):
+        w = weapon('w', impact_hp=5, blast_hp=4, blast_delay_ticks=2, pellets=3)
+        self.assertIsNone(self.ttk(w, 0, 100, 5))
+        self.assertIsNone(self.ttk(w, 50, 100, 5))
+
+    def test_one_instance_above_the_reduction_is_enough(self):
+        w = weapon('w', impact_hp=1, blast_hp=6, blast_delay_ticks=0, shot_ticks=[0, 10])
+        self.assertAlmostEqual(self.ttk(w, 0, 3, 5), 2 * 10 * TICK_S)
+
+    def test_a_schedule_of_one_entry_has_no_time_with_a_reduction_too(self):
+        w = weapon('w', impact_hp=50, shot_ticks=[0])
+        self.assertIsNone(self.ttk(w, 0, 100, 5))
 
 
 class ShotTickTest(unittest.TestCase):
@@ -284,6 +344,19 @@ class CheckGraphDataTest(unittest.TestCase):
         off = weapon('off_m', 'off', graphed=False, ttk_s=[5.0, 5.0, 5.0])
         with patched():
             self.assertIsNone(m.check_graph_data(stats([self.consistent(), off])))
+
+    def test_the_check_uses_the_global_shield_and_each_suits_armor_and_reduction(self):
+        """Impact 30 every 10 ticks on a shield of 30: the first shot is absorbed and each later
+        one demands 20, so the three suits die on ticks 20, 30 and 40."""
+        w = weapon('steady_m', 'steady', impact_hp=30, shot_ticks=[0, 10],
+                   ttk_s=[0.2, 0.3, 0.4])
+        data = stats([w])
+        data['global']['shield'] = 30
+        data['suits'] = [{'name': n, 'display_name': n, 'kill_hp': 1000, 'armor': armor,
+                          'armor_damage_reduction': 10}
+                         for n, armor in (('light', 40), ('medium', 60), ('heavy', 80))]
+        with patched():
+            self.assertIsNone(m.check_graph_data(data))
 
 
 class GeneratorFailureTest(unittest.TestCase):
@@ -333,14 +406,27 @@ class GraphJsonTest(unittest.TestCase):
                    impact_hp=7, blast_hp=9, blast_delay_ticks=4, blast_radius_m=2.5)
         with patched():
             data = json.loads(m.graph_json(stats([w])))
-        self.assertEqual(set(data), {'tick_s', 'full_falloff_fraction', 'suits', 'weapons'})
+        self.assertEqual(set(data),
+                         {'tick_s', 'full_falloff_fraction', 'shield', 'suits', 'weapons'})
         self.assertEqual(data['tick_s'], TICK_S)
         self.assertEqual(data['full_falloff_fraction'], 0.5)
+        self.assertEqual(data['shield'], 0)
         self.assertEqual(data['suits'], suits())
         self.assertEqual(data['weapons'], [{
             'name': 'blaster_m', 'display_name': 'Blaster M', 'column': 'M', 'color': '#123456',
             'shot_ticks': [0, 5, 30], 'pellets': 3, 'impact_hp': 7, 'blast_hp': 9,
             'blast_delay_ticks': 4, 'blast_radius_m': 2.5}])
+
+    def test_carries_the_shield_and_each_suits_armor_and_reduction(self):
+        data = stats(family('blaster'))
+        data['global']['shield'] = 500
+        data['suits'] = [{'name': n, 'display_name': n, 'kill_hp': armor + 500, 'armor': armor,
+                          'armor_damage_reduction': reduction}
+                         for n, armor, reduction in (('a', 100, 1), ('b', 200, 2))]
+        with patched():
+            out = json.loads(m.graph_json(data))
+        self.assertEqual(out['shield'], 500)
+        self.assertEqual(out['suits'], data['suits'])
 
     def test_a_script_end_tag_in_a_name_cannot_close_the_script(self):
         evil = weapon('evil_m', 'evil', display_name='Evil</script><b>')
@@ -466,8 +552,10 @@ class WeaponTableTest(unittest.TestCase):
                                         'R', 'RoF', 'DpP', 'FpP', 'Notes'])
 
     def test_ttk_columns_follow_the_suits_given(self):
-        two = [{'name': 'x', 'display_name': 'Xeno', 'kill_hp': 1},
-               {'name': 'y', 'display_name': 'Yak', 'kill_hp': 2}]
+        two = [{'name': 'x', 'display_name': 'Xeno', 'kill_hp': 1, 'armor': 1,
+                'armor_damage_reduction': 0},
+               {'name': 'y', 'display_name': 'Yak', 'kill_hp': 2, 'armor': 2,
+                'armor_damage_reduction': 0}]
         with patched():
             table = parse_table(m.weapon_table(family('blaster'), two))
         self.assertEqual([h for h in table.header if h.startswith('TTK')], ['TTK X', 'TTK Y'])
@@ -565,6 +653,22 @@ class WeaponTableTest(unittest.TestCase):
     def test_raises_as_graph_rows_does(self):
         with self.assertRaises(ValueError):
             self.table(family('blaster'), {'thumper': 'grenade_launcher'})
+
+
+class RenderSuitTableTest(unittest.TestCase):
+    def suit(self, name, armor_damage_reduction):
+        return {'name': name, 'display_name': name.title(), 'armor': 100, 'energy': 100,
+                'armor_damage_reduction': armor_damage_reduction, 'energy_regen_per_s': 10,
+                'dash_energy': 50, 'dash_overcharge_s': 1, 'thrusters': 2, 'thrust_m_s2': 20,
+                'thrust_to_weight': 2, 'dash_kmh': 100, 'height_m': 2, 'radius_m': 0.5,
+                'mass_kg': 100, 'air_drag_relative': 1, 'grenades': 3,
+                'slots': {'sidearm': 1, 'small': 1, 'medium': 0, 'large': 0}}
+
+    def test_a_damage_reduction_row_holds_each_suits_value_in_suit_order(self):
+        suits_ = [self.suit('light', 3), self.suit('medium', 5), self.suit('heavy', 8)]
+        table = parse_table(m.render_suit_table(suits_, 500))
+        rows = [r for r in table.rows if r[0] == 'Damage reduction']
+        self.assertEqual(rows, [['Damage reduction', '3', '5', '8']])
 
 
 class RenderBackgroundTest(unittest.TestCase):

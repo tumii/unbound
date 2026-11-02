@@ -495,8 +495,9 @@ html.embedded .wordmark { display:none; }
     <h4 class="group" id="equipment-damage">Damage over time</h4>
     <p class="dim">Cumulative damage of the checked weapons against a suit at rest, flight time
       excluded, from the first pull of the trigger. The dashed lines are the light, medium and
-      heavy suits' shield plus armor; a weapon's vertical line marks its time to kill. Drag to
-      pan, wheel or pinch to zoom (Shift: time only, Alt: damage only), double-click to reset.</p>
+      heavy suits' shield plus armor; a weapon's vertical line marks its time to kill, which a
+      suit's damage reduction can put slightly right of where the curve crosses that suit's line.
+      Drag to pan, wheel or pinch to zoom (Shift: time only, Alt: damage only), double-click to reset.</p>
     <div class="graph-viewer">
       <!--__WEAPON_GRAPH_MATRIX__-->
       <div class="graph-main">
@@ -883,6 +884,8 @@ html.embedded .wordmark { display:none; }
     var impact = distance === 0 ? w.impact_hp : 0;
     var blast = w.blast_hp * falloff(w.blast_radius_m, distance);
     var byTick = {};
+    var impacts = [];
+    var blasts = [];
     for (var k = 0; ; k++) {
       if (cycle <= 0 && k >= period) break;
       var tick = schedule[k % period] + Math.floor(k / period) * cycle;
@@ -890,9 +893,15 @@ html.embedded .wordmark { display:none; }
       for (var i = 0; i < w.pellets; i++) {
         var j = k * w.pellets + i;
         if (Math.floor((j + 1) * miss / 100) > Math.floor(j * miss / 100)) continue;
-        if (impact > 0) byTick[tick] = (byTick[tick] || 0) + impact;
+        if (impact > 0) {
+          byTick[tick] = (byTick[tick] || 0) + impact;
+          impacts.push({ tick: tick, hp: impact });
+        }
         var blastTick = tick + w.blast_delay_ticks;
-        if (blast > 0 && blastTick <= horizon) byTick[blastTick] = (byTick[blastTick] || 0) + blast;
+        if (blast > 0 && blastTick <= horizon) {
+          byTick[blastTick] = (byTick[blastTick] || 0) + blast;
+          blasts.push({ tick: blastTick, hp: blast });
+        }
       }
     }
     var ticks = Object.keys(byTick).map(Number).sort(function (a, b) { return a - b; });
@@ -902,7 +911,21 @@ html.embedded .wordmark { display:none; }
       total += byTick[t];
       sums.push(total);
     });
-    return { ticks: ticks, sums: sums, horizon: horizon };
+    var events = impacts.concat(blasts).sort(function (a, b) { return a.tick - b.tick; });
+    return { ticks: ticks, sums: sums, events: events, horizon: horizon };
+  }
+
+  function killTick(events, suit) {
+    var shield = data.shield;
+    var armor = suit.armor;
+    for (var i = 0; i < events.length; i++) {
+      var absorbed = Math.min(shield, events[i].hp);
+      var overflow = events[i].hp - absorbed;
+      shield -= absorbed;
+      if (overflow > 0) armor -= Math.max(0, overflow - suit.armor_damage_reduction);
+      if (armor <= 0) return events[i].tick;
+    }
+    return null;
   }
 
   function series(w, accuracy, distance, horizon) {
@@ -1042,16 +1065,14 @@ html.embedded .wordmark { display:none; }
       node('path', { d: d, 'class': 'hit', 'data-weapon': w.name, 'data-kind': 'series' }, hits);
 
       data.suits.forEach(function (suit) {
-        for (var n = 0; n < s.ticks.length && s.ticks[n] <= horizon; n++) {
-          if (s.sums[n] < suit.kill_hp) continue;
-          var ttk = s.ticks[n] * data.tick_s;
-          var x = fixed(px(ttk));
-          var marker = 'M' + x + ' ' + fixed(py(suit.kill_hp)) + 'V' + fixed(bottom);
-          strokes(marker, w.color, w.column, inside);
-          node('path', { d: marker, 'class': 'hit', 'data-weapon': w.name, 'data-kind': 'marker',
-                         'data-time': ttk }, hits);
-          break;
-        }
+        var kill = killTick(s.events, suit);
+        if (kill === null || kill > horizon) return;
+        var ttk = kill * data.tick_s;
+        var x = fixed(px(ttk));
+        var marker = 'M' + x + ' ' + fixed(py(suit.kill_hp)) + 'V' + fixed(bottom);
+        strokes(marker, w.color, w.column, inside);
+        node('path', { d: marker, 'class': 'hit', 'data-weapon': w.name, 'data-kind': 'marker',
+                       'data-time': ttk }, hits);
       });
     });
   }
