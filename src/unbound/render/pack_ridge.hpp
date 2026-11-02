@@ -1,11 +1,13 @@
 #pragma once
 
+#include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// The drawn pack: the ridge along the upper spine, the pack body of animation/pack_shell.hpp cut
-// off at the lowest stow. Mesh convention as render/suit_mesh.hpp. Pure; built at start-up.
+// The drawn pack: the pack body of animation/pack_shell.hpp cut off at the lowest stow, and the
+// narrow spine ridge that replaces it on the suits without a panel. Mesh convention as
+// render/suit_mesh.hpp. Pure; built at start-up.
 namespace unbound::render3d {
 
 /// \brief Signed value of the drawn pack ridge of `suit` at body-frame point `(r, f, u)` (mm):
@@ -33,5 +35,71 @@ namespace unbound::render3d {
 /// \todo ISSUE 26-10-20-07 Pack ridge look: shading streaks, dark on dark
 /// \todo ISSUE 26-11-02-14 The pack reads as a wide panel, not a ridge
 [[nodiscard]] EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint);
+
+/// \brief The spine ridge's top half width as a share of `bodySilhouette(p).chest`.
+inline constexpr double k_spine_ridge_width_share = 0.35;
+
+/// \brief The share of the ridge's height, from the top, over which its rear stays on the pack's
+///   rear plane.
+inline constexpr double k_spine_ridge_knee_share = 0.35;
+
+/// \brief How far (mm) the ridge's flat front lies inside the back.
+inline constexpr double k_spine_ridge_sink_mm = 18.0;
+
+/// \brief The half width (mm) of the spine ridge of `suit` at body-frame height `up`:
+///   `W_t (1 - x / 2)`, `W_t = k_spine_ridge_width_share * bodySilhouette(p).chest`, `x =
+///   clamp((T - up) / (T - F), 0, 1)`, `T = L.backpack_top`, `F = stow_floor_up`, `p` the suit's
+///   body proportions, `L = bodyLandmarks(p)`. So `W_t` at and above `T`, half of it at and below
+///   `F`, linear between. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] double spineRidgeHalfWidthMm(suit::SuitType suit, double up);
+
+/// \brief The `forward` (mm) of the spine ridge's rear on the mirror plane at height `up`:
+///   `L.backpack_rear` for `x <= k_spine_ridge_knee_share`, then eased by `τ² (3 - 2 τ)`, `τ = (x -
+///   κ) / (1 - κ)`, to the core back `-torsoHalfForwardAt(p, F)` at `x = 1`, with `x`, `L`, `p`
+///   and `F` as `spineRidgeHalfWidthMm`, `κ = k_spine_ridge_knee_share`. Never decreases as `up`
+///   falls; never behind `L.backpack_rear`. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] double spineRidgeRearMm(suit::SuitType suit, double up);
+
+/// \brief Signed value of the spine ridge of `suit` at body-frame point `(r, f, u)` (mm): negative
+///   inside; a bound, not an exact distance: do not hand it to `surfaceHit`.
+/// \pre `suit` valid.
+/// \detail A half-ellipse section down the back, width `spineRidgeHalfWidthMm`, rear
+///   `spineRidgeRearMm`, flat front `k_spine_ridge_sink_mm` inside the back, joined on the light
+///   and medium to the socket's boss of `packBodyOutsideMm` at the ridge's top, cut at the stow
+///   floor, carved by every firable column plus one `k_pack_cell_mm`. The back line under the
+///   section is linear in `x` between the core back at `T` and at `F`, so the surface does not
+///   stair-step on the integer profile. Consequences, with `t = k_pack_shell_mm`, `W_t`, `T`, `F`,
+///   `p`, `L` as `spineRidgeHalfWidthMm`:
+///   - `value(r) == value(-r)` exactly;
+///   - every point below `F` is outside;
+///   - every point with `|r| >= W_t + t` is outside (the back shows either side);
+///   - every point behind `L.backpack_rear` and below `T - 3 t` is outside (the stows' plane);
+///   - every point with `exhaustCarveMm(suitExhaustRays(suit), p) > -k_pack_cell_mm` is outside;
+///   - `(0, spineRidgeRearMm(suit, u) + 1, u)` is inside for `F + 3 t <= u <= T - 3 t`, except
+///     within a column's rounded rim (`exhaustCarveMm(...) > -(k_pack_cell_mm + 2 t)` there);
+///   - `(0, -torsoHalfForwardAt(p, u) + 1, u)`, one millimetre inside the core back, is inside for
+///     `F + 4 t <= u <= T - 3 t` with the same exception: no gap between the ridge and the back
+///     (lower down the eased rear reaches the back's own line first, a sliver under 1 mm);
+///   - with a socket root on the ridge (`|root.right| < W_t`: light, medium) the socket's cup
+///     bottom `root + (0, k_socket_sink_mm, -k_socket_depth_share[0] j)`, `j` its joint radius, is
+///     inside. Pure, deterministic.
+[[nodiscard]] double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u);
+
+/// \brief The axis-aligned box the spine ridge of `suit` lies in: no point outside it is inside
+///   `spineRidgeOutsideMm`, and it is mirror symmetric (`low[0] == -high[0]`). Pure.
+/// \pre `suit` valid.
+[[nodiscard]] PackBounds spineRidgeBounds(suit::SuitType suit);
+
+/// \brief The spine ridge of `suit` in the chest bone's frame (rest joint `chest_joint`):
+///   `buildPackSurfaceMesh` of `spineRidgeOutsideMm` over `spineRidgeBounds(suit)` with its low
+///   `up` set to the stow floor less two `k_pack_cell_mm`. Every vertex `k_primary`; closed,
+///   non-empty, deterministic; outward; no vertex below the floor less `k_pack_cell_mm` in the
+///   body frame; every vertex within one cell of the zero set; at most `k_suit_mesh_vertex_max`
+///   vertices; at rest every vertex at least `k_stow_gap - 1 mm` from every stow solid of
+///   `armLayoutStows(suit)` and each solid's mirror image in `x`, and outside every firable column.
+/// \pre `suit` valid.
+[[nodiscard]] EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint);
 
 }  // namespace unbound::render3d
