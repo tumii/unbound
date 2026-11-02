@@ -785,7 +785,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 ## FUNNEL Spawn screen column
 
 - P-FUNNEL-01 `./play --host`, fresh join. Correct: only SELECT TEAM bright; the map dim; the compact scoreboard over the lower two panels. Hover CORE, then DEEP: each lights its own zones only while hovered. Wrong: zones light without a hover, or the map stays bright. Over-corrected: the map so dark the zones are unreadable.
-- P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a dim title, SELECT LOADOUT bright, SELECT SPAWN at the in-between brightness. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
+- P-FUNNEL-02 Pick CORE. Correct: SELECT TEAM collapses to a title at 60 %, SELECT LOADOUT bright, SELECT SPAWN fainter at 20 %. Each loadout row shows H/M/L and `n / m` matching the team (`n / -` where the mode caps nothing). Wrong: counts of the other team.
 - P-FUNNEL-03 Pick a loadout (click and keypad). Correct: it glows, the map brightens, SELECT SPAWN shows the drag hint. Click outside the zone: the map greys briefly and the panel says why. Press-drag-release inside: you spawn facing the drag, the screen gone at once.
 - P-FUNNEL-04 Alive, press M. Correct: loadout and spawn both active. Pick another loadout: back in your body at once, it applies at the next spawn. M, drag a new spot: back in your body; die: you respawn there.
 - P-FUNNEL-05 Die and wait in the spawn hold, M, pick a loadout. Correct: back in the hold, the held body in the new loadout. Repeat with a spot. Wrong: the old loadout on release.
@@ -796,6 +796,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-FUNNEL-10 Repeat P-FUNNEL-01 to 03 at 1920x1080 and with the 2D backend.
 - P-FUNNEL-11 Not photographed, check by eye: a four-team mode's column fits at 1280x720; a full suit greys its row; teamless layout; the refusal nag border on a refused M or Escape; AUTO and DEEP glow; FORFEIT as a duelist; a long loadout name and a long Edit key label; a dark team colour override on a glowing button.
 - P-FUNNEL-12 Board on a full server: long player names, a four- or five-digit score, 12 + 12 players. Correct: every digit visible, both totals, "+N more" per team, no row sliced. Wrong: a clipped score. Over-corrected: names cut to nothing.
+- P-FUNNEL-13 `./play --host`, pick CORE, then a loadout. Correct: SELECT TEAM collapsed and clearly readable at 60 %, SELECT SPAWN before a loadout pick clearly fainter at 20 %, and clicking SELECT TEAM reopens it. Check over the in-game backdrop as well. Wrong: the collapsed team title fainter than the unreachable panel. Over-corrected: SELECT TEAM competing with the active panel.
+- P-FUNNEL-14 Same screen, then L. Correct: numbers 1 to 9 in a straight column of bordered caps left of the names on both screens; the picked row's cap lit near-white with a readable dark number; keypad 4 still picks row 4. Repeat at 1920x1080. Not photographed, check by eye: a full suit greys the row and its cap as far as the name (the bright border is the risk); a four-team mode and the teamless layout; a long custom loadout name (about 24 characters fit at 720p, the field takes 63); the INVALID tag after a name. Wrong: a number left in the label, caps off the row's centre. Over-corrected: caps louder than the names.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 
