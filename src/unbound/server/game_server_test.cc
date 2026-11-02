@@ -377,6 +377,7 @@ TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {round};
 
     GameServer server(makeFlatMap(), initial, 64);
@@ -418,6 +419,7 @@ TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {round};
 
     GameServer server(makeFlatMap(), initial, 64);
@@ -466,6 +468,7 @@ void addDamagingHit(WorldState& world, std::uint64_t attacker_id, double lane_of
     round.live.position =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(lane_offset_mm)), 0 * mm, 100 * mm};
     round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     world.projectiles.push_back(round);
 }
 
@@ -921,6 +924,7 @@ TEST(GameServerTest, RoamIsUnchangedByTheMatchClock) {
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {round};
 
     GameServer server(makeFlatMap(), initial, 64);
@@ -949,8 +953,9 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     ProjectileState round;
     round.spawn.owner = 7;
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.live.position = Vec3Point<ExactLength>{-600 * mm, 0 * mm, 100 * mm};
     round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {round};
 
     GameServer server(makeFlatMap(), initial, 64);
@@ -978,9 +983,9 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     EXPECT_EQ(server.roundIndex(), 1u);
 }
 
-// The PhaseTransitionsOnScoreLimit world: agent 7's round waits at the origin; one tick later
-// (live once warmup_s is 0) one-armor victim 2 is spawned onto it, so the kill lands on the next
-// tick.
+// The PhaseTransitionsOnScoreLimit world: agent 7's round flies toward the origin; one tick
+// later (live once warmup_s is 0) one-armor victim 2 is spawned in its path, so the kill lands on
+// the next tick.
 GameServer killOnFirstTicks(std::int32_t warmup_s) {
     WorldState initial;
     initial.rules.slice = Slice{};
@@ -994,8 +999,9 @@ GameServer killOnFirstTicks(std::int32_t warmup_s) {
     ProjectileState round;
     round.spawn.owner = 7;
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-    round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.live.position = Vec3Point<ExactLength>{-600 * mm, 0 * mm, 100 * mm};
     round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {round};
     GameServer server(makeFlatMap(), initial, 64);
     ModeRules rules;
@@ -1444,6 +1450,7 @@ std::unique_ptr<GameServer> serverWithTeamKillCounts(int team1_kills, int team2_
         round.live.position =
             Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 100 * mm};
         round.live.prev_position = round.live.position;
+        round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
         initial.projectiles.push_back(round);
     };
     for (int i = 0; i < team1_kills; ++i) add_victim(1);
@@ -3114,6 +3121,7 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     killing_round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     killing_round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     killing_round.live.prev_position = killing_round.live.position;
+    killing_round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {killing_round};
 
     GameServer server(map, initial, 64);
