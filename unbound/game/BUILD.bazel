@@ -148,6 +148,16 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "direct_hit",
+    hdrs = ["direct_hit.hpp"],
+    deps = [
+        ":damage",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
 cc_test(
     name = "damage_test",
     srcs = ["damage_test.cc"],
