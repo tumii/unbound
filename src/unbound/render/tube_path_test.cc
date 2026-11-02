@@ -1,6 +1,6 @@
 // render/tube_path.hpp against its Doxygen: the Bezier span, the knot spline's relations, the
-// sampled tube path's samples, arcs, radii and frames, the lookup by arc length, and the mitred
-// surface point.
+// sampled tube path's samples, arcs, radii and frames, the lookup by arc length, the mitred
+// surface point and the telescope cut.
 #include "src/unbound/render/tube_path.hpp"
 
 #include <gtest/gtest.h>
@@ -535,6 +535,215 @@ TEST(TubeMitredPointTest, AZeroOffsetIsTheCentre) {
     std::vector<TubeSample> const path = curvedPath();
     for (std::size_t i = 0; i < path.size(); ++i) {
         expectNear(tubeMitredPoint(path, i, 0.7, 0.0), path[i].center_mm);
+    }
+}
+
+// Two samples on the straight line from the origin along `direction` for `length_mm`.
+std::vector<TubeSample> straightPath(V const& direction, double length_mm, double radius_mm) {
+    std::array<CubicSpan, 1> const spans{straight({0, 0, 0}, scale(direction, length_mm))};
+    return sampleTube(spans, 1, radius_mm, radius_mm);
+}
+
+std::vector<TubeSample> telescopePath() {
+    std::vector<CubicSpan> const spans = knotSpline(k_bent_four);
+    return sampleTube(spans, k_tentacle_samples_per_span, 30.0, 24.0);
+}
+
+double chord(TelescopeSleeve const& sleeve) { return norm(sub(sleeve.end_mm, sleeve.start_mm)); }
+
+std::array<std::size_t, 4> const k_sleeve_counts{1, 2, 5, 9};
+
+TEST(TelescopeTubeTest, AnEmptyPathIsEmpty) {
+    TelescopeTube const tube = telescopeTube({}, 4);
+    EXPECT_TRUE(tube.sleeves.empty());
+    EXPECT_TRUE(tube.rings.empty());
+}
+
+TEST(TelescopeTubeTest, OneSampleIsEmpty) {
+    std::vector<TubeSample> const path = straightPath({1, 0, 0}, 100.0, 10.0);
+    TelescopeTube const tube = telescopeTube(std::span(path).first(1), 4);
+    EXPECT_TRUE(tube.sleeves.empty());
+    EXPECT_TRUE(tube.rings.empty());
+}
+
+TEST(TelescopeTubeTest, AZeroLengthPathIsEmpty) {
+    V const point{5, 6, 7};
+    std::array<CubicSpan, 2> const spans{straight(point, point), straight(point, point)};
+    std::vector<TubeSample> const path = sampleTube(spans, 4, 10.0, 10.0);
+    ASSERT_GE(path.size(), 2u);
+    TelescopeTube const tube = telescopeTube(path, 4);
+    EXPECT_TRUE(tube.sleeves.empty());
+    EXPECT_TRUE(tube.rings.empty());
+}
+
+TEST(TelescopeTubeTest, OneSleeveSpansThePathWithNoRing) {
+    std::vector<TubeSample> const path = telescopePath();
+    TelescopeTube const tube = telescopeTube(path, 1);
+    ASSERT_EQ(tube.sleeves.size(), 1u);
+    EXPECT_TRUE(tube.rings.empty());
+    expectNear(tube.sleeves[0].start_mm, path.front().center_mm);
+    expectNear(tube.sleeves[0].end_mm, path.back().center_mm);
+}
+
+TEST(TelescopeTubeTest, ThereAreNSleevesAndNMinusOneRings) {
+    std::vector<TubeSample> const straight_path = straightPath({0, 1, 0}, 200.0, 10.0);
+    std::vector<TubeSample> const curved_path = telescopePath();
+    for (std::size_t const n : k_sleeve_counts) {
+        SCOPED_TRACE(n);
+        for (auto const& path : {straight_path, curved_path}) {
+            TelescopeTube const tube = telescopeTube(path, n);
+            EXPECT_EQ(tube.sleeves.size(), n);
+            EXPECT_EQ(tube.rings.size(), n - 1);
+        }
+    }
+}
+
+TEST(TelescopeTubeTest, EverySleeveAndRingIsTheDocumentedCutOfThePath) {
+    std::vector<TubeSample> const path = telescopePath();
+    double const length = path.back().arc_mm;
+    constexpr std::size_t k_n = 5;
+    TelescopeTube const tube = telescopeTube(path, k_n);
+    ASSERT_EQ(tube.sleeves.size(), k_n);
+    ASSERT_EQ(tube.rings.size(), k_n - 1);
+    auto const at = [&](std::size_t k) {
+        return tubeSampleAt(path, static_cast<double>(k) * length / static_cast<double>(k_n));
+    };
+    for (std::size_t k = 0; k < k_n; ++k) {
+        SCOPED_TRACE(k);
+        TelescopeSleeve const& sleeve = tube.sleeves[k];
+        expectNear(sleeve.start_mm, at(k).center_mm);
+        expectNear(sleeve.end_mm, at(k + 1).center_mm);
+        EXPECT_NEAR(sleeve.start_radius_mm, at(k).radius_mm, k_exact_tol);
+        EXPECT_NEAR(sleeve.end_radius_mm, k_telescope_cone_share * at(k).radius_mm, k_exact_tol);
+    }
+    for (std::size_t k = 1; k < k_n; ++k) {
+        SCOPED_TRACE(k);
+        TelescopeRing const& ring = tube.rings[k - 1];
+        expectNear(ring.center_mm, at(k).center_mm);
+        expectNear(ring.axis, at(k).tangent);
+        EXPECT_NEAR(ring.radius_mm, k_telescope_ring_radius_share * at(k).radius_mm, k_exact_tol);
+        EXPECT_NEAR(ring.half_width_mm, k_telescope_ring_half_width_share * at(k).radius_mm,
+                    k_exact_tol);
+    }
+}
+
+TEST(TelescopeTubeTest, TheEndsLieOnThePathsFirstAndLastCentre) {
+    std::vector<TubeSample> const path = telescopePath();
+    for (std::size_t const n : k_sleeve_counts) {
+        SCOPED_TRACE(n);
+        TelescopeTube const tube = telescopeTube(path, n);
+        ASSERT_EQ(tube.sleeves.size(), n);
+        expectNear(tube.sleeves.front().start_mm, path.front().center_mm);
+        expectNear(tube.sleeves.back().end_mm, path.back().center_mm);
+    }
+}
+
+TEST(TelescopeTubeTest, EachSleeveEndsWhereTheNextStartsOnTheRingBetweenThem) {
+    std::vector<TubeSample> const path = telescopePath();
+    TelescopeTube const tube = telescopeTube(path, 6);
+    ASSERT_EQ(tube.sleeves.size(), 6u);
+    ASSERT_EQ(tube.rings.size(), 5u);
+    for (std::size_t k = 0; k + 1 < tube.sleeves.size(); ++k) {
+        SCOPED_TRACE(k);
+        expectNear(tube.sleeves[k].end_mm, tube.sleeves[k + 1].start_mm);
+        expectNear(tube.sleeves[k].end_mm, tube.rings[k].center_mm);
+    }
+}
+
+TEST(TelescopeTubeTest, OnAStraightPathChordsEqualTheShareAndRingsAreEvenlySpaced) {
+    constexpr double k_length = 300.0;
+    constexpr std::size_t k_n = 6;
+    V const direction = unit({1, 2, -2});
+    std::vector<TubeSample> const path = straightPath(direction, k_length, 10.0);
+    TelescopeTube const tube = telescopeTube(path, k_n);
+    ASSERT_EQ(tube.sleeves.size(), k_n);
+    ASSERT_EQ(tube.rings.size(), k_n - 1);
+    double const share = k_length / static_cast<double>(k_n);
+    for (TelescopeSleeve const& sleeve : tube.sleeves)
+        EXPECT_NEAR(chord(sleeve), share, k_exact_tol);
+    for (std::size_t r = 0; r + 1 < tube.rings.size(); ++r) {
+        EXPECT_NEAR(norm(sub(tube.rings[r + 1].center_mm, tube.rings[r].center_mm)), share,
+                    k_exact_tol);
+    }
+    for (TelescopeRing const& ring : tube.rings) expectSameDirection(ring.axis, direction);
+}
+
+TEST(TelescopeTubeTest, OnACurvedPathNoChordExceedsTheArcShare) {
+    std::vector<TubeSample> const path = telescopePath();
+    for (std::size_t const n : k_sleeve_counts) {
+        SCOPED_TRACE(n);
+        TelescopeTube const tube = telescopeTube(path, n);
+        double const share = path.back().arc_mm / static_cast<double>(n);
+        for (TelescopeSleeve const& sleeve : tube.sleeves) {
+            EXPECT_LE(chord(sleeve), share + k_exact_tol);
+            EXPECT_GT(chord(sleeve), 0.0);
+        }
+    }
+}
+
+TEST(TelescopeTubeTest, DoublingAStraightPathDoublesTheSpacingAndKeepsTheCounts) {
+    constexpr std::size_t k_n = 5;
+    std::vector<TubeSample> const short_path = straightPath({0, 0, 1}, 120.0, 10.0);
+    std::vector<TubeSample> const long_path = straightPath({0, 0, 1}, 240.0, 10.0);
+    TelescopeTube const short_tube = telescopeTube(short_path, k_n);
+    TelescopeTube const long_tube = telescopeTube(long_path, k_n);
+    ASSERT_EQ(short_tube.sleeves.size(), long_tube.sleeves.size());
+    ASSERT_EQ(short_tube.rings.size(), long_tube.rings.size());
+    for (std::size_t k = 0; k < short_tube.sleeves.size(); ++k) {
+        EXPECT_NEAR(chord(long_tube.sleeves[k]), 2.0 * chord(short_tube.sleeves[k]), k_exact_tol);
+    }
+}
+
+TEST(TelescopeTubeTest, EachSleeveNarrowsByTheConeShare) {
+    TelescopeTube const tube = telescopeTube(telescopePath(), 6);
+    ASSERT_FALSE(tube.sleeves.empty());
+    for (TelescopeSleeve const& sleeve : tube.sleeves) {
+        EXPECT_NEAR(sleeve.end_radius_mm, k_telescope_cone_share * sleeve.start_radius_mm,
+                    k_exact_tol);
+        EXPECT_LT(sleeve.end_radius_mm, sleeve.start_radius_mm);
+    }
+}
+
+TEST(TelescopeTubeTest, EachRingIsWiderThanBothSleeveEndsItCovers) {
+    TelescopeTube const tube = telescopeTube(telescopePath(), 6);
+    ASSERT_EQ(tube.rings.size() + 1, tube.sleeves.size());
+    for (std::size_t r = 0; r < tube.rings.size(); ++r) {
+        SCOPED_TRACE(r);
+        EXPECT_GT(tube.rings[r].radius_mm, tube.sleeves[r].end_radius_mm);
+        EXPECT_GT(tube.rings[r].radius_mm, tube.sleeves[r + 1].start_radius_mm);
+    }
+}
+
+TEST(TelescopeTubeTest, RingAxesAreUnit) {
+    TelescopeTube const tube = telescopeTube(telescopePath(), 9);
+    ASSERT_FALSE(tube.rings.empty());
+    for (TelescopeRing const& ring : tube.rings) {
+        EXPECT_NEAR(norm(ring.axis), 1.0, k_exact_tol);
+    }
+}
+
+TEST(TelescopeTubeTest, AJunctionOnASpotWhereThePathStallsStaysOnThePath) {
+    V const a{0, 0, 0};
+    V const b{100, 0, 0};
+    V const c{200, 0, 0};
+    std::array<CubicSpan, 3> const spans{straight(a, b), straight(b, b), straight(b, c)};
+    std::vector<TubeSample> const path = sampleTube(spans, 2, 10.0, 10.0);
+    TelescopeTube const tube = telescopeTube(path, 2);
+    ASSERT_EQ(tube.sleeves.size(), 2u);
+    ASSERT_EQ(tube.rings.size(), 1u);
+    expectNear(tube.rings[0].center_mm, b);
+    EXPECT_NEAR(norm(tube.rings[0].axis), 1.0, k_exact_tol);
+}
+
+TEST(TelescopeTubeTest, TheSameInputGivesTheSameTube) {
+    std::vector<TubeSample> const path = telescopePath();
+    TelescopeTube const first = telescopeTube(path, 6);
+    TelescopeTube const second = telescopeTube(path, 6);
+    ASSERT_EQ(first.sleeves.size(), second.sleeves.size());
+    ASSERT_EQ(first.rings.size(), second.rings.size());
+    for (std::size_t k = 0; k < first.sleeves.size(); ++k) {
+        EXPECT_EQ(first.sleeves[k].end_mm.x, second.sleeves[k].end_mm.x);
+        EXPECT_EQ(first.sleeves[k].end_radius_mm, second.sleeves[k].end_radius_mm);
     }
 }
 
