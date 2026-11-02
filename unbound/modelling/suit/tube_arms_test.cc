@@ -77,7 +77,7 @@ TEST(TubeArmTest, TheLeftTubeIsTheRightTubesMirrorImage) {
             EXPECT_EQ(l.radius, r.radius);
             EXPECT_EQ(l.base_flatten, r.base_flatten);
             EXPECT_GT(r.radius, 0 * mm);
-            EXPECT_GT(r.base.right, 0 * mm) << "the right tube roots on the pack's right side";
+            EXPECT_GT(r.base.right, 0 * mm) << "the right tube roots right of the spine";
             EXPECT_NEAR(lengthOf(r.base_tangent), 1000.0, 1.0);
         }
     }

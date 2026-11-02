@@ -340,7 +340,7 @@ constexpr int k_breastplate_cols = 7;
 constexpr double k_breastplate_span = 0.85;
 /// \brief A shoulder strap's fan rows (every 30 degrees from the front over the top to the back),
 ///   its rows in all (the fan's first replaced by a front cast onto the breastplate, one back row
-///   onto the pack's top edge added) and half width (mm).
+///   onto the back at the pack's top face height added) and half width (mm).
 constexpr int k_strap_fan_rows = 7;
 constexpr int k_strap_rows = k_strap_fan_rows + 1;
 constexpr double k_strap_half_width_mm = 25.0;
@@ -525,7 +525,7 @@ EntityMeshData breastplate(CastFrame const& frame, TorsoBox const& box, double t
 ///   strap starts lying on the breastplate's top edge); rows `i = 1 .. k_strap_fan_rows - 1` cast
 ///   at angle `i * 30` degrees from the front over the top toward `(x, top_y, depth_z)`, offset
 ///   `k_plate_seat_gap`; then one row cast from behind along `+z` at the pack's top face height
-///   `pack_top_y`, offset `k_plate_seat_gap` (the strap ends on the pack's top edge).
+///   `pack_top_y`, offset `k_plate_seat_gap` (the strap ends on the back).
 EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_y, double depth_z,
                              double plate_top_y, double pack_top_y, double thickness) {
     double const gap = mmD(k_plate_seat_gap);
@@ -854,8 +854,8 @@ EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint, BodyPar
 
 /// \brief The yoke's armour in the chest bone's frame (rest joint `joint`): the right shoulder
 ///   strap at `strap_x` then the left (the right mirrored in `x`), cast onto `strap_parts`, the
-///   core chest, yoke and pack in that order.
-EntityMeshData yokeArmour(std::array<BodyPart, 3> const& strap_parts, FrameOffsetMm joint,
+///   core chest then yoke.
+EntityMeshData yokeArmour(std::array<BodyPart, 2> const& strap_parts, FrameOffsetMm joint,
                           double strap_x, ArmorLayout const& layout) {
     CastFrame const frame{.parts = strap_parts, .joint = joint};
     TorsoBox const chest = torsoBox(strap_parts[0], joint);
@@ -931,7 +931,7 @@ struct PartContext {
     double shin_overshoot;
     double foot_growth;
     bool skin_boot;
-    std::array<BodyPart, 3> strap_parts;
+    std::array<BodyPart, 2> strap_parts;
     BodyPart upper_arm;
     BodyPart core_upper_arm;
     std::array<BodyPart, 2> hip_parts;
@@ -2836,7 +2836,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     double neck_radius = 0.0;
     double shoulder_x = 0.0;
     ArmorLayout const layout = armorLayout(suit);
-    std::array<BodyPart, 3> strap_parts{};
+    std::array<BodyPart, 2> strap_parts{};
     BodyPart upper_arm{};
     BodyPart core_upper_arm{};
     std::array<BodyPart, 2> hip_parts{};
@@ -2849,7 +2849,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_chest) strap_parts[0] = part;
         if (part.kind == BodyPartKind::k_yoke) strap_parts[1] = part;
-        if (part.kind == BodyPartKind::k_backpack) strap_parts[2] = part;
         if (part.kind == BodyPartKind::k_thigh && part.side == BodySide::k_right) {
             thigh_radius = radiusMm(part);
             hip_parts[1] = part;
@@ -2950,7 +2949,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].kind != BodyPartKind::k_backpack) continue;
-        EntityMeshData slot = buildPackRidgeMesh(suit, chest_joint);
+        EntityMeshData slot = style.armour == render::ArmourStyle::k_faceted_plates
+                                  ? buildPackRidgeMesh(suit, chest_joint)
+                                  : buildSpineRidgeMesh(suit, chest_joint);
         for (ArmSocket const& socket : armSockets(suit)) {
             appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
         }

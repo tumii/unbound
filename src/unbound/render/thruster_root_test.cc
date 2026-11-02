@@ -332,5 +332,15 @@ TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheDrawnRidge) {
     });
 }
 
+TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheSpineRidge) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        for (TubeSample const& sample : restTrunk(pod, root)) {
+            V const& p = sample.center_mm;
+            EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                << "arc " << sample.arc_mm;
+        }
+    });
+}
+
 }  // namespace
 }  // namespace unbound::render

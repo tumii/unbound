@@ -68,7 +68,7 @@ struct ThrusterRoot {
 ///   covered), `(p - point) · tangent > 0`. At rest, along `k_thruster_idle_axis`, no
 ///   sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
 ///   radius plus `k_root_sink_mm`, and no sample's centre lies inside the drawn ridge
-///   (`packRidgeOutsideMm`, render/pack_ridge.hpp). A cast that
+///   (`packRidgeOutsideMm`, `spineRidgeOutsideMm`, render/pack_ridge.hpp). A cast that
 ///   misses is a programming error on a shipped suit: the first call throws
 ///   `std::bad_optional_access`. Thread safe, deterministic.
 [[nodiscard]] std::span<ThrusterRoot const> thrusterRoots(suit::SuitType suit);

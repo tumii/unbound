@@ -16,8 +16,8 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The CORE-style aux arms: one flexible, extensible tube per stow slot and side, rooted on the
-// backpack's side, and the keys of the path a stowed gun takes between its stow and the hands.
-// Plain data and constexpr lookups; the poses built on it are animation/tube_switch.hpp's.
+// back beside the spine, and the keys of the path a stowed gun takes between its stow and the
+// hands. Plain data and constexpr lookups; the poses built on it are animation/tube_switch.hpp's.
 // Every point and direction here is in the body frame: origin the feet, axes the heading's right,
 // horizontal forward and world up.
 namespace unbound {
@@ -34,12 +34,12 @@ enum class TubeSide : U8 { k_right, k_left };
 /// \brief How many `StowSlot` values there are.
 inline constexpr std::size_t k_stow_slot_count = 2;
 
-/// \brief A tube's root on the pack and its section, body frame.
-/// \detail `base` is the root on the pack's side edge, `base_tangent` the direction the tube
-///   leaves the pack in, `radius` its round section's radius, `base_flatten` the base section's
-///   width : depth ratio (the base is that much wider than deep, so it sits between body and gun;
-///   the section rounds out along the tube), and `rest_end` where the free tube's end rests (its U
-///   around the pack side).
+/// \brief A tube's root on the back and its section, body frame.
+/// \detail `base` is the root on the back against the spine ridge's flank, `base_tangent` the
+///   direction the tube leaves it in, `radius` its round section's radius, `base_flatten` the base
+///   section's width : depth ratio (the base is that much wider than deep, so it sits between body
+///   and gun; the section rounds out along the tube), and `rest_end` where the free tube's end
+///   rests (its U around the pack side).
 struct TubeArmGeometry {
     FrameOffsetMm base;
     DirectionMilli base_tangent;
@@ -104,25 +104,26 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 /// \detail The stows lie across the pack, barrel left, grip back (`tubeStowKey`). The swing points
 ///   back with the grip up, just behind and right of the stows' right ends. `hand_over` points down
 ///   beside the right hip with the grip back; `take_over` lies in front of the upper chest at or
-///   just above shoulder height, pointing left with the grip down. The tube bases sit on the pack's
-///   side edges at the slot's stow height, leaving out and back; the rest ends hang 80 mm out,
-///   100 mm back and 90 mm below them. `stow_right` is 0 on every row; on the heavy that leaves
-///   every hanging large gun 15 mm into the medium chaingun's medium stow (accepted, asserted in
-///   arm_layout_test; any `stow_right` that clears it puts the medium stows into the right shoulder
-///   thruster's downward jet). Small and medium stows of one suit may overlap each other
-///   (accepted; no tool measures their depth).
-///   Measured on these rows by `tools/arm_layout --tubes --report` (animation/tube_layout.hpp, 15
-///   mm surface sampling, both paths every 2 ms at pitch 0), every gun of `tubeSlotGuns`; measured,
-///   not promised (developer decision): the folded gun box grown by 5 mm against the core body,
-///   main orbs and waist orbs, least per suit and slot: light small body 0.0, main 12.3 (2 ms in);
-///   medium small body 0.0, main -1.3 (148 ms out); medium medium body 0.0, main 128.9;
-///   heavy small body -2.7 (2 ms in), main -53.0 (2 ms in), waist -47.6 (134 ms out); heavy medium
-///   body -2.0 (148 ms out), main 76.1, waist -22.3 (28 ms in). Promised and asserted: every hand
-///   target at the keys within `k_hold_reach_fraction` of its arm's reach, and the driven point
-///   (rear face, muzzle face on the outgoing tube leg) at most 18.7 mm per ms (pitches -60, 0, 60).
-///   The tubes stretch at most 4.84 times their rest length. Asserted: the utility arm, blended
-///   from `k_idle` toward `k_switch_lift` by the lift weight at every 1 ms, keeps clear of the gun
-///   box on both paths
+///   just above shoulder height, pointing left with the grip down. The tube bases sit on the back
+///   against the spine ridge's flank at the slot's stow height: `right` the smallest multiple of 5
+///   at or past the ridge's half width there, `forward` 8 mm inside the core back, leaving out
+///   along the back (a steeper tangent would drive the tube into the gun's pack-side face). The
+///   rest ends stay beside the back, below and behind. `stow_right` is 0 on every row; on the heavy
+///   that leaves every hanging large gun 15 mm into the medium chaingun's medium stow (accepted,
+///   asserted in arm_layout_test; any `stow_right` that clears it puts the medium stows into the
+///   right shoulder thruster's downward jet). Small and medium stows of one suit may overlap each
+///   other (accepted; no tool measures their depth). Measured on these rows by `tools/arm_layout
+///   --tubes --report` (animation/tube_layout.hpp, 15 mm surface sampling, both paths every 2 ms at
+///   pitch 0), every gun of `tubeSlotGuns`; measured, not promised (developer decision): the folded
+///   gun box grown by 5 mm against the core body, main orbs and waist orbs, least per suit and
+///   slot: light small body 0.0, main 29.0 (2 ms in); medium small body 0.0, main 0.0 (0 ms);
+///   medium medium body 0.0, main 128.9; heavy small body -2.7 (2 ms in), main -42.7 (2 ms in),
+///   waist -47.6 (134 ms out); heavy medium body -2.0 (148 ms out), main 76.1, waist -22.3 (28 ms
+///   in). Promised and asserted: every hand target at the keys within `k_hold_reach_fraction` of
+///   its arm's reach, and the driven point (rear face, muzzle face on the outgoing tube leg) at
+///   most 18.7 mm per ms (pitches -60, 0, 60). The tubes stretch at most 3.16 times their rest
+///   length. Asserted: the utility arm, blended from `k_idle` toward `k_switch_lift` by the lift
+///   weight at every 1 ms, keeps clear of the gun box on both paths
 ///   (`measureLiftArmClearance`); least per suit and slot: light 197.1 mm, medium small 194.6,
 ///   medium medium 25.0 (at rest), heavy small 232.8, heavy medium 75.6 (149 ms, lift 0.22).
 ///   The tubes' own clearance per path is in the report.
@@ -134,8 +135,8 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
                     .right_tube =
-                        {.base = {.right = 127 * mm, .forward = -125 * mm, .up = 1080 * mm},
-                         .base_tangent = {707, -707, 0},
+                        {.base = {.right = 40 * mm, .forward = -78 * mm, .up = 1080 * mm},
+                         .base_tangent = {940, -342, 0},
                          .radius = 14 * mm,
                          .base_flatten = 2,
                          .rest_end = {.right = 207 * mm, .forward = -225 * mm, .up = 990 * mm}}},
@@ -152,8 +153,8 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
                     .right_tube =
-                        {.base = {.right = 136 * mm, .forward = -153 * mm, .up = 1200 * mm},
-                         .base_tangent = {707, -707, 0},
+                        {.base = {.right = 50 * mm, .forward = -92 * mm, .up = 1200 * mm},
+                         .base_tangent = {940, -342, 0},
                          .radius = 16 * mm,
                          .base_flatten = 2,
                          .rest_end = {.right = 216 * mm, .forward = -253 * mm, .up = 1110 * mm}}},
@@ -163,8 +164,8 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
                     .right_tube =
-                        {.base = {.right = 147 * mm, .forward = -153 * mm, .up = 1475 * mm},
-                         .base_tangent = {707, -707, 0},
+                        {.base = {.right = 75 * mm, .forward = -110 * mm, .up = 1475 * mm},
+                         .base_tangent = {940, -342, 0},
                          .radius = 16 * mm,
                          .base_flatten = 2,
                          .rest_end = {.right = 227 * mm, .forward = -253 * mm, .up = 1385 * mm}}}}},
@@ -180,8 +181,8 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
                     .right_tube =
-                        {.base = {.right = 151 * mm, .forward = -195 * mm, .up = 1280 * mm},
-                         .base_tangent = {707, -707, 0},
+                        {.base = {.right = 60 * mm, .forward = -115 * mm, .up = 1280 * mm},
+                         .base_tangent = {940, -342, 0},
                          .radius = 18 * mm,
                          .base_flatten = 2,
                          .rest_end = {.right = 231 * mm, .forward = -295 * mm, .up = 1190 * mm}}},
@@ -191,8 +192,8 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
                     .right_tube =
-                        {.base = {.right = 204 * mm, .forward = -195 * mm, .up = 1635 * mm},
-                         .base_tangent = {707, -707, 0},
+                        {.base = {.right = 95 * mm, .forward = -146 * mm, .up = 1635 * mm},
+                         .base_tangent = {940, -342, 0},
                          .radius = 18 * mm,
                          .base_flatten = 2,
                          .rest_end = {.right = 284 * mm, .forward = -295 * mm, .up = 1545 * mm}}}}},

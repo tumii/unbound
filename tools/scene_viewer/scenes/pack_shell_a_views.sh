@@ -4,11 +4,13 @@
 # nothing stowed) and "default" (the suit's default loadout), views "back" (body-frame camera
 # 2.5 m behind at 1.3 m), "side" (2.5 m to the right, level with the back) and "three_quarter"
 # (behind, right and above).
-# Correct: one team-colour ridge along the upper spine, joined to the body, down to the stows and
-# nothing below; the lower back is bare suit with the thruster roots; no shoulder wing, no cup at
-# any orb or trunk; stowed guns lie on the ridge.
-# Wrong: a floating tube root; a stowed gun with nothing behind it; a hole in the back; a slab below
-# the lowest stow.
+# Correct on CORE and DEEP: one narrow rounded team-colour ridge along the upper spine, deepest high
+# up, fading into the back at the stow floor, bare back either side; tubes grow from beside it. On
+# MERC: the wide panel, cut at the stow floor, tubes leaving near its side edges. On all: the lower
+# back is bare suit with the thruster roots; no shoulder wing, no cup at any orb or trunk.
+# Wrong: a floating or buried tube root; a stowed gun through the ridge; a gap between ridge and
+# back in the side view; a hole in the back; a square edge on the ridge; a tube leaving through the
+# middle of MERC's panel; a slab below the lowest stow.
 # Over-corrected: the ridge gone above the stows.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
