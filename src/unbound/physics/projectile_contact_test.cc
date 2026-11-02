@@ -1289,7 +1289,8 @@ std::int32_t hitpointsOf(PlayerState const& a) {
     return a.live.vitals.shield + a.live.vitals.armor;
 }
 
-// llround(bluntHitpoints(agent mass · |Δv|)): a bouncing contact's documented demand.
+// llround(bluntHitpoints(agent mass · |Δv|)) less the suit's armor damage reduction: what a
+// bouncing contact removes from an agent with no shield.
 std::int64_t bouncingDemand(PlayerState const& before, PlayerState const& after) {
     Vec3<ExactSpeed> const dv = after.live.body.velocity - before.live.body.velocity;
     double const x = static_cast<double>(dv.x.numerical_value_in(mm / s));
@@ -1297,7 +1298,8 @@ std::int64_t bouncingDemand(PlayerState const& before, PlayerState const& after)
     double const z = static_cast<double>(dv.z.numerical_value_in(mm / s));
     MomentumF64 const j{suit::describe(before.spawn.suit_type).mass *
                         std::sqrt(x * x + y * y + z * z) * mm / s};
-    return std::llround(bluntHitpoints(j));
+    return std::llround(bluntHitpoints(j)) -
+           suit::describe(before.spawn.suit_type).armor_damage_reduction;
 }
 
 }  // namespace
@@ -1361,7 +1363,8 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
         Speed const relative_speed =
             magnitude(Vec3<Speed>{sweeping.live.velocity} - Vec3<Speed>{before.live.body.velocity});
         EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]),
-                  directImpactHitpoints(w, relative_speed))
+                  directImpactHitpoints(w, relative_speed) -
+                      suit::describe(before.spawn.suit_type).armor_damage_reduction)
             << static_cast<int>(w);
         expectZeroVelocity(agents[0].live.body.velocity);
     }

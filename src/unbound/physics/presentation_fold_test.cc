@@ -213,7 +213,7 @@ ProjectileState roundAt(WorldState const& world, std::uint64_t id, std::int64_t 
 WorldState twoHitWorld(int shield) {
     WorldState world;
     world.tick = tickFromNanos(0);
-    PlayerState target = makeAgent(0.0, 0.0, k_target, suit::SuitType::k_heavy);
+    PlayerState target = makeAgent(0.0, 0.0, k_target, suit::SuitType::k_light);
     target.spawn.team_id = 1;
     target.live.vitals.shield = shield;
     world.agents = {target};

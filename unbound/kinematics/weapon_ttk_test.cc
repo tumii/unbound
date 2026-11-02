@@ -300,7 +300,9 @@ TEST(WeaponTtk, HitsToKillIsTheSmallestShotCountCoveringThePool) {
             std::int64_t const n = hitsToKill(w.type, s.type);
             ASSERT_GE(n, 1) << w.name;
             EXPECT_GE(n * shot, pool(s)) << w.name << " vs " << s.name;
-            EXPECT_LT((n - 1) * shot, pool(s)) << w.name << " vs " << s.name;
+            std::int64_t const least_removed_per_shot =
+                shot - std::int64_t{2} * directHit(w.type)->pellets * s.armor_damage_reduction;
+            EXPECT_LT((n - 1) * least_removed_per_shot, pool(s)) << w.name << " vs " << s.name;
         }
     }
 }
@@ -539,22 +541,21 @@ TEST(WeaponTtk, TimeToKillIsTheFirstTickTheDocumentedDamageEventsReachTheKillPoo
         DirectHit const hit = *directHit(w.type);
         std::int64_t const delay = ticksCovering(hit.blast_delay);
         if (delay > 0) ++delayed;
-        std::int64_t const impact = std::int64_t{hit.pellets} * hit.impact_hp;
-        std::int64_t const blast = std::int64_t{hit.pellets} * hit.blast_hp;
         for (suit::SuitDescription const& s : suit::k_suits) {
             auto const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
             std::int64_t const last_tick = *shotTick(w.type, n - 1) + delay;
-            std::map<std::int64_t, std::int64_t> damage;
+            std::map<std::int64_t, std::pair<int, int>> pellets_on_tick;
             for (std::size_t k = 0; *shotTick(w.type, k) <= last_tick; ++k) {
                 std::int64_t const tick = *shotTick(w.type, k);
-                damage[tick] += impact;
-                if (blast > 0) damage[tick + delay] += blast;
+                pellets_on_tick[tick].first += hit.pellets;
+                if (hit.blast_hp > 0) pellets_on_tick[tick + delay].second += hit.pellets;
             }
-            std::int64_t dealt = 0;
+            Target target{s};
             std::int64_t kill_tick = -1;
-            for (auto const& [tick, hp] : damage) {
-                dealt += hp;
-                if (dealt >= killHitpoints(s.type)) {
+            for (auto const& [tick, pellets] : pellets_on_tick) {
+                for (int p = 0; p < pellets.first; ++p) target.take(hit.impact_hp);
+                for (int p = 0; p < pellets.second; ++p) target.take(hit.blast_hp);
+                if (target.dead()) {
                     kill_tick = tick;
                     break;
                 }

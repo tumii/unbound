@@ -105,8 +105,10 @@ struct Measured {
 ///   (which fires only on a press) refires on every tick its slot is ready. The world is
 ///   free-heading: a clamped session projects the round onto its slice, which drops the muzzle's
 ///   sideways offset from the launch speed. Every non-lethal hit is checked against `directHit(w)`:
-///   a blast equals `blast_hp`; an impact lies in `[impact_hp, impact_hp + 1]`, because gravity
-///   adds a little speed to a falling round in flight and can round its hit up by one.
+///   a blast's `amount` lies in `[blast_hp - r, blast_hp]` and an impact's in `[impact_hp - r,
+///   impact_hp + 1]`, `r` being the target suit's reduction, which a hit pays only on what reaches
+///   armor; gravity adds a little speed to a falling round in flight and can round its hit up by
+///   one.
 Measured holdFireAt(WeaponType w, suit::SuitType suit) {
     Measured out;
     std::optional<std::pair<Loadout, InventorySlot>> const setup = heavyLoadoutWith(w);
@@ -115,6 +117,7 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
         return out;
     }
     DirectHit const hit = *directHit(w);
+    std::int32_t const reduction = suit::describe(suit).armor_damage_reduction;
     bool const exploding = extension<weapon::Explosion>(w) != nullptr;
     GameMap const map = flatFloor();
     ExactLength const half_gap = (exploding ? 5'000 : 1'500) * mm;
@@ -167,10 +170,11 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
             }
             if (dead) continue;
             if (d.source == DamageSource::k_explosion) {
-                EXPECT_EQ(d.amount, hit.blast_hp) << "tick " << t;
+                EXPECT_GE(d.amount, hit.blast_hp - reduction) << "tick " << t;
+                EXPECT_LE(d.amount, hit.blast_hp) << "tick " << t;
             } else {
                 EXPECT_EQ(d.source, DamageSource::k_projectile) << "tick " << t;
-                EXPECT_GE(d.amount, hit.impact_hp) << "tick " << t;
+                EXPECT_GE(d.amount, hit.impact_hp - reduction) << "tick " << t;
                 EXPECT_LE(d.amount, hit.impact_hp + 1) << "tick " << t;
             }
         }
@@ -200,7 +204,9 @@ TEST(WeaponTtkSimTest, DiscSOnAStationaryLightRemovesDirectPlusBlastInTheSameTic
     EXPECT_GT(m.first_tick_impact, 0);
     EXPECT_GE(m.first_tick_impact, hit.impact_hp);  // holdFireAt's band for a non-lethal impact
     EXPECT_LE(m.first_tick_impact, hit.impact_hp + 1);
-    EXPECT_EQ(m.first_tick_blast, hit.blast_hp);
+    EXPECT_GE(m.first_tick_blast,
+              hit.blast_hp - suit::describe(suit::SuitType::k_light).armor_damage_reduction);
+    EXPECT_LE(m.first_tick_blast, hit.blast_hp);
     EXPECT_EQ(m.first_tick_removed, m.first_tick_impact + m.first_tick_blast);
 }
 
