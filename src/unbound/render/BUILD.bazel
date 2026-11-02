@@ -1229,6 +1229,26 @@ cc_test(
     ],
 )
 
+# Where a thruster grows from the drawn body: cast once per suit, pure.
+cc_library(
+    name = "thruster_root",
+    srcs = ["thruster_root.cpp"],
+    hdrs = ["thruster_root.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":surface_hit",
+        ":thruster_stalk",
+        "//src/unbound/animation:thruster_firing",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The contact shadow under a mesh suit: pure, render -> common, state, world.
 cc_library(
     name = "contact_shadow",
