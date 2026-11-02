@@ -123,6 +123,7 @@ struct DirectHit {
 ///   the longest gap between two consecutive damage events is below `k_shield_regen_delay` (the
 ///   leaf test checks it). Pure.
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.
+/// \todo ISSUE 26-11-03-00 TTK walk's cut-off is not a bound once a reduction is above 0
 [[nodiscard]] std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType suit);
 
 }  // namespace unbound
