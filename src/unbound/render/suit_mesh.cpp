@@ -325,11 +325,32 @@ constexpr int k_deep_chest_shell_rows = 5;
 constexpr int k_deep_chest_shell_cols = 9;
 constexpr double k_deep_chest_shell_span = 0.9;
 constexpr double k_deep_chest_shell_point_share = -0.85;
-/// \brief `shape` with a shell's glow: lit underside, and the whole outline a bevelled lit rim.
-ShellPlateShape glowing(ShellPlateShape shape) {
-    shape.underside_tone = MeshTone::k_emissive;
+/// \brief The fixed-point steps that solve a chest shell point's cast (converged on the rounding).
+constexpr int k_chest_shell_seat_steps = 6;
+/// \brief The chin plates' rim band (mm): a quieter line than the other shells', so the optics
+///   stay the brightest thing on the head.
+constexpr float k_chin_rim_band_mm = 3.0f;
+/// \brief The most of a shell's shortest grid chord its rim band may take, below
+///   `buildShellPlate`'s half.
+constexpr double k_shell_rim_chord_share = 0.45;
+/// \brief `shape` with a shell's glow: the whole outline a bevelled lit rim of `band` (at most
+///   `k_shell_rim_chord_share` of the shortest grid chord), turning over the edge into a lit band
+///   on the inner face, the rest of the inner face an ember.
+ShellPlateShape glowing(ShellPlateShape shape, float band = k_shell_rim_band_mm) {
+    shape.underside_tone = MeshTone::k_ember;
     shape.lip_tone = MeshTone::k_emissive;
-    shape.rim_band_mm = k_shell_rim_band_mm;
+    double shortest = std::numeric_limits<double>::infinity();
+    auto const point = [&](int i, int j) { return toP3(shape.inner[(i * shape.cols) + j]); };
+    for (int i = 0; i < shape.rows; ++i) {
+        for (int j = 0; j < shape.cols; ++j) {
+            if (i + 1 < shape.rows)
+                shortest = std::min(shortest, lengthP(point(i + 1, j) - point(i, j)));
+            if (j + 1 < shape.cols)
+                shortest = std::min(shortest, lengthP(point(i, j + 1) - point(i, j)));
+        }
+    }
+    shape.rim_band_mm =
+        static_cast<float>(std::min(static_cast<double>(band), k_shell_rim_chord_share * shortest));
     shape.lip_edge_thickness =
         static_cast<float>(static_cast<double>(shape.thickness) -
                            chevronLipRise(static_cast<double>(shape.thickness)));
@@ -570,11 +591,32 @@ EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double
     return mesh;
 }
 
+/// \brief The inner point of DEEP's chest shell at `(x, y)` relative to `box`'s centre: a front
+/// cast
+///   at the height `y` clamped below the chest's top rounding, its `x` solved so the point moved
+///   `offset` along the hit's normal lands at `x`, then placed at `y` with that normal. So the
+///   plate follows the chest's curve across and no grid point falls over the top corner.
+std::optional<SeatedPoint> chestShellSeat(CastFrame const& frame, TorsoBox const& box, double x,
+                                          double y, double offset) {
+    double const cast_y = std::min(y, box.half.y - box.rounding);
+    double cast_x = x;
+    std::optional<SeatedPoint> seated;
+    for (int k = 0; k < k_chest_shell_seat_steps; ++k) {
+        seated = frontSeat(frame, box, cast_x, cast_y, offset);
+        if (!seated.has_value()) return std::nullopt;
+        cast_x += x - (seated->point.x - box.center.x);
+    }
+    seated->point.x = box.center.x + x;
+    seated->point.y = box.center.y + y;
+    return seated;
+}
+
 /// \brief DEEP's chest shell on `box`, one curved chevron: `k_deep_chest_shell_rows` x
 ///   `k_deep_chest_shell_cols`, with the reach `R(y) = k_deep_chest_shell_span hx(y)`, the ends'
 ///   height `y_e = hy - rounding / 4`, the drop `D = k_chevron_drop_slope R(y_e)` and at column `j`
 ///   of half count `K`, `c = |j - K| / K`: rows even from `top(c) = y_e - D (1 - c)` down to
-///   `bottom(c) = k_deep_chest_shell_point_share hy + D c`, `x = (-1 + j / K) R(y)`; offset
+///   `bottom(c) = k_deep_chest_shell_point_share hy + D c`, `x = (-1 + j / K) R(y)`, placed by
+///   `chestShellSeat`; offset
 ///   `k_plate_seat_gap + 4 t + k_shell_gap`, two `k_chest_shell_layer` layers on `k_undersuit`
 ///   standoffs `3 t + k_shell_gap` long, glowing. Empty when a cast misses.
 EntityMeshData chestShell(CastFrame const& frame, TorsoBox const& box, double thickness) {
@@ -602,7 +644,7 @@ EntityMeshData chestShell(CastFrame const& frame, TorsoBox const& box, double th
             double const y = top - ((top - bottom) * i / (k_deep_chest_shell_rows - 1));
             double const reach = k_deep_chest_shell_span * halfWidthAt(box, y);
             double const x = (-1.0 + (static_cast<double>(j) / half_cols)) * reach;
-            std::optional<SeatedPoint> const seated = frontSeat(frame, box, x, y, offset);
+            std::optional<SeatedPoint> const seated = chestShellSeat(frame, box, x, y, offset);
             if (!seated.has_value()) return {};
             shape.inner.push_back(toFloat3(seated->point));
             shape.normal.push_back(toFloat3(seated->normal));
@@ -1678,7 +1720,7 @@ EntityMeshData chinPlates(suit::SuitType suit, FrameOffsetMm joint,
                 shape.normal.push_back(toFloat3(normal));
             }
         }
-        appendMesh(mesh, buildShellPlate(glowing(std::move(shape))));
+        appendMesh(mesh, buildShellPlate(glowing(std::move(shape), k_chin_rim_band_mm)));
     }
     return mesh;
 }

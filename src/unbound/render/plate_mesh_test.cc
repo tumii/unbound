@@ -678,8 +678,11 @@ TEST(BuildShellPlateRimTest, TheUndersideAndTheRimToneTheirOwnFaces) {
     EntityMeshData const m = buildShellPlate(s);
     std::size_t const r = k_rim_rows - 1;
     std::size_t const c = k_rim_cols - 1;
-    EXPECT_EQ(countTone(m, MeshTone::k_emissive), 6u * r * c);
-    EXPECT_EQ(countTone(m, MeshTone::k_secondary), 6u * ((2 * (r + c)) - 4 + (2 * (r + c))));
+    std::size_t const ring = (2 * (r + c)) - 4;
+    EXPECT_EQ(countTone(m, MeshTone::k_emissive), 6u * ((r * c) - ring))
+        << "the underside's tone holds inside the ring";
+    EXPECT_EQ(countTone(m, MeshTone::k_secondary), 6u * ((2 * ring) + (2 * (r + c))))
+        << "the rim turns over the edge";
 }
 
 TEST(BuildShellPlateRimTest, AZeroBandGivesTheUnrefinedMesh) {
