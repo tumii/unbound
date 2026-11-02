@@ -525,7 +525,7 @@ EntityMeshData breastplate(CastFrame const& frame, TorsoBox const& box, double t
 ///   strap starts lying on the breastplate's top edge); rows `i = 1 .. k_strap_fan_rows - 1` cast
 ///   at angle `i * 30` degrees from the front over the top toward `(x, top_y, depth_z)`, offset
 ///   `k_plate_seat_gap`; then one row cast from behind along `+z` at the pack's top face height
-///   `pack_top_y`, offset `k_plate_seat_gap` (the strap ends on the pack's top edge).
+///   `pack_top_y`, offset `k_plate_seat_gap` (the strap ends on the back).
 EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_y, double depth_z,
                              double plate_top_y, double pack_top_y, double thickness) {
     double const gap = mmD(k_plate_seat_gap);
@@ -854,9 +854,8 @@ EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint, BodyPar
 
 /// \brief The yoke's armour in the chest bone's frame (rest joint `joint`): the right shoulder
 ///   strap at `strap_x` then the left (the right mirrored in `x`), cast onto `strap_parts`, the
-///   core chest, yoke and third part (the pack, or the chest again on a suit without the panel) in
-///   that order.
-EntityMeshData yokeArmour(std::array<BodyPart, 3> const& strap_parts, FrameOffsetMm joint,
+///   core chest then yoke.
+EntityMeshData yokeArmour(std::array<BodyPart, 2> const& strap_parts, FrameOffsetMm joint,
                           double strap_x, ArmorLayout const& layout) {
     CastFrame const frame{.parts = strap_parts, .joint = joint};
     TorsoBox const chest = torsoBox(strap_parts[0], joint);
@@ -932,7 +931,7 @@ struct PartContext {
     double shin_overshoot;
     double foot_growth;
     bool skin_boot;
-    std::array<BodyPart, 3> strap_parts;
+    std::array<BodyPart, 2> strap_parts;
     BodyPart upper_arm;
     BodyPart core_upper_arm;
     std::array<BodyPart, 2> hip_parts;
@@ -2837,7 +2836,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     double neck_radius = 0.0;
     double shoulder_x = 0.0;
     ArmorLayout const layout = armorLayout(suit);
-    std::array<BodyPart, 3> strap_parts{};
+    std::array<BodyPart, 2> strap_parts{};
     BodyPart upper_arm{};
     BodyPart core_upper_arm{};
     std::array<BodyPart, 2> hip_parts{};
@@ -2850,7 +2849,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_chest) strap_parts[0] = part;
         if (part.kind == BodyPartKind::k_yoke) strap_parts[1] = part;
-        if (part.kind == BodyPartKind::k_backpack) strap_parts[2] = part;
         if (part.kind == BodyPartKind::k_thigh && part.side == BodySide::k_right) {
             thigh_radius = radiusMm(part);
             hip_parts[1] = part;
@@ -2871,7 +2869,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                 static_cast<int>(std::floor(std::min(radiusMm(part), thigh_radius))) * mm;
         }
     }
-    if (style.armour != render::ArmourStyle::k_faceted_plates) strap_parts[2] = strap_parts[0];
     PartContext const context{
         .layout = layout,
         .forearm_hull = forearmHull(suit, BodySide::k_right),

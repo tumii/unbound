@@ -451,8 +451,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     0`) to `A.abdomen_bottom_span_percent / 100` (`k = n - 1`; one chevron takes the top
 ///     value), spans `s_k` themselves (no breastplate), row offsets `g_s + 2 t`, interpolated, and
 ///     `g_s`; lips as the chest's, the same lit-vertex rule;
-///   - `k_yoke` (in the chest bone's frame, casts onto `{C, Y, K}`, the core chest, yoke and pack
-///     parts, with `K` the core chest again unless `style.armour == k_faceted_plates`; `x_s =
+///   - `k_yoke` (in the chest bone's frame, casts onto `{C, Y}`, the core chest and yoke parts;
+///     `x_s =
 ///     (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a` the right
 ///     `k_shoulder_joint` part's centre): base as every anatomy part. Armour the two shoulder
 ///     straps, the right (`+x`) one first, the left one the right mirrored in `x`: 8 rows x 2
@@ -464,8 +464,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     + hy, Y.z)` (the chest's top-face height, the yoke's depth centre), offset `g_s`; row 7 cast
 ///     from behind along `+z` at the pack's top face height (the yoke's bottom face) from `(x, Y.y
 ///     - Y.hy, Y.z - 600)`, offset `g_s` (`2 * 36 * 7` vertices, none `k_emissive`): each strap
-///     starts on the breastplate's top edge, runs over the trapezius and ends on the pack's top
-///     edge with `style.armour == k_faceted_plates`, else on the back at the same height;
+///     starts on the breastplate's top edge, runs over the trapezius and ends on the back at the
+///     pack's top face height;
 ///   - torso clearance: at rest, every `k_chest`, `k_yoke`, `k_abdomen`, `k_pelvis` and `k_thigh`
 ///     armour vertex moved into the body frame lies outside every firable column
 ///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`; the heavy's waist orbs fire down beside
@@ -473,9 +473,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     at least `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)`
 ///     (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
 ///     + k_pack_orb_gap_mm` for every orb of `suitThrusters(suit)`, centre `c`, radius `R`; it
-///     holds by the distances). The straps end above the stow floor, on the pack part's top face
-///     with `style.armour == k_faceted_plates`, else on the back; their clearance from the drawn
-///     ridge (`packRidgeOutsideMm`, `spineRidgeOutsideMm`, render/pack_ridge.hpp) is not promised;
+///     holds by the distances). The straps end on the back above the stow floor; their clearance
+///     from the drawn ridge (`spineRidgeOutsideMm`, render/pack_ridge.hpp) is not promised;
 ///   - `k_neck`: armour empty (no plate band);
 ///   - `k_pelvis`, `k_thigh` (cast onto the core parts: there the visible undersuit lies on or
 ///     inside the core part, so plates seated on it lie close on what is drawn);

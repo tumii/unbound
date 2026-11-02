@@ -432,7 +432,11 @@ TEST_P(SpineRidgeTest, OneMillimetreInsideTheRearIsInsideBetweenTheBoundaryHeigh
     suit::SuitType const suit = GetParam();
     std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
     double const low = floorOf(suit) + (3.0 * k_pack_shell_mm);
-    double const high = topOf(suit) - (3.0 * k_pack_shell_mm);
+    bool const crowned = suit == suit::SuitType::k_heavy;
+    double const crown_bottom =
+        topOf(suit) - (k_spine_ridge_crown_share * spineRidgeHalfWidthMm(suit, topOf(suit)));
+    double const high =
+        std::min(topOf(suit) - (3.0 * k_pack_shell_mm), crowned ? crown_bottom : topOf(suit));
     int checked = 0;
     auto const check = [&](double u) {
         double const f = spineRidgeRearMm(suit, u) + 1.0;
