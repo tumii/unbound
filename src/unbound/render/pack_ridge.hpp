@@ -50,19 +50,21 @@ inline constexpr double k_spine_ridge_sink_mm = 18.0;
 ///   a share of the ridge's top half width.
 inline constexpr double k_spine_ridge_crown_share = 1.0;
 
-/// \brief The half width (mm) of the spine ridge of `suit` at body-frame height `up`:
+/// \brief The half width (mm) of the spine ridge's section of `suit` at body-frame height `up`:
 ///   `W_t (1 - x / 2)`, `W_t = k_spine_ridge_width_share * bodySilhouette(p).chest`, `x =
 ///   clamp((T - up) / (T - F), 0, 1)`, `T = L.backpack_top`, `F = stow_floor_up`, `p` the suit's
 ///   body proportions, `L = bodyLandmarks(p)`. So `W_t` at and above `T`, half of it at and below
-///   `F`, linear between. Pure.
+///   `F`, linear between. The drawn ridge is this wide up to `c`; above `c` on a suit without a
+///   socket on the ridge the crown scales it (`spineRidgeOutsideMm`). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] double spineRidgeHalfWidthMm(suit::SuitType suit, double up);
 
-/// \brief The `forward` (mm) of the spine ridge's rear on the mirror plane at height `up`:
+/// \brief The `forward` (mm) of the spine ridge's section rear on the mirror plane at height `up`:
 ///   `L.backpack_rear` for `x <= k_spine_ridge_knee_share`, then eased by `τ² (3 - 2 τ)`, `τ = (x -
 ///   κ) / (1 - κ)`, to the core back `-torsoHalfForwardAt(p, F)` at `x = 1`, with `x`, `L`, `p`
 ///   and `F` as `spineRidgeHalfWidthMm`, `κ = k_spine_ridge_knee_share`. Never decreases as `up`
-///   falls; never behind `L.backpack_rear`. Pure.
+///   falls; never behind `L.backpack_rear`. Above `c` on a suit without a socket on the ridge the
+///   crown scales the section's depth (`spineRidgeOutsideMm`). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] double spineRidgeRearMm(suit::SuitType suit, double up);
 
@@ -73,21 +75,22 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   `spineRidgeRearMm`, flat front `k_spine_ridge_sink_mm` inside the back, joined on the light
 ///   and medium to the socket's boss of `packBodyOutsideMm` at the ridge's top, cut at the stow
 ///   floor, carved by every firable column plus one `k_pack_cell_mm`. Those two suits end in a
-///   plane at `T`, the boss's seat. A suit without a socket on the ridge (the heavy) has no plane:
-///   from `c = T - h`, `h = k_spine_ridge_crown_share W_t`, width and depth close on an ellipse
-///   that reaches `T` on the flat front, and the solid equals the sectioned one below `c`. The back
-///   line under the
-///   section is linear in `x` between the core back at `T` and at `F`, so the surface does not
-///   stair-step on the integer profile. Consequences, with `t = k_pack_shell_mm`, `W_t`, `T`, `F`,
-///   `p`, `L` as `spineRidgeHalfWidthMm`:
+///   flat top at `T`, its edge rounded by `2 t`, the boss's seat. A suit without a socket on the
+///   ridge (the heavy) has no flat top: above `c = T - h`, `h = k_spine_ridge_crown_share W_t`, the
+///   crown scales the section's half width and depth by `sqrt(1 - ((u - c) / h)^2)`, so the solid
+///   closes by `T`; `T` is an upper bound, `smax_t` rounds the tip a little short of it. Below `c`
+///   the section is unscaled. The back line under the section is linear in `x` between the core
+///   back at `T` and at `F`, so the surface does not stair-step on the integer profile.
+///   Consequences, with `t = k_pack_shell_mm`, `W_t`, `T`, `F`, `p`, `L` as
+///   `spineRidgeHalfWidthMm`:
 ///   - `value(r) == value(-r)` exactly;
 ///   - every point below `F` is outside;
 ///   - every point with `|r| >= W_t + t` is outside (the back shows either side);
 ///   - every point behind `L.backpack_rear` and below `T - 3 t` is outside (the stows' plane);
 ///   - every point with `exhaustCarveMm(suitExhaustRays(suit), p) > -k_pack_cell_mm` is outside;
 ///   - `(0, spineRidgeRearMm(suit, u) + 1, u)` is inside for `F + 3 t <= u <= T - 3 t`, on a suit
-///     without a socket on the ridge only up to `min(T - 3 t, c)`, except
-///     within a column's rounded rim (`exhaustCarveMm(...) > -(k_pack_cell_mm + 2 t)` there);
+///     without a socket on the ridge only up to `min(T - 3 t, c)`, except within a column's rounded
+///     rim (`exhaustCarveMm(...) > -(k_pack_cell_mm + 2 t)` there);
 ///   - `(0, -torsoHalfForwardAt(p, u) + 1, u)`, one millimetre inside the core back, is inside for
 ///     `F + 4 t <= u <= T - 3 t` with the same exception: no gap between the ridge and the back
 ///     (on every suit, crown included; below `F + 4 t` the eased rear passes that point, with
