@@ -18,6 +18,7 @@
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/entity_effects.hpp"
+#include "src/unbound/render/tube_path.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
@@ -29,7 +30,7 @@
 
 // ArmMeshDraws' draw order, matching and frames against a SuitMeshTable built from armMeshSet with
 // made-up indices (no GPU), the fallback path, and A3: over the static pose set no element falls
-// back.
+// back. RobotArmCurve's knots and gripperMeshDraws' relation to armMeshDraws over the same poses.
 namespace unbound::render {
 namespace {
 
@@ -443,6 +444,204 @@ TEST(ArmMeshDrawsTest, A3NoPoseOfThePoseSetFallsBack) {
         }
     }
     EXPECT_GT(draws, poses);
+}
+
+struct ArmScene {
+    PlayerState state;
+    std::string what;
+};
+
+// Per suit: at rest, the windup and return of a throw, holding a flag, the arm gun, and the large
+// arm drawn where the suit has one.
+std::vector<ArmScene> armScenes(suit::SuitType suit) {
+    std::vector<ArmScene> scenes;
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_flag, ArmItem::k_grapple}) {
+        scenes.push_back({agent(suit, item, 0.0), "rest"});
+    }
+    for (int k = 1; k <= 4; ++k) {
+        PlayerState windup = agent(suit, ArmItem::k_grenade, 0.0);
+        windup.live.arm.charge_ns = (k * toNanos(k_arm_spinup_ns) / 4) * ns;
+        scenes.push_back({windup, "windup"});
+        PlayerState cooling = agent(suit, ArmItem::k_grenade, 0.0);
+        cooling.live.arm.cooldown_remaining =
+            (k * toNanos(armFireCooldownNs(ArmItem::k_grenade)) / 4) * ns;
+        scenes.push_back({cooling, "throw return"});
+    }
+    PlayerState gun = agent(suit, ArmItem::k_weapon, 0.0);
+    gun.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    scenes.push_back({gun, "arm gun"});
+    PlayerState drawn = agent(suit, ArmItem::k_grenade, 0.0);
+    if (std::optional<InventorySlot> const slot = largeSlot(drawn)) {
+        drawn.live.slots.current = static_cast<std::uint8_t>(*slot);
+        scenes.push_back({drawn, "large ready"});
+    }
+    return scenes;
+}
+
+std::optional<RobotArmCurve> curveOf(PlayerState const& state, RobotArm arm) {
+    return robotArmCurve(state, AgentPresentation{}, aimAt(state, 0.0), t0(), {}, {}, BodyMotion{},
+                         arm);
+}
+
+TEST(RobotArmCurveTest, KnotsAreTheArmsJointsThenTheGripperHub) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmScene const& scene : armScenes(suit)) {
+            for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + scene.what);
+                std::optional<ArmAndGripper> const a =
+                    posed(scene.state, aimAt(scene.state, 0.0), t0(), {}, arm);
+                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm);
+                ASSERT_EQ(curve.has_value(), a.has_value());
+                if (!a.has_value()) continue;
+                ASSERT_EQ(curve->knots_mm.size(), a->n + 1);
+                if (arm == RobotArm::k_large) EXPECT_EQ(curve->knots_mm.size(), 3u);
+                for (std::size_t i = 0; i < a->n; ++i) {
+                    expectVecNear(curve->knots_mm[i], mmVec(a->joint[i]), 1e-6, "joint");
+                }
+                expectVecNear(curve->knots_mm.back(), mmVec(a->gripper.hub_center), 1e-6, "hub");
+            }
+        }
+    }
+}
+
+TEST(RobotArmCurveTest, TheLargeArmOfTheLightAndMediumIsNullopt) {
+    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        EXPECT_FALSE(curveOf(agent(suit, ArmItem::k_grenade, 0.0), RobotArm::k_large).has_value());
+    }
+}
+
+TEST(RobotArmCurveTest, RootIsTheSegmentRadiusAndTipItsTentacleShare) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmScene const& scene : armScenes(suit)) {
+            for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
+                std::optional<ArmAndGripper> const a =
+                    posed(scene.state, aimAt(scene.state, 0.0), t0(), {}, arm);
+                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm);
+                if (!a.has_value()) continue;
+                ASSERT_TRUE(curve.has_value());
+                EXPECT_NEAR(curve->root_radius_mm, a->radius_mm, 1e-6);
+                EXPECT_DOUBLE_EQ(curve->tip_radius_mm,
+                                 k_tentacle_tip_share * curve->root_radius_mm);
+            }
+        }
+    }
+}
+
+TEST(RobotArmCurveTest, TheSampledPathRunsFromTheRootJointToTheHub) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmScene const& scene : armScenes(suit)) {
+            for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + scene.what);
+                std::optional<RobotArmCurve> const curve = curveOf(scene.state, arm);
+                if (!curve.has_value()) continue;
+                std::vector<CubicSpan> const spans = knotSpline(curve->knots_mm);
+                std::vector<TubeSample> const path =
+                    sampleTube(spans, k_tentacle_samples_per_span, curve->root_radius_mm,
+                               curve->tip_radius_mm);
+                ASSERT_FALSE(path.empty());
+                expectVecNear(path.front().center_mm, curve->knots_mm.front(), 1e-6, "root");
+                expectVecNear(path.back().center_mm, curve->knots_mm.back(), 1e-6, "hub");
+            }
+        }
+    }
+}
+
+void expectSameDraw(SuitMeshDraw const& got, SuitMeshDraw const& want) {
+    EXPECT_EQ(got.mesh, want.mesh);
+    expectPointNear(got.origin, want.origin, "origin");
+    expectVecNear(got.right, want.right, 1e-12, "right");
+    expectVecNear(got.up, want.up, 1e-12, "up");
+    expectVecNear(got.forward, want.forward, 1e-12, "forward");
+    EXPECT_EQ(got.skin, want.skin);
+}
+
+// `gripper` against the tail of `whole`: the draws, then each fallback list's tail.
+void expectGripperIsTail(ArmMeshDraws const& gripper, ArmMeshDraws const& whole) {
+    ASSERT_LE(gripper.draws.size(), whole.draws.size());
+    std::size_t const offset = whole.draws.size() - gripper.draws.size();
+    for (std::size_t i = 0; i < gripper.draws.size(); ++i) {
+        expectSameDraw(gripper.draws[i], whole.draws[offset + i]);
+    }
+    ASSERT_LE(gripper.fallback_balls.size(), whole.fallback_balls.size());
+    std::size_t const ball_offset = whole.fallback_balls.size() - gripper.fallback_balls.size();
+    for (std::size_t i = 0; i < gripper.fallback_balls.size(); ++i) {
+        expectPointNear(gripper.fallback_balls[i].center,
+                        whole.fallback_balls[ball_offset + i].center, "ball");
+    }
+    EXPECT_EQ(gripper.fallback_boxes.size(), whole.fallback_boxes.size());
+    EXPECT_TRUE(gripper.fallback_segments.empty());
+}
+
+ArmMeshDraws gripperOf(PlayerState const& state, SuitMeshTable const& table, RobotArm arm) {
+    return gripperMeshDraws(state, AgentPresentation{}, aimAt(state, 0.0), t0(), {}, {},
+                            BodyMotion{}, table, arm);
+}
+
+ArmMeshDraws wholeArmOf(PlayerState const& state, SuitMeshTable const& table, RobotArm arm) {
+    return armMeshDraws(state, AgentPresentation{}, aimAt(state, 0.0), t0(), {}, {}, BodyMotion{},
+                        table, arm);
+}
+
+TEST(GripperMeshDrawsTest, EqualsTheTailOfArmMeshDrawsFromTheHubBallOn) {
+    SuitMeshTable const table = armTable();
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmScene const& scene : armScenes(suit)) {
+            for (RobotArm const arm : {RobotArm::k_utility, RobotArm::k_large}) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + scene.what);
+                ArmMeshDraws const got = gripperOf(scene.state, table, arm);
+                std::optional<ArmAndGripper> const a =
+                    posed(scene.state, aimAt(scene.state, 0.0), t0(), {}, arm);
+                EXPECT_TRUE(noFallback(got));
+                if (!a.has_value()) {
+                    EXPECT_TRUE(got.draws.empty());
+                    continue;
+                }
+                EXPECT_EQ(got.draws.size(), 1 + std::size_t{a->gripper.count});
+                ASSERT_FALSE(got.draws.empty());
+                expectPointNear(got.draws.front().origin, a->gripper.hub_center, "hub ball");
+                expectGripperIsTail(got, wholeArmOf(scene.state, table, arm));
+            }
+        }
+    }
+}
+
+TEST(GripperMeshDrawsTest, WithNoBallMeshesOnlyTheHubFallsBack) {
+    SuitMeshTable table = armTable();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        table.arm[static_cast<std::size_t>(suit)].balls.clear();
+        PlayerState const state = agent(suit, ArmItem::k_grenade, 0.0);
+        ArmMeshDraws const got = gripperOf(state, table, RobotArm::k_utility);
+        GripperPose const g = utilityGripperPose(state, aimAt(state, 0.0), t0(), {}, BodyMotion{});
+        ASSERT_EQ(got.fallback_balls.size(), 1u);
+        expectPointNear(got.fallback_balls[0].center, g.hub_center, "hub");
+        EXPECT_NEAR(lengthMm(got.fallback_balls[0].radius), lengthMm(g.hub_radius), 1e-6);
+        expectGripperIsTail(got, wholeArmOf(state, table, RobotArm::k_utility));
+    }
+}
+
+TEST(GripperMeshDrawsTest, WithNoBlockMeshesEveryPartFallsBackAsInArmMeshDraws) {
+    SuitMeshTable table = armTable();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        table.arm[static_cast<std::size_t>(suit)].blocks.clear();
+        PlayerState const state = agent(suit, ArmItem::k_grenade, 0.0);
+        ArmMeshDraws const got = gripperOf(state, table, RobotArm::k_utility);
+        GripperPose const g = utilityGripperPose(state, aimAt(state, 0.0), t0(), {}, BodyMotion{});
+        EXPECT_EQ(got.fallback_boxes.size(), g.count);
+        EXPECT_EQ(got.draws.size(), 1u);
+        expectGripperIsTail(got, wholeArmOf(state, table, RobotArm::k_utility));
+    }
+}
+
+TEST(GripperMeshDrawsTest, ArmSegmentsThatFallBackStayOutOfTheGrippersLists) {
+    SuitMeshTable table = armTable();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        table.arm[static_cast<std::size_t>(suit)].segments.clear();
+        PlayerState const state = agent(suit, ArmItem::k_grenade, 0.0);
+        EXPECT_TRUE(noFallback(gripperOf(state, table, RobotArm::k_utility)));
+    }
 }
 
 }  // namespace

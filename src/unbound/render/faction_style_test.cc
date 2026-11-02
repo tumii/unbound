@@ -103,6 +103,13 @@ TEST(FactionStyleTest, OnlyMercWearsFacetedPlates) {
     EXPECT_EQ(factionStyle(Faction::k_deep).mesh.armour, ArmourStyle::k_scale_plates);
 }
 
+TEST(FactionStyleTest, OnlyCoreDrawsTentacleArms) {
+    EXPECT_EQ(FactionStyle{}.arms, RobotArmStyle::k_jointed);
+    EXPECT_EQ(factionStyle(Faction::k_core).arms, RobotArmStyle::k_tentacle);
+    EXPECT_EQ(factionStyle(Faction::k_merc).arms, RobotArmStyle::k_jointed);
+    EXPECT_EQ(factionStyle(Faction::k_deep).arms, RobotArmStyle::k_jointed);
+}
+
 TEST(FactionStyleTest, DefaultStylesCompareEqual) {
     EXPECT_EQ(SuitMeshStyle{}, SuitMeshStyle{});
     EXPECT_EQ(FactionStyle{}, FactionStyle{});
