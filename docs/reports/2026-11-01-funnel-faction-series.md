@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D26, O14
+Next: D28, O15
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -31,6 +31,8 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D23: Arms-deep merged with the acceptance line "compress to stacked rings" replaced by "spacing follows path length"; see O11. The scene header and P-ARM-37 say so.
 - D24: Armour-core left the plan's field and table: finer cell, smooth union, ±x masses, a muscle window ending at limb and abdomen planes, thigh and shin not joined, 31 rows, fullness 0.55 / 0.8 / 1.0, a rough fade on faces along the axis, hamstring narrowed rather than bulge lowered. All from critic blockers and reviewer causes, within the two rounds.
 - D25: Armour-core merged with its acceptance line "no crease where a muscle meets the skin" unmet at the waist, on the critic's call that no other blocker remains; filed as 26-11-02-04. See O12.
+- D26: Thrusters overrode the plan: effect colour through `eyeOrbColor` with the arms' peaks, 2 sleeves, `thrusterAntenna` ring cap, `thrusterTentaclePath` and a plain neck. All from critic blockers.
+- D27: Thrusters merged with discs covered past about 90 degrees from rest, on the critic's call that it reads fine at 720p; headers state it.
 
 ## Open points for the developer
 
@@ -46,6 +48,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O11: "Ring next to ring" on a folded DEEP tube cannot happen with the plan's equal spacing: a rest tube is at least 156 mm long, so rings stand at least 31 mm apart, and the utility arm's length is fixed by its joints (spacing about 133 mm). The large arm and the aux tubes do read tighter when short. If you want true stacking, the spacing rule has to change (rings bunched towards the root at rest), which is a new plan.
 - O12: The CORE waist still has a hard crease and the chest still reads as a vest (26-11-02-04). Merged as filed work; your call whether that stands after a look. Fixing it means the torso outline, not more muscle rows.
 - O13: At 50 m the CORE light and medium both measure 4 px of leg; they read by height only. No muscle tuning moves that. Accept it, move the test to 25-30 m, or widen the medium's frame. Separately, the cyan body stripes went with the plates, the largest loss of faction read at range.
+- O14: Thrusters: DEEP's antennae have two sleeves and one ring instead of three, CORE's stripes stop short of the nozzle so the disc shows, and on a strong fold the disc is buried (26-11-02-07). Flames from cold effect colours render pale cyan-white, in the open flame issue 26-09-05-00. Also `deep.md` says secondary-coloured nozzles, the disc is effect-coloured.
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -133,3 +136,9 @@ Checklist: issues touched (26-11-02-03, link; 26-10-19-02 note); PLAYTEST touche
 CORE's plates replaced by a grown muscle skin, new `core_muscle` leaf. Two rounds, one contract-only pass and a merge of `main`; the knee step is gone by proof, the waist is filed (D25). Heavy mesh 65808 triangles against a budget of 72000.
 MERGED 5e7a1dc, 524 + 2.
 Checklist: issues touched (26-11-02-04, 05, 06, links); PLAYTEST touched (P-ARM-40, 41); MAP touched (`core_muscle`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-thrusters
+
+CORE striped trunks and DEEP ringed antennae in the orbs' places, new `thruster_stalk` leaf; flames unchanged. Two rounds and a contract pass: shattered rings on a fold went with the third sleeve, CORE's hidden disc with a neck. Critic and reviewer mergeable, fold filed.
+MERGED 0278344, 525 + 2.
+Checklist: issues touched (26-11-02-07, link); PLAYTEST touched (P-REN steps); MAP touched (`thruster_stalk`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
