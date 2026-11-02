@@ -4020,8 +4020,7 @@ std::size_t tassetRows(suit::SuitType suit) {
     double const band = std::min(6.0, l / 3.0);
     return 2u + static_cast<std::size_t>(std::max(1.0, std::ceil((l - band) / 20.0)));
 }
-// The documented vertex count of tasset chevron `k`: `36` per grid cell's two faces' triangles,
-// as the three-row chevron, and the lip's `6 * 2K` for `k > 0`.
+// The documented vertex count of tasset chevron `k`: 36 per grid cell, as the three-row chevron.
 std::size_t tassetChevronVertices(suit::SuitType suit, std::size_t k) {
     std::size_t const cells = (tassetRows(suit) - 1) * 2 * k_torso_k;
     return 36 * cells;
@@ -4064,6 +4063,179 @@ double minOutsideOf(std::vector<BodyPart> const& parts, V3 const& body_point) {
     double f = 1e9;
     for (BodyPart const& part : parts) f = std::min(f, outside(part, body_point));
     return f;
+}
+
+// One seated chevron plate of a part's armour: its first vertex, its rows of cells and whether the
+// clauses of `buildSuitMeshes` light it.
+struct SeatedPlate {
+    std::size_t part = 0;
+    std::size_t begin = 0;
+    std::size_t row_cells = 2;
+    bool lit = false;
+};
+
+constexpr std::size_t k_seated_row_vertices = 36 * 2 * k_torso_k;
+
+// Every seated chevron plate of `suit`, by the part clauses' order of their armour.
+std::vector<SeatedPlate> seatedPlates(suit::SuitType suit) {
+    ArmorLayout const a = armorLayout(suit);
+    std::vector<SeatedPlate> out;
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    auto const cascade = [&](std::size_t part, std::size_t first, std::size_t n, bool first_lit) {
+        for (std::size_t k = 0; k < n; ++k) {
+            out.push_back({part, first + cascadeStart(k), 2, k > 0 || first_lit});
+        }
+    };
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        switch (body[i].kind) {
+            case BodyPartKind::k_chest:
+                cascade(i, 36 * 5 * 6, a.chest_chevrons, false);
+                break;
+            case BodyPartKind::k_abdomen:
+                cascade(i, 0, a.abdomen_chevrons, false);
+                break;
+            case BodyPartKind::k_shoulder_joint:
+                cascade(i, 0, a.shoulder_chevrons, false);
+                break;
+            case BodyPartKind::k_upper_arm:
+                cascade(i, 0, a.upper_arm_chevrons, false);
+                break;
+            case BodyPartKind::k_thigh:
+                cascade(i, 0, a.thigh_chevrons, false);
+                break;
+            case BodyPartKind::k_pelvis: {
+                cascade(i, 0, a.pelvis_chevrons, true);
+                std::size_t const cascade_end = torsoCascadeVertices(a.pelvis_chevrons);
+                for (std::size_t side = 0; side < 2; ++side) {
+                    for (std::size_t k = 0; k < a.hip_tasset_chevrons; ++k) {
+                        out.push_back(
+                            {i, cascade_end + (side * tassetVertices(suit)) + tassetStart(suit, k),
+                             tassetRows(suit) - 1, k > 0});
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+    return out;
+}
+
+// The distinct corners of `count` vertices from `first`.
+std::vector<V3> cornersOf(EntityMeshData const& m, std::size_t first, std::size_t count) {
+    std::vector<V3> out;
+    for (std::size_t i = first; i < first + count; ++i) {
+        V3 const p = v3(m.vertices[i].position);
+        bool const known =
+            std::any_of(out.begin(), out.end(), [&](V3 const& q) { return dist(p, q) < 1e-3; });
+        if (!known) out.push_back(p);
+    }
+    return out;
+}
+
+// The two shortest sides of a cell's four edge corners: its thickness at either column.
+std::array<double, 2> thicknessesOf(std::vector<V3> const& quad) {
+    std::vector<double> sides;
+    for (std::size_t a = 0; a < quad.size(); ++a) {
+        for (std::size_t b = a + 1; b < quad.size(); ++b) sides.push_back(dist(quad[a], quad[b]));
+    }
+    std::sort(sides.begin(), sides.end());
+    return {sides[0], sides[1]};
+}
+
+TEST_P(BuildSuitMeshesTest, EveryLitChevronIsEmissiveInItsRowZeroCellsAndNowhereElse) {
+    std::size_t lit_plates = 0;
+    for (SeatedPlate const& plate : seatedPlates(GetParam())) {
+        SCOPED_TRACE(testing::Message() << plate.part << " at " << plate.begin);
+        EntityMeshData const& m = m_layers[plate.part].armor;
+        std::size_t const end = plate.begin + (plate.row_cells * k_seated_row_vertices);
+        ASSERT_LE(end, m.vertices.size());
+        lit_plates += plate.lit ? 1 : 0;
+        for (std::size_t cell = 0; cell < 2 * k_torso_k; ++cell) {
+            std::size_t lit = 0;
+            for (std::size_t v = plate.begin + (36 * cell); v < plate.begin + (36 * (cell + 1));
+                 ++v) {
+                lit += paletteToneOf(m.vertices[v].tone) == MeshTone::k_emissive ? 1 : 0;
+            }
+            EXPECT_EQ(lit, plate.lit ? 12u : 0u) << "cell " << cell;
+        }
+        for (std::size_t v = plate.begin + k_seated_row_vertices; v < end; ++v) {
+            EXPECT_EQ(paletteToneOf(m.vertices[v].tone), MeshTone::k_primary) << v;
+        }
+    }
+    EXPECT_GT(lit_plates, 0u);
+}
+
+TEST_P(BuildSuitMeshesTest, ALitChevronTapersToItsSeamAndAnUnlitOneKeepsItsSquareEdge) {
+    double const t = mmOf(armorLayout(GetParam()).plate_thickness);
+    for (SeatedPlate const& plate : seatedPlates(GetParam())) {
+        SCOPED_TRACE(testing::Message() << plate.part << " at " << plate.begin);
+        EntityMeshData const& m = m_layers[plate.part].armor;
+        for (std::size_t cell = 0; cell < 2 * k_torso_k; ++cell) {
+            SCOPED_TRACE(cell);
+            std::size_t const first = plate.begin + (36 * cell);
+            std::vector<V3> const next = cornersOf(m, first + k_seated_row_vertices, 36);
+            std::vector<V3> row_one;
+            std::vector<V3> row_zero;
+            for (V3 const& p : cornersOf(m, first, 36)) {
+                bool const shared = std::any_of(next.begin(), next.end(),
+                                                [&](V3 const& q) { return dist(p, q) < 1e-3; });
+                (shared ? row_one : row_zero).push_back(p);
+            }
+            ASSERT_EQ(row_one.size(), 4u);
+            ASSERT_EQ(row_zero.size(), 4u);
+            for (double const side : thicknessesOf(row_one)) EXPECT_NEAR(side, t, k_tol);
+            for (double const side : thicknessesOf(row_zero)) {
+                if (plate.lit) {
+                    EXPECT_GT(side, 0.0);
+                    EXPECT_LT(side, t - k_tol);
+                } else {
+                    EXPECT_NEAR(side, t, k_tol);
+                }
+            }
+        }
+    }
+}
+
+// The chest clause's bound on the tilted normals, column by column of the grid: a cell's six lit
+// corners are three at each of its columns, which lie further apart in x than a normal tilts.
+TEST_P(BuildSuitMeshesTest, AColumnsLitChestVerticesSpanAtMostTheBandPlusTheTiltAllowance) {
+    ArmorLayout const a = armorLayout(GetParam());
+    double const t = mmOf(a.plate_thickness);
+    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
+    EntityMeshData const& m = m_layers[chest].armor;
+    for (SeatedPlate const& plate : seatedPlates(GetParam())) {
+        if (plate.part != chest || !plate.lit) continue;
+        for (std::size_t cell = 0; cell < 2 * k_torso_k; ++cell) {
+            SCOPED_TRACE(testing::Message() << plate.begin << " cell " << cell);
+            std::vector<V3> lit;
+            for (std::size_t v = plate.begin + (36 * cell); v < plate.begin + (36 * (cell + 1));
+                 ++v) {
+                if (paletteToneOf(m.vertices[v].tone) != MeshTone::k_emissive) continue;
+                V3 const p = v3(m.vertices[v].position);
+                bool const known = std::any_of(lit.begin(), lit.end(),
+                                               [&](V3 const& q) { return dist(p, q) < 1e-3; });
+                if (!known) lit.push_back(p);
+            }
+            ASSERT_EQ(lit.size(), 6u);
+            std::sort(lit.begin(), lit.end(), [](V3 const& l, V3 const& r) { return l[0] < r[0]; });
+            for (std::size_t side = 0; side < 2; ++side) {
+                auto const up = [&](std::size_t i) { return lit[(3 * side) + i][1]; };
+                double const span =
+                    std::max({up(0), up(1), up(2)}) - std::min({up(0), up(1), up(2)});
+                EXPECT_LE(span, 6.0 + (0.3 * t) + k_tol);
+            }
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheStrapPlatesStayAllPrimary) {
+    EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
+    ASSERT_FALSE(y.vertices.empty());
+    for (EntityVertex const& v : y.vertices) {
+        EXPECT_EQ(paletteToneOf(v.tone), MeshTone::k_primary);
+    }
 }
 
 TEST_P(BuildSuitMeshesTest, ThePelvisArmourIsItsLitCascadeThenTheRightTassetThenTheLeft) {
