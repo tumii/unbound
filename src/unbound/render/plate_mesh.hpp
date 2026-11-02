@@ -57,7 +57,8 @@ inline constexpr float k_shell_standoff_half_share = 0.4f;
 ///   single draped plate). `lip_tone`: the lip's tone (a chevron's seam). `lip_edge_thickness`:
 ///   unset, the lip is the row-0 edge face alone; set, the inner layer tapers to this thickness at
 ///   row 0 and the lip is the outer face of every row-0 cell alone, a slant reading as one line
-///   from the front and from above, the edge face under it keeping `tone`.
+///   from the front and from above, the edge face under it keeping `tone`. `underside_tone`: set,
+///   the tone of the inner layer's inner face, the side a shell turns to the body.
 struct ShellPlateShape {
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
@@ -73,6 +74,7 @@ struct ShellPlateShape {
     bool double_layer = true;
     MeshTone lip_tone = MeshTone::k_primary;
     std::optional<float> lip_edge_thickness;
+    std::optional<MeshTone> underside_tone;
 };
 
 /// \brief The two layers and four standoffs of `shape`, each a closed hard-edged piece.
@@ -100,7 +102,10 @@ struct ShellPlateShape {
 ///   layer. Lip: in every inner-layer cell of row 0, the side face through the row-0 edge (its
 ///   inner corners `p_0j`, `p_0(j+1)` and their outer corners) has `lip_tone`, 6 vertices; with
 ///   `lip_edge_thickness` set the outer face of that cell has it instead, 6 vertices. Nothing else
-///   has `lip_tone`, so no face is split. The outer layer is built on `thickness` whatever the lip.
+///   has `lip_tone`, so no face is split. Underside: with `underside_tone` set, the inner face of
+///   every inner-layer cell (the side through `p_ij`, `p_i(j+1)`, `p_(i+1)j`, `p_(i+1)(j+1)`) has
+///   that tone, 6 vertices per cell; the vertex count is unchanged, the outer layer and the
+///   standoffs keep theirs. The outer layer is built on `thickness` whatever the lip.
 ///   `lip_edge_thickness == thickness` gives the geometry of the unset case. Every triangle's area
 ///   is positive when the grid's own cells are. `vertices = 36 (rows - 1)(cols - 1) L + 144
 ///   [standoff > 0]`, `L = 2` for a double layer and 1 otherwise; three indices per three vertices

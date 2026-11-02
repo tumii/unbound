@@ -50,6 +50,8 @@ constexpr std::array<std::array<std::size_t, 4>, 6> k_hexahedron_faces{{
 
 /// \brief The bottom (`-y`) quad's index in `k_hexahedron_faces`.
 constexpr std::size_t k_hexahedron_bottom_face = 2;
+/// \brief The inner (`-z`) quad's index in `k_hexahedron_faces`.
+constexpr std::size_t k_hexahedron_inner_face = 4;
 /// \brief The outer (`+z`) quad's index in `k_hexahedron_faces`.
 constexpr std::size_t k_hexahedron_outer_face = 5;
 
@@ -72,23 +74,28 @@ void appendQuadTriangles(std::vector<FacetedFace>& faces, std::array<P3, 4> q, P
         FacetedFace{.corners = {toFloat3(q[0]), toFloat3(q[2]), toFloat3(q[3])}, .tone = tone});
 }
 
+/// \brief The tones of a hexahedron's six sides, by index in `k_hexahedron_faces`.
+using HexahedronTones = std::array<MeshTone, k_hexahedron_faces.size()>;
+
 /// \brief A closed hexahedron of `corner[bits]` (bit 0: next column, bit 1: next row, bit 2:
-///   outer) in `tone`, each side two triangles wound outward; with `lip_edge` its row-side face
-///   (`k_hexahedron_bottom_face`) is `lip_tone`, with `lip_outer` its outer face
-///   (`k_hexahedron_outer_face`).
-EntityMeshData shellHexahedron(std::array<P3, 8> const& corner, MeshTone tone, MeshTone lip_tone,
-                               bool lip_edge, bool lip_outer) {
+///   outer), each side two triangles wound outward, side `f` of `k_hexahedron_faces` in `tones[f]`.
+EntityMeshData shellHexahedron(std::array<P3, 8> const& corner, HexahedronTones const& tones) {
     P3 centroid{};
     for (P3 const& c : corner) centroid = centroid + (c * (1.0 / 8.0));
     std::vector<FacetedFace> faces;
     for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
         std::array<std::size_t, 4> const& q = k_hexahedron_faces[f];
         std::array<P3, 4> const quad{corner[q[0]], corner[q[1]], corner[q[2]], corner[q[3]]};
-        bool const lit = (f == k_hexahedron_bottom_face && lip_edge) ||
-                         (f == k_hexahedron_outer_face && lip_outer);
-        appendQuadTriangles(faces, quad, centroid, lit ? lip_tone : tone);
+        appendQuadTriangles(faces, quad, centroid, tones[f]);
     }
     return buildFacetedSolid(faces);
+}
+
+/// \brief All six sides of a hexahedron in `tone`.
+HexahedronTones uniformTones(MeshTone tone) {
+    HexahedronTones tones{};
+    tones.fill(tone);
+    return tones;
 }
 
 }  // namespace
@@ -156,7 +163,7 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
         bevelled ? static_cast<double>(*shape.lip_edge_thickness) : thickness;
     EntityMeshData mesh;
     auto const layer = [&](std::vector<P3> const& point, std::vector<P3> const& normal,
-                           bool with_lip) {
+                           bool inner_layer) {
         for (int i = 0; i + 1 < rows; ++i) {
             for (int j = 0; j + 1 < cols; ++j) {
                 std::array<P3, 8> corner{};
@@ -165,14 +172,20 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                         (static_cast<std::size_t>(i + ((bits & 2U) != 0U ? 1 : 0)) *
                          static_cast<std::size_t>(cols)) +
                         static_cast<std::size_t>(j + ((bits & 1U) != 0U ? 1 : 0));
-                    bool const tapered = with_lip && i == 0 && (bits & 2U) == 0U;
+                    bool const tapered = inner_layer && i == 0 && (bits & 2U) == 0U;
                     double const outer_thickness = tapered ? row_zero_thickness : thickness;
                     corner[bits] = point[index] +
                                    (normal[index] * ((bits & 4U) != 0U ? outer_thickness : 0.0));
                 }
-                bool const lipped = with_lip && i == 0;
-                appendInto(mesh, shellHexahedron(corner, shape.tone, shape.lip_tone,
-                                                 lipped && !bevelled, lipped && bevelled));
+                HexahedronTones tones = uniformTones(shape.tone);
+                if (inner_layer && shape.underside_tone.has_value()) {
+                    tones[k_hexahedron_inner_face] = *shape.underside_tone;
+                }
+                if (inner_layer && i == 0) {
+                    tones[bevelled ? k_hexahedron_outer_face : k_hexahedron_bottom_face] =
+                        shape.lip_tone;
+                }
+                appendInto(mesh, shellHexahedron(corner, tones));
             }
         }
     };
@@ -217,8 +230,7 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                 double const c = (bits & 4U) != 0U ? 0.0 : -static_cast<double>(shape.standoff);
                 corner[bits] = base + (side * a) + (other * b) + (n * c);
             }
-            appendInto(mesh, shellHexahedron(corner, shape.standoff_tone, shape.standoff_tone,
-                                             false, false));
+            appendInto(mesh, shellHexahedron(corner, uniformTones(shape.standoff_tone)));
         }
     }
     return mesh;
