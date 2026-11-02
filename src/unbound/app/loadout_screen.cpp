@@ -310,6 +310,7 @@ void drawRowList(LoadoutScreen* screen) {
         ImGui::PushID(i);
         std::string const number = std::to_string(i);
         render::Keycap const cap{number, {}, screen->selected_row == i, 0, 0};
+        // ISSUE 26-11-02-09 Menu key caps soft at a fractional UI scale
         float const cap_px = std::round(ImGui::GetTextLineHeight());
         ImVec2 const cap_origin = ImGui::GetCursorScreenPos();
         render::drawKeycaps(
