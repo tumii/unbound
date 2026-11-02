@@ -92,7 +92,8 @@ struct ArmMeshIndices {
 /// \brief Which `EntityRenderer` extra mesh draws each body part with `SuitModel::k_mesh`:
 ///   `base_mesh[s][i]` the base layer of part `i` of `suitBody(suit)` (`buildSuitMeshes`,
 ///   render/suit_mesh.hpp), `s` the suit's `SuitType` value; `armor_mesh[s][i]` its armour layer,
-///   empty when the part has none; `hand_mesh[s][p]` the mesh-mode hand box `p`
+///   empty when the part has none; `shell_mesh[s][i]` its translucent shell layer, empty when it
+///   has none; `hand_mesh[s][p]` the mesh-mode hand box `p`
 ///   (`buildHandPartMesh`, render/anatomy_mesh.hpp), both hands; `mannequin_mesh[s][i]` the
 ///   mid-detail mannequin mesh of that part (`buildMannequinMeshes`, render/mannequin_mesh.hpp),
 ///   drawn with `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterOrb` of suit `s`'s orb radius;
@@ -103,15 +104,17 @@ struct ArmMeshIndices {
 ///   `optics_mesh[s]`: the glowing helmet parts of suit `s` in this table's faction style
 ///   (`buildHelmetStyleMeshes(suit, factionStyle(faction).mesh.helmet).optics`), empty when that
 ///   style has none (then the optics are the spheres of `eyeOrbPosesOn`).
-///   `faction`: the faction whose body meshes `base_mesh`, `armor_mesh` and `optics_mesh` hold
-///   (built by `buildSuitMeshes(suit, factionStyle(faction).mesh)`); every other member is the
-///   same for every faction.
+///   `faction`: the faction whose body meshes `base_mesh`, `armor_mesh`, `shell_mesh` and
+///   `optics_mesh` hold (built by `buildSuitMeshes(suit, factionStyle(faction).mesh)`); every other
+///   member is the same for every faction.
 struct SuitMeshTable {
     static constexpr std::size_t k_suits =
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> base_mesh{};
     std::array<std::array<std::optional<std::size_t>, unbound::k_body_part_max>, k_suits>
         armor_mesh{};
+    std::array<std::array<std::optional<std::size_t>, unbound::k_body_part_max>, k_suits>
+        shell_mesh{};
     std::array<std::optional<std::size_t>, k_suits> optics_mesh{};
     std::array<std::array<std::size_t, unbound::k_hand_part_count>, k_suits> hand_mesh{};
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
@@ -125,7 +128,11 @@ struct SuitMeshTable {
 ///   `origin`, `right`, `up`, `forward` (axes unit, orthogonal, `up == cross(right, forward)`).
 ///   `skin`: for a part's base and armour draws `drawPatternOf(factionStyle(meshes.faction).mesh.
 ///   skin)` when the armour layer is drawn, `SkinPattern::k_none` when it is not (the pattern is
-///   part of the armour look); `k_none` for every hand draw.
+///   part of the armour look); `k_none` for every hand draw and every shell draw.
+///   `translucent`: the draw is a part's shell layer, drawn with `addTranslucentRigidMesh` at
+///   `k_core_dome_alpha`; false for every other draw. `glow_share`: the share of the suit glow the
+///   draw takes: `k_core_dome_rim_glow_share` for the armour draw of a part with a shell and armour
+///   (a dome's edge band), 1 for every other draw.
 struct SuitMeshDraw {
     std::size_t mesh = 0;
     unbound::Vec3<unbound::Length> origin{};
@@ -133,6 +140,8 @@ struct SuitMeshDraw {
     unbound::Vec3<double> up{};
     unbound::Vec3<double> forward{};
     unbound::render3d::SkinPattern skin = unbound::render3d::SkinPattern::k_none;
+    bool translucent = false;
+    float glow_share = 1.0f;
 };
 
 /// \brief Which draws `suitMeshDraws` makes: the whole suit, the first-person arms, or the
@@ -143,14 +152,16 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms, k_first_
 ///   `posedBodyPartPoses(state, aim, now, motion)` in part order except the two `k_hand` parts,
 ///   `base_mesh[s][i]` on the part's posed bone frame (`frame_origin`, `frame_right`, `frame_up`,
 ///   `frame_forward`), then, when `armor` and `armor_mesh[s][i]` has a value, that mesh on the same
-///   frame, both with the `SuitMeshDraw::skin` of the rule there; then the left hand's seven boxes
+///   frame, both with the `SuitMeshDraw::skin` of the rule there, then, when `armor` and
+///   `shell_mesh[s][i]` has a value, that mesh on the same frame with `translucent` true and `skin`
+///   `k_none`; then the left hand's seven boxes
 ///   in `HandPart` order, then the right hand's, each `hand_mesh[s][p]` on its box of
 ///   `humanHandPoses(state, aim, now, motion)` (origin the box centre, axes the box's `right`,
 ///   `up`, `forward`; `skin` `k_none`).
 ///   `k_first_person_arms`: the same rule restricted to the `k_shoulder_joint`, `k_upper_arm`,
-///   `k_elbow_joint` and `k_forearm` parts (both sides, base and armour), then the two hands.
-///   `k_first_person_body`: the `k_whole` list without the draws on the `k_head` and `k_jaw`
-///   parts (base and armour), in the same order, hands included; every other part, the
+///   `k_elbow_joint` and `k_forearm` parts (both sides, base, armour and shell), then the two
+///   hands. `k_first_person_body`: the `k_whole` list without the draws on the `k_head` and `k_jaw`
+///   parts (base, armour and shell), in the same order, hands included; every other part, the
 ///   backpack included, draws as in `k_whole`. `s` is
 ///   `state.spawn.suit_type`. No draw uses a `k_hand` base mesh. Pure.
 /// \pre as `posedBodyPartPoses`; `meshes` filled for `state.spawn.suit_type`.
@@ -968,7 +979,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitBodyPalette(armor_color, body_color, effect_color,
 ///   factionStyle(meshes.faction).mesh.skin),
-///   k_glow_peak_suit_seam, draw.skin)`. `k_body`: per part `i` except the
+///   k_glow_peak_suit_seam * draw.glow_share, draw.skin)`, or for a `translucent` draw one
+///   `addTranslucentRigidMesh` with that palette, glow and skin at `k_core_dome_alpha`. `k_body`:
+///   per part `i` except the
 ///   `k_backpack` part (the pack is not drawn; the orbs still ride its posed frame), one
 ///   `addRigidMesh(meshes.mannequin_mesh[suit][i], frame_origin, frame_right, frame_up,
 ///   frame_forward, mannequinPalette(armor_color, body_color), 0)` on the part's posed bone frame
@@ -1002,10 +1015,11 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The first-person arms of `state`, from `posedBodyPartPoses(state, aim, now, motion)`,
 ///   both sides: shoulder joint, upper arm, elbow joint, forearm and hand in every model.
-///   `k_mesh`: one `addRigidMesh` per entry of `suitMeshDraws(state, aim, now, motion,
-///   meshes, SuitMeshScope::k_first_person_arms, mesh_armor)`, in order, in
-///   `suitBodyPalette(armor_color, body_color, effect_color,
-///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam`. Any
+///   `k_mesh`: one draw (`addSuitBody`'s rule, translucent or not) per entry of
+///   `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_first_person_arms,
+///   mesh_armor)`, in order, in `suitBodyPalette(armor_color, body_color, effect_color,
+///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` times
+///   `draw.glow_share` for an opaque draw. Any
 ///   other model: the arm-side parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`,
 ///   `k_forearm`, `k_hand`), each its mesh from `meshes.mannequin_mesh` on its bone frame in
 ///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
@@ -1028,11 +1042,12 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         bool mesh_armor);
 
 /// \brief The ego's headless first-person body (`self_view` high) of `state`, from
-///   `posedBodyPartPoses(state, aim, now, motion)`. `k_mesh`: one `addRigidMesh` per entry of
-///   `suitMeshDraws(state, presentation, aim, now, motion, meshes,
+///   `posedBodyPartPoses(state, aim, now, motion)`. `k_mesh`: one draw (`addSuitBody`'s rule,
+///   translucent or not) per entry of `suitMeshDraws(state, presentation, aim, now, motion, meshes,
 ///   SuitMeshScope::k_first_person_body, mesh_armor)`, in order, in
 ///   `suitBodyPalette(armor_color, body_color, effect_color,
-///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` (as
+///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` times
+///   `draw.glow_share` for an opaque draw (as
 ///   `addSuitBody`'s `k_mesh`). Any other model: per part as `addSuitBody`'s `k_body` (mannequin
 ///   mesh on its bone frame in `mannequinPalette(armor_color, body_color)`, no glow, backpack not
 ///   drawn) except the `k_head` and `k_jaw` parts. Then the wrist laser box (`wristLaserBox`, one
@@ -1062,7 +1077,11 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   with any other model one mesh, `meshes.mannequin_mesh[suit_type][part_index]` in its
 ///   `body_palette` without glow and with `k_none`, and nothing for a piece whose part is the
 ///   suit's `k_backpack` part (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha
-///   is 1, `addTranslucentRigidMesh` with that alpha below 1. A piece with `part_index >=
+///   is 1, `addTranslucentRigidMesh` with that alpha below 1. With `model == k_mesh` the piece then
+///   draws `meshes.shell_mesh[suit_type][part_index]`, when it has a value, always with
+///   `addTranslucentRigidMesh` at `k_core_dome_alpha * alpha`, same palette and glow, pattern
+///   `k_none`; the armour of a piece that has a shell glows at `k_core_dome_rim_glow_share` of the
+///   rest. A piece with `part_index >=
 ///   k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
