@@ -48,6 +48,7 @@ inline constexpr int k_merc_helmet_azimuths = 10;
 /// \brief How far a `k_slit_visor` blade's tip lies from `head_center`, as a share of `head_reach`:
 ///   past the head-reach sphere, so the blade breaks the silhouette at 5 m, and short of every
 ///   stow. Engineering (tuned in playtest).
+// ISSUE 26-11-02-00 The arm layout does not know the blades.
 inline constexpr double k_merc_blade_reach_share = 1.75;
 /// \brief The azimuth (degrees) of a blade's tip: back and out. Engineering (tuned in playtest).
 inline constexpr double k_merc_blade_tip_azimuth_deg = 150.0;
