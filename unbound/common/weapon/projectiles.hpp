@@ -130,8 +130,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .air_drag = 2e-5 / mm},
         {//
          // radius: a part's radius at the muzzle (it grows with the distance flown, see
-         // kinematics::projectileRadius). The mass is unread: a part never takes part in a body
-         // collision.
+         // kinematics::projectileRadius). The mass is read only by the direct-hit rule on
+         // deployables: a part never takes part in a body collision.
          .type = ProjectileType::k_shockwave,
          .name = "shockwave",
          .display_name = "Shockwave",

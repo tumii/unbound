@@ -214,6 +214,13 @@ struct WorldStepTiming {
 ///   aimDirFromViewAngles, k_marker_laser_range_mm, k_marker_laser_solid_step_mm); empty for every
 ///   other agent. All queries read the agents as the pass found them. Then the marker turrets
 ///   step.
+/// \detail Rounds on deployables: on a tick `stepProjectile` reports a contact with a deployable
+///   (`impact_solid` indexes past `map.structures` in `worldSolids`), that deployable takes
+///   `projectileImpactDamage(round, round velocity before this tick's step)` through
+///   `applyDeployableDamage`, when `damageLands` holds for the owner's team and the deployable's.
+///   This holds for every round, bouncing or not, armed or not, shockwave parts included; only a
+///   `k_landing` round deals none. A deployable does not move, so that velocity is the relative
+///   one. `events_out->deployable_damage` receives one `DeployableDamageEvent` when `removed > 0`.
 /// \todo ISSUE 26-09-03-04 Complete stepMine, stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,

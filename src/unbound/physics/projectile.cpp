@@ -943,8 +943,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 }
             }
             // The event itself still needs EITHER real damage OR a forced drop to be worth
-            // recording -- a landing hit that does neither (an explosive/other-kind hit dealing 0,
-            // which floors at 1 and so never actually happens, but kept as the general rule)
+            // recording -- a landing hit that does neither (a slow hit whose demand rounds to 0)
             // stays unreported.
             if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
                 damage_out->push_back(DamageEvent{

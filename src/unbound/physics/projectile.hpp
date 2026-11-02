@@ -533,8 +533,10 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   - A bouncing contact (a `k_ball` body, or an unarmed round: `!contactRule(p, now).armed`, see
 ///     the unarmed paragraph below) keeps `resolveBodyCollision` (the round bounces off and keeps
 ///     flying, see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
-///     `llround(bluntHitpoints(agent mass · |agent velocity after − before|))`; a contact that
-///     exchanges no impulse removes nothing and emits no `DamageEvent` of its own.
+///     `llround(bluntHitpoints(agent mass · |agent velocity after − before|))`.
+///   Of either kind, a contact whose demand rounds to 0, relative speed 0 included, removes
+///   nothing and emits no `DamageEvent`, except that a forced flag drop still emits one with
+///   `removed == 0` (see `damage_out` below).
 ///   Either way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock
 ///   throwables) instead deals `shockHitpoints(agent.live.vitals.energy, 1.0)`
 ///   (unbound/game/shock.hpp, a direct/centre hit; its row's `hit_impulse` is 0, so it pushes
@@ -699,9 +701,13 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 [[nodiscard]] Vec3<MomentumF64> projectileHitImpulse(ProjectileState const& projectile,
                                                      Vec3<Speed> const& relative_velocity);
 
-/// \brief Hitpoints a non-bouncing direct hit by `projectile` deals:
+/// \brief Hitpoints `projectile` demands of what it strikes at `relative_velocity`:
 ///   `directImpactHitpoints(projectile.spawn.weapon, |relative_velocity|)`.
 /// \detail 0 for a zero `relative_velocity`. Non-decreasing in `|relative_velocity|`. Pure.
+///   Two callers: a despawning or sticking hit on an agent, and every round touching a deployable,
+///   bouncing or not, armed or not, shockwave parts included (`stepWorld`). A bouncing contact on
+///   an agent does not use it; its damage comes from the bounce impulse
+///   (`resolveProjectileCollisions`).
 [[nodiscard]] std::int32_t projectileImpactDamage(ProjectileState const& projectile,
                                                   Vec3<Speed> const& relative_velocity);
 
