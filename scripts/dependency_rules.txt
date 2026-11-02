@@ -800,3 +800,4 @@ tools/course_dims -> kinematics
 # The map-sign stroke layout reads the segment font; the 3D backend draws its strokes.
 render:sign_mesh -> render:segment_font
 render:backend_3d -> render:sign_mesh
+render:tube_path -> common
