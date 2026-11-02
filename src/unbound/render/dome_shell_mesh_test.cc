@@ -1,0 +1,295 @@
+#include "src/unbound/render/dome_shell_mesh.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <numbers>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/render/entity_vertex.hpp"
+
+// buildDomeShell against dome_shell_mesh.hpp's documented relations, on a flat disc and a spherical
+// cap, the grid's points turning either way about the centre.
+namespace unbound::render3d {
+namespace {
+
+using V3 = std::array<double, 3>;
+
+constexpr double k_eps = 1e-3;
+constexpr float k_disc_radius = 50.0f;
+constexpr float k_sphere_radius = 100.0f;
+constexpr float k_cap_polar = 1.0f;  // radians, pole to rim
+
+enum class Grid : std::uint8_t { k_disc, k_cap };
+
+V3 v3(std::array<float, 3> const& a) { return {a[0], a[1], a[2]}; }
+V3 sub(V3 const& a, V3 const& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+V3 add(V3 const& a, V3 const& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
+V3 scale(V3 const& a, double k) { return {a[0] * k, a[1] * k, a[2] * k}; }
+double dot(V3 const& a, V3 const& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+V3 cross(V3 const& a, V3 const& b) {
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+double len(V3 const& a) { return std::sqrt(dot(a, a)); }
+
+// A point of the polar grid at radial share `rho`, angle `theta`, with its unit normal.
+std::pair<std::array<float, 3>, std::array<float, 3>> gridPoint(Grid grid, float rho, float theta) {
+    if (grid == Grid::k_disc) {
+        float const r = k_disc_radius * rho;
+        return {{r * std::cos(theta), r * std::sin(theta), 0.0f}, {0.0f, 0.0f, 1.0f}};
+    }
+    float const polar = k_cap_polar * rho;
+    std::array<float, 3> const n{std::sin(polar) * std::cos(theta),
+                                 std::sin(polar) * std::sin(theta), std::cos(polar)};
+    return {{k_sphere_radius * n[0], k_sphere_radius * n[1], k_sphere_radius * n[2]}, n};
+}
+
+DomeShellShape shapeOf(Grid grid, int rings, int segments, bool clockwise) {
+    DomeShellShape s;
+    s.rings = rings;
+    s.segments = segments;
+    s.thickness = 3.0f;
+    s.tone = MeshTone::k_primary;
+    s.rim_tone = MeshTone::k_emissive;
+    auto const push = [&](float rho, float theta) {
+        auto const [point, normal] = gridPoint(grid, rho, theta);
+        s.inner.push_back(point);
+        s.normal.push_back(normal);
+    };
+    push(0.0f, 0.0f);
+    float const turn = (clockwise ? -2.0f : 2.0f) * std::numbers::pi_v<float>;
+    for (int k = 1; k <= rings; ++k) {
+        for (int j = 0; j < segments; ++j) {
+            push(static_cast<float>(k) / static_cast<float>(rings),
+                 turn * static_cast<float>(j) / static_cast<float>(segments));
+        }
+    }
+    return s;
+}
+
+std::size_t gridPoints(DomeShellShape const& s) {
+    return 1 + (static_cast<std::size_t>(s.rings) * static_cast<std::size_t>(s.segments));
+}
+
+std::size_t rimStart(DomeShellShape const& s) { return 2 * gridPoints(s); }
+
+V3 pos(EntityMeshData const& m, std::uint32_t i) { return v3(m.vertices[i].position); }
+
+V3 triangleNormal(EntityMeshData const& m, std::size_t t) {
+    V3 const a = pos(m, m.indices[3 * t]);
+    return cross(sub(pos(m, m.indices[(3 * t) + 1]), a), sub(pos(m, m.indices[(3 * t) + 2]), a));
+}
+
+using Key = std::tuple<long long, long long, long long>;
+
+Key keyOf(V3 const& p) {
+    return {std::llround(p[0] * 100.0), std::llround(p[1] * 100.0), std::llround(p[2] * 100.0)};
+}
+
+double signedVolume6(EntityMeshData const& m) {
+    double sum = 0.0;
+    for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
+        sum += dot(pos(m, m.indices[3 * t]),
+                   cross(pos(m, m.indices[(3 * t) + 1]), pos(m, m.indices[(3 * t) + 2])));
+    }
+    return sum;
+}
+
+void expectIdentical(EntityMeshData const& a, EntityMeshData const& b) {
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    EXPECT_EQ(a.indices, b.indices);
+    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
+        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
+        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone) << i;
+    }
+}
+
+using Param = std::tuple<Grid, int, int, bool>;
+
+class BuildDomeShellTest : public ::testing::TestWithParam<Param> {
+   protected:
+    static DomeShellShape shape() {
+        auto const [grid, rings, segments, clockwise] = GetParam();
+        return shapeOf(grid, rings, segments, clockwise);
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(FlatAndCapped, BuildDomeShellTest,
+                         ::testing::Combine(::testing::Values(Grid::k_disc, Grid::k_cap),
+                                            ::testing::Values(1, 4), ::testing::Values(3, 24),
+                                            ::testing::Bool()),
+                         [](::testing::TestParamInfo<Param> const& info) {
+                             return std::string(std::get<0>(info.param) == Grid::k_disc ? "Disc"
+                                                                                        : "Cap") +
+                                    std::to_string(std::get<1>(info.param)) + "x" +
+                                    std::to_string(std::get<2>(info.param)) +
+                                    (std::get<3>(info.param) ? "Clockwise" : "Counterclockwise");
+                         });
+
+TEST_P(BuildDomeShellTest, OneVertexPerGridPointPerFacePlusFourPerRimSegment) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeShell(s);
+    EXPECT_EQ(m.vertices.size(), (2 * gridPoints(s)) + (4 * static_cast<std::size_t>(s.segments)));
+    EXPECT_EQ(m.indices.size() % 3, 0u);
+    for (std::uint32_t const index : m.indices) EXPECT_LT(index, m.vertices.size());
+}
+
+TEST_P(BuildDomeShellTest, EveryGeometricEdgeJoinsExactlyTwoFacesInOppositeDirections) {
+    EntityMeshData const m = buildDomeShell(shape());
+    std::map<std::pair<Key, Key>, int> edges;
+    for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            ++edges[{keyOf(pos(m, m.indices[(3 * t) + k])),
+                     keyOf(pos(m, m.indices[(3 * t) + ((k + 1) % 3)]))}];
+        }
+    }
+    ASSERT_FALSE(edges.empty());
+    for (auto const& [edge, count] : edges) {
+        EXPECT_EQ(count, 1);
+        auto const reverse = edges.find({edge.second, edge.first});
+        ASSERT_TRUE(reverse != edges.end()) << "an open edge";
+        EXPECT_EQ(reverse->second, 1);
+    }
+}
+
+TEST_P(BuildDomeShellTest, TheClosedShellEnclosesAPositiveVolume) {
+    EXPECT_GT(signedVolume6(buildDomeShell(shape())), 0.0);
+}
+
+TEST_P(BuildDomeShellTest, TheInnerFaceIsTheGridFacingAgainstItsNormals) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeShell(s);
+    ASSERT_GE(m.vertices.size(), gridPoints(s));
+    for (std::size_t i = 0; i < gridPoints(s); ++i) {
+        EXPECT_NEAR(len(sub(v3(m.vertices[i].position), v3(s.inner[i]))), 0.0, k_eps) << i;
+        EXPECT_NEAR(len(add(v3(m.vertices[i].normal), v3(s.normal[i]))), 0.0, k_eps) << i;
+    }
+}
+
+TEST_P(BuildDomeShellTest, EveryOuterVertexIsThicknessFromItsInnerPointAlongItsNormal) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeShell(s);
+    std::size_t const n = gridPoints(s);
+    ASSERT_GE(m.vertices.size(), 2 * n);
+    for (std::size_t i = 0; i < n; ++i) {
+        V3 const want = add(v3(s.inner[i]), scale(v3(s.normal[i]), s.thickness));
+        EXPECT_NEAR(len(sub(v3(m.vertices[n + i].position), want)), 0.0, k_eps) << i;
+        EXPECT_NEAR(len(sub(v3(m.vertices[n + i].normal), v3(s.normal[i]))), 0.0, k_eps) << i;
+    }
+}
+
+// Seen from outside: each triangle's winding agrees with the smooth normals of its own vertices.
+TEST_P(BuildDomeShellTest, EveryFaceTriangleWindsCounterClockwiseSeenFromOutside) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeShell(s);
+    int faces = 0;
+    for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
+        if (m.indices[3 * t] >= rimStart(s)) continue;
+        ++faces;
+        EXPECT_GT(dot(triangleNormal(m, t), v3(m.vertices[m.indices[3 * t]].normal)), 0.0) << t;
+    }
+    EXPECT_GT(faces, 0);
+}
+
+TEST_P(BuildDomeShellTest, ExactlyTheRimsVerticesHaveTheRimTone) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeShell(s);
+    for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+        EXPECT_EQ(paletteToneOf(m.vertices[i].tone), i < rimStart(s) ? s.tone : s.rim_tone) << i;
+    }
+}
+
+TEST_P(BuildDomeShellTest, WithARimToneEqualToTheToneEveryVertexHasIt) {
+    DomeShellShape s = shape();
+    s.rim_tone = s.tone;
+    EntityMeshData const m = buildDomeShell(s);
+    ASSERT_FALSE(m.vertices.empty());
+    for (EntityVertex const& v : m.vertices) EXPECT_EQ(paletteToneOf(v.tone), s.tone);
+}
+
+// Each outer ring point starts or ends two rim quads, on its inner and its outer face alike.
+TEST_P(BuildDomeShellTest, TheRimHasItsOwnVerticesOnTheOuterRingOfBothFaces) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeShell(s);
+    std::map<Key, int> want;
+    std::size_t const ring = gridPoints(s) - static_cast<std::size_t>(s.segments);
+    for (std::size_t i = ring; i < gridPoints(s); ++i) {
+        want[keyOf(v3(s.inner[i]))] += 2;
+        want[keyOf(add(v3(s.inner[i]), scale(v3(s.normal[i]), s.thickness)))] += 2;
+    }
+    std::map<Key, int> got;
+    ASSERT_GT(m.vertices.size(), rimStart(s));
+    for (std::size_t i = rimStart(s); i < m.vertices.size(); ++i) {
+        ++got[keyOf(v3(m.vertices[i].position))];
+    }
+    EXPECT_EQ(got, want);
+}
+
+TEST_P(BuildDomeShellTest, EachRimTriangleIsFlatAndFacesAwayFromTheCentre) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeShell(s);
+    V3 const centre = v3(s.inner[0]);
+    int rim = 0;
+    for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
+        if (m.indices[3 * t] < rimStart(s)) continue;
+        ++rim;
+        V3 const wound = triangleNormal(m, t);
+        ASSERT_GT(len(wound), 0.0);
+        for (std::size_t k = 0; k < 3; ++k) {
+            EntityVertex const& v = m.vertices[m.indices[(3 * t) + k]];
+            EXPECT_NEAR(len(v3(v.normal)), 1.0, k_eps);
+            EXPECT_GT(dot(v3(v.normal), wound) / len(wound), 1.0 - k_eps);
+            EXPECT_GT(dot(v3(v.normal), sub(v3(v.position), centre)), 0.0);
+        }
+    }
+    EXPECT_EQ(rim, 2 * s.segments);
+}
+
+TEST_P(BuildDomeShellTest, TwoCallsGiveIdenticalMeshes) {
+    DomeShellShape const s = shape();
+    expectIdentical(buildDomeShell(s), buildDomeShell(s));
+}
+
+TEST(BuildDomeShellPreconditionTest, TheDefaultShapeGivesAnEmptyMesh) {
+    EntityMeshData const m = buildDomeShell(DomeShellShape{});
+    EXPECT_TRUE(m.vertices.empty());
+    EXPECT_TRUE(m.indices.empty());
+}
+
+TEST(BuildDomeShellPreconditionTest, EachViolatedCountOrSizeOrThicknessGivesAnEmptyMesh) {
+    std::vector<DomeShellShape> violations;
+    auto const violate = [&](auto const& change) {
+        DomeShellShape s = shapeOf(Grid::k_cap, 2, 6, false);
+        change(s);
+        violations.push_back(s);
+    };
+    violate([](DomeShellShape& s) { s.rings = 0; });
+    violate([](DomeShellShape& s) { s.rings = -1; });
+    violate([](DomeShellShape& s) { s.rings = 3; });
+    violate([](DomeShellShape& s) { s.segments = 2; });
+    violate([](DomeShellShape& s) { s.inner.pop_back(); });
+    violate([](DomeShellShape& s) { s.normal.pop_back(); });
+    violate([](DomeShellShape& s) { s.inner.push_back({}); });
+    violate([](DomeShellShape& s) { s.normal.push_back({0.0f, 0.0f, 1.0f}); });
+    violate([](DomeShellShape& s) { s.thickness = 0.0f; });
+    violate([](DomeShellShape& s) { s.thickness = -1.0f; });
+    violate([](DomeShellShape& s) { s.thickness = std::numeric_limits<float>::quiet_NaN(); });
+    for (std::size_t i = 0; i < violations.size(); ++i) {
+        SCOPED_TRACE(i);
+        EntityMeshData const m = buildDomeShell(violations[i]);
+        EXPECT_TRUE(m.vertices.empty());
+        EXPECT_TRUE(m.indices.empty());
+    }
+}
+
+}  // namespace
+}  // namespace unbound::render3d

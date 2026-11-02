@@ -1430,6 +1430,17 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "dome_shell_mesh_test",
+    srcs = ["dome_shell_mesh_test.cc"],
+    deps = [
+        ":dome_shell_mesh",
+        ":entity_vertex",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "plate_mesh",
     srcs = ["plate_mesh.cpp"],
