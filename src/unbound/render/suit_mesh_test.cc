@@ -3218,8 +3218,6 @@ TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
     }
 
     EntityMeshData const& y = m_layers[yoke].armor;
-    // The default style's strap casts land on the chest and yoke alone; its third cast part is the
-    // chest again.
     std::vector<BodyPart> const on_union{body()[chest], body()[yoke]};
     std::size_t const strap = 36 * 7;
     ASSERT_EQ(y.vertices.size(), 2 * strap);
@@ -3244,7 +3242,8 @@ TEST_P(BuildSuitMeshesTest, TheRightStrapComesFirstAndTheLeftIsItMirroredInX) {
     }
 }
 
-TEST_P(BuildSuitMeshesTest, EachStrapStartsOnTheBreastplatesTopRowAndEndsOnThePacksTop) {
+TEST_P(BuildSuitMeshesTest,
+       EachStrapStartsOnTheBreastplatesTopRowAndEndsAtTheYokesBottomFaceHeight) {
     ArmorLayout const a = armorLayout(GetParam());
     double const gs = mmOf(k_plate_seat_gap);
     double const t = mmOf(a.plate_thickness);
@@ -3255,7 +3254,7 @@ TEST_P(BuildSuitMeshesTest, EachStrapStartsOnTheBreastplatesTopRowAndEndsOnThePa
     V3 const c = rfu(chest.a);
     V3 const yc = rfu(yoke.a);
     double const top_row = c[2] + mmOf(chest.half_extents.up) - (mmOf(chest.rounding) / 4.0);
-    double const pack_top = yc[2] - mmOf(yoke.half_extents.up);
+    double const yoke_bottom = yc[2] - mmOf(yoke.half_extents.up);
     EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
     std::size_t const strap = 36 * 7;
     ASSERT_EQ(y.vertices.size(), 2 * strap);
@@ -3273,9 +3272,9 @@ TEST_P(BuildSuitMeshesTest, EachStrapStartsOnTheBreastplatesTopRowAndEndsOnThePa
         EXPECT_GE(front_low, top_row - 0.5) << "the front end at the breastplate's top row";
         EXPECT_LE(front_low, top_row + gs + t + 0.5)
             << "the front end at the breastplate's top row";
-        // Row 7 is cast at the pack's top face height; its inner points then move g_s along the
+        // Row 7 is cast at the yoke's bottom face height; its inner points then move g_s along the
         // hit normal, which on the rounded edge moves them by at most that offset.
-        EXPECT_NEAR(back_low, pack_top, gs + 0.5) << "the back end at the pack's top face";
+        EXPECT_NEAR(back_low, yoke_bottom, gs + 0.5) << "the back end at the yoke's bottom face";
         // The front end lies on the breastplate: offset g_s + t off the chest.
         std::vector<BodyPart> const on_chest{chest};
         double worst = 1e9;
