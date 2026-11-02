@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D21, O11
+Next: D24, O12
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -26,6 +26,9 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D18: Helmet-merc: inside `head_reach` the blades did not read at all, so I let them pass it (1.75 reach, tip azimuth 150, root 100), overriding the plan's Out. The arm layout was not re-searched; filed 26-11-02-00.
 - D19: Armour-merc left the plan's shape well behind: flat fitted planes with skirts instead of cast plates, single slab shells instead of double, glow weight 0.1 instead of 0.3, radial end normals, shoulder and chin as fitted planes. Each came from an art blocker. Third round taken with your approval.
 - D20: Arms-core ran beside the armour chain. Its coder branched from the armour tip because a spawn inherits my worktree, so it merges after armour-merc.
+- D21: Arms-core overrode the plan on stripes (dark shade, thinner, centre on the surface, mitred, peak 0.75 instead of `k_glow_tube_stripe`) and on the interior tangent rule (weighted to the short span, the plan had it as decided), on the critic's and reviewer's findings. Later plans inherit `addStripedTube` as changed.
+- D22: Arms-deep overrode the plan on ring colour (`eyeOrbColor(body_color)` with `k_glow_peak_telescope_ring`, because `body_color` plus the stripe glow clips to white) and added a ring half-width floor of 6 mm, because aux rings broke up at 5 m.
+- D23: Arms-deep merged with the acceptance line "compress to stacked rings" replaced by "spacing follows path length"; see O11. The scene header and P-ARM-37 say so.
 
 ## Open points for the developer
 
@@ -38,6 +41,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - O8: The CORE head costs 58k to 110k triangles against about 1k. Choose: leave until a frame-time reading, a uniform 6 mm cell (cheap, may bring creases back), or an adaptive mesher around the sockets (5k to 8k, real work).
 - O9: MERC blades read as elf ears from the back and a rear spike from the side, near the plan's "horns" line; the art lays them closer along the head. Your call whether the shape stays.
 - O10: The critic flags CORE and DEEP boots as changed against its first armour round. That baseline carried a shadowing bug; the coder verified DEEP armour against `main` by hash, and a later tester rerun passed. No action.
+- O11: "Ring next to ring" on a folded DEEP tube cannot happen with the plan's equal spacing: a rest tube is at least 156 mm long, so rings stand at least 31 mm apart, and the utility arm's length is fixed by its joints (spacing about 133 mm). The large arm and the aux tubes do read tighter when short. If you want true stacking, the spacing rule has to change (rings bunched towards the root at rest), which is a new plan.
 - O1: `ui::reopenWithSpot` is true for a live player without a confirmed loadout (reachable through a suit-full refusal). With auto-close on, such a reopen closes on a loadout pick and returns to the body, instead of unlocking SELECT SPAWN. The plan's test contract asks for this, so it stays; say if you want otherwise.
 
 ## Plans
@@ -107,3 +111,15 @@ Checklist: issues touched (26-11-02-00, link); PLAYTEST touched; MAP touched; ST
 MERC's bone-white faceted plates per class, self-glow bit on forearm and shin. Three rounds (the third approved) on a shadowed variable that also moved DEEP's boots, rims, floating plates and chin. Critic and reviewer mergeable; leftovers filed.
 MERGED e1575e5, 522 + 2.
 Checklist: issues touched (26-11-02-01, link); PLAYTEST touched; MAP touched (`merc_armour_mesh`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-arms-core
+
+CORE tentacle arms with three stripes and the old gripper, new `tube_path` leaf. Two rounds: stripes clipped white and stood proud, then dashed at grazing angles; fixed by mitred points and a lower peak. Critic and reviewer mergeable. Each utility arm is about 6x today's triangles.
+MERGED 23ab41d, 523 + 2.
+Checklist: issues touched (26-11-02-02, link; 26-10-19-03 note); PLAYTEST touched (P-ARM-34 to 36); MAP touched (`tube_path`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-arms-deep
+
+DEEP's arms and aux tubes as telescopes, new `telescopeTube`. One round: a 12 mm ring width floor cleared the 5 m break-up; contract and wording fixes rode along. Critic and reviewer mergeable.
+MERGED c3e03d8, 523 + 2.
+Checklist: issues touched (26-11-02-03, link; 26-10-19-02 note); PLAYTEST touched (P-ARM-37 to 39); MAP touched (`tube_path`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
