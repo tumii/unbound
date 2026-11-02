@@ -37,9 +37,10 @@ inline constexpr std::size_t k_faction_count = 3;
 ///   2, heavy 4) and two blades sweeping back from the sides of the head (MERC).
 enum class HelmetStyle : std::uint8_t { k_compound_optics, k_twin_domes, k_slit_visor };
 
-/// \brief The armour layer a suit mesh draws. `k_scale_plates`: the chevron cascades, hulls,
-///   greaves and heavy shells of `armorLayout`.
-enum class ArmourStyle : std::uint8_t { k_scale_plates };
+/// \brief The armour layer a suit mesh draws. `k_scale_plates`: DEEP's chevron cascades, hulls,
+///   greaves and heavy shells (`armorLayout`). `k_faceted_plates`: MERC's flat faceted plates
+///   (`mercArmour`, render/merc_armour_mesh.hpp).
+enum class ArmourStyle : std::uint8_t { k_scale_plates, k_faceted_plates };
 
 /// \brief The pattern on a suit's undersuit (render/mail_pattern.hpp). `k_plate_mail`: DEEP's
 ///   small staggered plates with a rounded lower edge, each lapping the row below
@@ -79,14 +80,16 @@ struct FactionStyle {
 
 /// \brief The style rows in `Faction` order.
 inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
-    FactionStyle{.mesh = {.helmet = HelmetStyle::k_slit_visor, .skin = SkinStyle::k_hex_lattice}},
+    FactionStyle{.mesh = {.helmet = HelmetStyle::k_slit_visor,
+                          .armour = ArmourStyle::k_faceted_plates,
+                          .skin = SkinStyle::k_hex_lattice}},
     FactionStyle{.mesh = {.helmet = HelmetStyle::k_twin_domes, .skin = SkinStyle::k_rough_skin}},
     FactionStyle{.mesh = {.skin = SkinStyle::k_plate_mail}},
 };
 
 /// \brief `faction`'s style row: `FactionStyle{}` with `mesh.skin` `k_hex_lattice` for `k_merc`,
 ///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`; `mesh.helmet` `k_slit_visor` for
-///   `k_merc`, `k_twin_domes` for `k_core`. Pure.
+///   `k_merc`, `k_twin_domes` for `k_core`; `mesh.armour` `k_faceted_plates` for `k_merc`. Pure.
 /// \pre `faction` is one of the three enumerators.
 [[nodiscard]] constexpr FactionStyle factionStyle(Faction faction) {
     return k_faction_styles[factionIndex(faction)];

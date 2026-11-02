@@ -30,6 +30,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
+#include "src/unbound/render/merc_armour_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -4424,6 +4425,995 @@ TEST_P(BuildSuitMeshesTest, TheForearmRidgesEndsAreVerticesOfThatSidesArmour) {
         }
     }
     EXPECT_EQ(checked, 4);
+}
+
+// --- k_faceted_plates ---
+
+render::SuitMeshStyle const k_faceted_style{.helmet = render::HelmetStyle::k_compound_optics,
+                                            .armour = render::ArmourStyle::k_faceted_plates,
+                                            .skin = render::SkinStyle::k_hex_lattice};
+
+// The chest plate is the armour's first piece: 5 rows x 5 columns of hard-edged cells.
+constexpr std::size_t k_merc_chest_plate_vertices = 36 * 4 * 4;
+
+std::array<SuitPartMeshes, k_body_part_max> const& cachedFaceted(suit::SuitType suit) {
+    static std::array<std::array<SuitPartMeshes, k_body_part_max>, 3> const k_layers{
+        buildSuitMeshes(suit::SuitType::k_light, k_faceted_style),
+        buildSuitMeshes(suit::SuitType::k_medium, k_faceted_style),
+        buildSuitMeshes(suit::SuitType::k_heavy, k_faceted_style)};
+    return k_layers[static_cast<std::size_t>(suit)];
+}
+
+constexpr auto k_primary_tone = static_cast<std::uint32_t>(MeshTone::k_primary);
+constexpr auto k_undersuit_tone = static_cast<std::uint32_t>(MeshTone::k_undersuit);
+
+void expectSameMeshExactly(EntityMeshData const& a, EntityMeshData const& b) {
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    EXPECT_EQ(a.indices, b.indices);
+    for (std::size_t v = 0; v < a.vertices.size(); ++v) {
+        EXPECT_EQ(a.vertices[v].position, b.vertices[v].position);
+        EXPECT_EQ(a.vertices[v].normal, b.vertices[v].normal);
+        EXPECT_EQ(a.vertices[v].tone, b.vertices[v].tone);
+    }
+}
+
+class FacetedPlatesTest : public ::testing::TestWithParam<suit::SuitType> {
+   protected:
+    std::array<SuitPartMeshes, k_body_part_max> const& layers() const {
+        return cachedFaceted(GetParam());
+    }
+    MercArmour plates() const { return mercArmour(GetParam()); }
+    std::span<BodyPart const> body() const { return suitCoreBody(GetParam()); }
+    FrameOffsetMm jointOf(BodyPart const& part) const {
+        return suitSkeleton(GetParam())
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    }
+    // The right part's armour, or the centre part's.
+    EntityMeshData const& armourOf(BodyPartKind kind) const {
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (body()[i].kind == kind && body()[i].side != BodySide::k_left) {
+                return layers()[i].armor;
+            }
+        }
+        ADD_FAILURE() << "no such part";
+        return layers()[0].armor;
+    }
+    BodyPart const& centrePart(BodyPartKind kind) const { return body()[partIndex(body(), kind)]; }
+
+    // The distance outside the solid the `k_faceted_plates` envelope clause holds `part` to.
+    double envelopeOutside(BodyPart const& part, V3 const& p) const {
+        if (part.kind == BodyPartKind::k_shoulder_joint) {
+            BodyPart ball = part;
+            ball.radius = static_cast<int>(std::floor(mmOf(part.radius) * k_joint_draw_share)) * mm;
+            double value = outside(ball, p);
+            for (BodyPart const& other : suitBody(GetParam())) {
+                if (other.kind == BodyPartKind::k_upper_arm && other.side == part.side) {
+                    value = std::min(value, outside(other, p));
+                }
+            }
+            return value;
+        }
+        double value = outside(part, p, armorOvershoot(GetParam(), part.kind));
+        if (part.kind != BodyPartKind::k_pelvis) return value;
+        double const thigh = mmOf(rightPart(GetParam(), BodyPartKind::k_thigh).radius);
+        for (BodyPart const& other : body()) {
+            if (other.kind == BodyPartKind::k_hip_joint) {
+                BodyPart ball = other;
+                ball.radius =
+                    static_cast<int>(std::floor(std::min(mmOf(other.radius), thigh))) * mm;
+                value = std::min(value, outside(ball, p));
+            }
+            if (other.kind == BodyPartKind::k_thigh) value = std::min(value, outside(other, p));
+        }
+        return value;
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, FacetedPlatesTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+TEST_P(FacetedPlatesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
+    MercArmour const m = plates();
+    auto const carries = [&](BodyPartKind kind) {
+        switch (kind) {
+            case BodyPartKind::k_chest:
+            case BodyPartKind::k_forearm:
+            case BodyPartKind::k_shin:
+                return true;
+            case BodyPartKind::k_head:
+                return m.chin_shell;
+            case BodyPartKind::k_foot:
+                return m.boot_shell;
+            case BodyPartKind::k_abdomen:
+                return m.abdomen_plate;
+            case BodyPartKind::k_pelvis:
+                return m.pelvis_plate;
+            case BodyPartKind::k_upper_arm:
+                return m.upper_arms;
+            case BodyPartKind::k_thigh:
+                return m.thighs;
+            case BodyPartKind::k_shoulder_joint:
+                return m.shoulder_plates;
+            default:
+                return false;
+        }
+    };
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(!layers()[i].armor.vertices.empty(), carries(body()[i].kind));
+    }
+}
+
+TEST_P(FacetedPlatesTest, EveryPartStaysAnOutwardMeshWithUnitNormalsWithinTheBudget) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EntityMeshData m = layers()[i].base;
+        appendMesh(m, layers()[i].armor);
+        ASSERT_FALSE(m.vertices.empty());
+        EXPECT_LE(m.vertices.size(), k_suit_mesh_vertex_max);
+        expectIndicesValid(m);
+        expectUnitNormals(m);
+        EXPECT_GT(signedVolume6(m), 0.0);
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheBasesAreThoseOfTheScalePlateStyleWithTheSameSkin) {
+    render::SuitMeshStyle style = k_faceted_style;
+    style.armour = render::ArmourStyle::k_scale_plates;
+    auto const scales = buildSuitMeshes(GetParam(), style);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        expectSameMeshExactly(layers()[i].base, scales[i].base);
+    }
+}
+
+TEST_P(FacetedPlatesTest, EveryArmourVertexIsPlainPrimaryOrAStandoffOrAGlowingTube) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        BodyPartKind const kind = body()[i].kind;
+        bool const tube = kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_shin;
+        std::size_t glowing = 0;
+        for (EntityVertex const& v : layers()[i].armor.vertices) {
+            EXPECT_FALSE(mailAxisOf(v.tone).has_value());
+            MeshTone const palette = paletteToneOf(v.tone);
+            EXPECT_TRUE(palette == MeshTone::k_primary || palette == MeshTone::k_undersuit);
+            if ((v.tone & k_tone_self_glow_bit) == 0u) continue;
+            ++glowing;
+            EXPECT_TRUE(tube);
+            EXPECT_EQ(palette, MeshTone::k_primary);
+        }
+        if (tube) EXPECT_GT(glowing, 0u);
+    }
+}
+
+TEST_P(FacetedPlatesTest, EveryForearmVertexGlowsAndTheShinGlowsAllButItsShell) {
+    for (EntityVertex const& v : armourOf(BodyPartKind::k_forearm).vertices) {
+        EXPECT_EQ(v.tone, k_primary_tone | k_tone_self_glow_bit);
+    }
+    std::size_t plain = 0;
+    for (EntityVertex const& v : armourOf(BodyPartKind::k_shin).vertices) {
+        plain += (v.tone & k_tone_self_glow_bit) == 0u ? 1u : 0u;
+    }
+    EXPECT_EQ(plain > 0u, plates().shin_shell);
+}
+
+TEST_P(FacetedPlatesTest, OnlyAShellButTheChestShellHasUndersuitStandoffs) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        std::size_t standoffs = 0;
+        for (EntityVertex const& v : layers()[i].armor.vertices) {
+            standoffs += v.tone == k_undersuit_tone ? 1u : 0u;
+        }
+        BodyPartKind const kind = body()[i].kind;
+        bool const shell = (kind == BodyPartKind::k_shoulder_joint && plates().shoulder_shell) ||
+                           (kind == BodyPartKind::k_shin && plates().shin_shell) ||
+                           (kind == BodyPartKind::k_foot && plates().boot_shell) ||
+                           (kind == BodyPartKind::k_head && plates().chin_shell);
+        EXPECT_EQ(standoffs > 0u, shell);
+    }
+}
+
+TEST_P(FacetedPlatesTest, NoBaseVertexAndNoScalePlateVertexHasTheSelfGlowBit) {
+    for (SuitPartMeshes const& part : layers()) {
+        for (EntityVertex const& v : part.base.vertices) {
+            ASSERT_EQ(v.tone & k_tone_self_glow_bit, 0u);
+        }
+    }
+    for (SuitPartMeshes const& part : cachedLayers(GetParam())) {
+        for (EntityVertex const& v : part.base.vertices) {
+            ASSERT_EQ(v.tone & k_tone_self_glow_bit, 0u);
+        }
+        for (EntityVertex const& v : part.armor.vertices) {
+            ASSERT_EQ(v.tone & k_tone_self_glow_bit, 0u);
+        }
+    }
+}
+
+TEST_P(FacetedPlatesTest, EveryArmourVertexLiesWithinTheMercReachOfItsSolid) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind == BodyPartKind::k_head || part.kind == BodyPartKind::k_foot) continue;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = jointOf(part);
+        double const reach = mercArmourReachMm(GetParam(), part.kind);
+        double worst = -1e18;
+        for (EntityVertex const& v : layers()[i].armor.vertices) {
+            worst = std::max(worst, envelopeOutside(part, bodyFramePoint(v, joint)) - reach);
+        }
+        if (part.kind == BodyPartKind::k_shoulder_joint && plates().shoulder_plates) {
+            std::printf("[measured] %s shoulder part %zu: %.2f mm against its reach of {D, U}\n",
+                        std::string(suit::name(GetParam())).c_str(), i, worst);
+        }
+        // The capsule of the forearm and shin is measured, not promised.
+        if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_shin) {
+            if (worst > k_suit_mesh_envelope_tolerance_mm) {
+                std::printf("[measured] %s part %zu: %.2f mm past its MERC reach\n",
+                            std::string(suit::name(GetParam())).c_str(), i, worst);
+            }
+        } else {
+            EXPECT_LE(worst, k_suit_mesh_envelope_tolerance_mm);
+        }
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheFootArmourLiesInsideTheDrawnFoot) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_foot) continue;
+        BodyPart const& drawn = suitBody(GetParam())[i];
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        for (EntityVertex const& v : layers()[i].armor.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            EXPECT_LE(bodyPartOutsideMm(drawn, p[0], p[1], p[2]),
+                      k_suit_mesh_envelope_tolerance_mm);
+        }
+    }
+}
+
+// The clearance clause, per kind: columns for the torso, thighs, shins and feet; stows for the
+// torso, thighs and arms; orbs for all of them.
+TEST_P(FacetedPlatesTest, TheArmourKeepsItsClearancesAtRest) {
+    suit::SuitType const suit = GetParam();
+    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPartKind const kind = body()[i].kind;
+        bool const torso = kind == BodyPartKind::k_chest || kind == BodyPartKind::k_abdomen ||
+                           kind == BodyPartKind::k_pelvis || kind == BodyPartKind::k_thigh;
+        bool const arm = kind == BodyPartKind::k_shoulder_joint ||
+                         kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_forearm;
+        bool const leg = kind == BodyPartKind::k_shin || kind == BodyPartKind::k_foot;
+        if (!torso && !arm && !leg) continue;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        EntityMeshData const& armour = layers()[i].armor;
+        std::vector<V3> samples;
+        for (std::size_t t = 0; t + 2 < armour.indices.size(); t += 3) {
+            V3 const a = bodyFramePoint(armour.vertices[armour.indices[t]], joint);
+            V3 const b = bodyFramePoint(armour.vertices[armour.indices[t + 1]], joint);
+            V3 const c = bodyFramePoint(armour.vertices[armour.indices[t + 2]], joint);
+            for (int u = 0; u <= 4; ++u) {
+                for (int w = 0; u + w <= 4; ++w) {
+                    double const s_b = u / 4.0;
+                    double const s_c = w / 4.0;
+                    double const s_a = 1.0 - s_b - s_c;
+                    samples.push_back({(s_a * a[0]) + (s_b * b[0]) + (s_c * c[0]),
+                                       (s_a * a[1]) + (s_b * b[1]) + (s_c * c[1]),
+                                       (s_a * a[2]) + (s_b * b[2]) + (s_c * c[2])});
+                }
+            }
+        }
+        for (V3 const& p : samples) {
+            Vec3<double> const q{p[0], p[1], p[2]};
+            if (torso || leg) ASSERT_LE(exhaustCarveMm(rays, q), 0.0);
+            if (torso || arm) {
+                for (ArmLayoutStow const& s : stows) {
+                    for (std::size_t k = 0; k < s.solid_count; ++k) {
+                        ASSERT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol);
+                    }
+                }
+            }
+            for (ThrusterGeometry const& pod : pods) {
+                ASSERT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol);
+            }
+        }
+    }
+}
+
+// How far along `direction` from `origin` the mesh's farthest triangle lies, or nothing.
+std::optional<double> farthestHit(EntityMeshData const& m, FrameOffsetMm const& joint,
+                                  V3 const& origin, V3 const& direction) {
+    std::optional<double> best;
+    for (std::size_t t = 0; t < triangleCount(m); ++t) {
+        V3 const p0 = bodyFramePoint(m.vertices[m.indices[3 * t]], joint);
+        V3 const e1 = sub(bodyFramePoint(m.vertices[m.indices[3 * t + 1]], joint), p0);
+        V3 const e2 = sub(bodyFramePoint(m.vertices[m.indices[3 * t + 2]], joint), p0);
+        V3 const h = cross(direction, e2);
+        double const det = dot(e1, h);
+        if (std::fabs(det) < 1e-9) continue;
+        V3 const s = sub(origin, p0);
+        double const a = dot(s, h) / det;
+        V3 const q = cross(s, e1);
+        double const b = dot(direction, q) / det;
+        if (a < 0.0 || b < 0.0 || a + b > 1.0) continue;
+        double const hit = dot(e2, q) / det;
+        if (hit > 0.0 && (!best || hit > *best)) best = hit;
+    }
+    return best;
+}
+
+TEST_P(FacetedPlatesTest, TheForearmsOuterSurfacePassesThroughTheHullsRidgeLine) {
+    for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+        ForearmHull const hull = forearmHull(GetParam(), side);
+        double const s0 = k_joint_draw_share * hull.tip.numerical_value_in(mm);
+        double const front = hull.front_along.numerical_value_in(mm);
+        V3 const axis{hull.axis.x, hull.axis.y, hull.axis.z};
+        V3 const elbow{hull.elbow.x.numerical_value_in(mm), hull.elbow.y.numerical_value_in(mm),
+                       hull.elbow.z.numerical_value_in(mm)};
+        V3 const outward{hull.side.x, hull.side.y, hull.side.z};
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            BodyPart const& part = body()[i];
+            if (part.kind != BodyPartKind::k_forearm || part.side != side) continue;
+            for (int step = 0; step <= 10; ++step) {
+                double const along = s0 + ((front - s0) * (0.01 + (0.098 * step)));
+                SCOPED_TRACE(along);
+                Vec3<Length> const r = forearmRidgePoint(hull, along * mm);
+                V3 const ridge{r.x.numerical_value_in(mm), r.y.numerical_value_in(mm),
+                               r.z.numerical_value_in(mm)};
+                V3 const origin = add(elbow, scale(axis, along));
+                std::optional<double> const hit =
+                    farthestHit(layers()[i].armor, jointOf(part), origin, outward);
+                ASSERT_TRUE(hit.has_value());
+                EXPECT_NEAR(*hit, dist(ridge, origin), 0.5);
+            }
+        }
+    }
+}
+
+// A right limb's tube, the vertices `pick` keeps, seen from the part's axis in mesh axes.
+struct TubeFacts {
+    V3 ridge{};             // the unit radial direction of the outermost vertex
+    V3 axis{};              // the part's unit direction
+    double excess = -1e18;  // the worst radial excess past (1 + e) (r(x) + offset)
+    double outermost = 0.0;
+};
+
+template <class Pick>
+TubeFacts tubeFacts(EntityMeshData const& m, BodyPart const& part, FrameOffsetMm const& joint,
+                    double offset, Pick pick) {
+    V3 const a = meshLocal(rfu(part.a), joint);
+    V3 const b = meshLocal(rfu(part.b), joint);
+    double const length = dist(a, b);
+    TubeFacts out;
+    out.axis = unit(sub(b, a));
+    for (EntityVertex const& v : m.vertices) {
+        if (!pick(v)) continue;
+        V3 const off = sub(v3(v.position), a);
+        double const along = dot(off, out.axis);
+        V3 const radial = sub(off, scale(out.axis, along));
+        double const r = mmOf(part.radius) +
+                         ((mmOf(part.end_radius) - mmOf(part.radius)) * along / length) + offset;
+        out.excess = std::max(out.excess, len(radial) - ((1.0 + k_merc_edge_share) * r));
+        if (len(radial) > out.outermost) {
+            out.outermost = len(radial);
+            out.ridge = unit(radial);
+        }
+    }
+    return out;
+}
+
+TEST_P(FacetedPlatesTest, TheForearmRidgeFacesOutwardAndTheShinRidgeForward) {
+    auto const glowing = [](EntityVertex const& v) {
+        return (v.tone & k_tone_self_glow_bit) != 0u;
+    };
+    double const t = plateThickness(GetParam());
+    BodyPart const& forearm = rightPart(GetParam(), BodyPartKind::k_forearm);
+    BodyPart const& shin = rightPart(GetParam(), BodyPartKind::k_shin);
+    TubeFacts const f =
+        tubeFacts(armourOf(BodyPartKind::k_forearm), forearm, jointOf(forearm), t, glowing);
+    TubeFacts const s = tubeFacts(armourOf(BodyPartKind::k_shin), shin, jointOf(shin), t, glowing);
+    EXPECT_GT(dot(f.ridge, orthogonalTo(V3{1.0, 0.0, 0.0}, f.axis)), 0.99);
+    EXPECT_GT(dot(s.ridge, orthogonalTo(V3{0.0, 0.0, 1.0}, s.axis)), 0.99);
+    EXPECT_LE(s.excess, 1e-2);
+}
+
+TEST_P(FacetedPlatesTest, TheUpperArmAndThighAreRidgedTubesOutwardAndFrontOutward) {
+    if (!plates().upper_arms) GTEST_SKIP() << "no upper-arm tube";
+    auto const every = [](EntityVertex const&) { return true; };
+    double const offset = mmOf(k_plate_seat_gap) + plateThickness(GetParam());
+    BodyPart const& arm = rightPart(GetParam(), BodyPartKind::k_upper_arm);
+    BodyPart const& thigh = rightPart(GetParam(), BodyPartKind::k_thigh);
+    TubeFacts const a =
+        tubeFacts(armourOf(BodyPartKind::k_upper_arm), arm, jointOf(arm), offset, every);
+    TubeFacts const l =
+        tubeFacts(armourOf(BodyPartKind::k_thigh), thigh, jointOf(thigh), offset, every);
+    EXPECT_GT(dot(a.ridge, orthogonalTo(V3{1.0, 0.0, 0.0}, a.axis)), 0.99);
+    EXPECT_GT(dot(l.ridge, orthogonalTo(V3{0.6, 0.0, 1.0}, l.axis)), 0.99);
+    EXPECT_LE(a.excess, 1e-2);
+    EXPECT_LE(l.excess, 1e-2);
+}
+
+TEST_P(FacetedPlatesTest, TheThighTubeIsOpenTowardTheInnerThigh) {
+    if (!plates().thighs) GTEST_SKIP() << "no thigh tube";
+    BodyPart const& thigh = rightPart(GetParam(), BodyPartKind::k_thigh);
+    FrameOffsetMm const joint = jointOf(thigh);
+    V3 const a = meshLocal(rfu(thigh.a), joint);
+    V3 const u = unit(sub(meshLocal(rfu(thigh.b), joint), a));
+    V3 const edge = orthogonalTo(V3{0.6, 0.0, 1.0}, u);
+    for (EntityVertex const& v : armourOf(BodyPartKind::k_thigh).vertices) {
+        V3 const off = sub(v3(v.position), a);
+        V3 const radial = unit(sub(off, scale(u, dot(off, u))));
+        EXPECT_LE(-dot(radial, edge), std::cos(0.25 * std::numbers::pi) + 1e-3);
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheChestPlateIsOneContinuousPiece) {
+    EntityMeshData const& m = armourOf(BodyPartKind::k_chest);
+    ASSERT_GE(m.vertices.size(), k_merc_chest_plate_vertices);
+    using Key = std::tuple<long long, long long, long long>;
+    std::map<Key, std::size_t> ids;
+    std::vector<std::size_t> parent;
+    auto const id_of = [&](std::uint32_t v) {
+        V3 const p = v3(m.vertices[v].position);
+        Key const key{std::llround(p[0] * 100.0), std::llround(p[1] * 100.0),
+                      std::llround(p[2] * 100.0)};
+        auto const [it, fresh] = ids.try_emplace(key, parent.size());
+        if (fresh) parent.push_back(parent.size());
+        return it->second;
+    };
+    std::function<std::size_t(std::size_t)> const find = [&](std::size_t x) -> std::size_t {
+        return parent[x] == x ? x : parent[x] = find(parent[x]);
+    };
+    for (std::size_t t = 0; t < k_merc_chest_plate_vertices / 3; ++t) {
+        std::size_t const a = id_of(m.indices[3 * t]);
+        std::size_t const b = id_of(m.indices[(3 * t) + 1]);
+        std::size_t const c = id_of(m.indices[(3 * t) + 2]);
+        parent[find(b)] = find(a);
+        parent[find(c)] = find(a);
+    }
+    std::size_t roots = 0;
+    for (std::size_t i = 0; i < parent.size(); ++i) roots += find(i) == i ? 1u : 0u;
+    EXPECT_EQ(roots, 1u);
+}
+
+TEST_P(FacetedPlatesTest, TheChestPlatesPeakIsTheRidgeCrossing) {
+    BodyPart const& chest = centrePart(BodyPartKind::k_chest);
+    EntityMeshData const& m = armourOf(BodyPartKind::k_chest);
+    ASSERT_GE(m.vertices.size(), k_merc_chest_plate_vertices);
+    V3 const c = meshLocal(rfu(chest.a), jointOf(chest));
+    double const hy = mmOf(chest.half_extents.up);
+    double const rounding = mmOf(chest.rounding);
+    double const y_r = c[1] + (0.1 * hy);
+    double const row_step =
+        std::max((hy - (rounding / 4.0) - (0.1 * hy)) / 2.0, ((0.1 * hy) + hy - rounding) / 2.0);
+    V3 peak{0.0, 0.0, -1e18};
+    for (std::size_t v = 0; v < k_merc_chest_plate_vertices; ++v) {
+        if (m.vertices[v].position[2] > peak[2]) peak = v3(m.vertices[v].position);
+    }
+    EXPECT_LE(std::fabs(peak[0] - c[0]), 0.45 * mmOf(chest.half_extents.right));
+    EXPECT_LE(std::fabs(peak[1] - y_r), row_step);
+}
+
+TEST_P(FacetedPlatesTest, TheAbdomenAndPelvisPlatesPeakOnTheKeel) {
+    if (!plates().abdomen_plate) GTEST_SKIP() << "no torso plate";
+    for (BodyPartKind const kind : {BodyPartKind::k_abdomen, BodyPartKind::k_pelvis}) {
+        BodyPart const& part = centrePart(kind);
+        V3 const c = meshLocal(rfu(part.a), jointOf(part));
+        V3 peak{0.0, 0.0, -1e18};
+        for (EntityVertex const& v : armourOf(kind).vertices) {
+            if (v.position[2] > peak[2]) peak = v3(v.position);
+        }
+        EXPECT_LE(std::fabs(peak[0] - c[0]), 0.45 * mmOf(part.half_extents.right));
+    }
+}
+
+TEST_P(FacetedPlatesTest, EachArmourLayerOfALeftPartIsItsRightTwinMirrored) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.side != BodySide::k_left) continue;
+        SCOPED_TRACE(i);
+        EntityMeshData const& left = layers()[i].armor;
+        EntityMeshData const& twin = armourOf(part.kind);
+        ASSERT_EQ(left.vertices.size(), twin.vertices.size());
+        ASSERT_EQ(left.indices.size(), twin.indices.size());
+        for (std::size_t v = 0; v < left.vertices.size(); ++v) {
+            EXPECT_EQ(left.vertices[v].position[0], -twin.vertices[v].position[0]);
+            EXPECT_EQ(left.vertices[v].position[1], twin.vertices[v].position[1]);
+            EXPECT_EQ(left.vertices[v].normal[0], -twin.vertices[v].normal[0]);
+            EXPECT_EQ(left.vertices[v].tone, twin.vertices[v].tone);
+        }
+        for (std::size_t t = 0; t < triangleCount(left); ++t) {
+            EXPECT_EQ(left.indices[3 * t], twin.indices[3 * t]);
+            EXPECT_EQ(left.indices[(3 * t) + 1], twin.indices[(3 * t) + 2]);
+            EXPECT_EQ(left.indices[(3 * t) + 2], twin.indices[(3 * t) + 1]);
+        }
+    }
+}
+
+TEST(FacetedPlatesLadderTest, AHeavierSuitHasAPieceWhereverALighterHasOne) {
+    auto const& light = cachedFaceted(suit::SuitType::k_light);
+    auto const& medium = cachedFaceted(suit::SuitType::k_medium);
+    auto const& heavy = cachedFaceted(suit::SuitType::k_heavy);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        if (!light[i].armor.vertices.empty()) EXPECT_FALSE(medium[i].armor.vertices.empty());
+        if (!medium[i].armor.vertices.empty()) EXPECT_FALSE(heavy[i].armor.vertices.empty());
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheChinPlatesAreTheSameWhateverHelmetIsDrawn) {
+    render::SuitMeshStyle style = k_faceted_style;
+    style.helmet = render::HelmetStyle::k_slit_visor;
+    auto const visor = buildSuitMeshes(GetParam(), style);
+    std::size_t const head = partIndex(body(), BodyPartKind::k_head);
+    expectSameMeshExactly(layers()[head].armor, visor[head].armor);
+}
+
+TEST_P(FacetedPlatesTest, TheChinPlatesSitOutsideTheMercHelmet) {
+    if (!plates().chin_shell) GTEST_SKIP() << "no chin plates";
+    std::size_t const head = partIndex(body(), BodyPartKind::k_head);
+    FrameOffsetMm const joint = jointOf(body()[head]);
+    for (EntityVertex const& v : layers()[head].armor.vertices) {
+        // The skirt's walls and back root into the helmet by design.
+        if (v.tone != k_primary_tone || v.normal[2] < 0.5f) continue;
+        V3 const p = bodyFramePoint(v, joint);
+        EXPECT_GE(
+            helmetStyleOutsideMm(GetParam(), render::HelmetStyle::k_slit_visor, p[0], p[1], p[2]),
+            -0.5);
+    }
+}
+
+TEST_P(FacetedPlatesTest, TwoCallsGiveIdenticalArmour) {
+    auto const again = buildSuitMeshes(GetParam(), k_faceted_style);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        expectSameMeshExactly(again[i].armor, layers()[i].armor);
+    }
+}
+
+// Printed, not asserted: the rest gaps between the torso pieces.
+TEST_P(FacetedPlatesTest, TheTorsoPiecesRestGapsArePrinted) {
+    if (!plates().abdomen_plate) GTEST_SKIP() << "no abdomen plate";
+    auto const span = [&](BodyPartKind kind) {
+        std::pair<double, double> out{1e18, -1e18};
+        for (EntityVertex const& v : armourOf(kind).vertices) {
+            double const up = bodyFramePoint(v, jointOf(centrePart(kind)))[2];
+            out = {std::min(out.first, up), std::max(out.second, up)};
+        }
+        return out;
+    };
+    std::printf("[measured] %s rest gaps: chest-abdomen %.1f mm, abdomen-pelvis %.1f mm\n",
+                std::string(suit::name(GetParam())).c_str(),
+                span(BodyPartKind::k_chest).first - span(BodyPartKind::k_abdomen).second,
+                span(BodyPartKind::k_abdomen).first - span(BodyPartKind::k_pelvis).second);
+}
+
+std::size_t heavyPartIndex(BodyPartKind kind) {
+    std::span<BodyPart const> const parts = suitCoreBody(suit::SuitType::k_heavy);
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (parts[i].kind == kind && parts[i].side != BodySide::k_left) return i;
+    }
+    return 0;
+}
+
+// The scale-plate boot shell's columns lie k_shell_gap off one ellipse: A, B and the centre height
+// are solved from three columns, the fourth must agree.
+TEST(ScaleBootShellTest, ColumnsAreTheShellGapOffTheEllipse) {
+    EntityMeshData const& m =
+        cachedLayers(suit::SuitType::k_heavy)[heavyPartIndex(BodyPartKind::k_foot)].armor;
+    std::array<std::array<double, 2>, 5> grid{};
+    for (int j = 0; j < 4; ++j) {
+        double lo_z = 1e18;
+        for (std::size_t v = 36 * j; v < 36 * (j + 1); ++v) {
+            lo_z = std::min(lo_z, static_cast<double>(m.vertices[v].position[2]));
+        }
+        std::vector<std::array<double, 2>> corners;
+        for (std::size_t v = 36 * j; v < 36 * (j + 1); ++v) {
+            auto const& p = m.vertices[v].position;
+            if (p[2] > lo_z + 0.01) continue;
+            std::array<double, 2> const corner{p[0], p[1]};
+            bool const seen = std::ranges::any_of(corners, [&](auto const& c) {
+                return std::hypot(c[0] - corner[0], c[1] - corner[1]) < 1e-3;
+            });
+            if (!seen) corners.push_back(corner);
+        }
+        ASSERT_EQ(corners.size(), 4u);
+        std::ranges::sort(corners);
+        auto const lower = [](std::array<double, 2> const& p, std::array<double, 2> const& q) {
+            return p[1] < q[1] ? p : q;
+        };
+        std::array<double, 2> const left = lower(corners[0], corners[1]);
+        std::array<double, 2> const right = lower(corners[2], corners[3]);
+        grid[j] = left;
+        if (j == 3) grid[4] = right;
+    }
+    double const gap = static_cast<double>(k_shell_gap.numerical_value_in(mm));
+    double half_a = 100.0;
+    double half_b = 50.0;
+    auto const normal = [&](double sigma) {
+        double const nx = sigma / half_a;
+        double const ny = std::sqrt(1.0 - (sigma * sigma)) / half_b;
+        double const n = std::hypot(nx, ny);
+        return std::array<double, 2>{nx / n, ny / n};
+    };
+    double const rise = 1.0 - std::sqrt(1.0 - (0.7 * 0.7));
+    for (int k = 0; k < 40; ++k) {
+        half_a = (grid[4][0] - grid[2][0] - (gap * normal(0.7)[0])) / 0.7;
+        half_b = (grid[2][1] - grid[4][1] - (gap * (normal(0.0)[1] - normal(0.7)[1]))) / rise;
+    }
+    double const center = grid[2][1] - half_b - gap;
+    double const sigma = 0.35;
+    EXPECT_NEAR(grid[3][0] - grid[2][0], (sigma * half_a) + (gap * normal(sigma)[0]), 0.05);
+    EXPECT_NEAR(grid[3][1],
+                center + (half_b * std::sqrt(1.0 - (sigma * sigma))) + (gap * normal(sigma)[1]),
+                0.05);
+}
+
+TEST(MercRidgeTest, TheBootRidgeStandsAPlateAboveTheScaleShell) {
+    std::size_t const i = heavyPartIndex(BodyPartKind::k_foot);
+    auto const top = [](EntityMeshData const& m, std::size_t cells) {
+        double best = -1e18;
+        for (std::size_t v = 0; v < 36 * cells; ++v) {
+            best = std::max(best, static_cast<double>(m.vertices[v].position[1]));
+        }
+        return best;
+    };
+    double const t = static_cast<double>(
+        armorLayout(suit::SuitType::k_heavy).plate_thickness.numerical_value_in(mm));
+    EXPECT_NEAR(top(cachedFaceted(suit::SuitType::k_heavy)[i].armor, 2) -
+                    top(cachedLayers(suit::SuitType::k_heavy)[i].armor, 4),
+                t, 0.01);
+}
+
+TEST(MercRidgeTest, TheShinShellsRidgeStandsAPlateOverItsPlainStack) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::size_t const i = heavyPartIndex(BodyPartKind::k_shin);
+    BodyPart const& part = suitCoreBody(suit)[i];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit)
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    double const t = static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
+    double const r_a = static_cast<double>(part.radius.numerical_value_in(mm));
+    double const r_b = static_cast<double>(part.end_radius.numerical_value_in(mm));
+    double const peak_radius = r_a + ((r_b - r_a) * 0.29);
+    double const stack = ((1.0 + k_merc_edge_share) * (peak_radius + t)) +
+                         static_cast<double>(k_shell_gap.numerical_value_in(mm)) +
+                         static_cast<double>(k_shell_layer_gap.numerical_value_in(mm)) + (2.0 * t);
+    double best = -1e18;
+    for (EntityVertex const& v : cachedFaceted(suit)[i].armor.vertices) {
+        best = std::max(best, distanceToLine(bodyFramePoint(v, joint), rfu(part.a), rfu(part.b)));
+    }
+    EXPECT_GE(best, stack + t - 1.0);
+}
+
+TEST(MercRidgeTest, TheChestShellsPeakStandsItsStackAboveThePlates) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    EntityMeshData const& m = cachedFaceted(suit)[heavyPartIndex(BodyPartKind::k_chest)].armor;
+    double plate = -1e18;
+    double shell = -1e18;
+    for (std::size_t v = 0; v < m.vertices.size(); ++v) {
+        double const z = m.vertices[v].position[2];
+        (v < k_merc_chest_plate_vertices ? plate : shell) =
+            std::max(v < k_merc_chest_plate_vertices ? plate : shell, z);
+    }
+    double const t = static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
+    double const layer = static_cast<double>(k_chest_shell_layer.numerical_value_in(mm));
+    EXPECT_NEAR(shell - plate,
+                t + static_cast<double>(k_shell_gap.numerical_value_in(mm)) + (2.0 * layer), 0.01);
+}
+
+TEST(MercRidgeTest, TheChinPlatesPeakStandsItsSlabOffTheMercHelmet) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::size_t const i = heavyPartIndex(BodyPartKind::k_head);
+    BodyPart const& part = suitCoreBody(suit)[i];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit)
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    double best = -1e18;
+    for (EntityVertex const& v : cachedFaceted(suit)[i].armor.vertices) {
+        V3 const p = bodyFramePoint(v, joint);
+        best = std::max(
+            best, helmetStyleOutsideMm(suit, render::HelmetStyle::k_slit_visor, p[0], p[1], p[2]));
+    }
+    double const stack = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm)) +
+                         (2.0 * static_cast<double>(k_chest_shell_layer.numerical_value_in(mm)));
+    EXPECT_GE(best, stack - 0.01);
+}
+
+TEST_P(FacetedPlatesTest, TheTorsoPiecesAreFlatFacetsAtLeastTheMinimumSlope) {
+    std::array<std::pair<BodyPartKind, std::size_t>, 3> const pieces{
+        std::pair{BodyPartKind::k_chest, std::size_t{4}},
+        std::pair{BodyPartKind::k_abdomen, std::size_t{2}},
+        std::pair{BodyPartKind::k_pelvis, std::size_t{2}}};
+    for (auto const& [kind, facets] : pieces) {
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            EntityMeshData const& m = layers()[i].armor;
+            if (body()[i].kind != kind || m.vertices.empty()) continue;
+            std::size_t const cells = kind == BodyPartKind::k_chest ? 16 : 8;
+            std::vector<std::array<float, 3>> normals;
+            for (std::size_t v = 0; v < 36 * cells; ++v) {
+                std::array<float, 3> const n = m.vertices[v].normal;
+                if (n[2] < 0.5f) continue;
+                bool const seen = std::ranges::any_of(normals, [&](auto const& o) {
+                    return std::fabs(o[0] - n[0]) + std::fabs(o[1] - n[1]) < 2e-3f;
+                });
+                if (!seen) normals.push_back(n);
+            }
+            EXPECT_EQ(normals.size(), facets);
+            for (auto const& n : normals) {
+                EXPECT_GE(std::fabs(n[0] / n[2]), 0.139f);
+                if (kind == BodyPartKind::k_chest) EXPECT_GE(std::fabs(n[1] / n[2]), 0.139f);
+            }
+        }
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheTorsoPlanesKeepTheSeatGapOverTheBase) {
+    double const seat = mmOf(k_plate_seat_gap);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPartKind const kind = body()[i].kind;
+        if (kind != BodyPartKind::k_chest && kind != BodyPartKind::k_abdomen &&
+            kind != BodyPartKind::k_pelvis) {
+            continue;
+        }
+        EntityMeshData const& m = layers()[i].armor;
+        if (m.vertices.empty()) continue;
+        std::size_t const cells = kind == BodyPartKind::k_chest ? 16 : 8;
+        for (EntityVertex const& b : layers()[i].base.vertices) {
+            for (std::size_t v = 0; v + 2 < 36 * cells; v += 3) {
+                auto const& p = m.vertices[v].position;
+                auto const& q = m.vertices[v + 1].position;
+                auto const& r = m.vertices[v + 2].position;
+                if (m.vertices[v].normal[2] > -0.5f) continue;
+                double const d = ((q[1] - p[1]) * (r[0] - p[0])) - ((q[0] - p[0]) * (r[1] - p[1]));
+                if (std::fabs(d) < 1e-6) continue;
+                double const l1 = (((b.position[1] - p[1]) * (r[0] - p[0])) -
+                                   ((b.position[0] - p[0]) * (r[1] - p[1]))) /
+                                  d;
+                double const l2 = (((q[1] - p[1]) * (b.position[0] - p[0])) -
+                                   ((q[0] - p[0]) * (b.position[1] - p[1]))) /
+                                  d;
+                if (l1 < 0.0 || l2 < 0.0 || l1 + l2 > 1.0) continue;
+                double const z = p[2] + (l1 * (q[2] - p[2])) + (l2 * (r[2] - p[2]));
+                EXPECT_GE(z, b.position[2] + seat - 0.05);
+            }
+        }
+    }
+}
+
+// The piece of `m` that starts at vertex `first`: the triangles past `first` joined to that
+// vertex's through shared positions.
+EntityMeshData pieceFrom(EntityMeshData const& m, std::size_t first) {
+    using Key = std::tuple<long long, long long, long long>;
+    std::map<Key, std::size_t> ids;
+    std::vector<std::size_t> parent;
+    auto const id_of = [&](std::uint32_t v) {
+        V3 const p = v3(m.vertices[v].position);
+        Key const key{std::llround(p[0] * 100.0), std::llround(p[1] * 100.0),
+                      std::llround(p[2] * 100.0)};
+        auto const [it, fresh] = ids.try_emplace(key, parent.size());
+        if (fresh) parent.push_back(parent.size());
+        return it->second;
+    };
+    std::function<std::size_t(std::size_t)> const find = [&](std::size_t x) -> std::size_t {
+        return parent[x] == x ? x : parent[x] = find(parent[x]);
+    };
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        if (std::min({m.indices[t], m.indices[t + 1], m.indices[t + 2]}) < first) continue;
+        std::size_t const a = id_of(m.indices[t]);
+        parent[find(id_of(m.indices[t + 1]))] = find(a);
+        parent[find(id_of(m.indices[t + 2]))] = find(a);
+    }
+    std::size_t const root = find(id_of(static_cast<std::uint32_t>(first)));
+    EntityMeshData piece;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        if (std::min({m.indices[t], m.indices[t + 1], m.indices[t + 2]}) < first) continue;
+        if (find(id_of(m.indices[t])) != root) continue;
+        for (std::size_t k = 0; k < 3; ++k) {
+            piece.indices.push_back(static_cast<std::uint32_t>(piece.vertices.size()));
+            piece.vertices.push_back(m.vertices[m.indices[t + k]]);
+        }
+    }
+    return piece;
+}
+
+// The shoulder cap frame the `k_shoulder_joint` clause states, mesh axes, right part.
+struct CapFrame {
+    V3 n;
+    V3 across;
+    V3 along;
+};
+
+CapFrame capFrame() {
+    V3 const n = unit({0.5, 1.0, 0.15});
+    V3 const back = orthogonalTo({0.0, 0.0, -1.0}, n);
+    return {n, back, cross(n, back)};
+}
+
+constexpr std::size_t k_shoulder_plate_vertices = 36 * 2 * 2;
+
+// The wedge after a plate's grid: closed, outward, plain primary, from the plate back to the
+// plane through `centre` across `front`.
+void expectClosingWedge(EntityMeshData const& m, std::size_t grid, V3 const& centre,
+                        V3 const& front) {
+    ASSERT_GT(m.vertices.size(), grid);
+    EntityMeshData const wedge = pieceFrom(m, grid);
+    ASSERT_FALSE(wedge.vertices.empty());
+    expectClosedByPosition(wedge);
+    EXPECT_GT(signedVolume6(wedge), 0.0);
+    double deepest = 1e18;
+    bool on_the_plate = false;
+    for (EntityVertex const& v : wedge.vertices) {
+        EXPECT_EQ(v.tone, k_primary_tone);
+        deepest = std::min(deepest, dot(sub(v3(v.position), centre), front));
+        for (std::size_t p = 0; p < grid && !on_the_plate; ++p) {
+            on_the_plate = dist(v3(v.position), v3(m.vertices[p].position)) < 0.02;
+        }
+    }
+    EXPECT_NEAR(deepest, 0.0, 0.5);
+    EXPECT_TRUE(on_the_plate);
+}
+
+TEST_P(FacetedPlatesTest, ASkirtClosesEveryTorsoAndShoulderPlate) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        EntityMeshData const& m = layers()[i].armor;
+        if (m.vertices.empty() || part.side == BodySide::k_left) continue;
+        V3 const centre = meshLocal(rfu(part.a), jointOf(part));
+        SCOPED_TRACE(i);
+        if (part.kind == BodyPartKind::k_chest) {
+            expectClosingWedge(m, k_merc_chest_plate_vertices, centre, {0.0, 0.0, 1.0});
+        } else if (part.kind == BodyPartKind::k_abdomen || part.kind == BodyPartKind::k_pelvis) {
+            expectClosingWedge(m, 36 * 2 * 4, centre, {0.0, 0.0, 1.0});
+        } else if (part.kind == BodyPartKind::k_shoulder_joint) {
+            expectClosingWedge(m, k_shoulder_plate_vertices, centre, capFrame().n);
+        }
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheShoulderPlateIsTwoPlanesFallingFromTheRidge) {
+    if (!plates().shoulder_plates) return;
+    EntityMeshData const& m = armourOf(BodyPartKind::k_shoulder_joint);
+    CapFrame const cap = capFrame();
+    std::vector<V3> normals;
+    for (std::size_t v = 0; v < k_shoulder_plate_vertices; ++v) {
+        V3 const n = v3(m.vertices[v].normal);
+        if (dot(n, cap.n) < 0.5) continue;
+        bool const seen =
+            std::ranges::any_of(normals, [&](V3 const& o) { return dist(o, n) < 2e-3; });
+        if (!seen) normals.push_back(n);
+    }
+    ASSERT_EQ(normals.size(), 2u);
+    EXPECT_LT(dot(normals[0], cap.across) * dot(normals[1], cap.across), 0.0);
+    for (V3 const& n : normals) {
+        EXPECT_NEAR(dot(n, cap.along), 0.0, 2e-3);
+        EXPECT_GE(std::fabs(dot(n, cap.across) / dot(n, cap.n)), 0.139);
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheShoulderPlateKeepsTheSeatGapOverTheBallAndTheGrownArm) {
+    if (!plates().shoulder_plates) return;
+    BodyPart const& shoulder = rightPart(GetParam(), BodyPartKind::k_shoulder_joint);
+    BodyPart ball = shoulder;
+    ball.radius = static_cast<int>(std::floor(mmOf(shoulder.radius) * k_joint_draw_share)) * mm;
+    BodyPart const& arm = rightPart(GetParam(), BodyPartKind::k_upper_arm);
+    double const reach = mercArmourReachMm(GetParam(), BodyPartKind::k_upper_arm);
+    double const seat = mmOf(k_plate_seat_gap);
+    FrameOffsetMm const joint = jointOf(shoulder);
+    EntityMeshData const& m = armourOf(BodyPartKind::k_shoulder_joint);
+    CapFrame const cap = capFrame();
+    auto const covered = [&](V3 const& p, double drop) {
+        V3 const q = bodyOfLocal(sub(p, scale(cap.n, drop)), joint);
+        return std::min(outside(ball, q), outside(arm, q) - reach);
+    };
+    double worst = 1e18;
+    bool tight = false;
+    for (std::size_t v = 0; v + 2 < k_shoulder_plate_vertices; v += 3) {
+        if (dot(v3(m.vertices[v].normal), cap.n) > -0.5) continue;
+        V3 const a = v3(m.vertices[v].position);
+        V3 const b = v3(m.vertices[v + 1].position);
+        V3 const c = v3(m.vertices[v + 2].position);
+        for (int u = 0; u <= 8; ++u) {
+            for (int w = 0; u + w <= 8; ++w) {
+                V3 const p =
+                    add(add(scale(a, 1.0 - ((u + w) / 8.0)), scale(b, u / 8.0)), scale(c, w / 8.0));
+                worst = std::min(worst, covered(p, seat));
+                tight = tight || covered(p, seat + 1.5) < 0.0;
+            }
+        }
+    }
+    EXPECT_GE(worst, -0.5);
+    EXPECT_TRUE(tight);
+}
+
+// A heavy shell after a plate of `grid` vertices: the single slab just before its standoffs, as
+// thick as stated, a parallel gap off the plate's outer face, standoffs that long.
+void expectSlabOffThePlate(EntityMeshData const& m, std::size_t grid, V3 const& n, V3 const& across,
+                           double thickness, double gap) {
+    ASSERT_GE(m.vertices.size(), grid + k_shoulder_plate_vertices + 144u);
+    V3 const side = cross(n, across);
+    std::size_t const standoffs = m.vertices.size() - 144u;
+    std::size_t const slab = standoffs - k_shoulder_plate_vertices;
+    std::size_t inner_seen = 0;
+    for (std::size_t v = slab; v < standoffs; ++v) {
+        V3 const p = v3(m.vertices[v].position);
+        if (dot(v3(m.vertices[v].normal), n) > 0.5) {
+            // A side face lit as the outer face has the partner above instead.
+            V3 const below = sub(p, scale(n, thickness));
+            V3 const above = add(p, scale(n, thickness));
+            bool const found = std::ranges::any_of(
+                std::span(m.vertices).subspan(slab, k_shoulder_plate_vertices),
+                [&](EntityVertex const& o) {
+                    return dist(v3(o.position), below) < 0.02 || dist(v3(o.position), above) < 0.02;
+                });
+            EXPECT_TRUE(found);
+        }
+        if (dot(v3(m.vertices[v].normal), n) > -0.5) continue;
+        ++inner_seen;
+        bool over_the_plate = false;
+        for (std::size_t t = 0; t + 2 < grid; t += 3) {
+            if (dot(v3(m.vertices[t].normal), n) < 0.5) continue;
+            V3 const a = v3(m.vertices[t].position);
+            V3 const b = v3(m.vertices[t + 1].position);
+            V3 const c = v3(m.vertices[t + 2].position);
+            auto const flat = [&](V3 const& w) {
+                return std::array<double, 2>{dot(sub(w, a), across), dot(sub(w, a), side)};
+            };
+            auto const q = flat(p);
+            auto const e1 = flat(b);
+            auto const e2 = flat(c);
+            double const d = (e1[0] * e2[1]) - (e1[1] * e2[0]);
+            if (std::fabs(d) < 1e-6) continue;
+            double const s = ((q[0] * e2[1]) - (q[1] * e2[0])) / d;
+            double const r = ((e1[0] * q[1]) - (e1[1] * q[0])) / d;
+            if (s < -1e-6 || r < -1e-6 || s + r > 1.0 + 1e-6) continue;
+            over_the_plate = true;
+            double const height = (dot(sub(b, a), n) * s) + (dot(sub(c, a), n) * r);
+            EXPECT_NEAR(dot(sub(p, a), n) - height, gap, 0.05);
+            break;
+        }
+        EXPECT_TRUE(over_the_plate);
+    }
+    EXPECT_GT(inner_seen, 0u);
+    for (std::size_t box = standoffs; box < m.vertices.size(); box += 36) {
+        double lo = 1e18;
+        double hi = -1e18;
+        for (std::size_t v = box; v < box + 36; ++v) {
+            double const h = dot(v3(m.vertices[v].position), n);
+            lo = std::min(lo, h);
+            hi = std::max(hi, h);
+        }
+        EXPECT_NEAR(hi - lo, gap, 0.05);
+    }
+}
+
+TEST(FacetedShellTest, TheChestShellIsOneSlabAParallelGapOffThePlate) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    double const t = plateThickness(suit);
+    expectSlabOffThePlate(cachedFaceted(suit)[heavyPartIndex(BodyPartKind::k_chest)].armor,
+                          k_merc_chest_plate_vertices, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0},
+                          2.0 * mmOf(k_chest_shell_layer), t + mmOf(k_shell_gap));
+}
+
+TEST(FacetedShellTest, TheShoulderShellIsOneSlabAParallelGapOffThePlate) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    double const t = plateThickness(suit);
+    EntityMeshData const& m =
+        cachedFaceted(suit)[heavyPartIndex(BodyPartKind::k_shoulder_joint)].armor;
+    CapFrame const cap = capFrame();
+    expectSlabOffThePlate(m, k_shoulder_plate_vertices, cap.n, cap.across, 2.0 * t,
+                          t + mmOf(k_shell_gap));
+}
+
+TEST(FacetedChestShellTest, ItsStandoffsArePrimary) {
+    EntityMeshData const& m =
+        cachedFaceted(suit::SuitType::k_heavy)[heavyPartIndex(BodyPartKind::k_chest)].armor;
+    ASSERT_GE(m.vertices.size(), 144u);
+    for (std::size_t v = m.vertices.size() - 144; v < m.vertices.size(); ++v) {
+        EXPECT_EQ(m.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_primary));
+    }
 }
 
 }  // namespace

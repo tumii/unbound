@@ -81,7 +81,10 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   highlight times `k_skin_specular_gain` and no emissive term. Their
 ///   arc is `n H phi / (2 pi)` and their t `skin_t_mm n H / girth`, `n = skinRingCells(girth, H)`;
 ///   the arc's footprint comes from the ring's derivative, the t's from `fwidth(t / H)`.
-///   With `view.w` 0 a mail fragment draws as its palette tone.
+///   With `view.w` 0 a mail fragment draws as its palette tone. A fragment whose vertex tone has
+///   `k_tone_self_glow_bit` (render/entity_vertex.hpp) adds `hue(palette[tone]) * glow.x *
+///   k_tone_self_glow_weight * rim_weight` to its emissive term, whatever `tone_glow[tone]`; a mail
+///   fragment drawn as a skin pattern adds nothing.
 struct EntityFragUniforms {
     float palette[16];
     float glow[4];

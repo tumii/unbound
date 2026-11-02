@@ -51,6 +51,31 @@ TEST(MailToneTest, APlainToneIsItsOwnPaletteIndexWithoutAMailAxis) {
     }
 }
 
+TEST(SelfGlowBitTest, DiffersFromThePaletteMailAndAxisBits) {
+    EXPECT_EQ(k_tone_self_glow_bit & k_tone_palette_mask, 0u);
+    EXPECT_EQ(k_tone_self_glow_bit & k_tone_mail_bit, 0u);
+    EXPECT_EQ(k_tone_self_glow_bit & (k_tone_mail_axis_mask << k_tone_mail_axis_shift), 0u);
+}
+
+TEST(SelfGlowBitTest, APlainToneKeepsItsPaletteIndexAndStaysWithoutAMailAxis) {
+    for (MeshTone const tone : k_tones) {
+        std::uint32_t const t = static_cast<std::uint32_t>(tone) | k_tone_self_glow_bit;
+        EXPECT_EQ(paletteToneOf(t), tone);
+        EXPECT_FALSE(mailAxisOf(t).has_value());
+    }
+}
+
+TEST(SelfGlowBitTest, AMailToneKeepsItsPaletteIndexAndAxis) {
+    for (MeshTone const tone : k_tones) {
+        for (MeshAxis const axis : k_axes) {
+            std::uint32_t const t = mailTone(tone, axis) | k_tone_self_glow_bit;
+            EXPECT_EQ(paletteToneOf(t), tone);
+            ASSERT_TRUE(mailAxisOf(t).has_value());
+            EXPECT_EQ(*mailAxisOf(t), axis);
+        }
+    }
+}
+
 TEST(MeshAxisVectorTest, TheSixAreTheSignedUnitAxes) {
     std::array<std::array<float, 3>, 6> const expected = {
         {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}};
