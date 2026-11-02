@@ -1571,6 +1571,22 @@ cc_test(
 
 # The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
+    name = "pack_ridge",
+    srcs = ["pack_ridge.cpp"],
+    hdrs = ["pack_ridge.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mount_mesh",
+        "//src/unbound/animation:pack_shell",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_library(
     name = "mount_mesh",
     srcs = ["mount_mesh.cpp"],
     hdrs = ["mount_mesh.hpp"],
