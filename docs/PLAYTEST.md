@@ -173,6 +173,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Fire at a wall from 5 m in third person: the bolt leaves the small muzzle. Judge: does a bolt larger than the muzzle read as acceptable? The ball launcher does this by intent.
   - Hold the trigger: one bolt, the bar folds rearward and opens within about 1 s, a second press fires. Wrong: a burst, or a shot with the bar folded. Judge: the bar sweeps back after the shot; a released bow's tips snap forward.
   - Ex-tip at a wall and a bot: the bolt sticks, follows a walking target, and a small blast comes after about 0.5 s. HUD: one pip; the ex-tip row's red sits next to the Bouncy Explosive row's. Judge: does one bolt per second feel like a side arm next to the pistol and shotgun?
+- P-WPN-45 Disc direct hit (`./play --host`, a bot at 10 m, disc S): fire on the bot, then at its feet. The feed damage differs by about a fifth and the direct hit reads as the better shot. Wrong: both read the same. Over-corrected: one direct disc nearly strips a full shield and more. Then a mine, a marker turret and a protector: a disc, a ball, an unarmed mortar shell and a boom blaster shot each take visible chunks (about 104, 19, 125, 9 hp). Judge whether bouncers hitting that hard is right.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.
