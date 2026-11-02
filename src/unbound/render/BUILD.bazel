@@ -680,6 +680,7 @@ cc_test(
     deps = [
         ":arm_mesh",
         ":entity_effects",
+        ":tube_path",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:large_arm",
@@ -693,6 +694,7 @@ cc_test(
         "//unbound/modelling:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
+        "//unbound/state:flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1175,6 +1177,26 @@ cc_test(
     deps = [
         ":faction_style",
         "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A knot spline and the tube path sampled along it: pure geometry, render -> common.
+cc_library(
+    name = "tube_path",
+    srcs = ["tube_path.cpp"],
+    hdrs = ["tube_path.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:vec3"],
+)
+
+cc_test(
+    name = "tube_path_test",
+    srcs = ["tube_path_test.cc"],
+    deps = [
+        ":tube_path",
+        "//unbound/common:vec3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -2558,6 +2580,7 @@ cc_library(
         ":suit_mesh",
         ":suit_model",
         ":suit_render",
+        ":tube_path",
         ":visuals",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
