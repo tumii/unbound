@@ -83,10 +83,6 @@ const int k_skin_none = 0;
 const int k_skin_plate_mail = 1;
 const int k_skin_hex_lattice = 2;
 const int k_skin_rough_skin = 3;
-// The rough skin fades out where the surface turns to face along the mail axis (a part's end):
-// the ring coordinates smear there. The shares of |dot(normal, axis)|.
-const float k_skin_cap_fade_start = 0.5;
-const float k_skin_cap_fade_end = 0.85;
 const float k_mail_scale_width_mm = 50.0;
 const float k_mail_row_pitch_mm = 48.0;
 const float k_mail_round_depth = 0.5;
@@ -115,6 +111,8 @@ const float k_skin_crevice_shade = 0.35;
 const float k_skin_specular_gain = 1.6;
 const float k_skin_fade_start = 0.25;
 const float k_skin_fade_end = 0.5;
+const float k_skin_cap_fade_start = 0.5;
+const float k_skin_cap_fade_end = 0.85;
 const float k_sqrt3 = 1.7320508;
 const float k_tau = 6.2831853;
 
