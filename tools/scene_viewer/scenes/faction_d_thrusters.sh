@@ -6,9 +6,10 @@
 # Correct: CORE striped trunks and DEEP ringed antennae from a socket in the housing to a nozzle,
 # straight along the rest direction at idle, nozzles turned along the jet with the trunk bending
 # into them, every flame starting exactly where the MERC orb's flame starts; stripes and rings
-# unbroken, in the effect colour's hue; MERC draws orbs; a nozzle disc shows at every CORE and DEEP
-# stalk end. Trunks are about 87 mm against an 80 mm orb. Wrong: flames starting anywhere else than in the MERC shot, a nozzle facing away
-# from its flame, a stalk detached from its socket or nozzle, DEEP rings broken into wedges or
+# unbroken, in the effect colour's hue; MERC draws orbs; a nozzle disc shows on CORE and DEEP stalks
+# at rest and in mild bends, covered on a strongly bent stalk. Trunks are about 87 mm against an
+# 80 mm orb. Wrong: flames starting anywhere else than in the MERC shot, a nozzle facing away from
+# its flame, a stalk detached from its socket or nozzle, DEEP rings broken into wedges or
 # merged over the sleeves, stripes or rings gone white. Extra arguments after the output directory
 # go to the scene viewer. Re-shoot at range and in a warm colour: add `--distance 5000
 # --effect-color F0783C`. Run `bazel build //tools/scene_viewer` first; this only runs the

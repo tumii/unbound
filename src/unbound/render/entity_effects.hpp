@@ -409,16 +409,19 @@ struct ThrusterPodPoses {
 ///     k_thruster_stalk_radius_mm)` and `Q = sampleTube({T.curve}, k_thruster_stalk_samples,
 ///     T.radius_mm, T.radius_mm)`: a socket sphere of the stalk radius at `T.socket_mm` in
 ///     `armor_color`; the stalk along `Q`, body `armor_color` (`k_tentacle_stalk`:
-///     `addStripedTube(thrusterTentaclePath(Q))`, whose end ball would otherwise cover the disc,
+///     `addStripedTube(thrusterTentaclePath(Q))`, whose end ball would otherwise cover the disc
+///     at any bend,
 ///     with stripes `eyeOrbColor(effect_color)` at `k_glow_peak_tentacle_stripe`, then a plain
-///     frustum of the stalk radius from its last centre, or `T.socket_mm` when it is empty, to the
-///     bell's back;
+///     frustum of the stalk radius, the neck, from its last centre, or `T.socket_mm` when it is
+///     empty, to the bell's back, skipped when those two points are at most 1e-6 mm apart;
 ///     `k_antenna_stalk`: `addTelescopingTube(thrusterAntenna(Q))` with rings
 ///     `eyeOrbColor(effect_color)` at `k_glow_peak_telescope_ring`, a dark shade so lit colour plus
 ///     glow keeps the hue); the bell, a frustum ending on `T.nozzle_mm`,
 ///     `k_thruster_nozzle_length_mm` long, from the stalk radius to
 ///     `k_thruster_nozzle_mouth_share` of it, in `armor_color`; a nozzle disc on `T.nozzle_mm`
-///     about `T.axis` of the flame's base radius in the dish colour, at the dish glow.
+///     about `T.axis` of the flame's base radius in the dish colour, at the dish glow. The disc
+///     shows at rest and in mild bends; on a strongly bent stalk the neck or the socket ball covers
+///     it (render/thruster_stalk.hpp).
 ///   Every style fires alike. A firing pod draws exactly one flame cone along the axis: its base on
 ///   the outlet (`thrusterPodOutlet` along the axis, equal to `T.nozzle_mm` on a stalk) with radius
 ///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share

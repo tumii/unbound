@@ -23,7 +23,7 @@ inline constexpr std::size_t k_thruster_antenna_sleeves = 2;
 ///   stalk (engineering).
 inline constexpr double k_thruster_ring_max_spacing_share = 0.35;
 /// \brief How far (mm) a CORE trunk's last ball stops short of touching the nozzle disc along the
-///   path, so the disc stays proud (engineering).
+///   path, so the disc shows on a straight or mildly bent trunk (engineering).
 inline constexpr double k_thruster_tentacle_end_clearance_mm = 3.0;
 /// \brief The nozzle bell's length (mm) (engineering).
 inline constexpr double k_thruster_nozzle_length_mm = 12.0;
@@ -71,7 +71,10 @@ struct ThrusterStalk {
 [[nodiscard]] TelescopeTube thrusterAntenna(std::span<TubeSample const> path);
 
 /// \brief `path` cut short for a CORE trunk: a striped tube ends in a ball of the path's radius on
-///   its last sample, which would cover the nozzle disc on the path's end.
+///   its last sample, which would cover the nozzle disc on the path's end at any bend. This
+///   clears the disc at rest and in mild bends only: on a strongly bent stalk the disc is still
+///   covered, by the neck from about 90 degrees between `idle_axis` and `axis` (half the disc at
+///   90, its centre by 135) and by the socket ball past about 146 degrees, on either faction.
 /// \pre `path` non-empty, as `sampleTube` makes it.
 /// \detail With `L` the last sample's `arc_mm`, `R` its `radius_mm` and `A = L - R -
 ///   k_thruster_tentacle_end_clearance_mm`: `A <= 0` gives an empty path; otherwise every sample
