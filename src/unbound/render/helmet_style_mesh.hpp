@@ -34,6 +34,7 @@ inline constexpr double k_core_socket_gap_mm = 3.0;
 ///   The mesher promises a closed shell only below the thinnest feature, so closure is verified per
 ///   suit by test and any retune of the domes, this width or the cell can reopen it. Engineering
 ///   (tuned in playtest).
+/// \todo ISSUE 26-11-02-16 Surface nets: ambiguous faces open the CORE head
 inline constexpr double k_core_socket_rim_mm = 8.25;
 /// \brief The surface-nets cell (mm) of the `k_twin_domes` shell: fine enough to resolve the
 ///   socket gap and rim. Engineering (tuned in playtest).
