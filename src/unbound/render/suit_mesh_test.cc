@@ -899,7 +899,7 @@ TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
 TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
-    EntityMeshData expected = buildPackRidgeMesh(suit, chest);
+    EntityMeshData expected = buildSpineRidgeMesh(suit, chest);
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
@@ -3168,8 +3168,6 @@ TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
     std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
     std::size_t const abdomen = partIndex(body(), BodyPartKind::k_abdomen);
     std::size_t const yoke = partIndex(body(), BodyPartKind::k_yoke);
-    std::size_t const pack = partIndex(body(), BodyPartKind::k_backpack);
-    ASSERT_LT(pack, k_body_part_max);
     FrameOffsetMm const chest_joint =
         suitSkeleton(GetParam()).joint[static_cast<std::size_t>(Bone::k_chest)];
 
@@ -3220,7 +3218,9 @@ TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
     }
 
     EntityMeshData const& y = m_layers[yoke].armor;
-    std::vector<BodyPart> const on_union{body()[chest], body()[yoke], body()[pack]};
+    // The default style's strap casts land on the chest and yoke alone; its third cast part is the
+    // chest again.
+    std::vector<BodyPart> const on_union{body()[chest], body()[yoke]};
     std::size_t const strap = 36 * 7;
     ASSERT_EQ(y.vertices.size(), 2 * strap);
     expectSeatedAt(minOutside(y, 0, strap, on_union, chest_joint), gs, "right strap");
@@ -4962,6 +4962,7 @@ TEST_P(FacetedPlatesTest, TheBasesAreThoseOfTheScalePlateStyleWithTheSameSkin) {
     auto const scales = buildSuitMeshes(GetParam(), style);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
+        if (body()[i].kind == BodyPartKind::k_backpack) continue;
         expectSameMeshExactly(layers()[i].base, scales[i].base);
     }
 }

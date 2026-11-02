@@ -854,7 +854,8 @@ EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint, BodyPar
 
 /// \brief The yoke's armour in the chest bone's frame (rest joint `joint`): the right shoulder
 ///   strap at `strap_x` then the left (the right mirrored in `x`), cast onto `strap_parts`, the
-///   core chest, yoke and pack in that order.
+///   core chest, yoke and third part (the pack, or the chest again on a suit without the panel) in
+///   that order.
 EntityMeshData yokeArmour(std::array<BodyPart, 3> const& strap_parts, FrameOffsetMm joint,
                           double strap_x, ArmorLayout const& layout) {
     CastFrame const frame{.parts = strap_parts, .joint = joint};
@@ -2870,6 +2871,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                 static_cast<int>(std::floor(std::min(radiusMm(part), thigh_radius))) * mm;
         }
     }
+    if (style.armour != render::ArmourStyle::k_faceted_plates) strap_parts[2] = strap_parts[0];
     PartContext const context{
         .layout = layout,
         .forearm_hull = forearmHull(suit, BodySide::k_right),
@@ -2950,7 +2952,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].kind != BodyPartKind::k_backpack) continue;
-        EntityMeshData slot = buildPackRidgeMesh(suit, chest_joint);
+        EntityMeshData slot = style.armour == render::ArmourStyle::k_faceted_plates
+                                  ? buildPackRidgeMesh(suit, chest_joint)
+                                  : buildSpineRidgeMesh(suit, chest_joint);
         for (ArmSocket const& socket : armSockets(suit)) {
             appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
         }
