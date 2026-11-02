@@ -602,8 +602,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_foot` without `M.boot_shell`; `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_thigh` without
 ///     their flags; `k_shoulder_joint` without `M.shoulder_plates`;
 ///   - tones: no armour vertex `k_secondary` or `k_emissive`, none with a mail bit; every armour
-///     vertex `k_primary` but the standoffs (`k_undersuit`); `k_tone_self_glow_bit` set on exactly
-///     the forearm and shin tubes' vertices (not on the heavy's shin shell);
+///     vertex `k_primary` but the undersuit-toned standoffs of the shoulder, shin, boot and chin
+///     shells; `k_tone_self_glow_bit` set on exactly the forearm and shin tubes' vertices (not on
+///     the heavy's shin shell);
 ///   - edged tubes (`buildEdgedTube`, thickness `t`, in the part's bone frame, `a`, `b`, `u` the
 ///     unit direction `a -> b`, `L = |b - a|`, `r(x)` the core cone's radius at along-coordinate
 ///     `x`, `R_a` and `R_b` its end radii, `arc = 1` but for the thigh): forearm from `s_0 =
@@ -616,8 +617,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `u`; upper arm from `L / 10` to `L - min(R_b / 2, L / 3)`, radius `r(x) + g_s + t`, `edge` =
 ///     `+x` made orthogonal to `u`; thigh from `L / 4` to `L - min(R_b / 2, L / 3)`, radius `r(x) +
 ///     g_s + t`, `edge = unit(0.6, 0, 1)` made orthogonal to `u`, `arc = 0.75`;
-///   - grid plates: every offset below is `mercRidgeOffset`'s, rise `t`, `σ` the across share from
-///     the ridge column, every plate with no gap, groove or strip;
+///   - grid plates: the shin and boot shells' and the chin plates' offsets are `mercRidgeOffset`'s,
+///     rise `t`, `σ` the across share from the ridge column; the torso and shoulder plates lie on
+///     planes instead (below). No plate has a gap, groove or strip;
 ///   - torso plate (`buildShellPlate` single layer, thickness `t`, normals `+z`, ridge column the
 ///     middle one of 5, `x_j = σ_j hx(y)`, heights relative to the part's centre): every grid point
 ///     lies on the piece's planes, one per facet, at depth `peak - a |x| - b |y - y_r|`, not on the
@@ -631,16 +633,20 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     0.45, 0.85)`, 3 rows from `hy - ρ / 4` to `-hy + t`, keel only. Pelvis, the abdomen's `σ`, 3
 ///     rows from `hy - t` to `-hy + 2 t`, keel only, the shares scaling linearly to `0.45 σ` at the
 ///     bottom row. The abdomen's and pelvis' outer `σ` of 0.85 are trimmed from 0.9;
-///   - shoulder plate (`M.shoulder_plates`): single layer, 3 rows x 3 columns of the cap frame's
-///     casts onto the drawn ball `D` and the core upper arm, what MERC's undersuit and tube sit on,
-///     rows at `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`, column `j` at the angle `(-1 + j) 0.4 π`, base
-///     `g_s`, ridge column 1 over the top;
-///   - heavy shells, 3 rows x 3 columns, double layer, the outer layer following the inner, ridge
-///     column 1. Chest shell after the chest plate, rows `0.55 hy`, `0.1 hy`, `-0.35 hy`, `x = (-1
-///     + j) 0.6 hx(y)`, on the chest plate's planes lifted `2 t + k_shell_gap` along `+z`: a
-///     parallel shadow gap `t + k_shell_gap` off the plate's outer face, standoffs that long and
-///     `k_primary`, layers `k_chest_shell_layer`. Shoulder shell after the shoulder plate, the
-///     plate's casts at base `g_s + t + k_shell_gap`, `standoff = t + k_shell_gap`, layers `t`.
+///   - every torso piece and the shoulder plate carry after their grid a closed wedge
+///     (`plateSkirt`, `k_primary`): walls from the plate's rim straight back to the part's centre
+///     plane, a back face and a lid, so no background shows between plate and body;
+///   - shoulder plate (`M.shoulder_plates`): single layer, two planes in the cap frame, 3 rows x 3
+///     columns, rows at `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`, `u = (-1 + j) sin(0.4 π) r`, height `P -
+///     a |u|` along `n_c`, `a` at least 0.14, `P` the lowest keeping `g_s` over the drawn ball `D`
+///     and the core upper arm grown to the tube's reach, sampled under the footprint;
+///   - heavy shells, 3 rows x 3 columns, ridge column 1; the shin and boot shells and the chin
+///     plates double layer. Chest shell after the chest plate and its wedge, one slab `2
+///     k_chest_shell_layer` thick, rows `0.55 hy`, `0.1 hy`, `-0.35 hy`, `x = (-1 + j) 0.6 hx(y)`,
+///     on the plate's planes lifted `2 t + k_shell_gap` along `+z`: a parallel gap `t +
+///     k_shell_gap` off the plate's outer face, standoffs that long and `k_primary`. Shoulder shell
+///     after the plate's wedge, one slab `2 t` thick on the plate's planes lifted likewise,
+///     standoffs `t + k_shell_gap`.
 ///     Shin shell after the tube, `x_i = L (0.2 + 0.3 i)`, `φ_j = (-1 + j) 0.3 π` from the shin's
 ///     `edge`, each point at radius `(1 + e)(r(x_i) + t) + k_shell_gap` plus the rise, normal
 ///     radial, `standoff = e (r(x_1) + t) + k_shell_gap`, layers `t`. Boot shell as the `k_foot`
@@ -648,7 +654,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     each normal. Chin plates as the `k_head` clause but cast onto `helmetStyleOutsideMm(suit,
 ///     factionStyle(k_merc).mesh.helmet, ·)`, whatever `style.helmet` draws, `y_t = eye_up -
 ///     k_merc_slit_half_height_mm - k_merc_stitch_height_mm - k_shell_gap`, the rise along each
-///     plate's middle column;
+///     plate's middle column. The shin shell's end faces carry radial normals, as a tube's;
 ///   - envelope: every armour vertex in the body frame lies within `mercArmourReachMm(suit, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (forearm and shin: the
 ///     capsule of the envelope clause above, measured, not promised, as there; shoulder: `{D, U}`;
@@ -660,10 +666,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (their column clearance measured, not promised); `k_shin` and `k_foot` the `k_shin` thruster
 ///     clearance;
 ///   - ridges, outer faces: on the boot shell's first row the ridge column's top lies `t` above the
-///     scale-plate shell's at the same place; the shoulder plate's and shell's, the chin plates'
-///     and the shin shell's peaks stand their plain stack plus `t` off the surface they are placed
-///     on; the chest shell's peak stands `t + k_shell_gap + k_shell_layer_gap + 2
-///     k_chest_shell_layer` above the chest plate's.
+///     scale-plate shell's at the same place; the chin plates' and the shin shell's peaks stand
+///     their plain stack plus `t` off the surface they are placed on; the chest shell's peak stands
+///     `t + k_shell_gap + 2 k_chest_shell_layer` above the chest plate's.
 /// \pre `suit` valid; every field of `style` a declared enumerator.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts

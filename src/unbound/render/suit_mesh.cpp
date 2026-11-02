@@ -1759,6 +1759,47 @@ TorsoFacets fitFacets(CastFrame const& frame, TorsoBox const& box, EntityMeshDat
     return facets;
 }
 
+/// \brief The closed wedge behind a grid plate: `rim` the plate grid's perimeter, counter-clockwise
+///   seen along `-normal`, each point's wall running straight back along `-normal` to the plane
+///   through `back` normal to `normal`, with a back face and a lid just under the plate.
+///   `k_primary`. The walls continue the plate's side faces, so no background shows between plate
+///   and body.
+EntityMeshData plateSkirt(std::span<P3 const> rim, P3 const& normal, P3 const& back) {
+    auto const behind = [&](P3 const& p) { return p - (normal * dotP(p - back, normal)); };
+    P3 middle{};
+    for (P3 const& p : rim) middle = middle + (p * (1.0 / static_cast<double>(rim.size())));
+    std::vector<FacetedFace> faces;
+    FacetedFace back_face{.corners = {}, .tone = MeshTone::k_primary};
+    for (std::size_t k = 0; k < rim.size(); ++k) {
+        P3 const& p = rim[k];
+        P3 const& q = rim[(k + 1) % rim.size()];
+        faces.push_back(FacetedFace{
+            .corners = {toFloat3(p), toFloat3(behind(p)), toFloat3(behind(q)), toFloat3(q)},
+            .tone = MeshTone::k_primary});
+        faces.push_back(FacetedFace{.corners = {toFloat3(behind(middle)), toFloat3(p), toFloat3(q)},
+                                    .tone = MeshTone::k_primary});
+        faces.back().corners[0] = toFloat3(middle);
+        faces.push_back(FacetedFace{
+            .corners = {toFloat3(behind(middle)), toFloat3(behind(q)), toFloat3(behind(p))},
+            .tone = MeshTone::k_primary});
+    }
+    return buildFacetedSolid(faces);
+}
+
+/// \brief The perimeter of the `rows` x `cols` grid `points` (row 0 the top, columns left to
+///   right), counter-clockwise from the bottom left.
+std::vector<P3> gridRim(std::vector<std::optional<SeatedPoint>> const& points, int rows, int cols) {
+    auto const at = [&](int i, int j) {
+        return points[static_cast<std::size_t>((i * cols) + j)]->point;
+    };
+    std::vector<P3> rim;
+    for (int j = 0; j < cols - 1; ++j) rim.push_back(at(rows - 1, j));
+    for (int i = rows - 1; i > 0; --i) rim.push_back(at(i, cols - 1));
+    for (int j = cols - 1; j > 0; --j) rim.push_back(at(0, j));
+    for (int i = 0; i < rows - 1; ++i) rim.push_back(at(i, 0));
+    return rim;
+}
+
 /// \brief One single-layer piece of the torso plate on `box`: rows at `heights`, column `j` at
 ///   `σ_j s_i hx(y)` (`σ` = `columns`, `s_i` falling linearly from 1 at the top row to `narrowing`
 ///   at the bottom row), every grid point on `facets`, normals `+z`: each facet is one plane.
@@ -1777,8 +1818,10 @@ EntityMeshData mercTorsoPiece(TorsoBox const& box, TorsoFacets const& facets,
                 .normal = P3{0.0, 0.0, 1.0}});
         }
     }
-    return seatedPlate(points, rows, static_cast<int>(columns.size()), t, MeshTone::k_primary,
-                       false);
+    auto const cols = static_cast<int>(columns.size());
+    EntityMeshData mesh = seatedPlate(points, rows, cols, t, MeshTone::k_primary, false);
+    appendMesh(mesh, plateSkirt(gridRim(points, rows, cols), P3{0.0, 0.0, 1.0}, box.center));
+    return mesh;
 }
 
 /// \brief The chest's MERC armour: the chest piece, 5 rows, then with `chest_shell` the coarse
@@ -1802,13 +1845,14 @@ EntityMeshData mercChestArmour(BodyPart const& part, FrameOffsetMm joint, double
     ShellPlateShape shape{
         .rows = k_merc_shell_grid,
         .cols = k_merc_shell_grid,
-        .thickness = static_cast<float>(mmD(k_chest_shell_layer)),
-        .layer_gap = static_cast<float>(mmD(k_shell_layer_gap)),
+        .thickness = static_cast<float>(2.0 * mmD(k_chest_shell_layer)),
+        .layer_gap = 0.0f,
         .inset = k_shell_outer_inset,
         .standoff = static_cast<float>(lift - t),
         .standoff_half = static_cast<float>(k_shell_standoff_half_share * t),
         .tone = MeshTone::k_primary,
         .standoff_tone = MeshTone::k_primary,
+        .double_layer = false,
     };
     for (double const y :
          {k_chest_shell_top_share * box.half.y, ridge, k_chest_shell_bottom_share * box.half.y}) {
@@ -1824,41 +1868,59 @@ EntityMeshData mercChestArmour(BodyPart const& part, FrameOffsetMm joint, double
     return mesh;
 }
 
-/// \brief The shoulder's MERC armour (centre `center`, core radius `radius`), cast onto `frame`'s
-///   parts in the cap frame: the single-layer plate, then with `shoulder_shell` the double shell, 3
-///   rows x 3 columns, rows at `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`, column `j` at the angle `(-1 + j)
-///   0.4 π`, ridge column 1 over the top.
+/// \brief The shoulder's MERC armour (centre `center`, core radius `radius`) in the cap frame: a
+///   flat two-plane roof, ridge over the top, 3 rows x 3 columns, rows at `0.9 B_y`, `-0.1 B_y`,
+///   `-1.1 B_y`, columns `u = (-1 + j) w` across, `w = sin(0.4 π) radius`. Its height `P - a |u|`
+///   along the cap normal has `a` at least `k_merc_torso_min_slope` and at least `t / w`; `P` is
+///   the lowest that keeps it `k_plate_seat_gap` over the largest solid under the footprint:
+///   `frame`'s parts sampled on a 9 x 9 grid. Closed by `plateSkirt` down to the joint's centre.
+///   With `shoulder_shell` a single slab `2 t` thick on the same planes, a gap `t + k_shell_gap`
+///   off the plate's outer face.
 EntityMeshData mercShoulderArmour(CastFrame const& frame, P3 const& center, double radius, double t,
                                   MercArmour const& armour, ArmorLayout const& layout) {
     P3 const facing = unitOrZero(k_cap_normal);
     P3 const across = orthogonalUnit(P3{0.0, 0.0, -1.0}, facing);
     CapFrame const cap{.normal = facing, .along = crossP(facing, across), .across = across};
     double const half_y = radius * k_pauldron_half_y_share;
-    std::vector<double> const rows =
-        evenRows(k_shoulder_shell_top_share * half_y, k_shoulder_shell_bottom_share * half_y,
-                 k_merc_shell_grid);
-    auto const grid = [&](double base) {
+    double const top = k_shoulder_shell_top_share * half_y;
+    double const bottom = k_shoulder_shell_bottom_share * half_y;
+    double const width = std::sin(k_pauldron_half_arc) * radius;
+    double const slope = std::max(k_merc_torso_min_slope, t / width);
+    double peak = -std::numeric_limits<double>::infinity();
+    for (int i = 0; i < k_merc_fit_samples; ++i) {
+        double const v = top + ((bottom - top) * i / (k_merc_fit_samples - 1));
+        for (int j = 0; j < k_merc_fit_samples; ++j) {
+            double const u = width * (-1.0 + (2.0 * j / (k_merc_fit_samples - 1)));
+            P3 const start =
+                center + (cap.across * u) + (cap.along * v) + (cap.normal * k_cast_distance_mm);
+            std::optional<SeatedPoint> const hit = seat(frame, start, cap.normal * -1.0, 0.0);
+            if (!hit.has_value()) continue;
+            peak = std::max(peak, dotP(hit->point - center, cap.normal) + mmD(k_plate_seat_gap) +
+                                      (slope * std::fabs(u)));
+        }
+    }
+    auto const grid = [&](double lift) {
         std::vector<std::optional<SeatedPoint>> points;
-        for (double const y : rows) {
+        for (double const v : evenRows(top, bottom, k_merc_shell_grid)) {
             for (int j = 0; j < k_merc_shell_grid; ++j) {
-                float const sigma = static_cast<float>(j) - 1.0f;
-                double const offset =
-                    mercRidgeOffset(static_cast<float>(base), static_cast<float>(t), sigma, 1.0f,
-                                    0.0f, 0.0f, 0.0f, false);
+                double const u = (j - 1.0) * width;
                 points.push_back(
-                    capSeat(frame, cap, center, sigma * k_pauldron_half_arc, y, offset));
+                    SeatedPoint{.point = center + (cap.across * u) + (cap.along * v) +
+                                         (cap.normal * (peak + lift - (slope * std::fabs(u)))),
+                                .normal = cap.normal});
             }
         }
         return points;
     };
-    double const seat_gap = mmD(k_plate_seat_gap);
-    EntityMeshData mesh = seatedPlate(grid(seat_gap), k_merc_shell_grid, k_merc_shell_grid, t,
-                                      MeshTone::k_primary, false);
+    std::vector<std::optional<SeatedPoint>> const plate = grid(0.0);
+    EntityMeshData mesh =
+        seatedPlate(plate, k_merc_shell_grid, k_merc_shell_grid, t, MeshTone::k_primary, false);
+    appendMesh(
+        mesh, plateSkirt(gridRim(plate, k_merc_shell_grid, k_merc_shell_grid), cap.normal, center));
     if (!armour.shoulder_shell) return mesh;
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
-    for (std::optional<SeatedPoint> const& point : grid(seat_gap + t + mmD(k_shell_gap))) {
-        if (!point.has_value()) return mesh;
+    for (std::optional<SeatedPoint> const& point : grid((2.0 * t) + mmD(k_shell_gap))) {
         inner.push_back(toFloat3(point->point));
         normal.push_back(toFloat3(point->normal));
     }
@@ -1866,6 +1928,8 @@ EntityMeshData mercShoulderArmour(CastFrame const& frame, P3 const& center, doub
         shellShape(std::move(inner), std::move(normal), t + mmD(k_shell_gap), layout);
     shape.rows = k_merc_shell_grid;
     shape.cols = k_merc_shell_grid;
+    shape.thickness = static_cast<float>(2.0 * t);
+    shape.double_layer = false;
     appendMesh(mesh, buildShellPlate(shape));
     return mesh;
 }
@@ -1904,7 +1968,14 @@ EntityMeshData mercShinShell(P3 const& a, P3 const& axis, P3 const& front, doubl
                                        ((apex - 1.0) * round_at(mid_x)) + gap, layout);
     shape.rows = k_merc_shell_grid;
     shape.cols = k_merc_shell_grid;
-    return buildShellPlate(shape);
+    EntityMeshData mesh = buildShellPlate(shape);
+    for (EntityVertex& vertex : mesh.vertices) {
+        P3 const n = toP3(vertex.normal);
+        if (std::fabs(dotP(n, axis)) < 0.7) continue;
+        P3 const from_axis = toP3(vertex.position) - a;
+        vertex.normal = toFloat3(unitOrZero(from_axis - (axis * dotP(from_axis, axis))));
+    }
+    return mesh;
 }
 
 /// \brief The edged tube along the unit `axis` from `a`, between the along-coordinates `from` and
@@ -1975,7 +2046,11 @@ EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartCon
             if (!armour.shoulder_plates) return {};
             BodyPart ball = part;
             ball.radius = static_cast<int>(std::floor(radius * k_joint_draw_share)) * mm;
-            std::array<BodyPart, 2> const parts{ball, context.core_upper_arm};
+            BodyPart tube_top = context.core_upper_arm;
+            double const arm_radius = radiusMm(tube_top);
+            double const lift = seat_gap + t + (k_merc_edge_share * (arm_radius + seat_gap + t));
+            tube_top.radius = static_cast<int>(std::ceil(arm_radius + lift)) * mm;
+            std::array<BodyPart, 2> const parts{ball, tube_top};
             return mercShoulderArmour(CastFrame{.parts = parts, .joint = joint}, a, radius, t,
                                       armour, context.layout);
         }

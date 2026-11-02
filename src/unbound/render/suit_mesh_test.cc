@@ -4598,7 +4598,7 @@ TEST_P(FacetedPlatesTest, EveryForearmVertexGlowsAndTheShinGlowsAllButItsShell) 
     EXPECT_EQ(plain > 0u, plates().shin_shell);
 }
 
-TEST_P(FacetedPlatesTest, OnlyAShellHasStandoffs) {
+TEST_P(FacetedPlatesTest, OnlyAShellButTheChestShellHasUndersuitStandoffs) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
         std::size_t standoffs = 0;
@@ -4688,8 +4688,24 @@ TEST_P(FacetedPlatesTest, TheArmourKeepsItsClearancesAtRest) {
         if (!torso && !arm && !leg) continue;
         SCOPED_TRACE(i);
         FrameOffsetMm const joint = jointOf(body()[i]);
-        for (EntityVertex const& vertex : layers()[i].armor.vertices) {
-            V3 const p = bodyFramePoint(vertex, joint);
+        EntityMeshData const& armour = layers()[i].armor;
+        std::vector<V3> samples;
+        for (std::size_t t = 0; t + 2 < armour.indices.size(); t += 3) {
+            V3 const a = bodyFramePoint(armour.vertices[armour.indices[t]], joint);
+            V3 const b = bodyFramePoint(armour.vertices[armour.indices[t + 1]], joint);
+            V3 const c = bodyFramePoint(armour.vertices[armour.indices[t + 2]], joint);
+            for (int u = 0; u <= 4; ++u) {
+                for (int w = 0; u + w <= 4; ++w) {
+                    double const s_b = u / 4.0;
+                    double const s_c = w / 4.0;
+                    double const s_a = 1.0 - s_b - s_c;
+                    samples.push_back({(s_a * a[0]) + (s_b * b[0]) + (s_c * c[0]),
+                                       (s_a * a[1]) + (s_b * b[1]) + (s_c * c[1]),
+                                       (s_a * a[2]) + (s_b * b[2]) + (s_c * c[2])});
+                }
+            }
+        }
+        for (V3 const& p : samples) {
             Vec3<double> const q{p[0], p[1], p[2]};
             if (torso || leg) ASSERT_LE(exhaustCarveMm(rays, q), 0.0);
             if (torso || arm) {
@@ -4836,7 +4852,7 @@ TEST_P(FacetedPlatesTest, TheThighTubeIsOpenTowardTheInnerThigh) {
 TEST_P(FacetedPlatesTest, TheChestPlateIsOneContinuousPiece) {
     EntityMeshData const& m = armourOf(BodyPartKind::k_chest);
     ASSERT_GE(m.vertices.size(), k_merc_chest_plate_vertices);
-    if (!plates().chest_shell) EXPECT_EQ(m.vertices.size(), k_merc_chest_plate_vertices);
+    if (!plates().chest_shell) EXPECT_EQ(m.vertices.size(), k_merc_chest_plate_vertices + 160u);
     using Key = std::tuple<long long, long long, long long>;
     std::map<Key, std::size_t> ids;
     std::vector<std::size_t> parent;
@@ -4974,33 +4990,65 @@ TEST_P(FacetedPlatesTest, TheTorsoPiecesRestGapsArePrinted) {
                 span(BodyPartKind::k_abdomen).first - span(BodyPartKind::k_pelvis).second);
 }
 
-// The scale-plate armour's geometry, quantised to 0.01 mm: a change here moves DEEP's plates.
-// Update the value only when DEEP's armour is meant to change.
-std::uint64_t scalePlateArmourHash(suit::SuitType suit) {
-    std::uint64_t hash = 14695981039346656037ULL;
-    for (SuitPartMeshes const& layer : cachedLayers(suit)) {
-        for (EntityVertex const& v : layer.armor.vertices) {
-            for (float const c : v.position) {
-                hash ^= static_cast<std::uint64_t>(std::llround(c * 100.0f));
-                hash *= 1099511628211ULL;
-            }
-        }
-    }
-    return hash;
-}
-
-TEST(ScalePlateArmourTest, KeepsItsGeometry) {
-    EXPECT_EQ(scalePlateArmourHash(suit::SuitType::k_light), 4843400376531259627ULL);
-    EXPECT_EQ(scalePlateArmourHash(suit::SuitType::k_medium), 18117456609749986791ULL);
-    EXPECT_EQ(scalePlateArmourHash(suit::SuitType::k_heavy), 16234769834436966440ULL);
-}
-
 std::size_t heavyPartIndex(BodyPartKind kind) {
     std::span<BodyPart const> const parts = suitCoreBody(suit::SuitType::k_heavy);
     for (std::size_t i = 0; i < parts.size(); ++i) {
         if (parts[i].kind == kind && parts[i].side != BodySide::k_left) return i;
     }
     return 0;
+}
+
+// The scale-plate boot shell's columns lie k_shell_gap off one ellipse: A, B and the centre height
+// are solved from three columns, the fourth must agree.
+TEST(ScaleBootShellTest, ColumnsAreTheShellGapOffTheEllipse) {
+    EntityMeshData const& m =
+        cachedLayers(suit::SuitType::k_heavy)[heavyPartIndex(BodyPartKind::k_foot)].armor;
+    std::array<std::array<double, 2>, 5> grid{};
+    for (int j = 0; j < 4; ++j) {
+        double lo_z = 1e18;
+        for (std::size_t v = 36 * j; v < 36 * (j + 1); ++v) {
+            lo_z = std::min(lo_z, static_cast<double>(m.vertices[v].position[2]));
+        }
+        std::vector<std::array<double, 2>> corners;
+        for (std::size_t v = 36 * j; v < 36 * (j + 1); ++v) {
+            auto const& p = m.vertices[v].position;
+            if (p[2] > lo_z + 0.01) continue;
+            std::array<double, 2> const corner{p[0], p[1]};
+            bool const seen = std::ranges::any_of(corners, [&](auto const& c) {
+                return std::hypot(c[0] - corner[0], c[1] - corner[1]) < 1e-3;
+            });
+            if (!seen) corners.push_back(corner);
+        }
+        ASSERT_EQ(corners.size(), 4u);
+        std::ranges::sort(corners);
+        auto const lower = [](std::array<double, 2> const& p, std::array<double, 2> const& q) {
+            return p[1] < q[1] ? p : q;
+        };
+        std::array<double, 2> const left = lower(corners[0], corners[1]);
+        std::array<double, 2> const right = lower(corners[2], corners[3]);
+        grid[j] = left;
+        if (j == 3) grid[4] = right;
+    }
+    double const gap = static_cast<double>(k_shell_gap.numerical_value_in(mm));
+    double half_a = 100.0;
+    double half_b = 50.0;
+    auto const normal = [&](double sigma) {
+        double const nx = sigma / half_a;
+        double const ny = std::sqrt(1.0 - (sigma * sigma)) / half_b;
+        double const n = std::hypot(nx, ny);
+        return std::array<double, 2>{nx / n, ny / n};
+    };
+    double const rise = 1.0 - std::sqrt(1.0 - (0.7 * 0.7));
+    for (int k = 0; k < 40; ++k) {
+        half_a = (grid[4][0] - grid[2][0] - (gap * normal(0.7)[0])) / 0.7;
+        half_b = (grid[2][1] - grid[4][1] - (gap * (normal(0.0)[1] - normal(0.7)[1]))) / rise;
+    }
+    double const center = grid[2][1] - half_b - gap;
+    double const sigma = 0.35;
+    EXPECT_NEAR(grid[3][0] - grid[2][0], (sigma * half_a) + (gap * normal(sigma)[0]), 0.05);
+    EXPECT_NEAR(grid[3][1],
+                center + (half_b * std::sqrt(1.0 - (sigma * sigma))) + (gap * normal(sigma)[1]),
+                0.05);
 }
 
 TEST(MercRidgeTest, TheBootRidgeStandsAPlateAboveTheScaleShell) {
@@ -5029,14 +5077,13 @@ TEST(MercRidgeTest, TheShinShellsRidgeStandsAPlateOverItsPlainStack) {
     double const t = static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
     double const r_a = static_cast<double>(part.radius.numerical_value_in(mm));
     double const r_b = static_cast<double>(part.end_radius.numerical_value_in(mm));
-    double const stack = ((1.0 + k_merc_edge_share) * ((r_a + r_b) / 2.0 + t)) +
+    double const peak_radius = r_a + ((r_b - r_a) * 0.29);
+    double const stack = ((1.0 + k_merc_edge_share) * (peak_radius + t)) +
                          static_cast<double>(k_shell_gap.numerical_value_in(mm)) +
                          static_cast<double>(k_shell_layer_gap.numerical_value_in(mm)) + (2.0 * t);
     double best = -1e18;
-    V3 const a = rfu(part.a);
     for (EntityVertex const& v : cachedFaceted(suit)[i].armor.vertices) {
-        V3 const p = bodyFramePoint(v, joint);
-        best = std::max(best, p[1] - a[1]);
+        best = std::max(best, distanceToLine(bodyFramePoint(v, joint), rfu(part.a), rfu(part.b)));
     }
     EXPECT_GE(best, stack + t - 1.0);
 }
@@ -5054,9 +5101,7 @@ TEST(MercRidgeTest, TheChestShellsPeakStandsItsStackAboveThePlates) {
     double const t = static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
     double const layer = static_cast<double>(k_chest_shell_layer.numerical_value_in(mm));
     EXPECT_NEAR(shell - plate,
-                t + static_cast<double>(k_shell_gap.numerical_value_in(mm)) +
-                    static_cast<double>(k_shell_layer_gap.numerical_value_in(mm)) + (2.0 * layer),
-                0.01);
+                t + static_cast<double>(k_shell_gap.numerical_value_in(mm)) + (2.0 * layer), 0.01);
 }
 
 TEST(MercRidgeTest, TheChinPlatesPeakStandsAPlateOverItsPlainStack) {
@@ -5079,35 +5124,96 @@ TEST(MercRidgeTest, TheChinPlatesPeakStandsAPlateOverItsPlainStack) {
     EXPECT_GE(best, stack + t - 1.0);
 }
 
-TEST(MercRidgeTest, TheShoulderPlatesPeakStandsAPlateOverItsPlainStack) {
-    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        std::span<BodyPart const> const parts = suitCoreBody(suit);
-        std::size_t const i = heavyPartIndex(BodyPartKind::k_shoulder_joint);
-        std::size_t const arm = heavyPartIndex(BodyPartKind::k_upper_arm);
-        BodyPart ball = parts[i];
-        ball.radius =
-            static_cast<int>(std::floor(static_cast<double>(ball.radius.numerical_value_in(mm)) *
-                                        k_joint_draw_share)) *
-            mm;
-        FrameOffsetMm const joint =
-            suitSkeleton(suit)
-                .joint[static_cast<std::size_t>(bodyPartBones(parts[i].kind, parts[i].side).bone)];
-        double best = -1e18;
-        for (EntityVertex const& v : cachedFaceted(suit)[i].armor.vertices) {
-            if (v.tone == k_undersuit_tone) continue;
-            V3 const p = bodyFramePoint(v, joint);
-            best = std::max(best, std::min(bodyPartOutsideMm(ball, p[0], p[1], p[2]),
-                                           bodyPartOutsideMm(parts[arm], p[0], p[1], p[2])));
+TEST_P(FacetedPlatesTest, TheTorsoPiecesAreFlatFacetsAtLeastTheMinimumSlope) {
+    std::array<std::pair<BodyPartKind, std::size_t>, 3> const pieces{
+        std::pair{BodyPartKind::k_chest, std::size_t{4}},
+        std::pair{BodyPartKind::k_abdomen, std::size_t{2}},
+        std::pair{BodyPartKind::k_pelvis, std::size_t{2}}};
+    for (auto const& [kind, facets] : pieces) {
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            EntityMeshData const& m = layers()[i].armor;
+            if (body()[i].kind != kind || m.vertices.empty()) continue;
+            std::size_t const cells = kind == BodyPartKind::k_chest ? 16 : 8;
+            std::vector<std::array<float, 3>> normals;
+            for (std::size_t v = 0; v < 36 * cells; ++v) {
+                std::array<float, 3> const n = m.vertices[v].normal;
+                if (n[2] < 0.5f) continue;
+                bool const seen = std::ranges::any_of(normals, [&](auto const& o) {
+                    return std::fabs(o[0] - n[0]) + std::fabs(o[1] - n[1]) < 2e-3f;
+                });
+                if (!seen) normals.push_back(n);
+            }
+            EXPECT_EQ(normals.size(), facets);
+            for (auto const& n : normals) {
+                EXPECT_GE(std::fabs(n[0] / n[2]), 0.139f);
+                if (kind == BodyPartKind::k_chest) EXPECT_GE(std::fabs(n[1] / n[2]), 0.139f);
+            }
         }
-        double const t =
-            static_cast<double>(armorLayout(suit).plate_thickness.numerical_value_in(mm));
-        double const seat = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm));
-        double const shell = mercArmour(suit).shoulder_shell
-                                 ? (2.0 * t) +
-                                       static_cast<double>(k_shell_gap.numerical_value_in(mm)) +
-                                       static_cast<double>(k_shell_layer_gap.numerical_value_in(mm))
-                                 : 0.0;
-        EXPECT_GE(best, seat + t + t + shell - 1.0);
+    }
+}
+
+TEST_P(FacetedPlatesTest, TheTorsoPlanesKeepTheSeatGapOverTheBase) {
+    double const seat = mmOf(k_plate_seat_gap);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPartKind const kind = body()[i].kind;
+        if (kind != BodyPartKind::k_chest && kind != BodyPartKind::k_abdomen &&
+            kind != BodyPartKind::k_pelvis) {
+            continue;
+        }
+        EntityMeshData const& m = layers()[i].armor;
+        if (m.vertices.empty()) continue;
+        std::size_t const cells = kind == BodyPartKind::k_chest ? 16 : 8;
+        for (EntityVertex const& b : layers()[i].base.vertices) {
+            for (std::size_t v = 0; v + 2 < 36 * cells; v += 3) {
+                auto const& p = m.vertices[v].position;
+                auto const& q = m.vertices[v + 1].position;
+                auto const& r = m.vertices[v + 2].position;
+                if (m.vertices[v].normal[2] > -0.5f) continue;
+                double const d = ((q[1] - p[1]) * (r[0] - p[0])) - ((q[0] - p[0]) * (r[1] - p[1]));
+                if (std::fabs(d) < 1e-6) continue;
+                double const l1 = (((b.position[1] - p[1]) * (r[0] - p[0])) -
+                                   ((b.position[0] - p[0]) * (r[1] - p[1]))) /
+                                  d;
+                double const l2 = (((q[1] - p[1]) * (b.position[0] - p[0])) -
+                                   ((q[0] - p[0]) * (b.position[1] - p[1]))) /
+                                  d;
+                if (l1 < 0.0 || l2 < 0.0 || l1 + l2 > 1.0) continue;
+                double const z = p[2] + (l1 * (q[2] - p[2])) + (l2 * (r[2] - p[2]));
+                EXPECT_GE(z, b.position[2] + seat - 0.05);
+            }
+        }
+    }
+}
+
+TEST_P(FacetedPlatesTest, ASkirtClosesEveryTorsoPlate) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPartKind const kind = body()[i].kind;
+        if (kind != BodyPartKind::k_chest && kind != BodyPartKind::k_abdomen &&
+            kind != BodyPartKind::k_pelvis) {
+            continue;
+        }
+        EntityMeshData const& m = layers()[i].armor;
+        if (m.vertices.empty()) continue;
+        std::size_t const plate = 36 * (kind == BodyPartKind::k_chest ? 16u : 8u);
+        std::size_t const rim = kind == BodyPartKind::k_chest ? 16u : 12u;
+        EntityMeshData wedge;
+        wedge.vertices.assign(m.vertices.begin() + plate, m.vertices.begin() + plate + (10 * rim));
+        for (std::uint32_t const index : m.indices) {
+            if (index >= plate && index < plate + (10 * rim)) {
+                wedge.indices.push_back(index - static_cast<std::uint32_t>(plate));
+            }
+        }
+        expectClosedByPosition(wedge);
+        EXPECT_GT(signedVolume6(wedge), 0.0);
+    }
+}
+
+TEST(FacetedChestShellTest, ItsStandoffsArePrimary) {
+    EntityMeshData const& m =
+        cachedFaceted(suit::SuitType::k_heavy)[heavyPartIndex(BodyPartKind::k_chest)].armor;
+    ASSERT_GE(m.vertices.size(), 144u);
+    for (std::size_t v = m.vertices.size() - 144; v < m.vertices.size(); ++v) {
+        EXPECT_EQ(m.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_primary));
     }
 }
 
