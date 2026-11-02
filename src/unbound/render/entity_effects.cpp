@@ -32,6 +32,7 @@
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/thruster_stalk.hpp"
 #include "src/unbound/render/tube_path.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
@@ -350,10 +351,37 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
     for (std::size_t index = 0; index < thrusters.size(); ++index) {
         poses.pods[index] = {.center_mm = inputs[index].center_mm,
                              .axis = fires[index].axis,
-                             .firing = fires[index].firing};
+                             .firing = fires[index].firing,
+                             .idle_axis = inputs[index].right * unbound::k_thruster_idle_axis.x +
+                                          inputs[index].forward * unbound::k_thruster_idle_axis.y +
+                                          inputs[index].up * unbound::k_thruster_idle_axis.z};
     }
     return poses;
 }
+
+namespace {
+
+/// \brief The sampled path of `stalk`, `k_thruster_stalk_samples` pieces at the stalk radius.
+std::vector<TubeSample> thrusterStalkPath(ThrusterStalk const& stalk) {
+    return sampleTube(std::span<CubicSpan const>(&stalk.curve, 1), k_thruster_stalk_samples,
+                      stalk.radius_mm, stalk.radius_mm);
+}
+
+/// \brief The two ends of `stalk` as `addThrusters` documents: the socket sphere and the bell in
+///   `armor_color`, the nozzle disc of radius `disc_radius_mm` in `dish_color` at `dish_glow`.
+void addThrusterStalkEnds(unbound::render3d::EntityRenderer& entity_renderer,
+                          ThrusterStalk const& stalk, double disc_radius_mm, SDL_FColor armor_color,
+                          SDL_FColor dish_color, float dish_glow) {
+    entity_renderer.addSphere(toRenderVec3(stalk.socket_mm), stalk.radius_mm, armor_color);
+    entity_renderer.addOrientedFrustum(
+        toRenderVec3(stalk.nozzle_mm - stalk.axis * k_thruster_nozzle_length_mm),
+        toRenderVec3(stalk.nozzle_mm), stalk.radius_mm,
+        k_thruster_nozzle_mouth_share * stalk.radius_mm, armor_color);
+    entity_renderer.addOrientedCylinder(toRenderVec3(stalk.nozzle_mm), toRenderDir(stalk.axis),
+                                        disc_radius_mm, 1.0, dish_color, dish_glow);
+}
+
+}  // namespace
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
@@ -368,6 +396,8 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         model == SuitModel::k_mesh ? suitMeshPalette(armor_color, body_color, effect_color)
                                    : mannequinPalette(armor_color, body_color);
     auto const emissive = static_cast<std::size_t>(unbound::render3d::MeshTone::k_emissive);
+    ThrusterStyle const style =
+        model == SuitModel::k_mesh ? factionStyle(meshes.faction).thrusters : ThrusterStyle::k_orb;
 
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.spawn.suit_type);
@@ -378,26 +408,67 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         bool const firing = pod.firing;
         unbound::Vec3<double> const e = pod.axis;
 
-        std::array<SDL_FColor, 4> palette = base_palette;
-        palette[emissive] = firing ? lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)
-                                   : scaledRgb(effect_color, k_thruster_dish_idle_scale);
+        SDL_FColor const dish_color =
+            firing ? lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)
+                   : scaledRgb(effect_color, k_thruster_dish_idle_scale);
         float const glow = firing ? glowForAlpha(k_glow_thruster_outlet_firing, 1.0f)
                                   : k_glow_peak_thruster_dish_idle;
-        unbound::Vec3<double> const pod_right = orthogonalTo(e);
-        unbound::Vec3<double> const pod_up = unbound::cross(e, pod_right);
-        entity_renderer.addRigidMesh(meshes.pod_mesh[suit_index], toRenderVec3(thruster_center),
-                                     toRenderDir(pod_right), toRenderDir(pod_up), toRenderDir(e),
-                                     palette, glow);
         unbound::render3d::NozzleOutlet const outlet = unbound::render3d::thrusterPodOutlet(
             static_cast<float>(spec.radius.numerical_value_in(unbound::mm)));
-        unbound::Vec3<double> const outlet_center =
-            thruster_center + e * static_cast<double>(outlet.center[2]);
+        auto const outlet_depth_mm = static_cast<double>(outlet.center[2]);
+        unbound::Vec3<double> const outlet_center = thruster_center + e * outlet_depth_mm;
+        double const flame_base_radius_mm =
+            unbound::thrusterFlameRadiusMm(spec.radius, 0.0, k_thruster_flame_length_mm);
+
+        auto const pod_stalk = [&] {
+            return thrusterStalk(pod.center_mm, pod.idle_axis, e,
+                                 spec.radius.numerical_value_in(unbound::mm), outlet_depth_mm,
+                                 k_thruster_stalk_radius_mm);
+        };
+        switch (style) {
+            case ThrusterStyle::k_orb: {
+                std::array<SDL_FColor, 4> palette = base_palette;
+                palette[emissive] = dish_color;
+                unbound::Vec3<double> const pod_right = orthogonalTo(e);
+                unbound::Vec3<double> const pod_up = unbound::cross(e, pod_right);
+                entity_renderer.addRigidMesh(meshes.pod_mesh[suit_index],
+                                             toRenderVec3(thruster_center), toRenderDir(pod_right),
+                                             toRenderDir(pod_up), toRenderDir(e), palette, glow);
+                break;
+            }
+            case ThrusterStyle::k_tentacle_stalk: {
+                ThrusterStalk const stalk = pod_stalk();
+                std::vector<TubeSample> const trunk =
+                    thrusterTentaclePath(thrusterStalkPath(stalk));
+                addStripedTube(entity_renderer, trunk, armor_color, eyeOrbColor(effect_color),
+                               k_glow_peak_tentacle_stripe);
+                unbound::Vec3<double> const neck_start =
+                    trunk.empty() ? stalk.socket_mm : trunk.back().center_mm;
+                unbound::Vec3<double> const neck_end =
+                    stalk.nozzle_mm - stalk.axis * k_thruster_nozzle_length_mm;
+                if (unbound::magnitude(neck_end - neck_start) > 1e-6) {
+                    entity_renderer.addOrientedFrustum(toRenderVec3(neck_start),
+                                                       toRenderVec3(neck_end), stalk.radius_mm,
+                                                       stalk.radius_mm, armor_color);
+                }
+                addThrusterStalkEnds(entity_renderer, stalk, flame_base_radius_mm, armor_color,
+                                     dish_color, glow);
+                break;
+            }
+            case ThrusterStyle::k_antenna_stalk: {
+                ThrusterStalk const stalk = pod_stalk();
+                addTelescopingTube(entity_renderer, thrusterAntenna(thrusterStalkPath(stalk)),
+                                   armor_color, eyeOrbColor(effect_color),
+                                   k_glow_peak_telescope_ring);
+                addThrusterStalkEnds(entity_renderer, stalk, flame_base_radius_mm, armor_color,
+                                     dish_color, glow);
+                break;
+            }
+        }
 
         if (!firing) continue;
 
         bool const dash_active = unbound::dashFlashActive(presentation, now);
-        double const flame_base_radius_mm =
-            unbound::thrusterFlameRadiusMm(spec.radius, 0.0, k_thruster_flame_length_mm);
         SDL_FColor const flame_color =
             dash_active ? withAlpha(lerpToWhite(effect_color, k_thruster_dash_whiten),
                                     k_thruster_dash_flame_alpha)
