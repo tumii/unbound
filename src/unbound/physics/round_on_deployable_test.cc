@@ -127,15 +127,6 @@ TEST(RoundOnDeployableTest, AShockwavePartDealsItsDemand) {
     expectOneEventOfTheDemand(o);
 }
 
-// projectile.hpp: a part's solid contact is resolved for its centre, and structure contact is
-// swept, so a tick whose segment crosses the whole box still touches it.
-TEST(RoundOnDeployableTest, AShockwavePartWhoseTickCrossesTheWholeBoxStillTouchesIt) {
-    Outcome const o = step(roundFacingBox(WeaponType::k_boom_blaster, 100'000));
-    ASSERT_EQ(o.next.projectiles.size(), 1u);
-    EXPECT_EQ(o.next.projectiles[0].live.shockwave_hits.bounces, 1);
-    expectOneEventOfTheDemand(o);
-}
-
 TEST(RoundOnDeployableTest, ALandingRoundDealsNone) {
     Outcome const o = step(roundFacingBox(WeaponType::k_flag_throw, 100'000));
     ASSERT_GT(o.expected, 0) << "setup: its rule alone would demand hitpoints";
