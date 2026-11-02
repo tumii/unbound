@@ -6,7 +6,7 @@ Backlog source: developer decision in the planning session for docs/backlog/weap
 Concept sources: guidance/unbound - numbers - armors.csv rows "armor [hitpoints],500,1500,3500" and "shield [hitpoints],500,500,500"; guidance/unbound - numbers - weapons.csv melee note "Melee ignores shield". The CSV has no reduction row: when this lands the orchestrator writes `guidance/deviation-armor-damage-reduction.md`, confirmed by the developer.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Third of four plans, after PLAN-armor-reduction-model.
+Third of eight plans, after PLAN-armor-reduction-model.
 
 ## Goal
 

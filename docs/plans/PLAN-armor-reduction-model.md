@@ -6,7 +6,7 @@ Backlog source: developer decision in the planning session for docs/backlog/weap
 Concept sources: guidance/unbound - numbers - armors.csv rows "armor [hitpoints],500,1500,3500" and "shield [hitpoints],500,500,500". The CSV has no reduction row; the orchestrator records the accepted deviation when PLAN-armor-reduction-sim lands.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Second of four plans, after PLAN-direct-hit-blunt. It adds the rule with every reduction at 0, so nothing changes in play; PLAN-armor-reduction-sim then switches it on. The split exists because `make_info_page.py --strict` fails the build when its TTK differs from `info_stats`, and the sim test compares the sim with the TTK model: at 0 all of them agree whichever side lands first.
+Second of eight plans, after PLAN-direct-hit-blunt. It adds the rule with every reduction at 0, so nothing changes in play; PLAN-armor-reduction-sim then switches it on. The split exists because `make_info_page.py --strict` fails the build when its TTK differs from `info_stats`, and the sim test compares the sim with the TTK model: at 0 all of them agree whichever side lands first.
 
 ## Goal
 

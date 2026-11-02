@@ -6,7 +6,7 @@ Backlog source: docs/backlog/weapon-balancing.md ("disc: direct hit by mass and 
 Concept sources: guidance/unbound - numbers - weapons.csv rows "small disc launcher ... medium direct hit dmg", "small grenade launcher ... miniscule direct hit", and the header line "There will be no one-shotting, a few exceptions may apply (e.g. mortar)". guidance/deviation-mortar-fuse.md touches the mortar's arming only and stays valid.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-First of four plans: this one, then PLAN-armor-reduction-model, PLAN-armor-reduction-sim, PLAN-weapon-numbers. Each leaves `main` green.
+First of eight plans: this one, then PLAN-armor-reduction-model, PLAN-armor-reduction-sim, PLAN-weapon-numbers, PLAN-weapon-ttk-to-game, PLAN-dps-readouts, PLAN-ttk-model-gaps, PLAN-weapon-test-decoupling. Each leaves `main` green.
 
 ## Goal
 
