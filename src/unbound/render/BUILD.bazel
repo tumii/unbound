@@ -1180,6 +1180,15 @@ cc_test(
     ],
 )
 
+# A knot spline and the tube path sampled along it: pure geometry, render -> common.
+cc_library(
+    name = "tube_path",
+    srcs = ["tube_path.cpp"],
+    hdrs = ["tube_path.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:vec3"],
+)
+
 # The contact shadow under a mesh suit: pure, render -> common, state, world.
 cc_library(
     name = "contact_shadow",
