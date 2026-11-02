@@ -5743,6 +5743,20 @@ double domeSiteOutside(BodyPartKind kind, V3 const& p) {
     }
 }
 
+// The header's `D` of the site's outside function at `p`.
+double domeSiteFirstOrder(BodyPartKind kind, V3 const& p) {
+    V3 gradient{};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        V3 high = p;
+        V3 low = p;
+        high[axis] += 0.5;
+        low[axis] -= 0.5;
+        gradient[axis] = domeSiteOutside(kind, high) - domeSiteOutside(kind, low);
+    }
+    return domeSiteOutside(kind, p) /
+           std::max(std::hypot(gradient[0], gradient[1], gradient[2]), 0.05);
+}
+
 TEST(CoreDomeShellTest, OnlyTheCoreHeavyHasShells) {
     render::SuitMeshStyle plates_with_core_look = grownStyle();
     plates_with_core_look.armour = render::ArmourStyle::k_scale_plates;
@@ -5807,19 +5821,9 @@ TEST(CoreDomeShellTest, EveryInnerGridPointOfACastSiteStandsAtLeastTheGapOffItsS
         for (std::size_t v = 0; v < domeGridPoints(); ++v) {
             V3 const p = bodyFramePoint(shell.vertices[v], joint);
             double const outside = domeSiteOutside(kind, p);
-            V3 gradient{};
-            for (std::size_t axis = 0; axis < 3; ++axis) {
-                V3 high = p;
-                V3 low = p;
-                high[axis] += 0.5;
-                low[axis] -= 0.5;
-                gradient[axis] = domeSiteOutside(kind, high) - domeSiteOutside(kind, low);
-            }
-            double const first_order = outside / std::hypot(gradient[0], gradient[1], gradient[2]);
+            double const first_order = domeSiteFirstOrder(kind, p);
             EXPECT_GT(outside, 0.0) << v;
-            EXPECT_TRUE(outside <= 1.0 ||
-                        first_order >= k_core_dome_gap_mm - k_documented_tolerance_mm)
-                << v;
+            EXPECT_GE(first_order, k_core_dome_gap_mm - k_documented_tolerance_mm) << v;
         }
     }
 }
@@ -5832,7 +5836,7 @@ TEST(CoreDomeShellTest, EachCastDomesCentreStandsPastTheGap) {
         ASSERT_FALSE(domeLayers()[i].shell.vertices.empty());
         V3 const centre = bodyFramePoint(domeLayers()[i].shell.vertices[0],
                                          domeJoint(suitCoreBody(k_dome_suit)[i]));
-        EXPECT_GT(domeSiteOutside(kind, centre), k_core_dome_gap_mm);
+        EXPECT_GT(domeSiteFirstOrder(kind, centre), k_core_dome_gap_mm);
     }
 }
 

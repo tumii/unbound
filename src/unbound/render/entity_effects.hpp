@@ -979,7 +979,7 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitBodyPalette(armor_color, body_color, effect_color,
 ///   factionStyle(meshes.faction).mesh.skin),
-///   k_glow_peak_suit_seam, draw.skin)`, or for a `translucent` draw one
+///   k_glow_peak_suit_seam * draw.glow_share, draw.skin)`, or for a `translucent` draw one
 ///   `addTranslucentRigidMesh` with that palette, glow and skin at `k_core_dome_alpha`. `k_body`:
 ///   per part `i` except the
 ///   `k_backpack` part (the pack is not drawn; the orbs still ride its posed frame), one
@@ -1018,7 +1018,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `k_mesh`: one draw (`addSuitBody`'s rule, translucent or not) per entry of
 ///   `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_first_person_arms,
 ///   mesh_armor)`, in order, in `suitBodyPalette(armor_color, body_color, effect_color,
-///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam`. Any
+///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` times
+///   `draw.glow_share` for an opaque draw. Any
 ///   other model: the arm-side parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`,
 ///   `k_forearm`, `k_hand`), each its mesh from `meshes.mannequin_mesh` on its bone frame in
 ///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
@@ -1045,7 +1046,8 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   translucent or not) per entry of `suitMeshDraws(state, presentation, aim, now, motion, meshes,
 ///   SuitMeshScope::k_first_person_body, mesh_armor)`, in order, in
 ///   `suitBodyPalette(armor_color, body_color, effect_color,
-///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` (as
+///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` times
+///   `draw.glow_share` for an opaque draw (as
 ///   `addSuitBody`'s `k_mesh`). Any other model: per part as `addSuitBody`'s `k_body` (mannequin
 ///   mesh on its bone frame in `mannequinPalette(armor_color, body_color)`, no glow, backpack not
 ///   drawn) except the `k_head` and `k_jaw` parts. Then the wrist laser box (`wristLaserBox`, one

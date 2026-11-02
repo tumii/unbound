@@ -42,7 +42,7 @@ struct DomeShellShape {
 ///   front as a closed outline.
 /// \pre as `buildDomeShell`, and `width > 0`, `lift > 0`; otherwise the mesh is empty.
 /// \detail Per spoke `j`, walking the outer face's grid polyline from the outer ring toward the
-///   centre by `width` (stopping at the centre) gives the point `W_j` with its interpolated unit
+///   centre by `width` (stopping at the centre) gives the point `W_j` with its normalised linear
 ///   normal `m_j`. With `E_j`, `n_j`, `I_j` the outer ring point, its normal and its inner point,
 ///   with `o_j = unit(E_j - W_j)` the band's cross-section is `E_j + lift n_j + lift o_j`, `W_j +
 ///   lift m_j`, `W_j - (thickness / 2) m_j`, `I_j + lift o_j`; so its top stands `lift` over the
