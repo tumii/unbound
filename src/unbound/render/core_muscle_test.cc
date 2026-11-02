@@ -1,0 +1,362 @@
+#include "src/unbound/render/core_muscle.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <set>
+#include <span>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/entity_vertex.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/anatomy.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+// core_muscle.hpp against its Doxygen: the skin holds the plain undersuit, bulges at every apex by
+// more on a heavier suit, mirrors, and meshes to a closed surface. The table's relations are the
+// header's static_asserts. No table value, fullness, blend radius or cell is pinned.
+namespace unbound::render3d {
+namespace {
+
+constexpr std::array<suit::SuitType, 3> k_suit_types = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+using V3 = std::array<double, 3>;
+
+V3 along(V3 const& p, V3 const& d, double t) {
+    return {p[0] + (t * d[0]), p[1] + (t * d[1]), p[2] + (t * d[2])};
+}
+
+double dist(V3 const& a, V3 const& b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+
+double skin(suit::SuitType suit, std::size_t i, V3 const& p) {
+    return coreSkinOutsideMm(suit, i, p[0], p[1], p[2]);
+}
+
+double plain(suit::SuitType suit, std::size_t i, V3 const& p) {
+    return undersuitOutsideMm(suit, i, p[0], p[1], p[2]);
+}
+
+// Body-frame (right, forward, up) of a mesh vertex in the rest frame of `part`'s bone.
+V3 bodyPoint(suit::SuitType suit, BodyPart const& part, EntityVertex const& v) {
+    FrameOffsetMm const joint =
+        suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+    return {v.position[0] + static_cast<double>(joint.right.numerical_value_in(mm)),
+            v.position[2] + static_cast<double>(joint.forward.numerical_value_in(mm)),
+            v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm))};
+}
+
+std::vector<std::size_t> anatomyParts(suit::SuitType suit) {
+    std::vector<std::size_t> parts;
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (hasAnatomy(body[i].kind)) parts.push_back(i);
+    }
+    return parts;
+}
+
+// The part of `kind` a muscle's apex is taken on: right or centre.
+std::size_t apexPart(suit::SuitType suit, BodyPartKind kind) {
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body[i].kind == kind && body[i].side != BodySide::k_left) return i;
+    }
+    ADD_FAILURE() << "no such part";
+    return 0;
+}
+
+// Part `i`'s skin mesh, built once for the whole run.
+EntityMeshData const& cachedSkin(suit::SuitType suit, std::size_t i) {
+    static std::map<std::pair<suit::SuitType, std::size_t>, EntityMeshData> cache;
+    auto const key = std::pair{suit, i};
+    auto found = cache.find(key);
+    if (found == cache.end()) found = cache.emplace(key, buildCoreSkinPartMesh(suit, i)).first;
+    return found->second;
+}
+
+// A grid of body-frame points over the part's plain undersuit, two cells past it on every side.
+std::vector<V3> samplesAround(suit::SuitType suit, std::size_t i) {
+    EntityMeshData const undersuit = buildUndersuitPartMesh(suit, i);
+    BodyPart const& part = suitCoreBody(suit)[i];
+    double const big = std::numeric_limits<double>::max();
+    V3 lo{big, big, big};
+    V3 hi{-big, -big, -big};
+    for (EntityVertex const& v : undersuit.vertices) {
+        V3 const p = bodyPoint(suit, part, v);
+        for (std::size_t k = 0; k < 3; ++k) {
+            lo[k] = std::min(lo[k], p[k]);
+            hi[k] = std::max(hi[k], p[k]);
+        }
+    }
+    double const margin = 2.0 * undersuitCellMm(suit, i);
+    constexpr int k_steps = 10;
+    std::vector<V3> points;
+    for (int a = 0; a <= k_steps; ++a) {
+        for (int b = 0; b <= k_steps; ++b) {
+            for (int c = 0; c <= k_steps; ++c) {
+                std::array<int, 3> const steps{a, b, c};
+                V3 p{};
+                for (std::size_t k = 0; k < 3; ++k) {
+                    p[k] = lo[k] - margin + ((hi[k] - lo[k] + (2.0 * margin)) * steps[k] / k_steps);
+                }
+                points.push_back(p);
+            }
+        }
+    }
+    return points;
+}
+
+// The apex's height over the plain undersuit along its direction.
+double heightOverUndersuit(suit::SuitType suit, std::size_t i, CoreMuscle const& muscle) {
+    auto const [apex, dir] = coreMuscleApex(suit, i, muscle);
+    double outer = 0.0;
+    double inner = 1.0;
+    while (plain(suit, i, along(apex, dir, -inner)) > 0.0) {
+        outer = inner;
+        inner += 1.0;
+        if (inner > 1000.0) {
+            ADD_FAILURE() << "the line from the apex never enters the undersuit";
+            return 0.0;
+        }
+    }
+    for (int k = 0; k < 40; ++k) {
+        double const middle = (outer + inner) / 2.0;
+        (plain(suit, i, along(apex, dir, -middle)) > 0.0 ? outer : inner) = middle;
+    }
+    return inner;
+}
+
+class CoreSkinTest : public ::testing::TestWithParam<suit::SuitType> {
+   protected:
+    static std::span<BodyPart const> body() { return suitCoreBody(GetParam()); }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, CoreSkinTest, ::testing::ValuesIn(k_suit_types));
+
+TEST_P(CoreSkinTest, EveryApexHasAUnitDirectionAndLiesOutsideThePlainUndersuit) {
+    for (CoreMuscle const& muscle : k_core_muscles) {
+        std::size_t const i = apexPart(GetParam(), muscle.kind);
+        auto const [apex, dir] = coreMuscleApex(GetParam(), i, muscle);
+        EXPECT_NEAR(dist(dir, V3{}), 1.0, 1e-9);
+        EXPECT_GT(plain(GetParam(), i, apex), 0.0) << &muscle - k_core_muscles.data();
+    }
+}
+
+TEST_P(CoreSkinTest, TheSkinAtAnApexIsZeroFarFromTheUndersuitAndNegativeNearIt) {
+    for (CoreMuscle const& muscle : k_core_muscles) {
+        SCOPED_TRACE(&muscle - k_core_muscles.data());
+        std::size_t const i = apexPart(GetParam(), muscle.kind);
+        V3 const apex = coreMuscleApex(GetParam(), i, muscle).first;
+        double const value = skin(GetParam(), i, apex);
+        if (plain(GetParam(), i, apex) >= k_core_muscle_blend_mm) {
+            EXPECT_NEAR(value, 0.0, 1e-9);
+        } else {
+            EXPECT_LT(value, 0.0);
+        }
+    }
+}
+
+TEST_P(CoreSkinTest, APointABlendQuarterPastAnApexIsOutsideTheSkin) {
+    for (CoreMuscle const& muscle : k_core_muscles) {
+        std::size_t const i = apexPart(GetParam(), muscle.kind);
+        auto const [apex, dir] = coreMuscleApex(GetParam(), i, muscle);
+        V3 const past = along(apex, dir, (k_core_muscle_blend_mm / 4.0) + 1.0);
+        EXPECT_GT(skin(GetParam(), i, past), 0.0) << &muscle - k_core_muscles.data();
+    }
+}
+
+TEST_P(CoreSkinTest, ThePlainUndersuitOfEveryPartIsInsideTheSkin) {
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        SCOPED_TRACE(i);
+        int inside = 0;
+        for (V3 const& p : samplesAround(GetParam(), i)) {
+            if (plain(GetParam(), i, p) >= 0.0) continue;
+            ++inside;
+            EXPECT_LT(skin(GetParam(), i, p), 0.0);
+        }
+        EXPECT_GT(inside, 0);
+    }
+}
+
+TEST_P(CoreSkinTest, AStepOfTheSkinsValueNeverPassesThroughItsSurface) {
+    constexpr std::array<V3, 6> k_directions{
+        {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}};
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        SCOPED_TRACE(i);
+        for (V3 const& p : samplesAround(GetParam(), i)) {
+            double const value = skin(GetParam(), i, p);
+            if (value <= 0.0) continue;
+            for (V3 const& d : k_directions) {
+                ASSERT_GE(skin(GetParam(), i, along(p, d, value)), -1e-9);
+            }
+        }
+    }
+}
+
+TEST_P(CoreSkinTest, APartWithNoMuscleIsExactlyItsUndersuit) {
+    int checked = 0;
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        if (body()[i].kind != BodyPartKind::k_neck) continue;
+        ++checked;
+        for (V3 const& p : samplesAround(GetParam(), i)) {
+            EXPECT_EQ(skin(GetParam(), i, p), plain(GetParam(), i, p));
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST_P(CoreSkinTest, ALeftPartsValueIsItsRightTwinsAtTheMirroredPoint) {
+    int pairs = 0;
+    for (std::size_t const l : anatomyParts(GetParam())) {
+        if (body()[l].side != BodySide::k_left) continue;
+        for (std::size_t const r : anatomyParts(GetParam())) {
+            if (body()[r].side != BodySide::k_right || body()[r].kind != body()[l].kind) continue;
+            ++pairs;
+            SCOPED_TRACE(l);
+            for (V3 const& p : samplesAround(GetParam(), l)) {
+                EXPECT_NEAR(skin(GetParam(), l, p), skin(GetParam(), r, {-p[0], p[1], p[2]}), 1e-9);
+            }
+        }
+    }
+    EXPECT_GT(pairs, 0);
+}
+
+TEST_P(CoreSkinTest, TheReachIsPositiveExactlyForAKindWithAMuscle) {
+    for (BodyPart const& part : body()) {
+        bool const muscled =
+            std::any_of(k_core_muscles.begin(), k_core_muscles.end(),
+                        [&](CoreMuscle const& muscle) { return muscle.kind == part.kind; });
+        float const reach = coreMuscleReachMm(GetParam(), part.kind);
+        if (muscled) {
+            EXPECT_GT(reach, 0.0f);
+        } else {
+            EXPECT_EQ(reach, 0.0f);
+        }
+    }
+}
+
+TEST_P(CoreSkinTest, NoApexLiesFurtherFromThePlainUndersuitThanTheReach) {
+    for (CoreMuscle const& muscle : k_core_muscles) {
+        std::size_t const i = apexPart(GetParam(), muscle.kind);
+        V3 const apex = coreMuscleApex(GetParam(), i, muscle).first;
+        EXPECT_LE(plain(GetParam(), i, apex), coreMuscleReachMm(GetParam(), muscle.kind))
+            << &muscle - k_core_muscles.data();
+    }
+}
+
+TEST_P(CoreSkinTest, EveryPartsMeshIsNonEmptyClosedAndUndersuitToned) {
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        SCOPED_TRACE(i);
+        EntityMeshData const& mesh = cachedSkin(GetParam(), i);
+        ASSERT_FALSE(mesh.vertices.empty());
+        ASSERT_EQ(mesh.indices.size() % 3, 0u);
+        for (EntityVertex const& v : mesh.vertices) {
+            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_undersuit));
+        }
+        using Key = std::tuple<long long, long long, long long>;
+        auto const key = [&](std::uint32_t k) {
+            auto const& p = mesh.vertices[k].position;
+            return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                       std::llround(p[2] * 1000.0)};
+        };
+        std::map<std::pair<Key, Key>, int> edges;
+        for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                ++edges[{key(mesh.indices[t + k]), key(mesh.indices[t + ((k + 1) % 3)])}];
+            }
+        }
+        for (auto const& [edge, count] : edges) {
+            auto const reverse = edges.find({edge.second, edge.first});
+            ASSERT_TRUE(reverse != edges.end()) << "an open edge";
+            EXPECT_EQ(reverse->second, count);
+        }
+    }
+}
+
+TEST_P(CoreSkinTest, EveryMeshVertexLiesWithinOneCellOfTheSkin) {
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        SCOPED_TRACE(i);
+        double const cell = undersuitCellMm(GetParam(), i);
+        for (EntityVertex const& v : cachedSkin(GetParam(), i).vertices) {
+            ASSERT_LE(std::abs(skin(GetParam(), i, bodyPoint(GetParam(), body()[i], v))), cell);
+        }
+    }
+}
+
+// The grid must hold the whole muscle: the mesh reaches every apex, at most the blend's quarter
+// past it, within two cells of sampling.
+TEST_P(CoreSkinTest, TheMeshReachesEveryApex) {
+    for (CoreMuscle const& muscle : k_core_muscles) {
+        SCOPED_TRACE(&muscle - k_core_muscles.data());
+        std::size_t const i = apexPart(GetParam(), muscle.kind);
+        V3 const apex = coreMuscleApex(GetParam(), i, muscle).first;
+        double nearest = std::numeric_limits<double>::max();
+        for (EntityVertex const& v : cachedSkin(GetParam(), i).vertices) {
+            nearest = std::min(nearest, dist(bodyPoint(GetParam(), body()[i], v), apex));
+        }
+        EXPECT_LE(nearest, (k_core_muscle_blend_mm / 4.0) + (2.0 * undersuitCellMm(GetParam(), i)));
+    }
+}
+
+TEST_P(CoreSkinTest, TheSuitsMeshesKeepTheTriangleBudget) {
+    std::size_t triangles = 0;
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        triangles += cachedSkin(GetParam(), i).indices.size() / 3;
+    }
+    EXPECT_LE(triangles, k_core_skin_suit_triangle_max);
+}
+
+TEST_P(CoreSkinTest, TwoBuildsGiveIdenticalMeshes) {
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        SCOPED_TRACE(i);
+        EntityMeshData const again = buildCoreSkinPartMesh(GetParam(), i);
+        EntityMeshData const& first = cachedSkin(GetParam(), i);
+        ASSERT_EQ(again.vertices.size(), first.vertices.size());
+        EXPECT_EQ(again.indices, first.indices);
+        for (std::size_t v = 0; v < first.vertices.size(); ++v) {
+            EXPECT_EQ(again.vertices[v].position, first.vertices[v].position);
+            EXPECT_EQ(again.vertices[v].normal, first.vertices[v].normal);
+        }
+    }
+}
+
+TEST(CoreSkinLadderTest, EveryApexStandsHigherOverTheUndersuitFromLightToHeavy) {
+    for (CoreMuscle const& muscle : k_core_muscles) {
+        SCOPED_TRACE(&muscle - k_core_muscles.data());
+        std::array<double, 3> heights{};
+        for (std::size_t s = 0; s < k_suit_types.size(); ++s) {
+            suit::SuitType const suit = k_suit_types[s];
+            heights[s] = heightOverUndersuit(suit, apexPart(suit, muscle.kind), muscle);
+        }
+        EXPECT_LT(heights[0], heights[1]);
+        EXPECT_LT(heights[1], heights[2]);
+    }
+}
+
+TEST(CoreSkinLadderTest, TheReachGrowsStrictlyFromLightToHeavyForEveryMuscledKind) {
+    std::set<BodyPartKind> kinds;
+    for (CoreMuscle const& muscle : k_core_muscles) kinds.insert(muscle.kind);
+    for (BodyPartKind const kind : kinds) {
+        SCOPED_TRACE(toUnderlying(kind));
+        EXPECT_LT(coreMuscleReachMm(k_suit_types[0], kind),
+                  coreMuscleReachMm(k_suit_types[1], kind));
+        EXPECT_LT(coreMuscleReachMm(k_suit_types[1], kind),
+                  coreMuscleReachMm(k_suit_types[2], kind));
+    }
+}
+
+}  // namespace
+}  // namespace unbound::render3d
