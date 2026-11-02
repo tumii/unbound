@@ -17,6 +17,20 @@ inline constexpr std::size_t k_tentacle_samples_per_span = 8;
 /// \brief A tentacle's tip radius as a share of its root radius (engineering).
 inline constexpr double k_tentacle_tip_share = 0.8;
 
+/// \brief A telescope sleeve's end radius as a share of its start radius (engineering).
+inline constexpr double k_telescope_cone_share = 0.85;
+/// \brief A telescope ring's radius as a share of the path radius at its junction (engineering).
+inline constexpr double k_telescope_ring_radius_share = 1.15;
+/// \brief A telescope ring's half width along the path as a share of the path radius
+///   (engineering).
+inline constexpr double k_telescope_ring_half_width_share = 0.2;
+/// \brief Sleeves of the utility arm (engineering).
+inline constexpr std::size_t k_telescope_utility_sleeves = 6;
+/// \brief Sleeves of the large arm (engineering).
+inline constexpr std::size_t k_telescope_large_sleeves = 5;
+/// \brief Sleeves of an auxiliary tube (engineering).
+inline constexpr std::size_t k_telescope_aux_sleeves = 5;
+
 /// \brief One cubic Bezier span: its four control points (world mm).
 struct CubicSpan {
     std::array<Vec3<double>, 4> control_mm{};
@@ -92,5 +106,44 @@ struct TubeSample {
 ///   0.5`) gives `c + d offset_mm`. Never nearer `c` than `offset_mm`. Pure.
 [[nodiscard]] Vec3<double> tubeMitredPoint(std::span<TubeSample const> path, std::size_t index,
                                            double angle, double offset_mm);
+
+/// \brief One sleeve: a straight frustum from `start_mm` (radius `start_radius_mm`) to `end_mm`
+///   (radius `end_radius_mm`).
+struct TelescopeSleeve {
+    Vec3<double> start_mm{};
+    Vec3<double> end_mm{};
+    double start_radius_mm = 0.0;
+    double end_radius_mm = 0.0;
+};
+
+/// \brief One ring: a short cylinder centred on `center_mm` about the unit `axis`.
+struct TelescopeRing {
+    Vec3<double> center_mm{};
+    Vec3<double> axis{};
+    double radius_mm = 0.0;
+    double half_width_mm = 0.0;
+};
+
+/// \brief A telescoping tube: its sleeves root to tip and the rings between them.
+struct TelescopeTube {
+    std::vector<TelescopeSleeve> sleeves;
+    std::vector<TelescopeRing> rings;
+};
+
+/// \brief `path` cut into `sleeve_count` sleeves of equal arc length with a ring at every
+///   interior junction.
+/// \pre `sleeve_count >= 1`; `path` as `sampleTube` makes it (non-decreasing `arc_mm`).
+/// \detail Fewer than two samples or `L == 0` (`L` the last sample's `arc_mm`): empty. Otherwise
+///   with `N = sleeve_count`, `a_k = k L / N` and `S_k = tubeSampleAt(path, a_k)`: sleeve `k`
+///   (`k = 0 .. N - 1`) is `{S_k.center_mm, S_{k+1}.center_mm, S_k.radius_mm,
+///   k_telescope_cone_share * S_k.radius_mm}`; ring `k` (`k = 1 .. N - 1`, `N - 1` rings in that
+///   order) is `{S_k.center_mm, S_k.tangent, k_telescope_ring_radius_share * S_k.radius_mm,
+///   k_telescope_ring_half_width_share * S_k.radius_mm}`. Consequences: the first sleeve starts
+///   on the path's first centre and the last ends on its last centre; sleeve `k` ends where sleeve
+///   `k + 1` starts, on ring `k + 1`'s centre; every sleeve's chord is at most `L / N`; each ring
+///   is wider than both sleeve ends it covers; scaling `L` (same shape) scales the spacing, not
+///   the count. Pure, deterministic.
+[[nodiscard]] TelescopeTube telescopeTube(std::span<TubeSample const> path,
+                                          std::size_t sleeve_count);
 
 }  // namespace unbound::render
