@@ -232,18 +232,17 @@ TEST(ThrusterAntennaTest, EveryRingIsTheSmallerOfItsPlainWidthAndTheCapAtAnyLeng
     }
 }
 
-TEST(ThrusterAntennaTest, ConsecutiveBandsLeaveTheGuaranteedSleeveAtAnyLength) {
+TEST(ThrusterAntennaTest, EveryBandStaysClearOfBothEndsOfTheStalkAtAnyLength) {
     double const spacing_share = 1.0 / static_cast<double>(k_thruster_antenna_sleeves);
     for (double const length_mm : {0.5, 5.0, 30.0, 62.0, 200.0, 2000.0}) {
         SCOPED_TRACE(length_mm);
         TelescopeTube const tube = thrusterAntenna(straightPath(length_mm));
-        double const guaranteed =
-            (1.0 - (2.0 * k_thruster_ring_max_spacing_share)) * length_mm * spacing_share;
-        ASSERT_GT(guaranteed, 0.0);
-        for (std::size_t i = 0; i + 1 < tube.rings.size(); ++i) {
-            double const gap = (tube.rings[i + 1].center_mm.x - tube.rings[i].center_mm.x) -
-                               tube.rings[i].half_width_mm - tube.rings[i + 1].half_width_mm;
-            EXPECT_GE(gap, guaranteed - k_exact_tol);
+        double const clear = (1.0 - k_thruster_ring_max_spacing_share) * length_mm * spacing_share;
+        ASSERT_GT(clear, 0.0);
+        ASSERT_FALSE(tube.rings.empty());
+        for (TelescopeRing const& ring : tube.rings) {
+            EXPECT_GE(ring.center_mm.x - ring.half_width_mm, clear - k_exact_tol);
+            EXPECT_GE(length_mm - (ring.center_mm.x + ring.half_width_mm), clear - k_exact_tol);
         }
     }
 }
