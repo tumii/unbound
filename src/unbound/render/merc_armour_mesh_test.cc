@@ -231,6 +231,20 @@ TEST(BuildEdgedTubeTest, EveryTriangleFacesTheSideItsVertexNormalsDo) {
     }
 }
 
+TEST(BuildEdgedTubeTest, EndFacesCarryTheirWallsRadialNormal) {
+    for (EdgedTubeShape const& s : shapes()) {
+        EntityMeshData const m = buildEdgedTube(s);
+        V3 const u = frameOf(s).u;
+        for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+            V3 const p0 = v3(m.vertices[m.indices[t]].position);
+            V3 const facing = cross(sub(v3(m.vertices[m.indices[t + 1]].position), p0),
+                                    sub(v3(m.vertices[m.indices[t + 2]].position), p0));
+            if (len(facing) < 1e-6 || std::fabs(dot(facing, u)) < 0.99 * len(facing)) continue;
+            EXPECT_NEAR(dot(v3(m.vertices[m.indices[t]].normal), u), 0.0, 1e-3);
+        }
+    }
+}
+
 TEST(BuildEdgedTubeTest, IsMirrorSymmetricInThePlaneThroughTheSegmentAndTheEdge) {
     for (EdgedTubeShape const& s : shapes()) {
         Frame const f = frameOf(s);
@@ -503,9 +517,9 @@ TEST(MercArmourReachTest, TheChestAndShoulderAddTheirShellsStackOnlyWithTheShell
                 gs + (4.0 * thicknessMm(heavy)) + k_merc_chest_stand_off_mm + gaps + (2.0 * layer),
                 1e-4);
     EXPECT_NEAR(mercArmourReachMm(medium, BodyPartKind::k_shoulder_joint),
-                gs + (2.0 * thicknessMm(medium)), 1e-4);
+                gs + (2.0 * thicknessMm(medium)) + k_merc_shoulder_stand_off_mm, 1e-4);
     EXPECT_NEAR(mercArmourReachMm(heavy, BodyPartKind::k_shoulder_joint),
-                gs + (4.0 * thicknessMm(heavy)) + gaps, 1e-4);
+                gs + (4.0 * thicknessMm(heavy)) + k_merc_shoulder_stand_off_mm + gaps, 1e-4);
 }
 
 // --- the glow's bound ---

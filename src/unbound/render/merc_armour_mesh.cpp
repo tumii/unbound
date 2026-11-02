@@ -240,8 +240,9 @@ float mercArmourReachMm(suit::SuitType suit, BodyPartKind kind) {
         case BodyPartKind::k_pelvis:
             return static_cast<float>(worn(armour.pelvis_plate, torso_reach));
         case BodyPartKind::k_shoulder_joint:
-            return static_cast<float>(worn(armour.shoulder_plates, seat + (2.0 * t)) +
-                                      worn(armour.shoulder_shell, gaps + (2.0 * t)));
+            return static_cast<float>(
+                worn(armour.shoulder_plates, seat + (2.0 * t) + k_merc_shoulder_stand_off_mm) +
+                worn(armour.shoulder_shell, gaps + (2.0 * t)));
         default:
             return 0.0f;
     }
