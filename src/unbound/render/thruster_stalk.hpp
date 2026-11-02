@@ -22,6 +22,7 @@ inline constexpr double k_thruster_stiffness = 0.35;
 ///   (engineering).
 inline constexpr double k_thruster_arrival_lead = 0.5;
 /// \brief A trunk's radius at its root as a share of its stalk radius (engineering).
+/// \todo ISSUE 26-11-02-12 Decide: thruster trunks narrow toward the root
 inline constexpr double k_thruster_root_share = 0.75;
 /// \brief Pieces of a stalk's sampled path (engineering).
 inline constexpr std::size_t k_thruster_stalk_samples = 12;
