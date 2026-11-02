@@ -934,6 +934,7 @@ cc_library(
         ":loadout_panel_model",
         ":loadout_screen_row",
         "//src/unbound/config",
+        "//src/unbound/render:keycaps",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm",
