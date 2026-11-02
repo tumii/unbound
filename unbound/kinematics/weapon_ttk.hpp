@@ -95,24 +95,29 @@ struct DirectHit {
 /// \pre `t < weapon::WeaponType::k_count`.
 [[nodiscard]] double sustainedDps(weapon::WeaponType t);
 
-/// \brief The number of hits that kill a fresh `suit`.
-/// \detail For `isSlotDamageRow(t)` or `t == k_railgun`: the smallest n >= 1 with
-///   `n * shotHitpoints(t) >= k_shield_max_hitpoints + suit::describe(suit).armor` (shield first,
-///   overflow to armor; a shot counts with all its pellets and its blast). For `k_melee`: the
-///   smallest n >= 1 with `n * meleeHitArmorDamage(k_melee) >= suit::describe(suit).armor` (melee
-///   bypasses the shield). 0 for every other row, `k_shock_lance` included (its shock term
-///   depends on the target's energy). Pure.
+/// \brief The number of shots (for `k_melee`, swings) that kill a fresh `suit`.
+/// \detail For `isSlotDamageRow(t)` or `t == k_railgun`: walks shots in order on a full shield and
+///   full armor, applying each shot's `pellets` impacts and then its `pellets` blasts as separate
+///   instances through `splitArmorHit` with the suit's `armor_damage_reduction`; the result is the
+///   count of shots when armor reaches 0. With a reduction of 0 that is the smallest n >= 1 with
+///   `n * shotHitpoints(t) >= killHitpoints(suit)`. For `k_melee`: the smallest n >= 1 with
+///   `n * reducedArmorDamage(meleeHitArmorDamage(k_melee), reduction) >= armor` (melee bypasses the
+///   shield). 0 for every other row, `k_shock_lance` included (its shock term depends on the
+///   target's energy), and when no instance of `t` exceeds the reduction. Pure.
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.
 [[nodiscard]] std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit);
 
 /// \brief Time from the first tick the trigger is pulled until a fresh `suit` dies to `t`, flight
-/// excluded;
-///   empty unless `isSlotDamageRow(t)`.
-/// \detail Shot k deals `pellets * impact_hp` on tick `shotTick(t, k)` and, when `blast_hp > 0`,
-///   `pellets * blast_hp` on tick `shotTick(t, k) + ceil(blast_delay / tick)`. The result is
-///   (first tick on which the cumulative damage reaches `k_shield_max_hitpoints +
-///   suit::describe(suit).armor`) * tick. Hence: without a blast delay it equals
-///   `shotTick(t, hitsToKill(t, suit) - 1) * tick`; with one it is at most
+///   excluded; empty unless `isSlotDamageRow(t)` and `hitsToKill(t, suit) > 0`.
+/// \detail Applies instances tick by tick through `splitArmorHit` on a full shield and full armor:
+///   shot k's `pellets` impacts on tick `shotTick(t, k)`, its `pellets` blasts (when
+///   `blast_hp > 0`) `ceil(blast_delay / tick)` later; within one tick impacts before blasts. The
+///   result is the first tick armor reaches 0, times the tick. The walk ends at the last event of
+///   the shot after the `hitsToKill(t, suit)`-th, because the timed order can move which instance
+///   straddles the shield; every shot leaving by then counts, and the result is empty if armor is
+///   left. With a reduction of 0 this equals the first tick the cumulative damage reaches
+///   `killHitpoints(suit)`, so without a blast delay it is
+///   `shotTick(t, hitsToKill(t, suit) - 1) * tick`, and with one it is at most
 ///   `(shotTick(t, hitsToKill - 1) + ceil(blast_delay / tick)) * tick`, because impacts of later
 ///   shots can land before earlier blasts. Shield regeneration never enters: for every slot row
 ///   the longest gap between two consecutive damage events is below `k_shield_regen_delay` (the
