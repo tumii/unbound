@@ -83,6 +83,9 @@ struct ShellPlateShape {
     std::optional<float> lip_edge_thickness;
     std::optional<MeshTone> underside_tone;
     float rim_band_mm = 0.0f;
+    /// Above 0, the rim's width on the first and last column instead of `rim_band_mm`, for a plate
+    /// whose side edges turn away from the view it is read from.
+    float rim_side_band_mm = 0.0f;
 };
 
 /// \brief The two layers and four standoffs of `shape`, each a closed hard-edged piece.
@@ -90,9 +93,12 @@ struct ShellPlateShape {
 ///   `thickness > 0`, `layer_gap >= 0`, `0 <= inset < 0.5`, `standoff >= 0`, `standoff_half > 0`;
 ///   when set, `0 < lip_edge_thickness <= thickness`; `rim_band_mm >= 0`, and `rim_band_mm > 0`
 ///   needs `lip_edge_thickness` set and a band below half of every chord between neighbouring grid
-///   points. Returns an empty mesh when a size, `thickness`, `standoff_half`, `lip_edge_thickness`
-///   or `rim_band_mm` condition is violated; a violated
-///   `layer_gap`, `inset`, `standoff` or normal condition gives an unspecified mesh.
+///   points; `rim_side_band_mm >= 0`, and when above 0 it replaces the band on the chords between
+///   neighbouring columns and needs only lie below each of them with `cols > 2` (the two lines
+///   then lie in different chords), below half of them with `cols == 2`. Returns an empty mesh when
+///   a size, `thickness`, `standoff_half`, `lip_edge_thickness` or `rim_band_mm` condition is
+///   violated; a violated `layer_gap`, `inset`, `standoff` or normal condition gives an unspecified
+///   mesh.
 /// \detail Inner layer: `(rows - 1)(cols - 1)` hexahedra, cell `(i, j)` with inner corners
 ///   `p_ij, p_i(j+1), p_(i+1)j, p_(i+1)(j+1)` and outer corners each plus `thickness` times its
 ///   normal (a row-0 grid point `lip_edge_thickness` times it, when that is set); each of its six
@@ -127,19 +133,20 @@ struct ShellPlateShape {
 ///   Rim, `rim_band_mm > 0`: the grid of the inner layer is first refined, the outer layer and
 ///   the standoffs stay on the unrefined parameters. One new row `rim_band_mm` from row 0 and one
 ///   from the last row, each point on its column's chord to the neighbouring row; then on the grid
-///   so made one new column `rim_band_mm` from column 0 and one from the last, each point on its
-///   row's chord to the neighbouring column; normals interpolated linearly along the same chord and
-///   renormalised. So `rows' = rows + 2`, `cols' = cols + 2`, and the inner layer is built on them.
-///   Every boundary point of the refined grid has its outer corner `lip_edge_thickness` out. In
-///   every cell with a boundary point the outer face and every side face on the boundary have
-///   `lip_tone`, and with `underside_tone` set its inner face too (so `underside_tone` holds only
-///   the cells inside the ring); row 0 is no longer special and nothing else has `lip_tone`. So the
-///   outline is one closed lit line, at most `rim_band_mm` wide seen from the front, that turns
-///   over the lit edge into a band as wide on the inner face. Every inner-layer cell's inner and
-///   outer faces split on the same diagonal, the one that makes a non-planar outer face a ridge, so
-///   a grid and its mirror image fold alike. `vertices = 36 (rows' - 1)(cols' - 1) + 36 (rows -
-///   1)(cols - 1) [double layer] + 144 [standoff > 0]`. `rim_band_mm == 0` gives the unrefined
-///   mesh.
+///   so made one new column `rim_band_mm` (or `rim_side_band_mm`) from column 0 and one from the
+///   last, each point on its row's chord to the neighbouring column; normals interpolated linearly
+///   along the same chord and renormalised. So `rows' = rows + 2`, `cols' = cols + 2`, and the
+///   inner layer is built on them. Every boundary point of the refined grid has its outer corner
+///   `lip_edge_thickness` out. In every cell with a boundary point the outer face and every side
+///   face on the boundary have `lip_tone`, and with `underside_tone` set its inner face too (so
+///   `underside_tone` holds only the cells inside the ring); row 0 is no longer special and nothing
+///   else has `lip_tone`. So the outline is one closed lit line, at most `rim_band_mm` wide seen
+///   from the front, that turns over the lit edge into a band as wide on the inner face. Every
+///   inner-layer cell's inner and outer faces split on the same diagonal, the one that makes a
+///   non-planar outer face a ridge, so a grid and its mirror image fold alike. An unrimmed plate's
+///   split is the fixed corner order above: it is not mirror-invariant. `vertices = 36 (rows' -
+///   1)(cols' - 1) + 36 (rows - 1)(cols - 1) [double layer] + 144 [standoff > 0]`. `rim_band_mm ==
+///   0` gives the unrefined mesh.
 /// \todo ISSUE 26-10-21-19 Heavy shell plates read as one slab; light ankle cuff
 [[nodiscard]] EntityMeshData buildShellPlate(ShellPlateShape const& shape);
 

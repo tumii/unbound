@@ -6,6 +6,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
 
 // mailTone, paletteToneOf, mailAxisOf and meshAxisVector against entity_vertex.hpp: round trips,
 // the plain tones untouched, the six signed unit axes.
@@ -103,6 +107,24 @@ TEST(MeshAxisVectorTest, TheSixAreTheSignedUnitAxes) {
         EXPECT_FLOAT_EQ(std::hypot(v[0], v[1], v[2]), 1.0f) << i;
         EXPECT_EQ(v, expected[i]) << i;
     }
+}
+
+// The shader's mirrors of the tone weights, read from its source.
+TEST(EntityVertexShaderTest, TheShaderMirrorsTheToneWeights) {
+    char const* const root = std::getenv("TEST_SRCDIR");
+    ASSERT_NE(root, nullptr);
+    std::ifstream file(std::string(root) + "/_main/src/unbound/render/shaders/entity.frag");
+    ASSERT_TRUE(file.good());
+    std::stringstream source;
+    source << file.rdbuf();
+    auto const mirrored = [&](std::string const& name) {
+        std::string const text = source.str();
+        std::size_t const at = text.find("const float " + name + " = ");
+        EXPECT_NE(at, std::string::npos) << name;
+        return std::strtof(text.c_str() + at + name.size() + 15, nullptr);
+    };
+    EXPECT_FLOAT_EQ(mirrored("k_tone_ember_weight"), k_tone_ember_weight);
+    EXPECT_FLOAT_EQ(mirrored("k_tone_self_glow_weight"), k_tone_self_glow_weight);
 }
 
 }  // namespace

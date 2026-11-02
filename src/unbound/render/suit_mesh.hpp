@@ -389,8 +389,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - the shell's glow: the chest, shoulder, shin and boot shells and both chin plates have
 ///     `underside_tone = k_ember`, `lip_tone = k_emissive`, `lip_edge_thickness = th - r` with `th`
 ///     the shell's layer thickness and `r` its capped bevel rise (`k_chevron_lip_rise_mm`, at most
-///     `th / 2`), `rim_band_mm = k_shell_rim_band_mm`, narrower on the chin plates, at most 0.45 of
-///     the shell's shortest grid chord; each plate's vertex count follows `buildShellPlate`;
+///     `th / 2`), `rim_band_mm` the smaller of `k_shell_rim_band_mm` (3 mm on the chin plates) and
+///     0.45 of the shell's shortest grid chord; each plate's vertex count follows
+///     `buildShellPlate`;
 ///   - torso plates: every torso plate below is a `buildShellPlate` grid (render/plate_mesh.hpp)
 ///     seated by casting: a cast is `surfaceHit` onto the named core parts of `suitCoreBody(suit)`
 ///     in the body frame, its point and normal then moved into the part's bone rest frame; a
@@ -436,13 +437,13 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     at exactly that `(x, y)`: a front cast at `min(y, hy - ρ)`, its own `x` solved so the hit
 ///     moved `g_s + 4 t + k_shell_gap` along its normal lands at `x`, that normal kept; so the
 ///     wing edges lie at the reach, the top edge at `top(c)`, and the plate curves with the chest
-///     across and never over its top corner. Over every chest chevron point, on both wings, the
-///     shell's body-side surface stands at least `k_shell_gap - 1 mm` higher along `+z`. Two layers
-///     of `k_chest_shell_layer` `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff =
-///     3 t + k_shell_gap` (their lowest points between `g_s` and `g_s + t` off the chest, so within
-///     the breastplate), `standoff_half = k_shell_standoff_half_share t`, standoffs `k_undersuit`,
-///     the shell's glow (below). The chevrons' lips and the shell's glow are the only `k_emissive`
-///     vertices;
+///     across and never over its top corner, and every chevron lies under the shell. Over every
+///     chest chevron point, on both wings, the shell's body-side surface stands at least
+///     `k_shell_gap - 1 mm` higher along `+z`. Two layers of `k_chest_shell_layer`
+///     `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap`
+///     (their lowest points between `g_s` and `g_s + t` off the chest, so within the breastplate),
+///     `standoff_half = k_shell_standoff_half_share t`, standoffs `k_undersuit`, the shell's glow
+///     (below). The chevrons' lips and the shell's glow are the only `k_emissive` vertices;
 ///   - `k_abdomen` (core abdomen `A_b`, casts onto `{A_b}`, in the abdomen bone's frame): armour
 ///     with `A.abdomen_chevrons > 0` a cascade as the chest's from `top = 13/20 hy` to `bottom =
 ///     -hy + t`, chevron `k` of `n` of span linear from `A.abdomen_top_span_percent / 100` (`k =
@@ -573,13 +574,16 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     topmost `k_emissive` (`12 K (n - 1)` vertices); then with `A.shin_shell` the shin shell
 ///     `buildShellPlate` (render/plate_mesh.hpp), one up-pointing chevron from over the knee to
 ///     the foot, 6 rows x 9 columns: `c = |j - 4| / 4`, `top(c) = -L / 6 + c L / 5`, row `i` at
-///     `x_ij = top(c) + (L - top(c)) i / 5`, column `j` at angle `φ_j = 0.36 π (-1 + j / 4)` from
+///     `x_ij = top(c) + (L - top(c)) i / 5`, column `j` at angle `φ_j = 0.3 π (-1 + j / 4)` from
 ///     `f` toward `s`, `p_ij = a + x_ij u + (r(x_ij) + 4 t + k_shell_gap) (cos φ_j f + sin φ_j s)`,
 ///     `r` clamped to `R_a` above `a`, `n_ij` that radial direction; `thickness = t`, `layer_gap =
 ///     k_shell_layer_gap`, `inset = k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (the posts
 ///     reach into the greave and end within it; above `a` a post may end short of it),
 ///     `standoff_half = k_shell_standoff_half_share t`, tone `k_primary`, standoffs `k_undersuit`,
-///     the shell's glow;
+///     the shell's glow, its side rim 20 mm (at most 0.85 of the shortest chord between columns)
+///     so it shows from the front about as wide as the chest's rim. Every plate vertex lies at
+///     least `4 t + k_shell_gap - 1.5 mm` off the cone: the cast points exactly that plus 1.5 mm,
+///     the rim's points on chords sagging up to 1.5 mm; so the shell clears the chevrons;
 ///     no `k_secondary` vertex. Thruster clearance: at rest, with
 ///     `rays = suitExhaustRays(suit)` and every orb of `suitThrusters(suit)` (centre `c`, radius
 ///     `R`), every armour vertex moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
