@@ -22,7 +22,7 @@
 namespace unbound::render {
 
 /// \brief The draw alpha of the CORE heavy's dome shells: milky, the muscles read faintly through.
-inline constexpr float k_core_dome_alpha = 0.8f;
+inline constexpr float k_core_dome_alpha = 0.7f;
 /// \brief The share of the suit glow a dome shell draws at.
 inline constexpr float k_core_dome_glow_share = 1.0f;
 
