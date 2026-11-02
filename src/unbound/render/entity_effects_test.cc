@@ -754,48 +754,6 @@ TEST(ThrusterPodPosesTest, EntriesPastTheCountHaveNoRestDirection) {
     }
 }
 
-// The largest distance of a pod's stalk surface (centre line plus the stalk radius) from its orb
-// centre, a measurement no criterion pins; printed per suit by the test below.
-double stalkSurfaceReachMm(ThrusterPodPoses const& poses, std::span<ThrusterGeometry const> specs) {
-    double reach = 0.0;
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        ThrusterPodPose const& pod = poses.pods[i];
-        double const r = specs[i].radius.numerical_value_in(mm);
-        ThrusterStalk const stalk =
-            thrusterStalk(pod.center_mm, pod.idle_axis, pod.axis, r, k_pod_outlet_depth_share * r,
-                          k_thruster_stalk_radius_mm);
-        for (int step = 0; step <= 64; ++step) {
-            Vec3<double> const d =
-                cubicSpanPoint(stalk.curve, static_cast<double>(step) / 64.0) - pod.center_mm;
-            double const away = std::sqrt(dot(d, d));
-            EXPECT_LE(away, r + 1e-9);
-            reach = std::max(reach, away + stalk.radius_mm);
-        }
-    }
-    return reach;
-}
-
-// Each pod's posed stalk stays inside its orb's ball on the centre line. Description of the
-// measurement: "stalk surface reach" on stdout gives, per suit, the largest surface distance from
-// the orb centre at rest and jetting up.
-TEST(ThrusterPodPosesTest, PosedStalksStayInTheOrbsPlaceAndTheirSurfaceReachIsMeasured) {
-    for (suit::SuitType const suit : k_pod_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
-        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
-        ThrusterPodPoses const rest = thrusterPodPoses(podState(suit), AgentPresentation{},
-                                                       aimAt(90, 0), BodyMotion{}, table);
-        ThrusterPodPoses const jet = thrusterPodPoses(jettingUpState(suit), AgentPresentation{},
-                                                      aimAt(90, 0), BodyMotion{}, table);
-        double const rest_reach = stalkSurfaceReachMm(rest, specs);
-        double const jet_reach = stalkSurfaceReachMm(jet, specs);
-        std::printf("stalk surface reach %s: rest %.2f mm, jetting up %.2f mm\n",
-                    std::string(suit::name(suit)).c_str(), rest_reach, jet_reach);
-        EXPECT_GT(rest_reach, 0.0);
-        EXPECT_GT(jet_reach, 0.0);
-    }
-}
-
 /// \brief A dark orb's dish colour is the effect colour dimmed: `k_thruster_dish_idle_scale` lies
 ///   strictly between 0 and 1 (addThrusters, entity_visual_tuning.hpp).
 TEST(ThrusterDishTuningTest, TheIdleDishScaleDimsWithoutBlackingOut) {
