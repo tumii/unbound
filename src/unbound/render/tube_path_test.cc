@@ -1,5 +1,6 @@
 // render/tube_path.hpp against its Doxygen: the Bezier span, the knot spline's relations, the
-// sampled tube path's samples, arcs, radii and frames, and the lookup by arc length.
+// sampled tube path's samples, arcs, radii and frames, the lookup by arc length, and the mitred
+// surface point.
 #include "src/unbound/render/tube_path.hpp"
 
 #include <gtest/gtest.h>
@@ -7,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -388,6 +390,152 @@ TEST(TubeSampleAtTest, ASingleSamplePathReturnsItForAnyArc) {
                           .arc_mm = 0.0};
     std::array<TubeSample, 1> const path{only};
     for (double const arc : {-1.0, 0.0, 1.0}) expectSameSample(tubeSampleAt(path, arc), only);
+}
+
+// A path whose centres are exactly `points`: every span is sampled at its two ends only.
+std::vector<TubeSample> polylinePath(std::vector<V> const& points) {
+    std::vector<CubicSpan> spans;
+    for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+        spans.push_back({{points[i], points[i], points[i + 1], points[i + 1]}});
+    }
+    return sampleTube(spans, 1, 10.0, 10.0);
+}
+
+// Three points in the plane z = 0 turning by `degrees` at the middle one.
+std::vector<TubeSample> bentBy(double degrees) {
+    double const radians = degrees * std::numbers::pi / 180.0;
+    return polylinePath(
+        {{0, 0, 0}, {100, 0, 0}, {100 + (100 * std::cos(radians)), 100 * std::sin(radians), 0}});
+}
+
+V ownFrameDirection(TubeSample const& s, double angle) {
+    return add(scale(s.across, std::cos(angle)), scale(s.normal, std::sin(angle)));
+}
+
+V ownFramePoint(TubeSample const& s, double angle, double offset_mm) {
+    return add(s.center_mm, scale(ownFrameDirection(s, angle), offset_mm));
+}
+
+double distanceToLine(V const& p, V const& a, V const& b) {
+    V const along = unit(sub(b, a));
+    V const rel = sub(p, a);
+    return norm(sub(rel, scale(along, dot(rel, along))));
+}
+
+std::array<double, 6> const k_angles{0.0, 0.7, std::numbers::pi / 2.0, 2.5, std::numbers::pi, 5.0};
+constexpr double k_offset_mm = 12.0;
+
+std::vector<TubeSample> curvedPath() {
+    std::vector<CubicSpan> const spans = bentSpans();
+    return sampleTube(spans, 4, 30.0, 20.0);
+}
+
+TEST(TubeMitredPointTest, TheFirstAndLastSampleUseTheirOwnFrame) {
+    std::vector<TubeSample> const path = curvedPath();
+    for (double const angle : k_angles) {
+        expectNear(tubeMitredPoint(path, 0, angle, k_offset_mm),
+                   ownFramePoint(path.front(), angle, k_offset_mm));
+        expectNear(tubeMitredPoint(path, path.size() - 1, angle, k_offset_mm),
+                   ownFramePoint(path.back(), angle, k_offset_mm));
+    }
+}
+
+TEST(TubeMitredPointTest, OnAStraightPathEveryPointUsesItsOwnFrame) {
+    std::vector<TubeSample> const path = polylinePath({{0, 0, 0}, {50, 20, 10}, {100, 40, 20}});
+    for (double const angle : k_angles) {
+        expectNear(tubeMitredPoint(path, 1, angle, k_offset_mm),
+                   ownFramePoint(path[1], angle, k_offset_mm));
+    }
+}
+
+TEST(TubeMitredPointTest, AnInteriorPointIsTheDocumentedShiftAlongTheTangent) {
+    std::vector<TubeSample> const path = curvedPath();
+    for (std::size_t i = 1; i + 1 < path.size(); ++i) {
+        V const m = unit(add(path[i].tangent, path[i - 1].tangent));
+        for (double const angle : k_angles) {
+            V const d = ownFrameDirection(path[i], angle);
+            V const shifted = sub(d, scale(path[i].tangent, dot(d, m) / dot(path[i].tangent, m)));
+            expectNear(tubeMitredPoint(path, i, angle, k_offset_mm),
+                       add(path[i].center_mm, scale(shifted, k_offset_mm)));
+        }
+    }
+}
+
+TEST(TubeMitredPointTest, AnInteriorPointIsOnTheBisectingPlaneAtTheOffsetFromBothChords) {
+    std::vector<V> const points{{0, 0, 0}, {100, 10, 20}, {170, 90, 30}, {180, 190, -40}};
+    std::vector<TubeSample> const path = polylinePath(points);
+    for (std::size_t i = 1; i + 1 < path.size(); ++i) {
+        V const m = unit(add(path[i].tangent, path[i - 1].tangent));
+        for (double const angle : k_angles) {
+            V const got = tubeMitredPoint(path, i, angle, k_offset_mm);
+            EXPECT_NEAR(dot(sub(got, points[i]), m), 0.0, k_exact_tol);
+            EXPECT_NEAR(distanceToLine(got, points[i - 1], points[i]), k_offset_mm, k_exact_tol);
+            EXPECT_NEAR(distanceToLine(got, points[i], points[i + 1]), k_offset_mm, k_exact_tol);
+        }
+    }
+}
+
+TEST(TubeMitredPointTest, AChordBetweenConsecutivePointsKeepsTheOffsetFromTheTubesChord) {
+    std::vector<V> const points{{0, 0, 0}, {100, 0, 0}, {170, 70, 0}, {170, 170, 0}};
+    std::vector<TubeSample> const path = polylinePath(points);
+    for (double const angle : k_angles) {
+        for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+            V const a = tubeMitredPoint(path, i, angle, k_offset_mm);
+            V const b = tubeMitredPoint(path, i + 1, angle, k_offset_mm);
+            for (double const t : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+                V const on_chord = add(a, scale(sub(b, a), t));
+                EXPECT_NEAR(distanceToLine(on_chord, points[i], points[i + 1]), k_offset_mm,
+                            k_exact_tol);
+            }
+        }
+    }
+}
+
+TEST(TubeMitredPointTest, TheInsideOfABendStaysOutOfTheTubeWhereTheOwnFramePointCutsIn) {
+    std::vector<TubeSample> const path = bentBy(60.0);
+    // The path turns towards +y, so the inside of the bend is the side facing +y on the first
+    // chord: the sample's in-plane frame direction with the positive +y component.
+    double const inside = path[1].across.y > 0.0 ? 0.0 : std::numbers::pi;
+    V const own = ownFramePoint(path[1], inside, k_offset_mm);
+    V const mitred = tubeMitredPoint(path, 1, inside, k_offset_mm);
+    EXPECT_LT(distanceToSegment(own, path[1].center_mm, path[0].center_mm), k_offset_mm);
+    EXPECT_NEAR(distanceToLine(mitred, path[0].center_mm, path[1].center_mm), k_offset_mm,
+                k_exact_tol);
+}
+
+TEST(TubeMitredPointTest, ABendJustBelowTheLimitIsMitred) {
+    std::vector<TubeSample> const path = bentBy(119.0);
+    V const got = tubeMitredPoint(path, 1, 0.0, k_offset_mm);
+    V const own = ownFramePoint(path[1], 0.0, k_offset_mm);
+    EXPECT_GT(norm(sub(got, own)), 1.0);
+}
+
+TEST(TubeMitredPointTest, ABendSharperThanTheLimitUsesTheOwnFrame) {
+    for (double const degrees : {121.0, 150.0, 180.0}) {
+        SCOPED_TRACE(degrees);
+        std::vector<TubeSample> const path = bentBy(degrees);
+        for (double const angle : k_angles) {
+            expectNear(tubeMitredPoint(path, 1, angle, k_offset_mm),
+                       ownFramePoint(path[1], angle, k_offset_mm));
+        }
+    }
+}
+
+TEST(TubeMitredPointTest, NoPointIsNearerItsCentreThanTheOffset) {
+    std::vector<TubeSample> const path = curvedPath();
+    for (std::size_t i = 0; i < path.size(); ++i) {
+        for (double const angle : k_angles) {
+            V const got = tubeMitredPoint(path, i, angle, k_offset_mm);
+            EXPECT_GE(norm(sub(got, path[i].center_mm)), k_offset_mm - k_exact_tol);
+        }
+    }
+}
+
+TEST(TubeMitredPointTest, AZeroOffsetIsTheCentre) {
+    std::vector<TubeSample> const path = curvedPath();
+    for (std::size_t i = 0; i < path.size(); ++i) {
+        expectNear(tubeMitredPoint(path, i, 0.7, 0.0), path[i].center_mm);
+    }
 }
 
 }  // namespace
