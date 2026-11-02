@@ -34,8 +34,8 @@ Module touched: `render`. No new dependency edge. Both shells stay double layer,
 
 `ShellPlateShape` gains two fields, used by the five DEEP shells:
 - `underside_tone`, unset by default: the tone of the inner layer's inner face.
-- `rim_band_mm`, 0 by default: above 0, `buildShellPlate` first refines the grid by one line `rim_band_mm` in from each of the four edges, placed by bilinear interpolation along the grid's own chords, and treats every boundary grid point as the lip treats row 0: outer corner at `lip_edge_thickness`, the outer face of every cell in the boundary ring lit, the outward side faces lit. `rim_tone` is `lip_tone`.
-- The two features of a shell: `underside_tone = lip_tone = k_emissive`, `rim_band_mm = k_shell_rim_band_mm`, `lip_edge_thickness = k_chevron_lip_edge_mm`.
+- `rim_band_mm`, 0 by default: above 0, `buildShellPlate` first refines the grid by one line `rim_band_mm` in from each of the four edges, placed by bilinear interpolation along the grid's own chords, and gives every boundary grid point an outer corner at `lip_edge_thickness`, the outer face of every cell in the boundary ring lit, the outward side faces lit. `rim_tone` is `lip_tone`. The lit side faces are a deliberate difference from a seated chevron, whose row-0 edge face stays dark so that stacked lines do not fuse from above: shells do not stack, and the lit edge joins the slant to the lit underside, so the rim reads as light leaking from under the plate.
+- The two features of a shell: `underside_tone = lip_tone = k_emissive`, `rim_band_mm = k_shell_rim_band_mm`, `lip_edge_thickness = thickness - chevronLipRise(thickness)`, per shell. `chevronLipRise` is in the anonymous namespace of `suit_mesh.cpp`, where the shell builders are; it caps `k_chevron_lip_rise_mm` (`plate_mesh.hpp`) at half the plate.
 
 Numbers (engineering; shares read from the draft's "full breast", "feet to over the knees", and bounded by the clauses above):
 - `k_shell_rim_band_mm = 5`.
@@ -96,7 +96,8 @@ struct ShellPlateShape {
 //    = a + x_ij u + (r(x_ij) + 4 t + k_shell_gap)(cos φ_j f + sin φ_j s)`, `r` clamped to `R_a`
 //    above `a`; `n_ij` that radial direction; `thickness = t`, the rest as today.
 //  New clause: the shell's glow: the chest, shoulder, shin and boot shells and both chin plates
-//    have `underside_tone = lip_tone = k_emissive`, `lip_edge_thickness = k_chevron_lip_edge_mm`,
+//    have `underside_tone = lip_tone = k_emissive`, `lip_edge_thickness = t - r` with `r` the
+//    shell's capped bevel rise,
 //    `rim_band_mm = k_shell_rim_band_mm`; so with the seated chevrons' lips these are the only
 //    `k_emissive` armour vertices. Those shells' vertex counts follow `buildShellPlate`.
 ```
