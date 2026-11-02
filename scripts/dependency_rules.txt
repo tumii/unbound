@@ -801,3 +801,4 @@ tools/course_dims -> kinematics
 render:sign_mesh -> render:segment_font
 render:backend_3d -> render:sign_mesh
 render:tube_path -> common
+render:entity_effects -> render:tube_path

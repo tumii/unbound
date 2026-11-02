@@ -26,6 +26,7 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/render/tube_path.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/vec3.hpp"
@@ -226,6 +227,59 @@ struct ArmMeshDraws {
     std::span<unbound::FlagState const> flags,
     std::span<unbound::FlagPresentation const> flag_presentation, unbound::BodyMotion const& motion,
     SuitMeshTable const& meshes, RobotArm arm);
+
+/// \brief The tentacle curve of a robot arm: the knots it passes through (world mm, root first,
+///   the gripper hub last) and its root and tip radius.
+struct RobotArmCurve {
+    std::vector<unbound::Vec3<double>> knots_mm;
+    double root_radius_mm = 0.0;
+    double tip_radius_mm = 0.0;
+};
+
+/// \brief The tentacle curve of `arm` of `state`; nullopt for `k_large` on a suit without a
+///   large arm (light, medium).
+/// \pre as `armMeshDraws`.
+/// \detail `k_utility`: `A = armPose(state, aim, now, flags, motion, presentation,
+///   flag_presentation)`, `G = utilityGripperPose(...)` with the same arguments: knots
+///   `A.joint[0 .. A.segment_count - 1]` then `G.hub_center` (`A.segment_count + 1` knots).
+///   `k_large`: `A = largeArmPose(state, aim, now, motion, presentation)`, `G =
+///   largeGripperPose(...)`: knots `A.joint[0]`, `A.joint[1]`, `G.hub_center`. Both:
+///   `root_radius_mm = A.segment_radius` in mm, `tip_radius_mm = k_tentacle_tip_share *
+///   root_radius_mm`. So the curve starts at the arm's root and ends at the hub `armMeshDraws`
+///   draws. Pure.
+[[nodiscard]] std::optional<RobotArmCurve> robotArmCurve(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now,
+    std::span<unbound::FlagState const> flags,
+    std::span<unbound::FlagPresentation const> flag_presentation, unbound::BodyMotion const& motion,
+    RobotArm arm);
+
+/// \brief The gripper's part of `armMeshDraws(same arguments)`: the hub ball at `G.hub_center`
+///   of `G.hub_radius`, then `G.parts[0 .. G.count)`, matched and falling back exactly as there.
+///   `draws` equals the matched draws `armMeshDraws` emits from the hub ball on, in the same
+///   order; the fallback lists hold only gripper elements. All lists empty for `k_large` without
+///   a large arm. Pure.
+/// \pre as `armMeshDraws`.
+[[nodiscard]] ArmMeshDraws gripperMeshDraws(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now,
+    std::span<unbound::FlagState const> flags,
+    std::span<unbound::FlagPresentation const> flag_presentation, unbound::BodyMotion const& motion,
+    SuitMeshTable const& meshes, RobotArm arm);
+
+/// \brief Draws `path` as a round tube with three glowing stripes. Nothing for fewer than two
+///   samples.
+/// \detail Body, in `body_color`: per consecutive sample pair `j, j + 1` one `addOrientedFrustum`
+///   from centre `j` (radius `r_j`) to centre `j + 1` (radius `r_{j+1}`), skipped when shorter
+///   than 1e-6 mm; a sphere of `r_j` at every sample (ends included) closes the joints.
+///   Stripes, in `stripe_color` glowing `stripe_glow`: for `k = 0, 1, 2`, `θ = 2πk / 3`, the
+///   points `c_j + across_j (r_j + ρ_j / 2) cos θ + normal_j (r_j + ρ_j / 2) sin θ` with `ρ_j =
+///   π r_j / k_tube_draw_sides` (one tube side wide, as `addTubeArms`), one `addOrientedCylinder`
+///   of radius `ρ_j` between consecutive points (`j` the lower sample; no spheres), skipped when
+///   shorter than 1e-6 mm. Lighting unchanged.
+void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
+                    std::span<TubeSample const> path, SDL_FColor body_color,
+                    SDL_FColor stripe_color, float stripe_glow);
 
 /// \brief The hover mine's two drawn disc axes.
 struct HoverMineDiscAxes {
@@ -492,7 +546,13 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   per entry of `armMeshDraws(state, aim, now, flags, motion, meshes,
 ///   RobotArm::k_utility).draws`, in order, then its fallbacks as the primitives above in the
 ///   darkened body colour (each fallback segment a cylinder from its start to its end, each
-///   fallback ball a sphere, each fallback box an oriented box); no hold cue.
+///   fallback ball a sphere, each fallback box an oriented box); no hold cue. `k_mesh` with
+///   `factionStyle(meshes.faction).arms == k_tentacle`: instead a collar sphere in `armor_color`
+///   at the first knot of `robotArmCurve(..., k_utility)` of `root_radius_mm *
+///   k_arm_root_joint_radius_scale`, `addStripedTube` of that curve sampled by `sampleTube(
+///   knotSpline(knots_mm), k_tentacle_samples_per_span, root_radius_mm, tip_radius_mm)` with body
+///   `armor_color`, stripes `body_color` glowing `glowForAlpha(k_glow_tube_stripe, 1)`, then
+///   `gripperMeshDraws` as the `k_jointed` branch draws them.
 /// \pre `aim.frame` is a unit vector; for `k_mesh`, `meshes.arm` filled for the suit.
 /// \todo ISSUE 26-09-07-07 Fix arm joint, cap and hand sphere art
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
@@ -719,7 +779,10 @@ void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `k_arm_darken_scale` (`meshes` and `effect_color` not read); in `k_mesh` as `addArm`'s
 ///   `k_mesh` branch with `armMeshDraws(state, aim, now, {}, motion, meshes, RobotArm::k_large)`
 ///   (meshes in `suitMeshPalette(armor_color, body_color, effect_color)`, fallbacks as primitives
-///   in the darkened body colour). From state alone, so a joined client draws the same. `motion`:
+///   in the darkened body colour); `k_mesh` with `factionStyle(meshes.faction).arms ==
+///   k_tentacle`: the collar sphere, `addStripedTube` of the sampled `robotArmCurve` and
+///   `gripperMeshDraws`, as `addArm` with `RobotArm::k_large`. From state alone, so a joined client
+///   draws the same. `motion`:
 ///   the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with
 ///   the graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector; as `largeArmPose` and `tubeCurves`; for `k_mesh`,
