@@ -336,6 +336,47 @@ TEST_P(CoreSkinTest, AtAndPastAnEndPlaneTheSkinsSurfaceIsTheUndersuits) {
     EXPECT_GT(rings, 0);
 }
 
+// The pelvis tucks the waist in: seen along `+-x` at the seam's height, on the abdomen's axis and
+// at depths around it, the abdomen's skin never stands proud of the pelvis's.
+TEST_P(CoreSkinTest, AtTheWaistSeamThePelvisSkinStandsAtOrPastTheAbdomenSkin) {
+    constexpr double k_tolerance_mm = 1.0;
+    constexpr double k_far_mm = 600.0;
+    constexpr double k_step_mm = 0.5;
+    std::size_t const abdomen = apexPart(GetParam(), BodyPartKind::k_abdomen);
+    std::size_t const pelvis = apexPart(GetParam(), BodyPartKind::k_pelvis);
+    BodyPart const host = anatomyHost(GetParam(), abdomen);
+    V3 const centre = bodyFrame(host.a);
+    double const seam = centre[2] - bodyFrame(host.half_extents)[2] +
+                        (static_cast<double>(host.rounding.numerical_value_in(mm)) / 2.0);
+    // The outermost `|right|` of part `i`'s skin on the line, or negative if the line misses it.
+    auto const outermost = [&](std::size_t i, double side, double forward) {
+        for (double x = k_far_mm; x >= 0.0; x -= k_step_mm) {
+            if (skin(GetParam(), i, {side * x, forward, seam}) > 0.0) continue;
+            double inner = x;
+            double outer = x + k_step_mm;
+            for (int step = 0; step < 30; ++step) {
+                double const middle = (inner + outer) / 2.0;
+                (skin(GetParam(), i, {side * middle, forward, seam}) > 0.0 ? outer : inner) =
+                    middle;
+            }
+            return inner;
+        }
+        return -1.0;
+    };
+    int compared = 0;
+    for (double const side : {1.0, -1.0}) {
+        for (double const depth : {0.0, -40.0, 40.0, -80.0, 80.0}) {
+            SCOPED_TRACE(testing::Message() << "side " << side << " depth " << depth);
+            double const forward = centre[1] + depth;
+            double const waist = outermost(abdomen, side, forward);
+            if (waist < 0.0) continue;
+            ++compared;
+            EXPECT_GE(outermost(pelvis, side, forward), waist - k_tolerance_mm);
+        }
+    }
+    EXPECT_GE(compared, 2);
+}
+
 TEST_P(CoreSkinTest, TheReachIsPositiveExactlyForAKindWithAMuscle) {
     for (BodyPart const& part : body()) {
         bool const muscled =
