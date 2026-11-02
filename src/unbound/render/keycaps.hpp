@@ -41,9 +41,12 @@ struct Keycap {
 ///   ellipsis that itself does not fit draws nothing rather than garbage. This applies to whichever
 ///   text a caller put in `label`/`key_name` (see `Keycap`'s own doc) -- a long bound key name is
 ///   never drawn running into a neighbouring cap.
-/// \pre `cap_px > 0`; `gap_px >= 0`; `draw_list` non-null.
+/// \detail Every colour's alpha (fill, lit fill, border, label and key name) is multiplied by
+///   `alpha`; `alpha == 1` draws exactly what the call without it draws.
+/// \pre `cap_px > 0`; `gap_px >= 0`; `draw_list` non-null; `0 <= alpha <= 1`.
 void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_px,
-                 std::span<Keycap const> caps, bool show_key_names, ImU32 lit_color);
+                 std::span<Keycap const> caps, bool show_key_names, ImU32 lit_color,
+                 float alpha = 1.0f);
 
 /// \brief The cap list for a `keymap` element's set. Pure.
 /// \detail Both sets use one 9x2 grid; columns 2 and 6 hold no cap and are the visual split.
