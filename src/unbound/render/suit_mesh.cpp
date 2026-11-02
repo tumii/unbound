@@ -15,6 +15,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/core_muscle.hpp"
+#include "src/unbound/render/dome_shell_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
@@ -1117,6 +1118,30 @@ EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double end_ra
     return mesh;
 }
 
+/// \brief One ring of the foot profile on the boot box: centre, half width, half height.
+struct BootRing {
+    P3 center;
+    double half_width = 0.0;
+    double half_height = 0.0;
+};
+
+/// \brief The ring at foot-profile along `along` of the boot in its box (centre `center`, half
+///   sizes `half`), interpolated linearly between the profile's neighbouring rings.
+BootRing bootRingAt(P3 const& center, P3 const& half, double along) {
+    std::size_t next = 1;
+    while (next + 1 < k_foot_profile.size() && k_foot_profile[next].along < along) ++next;
+    ProfileRing const& low = k_foot_profile[next - 1];
+    ProfileRing const& high = k_foot_profile[next];
+    double const share = (along - low.along) / (high.along - low.along);
+    double const width = low.width + ((high.width - low.width) * share);
+    double const depth = low.depth + ((high.depth - low.depth) * share);
+    double const half_height = half.y * depth;
+    return BootRing{.center = P3{center.x, center.y - half.y + half_height,
+                                 center.z - half.z + (2.0 * half.z * along)},
+                    .half_width = half.x * width,
+                    .half_height = half_height};
+}
+
 /// \brief The boot shell plate over the instep and toe of the boot in its box (centre `center`,
 ///   half sizes `half`, as `footMesh`): a grid on the foot profile's rings at
 ///   `k_boot_shell_along`, interpolated linearly between the profile's neighbouring rings, at the
@@ -1126,22 +1151,14 @@ EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double end_ra
 EntityMeshData bootShellOver(P3 const& center, P3 const& half, std::span<double const> alongs,
                              std::span<double const> acrosses, double rise,
                              ArmorLayout const& layout) {
-    double const sole = center.y - half.y;
-    double const rear = center.z - half.z;
     double const gap = mmD(k_shell_gap);
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
     for (double const along : alongs) {
-        std::size_t next = 1;
-        while (next + 1 < k_foot_profile.size() && k_foot_profile[next].along < along) ++next;
-        ProfileRing const& low = k_foot_profile[next - 1];
-        ProfileRing const& high = k_foot_profile[next];
-        double const share = (along - low.along) / (high.along - low.along);
-        double const width = low.width + ((high.width - low.width) * share);
-        double const depth = low.depth + ((high.depth - low.depth) * share);
-        double const half_width = half.x * width;
-        double const half_height = half.y * depth;
-        P3 const ring_center{center.x, sole + half_height, rear + (2.0 * half.z * along)};
+        BootRing const ring = bootRingAt(center, half, along);
+        double const half_width = ring.half_width;
+        double const half_height = ring.half_height;
+        P3 const ring_center = ring.center;
         for (double const across : acrosses) {
             double const up = std::sqrt(1.0 - (across * across));
             P3 const n = unitOrZero(P3{across / half_width, up / half_height, 0.0});
@@ -2346,6 +2363,325 @@ void clearSkinPastEnd(EntityMeshData& mesh, P3 const& start, P3 const& end) {
     }
 }
 
+/// \brief One grid point of a CORE dome before relaxing, in the bone frame: the spoke the point
+///   slides on (`origin`, unit `direction`) and `floor`, the least height along it.
+struct DomeSpoke {
+    P3 origin;
+    P3 direction;
+    double floor = 0.0;
+};
+
+/// \brief The Jacobi passes that stretch a dome over its floor, and the free passes after them
+///   that round the creases where it leaves the floor.
+constexpr int k_dome_stretch_passes = 800;
+constexpr int k_dome_ease_passes = 8;
+/// \brief A site's footprint shares and its rise as a share of its stated size. Chest: half
+///   widths over `hx` and `hy`, centre height over `hy`, rise over `hz`.
+constexpr double k_dome_chest_share_x = 0.7;
+constexpr double k_dome_chest_share_y = 0.55;
+constexpr double k_dome_chest_centre_y = 0.15;
+constexpr double k_dome_chest_rise = 0.12;
+/// \brief Shoulder: the half arc about the cap normal (radians), rise over the joint's radius.
+constexpr double k_dome_shoulder_arc = 0.22 * std::numbers::pi;
+constexpr double k_dome_shoulder_rise = 0.1;
+/// \brief Shin: centre and half reach along the length, half arc (radians) about the axis, rise
+///   over the radius at the centre.
+constexpr double k_dome_shin_centre = 0.45;
+constexpr double k_dome_shin_reach = 0.3;
+constexpr double k_dome_shin_arc = 0.3 * std::numbers::pi;
+constexpr double k_dome_shin_rise = 0.25;
+/// \brief Boot: centre and half reach along the profile, across share, rise over the half height.
+constexpr double k_dome_boot_centre = 0.7;
+constexpr double k_dome_boot_reach = 0.2;
+constexpr double k_dome_boot_across = 0.5;
+constexpr double k_dome_boot_rise = 0.2;
+/// \brief Chin: half width over `jaw_half.right`, half height over `jaw_half.up`, rise over
+///   `jaw_half.forward`.
+constexpr double k_dome_chin_share_x = 0.8;
+constexpr double k_dome_chin_share_y = 0.45;
+constexpr double k_dome_chin_rise = 0.06;
+
+/// \brief Settling a cast spoke onto the true gap: step (mm), most steps, the `outside` it never
+///   goes under (mm), and the least gradient length a first-order distance divides by.
+constexpr double k_dome_settle_step_mm = 0.5;
+constexpr int k_dome_settle_steps = 120;
+constexpr double k_dome_settle_stop_mm = 0.5;
+constexpr double k_dome_least_slope = 0.05;
+/// \brief A signed distance bound in the body frame, `(right, forward, up)`.
+using BodyOutside = std::function<double(std::array<double, 3> const&)>;
+
+/// \brief The first-order true distance of `p` from the zero set of `outside`: `outside` over the
+///   length of its central-difference gradient (half step 0.5 mm). The bounds a skin is made of
+///   fall short of the distance off an ellipsoid's smallest axis; this undoes that near the
+///   surface.
+double firstOrderDistance(BodyOutside const& outside, std::array<double, 3> const& p) {
+    double constexpr k_half = 0.5;
+    auto const slope = [&](std::size_t axis) {
+        std::array<double, 3> high = p;
+        std::array<double, 3> low = p;
+        high[axis] += k_half;
+        low[axis] -= k_half;
+        return (outside(high) - outside(low)) / (2.0 * k_half);
+    };
+    double const length = std::hypot(slope(0), slope(1), slope(2));
+    return outside(p) / std::max(length, k_dome_least_slope);
+}
+
+/// \brief The spoke from `origin` along the unit `direction` (bone frame, rest joint `joint`) with
+///   its floor where it first stands `lift` off `outside`, cast in from `k_cast_distance_mm` out,
+///   then settled inward in steps of `k_dome_settle_step_mm` while the next step's
+///   `firstOrderDistance` stays at least `lift` and its `outside` above `k_dome_settle_stop_mm`;
+///   nothing on a miss.
+std::optional<DomeSpoke> castSpoke(BodyOutside const& outside, FrameOffsetMm joint,
+                                   P3 const& origin, P3 const& direction, double lift) {
+    double const jr = mmD(joint.right);
+    double const jf = mmD(joint.forward);
+    double const ju = mmD(joint.up);
+    P3 const start = origin + (direction * k_cast_distance_mm);
+    std::optional<SurfaceHit> const hit =
+        surfaceHit([&](std::array<double, 3> const& p) { return outside(p) - lift; },
+                   {start.x + jr, start.z + jf, start.y + ju},
+                   {-direction.x, -direction.z, -direction.y}, 2.0 * k_cast_distance_mm);
+    if (!hit.has_value()) return std::nullopt;
+    std::array<double, 3> settled = hit->point;
+    for (int step = 0; step < k_dome_settle_steps; ++step) {
+        std::array<double, 3> const next{settled[0] - (k_dome_settle_step_mm * direction.x),
+                                         settled[1] - (k_dome_settle_step_mm * direction.z),
+                                         settled[2] - (k_dome_settle_step_mm * direction.y)};
+        if (firstOrderDistance(outside, next) < lift || outside(next) <= k_dome_settle_stop_mm) {
+            break;
+        }
+        settled = next;
+    }
+    P3 const point{settled[0] - jr, settled[2] - ju, settled[1] - jf};
+    return DomeSpoke{
+        .origin = origin, .direction = direction, .floor = dotP(point - origin, direction)};
+}
+
+/// \brief One relaxing pass of the heights `height` of a polar grid (`DomeShellShape`'s order):
+///   each point takes the polar Laplacian's mean of its neighbours, the centre its first
+///   ring's mean; an outer-ring point the mean of its two neighbours on the ring with `free_rim`,
+///   else it stays.
+std::vector<double> relaxedDome(std::vector<double> const& height, bool free_rim) {
+    int const rings = k_core_dome_rings;
+    int const segments = k_core_dome_segments;
+    auto const at = [&](int ring, int j) -> double {
+        if (ring == 0) return height[0];
+        return height[static_cast<std::size_t>(1 + ((ring - 1) * segments) +
+                                               ((j + segments) % segments))];
+    };
+    std::vector<double> relaxed(height.size());
+    double mean = 0.0;
+    for (int j = 0; j < segments; ++j) mean += at(1, j) / segments;
+    relaxed[0] = mean;
+    double const step = 2.0 * std::numbers::pi / segments;
+    for (int ring = 1; ring <= rings; ++ring) {
+        double const around = 1.0 / (ring * ring * step * step);
+        double const skew = 1.0 / (2.0 * ring);
+        for (int j = 0; j < segments; ++j) {
+            std::size_t const index = static_cast<std::size_t>(1 + ((ring - 1) * segments) + j);
+            double const sides = at(ring, j - 1) + at(ring, j + 1);
+            double const rim = free_rim ? sides / 2.0 : at(ring, j);
+            relaxed[index] = ring == rings ? rim
+                                           : (((1.0 + skew) * at(ring + 1, j)) +
+                                              ((1.0 - skew) * at(ring - 1, j)) + (around * sides)) /
+                                                 (2.0 + (2.0 * around));
+        }
+    }
+    return relaxed;
+}
+
+/// \brief The smooth shell over `spokes` (`DomeShellShape`'s order): the heights start on the
+///   floors and are relaxed `k_dome_stretch_passes` times, kept on or above their floors and the
+///   rim on its own, so the rim follows the skin and the dome stretches over the muscles and
+///   bridges the grooves between them; `k_dome_ease_passes` free passes round its creases, and the
+///   whole dome rises by what that took off, so every point keeps its floor. Normals from the
+///   grid's differences. Thickness `k_core_dome_thickness_mm`, tone `k_primary`, `rim_tone`
+///   `k_emissive` for the band over the edge.
+DomeShellShape domeOverSpokes(std::vector<DomeSpoke> const& spokes) {
+    int const rings = k_core_dome_rings;
+    int const segments = k_core_dome_segments;
+    std::vector<double> height;
+    for (DomeSpoke const& spoke : spokes) height.push_back(spoke.floor);
+    for (int pass = 0; pass < k_dome_stretch_passes; ++pass) {
+        height = relaxedDome(height, false);
+        for (std::size_t i = 0; i < height.size(); ++i) {
+            height[i] = std::max(height[i], spokes[i].floor);
+        }
+    }
+    for (int pass = 0; pass < k_dome_ease_passes; ++pass) height = relaxedDome(height, true);
+    double shortfall = 0.0;
+    for (std::size_t i = 0; i < height.size(); ++i) {
+        shortfall = std::max(shortfall, spokes[i].floor - height[i]);
+    }
+    std::vector<P3> points;
+    for (std::size_t i = 0; i < height.size(); ++i) {
+        points.push_back(spokes[i].origin + (spokes[i].direction * (height[i] + shortfall)));
+    }
+    auto const at = [&](int ring, int j) -> P3 const& {
+        if (ring == 0) return points[0];
+        return points[static_cast<std::size_t>(1 + ((ring - 1) * segments) +
+                                               ((j + segments) % segments))];
+    };
+    DomeShellShape shape{.rings = rings,
+                         .segments = segments,
+                         .thickness = k_core_dome_thickness_mm,
+                         .tone = MeshTone::k_primary,
+                         .rim_tone = MeshTone::k_emissive};
+    std::vector<P3> normals(points.size(), P3{});
+    for (int ring = 1; ring <= rings; ++ring) {
+        for (int j = 0; j < segments; ++j) {
+            std::size_t const index = static_cast<std::size_t>(1 + ((ring - 1) * segments) + j);
+            P3 const out = at(std::min(ring + 1, rings), j) - at(ring - 1, j);
+            P3 const around = at(ring, j + 1) - at(ring, j - 1);
+            P3 const normal = unitOrZero(crossP(out, around));
+            normals[index] = dotP(normal, spokes[index].direction) < 0.0 ? normal * -1.0 : normal;
+            normals[0] = normals[0] + (ring == 1 ? normals[index] : P3{});
+        }
+    }
+    normals[0] = unitOrZero(normals[0]);
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        shape.inner.push_back(toFloat3(points[i]));
+        shape.normal.push_back(toFloat3(normals[i]));
+    }
+    return shape;
+}
+
+/// \brief The dome of a site: `spoke_at(rho, theta, lift)` for its centre and every ring point,
+///   `lift = g + rise (1 - rho²)`, `g = k_core_dome_gap_mm`. Empty when a spoke is missing.
+template <typename SpokeAt>
+DomeShellShape coreDome(double rise, SpokeAt const& spoke_at) {
+    double const gap = k_core_dome_gap_mm;
+    std::vector<DomeSpoke> spokes;
+    std::optional<DomeSpoke> const centre = spoke_at(0.0, 0.0, gap + rise);
+    if (!centre.has_value()) return {};
+    spokes.push_back(*centre);
+    for (int ring = 1; ring <= k_core_dome_rings; ++ring) {
+        double const rho = static_cast<double>(ring) / k_core_dome_rings;
+        for (int j = 0; j < k_core_dome_segments; ++j) {
+            double const theta = 2.0 * std::numbers::pi * j / k_core_dome_segments;
+            std::optional<DomeSpoke> const spoke =
+                spoke_at(rho, theta, gap + (rise * (1.0 - (rho * rho))));
+            if (!spoke.has_value()) return {};
+            spokes.push_back(*spoke);
+        }
+    }
+    return domeOverSpokes(spokes);
+}
+
+/// \brief The CORE heavy's dome grid of part `index` of `suit` (a centre or right part, rest joint
+///   `joint` of its bone), empty for a part without a site (`buildSuitMeshes`' clause).
+DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body, std::size_t index,
+                             FrameOffsetMm joint, PartContext const& context) {
+    BodyPart const& part = body[index];
+    auto const skin_of = [suit](std::size_t i) {
+        return [suit, i](std::array<double, 3> const& p) {
+            return coreSkinOutsideMm(suit, i, p[0], p[1], p[2]);
+        };
+    };
+    P3 const a = localPoint(part.a, joint);
+    switch (part.kind) {
+        case BodyPartKind::k_chest: {
+            TorsoBox const box = torsoBox(part, joint);
+            BodyOutside const outside = skin_of(index);
+            return coreDome(
+                k_dome_chest_rise * box.half.z, [&](double rho, double theta, double lift) {
+                    double const x = rho * k_dome_chest_share_x * box.half.x * std::cos(theta);
+                    double const y = (k_dome_chest_centre_y * box.half.y) +
+                                     (rho * k_dome_chest_share_y * box.half.y * std::sin(theta));
+                    return castSpoke(outside, joint, box.center + P3{x, y, 0.0}, P3{0.0, 0.0, 1.0},
+                                     lift);
+                });
+        }
+        case BodyPartKind::k_shoulder_joint: {
+            std::size_t arm = index;
+            for (std::size_t i = 0; i < body.size(); ++i) {
+                if (body[i].kind == BodyPartKind::k_upper_arm && body[i].side == part.side) arm = i;
+            }
+            double const radius = radiusMm(part);
+            BodyPart ball = part;
+            ball.radius = static_cast<int>(std::floor(radius * k_joint_draw_share)) * mm;
+            std::array<BodyPart, 1> const balls{ball};
+            BodyOutside const skin = skin_of(arm);
+            BodyOutside const outside = [&](std::array<double, 3> const& p) {
+                return std::min(skin(p), bodyPartOutsideMm(balls[0], p[0], p[1], p[2]));
+            };
+            P3 const facing = unitOrZero(k_cap_normal);
+            P3 const across = orthogonalUnit(P3{0.0, 0.0, -1.0}, facing);
+            P3 const along = crossP(facing, across);
+            return coreDome(
+                k_dome_shoulder_rise * radius, [&](double rho, double theta, double lift) {
+                    double const polar = k_dome_shoulder_arc * rho;
+                    P3 const round = (across * std::cos(theta)) + (along * std::sin(theta));
+                    P3 const direction = (facing * std::cos(polar)) + (round * std::sin(polar));
+                    return castSpoke(outside, joint, a, direction, lift);
+                });
+        }
+        case BodyPartKind::k_shin: {
+            P3 const b = localPoint(part.b, joint);
+            double const length = lengthP(b - a);
+            P3 const axis = unitOrZero(b - a);
+            P3 const front = orthogonalUnit(P3{0.0, 0.0, 1.0}, axis);
+            P3 const side = unitOrZero(crossP(axis, front));
+            double const radius = radiusMm(part);
+            double const end_radius = mmD(part.end_radius);
+            double const rise =
+                k_dome_shin_rise * (radius + ((end_radius - radius) * k_dome_shin_centre));
+            BodyOutside const outside = skin_of(index);
+            return coreDome(rise, [&](double rho, double theta, double lift) {
+                double const x =
+                    length * (k_dome_shin_centre + (k_dome_shin_reach * rho * std::sin(theta)));
+                double const phi = k_dome_shin_arc * rho * std::cos(theta);
+                return castSpoke(outside, joint, a + (axis * x),
+                                 (front * std::cos(phi)) + (side * std::sin(phi)), lift);
+            });
+        }
+        case BodyPartKind::k_foot: {
+            P3 const half = halfSizes(part.half_extents);
+            P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
+                          half.z + context.foot_growth};
+            P3 const low{a.x, a.y - boot.y, a.z - boot.z + (2.0 * boot.z * k_dome_boot_centre)};
+            double const rise =
+                k_dome_boot_rise * bootRingAt(a, boot, k_dome_boot_centre).half_height;
+            return coreDome(rise, [&](double rho, double theta, double lift) {
+                double const along =
+                    k_dome_boot_centre + (k_dome_boot_reach * rho * std::sin(theta));
+                double const share = k_dome_boot_across * rho * std::cos(theta);
+                BootRing const ring = bootRingAt(a, boot, along);
+                double const up = std::sqrt(1.0 - (share * share));
+                P3 const normal =
+                    unitOrZero(P3{share / ring.half_width, up / ring.half_height, 0.0});
+                P3 const target = ring.center +
+                                  P3{share * ring.half_width, ring.half_height * up, 0.0} +
+                                  (normal * lift);
+                return std::optional<DomeSpoke>(DomeSpoke{.origin = low,
+                                                          .direction = unitOrZero(target - low),
+                                                          .floor = lengthP(target - low)});
+            });
+        }
+        case BodyPartKind::k_head: {
+            BodyProportions const& proportions = suitGeometry(suit).body_proportions;
+            render::HelmetStyle const helmet = render::HelmetStyle::k_twin_domes;
+            BodyOutside const outside = [suit, helmet](std::array<double, 3> const& p) {
+                return helmetStyleOutsideMm(suit, helmet, p[0], p[1], p[2]);
+            };
+            double const half_x = mmD(proportions.jaw_half.right);
+            double const half_up = mmD(proportions.jaw_half.up);
+            double const centre_up = mmD(proportions.chin_up) + half_up - mmD(joint.up);
+            double const front = mmD(proportions.helmet_forward) - mmD(joint.forward);
+            double const rise = k_dome_chin_rise * mmD(proportions.jaw_half.forward);
+            return coreDome(rise, [&](double rho, double theta, double lift) {
+                P3 const origin{
+                    (rho * k_dome_chin_share_x * half_x * std::cos(theta)) - mmD(joint.right),
+                    centre_up + (rho * k_dome_chin_share_y * half_up * std::sin(theta)), front};
+                return castSpoke(outside, joint, origin, P3{0.0, 0.0, 1.0}, lift);
+            });
+        }
+        default:
+            return {};
+    }
+}
+
 }  // namespace
 
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
@@ -2435,6 +2771,15 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             meshes[i].armor = mercPartArmour(part, joint, context, suit, meshes[i].base);
         }
         if (grown) meshes[i].armor = {};
+        if (grown && suit == suit::SuitType::k_heavy) {
+            DomeShellShape shape = coreDomeShape(suit, body, i, joint, context);
+            if (part.kind != BodyPartKind::k_head) {
+                meshes[i].armor =
+                    buildDomeRimBand(shape, k_core_dome_rim_width_mm, k_core_dome_rim_lift_mm);
+            }
+            shape.rim_tone = MeshTone::k_primary;
+            meshes[i].shell = buildDomeShell(shape);
+        }
     }
     auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {
         std::vector<SkinLink> links;
@@ -2482,8 +2827,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].side != BodySide::k_left) continue;
         SuitPartMeshes const& twin = meshes[rightTwin(body, i)];
-        meshes[i] =
-            SuitPartMeshes{.base = mirroredPart(twin.base), .armor = mirroredPart(twin.armor)};
+        meshes[i] = SuitPartMeshes{.base = mirroredPart(twin.base),
+                                   .armor = mirroredPart(twin.armor),
+                                   .shell = mirroredPart(twin.shell)};
     }
     return meshes;
 }

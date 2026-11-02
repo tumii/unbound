@@ -176,15 +176,16 @@ struct SuitMeshUpload {
 /// \brief Per suit (light, medium, heavy, in that order) and per faction (`Faction` order), unless
 ///   an earlier faction has an equal `factionStyle(f).mesh` and its indices are copied: the base
 ///   layers of `buildSuitMeshes(suit, factionStyle(f).mesh)` in part order, then its non-empty
-///   armour layers in part order, then the non-empty `buildHelmetStyleMeshes(suit, style.helmet).
-///   optics` (`optics_mesh[s]`); then, once per suit, its seven `buildHandPartMesh` boxes in
-///   `HandPart` order (`hand_mesh[s][p]`), its `armMeshSet` segments, balls and blocks in order
+///   armour layers in part order, then its non-empty shell layers in part order, then the non-empty
+///   `buildHelmetStyleMeshes(suit, style.helmet). optics` (`optics_mesh[s]`); then, once per suit,
+///   its seven `buildHandPartMesh` boxes in `HandPart` order (`hand_mesh[s][p]`), its `armMeshSet`
+///   segments, balls and blocks in order
 ///   (`arm[s]`, keyed as the set), its `buildMannequinMeshes` part by part, then its
-///   `buildThrusterOrb` (the radius of its first pod). `base_mesh[s][i]`, `armor_mesh[s][i]` (empty
-///   for a part without armour), `mannequin_mesh[s][i]` and `pod_mesh[s]` are their indices in
-///   `meshes`; `clearance[s]` is `buildThrusterClearance(suit, k_thruster_flame_length_mm)`. Every
-///   member but `base_mesh`, `armor_mesh`, `optics_mesh` and `faction` is equal across `tables`;
-///   `tables[i].faction` is `Faction(i)`.
+///   `buildThrusterOrb` (the radius of its first pod). `base_mesh[s][i]`, `armor_mesh[s][i]` and
+///   `shell_mesh[s][i]` (each empty for a part without that layer), `mannequin_mesh[s][i]` and
+///   `pod_mesh[s]` are their indices in `meshes`; `clearance[s]` is `buildThrusterClearance(suit,
+///   k_thruster_flame_length_mm)`. Every member but `base_mesh`, `armor_mesh`, `shell_mesh`,
+///   `optics_mesh` and `faction` is equal across `tables`; `tables[i].faction` is `Faction(i)`.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
     render::SuitMeshTable& first = upload.tables[0];
@@ -200,6 +201,7 @@ struct SuitMeshUpload {
             if (twin != f) {
                 table.base_mesh[s] = upload.tables[twin].base_mesh[s];
                 table.armor_mesh[s] = upload.tables[twin].armor_mesh[s];
+                table.shell_mesh[s] = upload.tables[twin].shell_mesh[s];
                 table.optics_mesh[s] = upload.tables[twin].optics_mesh[s];
                 continue;
             }
@@ -213,6 +215,11 @@ struct SuitMeshUpload {
                 if (parts[i].armor.vertices.empty()) continue;
                 table.armor_mesh[s][i] = upload.meshes.size();
                 upload.meshes.push_back(std::move(parts[i].armor));
+            }
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                if (parts[i].shell.vertices.empty()) continue;
+                table.shell_mesh[s][i] = upload.meshes.size();
+                upload.meshes.push_back(std::move(parts[i].shell));
             }
             render3d::EntityMeshData optics =
                 render3d::buildHelmetStyleMeshes(suit, style.helmet).optics;

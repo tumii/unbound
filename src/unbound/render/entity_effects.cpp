@@ -215,14 +215,20 @@ unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
 float suitMeshGlow() { return k_glow_peak_suit_seam; }
 
 /// \brief Draws every entry of `draws` in `palette`, glowing at `suitMeshGlow()`, with its
-///   `skin`.
+///   `skin`; a `translucent` entry at `k_core_dome_alpha`.
 void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
                       std::vector<SuitMeshDraw> const& draws,
                       std::array<SDL_FColor, 4> const& palette) {
     for (SuitMeshDraw const& draw : draws) {
+        if (draw.translucent) {
+            entity_renderer.addTranslucentRigidMesh(
+                draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right), toRenderDir(draw.up),
+                toRenderDir(draw.forward), palette, k_core_dome_alpha, suitMeshGlow(), draw.skin);
+            continue;
+        }
         entity_renderer.addRigidMesh(draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right),
                                      toRenderDir(draw.up), toRenderDir(draw.forward), palette,
-                                     suitMeshGlow(), draw.skin);
+                                     suitMeshGlow() * draw.glow_share, draw.skin);
     }
 }
 
@@ -1445,7 +1451,15 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
         };
         draws.push_back(on_part(meshes.base_mesh[s][i]));
         if (armor && meshes.armor_mesh[s][i].has_value()) {
-            draws.push_back(on_part(*meshes.armor_mesh[s][i]));
+            SuitMeshDraw armour = on_part(*meshes.armor_mesh[s][i]);
+            if (meshes.shell_mesh[s][i].has_value()) armour.glow_share = k_core_dome_rim_glow_share;
+            draws.push_back(armour);
+        }
+        if (armor && meshes.shell_mesh[s][i].has_value()) {
+            SuitMeshDraw shell = on_part(*meshes.shell_mesh[s][i]);
+            shell.skin = unbound::render3d::SkinPattern::k_none;
+            shell.translucent = true;
+            draws.push_back(shell);
         }
     }
     unbound::HumanHandPoses const hands =
@@ -1849,14 +1863,22 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::render3d::SkinPattern const skin =
             mesh_model ? unbound::render3d::drawPatternOf(factionStyle(piece.faction).mesh.skin)
                        : unbound::render3d::SkinPattern::k_none;
+        bool const domed = mesh_model && meshes.shell_mesh[s][piece.part_index].has_value();
         for (std::size_t const mesh_index : mesh_indices) {
+            bool const band = domed && mesh_index == meshes.armor_mesh[s][piece.part_index];
+            float const mesh_glow = band ? glow * k_core_dome_rim_glow_share : glow;
             if (alpha >= 1.0f) {
-                entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette, glow,
-                                             skin);
+                entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette,
+                                             mesh_glow, skin);
             } else {
                 entity_renderer.addTranslucentRigidMesh(mesh_index, origin, right, up, forward,
-                                                        palette, alpha, glow, skin);
+                                                        palette, alpha, mesh_glow, skin);
             }
+        }
+        if (mesh_model && meshes.shell_mesh[s][piece.part_index].has_value()) {
+            entity_renderer.addTranslucentRigidMesh(
+                *meshes.shell_mesh[s][piece.part_index], origin, right, up, forward, palette,
+                k_core_dome_alpha * alpha, glow, unbound::render3d::SkinPattern::k_none);
         }
     }
 }
