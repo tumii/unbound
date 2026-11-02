@@ -5456,6 +5456,13 @@ class GrownMuscleTest : public ::testing::TestWithParam<suit::SuitType> {
         ADD_FAILURE() << "no right twin";
         return i;
     }
+    static std::size_t rightIndex(BodyPartKind kind) {
+        for (std::size_t r = 0; r < k_body_part_max; ++r) {
+            if (body()[r].side == BodySide::k_right && body()[r].kind == kind) return r;
+        }
+        ADD_FAILURE() << "no right part";
+        return 0;
+    }
     // How many leading base vertices are skin: the shin's housings follow them.
     static std::size_t skinVertices(std::size_t i) {
         if (body()[i].kind != BodyPartKind::k_shin) return layers()[i].base.vertices.size();
@@ -5534,8 +5541,6 @@ TEST_P(GrownMuscleTest, EverySkinVertexLiesWithinTheReachAndACellOfTheDrawnPart)
     }
 }
 
-// Stricter than the header's `U > cell`, which few vertices pass: every vertex over 1 mm off the
-// plain undersuit.
 TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {
     constexpr double k_muscle_vertex_mm = 1.0;
     suit::SuitType const suit = GetParam();
@@ -5603,7 +5608,10 @@ TEST_P(GrownMuscleTest, ALeftPartsBaseIsItsRightTwinsMirroredInX) {
 
 TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
     ASSERT_TRUE(skinOnSuit(grownStyle().skin, armorLayout(GetParam()).scale_mail));
+    // Band around `b`, either side of which a vertex's float rounding may fall.
+    constexpr double k_on_the_end_mm = 1e-3;
     int mailed = 0;
+    int wrist_end = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
         bool const mail = scaleMailCovers(body()[i].kind) || body()[i].kind == BodyPartKind::k_yoke;
@@ -5616,19 +5624,52 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
         }
         std::size_t const skin = mail ? skinVertices(i) : 0;
         EntityMeshData const& base = layers()[i].base;
+        bool const forearm = body()[i].kind == BodyPartKind::k_forearm;
+        BodyPart const host = anatomyHost(GetParam(), i);
+        V3 const end = rfu(host.b);
+        V3 const axis = sub(end, rfu(host.a));
+        double const band = k_on_the_end_mm * std::sqrt(dot(axis, axis));
         for (std::size_t v = 0; v < base.vertices.size(); ++v) {
-            bool const wrist_end =
-                body()[i].kind == BodyPartKind::k_forearm &&
-                base.vertices[v].tone == static_cast<std::uint32_t>(MeshTone::k_undersuit) &&
-                outside(body()[i], bodyFramePoint(base.vertices[v], jointOf(body()[i]))) > -30.0;
-            if (v < skin && !wrist_end) {
-                EXPECT_EQ(base.vertices[v].tone, expected) << v;
-            } else {
+            if (v >= skin) {
                 EXPECT_FALSE(mailAxisOf(base.vertices[v].tone).has_value()) << v;
+                continue;
+            }
+            double const past =
+                forearm ? dot(sub(bodyFramePoint(base.vertices[v], jointOf(body()[i])), end), axis)
+                        : -2.0 * band;
+            if (past > band) {
+                ++wrist_end;
+                EXPECT_EQ(base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_undersuit))
+                    << v;
+            } else if (past < -band) {
+                EXPECT_EQ(base.vertices[v].tone, expected) << v;
             }
         }
     }
     EXPECT_GT(mailed, 0);
+    EXPECT_GT(wrist_end, 0);
+}
+
+// Each of the leg's parts is its own run: its bake of its own skin, shifted along the axis at most.
+TEST_P(GrownMuscleTest, TheThighAndShinAreNotJoinedAndKeepTheirOwnGirth) {
+    std::array<double, 2> girths{};
+    std::array<BodyPartKind, 2> const kinds{BodyPartKind::k_thigh, BodyPartKind::k_shin};
+    for (std::size_t k = 0; k < kinds.size(); ++k) {
+        SCOPED_TRACE(k);
+        std::size_t const i = rightIndex(kinds[k]);
+        EntityMeshData own = buildCoreSkinPartMesh(GetParam(), i);
+        bakeSkinRing(own, documentedMailAxis(body()[i]));
+        EntityMeshData const& base = layers()[i].base;
+        ASSERT_GE(base.vertices.size(), own.vertices.size());
+        ASSERT_FALSE(own.vertices.empty());
+        double const shift = base.vertices[0].skin_t_mm - own.vertices[0].skin_t_mm;
+        for (std::size_t v = 0; v < own.vertices.size(); ++v) {
+            EXPECT_NEAR(base.vertices[v].skin_girth_mm, own.vertices[v].skin_girth_mm, 0.05) << v;
+            EXPECT_NEAR(base.vertices[v].skin_t_mm - own.vertices[v].skin_t_mm, shift, 0.05) << v;
+        }
+        girths[k] = own.vertices[0].skin_girth_mm;
+    }
+    EXPECT_GT(std::fabs(girths[0] - girths[1]), 0.1);
 }
 
 TEST_P(GrownMuscleTest, TwoCallsGiveIdenticalBases) {
