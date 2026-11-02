@@ -20,6 +20,9 @@ namespace {
 
 using Point = std::array<double, 3>;
 
+/// \brief How far (mm) the blends can carry the skin past the muscles.
+constexpr double k_skin_margin_mm = (k_core_muscle_blend_mm / 4.0) + (k_core_muscle_union_mm / 2.0);
+
 /// \brief `v` in millimetres.
 double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
@@ -91,7 +94,8 @@ PlacedMuscle placeOnLimb(BodyPart const& host, CoreMuscle const& muscle, double 
 /// \brief `muscle` on box host `host`, fullness `fullness` (`CoreMuscle`'s box clause).
 PlacedMuscle placeOnBox(BodyPart const& host, CoreMuscle const& muscle, double fullness) {
     bool const on_top = muscle.dir[1] > 0.0f;
-    double const y_share = on_top ? 1.0 : muscle.position[1];
+    bool const on_side = muscle.dir[0] != 0.0f;
+    double const y_share = on_top ? 1.0 : muscle.position[on_side ? 0 : 1];
     double const top_share = (y_share + 1.0) / 2.0;
     auto const at_height = [&](MilliMeterI32 top, MilliMeterI32 tapered) {
         double const bottom = tapered > 0 * mm ? mmOf(tapered) : mmOf(top);
@@ -101,18 +105,21 @@ PlacedMuscle placeOnBox(BodyPart const& host, CoreMuscle const& muscle, double f
     double const hz = at_height(host.half_extents.forward, host.taper_bottom_half_forward);
     double const hy = mmOf(host.half_extents.up);
     Point const d{muscle.dir[0], muscle.dir[2], muscle.dir[1]};
-    double const z_share = on_top ? muscle.position[1] : d[1];
+    double const x_share = on_side ? d[0] : muscle.position[0];
+    double const z_share = on_top || on_side ? muscle.position[1] : d[1];
     Point const c = pointOf(host.a);
-    Point const q{c[0] + (muscle.position[0] * hx), c[1] + (z_share * hz), c[2] + (y_share * hy)};
-    double const h = on_top ? hy : hz;
+    Point const q{c[0] + (x_share * hx), c[1] + (z_share * hz), c[2] + (y_share * hy)};
+    double const h = on_top ? hy : (on_side ? hx : hz);
+    Point face_radii{muscle.radii[0] * hx, muscle.depth * h, muscle.radii[1] * hy};
+    if (on_top) face_radii = {muscle.radii[0] * hx, muscle.radii[1] * hz, muscle.depth * h};
+    if (on_side) face_radii = {muscle.depth * h, muscle.radii[1] * hz, muscle.radii[0] * hy};
     Point const apex = along(q, fullness * muscle.bulge * h, d);
     double const depth = muscle.depth * h;
     return PlacedMuscle{.apex = apex,
                         .dir = d,
                         .center = along(apex, -depth, d),
                         .axes = {Point{1.0, 0.0, 0.0}, Point{0.0, 1.0, 0.0}, Point{0.0, 0.0, 1.0}},
-                        .radii = on_top ? Point{muscle.radii[0] * hx, muscle.radii[1] * hz, depth}
-                                        : Point{muscle.radii[0] * hx, depth, muscle.radii[1] * hy},
+                        .radii = face_radii,
                         .height = h};
 }
 
@@ -158,8 +165,8 @@ double skinOutsideMm(SkinSolid const& solid, Point const& p) {
     double const plain = bodyPartOutsideMm(solid.host, p[0], p[1], p[2]);
     if (solid.muscles.empty()) return plain;
     double muscle = ellipsoidOutsideMm(solid.muscles.front(), p);
-    for (PlacedMuscle const& other : solid.muscles) {
-        muscle = std::min(muscle, ellipsoidOutsideMm(other, p));
+    for (PlacedMuscle const& other : std::span(solid.muscles).subspan(1)) {
+        muscle = smoothMin(muscle, ellipsoidOutsideMm(other, p), k_core_muscle_union_mm);
     }
     return smoothMin(plain, muscle, k_core_muscle_blend_mm);
 }
@@ -218,23 +225,63 @@ double coreSkinOutsideMm(suit::SuitType suit, std::size_t part_index, double rig
 }
 
 float coreMuscleReachMm(suit::SuitType suit, BodyPartKind kind) {
-    double const fullness = k_core_muscle_fullness[static_cast<std::size_t>(suit)];
     double reach = 0.0;
+    bool any = false;
     for (CoreMuscle const& muscle : k_core_muscles) {
         if (muscle.kind != kind) continue;
-        double const height = placed(suit, centreOrRightIndex(suit, kind), muscle).height;
-        reach = std::max(reach, fullness * muscle.bulge * height);
+        any = true;
+        std::size_t const index = centreOrRightIndex(suit, kind);
+        PlacedMuscle const place = placed(suit, index, muscle);
+        BodyPart const host = anatomyHost(suit, index);
+        auto const off_host = [&](Point const& p) {
+            return bodyPartOutsideMm(host, p[0], p[1], p[2]);
+        };
+        reach = std::max(reach, off_host(place.apex));
+        for (int a = -1; a <= 1; ++a) {
+            for (int b = -1; b <= 1; ++b) {
+                for (int c = -1; c <= 1; ++c) {
+                    if (a == 0 && b == 0 && c == 0) continue;
+                    Point const shares = unit(Point{static_cast<double>(a), static_cast<double>(b),
+                                                    static_cast<double>(c)});
+                    Point p = place.center;
+                    for (std::size_t axis = 0; axis < 3; ++axis) {
+                        p = along(p, shares[axis] * place.radii[axis], place.axes[axis]);
+                    }
+                    reach = std::max(reach, off_host(p));
+                }
+            }
+        }
     }
-    return reach > 0.0 ? static_cast<float>(reach + (k_core_muscle_blend_mm / 4.0)) : 0.0f;
+    return any ? static_cast<float>(reach + k_skin_margin_mm) : 0.0f;
+}
+
+double coreSkinCellMm(suit::SuitType suit, std::size_t part_index) {
+    return std::min(undersuitCellMm(suit, part_index), k_core_skin_cell_max_mm);
 }
 
 EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index) {
     BodyPart const& drawn = suitBody(suit)[part_index];
     Point const joint =
         pointOf(suitSkeleton(suit).joint[toUnderlying(bodyPartBones(drawn.kind, drawn.side).bone)]);
-    double const cell = undersuitCellMm(suit, part_index);
-    double const margin = static_cast<double>(coreMuscleReachMm(suit, drawn.kind)) + (2.0 * cell);
-    std::array<Point, 2> const bounds = boundsOf(drawn);
+    double const cell = coreSkinCellMm(suit, part_index);
+    std::size_t const source = skinPartIndex(suit, part_index);
+    double const sign = source == part_index ? 1.0 : -1.0;
+    SkinSolid const solid = skinSolid(suit, source);
+    std::array<Point, 2> bounds = boundsOf(drawn);
+    for (PlacedMuscle const& muscle : solid.muscles) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            double squared = 0.0;
+            for (std::size_t m = 0; m < 3; ++m) {
+                double const extent = muscle.axes[m][axis] * muscle.radii[m];
+                squared += extent * extent;
+            }
+            double const half = std::sqrt(squared);
+            double const center = axis == 0 ? sign * muscle.center[0] : muscle.center[axis];
+            bounds[0][axis] = std::min(bounds[0][axis], center - half);
+            bounds[1][axis] = std::max(bounds[1][axis], center + half);
+        }
+    }
+    double const margin = k_skin_margin_mm + (2.0 * cell);
     Point const low{bounds[0][0] - joint[0], bounds[0][2] - joint[2], bounds[0][1] - joint[1]};
     Point const high{bounds[1][0] - joint[0], bounds[1][2] - joint[2], bounds[1][1] - joint[1]};
     SurfaceNetsGrid grid{.min_mm = {}, .cell_mm = cell, .cells = {}};
@@ -243,9 +290,6 @@ EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index
         grid.cells[axis] = static_cast<int>(std::ceil(extent / cell));
         grid.min_mm[axis] = ((low[axis] + high[axis]) * 0.5) - (0.5 * cell * grid.cells[axis]);
     }
-    std::size_t const source = skinPartIndex(suit, part_index);
-    double const sign = source == part_index ? 1.0 : -1.0;
-    SkinSolid const solid = skinSolid(suit, source);
     auto const outside = [&](std::array<double, 3> const& local) {
         return skinOutsideMm(
             solid, {sign * (local[0] + joint[0]), local[2] + joint[1], local[1] + joint[2]});

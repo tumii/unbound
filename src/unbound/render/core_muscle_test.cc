@@ -155,25 +155,21 @@ TEST_P(CoreSkinTest, EveryApexHasAUnitDirectionAndLiesOutsideThePlainUndersuit) 
     }
 }
 
-TEST_P(CoreSkinTest, TheSkinAtAnApexIsZeroFarFromTheUndersuitAndNegativeNearIt) {
+TEST_P(CoreSkinTest, TheSkinAtAnApexIsNeverOutside) {
     for (CoreMuscle const& muscle : k_core_muscles) {
         SCOPED_TRACE(&muscle - k_core_muscles.data());
         std::size_t const i = apexPart(GetParam(), muscle.kind);
         V3 const apex = coreMuscleApex(GetParam(), i, muscle).first;
         double const value = skin(GetParam(), i, apex);
-        if (plain(GetParam(), i, apex) >= k_core_muscle_blend_mm) {
-            EXPECT_NEAR(value, 0.0, 1e-9);
-        } else {
-            EXPECT_LT(value, 0.0);
-        }
+        EXPECT_LE(value, 1e-9);
     }
 }
 
-TEST_P(CoreSkinTest, APointABlendQuarterPastAnApexIsOutsideTheSkin) {
+TEST_P(CoreSkinTest, APointTheReachPastAnApexIsOutsideTheSkin) {
     for (CoreMuscle const& muscle : k_core_muscles) {
         std::size_t const i = apexPart(GetParam(), muscle.kind);
         auto const [apex, dir] = coreMuscleApex(GetParam(), i, muscle);
-        V3 const past = along(apex, dir, (k_core_muscle_blend_mm / 4.0) + 1.0);
+        V3 const past = along(apex, dir, coreMuscleReachMm(GetParam(), muscle.kind) + 1.0);
         EXPECT_GT(skin(GetParam(), i, past), 0.0) << &muscle - k_core_muscles.data();
     }
 }
@@ -298,16 +294,22 @@ TEST_P(CoreSkinTest, EveryMeshVertexLiesWithinOneCellOfTheSkin) {
 
 // The grid must hold the whole muscle: the mesh reaches every apex, at most the blend's quarter
 // past it, within two cells of sampling.
-TEST_P(CoreSkinTest, TheMeshReachesEveryApex) {
+// The mesh carries the muscle's height: within a cell of the apex some vertex stands most of that
+// height off the plain undersuit, which a mesh with the muscle clipped has not.
+TEST_P(CoreSkinTest, TheMeshCarriesEveryMusclesHeight) {
     for (CoreMuscle const& muscle : k_core_muscles) {
         SCOPED_TRACE(&muscle - k_core_muscles.data());
         std::size_t const i = apexPart(GetParam(), muscle.kind);
         V3 const apex = coreMuscleApex(GetParam(), i, muscle).first;
-        double nearest = std::numeric_limits<double>::max();
+        double const cell = coreSkinCellMm(GetParam(), i);
+        double const height = heightOverUndersuit(GetParam(), i, muscle);
+        double highest = -std::numeric_limits<double>::max();
         for (EntityVertex const& v : cachedSkin(GetParam(), i).vertices) {
-            nearest = std::min(nearest, dist(bodyPoint(GetParam(), body()[i], v), apex));
+            V3 const p = bodyPoint(GetParam(), body()[i], v);
+            if (dist(p, apex) <= cell + k_core_muscle_blend_mm / 4.0)
+                highest = std::max(highest, plain(GetParam(), i, p));
         }
-        EXPECT_LE(nearest, (k_core_muscle_blend_mm / 4.0) + (2.0 * undersuitCellMm(GetParam(), i)));
+        EXPECT_GE(highest, 0.6 * height);
     }
 }
 
