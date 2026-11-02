@@ -338,7 +338,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     grid's bilinear points, whose chords sag toward the ball, so their ends lie outside `{D, U}`
 ///     and within the pauldron's stack, at most `g_s + 3 t` out, not on any one row),
 ///     `standoff_half = k_shell_standoff_half_share t`, tone `k_primary`, standoffs `k_undersuit`
-///     (`2 * 36 * 12 + 144` vertices, none `k_emissive`). The pauldron sits on the drawn ball where
+///     the shell's glow. The pauldron sits on the drawn ball where
 ///     that is outermost, otherwise on the upper arm's top, and no pauldron vertex lies more than
 ///     `g_s + 3 t` outside `{D, U}` (nor inside it). Envelope: the pauldron and shell are held to
 ///     `armorReach(A, k_shoulder_joint)` outside `{D, U}` (of the part's side), not outside the
@@ -361,7 +361,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `g_s` along the normal; `thickness = k_chest_shell_layer`, `layer_gap = k_shell_layer_gap`,
 ///     double layer, `inset = k_shell_outer_inset`, `standoff = g_s`, `standoff_half =
 ///     k_shell_standoff_half_share k_chest_shell_layer`, tone `k_primary`, standoffs
-///     `k_undersuit` (`2 * 36 * 4 + 144` vertices each plate, in `buildShellPlate`'s order: inner
+///     `k_undersuit`, the shell's glow (in `buildShellPlate`'s order: inner
 ///     layer, outer layer, standoffs). Each standoff runs `g_s` along the inner normal from a grid
 ///     point `g_s` off the shell, so its axis ends on the shell; its corners end up to about
 ///     `standoff_half` plus the shell's curvature inside it (up to about 6.1 mm on the heavy,
@@ -382,6 +382,13 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_pack_cell_mm` in the body frame. At rest every ridge vertex lies at least `k_stow_gap -
 ///     1 mm` from every stow solid of `armLayoutStows(suit)` and from each solid's mirror image
 ///     in `x`, and outside every firable column;
+///   - the shell's glow (its refined rim points lie on the chords between the grid's points, so
+///     they sag with the plate's cells into a curve they span, about 3.6 mm on the heavy's chin
+///     plates): the chest, shoulder, shin and boot shells and both chin plates have
+///     `underside_tone = lip_tone = k_emissive`, `lip_edge_thickness = th - r` with `th` the
+///     shell's layer thickness and `r` its capped bevel rise (`k_chevron_lip_rise_mm`, at most `th
+///     / 2`), `rim_band_mm = k_shell_rim_band_mm`; each plate's vertex count follows
+///     `buildShellPlate`;
 ///   - torso plates: every torso plate below is a `buildShellPlate` grid (render/plate_mesh.hpp)
 ///     seated by casting: a cast is `surfaceHit` onto the named core parts of `suitCoreBody(suit)`
 ///     in the body frame, its point and normal then moved into the part's bone rest frame; a
@@ -419,12 +426,15 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     casts; lit for `k > 0` (`k = 0` unlit, its edge square): the seated chevrons' bevel and its
 ///     lit-vertex rule, so the lip reads from the front as a band about `b` tall (`36 * 2 * 2K`
 ///     vertices, for `k > 0` `12 K` of them `k_emissive`); each lower chevron's top edge lies `2 t`
-///     out over the upper one's lower edge; then with `A.chest_shell` the shell, 4 rows x 5
-///     columns, rows from `0.55 hy` down to `-0.35 hy`, column `j` at `x = (-1 + j / 2) 0.6 hx(y)`,
-///     front casts at offset `g_s + 4 t + k_shell_gap`, two layers of `k_chest_shell_layer`
-///     `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down
-///     to the breastplate), `standoff_half = k_shell_standoff_half_share t`, standoffs
-///     `k_undersuit` (`2 * 36 * 12 + 144` vertices). No other `k_emissive` vertex;
+///     out over the upper one's lower edge; then with `A.chest_shell` the shell, one curved
+///     chevron over the breast, 5 rows x 9 columns: column `j`, `c = |j - 4| / 4`, reach `0.9
+///     hx(y)`, the ends' height `y_e = hy - ρ / 4`, `D = 0.35` times the reach at `y_e`, `top(c) =
+///     y_e - D (1 - c)`, `bottom(c) = -0.85 hy + D c`, row `i` at `y = top(c) - (top(c) -
+///     bottom(c)) i / 4`, `x = (-1 + j / 4)` times the reach at that `y`; front casts at offset
+///     `g_s + 4 t + k_shell_gap`, two layers of `k_chest_shell_layer` `k_shell_layer_gap` apart,
+///     inset `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down to the breastplate),
+///     `standoff_half = k_shell_standoff_half_share t`, standoffs `k_undersuit`, the shell's glow
+///     (below). The chevrons' lips and the shell's glow are the only `k_emissive` vertices;
 ///   - `k_abdomen` (core abdomen `A_b`, casts onto `{A_b}`, in the abdomen bone's frame): armour
 ///     with `A.abdomen_chevrons > 0` a cascade as the chest's from `top = 13/20 hy` to `bottom =
 ///     -hy + t`, chevron `k` of `n` of span linear from `A.abdomen_top_span_percent / 100` (`k =
@@ -553,14 +563,16 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `+y` is `-u` and `+z` is `f` (each chevron seated on the greave's outer face at its height;
 ///     the lowest ends at `b`), each lower chevron outside the one above, the lips of all but the
 ///     topmost `k_emissive` (`12 K (n - 1)` vertices); then with `A.shin_shell` the shin shell
-///     `buildShellPlate` (render/plate_mesh.hpp) of 4 rows x 5 columns: row `i` at `x_i = L (0.2 +
-///     0.6 i / 3)`, column `j` at angle `φ_j = -0.3 π + 0.6 π j / 4` from `f` toward `s`, `p_ij = a
-///     + x_i u + (r(x_i) + 4 t + k_shell_gap) (cos φ_j f + sin φ_j s)`, `n_ij` that radial
-///     direction; `thickness = t`, `layer_gap = k_shell_layer_gap`, `inset =
-///     k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (the posts reach into the greave and
-///     end within it), `standoff_half = k_shell_standoff_half_share t`, tone `k_primary`, standoffs
-///     `k_undersuit`
-///     (`2 * 36 * 12 + 144` vertices); no `k_secondary` vertex. Thruster clearance: at rest, with
+///     `buildShellPlate` (render/plate_mesh.hpp), one up-pointing chevron from over the knee to
+///     the foot, 6 rows x 9 columns: `c = |j - 4| / 4`, `top(c) = -L / 6 + c L / 5`, row `i` at
+///     `x_ij = top(c) + (L - top(c)) i / 5`, column `j` at angle `φ_j = 0.36 π (-1 + j / 4)` from
+///     `f` toward `s`, `p_ij = a + x_ij u + (r(x_ij) + 4 t + k_shell_gap) (cos φ_j f + sin φ_j s)`,
+///     `r` clamped to `R_a` above `a`, `n_ij` that radial direction; `thickness = t`, `layer_gap =
+///     k_shell_layer_gap`, `inset = k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (the posts
+///     reach into the greave and end within it; above `a` a post may end short of it),
+///     `standoff_half = k_shell_standoff_half_share t`, tone `k_primary`, standoffs `k_undersuit`,
+///     the shell's glow;
+///     no `k_secondary` vertex. Thruster clearance: at rest, with
 ///     `rays = suitExhaustRays(suit)` and every orb of `suitThrusters(suit)` (centre `c`, radius
 ///     `R`), every armour vertex moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
 ///     `|v - c| >= R + k_pack_orb_gap_mm` (animation/thruster_housing.hpp; it holds by the
@@ -581,9 +593,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     boot places its rings); column `j` at across share `σ_j` in `{-0.7, -0.35, 0, 0.35, 0.7}`;
 ///     `p_ij` = ring centre `+ (σ_j A, B sqrt(1 - σ_j^2), 0) + k_shell_gap n_ij`, `n_ij =
 ///     unit(σ_j / A, sqrt(1 - σ_j^2) / B, 0)` (the ellipse's normal); the shape as the shin
-///     shell's but `standoff = k_shell_gap`. Every base and armour vertex inside the drawn foot
-///     part of `suitBody(suit)` (`bodyPartOutsideMm <= k_suit_mesh_envelope_tolerance_mm`); the
-///     thruster clearance clause of `k_shin` holds for the armour;
+///     shell's, its glow too, but `standoff = k_shell_gap`. Every base and armour vertex inside the
+///     drawn foot part of `suitBody(suit)` (`bodyPartOutsideMm <=
+///     k_suit_mesh_envelope_tolerance_mm`); the thruster clearance clause of `k_shin` holds for the
+///     armour;
 ///   - each layer of a left part is its right twin's (the same kind on `k_right`) mirrored in
 ///     `x`: the same vertices in the same order with `position.x` and `normal.x` negated, a mail
 ///     tone's axis mirrored (`k_pos_x` and `k_neg_x` swap; every other tone kept), and every

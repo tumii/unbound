@@ -682,6 +682,21 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
     }
 }
 
+// A glowing shell plate of `rows` x `cols` grid points: its vertices, and of them the lit ones (the
+// refined grid's underside, its boundary ring's outer faces, the side faces on its boundary).
+constexpr std::size_t shellPlateVertices(std::size_t rows, std::size_t cols) {
+    return (36 * (rows + 1) * (cols + 1)) + (36 * (rows - 1) * (cols - 1)) + 144;
+}
+constexpr std::size_t shellGlowVertices(std::size_t rows, std::size_t cols) {
+    std::size_t const r = rows + 1;
+    std::size_t const c = cols + 1;
+    return 6 * ((r * c) + (2 * (r + c)) + (2 * (r + c)) - 4);
+}
+constexpr std::size_t k_shell_plate_vertices = shellPlateVertices(4, 5);
+constexpr std::size_t k_shell_glow_vertices = shellGlowVertices(4, 5);
+constexpr std::size_t k_shin_shell_vertices = shellPlateVertices(6, 9);
+constexpr std::size_t k_shin_shell_glow_vertices = shellGlowVertices(6, 9);
+
 TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsArmour) {
     ArmorLayout const layout = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -703,7 +718,8 @@ TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsArmour) {
                 break;
             default:
                 EXPECT_EQ(toneCount(m, MeshTone::k_emissive),
-                          k_chevron_lips * (layout.shin_chevrons - 1u));
+                          (k_chevron_lips * (layout.shin_chevrons - 1u)) +
+                              (layout.shin_shell ? k_shin_shell_glow_vertices : 0u));
                 EXPECT_GE(armour, k_chevron_vertices * layout.shin_chevrons);
                 break;
         }
@@ -1601,7 +1617,6 @@ TEST(ArmorOvershootTest, TheShinReachesASixthOfItsLengthTheForearmTheElbowsRadiu
 // the vertex count of a 4 x 5 double-layer shell plate with standoffs.
 constexpr int k_shin_tube_facets = 8;
 constexpr std::size_t k_greave_vertices = 24 * static_cast<std::size_t>(k_shin_tube_facets);
-constexpr std::size_t k_shell_plate_vertices = (2 * 36 * 12) + 144;
 constexpr std::size_t k_shell_standoff_vertices = 144;
 
 double plateThickness(suit::SuitType suit) { return mmOf(armorLayout(suit).plate_thickness); }
@@ -1633,12 +1648,13 @@ TEST_P(BuildSuitMeshesTest, TheShinCarriesItsGreaveItsChevronStackOverTheKneeAnd
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_layers[i].armor;
         ASSERT_EQ(m.vertices.size(), k_greave_vertices + (k_chevron_vertices * n) +
-                                         (shell ? k_shell_plate_vertices : 0u));
-        EXPECT_EQ(toneCount(m, MeshTone::k_emissive), k_chevron_lips * (n - 1));
+                                         (shell ? k_shin_shell_vertices : 0u));
+        std::size_t const lit =
+            (k_chevron_lips * (n - 1)) + (shell ? k_shin_shell_glow_vertices : 0u);
+        EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lit);
         EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), shell ? k_shell_standoff_vertices : 0u);
-        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size() -
-                                                         (k_chevron_lips * (n - 1)) -
-                                                         (shell ? k_shell_standoff_vertices : 0u));
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary),
+                  m.vertices.size() - lit - (shell ? k_shell_standoff_vertices : 0u));
         // The chevrons reach past `a`, at most L / 6.
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
@@ -1666,7 +1682,8 @@ TEST_P(BuildSuitMeshesTest, TheShoulderArmourIsThePauldronThenTheShellByTheLayou
         EntityMeshData const& m = m_layers[i].armor;
         std::size_t const shell = a.shoulder_shell ? k_shell_plate_vertices : 0u;
         std::size_t const standoffs = a.shoulder_shell ? k_shell_standoff_vertices : 0u;
-        std::size_t const lips = n > 0 ? k_torso_chevron_lips * (n - 1) : 0u;
+        std::size_t const lips = (n > 0 ? k_torso_chevron_lips * (n - 1) : 0u) +
+                                 (a.shoulder_shell ? k_shell_glow_vertices : 0u);
         ASSERT_EQ(m.vertices.size(), torsoCascadeVertices(n) + shell);
         EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lips);
         EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), standoffs);
@@ -1948,7 +1965,7 @@ TEST_P(BuildSuitMeshesTest, TheShinShellStandsOffTheChevronsReachAndItsPostsReac
         if (part.kind != BodyPartKind::k_shin) continue;
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_layers[i].armor;
-        ASSERT_EQ(m.vertices.size(), first + k_shell_plate_vertices);
+        ASSERT_EQ(m.vertices.size(), first + k_shin_shell_vertices);
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = meshLocal(rfu(part.a), joint);
         V3 const b = meshLocal(rfu(part.b), joint);
@@ -1961,7 +1978,7 @@ TEST_P(BuildSuitMeshesTest, TheShinShellStandsOffTheChevronsReachAndItsPostsReac
         for (std::size_t v = first; v < m.vertices.size(); ++v) {
             V3 const d = sub(v3(m.vertices[v].position), a);
             double const x = dot(d, u);
-            double const r = ra + ((rb - ra) * x / length);
+            double const r = ra + ((rb - ra) * std::max(x, 0.0) / length);
             double const radial = len(sub(d, scale(u, x)));
             EXPECT_LE(radial - r, (6.0 * t) + gap + layer_gap + 1.0) << v;
             bool const post =
@@ -1989,7 +2006,9 @@ TEST_P(BuildSuitMeshesTest, TheFootArmourIsTheBootShellExactlyWithTheLayoutFlag)
         EXPECT_EQ(m.vertices.size(), shell ? k_shell_plate_vertices : 0u);
         EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), shell ? k_shell_standoff_vertices : 0u);
         EXPECT_EQ(toneCount(m, MeshTone::k_primary),
-                  shell ? k_shell_plate_vertices - k_shell_standoff_vertices : 0u);
+                  shell ? k_shell_plate_vertices - k_shell_standoff_vertices - k_shell_glow_vertices
+                        : 0u);
+        EXPECT_EQ(toneCount(m, MeshTone::k_emissive), shell ? k_shell_glow_vertices : 0u);
     }
     EXPECT_EQ(feet, 2);
 }
@@ -2276,8 +2295,6 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
         switch (part.kind) {
             case BodyPartKind::k_neck:
             case BodyPartKind::k_forearm:
-            case BodyPartKind::k_head:
-            case BodyPartKind::k_foot:
             case BodyPartKind::k_elbow_joint:
             case BodyPartKind::k_hip_joint:
             case BodyPartKind::k_knee_joint:
@@ -2287,8 +2304,15 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
             case BodyPartKind::k_ankle_joint:
                 EXPECT_EQ(emissive, 0u);
                 break;
+            case BodyPartKind::k_head:
+                EXPECT_EQ(emissive, a.chin_shell ? 2u * shellGlowVertices(3, 3) : 0u);
+                break;
+            case BodyPartKind::k_foot:
+                EXPECT_EQ(emissive, a.boot_shell ? k_shell_glow_vertices : 0u);
+                break;
             case BodyPartKind::k_shoulder_joint:
-                EXPECT_EQ(emissive, k_torso_chevron_lips * (a.shoulder_chevrons - 1u));
+                EXPECT_EQ(emissive, (k_torso_chevron_lips * (a.shoulder_chevrons - 1u)) +
+                                        (a.shoulder_shell ? k_shell_glow_vertices : 0u));
                 break;
             case BodyPartKind::k_thigh:
                 EXPECT_EQ(emissive, a.thigh_chevrons > 0
@@ -2308,10 +2332,12 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
                                         : 0u);
                 break;
             case BodyPartKind::k_chest:
-                // Every chevron's lip but the first; the breastplate and the shell glow nowhere.
-                EXPECT_EQ(emissive, a.chest_chevrons > 0
-                                        ? k_torso_chevron_lips * (a.chest_chevrons - 1u)
-                                        : 0u);
+                // Every chevron's lip but the first and the shell's glow; the breastplate glows
+                // nowhere.
+                EXPECT_EQ(
+                    emissive,
+                    (a.chest_chevrons > 0 ? k_torso_chevron_lips * (a.chest_chevrons - 1u) : 0u) +
+                        (a.chest_shell ? shellGlowVertices(5, 9) : 0u));
                 break;
             case BodyPartKind::k_abdomen:
                 EXPECT_EQ(emissive, a.abdomen_chevrons > 0
@@ -3092,7 +3118,7 @@ TEST_P(BuildSuitMeshesTest, TheTorsoArmourCountsFollowTheLayout) {
     ASSERT_LT(abdomen, k_body_part_max);
     ASSERT_LT(yoke, k_body_part_max);
     std::size_t const breastplate = 36 * 5 * 6;
-    std::size_t const shell = (2 * 36 * 12) + 144;
+    std::size_t const shell = shellPlateVertices(5, 9);
     EXPECT_EQ(m_layers[chest].armor.vertices.size(),
               breastplate + torsoCascadeVertices(a.chest_chevrons) + (a.chest_shell ? shell : 0u));
     EXPECT_EQ(m_layers[abdomen].armor.vertices.size(), torsoCascadeVertices(a.abdomen_chevrons));
@@ -3159,9 +3185,11 @@ TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
     }
     if (a.chest_shell) {
         std::size_t const shell = c.vertices.size() - at;
-        // The standoffs reach down to the breastplate's outer face.
-        expectSeatedAt(minOutside(c, at, shell, on_chest, jointOf(body()[chest])), gs + t,
-                       "chest shell");
+        // The standoffs reach down to the breastplate, on the chest's curve into its thickness,
+        // never through it.
+        double const lowest = minOutside(c, at, shell, on_chest, jointOf(body()[chest]));
+        EXPECT_GE(lowest, gs - 0.5) << "chest shell";
+        EXPECT_LE(lowest, gs + t + 0.5) << "chest shell";
     }
 
     EntityMeshData const& b = m_layers[abdomen].armor;
@@ -3549,9 +3577,9 @@ TEST_P(HelmetStyleLayersTest, TheHelmetStyleChangesNoPartButTheHead) {
 
 // --- the helmet's chin plates (suits with `chin_shell`) ---
 
-// One chin plate: a `buildShellPlate` of 3 x 3 points, double layer, with standoffs.
-constexpr std::size_t k_chin_plate_layer_vertices = 2 * 36 * 4;
-constexpr std::size_t k_chin_plate_vertices = k_chin_plate_layer_vertices + 144;
+// One chin plate: a glowing `buildShellPlate` of 3 x 3 points, double layer, with standoffs.
+constexpr std::size_t k_chin_plate_vertices = shellPlateVertices(3, 3);
+constexpr std::size_t k_chin_plate_layer_vertices = k_chin_plate_vertices - 144;
 
 class ChinPlatesTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
@@ -3591,10 +3619,9 @@ TEST_P(ChinPlatesTest, TheArmourIsTwoDoubleLayerPlatesOnUndersuitStandoffs) {
     EXPECT_EQ(m_armor.indices.size(), m_armor.vertices.size());
     for (std::size_t p = 0; p < 2; ++p) {
         std::size_t const at = p * k_chin_plate_vertices;
-        for (std::size_t v = at; v < at + k_chin_plate_vertices; ++v) {
-            MeshTone const expected =
-                v < at + k_chin_plate_layer_vertices ? MeshTone::k_primary : MeshTone::k_undersuit;
-            EXPECT_EQ(m_armor.vertices[v].tone, static_cast<std::uint32_t>(expected))
+        for (std::size_t v = at + k_chin_plate_layer_vertices; v < at + k_chin_plate_vertices;
+             ++v) {
+            EXPECT_EQ(m_armor.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_undersuit))
                 << p << " " << v;
         }
     }
@@ -3639,7 +3666,10 @@ TEST_P(ChinPlatesTest, EachPlatesInnerFaceSitsTheSeatGapOutOnTheHelmetShell) {
         for (std::size_t v = at; v < at + k_chin_plate_layer_vertices; ++v) {
             plate_least = std::min(plate_least, shellOutside(v));
         }
-        expectSeatedAt(plate_least, gs, "chin plate");
+        // The cast points sit the gap out; the rim's refined points lie on the chords between
+        // them, which sag into the helmet's curve.
+        EXPECT_LE(plate_least, gs + 0.5);
+        EXPECT_GE(plate_least, gs - 3.0);
     }
 }
 
@@ -5228,8 +5258,9 @@ std::size_t heavyPartIndex(BodyPartKind kind) {
 TEST(ScaleBootShellTest, ColumnsAreTheShellGapOffTheEllipse) {
     EntityMeshData const& m =
         cachedLayers(suit::SuitType::k_heavy)[heavyPartIndex(BodyPartKind::k_foot)].armor;
-    std::array<std::array<double, 2>, 5> grid{};
-    for (int j = 0; j < 4; ++j) {
+    // Row 0 of the refined grid: columns 1 and 5 are the rim's.
+    std::array<std::array<double, 2>, 7> refined{};
+    for (int j = 0; j < 6; ++j) {
         double lo_z = 1e18;
         for (std::size_t v = 36 * j; v < 36 * (j + 1); ++v) {
             lo_z = std::min(lo_z, static_cast<double>(m.vertices[v].position[2]));
@@ -5251,9 +5282,11 @@ TEST(ScaleBootShellTest, ColumnsAreTheShellGapOffTheEllipse) {
         };
         std::array<double, 2> const left = lower(corners[0], corners[1]);
         std::array<double, 2> const right = lower(corners[2], corners[3]);
-        grid[j] = left;
-        if (j == 3) grid[4] = right;
+        refined[j] = left;
+        if (j == 5) refined[6] = right;
     }
+    std::array<std::array<double, 2>, 5> const grid{refined[0], refined[2], refined[3], refined[4],
+                                                    refined[6]};
     double const gap = static_cast<double>(k_shell_gap.numerical_value_in(mm));
     double half_a = 100.0;
     double half_b = 50.0;
@@ -5287,9 +5320,16 @@ TEST(MercRidgeTest, TheBootRidgeStandsAPlateAboveTheScaleShell) {
     };
     double const t = static_cast<double>(
         armorLayout(suit::SuitType::k_heavy).plate_thickness.numerical_value_in(mm));
-    EXPECT_NEAR(top(cachedFaceted(suit::SuitType::k_heavy)[i].armor, 2) -
-                    top(cachedLayers(suit::SuitType::k_heavy)[i].armor, 4),
-                t, 0.01);
+    // The scale shell's first row: its inner face, whose full plate would stand `t` out (the rim
+    // bevels the drawn edge).
+    double scale_top = -1e18;
+    EntityMeshData const& scale = cachedLayers(suit::SuitType::k_heavy)[i].armor;
+    for (std::size_t v = 0; v < 36 * 6; ++v) {
+        if (scale.vertices[v].normal[1] < -0.5f) {
+            scale_top = std::max(scale_top, static_cast<double>(scale.vertices[v].position[1]));
+        }
+    }
+    EXPECT_NEAR(top(cachedFaceted(suit::SuitType::k_heavy)[i].armor, 2) - (scale_top + t), t, 0.01);
 }
 
 TEST(MercRidgeTest, TheShinShellsRidgeStandsAPlateOverItsPlainStack) {

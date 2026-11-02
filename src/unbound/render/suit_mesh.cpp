@@ -313,14 +313,28 @@ constexpr double k_chevron_lip_band_mm = 6.0;
 double chevronLipRise(double thickness) {
     return std::min(static_cast<double>(k_chevron_lip_rise_mm), thickness / 2.0);
 }
-/// \brief The heavy's chest shell: its rows from and to these shares of the chest's half height,
-///   its columns across this share of the half width at the row's height.
+/// \brief A MERC chest shell: its rows from and to these shares of the chest's half height, its
+///   columns across this share of the half width at the row's height.
 constexpr double k_chest_shell_top_share = 0.55;
 constexpr double k_chest_shell_bottom_share = -0.35;
 constexpr double k_chest_shell_span = 0.6;
-/// \brief The chest shell's grid: rows down the chest, columns across.
-constexpr int k_chest_shell_rows = 4;
-constexpr int k_chest_shell_cols = 5;
+/// \brief DEEP's chest shell, one curved chevron: its grid (rows down the chest, columns across),
+///   its half reach as a share of the half width at the row's height (scale plates show at its
+///   edges), and its point's lower edge as a share of the chest's half height.
+constexpr int k_deep_chest_shell_rows = 5;
+constexpr int k_deep_chest_shell_cols = 9;
+constexpr double k_deep_chest_shell_span = 0.9;
+constexpr double k_deep_chest_shell_point_share = -0.85;
+/// \brief `shape` with a shell's glow: lit underside, and the whole outline a bevelled lit rim.
+ShellPlateShape glowing(ShellPlateShape shape) {
+    shape.underside_tone = MeshTone::k_emissive;
+    shape.lip_tone = MeshTone::k_emissive;
+    shape.rim_band_mm = k_shell_rim_band_mm;
+    shape.lip_edge_thickness =
+        static_cast<float>(static_cast<double>(shape.thickness) -
+                           chevronLipRise(static_cast<double>(shape.thickness)));
+    return shape;
+}
 
 /// \brief The core parts a torso plate is cast onto, and the rest joint of the bone whose frame the
 ///   plate is built in.
@@ -556,18 +570,22 @@ EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double
     return mesh;
 }
 
-/// \brief The heavy's chest shell on `box`: `k_chest_shell_rows` x `k_chest_shell_cols`, rows
-///   from `k_chest_shell_top_share hy` down to `k_chest_shell_bottom_share hy`, columns across
-///   `k_chest_shell_span` of the half width at the row's height, offset `k_plate_seat_gap + 4 t +
-///   k_shell_gap`, two `k_chest_shell_layer` layers on `k_undersuit` standoffs `3 t + k_shell_gap`
-///   long.
+/// \brief DEEP's chest shell on `box`, one curved chevron: `k_deep_chest_shell_rows` x
+///   `k_deep_chest_shell_cols`, with the reach `R(y) = k_deep_chest_shell_span hx(y)`, the ends'
+///   height `y_e = hy - rounding / 4`, the drop `D = k_chevron_drop_slope R(y_e)` and at column `j`
+///   of half count `K`, `c = |j - K| / K`: rows even from `top(c) = y_e - D (1 - c)` down to
+///   `bottom(c) = k_deep_chest_shell_point_share hy + D c`, `x = (-1 + j / K) R(y)`; offset
+///   `k_plate_seat_gap + 4 t + k_shell_gap`, two `k_chest_shell_layer` layers on `k_undersuit`
+///   standoffs `3 t + k_shell_gap` long, glowing. Empty when a cast misses.
 EntityMeshData chestShell(CastFrame const& frame, TorsoBox const& box, double thickness) {
-    double const top = k_chest_shell_top_share * box.half.y;
-    double const bottom = k_chest_shell_bottom_share * box.half.y;
+    int const half_cols = (k_deep_chest_shell_cols - 1) / 2;
+    double const y_ends = box.half.y - (box.rounding / 4.0);
+    double const drop = k_chevron_drop_slope * k_deep_chest_shell_span * halfWidthAt(box, y_ends);
+    double const point = k_deep_chest_shell_point_share * box.half.y;
     double const offset = mmD(k_plate_seat_gap) + (4.0 * thickness) + mmD(k_shell_gap);
     ShellPlateShape shape{
-        .rows = k_chest_shell_rows,
-        .cols = k_chest_shell_cols,
+        .rows = k_deep_chest_shell_rows,
+        .cols = k_deep_chest_shell_cols,
         .thickness = static_cast<float>(mmD(k_chest_shell_layer)),
         .layer_gap = static_cast<float>(mmD(k_shell_layer_gap)),
         .inset = k_shell_outer_inset,
@@ -576,18 +594,21 @@ EntityMeshData chestShell(CastFrame const& frame, TorsoBox const& box, double th
         .tone = MeshTone::k_primary,
         .standoff_tone = MeshTone::k_undersuit,
     };
-    for (int i = 0; i < k_chest_shell_rows; ++i) {
-        double const y = top - ((top - bottom) * i / (k_chest_shell_rows - 1));
-        double const reach = k_chest_shell_span * halfWidthAt(box, y);
-        for (int j = 0; j < k_chest_shell_cols; ++j) {
-            double const x = (-1.0 + (2.0 * j / (k_chest_shell_cols - 1))) * reach;
-            std::optional<SeatedPoint> const point = frontSeat(frame, box, x, y, offset);
-            if (!point.has_value()) return {};
-            shape.inner.push_back(toFloat3(point->point));
-            shape.normal.push_back(toFloat3(point->normal));
+    for (int i = 0; i < k_deep_chest_shell_rows; ++i) {
+        for (int j = 0; j < k_deep_chest_shell_cols; ++j) {
+            double const c = static_cast<double>(std::abs(j - half_cols)) / half_cols;
+            double const top = y_ends - (drop * (1.0 - c));
+            double const bottom = point + (drop * c);
+            double const y = top - ((top - bottom) * i / (k_deep_chest_shell_rows - 1));
+            double const reach = k_deep_chest_shell_span * halfWidthAt(box, y);
+            double const x = (-1.0 + (static_cast<double>(j) / half_cols)) * reach;
+            std::optional<SeatedPoint> const seated = frontSeat(frame, box, x, y, offset);
+            if (!seated.has_value()) return {};
+            shape.inner.push_back(toFloat3(seated->point));
+            shape.normal.push_back(toFloat3(seated->normal));
         }
     }
-    return buildShellPlate(shape);
+    return buildShellPlate(glowing(std::move(shape)));
 }
 
 /// \brief The chest's armour (core chest `part`, rest joint `joint`), cast onto the chest alone:
@@ -770,10 +791,16 @@ constexpr double k_shin_chevron_pitch_share = 2.0 / 3.0;
 constexpr double k_shin_chevron_extent_share = 3.0 / 2.0;
 /// \brief Where a shin chevron's mid-height lies below its point, in chevron lengths.
 constexpr double k_shin_chevron_mid_share = 3.0 / 4.0;
-/// \brief The heavy's shin shell: from and to which share of the shin's length it runs (the
-///   chevrons show above and below) and its half arc about the front (rad).
-constexpr double k_shin_shell_from = 0.2;
-constexpr double k_shin_shell_to = 0.8;
+/// \brief DEEP's shin shell, one up-pointing chevron: its grid (rows along the shin, columns
+///   across), its point's start as a share of the length above `a`, the rise of its point over its
+///   ends as a share of the length, and its half arc about the front (rad), wide over the shin yet
+///   off the foot pods.
+constexpr int k_deep_shin_shell_rows = 6;
+constexpr int k_deep_shin_shell_cols = 9;
+constexpr double k_deep_shin_shell_over_knee = 1.0 / 6.0;
+constexpr double k_deep_shin_shell_rise = 0.2;
+constexpr double k_deep_shin_shell_half_arc = 0.36 * std::numbers::pi;
+/// \brief A MERC shin shell's half arc about the front (rad).
 constexpr double k_shin_shell_half_arc = 0.3 * std::numbers::pi;
 /// \brief The shell plates' grid: rows along the part, columns across.
 constexpr int k_shell_rows = 4;
@@ -899,10 +926,10 @@ std::optional<SeatedPoint> capSeat(CastFrame const& frame, CapFrame const& cap, 
 ///   casts at the angle `k_pauldron_half_arc (j - K) / K`, base offset `k_plate_seat_gap`, lit for
 ///   `k > 0`; then with `shoulder_shell` the shoulder shell: a `k_shell_rows` x `k_shell_cols` grid
 ///   of cap casts, rows from `k_shoulder_shell_top_share B_y` down to
-///   `k_shoulder_shell_bottom_share B_y`, columns at the angle `(-1 + j / 2) k_shoulder_shell_span
-///   k_pauldron_half_arc`, offset
-///   `k_plate_seat_gap + 3 t + k_shell_gap`, its standoffs `2 t + k_shell_gap` down to the lower
-///   rows' outer face. A plate whose cast misses is left out.
+///   `k_shoulder_shell_bottom_share B_y`, glowing, columns at the angle `(-1 + j / 2)
+///   k_shoulder_shell_span k_pauldron_half_arc`, offset `k_plate_seat_gap + 3 t + k_shell_gap`, its
+///   standoffs `2 t + k_shell_gap` down to the lower rows' outer face. A plate whose cast misses is
+///   left out.
 EntityMeshData shoulderArmour(CastFrame const& frame, P3 const& center, double radius,
                               ArmorLayout const& layout) {
     EntityMeshData mesh;
@@ -947,8 +974,9 @@ EntityMeshData shoulderArmour(CastFrame const& frame, P3 const& center, double r
             normal.push_back(toFloat3(point->normal));
         }
     }
-    appendMesh(mesh, buildShellPlate(shellShape(std::move(inner), std::move(normal),
-                                                (2.0 * thickness) + mmD(k_shell_gap), layout)));
+    appendMesh(mesh,
+               buildShellPlate(glowing(shellShape(std::move(inner), std::move(normal),
+                                                  (2.0 * thickness) + mmD(k_shell_gap), layout))));
     return mesh;
 }
 
@@ -1079,9 +1107,11 @@ EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double
 ///   thickness): the closed greave (`buildTubeShell` from `radius` below `a` to `b`, radii
 ///   `radius + t` and `end_radius + t`, notched `radius` deep at the back), the front chevron
 ///   stack from `overshoot` above `a` to `b` seated on the greave, and with `layout.shin_shell` the
-///   shin shell plate: a grid from `k_shin_shell_from` to `k_shin_shell_to` of the length, over
-///   `k_shin_shell_half_arc` either side of the front, `4 t + k_shell_gap` off the cone, its
-///   standoffs down to the greave.
+///   shin shell: one up-pointing chevron, `k_deep_shin_shell_rows` x `k_deep_shin_shell_cols`, at
+///   column `j` of half count `K`, `c = |j - K| / K`, rows even from `top(c) = L (-
+///   k_deep_shin_shell_over_knee + k_deep_shin_shell_rise c)` to `L`, over
+///   `k_deep_shin_shell_half_arc` either side of the front, `4 t + k_shell_gap` off the cone (its
+///   radius clamped to `radius` above `a`), its standoffs down to the greave, glowing.
 EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double end_radius,
                           double overshoot, ArmorLayout const& layout) {
     double const length = lengthP(b - a);
@@ -1108,21 +1138,26 @@ EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double end_ra
     double const gap = mmD(k_shell_gap);
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
-    for (int i = 0; i < k_shell_rows; ++i) {
-        double const x =
-            length *
-            (k_shin_shell_from + ((k_shin_shell_to - k_shin_shell_from) * i / (k_shell_rows - 1)));
-        double const out = radius + ((end_radius - radius) * x / length) + (4.0 * thickness) + gap;
-        for (int j = 0; j < k_shell_cols; ++j) {
-            double const phi =
-                -k_shin_shell_half_arc + (2.0 * k_shin_shell_half_arc * j / (k_shell_cols - 1));
+    int const half_cols = (k_deep_shin_shell_cols - 1) / 2;
+    for (int i = 0; i < k_deep_shin_shell_rows; ++i) {
+        for (int j = 0; j < k_deep_shin_shell_cols; ++j) {
+            double const c = static_cast<double>(std::abs(j - half_cols)) / half_cols;
+            double const top =
+                length * (-k_deep_shin_shell_over_knee + (k_deep_shin_shell_rise * c));
+            double const x = top + ((length - top) * i / (k_deep_shin_shell_rows - 1));
+            double const out = radius + ((end_radius - radius) * std::max(x, 0.0) / length) +
+                               (4.0 * thickness) + gap;
+            double const phi = k_deep_shin_shell_half_arc * (j - half_cols) / half_cols;
             P3 const radial = (front * std::cos(phi)) + (across * std::sin(phi));
             inner.push_back(toFloat3(a + (axis * x) + (radial * out)));
             normal.push_back(toFloat3(radial));
         }
     }
-    appendMesh(mesh, buildShellPlate(shellShape(std::move(inner), std::move(normal),
-                                                (3.0 * thickness) + gap, layout)));
+    ShellPlateShape shape =
+        shellShape(std::move(inner), std::move(normal), (3.0 * thickness) + gap, layout);
+    shape.rows = k_deep_shin_shell_rows;
+    shape.cols = k_deep_shin_shell_cols;
+    appendMesh(mesh, buildShellPlate(glowing(std::move(shape))));
     return mesh;
 }
 
@@ -1155,10 +1190,11 @@ BootRing bootRingAt(P3 const& center, P3 const& half, double along) {
 ///   `k_boot_shell_along`, interpolated linearly between the profile's neighbouring rings, at the
 ///   ring ellipses' points of across shares `k_boot_shell_across`, moved `k_shell_gap` along the
 ///   ellipse's normal; its standoffs down to the ellipse. With `rise > 0` each point lies a further
-///   ridge-rule rise out (`mercRidgeOffset`, the ridge on the across share 0).
+///   ridge-rule rise out (`mercRidgeOffset`, the ridge on the across share 0). With `glow` the
+///   shell's glow (`glowing`).
 EntityMeshData bootShellOver(P3 const& center, P3 const& half, std::span<double const> alongs,
                              std::span<double const> acrosses, double rise,
-                             ArmorLayout const& layout) {
+                             ArmorLayout const& layout, bool glow) {
     double const gap = mmD(k_shell_gap);
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
@@ -1181,12 +1217,13 @@ EntityMeshData bootShellOver(P3 const& center, P3 const& half, std::span<double 
     ShellPlateShape shape = shellShape(std::move(inner), std::move(normal), gap, layout);
     shape.rows = static_cast<int>(alongs.size());
     shape.cols = static_cast<int>(acrosses.size());
-    return buildShellPlate(shape);
+    return buildShellPlate(glow ? glowing(std::move(shape)) : shape);
 }
 
-/// \brief DEEP's boot shell: `bootShellOver` at `k_boot_shell_along` and `k_boot_shell_across`.
+/// \brief DEEP's boot shell: `bootShellOver` at `k_boot_shell_along` and `k_boot_shell_across`,
+///   glowing.
 EntityMeshData bootShell(P3 const& center, P3 const& half, ArmorLayout const& layout) {
-    return bootShellOver(center, half, k_boot_shell_along, k_boot_shell_across, 0.0, layout);
+    return bootShellOver(center, half, k_boot_shell_along, k_boot_shell_across, 0.0, layout, true);
 }
 
 /// \brief `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) with every vertex
@@ -1599,8 +1636,8 @@ constexpr int k_chin_cols = 3;
 ///   up to `top`, row `i` columns from `(k_mandible_gap_mm + k_mandible_flare_mm i) / 2` to
 ///   `k_mandible_span (jaw_half.right + inflation - plate_thickness)` out from the centre line,
 ///   each cast from the front onto `outside` and moved `k_plate_seat_gap` along the normal; layers
-///   of `k_chest_shell_layer`, standoffs `k_plate_seat_gap` long. The right plate first. Empty when
-///   a cast misses.
+///   of `k_chest_shell_layer`, standoffs `k_plate_seat_gap` long, glowing. The right plate first.
+///   Empty when a cast misses.
 EntityMeshData chinPlates(suit::SuitType suit, FrameOffsetMm joint,
                           std::function<double(std::array<double, 3> const&)> const& outside,
                           double top) {
@@ -1641,7 +1678,7 @@ EntityMeshData chinPlates(suit::SuitType suit, FrameOffsetMm joint,
                 shape.normal.push_back(toFloat3(normal));
             }
         }
-        appendMesh(mesh, buildShellPlate(shape));
+        appendMesh(mesh, buildShellPlate(glowing(std::move(shape))));
     }
     return mesh;
 }
@@ -2209,7 +2246,8 @@ EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartCon
             if (!armour.boot_shell) return {};
             P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
                           half.z + context.foot_growth};
-            return bootShellOver(a, boot, k_merc_boot_along, k_merc_boot_across, t, context.layout);
+            return bootShellOver(a, boot, k_merc_boot_along, k_merc_boot_across, t, context.layout,
+                                 false);
         }
         case BodyPartKind::k_head:
             return armour.chin_shell ? mercChinShell(suit, joint, t) : EntityMeshData{};
