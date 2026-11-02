@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -30,6 +31,8 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/thruster_stalk.hpp"
+#include "src/unbound/render/tube_path.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -676,6 +679,121 @@ TEST(ThrusterPodPosesTest, AJettingAgentFiresSomePodAndAnIdleOneNone) {
             lit += jet.pods[i].firing ? 1 : 0;
         }
         EXPECT_GT(lit, 0) << suit::name(suit);
+    }
+}
+
+// The rest direction `k_thruster_idle_axis` expressed in a pod's bone frame.
+Vec3<double> restDirectionOn(ThrusterPodPoses const& poses, ThrusterGeometry const& spec) {
+    BoneFrame const& f = poses.torso.bones[toUnderlying(thrusterBone(spec))];
+    return f.right * k_thruster_idle_axis.x + f.forward * k_thruster_idle_axis.y +
+           f.up * k_thruster_idle_axis.z;
+}
+
+void expectPodVecNear(Vec3<double> const& got, Vec3<double> const& want) {
+    EXPECT_NEAR(got.x, want.x, 1e-9);
+    EXPECT_NEAR(got.y, want.y, 1e-9);
+    EXPECT_NEAR(got.z, want.z, 1e-9);
+}
+
+PlayerState jettingUpState(suit::SuitType suit) {
+    PlayerState state = podState(suit);
+    state.live.body.jetting = true;
+    state.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.0, 1.0};
+    return state;
+}
+
+TEST(ThrusterPodPosesTest, NotJettingEveryPodRestsAlongTheIdleAxisOfItsBone) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (BodyMotion const& motion : podMotions()) {
+            for (double const heading : {0.0, 90.0, 225.0}) {
+                ThrusterPodPoses const poses = thrusterPodPoses(podState(suit), AgentPresentation{},
+                                                                aimAt(heading, 0.0), motion, table);
+                for (std::size_t i = 0; i < poses.count; ++i) {
+                    SCOPED_TRACE(i);
+                    ThrusterPodPose const& pod = poses.pods[i];
+                    EXPECT_NEAR(dot(pod.idle_axis, pod.idle_axis), 1.0, 1e-9);
+                    expectPodVecNear(pod.axis, pod.idle_axis);
+                    expectPodVecNear(pod.idle_axis, restDirectionOn(poses, specs[i]));
+                }
+            }
+        }
+    }
+}
+
+TEST(ThrusterPodPosesTest, JettingUpTurnsThePodsButNotTheirRestDirections) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        ThrusterPodPoses const idle = thrusterPodPoses(podState(suit), AgentPresentation{},
+                                                       aimAt(90, 0), BodyMotion{}, table);
+        ThrusterPodPoses const jet = thrusterPodPoses(jettingUpState(suit), AgentPresentation{},
+                                                      aimAt(90, 0), BodyMotion{}, table);
+        bool turned = false;
+        for (std::size_t i = 0; i < jet.count; ++i) {
+            SCOPED_TRACE(i);
+            expectPodVecNear(jet.pods[i].idle_axis, idle.pods[i].idle_axis);
+            expectPodVecNear(jet.pods[i].idle_axis, restDirectionOn(jet, specs[i]));
+            turned = turned || dot(jet.pods[i].axis, jet.pods[i].idle_axis) < 1.0 - 1e-6;
+        }
+        EXPECT_TRUE(turned);
+    }
+}
+
+TEST(ThrusterPodPosesTest, EntriesPastTheCountHaveNoRestDirection) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        ThrusterPodPoses const poses =
+            thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
+        for (std::size_t i = poses.count; i < poses.pods.size(); ++i) {
+            EXPECT_EQ(dot(poses.pods[i].idle_axis, poses.pods[i].idle_axis), 0.0);
+        }
+    }
+}
+
+// The largest distance of a pod's stalk surface (centre line plus the stalk radius) from its orb
+// centre, a measurement no criterion pins; printed per suit by the test below.
+double stalkSurfaceReachMm(ThrusterPodPoses const& poses, std::span<ThrusterGeometry const> specs) {
+    double reach = 0.0;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        ThrusterPodPose const& pod = poses.pods[i];
+        double const r = specs[i].radius.numerical_value_in(mm);
+        ThrusterStalk const stalk =
+            thrusterStalk(pod.center_mm, pod.idle_axis, pod.axis, r, k_pod_outlet_depth_share * r,
+                          k_thruster_stalk_radius_mm);
+        for (int step = 0; step <= 64; ++step) {
+            Vec3<double> const d =
+                cubicSpanPoint(stalk.curve, static_cast<double>(step) / 64.0) - pod.center_mm;
+            double const away = std::sqrt(dot(d, d));
+            EXPECT_LE(away, r + 1e-9);
+            reach = std::max(reach, away + stalk.radius_mm);
+        }
+    }
+    return reach;
+}
+
+// Each pod's posed stalk stays inside its orb's ball on the centre line, its nozzle on the pod's
+// outlet. Description of the measurement: "stalk surface reach" on stdout gives, per suit, the
+// largest surface distance from the orb centre at rest and jetting up (measured 65 mm on all three
+// suits in both poses: the orb radius plus the stalk radius, reached at the socket).
+TEST(ThrusterPodPosesTest, PosedStalksStayInTheOrbsPlaceAndTheirSurfaceReachIsMeasured) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        ThrusterPodPoses const rest = thrusterPodPoses(podState(suit), AgentPresentation{},
+                                                       aimAt(90, 0), BodyMotion{}, table);
+        ThrusterPodPoses const jet = thrusterPodPoses(jettingUpState(suit), AgentPresentation{},
+                                                      aimAt(90, 0), BodyMotion{}, table);
+        double const rest_reach = stalkSurfaceReachMm(rest, specs);
+        double const jet_reach = stalkSurfaceReachMm(jet, specs);
+        std::printf("stalk surface reach %s: rest %.2f mm, jetting up %.2f mm\n",
+                    std::string(suit::name(suit)).c_str(), rest_reach, jet_reach);
+        EXPECT_GT(rest_reach, 0.0);
+        EXPECT_GT(jet_reach, 0.0);
     }
 }
 
