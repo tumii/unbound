@@ -141,26 +141,33 @@ struct EdgedTubeShape {
 ///   Round samples run in equal steps from `θ_e` to `2π - θ_e` (`arc = 1`, one round part) or from
 ///   `±θ_e` to `±π arc` (`arc < 1`, two round parts), `max(1, round(segments * sweep / 2π))` steps
 ///   over a sweep, smooth (shared vertices along the round part, unit radial normals: the normals
-///   do not lean with the cone); the tangent, end and side faces hard (own vertices, flat normals),
-///   the flat faces first, then the round parts' outer and inner strips. Consequences: every outer
-///   vertex lies at distance `r(x)` from the axis (round part) or on a tangent face, the two apex
-///   lines at exactly `(1 + e) r(x)` (1e-3 mm); every vertex within `(1 + e) r(x)` of the axis and
-///   at along-coordinate in `[0, L]`; closed (every geometric edge has two faces, up to shared
-///   positions), counter-clockwise seen from outside, positive volume; mirror-symmetric in the
-///   plane through the segment and `edge`; all vertices `tone`, with `self_glow` also
-///   `k_tone_self_glow_bit`; deterministic.
+///   do not lean with the cone); the tangent and side faces hard (own vertices, flat normals), the
+///   end faces own vertices with the radial normal of the wall they close, so they light as the
+///   wall and draw no bright line, the flat faces first, then the round parts' outer and inner
+///   strips. Consequences: every outer vertex lies at distance `r(x)` from the axis (round part) or
+///   on a tangent face, the two apex lines at exactly `(1 + e) r(x)` (1e-3 mm); every vertex within
+///   `(1 + e) r(x)` of the axis and at along-coordinate in `[0, L]`; closed (every geometric edge
+///   has two faces, up to shared positions), counter-clockwise seen from outside, positive volume;
+///   mirror-symmetric in the plane through the segment and `edge`; all vertices `tone`, with
+///   `self_glow` also `k_tone_self_glow_bit`; deterministic.
 [[nodiscard]] EntityMeshData buildEdgedTube(EdgedTubeShape const& shape);
+
+/// \brief How much further (mm) than the plates' own stack the planes of the chest and of the
+///   abdomen and pelvis may stand off their part: flat facets span the part's curve. Bounds on
+///   every shipped suit.
+inline constexpr double k_merc_chest_stand_off_mm = 32.0;
+inline constexpr double k_merc_lower_torso_stand_off_mm = 18.0;
 
 /// \brief How far (mm) `suit`'s MERC armour of a part of `kind` may reach outside the part's
 ///   primitive solid: forearm `t + e (r_e + t)`; shin `t + e (R_a + t)` plus, with `shin_shell`,
 ///   `k_shell_gap + k_shell_layer_gap + 3 t`; upper arm and thigh `g_s + t + e (r_a + g_s + t)`
-///   when set, else 0; chest `g_s + 3 t` (the ridge crossing `2 t` up plus the plate) plus, with
-///   `chest_shell`, `k_shell_gap + k_shell_layer_gap + 2 k_chest_shell_layer`; abdomen and pelvis
-///   `g_s + 3 t` when set, else 0; shoulder joint `g_s + 2 t` (the ridge plus the plate) when set,
-///   else 0, plus, with `shoulder_shell`, `k_shell_gap + k_shell_layer_gap + 2 t`; 0 for every
-///   other kind, `k_head` and `k_foot` included: their armour is bounded by the helmet and
-///   drawn-foot clauses of `buildSuitMeshes` (`t = armorLayout(suit).plate_thickness`, `g_s =
-///   k_plate_seat_gap`, `e = k_merc_edge_share`, `r_e`, `R_a`, `r_a` the part's radius in
+///   when set, else 0; chest `g_s + 3 t + k_merc_chest_stand_off_mm` plus, with `chest_shell`,
+///   `k_shell_gap + k_shell_layer_gap + t + 2 k_chest_shell_layer`; abdomen and pelvis `g_s + 3 t +
+///   k_merc_lower_torso_stand_off_mm` when set, else 0; shoulder joint `g_s + 2 t` (the ridge plus
+///   the plate) when set, else 0, plus, with `shoulder_shell`, `k_shell_gap + k_shell_layer_gap + 2
+///   t`; 0 for every other kind, `k_head` and `k_foot` included: their armour is bounded by the
+///   helmet and drawn-foot clauses of `buildSuitMeshes` (`t = armorLayout(suit).plate_thickness`,
+///   `g_s = k_plate_seat_gap`, `e = k_merc_edge_share`, `r_e`, `R_a`, `r_a` the part's radius in
 ///   `suitCoreBody(suit)` at its near joint). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] float mercArmourReachMm(suit::SuitType suit, BodyPartKind kind);

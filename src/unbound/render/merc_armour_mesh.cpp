@@ -185,7 +185,14 @@ EntityMeshData buildEdgedTube(EdgedTubeShape const& shape) {
             {at(b, false, true), at(a, false, true), at(a, false, false), at(b, false, false)},
             tone));
     }
+    std::size_t const wall_faces = faces.size() - (2 * (section.size() - 1));
     EntityMeshData mesh = buildFacetedSolid(faces);
+    for (std::size_t k = 0; k + 1 < section.size(); ++k) {
+        Point const wall = radialOf(frame, (section[k].angle + section[k + 1].angle) / 2.0);
+        for (std::size_t corner = 0; corner < 8; ++corner) {
+            mesh.vertices[(wall_faces * 4) + (k * 8) + corner].normal = toFloat(wall);
+        }
+    }
     addRoundStrip(mesh, frame, upper, true, tone);
     addRoundStrip(mesh, frame, upper, false, tone);
     if (!closed) {
@@ -213,7 +220,7 @@ float mercArmourReachMm(suit::SuitType suit, BodyPartKind kind) {
     }
     auto const worn = [](bool set, double reach) { return set ? reach : 0.0; };
     double const limb_reach = seat + t + (e * (near_radius + seat + t));
-    double const torso_reach = seat + (3.0 * t);
+    double const torso_reach = seat + (3.0 * t) + k_merc_lower_torso_stand_off_mm;
     switch (kind) {
         case BodyPartKind::k_forearm:
             return static_cast<float>(t + (e * (near_radius + t)));
@@ -226,7 +233,8 @@ float mercArmourReachMm(suit::SuitType suit, BodyPartKind kind) {
             return static_cast<float>(worn(armour.thighs, limb_reach));
         case BodyPartKind::k_chest:
             return static_cast<float>(
-                torso_reach + worn(armour.chest_shell, gaps + (2.0 * mm_of(k_chest_shell_layer))));
+                seat + (3.0 * t) + k_merc_chest_stand_off_mm +
+                worn(armour.chest_shell, gaps + t + (2.0 * mm_of(k_chest_shell_layer))));
         case BodyPartKind::k_abdomen:
             return static_cast<float>(worn(armour.abdomen_plate, torso_reach));
         case BodyPartKind::k_pelvis:
