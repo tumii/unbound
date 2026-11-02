@@ -24,7 +24,6 @@
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
-#include "src/unbound/render/core_muscle.hpp"
 #include "src/unbound/render/course_prop.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
@@ -224,8 +223,7 @@ void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
         if (draw.translucent) {
             entity_renderer.addTranslucentRigidMesh(
                 draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right), toRenderDir(draw.up),
-                toRenderDir(draw.forward), palette, unbound::render3d::k_core_dome_alpha,
-                suitMeshGlow(), draw.skin);
+                toRenderDir(draw.forward), palette, k_core_dome_alpha, suitMeshGlow(), draw.skin);
             continue;
         }
         entity_renderer.addRigidMesh(draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right),
@@ -1873,10 +1871,9 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
             }
         }
         if (mesh_model && meshes.shell_mesh[s][piece.part_index].has_value()) {
-            entity_renderer.addTranslucentRigidMesh(*meshes.shell_mesh[s][piece.part_index], origin,
-                                                    right, up, forward, palette,
-                                                    unbound::render3d::k_core_dome_alpha * alpha,
-                                                    glow, unbound::render3d::SkinPattern::k_none);
+            entity_renderer.addTranslucentRigidMesh(
+                *meshes.shell_mesh[s][piece.part_index], origin, right, up, forward, palette,
+                k_core_dome_alpha * alpha, glow, unbound::render3d::SkinPattern::k_none);
         }
     }
 }

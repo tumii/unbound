@@ -304,10 +304,20 @@ inline constexpr int k_core_dome_segments = 48;
 inline constexpr float k_core_dome_gap_mm = 4.0f;
 inline constexpr float k_core_dome_thickness_mm = 6.0f;
 
-/// \brief The draw alpha of the CORE heavy's dome shells: the muscles read through them.
-inline constexpr float k_core_dome_alpha = 0.45f;
+/// \brief The bounds a dome keeps: how far (mm) by its site's outside function any inner-face grid
+///   point and any outer-ring point stands off, and the most two neighbouring grid vertices'
+///   normals turn (degrees).
+inline constexpr double k_core_dome_standoff_max_mm = 32.0;
+inline constexpr double k_core_dome_rim_standoff_max_mm = 14.0;
+inline constexpr double k_core_dome_turn_max_deg = 13.0;
 
-/// \brief The triangle budget of one CORE suit's anatomy bases together.
+/// \brief The band along a dome's edge: width along the outer face and height over it (mm), wide
+///   enough to stay a closed line at 5 m.
+inline constexpr float k_core_dome_rim_width_mm = 14.0f;
+inline constexpr float k_core_dome_rim_lift_mm = 1.0f;
+
+/// \brief The triangle budget of one CORE suit's anatomy bases together. The heavy's shells and
+///   rim bands lie outside it: `k_core_dome_rings` and `k_core_dome_segments` fix their count.
 inline constexpr std::size_t k_core_skin_suit_triangle_max = 72000;
 
 namespace detail {
