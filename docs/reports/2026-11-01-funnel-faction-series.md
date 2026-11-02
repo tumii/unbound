@@ -1,6 +1,6 @@
 # Run log: spawn funnel and faction series (2026-11-01)
 
-Next: D21, O11
+Next: D22, O11
 
 Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins, skins-merc-core, helmet-core, helmet-merc, armour-merc, armour-core, armour-core-domes, arms-core, arms-deep, thrusters.
 
@@ -26,6 +26,7 @@ Plans, in run order: spawn-funnel 1, 3, 2, 4, 5, then faction style-axis, skins,
 - D18: Helmet-merc: inside `head_reach` the blades did not read at all, so I let them pass it (1.75 reach, tip azimuth 150, root 100), overriding the plan's Out. The arm layout was not re-searched; filed 26-11-02-00.
 - D19: Armour-merc left the plan's shape well behind: flat fitted planes with skirts instead of cast plates, single slab shells instead of double, glow weight 0.1 instead of 0.3, radial end normals, shoulder and chin as fitted planes. Each came from an art blocker. Third round taken with your approval.
 - D20: Arms-core ran beside the armour chain. Its coder branched from the armour tip because a spawn inherits my worktree, so it merges after armour-merc.
+- D21: Arms-core overrode the plan on stripes (dark shade, thinner, centre on the surface, mitred, peak 0.75 instead of `k_glow_tube_stripe`) and on the interior tangent rule (weighted to the short span, the plan had it as decided), on the critic's and reviewer's findings. Later plans inherit `addStripedTube` as changed.
 
 ## Open points for the developer
 
@@ -107,3 +108,9 @@ Checklist: issues touched (26-11-02-00, link); PLAYTEST touched; MAP touched; ST
 MERC's bone-white faceted plates per class, self-glow bit on forearm and shin. Three rounds (the third approved) on a shadowed variable that also moved DEEP's boots, rims, floating plates and chin. Critic and reviewer mergeable; leftovers filed.
 MERGED e1575e5, 522 + 2.
 Checklist: issues touched (26-11-02-01, link); PLAYTEST touched; MAP touched (`merc_armour_mesh`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
+
+### faction-arms-core
+
+CORE tentacle arms with three stripes and the old gripper, new `tube_path` leaf. Two rounds: stripes clipped white and stood proud, then dashed at grazing angles; fixed by mitred points and a lower peak. Critic and reviewer mergeable. Each utility arm is about 6x today's triangles.
+MERGED 23ab41d, 523 + 2.
+Checklist: issues touched (26-11-02-02, link; 26-10-19-03 note); PLAYTEST touched (P-ARM-34 to 36); MAP touched (`tube_path`); STATUS deferred (D12); KEYS unchanged; plan deleted; worktree and branch removed.
