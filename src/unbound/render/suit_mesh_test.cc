@@ -26,6 +26,7 @@
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/core_muscle.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
@@ -393,7 +394,8 @@ double outside(BodyPart const& part, V3 const& p, double overshoot = 0.0) {
     double const point[3] = {p[0], p[1], p[2]};
     double const start[3] = {a[0], a[1], a[2]};
     double const end[3] = {b[0], b[1], b[2]};
-    return detail::roundConeDistanceMm(point, start, end, mmOf(part.radius), mmOf(part.end_radius));
+    return unbound::detail::roundConeDistanceMm(point, start, end, mmOf(part.radius),
+                                                mmOf(part.end_radius));
 }
 
 bool isJointSphere(BodyPartKind k) {
@@ -5413,6 +5415,224 @@ TEST(FacetedChestShellTest, ItsStandoffsArePrimary) {
     ASSERT_GE(m.vertices.size(), 144u);
     for (std::size_t v = m.vertices.size() - 144; v < m.vertices.size(); ++v) {
         EXPECT_EQ(m.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_primary));
+    }
+}
+
+// --- k_grown_muscle ---
+
+render::SuitMeshStyle grownStyle() { return render::factionStyle(render::Faction::k_core).mesh; }
+
+std::array<SuitPartMeshes, k_body_part_max> const& cachedGrown(suit::SuitType suit) {
+    static std::array<std::array<SuitPartMeshes, k_body_part_max>, 3> const k_layers{
+        buildSuitMeshes(suit::SuitType::k_light, grownStyle()),
+        buildSuitMeshes(suit::SuitType::k_medium, grownStyle()),
+        buildSuitMeshes(suit::SuitType::k_heavy, grownStyle())};
+    return k_layers[static_cast<std::size_t>(suit)];
+}
+
+// The same suit with CORE's helmet and skin over the scale-plate armour.
+std::array<SuitPartMeshes, k_body_part_max> buildAsPlates(suit::SuitType suit) {
+    render::SuitMeshStyle style = grownStyle();
+    style.armour = render::ArmourStyle::k_scale_plates;
+    return buildSuitMeshes(suit, style);
+}
+
+class GrownMuscleTest : public ::testing::TestWithParam<suit::SuitType> {
+   protected:
+    static std::array<SuitPartMeshes, k_body_part_max> const& layers() {
+        return cachedGrown(GetParam());
+    }
+    static std::span<BodyPart const> body() { return suitCoreBody(GetParam()); }
+    static FrameOffsetMm jointOf(BodyPart const& part) {
+        return suitSkeleton(GetParam())
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    }
+    // A left part's right twin; a centre or right part itself.
+    static std::size_t twinOf(std::size_t i) {
+        if (body()[i].side != BodySide::k_left) return i;
+        for (std::size_t r = 0; r < k_body_part_max; ++r) {
+            if (body()[r].side == BodySide::k_right && body()[r].kind == body()[i].kind) return r;
+        }
+        ADD_FAILURE() << "no right twin";
+        return i;
+    }
+    // How many leading base vertices are skin: the shin's housings follow them.
+    static std::size_t skinVertices(std::size_t i) {
+        if (body()[i].kind != BodyPartKind::k_shin) return layers()[i].base.vertices.size();
+        return buildCoreSkinPartMesh(GetParam(), twinOf(i)).vertices.size();
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, GrownMuscleTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+TEST_P(GrownMuscleTest, EveryPartsArmourIsEmpty) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        expectEmpty(layers()[i].armor);
+    }
+}
+
+TEST_P(GrownMuscleTest, EveryPartIsAnOutwardMeshWithUnitNormalsWithinTheBudget) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EntityMeshData const& base = layers()[i].base;
+        EXPECT_FALSE(base.vertices.empty());
+        // ISSUE 26-11-01-08 The CORE head is 50 to 100 times heavier than the other helmets
+        if (body()[i].kind != BodyPartKind::k_head) {
+            EXPECT_LE(base.vertices.size(), k_suit_mesh_vertex_max);
+        }
+        expectIndicesValid(base);
+        expectUnitNormals(base);
+        EXPECT_GT(signedVolume6(base), 0.0);
+    }
+}
+
+TEST_P(GrownMuscleTest, AnAnatomyBaseIsTheCoreSkinFollowedOnTheShinByItsHousings) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (!hasAnatomy(body()[i].kind) || body()[i].side == BodySide::k_left) continue;
+        SCOPED_TRACE(i);
+        EntityMeshData const skin = buildCoreSkinPartMesh(GetParam(), i);
+        EntityMeshData const& base = layers()[i].base;
+        ASSERT_GE(base.vertices.size(), skin.vertices.size());
+        if (body()[i].kind != BodyPartKind::k_shin) {
+            ASSERT_EQ(base.vertices.size(), skin.vertices.size());
+        }
+        EXPECT_TRUE(std::equal(skin.indices.begin(), skin.indices.end(), base.indices.begin()));
+        for (std::size_t v = 0; v < skin.vertices.size(); ++v) {
+            EXPECT_EQ(base.vertices[v].position, skin.vertices[v].position) << v;
+            EXPECT_EQ(paletteToneOf(base.vertices[v].tone), paletteToneOf(skin.vertices[v].tone))
+                << v;
+        }
+    }
+}
+
+TEST_P(GrownMuscleTest, EveryNonAnatomyBaseIsThatOfTheScalePlateStyle) {
+    std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (hasAnatomy(body()[i].kind)) continue;
+        SCOPED_TRACE(i);
+        expectSameMeshExactly(layers()[i].base, plates[i].base);
+    }
+}
+
+TEST_P(GrownMuscleTest, EverySkinVertexLiesWithinTheReachAndACellOfTheDrawnPart) {
+    std::span<BodyPart const> const drawn = suitBody(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPartKind const kind = body()[i].kind;
+        if (!hasAnatomy(kind)) continue;
+        SCOPED_TRACE(i);
+        double const limit = static_cast<double>(coreMuscleReachMm(GetParam(), kind)) +
+                             undersuitCellMm(GetParam(), i);
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        std::size_t const count = skinVertices(i);
+        for (std::size_t v = 0; v < count; ++v) {
+            ASSERT_LE(outside(drawn[i], bodyFramePoint(layers()[i].base.vertices[v], joint)),
+                      limit);
+        }
+    }
+}
+
+// Stricter than the header's `U > cell`, which few vertices pass: every vertex over 1 mm off the
+// plain undersuit.
+TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {
+    constexpr double k_muscle_vertex_mm = 1.0;
+    suit::SuitType const suit = GetParam();
+    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPartKind const kind = body()[i].kind;
+        bool const torso = kind == BodyPartKind::k_chest || kind == BodyPartKind::k_abdomen ||
+                           kind == BodyPartKind::k_pelvis || kind == BodyPartKind::k_yoke ||
+                           kind == BodyPartKind::k_thigh;
+        bool const limb = kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_forearm ||
+                          kind == BodyPartKind::k_shin;
+        if (!torso && !limb) continue;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        std::size_t const count = skinVertices(i);
+        for (std::size_t v = 0; v < count; ++v) {
+            V3 const p = bodyFramePoint(layers()[i].base.vertices[v], joint);
+            if (undersuitOutsideMm(suit, i, p[0], p[1], p[2]) <= k_muscle_vertex_mm) continue;
+            ++checked;
+            Vec3<double> const q{p[0], p[1], p[2]};
+            if (torso) EXPECT_LE(exhaustCarveMm(rays, q), 0.0) << v;
+            for (ArmLayoutStow const& s : stows) {
+                for (std::size_t k = 0; k < s.solid_count; ++k) {
+                    EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << v;
+                }
+            }
+            for (ThrusterGeometry const& pod : pods) {
+                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol)
+                    << v;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST_P(GrownMuscleTest, ALeftPartsBaseIsItsRightTwinsMirroredInX) {
+    int pairs = 0;
+    for (std::size_t l = 0; l < k_body_part_max; ++l) {
+        if (body()[l].side != BodySide::k_left) continue;
+        ++pairs;
+        SCOPED_TRACE(l);
+        EntityMeshData const& left = layers()[l].base;
+        EntityMeshData const& right = layers()[twinOf(l)].base;
+        ASSERT_EQ(left.vertices.size(), right.vertices.size());
+        ASSERT_EQ(left.indices.size(), right.indices.size());
+        for (std::size_t v = 0; v < left.vertices.size(); ++v) {
+            EXPECT_FLOAT_EQ(left.vertices[v].position[0], -right.vertices[v].position[0]);
+            EXPECT_FLOAT_EQ(left.vertices[v].position[1], right.vertices[v].position[1]);
+            EXPECT_FLOAT_EQ(left.vertices[v].position[2], right.vertices[v].position[2]);
+            EXPECT_FLOAT_EQ(left.vertices[v].normal[0], -right.vertices[v].normal[0]);
+            EXPECT_EQ(left.vertices[v].tone, mirroredTone(right.vertices[v].tone));
+        }
+        for (std::size_t t = 0; t < triangleCount(left); ++t) {
+            EXPECT_EQ(left.indices[3 * t], right.indices[3 * t]);
+            EXPECT_EQ(left.indices[3 * t + 1], right.indices[3 * t + 2]);
+            EXPECT_EQ(left.indices[3 * t + 2], right.indices[3 * t + 1]);
+        }
+    }
+    EXPECT_EQ(pairs, static_cast<int>(k_body_side_part_count));
+}
+
+TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
+    ASSERT_TRUE(skinOnSuit(grownStyle().skin, armorLayout(GetParam()).scale_mail));
+    int mailed = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        bool const mail = scaleMailCovers(body()[i].kind);
+        std::size_t const twin = twinOf(i);
+        std::uint32_t expected = 0u;
+        if (mail) {
+            ++mailed;
+            expected = mailTone(MeshTone::k_undersuit, documentedMailAxis(body()[twin]));
+            if (twin != i) expected = mirroredTone(expected);
+        }
+        std::size_t const skin = mail ? skinVertices(i) : 0;
+        EntityMeshData const& base = layers()[i].base;
+        for (std::size_t v = 0; v < base.vertices.size(); ++v) {
+            if (v < skin) {
+                EXPECT_EQ(base.vertices[v].tone, expected) << v;
+            } else {
+                EXPECT_FALSE(mailAxisOf(base.vertices[v].tone).has_value()) << v;
+            }
+        }
+    }
+    EXPECT_GT(mailed, 0);
+}
+
+TEST_P(GrownMuscleTest, TwoCallsGiveIdenticalBases) {
+    std::array<SuitPartMeshes, k_body_part_max> const again =
+        buildSuitMeshes(GetParam(), grownStyle());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        expectSameMeshExactly(again[i].base, layers()[i].base);
     }
 }
 

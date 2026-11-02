@@ -1443,6 +1443,24 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "core_muscle_test",
+    srcs = ["core_muscle_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":core_muscle",
+        ":entity_vertex",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
@@ -1533,6 +1551,7 @@ cc_test(
     srcs = ["suit_mesh_test.cc"],
     deps = [
         ":anatomy_mesh",
+        ":core_muscle",
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
