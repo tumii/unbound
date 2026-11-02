@@ -206,11 +206,12 @@ TEST(ApplyShockwavePushesTest, DamagePercentDealsItsShareOfBluntHitpointsShieldF
     ASSERT_GT(expected, shield);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.shield, 0);
-    EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - (expected - shield));
+    std::int32_t const reduction = suit::describe(k_suit).armor_damage_reduction;
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - (expected - shield - reduction));
     ASSERT_EQ(r.damage.size(), 1U);
     EXPECT_EQ(r.damage[0].source_owner, k_shooter);
     EXPECT_EQ(r.damage[0].target_agent, 7U);
-    EXPECT_EQ(r.damage[0].amount, expected);
+    EXPECT_EQ(r.damage[0].amount, expected - reduction);
     EXPECT_EQ(r.damage[0].source, DamageSource::k_projectile);
     EXPECT_EQ(r.damage[0].weapon, k_w);
     EXPECT_EQ(r.damage[0].projectile_id, parts[0].spawn.id) << "the shockwave part's id";
@@ -233,7 +234,8 @@ TEST(ApplyShockwavePushesTest, TeammateWithFriendlyFireOnTakesTheRowsShareAndIsP
     std::vector<PlayerState> agents{agentAt(7, 0, 0, 1)};
     SessionRules rules;
     rules.friendly_fire = true;
-    std::int32_t const expected = rowShareOf(shockwavePush(parts[0], now()));
+    std::int32_t const expected =
+        rowShareOf(shockwavePush(parts[0], now())) - suit::describe(k_suit).armor_damage_reduction;
     ASSERT_GT(expected, 0);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - expected);
@@ -249,7 +251,8 @@ TEST(ApplyShockwavePushesTest, TheShootersOwnReboundDamagesItEvenWithFriendlyFir
     std::vector<PlayerState> agents{agentAt(k_shooter, 0)};
     SessionRules rules;
     rules.friendly_fire = false;
-    std::int32_t const expected = rowShareOf(shockwavePush(parts[0], now()));
+    std::int32_t const expected =
+        rowShareOf(shockwavePush(parts[0], now())) - suit::describe(k_suit).armor_damage_reduction;
     ASSERT_GT(expected, 0);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - expected);
@@ -646,11 +649,12 @@ TEST(LateShockwaveSweepTest, ALatePushDealsItsTicksDamageShareShieldFirst) {
     ASSERT_GT(expected, shield);
     PushOutput const r = pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago)}, rules);
     EXPECT_EQ(agents[0].live.vitals.shield, 0);
-    EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - (expected - shield));
+    std::int32_t const reduction = suit::describe(k_suit).armor_damage_reduction;
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - (expected - shield - reduction));
     ASSERT_EQ(r.damage.size(), 1U);
     EXPECT_EQ(r.damage[0].target_agent, 7U);
     EXPECT_EQ(r.damage[0].source_owner, k_shooter);
-    EXPECT_EQ(r.damage[0].amount, expected);
+    EXPECT_EQ(r.damage[0].amount, expected - reduction);
 }
 
 TEST(LateShockwaveSweepTest, AFreeFlagRoundIsCrossedWhereItStoodAtTheSweepsTick) {

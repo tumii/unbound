@@ -4050,7 +4050,8 @@ TEST(ApplyDamageTest, OverflowPastShieldReachesArmor) {
     applyDamage(state, 80, tickFromNanos(1'000'000'000));
 
     EXPECT_EQ(state.live.vitals.shield, 0);
-    EXPECT_EQ(state.live.vitals.armor, 470);  // 30 overflow
+    std::int32_t const reduction = suit::describe(state.spawn.suit_type).armor_damage_reduction;
+    EXPECT_EQ(state.live.vitals.armor, 500 - (30 - reduction));
 }
 
 TEST(ApplyDamageTest, ArmorFloorsAtZeroRatherThanGoingNegative) {
@@ -5978,13 +5979,15 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    EXPECT_EQ(agents[1].live.vitals.armor, std::max(0, 500 - meleePushDamage(spec)));
+    std::int32_t const demand =
+        meleePushDamage(spec) - suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
+    EXPECT_EQ(agents[1].live.vitals.armor, std::max(0, 500 - demand));
     EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]), agents[1].live.body.velocity.x,
                          1.0 * mm / s);
     ASSERT_EQ(dmg.size(), 1u);
     EXPECT_EQ(dmg[0].source_owner, 1u);
     EXPECT_EQ(dmg[0].target_agent, 2u);
-    EXPECT_EQ(dmg[0].amount, meleePushDamage(spec));
+    EXPECT_EQ(dmg[0].amount, demand);
 }
 
 // events.hpp's DamageEvent::position/velocity: for a melee hit, position is the attacker's own
@@ -6012,7 +6015,8 @@ TEST(ResolveMeleeHitsTest,
 
 // The blade costs a light and a heavy the same armor (shield
 // untouched) and knocks them back in the inverse ratio of their masses.
-TEST(ResolveMeleeHitsTest, BladeOnALightAndAHeavyCostsEqualArmorAndKnocksBackInInverseMassRatio) {
+TEST(ResolveMeleeHitsTest,
+     BladeOnALightAndAHeavyCostsTheSameDemandAndKnocksBackInInverseMassRatio) {
     auto const swing_at = [](suit::SuitType suit) {
         PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
         target.spawn.suit_type = suit;
@@ -6026,7 +6030,8 @@ TEST(ResolveMeleeHitsTest, BladeOnALightAndAHeavyCostsEqualArmorAndKnocksBackInI
     auto const [light_loss, light] = swing_at(suit::SuitType::k_light);
     auto const [heavy_loss, heavy] = swing_at(suit::SuitType::k_heavy);
     ASSERT_GT(light_loss, 0);
-    EXPECT_EQ(light_loss, heavy_loss);
+    EXPECT_EQ(light_loss + suit::describe(suit::SuitType::k_light).armor_damage_reduction,
+              heavy_loss + suit::describe(suit::SuitType::k_heavy).armor_damage_reduction);
     EXPECT_EQ(light.live.vitals.shield, k_shield_max_hitpoints);
     EXPECT_EQ(heavy.live.vitals.shield, k_shield_max_hitpoints);
     double const mass_ratio = (suit::describe(suit::SuitType::k_light).mass /
@@ -6231,7 +6236,8 @@ TEST(ResolveMeleeHitsTest,
 
     std::int32_t const expected_damage =
         shockHitpoints(starting_energy, 1.0) +
-        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance)) -
+        suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
     ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
         << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].live.vitals.armor, 500 - expected_damage);
@@ -6257,7 +6263,9 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsOnlyItsPushDamageAndSt
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
     std::int32_t const push_damage = meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
-    EXPECT_EQ(agents[1].live.vitals.armor, 500 - push_damage)
+    EXPECT_EQ(
+        agents[1].live.vitals.armor,
+        500 - (push_damage - suit::describe(agents[1].spawn.suit_type).armor_damage_reduction))
         << "shockHitpoints(0, 1.0) is 0 -- only the lance's own push damage is removed";
     EXPECT_EQ(agents[1].live.vitals.overcharge_remaining_ns, k_overcharge_ns)
         << "a zero-energy target is still grounded (overcharged) by a landed swing";
@@ -6979,7 +6987,8 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
 
     std::int32_t const expected_damage =
         shockHitpoints(starting_energy, 1.0) +
-        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance)) -
+        suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
     ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
         << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].live.vitals.armor, 500 - expected_damage);
@@ -7387,8 +7396,8 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     PlayerState target = freshAgent();
     target.spawn.agent_id = 2;
     target.live.body.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
-    target.live.vitals.armor =
-        meleePushDamage(meleeOf(weapon::WeaponType::k_melee));  // exactly lethal for this one hit
+    target.live.vitals.armor = meleePushDamage(meleeOf(weapon::WeaponType::k_melee)) -
+                               suit::describe(target.spawn.suit_type).armor_damage_reduction;
     world.agents = {attacker, target};
 
     PlayerInputState attacker_input;
