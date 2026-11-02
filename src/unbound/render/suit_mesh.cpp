@@ -14,6 +14,7 @@
 #include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/core_muscle.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
@@ -2396,7 +2397,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         FrameOffsetMm const joint = skeleton.joint[toUnderlying(bone)];
         meshes[i] = partMesh(part, joint, context);
         if (hasAnatomy(part.kind)) {
-            meshes[i].base = buildUndersuitPartMesh(suit, i);
+            meshes[i].base = style.armour == render::ArmourStyle::k_grown_muscle
+                                 ? buildCoreSkinPartMesh(suit, i)
+                                 : buildUndersuitPartMesh(suit, i);
             if (skinOnSuit(style.skin, layout.scale_mail) && scaleMailCovers(part.kind)) {
                 std::uint32_t const tone = mailTone(MeshTone::k_undersuit, mailAxis(part, joint));
                 for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
@@ -2412,6 +2415,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         if (style.armour == render::ArmourStyle::k_faceted_plates) {
             meshes[i].armor = mercPartArmour(part, joint, context, suit, meshes[i].base);
         }
+        if (style.armour == render::ArmourStyle::k_grown_muscle) meshes[i].armor = {};
     }
     auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {
         std::vector<SkinLink> links;
