@@ -44,6 +44,9 @@
 // points toward increasing arc on every axis and through a mirroring draw.
 // With view.w 0 a mail fragment draws as its palette tone.
 //
+// A vertex with tone bit 6 set glows faintly in its own colour: k_tone_self_glow_weight of the
+// draw's emissive peak, whatever tone_glow says for its tone.
+//
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
 // fragment uniform buffers live in set = 3. Pushed per-draw via
 // SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...) -- a std140 vec4[4]
@@ -74,6 +77,8 @@ const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);  // normalized in main()
 
 // The skin pattern values and the pattern constants; source: render/mail_pattern.hpp. Keep the two in sync.
 const int k_skin_none = 0;
+// The self-glow share; source: render/entity_vertex.hpp. Keep the two in sync.
+const float k_tone_self_glow_weight = 0.3;
 const int k_skin_plate_mail = 1;
 const int k_skin_hex_lattice = 2;
 const int k_skin_rough_skin = 3;
@@ -312,8 +317,9 @@ void main() {
         rim_weight =
             pow(max(1.0 - abs(dot(n, u.glow.yzw / rim_exponent)), 0.0), rim_exponent);
     }
+    float self_glow = (v_tone & 0x40u) != 0u ? k_tone_self_glow_weight : 0.0;
     vec3 emissive = peak_channel > 0.0
-                        ? color.rgb / peak_channel * (u.glow.x * u.tone_glow[tone] * rim_weight * emissive_scale)
+                        ? color.rgb / peak_channel * (u.glow.x * (u.tone_glow[tone] + self_glow) * rim_weight * emissive_scale)
                         : vec3(0.0);
     out_color = vec4(lit + emissive + seam_glow, color.a);
 }
