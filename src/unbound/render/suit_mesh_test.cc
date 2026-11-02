@@ -5878,9 +5878,6 @@ INSTANTIATE_TEST_SUITE_P(EverySuit, GrownMuscleTest,
 TEST_P(GrownMuscleTest, EveryPartsArmourIsEmpty) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        if (GetParam() == suit::SuitType::k_heavy && !layers()[i].shell.vertices.empty()) {
-            continue;
-        }
         expectEmpty(layers()[i].armor);
     }
 }
@@ -6084,6 +6081,145 @@ TEST_P(GrownMuscleTest, TwoCallsGiveIdenticalBases) {
     }
 }
 
+// --- k_grown_muscle: the skin boot ---
+
+TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSize) {
+    int feet = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_foot) continue;
+        ++feet;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = layers()[i].base;
+        ASSERT_GT(m.vertices.size(), 2u);
+        std::size_t const points = m.vertices.size() - 2;
+        auto const segments = static_cast<std::size_t>(k_loft_segments);
+        EXPECT_EQ(points % segments, 0u);
+        EXPECT_EQ(triangleCount(m), 2 * points);
+        expectIndicesValid(m);
+        expectUnitNormals(m);
+        expectClosedByIndex(m);
+        EXPECT_GT(signedVolume6(m), 0.0);
+    }
+    EXPECT_EQ(feet, 2);
+}
+
+// The faceted boot's 8 ring points are among the smooth boot's 24, so the shape stays the boot's.
+TEST_P(GrownMuscleTest, TheSkinBootRunsThroughTheRingsOfTheFacetedBoot) {
+    std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
+    std::size_t const i = rightIndex(BodyPartKind::k_foot);
+    EntityMeshData const& smooth = layers()[i].base;
+    EntityMeshData const& faceted = plates[i].base;
+    ASSERT_FALSE(faceted.vertices.empty());
+    for (EntityVertex const& f : faceted.vertices) {
+        EXPECT_TRUE(std::any_of(
+            smooth.vertices.begin(), smooth.vertices.end(),
+            [&f](EntityVertex const& v) { return dist(v3(v.position), v3(f.position)) < k_tol; }));
+    }
+    for (EntityVertex const& v : smooth.vertices) {
+        EXPECT_TRUE(std::any_of(faceted.vertices.begin(), faceted.vertices.end(),
+                                [&v](EntityVertex const& f) {
+                                    return std::abs(v.position[2] - f.position[2]) < k_tol;
+                                }));
+    }
+}
+
+TEST_P(GrownMuscleTest, TheSkinBootsLowestVerticesLieOnTheBootsBottomFace) {
+    std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
+    auto const lowest = [](EntityMeshData const& m) {
+        double low = std::numeric_limits<double>::max();
+        for (EntityVertex const& v : m.vertices) {
+            low = std::min(low, static_cast<double>(v.position[1]));
+        }
+        return low;
+    };
+    std::size_t const i = rightIndex(BodyPartKind::k_foot);
+    EXPECT_NEAR(lowest(layers()[i].base), lowest(plates[i].base), k_tol);
+}
+
+TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
+    std::size_t const i = rightIndex(BodyPartKind::k_foot);
+    EntityMeshData const& base = layers()[i].base;
+    EntityMeshData baked = base;
+    bakeSkinRing(baked, MeshAxis::k_pos_z);
+    for (std::size_t v = 0; v < base.vertices.size(); ++v) {
+        EntityVertex const& got = base.vertices[v];
+        EXPECT_EQ(got.tone, mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z)) << v;
+        EXPECT_NEAR(std::hypot(got.skin_ring[0], got.skin_ring[1]), 1.0, 1e-5) << v;
+        EXPECT_GT(got.skin_girth_mm, 0.0f) << v;
+        EXPECT_EQ(got.skin_ring, baked.vertices[v].skin_ring) << v;
+        EXPECT_EQ(got.skin_girth_mm, baked.vertices[v].skin_girth_mm) << v;
+        EXPECT_EQ(got.skin_t_mm, baked.vertices[v].skin_t_mm) << v;
+    }
+}
+
+TEST_P(GrownMuscleTest, TheLeftFootIsTheRightMirroredWithItsRingStillTurningAboutTheAxis) {
+    std::size_t const r = rightIndex(BodyPartKind::k_foot);
+    std::size_t l = r;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind == BodyPartKind::k_foot && body()[i].side == BodySide::k_left) l = i;
+    }
+    ASSERT_NE(l, r);
+    EntityMeshData const& left = layers()[l].base;
+    EntityMeshData const& right = layers()[r].base;
+    ASSERT_EQ(left.vertices.size(), right.vertices.size());
+    for (std::size_t v = 0; v < left.vertices.size(); ++v) {
+        EntityVertex const& a = left.vertices[v];
+        EntityVertex const& b = right.vertices[v];
+        EXPECT_FLOAT_EQ(a.normal[1], b.normal[1]) << v;
+        EXPECT_FLOAT_EQ(a.normal[2], b.normal[2]) << v;
+        EXPECT_EQ(a.tone, b.tone) << v;
+        EXPECT_FLOAT_EQ(a.skin_ring[0], b.skin_ring[0]) << v;
+        EXPECT_FLOAT_EQ(a.skin_ring[1], -b.skin_ring[1]) << v;
+        EXPECT_FLOAT_EQ(a.skin_girth_mm, b.skin_girth_mm) << v;
+        EXPECT_FLOAT_EQ(a.skin_t_mm, b.skin_t_mm) << v;
+    }
+}
+
+TEST_P(GrownMuscleTest, EverySkinBootVertexLiesInsideTheDrawnFoot) {
+    int feet = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_foot) continue;
+        ++feet;
+        SCOPED_TRACE(i);
+        BodyPart const& drawn = suitBody(GetParam())[i];
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        for (EntityVertex const& v : layers()[i].base.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            EXPECT_LE(bodyPartOutsideMm(drawn, p[0], p[1], p[2]),
+                      k_suit_mesh_envelope_tolerance_mm);
+        }
+    }
+    EXPECT_EQ(feet, 2);
+}
+
+// The skin boot is `k_grown_muscle`'s alone: every other armour style keeps the plain faceted boot,
+// whatever skin it wears, and they all keep the same one.
+TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysThePlainFacetedOne) {
+    std::array<SuitPartMeshes, k_body_part_max> const merc =
+        buildSuitMeshes(GetParam(), render::factionStyle(render::Faction::k_merc).mesh);
+    std::array<SuitPartMeshes, k_body_part_max> const deep =
+        buildSuitMeshes(GetParam(), render::factionStyle(render::Faction::k_deep).mesh);
+    std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
+    int feet = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_foot) continue;
+        ++feet;
+        SCOPED_TRACE(i);
+        for (auto const* style : {&merc, &deep, &plates}) {
+            EntityMeshData const& m = (*style)[i].base;
+            ASSERT_FALSE(m.vertices.empty());
+            expectHardEdged(m);
+            expectClosedByPosition(m);
+            for (EntityVertex const& v : m.vertices) {
+                EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_primary));
+            }
+        }
+        expectSameMeshExactly(merc[i].base, deep[i].base);
+        expectSameMeshExactly(merc[i].base, plates[i].base);
+    }
+    EXPECT_EQ(feet, 2);
+}
+
 // --- k_grown_muscle: the heavy's dome shells ---
 
 constexpr std::array<BodyPartKind, 5> k_dome_kinds = {
@@ -6283,7 +6419,7 @@ TEST(CoreDomeShellTest, NoPartHasArmourAndEveryShellVertexIsEmissive) {
         SCOPED_TRACE(i);
         expectEmpty(domeLayers()[i].armor);
         for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
-            EXPECT_EQ(paletteToneOf(v.tone), MeshTone::k_emissive);
+            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
         }
     }
 }
@@ -6407,6 +6543,52 @@ TEST(CoreDomeShellTest, EveryShellVertexKeepsItsClearancesAtRest) {
             }
             for (ThrusterGeometry const& pod : pods) {
                 EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol);
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// The clause states vertices; the orb and column solids are curved, so a chord between two clear
+// vertices could still cut one: the interior of every triangle is sampled too.
+TEST(CoreDomeShellTest, EveryShellSurfaceKeepsItsClearancesBetweenItsVertices) {
+    std::vector<ExhaustRay> const rays = suitExhaustRays(k_dome_suit);
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(k_dome_suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(k_dome_suit);
+    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
+    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
+    constexpr int k_steps = 4;
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EntityMeshData const& shell = domeLayers()[i].shell;
+        FrameOffsetMm const joint = domeJoint(body[i]);
+        for (std::size_t t = 0; t < triangleCount(shell); ++t) {
+            V3 const a = v3(shell.vertices[shell.indices[3 * t]].position);
+            V3 const b = v3(shell.vertices[shell.indices[(3 * t) + 1]].position);
+            V3 const c = v3(shell.vertices[shell.indices[(3 * t) + 2]].position);
+            for (int u = 0; u <= k_steps; ++u) {
+                for (int w = 0; u + w <= k_steps; ++w) {
+                    V3 const local = add(a, add(scale(sub(b, a), double(u) / k_steps),
+                                                scale(sub(c, a), double(w) / k_steps)));
+                    EntityVertex sample{};
+                    sample.position = {static_cast<float>(local[0]), static_cast<float>(local[1]),
+                                       static_cast<float>(local[2])};
+                    V3 const p = bodyFramePoint(sample, joint);
+                    Vec3<double> const q{p[0], p[1], p[2]};
+                    ++checked;
+                    ASSERT_LE(exhaustCarveMm(rays, q), 0.0) << t;
+                    for (ArmLayoutStow const& s : stows) {
+                        for (std::size_t k = 0; k < s.solid_count; ++k) {
+                            ASSERT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << t;
+                        }
+                    }
+                    for (ThrusterGeometry const& pod : pods) {
+                        ASSERT_GE(dist(p, rfu(pod.center)),
+                                  mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol)
+                            << t;
+                    }
+                }
             }
         }
     }

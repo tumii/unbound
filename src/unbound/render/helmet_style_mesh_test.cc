@@ -245,6 +245,13 @@ TEST_P(HelmetStyleTest, TheDomesAreLargerThanTheSmallOpticsAndDisjoint) {
     EXPECT_GT(dist(right.center, left.center), 2.0 * right.radius);
 }
 
+TEST_P(HelmetStyleTest, TheDomeRadiusIsItsShareOfTheHelmetHalfWidth) {
+    double const half_right = mmOf(suitGeometry(suit()).body_proportions.helmet_half.right);
+    for (HelmetDome const& dome : coreHelmetDomes(suit())) {
+        EXPECT_DOUBLE_EQ(dome.radius, k_core_dome_radius_share * half_right);
+    }
+}
+
 TEST_P(HelmetStyleTest, TwoDomeCastsAreIdentical) {
     auto const a = coreHelmetDomes(suit());
     auto const b = coreHelmetDomes(suit());
