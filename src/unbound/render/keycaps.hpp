@@ -29,6 +29,11 @@ struct Keycap {
     int row = 0;
 };
 
+/// \brief The opaque near-white a lit key cap fills with where a caller wants the shared glow
+///   look (the funnel's glowing rows); with the cap's near-black lit text it stays legible whatever
+///   the UI theme.
+inline constexpr ImVec4 k_keycap_glow_fill{0.92f, 0.92f, 0.92f, 1.0f};
+
 /// \brief Draws `caps` as `cap_px` squares on a grid whose (0, 0) cell's top-left is `origin`,
 ///   `gap_px` between cells; a lit cap fills `lit_color` with dark text, an unlit one dark grey
 ///   with light text; `key_name` is drawn at 9 px in the cap's lower-left corner when
@@ -43,6 +48,8 @@ struct Keycap {
 ///   never drawn running into a neighbouring cap.
 /// \detail Every colour's alpha (fill, lit fill, border, label and key name) is multiplied by
 ///   `alpha`; `alpha == 1` draws exactly what the call without it draws.
+///   Positions are used as given: a caller wanting crisp one-pixel borders passes a whole-pixel
+///   `origin` and `cap_px`.
 /// \pre `cap_px > 0`; `gap_px >= 0`; `draw_list` non-null; `0 <= alpha <= 1`.
 void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_px,
                  std::span<Keycap const> caps, bool show_key_names, ImU32 lit_color,

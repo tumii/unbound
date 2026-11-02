@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -309,12 +310,12 @@ void drawRowList(LoadoutScreen* screen) {
         ImGui::PushID(i);
         std::string const number = std::to_string(i);
         render::Keycap const cap{number, {}, screen->selected_row == i, 0, 0};
-        float const cap_px = ImGui::GetTextLineHeight();
+        float const cap_px = std::round(ImGui::GetTextLineHeight());
+        ImVec2 const cap_origin = ImGui::GetCursorScreenPos();
         render::drawKeycaps(
-            ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), cap_px, 0.0f,
-            std::span(&cap, 1), false,
-            ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]),
-            ImGui::GetStyle().Alpha);
+            ImGui::GetWindowDrawList(), ImVec2(std::round(cap_origin.x), std::round(cap_origin.y)),
+            cap_px, 0.0f, std::span(&cap, 1), false,
+            ImGui::ColorConvertFloat4ToU32(render::k_keycap_glow_fill), ImGui::GetStyle().Alpha);
         ImGui::Dummy(ImVec2(cap_px, cap_px));
         ImGui::SameLine();
         if (ImGui::Selectable(row.name.c_str(), screen->selected_row == i)) {
