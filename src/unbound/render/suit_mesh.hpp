@@ -266,7 +266,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_head` exception), unit normals, every tone's
 ///     palette index (`paletteToneOf`) a `MeshTone` value, mail bits only as stated above,
 ///     counter-clockwise seen from outside (positive enclosed volume);
-///   - anatomy base (`hasAnatomy` kinds but `k_shin`): every vertex lies within
+///   - anatomy base (`hasAnatomy` kinds): every vertex lies within
 ///     `undersuitCellMm(suit, i)` of the drawn part `suitBody(suit)[i]` (the undersuit fits in the
 ///     drawn part); the envelope clause below holds for the armour only;
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
@@ -377,9 +377,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (render/pack_ridge.hpp, the pack body cut off at the stow floor), then
 ///     `buildArmSocketMesh` of every `armSockets(suit)` entry, in every style; no housing, no
 ///     stalk tube, no emissive vertex (no other clause draws a housing or a stalk either); armour
-///     empty (the pack part stays the landmark the orbs, carrier roots and arm roots ride). At
-///     rest every ridge vertex lies at least `k_stow_gap - 1 mm` from every stow solid of
-///     `armLayoutStows(suit)` and outside every firable column;
+///     empty (the pack part stays the landmark the orbs, carrier roots and arm roots ride). No
+///     vertex of the slot, ridge or socket, lies below `suitGeometry(suit).stow_floor_up` less
+///     `k_pack_cell_mm` in the body frame. At rest every ridge vertex lies at least `k_stow_gap -
+///     1 mm` from every stow solid of `armLayoutStows(suit)` and from each solid's mirror image
+///     in `x`, and outside every firable column;
 ///   - torso plates: every torso plate below is a `buildShellPlate` grid (render/plate_mesh.hpp)
 ///     seated by casting: a cast is `surfaceHit` onto the named core parts of `suitCoreBody(suit)`
 ///     in the body frame, its point and normal then moved into the part's bone rest frame; a

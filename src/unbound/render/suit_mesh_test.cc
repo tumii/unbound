@@ -487,18 +487,7 @@ std::array<EntityMeshData, k_body_part_max> combinedLayers(
     return combined;
 }
 
-/// \brief Signed distance (mm) from body-frame point `p` to the capsule of `stalk`.
-double stalkOutsideMm(ThrusterStalk const& stalk, V3 const& p) {
-    V3 const ab = sub(stalk.to, stalk.from);
-    V3 const ap = sub(p, stalk.from);
-    double const t = std::clamp(((ap[0] * ab[0]) + (ap[1] * ab[1]) + (ap[2] * ab[2])) /
-                                    ((ab[0] * ab[0]) + (ab[1] * ab[1]) + (ab[2] * ab[2])),
-                                0.0, 1.0);
-    V3 const d{ap[0] - (ab[0] * t), ap[1] - (ab[1] * t), ap[2] - (ab[2] * t)};
-    return std::sqrt((d[0] * d[0]) + (d[1] * d[1]) + (d[2] * d[2])) - stalk.radius_mm;
-}
-
-// Every suit's meshes, built once for the whole run (the determinism tests build again).
+/// Every suit's meshes, built once for the whole run (the determinism tests build again).
 std::array<SuitPartMeshes, k_body_part_max> const& cachedLayers(suit::SuitType suit) {
     static std::array<std::array<SuitPartMeshes, k_body_part_max>, 3> const k_layers{
         buildSuitMeshes(suit::SuitType::k_light, render::SuitMeshStyle{}),
@@ -512,7 +501,6 @@ class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
     void SetUp() override {
         m_layers = cachedLayers(GetParam());
         m_meshes = combinedLayers(m_layers);
-        m_stalks = thrusterStalks(GetParam());
         m_rays = suitExhaustRays(GetParam());
     }
     std::span<BodyPart const> body() const { return suitCoreBody(GetParam()); }
@@ -522,7 +510,6 @@ class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
     }
     std::array<SuitPartMeshes, k_body_part_max> m_layers;
     std::array<EntityMeshData, k_body_part_max> m_meshes;
-    std::vector<ThrusterStalk> m_stalks;
     std::vector<ExhaustRay> m_rays;
 };
 
@@ -892,13 +879,12 @@ TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
     EntityMeshData expected = buildPackRidgeMesh(suit, chest);
-    std::size_t const shell_vertices = expected.vertices.size();
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
         SuitPartMeshes const& got = m_layers[i];
         EXPECT_TRUE(got.armor.vertices.empty());
-        EXPECT_GT(shell_vertices, 0U);
+        EXPECT_FALSE(expected.vertices.empty());
         EXPECT_LE(got.base.vertices.size(), k_suit_mesh_vertex_max);
         ASSERT_EQ(got.base.vertices.size(), expected.vertices.size());
         for (std::size_t v = 0; v < expected.vertices.size(); ++v) {
@@ -5700,8 +5686,6 @@ class GrownMuscleTest : public ::testing::TestWithParam<suit::SuitType> {
         ADD_FAILURE() << "no right part";
         return 0;
     }
-    // How many leading base vertices are skin: all of them.
-    static std::size_t skinVertices(std::size_t i) { return layers()[i].base.vertices.size(); }
 };
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, GrownMuscleTest,
@@ -5767,7 +5751,7 @@ TEST_P(GrownMuscleTest, EverySkinVertexLiesWithinTheReachAndACellOfTheDrawnPart)
         double const limit = static_cast<double>(coreMuscleReachMm(GetParam(), kind)) +
                              undersuitCellMm(GetParam(), i);
         FrameOffsetMm const joint = jointOf(body()[i]);
-        std::size_t const count = skinVertices(i);
+        std::size_t const count = layers()[i].base.vertices.size();
         for (std::size_t v = 0; v < count; ++v) {
             ASSERT_LE(outside(drawn[i], bodyFramePoint(layers()[i].base.vertices[v], joint)),
                       limit);
@@ -5793,7 +5777,7 @@ TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {
         if (!torso && !limb) continue;
         SCOPED_TRACE(i);
         FrameOffsetMm const joint = jointOf(body()[i]);
-        std::size_t const count = skinVertices(i);
+        std::size_t const count = layers()[i].base.vertices.size();
         for (std::size_t v = 0; v < count; ++v) {
             V3 const p = bodyFramePoint(layers()[i].base.vertices[v], joint);
             if (undersuitOutsideMm(suit, i, p[0], p[1], p[2]) <= k_muscle_vertex_mm) continue;
@@ -5856,7 +5840,7 @@ TEST_P(GrownMuscleTest, ACoveredPartsSkinCarriesTheMailToneAndNothingElseDoes) {
             expected = mailTone(MeshTone::k_undersuit, documentedMailAxis(body()[twin]));
             if (twin != i) expected = mirroredTone(expected);
         }
-        std::size_t const skin = mail ? skinVertices(i) : 0;
+        std::size_t const skin = mail ? layers()[i].base.vertices.size() : 0;
         EntityMeshData const& base = layers()[i].base;
         bool const forearm = body()[i].kind == BodyPartKind::k_forearm;
         BodyPart const host = anatomyHost(GetParam(), i);

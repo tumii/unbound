@@ -226,8 +226,7 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                         double const drawn =
                             posedBodyPartOutsideMm(state, BodyLayer::k_drawn, p,
                                                    Vec3<Length>{q.x * mm, q.y * mm, q.z * mm});
-                        double const value = drawn;
-                        EXPECT_LE(value, cell + k_envelope_mm) << "tick " << tick << " part " << i;
+                        EXPECT_LE(drawn, cell + k_envelope_mm) << "tick " << tick << " part " << i;
                     }
                 } else {
                     for (render3d::EntityVertex const& v : meshes[i].base.vertices) {
