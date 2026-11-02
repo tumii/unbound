@@ -855,6 +855,7 @@ cc_library(
     deps = [
         "//src/unbound/world:team_palette",
         "//src/unbound/config:loadout_config",
+        "//src/unbound/render:keycaps",
         "//src/unbound/tutorial:shell_state",
         "//src/unbound/config",
         "//src/unbound/render:api",

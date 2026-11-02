@@ -102,7 +102,8 @@ struct FunnelColumnActions {
 ///   shows a full-width button per team, labelled with the team's name and F key (teamless: one
 ///   MERC button for team 0), then AUTO and SPECTATE/FORFEIT at half width each (teamless:
 ///   spectate at full width, no AUTO; FORFEIT while ui::isLocalDuelist). The active loadout panel
-///   shows nine rows (button, suit letter, ui::suitCountText readout), a row disabled while its
+///   shows nine rows (key cap with the row number, button with the loadout's name, suit letter,
+///   ui::suitCountText readout), by ui::loadoutRowColumns, a row disabled while its
 ///   suit is closed or no team is picked, then EDIT LOADOUTS, disabled while
 ///   `!edit_loadouts_enabled`. The active spawn panel shows `spawn_text`. The chosen team (while
 ///   not watching), AUTO while pending, SPECTATE while watching and the confirmed loadout's row

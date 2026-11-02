@@ -6,9 +6,11 @@
 #include <cctype>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <string>
 
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -76,10 +78,6 @@ constexpr ImVec4 k_glow_text{0.06f, 0.06f, 0.08f, 1.0f};
 constexpr ImVec4 k_glow_fill{0.92f, 0.92f, 0.92f, 1.0f};
 /// \brief The nag border's thickness, px.
 constexpr float k_nag_border_px = 3.0f;
-/// \brief A loadout row's suit letter column width, px.
-constexpr float k_suit_letter_column_px = 16.0f;
-/// \brief A loadout row's readout column width, px.
-constexpr float k_suit_count_column_px = 56.0f;
 /// \brief The flags every window of the column shares.
 constexpr ImGuiWindowFlags k_funnel_window_flags =
     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -178,27 +176,36 @@ void drawTeamPanelBody(FunnelColumnView const& view, FunnelColumnActions const& 
 void drawLoadoutPanelBody(FunnelColumnView const& view, FunnelColumnActions const& actions) {
     float const inner_w = ImGui::GetContentRegionAvail().x;
     float const spacing = ImGui::GetStyle().ItemSpacing.x;
-    float const row_button_w =
-        inner_w - k_suit_letter_column_px - k_suit_count_column_px - (2.0f * spacing);
+    ui::LoadoutRowColumns const columns = ui::loadoutRowColumns(inner_w, spacing);
     for (int i = 1; i <= 9; ++i) {
         Loadout const loadout = loadoutFromConfig(*view.config, i);
         auto const suit_index = static_cast<std::size_t>(loadout.suit);
-        std::string const label = std::to_string(i) + "  " + loadoutName(*view.config, i);
+        std::string const label = loadoutName(*view.config, i);
+        std::string const number = std::to_string(i);
         bool const glowing = view.funnel.loadout_confirmed && view.selected_loadout == i;
         ImGui::PushID(i);
         ImGui::BeginDisabled(!view.suit_open[suit_index] || !view.funnel.team.has_value());
+        ImVec2 const row_origin = ImGui::GetCursorScreenPos();
+        render::Keycap const cap{number, {}, glowing, 0, 0};
+        render::drawKeycaps(ImGui::GetWindowDrawList(),
+                            ImVec2(row_origin.x + columns.key_x, row_origin.y), columns.key_w, 0.0f,
+                            std::span(&cap, 1), false, ImGui::ColorConvertFloat4ToU32(k_glow_fill),
+                            ImGui::GetStyle().Alpha);
+        ImGui::Dummy(ImVec2(columns.key_w, ui::k_funnel_loadout_row_height_px));
+        ImGui::SameLine();
         bool const clicked =
-            glowButton(label.c_str(), ImVec2(row_button_w, ui::k_funnel_loadout_row_height_px),
+            glowButton(label.c_str(), ImVec2(columns.button_w, ui::k_funnel_loadout_row_height_px),
                        plainGlow(glowing));
         ImVec2 const row_min = ImGui::GetItemRectMin();
         ImVec2 const row_max = ImGui::GetItemRectMax();
         float const text_y = row_min.y + ((row_max.y - row_min.y - ImGui::GetFontSize()) * 0.5f);
         char const letter[2] = {ui::suitLetter(loadout.suit), '\0'};
-        float const letter_x = row_max.x + spacing +
-                               ((k_suit_letter_column_px - ImGui::CalcTextSize(letter).x) * 0.5f);
+        float const letter_x =
+            row_origin.x + columns.letter_x +
+            ((ui::k_funnel_suit_letter_column_px - ImGui::CalcTextSize(letter).x) * 0.5f);
         std::string const readout = ui::suitCountText(view.suit_counts[suit_index]);
-        float const readout_x = row_max.x + (2.0f * spacing) + k_suit_letter_column_px +
-                                k_suit_count_column_px - ImGui::CalcTextSize(readout.c_str()).x;
+        float const readout_x = row_origin.x + columns.count_x + ui::k_funnel_suit_count_column_px -
+                                ImGui::CalcTextSize(readout.c_str()).x;
         ImU32 const text_color = ImGui::GetColorU32(ImGuiCol_Text);
         ImDrawList* const draw_list = ImGui::GetWindowDrawList();
         draw_list->AddText(ImVec2(letter_x, text_y), text_color, letter);
