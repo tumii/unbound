@@ -190,11 +190,13 @@ struct NozzleOutlet {
 ///   former vertex count. Appending to an empty mesh copies `mesh`.
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 
-/// \brief One part's two mesh-mode layers: `base` (never empty) and `armor` (no vertices when the
-///   part has no armour). Both in the part's bone rest frame.
+/// \brief One part's three mesh-mode layers: `base` (never empty), `armor` and `shell` (no
+///   vertices when the part has none; `shell` is drawn translucent). All in the part's bone rest
+///   frame.
 struct SuitPartMeshes {
     EntityMeshData base;
     EntityMeshData armor;
+    EntityMeshData shell{};
 };
 
 /// \brief Gives every vertex of `mesh` its skin ring around axis `along`, so a pattern can wrap the

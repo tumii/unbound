@@ -1421,6 +1421,16 @@ cc_library(
 # The plate builders (faceted solid, surface chevron, draped chevron), kept out of suit_mesh so
 # the armour fit can build plates without a cycle.
 cc_library(
+    name = "dome_shell_mesh",
+    srcs = ["dome_shell_mesh.cpp"],
+    hdrs = ["dome_shell_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+    ],
+)
+
+cc_library(
     name = "plate_mesh",
     srcs = ["plate_mesh.cpp"],
     hdrs = ["plate_mesh.hpp"],
@@ -2633,6 +2643,7 @@ cc_library(
     deps = [
         ":api",
         ":arm_mesh",
+        ":core_muscle",
         ":camera3d",
         ":debris",
         ":entity_renderer",
