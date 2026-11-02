@@ -1623,6 +1623,7 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.live.prev_position = round.live.position;
+    round.live.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     initial.projectiles = {round};
 
     LoopbackLink link;

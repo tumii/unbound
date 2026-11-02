@@ -136,7 +136,8 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     // fix belongs in this number, not the formula -- restitution can't
     // reduce the effect (it scales the impulse up, not down).
     // 0.15kg: light, so a stream only nudges a colliding body (another projectile, a flying
-    // flag). A direct hit's damage and push come from the firing row's hit_impulse, not this mass.
+    // flag). This round's direct-hit damage and push come from the firing row's hit_impulse, not
+    // this mass.
     static constexpr KilogramF64 k_mass = 0.15 * kg;
     static constexpr MilliMeterF64 k_radius_mm = 60.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 1'500'000'000 * ns;  // fallback backstop only --
@@ -523,7 +524,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
 ///   and armor/shield damage via applyDamage). Two kinds of contact:
-///   - A penetrating hit is a round that despawns or sticks on the agent: armed, not a `k_ball`
+///   - A direct hit is a round that despawns or sticks on the agent: armed, not a `k_ball`
 ///     body (and not a `k_landing` round, which never reaches an agent). It adds
 ///     `projectileHitImpulse(round, round velocity − agent velocity) / agent mass` (the suit's
 ///     mass) to the agent's velocity, whether or not `damageLands`. This happens before a sticky
@@ -532,7 +533,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   - A bouncing contact (a `k_ball` body, or an unarmed round: `!contactRule(p, now).armed`, see
 ///     the unarmed paragraph below) keeps `resolveBodyCollision` (the round bounces off and keeps
 ///     flying, see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
-///     `max(1, llround(bluntHitpoints(agent mass · |agent velocity after − before|)))`.
+///     `llround(bluntHitpoints(agent mass · |agent velocity after − before|))`; a contact that
+///     exchanges no impulse removes nothing and emits no `DamageEvent` of its own.
 ///   Either way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock
 ///   throwables) instead deals `shockHitpoints(agent.live.vitals.energy, 1.0)`
 ///   (unbound/game/shock.hpp, a direct/centre hit; its row's `hit_impulse` is 0, so it pushes
@@ -563,7 +565,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   still points back at the wall it bounced off, not at the agent's own capsule surface; empty
 ///   otherwise.
 /// \detail Sticky rounds (`contactRule(p, now).sticks`): a `k_free` one with
-///   `armed_remaining_ns == 0` that hits an agent deals the penetrating hit above (push; damage,
+///   `armed_remaining_ns == 0` that hits an agent deals the direct hit above (push; damage,
 ///   shock overcharge, forced flag drop, `DamageEvent`, all under the same `damageLands` gate) and
 ///   then,
 ///   instead of despawning, attaches: `motion = k_attached`, `attached_agent =
@@ -697,11 +699,9 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 [[nodiscard]] Vec3<MomentumF64> projectileHitImpulse(ProjectileState const& projectile,
                                                      Vec3<Speed> const& relative_velocity);
 
-/// \brief Hitpoints a penetrating direct hit by `projectile` deals:
-///   `max(1, llround(penetratingHitpoints(|projectileHitImpulse(projectile,
-///   relative_velocity)|)))`.
-/// \detail At least 1 for any input (a row with `hit_impulse == 0` deals exactly 1). Non-decreasing
-///   in `|relative_velocity|`. Pure.
+/// \brief Hitpoints a non-bouncing direct hit by `projectile` deals:
+///   `directImpactHitpoints(projectile.spawn.weapon, |relative_velocity|)`.
+/// \detail 0 for a zero `relative_velocity`. Non-decreasing in `|relative_velocity|`. Pure.
 [[nodiscard]] std::int32_t projectileImpactDamage(ProjectileState const& projectile,
                                                   Vec3<Speed> const& relative_velocity);
 
