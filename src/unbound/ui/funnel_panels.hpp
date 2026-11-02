@@ -29,8 +29,8 @@ enum class PanelState : std::uint8_t {
 };
 
 inline constexpr float k_active_panel_alpha = 1.0F;
-inline constexpr float k_locked_panel_alpha = 0.6F;
-inline constexpr float k_done_panel_alpha = 0.2F;
+inline constexpr float k_locked_panel_alpha = 0.2F;
+inline constexpr float k_done_panel_alpha = 0.6F;
 /// \brief The veil alpha over an inactive map (FrameScene::spawn_zone_veil).
 inline constexpr float k_map_inactive_veil_alpha = 0.8F;
 
@@ -267,6 +267,42 @@ inline constexpr float k_funnel_edit_loadouts_height_px = 28.0F;
 inline constexpr float k_funnel_spawn_panel_height_px = 56.0F;
 inline constexpr float k_funnel_settings_height_px = 28.0F;
 inline constexpr float k_funnel_loadout_rows = 9.0F;
+
+/// \brief A loadout row's suit letter column width, px.
+inline constexpr float k_funnel_suit_letter_column_px = 16.0F;
+/// \brief A loadout row's readout column width, px.
+inline constexpr float k_funnel_suit_count_column_px = 56.0F;
+
+/// \brief One loadout row's columns, x from the panel's inner left, px.
+struct LoadoutRowColumns {
+    float key_x = 0.0F;     ///< the key cap's left edge
+    float key_w = 0.0F;     ///< the cap's width, k_funnel_loadout_row_height_px
+    float button_x = 0.0F;  ///< the loadout button's left edge
+    float button_w = 0.0F;  ///< the button's width, at least 0
+    float letter_x = 0.0F;  ///< the suit letter column's left edge
+    float count_x = 0.0F;   ///< the readout column's left edge
+};
+
+/// \brief The columns of a loadout row in a panel `inner_w` wide with `spacing` between columns.
+/// \pre `inner_w >= 0`, `spacing >= 0`.
+/// \detail `key_x = 0`, `key_w = k_funnel_loadout_row_height_px`, `button_x = key_w + spacing`,
+///   `letter_x = button_x + button_w + spacing`, `count_x = letter_x +
+///   k_funnel_suit_letter_column_px + spacing`, and `button_w` takes what is left so that `count_x
+///   + k_funnel_suit_count_column_px == inner_w`, floored at 0. So the columns keep their order
+///   and do not overlap; below the width the fixed columns need, `button_w` is 0 and the row
+///   overruns `inner_w`. Pure.
+[[nodiscard]] constexpr LoadoutRowColumns loadoutRowColumns(float inner_w, float spacing) {
+    LoadoutRowColumns columns;
+    columns.key_x = 0.0F;
+    columns.key_w = k_funnel_loadout_row_height_px;
+    columns.button_x = columns.key_w + spacing;
+    float const fixed_w = columns.button_x + 2.0F * spacing + k_funnel_suit_letter_column_px +
+                          k_funnel_suit_count_column_px;
+    columns.button_w = std::max(0.0F, inner_w - fixed_w);
+    columns.letter_x = columns.button_x + columns.button_w + spacing;
+    columns.count_x = columns.letter_x + k_funnel_suit_letter_column_px + spacing;
+    return columns;
+}
 
 /// \brief The column for a mode with `team_count` teams (0 = teamless).
 /// \pre frame.width_px > 0; team_count <= 4.
