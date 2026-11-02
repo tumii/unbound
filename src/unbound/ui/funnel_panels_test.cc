@@ -22,12 +22,19 @@ JoinFunnel funnelWith(bool team, bool loadout, bool watching, bool auto_pending,
     return funnel;
 }
 
-TEST(FunnelPanelsTest, PanelAlphaLockedLiesBetweenDoneAndActive) {
+TEST(FunnelPanelsTest, PanelAlphaDoneOutranksLocked) {
     EXPECT_EQ(panelAlpha(PanelState::k_active), k_active_panel_alpha);
     EXPECT_EQ(panelAlpha(PanelState::k_locked), k_locked_panel_alpha);
     EXPECT_EQ(panelAlpha(PanelState::k_done), k_done_panel_alpha);
-    EXPECT_GT(k_locked_panel_alpha, k_done_panel_alpha);
-    EXPECT_LT(k_locked_panel_alpha, k_active_panel_alpha);
+    EXPECT_GT(k_active_panel_alpha, k_done_panel_alpha);
+    EXPECT_GT(k_done_panel_alpha, k_locked_panel_alpha);
+    EXPECT_GT(k_locked_panel_alpha, 0.0F);
+}
+
+TEST(FunnelPanelsTest, PanelAlphaIsSixtyPercentForDoneAndTwentyForLocked) {
+    EXPECT_FLOAT_EQ(panelAlpha(PanelState::k_active), 1.0F);
+    EXPECT_FLOAT_EQ(panelAlpha(PanelState::k_done), 0.6F);
+    EXPECT_FLOAT_EQ(panelAlpha(PanelState::k_locked), 0.2F);
 }
 
 TEST(FunnelPanelsTest, FreshJoinOwesTheTeam) {
@@ -472,6 +479,95 @@ TEST(FunnelPanelsTest, ColumnLayoutGrowsOnlyTheTeamPanelByOneEqualStepPerTeam) {
         EXPECT_FLOAT_EQ(l.spawn.h, one.spawn.h);
         EXPECT_FLOAT_EQ(l.settings.h, one.settings.h);
     }
+}
+
+/// The width at which `button_w` reaches 0: every fixed column plus the three gaps between them.
+float rowFixedWidth(float spacing) {
+    return k_funnel_loadout_row_height_px + k_funnel_suit_letter_column_px +
+           k_funnel_suit_count_column_px + 3.0F * spacing;
+}
+
+/// The columns keep their order and no column reaches into the next; holds at every width.
+void expectOrderedWithoutOverlap(LoadoutRowColumns const& c) {
+    EXPECT_FLOAT_EQ(c.key_x, 0.0F);
+    EXPECT_FLOAT_EQ(c.key_w, k_funnel_loadout_row_height_px);
+    EXPECT_GE(c.button_w, 0.0F);
+    EXPECT_LE(c.key_x, c.button_x);
+    EXPECT_LT(c.button_x, c.letter_x);
+    EXPECT_LT(c.letter_x, c.count_x);
+    EXPECT_LE(c.key_x + c.key_w, c.button_x);
+    EXPECT_LE(c.button_x + c.button_w, c.letter_x);
+    EXPECT_LE(c.letter_x + k_funnel_suit_letter_column_px, c.count_x);
+}
+
+TEST(FunnelPanelsTest, LoadoutRowColumnsFillAWidePanelInOrder) {
+    float const spacing = 4.0F;
+    float const inner_w = rowFixedWidth(spacing) + 200.0F;
+    LoadoutRowColumns const c = loadoutRowColumns(inner_w, spacing);
+    expectOrderedWithoutOverlap(c);
+    EXPECT_GT(c.button_w, 0.0F);
+    EXPECT_FLOAT_EQ(c.count_x + k_funnel_suit_count_column_px, inner_w);
+}
+
+TEST(FunnelPanelsTest, LoadoutRowColumnsKeepTheSpacingBetweenColumns) {
+    float const spacing = 7.0F;
+    LoadoutRowColumns const c = loadoutRowColumns(rowFixedWidth(spacing) + 100.0F, spacing);
+    EXPECT_FLOAT_EQ(c.button_x, c.key_x + c.key_w + spacing);
+    EXPECT_FLOAT_EQ(c.letter_x, c.button_x + c.button_w + spacing);
+    EXPECT_FLOAT_EQ(c.count_x, c.letter_x + k_funnel_suit_letter_column_px + spacing);
+}
+
+TEST(FunnelPanelsTest, LoadoutRowColumnsGiveEveryExtraPixelToTheButton) {
+    float const spacing = 4.0F;
+    float const fixed = rowFixedWidth(spacing);
+    LoadoutRowColumns const narrow = loadoutRowColumns(fixed + 40.0F, spacing);
+    LoadoutRowColumns const wide = loadoutRowColumns(fixed + 90.0F, spacing);
+    EXPECT_FLOAT_EQ(wide.button_x, narrow.button_x);
+    EXPECT_FLOAT_EQ(wide.button_w - narrow.button_w, 50.0F);
+    EXPECT_FLOAT_EQ(wide.letter_x - narrow.letter_x, 50.0F);
+    EXPECT_FLOAT_EQ(wide.count_x - narrow.count_x, 50.0F);
+}
+
+TEST(FunnelPanelsTest, LoadoutRowColumnsCloseTheButtonAtExactlyTheFixedWidth) {
+    float const spacing = 4.0F;
+    float const inner_w = rowFixedWidth(spacing);
+    LoadoutRowColumns const c = loadoutRowColumns(inner_w, spacing);
+    expectOrderedWithoutOverlap(c);
+    EXPECT_EQ(c.button_w, 0.0F);
+    EXPECT_FLOAT_EQ(c.count_x + k_funnel_suit_count_column_px, inner_w);
+}
+
+TEST(FunnelPanelsTest, LoadoutRowColumnsOpenTheButtonJustAboveTheFixedWidth) {
+    float const spacing = 4.0F;
+    EXPECT_FLOAT_EQ(loadoutRowColumns(rowFixedWidth(spacing) + 1.0F, spacing).button_w, 1.0F);
+}
+
+TEST(FunnelPanelsTest, LoadoutRowColumnsOverrunANarrowPanelWithoutANegativeButton) {
+    float const spacing = 4.0F;
+    float const fixed = rowFixedWidth(spacing);
+    LoadoutRowColumns const at_fixed = loadoutRowColumns(fixed, spacing);
+    for (float const inner_w : {fixed - 1.0F, fixed / 2.0F, 0.0F}) {
+        SCOPED_TRACE(inner_w);
+        LoadoutRowColumns const c = loadoutRowColumns(inner_w, spacing);
+        expectOrderedWithoutOverlap(c);
+        EXPECT_EQ(c.button_w, 0.0F);
+        EXPECT_GT(c.count_x + k_funnel_suit_count_column_px, inner_w);
+        EXPECT_FLOAT_EQ(c.count_x, at_fixed.count_x);
+    }
+}
+
+TEST(FunnelPanelsTest, LoadoutRowColumnsAbutAtZeroSpacing) {
+    float const inner_w = rowFixedWidth(0.0F) + 120.0F;
+    LoadoutRowColumns const c = loadoutRowColumns(inner_w, 0.0F);
+    EXPECT_FLOAT_EQ(c.button_x, c.key_x + c.key_w);
+    EXPECT_FLOAT_EQ(c.letter_x, c.button_x + c.button_w);
+    EXPECT_FLOAT_EQ(c.count_x, c.letter_x + k_funnel_suit_letter_column_px);
+    EXPECT_FLOAT_EQ(c.count_x + k_funnel_suit_count_column_px, inner_w);
+}
+
+TEST(FunnelPanelsTest, LoadoutRowColumnsAreAConstantExpression) {
+    static constexpr LoadoutRowColumns k_c = loadoutRowColumns(300.0F, 4.0F);
+    EXPECT_GT(k_c.button_w, 0.0F);
 }
 
 }  // namespace
