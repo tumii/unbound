@@ -70,7 +70,7 @@ TEST(FactionOfTeamTest, TotalOverEveryIdOnlyOneAndTwoLeaveMerc) {
     }
 }
 
-TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetMercsArmourAndCoresArms) {
+TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetMercsArmourAndCoreDeepArms) {
     for (Faction const faction : k_factions) {
         SCOPED_TRACE(factionIndex(faction));
         FactionStyle expected{};
@@ -78,6 +78,10 @@ TEST(FactionStyleTest, EveryRowDiffersFromTheDefaultOnlyInSkinHelmetMercsArmourA
         expected.mesh.helmet = factionStyle(faction).mesh.helmet;
         if (faction == Faction::k_merc) expected.mesh.armour = ArmourStyle::k_faceted_plates;
         if (faction == Faction::k_core) expected.arms = RobotArmStyle::k_tentacle;
+        if (faction == Faction::k_deep) {
+            expected.arms = RobotArmStyle::k_telescoping;
+            expected.aux_arms = AuxArmStyle::k_telescoping;
+        }
         EXPECT_EQ(factionStyle(faction), expected);
     }
 }
@@ -103,11 +107,18 @@ TEST(FactionStyleTest, OnlyMercWearsFacetedPlates) {
     EXPECT_EQ(factionStyle(Faction::k_deep).mesh.armour, ArmourStyle::k_scale_plates);
 }
 
-TEST(FactionStyleTest, OnlyCoreDrawsTentacleArms) {
+TEST(FactionStyleTest, EachFactionDrawsItsArms) {
     EXPECT_EQ(FactionStyle{}.arms, RobotArmStyle::k_jointed);
     EXPECT_EQ(factionStyle(Faction::k_core).arms, RobotArmStyle::k_tentacle);
     EXPECT_EQ(factionStyle(Faction::k_merc).arms, RobotArmStyle::k_jointed);
-    EXPECT_EQ(factionStyle(Faction::k_deep).arms, RobotArmStyle::k_jointed);
+    EXPECT_EQ(factionStyle(Faction::k_deep).arms, RobotArmStyle::k_telescoping);
+}
+
+TEST(FactionStyleTest, OnlyDeepTelescopesItsAuxiliaryArms) {
+    EXPECT_EQ(FactionStyle{}.aux_arms, AuxArmStyle::k_striped_tube);
+    EXPECT_EQ(factionStyle(Faction::k_core).aux_arms, AuxArmStyle::k_striped_tube);
+    EXPECT_EQ(factionStyle(Faction::k_merc).aux_arms, AuxArmStyle::k_striped_tube);
+    EXPECT_EQ(factionStyle(Faction::k_deep).aux_arms, AuxArmStyle::k_telescoping);
 }
 
 TEST(FactionStyleTest, DefaultStylesCompareEqual) {
