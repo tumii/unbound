@@ -1423,6 +1423,26 @@ cc_test(
     ],
 )
 
+# CORE's grown skin: the undersuit with muscle forms fused on, and its part mesh.
+cc_library(
+    name = "core_muscle",
+    srcs = ["core_muscle.cpp"],
+    hdrs = ["core_muscle.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":surface_nets",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
@@ -1480,6 +1500,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":anatomy_mesh",
+        ":core_muscle",
         ":entity_vertex",
         ":entity_visual_tuning",
         ":faction_style",
