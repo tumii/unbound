@@ -74,8 +74,8 @@ constexpr float k_panel_title_font_scale = 2.0f;
 constexpr float k_funnel_panel_bg_alpha = 0.72f;
 /// \brief The text colour on a glowing button.
 constexpr ImVec4 k_glow_text{0.06f, 0.06f, 0.08f, 1.0f};
-/// \brief The fill of a glowing button that is not a team button.
-constexpr ImVec4 k_glow_fill{0.92f, 0.92f, 0.92f, 1.0f};
+/// \brief The fill of a glowing button that is not a team button, and of a lit key cap.
+constexpr ImVec4 k_glow_fill = render::k_keycap_glow_fill;
 /// \brief The nag border's thickness, px.
 constexpr float k_nag_border_px = 3.0f;
 /// \brief The flags every window of the column shares.
@@ -187,10 +187,11 @@ void drawLoadoutPanelBody(FunnelColumnView const& view, FunnelColumnActions cons
         ImGui::BeginDisabled(!view.suit_open[suit_index] || !view.funnel.team.has_value());
         ImVec2 const row_origin = ImGui::GetCursorScreenPos();
         render::Keycap const cap{number, {}, glowing, 0, 0};
-        render::drawKeycaps(ImGui::GetWindowDrawList(),
-                            ImVec2(row_origin.x + columns.key_x, row_origin.y), columns.key_w, 0.0f,
-                            std::span(&cap, 1), false, ImGui::ColorConvertFloat4ToU32(k_glow_fill),
-                            ImGui::GetStyle().Alpha);
+        render::drawKeycaps(
+            ImGui::GetWindowDrawList(),
+            ImVec2(std::round(row_origin.x + columns.key_x), std::round(row_origin.y)),
+            columns.key_w, 0.0f, std::span(&cap, 1), false,
+            ImGui::ColorConvertFloat4ToU32(k_glow_fill), ImGui::GetStyle().Alpha);
         ImGui::Dummy(ImVec2(columns.key_w, ui::k_funnel_loadout_row_height_px));
         ImGui::SameLine();
         bool const clicked =
