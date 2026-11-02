@@ -158,7 +158,7 @@ struct EdgedTubeShape {
 inline constexpr double k_merc_chest_stand_off_mm = 32.0;
 inline constexpr double k_merc_lower_torso_stand_off_mm = 18.0;
 /// \brief The same for the shoulder plate: its roof clears the upper-arm tube.
-inline constexpr double k_merc_shoulder_stand_off_mm = 20.0;
+inline constexpr double k_merc_shoulder_stand_off_mm = 22.0;
 
 /// \brief How far (mm) `suit`'s MERC armour of a part of `kind` may reach outside the part's
 ///   primitive solid: forearm `t + e (r_e + t)`; shin `t + e (R_a + t)` plus, with `shin_shell`,
