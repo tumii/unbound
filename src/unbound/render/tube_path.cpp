@@ -144,4 +144,32 @@ Vec3<double> tubeMitredPoint(std::span<TubeSample const> path, std::size_t index
     return plain - sample.tangent * (offset_mm * dot(direction, bisector) / along);
 }
 
+TelescopeTube telescopeTube(std::span<TubeSample const> path, std::size_t sleeve_count) {
+    TelescopeTube tube;
+    if (path.size() < 2 || path.back().arc_mm == 0.0) return tube;
+    double const sleeve_mm = path.back().arc_mm / static_cast<double>(sleeve_count);
+    tube.sleeves.reserve(sleeve_count);
+    tube.rings.reserve(sleeve_count - 1);
+    TubeSample start = path.front();
+    for (std::size_t k = 0; k < sleeve_count; ++k) {
+        bool const last = k + 1 == sleeve_count;
+        TubeSample const end =
+            last ? path.back() : tubeSampleAt(path, static_cast<double>(k + 1) * sleeve_mm);
+        tube.sleeves.push_back(
+            TelescopeSleeve{.start_mm = start.center_mm,
+                            .end_mm = end.center_mm,
+                            .start_radius_mm = start.radius_mm,
+                            .end_radius_mm = k_telescope_cone_share * start.radius_mm});
+        if (!last) {
+            tube.rings.push_back(
+                TelescopeRing{.center_mm = end.center_mm,
+                              .axis = end.tangent,
+                              .radius_mm = k_telescope_ring_radius_share * end.radius_mm,
+                              .half_width_mm = k_telescope_ring_half_width_share * end.radius_mm});
+        }
+        start = end;
+    }
+    return tube;
+}
+
 }  // namespace unbound::render
