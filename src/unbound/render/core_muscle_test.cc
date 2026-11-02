@@ -152,6 +152,50 @@ V3 surfacePastApex(suit::SuitType suit, std::size_t i, CoreMuscle const& muscle)
     return along(apex, dir, inner);
 }
 
+V3 bodyFrame(FrameOffsetMm const& offset) {
+    return {static_cast<double>(offset.right.numerical_value_in(mm)),
+            static_cast<double>(offset.forward.numerical_value_in(mm)),
+            static_cast<double>(offset.up.numerical_value_in(mm))};
+}
+
+V3 cross(V3 const& a, V3 const& b) {
+    return {(a[1] * b[2]) - (a[2] * b[1]), (a[2] * b[0]) - (a[0] * b[2]),
+            (a[0] * b[1]) - (a[1] * b[0])};
+}
+
+V3 unit(V3 const& v) {
+    double const length = dist(v, V3{});
+    return {v[0] / length, v[1] / length, v[2] / length};
+}
+
+// A point of an end plane on the host's axis, and the plane's normal pointing past it.
+struct EndPlane {
+    V3 centre;
+    V3 past;
+};
+
+// The end planes `coreSkinOutsideMm` lists for the part, none for a kind it does not list.
+std::vector<EndPlane> endPlanes(suit::SuitType suit, std::size_t i) {
+    BodyPart const host = anatomyHost(suit, i);
+    V3 const a = bodyFrame(host.a);
+    if (host.kind == BodyPartKind::k_abdomen) {
+        V3 const half = bodyFrame(host.half_extents);
+        return {{{a[0], a[1], a[2] - half[2]}, {0, 0, -1}}};
+    }
+    V3 const b = bodyFrame(host.b);
+    V3 const u = unit({b[0] - a[0], b[1] - a[1], b[2] - a[2]});
+    switch (host.kind) {
+        case BodyPartKind::k_upper_arm:
+        case BodyPartKind::k_thigh:
+            return {{b, u}};
+        case BodyPartKind::k_forearm:
+        case BodyPartKind::k_shin:
+            return {{a, {-u[0], -u[1], -u[2]}}, {b, u}};
+        default:
+            return {};
+    }
+}
+
 class CoreSkinTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
     static std::span<BodyPart const> body() { return suitCoreBody(GetParam()); }
@@ -241,6 +285,55 @@ TEST_P(CoreSkinTest, ALeftPartsValueIsItsRightTwinsAtTheMirroredPoint) {
         }
     }
     EXPECT_GT(pairs, 0);
+}
+
+// On a ring around the part, in the end plane and a little past it, the undersuit's surface point
+// is on the skin's surface and the skin ends just outside it: nothing overhangs the next part.
+TEST_P(CoreSkinTest, AtAndPastAnEndPlaneTheSkinsSurfaceIsTheUndersuits) {
+    constexpr int k_ring_points = 48;
+    constexpr double k_ring_tolerance_mm = 1e-3;
+    constexpr double k_undersuit_surface_mm = 1e-6;
+    constexpr double k_clear_mm = 2.0;
+    constexpr double k_two_pi = 6.283185307179586;
+    int rings = 0;
+    for (std::size_t const i : anatomyParts(GetParam())) {
+        if (body()[i].side == BodySide::k_left) continue;
+        for (EndPlane const& plane : endPlanes(GetParam(), i)) {
+            V3 const e0 =
+                unit(cross(plane.past, std::abs(plane.past[0]) < 0.9 ? V3{1, 0, 0} : V3{0, 1, 0}));
+            V3 const e1 = cross(plane.past, e0);
+            for (double const beyond : {0.0, 1.0, 5.0}) {
+                SCOPED_TRACE(testing::Message() << "part " << i << " beyond " << beyond);
+                V3 const centre = along(plane.centre, plane.past, beyond);
+                ++rings;
+                for (int k = 0; k < k_ring_points; ++k) {
+                    double const angle = k_two_pi * k / k_ring_points;
+                    V3 const ray = along(along(V3{}, e0, std::cos(angle)), e1, std::sin(angle));
+                    // Past the abdomen's flat bottom face no ray starts inside the undersuit.
+                    if (plain(GetParam(), i, centre) > k_undersuit_surface_mm) {
+                        EXPECT_GT(skin(GetParam(), i, along(centre, ray, 10.0)), 0.0);
+                        continue;
+                    }
+                    double inner = 0.0;
+                    double outer = 10.0;
+                    while (plain(GetParam(), i, along(centre, ray, outer)) <=
+                           k_undersuit_surface_mm) {
+                        outer *= 2.0;
+                    }
+                    for (int step = 0; step < 50; ++step) {
+                        double const middle = (inner + outer) / 2.0;
+                        (plain(GetParam(), i, along(centre, ray, middle)) > k_undersuit_surface_mm
+                             ? outer
+                             : inner) = middle;
+                    }
+                    EXPECT_NEAR(skin(GetParam(), i, along(centre, ray, inner)), 0.0,
+                                k_ring_tolerance_mm);
+                    EXPECT_GT(skin(GetParam(), i, along(centre, ray, inner + k_clear_mm)), 0.0);
+                }
+            }
+        }
+    }
+    EXPECT_GT(rings, 0);
 }
 
 TEST_P(CoreSkinTest, TheReachIsPositiveExactlyForAKindWithAMuscle) {
