@@ -212,7 +212,10 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
     }
     double const band = shape.rim_band_mm;
     bool const rimmed = band > 0.0;
-    if (!(band >= 0.0) || (rimmed && !shape.lip_edge_thickness.has_value())) return {};
+    if (!(band >= 0.0) || !(shape.rim_side_band_mm >= 0.0f) ||
+        (rimmed && !shape.lip_edge_thickness.has_value())) {
+        return {};
+    }
     auto const at = [&](std::vector<std::array<float, 3>> const& grid, int i, int j) {
         return toP3(grid[(static_cast<std::size_t>(i) * static_cast<std::size_t>(cols)) +
                          static_cast<std::size_t>(j)]);
@@ -234,19 +237,18 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
         grid.normal.push_back(toP3(shape.normal[k]));
     }
     if (rimmed) {
+        double const side_band = shape.rim_side_band_mm > 0.0f ? shape.rim_side_band_mm : band;
+        double const column_limit =
+            shape.rim_side_band_mm > 0.0f && cols > 2 ? side_band : 2.0 * side_band;
         for (int i = 0; i < rows; ++i) {
             for (int j = 0; j < cols; ++j) {
                 P3 const p = at(shape.inner, i, j);
-                auto const too_short = [&](P3 const& q) {
-                    return std::sqrt(dotP(q - p, q - p)) <= 2.0 * band;
-                };
-                if ((i + 1 < rows && too_short(at(shape.inner, i + 1, j))) ||
-                    (j + 1 < cols && too_short(at(shape.inner, i, j + 1)))) {
-                    return {};
-                }
+                auto const chord = [&](P3 const& q) { return std::sqrt(dotP(q - p, q - p)); };
+                if (i + 1 < rows && chord(at(shape.inner, i + 1, j)) <= 2.0 * band) return {};
+                if (j + 1 < cols && chord(at(shape.inner, i, j + 1)) <= column_limit) return {};
             }
         }
-        grid = transposed(withBandRows(transposed(withBandRows(grid, band)), band));
+        grid = transposed(withBandRows(transposed(withBandRows(grid, band)), side_band));
     }
     double const thickness = shape.thickness;
     bool const bevelled = shape.lip_edge_thickness.has_value();

@@ -333,21 +333,33 @@ constexpr float k_chin_rim_band_mm = 3.0f;
 /// \brief The most of a shell's shortest grid chord its rim band may take, below
 ///   `buildShellPlate`'s half.
 constexpr double k_shell_rim_chord_share = 0.45;
+/// \brief The most of a shell's shortest column chord its side band may take.
+constexpr double k_shell_side_rim_chord_share = 0.85;
 /// \brief `shape` with a shell's glow: the whole outline a bevelled lit rim of `band` (at most
 ///   `k_shell_rim_chord_share` of the shortest grid chord), turning over the edge into a lit band
-///   on the inner face, the rest of the inner face an ember.
-ShellPlateShape glowing(ShellPlateShape shape, float band = k_shell_rim_band_mm) {
+///   on the inner face, the rest of the inner face an ember. With `side_band > 0` the first and
+///   last columns' rim has that width (at most `k_shell_side_rim_chord_share` of the shortest
+///   chord between columns) and `band` is capped by the chords between rows alone.
+ShellPlateShape glowing(ShellPlateShape shape, float band = k_shell_rim_band_mm,
+                        float side_band = 0.0f) {
     shape.underside_tone = MeshTone::k_ember;
     shape.lip_tone = MeshTone::k_emissive;
     double shortest = std::numeric_limits<double>::infinity();
+    double shortest_column = shortest;
     auto const point = [&](int i, int j) { return toP3(shape.inner[(i * shape.cols) + j]); };
     for (int i = 0; i < shape.rows; ++i) {
         for (int j = 0; j < shape.cols; ++j) {
             if (i + 1 < shape.rows)
                 shortest = std::min(shortest, lengthP(point(i + 1, j) - point(i, j)));
             if (j + 1 < shape.cols)
-                shortest = std::min(shortest, lengthP(point(i, j + 1) - point(i, j)));
+                shortest_column = std::min(shortest_column, lengthP(point(i, j + 1) - point(i, j)));
         }
+    }
+    if (side_band > 0.0f) {
+        shape.rim_side_band_mm = static_cast<float>(std::min(
+            static_cast<double>(side_band), k_shell_side_rim_chord_share * shortest_column));
+    } else {
+        shortest = std::min(shortest, shortest_column);
     }
     shape.rim_band_mm =
         static_cast<float>(std::min(static_cast<double>(band), k_shell_rim_chord_share * shortest));
@@ -841,7 +853,11 @@ constexpr int k_deep_shin_shell_rows = 6;
 constexpr int k_deep_shin_shell_cols = 9;
 constexpr double k_deep_shin_shell_over_knee = 1.0 / 6.0;
 constexpr double k_deep_shin_shell_rise = 0.2;
-constexpr double k_deep_shin_shell_half_arc = 0.36 * std::numbers::pi;
+constexpr double k_deep_shin_shell_half_arc = 0.3 * std::numbers::pi;
+/// \brief The shin shell's rim on its side edges (mm). Those edges face 54 degrees off the front,
+///   and their side faces turn away from it: 20 mm along the arc shows about 12 mm from the front,
+///   the chest rim's width.
+constexpr float k_deep_shin_shell_side_band_mm = 20.0f;
 /// \brief A MERC shin shell's half arc about the front (rad).
 constexpr double k_shin_shell_half_arc = 0.3 * std::numbers::pi;
 /// \brief The shell plates' grid: rows along the part, columns across.
@@ -1199,7 +1215,8 @@ EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double end_ra
         shellShape(std::move(inner), std::move(normal), (3.0 * thickness) + gap, layout);
     shape.rows = k_deep_shin_shell_rows;
     shape.cols = k_deep_shin_shell_cols;
-    appendMesh(mesh, buildShellPlate(glowing(std::move(shape))));
+    appendMesh(mesh, buildShellPlate(glowing(std::move(shape), k_shell_rim_band_mm,
+                                             k_deep_shin_shell_side_band_mm)));
     return mesh;
 }
 

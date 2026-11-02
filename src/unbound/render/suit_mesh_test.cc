@@ -6935,12 +6935,18 @@ TEST_P(BuildSuitMeshesTest, EveryShellsRimHoldsItsChordCap) {
         if (part.kind == BodyPartKind::k_shin && a.shin_shell) {
             V3 const start = meshLocal(rfu(part.a), joint);
             V3 const u = unit(sub(meshLocal(rfu(part.b), joint), start));
-            expectFullRim(m_layers[p].armor,
-                          k_greave_vertices + (k_chevron_vertices * a.shin_chevrons), 6, 9,
-                          [=](V3 const& q) {
-                              V3 const d = sub(q, start);
-                              return sub(d, scale(u, dot(d, u)));
-                          });
+            // Its side edges turn from the front: a wider band there, the full band top and bottom.
+            RimMeasure const rim = measureRim(
+                shellInnerGrid(m_layers[p].armor,
+                               k_greave_vertices + (k_chevron_vertices * a.shin_chevrons), 8, 11,
+                               [=](V3 const& q) {
+                                   V3 const d = sub(q, start);
+                                   return sub(d, scale(u, dot(d, u)));
+                               }),
+                6, 9);
+            EXPECT_NEAR(rim.narrowest, static_cast<double>(k_shell_rim_band_mm), 0.01);
+            EXPECT_GT(rim.widest, rim.narrowest);
+            EXPECT_LE(rim.widest, (0.85 * rim.shortest_chord) + 0.01);
         }
         if (part.kind == BodyPartKind::k_shoulder_joint && a.shoulder_shell) {
             V3 const j = meshLocal(rfu(part.a), joint);
