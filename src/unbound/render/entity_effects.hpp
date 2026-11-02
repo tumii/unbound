@@ -267,6 +267,15 @@ struct RobotArmCurve {
     std::span<unbound::FlagPresentation const> flag_presentation, unbound::BodyMotion const& motion,
     SuitMeshTable const& meshes, RobotArm arm);
 
+/// \brief Draws `tube`: each sleeve one `addOrientedFrustum` in `body_color` (skipped when its
+///   ends are closer than 1e-6 mm), each ring one `addOrientedCylinder` of its radius and half
+///   width about its axis in `ring_color` glowing `ring_glow`. Lighting unchanged.
+/// \detail The sleeves keep their end caps: at a bend a ring does not cover the outer side of a
+///   junction, and a cap closes the gap there.
+void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
+                        TelescopeTube const& tube, SDL_FColor body_color, SDL_FColor ring_color,
+                        float ring_glow);
+
 /// \brief A stripe of `addStripedTube` has radius `π r` over this (engineering).
 inline constexpr double k_striped_tube_stripe_divisor = 24.0;
 
@@ -556,7 +565,10 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   k_arm_root_joint_radius_scale`, `addStripedTube` of that curve sampled by `sampleTube(
 ///   knotSpline(knots_mm), k_tentacle_samples_per_span, root_radius_mm, tip_radius_mm)` with body
 ///   `armor_color`, stripes `eyeOrbColor(body_color)` glowing `k_glow_peak_tentacle_stripe`, then
-///   `gripperMeshDraws` as the `k_jointed` branch draws them.
+///   `gripperMeshDraws` as the `k_jointed` branch draws them. `k_telescoping`: the same collar
+///   sphere, `addTelescopingTube(telescopeTube(P, k_telescope_utility_sleeves), armor_color,
+///   eyeOrbColor(body_color), k_glow_peak_telescope_ring)` with `P` that sampled curve, then
+///   `gripperMeshDraws` likewise.
 /// \pre `aim.frame` is a unit vector; for `k_mesh`, `meshes.arm` filled for the suit.
 /// \todo ISSUE 26-09-07-07 Fix arm joint, cap and hand sphere art
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
@@ -707,7 +719,11 @@ struct TubeDrawSegment {
 ///   (half_depth_j + ρ/2) sin θ` at every piece joint `j` (the frame and section of piece `j`, the
 ///   last piece's at the end), a sphere of `ρ = π r / k_tube_draw_sides` (one side wide) at each
 ///   point and an oriented cylinder of `ρ` between consecutive points, in `body_color` glowing at
-///   `glowForAlpha(k_glow_tube_stripe, 1)`, so the bloom pass picks them up. From state alone,
+///   `glowForAlpha(k_glow_tube_stripe, 1)`, so the bloom pass picks them up. That is
+///   `aux_style == k_striped_tube`; `k_mesh` with `k_telescoping` instead draws per curve `T`
+///   `addTelescopingTube(telescopeTube(sampleTube({CubicSpan{T.control_mm}}, k_tube_draw_segments,
+///   T.radius_mm, T.radius_mm), k_telescope_aux_sleeves), armor_color, eyeOrbColor(body_color),
+///   k_glow_peak_telescope_ring)`. `k_capsule` and `k_body` ignore `aux_style`. From state alone,
 ///   so a joined client draws the same. The 2D renderer draws no tubes.
 /// \pre `aim.frame` is a unit vector; as `tubeCurves`.
 /// \todo ISSUE 26-10-19-03 Tubes read as rails, not CORE tubes
@@ -715,7 +731,7 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                  unbound::WeaponAim const& aim, unbound::TickPoint now,
                  unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
-                 SDL_FColor body_color);
+                 SDL_FColor body_color, AuxArmStyle aux_style);
 
 /// \brief What `addSidearmHarness` draws: the link strap's box, the pin sphere's centre and radius,
 ///   and their colour.
@@ -773,8 +789,9 @@ void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
 ///   entity_renderer, state, presentation, aim, now, motion)`, in every `model`), then the melee
 ///   rail (`addMeleeRail(entity_renderer, state, presentation, aim, now, motion)`, in every
 ///   `model`), then its tubes (`addTubeArms(entity_renderer, state,
-///   presentation, aim, now, motion, model, armor_color, body_color)`), then the heavy's large arm
-///   when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its gripper
+///   presentation, aim, now, motion, model, armor_color, body_color, aux_style)`), then the heavy's
+///   large arm when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its
+///   gripper
 ///   (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a sphere of
 ///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[0]` and `joint[1]` and a cylinder
 ///   of `segment_radius` from `joint[0]` to `joint[1]` and from `joint[1]` to the gripper's
@@ -785,7 +802,9 @@ void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (meshes in `suitMeshPalette(armor_color, body_color, effect_color)`, fallbacks as primitives
 ///   in the darkened body colour); `k_mesh` with `factionStyle(meshes.faction).arms ==
 ///   k_tentacle`: the collar sphere, `addStripedTube` of the sampled `robotArmCurve` and
-///   `gripperMeshDraws`, as `addArm` with `RobotArm::k_large`. From state alone, so a joined client
+///   `gripperMeshDraws`, as `addArm` with `RobotArm::k_large`; `k_telescoping`: as `addArm`'s
+///   `k_telescoping` with `RobotArm::k_large` and `k_telescope_large_sleeves` sleeves. The tubes'
+///   `aux_style` is `factionStyle(meshes.faction).aux_arms`. From state alone, so a joined client
 ///   draws the same. `motion`:
 ///   the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with
 ///   the graphics setting `body_motion` off), passed to every pose call.
