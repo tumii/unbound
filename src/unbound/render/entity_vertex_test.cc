@@ -76,6 +76,25 @@ TEST(SelfGlowBitTest, AMailToneKeepsItsPaletteIndexAndAxis) {
     }
 }
 
+TEST(EmberToneTest, TheBitDiffersFromEveryOtherToneBit) {
+    EXPECT_EQ(k_tone_ember_bit & k_tone_palette_mask, 0u);
+    EXPECT_EQ(k_tone_ember_bit & k_tone_mail_bit, 0u);
+    EXPECT_EQ(k_tone_ember_bit & (k_tone_mail_axis_mask << k_tone_mail_axis_shift), 0u);
+    EXPECT_EQ(k_tone_ember_bit & k_tone_self_glow_bit, 0u);
+}
+
+TEST(EmberToneTest, AnEmberIsTheEmissivePaletteEntryWithTheBitAndNoMail) {
+    auto const ember = static_cast<std::uint32_t>(MeshTone::k_ember);
+    EXPECT_EQ(ember, static_cast<std::uint32_t>(MeshTone::k_emissive) | k_tone_ember_bit);
+    EXPECT_EQ(paletteToneOf(ember), MeshTone::k_emissive);
+    EXPECT_FALSE(mailAxisOf(ember).has_value());
+}
+
+TEST(EmberToneTest, TheWeightLiesBetweenADarkPlateAndTheFullGlow) {
+    EXPECT_GT(k_tone_ember_weight, 0.0f);
+    EXPECT_LT(k_tone_ember_weight, 1.0f);
+}
+
 TEST(MeshAxisVectorTest, TheSixAreTheSignedUnitAxes) {
     std::array<std::array<float, 3>, 6> const expected = {
         {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}};

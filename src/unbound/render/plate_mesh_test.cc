@@ -685,6 +685,144 @@ TEST(BuildShellPlateRimTest, TheUndersideAndTheRimToneTheirOwnFaces) {
         << "the rim turns over the edge";
 }
 
+TEST(BuildShellPlateRimTest, TheEmberFillsTheInteriorAndTheLipToneTheRingOnTheBodySide) {
+    ShellPlateShape s = rimmed(flatShape());
+    s.underside_tone = MeshTone::k_ember;
+    EntityMeshData const m = buildShellPlate(s);
+    ASSERT_FALSE(m.vertices.empty());
+    auto const ember = static_cast<std::uint32_t>(MeshTone::k_ember);
+    auto const lip = static_cast<std::uint32_t>(MeshTone::k_emissive);
+    for (std::size_t r = 0; r + 1 < k_rim_rows; ++r) {
+        for (std::size_t c = 0; c + 1 < k_rim_cols; ++c) {
+            SCOPED_TRACE(testing::Message() << r << " " << c);
+            bool const ring = r == 0 || c == 0 || r + 2 == k_rim_rows || c + 2 == k_rim_cols;
+            std::size_t inner_face = 0;
+            for (std::size_t i = cellOf(r, c); i < cellOf(r, c) + 36; ++i) {
+                EntityVertex const& v = m.vertices[i];
+                if (v.normal[2] < -0.5f) {
+                    ++inner_face;
+                    EXPECT_EQ(v.tone, ring ? lip : ember) << i;
+                } else {
+                    EXPECT_NE(v.tone, ember) << "only the inner face is an ember " << i;
+                }
+            }
+            EXPECT_EQ(inner_face, 6u);
+        }
+    }
+    for (std::size_t i = k_rim_inner; i < m.vertices.size(); ++i) {
+        EXPECT_NE(m.vertices[i].tone, ember) << "the outer layer and the posts keep theirs " << i;
+    }
+}
+
+// A rimmed grid twisted the opposite way in neighbouring quadrants, so its cells are non-planar
+// and fold on both diagonals; its normals stay +z, so a cell's corners share `x, y` across layers.
+ShellPlateShape saddled() {
+    ShellPlateShape s = rimmed(flatShape());
+    for (std::array<float, 3>& p : s.inner) {
+        p[2] = 0.02f * (p[0] - static_cast<float>(k_width / 2.0)) *
+               (p[1] - static_cast<float>(k_height / 2.0));
+    }
+    return s;
+}
+
+struct Fold {
+    std::array<V3, 2> split;  // the shared diagonal
+    std::array<V3, 2> other;
+};
+
+// The fold of the two triangles of the cell at `first` that face `side` (+1 outer, -1 inner).
+Fold foldOf(EntityMeshData const& m, std::size_t first, float side) {
+    std::vector<std::array<V3, 3>> tris;
+    for (std::size_t i = first; i < first + 36; i += 3) {
+        if (m.vertices[m.indices[i]].normal[2] * side < 0.5f) continue;
+        tris.push_back({v3(m.vertices[m.indices[i]].position),
+                        v3(m.vertices[m.indices[i + 1]].position),
+                        v3(m.vertices[m.indices[i + 2]].position)});
+    }
+    EXPECT_EQ(tris.size(), 2u);
+    if (tris.size() != 2u) return {};
+    auto const in_other = [&](V3 const& p, std::size_t t) {
+        return std::any_of(tris[t].begin(), tris[t].end(),
+                           [&](V3 const& q) { return len(sub(p, q)) < k_eps; });
+    };
+    std::vector<V3> split;
+    std::vector<V3> other;
+    for (V3 const& p : tris[0]) (in_other(p, 1) ? split : other).push_back(p);
+    for (V3 const& p : tris[1]) {
+        if (!in_other(p, 0)) other.push_back(p);
+    }
+    EXPECT_EQ(split.size(), 2u);
+    EXPECT_EQ(other.size(), 2u);
+    if (split.size() != 2u || other.size() != 2u) return {};
+    return {{split[0], split[1]}, {other[0], other[1]}};
+}
+
+// The diagonal of a fold in `x, y` (scaled and rounded, `x` times `sign`), either way round.
+using FoldKey = std::pair<std::array<long, 2>, std::array<long, 2>>;
+FoldKey keyOf(std::array<V3, 2> const& d, double sign) {
+    std::array<long, 2> const a{std::lround(100.0 * sign * d[0][0]), std::lround(100.0 * d[0][1])};
+    std::array<long, 2> const b{std::lround(100.0 * sign * d[1][0]), std::lround(100.0 * d[1][1])};
+    return a < b ? FoldKey{a, b} : FoldKey{b, a};
+}
+
+std::map<FoldKey, int> outerFolds(EntityMeshData const& m, double sign) {
+    std::map<FoldKey, int> folds;
+    for (std::size_t r = 0; r + 1 < k_rim_rows; ++r) {
+        for (std::size_t c = 0; c + 1 < k_rim_cols; ++c) {
+            ++folds[keyOf(foldOf(m, cellOf(r, c), 1.0f).split, sign)];
+        }
+    }
+    return folds;
+}
+
+TEST(BuildShellPlateRimTest, EveryNonPlanarOuterFaceFoldsToARidge) {
+    EntityMeshData const m = buildShellPlate(saddled());
+    ASSERT_FALSE(m.vertices.empty());
+    std::size_t bent = 0;
+    for (std::size_t r = 0; r + 1 < k_rim_rows; ++r) {
+        for (std::size_t c = 0; c + 1 < k_rim_cols; ++c) {
+            SCOPED_TRACE(testing::Message() << r << " " << c);
+            Fold const f = foldOf(m, cellOf(r, c), 1.0f);
+            double const rise = (f.split[0][2] + f.split[1][2] - f.other[0][2] - f.other[1][2]) / 2;
+            EXPECT_GE(rise, -k_eps) << "the split runs along the high diagonal";
+            bent += rise > 0.01 ? 1u : 0u;
+        }
+    }
+    EXPECT_GT(bent, 0u);
+}
+
+TEST(BuildShellPlateRimTest, ACellsInnerAndOuterFacesSplitOnTheSameDiagonal) {
+    EntityMeshData const m = buildShellPlate(saddled());
+    ASSERT_FALSE(m.vertices.empty());
+    std::map<bool, int> directions;
+    for (std::size_t r = 0; r + 1 < k_rim_rows; ++r) {
+        for (std::size_t c = 0; c + 1 < k_rim_cols; ++c) {
+            SCOPED_TRACE(testing::Message() << r << " " << c);
+            Fold const outer = foldOf(m, cellOf(r, c), 1.0f);
+            EXPECT_EQ(keyOf(outer.split, 1.0), keyOf(foldOf(m, cellOf(r, c), -1.0f).split, 1.0));
+            V3 const d = sub(outer.split[1], outer.split[0]);
+            ++directions[d[0] * d[1] > 0.0];
+        }
+    }
+    EXPECT_EQ(directions.size(), 2u) << "the saddle folds on both diagonals, or this proves little";
+}
+
+TEST(BuildShellPlateRimTest, AGridAndItsMirrorImageFoldAlike) {
+    ShellPlateShape const s = saddled();
+    ShellPlateShape same_order = s;
+    for (std::array<float, 3>& p : same_order.inner) p[0] = -p[0];
+    ShellPlateShape reversed = same_order;  // the columns run the other way, as a mirrored wing's
+    for (int i = 0; i < k_rows; ++i) {
+        for (int j = 0; j < k_cols; ++j) {
+            reversed.inner[static_cast<std::size_t>((i * k_cols) + j)] =
+                same_order.inner[static_cast<std::size_t>((i * k_cols) + k_cols - 1 - j)];
+        }
+    }
+    std::map<FoldKey, int> const folds = outerFolds(buildShellPlate(s), 1.0);
+    EXPECT_EQ(outerFolds(buildShellPlate(same_order), -1.0), folds);
+    EXPECT_EQ(outerFolds(buildShellPlate(reversed), -1.0), folds);
+}
+
 TEST(BuildShellPlateRimTest, AZeroBandGivesTheUnrefinedMesh) {
     ShellPlateShape s = rimmed(curvedShape());
     s.rim_band_mm = 0.0f;
