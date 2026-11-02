@@ -535,20 +535,20 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///     flying, see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
 ///     `llround(bluntHitpoints(agent mass · |agent velocity after − before|))`.
 ///   Of either kind, a contact whose demand rounds to 0, relative speed 0 included, removes
-///   nothing and emits no `DamageEvent`, except that a forced flag drop still emits one with
-///   `removed == 0` (see `damage_out` below).
-///   Either way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock
-///   throwables) instead deals `shockHitpoints(agent.live.vitals.energy, 1.0)`
-///   (unbound/game/shock.hpp, a direct/centre hit; its row's `hit_impulse` is 0, so it pushes
-///   nothing), and on landing (damageLands) also raises the target's `overcharge_remaining_ns` to
-///   `k_overcharge_ns` (never lowers it), even when the computed hitpoints round to 0. Damage is
-///   applied only when `damageLands`; the push or bounce applies regardless. A `k_ball` body is
-///   also exempt from the owner grace above. An unarmed round is NOT exempt: it passes through its
-///   owner for `k_owner_collision_grace` only, so a shell that comes back to its shooter after that
-///   grace but before its `weapon::Fuse::arm_delay` (0.1 s to 0.5 s for the mortar) hits the
-///   shooter, dealing its bouncing-contact damage (self-damage always lands) and bouncing off
-///   without a blast. A landing hit's `flag_drop` (see `FlagDropKind`'s own doc) is
-///   `k_conc`/`k_in_place` when the round's weapon is an arm throwable
+///   nothing and emits no `DamageEvent`, except that a non-`k_none` `flag_drop` still emits one
+///   with `removed == 0`, whether or not the target carries a flag (see `damage_out` below). Either
+///   way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock throwables)
+///   instead deals `shockHitpoints(agent.live.vitals.energy, 1.0)` (unbound/game/shock.hpp, a
+///   direct/centre hit; its row's `hit_impulse` is 0, so it pushes nothing), and on landing
+///   (damageLands) also raises the target's `overcharge_remaining_ns` to `k_overcharge_ns` (never
+///   lowers it), even when the computed hitpoints round to 0. Damage is applied only when
+///   `damageLands`; the push or bounce applies regardless. A `k_ball` body is also exempt from the
+///   owner grace above. An unarmed round is NOT exempt: it passes through its owner for
+///   `k_owner_collision_grace` only, so a shell that comes back to its shooter after that grace but
+///   before its `weapon::Fuse::arm_delay` (0.1 s to 0.5 s for the mortar) hits the shooter, dealing
+///   its bouncing-contact damage (self-damage always lands) and bouncing off without a blast. A
+///   landing hit's `flag_drop` (see `FlagDropKind`'s own doc) is `k_conc`/`k_in_place` when the
+///   round's weapon is an arm throwable
 ///   (`weapon::isArmThrowable(p.spawn.weapon)`) whose payload is `k_impulse`/`k_shock`
 ///   respectively, the target is not the round's own owner (no self-drop), and the target is not
 ///   currently spawn-held (`spawn_hold_remaining_ns > 0`, materialising and invulnerable); `k_none`

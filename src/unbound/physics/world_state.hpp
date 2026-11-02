@@ -217,10 +217,14 @@ struct WorldStepTiming {
 /// \detail Rounds on deployables: on a tick `stepProjectile` reports a contact with a deployable
 ///   (`impact_solid` indexes past `map.structures` in `worldSolids`), that deployable takes
 ///   `projectileImpactDamage(round, round velocity before this tick's step)` through
-///   `applyDeployableDamage`, when `damageLands` holds for the owner's team and the deployable's.
+///   `applyDeployableDamage`, when `damageLands` holds for the owner's team
+///   (`teamOfAgent(next.agents, owner)`, 0 once the owner has left) and the deployable's.
 ///   This holds for every round, bouncing or not, armed or not, shockwave parts included; only a
 ///   `k_landing` round deals none. A deployable does not move, so that velocity is the relative
-///   one. `events_out->deployable_damage` receives one `DeployableDamageEvent` when `removed > 0`.
+///   one. A round bouncing against a deployable takes this rule on each contact tick.
+///   `events_out->deployable_damage` receives one `DeployableDamageEvent` per direct hit with
+///   `removed > 0`. An exploding round's blast damages the deployable separately, with its own
+///   events.
 /// \todo ISSUE 26-09-03-04 Complete stepMine, stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
