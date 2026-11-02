@@ -2482,8 +2482,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].side != BodySide::k_left) continue;
         SuitPartMeshes const& twin = meshes[rightTwin(body, i)];
-        meshes[i] =
-            SuitPartMeshes{.base = mirroredPart(twin.base), .armor = mirroredPart(twin.armor)};
+        meshes[i] = SuitPartMeshes{.base = mirroredPart(twin.base),
+                                   .armor = mirroredPart(twin.armor),
+                                   .shell = mirroredPart(twin.shell)};
     }
     return meshes;
 }
