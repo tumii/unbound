@@ -175,7 +175,8 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms, k_first_
 ///   `meshes.optics_mesh[state.spawn.suit_type]` is empty; otherwise that mesh on the posed
 ///   `k_head` part's bone frame of `posedBodyPartPoses(state, aim, now, motion, presentation)`
 ///   (`frame_origin`, `frame_right`, `frame_up`, `frame_forward`; the same frame `suitMeshDraws`
-///   gives the head's base draw), `skin` `k_none`. Pure.
+///   gives the head's base draw), `skin` `k_glass_orb` when `meshes.faction`'s helmet is
+///   `k_twin_domes`, else `k_none`. Pure.
 /// \pre as `posedBodyPartPoses`.
 [[nodiscard]] std::optional<SuitMeshDraw> helmetOpticsDraw(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
@@ -1093,7 +1094,8 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `FrameScene::mesh_armor`), each in its `palette` with `k_glow_peak_suit_seam` and
 ///   `drawPatternOf(factionStyle(piece.faction).mesh.skin)`, and a piece whose part is the suit's
 ///   `k_head` part (`part.kind`) then also draws `meshes.optics_mesh[suit_type]`, when it has a
-///   value, in the same way (its domes take the palette's emissive entry);
+///   value, in the same way (its domes take the palette's emissive entry) but for the pattern,
+///   `k_glass_orb` on a `k_twin_domes` helmet;
 ///   with any other model one mesh, `meshes.mannequin_mesh[suit_type][part_index]` in its
 ///   `body_palette` without glow and with `k_none`, and nothing for a piece whose part is the
 ///   suit's `k_backpack` part (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha

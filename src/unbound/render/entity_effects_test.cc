@@ -1193,7 +1193,7 @@ TEST(HelmetOpticsDrawTest, TheOpticsMeshTakesTheFrameOfTheHeadsBaseDraw) {
             std::optional<SuitMeshDraw> const optics =
                 helmetOpticsDraw(state, AgentPresentation{}, aim, now, motion, table);
             ASSERT_TRUE(optics.has_value());
-            EXPECT_EQ(optics->skin, render3d::SkinPattern::k_none);
+            EXPECT_EQ(optics->skin, render3d::SkinPattern::k_glass_orb);
 
             BodyPartPoses const parts = posedBodyPartPoses(state, aim, now, motion);
             std::size_t head = parts.count;
