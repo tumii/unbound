@@ -1982,7 +1982,6 @@ TEST_P(BuildSuitMeshesTest, TheShinShellStandsOffTheChevronsReachAndItsPostsReac
         V3 const u = unit(sub(b, a));
         double const ra = mmOf(part.radius);
         double const rb = mmOf(part.end_radius);
-        double plate_least = 1e9;
         double post_least = 1e9;
         for (std::size_t v = first; v < m.vertices.size(); ++v) {
             V3 const d = sub(v3(m.vertices[v].position), a);
@@ -1993,13 +1992,10 @@ TEST_P(BuildSuitMeshesTest, TheShinShellStandsOffTheChevronsReachAndItsPostsReac
             bool const post =
                 m.vertices[v].tone == static_cast<std::uint32_t>(MeshTone::k_undersuit);
             EXPECT_EQ(post, v >= m.vertices.size() - k_shell_standoff_vertices) << v;
-            (post ? post_least : plate_least) =
-                std::min(post ? post_least : plate_least, radial - r);
+            if (post) post_least = std::min(post_least, radial - r);
         }
-        // The plate clears the chevrons' reach (4 t) by the shell gap; the posts reach into the
-        // greave (between its inner face on the undersuit and its outer radius), so none floats.
-        // The rim's points lie on chords, which sag toward the shin between the columns.
-        EXPECT_GE(plate_least, (4.0 * t) + gap - 1.5);
+        // The posts reach into the greave (between its inner face on the undersuit and its outer
+        // radius), so none floats. The plate's own floor is the chord test's, further down.
         EXPECT_GE(post_least, 0.0);
         EXPECT_LE(post_least, t + 1.0);
     }
@@ -3665,8 +3661,8 @@ std::vector<V3> shellInnerGrid(EntityMeshData const& m, std::size_t first, std::
 }
 
 // One glowing plate of `rows` x `cols` grid points at `first`: the lit vertices are exactly those
-// of the refined inner layer, every interior cell's on its body side, the outer layer stays
-// `k_primary`, the standoffs `k_undersuit`.
+// of the refined inner layer, every interior cell's an ember on its body side, every ring cell's
+// full glow, the outer layer stays `k_primary`, the standoffs `k_undersuit`.
 void expectGlowingShell(EntityMeshData const& m, std::size_t first, std::size_t rows,
                         std::size_t cols, std::function<V3(V3 const&)> const& out) {
     std::size_t const r = rows + 1;
@@ -3694,6 +3690,9 @@ void expectGlowingShell(EntityMeshData const& m, std::size_t first, std::size_t 
                     EXPECT_LT(dot(v3(m.vertices[v].normal), out(p)), 0.0) << "the body side " << v;
                     EXPECT_EQ(m.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_ember))
                         << v;
+                } else {
+                    EXPECT_EQ(m.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_emissive))
+                        << "the rim is full glow on both faces " << v;
                 }
             }
             EXPECT_EQ(cell_lit, 6 + ((row_edge || col_edge) ? 6u : 0u) + (6 * sides));
@@ -6591,29 +6590,64 @@ TEST_P(BuildSuitMeshesTest, TheChestShellIsOneCurvedChevronOverTheBreast) {
     }
 }
 
-// The least height along `+z` of the triangles of `shell` that face the body over the points
-// `[begin, end)` of `m`, per wing (index 0 at `x < 0`): the surface the chevrons pass under.
-std::array<double, 2> leastGapUnder(EntityMeshData const& m, std::size_t begin, std::size_t end,
-                                    std::size_t shell, std::size_t shell_end) {
+using Triangle = std::array<V3, 3>;
+
+// The triangles of `m`'s vertices `[begin, end)`, each vertex its own, the body-side ones alone
+// (their normal against `+z`) when `body_side`.
+std::vector<Triangle> trianglesOf(EntityMeshData const& m, std::size_t begin, std::size_t end,
+                                  bool body_side) {
+    std::vector<Triangle> out;
+    for (std::size_t k = begin; k + 2 < end; k += 3) {
+        if (body_side && m.vertices[m.indices[k]].normal[2] > -0.1f) continue;
+        out.push_back({v3(m.vertices[m.indices[k]].position),
+                       v3(m.vertices[m.indices[k + 1]].position),
+                       v3(m.vertices[m.indices[k + 2]].position)});
+    }
+    return out;
+}
+
+// The height of `t` along `+z` over `(x, y)` of `q`, nothing when `q` is not over it.
+std::optional<double> heightOver(Triangle const& t, V3 const& q) {
+    V3 const& a = t[0];
+    V3 const& b = t[1];
+    V3 const& c = t[2];
+    double const det = ((b[1] - c[1]) * (a[0] - c[0])) + ((c[0] - b[0]) * (a[1] - c[1]));
+    if (std::abs(det) < 1e-9) return std::nullopt;
+    double const l0 = (((b[1] - c[1]) * (q[0] - c[0])) + ((c[0] - b[0]) * (q[1] - c[1]))) / det;
+    double const l1 = (((c[1] - a[1]) * (q[0] - c[0])) + ((a[0] - c[0]) * (q[1] - c[1]))) / det;
+    double const l2 = 1.0 - l0 - l1;
+    if (l0 < 0.0 || l1 < 0.0 || l2 < 0.0) return std::nullopt;
+    return (l0 * a[2]) + (l1 * b[2]) + (l2 * c[2]);
+}
+
+// The least height of the shell's surface over the chevron's, per wing (index 0 at `x < 0`). Two
+// faceted surfaces come closest at a corner of either, or where their edges cross: so the samples
+// are the shell's corners over the chevron and a fine lattice on every chevron triangle.
+std::array<double, 2> leastGapUnder(std::vector<Triangle> const& chevron,
+                                    std::vector<Triangle> const& shell) {
+    constexpr int k_steps = 8;
     std::array<double, 2> least{1e18, 1e18};
-    for (std::size_t v = begin; v < end; ++v) {
-        V3 const q = v3(m.vertices[v].position);
-        for (std::size_t k = shell; k + 2 < shell_end; k += 3) {
-            V3 const a = v3(m.vertices[m.indices[k]].position);
-            V3 const b = v3(m.vertices[m.indices[k + 1]].position);
-            V3 const c = v3(m.vertices[m.indices[k + 2]].position);
-            if (m.vertices[m.indices[k]].normal[2] > -0.1f) continue;
-            double const det = ((b[1] - c[1]) * (a[0] - c[0])) + ((c[0] - b[0]) * (a[1] - c[1]));
-            if (std::abs(det) < 1e-9) continue;
-            double const l0 =
-                (((b[1] - c[1]) * (q[0] - c[0])) + ((c[0] - b[0]) * (q[1] - c[1]))) / det;
-            double const l1 =
-                (((c[1] - a[1]) * (q[0] - c[0])) + ((a[0] - c[0]) * (q[1] - c[1]))) / det;
-            double const l2 = 1.0 - l0 - l1;
-            if (l0 < 0.0 || l1 < 0.0 || l2 < 0.0) continue;
-            double const z = (l0 * a[2]) + (l1 * b[2]) + (l2 * c[2]);
-            std::size_t const wing = q[0] < 0.0 ? 0 : 1;
-            least[wing] = std::min(least[wing], z - q[2]);
+    auto const note = [&](double x, double gap) {
+        std::size_t const wing = x < 0.0 ? 0 : 1;
+        least[wing] = std::min(least[wing], gap);
+    };
+    for (Triangle const& t : chevron) {
+        for (int i = 0; i <= k_steps; ++i) {
+            for (int j = 0; i + j <= k_steps; ++j) {
+                double const u = static_cast<double>(i) / k_steps;
+                double const v = static_cast<double>(j) / k_steps;
+                V3 const q = add(add(scale(t[0], 1.0 - u - v), scale(t[1], u)), scale(t[2], v));
+                for (Triangle const& s : shell) {
+                    if (std::optional<double> const z = heightOver(s, q)) note(q[0], *z - q[2]);
+                }
+            }
+        }
+    }
+    for (Triangle const& s : shell) {
+        for (V3 const& q : s) {
+            for (Triangle const& t : chevron) {
+                if (std::optional<double> const z = heightOver(t, q)) note(q[0], q[2] - *z);
+            }
         }
     }
     return least;
@@ -6623,17 +6657,28 @@ TEST_P(BuildSuitMeshesTest, EveryChestChevronPassesUnderTheShellsSurfaceOnBothWi
     ArmorLayout const a = armorLayout(GetParam());
     if (!a.chest_shell) GTEST_SKIP() << "no chest shell";
     EntityMeshData const& m = m_layers[partIndex(body(), BodyPartKind::k_chest)].armor;
-    std::size_t const cascade = 36 * 5 * 6;
-    std::size_t const first = cascade + torsoCascadeVertices(a.chest_chevrons);
+    std::size_t const breastplate = 36 * 5 * 6;
+    std::size_t const cascade = torsoCascadeVertices(a.chest_chevrons);
+    std::size_t const first = breastplate + cascade;
     std::size_t const inner_layer = 36 * 6 * 10;
     ASSERT_LE(first + inner_layer, m.vertices.size());
-    std::array<double, 2> const least =
-        leastGapUnder(m, cascade, first, first, first + inner_layer);
-    EXPECT_LT(least[0], 1e17) << "a chevron point lies under the left wing";
-    EXPECT_LT(least[1], 1e17) << "and under the right";
-    EXPECT_GE(least[0], mmOf(k_shell_gap) - 1.0);
-    EXPECT_GE(least[1], mmOf(k_shell_gap) - 1.0);
-    EXPECT_NEAR(least[0], least[1], 0.5) << "both wings alike";
+    ASSERT_GT(a.chest_chevrons, 0);
+    std::vector<Triangle> const shell = trianglesOf(m, first, first + inner_layer, true);
+    auto const chevrons = static_cast<std::size_t>(a.chest_chevrons);
+    std::size_t const per_chevron = cascade / chevrons;
+    std::array<double, 2> tightest{1e18, 1e18};
+    for (std::size_t k = 0; k < chevrons; ++k) {
+        SCOPED_TRACE(k);
+        std::size_t const at = breastplate + (k * per_chevron);
+        std::array<double, 2> const least =
+            leastGapUnder(trianglesOf(m, at, at + per_chevron, false), shell);
+        EXPECT_LT(least[0], 1e17) << "the chevron lies under the left wing";
+        EXPECT_LT(least[1], 1e17) << "and under the right";
+        EXPECT_GE(least[0], mmOf(k_shell_gap) - 1.0);
+        EXPECT_GE(least[1], mmOf(k_shell_gap) - 1.0);
+        tightest = {std::min(tightest[0], least[0]), std::min(tightest[1], least[1])};
+    }
+    EXPECT_NEAR(tightest[0], tightest[1], 0.5) << "both wings alike where they are closest";
 }
 
 TEST_P(BuildSuitMeshesTest, TheShinShellIsOneChevronFromOverTheKneeToTheFoot) {
@@ -6685,6 +6730,70 @@ TEST_P(BuildSuitMeshesTest, TheShinShellIsOneChevronFromOverTheKneeToTheFoot) {
         for (std::size_t j = 0; j < cols; ++j) {
             EXPECT_NEAR(x_of(rows - 1, j), length, 0.01) << "ending at b";
         }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheShinShellSagsOnlyByItsChordsAndClearsTheChevrons) {
+    ArmorLayout const layout = armorLayout(GetParam());
+    if (!layout.shin_shell) GTEST_SKIP() << "no shin shell";
+    double const off = (4.0 * plateThickness(GetParam())) + mmOf(k_shell_gap);
+    std::size_t const first = k_greave_vertices + (k_chevron_vertices * layout.shin_chevrons);
+    std::size_t const rows = k_shin_shell_grid_rows;
+    std::size_t const cols = k_shin_shell_grid_cols;
+    for (std::size_t p = 0; p < k_body_part_max; ++p) {
+        BodyPart const& part = body()[p];
+        if (part.kind != BodyPartKind::k_shin) continue;
+        SCOPED_TRACE(p);
+        EntityMeshData const& m = m_layers[p].armor;
+        ASSERT_EQ(m.vertices.size(), first + k_shin_shell_vertices);
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const a = meshLocal(rfu(part.a), joint);
+        V3 const b = meshLocal(rfu(part.b), joint);
+        double const length = dist(a, b);
+        V3 const u = unit(sub(b, a));
+        double const ra = mmOf(part.radius);
+        double const rb = mmOf(part.end_radius);
+        // How far `q` stands off the shin's cone, its radius held at `ra` above `a`.
+        auto const clearance = [&](V3 const& q) {
+            V3 const d = sub(q, a);
+            double const x = dot(d, u);
+            return len(sub(d, scale(u, x))) - (ra + ((rb - ra) * std::max(x, 0.0) / length));
+        };
+        std::vector<V3> const grid = shellInnerGrid(m, first, rows + 2, cols + 2, [&](V3 const& q) {
+            V3 const d = sub(q, a);
+            return sub(d, scale(u, dot(d, u)));
+        });
+        auto const at = [&](std::size_t i, std::size_t j) {
+            return grid[(refinedIndex(i, rows) * (cols + 2)) + refinedIndex(j, cols)];
+        };
+        // A rim point lies on a chord of a chord (one along a column, then one along a row), so it
+        // dips by at most the worst sag of each, read from the plate's own grid points.
+        double row_sag = 0.0;
+        double col_sag = 0.0;
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t j = 0; j < cols; ++j) {
+                if (i + 1 < rows) {
+                    V3 const mid = scale(add(at(i, j), at(i + 1, j)), 0.5);
+                    row_sag = std::max(row_sag, off - clearance(mid));
+                }
+                if (j + 1 < cols) {
+                    V3 const mid = scale(add(at(i, j), at(i, j + 1)), 0.5);
+                    col_sag = std::max(col_sag, off - clearance(mid));
+                }
+            }
+        }
+        double plate_least = 1e18;
+        std::size_t const plate_end = m.vertices.size() - k_shell_standoff_vertices;
+        for (std::size_t v = first; v < plate_end; ++v) {
+            plate_least = std::min(plate_least, clearance(v3(m.vertices[v].position)));
+        }
+        double chevron_most = -1e18;
+        for (std::size_t v = k_greave_vertices; v < first; ++v) {
+            chevron_most = std::max(chevron_most, clearance(v3(m.vertices[v].position)));
+        }
+        EXPECT_GE(plate_least, off - row_sag - col_sag - 0.01);
+        EXPECT_GE(plate_least - chevron_most, mmOf(k_shell_gap) - 1.0)
+            << "no sag reaches what the plate covers";
     }
 }
 
@@ -6744,6 +6853,115 @@ TEST_P(BuildSuitMeshesTest, BothChinPlatesGlowOnTheirBodySideAndTheirRimOnly) {
         SCOPED_TRACE(plate);
         expectGlowingShell(m, plate * shellPlateVertices(3, 3), 3, 3,
                            [](V3 const&) { return V3{0.0, 0.0, 1.0}; });
+    }
+}
+
+// The rim of one refined inner grid of `rows` x `cols` original points: the widest and narrowest
+// distance from an edge to its refined line, and the shortest chord between original neighbours.
+struct RimMeasure {
+    double widest = 0.0;
+    double narrowest = 1e18;
+    double shortest_chord = 1e18;
+};
+
+RimMeasure measureRim(std::vector<V3> const& grid, std::size_t rows, std::size_t cols) {
+    std::size_t const rr = rows + 2;
+    std::size_t const cc = cols + 2;
+    auto const at = [&](std::size_t i, std::size_t j) { return grid[(i * cc) + j]; };
+    RimMeasure out;
+    auto const band = [&](V3 const& p, V3 const& q) {
+        out.widest = std::max(out.widest, dist(p, q));
+        out.narrowest = std::min(out.narrowest, dist(p, q));
+    };
+    for (std::size_t j = 0; j < cols; ++j) {
+        std::size_t const c = refinedIndex(j, cols);
+        band(at(0, c), at(1, c));
+        band(at(rr - 1, c), at(rr - 2, c));
+    }
+    for (std::size_t i = 0; i < rows; ++i) {
+        std::size_t const r = refinedIndex(i, rows);
+        band(at(r, 0), at(r, 1));
+        band(at(r, cc - 1), at(r, cc - 2));
+    }
+    for (std::size_t i = 0; i < rows; ++i) {
+        for (std::size_t j = 0; j < cols; ++j) {
+            V3 const p = at(refinedIndex(i, rows), refinedIndex(j, cols));
+            if (i + 1 < rows) {
+                V3 const q = at(refinedIndex(i + 1, rows), refinedIndex(j, cols));
+                out.shortest_chord = std::min(out.shortest_chord, dist(p, q));
+            }
+            if (j + 1 < cols) {
+                V3 const q = at(refinedIndex(i, rows), refinedIndex(j + 1, cols));
+                out.shortest_chord = std::min(out.shortest_chord, dist(p, q));
+            }
+        }
+    }
+    return out;
+}
+
+// The rim's band is one width round the plate, never above the constant, at most the cap's share
+// of the plate's shortest chord.
+RimMeasure expectRimWithinItsCap(EntityMeshData const& m, std::size_t first, std::size_t rows,
+                                 std::size_t cols, std::function<V3(V3 const&)> const& out) {
+    RimMeasure const rim =
+        measureRim(shellInnerGrid(m, first, rows + 2, cols + 2, out), rows, cols);
+    constexpr double k_chord_cap = 0.45;
+    EXPECT_NEAR(rim.widest, rim.narrowest, 0.01);
+    EXPECT_LE(rim.widest, static_cast<double>(k_shell_rim_band_mm) + 0.01);
+    EXPECT_LE(rim.widest, (k_chord_cap * rim.shortest_chord) + 0.01);
+    return rim;
+}
+
+// A plate that is not the chin's takes the whole band as far as the cap lets it.
+void expectFullRim(EntityMeshData const& m, std::size_t first, std::size_t rows, std::size_t cols,
+                   std::function<V3(V3 const&)> const& out) {
+    RimMeasure const rim = expectRimWithinItsCap(m, first, rows, cols, out);
+    EXPECT_NEAR(rim.widest,
+                std::min(static_cast<double>(k_shell_rim_band_mm), 0.45 * rim.shortest_chord),
+                0.01);
+}
+
+TEST_P(BuildSuitMeshesTest, EveryShellsRimHoldsItsChordCap) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.chest_shell) {
+        expectFullRim(m_layers[partIndex(body(), BodyPartKind::k_chest)].armor,
+                      (36 * 5 * 6) + torsoCascadeVertices(a.chest_chevrons), 5, 9,
+                      [](V3 const&) { return V3{0.0, 0.0, 1.0}; });
+    }
+    for (std::size_t p = 0; p < k_body_part_max; ++p) {
+        BodyPart const& part = body()[p];
+        SCOPED_TRACE(p);
+        FrameOffsetMm const joint = jointOf(part);
+        if (part.kind == BodyPartKind::k_shin && a.shin_shell) {
+            V3 const start = meshLocal(rfu(part.a), joint);
+            V3 const u = unit(sub(meshLocal(rfu(part.b), joint), start));
+            expectFullRim(m_layers[p].armor,
+                          k_greave_vertices + (k_chevron_vertices * a.shin_chevrons), 6, 9,
+                          [=](V3 const& q) {
+                              V3 const d = sub(q, start);
+                              return sub(d, scale(u, dot(d, u)));
+                          });
+        }
+        if (part.kind == BodyPartKind::k_shoulder_joint && a.shoulder_shell) {
+            V3 const j = meshLocal(rfu(part.a), joint);
+            expectFullRim(m_layers[p].armor, torsoCascadeVertices(a.shoulder_chevrons), 4, 5,
+                          [=](V3 const& q) { return sub(q, j); });
+        }
+        if (part.kind == BodyPartKind::k_foot && a.boot_shell) {
+            expectFullRim(m_layers[p].armor, 0, 4, 5, [](V3 const&) { return V3{0.0, 1.0, 0.0}; });
+        }
+    }
+}
+
+TEST_P(ChinPlatesTest, EachPlatesRimIsNarrowerThanTheShellRimAndHoldsItsChordCap) {
+    ASSERT_EQ(m_armor.vertices.size(), 2 * k_chin_plate_vertices);
+    std::span<BodyPart const> const body = suitCoreBody(GetParam());
+    V3 const centre = meshLocal(rfu(body[partIndex(body, BodyPartKind::k_head)].a), m_joint);
+    for (std::size_t p = 0; p < 2; ++p) {
+        SCOPED_TRACE(p);
+        RimMeasure const rim = expectRimWithinItsCap(m_armor, p * k_chin_plate_vertices, 3, 3,
+                                                     [&](V3 const& q) { return sub(q, centre); });
+        EXPECT_LT(rim.widest, static_cast<double>(k_shell_rim_band_mm));
     }
 }
 
