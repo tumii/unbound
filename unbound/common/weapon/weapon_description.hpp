@@ -31,8 +31,8 @@ struct WeaponDescription {
         ///        relative to its target; scales linearly with the relative speed. 0 for every
         ///        exploding row except the explosive-tip crossbows (checked in explosion.hpp) and
         ///        for every row that fires nothing: a round of such a row that despawns on an agent
-        ///        is still a penetrating hit, but it pushes nothing and deals the 1-hitpoint floor
-        ///        of projectileImpactDamage.
+        ///        pushes nothing and deals the blunt damage of its body's mass and relative speed
+        ///        (directImpactHitpoints in game/direct_hit.hpp).
         MomentumF64 hit_impulse = 0.0 * kg * mm / s;
         DamageProfile profile = DamageProfile::k_none;
     };
