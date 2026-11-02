@@ -390,18 +390,34 @@ struct ThrusterPodPoses {
                                                 unbound::BodyMotion const& motion,
                                                 unbound::ThrusterClearance const& clearance);
 
-/// \brief Thruster orbs (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
+/// \brief The thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, presentation, aim,
-///   motion, meshes.clearance[suit])`. In every suit model each orb is one `addRigidMesh(
-///   meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb` of the suit's orb radius) with
-///   forward `axis`, in the model's palette (`k_body`, `k_capsule`: `mannequinPalette(armor_color,
-///   body_color)`; `k_mesh`: `suitMeshPalette(armor_color, body_color, effect_color)`) with its
-///   `k_emissive` entry `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark and
-///   `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing, glowing at
-///   `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
-///   k_glow_thruster_outlet_firing, 1)` while firing. No
-///   housing, nozzle disc or outlet sphere. A firing orb draws exactly one flame cone along the
-///   axis: its base on the dish floor (`thrusterPodOutlet` along the axis) with radius
+///   motion, meshes.clearance[suit])`, one pod body plus, when firing, its flame and backfire.
+///   The dish colour of a pod is `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark
+///   and `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing; its dish glow
+///   is `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
+///   k_glow_thruster_outlet_firing, 1)` while firing.
+///   The pod body follows the style `S`: `factionStyle(meshes.faction).thrusters` in `k_mesh`,
+///   `k_orb` in `k_body` and `k_capsule`.
+///   - `k_orb`: one `addRigidMesh(meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb`
+///     of the suit's orb radius) with forward `axis`, in the model's palette (`k_body`,
+///     `k_capsule`: `mannequinPalette(armor_color, body_color)`; `k_mesh`:
+///     `suitMeshPalette(armor_color, body_color, effect_color)`) with its `k_emissive` entry the
+///     dish colour, at the dish glow. No housing, nozzle disc or outlet sphere.
+///   - `k_tentacle_stalk`, `k_antenna_stalk`: no orb mesh; with `T = thrusterStalk(center_mm,
+///     idle_axis, axis, spec.radius, thrusterPodOutlet(spec.radius) depth,
+///     k_thruster_stalk_radius_mm)` and `Q = sampleTube({T.curve}, k_thruster_stalk_samples,
+///     T.radius_mm, T.radius_mm)`: a socket sphere of the stalk radius at `T.socket_mm` in
+///     `armor_color`; the stalk along `Q`, body `armor_color` (`k_tentacle_stalk`: `addStripedTube`
+///     with stripes `eyeOrbColor(effect_color)` at `k_glow_peak_tentacle_stripe`;
+///     `k_antenna_stalk`: `addTelescopingTube(thrusterAntenna(Q))` with rings
+///     `eyeOrbColor(effect_color)` at `k_glow_peak_telescope_ring`, a dark shade so lit colour plus
+///     glow keeps the hue); the bell, a frustum ending on `T.nozzle_mm`,
+///     `k_thruster_nozzle_length_mm` long, from the stalk radius to
+///     `k_thruster_nozzle_mouth_share` of it, in `armor_color`; a nozzle disc on `T.nozzle_mm`
+///     about `T.axis` of the flame's base radius in the dish colour, at the dish glow.
+///   Every style fires alike. A firing pod draws exactly one flame cone along the axis: its base on
+///   the outlet (`thrusterPodOutlet` along the axis, equal to `T.nozzle_mm` on a stalk) with radius
 ///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share
 ///   * r`, narrower than the ball), its apex `k_thruster_flame_length_mm` further along, so its
 ///   radius shrinks linearly to 0 and is `thrusterFlameRadiusMm` at every point; during
@@ -409,22 +425,7 @@ struct ThrusterPodPoses {
 ///   sphere from `world::clearanceAlong` along the axis -- the render-side counterpart of
 ///   `kinematics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
 ///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
-///   it passes to `addSuitBody` for that agent, so the orbs ride the drawn torso. The stalks are
-///   static parts of the mesh-mode suit (`suitMeshDraws`); no model draws a moving mount.
-///   In `k_mesh` with `factionStyle(meshes.faction).thrusters` `k_tentacle_stalk` or
-///   `k_antenna_stalk` a pod draws no orb mesh; with `T = thrusterStalk(center_mm, idle_axis, axis,
-///   spec.radius, thrusterPodOutlet(spec.radius) depth, k_thruster_stalk_radius_mm)` and `P =
-///   sampleTube({T.curve}, k_thruster_stalk_samples, T.radius_mm, T.radius_mm)` it draws: a socket
-///   sphere of the stalk radius at `T.socket_mm` in `armor_color`; the stalk along `P`, body
-///   `armor_color` (`k_tentacle_stalk`: `addStripedTube` with stripes `eyeOrbColor(effect_color)`
-///   at `k_glow_peak_tentacle_stripe`; `k_antenna_stalk`: `addTelescopingTube(thrusterAntenna(P))`
-///   with rings `eyeOrbColor(effect_color)` at `k_glow_peak_telescope_ring`, a dark shade so lit
-///   colour plus glow keeps the hue); the bell, a frustum ending on `T.nozzle_mm`,
-///   `k_thruster_nozzle_length_mm` long, from the stalk radius to `k_thruster_nozzle_mouth_share`
-///   of it, in `armor_color`; a nozzle disc on `T.nozzle_mm` about `T.axis` of the flame's base
-///   radius in the dish's emissive colour and glow above. The flame, dash flame and backfire are
-///   the orb's: same outlet (equal to `T.nozzle_mm`), same axis. `k_orb`, `k_body` and `k_capsule`
-///   draw the orb.
+///   it passes to `addSuitBody` for that agent, so the pods ride the drawn torso.
 /// \pre `aim.frame` unit; every field of `motion` finite. `meshes` filled for the `EntityRenderer`
 /// drawn into.
 /// \todo ISSUE 26-09-05-00 Tune thruster flame, plume and backfire look

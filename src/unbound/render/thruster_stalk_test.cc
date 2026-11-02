@@ -93,7 +93,6 @@ TEST(ThrusterStalkTest, TheCurveLeavesAlongTheRestDirectionAndArrivesAlongTheAxi
         V const arriving = minus(control[3], control[2]);
         ASSERT_GT(length(leaving), 0.0);
         ASSERT_GT(length(arriving), 0.0);
-        // A handle can be 1e-8 mm long here, so the coordinates' rounding sets the direction's.
         expectNear(unit(leaving), k_rest, k_exact_tol + (k_position_rounding_mm / length(leaving)));
         expectNear(unit(arriving), axis, k_exact_tol + (k_position_rounding_mm / length(arriving)));
     });

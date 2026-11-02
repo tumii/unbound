@@ -3,14 +3,16 @@
 # DEEP) a heavy from the side at 3 m idle, jetting up, jetting down and dashing, then a medium from
 # the back at 3 m jetting forward.
 # Output: <out>/<faction>/<shot>/.
-# Correct: CORE striped trunks and DEEP ringed antennae in the orbs' places, straight along the rest
-# direction at idle, nozzles turned along the jet with the trunk bending into them, every flame
-# starting exactly where the MERC orb's flame starts; stripes and rings unbroken, in the effect
-# colour's hue; MERC orbs as before. Wrong: flames starting anywhere else than in the MERC shot,
-# trunks reaching visibly past the old orb's size, nozzles facing away from their flame, rings
-# merged over the sleeves. Extra arguments after the output directory go to the scene viewer.
-# Re-shoot at range and in a warm player colour: add `--distance 5000 --body-color F0783C`. Run
-# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# Correct: CORE striped trunks and DEEP ringed antennae from a socket in the housing to a nozzle,
+# straight along the rest direction at idle, nozzles turned along the jet with the trunk bending
+# into them, every flame starting exactly where the MERC orb's flame starts; stripes and rings
+# unbroken, in the effect colour's hue; MERC draws orbs. The lower trunks are about 1.5 times as
+# long as an orb. Wrong: flames starting anywhere else than in the MERC shot, a nozzle facing away
+# from its flame, a stalk detached from its socket or nozzle, DEEP rings broken into wedges or
+# merged over the sleeves, stripes or rings gone white. Extra arguments after the output directory
+# go to the scene viewer. Re-shoot at range and in a warm colour: add `--distance 5000
+# --effect-color F0783C`. Run `bazel build //tools/scene_viewer` first; this only runs the
+# already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
