@@ -28,4 +28,17 @@ TelescopeTube thrusterAntenna(std::span<TubeSample const> path) {
     return tube;
 }
 
+std::vector<TubeSample> thrusterTentaclePath(std::span<TubeSample const> path) {
+    TubeSample const& last = path.back();
+    double const end_arc_mm = last.arc_mm - last.radius_mm - k_thruster_tentacle_end_clearance_mm;
+    std::vector<TubeSample> trunk;
+    if (end_arc_mm <= 0.0) return trunk;
+    for (TubeSample const& sample : path) {
+        if (sample.arc_mm >= end_arc_mm) break;
+        trunk.push_back(sample);
+    }
+    trunk.push_back(tubeSampleAt(path, end_arc_mm));
+    return trunk;
+}
+
 }  // namespace unbound::render
