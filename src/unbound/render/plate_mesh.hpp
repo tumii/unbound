@@ -147,7 +147,8 @@ struct ShellPlateShape {
 ///   split is the fixed corner order above: it is not mirror-invariant. `vertices = 36 (rows' -
 ///   1)(cols' - 1) + 36 (rows - 1)(cols - 1) [double layer] + 144 [standoff > 0]`. `rim_band_mm ==
 ///   0` gives the unrefined mesh.
-/// \todo ISSUE 26-10-21-19 Heavy shell plates read as one slab; light ankle cuff
+/// \todo ISSUE 26-10-21-19 Heavy shin shape; light ankle cuff
+/// \todo ISSUE 26-11-02-15 DEEP shell leftovers
 [[nodiscard]] EntityMeshData buildShellPlate(ShellPlateShape const& shape);
 
 }  // namespace unbound::render3d
