@@ -592,26 +592,30 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel);
 ///   PlayerState's `int32_t shield` -- see step()'s own use of it.
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 
-/// \brief Applies `damage` hitpoints to `state`: shield absorbs first, any overflow reaches armor
-///   (floored at 0; armor never regenerates).
-/// \detail Updates `last_damage` to `now` whenever `damage > 0`, which is what gates
-///   shieldRegenRateHpPerSecond's no-damage window -- a no-op (including no timer reset) for
-///   `damage <= 0`. A no-op returning 0 -- shield, armor and `last_damage` all untouched -- while
-///   `state.live.vitals.spawn_hold_remaining_ns > 0` (the spawn orb is invulnerable); suicide
-///   bypasses this by writing armor directly (GameServer::killAgent). Shared by
-///   resolveProjectileCollisions's direct-hit damage and applyExplosionForce's splash damage (both
-///   physics-thread-side, never main.cpp directly), so the shield/armor/regen-gate bookkeeping
-///   lives in exactly one place. Returns the hitpoints ACTUALLY removed (shield absorbed + armor
-///   lost, after clamping) -- the caller that knows the source records the DamageEvent for
-///   attribution stats. 0 for a non-positive or fully-wasted hit.
+/// \brief Applies one damage instance of `damage` hitpoints to `state`: the shield absorbs first
+/// and
+///   unreduced; what overflows loses the suit's `armor_damage_reduction`, at least 0, and comes off
+///   armor (`splitArmorHit`), floored at 0. Armor never regenerates.
+/// \detail Updates `last_damage` to `now` whenever `damage > 0`, also when the reduction leaves
+///   nothing, which is what gates shieldRegenRateHpPerSecond's no-damage window. A no-op for
+///   `damage <= 0`, with no timer reset. A no-op returning 0 -- shield, armor and `last_damage`
+///   untouched -- while `state.live.vitals.spawn_hold_remaining_ns > 0` (the spawn orb is
+///   invulnerable). Suicide bypasses this by writing armor directly (GameServer::killAgent). Each
+///   pellet's hit, each blast and each shockwave part is one instance and pays the reduction once.
+///   Shared by resolveProjectileCollisions's direct-hit damage, applyExplosionForce's splash damage
+///   and the shockwave, so the shield/armor/regen-gate bookkeeping lives in exactly one place.
+///   Returns the hitpoints ACTUALLY removed (shield absorbed + armor lost, after reduction and
+///   clamping) -- the caller that knows the source records the DamageEvent for attribution stats.
+///   0 for a non-positive, fully reduced or fully wasted hit.
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \todo ISSUE 26-10-17-01 Doxygen orphan lines from clang-format reflow
-/// \brief Removes `damage` hitpoints from armor only (melee ignores shield), floored at 0;
+/// \brief Removes `damage` hitpoints from armor only, unreduced, for landings, crashes, and melee
+///   after `reducedArmorDamage`, floored at 0;
 /// updates
 ///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
-///   gate-above-zero rule as `applyDamage`). Never touches the shield -- melee bypasses it
-///   entirely, so it can never be what blocked the hit. A no-op returning 0 -- armor and
+///   gate-above-zero rule as `applyDamage`). Never touches the shield, so it can never be what
+///   blocked the hit. A no-op returning 0 -- armor and
 ///   `last_damage` untouched -- while `state.live.vitals.spawn_hold_remaining_ns > 0`, for the same
 ///   reason as `applyDamage`. Returns the hitpoints actually removed. 0 for a non-positive `damage`
 ///   or an already-empty armor.
@@ -728,7 +732,10 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   and `n` reduce to the horizontal-fan heading and world up, so every pitch-0 case is a
 ///   horizontal fan. Every `t` that passes all four AND still has `armor > 0` at the moment
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
-///   `applyArmorDamage(t, damage, now)`, where `damage` is
+///   `applyArmorDamage(t, reducedArmorDamage(damage, r), now)`, with `r` the
+///   `armor_damage_reduction` of `t`'s suit (a demand the reduction leaves at 0 removes nothing,
+///   touches no `last_damage` and appends no event, while knockback and overcharge still apply),
+///   where `damage`, one instance whole, is
 ///   `llround(penetratingHitpoints(spec.hit_impulse))` (unbound/game/damage.hpp) for an ordinary
 ///   melee weapon (the blade) or, when `meleeIsShock` (the lance, `melee_table.hpp`),
 ///   `shockHitpoints(t.vitals.energy, 1.0) + llround(penetratingHitpoints(spec.hit_impulse))`

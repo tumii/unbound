@@ -25,6 +25,7 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/armor_hit.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
@@ -204,13 +205,13 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return 0;
     if (state.live.vitals.spawn_hold_remaining_ns > 0 * ns) return 0;
-    std::int32_t const shield_absorbed = std::min(state.live.vitals.shield, damage);
-    state.live.vitals.shield -= shield_absorbed;
-    std::int32_t const overflow = damage - shield_absorbed;
+    std::int32_t const reduction = suit::describe(state.spawn.suit_type).armor_damage_reduction;
+    ArmorHit const hit = splitArmorHit(state.live.vitals.shield, damage, reduction);
+    state.live.vitals.shield -= hit.shield_absorbed;
     std::int32_t const armor_before = state.live.vitals.armor;
-    state.live.vitals.armor = std::max(0, state.live.vitals.armor - overflow);
+    state.live.vitals.armor = std::max(0, state.live.vitals.armor - hit.armor_demand);
     state.live.vitals.last_damage = now;
-    return shield_absorbed + (armor_before - state.live.vitals.armor);
+    return hit.shield_absorbed + (armor_before - state.live.vitals.armor);
 }
 
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
@@ -414,7 +415,9 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
                 target.live.vitals.overcharge_remaining_ns =
                     std::max(target.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
-            std::int32_t const removed = applyArmorDamage(target, damage, now);
+            std::int32_t const armor_demand = reducedArmorDamage(
+                damage, suit::describe(target.spawn.suit_type).armor_damage_reduction);
+            std::int32_t const removed = applyArmorDamage(target, armor_demand, now);
             Vec3<double> const toward_attacker_mm{-delta.x.numerical_value_in(mm),
                                                   -delta.y.numerical_value_in(mm), 0.0};
             Speed const knockback{spec.hit_impulse / suit::describe(target.spawn.suit_type).mass};
