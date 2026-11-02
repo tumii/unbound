@@ -103,6 +103,13 @@ double spineRear(SpineModel const& model, double x, double rear_inset_mm) {
     return plane + ((model.back_at_floor - plane) * eased * eased * (3.0 - (2.0 * eased)));
 }
 
+/// \brief The height `c` where `model`'s crown starts, `spineRidgeOutsideMm`'s `T - h`; nullopt on
+///   a ridge with a socket on it, which has no crown.
+std::optional<double> crownFootMm(SpineModel const& model) {
+    if (model.pedestal_half_width.has_value()) return std::nullopt;
+    return model.top_up - (k_spine_ridge_crown_share * model.top_half_width);
+}
+
 }  // namespace
 
 double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
@@ -123,15 +130,9 @@ double spineRidgeHalfWidthMm(suit::SuitType suit, double up) {
     return spineHalfWidth(model, spineShare(model, up));
 }
 
-std::optional<double> spineRidgeCrownFootMm(suit::SuitType suit) {
-    SpineModel const& model = cachedSpineModel(suit);
-    if (model.pedestal_half_width.has_value()) return std::nullopt;
-    return model.top_up - (k_spine_ridge_crown_share * model.top_half_width);
-}
-
 double spineRidgeWholeSectionTopMm(suit::SuitType suit) {
-    return spineRidgeCrownFootMm(suit).value_or(cachedSpineModel(suit).top_up -
-                                                (3.0 * k_pack_shell_mm));
+    SpineModel const& model = cachedSpineModel(suit);
+    return crownFootMm(model).value_or(model.top_up - (3.0 * k_pack_shell_mm));
 }
 
 double spineRidgeRearMm(suit::SuitType suit, double up, double rear_inset_mm) {

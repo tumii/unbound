@@ -65,15 +65,10 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 /// \pre `suit` valid.
 [[nodiscard]] double spineRidgeHalfWidthMm(suit::SuitType suit, double up);
 
-/// \brief The height `c` (mm, body frame) where the crown of `suit`'s spine ridge starts, `T - h`
-///   as `spineRidgeOutsideMm` states; nullopt on a suit with a socket on the ridge, which has no
-///   crown. Pure.
-/// \pre `suit` valid.
-[[nodiscard]] std::optional<double> spineRidgeCrownFootMm(suit::SuitType suit);
-
 /// \brief The highest height (mm, body frame) at which `suit`'s spine ridge is its plain section,
 ///   so a seat's normal turns with the section alone: `T - 3 k_pack_shell_mm` on a suit with a
-///   socket on the ridge, under the boss's blend; the crown's foot `c` on one without. Pure.
+///   socket on the ridge, under the boss's blend; on one without, the foot of the crown, `c = T -
+///   h` as `spineRidgeOutsideMm` defines it. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] double spineRidgeWholeSectionTopMm(suit::SuitType suit);
 
