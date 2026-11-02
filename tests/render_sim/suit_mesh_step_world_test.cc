@@ -13,7 +13,6 @@
 
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
@@ -111,38 +110,6 @@ double outside(PlayerState const& state, BodyPartPose const& p, Vec3<double> con
     double const end[3] = {b.x, b.y, b.z};
     return detail::roundConeDistanceMm(point, start, end, p.radius.numerical_value_in(mm),
                                        p.end_radius.numerical_value_in(mm));
-}
-
-// How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid: a shin base
-// vertex off the drawn shin or its side's foot-orb housings (off the housing's zero set by more
-// than a housing cell), whichever is nearer; every other anatomy base off the drawn part (`drawn`,
-// its posed value).
-double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
-                 render3d::EntityVertex const& v, double drawn) {
-    BodyPart const& part = suitCoreBody(suit)[i];
-    FrameOffsetMm const joint =
-        suitSkeleton(suit)
-            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
-    double const r = v.position[0] + static_cast<double>(joint.right.numerical_value_in(mm));
-    double const f = v.position[2] + static_cast<double>(joint.forward.numerical_value_in(mm));
-    double const u = v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm));
-    if (kind != BodyPartKind::k_shin) return drawn;
-    double best = drawn;
-    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    static std::vector<ExhaustRay> const k_light_rays = suitExhaustRays(suit::SuitType::k_light);
-    static std::vector<ExhaustRay> const k_medium_rays = suitExhaustRays(suit::SuitType::k_medium);
-    static std::vector<ExhaustRay> const k_heavy_rays = suitExhaustRays(suit::SuitType::k_heavy);
-    std::vector<ExhaustRay> const& rays = suit == suit::SuitType::k_light    ? k_light_rays
-                                          : suit == suit::SuitType::k_medium ? k_medium_rays
-                                                                             : k_heavy_rays;
-    for (std::size_t m = 0; m < pods.size(); ++m) {
-        Bone const bone = thrusterBone(pods[m]);
-        if (bone != bodyPartBones(part.kind, part.side).bone) continue;
-        double const housing =
-            thrusterHousingOutsideMm(thrusterHousing(suit, m), rays, Vec3<double>{r, f, u});
-        best = std::min(best, std::fabs(housing) - render3d::k_housing_cell_mm);
-    }
-    return best;
 }
 
 // The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the mannequin
@@ -259,7 +226,7 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                         double const drawn =
                             posedBodyPartOutsideMm(state, BodyLayer::k_drawn, p,
                                                    Vec3<Length>{q.x * mm, q.y * mm, q.z * mm});
-                        double const value = baseValue(suit, i, p.kind, v, drawn);
+                        double const value = drawn;
                         EXPECT_LE(value, cell + k_envelope_mm) << "tick " << tick << " part " << i;
                     }
                 } else {
@@ -362,7 +329,7 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
 
 // One agent of each suit stepped at rest and posed as the renderer poses it: the `k_backpack` draw
 // of the mesh-mode suit (`suitMeshDraws` over the `buildSuitMeshes` table the 3D backend uploads)
-// carries the pack shell, more vertices than its chest-orb housings and sockets alone; and on the
+// carries the pack ridge, more vertices than its sockets alone; and on the
 // pack-aware clearance table at the flame length the 3D backend uses, a straight-down wanted
 // exhaust fires every `k_main_lower` orb exactly along it in the rest check pose.
 class PackShellStepWorldTest : public ::testing::TestWithParam<suit::SuitType> {};
@@ -371,7 +338,7 @@ INSTANTIATE_TEST_SUITE_P(EverySuit, PackShellStepWorldTest,
                          ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
                                            suit::SuitType::k_heavy));
 
-TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheShellAndStraightDownFiresEveryBottomMain) {
+TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheRidgeAndStraightDownFiresEveryBottomMain) {
     suit::SuitType const suit = GetParam();
     GameMap const map = flatFloor();
     WorldState world;
@@ -429,9 +396,6 @@ TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheShellAndStraightDownFire
         suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     std::size_t mounts = 0;
-    for (std::size_t const pod : packChestHousings(suit)) {
-        mounts += render3d::buildThrusterHousingMesh(suit, pod, chest_joint).vertices.size();
-    }
     for (ArmSocket const& socket : armSockets(suit)) {
         mounts += render3d::buildArmSocketMesh(socket, chest_joint).vertices.size();
     }

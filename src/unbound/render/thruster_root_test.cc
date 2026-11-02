@@ -309,13 +309,9 @@ TEST(ThrusterRootsTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRootAtRest) {
     });
 }
 
-// The pack is left out: its cut is a later step and trunks leave through it until then.
 TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        std::vector<BodyPart> body;
-        for (BodyPart const& part : suitBody(suit)) {
-            if (part.kind != BodyPartKind::k_backpack) body.push_back(part);
-        }
+        std::span<BodyPart const> const body = suitBody(suit);
         for (TubeSample const& sample : restTrunk(pod, root)) {
             EXPECT_GE(outsideMm(body, sample.center_mm), -(sample.radius_mm + k_root_sink_mm))
                 << "arc " << sample.arc_mm;
