@@ -59,7 +59,8 @@ void printWeapon(weapon::WeaponDescription const& w) {
 }  // namespace
 
 /// \brief Prints the game's values for the info_stats keys as one JSON object: `tick_s`,
-///   `full_falloff_fraction`, `kill_hp` by suit name and `weapons` by weapon name.
+///   `full_falloff_fraction`, `kill_hp` and `armor_damage_reduction` by suit name and `weapons` by
+///   weapon name.
 int main() {
     std::printf("{\"tick_s\":%.9g,\"full_falloff_fraction\":%.9g,\"kill_hp\":{",
                 static_cast<double>(k_physics_tick_ns) / 1e9, k_explosion_full_falloff_fraction);
@@ -67,6 +68,13 @@ int main() {
     for (suit::SuitDescription const& s : suit::k_suits) {
         std::printf("%s\"%.*s\":%lld", separator, static_cast<int>(s.name.size()), s.name.data(),
                     static_cast<long long>(killHitpoints(s.type)));
+        separator = ",";
+    }
+    std::printf("},\"armor_damage_reduction\":{");
+    separator = "";
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        std::printf("%s\"%.*s\":%d", separator, static_cast<int>(s.name.size()), s.name.data(),
+                    static_cast<int>(s.armor_damage_reduction));
         separator = ",";
     }
     std::printf("},\"weapons\":{");

@@ -9,6 +9,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "unbound/common/suit/suits.hpp"
@@ -16,6 +17,7 @@
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/armor_hit.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
@@ -41,6 +43,24 @@ std::vector<suit::SuitDescription> suitsLightToHeavy() {
     return {suit::describe(suit::SuitType::k_light), suit::describe(suit::SuitType::k_medium),
             suit::describe(suit::SuitType::k_heavy)};
 }
+
+/// A fresh suit taking instances through splitArmorHit with its own reduction.
+struct Target {
+    std::int32_t shield = k_shield_max_hitpoints;
+    std::int64_t armor;
+    std::int32_t reduction;
+
+    explicit Target(suit::SuitDescription const& s)
+        : armor(s.armor), reduction(s.armor_damage_reduction) {}
+
+    void take(std::int32_t damage) {
+        ArmorHit const hit = splitArmorHit(shield, damage, reduction);
+        shield -= hit.shield_absorbed;
+        armor -= hit.armor_demand;
+    }
+
+    [[nodiscard]] bool dead() const { return armor <= 0; }
+};
 
 TEST(WeaponTtk, SlotDamageRowsAreTheSlotCategoriesWithoutBallLauncherAndBoomBlaster) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
@@ -285,9 +305,31 @@ TEST(WeaponTtk, HitsToKillIsTheSmallestShotCountCoveringThePool) {
     }
 }
 
+TEST(WeaponTtk, HitsToKillIsTheShotCountOfTheDocumentedWalk) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isModelled(w.type)) continue;
+        DirectHit const hit = *directHit(w.type);
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            if (std::max(hit.impact_hp, hit.blast_hp) <= s.armor_damage_reduction) {
+                EXPECT_EQ(hitsToKill(w.type, s.type), 0) << w.name << " vs " << s.name;
+                continue;
+            }
+            Target target{s};
+            std::int32_t shots = 0;
+            while (!target.dead()) {
+                ++shots;
+                for (int p = 0; p < hit.pellets; ++p) target.take(hit.impact_hp);
+                for (int p = 0; p < hit.pellets; ++p) target.take(hit.blast_hp);
+            }
+            EXPECT_EQ(hitsToKill(w.type, s.type), shots) << w.name << " vs " << s.name;
+        }
+    }
+}
+
 TEST(WeaponTtk, MeleeHitsToKillCountsArmorOnly) {
-    std::int64_t const swing = meleeHitArmorDamage(WeaponType::k_melee);
     for (suit::SuitDescription const& s : suit::k_suits) {
+        std::int64_t const swing =
+            reducedArmorDamage(meleeHitArmorDamage(WeaponType::k_melee), s.armor_damage_reduction);
         std::int64_t const n = hitsToKill(WeaponType::k_melee, s.type);
         ASSERT_GE(n, 1) << s.name;
         EXPECT_GE(n * swing, s.armor) << s.name;
@@ -365,6 +407,43 @@ TEST(WeaponTtk, TimeToKillWithBlastDelayLiesWithinItsBounds) {
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+TEST(WeaponTtk, TimeToKillIsTheFirstTickOfTheDocumentedInstanceWalk) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        DirectHit const hit = *directHit(w.type);
+        std::int64_t const delay = ticksCovering(hit.blast_delay);
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            auto const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
+            if (n == 0) {
+                EXPECT_FALSE(timeToKill(w.type, s.type).has_value()) << w.name << " vs " << s.name;
+                continue;
+            }
+            // Per tick the impacts, then the blasts, of every shot leaving by the walk's end: the
+            // last event of the shot after the n-th.
+            std::int64_t const last_tick = *shotTick(w.type, n) + delay;
+            std::map<std::int64_t, std::pair<int, int>> pellets_on_tick;
+            for (std::size_t k = 0; *shotTick(w.type, k) <= last_tick; ++k) {
+                std::int64_t const tick = *shotTick(w.type, k);
+                pellets_on_tick[tick].first += hit.pellets;
+                if (hit.blast_hp > 0) pellets_on_tick[tick + delay].second += hit.pellets;
+            }
+            Target target{s};
+            std::int64_t kill_tick = -1;
+            for (auto const& [tick, pellets] : pellets_on_tick) {
+                for (int p = 0; p < pellets.first; ++p) target.take(hit.impact_hp);
+                for (int p = 0; p < pellets.second; ++p) target.take(hit.blast_hp);
+                if (target.dead()) {
+                    kill_tick = tick;
+                    break;
+                }
+            }
+            ASSERT_GE(kill_tick, 0) << w.name << " vs " << s.name;
+            EXPECT_EQ(nanos(*timeToKill(w.type, s.type)), kill_tick * k_physics_tick_ns)
+                << w.name << " vs " << s.name;
+        }
+    }
 }
 
 TEST(WeaponTtk, TimeToKillDoesNotDecreaseFromLightToHeavy) {
