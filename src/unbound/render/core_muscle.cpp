@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/surface_nets.hpp"

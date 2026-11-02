@@ -129,6 +129,11 @@ std::optional<double> spineRidgeCrownFootMm(suit::SuitType suit) {
     return model.top_up - (k_spine_ridge_crown_share * model.top_half_width);
 }
 
+double spineRidgeWholeSectionTopMm(suit::SuitType suit) {
+    return spineRidgeCrownFootMm(suit).value_or(cachedSpineModel(suit).top_up -
+                                                (3.0 * k_pack_shell_mm));
+}
+
 double spineRidgeRearMm(suit::SuitType suit, double up, double rear_inset_mm) {
     SpineModel const& model = cachedSpineModel(suit);
     return spineRear(model, spineShare(model, up), rear_inset_mm);

@@ -27,7 +27,7 @@ for suit in light medium heavy; do
         for camera in front side back; do
             "$V" \
                 --out "$out/${suit}_${size}/$camera" \
-                --suit "$suit" \
+                --suit "$suit" --ego-team 2 \
                 --camera "$camera" \
                 --distance 3500 \
                 --size "$size" \
@@ -36,7 +36,7 @@ for suit in light medium heavy; do
         done
         "$V" \
             --out "$out/${suit}_${size}/three_quarter" \
-            --suit "$suit" \
+            --suit "$suit" --ego-team 2 \
             --camera front \
             --distance 3500 \
             --size "$size" \

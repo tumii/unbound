@@ -660,8 +660,8 @@ EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double
 /// \brief The `k_spine_chevrons` chevrons down the rear of `suit`'s spine ridge with rear inset
 ///   `inset`, in the frame of the chest bone's rest joint `chest_joint`. The stack is a cascade on
 ///   the ridge's outline as a `TorsoBox`, seated by `spineRidgeRearSeat` at base offset
-///   `k_plate_seat_gap`, lit for `k > 0`. Its top is `T - t`, on a crowned ridge the crown's foot
-///   `c`, where the section is still whole. Columns run from `+x`, so the plate faces `-z`.
+///   `k_plate_seat_gap`, lit for `k > 0`. Its top is `spineRidgeWholeSectionTopMm`, clear of the
+///   socket's boss and of the crown. Columns run from `+x`, so the plate faces `-z`.
 EntityMeshData spineChevrons(suit::SuitType suit, ArmorLayout const& layout,
                              FrameOffsetMm chest_joint, double inset) {
     BodyLandmarks const landmarks = bodyLandmarks(suitGeometry(suit).body_proportions);
@@ -675,8 +675,7 @@ EntityMeshData spineChevrons(suit::SuitType suit, ArmorLayout const& layout,
                        .half = P3{top_half_x, half_height, 0.0},
                        .bottom_half_x = top_half_x / 2.0,
                        .rounding = 0.0};
-    double const top = std::min(half_height - thickness,
-                                spineRidgeCrownFootMm(suit).value_or(ridge_top) - center_up);
+    double const top = spineRidgeWholeSectionTopMm(suit) - center_up;
     double const bottom = half_height - (k_spine_chevron_length_share * 2.0 * half_height);
     double const overlap = layout.chevron_overlap_percent / 100.0;
     auto const span_of = [](int) { return k_spine_chevron_span; };

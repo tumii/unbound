@@ -387,10 +387,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_grown_muscle` block replaces this base); no housing, no
 ///     stalk tube, no base vertex emissive (no other clause draws a housing or a stalk either).
 ///     Armour: with `k_scale_plates` and `A.abdomen_chevrons > 0`, three `seatedChevron` plates of
-///     3 rows x `2K + 1` columns down the ridge's rear, the first unlit, each non-empty, lit as the
+///     3 rows x `2K + 1` columns down the ridge's rear, counted from the top, the first unlit, each
+///     non-empty, no grid cell folded, each cell a closed slab of positive volume, lit as the
 ///     chest's cascade: placed as a cascade on the ridge's outline (half width
-///     `spineRidgeHalfWidthMm`), top `T - t`, or on a crowned ridge the crown's foot
-///     `spineRidgeCrownFootMm`, where the section is whole, so the crown stays bare, same count;
+///     `spineRidgeHalfWidthMm`), top `spineRidgeWholeSectionTopMm`, so the socket's boss and the
+///     crown stay bare, same count on every such suit;
 ///     lowest point `3/4 (T - F)` below `T`; span 4/5 of the half width; overlap
 ///     `A.chevron_overlap_percent / 100`, every grid point on `spineRidgeRearSeat(suit, x, y, I)`
 ///     moved along its normal, base offset `g_s`, in the chest bone's frame. At rest every such
