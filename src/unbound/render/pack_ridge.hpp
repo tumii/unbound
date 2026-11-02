@@ -30,6 +30,8 @@ namespace unbound::render3d {
 ///   `floor` less `k_pack_cell_mm` in the body frame; every vertex within one cell of the ridge's
 ///   zero set; at most `k_suit_mesh_vertex_max` vertices.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-10-20-07 Pack ridge look: shading streaks, dark on dark
+/// \todo ISSUE 26-11-02-14 The pack reads as a wide panel, not a ridge
 [[nodiscard]] EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint);
 
 }  // namespace unbound::render3d
