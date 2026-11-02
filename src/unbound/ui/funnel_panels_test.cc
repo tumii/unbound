@@ -22,12 +22,13 @@ JoinFunnel funnelWith(bool team, bool loadout, bool watching, bool auto_pending,
     return funnel;
 }
 
-TEST(FunnelPanelsTest, PanelAlphaLockedLiesBetweenDoneAndActive) {
+TEST(FunnelPanelsTest, PanelAlphaDoneOutranksLocked) {
     EXPECT_EQ(panelAlpha(PanelState::k_active), k_active_panel_alpha);
     EXPECT_EQ(panelAlpha(PanelState::k_locked), k_locked_panel_alpha);
     EXPECT_EQ(panelAlpha(PanelState::k_done), k_done_panel_alpha);
-    EXPECT_GT(k_locked_panel_alpha, k_done_panel_alpha);
-    EXPECT_LT(k_locked_panel_alpha, k_active_panel_alpha);
+    EXPECT_GT(k_active_panel_alpha, k_done_panel_alpha);
+    EXPECT_GT(k_done_panel_alpha, k_locked_panel_alpha);
+    EXPECT_GT(k_locked_panel_alpha, 0.0F);
 }
 
 TEST(FunnelPanelsTest, FreshJoinOwesTheTeam) {
