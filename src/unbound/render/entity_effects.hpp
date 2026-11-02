@@ -130,7 +130,9 @@ struct SuitMeshTable {
 ///   skin)` when the armour layer is drawn, `SkinPattern::k_none` when it is not (the pattern is
 ///   part of the armour look); `k_none` for every hand draw and every shell draw.
 ///   `translucent`: the draw is a part's shell layer, drawn with `addTranslucentRigidMesh` at
-///   `k_core_dome_alpha`; false for every other draw.
+///   `k_core_dome_alpha`; false for every other draw. `glow_share`: the share of the suit glow the
+///   draw takes: `k_core_dome_rim_glow_share` for the armour draw of a part with a shell and armour
+///   (a dome's edge band), 1 for every other draw.
 struct SuitMeshDraw {
     std::size_t mesh = 0;
     unbound::Vec3<unbound::Length> origin{};
@@ -139,6 +141,7 @@ struct SuitMeshDraw {
     unbound::Vec3<double> forward{};
     unbound::render3d::SkinPattern skin = unbound::render3d::SkinPattern::k_none;
     bool translucent = false;
+    float glow_share = 1.0f;
 };
 
 /// \brief Which draws `suitMeshDraws` makes: the whole suit, the first-person arms, or the
@@ -1075,7 +1078,8 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   is 1, `addTranslucentRigidMesh` with that alpha below 1. With `model == k_mesh` the piece then
 ///   draws `meshes.shell_mesh[suit_type][part_index]`, when it has a value, always with
 ///   `addTranslucentRigidMesh` at `k_core_dome_alpha * alpha`, same palette and glow, pattern
-///   `k_none`. A piece with `part_index >=
+///   `k_none`; the armour of a piece that has a shell glows at `k_core_dome_rim_glow_share` of the
+///   rest. A piece with `part_index >=
 ///   k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,

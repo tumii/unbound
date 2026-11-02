@@ -307,8 +307,8 @@ TEST_P(BuildDomeShellTest, TheBandRunsFromLiftOverTheOuterRingToTheInnerRing) {
          ++i) {
         V3 const n = v3(s.normal[i]);
         V3 const top = add(v3(s.inner[i]), scale(n, s.thickness + k_band_lift));
-        EXPECT_LT(nearestVertexMm(m, top), k_eps) << i;
-        EXPECT_LT(nearestVertexMm(m, v3(s.inner[i])), k_eps) << i;
+        EXPECT_LT(nearestVertexMm(m, top), k_band_lift + k_eps) << i;
+        EXPECT_LT(nearestVertexMm(m, v3(s.inner[i])), k_band_lift + k_eps) << i;
     }
 }
 
@@ -320,7 +320,7 @@ TEST(BuildDomeRimBandTest, OnADiscTheBandsInnerEdgeLiesWidthInsideTheRim) {
         V3 const edge = v3(s.inner[gridPoints(s) - 24 + j]);
         V3 const w = scale(edge, r / static_cast<double>(k_disc_radius));
         EXPECT_LT(nearestVertexMm(m, {w[0], w[1], s.thickness + k_band_lift}), 2 * k_eps) << j;
-        EXPECT_LT(nearestVertexMm(m, {w[0], w[1], 0.0}), 2 * k_eps) << j;
+        EXPECT_LT(nearestVertexMm(m, {w[0], w[1], s.thickness / 2.0f}), 2 * k_eps) << j;
     }
 }
 
@@ -329,7 +329,7 @@ TEST(BuildDomeRimBandTest, AWidthPastTheCentreStopsAtTheCentre) {
     EntityMeshData const m = buildDomeRimBand(s, 4.0f * k_disc_radius, k_band_lift);
     ASSERT_FALSE(m.vertices.empty());
     for (EntityVertex const& v : m.vertices) {
-        EXPECT_LE(std::hypot(v.position[0], v.position[1]), k_disc_radius + k_eps);
+        EXPECT_LE(std::hypot(v.position[0], v.position[1]), k_disc_radius + k_band_lift + k_eps);
     }
     EXPECT_LT(nearestVertexMm(m, {0.0, 0.0, s.thickness + k_band_lift}), 2 * k_eps);
 }

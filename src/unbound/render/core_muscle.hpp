@@ -304,16 +304,20 @@ inline constexpr int k_core_dome_segments = 48;
 inline constexpr float k_core_dome_gap_mm = 4.0f;
 inline constexpr float k_core_dome_thickness_mm = 6.0f;
 
-/// \brief The bounds a dome keeps: how far (mm) by its site's outside function any inner-face grid
+/// \brief The bounds a dome keeps: how far (mm) by its site's outside function, a lower bound of
+///   the true distance to the drawn surface, any inner-face grid
 ///   point and any outer-ring point stands off, and the most two neighbouring grid vertices'
 ///   normals turn (degrees).
 inline constexpr double k_core_dome_standoff_max_mm = 32.0;
 inline constexpr double k_core_dome_rim_standoff_max_mm = 14.0;
 inline constexpr double k_core_dome_turn_max_deg = 13.0;
+/// \brief The least distance (mm) at rest from a shoulder dome's shell to an arm socket's joint
+///   ball.
+inline constexpr double k_core_dome_socket_clear_mm = 70.0;
 
 /// \brief The band along a dome's edge: width along the outer face and height over it (mm), wide
 ///   enough to stay a closed line at 5 m.
-inline constexpr float k_core_dome_rim_width_mm = 14.0f;
+inline constexpr float k_core_dome_rim_width_mm = 12.0f;
 inline constexpr float k_core_dome_rim_lift_mm = 1.0f;
 
 /// \brief The triangle budget of one CORE suit's anatomy bases together. The heavy's shells and

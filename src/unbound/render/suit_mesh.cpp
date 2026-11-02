@@ -2401,11 +2401,36 @@ constexpr double k_dome_chin_share_x = 0.8;
 constexpr double k_dome_chin_share_y = 0.45;
 constexpr double k_dome_chin_rise = 0.06;
 
+/// \brief Settling a cast spoke onto the true gap: step (mm), most steps, the `outside` it never
+///   goes under (mm), and the least gradient length a first-order distance divides by.
+constexpr double k_dome_settle_step_mm = 0.5;
+constexpr int k_dome_settle_steps = 120;
+constexpr double k_dome_settle_stop_mm = 0.5;
+constexpr double k_dome_least_slope = 0.05;
 /// \brief A signed distance bound in the body frame, `(right, forward, up)`.
 using BodyOutside = std::function<double(std::array<double, 3> const&)>;
 
+/// \brief The first-order true distance of `p` from the zero set of `outside`: `outside` over the
+///   length of its central-difference gradient (half step 0.5 mm). The bounds a skin is made of
+///   fall short of the distance off an ellipsoid's smallest axis; this undoes that near the
+///   surface.
+double firstOrderDistance(BodyOutside const& outside, std::array<double, 3> const& p) {
+    double constexpr k_half = 0.5;
+    auto const slope = [&](std::size_t axis) {
+        std::array<double, 3> high = p;
+        std::array<double, 3> low = p;
+        high[axis] += k_half;
+        low[axis] -= k_half;
+        return (outside(high) - outside(low)) / (2.0 * k_half);
+    };
+    double const length = std::hypot(slope(0), slope(1), slope(2));
+    return outside(p) / std::max(length, k_dome_least_slope);
+}
+
 /// \brief The spoke from `origin` along the unit `direction` (bone frame, rest joint `joint`) with
-///   its floor where it first stands `lift` off `outside`, cast in from `k_cast_distance_mm` out;
+///   its floor where it first stands `lift` off `outside`, cast in from `k_cast_distance_mm` out,
+///   then settled inward in steps of `k_dome_settle_step_mm` while the next step's
+///   `firstOrderDistance` stays at least `lift` and its `outside` above `k_dome_settle_stop_mm`;
 ///   nothing on a miss.
 std::optional<DomeSpoke> castSpoke(BodyOutside const& outside, FrameOffsetMm joint,
                                    P3 const& origin, P3 const& direction, double lift) {
@@ -2418,7 +2443,17 @@ std::optional<DomeSpoke> castSpoke(BodyOutside const& outside, FrameOffsetMm joi
                    {start.x + jr, start.z + jf, start.y + ju},
                    {-direction.x, -direction.z, -direction.y}, 2.0 * k_cast_distance_mm);
     if (!hit.has_value()) return std::nullopt;
-    P3 const point{hit->point[0] - jr, hit->point[2] - ju, hit->point[1] - jf};
+    std::array<double, 3> settled = hit->point;
+    for (int step = 0; step < k_dome_settle_steps; ++step) {
+        std::array<double, 3> const next{settled[0] - (k_dome_settle_step_mm * direction.x),
+                                         settled[1] - (k_dome_settle_step_mm * direction.z),
+                                         settled[2] - (k_dome_settle_step_mm * direction.y)};
+        if (firstOrderDistance(outside, next) < lift || outside(next) <= k_dome_settle_stop_mm) {
+            break;
+        }
+        settled = next;
+    }
+    P3 const point{settled[0] - jr, settled[2] - ju, settled[1] - jf};
     return DomeSpoke{
         .origin = origin, .direction = direction, .floor = dotP(point - origin, direction)};
 }
@@ -2457,13 +2492,12 @@ std::vector<double> relaxedDome(std::vector<double> const& height, bool free_rim
 }
 
 /// \brief The smooth shell over `spokes` (`DomeShellShape`'s order): the heights start on the
-/// floors and are
-///   relaxed `k_dome_stretch_passes` times, kept on or above their floors and the rim on its own,
-///   so the rim follows the skin and the dome stretches over the muscles and bridges the grooves
-///   between them; `k_dome_ease_passes` free passes round
-///   its creases, and the whole dome rises by what that took off, so every point keeps its floor.
-///   Normals from the grid's differences. Thickness `k_core_dome_thickness_mm`, tone `k_primary`,
-///   `rim_tone` `k_emissive` for the band over the edge.
+///   floors and are relaxed `k_dome_stretch_passes` times, kept on or above their floors and the
+///   rim on its own, so the rim follows the skin and the dome stretches over the muscles and
+///   bridges the grooves between them; `k_dome_ease_passes` free passes round its creases, and the
+///   whole dome rises by what that took off, so every point keeps its floor. Normals from the
+///   grid's differences. Thickness `k_core_dome_thickness_mm`, tone `k_primary`, `rim_tone`
+///   `k_emissive` for the band over the edge.
 DomeShellShape domeOverSpokes(std::vector<DomeSpoke> const& spokes) {
     int const rings = k_core_dome_rings;
     int const segments = k_core_dome_segments;
@@ -2739,8 +2773,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         if (grown) meshes[i].armor = {};
         if (grown && suit == suit::SuitType::k_heavy) {
             DomeShellShape shape = coreDomeShape(suit, body, i, joint, context);
-            meshes[i].armor =
-                buildDomeRimBand(shape, k_core_dome_rim_width_mm, k_core_dome_rim_lift_mm);
+            if (part.kind != BodyPartKind::k_head) {
+                meshes[i].armor =
+                    buildDomeRimBand(shape, k_core_dome_rim_width_mm, k_core_dome_rim_lift_mm);
+            }
             shape.rim_tone = MeshTone::k_primary;
             meshes[i].shell = buildDomeShell(shape);
         }
