@@ -1561,6 +1561,8 @@ cc_test(
         ":anatomy_mesh",
         ":core_muscle",
         ":entity_vertex",
+        ":pack_ridge",
+        "//src/unbound/animation:pack_shell",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
