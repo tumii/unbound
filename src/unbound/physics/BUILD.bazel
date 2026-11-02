@@ -1443,28 +1443,6 @@ cc_test(
 )
 
 cc_test(
-    name = "armor_reduction_test",
-    srcs = ["armor_reduction_test.cc"],
-    deps = [
-        ":sim",
-        ":types",
-        "//src/unbound/testing:map_fixtures",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:weapon",
-        "//unbound/game:armor_hit",
-        "//unbound/game:shield",
-        "//unbound/kinematics:tuning",
-        "//unbound/kinematics:weapon_ttk",
-        "//unbound/state:agent",
-        "//unbound/state:controls",
-        "//unbound/state:events",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
     name = "weapon_ttk_sim_test",
     srcs = ["weapon_ttk_sim_test.cc"],
     deps = [
@@ -1476,7 +1454,9 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/game:armor_hit",
         "//unbound/game:loadout",
+        "//unbound/game:shield",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
