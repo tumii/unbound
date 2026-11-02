@@ -297,6 +297,13 @@ inline constexpr double k_core_muscle_union_mm = 14.0;
 /// \brief The coarsest surface-nets cell (mm) of the CORE skin.
 inline constexpr double k_core_skin_cell_max_mm = 14.0;
 
+/// \brief The CORE heavy's dome shells: polar grid, fine enough that a dome's cell lies well below
+///   the dome's rise and its rim stays round, gap to the skin (mm), shell thickness (mm).
+inline constexpr int k_core_dome_rings = 12;
+inline constexpr int k_core_dome_segments = 48;
+inline constexpr float k_core_dome_gap_mm = 4.0f;
+inline constexpr float k_core_dome_thickness_mm = 6.0f;
+
 /// \brief The draw alpha of the CORE heavy's dome shells: the muscles read through them.
 inline constexpr float k_core_dome_alpha = 0.45f;
 
