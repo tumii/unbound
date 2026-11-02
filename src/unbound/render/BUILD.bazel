@@ -1408,6 +1408,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "merc_armour_mesh_test",
+    srcs = ["merc_armour_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":glow_tuning",
+        ":merc_armour_mesh",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
@@ -1501,6 +1516,7 @@ cc_test(
         ":faction_style",
         ":helmet_style_mesh",
         ":mail_pattern",
+        ":merc_armour_mesh",
         ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:arm_layout",
