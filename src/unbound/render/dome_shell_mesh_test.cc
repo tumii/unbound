@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -257,6 +258,102 @@ TEST_P(BuildDomeShellTest, EachRimTriangleIsFlatAndFacesAwayFromTheCentre) {
 TEST_P(BuildDomeShellTest, TwoCallsGiveIdenticalMeshes) {
     DomeShellShape const s = shape();
     expectIdentical(buildDomeShell(s), buildDomeShell(s));
+}
+
+constexpr float k_band_width = 4.0f;
+constexpr float k_band_lift = 1.0f;
+
+double nearestVertexMm(EntityMeshData const& m, V3 const& p) {
+    double best = std::numeric_limits<double>::max();
+    for (EntityVertex const& v : m.vertices) {
+        best = std::min(best, len(sub(v3(v.position), p)));
+    }
+    return best;
+}
+
+TEST_P(BuildDomeShellTest, TheBandHasAVertexPairPerFacePerSpokeAllInTheRimTone) {
+    constexpr std::size_t k_faces = 4;
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeRimBand(s, k_band_width, k_band_lift);
+    EXPECT_EQ(m.vertices.size(), k_faces * 2 * static_cast<std::size_t>(s.segments));
+    for (EntityVertex const& v : m.vertices) EXPECT_EQ(paletteToneOf(v.tone), s.rim_tone);
+    for (std::uint32_t const index : m.indices) EXPECT_LT(index, m.vertices.size());
+}
+
+TEST_P(BuildDomeShellTest, TheBandIsClosedAndEnclosesAPositiveVolumeEitherTurn) {
+    EntityMeshData const m = buildDomeRimBand(shape(), k_band_width, k_band_lift);
+    std::map<std::pair<Key, Key>, int> edges;
+    for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            ++edges[{keyOf(pos(m, m.indices[(3 * t) + k])),
+                     keyOf(pos(m, m.indices[(3 * t) + ((k + 1) % 3)]))}];
+        }
+    }
+    ASSERT_FALSE(edges.empty());
+    for (auto const& [edge, count] : edges) {
+        auto const reverse = edges.find({edge.second, edge.first});
+        ASSERT_TRUE(reverse != edges.end()) << "an open edge";
+        EXPECT_EQ(reverse->second, count);
+    }
+    EXPECT_GT(signedVolume6(m), 0.0);
+}
+
+// The section's two ends the header names by closed form: over the outer ring, and on the inner.
+TEST_P(BuildDomeShellTest, TheBandRunsFromLiftOverTheOuterRingToTheInnerRing) {
+    DomeShellShape const s = shape();
+    EntityMeshData const m = buildDomeRimBand(s, k_band_width, k_band_lift);
+    ASSERT_FALSE(m.vertices.empty());
+    for (std::size_t i = gridPoints(s) - static_cast<std::size_t>(s.segments); i < gridPoints(s);
+         ++i) {
+        V3 const n = v3(s.normal[i]);
+        V3 const top = add(v3(s.inner[i]), scale(n, s.thickness + k_band_lift));
+        EXPECT_LT(nearestVertexMm(m, top), k_eps) << i;
+        EXPECT_LT(nearestVertexMm(m, v3(s.inner[i])), k_eps) << i;
+    }
+}
+
+TEST(BuildDomeRimBandTest, OnADiscTheBandsInnerEdgeLiesWidthInsideTheRim) {
+    DomeShellShape const s = shapeOf(Grid::k_disc, 4, 24, false);
+    EntityMeshData const m = buildDomeRimBand(s, k_band_width, k_band_lift);
+    double const r = static_cast<double>(k_disc_radius) - k_band_width;
+    for (std::size_t j = 0; j < 24; ++j) {
+        V3 const edge = v3(s.inner[gridPoints(s) - 24 + j]);
+        V3 const w = scale(edge, r / static_cast<double>(k_disc_radius));
+        EXPECT_LT(nearestVertexMm(m, {w[0], w[1], s.thickness + k_band_lift}), 2 * k_eps) << j;
+        EXPECT_LT(nearestVertexMm(m, {w[0], w[1], 0.0}), 2 * k_eps) << j;
+    }
+}
+
+TEST(BuildDomeRimBandTest, AWidthPastTheCentreStopsAtTheCentre) {
+    DomeShellShape const s = shapeOf(Grid::k_disc, 4, 24, false);
+    EntityMeshData const m = buildDomeRimBand(s, 4.0f * k_disc_radius, k_band_lift);
+    ASSERT_FALSE(m.vertices.empty());
+    for (EntityVertex const& v : m.vertices) {
+        EXPECT_LE(std::hypot(v.position[0], v.position[1]), k_disc_radius + k_eps);
+    }
+    EXPECT_LT(nearestVertexMm(m, {0.0, 0.0, s.thickness + k_band_lift}), 2 * k_eps);
+}
+
+TEST(BuildDomeRimBandTest, TwoCallsGiveIdenticalMeshes) {
+    DomeShellShape const s = shapeOf(Grid::k_cap, 4, 24, true);
+    expectIdentical(buildDomeRimBand(s, k_band_width, k_band_lift),
+                    buildDomeRimBand(s, k_band_width, k_band_lift));
+}
+
+TEST(BuildDomeRimBandTest, EachViolatedPreconditionGivesAnEmptyMesh) {
+    DomeShellShape const good = shapeOf(Grid::k_cap, 2, 6, false);
+    EXPECT_FALSE(buildDomeRimBand(good, k_band_width, k_band_lift).vertices.empty());
+    EXPECT_TRUE(buildDomeRimBand(good, 0.0f, k_band_lift).vertices.empty());
+    EXPECT_TRUE(buildDomeRimBand(good, -1.0f, k_band_lift).vertices.empty());
+    EXPECT_TRUE(buildDomeRimBand(good, k_band_width, 0.0f).vertices.empty());
+    EXPECT_TRUE(buildDomeRimBand(good, k_band_width, -1.0f).vertices.empty());
+    EXPECT_TRUE(buildDomeRimBand(DomeShellShape{}, k_band_width, k_band_lift).vertices.empty());
+    DomeShellShape short_grid = good;
+    short_grid.inner.pop_back();
+    EXPECT_TRUE(buildDomeRimBand(short_grid, k_band_width, k_band_lift).vertices.empty());
+    DomeShellShape thin = good;
+    thin.thickness = 0.0f;
+    EXPECT_TRUE(buildDomeRimBand(thin, k_band_width, k_band_lift).vertices.empty());
 }
 
 TEST(BuildDomeShellPreconditionTest, TheDefaultShapeGivesAnEmptyMesh) {
