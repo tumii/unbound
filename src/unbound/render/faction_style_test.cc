@@ -95,6 +95,13 @@ TEST(FactionStyleTest, EachFactionWearsItsHelmet) {
     EXPECT_EQ(factionStyle(Faction::k_deep).mesh.helmet, HelmetStyle::k_compound_optics);
 }
 
+TEST(FactionStyleTest, OnlyMercWearsFacetedPlates) {
+    EXPECT_EQ(SuitMeshStyle{}.armour, ArmourStyle::k_scale_plates);
+    EXPECT_EQ(factionStyle(Faction::k_merc).mesh.armour, ArmourStyle::k_faceted_plates);
+    EXPECT_EQ(factionStyle(Faction::k_core).mesh.armour, ArmourStyle::k_scale_plates);
+    EXPECT_EQ(factionStyle(Faction::k_deep).mesh.armour, ArmourStyle::k_scale_plates);
+}
+
 TEST(FactionStyleTest, DefaultStylesCompareEqual) {
     EXPECT_EQ(SuitMeshStyle{}, SuitMeshStyle{});
     EXPECT_EQ(FactionStyle{}, FactionStyle{});
