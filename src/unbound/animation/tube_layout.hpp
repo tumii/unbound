@@ -95,7 +95,7 @@ struct TubePathMeasure {
                                                TubeSwitchKeys const& keys, double sample_mm);
 
 /// \brief How many tube radii from its root a tube sample must lie to count in
-///   `measureTubeClearance`: the root itself is seated in the pack's side.
+///   `measureTubeClearance`: the root itself is seated in the back.
 inline constexpr double k_tube_root_skip = 2.5;
 
 /// \brief The measured clearance of the tubes over the switches of one gun, each entry `[0]` for
