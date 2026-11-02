@@ -315,13 +315,8 @@ inline constexpr double k_core_dome_turn_max_deg = 13.0;
 ///   ball.
 inline constexpr double k_core_dome_socket_clear_mm = 70.0;
 
-/// \brief The band along a dome's edge: width along the outer face and height over it (mm), wide
-///   enough to stay a closed line at 5 m.
-inline constexpr float k_core_dome_rim_width_mm = 12.0f;
-inline constexpr float k_core_dome_rim_lift_mm = 1.0f;
-
-/// \brief The triangle budget of one CORE suit's anatomy bases together. The heavy's shells and
-///   rim bands lie outside it: `k_core_dome_rings` and `k_core_dome_segments` fix their count.
+/// \brief The triangle budget of one CORE suit's anatomy bases together. The heavy's shells lie
+///   outside it: `k_core_dome_rings` and `k_core_dome_segments` fix their count.
 inline constexpr std::size_t k_core_skin_suit_triangle_max = 72000;
 
 namespace detail {
