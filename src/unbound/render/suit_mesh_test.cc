@@ -28,6 +28,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/core_muscle.hpp"
+#include "src/unbound/render/dome_shell_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
@@ -5823,24 +5824,215 @@ TEST(CoreDomeShellTest, EachCastDomesCentreStandsPastTheGap) {
     }
 }
 
-// The boot is near convex under the dome: a point `lift >= g` out along its normal keeps about that
-// far from every boot vertex, up to the rings' chords.
-TEST(CoreDomeShellTest, TheBootDomeStandsClearOfTheBootBaseAndForwardOfTheAnkle) {
-    constexpr double k_chord_tolerance_mm = 0.5;
+TEST(CoreDomeShellTest, EveryCastDomeKeepsItsStandoffBounds) {
+    std::size_t const n = domeGridPoints();
+    std::size_t const ring = n - static_cast<std::size_t>(k_core_dome_segments);
+    for (BodyPartKind const kind : k_cast_dome_kinds) {
+        std::size_t const i = domePart(kind);
+        SCOPED_TRACE(i);
+        EntityMeshData const& shell = domeLayers()[i].shell;
+        ASSERT_FALSE(shell.vertices.empty());
+        FrameOffsetMm const joint = domeJoint(suitCoreBody(k_dome_suit)[i]);
+        for (std::size_t v = 0; v < n; ++v) {
+            double const off = domeSiteOutside(kind, bodyFramePoint(shell.vertices[v], joint));
+            EXPECT_LE(off, k_core_dome_standoff_max_mm) << v;
+            if (v >= ring) EXPECT_LE(off, k_core_dome_rim_standoff_max_mm) << v;
+        }
+    }
+}
+
+TEST(CoreDomeShellTest, NeighbouringGridNormalsTurnAtMostTheBound) {
+    auto const rings = static_cast<std::size_t>(k_core_dome_rings);
+    auto const segments = static_cast<std::size_t>(k_core_dome_segments);
+    double const cos_max = std::cos(k_core_dome_turn_max_deg * std::numbers::pi / 180.0);
+    for (BodyPartKind const kind : k_dome_kinds) {
+        SCOPED_TRACE(static_cast<int>(kind));
+        EntityMeshData const& shell = domeLayers()[domePart(kind)].shell;
+        ASSERT_FALSE(shell.vertices.empty());
+        auto const expect_near = [&](std::size_t a, std::size_t b) {
+            EXPECT_GE(dot(v3(shell.vertices[a].normal), v3(shell.vertices[b].normal)),
+                      cos_max - 1e-6)
+                << a << " " << b;
+        };
+        for (std::size_t k = 0; k < rings; ++k) {
+            for (std::size_t j = 0; j < segments; ++j) {
+                std::size_t const here = 1 + (k * segments) + j;
+                expect_near(here, 1 + (k * segments) + ((j + 1) % segments));
+                expect_near(here, k == 0 ? 0 : here - segments);
+            }
+        }
+    }
+}
+
+TEST(CoreDomeShellTest, EachShellPartsArmourIsItsDomesRimBand) {
+    std::size_t const n = domeGridPoints();
+    for (BodyPartKind const kind : k_dome_kinds) {
+        std::size_t const i = domePart(kind);
+        SCOPED_TRACE(i);
+        EntityMeshData const& shell = domeLayers()[i].shell;
+        ASSERT_FALSE(shell.vertices.empty());
+        DomeShellShape shape;
+        shape.rings = k_core_dome_rings;
+        shape.segments = k_core_dome_segments;
+        shape.thickness = k_core_dome_thickness_mm;
+        shape.rim_tone = MeshTone::k_emissive;
+        for (std::size_t v = 0; v < n; ++v) {
+            std::array<float, 3> const in = shell.vertices[v].normal;
+            shape.inner.push_back(shell.vertices[v].position);
+            shape.normal.push_back({-in[0], -in[1], -in[2]});
+        }
+        expectSameMeshExactly(
+            domeLayers()[i].armor,
+            buildDomeRimBand(shape, k_core_dome_rim_width_mm, k_core_dome_rim_lift_mm));
+    }
+}
+
+TEST(CoreDomeShellTest, ALeftRimBandIsItsRightTwinsMirroredInX) {
+    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
+    int pairs = 0;
+    for (std::size_t l = 0; l < k_body_part_max; ++l) {
+        if (body[l].side != BodySide::k_left || !wearsDome(body[l].kind)) continue;
+        ++pairs;
+        SCOPED_TRACE(l);
+        EntityMeshData const& left = domeLayers()[l].armor;
+        EntityMeshData const& right = domeLayers()[domePart(body[l].kind)].armor;
+        ASSERT_EQ(left.vertices.size(), right.vertices.size());
+        ASSERT_FALSE(left.vertices.empty());
+        for (std::size_t v = 0; v < left.vertices.size(); ++v) {
+            EXPECT_FLOAT_EQ(left.vertices[v].position[0], -right.vertices[v].position[0]);
+            EXPECT_FLOAT_EQ(left.vertices[v].position[1], right.vertices[v].position[1]);
+            EXPECT_FLOAT_EQ(left.vertices[v].position[2], right.vertices[v].position[2]);
+            EXPECT_FLOAT_EQ(left.vertices[v].normal[0], -right.vertices[v].normal[0]);
+            EXPECT_EQ(left.vertices[v].tone, right.vertices[v].tone);
+        }
+    }
+    EXPECT_EQ(pairs, 3);
+}
+
+TEST(CoreDomeShellTest, EveryBandVertexKeepsItsClearancesAtRest) {
+    std::vector<ExhaustRay> const rays = suitExhaustRays(k_dome_suit);
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(k_dome_suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(k_dome_suit);
+    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
+    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (!wearsDome(body[i].kind)) continue;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = domeJoint(body[i]);
+        for (EntityVertex const& v : domeLayers()[i].armor.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            Vec3<double> const q{p[0], p[1], p[2]};
+            EXPECT_LE(exhaustCarveMm(rays, q), 0.0);
+            for (ArmLayoutStow const& s : stows) {
+                for (std::size_t k = 0; k < s.solid_count; ++k) {
+                    EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol);
+                }
+            }
+            for (ThrusterGeometry const& pod : pods) {
+                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol);
+            }
+        }
+    }
+}
+
+TEST(CoreDomeShellTest, EveryShoulderShellVertexStandsOffTheArmSocketBalls) {
+    constexpr double k_documented_socket_clearance_mm = 70.0;
+    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
+    std::vector<ArmSocket> const sockets = armSockets(k_dome_suit);
+    ASSERT_FALSE(sockets.empty());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body[i].kind != BodyPartKind::k_shoulder_joint) continue;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = domeJoint(body[i]);
+        ASSERT_FALSE(domeLayers()[i].shell.vertices.empty());
+        for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            for (ArmSocket const& socket : sockets) {
+                EXPECT_GE(dist(p, socket.root) - socket.joint_radius_mm,
+                          k_documented_socket_clearance_mm - k_tol);
+            }
+        }
+    }
+}
+
+TEST(CoreDomeShellTest, EveryBootInnerPointKeepsTheDocumentedDistanceFromEveryBootVertex) {
+    constexpr double k_documented_tolerance_mm = 0.5;
+    std::size_t const i = domePart(BodyPartKind::k_foot);
+    EntityMeshData const& shell = domeLayers()[i].shell;
+    ASSERT_FALSE(shell.vertices.empty());
+    for (std::size_t v = 0; v < domeGridPoints(); ++v) {
+        V3 const p = v3(shell.vertices[v].position);
+        for (EntityVertex const& b : domeLayers()[i].base.vertices) {
+            ASSERT_GE(dist(p, v3(b.position)), k_core_dome_gap_mm - k_documented_tolerance_mm) << v;
+        }
+    }
+}
+
+// The rings lie far apart along the foot, so vertices alone leave long spans unchecked. The boot's
+// section through the point's own `z` closes that: the point lies outside it and clear of it.
+TEST(CoreDomeShellTest, EveryBootInnerPointLiesOutsideTheBootsSectionByTheGap) {
+    constexpr double k_documented_tolerance_mm = 0.5;
     std::size_t const i = domePart(BodyPartKind::k_foot);
     EntityMeshData const& shell = domeLayers()[i].shell;
     EntityMeshData const& boot = domeLayers()[i].base;
     ASSERT_FALSE(shell.vertices.empty());
-    BodyPart const ankle = suitCoreBody(k_dome_suit)[domePart(BodyPartKind::k_ankle_joint)];
-    FrameOffsetMm const joint = domeJoint(suitCoreBody(k_dome_suit)[i]);
     for (std::size_t v = 0; v < domeGridPoints(); ++v) {
         V3 const p = v3(shell.vertices[v].position);
-        for (EntityVertex const& b : boot.vertices) {
-            ASSERT_GE(dist(p, v3(b.position)), k_core_dome_gap_mm - k_chord_tolerance_mm) << v;
+        int crossings_above = 0;
+        int segments = 0;
+        for (std::size_t t = 0; t < triangleCount(boot); ++t) {
+            std::vector<V3> cut;
+            for (std::size_t k = 0; k < 3; ++k) {
+                V3 const a = v3(boot.vertices[boot.indices[(3 * t) + k]].position);
+                V3 const b = v3(boot.vertices[boot.indices[(3 * t) + ((k + 1) % 3)]].position);
+                if ((a[2] < p[2]) == (b[2] < p[2])) continue;
+                cut.push_back(add(a, scale(sub(b, a), (p[2] - a[2]) / (b[2] - a[2]))));
+            }
+            if (cut.size() != 2) continue;
+            ++segments;
+            V3 const d = sub(cut[1], cut[0]);
+            double const share =
+                std::clamp(dot(sub(p, cut[0]), d) / std::max(dot(d, d), 1e-12), 0.0, 1.0);
+            ASSERT_GE(dist(p, add(cut[0], scale(d, share))),
+                      k_core_dome_gap_mm - k_documented_tolerance_mm)
+                << v;
+            // Parity of the section's crossings of the ray from `p` along `+y`.
+            if ((cut[0][0] < p[0]) != (cut[1][0] < p[0])) {
+                double const y = cut[0][1] + (d[1] * (p[0] - cut[0][0]) / (cut[1][0] - cut[0][0]));
+                if (y > p[1]) ++crossings_above;
+            }
         }
+        ASSERT_GT(segments, 0) << v;
+        EXPECT_EQ(crossings_above % 2, 0) << v;
     }
-    for (EntityVertex const& v : shell.vertices) {
-        EXPECT_GT(bodyFramePoint(v, joint)[1], rfu(ankle.a)[1]);
+}
+
+TEST(CoreDomeShellTest, EveryBootShellVertexLiesForwardOfTheAnkleJointsCentre) {
+    std::size_t const i = domePart(BodyPartKind::k_foot);
+    BodyPart const ankle = suitCoreBody(k_dome_suit)[domePart(BodyPartKind::k_ankle_joint)];
+    FrameOffsetMm const joint = domeJoint(suitCoreBody(k_dome_suit)[i]);
+    double const centre = rfu(ankle.a)[1];
+    ASSERT_FALSE(domeLayers()[i].shell.vertices.empty());
+    for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
+        EXPECT_GT(bodyFramePoint(v, joint)[1], centre);
+    }
+}
+
+// The boot box's centre and half width across, read off the boot itself, whose rings reach them.
+TEST(CoreDomeShellTest, EveryBootShellAndBandVertexStaysWithinTheBootBoxAcross) {
+    std::size_t const i = domePart(BodyPartKind::k_foot);
+    double low = std::numeric_limits<double>::max();
+    double high = std::numeric_limits<double>::lowest();
+    for (EntityVertex const& v : domeLayers()[i].base.vertices) {
+        low = std::min(low, static_cast<double>(v.position[0]));
+        high = std::max(high, static_cast<double>(v.position[0]));
+    }
+    ASSERT_FALSE(domeLayers()[i].armor.vertices.empty());
+    for (EntityMeshData const* mesh : {&domeLayers()[i].shell, &domeLayers()[i].armor}) {
+        for (EntityVertex const& v : mesh->vertices) {
+            EXPECT_GE(v.position[0], low - k_tol);
+            EXPECT_LE(v.position[0], high + k_tol);
+        }
     }
 }
 
