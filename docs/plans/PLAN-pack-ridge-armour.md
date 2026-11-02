@@ -1,6 +1,6 @@
 # PLAN-pack-ridge-armour: the ridge grows out of CORE's skin and wears DEEP's plates
 
-Status: ready
+Status: draft (held by the developer: the ridge's width and profile change first, ISSUE 26-11-02-14, then this plan is redone on that shape)
 Pair: normal
 Backlog source: docs/backlog/playtest-findings-11-02.md, CORE armor: "backpack is still a slab and not part of the armor ... Integrate into armor mesh."; DEEP armors: "same backpack and thruster antenae findings". Planning session: DEEP's ridge wears plate mail with spine chevrons.
 Concept sources: `docs/background/suit.md` "Pack: A ridge along the upper spine, deeply integrated. No separate box, no jetpack."; `docs/background/core.md` "armour merges seamlessly into the suit"; `docs/background/deep.md` "Chest. A cascade of downward-pointing chevron plates"; `guidance/unbound - armors - public summary.csv` row `general,"build into armor, no big backpack jetpack; ..."`.
