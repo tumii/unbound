@@ -422,7 +422,9 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   `spineRidgeBounds(suit)` with its low `up` set to the stow floor less two cells, in the chest
 ///   bone's frame as the chest. Every vertex `k_undersuit`. Closed,
 ///   non-empty, deterministic; every vertex within one cell of the skin's surface
-///   (`|coreSkinOutsideMm| <= coreSkinCellMm` at it).
+///   (`|coreSkinOutsideMm| <= coreSkinCellMm` at it). On `k_chest` the mesh reaches the ridge's
+///   rear on the mirror plane: within one cell of `spineRidgeRearMm` at each height the ridge's
+///   own clause holds it inside.
 /// \pre as `coreSkinOutsideMm`.
 [[nodiscard]] EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index);
 

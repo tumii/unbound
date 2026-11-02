@@ -1544,6 +1544,7 @@ cc_library(
         ":entity_vertex",
         ":pack_ridge",
         ":surface_nets",
+        "//src/unbound/animation:pack_shell",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
