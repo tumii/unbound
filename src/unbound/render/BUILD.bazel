@@ -1238,7 +1238,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":surface_hit",
-        ":thruster_stalk",
         "//src/unbound/animation:thruster_firing",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -2725,6 +2724,7 @@ cc_library(
         "//src/unbound/animation:skeleton",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_exhaust",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:tube_switch",
         "//src/unbound/animation:weapon",

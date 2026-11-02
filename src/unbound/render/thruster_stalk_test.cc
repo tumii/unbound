@@ -60,6 +60,14 @@ void forEveryStalkClass(Check const& check) {
     }
 }
 
+// The direction the documented curve arrives at its nozzle.
+V arrivalOf(ThrusterStalk const& stalk) {
+    V const chord = unit(minus(stalk.nozzle_mm, stalk.root_mm));
+    double const c = (stalk.axis.x * chord.x) + (stalk.axis.y * chord.y) + (stalk.axis.z * chord.z);
+    if (c >= 0.0) return stalk.axis;
+    return unit(minus(stalk.axis, scaled(chord, c * (1.0 + k_thruster_arrival_lead))));
+}
+
 TEST(ThrusterStalkTest, TheNozzleIsTheOutletAlongTheCurrentAxis) {
     forEveryStalkClass([](V const& axis, double, double depth) {
         ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
@@ -73,7 +81,8 @@ TEST(ThrusterStalkTest, TheCurveRunsFromRootToNozzleWithStiffnessHandles) {
         double const handle = k_thruster_stiffness * length(minus(stalk.nozzle_mm, stalk.root_mm));
         expectNear(stalk.curve.control_mm[0], stalk.root_mm);
         expectNear(stalk.curve.control_mm[1], plus(stalk.root_mm, scaled(k_rest, handle)));
-        expectNear(stalk.curve.control_mm[2], minus(stalk.nozzle_mm, scaled(axis, handle)));
+        expectNear(stalk.curve.control_mm[2],
+                   minus(stalk.nozzle_mm, scaled(arrivalOf(stalk), handle)));
         expectNear(stalk.curve.control_mm[3], stalk.nozzle_mm);
     });
 }
@@ -103,12 +112,16 @@ TEST(ThrusterStalkTest, TheSameInputsGiveTheSameStalk) {
     }
 }
 
-TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndArrivesAlongTheAxis) {
+TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndNeverArrivesBackward) {
     forEveryStalkClass([](V const& axis, double, double depth) {
         ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
         auto const& control = stalk.curve.control_mm;
         expectNear(unit(minus(control[1], control[0])), k_rest);
-        expectNear(unit(minus(control[3], control[2])), axis);
+        V const arrival = unit(minus(control[3], control[2]));
+        expectNear(arrival, arrivalOf(stalk));
+        V const chord = unit(minus(stalk.nozzle_mm, stalk.root_mm));
+        EXPECT_GE((arrival.x * chord.x) + (arrival.y * chord.y) + (arrival.z * chord.z),
+                  std::min(0.0, (axis.x * chord.x) + (axis.y * chord.y) + (axis.z * chord.z)));
     });
 }
 

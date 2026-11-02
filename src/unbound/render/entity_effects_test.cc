@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -656,6 +655,7 @@ TEST(ThrusterPodPosesTest, AtZeroMotionEachPodIsTheDocumentedCompositionOnTheTor
                     EXPECT_NEAR(poses.pods[i].center_mm.y, inputs[i].center_mm.y, 1e-6);
                     EXPECT_NEAR(poses.pods[i].center_mm.z, inputs[i].center_mm.z, 1e-6);
                     EXPECT_EQ(poses.pods[i].firing, fires[i].firing);
+                    if (!fires[i].firing && demand.lit) continue;
                     EXPECT_NEAR(poses.pods[i].axis.x, fires[i].axis.x, 1e-9);
                     EXPECT_NEAR(poses.pods[i].axis.y, fires[i].axis.y, 1e-9);
                     EXPECT_NEAR(poses.pods[i].axis.z, fires[i].axis.z, 1e-9);
@@ -821,26 +821,23 @@ void expectTrunkAheadOfItsRoot(ThrusterPodPose const& pod, ThrusterGeometry cons
     }
 }
 
-TEST(ThrusterPodPosesTest, EveryFiringTrunkStaysAheadOfItsRoot) {
-    double const k = std::numbers::pi / 180.0;
+TEST(ThrusterPodPosesTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRoot) {
     for (suit::SuitType const suit : k_pod_suits) {
-        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
         std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
-        for (int yaw = 0; yaw < 360; yaw += 30) {
-            for (int pitch = -90; pitch <= 90; pitch += 30) {
-                SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit) << " thrust "
-                                                  << yaw << " " << pitch);
-                PlayerState state = podState(suit);
-                state.live.body.jetting = true;
-                state.live.body.jet_thrust_dir =
-                    Vec3<double>{std::cos(pitch * k) * std::cos(yaw * k),
-                                 std::cos(pitch * k) * std::sin(yaw * k), std::sin(pitch * k)};
-                ThrusterPodPoses const poses =
-                    thrusterPodPoses(state, AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
-                for (std::size_t i = 0; i < poses.count; ++i) {
-                    SCOPED_TRACE(i);
-                    if (poses.pods[i].firing) expectTrunkAheadOfItsRoot(poses.pods[i], specs[i]);
-                }
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        ThrusterPodPoses const rest =
+            thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
+        for (std::size_t i = 0; i < specs.size(); ++i) {
+            U32 const forbidden = thrusterForbiddenMask(suit, specs[i].role);
+            BoneFrame const& frame = rest.torso.bones[toUnderlying(thrusterBone(specs[i]))];
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if (((forbidden >> k) & 1U) != 0U) continue;
+                SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit) << " pod "
+                                                  << i << " direction " << k);
+                Vec3<double> const d = thrusterJetDirection(k, specs[i].side);
+                ThrusterPodPose pod = rest.pods[i];
+                pod.axis = frame.right * d.x + frame.forward * d.y + frame.up * d.z;
+                expectTrunkAheadOfItsRoot(pod, specs[i]);
             }
         }
     }

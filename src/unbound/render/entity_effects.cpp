@@ -19,6 +19,7 @@
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
+#include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -327,6 +328,40 @@ ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
     return ThrusterDemand{.exhaust = unbound::Vec3<double>{0.0, 0.0, -1.0}, .lit = false};
 }
 
+namespace {
+
+/// \brief The drawn axis of a dark pod under a lit demand, as `thrusterPodPoses` documents.
+unbound::Vec3<double> darkPodAxis(suit::SuitType suit, unbound::ThrusterGeometry const& spec,
+                                  unbound::ThrusterPodInput const& frame,
+                                  unbound::Vec3<double> const& chord,
+                                  unbound::Vec3<double> const& exhaust,
+                                  unbound::Vec3<double> const& idle_axis) {
+    unbound::Vec3<double> const in_bone{unbound::dot(frame.right, exhaust),
+                                        unbound::dot(frame.forward, exhaust),
+                                        unbound::dot(frame.up, exhaust)};
+    if (!unbound::thrusterForbidden(suit, spec.role, spec.side, in_bone) &&
+        unbound::dot(exhaust, chord) >= 0.0) {
+        return exhaust;
+    }
+    unbound::U32 const forbidden = unbound::thrusterForbiddenMask(suit, spec.role);
+    unbound::Vec3<double> best = idle_axis;
+    double best_match = -2.0;
+    for (std::size_t k = 0; k < unbound::k_jet_direction_count; ++k) {
+        if ((forbidden >> k) & 1U) continue;
+        unbound::Vec3<double> const d = unbound::thrusterJetDirection(k, spec.side);
+        unbound::Vec3<double> const direction =
+            frame.right * d.x + frame.forward * d.y + frame.up * d.z;
+        double const match = unbound::dot(direction, exhaust);
+        if (unbound::dot(direction, chord) >= 0.0 && match > best_match) {
+            best = direction;
+            best_match = match;
+        }
+    }
+    return best;
+}
+
+}  // namespace
+
 ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                                   unbound::AgentPresentation const& presentation,
                                   unbound::WeaponAim const& aim, unbound::BodyMotion const& motion,
@@ -361,13 +396,22 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
         unbound::render3d::Vec3 const root_render = toRenderVec3(
             unbound::restPointOn(state.spawn.suit_type, poses.torso, root.bone, root.point));
         unbound::BoneFrame const& root_frame = poses.torso.bones[unbound::toUnderlying(root.bone)];
+        unbound::Vec3<double> const root_mm{root_render.x, root_render.y, root_render.z};
+        unbound::Vec3<double> const idle_axis =
+            inputs[index].right * unbound::k_thruster_idle_axis.x +
+            inputs[index].forward * unbound::k_thruster_idle_axis.y +
+            inputs[index].up * unbound::k_thruster_idle_axis.z;
+        unbound::Vec3<double> const stilt = inputs[index].center_mm - root_mm;
+        unbound::Vec3<double> const drawn_axis =
+            demand.lit && !fires[index].firing
+                ? darkPodAxis(state.spawn.suit_type, thrusters[index], inputs[index],
+                              stilt / unbound::magnitude(stilt), demand.exhaust, idle_axis)
+                : fires[index].axis;
         poses.pods[index] = {.center_mm = inputs[index].center_mm,
-                             .axis = fires[index].axis,
+                             .axis = drawn_axis,
                              .firing = fires[index].firing,
-                             .idle_axis = inputs[index].right * unbound::k_thruster_idle_axis.x +
-                                          inputs[index].forward * unbound::k_thruster_idle_axis.y +
-                                          inputs[index].up * unbound::k_thruster_idle_axis.z,
-                             .root_mm = {root_render.x, root_render.y, root_render.z},
+                             .idle_axis = idle_axis,
+                             .root_mm = root_mm,
                              .root_tangent = root_frame.right * root.tangent.x +
                                              root_frame.forward * root.tangent.y +
                                              root_frame.up * root.tangent.z};
