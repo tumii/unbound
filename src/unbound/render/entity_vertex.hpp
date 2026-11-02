@@ -22,8 +22,8 @@ enum class MeshTone : std::uint32_t {
 enum class MeshAxis : std::uint32_t { k_pos_x, k_neg_x, k_pos_y, k_neg_y, k_pos_z, k_neg_z };
 
 /// \brief The mask of a tone's palette index (bits 0-1, a `MeshTone`). Bit 2 is the mail flag
-///   (`k_tone_mail_bit`), bits 3-5 the mail's `MeshAxis` (`k_tone_mail_axis_shift`); every other
-///   bit is zero.
+///   (`k_tone_mail_bit`), bits 3-5 the mail's `MeshAxis` (`k_tone_mail_axis_shift`), bit 6 the
+///   self-glow (`k_tone_self_glow_bit`); every other bit is zero.
 inline constexpr std::uint32_t k_tone_palette_mask = 0x3u;
 /// \brief The tone bit that marks a scale-mail vertex.
 inline constexpr std::uint32_t k_tone_mail_bit = 0x4u;
@@ -31,6 +31,13 @@ inline constexpr std::uint32_t k_tone_mail_bit = 0x4u;
 inline constexpr std::uint32_t k_tone_mail_axis_shift = 3u;
 /// \brief The mask of a mail tone's `MeshAxis` once shifted down.
 inline constexpr std::uint32_t k_tone_mail_axis_mask = 0x7u;
+/// \brief The tone bit that makes a vertex glow faintly in its own palette colour: the entity
+///   shader adds `hue(palette[tone]) * emissive_glow * k_tone_self_glow_weight` to such a
+///   fragment's emissive term. Independent of the palette index and the mail bits.
+inline constexpr std::uint32_t k_tone_self_glow_bit = 0x40u;
+/// \brief The share of a draw's emissive glow a self-glow vertex adds (mirrored in
+///   shaders/entity.frag). Engineering, tuned in playtest.
+inline constexpr float k_tone_self_glow_weight = 0.1f;
 
 /// \brief The tone of a mail vertex of palette `palette` whose rows run along `along`:
 ///   `palette | k_tone_mail_bit | (along << k_tone_mail_axis_shift)`. Pure.
