@@ -304,6 +304,16 @@ class EntityRenderer {
     void addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                             double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
+    /// \brief `addOrientedFrustum` without the end caps, for a piece whose ends something else
+    ///   closes. Same placement, radii and ignore rules.
+    void addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
+                                double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
+
+    /// \brief `addOrientedCylinder`'s placement and ignore rules on a coarse capless mesh of
+    ///   `k_entity_stripe_sides` sides: a thin glowing line along a surface.
+    void addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
+                           double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
+
     /// \brief Submits an OPAQUE cylinder of `radius_mm` about `axis` (unit length, either sign),
     ///   spanning `center_mm +- axis * half_length_mm` (weapon barrels, arm segments, discs).
     /// \detail The shared unit cylinder mesh (`buildCylinder(1, 1, k_capsule_segments)`) is placed
@@ -463,6 +473,7 @@ class EntityRenderer {
     MeshRange m_cylinder_mesh{};       // unit cylinder (radius 1mm, half length 1mm), scaled by
                                        // addOrientedCylinder
     MeshRange m_cylinder_side_mesh{};  // m_cylinder_mesh's side quads only (no caps)
+    MeshRange m_stripe_mesh{};         // unit cylinder of k_entity_stripe_sides, side quads only
     MeshRange m_dish_mesh{};           // unit spherical cap, scaled by addTranslucentDish
 
     // One extra mesh: its own index range, and the same triangles with their winding reversed

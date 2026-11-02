@@ -601,7 +601,8 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 namespace {
 
 /// \brief The tentacle of `curve`: the collar sphere on its first knot in `armor_color`, then the
-///   striped tube along it, body `armor_color`, stripes `body_color`.
+///   striped tube along it, body `armor_color`, stripes `eyeOrbColor(body_color)`: a dark shade, so
+///   lit colour plus glow keeps the player's hue instead of clipping to white.
 void addTentacle(unbound::render3d::EntityRenderer& entity_renderer, RobotArmCurve const& curve,
                  SDL_FColor body_color, SDL_FColor armor_color) {
     entity_renderer.addSphere(toRenderVec3(curve.knots_mm.front()),
@@ -610,7 +611,7 @@ void addTentacle(unbound::render3d::EntityRenderer& entity_renderer, RobotArmCur
     std::vector<CubicSpan> const spans = knotSpline(curve.knots_mm);
     std::vector<TubeSample> const path =
         sampleTube(spans, k_tentacle_samples_per_span, curve.root_radius_mm, curve.tip_radius_mm);
-    addStripedTube(entity_renderer, path, armor_color, body_color,
+    addStripedTube(entity_renderer, path, armor_color, eyeOrbColor(body_color),
                    glowForAlpha(k_glow_tube_stripe, 1.0f));
 }
 
@@ -1496,16 +1497,15 @@ void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
         entity_renderer.addSphere(toRenderVec3(path[j].center_mm), path[j].radius_mm, body_color);
         if (j + 1 == path.size()) break;
         if (unbound::magnitude(path[j + 1].center_mm - path[j].center_mm) <= 1e-6) continue;
-        entity_renderer.addOrientedFrustum(toRenderVec3(path[j].center_mm),
-                                           toRenderVec3(path[j + 1].center_mm), path[j].radius_mm,
-                                           path[j + 1].radius_mm, body_color);
+        entity_renderer.addOrientedFrustumSide(
+            toRenderVec3(path[j].center_mm), toRenderVec3(path[j + 1].center_mm), path[j].radius_mm,
+            path[j + 1].radius_mm, body_color);
     }
-    double const sides = static_cast<double>(k_tube_draw_sides);
-    auto const stripe_width_mm = [sides](TubeSample const& sample) {
-        return std::numbers::pi * sample.radius_mm / sides;
+    auto const stripe_width_mm = [](TubeSample const& sample) {
+        return std::numbers::pi * sample.radius_mm / k_striped_tube_stripe_share;
     };
     auto const stripe_point = [&](TubeSample const& sample, double angle) {
-        double const offset_mm = sample.radius_mm + (0.5 * stripe_width_mm(sample));
+        double const offset_mm = sample.radius_mm - (0.5 * stripe_width_mm(sample));
         return sample.center_mm + sample.across * (offset_mm * std::cos(angle)) +
                sample.normal * (offset_mm * std::sin(angle));
     };
@@ -1517,7 +1517,7 @@ void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
             unbound::Vec3<double> const delta = stripe_point(path[j + 1], angle) - start;
             double const length = unbound::magnitude(delta);
             if (length <= 1e-6) continue;
-            entity_renderer.addOrientedCylinder(
+            entity_renderer.addOrientedStripe(
                 toRenderVec3(start + delta * 0.5), toRenderDir(delta * (1.0 / length)),
                 stripe_width_mm(path[j]), length * 0.5, stripe_color, stripe_glow);
         }
