@@ -131,8 +131,7 @@ struct SuitMeshTable {
 ///   part of the armour look); `k_none` for every hand draw and every shell draw.
 ///   `translucent`: the draw is a part's shell layer, drawn with `addTranslucentRigidMesh` at
 ///   `k_core_dome_alpha`; false for every other draw. `glow_share`: the share of the suit glow the
-///   draw takes: `k_core_dome_rim_glow_share` for the armour draw of a part with a shell and armour
-///   (a dome's edge band), 1 for every other draw.
+///   draw takes: `k_core_dome_glow_share` for a translucent draw, 1 for every other draw.
 struct SuitMeshDraw {
     std::size_t mesh = 0;
     unbound::Vec3<unbound::Length> origin{};
@@ -1040,7 +1039,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_first_person_arms,
 ///   mesh_armor)`, in order, in `suitBodyPalette(armor_color, body_color, effect_color,
 ///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` times
-///   `draw.glow_share` for an opaque draw. Any
+///   `draw.glow_share`. Any
 ///   other model: the arm-side parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`,
 ///   `k_forearm`, `k_hand`), each its mesh from `meshes.mannequin_mesh` on its bone frame in
 ///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
@@ -1068,7 +1067,7 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   SuitMeshScope::k_first_person_body, mesh_armor)`, in order, in
 ///   `suitBodyPalette(armor_color, body_color, effect_color,
 ///   factionStyle(meshes.faction).mesh.skin)` with `k_glow_peak_suit_seam` times
-///   `draw.glow_share` for an opaque draw (as
+///   `draw.glow_share` (as
 ///   `addSuitBody`'s `k_mesh`). Any other model: per part as `addSuitBody`'s `k_body` (mannequin
 ///   mesh on its bone frame in `mannequinPalette(armor_color, body_color)`, no glow, backpack not
 ///   drawn) except the `k_head` and `k_jaw` parts. Then the wrist laser box (`wristLaserBox`, one
@@ -1100,9 +1099,8 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   suit's `k_backpack` part (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha
 ///   is 1, `addTranslucentRigidMesh` with that alpha below 1. With `model == k_mesh` the piece then
 ///   draws `meshes.shell_mesh[suit_type][part_index]`, when it has a value, always with
-///   `addTranslucentRigidMesh` at `k_core_dome_alpha * alpha`, same palette and glow, pattern
-///   `k_none`; the armour of a piece that has a shell glows at `k_core_dome_rim_glow_share` of the
-///   rest. A piece with `part_index >=
+///   `addTranslucentRigidMesh` at `k_core_dome_alpha * alpha`, same palette, glow times
+///   `k_core_dome_glow_share`, pattern `k_none`. A piece with `part_index >=
 ///   k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,

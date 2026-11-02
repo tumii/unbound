@@ -27,7 +27,6 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/core_muscle.hpp"
-#include "src/unbound/render/dome_shell_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
@@ -6199,7 +6198,7 @@ TEST(CoreDomeShellTest, EachShellIsOneClosedOutwardDomeOfTheDocumentedGridAndTon
         expectClosedByPosition(shell);
         EXPECT_GT(signedVolume6(shell), 0.0);
         for (std::size_t v = 0; v < shell.vertices.size(); ++v) {
-            EXPECT_EQ(paletteToneOf(shell.vertices[v].tone), MeshTone::k_primary) << v;
+            EXPECT_EQ(paletteToneOf(shell.vertices[v].tone), MeshTone::k_emissive) << v;
         }
         for (std::size_t v = 0; v < n; ++v) {
             V3 const out = add(v3(shell.vertices[v].position),
@@ -6279,89 +6278,12 @@ TEST(CoreDomeShellTest, NeighbouringGridNormalsTurnAtMostTheBound) {
     }
 }
 
-TEST(CoreDomeShellTest, EachShellPartsArmourIsItsDomesRimBand) {
-    std::size_t const n = domeGridPoints();
-    for (BodyPartKind const kind : k_dome_kinds) {
-        std::size_t const i = domePart(kind);
-        SCOPED_TRACE(i);
-        EntityMeshData const& shell = domeLayers()[i].shell;
-        ASSERT_FALSE(shell.vertices.empty());
-        if (kind == BodyPartKind::k_head) {
-            expectEmpty(domeLayers()[i].armor);
-            continue;
-        }
-        DomeShellShape shape;
-        shape.rings = k_core_dome_rings;
-        shape.segments = k_core_dome_segments;
-        shape.thickness = k_core_dome_thickness_mm;
-        shape.rim_tone = MeshTone::k_emissive;
-        for (std::size_t v = 0; v < n; ++v) {
-            std::array<float, 3> const in = shell.vertices[v].normal;
-            shape.inner.push_back(shell.vertices[v].position);
-            shape.normal.push_back({-in[0], -in[1], -in[2]});
-        }
-        expectSameMeshExactly(
-            domeLayers()[i].armor,
-            buildDomeRimBand(shape, k_core_dome_rim_width_mm, k_core_dome_rim_lift_mm));
-    }
-}
-
-TEST(CoreDomeShellTest, SevenPartsHaveABandAndTheChinDomeHasNone) {
-    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
-    int bands = 0;
+TEST(CoreDomeShellTest, NoPartHasArmourAndEveryShellVertexIsEmissive) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        bool const band = !domeLayers()[i].armor.vertices.empty();
-        EXPECT_EQ(band, wearsDome(body[i].kind) && body[i].kind != BodyPartKind::k_head);
-        if (band) ++bands;
-    }
-    EXPECT_EQ(bands, 7);
-}
-
-TEST(CoreDomeShellTest, ALeftRimBandIsItsRightTwinsMirroredInX) {
-    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
-    int pairs = 0;
-    for (std::size_t l = 0; l < k_body_part_max; ++l) {
-        if (body[l].side != BodySide::k_left || !wearsDome(body[l].kind)) continue;
-        ++pairs;
-        SCOPED_TRACE(l);
-        EntityMeshData const& left = domeLayers()[l].armor;
-        EntityMeshData const& right = domeLayers()[domePart(body[l].kind)].armor;
-        ASSERT_EQ(left.vertices.size(), right.vertices.size());
-        ASSERT_FALSE(left.vertices.empty());
-        for (std::size_t v = 0; v < left.vertices.size(); ++v) {
-            EXPECT_FLOAT_EQ(left.vertices[v].position[0], -right.vertices[v].position[0]);
-            EXPECT_FLOAT_EQ(left.vertices[v].position[1], right.vertices[v].position[1]);
-            EXPECT_FLOAT_EQ(left.vertices[v].position[2], right.vertices[v].position[2]);
-            EXPECT_FLOAT_EQ(left.vertices[v].normal[0], -right.vertices[v].normal[0]);
-            EXPECT_EQ(left.vertices[v].tone, right.vertices[v].tone);
-        }
-    }
-    EXPECT_EQ(pairs, 3);
-}
-
-TEST(CoreDomeShellTest, EveryBandVertexKeepsItsClearancesAtRest) {
-    std::vector<ExhaustRay> const rays = suitExhaustRays(k_dome_suit);
-    std::vector<ArmLayoutStow> const stows = armLayoutStows(k_dome_suit);
-    std::span<ThrusterGeometry const> const pods = suitThrusters(k_dome_suit);
-    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
-    double const stow_gap = mmOf(k_stow_gap - 1 * mm);
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (!wearsDome(body[i].kind)) continue;
-        SCOPED_TRACE(i);
-        FrameOffsetMm const joint = domeJoint(body[i]);
-        for (EntityVertex const& v : domeLayers()[i].armor.vertices) {
-            V3 const p = bodyFramePoint(v, joint);
-            Vec3<double> const q{p[0], p[1], p[2]};
-            EXPECT_LE(exhaustCarveMm(rays, q), 0.0);
-            for (ArmLayoutStow const& s : stows) {
-                for (std::size_t k = 0; k < s.solid_count; ++k) {
-                    EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol);
-                }
-            }
-            for (ThrusterGeometry const& pod : pods) {
-                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol);
-            }
+        expectEmpty(domeLayers()[i].armor);
+        for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
+            EXPECT_EQ(paletteToneOf(v.tone), MeshTone::k_emissive);
         }
     }
 }
@@ -6435,7 +6357,7 @@ TEST(CoreDomeShellTest, EveryBootShellVertexLiesForwardOfTheAnkleJointsCentre) {
 }
 
 // The widest section's centre and half width across, read off the boot itself.
-TEST(CoreDomeShellTest, EveryBootShellAndBandVertexStaysWithinTheBootBoxAcross) {
+TEST(CoreDomeShellTest, EveryBootShellVertexStaysWithinTheBootBoxAcross) {
     std::size_t const i = domePart(BodyPartKind::k_foot);
     double low = std::numeric_limits<double>::max();
     double high = std::numeric_limits<double>::lowest();
@@ -6443,12 +6365,10 @@ TEST(CoreDomeShellTest, EveryBootShellAndBandVertexStaysWithinTheBootBoxAcross) 
         low = std::min(low, static_cast<double>(v.position[0]));
         high = std::max(high, static_cast<double>(v.position[0]));
     }
-    ASSERT_FALSE(domeLayers()[i].armor.vertices.empty());
-    for (EntityMeshData const* mesh : {&domeLayers()[i].shell, &domeLayers()[i].armor}) {
-        for (EntityVertex const& v : mesh->vertices) {
-            EXPECT_GE(v.position[0], low - k_tol);
-            EXPECT_LE(v.position[0], high + k_tol);
-        }
+    ASSERT_FALSE(domeLayers()[i].shell.vertices.empty());
+    for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
+        EXPECT_GE(v.position[0], low - k_tol);
+        EXPECT_LE(v.position[0], high + k_tol);
     }
 }
 

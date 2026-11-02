@@ -2614,8 +2614,7 @@ std::vector<double> relaxedDome(std::vector<double> const& height, bool free_rim
 ///   rim on its own, so the rim follows the skin and the dome stretches over the muscles and
 ///   bridges the grooves between them; `k_dome_ease_passes` free passes round its creases, and the
 ///   whole dome rises by what that took off, so every point keeps its floor. Normals from the
-///   grid's differences. Thickness `k_core_dome_thickness_mm`, tone `k_primary`, `rim_tone`
-///   `k_emissive` for the band over the edge.
+///   grid's differences. Thickness `k_core_dome_thickness_mm`, every vertex `k_emissive`.
 DomeShellShape domeOverSpokes(std::vector<DomeSpoke> const& spokes) {
     int const rings = k_core_dome_rings;
     int const segments = k_core_dome_segments;
@@ -2644,7 +2643,7 @@ DomeShellShape domeOverSpokes(std::vector<DomeSpoke> const& spokes) {
     DomeShellShape shape{.rings = rings,
                          .segments = segments,
                          .thickness = k_core_dome_thickness_mm,
-                         .tone = MeshTone::k_primary,
+                         .tone = MeshTone::k_emissive,
                          .rim_tone = MeshTone::k_emissive};
     std::vector<P3> normals(points.size(), P3{});
     for (int ring = 1; ring <= rings; ++ring) {
@@ -2896,13 +2895,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             bakeSkinRing(meshes[i].base, MeshAxis::k_pos_z);
         }
         if (grown && suit == suit::SuitType::k_heavy) {
-            DomeShellShape shape = coreDomeShape(suit, body, i, joint, context);
-            if (part.kind != BodyPartKind::k_head) {
-                meshes[i].armor =
-                    buildDomeRimBand(shape, k_core_dome_rim_width_mm, k_core_dome_rim_lift_mm);
-            }
-            shape.rim_tone = MeshTone::k_primary;
-            meshes[i].shell = buildDomeShell(shape);
+            meshes[i].shell = buildDomeShell(coreDomeShape(suit, body, i, joint, context));
         }
     }
     auto const join_kinds = [&](std::initializer_list<BodyPartKind> kinds) {

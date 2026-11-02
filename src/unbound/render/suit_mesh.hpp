@@ -624,8 +624,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   its `k_head` exception, unit normals, winding, determinism) holds for every armour style but
 ///   as the `k_grown_muscle` block states. With `style.armour == k_grown_muscle` (`U` the plain
 ///   `undersuitOutsideMm(suit, i, ·)`):
-///   - every part's armour is empty, on every suit, but the heavy's dome bands on seven parts
-///     (below);
+///   - every part's armour is empty, on every suit;
 ///   - the base of every `hasAnatomy` part is `buildCoreSkinPartMesh(suit, i)`
 ///     (render/core_muscle.hpp) in place of `buildUndersuitPartMesh`, with the Skin clause's tones;
 ///     every other base as above;
@@ -650,11 +649,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     it is non-empty exactly for `k_chest`, both `k_shoulder_joint`, both `k_shin`, both `k_foot`
 ///     and `k_head`, each one dome (`buildDomeShell`, render/dome_shell_mesh.hpp) of
 ///     `k_core_dome_rings` x `k_core_dome_segments`, `k_core_dome_thickness_mm`, every vertex
-///     `k_primary`, drawn translucent. The armour of those parts but `k_head`, whose dome has no
-///     band and whose armour stays empty, is the dome's opaque glowing edge, and only that:
-///     `buildDomeRimBand` of the same grid, `k_core_dome_rim_width_mm`, `k_core_dome_rim_lift_mm`,
-///     every vertex `k_emissive`, drawn opaque, not scaled by alpha. A left part's layers are its
-///     right twin's mirrored (the mirror rule above). Each grid point `(ρ, θ)`, `ρ = ring /
+///     `k_emissive`, drawn translucent, so a dome takes the palette's player colour. No part has a
+///     band. A left part's layers are its right twin's mirrored (the mirror rule above). Each grid
+///     point `(ρ, θ)`, `ρ = ring /
 ///     k_core_dome_rings`, `θ = 2 π j / k_core_dome_segments`, has a spoke; its floor is where the
 ///     spoke, cast inward, first stands `lift = g + H (1 - ρ²)` off the site's outside function `F`
 ///     by the first-order distance `D = F / max(|∇F|, 0.05)` (central differences, half step 0.5
@@ -674,7 +671,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     cos θ` of the boot box's interpolated profile ring (half width `A(α)`, half height `B(α)`)
 ///     moved `lift` along the ellipse's normal, which lies in the ring's plane (`z` 0), the spoke
 ///     from the sole under `α = 0.7` to it, `H = 0.2 B(0.7)`. So every shell vertex lies forward of
-///     the ankle joint's centre, every shell and band vertex within the half width `H.x` of the
+///     the ankle joint's centre, every shell vertex within the half width `H.x` of the
 ///     boot's widest section of its centre across, and every inner grid point outside the boot's
 ///     cross-section through its own `z` by at least `g - 0.5 mm` (section, not surface);
 ///     chin: spokes along `+z` through `(0.8 jaw_half.right ρ cos θ, j_c + 0.45 jaw_half.up ρ sin
@@ -692,7 +689,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     grid
 ///     vertices turn at most `k_core_dome_turn_max_deg`. Every chin dome vertex lies at least
 ///     `k_core_dome_gap_mm` below the lower edge (centre up minus radius) of `coreHelmetDomes`'
-///     lower dome. At rest every shell and band vertex lies outside every orb cavity, at least
+///     lower dome. At rest every shell vertex lies outside every orb cavity, at least
 ///     `k_stow_gap - 1 mm` from every stow solid and outside every firable column.
 ///   With `style.armour == k_faceted_plates`, `M = mercArmour(suit)`, `e = k_merc_edge_share`,
 ///   every piece named by its flag in `M` (render/merc_armour_mesh.hpp):
