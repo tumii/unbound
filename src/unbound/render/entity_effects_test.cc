@@ -31,6 +31,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/thruster_root.hpp"
 #include "src/unbound/render/thruster_stalk.hpp"
 #include "src/unbound/render/tube_path.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -750,6 +751,97 @@ TEST(ThrusterPodPosesTest, EntriesPastTheCountHaveNoRestDirection) {
             thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
         for (std::size_t i = poses.count; i < poses.pods.size(); ++i) {
             EXPECT_EQ(dot(poses.pods[i].idle_axis, poses.pods[i].idle_axis), 0.0);
+        }
+    }
+}
+
+// The pod's root in the frame of the bone it rides.
+Vec3<double> rootInItsBone(ThrusterPodPoses const& poses, std::size_t index, Bone bone) {
+    BoneFrame const& f = poses.torso.bones[toUnderlying(bone)];
+    Vec3<double> const d = poses.pods[index].root_mm - mmPoint(f.origin);
+    return {dot(d, f.right), dot(d, f.forward), dot(d, f.up)};
+}
+
+TEST(ThrusterPodPosesTest, EveryRootStaysFixedInItsBoneForAnyAimAndMotion) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
+        ThrusterPodPoses const still =
+            thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
+        for (BodyMotion const& motion : podMotions()) {
+            for (double const heading : {-70.0, 0.0, 130.0}) {
+                ThrusterPodPoses const posed = thrusterPodPoses(podState(suit), AgentPresentation{},
+                                                                aimAt(heading, 25), motion, table);
+                for (std::size_t i = 0; i < roots.size(); ++i) {
+                    Vec3<double> const want = rootInItsBone(still, i, roots[i].bone);
+                    Vec3<double> const got = rootInItsBone(posed, i, roots[i].bone);
+                    EXPECT_NEAR(got.x, want.x, 1e-6);
+                    EXPECT_NEAR(got.y, want.y, 1e-6);
+                    EXPECT_NEAR(got.z, want.z, 1e-6);
+                }
+            }
+        }
+    }
+}
+
+TEST(ThrusterPodPosesTest, EveryRootIsItsTableEntryOnThePosedBone) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
+        for (BodyMotion const& motion : podMotions()) {
+            ThrusterPodPoses const poses = thrusterPodPoses(podState(suit), AgentPresentation{},
+                                                            aimAt(40, -10), motion, table);
+            for (std::size_t i = 0; i < roots.size(); ++i) {
+                BoneFrame const& g = poses.torso.bones[toUnderlying(roots[i].bone)];
+                Vec3<double> const t = roots[i].tangent;
+                expectPodVecNear(
+                    poses.pods[i].root_mm,
+                    mmPoint(restPointOn(suit, poses.torso, roots[i].bone, roots[i].point)));
+                expectPodVecNear(poses.pods[i].root_tangent,
+                                 g.right * t.x + g.forward * t.y + g.up * t.z);
+                EXPECT_NEAR(dot(poses.pods[i].root_tangent, poses.pods[i].root_tangent), 1.0, 1e-9);
+            }
+        }
+    }
+}
+
+// Past its first sample a trunk stays ahead of its root, whichever way its pod fires.
+void expectTrunkAheadOfItsRoot(ThrusterPodPose const& pod, ThrusterGeometry const& spec) {
+    double const depth =
+        k_pod_outlet_depth_share * static_cast<double>(spec.radius.numerical_value_in(mm));
+    ThrusterStalk const stalk = thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm,
+                                              pod.axis, depth, k_thruster_stalk_radius_mm);
+    std::array<CubicSpan, 1> const spans{stalk.curve};
+    std::vector<TubeSample> const trunk = sampleTube(
+        spans, k_thruster_stalk_samples, k_thruster_root_share * stalk.radius_mm, stalk.radius_mm);
+    for (std::size_t j = 1; j < trunk.size(); ++j) {
+        EXPECT_GT(dot(trunk[j].center_mm - pod.root_mm, pod.root_tangent), 0.0) << "sample " << j;
+    }
+}
+
+TEST(ThrusterPodPosesTest, EveryFiringTrunkStaysAheadOfItsRoot) {
+    double const k = std::numbers::pi / 180.0;
+    for (suit::SuitType const suit : k_pod_suits) {
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (int yaw = 0; yaw < 360; yaw += 30) {
+            for (int pitch = -90; pitch <= 90; pitch += 30) {
+                SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit) << " thrust "
+                                                  << yaw << " " << pitch);
+                PlayerState state = podState(suit);
+                state.live.body.jetting = true;
+                state.live.body.jet_thrust_dir =
+                    Vec3<double>{std::cos(pitch * k) * std::cos(yaw * k),
+                                 std::cos(pitch * k) * std::sin(yaw * k), std::sin(pitch * k)};
+                ThrusterPodPoses const poses =
+                    thrusterPodPoses(state, AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
+                for (std::size_t i = 0; i < poses.count; ++i) {
+                    SCOPED_TRACE(i);
+                    if (poses.pods[i].firing) expectTrunkAheadOfItsRoot(poses.pods[i], specs[i]);
+                }
+            }
         }
     }
 }

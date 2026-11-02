@@ -1,5 +1,5 @@
 // render/thruster_stalk.hpp against its Doxygen: the stalk's root, nozzle and curve for every
-// relation of the exhaust axis to the rest direction, and the DEEP antenna's capped rings.
+// relation of the exhaust axis to the root's tangent, and the DEEP antenna's capped rings.
 #include "src/unbound/render/thruster_stalk.hpp"
 
 #include <gtest/gtest.h>
@@ -100,6 +100,40 @@ TEST(ThrusterStalkTest, TheSameInputsGiveTheSameStalk) {
     ThrusterStalk const second = thrusterStalk(k_root, k_rest, k_center, axis, 22.0, 25.0);
     for (std::size_t i = 0; i < first.curve.control_mm.size(); ++i) {
         expectNear(first.curve.control_mm[i], second.curve.control_mm[i], 0.0);
+    }
+}
+
+TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndArrivesAlongTheAxis) {
+    forEveryStalkClass([](V const& axis, double, double depth) {
+        ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
+        auto const& control = stalk.curve.control_mm;
+        expectNear(unit(minus(control[1], control[0])), k_rest);
+        expectNear(unit(minus(control[3], control[2])), axis);
+    });
+}
+
+TEST(ThrusterStalkTest, AnAxisAlongTheChordGivesAStraightCurve) {
+    V const chord = unit(V{3.0, -2.0, 6.0});
+    double const depth = 22.0;
+    V const center = plus(k_root, scaled(chord, 400.0 - depth));
+    ThrusterStalk const stalk = thrusterStalk(k_root, chord, center, chord, depth, 25.0);
+    for (V const& control : stalk.curve.control_mm) {
+        V const off = minus(control, k_root);
+        expectNear(off, scaled(chord, length(off)), 1e-6);
+    }
+}
+
+TEST(ThrusterStalkTest, ARootOnTheNozzleGivesFourEqualFinitePoints) {
+    for (V const& axis : exhaustAxes()) {
+        double const depth = 22.0;
+        V const root = plus(k_center, scaled(axis, depth));
+        ThrusterStalk const stalk = thrusterStalk(root, k_rest, k_center, axis, depth, 25.0);
+        for (V const& control : stalk.curve.control_mm) {
+            EXPECT_TRUE(std::isfinite(control.x));
+            EXPECT_TRUE(std::isfinite(control.y));
+            EXPECT_TRUE(std::isfinite(control.z));
+            expectNear(control, root);
+        }
     }
 }
 
