@@ -39,8 +39,10 @@ enum class HelmetStyle : std::uint8_t { k_compound_optics, k_twin_domes, k_slit_
 
 /// \brief The armour layer a suit mesh draws. `k_scale_plates`: DEEP's chevron cascades, hulls,
 ///   greaves and heavy shells (`armorLayout`). `k_faceted_plates`: MERC's flat faceted plates
-///   (`mercArmour`, render/merc_armour_mesh.hpp).
-enum class ArmourStyle : std::uint8_t { k_scale_plates, k_faceted_plates };
+///   (`mercArmour`, render/merc_armour_mesh.hpp). `k_grown_muscle`: CORE's; no plates, the
+///   undersuit of every anatomy part is grown into muscle forms (`buildCoreSkinPartMesh`,
+///   render/core_muscle.hpp).
+enum class ArmourStyle : std::uint8_t { k_scale_plates, k_faceted_plates, k_grown_muscle };
 
 /// \brief The pattern on a suit's undersuit (render/mail_pattern.hpp). `k_plate_mail`: DEEP's
 ///   small staggered plates with a rounded lower edge, each lapping the row below
@@ -88,7 +90,9 @@ inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
     FactionStyle{.mesh = {.helmet = HelmetStyle::k_slit_visor,
                           .armour = ArmourStyle::k_faceted_plates,
                           .skin = SkinStyle::k_hex_lattice}},
-    FactionStyle{.mesh = {.helmet = HelmetStyle::k_twin_domes, .skin = SkinStyle::k_rough_skin},
+    FactionStyle{.mesh = {.helmet = HelmetStyle::k_twin_domes,
+                          .armour = ArmourStyle::k_grown_muscle,
+                          .skin = SkinStyle::k_rough_skin},
                  .arms = RobotArmStyle::k_tentacle},
     FactionStyle{.mesh = {.skin = SkinStyle::k_plate_mail},
                  .arms = RobotArmStyle::k_telescoping,
@@ -97,7 +101,8 @@ inline constexpr std::array<FactionStyle, k_faction_count> k_faction_styles{
 
 /// \brief `faction`'s style row: `FactionStyle{}` with `mesh.skin` `k_hex_lattice` for `k_merc`,
 ///   `k_rough_skin` for `k_core`, `k_plate_mail` for `k_deep`; `mesh.helmet` `k_slit_visor` for
-///   `k_merc`, `k_twin_domes` for `k_core`; `mesh.armour` `k_faceted_plates` for `k_merc`; `arms`
+///   `k_merc`, `k_twin_domes` for `k_core`; `mesh.armour` `k_faceted_plates` for `k_merc`,
+///   `k_grown_muscle` for `k_core`; `arms`
 ///   `k_tentacle` for `k_core`, `k_telescoping` for `k_deep`; `aux_arms` `k_telescoping` for
 ///   `k_deep`. Pure.
 /// \pre `faction` is one of the three enumerators.

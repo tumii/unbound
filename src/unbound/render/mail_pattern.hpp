@@ -129,6 +129,13 @@ inline constexpr float k_skin_crevice_shade = 0.35f;
 inline constexpr float k_skin_fade_start = 0.25f;
 /// \brief The footprint (cells per pixel) from which the rough skin draws flat.
 inline constexpr float k_skin_fade_end = 0.5f;
+
+/// \brief The rough skin's fade where the surface turns to face along the mail axis, in
+///   `|dot(normal, axis)|`: full below this. Mirrored by the shader only (entity.frag).
+inline constexpr float k_skin_cap_fade_start = 0.5f;
+
+/// \brief The same fade: gone above this.
+inline constexpr float k_skin_cap_fade_end = 0.85f;
 /// \brief The rough skin's factor on the primary tone's highlight strength.
 inline constexpr float k_skin_specular_gain = 1.6f;
 

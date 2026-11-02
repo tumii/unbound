@@ -28,6 +28,12 @@ constexpr std::array<MeshAxis, 6> k_axes = {MeshAxis::k_pos_x, MeshAxis::k_neg_x
                                             MeshAxis::k_pos_z, MeshAxis::k_neg_z};
 constexpr float k_radius = 200.0f;  // mm, a part-sized radius
 
+TEST(RoughSkinCapFadeTest, TheFadeOpensAndClosesInsideTheRangeOfACosine) {
+    EXPECT_GE(k_skin_cap_fade_start, 0.0f);
+    EXPECT_LT(k_skin_cap_fade_start, k_skin_cap_fade_end);
+    EXPECT_LE(k_skin_cap_fade_end, 1.0f);
+}
+
 // The documented cross pair (e1, e2) of `axis` as unit model vectors.
 std::array<F3, 2> crossPair(MeshAxis axis) {
     F3 const x{1, 0, 0};
