@@ -1542,6 +1542,7 @@ cc_library(
     deps = [
         ":anatomy_mesh",
         ":entity_vertex",
+        ":pack_ridge",
         ":surface_nets",
         "//unbound/common:enum",
         "//unbound/common:suit",
