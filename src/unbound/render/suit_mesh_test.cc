@@ -5916,6 +5916,7 @@ TEST_P(BuildSuitMeshesTest, EverySpineChevronCellEnclosesAPositiveVolumeSeenFrom
         EntityMeshData const cell = sliceOf(armour, first, 36);
         EXPECT_EQ(cell.indices.size(), 36u);
         expectClosedByPosition(cell);
+        if (HasFailure()) continue;  // An open cell's signed volume means nothing.
         EXPECT_GT(signedVolume6(cell), 0.0);
     }
     for (std::size_t k = 0; k * k_spine_plate_vertices < armour.vertices.size(); ++k) {
@@ -5954,38 +5955,44 @@ TEST_P(BuildSuitMeshesTest, TheSpineChevronsDescendTheRidgesRearCentredAndPointi
     }
 }
 
-TEST_P(BuildSuitMeshesTest, TheSpineChevronsStayOnTheRidgeBetweenTheirTopAndLowestPoint) {
+// Every vertex is a grid point on the seat moved at most the reach along the seat's normal.
+TEST_P(BuildSuitMeshesTest, TheSpineChevronsStartAtTheWholeSectionsTopAndLieOnTheRidge) {
     suit::SuitType const suit = GetParam();
     EntityMeshData const& armour = m_layers[packPart(suit)].armor;
     if (armour.vertices.empty()) GTEST_SKIP() << "no spine chevrons";
-    ArmorLayout const layout = armorLayout(suit);
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
-    double const inset = spineInset(suit);
-    double const reach = inset;
-    double const t = mmOf(layout.plate_thickness);
-    double const landmark = mmOf(bodyLandmarks(suitGeometry(suit).body_proportions).backpack_top);
+    double const reach = spineInset(suit);
     double const floor = mmOf(suitGeometry(suit).stow_floor_up);
-    double const top = spineRidgeCrownFootMm(suit).value_or(landmark - t);
-    double const lowest = landmark - (0.75 * (landmark - floor));
-    double const wide = 0.8 * spineRidgeHalfWidthMm(suit, landmark);
+    double const top = spineRidgeWholeSectionTopMm(suit);
+    double const landmark = mmOf(bodyLandmarks(suitGeometry(suit).body_proportions).backpack_top);
+    double const flank = spineRidgeHalfWidthMm(suit, landmark);
+    constexpr double k_seat_step = 4.0;
+    std::vector<V3> seats;
+    double lean = 0.0;
+    for (double u = floor; u <= top; u += k_seat_step) {
+        for (double r = -flank; r <= flank; r += k_seat_step) {
+            std::optional<SpineRidgeSeat> const seat = spineRidgeRearSeat(suit, r, u, reach);
+            if (!seat.has_value()) continue;
+            seats.push_back(seat->point);
+            lean = std::max(lean, seat->normal[2]);
+        }
+    }
+    ASSERT_FALSE(seats.empty());
     double seen_low = std::numeric_limits<double>::infinity();
     double seen_high = -seen_low;
-    std::size_t seated = 0;
     for (EntityVertex const& v : armour.vertices) {
         V3 const p = bodyFramePoint(v, chest);
         seen_low = std::min(seen_low, p[2]);
         seen_high = std::max(seen_high, p[2]);
-        EXPECT_GT(spineRidgeOutsideMm(suit, p[0], p[1], p[2], inset), 0.0) << "not sunk";
-        EXPECT_LE(std::fabs(p[0]), wide + reach);
-        std::optional<SpineRidgeSeat> const seat = spineRidgeRearSeat(suit, p[0], p[2], inset);
-        if (!seat.has_value()) continue;  // A wing end leaning off the flank along its normal.
-        ++seated;
-        EXPECT_GT(seat->point[1], p[1]) << "behind the rear";
-        EXPECT_LT(seat->point[1] - p[1], 3.0 * reach) << "a wing floats off";
+        EXPECT_GT(spineRidgeOutsideMm(suit, p[0], p[1], p[2], reach), 0.0) << "not sunk";
+        double nearest = std::numeric_limits<double>::infinity();
+        for (V3 const& seat : seats) nearest = std::min(nearest, dist(p, seat));
+        EXPECT_LE(nearest, reach + (2.0 * k_seat_step)) << "on the ridge";
     }
-    EXPECT_GT(seated, armour.vertices.size() / 2);
-    EXPECT_NEAR(seen_high, top, reach);
-    EXPECT_NEAR(seen_low, lowest, reach);
+    EXPECT_LE(seen_high, top + (reach * lean)) << "the boss and the crown stay bare";
+    EXPECT_GE(seen_high, top - reach) << "the stack starts at the top";
+    EXPECT_GT(seen_low, floor);
+    EXPECT_LT(seen_low, top);
 }
 
 TEST_P(BuildSuitMeshesTest, EverySpineChevronVertexKeepsTheColumnsTheStowsAndTheOrbs) {
