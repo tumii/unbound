@@ -419,7 +419,8 @@ TEST(CompactPodsRowsTest, TheStowFitHoldsUnlessDeferred) {
 }
 
 /// \brief The check's firing is what is drawn: `thrusterCheckFiring` equals `thrusterPodPoses`'
-/// centres, axes and firing flags in every pose and exhaust.
+/// centres and firing flags in every pose and exhaust, and the axis of every firing pod: a dark
+/// pod's drawn axis is its calm pose, which the firing rule does not decide.
 TEST(CompactPodsRowsTest, TheChecksFiringIsTheDrawnFiring) {
     for (suit::SuitType const suit : k_suits) {
         for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {

@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -120,9 +121,60 @@ TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndNeverArrivesBackward) {
         V const arrival = unit(minus(control[3], control[2]));
         expectNear(arrival, arrivalOf(stalk));
         V const chord = unit(minus(stalk.nozzle_mm, stalk.root_mm));
-        EXPECT_GE((arrival.x * chord.x) + (arrival.y * chord.y) + (arrival.z * chord.z),
-                  std::min(0.0, (axis.x * chord.x) + (axis.y * chord.y) + (axis.z * chord.z)));
+        double const c = (axis.x * chord.x) + (axis.y * chord.y) + (axis.z * chord.z);
+        if (c >= 0.0) {
+            expectNear(arrival, axis);
+        } else {
+            EXPECT_GT((arrival.x * chord.x) + (arrival.y * chord.y) + (arrival.z * chord.z), 0.0);
+        }
     });
+}
+
+// A chord `u` from the root to a nozzle at outlet depth 0, and the unit `w` across it.
+constexpr V k_chord{3.0 / 7.0, -2.0 / 7.0, 6.0 / 7.0};
+constexpr V k_across{6.0 / 7.0, 3.0 / 7.0, -2.0 / 7.0};
+
+// The unit axis at `angle` from the chord, in the plane of `u` and `w`.
+V axisAt(double angle) {
+    return plus(scaled(k_chord, std::cos(angle)), scaled(k_across, std::sin(angle)));
+}
+
+V arrivalAt(double angle) {
+    ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, plus(k_root, scaled(k_chord, 400.0)),
+                                              axisAt(angle), 0.0, 25.0);
+    return unit(minus(stalk.curve.control_mm[3], stalk.curve.control_mm[2]));
+}
+
+double alongChord(V const& a) { return (a.x * k_chord.x) + (a.y * k_chord.y) + (a.z * k_chord.z); }
+
+TEST(ThrusterStalkTest, AnExhaustPointingBackArrivesForwardAlongTheChord) {
+    for (int degrees = 91; degrees <= 180; ++degrees) {
+        SCOPED_TRACE(degrees);
+        EXPECT_GT(alongChord(arrivalAt(degrees * std::numbers::pi / 180.0)), 0.0);
+    }
+}
+
+TEST(ThrusterStalkTest, TheArrivalIsTheAxisUpToThePerpendicular) {
+    for (int degrees = 0; degrees <= 90; degrees += 15) {
+        SCOPED_TRACE(degrees);
+        double const angle = degrees * std::numbers::pi / 180.0;
+        expectNear(arrivalAt(angle), axisAt(angle));
+    }
+}
+
+TEST(ThrusterStalkTest, TheArrivalIsContinuousAcrossThePerpendicular) {
+    double const half_turn = std::numbers::pi / 2.0;
+    double const step = 1e-6;
+    V const at = arrivalAt(half_turn);
+    EXPECT_LE(length(minus(arrivalAt(half_turn - step), at)), 4.0 * step);
+    EXPECT_LE(length(minus(arrivalAt(half_turn + step), at)), 4.0 * step);
+}
+
+TEST(ThrusterStalkTest, TheArrivalVariesContinuouslyOverTheWholeTurn) {
+    double const step = 1e-3;
+    for (double angle = 0.0; angle + step <= std::numbers::pi; angle += step) {
+        EXPECT_LE(length(minus(arrivalAt(angle + step), arrivalAt(angle))), 0.05) << angle;
+    }
 }
 
 TEST(ThrusterStalkTest, AnAxisAlongTheChordGivesAStraightCurve) {
