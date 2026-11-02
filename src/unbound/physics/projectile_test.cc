@@ -20,6 +20,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
@@ -2038,18 +2039,43 @@ TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDama
     EXPECT_EQ(damage[0].amount, predicted);
 }
 
-TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsTheFloorOfOne) {
+TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsNothing) {
     ProjectileState shot;
     shot.spawn.weapon = weapon::WeaponType::k_chaingun_s;
-    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}), 1);
+    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}), 0);
 }
 
-TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
+TEST(ProjectileImpactDamageTest, AnExplodingRoundDealsItsBluntDirectHit) {
     ProjectileState shot;
     shot.spawn.weapon = weapon::WeaponType::k_disc_launcher_s;  // exploding: no hit_impulse
-    EXPECT_GE(
-        projectileImpactDamage(shot, Vec3<Speed>{0.001 * (m / s), 0.0 * (m / s), 0.0 * (m / s)}),
-        1);
+    Speed const speed = 40.0 * (m / s);
+    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{speed, 0.0 * (m / s), 0.0 * (m / s)}),
+              directImpactHitpoints(shot.spawn.weapon, speed));
+}
+
+TEST(ProjectileImpactDamageTest, EqualsDirectImpactHitpointsAtTheVelocityMagnitudeForEachClass) {
+    Vec3<Speed> const v{30.0 * (m / s), -10.0 * (m / s), 5.0 * (m / s)};
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_s}) {
+        ProjectileState shot;
+        shot.spawn.weapon = w;
+        EXPECT_EQ(projectileImpactDamage(shot, v), directImpactHitpoints(w, magnitude(v)))
+            << static_cast<int>(w);
+    }
+}
+
+TEST(ProjectileImpactDamageTest, AHeadOnTargetTakesMoreThanAFleeingOne) {
+    Speed const round = 100.0 * (m / s);
+    Speed const target = 50.0 * (m / s);
+    Speed const none = 0.0 * (m / s);
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_s}) {
+        ProjectileState shot;
+        shot.spawn.weapon = w;
+        EXPECT_GT(projectileImpactDamage(shot, Vec3<Speed>{round + target, none, none}),
+                  projectileImpactDamage(shot, Vec3<Speed>{round - target, none, none}))
+            << static_cast<int>(w);
+    }
 }
 
 // --- projectileHitImpulse ------------------------------------------
@@ -2063,13 +2089,14 @@ double magnitudeNs(Vec3<MomentumF64> const& j) {
 }
 }  // namespace
 
-TEST(ProjectileHitImpulseTest, ARowWithoutHitImpulseGivesZeroImpulseAndOneHitpoint) {
+TEST(ProjectileHitImpulseTest, ARowWithoutHitImpulseGivesZeroImpulseAndItsBluntHit) {
     ProjectileState shot;
     shot.spawn.weapon = weapon::WeaponType::k_disc_launcher_s;
     ASSERT_EQ(weapon::describe(shot.spawn.weapon).firing.hit_impulse, 0.0 * kg * m / s);
     Vec3<Speed> const v{30.0 * (m / s), -10.0 * (m / s), 5.0 * (m / s)};
     EXPECT_DOUBLE_EQ(magnitudeNs(projectileHitImpulse(shot, v)), 0.0);
-    EXPECT_EQ(projectileImpactDamage(shot, v), 1);
+    EXPECT_EQ(projectileImpactDamage(shot, v),
+              directImpactHitpoints(shot.spawn.weapon, magnitude(v)));
 }
 
 TEST(ProjectileHitImpulseTest,
@@ -2113,9 +2140,8 @@ TEST(ProjectileImpactDamageTest, IsTheRoundedPenetratingHitpointsOfTheHitImpulse
         std::int32_t const hp = projectileImpactDamage(shot, v);
         double const raw = penetratingHitpoints(
             MomentumF64{magnitudeNs(projectileHitImpulse(shot, v)) * kg * m / s});
-        EXPECT_GE(hp, 1);
         EXPECT_GE(hp, last);
-        if (std::llround(raw) >= 1) EXPECT_EQ(hp, std::llround(raw)) << i;
+        EXPECT_EQ(hp, std::llround(raw)) << i;
         last = hp;
     }
 }
@@ -2140,7 +2166,7 @@ TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
 }
 
 // projectileImpactDamage at a row's own muzzle
-// speed must equal nominalShotDamage(t) (rounded, floored at 1) for every row firing
+// speed must equal nominalShotDamage(t) (rounded) for every row firing
 // k_bullet_light -- the same formula, stated twice in the two headers' own Doxygen. Covers the
 // pistol/shotgun/chaingun s/m/l compensation together with the protector turret (which fires
 // through weapon::describe(k_chaingun_s)) and the shotgun's own pellets (same
@@ -2161,9 +2187,8 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
             shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
 
         // nominalShotDamage(t) is the hit at muzzle-speed relative velocity (see its own doc
-        // comment), so the expected value is simply its rounded, floored-at-1 form.
-        std::int32_t const expected = std::max<std::int32_t>(
-            1, static_cast<std::int32_t>(std::llround(nominalShotDamage(t))));
+        // comment), so the expected value is simply its rounded form.
+        std::int32_t const expected = static_cast<std::int32_t>(std::llround(nominalShotDamage(t)));
         EXPECT_EQ(predicted, expected) << static_cast<int>(t);
     }
 }

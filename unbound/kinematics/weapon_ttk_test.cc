@@ -17,6 +17,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -80,9 +81,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         auto const hit = directHit(w.type);
         if (!hit) continue;
-        auto const expected_impact =
-            std::max<std::int64_t>(1, std::llround(penetratingHitpoints(w.firing.hit_impulse)));
-        EXPECT_EQ(hit->impact_hp, expected_impact) << w.name;
+        EXPECT_EQ(hit->impact_hp, directImpactHitpoints(w.type, Speed{w.launch_speed})) << w.name;
         EXPECT_EQ(hit->blast_hp, std::llround(blastCentreHitpoints(w.type))) << w.name;
         EXPECT_EQ(hit->pellets, w.firing.pellets) << w.name;
         weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
@@ -104,7 +103,11 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
             ++exploding_impact;
         }
         if (explodes && penetratingHitpoints(w.firing.hit_impulse) == 0.0) {
-            EXPECT_EQ(hit->impact_hp, 1) << w.name << ": exploding row without impulse";
+            MomentumF64 const body_at_launch{weapon::describe(weapon::projectile(w.type)).mass *
+                                             Speed{w.launch_speed}};
+            EXPECT_EQ(hit->impact_hp, std::llround(bluntHitpoints(body_at_launch)))
+                << w.name << ": exploding row without impulse";
+            EXPECT_GT(hit->impact_hp, 0) << w.name;
         }
         if (w.firing.pellets > 1) ++multi_pellet;
     }
@@ -114,6 +117,22 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
     EXPECT_GT(sticky, 0);
     EXPECT_GT(bouncy, 0);
     EXPECT_GT(multi_pellet, 0);
+}
+
+TEST(WeaponTtk, AtLaunchSpeedTheMortarOutHitsTheDiscAndTheDiscTheLauncherGrenade) {
+    std::int32_t const disc = directHit(weapon::WeaponType::k_disc_launcher_s)->impact_hp;
+    EXPECT_GT(disc, directHit(weapon::WeaponType::k_grenade_launcher_s)->impact_hp);
+    EXPECT_GT(directHit(weapon::WeaponType::k_mortar)->impact_hp, disc);
+}
+
+TEST(WeaponTtk, NoDiscDirectPlusBlastKillsAFreshLight) {
+    for (weapon::WeaponType const t :
+         {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
+          weapon::WeaponType::k_disc_launcher_l}) {
+        DirectHit const hit = *directHit(t);
+        EXPECT_LT(hit.impact_hp + hit.blast_hp, killHitpoints(suit::SuitType::k_light))
+            << static_cast<int>(t);
+    }
 }
 
 TEST(WeaponTtk, CentreMassHitOfEveryExplodingRowIsAtFalloffOne) {
