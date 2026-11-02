@@ -35,11 +35,15 @@ inline constexpr std::size_t k_thruster_antenna_sleeves = 2;
 ///   at least 65% of the spacing clear of both path ends, so sleeve shows beside it on a folded
 ///   stalk (engineering).
 inline constexpr double k_thruster_ring_max_spacing_share = 0.35;
-/// \brief How far (mm) a CORE trunk's last ball stops short of touching the nozzle disc along the
-///   path, so the disc shows on a straight or mildly bent trunk (engineering).
-inline constexpr double k_thruster_tentacle_end_clearance_mm = 3.0;
-/// \brief The nozzle bell's length (mm) (engineering).
-inline constexpr double k_thruster_nozzle_length_mm = 12.0;
+/// \brief How far (mm) a trunk's last ball stops short of touching the nozzle disc along the path,
+///   so the whole disc shows on a trunk arriving within about 45 degrees of the axis (engineering).
+inline constexpr double k_thruster_tentacle_end_clearance_mm = 12.0;
+/// \brief The nozzle bell's length (mm): as long as the stalk radius, so a neck tilted against the
+///   axis never reaches the disc's plane and the bell reads as the trunk's end (engineering).
+inline constexpr double k_thruster_nozzle_length_mm = 25.0;
+/// \brief The nozzle disc's half thickness (mm), proud of the bell's mouth by this much
+///   (engineering).
+inline constexpr double k_thruster_disc_half_thickness_mm = 2.5;
 /// \brief The nozzle bell's mouth radius as a share of the stalk radius (engineering).
 inline constexpr double k_thruster_nozzle_mouth_share = 1.2;
 
@@ -84,8 +88,9 @@ struct ThrusterStalk {
 ///   a strongly bent stalk. Pure, deterministic.
 [[nodiscard]] TelescopeTube thrusterAntenna(std::span<TubeSample const> path);
 
-/// \brief `path` cut short for a CORE trunk: a striped tube ends in a ball of the path's radius on
-///   its last sample, which would cover the nozzle disc on the path's end.
+/// \brief `path` cut short for a trunk of either faction: a tube ending on the path's end would
+///   cross the nozzle disc, and a striped tube ends in a ball of the path's radius on its last
+///   sample.
 /// \pre `path` non-empty, as `sampleTube` makes it.
 /// \detail With `L` the last sample's `arc_mm`, `R` its `radius_mm` and `A = L - R -
 ///   k_thruster_tentacle_end_clearance_mm`: `A <= 0` gives an empty path; otherwise every sample

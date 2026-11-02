@@ -401,8 +401,11 @@ struct ThrusterPodPoses {
 ///   `thrusterForbidden` and `D.exhaust · u >= 0` (a pod dark only for clearance stays on the
 ///   exhaust, so it does not move when it lights); otherwise `A` is the jet direction allowed by
 ///   `thrusterForbiddenMask`, in the pod's bone axes, nearest `D.exhaust` among those with
-///   `direction · u >= 0`, or `idle_axis` when there is none. So a dark pod's outlet never faces
-///   its own root. Consequence: each chest orb's centre, expressed in the posed `k_backpack` part's
+///   `direction · u >= 0`, or `idle_axis` when there is none. Ties for nearest go to the lowest
+///   `k`. So under a lit `D` a dark pod's outlet does not face its own root (`A · u >= 0`), unless
+///   no allowed direction qualifies and it falls back on `idle_axis`, which carries no such bound:
+///   `idle_axis` itself may face the root (the heavy's waist pods), and without a lit `D` every pod
+///   rests on it. Consequence: each chest orb's centre, expressed in the posed `k_backpack` part's
 ///   frame (`frame_origin`, `frame_right`, `frame_forward`, `frame_up` of `posedBodyPartPoses`),
 ///   does not depend on `aim` or `motion` (within 1e-6 mm); each ankle orb's likewise in its
 ///   `k_shin` part's frame. Pure.
@@ -436,17 +439,19 @@ struct ThrusterPodPoses {
 ///     root_tangent, center_mm, axis, thrusterPodOutlet(spec.radius) depth,
 ///     k_thruster_stalk_radius_mm)` and `Q = sampleTube({T.curve}, k_thruster_stalk_samples,
 ///     k_thruster_root_share T.radius_mm, T.radius_mm)`: a socket sphere of `k_thruster_root_share
-///     T.radius_mm` at `T.root_mm` in `armor_color`; the stalk along `Q`, body `armor_color`
-///     (`k_tentacle_stalk`: `addStripedTube(thrusterTentaclePath(Q))`, whose end ball would
-///     otherwise cover the disc at any bend, with stripes `eyeOrbColor(effect_color)` at
-///     `k_glow_peak_tentacle_stripe`, then a plain frustum of the stalk radius, the neck, from its
-///     last centre, or `T.root_mm` when it is empty, to the bell's back, skipped when those two
-///     points are at most 1e-6 mm apart; `k_antenna_stalk`:
-///     `addTelescopingTube(thrusterAntenna(Q))` with rings `eyeOrbColor(effect_color)` at
-///     `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue); the bell,
+///     T.radius_mm` at `T.root_mm` in `armor_color`; with `P = thrusterTentaclePath(Q)` the stalk
+///     along `P`, body `armor_color` (`k_tentacle_stalk`: `addStripedTube(P)` with stripes
+///     `eyeOrbColor(effect_color)` at `k_glow_peak_tentacle_stripe`; `k_antenna_stalk`:
+///     `addTelescopingTube(thrusterAntenna(P))` with rings `eyeOrbColor(effect_color)` at
+///     `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue); a plain
+///     frustum of the stalk radius, the neck, from the last centre of `P`, or `T.root_mm` when it
+///     is empty, to the bell's back, skipped when those two points are at most 1e-6 mm apart;
+///     the bell,
 ///     a frustum ending on `T.nozzle_mm`, `k_thruster_nozzle_length_mm` long, from the stalk radius
 ///     to `k_thruster_nozzle_mouth_share` of it, in `armor_color`; a nozzle disc on `T.nozzle_mm`
-///     about `T.axis` of the flame's base radius in the dish colour, at the dish glow.
+///     about `T.axis` of the flame's base radius and half thickness
+///     `k_thruster_disc_half_thickness_mm` in the dish colour, at the dish glow: whole on a trunk
+///     arriving within about 45 degrees of the axis, covered by the trunk on a stronger bend.
 ///   Every style fires alike. A firing pod draws exactly one flame cone along the axis: its base on
 ///   the outlet (`thrusterPodOutlet` along the axis, equal to `T.nozzle_mm` on a stalk) with radius
 ///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share
