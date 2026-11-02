@@ -790,8 +790,8 @@ void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
 ///   rail (`addMeleeRail(entity_renderer, state, presentation, aim, now, motion)`, in every
 ///   `model`), then its tubes (`addTubeArms(entity_renderer, state,
 ///   presentation, aim, now, motion, model, armor_color, body_color, aux_style)`), then the heavy's
-///   large arm
-///   when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its gripper
+///   large arm when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its
+///   gripper
 ///   (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a sphere of
 ///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[0]` and `joint[1]` and a cylinder
 ///   of `segment_radius` from `joint[0]` to `joint[1]` and from `joint[1]` to the gripper's

@@ -24,6 +24,9 @@ inline constexpr double k_telescope_ring_radius_share = 1.15;
 /// \brief A telescope ring's half width along the path as a share of the path radius
 ///   (engineering).
 inline constexpr double k_telescope_ring_half_width_share = 0.2;
+/// \brief The half width a telescope ring is raised to on a thin tube: a full 12 mm is about 1.5 px
+///   at 5 m in 720p, and a narrower band breaks into scraps (engineering).
+inline constexpr double k_telescope_ring_min_half_width_mm = 6.0;
 /// \brief Sleeves of the utility arm (engineering).
 inline constexpr std::size_t k_telescope_utility_sleeves = 6;
 /// \brief Sleeves of the large arm (engineering).
@@ -137,12 +140,20 @@ struct TelescopeTube {
 ///   with `N = sleeve_count`, `a_k = k L / N` and `S_k = tubeSampleAt(path, a_k)`: sleeve `k`
 ///   (`k = 0 .. N - 1`) is `{S_k.center_mm, S_{k+1}.center_mm, S_k.radius_mm,
 ///   k_telescope_cone_share * S_k.radius_mm}`; ring `k` (`k = 1 .. N - 1`, `N - 1` rings in that
-///   order) is `{S_k.center_mm, S_k.tangent, k_telescope_ring_radius_share * S_k.radius_mm,
-///   k_telescope_ring_half_width_share * S_k.radius_mm}`. Consequences: the first sleeve starts
+///   order) is `{S_k.center_mm, S_k.tangent, k_telescope_ring_radius_share * S_k.radius_mm, w_k}`
+///   with `w_k = max(k_telescope_ring_half_width_share * S_k.radius_mm,
+///   min(k_telescope_ring_min_half_width_mm, L / (2 N)))`: the share, raised to the floor, but the
+///   floor never past half the arc spacing, where neighbouring bands would start to overlap. So on
+///   a tube short for its sleeve count the floor stops at bands that just touch; a share alone
+///   wider than the spacing is kept, and those rings overlap. Consequences: the first sleeve starts
 ///   on the path's first centre and the last ends on its last centre; sleeve `k` ends where sleeve
-///   `k + 1` starts, on ring `k + 1`'s centre; every sleeve's chord is at most `L / N`; each ring
-///   is wider than both sleeve ends it covers; scaling `L` (same shape) scales the spacing, not
-///   the count. Pure, deterministic.
+///   `k + 1` starts, on ring `k + 1`'s centre; every sleeve's chord is at most `L / N`; the ring
+///   spacing follows `L` alone, so a shorter path sets its rings closer and scaling `L` (same
+///   shape) scales the spacing, not the count. With positive radii a ring is wider than the start
+///   of the sleeve after it; it is also wider than the end of the sleeve before it when the
+///   ring's radius exceeds `k_telescope_cone_share` of that sleeve's start radius, which on a
+///   linear taper with `s` tip over root radius holds for `s > 1.833 / (N + 1.833)`. Pure,
+///   deterministic.
 [[nodiscard]] TelescopeTube telescopeTube(std::span<TubeSample const> path,
                                           std::size_t sleeve_count);
 
