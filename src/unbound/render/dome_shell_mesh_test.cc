@@ -298,17 +298,75 @@ TEST_P(BuildDomeShellTest, TheBandIsClosedAndEnclosesAPositiveVolumeEitherTurn) 
     EXPECT_GT(signedVolume6(m), 0.0);
 }
 
-// The section's two ends the header names by closed form: over the outer ring, and on the inner.
-TEST_P(BuildDomeShellTest, TheBandRunsFromLiftOverTheOuterRingToTheInnerRing) {
+V3 unitOf(V3 const& a) { return scale(a, 1.0 / len(a)); }
+
+struct BandWalk {
+    V3 point{};
+    V3 normal{};
+};
+
+// `W_j` and `m_j`: `width` from the outer ring toward the centre along spoke `j`'s outer polyline.
+BandWalk walkInward(DomeShellShape const& s, std::size_t j, double width) {
+    auto const seg = static_cast<std::size_t>(s.segments);
+    auto const grid_index = [&](std::size_t ring) {
+        return ring == 0 ? std::size_t{0} : 1 + ((ring - 1) * seg) + j;
+    };
+    auto const outer = [&](std::size_t i) {
+        return add(v3(s.inner[i]), scale(v3(s.normal[i]), s.thickness));
+    };
+    double left = width;
+    for (auto ring = static_cast<std::size_t>(s.rings); ring > 0; --ring) {
+        std::size_t const a = grid_index(ring);
+        std::size_t const b = grid_index(ring - 1);
+        V3 const step = sub(outer(b), outer(a));
+        if (len(step) >= left || ring == 1) {
+            double const t = std::min(left / len(step), 1.0);
+            return {add(outer(a), scale(step, t)),
+                    unitOf(add(scale(v3(s.normal[a]), 1.0 - t), scale(v3(s.normal[b]), t)))};
+        }
+        left -= len(step);
+    }
+    return {};
+}
+
+TEST_P(BuildDomeShellTest, TheBandsFourSectionPointsAreTheClosedForm) {
+    constexpr double k_section_eps = 5e-3;
     DomeShellShape const s = shape();
     EntityMeshData const m = buildDomeRimBand(s, k_band_width, k_band_lift);
     ASSERT_FALSE(m.vertices.empty());
-    for (std::size_t i = gridPoints(s) - static_cast<std::size_t>(s.segments); i < gridPoints(s);
-         ++i) {
+    double const lift = k_band_lift;
+    auto const seg = static_cast<std::size_t>(s.segments);
+    for (std::size_t j = 0; j < seg; ++j) {
+        SCOPED_TRACE(j);
+        std::size_t const i = gridPoints(s) - seg + j;
+        V3 const in = v3(s.inner[i]);
         V3 const n = v3(s.normal[i]);
-        V3 const top = add(v3(s.inner[i]), scale(n, s.thickness + k_band_lift));
-        EXPECT_LT(nearestVertexMm(m, top), k_band_lift + k_eps) << i;
-        EXPECT_LT(nearestVertexMm(m, v3(s.inner[i])), k_band_lift + k_eps) << i;
+        V3 const e = add(in, scale(n, s.thickness));
+        BandWalk const w = walkInward(s, j, k_band_width);
+        V3 const o = unitOf(sub(e, w.point));
+        EXPECT_LT(nearestVertexMm(m, add(add(e, scale(n, lift)), scale(o, lift))), k_section_eps);
+        EXPECT_LT(nearestVertexMm(m, add(w.point, scale(w.normal, lift))), k_section_eps);
+        EXPECT_LT(nearestVertexMm(m, add(w.point, scale(w.normal, -s.thickness / 2.0))),
+                  k_section_eps);
+        EXPECT_LT(nearestVertexMm(m, add(in, scale(o, lift))), k_section_eps);
+    }
+}
+
+TEST_P(BuildDomeShellTest, NoBandFaceSharesAPlaneWithAShellFace) {
+    DomeShellShape const s = shape();
+    EntityMeshData const shell = buildDomeShell(s);
+    EntityMeshData const band = buildDomeRimBand(s, k_band_width, k_band_lift);
+    ASSERT_FALSE(band.vertices.empty());
+    for (std::size_t a = 0; a < band.indices.size() / 3; ++a) {
+        V3 const na = unitOf(triangleNormal(band, a));
+        V3 const pa = pos(band, band.indices[3 * a]);
+        for (std::size_t b = 0; b < shell.indices.size() / 3; ++b) {
+            V3 const nb = unitOf(triangleNormal(shell, b));
+            bool const parallel = std::abs(dot(na, nb)) > 1.0 - 1e-6;
+            bool const same_offset =
+                std::abs(dot(nb, sub(pa, pos(shell, shell.indices[3 * b])))) < k_eps;
+            EXPECT_FALSE(parallel && same_offset) << a << " " << b;
+        }
     }
 }
 

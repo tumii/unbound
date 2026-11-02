@@ -5815,10 +5815,9 @@ TEST(CoreDomeShellTest, EveryInnerGridPointOfACastSiteStandsAtLeastTheGapOffItsS
                 low[axis] -= 0.5;
                 gradient[axis] = domeSiteOutside(kind, high) - domeSiteOutside(kind, low);
             }
-            double const first_order =
-                outside / std::max(std::hypot(gradient[0], gradient[1], gradient[2]), 0.05);
+            double const first_order = outside / std::hypot(gradient[0], gradient[1], gradient[2]);
             EXPECT_GT(outside, 0.0) << v;
-            EXPECT_TRUE(outside <= 1.0 + k_documented_tolerance_mm ||
+            EXPECT_TRUE(outside <= 1.0 ||
                         first_order >= k_core_dome_gap_mm - k_documented_tolerance_mm)
                 << v;
         }
@@ -5904,6 +5903,18 @@ TEST(CoreDomeShellTest, EachShellPartsArmourIsItsDomesRimBand) {
     }
 }
 
+TEST(CoreDomeShellTest, SevenPartsHaveABandAndTheChinDomeHasNone) {
+    std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
+    int bands = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        bool const band = !domeLayers()[i].armor.vertices.empty();
+        EXPECT_EQ(band, wearsDome(body[i].kind) && body[i].kind != BodyPartKind::k_head);
+        if (band) ++bands;
+    }
+    EXPECT_EQ(bands, 7);
+}
+
 TEST(CoreDomeShellTest, ALeftRimBandIsItsRightTwinsMirroredInX) {
     std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
     int pairs = 0;
@@ -5953,7 +5964,6 @@ TEST(CoreDomeShellTest, EveryBandVertexKeepsItsClearancesAtRest) {
 }
 
 TEST(CoreDomeShellTest, EveryShoulderShellVertexStandsOffTheArmSocketBalls) {
-    constexpr double k_documented_socket_clearance_mm = 70.0;
     std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
     std::vector<ArmSocket> const sockets = armSockets(k_dome_suit);
     ASSERT_FALSE(sockets.empty());
@@ -5966,27 +5976,13 @@ TEST(CoreDomeShellTest, EveryShoulderShellVertexStandsOffTheArmSocketBalls) {
             V3 const p = bodyFramePoint(v, joint);
             for (ArmSocket const& socket : sockets) {
                 EXPECT_GE(dist(p, socket.root) - socket.joint_radius_mm,
-                          k_documented_socket_clearance_mm - k_tol);
+                          k_core_dome_socket_clear_mm - k_tol);
             }
         }
     }
 }
 
-TEST(CoreDomeShellTest, EveryBootInnerPointKeepsTheDocumentedDistanceFromEveryBootVertex) {
-    constexpr double k_documented_tolerance_mm = 0.5;
-    std::size_t const i = domePart(BodyPartKind::k_foot);
-    EntityMeshData const& shell = domeLayers()[i].shell;
-    ASSERT_FALSE(shell.vertices.empty());
-    for (std::size_t v = 0; v < domeGridPoints(); ++v) {
-        V3 const p = v3(shell.vertices[v].position);
-        for (EntityVertex const& b : domeLayers()[i].base.vertices) {
-            ASSERT_GE(dist(p, v3(b.position)), k_core_dome_gap_mm - k_documented_tolerance_mm) << v;
-        }
-    }
-}
-
-// The rings lie far apart along the foot, so vertices alone leave long spans unchecked. The boot's
-// section through the point's own `z` closes that: the point lies outside it and clear of it.
+// The boot's section through the point's own `z`: the point lies outside it and clear of it.
 TEST(CoreDomeShellTest, EveryBootInnerPointLiesOutsideTheBootsSectionByTheGap) {
     constexpr double k_documented_tolerance_mm = 0.5;
     std::size_t const i = domePart(BodyPartKind::k_foot);
@@ -6035,7 +6031,7 @@ TEST(CoreDomeShellTest, EveryBootShellVertexLiesForwardOfTheAnkleJointsCentre) {
     }
 }
 
-// The boot box's centre and half width across, read off the boot itself, whose rings reach them.
+// The widest section's centre and half width across, read off the boot itself.
 TEST(CoreDomeShellTest, EveryBootShellAndBandVertexStaysWithinTheBootBoxAcross) {
     std::size_t const i = domePart(BodyPartKind::k_foot);
     double low = std::numeric_limits<double>::max();

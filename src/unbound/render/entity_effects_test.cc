@@ -876,11 +876,14 @@ void expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, TickP
         SCOPED_TRACE(i);
         ASSERT_LT(at, draws.size());
         EXPECT_FALSE(draws[at].translucent);
+        EXPECT_EQ(draws[at].glow_share, 1.0f);
         expectDrawOnFrame(draws[at++], table.base_mesh[s][i], part.frame_origin, part.frame_right,
                           part.frame_up, part.frame_forward);
         if (armor && table.armor_mesh[s][i].has_value()) {
             ASSERT_LT(at, draws.size());
             EXPECT_FALSE(draws[at].translucent);
+            EXPECT_EQ(draws[at].glow_share,
+                      table.shell_mesh[s][i].has_value() ? k_core_dome_rim_glow_share : 1.0f);
             expectDrawOnFrame(draws[at++], *table.armor_mesh[s][i], part.frame_origin,
                               part.frame_right, part.frame_up, part.frame_forward);
         }
@@ -888,6 +891,7 @@ void expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, TickP
             ASSERT_LT(at, draws.size());
             EXPECT_TRUE(draws[at].translucent);
             EXPECT_EQ(draws[at].skin, render3d::SkinPattern::k_none);
+            EXPECT_EQ(draws[at].glow_share, 1.0f);
             expectDrawOnFrame(draws[at++], *table.shell_mesh[s][i], part.frame_origin,
                               part.frame_right, part.frame_up, part.frame_forward);
         }
@@ -897,6 +901,7 @@ void expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, TickP
             SCOPED_TRACE(p);
             ASSERT_LT(at, draws.size());
             EXPECT_FALSE(draws[at].translucent);
+            EXPECT_EQ(draws[at].glow_share, 1.0f);
             WeaponBoxPose const& box = hand->parts[p];
             expectDrawOnFrame(draws[at++], table.hand_mesh[s][p], box.center, box.right, box.up,
                               box.forward);
