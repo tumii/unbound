@@ -112,10 +112,11 @@ EntityMeshData buildDomeRimBand(DomeShellShape const& shape, float width, float 
             left -= length;
         }
         std::size_t const edge = grid(shape.rings, j);
-        sections[0].push_back(moved(outer_at(edge), shape.normal[edge], lift));
+        Point const out = unitOf(difference(outer_at(edge), walked));
+        sections[0].push_back(moved(moved(outer_at(edge), shape.normal[edge], lift), out, lift));
         sections[1].push_back(moved(walked, walked_normal, lift));
-        sections[2].push_back(moved(walked, walked_normal, -shape.thickness));
-        sections[3].push_back(shape.inner[edge]);
+        sections[2].push_back(moved(walked, walked_normal, -shape.thickness / 2.0f));
+        sections[3].push_back(moved(shape.inner[edge], out, lift));
     }
     float const sign = turnsCounterClockwise(shape) ? 1.0f : -1.0f;
     auto const tone = static_cast<std::uint32_t>(shape.rim_tone);
