@@ -134,6 +134,11 @@ cc_test(
 )
 
 cc_library(
+    name = "armor_hit",
+    hdrs = ["armor_hit.hpp"],
+)
+
+cc_library(
     name = "shield",
     hdrs = ["shield.hpp"],
     deps = ["//unbound/common:units"],
