@@ -284,28 +284,42 @@ inline constexpr std::size_t k_eye_orb_max = 10;
 /// \brief Every eye orb's radius.
 inline constexpr MilliMeterI32 k_eye_orb_radius = 10 * mm;
 
-/// \brief One step along an optic line (mm), the same outward and up: a line falls at 45 degrees
-///   from its outer top optic to its inner bottom one, neighbours `k_eye_line_step * sqrt(2)`
-///   apart.
+/// \brief One step along an optic line outward (mm).
 inline constexpr MilliMeterI32 k_eye_line_step = 23 * mm;
+
+/// \brief One step along an optic line upward (mm): a line falls from its outer top optic to its
+///   inner bottom one at `atan(k_eye_line_rise / k_eye_line_step)`, about 28 degrees. It is
+///   positive and below `k_eye_line_step`, so a line's slope is below 1 (static_asserted).
+inline constexpr MilliMeterI32 k_eye_line_rise = 12 * mm;
 
 /// \brief How far (mm) each line's inner bottom optic lies from the mirror plane.
 inline constexpr MilliMeterI32 k_eye_inner_right = 16 * mm;
 
-/// \brief Where (mm) the fifth optic of a side lies from that side's inner bottom optic: this far
-///   outward and `k_eye_corner_up` up. The two sum to `k_eye_line_step`, so the fifth lies outward
-///   of and above the inner bottom optic, inward of and below the optic above it, and equally far
-///   from both (static_asserted with `k_eye_corner_up < k_eye_corner_out`).
-inline constexpr MilliMeterI32 k_eye_corner_out = 21 * mm;
+/// \brief How far (mm) the fifth optic of a side lies outward of that side's inner bottom optic:
+///   positive and below `k_eye_line_step`, so the fifth optic's `right` lies between that of the
+///   inner bottom optic (entry `m - 1`) and that of the line optic above it (entry `m - 2`), with
+///   `m = 4` (static_asserted).
+inline constexpr MilliMeterI32 k_eye_corner_out = 22 * mm;
 
-/// \brief How far (mm) the fifth optic lies above the inner bottom optic; see `k_eye_corner_out`.
-inline constexpr MilliMeterI32 k_eye_corner_up = 2 * mm;
+/// \brief How far (mm) the fifth optic lies below the inner bottom optic: it lies off the line,
+///   under it, and no closer to either neighbour (the inner bottom optic and the line optic above
+///   it, entries 3 and 2 of an `n == 5` side) than the line's neighbours are to each other,
+///   measured on the face plane `(right, up)` (static_asserted on the squared distances).
+inline constexpr MilliMeterI32 k_eye_corner_down = 14 * mm;
 
 /// \brief How far (mm) the cluster's centre height lies above `eye_up`.
 inline constexpr MilliMeterI32 k_eye_cluster_lift = 0 * mm;
 
-static_assert(k_eye_corner_out + k_eye_corner_up == k_eye_line_step && 0 * mm < k_eye_corner_up &&
-              k_eye_corner_up < k_eye_corner_out && k_eye_corner_out < k_eye_line_step);
+static_assert([] {
+    I32 const step = k_eye_line_step.numerical_value_in(mm);
+    I32 const rise = k_eye_line_rise.numerical_value_in(mm);
+    I32 const out = k_eye_corner_out.numerical_value_in(mm);
+    I32 const down = k_eye_corner_down.numerical_value_in(mm);
+    I32 const neighbour_sq = (step * step) + (rise * rise);
+    return 0 < rise && rise < step && 0 < down && 0 < out && out < step &&
+           (out * out) + (down * down) >= neighbour_sq &&
+           ((step - out) * (step - out)) + ((rise + down) * (rise + down)) >= neighbour_sq;
+}());
 
 /// \brief How far forward of the helmet's centre the eye sits, in percent of the helmet's forward
 ///   semi-axis (the eye at its anatomical place, just behind
@@ -588,14 +602,17 @@ inline namespace modelling {
 ///   ellipsoid grown by `seat_inflation`.
 /// \pre `3 <= eyes_per_side <= 5`; `0 <= seat_inflation`. Otherwise the result has `count == 0`
 ///   and every entry value-initialised.
-/// \detail With `n = eyes_per_side`, `m = min(n, 4)`, `s = k_eye_line_step` and `u_0 = p.eye_up -
-///   ((m - 1) * s) / 2 + k_eye_cluster_lift`, `count = 2n`, and the left side (`right < 0`) is
-///   laid out as follows:
+/// \detail With `n = eyes_per_side`, `m = min(n, 4)`, `s = k_eye_line_step`, `h = k_eye_line_rise`
+///   and `u_0 = p.eye_up - ((m - 1) * h) / 2 + k_eye_cluster_lift`, `count = 2n`, and the left side
+///   (`right < 0`) is laid out as follows:
 ///   - entries `j = 0 .. m - 1` lie on the line: `right = -(k_eye_inner_right + (m - 1 - j) s)`,
-///     `up = u_0 + (m - 1 - j) s`. Entry 0 is the outer top optic and entry `m - 1` the inner
+///     `up = u_0 + (m - 1 - j) h`. Entry 0 is the outer top optic and entry `m - 1` the inner
 ///     bottom one;
 ///   - with `n == 5`, entry 4 is the corner optic: `right = -(k_eye_inner_right +
-///     k_eye_corner_out)`, `up = u_0 + k_eye_corner_up`.
+///     k_eye_corner_out)`, `up = u_0 - k_eye_corner_down`, the lowest optic. Its `right` lies
+///     between those of entry 3 (the inner bottom optic) and entry 2 (the line optic above it),
+///     and on the face plane `(right, up)` it is no closer to either than the line's neighbours
+///     are to each other;
 ///   Entry `2n - 1 - i` is entry `i` mirrored (`mirroredAcrossRight`). Every optic `(r, u)` has
 ///   radius `k_eye_orb_radius` and `forward = p.helmet_forward + B * isqrt(A^2 C^2 - r^2 C^2 -
 ///   (u - h)^2 A^2) / (A C) - k_eye_orb_radius / 2` with `A, B, C = helmet_half.{right, forward,
@@ -615,9 +632,10 @@ inline namespace modelling {
     I64 const c = (p.helmet_half.up + seat_inflation).numerical_value_in(mm);
     I64 const h = bodyLandmarks(p).head_center.up.numerical_value_in(mm);
     I64 const step = k_eye_line_step.numerical_value_in(mm);
+    I64 const rise = k_eye_line_rise.numerical_value_in(mm);
     I64 const inner = k_eye_inner_right.numerical_value_in(mm);
     I64 const line_count = static_cast<I64>(std::min<std::size_t>(eyes_per_side, 4));
-    I64 const u_0 = p.eye_up.numerical_value_in(mm) - (((line_count - 1) * step) / 2) +
+    I64 const u_0 = p.eye_up.numerical_value_in(mm) - (((line_count - 1) * rise) / 2) +
                     k_eye_cluster_lift.numerical_value_in(mm);
     row.count = 2 * eyes_per_side;
     for (std::size_t i = 0; i < eyes_per_side; ++i) {
@@ -626,10 +644,10 @@ inline namespace modelling {
         if (static_cast<I64>(i) < line_count) {
             I64 const from_inner = line_count - 1 - static_cast<I64>(i);
             right = -(inner + (from_inner * step));
-            up = u_0 + (from_inner * step);
+            up = u_0 + (from_inner * rise);
         } else {
             right = -(inner + k_eye_corner_out.numerical_value_in(mm));
-            up = u_0 + k_eye_corner_up.numerical_value_in(mm);
+            up = u_0 - k_eye_corner_down.numerical_value_in(mm);
         }
         I64 const radicand =
             (a * a * c * c) - (right * right * c * c) - ((up - h) * (up - h) * a * a);
