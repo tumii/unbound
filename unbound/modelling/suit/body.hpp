@@ -288,18 +288,23 @@ inline constexpr MilliMeterI32 k_eye_orb_radius = 10 * mm;
 inline constexpr MilliMeterI32 k_eye_line_step = 23 * mm;
 
 /// \brief One step along an optic line upward (mm): a line falls from its outer top optic to its
-///   inner bottom one at `atan(k_eye_line_rise / k_eye_line_step)`, about 28 degrees.
+///   inner bottom one at `atan(k_eye_line_rise / k_eye_line_step)`, about 28 degrees. It is
+///   positive and below `k_eye_line_step`, so a line's slope is below 1 (static_asserted).
 inline constexpr MilliMeterI32 k_eye_line_rise = 12 * mm;
 
 /// \brief How far (mm) each line's inner bottom optic lies from the mirror plane.
 inline constexpr MilliMeterI32 k_eye_inner_right = 16 * mm;
 
-/// \brief How far (mm) the fifth optic of a side lies outward of that side's inner bottom optic.
+/// \brief How far (mm) the fifth optic of a side lies outward of that side's inner bottom optic:
+///   positive and below `k_eye_line_step`, so the fifth optic's `right` lies between that of the
+///   inner bottom optic (entry `m - 1`) and that of the line optic above it (entry `m - 2`), with
+///   `m = 4` (static_asserted).
 inline constexpr MilliMeterI32 k_eye_corner_out = 22 * mm;
 
 /// \brief How far (mm) the fifth optic lies below the inner bottom optic: it lies off the line,
-///   under it, and no closer to either neighbour than the line's neighbours are to each other
-///   (static_asserted on the squared distances).
+///   under it, and no closer to either neighbour (the inner bottom optic and the line optic above
+///   it, entries 3 and 2 of an `n == 5` side) than the line's neighbours are to each other,
+///   measured on the face plane `(right, up)` (static_asserted on the squared distances).
 inline constexpr MilliMeterI32 k_eye_corner_down = 14 * mm;
 
 /// \brief How far (mm) the cluster's centre height lies above `eye_up`.
@@ -311,7 +316,7 @@ static_assert([] {
     I32 const out = k_eye_corner_out.numerical_value_in(mm);
     I32 const down = k_eye_corner_down.numerical_value_in(mm);
     I32 const neighbour_sq = (step * step) + (rise * rise);
-    return 0 < rise && rise < step && 0 < down && 0 < out &&
+    return 0 < rise && rise < step && 0 < down && 0 < out && out < step &&
            (out * out) + (down * down) >= neighbour_sq &&
            ((step - out) * (step - out)) + ((rise + down) * (rise + down)) >= neighbour_sq;
 }());
@@ -604,7 +609,10 @@ inline namespace modelling {
 ///     `up = u_0 + (m - 1 - j) h`. Entry 0 is the outer top optic and entry `m - 1` the inner
 ///     bottom one;
 ///   - with `n == 5`, entry 4 is the corner optic: `right = -(k_eye_inner_right +
-///     k_eye_corner_out)`, `up = u_0 - k_eye_corner_down`, the lowest optic.
+///     k_eye_corner_out)`, `up = u_0 - k_eye_corner_down`, the lowest optic. Its `right` lies
+///     between those of entry 3 (the inner bottom optic) and entry 2 (the line optic above it),
+///     and on the face plane `(right, up)` it is no closer to either than the line's neighbours
+///     are to each other;
 ///   Entry `2n - 1 - i` is entry `i` mirrored (`mirroredAcrossRight`). Every optic `(r, u)` has
 ///   radius `k_eye_orb_radius` and `forward = p.helmet_forward + B * isqrt(A^2 C^2 - r^2 C^2 -
 ///   (u - h)^2 A^2) / (A C) - k_eye_orb_radius / 2` with `A, B, C = helmet_half.{right, forward,
