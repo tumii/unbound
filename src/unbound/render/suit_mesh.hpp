@@ -591,7 +591,71 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
 ///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies with `style.skin`,
-///   and `style.helmet` changes only the `k_head` part: its base and whether it has chin plates.
+///   `style.helmet` changes only the `k_head` part: its base and whether it has chin plates, and
+///   `style.armour == k_faceted_plates` replaces every armour clause above by the block below.
+///   Every clause not about armour (bases, mail tones, mirror rule, vertex budget, unit normals,
+///   winding, determinism) holds for both armour styles.
+///   With `style.armour == k_faceted_plates`, `M = mercArmour(suit)`, `e = k_merc_edge_share`,
+///   every piece named by its flag in `M` (render/merc_armour_mesh.hpp):
+///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack`, every joint kind but
+///     `k_shoulder_joint`, `k_hand`; `k_head` without `M.chin_shell` (whatever `style.helmet`);
+///     `k_foot` without `M.boot_shell`; `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_thigh` without
+///     their flags; `k_shoulder_joint` without `M.shoulder_plates`;
+///   - tones: no armour vertex `k_secondary` or `k_emissive`, none with a mail bit; every armour
+///     vertex `k_primary` but the standoffs (`k_undersuit`); `k_tone_self_glow_bit` set on exactly
+///     the forearm and shin tubes' vertices (not on the heavy's shin shell);
+///   - edged tubes (`buildEdgedTube`, thickness `t`, in the part's bone frame, `a`, `b`, `u` the
+///     unit direction `a -> b`, `L = |b - a|`, `r(x)` the core cone's radius at along-coordinate
+///     `x`, `R_a` and `R_b` its end radii, `arc = 1` but for the thigh): forearm from `s_0 =
+///     k_joint_draw_share H.tip` to `H.front_along` along `H.axis` (`H = forearmHull(suit,
+///     k_right)`, moved into the bone frame), outer round radius the hull's outer radius, linear
+///     from `H.elbow_outer_radius` at `a` to `H.front_outer_radius` at `H.front_along`, `edge` =
+///     `+x` made orthogonal to the axis, 32 segments: the hull's ridge line (`forearmRidgePoint`,
+///     45 degrees from `edge`) lies on the round part within 0.5 mm, so the forearm's mounts keep
+///     their seats; shin from `R_a` to `L`, radius `r(x) + t`, `edge` = `+z` made orthogonal to
+///     `u`; upper arm from `L / 10` to `L - min(R_b / 2, L / 3)`, radius `r(x) + g_s + t`, `edge` =
+///     `+x` made orthogonal to `u`; thigh from `L / 4` to `L - min(R_b / 2, L / 3)`, radius `r(x) +
+///     g_s + t`, `edge = unit(0.6, 0, 1)` made orthogonal to `u`, `arc = 0.75`;
+///   - grid plates: every offset below is `mercRidgeOffset`'s, rise `t`, `σ` the across share from
+///     the ridge column, every plate with no gap, groove or strip;
+///   - torso plate (`buildShellPlate` single layer, front casts onto the core part, thickness `t`,
+///     offset base `g_s`, ridge column the middle one of 5, `x_j = σ_j hx(y)`, heights relative to
+///     the part's centre): chest, `σ = (-0.9, -0.45, 0, 0.45, 0.9)`, 5 rows from `hy - ρ / 4` to
+///     `-hy + ρ` with the ridge row `y_r = 0.1 hy` in the middle and one row halfway to each edge:
+///     one continuous plate, `2 t` above the base where the ridges cross, at the base at its
+///     corners, four facets; abdomen, `σ = (-0.85, -0.45, 0, 0.45, 0.85)`, 3 rows from `hy - ρ / 4`
+///     to `-hy + t`, keel only; pelvis, the abdomen's `σ`, 3 rows from `hy - t` to `-hy + 2 t`,
+///     keel only, the shares scaling linearly to `0.45 σ` at the bottom row. The abdomen's and
+///     pelvis' outer `σ` of 0.85 are trimmed from 0.9, where a cast misses the rounded corner;
+///   - shoulder plate (`M.shoulder_plates`): single layer, 3 rows x 3 columns of the cap frame's
+///   casts
+///     onto `{D, U}` (`k_shoulder_joint` above), rows at `0.9 B_y`, `-0.1 B_y`, `-1.1 B_y`, column
+///     `j` at the angle `(-1 + j) 0.4 π`, base `g_s`, ridge column 1 over the top;
+///   - heavy shells, 3 rows x 3 columns, double layer, the outer layer following the inner, ridge
+///     column 1: chest shell after the chest plate, rows `0.55 hy`, `0.1 hy`, `-0.35 hy`, `x = (-1
+///     + j) 0.6 hx(y)`, base `g_s + t + k_shell_gap`, ridge row 1, `standoff = t + k_shell_gap`,
+///     layers `k_chest_shell_layer`; shoulder shell after the shoulder plate, the plate's casts at
+///     base `g_s + t + k_shell_gap`, `standoff = t + k_shell_gap`, layers `t`; shin shell after the
+///     tube, `x_i = L (0.2 + 0.3 i)`, `φ_j = (-1 + j) 0.3 π` from the shin's `edge`, each point at
+///     radius `(1 + e)(r(x_i) + t) + k_shell_gap` plus the rise, normal radial, `standoff = e
+///     (r(x_1)
+///     + t) + k_shell_gap`, layers `t`; boot shell as the `k_foot` clause with `α_i` in `{0.35,
+///     0.65, 0.95}`, `σ_j` in `{-0.7, 0, 0.7}`, the rise added along each normal; chin plates as
+///     the `k_head` clause but cast onto `helmetStyleOutsideMm(suit,
+///     factionStyle(k_merc).mesh.helmet, ·)`, whatever `style.helmet` draws, `y_t = eye_up -
+///     k_merc_slit_half_height_mm - k_merc_stitch_height_mm - k_shell_gap`, the rise along each
+///     plate's middle column;
+///   - envelope: every armour vertex in the body frame lies within `mercArmourReachMm(suit, kind) +
+///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (forearm and shin: the
+///     capsule of the envelope clause above, measured, not promised, as there; shoulder: `{D, U}`;
+///     pelvis: the core pelvis with the hip balls and thighs, at rest); the head's armour is held
+///     to no envelope; the foot's armour lies inside the drawn foot;
+///   - clearance at rest: every `k_chest`, `k_abdomen`, `k_pelvis`, `k_thigh` armour vertex outside
+///     every firable column, at least `k_stow_gap - 1 mm` from every stow solid, outside every orb
+///     cavity; every `k_shoulder_joint`, `k_upper_arm`, `k_forearm` vertex the stow and orb clauses
+///     (their column clearance measured, not promised: up to 20 mm, 20 mm and 23.8 mm inside a
+///     column); `k_shin` and `k_foot` the `k_shin` thruster clearance. The heavy's chest shell's
+///     inner corners dip up to 1.9 mm under the chest plate's outer face (measured, not promised).
 /// \pre `suit` valid; every field of `style` a declared enumerator.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
