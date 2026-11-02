@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -139,6 +140,7 @@ TEST(RoundOnDeployableTest, ALandingRoundDealsNone) {
 }
 
 TEST(RoundOnDeployableTest, ARoundOnItsOwnNumberedTeamsBoxDealsNoneWithoutFriendlyFire) {
+    ASSERT_FALSE(damageLands(std::uint8_t{1}, std::uint8_t{1}, false));
     Outcome const o = step(roundFacingBox(WeaponType::k_ball_launcher, 100'000, 1, 1));
     ASSERT_GT(o.expected, 0);
     EXPECT_EQ(o.removed, 0);
