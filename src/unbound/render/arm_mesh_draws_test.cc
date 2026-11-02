@@ -453,7 +453,7 @@ struct ArmScene {
     std::vector<FlagState> flags{};
 };
 
-// A dropped enemy flag a metre ahead of `agent`, inside the arm's reach.
+// A dropped enemy flag a metre along +x from `state`'s body, inside the arm's reach.
 std::vector<FlagState> flagInReach(PlayerState const& state) {
     FlagState flag;
     flag.spawn.team_id = 2;
@@ -463,8 +463,8 @@ std::vector<FlagState> flagInReach(PlayerState const& state) {
     return {flag};
 }
 
-// Per suit: at rest, the windup and return of a throw, holding a flag, the arm gun, and the large
-// arm drawn where the suit has one.
+// Per suit: at rest, reaching for a flag, the windup and return of a throw, the arm gun, and the
+// large arm drawn where the suit has one.
 std::vector<ArmScene> armScenes(suit::SuitType suit) {
     std::vector<ArmScene> scenes;
     for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_flag, ArmItem::k_grapple}) {

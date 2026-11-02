@@ -79,4 +79,18 @@ struct TubeSample {
 ///   it).
 [[nodiscard]] TubeSample tubeSampleAt(std::span<TubeSample const> path, double arc_mm);
 
+/// \brief The point `offset_mm` off the tube's axis at sample `index` of `path`, in the direction
+///   `across cos(angle) + normal sin(angle)` of that sample, mitred at a bend.
+/// \pre `index < path.size()`; `path` as `sampleTube` makes it.
+/// \detail With `d` that direction and `c` the sample's centre: the first and last sample give `c
+///   + d offset_mm`. An interior sample, with `t` its tangent, `p` the previous sample's tangent
+///   and `m = unit(t + p)`, gives `c + (d - t dot(d, m) / dot(t, m)) offset_mm`: the point where
+///   the line parallel to `t` at `offset_mm` from the axis meets the plane bisecting the bend. So a
+///   chord between two consecutive such points keeps `offset_mm` from the tube's own chord along
+///   its whole length, on the inside and the outside of a bend, where points offset along each
+///   sample's own frame would cut into the tube. A bend sharper than 120 degrees (`dot(t, m) <
+///   0.5`) gives `c + d offset_mm`. Never nearer `c` than `offset_mm`. Pure.
+[[nodiscard]] Vec3<double> tubeMitredPoint(std::span<TubeSample const> path, std::size_t index,
+                                           double angle, double offset_mm);
+
 }  // namespace unbound::render

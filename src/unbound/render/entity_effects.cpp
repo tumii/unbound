@@ -612,7 +612,7 @@ void addTentacle(unbound::render3d::EntityRenderer& entity_renderer, RobotArmCur
     std::vector<TubeSample> const path =
         sampleTube(spans, k_tentacle_samples_per_span, curve.root_radius_mm, curve.tip_radius_mm);
     addStripedTube(entity_renderer, path, armor_color, eyeOrbColor(body_color),
-                   glowForAlpha(k_glow_tube_stripe, 1.0f));
+                   k_glow_peak_tentacle_stripe);
 }
 
 /// \brief Draws `arm` in the mesh model, in the style `factionStyle(meshes.faction).arms`.
@@ -1501,25 +1501,21 @@ void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
             toRenderVec3(path[j].center_mm), toRenderVec3(path[j + 1].center_mm), path[j].radius_mm,
             path[j + 1].radius_mm, body_color);
     }
-    auto const stripe_width_mm = [](TubeSample const& sample) {
-        return std::numbers::pi * sample.radius_mm / k_striped_tube_stripe_share;
-    };
-    auto const stripe_point = [&](TubeSample const& sample, double angle) {
-        double const offset_mm = sample.radius_mm - (0.5 * stripe_width_mm(sample));
-        return sample.center_mm + sample.across * (offset_mm * std::cos(angle)) +
-               sample.normal * (offset_mm * std::sin(angle));
+    auto const stripe_radius_mm = [](TubeSample const& sample) {
+        return std::numbers::pi * sample.radius_mm / k_striped_tube_stripe_divisor;
     };
     for (std::size_t k = 0; k < k_tube_stripe_count; ++k) {
         double const angle = 2.0 * std::numbers::pi * static_cast<double>(k) /
                              static_cast<double>(k_tube_stripe_count);
         for (std::size_t j = 0; j + 1 < path.size(); ++j) {
-            unbound::Vec3<double> const start = stripe_point(path[j], angle);
-            unbound::Vec3<double> const delta = stripe_point(path[j + 1], angle) - start;
+            unbound::Vec3<double> const start = tubeMitredPoint(path, j, angle, path[j].radius_mm);
+            unbound::Vec3<double> const delta =
+                tubeMitredPoint(path, j + 1, angle, path[j + 1].radius_mm) - start;
             double const length = unbound::magnitude(delta);
             if (length <= 1e-6) continue;
             entity_renderer.addOrientedStripe(
                 toRenderVec3(start + delta * 0.5), toRenderDir(delta * (1.0 / length)),
-                stripe_width_mm(path[j]), length * 0.5, stripe_color, stripe_glow);
+                stripe_radius_mm(path[j]), length * 0.5, stripe_color, stripe_glow);
         }
     }
 }

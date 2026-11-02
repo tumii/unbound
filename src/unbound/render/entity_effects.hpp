@@ -268,7 +268,7 @@ struct RobotArmCurve {
     SuitMeshTable const& meshes, RobotArm arm);
 
 /// \brief A stripe of `addStripedTube` has radius `π r` over this (engineering).
-inline constexpr double k_striped_tube_stripe_share = 24.0;
+inline constexpr double k_striped_tube_stripe_divisor = 24.0;
 
 /// \brief Draws `path` as a round tube with three glowing stripes. Nothing for fewer than two
 ///   samples.
@@ -276,8 +276,8 @@ inline constexpr double k_striped_tube_stripe_share = 24.0;
 ///   from centre `j` (radius `r_j`) to centre `j + 1` (radius `r_{j+1}`), skipped when shorter
 ///   than 1e-6 mm; a sphere of `r_j` at every sample (ends included) closes the joints.
 ///   Stripes, in `stripe_color` glowing `stripe_glow`: for `k = 0, 1, 2`, `θ = 2πk / 3`, the
-///   points `c_j + across_j (r_j - ρ_j / 2) cos θ + normal_j (r_j - ρ_j / 2) sin θ` with `ρ_j =
-///   π r_j / k_striped_tube_stripe_share`, sunk so a stripe stands `ρ_j / 2` proud of the tube, one
+///   points `tubeMitredPoint(path, j, θ, r_j)`, on the tube's surface and clear of it through
+///   bends, with `ρ_j = π r_j / k_striped_tube_stripe_divisor`, one
 ///   `addOrientedStripe` of radius `ρ_j` between consecutive points (`j` the lower sample; no
 ///   spheres), skipped when shorter than 1e-6 mm. The body uses `addOrientedFrustumSide`.
 ///   Lighting unchanged.
@@ -555,8 +555,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   at the first knot of `robotArmCurve(..., k_utility)` of `root_radius_mm *
 ///   k_arm_root_joint_radius_scale`, `addStripedTube` of that curve sampled by `sampleTube(
 ///   knotSpline(knots_mm), k_tentacle_samples_per_span, root_radius_mm, tip_radius_mm)` with body
-///   `armor_color`, stripes `eyeOrbColor(body_color)` glowing `glowForAlpha(k_glow_tube_stripe,
-///   1)`, then
+///   `armor_color`, stripes `eyeOrbColor(body_color)` glowing `k_glow_peak_tentacle_stripe`, then
 ///   `gripperMeshDraws` as the `k_jointed` branch draws them.
 /// \pre `aim.frame` is a unit vector; for `k_mesh`, `meshes.arm` filled for the suit.
 /// \todo ISSUE 26-09-07-07 Fix arm joint, cap and hand sphere art

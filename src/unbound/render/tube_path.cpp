@@ -1,6 +1,7 @@
 #include "src/unbound/render/tube_path.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <iterator>
 #include <span>
@@ -15,6 +16,7 @@ namespace {
 constexpr double k_knot_merge_mm = 1e-6;
 constexpr double k_chord_min_mm = 1e-9;
 constexpr double k_frame_min = 1e-6;
+constexpr double k_mitre_min_cosine = 0.5;
 
 /// \brief `seed` without its component along the unit `axis`.
 Vec3<double> orthogonalPart(Vec3<double> const& seed, Vec3<double> const& axis) {
@@ -125,6 +127,21 @@ TubeSample tubeSampleAt(std::span<TubeSample const> path, double arc_mm) {
     result.radius_mm = below.radius_mm + ((above.radius_mm - below.radius_mm) * share);
     result.arc_mm = clamped;
     return result;
+}
+
+Vec3<double> tubeMitredPoint(std::span<TubeSample const> path, std::size_t index, double angle,
+                             double offset_mm) {
+    TubeSample const& sample = path[index];
+    Vec3<double> const direction =
+        sample.across * std::cos(angle) + sample.normal * std::sin(angle);
+    Vec3<double> const plain = sample.center_mm + direction * offset_mm;
+    if (index == 0 || index + 1 == path.size()) return plain;
+    Vec3<double> const sum = sample.tangent + path[index - 1].tangent;
+    if (magnitude(sum) < k_frame_min) return plain;
+    Vec3<double> const bisector = normalized(sum);
+    double const along = dot(sample.tangent, bisector);
+    if (along < k_mitre_min_cosine) return plain;
+    return plain - sample.tangent * (offset_mm * dot(direction, bisector) / along);
 }
 
 }  // namespace unbound::render

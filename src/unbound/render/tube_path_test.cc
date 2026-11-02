@@ -370,6 +370,15 @@ TEST(TubeSampleAtTest, MidwayIsTheAverageWithTheLowerSamplesFrameAndTheAskedArc)
     }
 }
 
+TEST(TubeSampleAtTest, OfSeveralSamplesAtOneArcTheLastIsReturned) {
+    std::vector<TubeSample> path(3);
+    path[1].arc_mm = 5.0;
+    path[1].radius_mm = 1.0;
+    path[2].arc_mm = 5.0;
+    path[2].radius_mm = 2.0;
+    EXPECT_DOUBLE_EQ(tubeSampleAt(path, 5.0).radius_mm, 2.0);
+}
+
 TEST(TubeSampleAtTest, ASingleSamplePathReturnsItForAnyArc) {
     TubeSample const only{.center_mm = {1, 2, 3},
                           .tangent = {1, 0, 0},
