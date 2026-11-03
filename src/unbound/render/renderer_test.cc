@@ -345,6 +345,41 @@ TEST(MatchBannerTest, AMapEndWithoutAWinnerIsOverForEverybody) {
     }
 }
 
+TEST(MatchBannerTest, ACountdownShowsItsValueInTheNeutralColourToEveryViewer) {
+    constexpr MatchBannerViewer k_teamless{3, 0};
+    struct Case {
+        std::int32_t value;
+        char const* text;
+    };
+    for (Case const c : {Case{3, "3"}, Case{2, "2"}, Case{1, "1"}, Case{0, "GO"}}) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_countdown;
+        event.value = c.value;
+        for (MatchBannerViewer const& viewer : {k_duelist, k_opponent, k_spectator, k_teamless}) {
+            MatchBanner const banner = matchBannerFor(event, viewer);
+            EXPECT_EQ(banner.kind, MatchBannerKind::k_countdown) << c.value;
+            EXPECT_STREQ(banner.text, c.text);
+            EXPECT_FALSE(banner.shows_round);
+            EXPECT_EQ(banner.color.r, k_banner_neutral_color.r);
+            EXPECT_EQ(banner.color.g, k_banner_neutral_color.g);
+            EXPECT_EQ(banner.color.b, k_banner_neutral_color.b);
+            EXPECT_EQ(banner.color.a, k_banner_neutral_color.a);
+        }
+    }
+}
+
+TEST(MatchBannerTest, ACountdownOutsideThreeToZeroShowsNoBanner) {
+    constexpr MatchBannerViewer k_teamless{3, 0};
+    for (std::int32_t const value : {4, -1}) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_countdown;
+        event.value = value;
+        for (MatchBannerViewer const& viewer : {k_duelist, k_opponent, k_spectator, k_teamless}) {
+            EXPECT_EQ(matchBannerFor(event, viewer).kind, MatchBannerKind::k_none) << value;
+        }
+    }
+}
+
 // --- Spawn-zone colours (the map-overview overlay) --------------------------
 
 constexpr SDL_FColor k_zone_effect{0.2f, 0.7f, 0.6f, 1.0f};
