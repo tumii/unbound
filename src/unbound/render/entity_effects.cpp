@@ -19,6 +19,7 @@
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
+#include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
@@ -584,6 +585,38 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
             toRenderVec3(slab.pose.center), toRenderVec3(slab.pose.half_extents),
             toRenderDir(slab.pose.forward), toRenderDir(slab.pose.right), toRenderDir(slab.pose.up),
             color);
+    }
+}
+
+void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::PlayerState const& state, SDL_FColor player_color) {
+    std::optional<unbound::SpeedLancePose> const pose = unbound::speedLancePose(state);
+    if (!pose.has_value()) return;
+
+    SDL_FColor const shaft_color = unbound::weaponColor(unbound::weapon::WeaponType::k_speed_lance);
+    double const shaft_radius_mm =
+        static_cast<double>(unbound::k_speed_lance_shaft_radius.numerical_value_in(unbound::mm));
+    unbound::render3d::Vec3 const direction = toRenderDir(pose->axis.direction);
+    unbound::render3d::Vec3 const butt = toRenderVec3(pose->axis.butt);
+    unbound::render3d::Vec3 const taper_start = toRenderVec3(pose->taper_start);
+    unbound::render3d::Vec3 const tip = toRenderVec3(pose->axis.tip);
+    unbound::render3d::Vec3 const shaft = taper_start - butt;
+    double const shaft_half_length_mm =
+        0.5 * std::sqrt((shaft.x * shaft.x) + (shaft.y * shaft.y) + (shaft.z * shaft.z));
+    entity_renderer.addOrientedCylinder(butt + (shaft * 0.5), direction, shaft_radius_mm,
+                                        shaft_half_length_mm, shaft_color);
+    entity_renderer.addOrientedFrustum(taper_start, tip, shaft_radius_mm, 0.0, shaft_color);
+
+    SDL_FColor const ring_color = eyeOrbColor(player_color);
+    float const lit_glow = glowForAlpha(k_glow_suit_optics, 1.0f);
+    double const ring_radius_mm =
+        static_cast<double>(unbound::k_speed_lance_ring_radius.numerical_value_in(unbound::mm));
+    double const ring_half_width_mm =
+        static_cast<double>(unbound::k_speed_lance_ring_half_width.numerical_value_in(unbound::mm));
+    for (unbound::SpeedLanceRing const& ring : pose->rings) {
+        entity_renderer.addOrientedCylinder(toRenderVec3(ring.center), direction, ring_radius_mm,
+                                            ring_half_width_mm, ring_color,
+                                            ring.lit ? lit_glow : 0.0f);
     }
 }
 
