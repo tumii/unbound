@@ -47,6 +47,7 @@ struct MarkerLaserHit {
 ///   containing the point); `end` is the near end of the final interval. The near starting point
 ///   is assumed clear and never tested, the eye included: a solid within the first step, or an eye
 ///   inside a solid, ends within k_marker_laser_surface_tolerance_mm of the eye. Pure.
+/// \todo ISSUE 26-11-04-00 A laser on a player ends in the air in front of the suit.
 [[nodiscard]] MarkerLaserHit castMarkerLaser(WorldState const& world, GameMap const& map,
                                              std::uint64_t shooter_id, Vec3<Length> const& eye,
                                              Vec3<double> const& aim_dir, double range_mm);
