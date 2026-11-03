@@ -112,6 +112,7 @@ cc_test(
         "//src/unbound/replay:format",
         "//src/unbound/testing:net_test_util",
         "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
         "//unbound/common:suit",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
