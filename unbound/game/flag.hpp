@@ -100,6 +100,16 @@ inline constexpr Speed k_flag_unearth_min_lift_mm_s = 2000.0 * mm / s;
 ///   pass).
 inline constexpr double k_flag_impulse_scale = 0.1;
 
+/// \brief Share of the velocity change a blast or a shockwave part would give a free body of the
+///   flag's mass that a PLANTED (`k_dropped`) flag receives: 0.1, below the flying share, so a flag
+///   stuck in the ground is sturdier. Read by `plantedFlagBlastVelocityDelta` and
+///   `applyShockwavePushes` (planted flags).
+inline constexpr double k_planted_flag_impulse_scale = 0.1;
+/// \brief The least angle above its plant plane a planted flag's summed push must point to lift
+///   it out (`plantedFlagLaunchVelocity`): 10 degrees. A push into the plane, along it or within
+///   this angle above it is cancelled whole.
+inline constexpr DegreeI32 k_flag_unearth_min_elevation = 10 * deg;
+
 /// \brief Launch speed of a thrown flag: the throwing arm does the same work on the flag it does on
 ///   a grenade (kinetic energy
 ///   `1/2 m v^2` held constant across the two masses), so
