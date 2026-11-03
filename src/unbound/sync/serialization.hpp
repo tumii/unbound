@@ -33,8 +33,10 @@ namespace unbound {
 ///   (i64), u8 pivot_count`, then per live pivot (index below `pivot_count`) `u8 kind, u16
 ///   structure, u8 feature, i8 winding, i32 wrapped_urad, far_point (i32 per axis), owner_point
 ///   (i32 per axis)`; entries at or past `pivot_count` are not written and decode as
-///   `RopePivot{}`.
-inline constexpr std::uint8_t k_snapshot_format_version = 74;
+///   `RopePivot{}`. A flag record ends with `plant_normal` as three `i16` (each component times
+///   `k_attach_normal_scale`, rounded), decoded as `i16 / k_attach_normal_scale` with no range
+///   check.
+inline constexpr std::uint8_t k_snapshot_format_version = 75;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and

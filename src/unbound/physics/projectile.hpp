@@ -388,7 +388,10 @@ struct ContactRule {
 ///     deployable top -- or the containment backstop (a round whose settled centre is inside
 ///     rock is held at its tick-start position; there is no face normal, and it counts as a floor
 ///     contact) comes to rest: `motion = k_stuck`, velocity zero, `armed_remaining_ns` 0,
-///     `should_despawn` false, `stuck_this_tick` set, at the resolved contact position. Its other
+///     `should_despawn` false, `stuck_this_tick` set, at the resolved contact position.
+///     Such a round's `scratch.rest_normal` is the floor-facing contact normal that landed it
+///     (the greatest z of the tick's floor-facing contacts, the first on a tie), `(0, 0, 1)` for
+///     the containment backstop; every other result leaves `rest_normal` the zero vector. Its other
 ///     contacts (map edges, region boundaries, pinches, ceilings, walls and faces steeper than
 ///     that) only bounce it with its body's restitution; at restitution 0 the into-surface
 ///     velocity component is removed and it slides on, still `k_free`. A

@@ -35,7 +35,11 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
@@ -456,6 +460,119 @@ TEST(AdvanceFlagsTest, LandingOnASlopeSticksAndNeverSlidesAfterward) {
         EXPECT_EQ(toMillimeters(world.flags[0].live.position.y), landed_y) << "tick " << tick;
         EXPECT_EQ(toMillimeters(world.flags[0].live.position.z), landed_z) << "tick " << tick;
     }
+}
+
+// --- advanceFlags: plant_normal ---
+
+double onGrid(double v) { return std::round(v * k_attach_normal_scale) / k_attach_normal_scale; }
+
+void expectNormalEq(Vec3<double> const& expected, Vec3<double> const& actual) {
+    EXPECT_NEAR(actual.x, expected.x, 1e-12);
+    EXPECT_NEAR(actual.y, expected.y, 1e-12);
+    EXPECT_NEAR(actual.z, expected.z, 1e-12);
+}
+
+// A flying flag whose projectile has come to rest this tick with `rest_normal`.
+WorldState flagLandingWith(Vec3<double> const& rest_normal) {
+    WorldState next = flyingFlagWorld(pointAt(0.0, 0.0, 1000.0), Vec3<ExactSpeed>{});
+    next.projectiles[0].live.motion = ProjectileMotion::k_stuck;
+    next.projectiles[0].live.velocity = Vec3<ExactSpeed>{};
+    next.projectiles[0].scratch.stuck_this_tick = true;
+    next.projectiles[0].scratch.rest_normal = rest_normal;
+    return next;
+}
+
+TEST(AdvanceFlagsPlantNormalTest, PlantStoresTheRestNormalAlreadyOnTheGridUnchanged) {
+    Vec3<double> const n{0.6, 0.0, 0.8};
+    WorldState next = flagLandingWith(n);
+
+    advanceFlags(&next, flatFloor(), k_dt, nullptr);
+
+    ASSERT_EQ(next.flags[0].live.phase, FlagPhase::k_dropped);
+    expectNormalEq(n, next.flags[0].live.plant_normal);
+}
+
+TEST(AdvanceFlagsPlantNormalTest, PlantRoundsEachRestNormalComponentToTheGrid) {
+    double const x = 0.123456;
+    double const y = -0.0543219;
+    Vec3<double> const n{x, y, std::sqrt(1.0 - x * x - y * y)};
+    WorldState next = flagLandingWith(n);
+
+    advanceFlags(&next, flatFloor(), k_dt, nullptr);
+
+    ASSERT_EQ(next.flags[0].live.phase, FlagPhase::k_dropped);
+    Vec3<double> const stored = next.flags[0].live.plant_normal;
+    expectNormalEq(Vec3<double>{onGrid(n.x), onGrid(n.y), onGrid(n.z)}, stored);
+    EXPECT_NE(stored.x, n.x) << "setup: the input is off the grid";
+}
+
+TEST(AdvanceFlagsPlantNormalTest, PlantWithAZeroRestNormalStoresUp) {
+    WorldState next = flagLandingWith(Vec3<double>{});
+    next.flags[0].live.plant_normal = Vec3<double>{0.6, 0.0, 0.8};  // left from an earlier plant
+
+    advanceFlags(&next, flatFloor(), k_dt, nullptr);
+
+    ASSERT_EQ(next.flags[0].live.phase, FlagPhase::k_dropped);
+    expectNormalEq(Vec3<double>{0.0, 0.0, 1.0}, next.flags[0].live.plant_normal);
+}
+
+TEST(AdvanceFlagsPlantNormalTest, FlagsThatDoNotPlantKeepTheirPlantNormal) {
+    GameMap const map = flatFloor();
+    Vec3<double> const leftover{0.0, -0.5, 0.866};
+
+    WorldState home;
+    home.rules.flag_return_ns = 30'000'000'000 * ns;
+    home.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+    home.flags[0].live.plant_normal = leftover;
+    advanceFlags(&home, map, k_dt, nullptr);
+    ASSERT_EQ(home.flags[0].live.phase, FlagPhase::k_home);
+    expectNormalEq(leftover, home.flags[0].live.plant_normal);
+
+    WorldState carried;
+    carried.rules.flag_return_ns = 30'000'000'000 * ns;
+    carried.agents = {agentAt(3, 1000.0, 0.0, 0.0)};
+    carried.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+    carried.flags[0].live.phase = FlagPhase::k_carried;
+    carried.flags[0].live.holder = 3;
+    carried.flags[0].live.plant_normal = leftover;
+    advanceFlags(&carried, map, k_dt, nullptr);
+    ASSERT_EQ(carried.flags[0].live.phase, FlagPhase::k_carried);
+    expectNormalEq(leftover, carried.flags[0].live.plant_normal);
+
+    WorldState flying = flyingFlagWorld(pointAt(0.0, 0.0, 5000.0), Vec3<ExactSpeed>{});
+    flying.flags[0].live.plant_normal = leftover;
+    advanceFlags(&flying, map, k_dt, nullptr);
+    ASSERT_EQ(flying.flags[0].live.phase, FlagPhase::k_flying);
+    expectNormalEq(leftover, flying.flags[0].live.plant_normal);
+}
+
+// Smoke: a flag launched above a walkable wedge, stepped through stepWorld until it plants, stores
+// the wedge top's normal on the grid, and a snapshot round trip keeps it.
+TEST(FlagPlantNormalSmokeTest, FlagPlantedOnAWedgeKeepsItsTopNormalThroughASnapshot) {
+    GameMap map = flatFloor();
+    StructurePrimitive wedge;  // unyawed, 4 m long rising 1 m along +x, seated on the floor
+    wedge.kind = StructureKind::k_wedge;
+    wedge.center_z_mm = 500.0;
+    wedge.half_x_mm = 2000.0;
+    wedge.half_y_mm = 2000.0;
+    wedge.half_z_mm = 500.0;
+    map.structures.push_back(wedge);
+    double const len = std::sqrt(17.0);
+    Vec3<double> const top{-1.0 / len, 0.0, 4.0 / len};  // structure_primitive.hpp's wedge top
+    ASSERT_GE(top.z, k_walk_support_cos) << "setup: the wedge top is a floor";
+
+    WorldState world = flyingFlagWorld(pointAt(0.0, 0.0, 3000.0), Vec3<ExactSpeed>{});
+    for (int tick = 0; tick < 1000 && world.flags[0].live.phase != FlagPhase::k_dropped; ++tick) {
+        world = stepWorld(world, WorldInput{}, map);
+    }
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped);
+    EXPECT_GT(toMillimeters(world.flags[0].live.position.z), 100) << "setup: planted on the wedge";
+    Vec3<double> const expected{onGrid(top.x), onGrid(top.y), onGrid(top.z)};
+    expectNormalEq(expected, world.flags[0].live.plant_normal);
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.flags.size(), 1u);
+    expectNormalEq(expected, restored.flags[0].live.plant_normal);
 }
 
 // --- resolveFlagTouches ---

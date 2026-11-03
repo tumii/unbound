@@ -20,6 +20,7 @@
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
 namespace unbound {
@@ -117,6 +118,17 @@ void decayReturnTimer(FlagState* flag, std::optional<std::uint64_t> projectile_i
     }
 }
 
+/// \brief A rest normal on the `k_attach_normal_scale` grid: each component rounded to the
+///   nearest multiple of `1 / k_attach_normal_scale`; the zero vector gives `(0, 0, 1)`.
+Vec3<double> storedPlantNormal(Vec3<double> const& rest_normal) {
+    if (rest_normal.x == 0.0 && rest_normal.y == 0.0 && rest_normal.z == 0.0)
+        return Vec3<double>{0.0, 0.0, 1.0};
+    auto const snap = [](double c) {
+        return std::round(c * k_attach_normal_scale) / k_attach_normal_scale;
+    };
+    return Vec3<double>{snap(rest_normal.x), snap(rest_normal.y), snap(rest_normal.z)};
+}
+
 /// \brief Mirrors `k_flying` flag `flag_index` from its projectile, or plants it where that
 ///   projectile has come to rest, erasing it (see `advanceFlags`); holds the flag when the
 ///   projectile is missing.
@@ -130,6 +142,7 @@ void mirrorFlyingFlag(WorldState* next, std::size_t flag_index, GameMap const& m
         flag.live.phase = FlagPhase::k_dropped;
         flag.live.position = flagPoleBaseOf(it->live.position);
         flag.live.velocity = Vec3<ExactSpeed>{};
+        flag.live.plant_normal = storedPlantNormal(it->scratch.rest_normal);
         next->projectiles.erase(it);
         return;
     }
