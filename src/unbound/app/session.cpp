@@ -25,6 +25,7 @@
 #include "src/unbound/app/host_port_mapping.hpp"
 #include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/local_death.hpp"
+#include "src/unbound/app/local_respawn.hpp"
 #include "src/unbound/app/mine_sound_edges.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
@@ -1377,10 +1378,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     std::uint64_t last_suicide_request_id = 0;
     std::uint64_t last_spawn_release_request_id = 0;
     app::LocalDeathTracker local_death;
-    // The ego's accepted team, mirrored from the server. Local play rebuilds
-    // the whole GameServer on respawn, so this is what carries the choice (and
-    // the spectator sentinel) across that rebuild. Starts spectating: a session
-    // has no body until the join funnel picks a team.
+    // The ego's accepted team, mirrored from the server: the session's own
+    // read of the choice (and the spectator sentinel) between ticks. Starts
+    // spectating: a session has no body until the join funnel picks a team.
     std::uint8_t session_team = k_spectator_team;
     // Whether the CURRENT spectator sentinel was asked for (a TeamRequest with
     // spectate=true) rather than just never-yet-replaced -- the bit
@@ -1609,9 +1609,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
         loops_silenced_for_pause = false;
         RespawnRequest const respawn = respawn_buffer->read();
-        // A spectator has no body: swallow the request rather than rebuilding a
-        // world with the ego back in it (this path replaces the whole server,
-        // so GameServer's own spectator guard never sees it). A reserve_only
+        // A spectator has no body: swallow the request before it reaches
+        // respawnLocalEgo, whose precondition excludes a spectator. A reserve_only
         // request (the M-while-alive re-pick) is swallowed the same way: local
         // play has nobody else to reserve against and no reservation state of
         // its own to update, so it is a no-op here by construction.
@@ -1625,62 +1624,20 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         } else if (respawn.request_id != last_processed_request_id &&
                    (session_team == k_spectator_team || respawn.reserve_only)) {
             last_processed_request_id = respawn.request_id;
-        } else if (std::optional<SpawnRefusal> const refusal =
-                       respawn.request_id != last_processed_request_id
-                           ? server.spawnRefusalFor(k_ego_agent_id, server.teamOf(k_ego_agent_id),
-                                                    respawn.initial_state.spawn.suit_type)
-                           : std::nullopt) {
-            last_processed_request_id = respawn.request_id;
-            local_server_line(spawnRefusalLine(*refusal));
         } else if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
             last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
-
-            // The respawn rebuild preserves the session's movement mode:
-            // clamped re-points at the freshly picked slice (the plane a
-            // MovementConstraint stores is never its own source of truth --
-            // world.rules.slice is, see world_state.hpp), unclamped stays unclamped
-            // so a third-person player respawns still free-heading.
-            session_constraint =
+            // Clamped re-points at the freshly picked slice, unclamped stays
+            // unclamped so a third-person player respawns still free-heading.
+            MovementConstraint const constraint =
                 session_constraint.clamped() ? clampedTo(respawn.slice) : freeHeading();
-            // Fresh authoritative world on respawn (clock, layout, and each
-            // agent's own projectile-id counter reset); a new GameServer
-            // replaces the old, dropping its history. The client + link are
-            // rebuilt from the fresh server state so prediction restarts clean.
-            WorldState world = makeWorld(
-                respawn.initial_state, respawn.slice, session_constraint, *active_map, bot_rng,
-                resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold);
-            world.rules.constraint = session_constraint;
-            // The team outlives the body everywhere else (it is kept per stable
-            // id); a whole-server rebuild has to carry it across by hand --
-            // stamped on the ego BEFORE the server reads the world, so the
-            // rebuild is never mistaken for a team switch (which destroys the
-            // body it just built).
-            std::optional<ArmPouch> const carried_pouch =
-                server.carriedPouchFor(k_ego_agent_id, respawn.initial_state.spawn.suit_type,
-                                       respawn.initial_state.live.arm.item);
-            for (PlayerState& agent : world.agents) {
-                if (agent.spawn.agent_id != k_ego_agent_id) continue;
-                agent.spawn.team_id = session_team;
-                agent.spawn.hold_until_release = respawn.hold_until_release;
-                if (carried_pouch) {
-                    agent.live.arm.items_ready = carried_pouch->items_ready;
-                    agent.live.arm.refill_remaining_ns = carried_pouch->refill_remaining;
-                }
+            if (std::optional<SpawnRefusal> const refusal =
+                    app::respawnLocalEgo(server, respawn, constraint, bot_spawn_hold)) {
+                local_server_line(spawnRefusalLine(*refusal));
+            } else {
+                session_constraint = constraint;
+                if (k_networked) client->setConstraintOverride(session_constraint);
             }
-            // ISSUE 26-10-29-00 A local-play respawn restarts the match
-            server = GameServer(*active_map, std::move(world), k_history_capacity);
-            session_view.resetRounds();
-            session_view.clearMatchSummaries();
-            server.setModeRules(mode_rules);  // a fresh server must keep the match's rules
-            scheduled_explosions.clear();     // fresh world: projectile ids reset
-            if (k_networked) rebuild_client();
-            // Not flushed here -- session_view.publish() at the end of this tick's loop body
-            // republishes the whole view atomically, world included, once every other update
-            // this tick (roster/stats/match/...) has also landed.
-            session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{},
-                                  current_bodiless_kind(), session_team);
-            session_view.setPresentation(rendered_presentation());
         }
 
         // Movement-mode switch (the view toggle's sim-side half), applied here

@@ -121,6 +121,7 @@ cc_library(
         "//src/unbound/shell:killcam",
         "//src/unbound/shell:spawn_hold",
         ":local_death",
+        ":local_respawn",
         ":mine_sound_edges",
         ":round_ledger",
         ":sound_feed",
