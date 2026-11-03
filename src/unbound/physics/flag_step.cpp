@@ -80,8 +80,8 @@ void decayReturnTimer(FlagState* flag, std::optional<std::uint64_t> projectile_i
     flag->live.velocity = Vec3<ExactSpeed>{};
     flag->live.return_remaining_ns = 0 * ns;
     if (events_out != nullptr) {
-        events_out->flags.push_back(
-            FlagEvent{FlagEventKind::k_returned, 0, flag->spawn.team_id, 0});
+        events_out->flags.push_back(FlagEvent{FlagEventKind::k_returned, 0, flag->spawn.team_id, 0,
+                                              FlagEventOrigin::k_timer});
     }
 }
 
@@ -261,6 +261,9 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
                 if (flag.spawn.team_id == agent.spawn.team_id) continue;
                 if (!flagHandleable(flag, agent.spawn.team_id)) continue;
                 if (!flagTouches(flag, agent.live.body.position)) continue;
+                FlagEventOrigin const origin = flag.live.phase == FlagPhase::k_home
+                                                   ? FlagEventOrigin::k_stand
+                                                   : FlagEventOrigin::k_ground;
                 if (events_out != nullptr) {
                     events_out->flag_presentation.push_back(FlagPresentationSample{
                         static_cast<std::uint32_t>(flag_index), flag.live.position});
@@ -278,7 +281,7 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
                 if (events_out != nullptr) {
                     events_out->flags.push_back(FlagEvent{FlagEventKind::k_grabbed,
                                                           agent.spawn.agent_id, flag.spawn.team_id,
-                                                          agent.spawn.team_id});
+                                                          agent.spawn.team_id, origin});
                 }
                 acted = true;
                 break;
@@ -295,9 +298,9 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
                 flag.live.velocity = Vec3<ExactSpeed>{};
                 flag.live.return_remaining_ns = 0 * ns;
                 if (events_out != nullptr) {
-                    events_out->flags.push_back(FlagEvent{FlagEventKind::k_returned,
-                                                          agent.spawn.agent_id, flag.spawn.team_id,
-                                                          agent.spawn.team_id});
+                    events_out->flags.push_back(FlagEvent{
+                        FlagEventKind::k_returned, agent.spawn.agent_id, flag.spawn.team_id,
+                        agent.spawn.team_id, FlagEventOrigin::k_ground});
                 }
                 acted = true;
                 break;

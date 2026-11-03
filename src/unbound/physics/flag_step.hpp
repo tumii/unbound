@@ -71,7 +71,8 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 ///   position and velocity are held, still `k_flying`. `k_flying` and `k_dropped` then decay
 ///   `return_remaining_ns` by `dt` (floored at 0); reaching 0 erases a flying flag's projectile
 ///   (if present) and returns the flag home (`position = stand`, velocity zero, `k_home`, a
-///   `FlagEvent{k_returned, 0, flag team, 0}`). `k_home`: untouched. Finally every projectile with
+///   `FlagEvent{k_returned, 0, flag team, 0}`, `agent` 0, `origin` k_timer). `k_home`:
+///   untouched. Finally every projectile with
 ///   `weapon == k_flag_throw` whose id is not `flagProjectileId(i, launches)` of a `k_flying` flag
 ///   `i` is erased, so while flag `i` is `k_flying` at most its own flag projectile exists and in
 ///   every other phase none does.
@@ -97,13 +98,13 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching a `k_home` or
 ///   `k_dropped` flag of another team (team 0 is another team to every flag) carries it:
 ///   `k_carried`, `holder`, the arm becomes `k_flag` (`arm_weapon` is untouched and still names
-///   the loadout's arm), `arm.items_ready = 1`, charge/cooldown/refill zeroed (`k_grabbed`); (3)
-///   RETURN -- an agent with `armCanHandleFlag(arm_item)` touching a `k_dropped` flag of its own
-///   team returns it
-///   (`k_returned` with `agent` set). A `k_flying` flag is never touched; a carried flag only
-///   changes hands through its holder's throw or death. GRAB and RETURN targets are exactly the
-///   flags with `flagHandleable(flag, agent.spawn.team_id)` (GRAB: another team's, RETURN: the own
-///   team's).
+///   the loadout's arm), `arm.items_ready = 1`, charge/cooldown/refill zeroed (`k_grabbed`,
+///   `origin` k_stand for a k_home flag, k_ground for a k_dropped one); (3) RETURN -- an agent with
+///   `armCanHandleFlag(arm_item)` touching a `k_dropped` flag of its own team returns it
+///   (`k_returned` with `agent` set, `origin` k_ground). A `k_flying` flag is never touched; a
+///   carried flag only changes hands through its holder's throw or death. GRAB and RETURN targets
+///   are exactly the flags with `flagHandleable(flag, agent.spawn.team_id)` (GRAB: another team's,
+///   RETURN: the own team's).
 /// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); arm.items_ready = 0;
 ///   arm.refill_remaining_ns = 0` (grenades are lost on flag pickup). Each GRAB also appends a
 ///   `FlagPresentationSample{flag index, the flag's position before the grab}` to

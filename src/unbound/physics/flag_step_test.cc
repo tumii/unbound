@@ -3127,5 +3127,143 @@ TEST(ResolveFlagTouchesGrabFieldsTest, NoTouchReportsNoGrab) {
     EXPECT_TRUE(events.flag_presentation.empty());
 }
 
+// --- FlagEvent::origin: where each grab and return took its flag from ---
+
+// An enemy (id `grabber`) touching team 1's flag, home or dropped where it stands.
+FlagEvent grabEventFor(std::uint64_t grabber, FlagPhase phase) {
+    WorldState next;
+    PlayerState enemy = agentAt(grabber, 0.0, 0.0, 0.0);
+    enemy.spawn.team_id = 2;
+    enemy.live.arm.item = ArmItem::k_grenade;
+    next.agents = {enemy};
+    FlagState flag = homeFlag(1, phase == FlagPhase::k_home ? 0.0 : 9000.0, 0.0, 0.0);
+    flag.live.phase = phase;
+    flag.live.position = pointAt(0.0, 0.0, 0.0);
+    next.flags = {flag};
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+    EXPECT_EQ(events.flags.size(), 1u);
+    return events.flags.empty() ? FlagEvent{} : events.flags[0];
+}
+
+TEST(FlagEventOriginTest, AGrabFromTheStandIsOriginStand) {
+    for (std::uint64_t const id : {std::uint64_t{1}, std::uint64_t{0}}) {
+        FlagEvent const event = grabEventFor(id, FlagPhase::k_home);
+        EXPECT_EQ(event.kind, FlagEventKind::k_grabbed) << id;
+        EXPECT_EQ(event.agent, id);
+        EXPECT_EQ(event.origin, FlagEventOrigin::k_stand) << id;
+    }
+}
+
+TEST(FlagEventOriginTest, AGrabOfADroppedFlagIsOriginGround) {
+    for (std::uint64_t const id : {std::uint64_t{1}, std::uint64_t{0}}) {
+        FlagEvent const event = grabEventFor(id, FlagPhase::k_dropped);
+        EXPECT_EQ(event.kind, FlagEventKind::k_grabbed) << id;
+        EXPECT_EQ(event.agent, id);
+        EXPECT_EQ(event.origin, FlagEventOrigin::k_ground) << id;
+    }
+}
+
+TEST(FlagEventOriginTest, AnAgentsReturnOfItsDroppedFlagIsOriginGroundAndNamesTheAgent) {
+    for (std::uint64_t const id : {std::uint64_t{7}, std::uint64_t{0}}) {
+        WorldState next;
+        PlayerState agent = agentAt(id, 0.0, 0.0, 0.0);
+        agent.spawn.team_id = 1;
+        agent.live.arm.item = ArmItem::k_grenade;
+        next.agents = {agent};
+        FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);
+        flag.live.phase = FlagPhase::k_dropped;
+        flag.live.position = pointAt(0.0, 0.0, 0.0);
+        next.flags = {flag};
+
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+
+        ASSERT_EQ(events.flags.size(), 1u) << id;
+        EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned) << id;
+        EXPECT_EQ(events.flags[0].agent, id);
+        EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_ground) << id;
+    }
+}
+
+TEST(FlagEventOriginTest, ATimedReturnIsOriginTimerWithAgentZero) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    FlagState flag = homeFlag(1, 2000.0, 3000.0, 0.0);
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = pointAt(500.0, 500.0, 0.0);
+    flag.live.return_remaining_ns = k_dt;
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    advanceFlags(&next, map, k_dt, &events);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
+    EXPECT_EQ(events.flags[0].agent, 0u);
+    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_timer);
+}
+
+TEST(FlagEventOriginTest, AThrowIsOriginNone) {
+    WorldState next;
+    PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
+    agent.live.arm.item = ArmItem::k_flag;
+    agent.live.arm.items_ready = 1;
+    next.agents = {agent};
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = 1;
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    launchFlag(&next, next.agents[0], flagThrowLaunchBasis(next.agents[0], pointAt(3000, 0, 1000)),
+               &events);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_thrown);
+    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_none);
+}
+
+TEST(FlagEventOriginTest, AForcedDropIsOriginNone) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.live.arm.item = ArmItem::k_flag;
+    next.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = 5;
+    next.flags = {flag};
+    DamageEvent drop;
+    drop.target_agent = 5;
+    drop.flag_drop = FlagDropKind::k_in_place;
+
+    WorldStepEvents events;
+    applyForcedFlagDrops(&next, {drop}, &events);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
+    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_none);
+}
+
+TEST(FlagEventOriginTest, ACaptureIsOriginNone) {
+    WorldState next;
+    PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
+    carrier.spawn.team_id = 1;
+    carrier.live.arm.item = ArmItem::k_flag;
+    carrier.live.arm.items_ready = 1;
+    next.agents = {carrier};
+    FlagState enemy_flag = homeFlag(2, 5000.0, 5000.0, 0.0);
+    enemy_flag.live.phase = FlagPhase::k_carried;
+    enemy_flag.live.holder = 4;
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0), enemy_flag};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
+    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_none);
+}
+
 }  // namespace
 }  // namespace unbound

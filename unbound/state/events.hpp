@@ -252,15 +252,25 @@ struct DeployableDestroyedEvent {
 /// \brief What happened to a flag this tick, emitted by physics/flag_step.hpp.
 enum class FlagEventKind : std::uint8_t { k_grabbed, k_dropped, k_thrown, k_returned, k_captured };
 
+/// \brief Where a flag event's flag came from, for the kinds whose kind alone does not say.
+/// \detail k_stand: a k_grabbed of a flag that was k_home. k_ground: a k_grabbed or an agent's
+///   k_returned of a flag that was k_dropped (lying in the field). k_air: a k_grabbed (caught) or
+///   an agent's k_returned (intercepted) of a flag that was k_flying. k_timer: a k_returned by the
+///   unheld-return timer, with no agent (`agent` is then meaningless; it is 0). k_none: every
+///   other event (k_dropped, k_thrown, k_captured).
+enum class FlagEventOrigin : std::uint8_t { k_none, k_stand, k_ground, k_air, k_timer };
+
 /// \brief One flag event: `agent` is the agent responsible (the grabber, the dropped-from carrier,
-///   the thrower, the returner, or the capturer), 0 for a timed return with no agent involved.
-///   `flag_team` is the flag's own team (the stand's team); `agent_team` is the acting agent's
-///   team, meaningful only for `k_captured` (the capturer's own team, the one credited).
+///   the thrower, the returner, or the capturer) and may be any agent id, 0 (the host's own ego)
+///   included; only `origin == k_timer` means no agent. `flag_team` is the flag's own team (the
+///   stand's team); `agent_team` is the acting agent's team, meaningful only for `k_captured`
+///   (the capturer's own team, the one credited); `origin` as FlagEventOrigin.
 struct FlagEvent {
     FlagEventKind kind = FlagEventKind::k_grabbed;
     std::uint64_t agent = 0;
     std::uint8_t flag_team = 0;
     std::uint8_t agent_team = 0;
+    FlagEventOrigin origin = FlagEventOrigin::k_none;
 };
 
 /// \brief Every event stepWorld() produced this tick, one vector per kind.
