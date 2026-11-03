@@ -45,7 +45,7 @@ void foldStepStats(StatsTable& stats, WorldStepEvents const& events,
     for (FlagEvent const& e : events.flags) {
         if (e.kind == FlagEventKind::k_captured) {
             stats[e.agent].captures += 1;
-        } else if (e.kind == FlagEventKind::k_returned && e.agent != 0) {
+        } else if (e.kind == FlagEventKind::k_returned && e.origin != FlagEventOrigin::k_timer) {
             stats[e.agent].returns += 1;
         }
     }

@@ -152,11 +152,13 @@ struct MatchStep {
 ///      k_collision -> k_kill_detail_collision, k_projectile/k_explosion -> the weapon byte;
 ///      value k_kill_value_midair when `midair`, else 0.
 ///   3. Per FlagEvent: k_grabbed -> k_flag_taken (value = the grabber's speed, llround of
-///      |velocity| in mm/s, from ctx.world; 0 if it has no body), k_returned -> k_flag_returned,
-///      k_captured -> k_flag_captured, k_dropped/k_thrown with agent != 0 -> k_flag_dropped
-///      (detail 1 thrown, 0 dropped); a drop or throw with agent 0 announces nothing. Subject the
-///      agent, winner_team the flag's team. Steps 2 and 3 run in every mode, with the round index
-///      of `prev`.
+///      |velocity| in mm/s, from ctx.world; 0 if it has no body; detail 0 for origin k_stand,
+///      1 for k_ground, 2 for k_air); k_returned -> k_flag_returned (detail 1 for origin k_timer,
+///      which also sets subject 0; detail 2 for k_air; detail 0 for any other return by an agent,
+///      whose id is the subject, 0 included);
+///      k_captured -> k_flag_captured; k_dropped/k_thrown -> k_flag_dropped (detail 1 thrown,
+///      0 dropped) for every agent, 0 included. Subject the agent, winner_team the flag's team.
+///      Steps 2 and 3 run in every mode, with the round index of `prev`.
 ///   4. k_roam: phase live, phase_start_tick = now, return (nothing scores, no clock).
 ///   5. Scoring: ScoringKind::k_kills banks every non-self kill into teamOf(killer) (team 0 for
 ///      a teamless mode); in a teamless mode (team_count == 0) the same kill also adds 1 to

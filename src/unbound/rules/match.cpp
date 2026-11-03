@@ -663,23 +663,27 @@ void MatchCall::announceStep(WorldStepEvents const& events) {
         switch (e.kind) {
             case FlagEventKind::k_grabbed:
                 kind = MatchEventKind::k_flag_taken;
+                if (e.origin == FlagEventOrigin::k_ground) detail = 1;
+                if (e.origin == FlagEventOrigin::k_air) detail = 2;
                 break;
             case FlagEventKind::k_returned:
                 kind = MatchEventKind::k_flag_returned;
+                if (e.origin == FlagEventOrigin::k_timer) detail = 1;
+                if (e.origin == FlagEventOrigin::k_air) detail = 2;
                 break;
             case FlagEventKind::k_captured:
                 kind = MatchEventKind::k_flag_captured;
                 break;
             case FlagEventKind::k_dropped:
             case FlagEventKind::k_thrown:
-                if (e.agent == 0) continue;
                 kind = MatchEventKind::k_flag_dropped;
                 detail = e.kind == FlagEventKind::k_thrown ? 1 : 0;
                 break;
             default:
                 continue;
         }
-        MatchEventData event{kind, m.round_index, e.agent, 0, e.flag_team, detail};
+        std::uint64_t const subject = e.origin == FlagEventOrigin::k_timer ? 0 : e.agent;
+        MatchEventData event{kind, m.round_index, subject, 0, e.flag_team, detail};
         if (kind == MatchEventKind::k_flag_taken) {
             auto const grabber = std::ranges::find_if(
                 m_ctx.world.agents,

@@ -19,8 +19,8 @@ void foldStats(PlayerStats& into, PlayerStats const& from);
 ///   `midair` and source k_explosion when `events.damage` holds no `midair` k_projectile
 ///   DamageEvent with the same source_owner and target_agent; a non-midair event or another
 ///   source credits none. Per DeathEvent: victim's deaths += 1; killer's kills += 1 unless
-///   killer == victim. Per FlagEvent: k_captured credits `agent` a capture; k_returned with
-///   agent != 0 credits a return (a timed return, agent 0, credits nobody); other kinds credit
+///   killer == victim. Per FlagEvent: k_captured credits `agent` a capture; a k_returned adds 1 to
+///   `returns` of its agent (any id, 0 included) unless its origin is k_timer; other kinds credit
 ///   nothing. Then for every agent in `agents`: top_speed_mm_s = max(row, llround(|velocity| in
 ///   mm/s)). A row is created the first time any of these names an id (in that order: damage,
 ///   midairs, deaths, flags, speed), so every agent in `agents` has a row afterwards; rows not
