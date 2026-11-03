@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D21, O4
+Next: D22, O4
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -30,6 +30,8 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - D18: Laser-hit-dot round 1 fixed the buried dot on the presentation side only: the preview cast `castMarkerLaser` now bisects a terrain or structure hit back to the surface (within 10 mm), so the wrist beam's end moved too; the sim's `castLaserRay` (turret beams, issue 26-09-28-20) is unchanged. The plan had put "any change to the laser's cast" out of scope; I read that as the sim cast.
 - D19: Laser-hit-dot round 2 was Doxygen only (three sentences that claimed more than the code does); I read the diff and ran neither tester nor reviewer again. Its one new claim (`assembleOverlays` copies `frame_part` beams unchanged) is untested.
 - D20: The info page ran no art critic: I photographed the graph with headless Chromium (injected copies of the page with boxes set) and judged it myself; the narrow window and zooming are unphotographed and in P-CFG-34.
+
+- D21: Flag-physics-2 started from an older `main`; I merged `main` into its branch before the review (the reviewer ran the suite on the merged tree). It ran no art critic (physics tuning; P-WPN-54).
 
 ## Open points for the developer
 
@@ -130,3 +132,8 @@ Checklist: STATUS touched (Wrist laser bullet: preview end on the surface, hit d
 While a grapple charges, the aim help now draws the hook's predicted flight as a thin rope-coloured line ending in the orb (opaque hold, grey ground, none on a miss); the reach shell is gone. No fix round; reviewer and critic mergeable. Taste: the line starts in mid-air beside the head; the near-flat line stair-steps in side views; with the heavy's laser on, both aims meet at the crosshair.
 MERGED ecc2eaa, 547 unit + 2 smoke.
 Checklist: STATUS touched (previews bullet: grapple aim flight); issues touched (26-10-25-11 closed by the coder, no dangling link; 26-09-28-04 loses the reach tint and gains the dim ground orb, both link titles trimmed); PLAYTEST touched (P-WPN-57 added); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
+
+### flag-physics-2-push-shares
+A planted flag now launches when the tick's summed push (blasts aimed at the cloth's centre plus shockwave pushes, at half the flying share) points more than 10° above its plant surface, with the whole push; the threshold, excess share and lift gate are gone. Flying flags take a 0.2 push share, the centre of mass sits at the cloth's centre, and the flag's drag is ten times a grenade's. No fix round; reviewer mergeable with nits (a test name still says "lift", an identity helper, a zero plant normal from a corrupt snapshot would launch any push). Kernel hash re-pinned.
+MERGED 031c4f2, 547 unit + 2 smoke.
+Checklist: STATUS touched (kernel hash; Deployables bullet: planted cone rule and shares); issues touched (26-09-13-07 loses (e); 26-11-03-06 loses (b) and the deleted test, re-linked in `physics_world_test.cc`); PLAYTEST touched (P-WPN-54 added); KEYS unchanged; MAP unchanged (functions inside existing headers); plan deleted; worktree and branch removed; no journals.
