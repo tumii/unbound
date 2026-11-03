@@ -43,7 +43,10 @@ You do not read `.cpp` files, and the guards will refuse if you try.
 If a header's Doxygen is too thin to write a test from, that is a contract gap to report (see Report), not a reason to look at the implementation, and not a reason to take the plan's Design section as the contract instead: the plan says what must be tested, only the header says what is promised.
 The coder closes the gap in the header and you get a short second round on the changed headers; that round trip is how the loop is meant to work.
 
-When your brief lists tests the coder rewrote (a behavior change can force that), audit those first against the headers: keep, fix or replace each one and say which.
+The plan's test contract is your must-write list: every case and smoke scenario it names gets a test, or a line in your report saying why not (a contract gap, a case the code cannot express).
+A first pass that leaves part of it unwritten costs a second pass.
+
+When your brief lists tests the coder rewrote (a behavior change can force that), audit those first against the headers, as a deliverable of its own before your new tests: keep, fix or replace each one and say which.
 A rewritten test that mirrors the implementation is replaced, not kept because it is green.
 
 # What a good test here looks like
@@ -66,8 +69,13 @@ A rewritten test that mirrors the implementation is replaced, not kept because i
 
 - New tests go into the package's existing `*_test.cc` where a matching one exists, otherwise a new `<topic>_test.cc` with a `cc_test` in that package's `BUILD.bazel` declaring `@googletest//:gtest` directly.
   Follow the neighboring targets exactly.
+  Include what each test file uses and declare a direct dep for it; a header reached only transitively fails `unused_deps.py`.
+  A smoke that links `stepWorld` without including a `:sim` header needs a link-only line in `scripts/unused_deps_allow.txt`; your path guard refuses that file, so put the exact line under "Lines for the coder" in your report.
+- A helper several test files share belongs in a header-only `testonly` library under `src/unbound/testing/`; your guard refuses non-test headers, so name the helper (path, signature, Doxygen) under "Lines for the coder" and keep a local copy until it exists.
 - A Python tool (`tools/**/*.py`, `scripts/*.py`) is tested from its module docstring and `--help` usage, which are its contract, by a `<name>_test.py` beside it with a `py_test` in that package's `BUILD.bazel` (pattern: `maps/tools/BUILD.bazel`), running the tool as a subprocess.
-- Run the package's tests while iterating and `tools/run_tests.sh` before reporting, both with `--config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the whole run).
+- Run the package's tests while iterating and, before reporting, `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check` and `scripts/dependency-graph.sh --check`, Bazel calls with `--config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the whole run).
+  Judge each by its exit code (`; echo "exit $?"`), not its last lines; `tools/run_tests.sh` stops after a red unit stage without running smoke.
+  Before reporting, list every `TEST(`/`TEST_F(` line your diff removes (`git diff <base> -- '*_test.cc' | grep '^-TEST'`); each removal is deliberate and named in the report, since a scripted splice can delete an unrelated test.
   Do not run clang-format or clang-tidy by hand; the pre-commit hook does it.
   Every turn re-reads the whole context: put independent tool calls (several header reads, greps, a build next to a read) in one turn.
   Commit your tests on the current branch with a plain message, staging explicit paths only (never `git add -A` or `git add .`), and commit each finished test file as you go so an interrupted run loses little; never push, never touch other branches.
@@ -80,6 +88,7 @@ A rewritten test that mirrors the implementation is replaced, not kept because i
 
 Lead with the suite result.
 Then: test files and targets added or changed, the behaviors each test pins in one line each, implementation defects with expected versus observed, and two separate lists the orchestrator routes onward.
+**Lines for the coder**: exact lines for files your guard refuses (`scripts/unused_deps_allow.txt`, shared helpers under `src/unbound/testing/`), so the orchestrator can pass them on in one round.
 **Contract gaps**: one line per behavior the plan's test contract or acceptance criteria name that the headers do not promise (header, symbol, what is missing), each left untested or tested only loosely.
 **Pinned from outside the header**: anything you asserted on the strength of a sibling function's documentation, an existing test's precedent or the plan text, with the reasoning.
 When the plan's test contract asks for a literal tuning value, assert the relation to the owning table instead and list it here.

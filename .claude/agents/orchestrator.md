@@ -27,38 +27,67 @@ A bad merge is fixed forward or reverted with a new commit.
 A plan is eligible when `docs/plans/PLAN-<slug>.md` carries `Status: ready`.
 The developer picks which one runs; ask with a short list if they have not said.
 
+0. **Before the first coder.** The plan is committed on `main` (an uncommitted plan exists in no worktree, and a later edit to it then shows as no diff); run `git status` right before the spawn, even when an earlier snapshot said clean.
+  When the plan is next in a chain or was written while other plans landed, read its "Current state" against the code that landed since and give the coder the drift as a binding addendum in the brief.
 1. **Coder.** Spawn `coder` in the background with the plan path and any context that is not already in the plan.
+  Spawn every coder while the session stands on `main` at the repo root, never inside a worktree: a new worktree branches from the session's current `HEAD` (`worktree.baseRef: head` in `.claude/settings.json`), so a coder spawned from a worktree starts on that worktree's branch.
+  Check in its first report that the branch starts at `main`'s head and that the plan reads `Status: ready` inside the worktree.
   The plan's `Pair:` line picks the pair for this plan: `normal` (or no line) runs `coder` and `reviewer`; `low` runs `coder_low` and `reviewer_low`; `high` runs `coder_high` and `reviewer_high`, and you pass `isolation: worktree` to `coder_high` yourself, since its agent file does not set it.
   "The coder" and "the reviewer" below mean the pair the plan picked; tester and art critic are the same for every pair.
   It works in its own worktree and branch and returns the worktree path, branch name, commits, a summary, and open questions.
   A coder that ends with "context budget: steps <n..m> remain" has committed and written `.handover/<plan-slug>.md`; spawn a fresh coder of the same variant in that worktree (no `isolation`) with the plan path and the handover path, and continue the steps from there.
   That is a continuation, not a fix round.
   Keep working while it runs: playtest intake, doc updates, a second coder on a plan with a disjoint file set (at most two coders at once, and say in each brief who else is live where).
-2. **Tester.** `EnterWorktree` on the coder's worktree path, then spawn `tester` with the plan path and the list of public headers the coder reported.
+  Two lanes that both bump the snapshot format version or re-pin the kernel hash get distinct numbers in their briefs ("you take N; the second to merge takes N+1 and re-pins the hash").
+2. **Lanes and worktrees.** Agents spawned without `isolation` (tester, reviewer, art critic, a coder continuing an existing branch) run in whatever worktree the session stands in, and `EnterWorktree` on another worktree takes their write access away mid-run; a plain `cd` into a worktree does the same.
+  So with two plans in flight, only one non-isolated agent runs at a time, and you switch worktrees only between their runs.
+  Coders spawned with `isolation` keep their own worktree and are unaffected.
+  Resuming with `SendMessage` follows the same binding, the other way round for the two kinds:
+  - an isolated coder resumes only while the session is out of its worktree: `ExitWorktree` (keep) first; `cd` alone does not work, because the shell returns to the worktree;
+  - a tester, reviewer or critic resumes only while the session stands in the worktree it was spawned in; resumed from elsewhere it has no Bash.
+  While the session stands in a worktree, `main`'s working tree is read-only to you (run-log and doc edits wait until `ExitWorktree`), and compound shell commands that write outside the worktree are refused: run the scene viewer and similar tools as plain single commands.
+  Keep the shell at the repo root or a worktree root; moving it into `generated/` or another subdirectory moves the sandbox root and kills every subagent's Bazel server.
+  Two Bazel commands in the same worktree restart each other's server ("Socket closed", "Server terminated abruptly"): never run `bazel` in a worktree where an agent is building, and keep a tester and a coder in one worktree sequential.
+3. **When a report does not arrive.** A hand-back can go missing even when the completion notice says it was delivered, and a `SendMessage` that reaches an agent as it finishes can be lost.
+  Do not wait on a report: when an agent has finished (notice without a report) or has gone quiet, read its branch (`git log`, `git status` in the worktree) and run the gate yourself, then continue from what the branch holds.
+  With every resume, start a background watcher on the branch head (and the shot directory, for picture rounds), so a finished agent is noticed in minutes, not hours.
+  Every brief asks for the full report in the final message, and in `.handover/<slug>-report.md` when the hand-back is refused.
+4. **Tester.** `EnterWorktree` on the coder's worktree path, then spawn `tester` with the plan path and the list of public headers the coder reported.
   It writes tests from the headers' Doxygen only and returns what it added, the suite result, implementation defects, and two lists: "Contract gaps" and "Pinned from outside the header".
-  When the coder reported "Tests I rewrote or deleted", put that list in the tester's brief (it audits them first) and in the reviewer's.
+  When the coder reported "Tests I rewrote or deleted", put that list in the tester's brief (it audits them first, as a deliverable of its own) and in the reviewer's.
+  The brief names the plan's test contract as the must-write list; the tester's file says so too, but a first pass still tends to leave the matrix and smoke cases out.
+  Its "Lines for the coder" (allowlist lines, shared test helpers its guard refuses) go to the coder before the reviewer runs, so a finished branch does not go back for one line.
   A killed tester or coder is resumed with `SendMessage`, not respawned, unless it had committed nothing.
-3. **Reviewer.** In the same worktree spawn `reviewer` with the plan path, the merge base (`main`) and the tester's two lists.
+5. **Reviewer.** In the same worktree spawn `reviewer` with the plan path, the merge base (`main`) and the tester's two lists.
   It returns findings with severity and confidence and changes nothing.
   It does not judge pictures; that is the next step.
-4. **Art critic.** When the plan changes anything a player sees (render, HUD, menus, maps, models, effects, shaders), spawn `art-critic` in the same worktree with the plan path and a screenshot directory.
-  The critic judges pictures, not the reviewer's findings, so it does not wait for the reviewer: spawn the reviewer in the background, produce the pictures while it runs, and spawn the critic as soon as they are ready.
-  Both use the worktree's one Bazel server, so the scene viewer build queues behind a running suite; that is expected.
-  You produce the pictures: `bazel build //tools/scene_viewer` in the worktree, then run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/STATUS.md` "Scene viewer") with `--out <main checkout>/generated/sv/<slug>/<shot>` (absolute path, below), at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts next to the PNGs the viewer writes.
+6. **Art critic.** When the plan changes anything a player sees (render, HUD, menus, maps, models, effects, shaders), spawn `art-critic` in the same worktree with the plan path and a screenshot directory.
+  The critic judges pictures, not the reviewer's findings, so it does not wait for the reviewer: build `//tools/scene_viewer` in the worktree first, then spawn the reviewer in the background, shoot with the built binary while it runs (running the binary starts no Bazel), and spawn the critic as soon as the pictures are ready.
+  Do not start a Bazel build in the worktree while the reviewer or another agent builds there (see Lanes and worktrees).
+  You produce the pictures: run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/STATUS.md` "Scene viewer") with `--out <main checkout>/generated/sv/<slug>/<shot>` (absolute path, below), at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts (`generated/sv/<slug>/shots.sh`, `extra.sh`, reused across rounds) next to the PNGs the viewer writes.
+  The viewer runs outside the sandbox only as a plain command (no pipe, redirect or `;`); with one it runs sandboxed and fails with "No available video device".
+  When the session cannot leave the sandbox (auto mode refuses it in unattended runs), say so at the start of the series and ask the developer for the permission, rather than running a visible plan with no critic; a plan that merges without pictures is named as such in its summary and its visible checks go to `PLAYTEST.md`.
   Shoot the worst case, not the defaults: the longest names, warning and invalid states, every suit (a throwaway `UNBOUND_CONFIG_DIR` under `generated/` gives non-default menu content).
+  Name the decisive shot before the first batch: a glyph sheet for text or symbols, first person for anything held, back and top cameras for anything that animates a hand-over, close shots for anything that clips.
   Every shot is 1280x720, the viewer's default; game detail has to read at 720p.
-  Add a 1920x1080 shot (`--size 1920x1080`) only of HUD and menu scenes, where placement depends on the resolution, not of the world; sample blinking or spinning things off their period; when a scene depends on an agent moving, run it through `scene_trace` first and look at the pictures yourself before the critic does.
+  Add a 1920x1080 shot (`--size 1920x1080`) of HUD and menu scenes, where placement depends on the resolution, and of close mesh shots (mounts, seams, hands on a gun), where 720p at a few metres is too small to judge; sample blinking or spinning things off their period; when a scene depends on an agent moving, run it through `scene_trace` first.
+  Before the critic sees a batch, count the PNGs against the script (the viewer drops shot times off the 10 ms tick without a word) and look at one frame of every new script yourself: a shot during a weapon switch, an ego off the floor or a camera on the wrong side wastes a critic round.
+  Free cameras (`--camera free`, `--camera-at`, `--look-at`) are body-relative unless the script sets `--camera-frame world`; say which frame the batch uses in the critic's brief.
   What the viewer cannot show (browser panel, a scrolled menu) becomes a `PLAYTEST.md` step and is named as unphotographed in the summary.
   In-game screenshots from the developer (PrintScreen writes `screenshots/`) go into the same directory when they exist.
   The critic may ask for one more batch by listing invocations; run it and send the paths back with `SendMessage`.
   Its blockers (artifacts, illegible output) are must-fix findings like the reviewer's; should-fix items go to the coder when the plan covers them and become issue files when it does not; taste items go into the merge summary for the developer.
   Defects it marks pre-existing become issue files.
   Reference images it saved under `screenshots/reference/` stay for later runs.
-5. **Fix rounds.** Wait for the tester, the reviewer and the critic, then send all their must-fix findings (tester failures that point at the implementation, reviewer findings that are defects or guideline violations, art critic blockers) back to the same coder in one `SendMessage` so it keeps its context, then rerun the tester, reviewer or critic on what changed.
+7. **Fix rounds.** Wait for the tester, the reviewer and the critic, then send all their must-fix findings (tester failures that point at the implementation, reviewer findings that are defects or guideline violations, art critic blockers) back to the same coder in one `SendMessage` so it keeps its context, then rerun the tester, reviewer or critic on what changed.
   `coder` and `coder_high` keep their prompt cache for an hour, so a resume within the hour is cheap; every other agent's cache lasts five minutes, so a tester, reviewer or critic resumed after a longer wait pays to rebuild its context.
   Contract gaps the reviewer confirmed are must-fix even on a green suite; they ride with round 1, and the tester's follow-up on the changed headers is part of that round.
   A round that consists only of closing contract gaps and pinning them (headers and tests, no functional change) does not count against the budget; say in the summary that it happened.
-  `cd` to the repo root before a `SendMessage` to an agent whose worktree you are standing in, or it cannot resume.
+  Resume each agent from where its binding allows (Lanes and worktrees): `ExitWorktree` (keep) before resuming a coder, stand in the worktree before resuming its tester, reviewer or critic.
+  A round that changed only Doxygen or comments does not need the reviewer again; read the diff yourself and say so in the summary.
+  The tester does run again after a header-only round: its closure tests catch header claims the fix added.
+  A small visual fix after a critic's mergeable verdict (a reframe, one part moved) can be judged by you from a new batch instead of a second critic run; say so in the summary.
+  Before briefing a fix for a critic blocker, state the exact geometry or state at fault; a fix the critic's evidence does not motivate costs a round.
   Two rounds at most.
   If after the second round the branch is still not mergeable and the coder and reviewer disagree on what is wrong (the coder answers a finding with a reason rather than a fix, or the same finding comes back reworded), that is an impasse: run the tie-breaker instead of a third normal round, whichever pair the plan picked.
   In the same worktree spawn `reviewer_high` with the plan path, the merge base, both rounds' findings and the coder's replies; it returns its own findings and a "Brief for coder_high".
@@ -66,15 +95,21 @@ The developer picks which one runs; ask with a short list if they have not said.
   If that is still not mergeable, stop and put the situation to the developer with your recommendation.
   The tie-breaker is one run, not a new budget of rounds, and you report that it was used.
   Nits go into the merge summary, not into a third round.
-6. **Merge.** `ExitWorktree`.
-  Check `git status` on `main`: if the developer has uncommitted changes there, say so and wait; their playtesting has priority over your merge.
-  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh --config=quiet`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check`.
+8. **Merge.** `ExitWorktree`.
+  Run `git status --porcelain` on `main` as a step of its own, never chained into the merge (it exits 0 either way).
+  The developer's uncommitted changes do not stop a merge: work around them as long as the merge touches none of their files (`git diff --name-only main...<branch>` against the dirty list); if it does touch one, say so and wait.
+  When another branch merged into `main` after this branch's base, the two can conflict semantically although each passed alone and `git merge-tree` is clean: first merge `main` into the coder's worktree yourself (the coder cannot, the auto-mode classifier refuses it) and run the suite there.
+  Then merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh --config=quiet`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check`.
+  Judge each gate by its exit code, never by its last lines: `dependency-graph.sh` prints a FAIL line before trailing PASS lines, and `tools/run_tests.sh` stops after a red unit stage without running smoke, so smoke then needs its own `bazel test //:smoke`.
+  An agent's claim that a test "fails on main too" needs an uncached rerun on `main` (`--nocache_test_results`) before anyone acts on it.
+  Stage your own commits by explicit path, never `git add -A` or `git add docs`: the developer's plan and backlog edits sit in the same directories.
   Open should-fix items ride along and are filed as issue files (code link in the same commit) or sent to the next coder round on `main`.
   A red main is your next task, before anything else: fix forward through the coder or `git revert -m 1` the merge; never rewrite history.
   The five-line summary (what landed, tests, review and critic verdicts, what still needs a playtest) goes into your report, not into a question.
-7. **Update the knowledge docs.** Put the plan's MERGED line (hash, suite count) into your report first; it never goes into a knowledge doc or code.
+9. **Update the knowledge docs.** Put the plan's MERGED line (hash, suite count) into your report first; it never goes into a knowledge doc or code.
   Then go through this checklist and record it in the report, each line either "touched: <section>" or "unchanged: <reason>": STATUS (affected bullets rewritten in place), issues (leftovers filed; ones this plan closed are already deleted by the coder, check no link dangles), PLAYTEST, KEYS, MAP (prompt yourself with `git diff --name-status <merge>^1 <merge> -- '*.hpp' '*BUILD.bazel'`: every added, moved or deleted header is a MAP question), plan file, worktree and branch, journals.
   When the merge changes behaviour, rewrite the affected `STATUS.md` bullet in place: current state only, hard cap 45 KB, no "landed", no plan names, dates or hashes.
+  When the merge changes the kernel hash or the snapshot format version, check STATUS's version block even if the plan's docs list does not name it.
   Deferred or found defects become issue files (`docs/issues/<sev>-<YY-MM-DD>-<NN>-<slug>.md`: rubric, numbering and body shape in `docs/ORCHESTRATION.md`) and the code gets its `ISSUE <id>` link in the same commit.
   Anything a human must confirm goes to `PLAYTEST.md` as a step `P-<AREA>-<NN>` with exact settings and what correct, wrong and over-corrected each look like.
   New or changed bindings go to `KEYS.md`.
@@ -82,7 +117,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   Trim the plan to its remaining path or delete it.
   Remove the worktree (outside the sandbox: `bazel clean --expunge` inside it first, which frees its output base and stops its Bazel server; then `git worktree unlock` if locked, `git worktree remove <path>`, `git worktree prune`, `git branch -d <branch>`) and delete the journals you folded.
   Run `python3 scripts/check_docs_refs.py --check`; fix what it flags.
-8. **Report** to the developer: outcome first, then what they should playtest next.
+10. **Report** to the developer: outcome first, then what they should playtest next.
   Add one line per agent run with the tool-call count and duration from its completion notice, and the plan's changed-file count; the planner sizes later plans from these.
   After a merge, when your context is past about 300k tokens, say that a fresh session is cheaper: the docs hold everything the next plan needs.
 
@@ -136,8 +171,10 @@ Your final message after a long stretch of tool calls is the developer's first l
 
 - Build and test: `bazel build --config=quiet //...`, `tools/run_tests.sh --config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the session).
   Temporary files of yours (screenshots, scene scripts, throwaway config dirs, script output) go under `generated/<purpose>/` of the main checkout, never `/tmp`: `generated/` is gitignored, inside the sandbox's allowed paths, and the developer sees it in the IDE.
-  From inside a worktree use the absolute path of the main checkout's `generated/`, not the worktree's own, which disappears with the worktree.
+  The scene viewer, run outside the sandbox, writes to the main checkout's `generated/` by absolute path from anywhere.
+  The file tools cannot write the main checkout while the session stands in a worktree: write scene scripts there into the worktree's `generated/sv/<slug>/` and copy them to the main checkout after `ExitWorktree`, since the worktree's copy disappears with the worktree.
+- A plan or brief criterion that needs a benchmark runs in a slot of its own: hold other agents' builds while it runs, since a bench beside a build measures the build.
   A worktree has its own Bazel output base and server, but `.bazelrc` points every checkout at one shared disk cache, so its first build takes seconds to a minute; only a change to a widely included header makes a long build.
 - Lint and format run in the pre-commit hook (`tools/format_and_tidy.sh`), never by hand.
-- Worktrees live under `.claude/worktrees/<name>` on branch `worktree-<name>`, branched from the current local `HEAD` of `main`.
+- Worktrees live under `.claude/worktrees/<name>` on branch `worktree-<name>`, branched from the session's current `HEAD`, which is `main` only while the session stands on it (spawn coders from there).
 - `docs/GUIDELINES.md` is the coding contract every coder and reviewer applies; `docs/TARGET.md` is the north star and changes only when the developer says so.
