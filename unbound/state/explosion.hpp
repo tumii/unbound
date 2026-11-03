@@ -11,7 +11,6 @@ namespace unbound {
 ///   (`explosionRadius`, `explosionPayload`), never stored here.
 /// \detail Color is a render-time decision derived from `source_weapon`, the same way
 ///   drawProjectiles derives a projectile's color from its own weapon.
-/// \todo ISSUE 26-09-20-19 Weapon tests coupled to tuning and kinetic rule
 struct Explosion {
     Vec3Point<ExactLength> position;
     /// The weapon whose `weapon::Explosion` this is: the weapon that fired the exploding round

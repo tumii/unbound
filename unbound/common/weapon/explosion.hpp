@@ -12,7 +12,6 @@ inline namespace common {
 namespace weapon {
 
 /// @brief Splash of an exploding payload
-/// \todo ISSUE 26-09-20-19 Weapon tests coupled to tuning and kinetic rule
 struct Explosion {
     MilliMeterF64 radius = 0.0 * mm;
     /// @brief Push at the centre; full out to half the radius, then linear to 0 at the radius
