@@ -22,6 +22,7 @@ inline namespace game {
 ///   is blunt: `llround(bluntHitpoints(body mass * relative_speed))`, the body being
 ///   `weapon::describe(weapon::projectile(w))`. 0 at `relative_speed == 0`, and 0 for a row whose
 ///   body has no mass. There is no minimum. Non-decreasing in `relative_speed`. Pure.
+/// \todo ISSUE 26-11-03-02 Decide: shuriken L one-shots a fresh light at almost any closing speed
 [[nodiscard]] inline std::int32_t directImpactHitpoints(weapon::WeaponType w,
                                                         Speed relative_speed) {
     weapon::WeaponDescription const& description = weapon::describe(w);

@@ -1,6 +1,6 @@
 # Status
 
-Read after `docs/MAP.md`. Current state only; packages and dependency rules: MAP; per-symbol detail: Doxygen.
+Read after `docs/MAP.md`. Current state only; packages and dependency rules: MAP.
 
 ## Build, run, test
 
@@ -41,7 +41,7 @@ Read after `docs/MAP.md`. Current state only; packages and dependency rules: MAP
 - Rounds fly past the map edge (`left_map_at`, expire `k_out_of_map_fade` 1 s later); the flag (`k_landing`) stays in. `k_owner_collision_grace` 100 ms (direct hits only).
 - Mortar: arms 0.5 s (`Fuse::arm_delay`), bounces 1 s, fuse 20 s; unarmed: kinetic hit, bounces on.
 - Boom blaster (heavy, large; `shockwave.hpp` in common/weapon and physics): a shot is 7 `k_shockwave` parts (centre + gap-free hexagon), no gravity, 35 m; radius and push follow age. Point contact, mirror bounce off solids, no explosion or other projectile passes. Each part pushes each agent and flag once (owner after a bounce) and deals `damage_percent` (10) of that impulse's blunt hitpoints (teammates with friendly fire); late shots push along every caught-up tick.
-- Rating (`unbound/game/weapon_rating.hpp`): baseline 750 dps x size (sidearm 75, small 100, medium 125, large 150 %), tolerance 15 %; exempt: railgun, ball launcher, melee, arm throw, mortar, boom blaster.
+- Rating (`unbound/game/weapon_rating.hpp`): baseline 750 dps x size (sidearm 75, small 100, medium 125, large 150 %), tolerance 15 %; exempt: railgun, ball launcher, melee, arm throw, wrist crossbows, mortar, boom blaster.
 - Readout: `kinematics/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits, TTK per suit by damage instance; point-blank, perfect refire), a fused row's blast follows its arming delay; sim-checked except mortar; info page only.
 - Gotchas: `normalized()` integer-divides integer reps; `scene_runner` `agentCapsuleCentre` mirrors `grapple_step.cpp`; `physics/projectile.hpp` repeats `projectile_properties.hpp` constants.
 
@@ -66,7 +66,7 @@ Read after `docs/MAP.md`. Current state only; packages and dependency rules: MAP
 - Arm (`AgentSpawn::arm_weapon`; `ArmItem`): grenade, `k_protector_turret` (needs >= 5 grenade slots: heavy), `k_marker_turret`, `k_weapon` (railgun or a small gun in `InventorySlot::k_arm`; never a side arm), `k_grapple`, `k_flag`. `armCanHandleFlag`: grenade, protector, marker. Pouch 3/4/5, refill one per `k_grenade_reload_ns` 10 s; turret slot cost `grenade_slots_per_unit`. Pouch carries over death.
 
 ### Weapons, projectiles, deployables
-- Launch speed and `pelletMix` in `weapon_table.hpp` (shotgun: centre + regular pentagon, mean on the aim). Mortar, thumper, launchers: rounded boxes (`roundedCornerRadius`); ball launcher a pistol-sized cylinder.
+- Launch speed and `pelletMix` in `weapon_table.hpp` (shotgun: centre + regular heptagon, mean on the aim). Mortar, thumper, launchers: rounded boxes (`roundedCornerRadius`); ball launcher a pistol-sized cylinder.
 - Fired grenades (thumper, launchers) fly as `k_launcher_grenade` (grenade flight, 40 mm contact, a 40x210 mm cylinder) and spawn kinetic payloads at half damage and half cooldown; forced flag drop only for thrown grenades; fired kinetic push capped (`k_fired_kinetic_push_cap_vs_disc`).
 - Chaingun spin-up S/M/L 250/500/750 ms (`weaponSpinup`), spins down at the same rate, a switch resets; `FireGateInputs::spun_up` gates the deciding and in-time authored fire, not late. Chaingun L and shotgun alternate barrels (`muzzleIndexForShot`).
 - Magazines (`stepMagazine`): empty or off-hand auto-reloads (off-hand half rate); manual `bind_reload` (R) only when not full; a reload starting blocks that tick's fire.
