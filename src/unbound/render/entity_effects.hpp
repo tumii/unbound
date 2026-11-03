@@ -988,9 +988,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 /// \detail With `tick = tickFromNanos(scene.pose_ns)` and `m(id) = heldBodyMotion(hold, id)` (the
 ///   motion the named agent's body is drawn with; zero when `hold` has no entry for it): when
 ///   `beam.wrist_agent` is empty, `beam` unchanged; when it names the ego (`scene.ego_has_body`
-///   and `scene.ego.agent_id`), `start_mm = wristLaserPoint(scene.ego, ego_aim, tick,
-///   m(scene.ego.agent_id), scene.ego_presentation)` (`ego_aim` the aim the ego's body is drawn
-///   with); else when it names the first `scene.agents` entry with that id, `start_mm =
+///   and `scene.ego.spawn.agent_id`), `start_mm = wristLaserPoint(scene.ego, ego_aim, tick,
+///   m(scene.ego.spawn.agent_id), scene.ego_presentation)` (`ego_aim` the aim the ego's body is
+///   drawn with); else when it names the first `scene.agents` entry with that id, `start_mm =
 ///   wristLaserPoint(agent.state, weaponAimOf(agent.state), tick, m(agent.state.agent_id),
 ///   agent.presentation)`; otherwise `beam` unchanged
 ///   (the fallback start). `scene.ego`/`scene.agents` are `buildFrameScene`'s interpolated,
