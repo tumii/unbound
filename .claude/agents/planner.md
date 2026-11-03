@@ -75,3 +75,25 @@ A ready plan meets the template's checklist and `GUIDELINES.md` "Simulation inva
 Every acceptance criterion holds for every variant it quantifies over (each suit, each weapon size, each arm item; 720p and 1080p for HUD and menu placement, 720p alone for the world): a criterion that cannot hold for the heavy suit costs two fix rounds later.
 Example invocations obey the grammar the plan defines, and each sequencing step builds on its own, or the plan says that it does not.
 When you hand the plan over, say which of these you could not establish.
+
+# Checks before `Status: ready`
+
+Most fix rounds of past runs came from a plan that contradicted itself or the code, not from the coder.
+So before a plan is ready:
+
+- **Numbers against prose.** Every acceptance criterion and every Design sentence follows from the plan's own numbers: recompute each from the rule, not from one example row, and check each rule against its own acceptance examples and the weapon and suit tables (a formula that leaves out every bullet weapon, or a smoke scenario the join order makes impossible, fails here).
+- **Current state verified.** Every claim in "Current state" and every library behaviour the design relies on (ImGui, SDL, Bazel) is cited from the code or the library source you read, not from memory or MAP alone; names, versions and file locations included.
+- **Probe before ready.** A plan whose design rests on geometry, reach, IK, a manoeuvre, a sign or orientation rule or a search premise carries a probe result (`course_dims`, `runScripted`, `scene_trace`, a measurement over real poses), not only a derived number.
+  A plan that changes body or placement numbers lists every relation test those values must satisfy (reach, clearance, grip, seat) with its current margin.
+  A sketch sentence the coder will copy verbatim is read as a test: if it cannot be asserted, it is a contract gap waiting to happen.
+- **Derived data.** The plan names the data its change invalidates (hold tables, layouts, baked maps, a kernel hash, the snapshot version, STATUS's version block) and puts each into scope or out of scope.
+
+Mechanical rules:
+
+- Playtest steps take the next free `P-<AREA>-<NN>` from `docs/PLAYTEST.md`; issue IDs named in a plan exist (`ls docs/issues`).
+- Scene-script shot times are multiples of 10 ms; the viewer drops others silently.
+- Coder steps never say "with tests" (tests are the tester's) and never ask the coder to merge or rebase on `main` (the orchestrator does that).
+- No acceptance criterion that only the coder's hand-off can show; name a file, a test or a commit message the reviewer can read.
+- Float bounds in a test contract sit one unit inside and outside the boundary, unless the path is fixed-point; range cases respect the wire field's width.
+- When the client mirrors a server rule, the plan names the server function and asks for one shared predicate.
+- A search-driven plan states the expected run time of each search step, prefers analytic placement or coarse-to-fine over brute force, and ranks hard requirements before soft counts in its objective, so "give up" is never cheaper than "meet the requirement".
