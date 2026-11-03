@@ -1369,7 +1369,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     server.assignSpectator(k_ego_agent_id);
     std::uint64_t last_processed_request_id = 0;
     // The session's current movement mode, driven by the constraint_buffer
-    // channel below and preserved across respawn rebuilds. Starts clamped to
+    // channel below and re-pointed by each accepted respawn. Starts clamped to
     // the initial slice until the app requests otherwise.
     MovementConstraint session_constraint = clampedTo(initial_slice);
     std::uint64_t last_constraint_request_id = 0;
