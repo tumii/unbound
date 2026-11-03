@@ -283,11 +283,15 @@ struct AgentGrapple {
 ///   CLAMPED to +/-pi/2) -- the wedge's facing and the tilt of its swing plane
 ///   (kinematics/weapon_pose.hpp's meleeSwingDirection/meleeSwingNormal), the same for
 ///   resolveMeleeHits and every renderer's meleeBladePose.
+///   `deployed`: whether the melee slot's weapon is held out this tick (a weapon that is held out
+///   while its key is held, instead of being swung); false in a freshly spawned state and for
+///   every swung melee weapon. Replicated in every snapshot.
 struct AgentMelee {
     NanosecondI64 swing_remaining_ns = 0 * ns;
     NanosecondI64 cooldown_remaining = 0 * ns;
     std::uint16_t swing_yaw = 0;
     std::int16_t swing_pitch = 0;
+    bool deployed = false;
 };
 
 /// \brief The per-life inventory the loadout screen chose: the weapon in each inventory slot.
