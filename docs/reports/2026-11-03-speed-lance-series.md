@@ -1,6 +1,6 @@
 # Run log: speed lance series (2026-11-03)
 
-Next: D5, O4
+Next: D6, O6
 
 Plans, in run order: speed-lance-1-wire, speed-lance-2-row, speed-lance-3-rules, speed-lance-4-sim, speed-lance-5-visuals (a draft at the start; finished by the planner after plan 4 lands).
 
@@ -10,12 +10,15 @@ Plans, in run order: speed-lance-1-wire, speed-lance-2-row, speed-lance-3-rules,
 - D2: Speed-lance-2-row: the plan left tutorial booths out, but the course and map tests require one booth per weapon. I authorized its coder to add `speed_lance` to `gen_tutorial.py`'s melee row in a free column and regenerate the map, as the wrist crossbow booths did, rather than exempt the lance from the booth list in tutorial code (see O1).
 - D3: I merged speed-lance-2-row while `main` had your uncommitted `docs/backlog/` edits, against the wait-on-dirty-main rule; the merge touched none of those files and they are intact. From here on I wait.
 - D4: I held speed-lance-3-rules for your uncommitted backlog edits, you asked why, and I merged around them: the rule protects a playtest, and no merge touches `docs/backlog/`.
+- D5: Speed-lance-4-sim round 1 also latches `melee_pressed` and `reload_pressed` (ISSUE 26-09-26-13 item (a)), beyond the plan: with the lance a press lost between sampled ticks means holding the key does nothing. Earlier I had also asked its coder to latch `melee_held`.
 
 ## Open points for the developer
 
 - O1: The speed lance has its own tutorial booth in the melee row (D2), with no booth popup. Its spot was the coder's choice; move it if it reads wrong. The critic and the reviewer both note that it stands under the cluster's explosive payload column, a false cue for a kinetic weapon.
-- O2: The blade is labelled "Melee" in the combo and on its booth; next to Shock Lance and Speed Lance it reads as a category (critic, taste, pre-existing).
-- O3: Until plan 4 the loadout card shows the lance with the blade's fixed "per hit 200"; the info page shows a dash for its TTK, the blade a time.
+- O2: The blade is labelled "Melee" in the combo, card and booth; next to Shock Lance and Speed Lance it reads as a category. Both critics flagged it; filed as ISSUE 26-11-03-07.
+- O3: The info page shows a dash for the lance's TTK and only its minimum per hit (100); showing the one-shot speeds there is a follow-up the plan names.
+- O4: The card's "one-shot 103 / 193 / 300 km/h" does not say the numbers are the target's light / medium / heavy, and "per hit 100 + speed²" has no unit; next to the blade's flat 200 the lance can look weaker (critic, taste; the plan fixed the text). Plan 5's rings need the same mapping.
+- O5: On the ground the one-shot needs skiing: a non-skiing body at 96 m/s loses about 28 m/s in 4 ticks to run friction; a skiing charge at 1.15 times the one-shot speed kills a heavy in the test. P-WPN-50 says ski.
 
 ## Plans
 
@@ -36,3 +39,9 @@ Checklist: STATUS touched (format, hash, melee bullet, readout bullet); issues t
 Three header-only leaves define where the lance is (`//unbound/modelling:speed_lance`, `//unbound/kinematics:speed_lance`) and what a hit deals (`//unbound/game:speed_lance`); nothing calls them yet. Low pair, one review round plus a contract-gap round (the pitch range named in `speedLanceAxis`); the plan's smoke wording "charge along the view" was wrong, as the lance sits 7-12 degrees off the view, and its 1 hp doubling tolerance too tight (2 hp).
 MERGED 005c1f9, 536 tests + 2 smoke.
 Checklist: STATUS unchanged (no behaviour change; plan 4 rewrites the melee bullet); issues unchanged (no leftovers); PLAYTEST unchanged (nothing visible); KEYS unchanged; MAP touched (game, modelling, kinematics: the three `speed_lance.hpp` leaves); plan deleted; worktree and branch removed; no journals.
+
+### speed-lance-4-sim
+
+Holding the melee key deploys the speed lance; the first touch along its 3 m axis deals `100 + c * closing^2` armor (one-shot 103 / 193 / 300 km/h on light / medium / heavy), pushes, and retracts it; guns and arm lock while it is out, and the loadout card shows the rule. One fix round: an unused test dep failed the gate, apply mode and the arm lock got tests, three header gaps closed, and the input buffer now latches the melee level and the melee and reload presses (D5). Reviewer and critic mergeable; the tester run was blocked a while by a YAML escape in `tester.md`, which you fixed.
+MERGED 04c7aad, 537 tests + 2 smoke.
+Checklist: STATUS touched (melee bullet, rewritten in place; now 45.5 KB, under 45 KiB); issues touched (26-09-26-13 item (a) closed and retitled with its link, 26-09-20-10 covers the lance push, 26-11-03-07 filed with link); PLAYTEST touched (P-WPN-50); KEYS touched (`bind_melee`); MAP touched (physics `:sim` `speed_lance.hpp`); plan deleted; worktree and branch removed; no journals.

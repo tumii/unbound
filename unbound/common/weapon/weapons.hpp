@@ -37,6 +37,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
         {//
          .type = WeaponType::k_melee,
          .name = "melee",
+         // ISSUE 26-11-03-07 The blade's display name is the slot's name
          .display_name = "Melee",
          .family = "melee",
          .category = WeaponCategoryType::k_melee,

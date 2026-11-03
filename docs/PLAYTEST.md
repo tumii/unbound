@@ -185,6 +185,13 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Loadout screen, wall signs, info page: numbers updated.
 - P-WPN-48 One DPS everywhere (`./play --host`, each suit, 720p and 1080p, then `./play --configure`): pick disc S: the card reads `dps` and `splash dps`, and the same two numbers stand on the wall sign, in the browser loadout tab and on the info page. Grenade launcher L: `splash dps` 563 in all four, `dps` 588. Chaingun S: one number. Railgun (card and sign): no `dps`, `hits` with three numbers, `refill 30 s`. Browser tab, never run in a test: the focused weapon's block starts with its name, and a small gun on the arm prints its lines under the arm line. Wrong: any two places disagree. Over-corrected: the sign truncates; the card fit is already shot. Judge: do `dps` and `splash dps` read as two amounts to add?
 - P-WPN-49 Time-to-kill gaps: open the info page: no blank cell in the weapon table, and the boom blaster, ball launcher, rubber payload, shock lance and railgun say in Notes why numbers are absent. Mortar on heavy reads 5.90 s. In the viewer, tick the mortar and melee: the marker for heavy sits where the sim would (this drawing has never been run). In `./play --host`, swing at a stationary heavy bot and time it against the table. Wrong: more than a swing off.
+- P-WPN-50 Speed lance: `./play --host`, chat `/mode tdm`, `/map rolling_hills`, `/bot spawn 2 1 h`; loadout (L) light suit, melee Speed Lance; HUD speed in km/h. The loadout card reads "one-shot 103 / 193 / 300 km/h".
+  - Ski toward the heavy bot at about 320 km/h, look at it, hold E from about 20 m out. Correct: it dies from one hit before your bodies meet. Wrong: no hit, or a hit only on contact. Over: a hit from well beyond 3 m.
+  - Same at about 150 km/h. Correct: roughly a quarter of its armour, no kill; the lance retracts, and only releasing E and pressing again after 0.7 s hits again. Wrong: a kill, or a second hit while E stays held.
+  - Hold E standing next to the bot: one hit of about 100 armour, then nothing until a new press. Wrong: repeated hits while held.
+  - Hold E and fire, or throw: nothing leaves while E is held; both work after release. Wrong: a shot while held; Over: the gun stays locked after release.
+  - Tap E as briefly as you can: the hit still lands when the bot is within reach. Wrong: taps often do nothing.
+  - Known: no lance is drawn yet; a deploy plays the blade's grip pose on the left forearm.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.

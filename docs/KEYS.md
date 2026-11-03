@@ -25,7 +25,7 @@ Two mechanisms exist:
 | Up + jump + jet (composite) | `bind_up_jump_jet` | unbound |
 | Fire | `bind_fire` | Mouse Left |
 | Throw / place. Utility arm: hold >= 0.5 s spins up, release throws a grenade or places the deployable; with the flag carried, throws the flag. Weapon arm: selects the arm slot. Grapple arm: fires on release; press again to release the rope, in flight or attached | `bind_throw` | F |
-| Melee attack (locks fire and throw for the swing) | `bind_melee` | E, Mouse X2 |
+| Melee attack (locks fire and throw for the swing; holds the speed lance out while held) | `bind_melee` | E, Mouse X2 |
 | Reload (magazine weapons, held magazine not full) | `bind_reload` | R |
 | Jump (elemental; repeat limited by `k_jump_min_interval`, a press during the wait is dropped) | `bind_jump` | unbound |
 | Ski (elemental; with `attach_mode = hold` and `attach_with_ski` it also holds the attach) | `bind_ski` | Space |
