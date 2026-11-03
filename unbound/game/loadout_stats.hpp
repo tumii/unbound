@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -14,15 +15,15 @@
 // per loadout row: the suit's own numbers, the capacity pip rows, each slot's weapon
 // readout and the arm's own line/warning -- every number read straight from the game's own tables
 // (unbound/common/suit/suits.hpp, the unbound/common/weapon tables, and unbound/game's loadout.hpp,
-// arm.hpp, arm_item.hpp, flag.hpp, shield.hpp, shock.hpp and weapon_rating.hpp), never duplicated
-// here (GUIDELINES.md). Pure, renderer-free leaf over //unbound/common and //unbound/game.
+// arm.hpp, arm_item.hpp, flag.hpp, shield.hpp, shock.hpp, weapon_rating.hpp and weapon_ttk.hpp),
+// never duplicated here (GUIDELINES.md). Pure, renderer-free leaf over //unbound/common and
+// //unbound/game.
 namespace unbound {
 inline namespace game {
 
-/// \brief One weapon's readout, every number from `weapon::describe` and the rating leaf
-///   (unbound/game/weapon_rating.hpp), for a screen or a JSON endpoint to show without re-deriving
-///   any
-///   of it.
+/// \brief One weapon's readout, every number from `weapon::describe`, the rating leaf
+///   (unbound/game/weapon_rating.hpp) and the output model (unbound/game/weapon_ttk.hpp), for a
+///   screen or a JSON endpoint to show without re-deriving any of it.
 struct WeaponStats {
     weapon::WeaponType type = weapon::WeaponType::k_none;
     std::string_view name;  ///< `weapon::describe(type).display_name`.
@@ -30,15 +31,17 @@ struct WeaponStats {
         weapon::WeaponCategoryType::k_melee;  ///< `weapon::describe(type).category`.
     weapon::DamageProfile profile =
         weapon::DamageProfile::k_explosive;  ///< `weapon::describe(type).firing.profile`.
-    // ISSUE 26-10-28-08 Loadout screen, browser loadout tab and signs show the rated DPS, not the
-    // sim's
-    double dps = 0.0;           ///< `nominalDps(type)`.
+    double dps = 0.0;         ///< `sustainedDps(type)`; 0 for a row the model does not cover.
+    double splash_dps = 0.0;  ///< `sustainedSplashDps(type)`; 0 for a row without a blast.
+    /// `hitsToKill(k_railgun, suit)` in `k_suits` order for `k_railgun`, all 0 for every other row.
+    std::array<std::int32_t, suit::k_suits.size()> hits_to_kill{};
+    /// `armReloadNs(ArmItem::k_weapon)` in seconds for `k_railgun`, 0 for every other row.
+    double pouch_refill_s = 0.0;
     double shot_damage = 0.0;   ///< `nominalShotDamage(type)`.
     double knockback_ns = 0.0;  ///< `nominalShotImpulse(type)` in N·s (kg·m/s).
     /// `weapon::describe(type).firing.pellets * 1e9 / fire_cooldown_ns`, 0 when `fire_cooldown ==
-    /// 0`. The burst-interval rate, NOT `nominalDps`'s own magazine-cycle-averaged rate for a
-    /// magazine weapon (unbound/game/weapon_rating.hpp's `nominalDps` already covers that number
-    /// separately).
+    /// 0`. The burst-interval rate, NOT `sustainedDps`'s own reload-inclusive rate for a magazine
+    /// weapon.
     double shots_per_second = 0.0;
     double muzzle_speed_kph = 0.0;  ///< `launch_speed_mm_per_second * 3.6 / 1000`.
     /// `yieldPropertiesForWeapon(weapon::projectile(type)).explosion_radius_mm / 1000`, 0 when
@@ -174,9 +177,11 @@ struct LoadoutStats {
 [[nodiscard]] LoadoutStats loadoutStats(Loadout const& loadout);
 
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off
-/// `weapon::describe`,
-///   `unbound/game/weapon_rating.hpp` and `unbound/common/weapon/projectile_properties.hpp`;
-///   `knockback_ns` is
+/// `weapon::describe`, `unbound/game/weapon_rating.hpp`, `unbound/game/weapon_ttk.hpp`,
+///   `unbound/game/arm.hpp` and `unbound/common/weapon/projectile_properties.hpp`.
+/// \detail `dps` is `sustainedDps(t)` and `splash_dps` is `sustainedSplashDps(t)`, so both are 0
+///   for a row outside `isSlotDamageRow`, the railgun and thrown grenades included.
+///   `hits_to_kill` and `pouch_refill_s` are set for `k_railgun` only. `knockback_ns` is
 ///   `nominalShotImpulse(t)` in kg·m/s. Pure.
 /// \pre `t` is a valid `weapon::WeaponType` (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`) whose

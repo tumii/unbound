@@ -99,6 +99,18 @@ struct DirectHit {
 /// \pre `t < weapon::WeaponType::k_count`.
 [[nodiscard]] double sustainedDps(weapon::WeaponType t);
 
+/// \brief `t`'s sustained damage per second from its blasts alone, reloads included: as
+///   `sustainedDps`, with `pellets * blast_hp` per shot in place of `shotHitpoints(t)`.
+/// \detail 0 for a row without a blast, and 0 unless `isSlotDamageRow(t)`. Always at most
+///   `sustainedDps(t)`; equal to it only for a row with `impact_hp == 0`. Pure.
+/// \pre `t < weapon::WeaponType::k_count`.
+[[nodiscard]] double sustainedSplashDps(weapon::WeaponType t);
+
+/// \brief The whole number every readout shows for the DPS value `dps`: `std::llround`, so an
+///   exact tie rounds half away from zero (562.5 shows 563). Every readout goes through this one
+///   rule. Pure.
+[[nodiscard]] std::int64_t shownDps(double dps);
+
 /// \brief The number of shots (for `k_melee`, swings) that kill a fresh `suit`.
 /// \detail For `isSlotDamageRow(t)` or `t == k_railgun`: walks shots in order on a full shield and
 ///   full armor, applying each shot's `pellets` impacts and then its `pellets` blasts as separate

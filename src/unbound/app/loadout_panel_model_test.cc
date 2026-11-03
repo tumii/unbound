@@ -15,6 +15,8 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
+#include "unbound/game/sign_text.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/weapon.hpp"
 
 // loadoutPanelModel is a pure text-line builder over unbound/game/loadout_stats.hpp's LoadoutStats
@@ -283,8 +285,9 @@ TEST(LoadoutPanelModelTest, CardTitlesUseMeleeLabelAndPositionNumbers) {
 TEST(LoadoutPanelModelTest, NonMeleeCardLinesFollowTheDocumentedOrder) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-    std::vector<std::string> const order{"dps ",   "per hit ", "knockback ", "rate ",
-                                         "speed ", "splash ",  "magazine ",  "reload "};
+    std::vector<std::string> const order{"dps ",     "splash dps ", "hits ",  "refill ",
+                                         "per hit ", "knockback ",  "rate ",  "speed ",
+                                         "splash ",  "magazine ",   "reload "};
     for (WeaponCardView const& card : model.weapon_cards) {
         if (card.slot == InventorySlot::k_melee) continue;
         std::size_t next = 0;
@@ -293,10 +296,10 @@ TEST(LoadoutPanelModelTest, NonMeleeCardLinesFollowTheDocumentedOrder) {
             ASSERT_LT(next, order.size()) << card.title << ": " << line.text;
             EXPECT_FALSE(line.delta.has_value());
             EXPECT_EQ(line.sense, DeltaSense::k_neutral);
+            ++next;
         }
         ASSERT_GE(card.lines.size(), 5u);
-        EXPECT_TRUE(card.lines[0].text.starts_with("dps "));
-        EXPECT_TRUE(card.lines[4].text.starts_with("speed "));
+        EXPECT_TRUE(anyLineContains(cardTexts(card), "speed "));
         bool const has_mag = anyLineContains(cardTexts(card), "magazine ");
         EXPECT_EQ(has_mag, anyLineContains(cardTexts(card), "reload ")) << card.title;
     }
@@ -522,13 +525,16 @@ TEST(LoadoutPanelModelTest, PreviewWithMoreKnockbackIsBetterAndLessIsWorse) {
     EXPECT_TRUE(saw_less);
 }
 
-TEST(LoadoutPanelModelTest, RangedCardsThirdLineIsTheKnockbackLine) {
+TEST(LoadoutPanelModelTest, RangedCardsKnockbackLineFollowsThePerHitLine) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     for (WeaponCardView const& card : loadoutPanelModel(row, std::nullopt).weapon_cards) {
         if (card.slot == InventorySlot::k_melee) continue;
-        ASSERT_GE(card.lines.size(), 3u) << card.title;
-        EXPECT_TRUE(card.lines[2].text.starts_with("knockback ")) << card.lines[2].text;
-        EXPECT_TRUE(card.lines[2].text.ends_with(" N\xC2\xB7s")) << card.lines[2].text;
+        auto const per_hit = std::ranges::find_if(
+            card.lines, [](StatLineView const& l) { return l.text.starts_with("per hit "); });
+        ASSERT_NE(per_hit, card.lines.end()) << card.title;
+        ASSERT_NE(per_hit + 1, card.lines.end()) << card.title;
+        EXPECT_TRUE((per_hit + 1)->text.starts_with("knockback ")) << (per_hit + 1)->text;
+        EXPECT_TRUE((per_hit + 1)->text.ends_with(" N\xC2\xB7s")) << (per_hit + 1)->text;
     }
 }
 
@@ -548,11 +554,21 @@ std::string fmt(double v, int decimals) {
 }
 
 std::vector<std::string> expectedWeaponLines(WeaponStats const& w) {
-    std::vector<std::string> lines{
-        "dps " + fmt(w.dps, 0), "per hit " + std::to_string(std::llround(w.shot_damage)),
-        "knockback " + std::to_string(std::llround(w.knockback_ns)) + " N\xC2\xB7s",
-        "rate " + fmt(w.shots_per_second, 2) + "/s",
-        "speed " + fmt(w.muzzle_speed_kph, 0) + " km/h"};
+    std::vector<std::string> lines;
+    if (w.dps != 0) lines.push_back("dps " + std::to_string(shownDps(w.dps)));
+    if (w.splash_dps != 0) lines.push_back("splash dps " + std::to_string(shownDps(w.splash_dps)));
+    if (w.pouch_refill_s != 0) {
+        std::string hits = "hits ";
+        for (std::size_t i = 0; i < w.hits_to_kill.size(); ++i) {
+            hits += (i > 0 ? "/" : "") + std::to_string(w.hits_to_kill[i]);
+        }
+        lines.push_back(hits);
+        lines.push_back("refill " + fmt(w.pouch_refill_s, 0) + " s");
+    }
+    lines.push_back("per hit " + std::to_string(std::llround(w.shot_damage)));
+    lines.push_back("knockback " + std::to_string(std::llround(w.knockback_ns)) + " N\xC2\xB7s");
+    lines.push_back("rate " + fmt(w.shots_per_second, 2) + "/s");
+    lines.push_back("speed " + fmt(w.muzzle_speed_kph, 0) + " km/h");
     if (w.splash_radius_m != 0) lines.push_back("splash " + fmt(w.splash_radius_m, 1) + " m");
     if (w.magazine != 0) {
         lines.push_back("magazine " + std::to_string(w.magazine));
@@ -616,6 +632,198 @@ TEST(LoadoutPanelModelTest, EveryCardLineIsWeaponStatsAtTheDocumentedPrecision) 
     }
     EXPECT_TRUE(saw_arm);
     EXPECT_GT(checked, 0);
+}
+
+// The light default's small position, holding `w`.
+Loadout lightWithSmall(weapon::WeaponType w) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
+    return loadout;
+}
+
+Loadout lightWithArmWeapon(weapon::WeaponType w) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_light);
+    setArmItem(loadout, ArmItem::k_weapon);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+    return loadout;
+}
+
+// The text of `card` up to its "per hit" line, which every ranged card has.
+std::vector<std::string> linesBeforePerHit(WeaponCardView const& card) {
+    std::vector<std::string> out;
+    for (StatLineView const& line : card.lines) {
+        if (line.text.starts_with("per hit ")) return out;
+        out.push_back(line.text);
+    }
+    ADD_FAILURE() << card.title << " has no per hit line";
+    return out;
+}
+
+TEST(LoadoutPanelModelTest, ADiscCardOpensWithDpsThenSplashDps) {
+    weapon::WeaponType const disc = weapon::WeaponType::k_disc_launcher_s;
+    WeaponStats const stats = weaponStats(disc);
+    LoadoutPanelModel const model =
+        loadoutPanelModel({"Light", lightWithSmall(disc)}, std::nullopt);
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_2);
+    ASSERT_NE(card, nullptr);
+    EXPECT_EQ(
+        linesBeforePerHit(*card),
+        (std::vector<std::string>{"dps " + std::to_string(shownDps(stats.dps)),
+                                  "splash dps " + std::to_string(shownDps(stats.splash_dps))}));
+}
+
+TEST(LoadoutPanelModelTest, AChaingunCardOpensWithTheOneDps) {
+    weapon::WeaponType const chaingun = weapon::WeaponType::k_chaingun_s;
+    LoadoutPanelModel const model =
+        loadoutPanelModel({"Light", lightWithSmall(chaingun)}, std::nullopt);
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_2);
+    ASSERT_NE(card, nullptr);
+    EXPECT_EQ(
+        linesBeforePerHit(*card),
+        std::vector<std::string>{"dps " + std::to_string(shownDps(weaponStats(chaingun).dps))});
+}
+
+TEST(LoadoutPanelModelTest, ARailgunCardHasHitsAndRefillAndNoDpsLine) {
+    weapon::WeaponType const railgun = weapon::WeaponType::k_railgun;
+    WeaponStats const stats = weaponStats(railgun);
+    LoadoutPanelModel const model =
+        loadoutPanelModel({"Light", lightWithArmWeapon(railgun)}, std::nullopt);
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_arm);
+    ASSERT_NE(card, nullptr);
+    std::string hits = "hits ";
+    for (std::size_t i = 0; i < stats.hits_to_kill.size(); ++i) {
+        hits += (i > 0 ? "/" : "") + std::to_string(stats.hits_to_kill[i]);
+    }
+    EXPECT_EQ(linesBeforePerHit(*card),
+              (std::vector<std::string>{hits, "refill " + fmt(stats.pouch_refill_s, 0) + " s"}));
+}
+
+// Previews every pair of blast rows a heavy's positions offer: "splash dps" is a more-is-better
+// line, matched against "splash dps" and never against the "splash" radius line.
+TEST(LoadoutPanelModelTest, PreviewWithMoreSplashDpsIsBetterAndLessIsWorse) {
+    bool saw_more = false;
+    bool saw_less = false;
+    Loadout const base = defaultLoadout(suit::SuitType::k_heavy);
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                     InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        if (!suitHasSlot(base.suit, slot)) continue;
+        Loadout cleared = base;
+        cleared.weapons[static_cast<std::size_t>(slot)] = weapon::WeaponType::k_none;
+        for (weapon::WeaponType const occupant : offeredWeapons(cleared, slot)) {
+            if (weaponStats(occupant).splash_dps == 0) continue;
+            Loadout with = cleared;
+            with.weapons[static_cast<std::size_t>(slot)] = occupant;
+            std::int64_t const before = shownDps(weaponStats(occupant).splash_dps);
+            for (weapon::WeaponType const w : offeredWeapons(with, slot)) {
+                if (weaponStats(w).splash_dps == 0) continue;
+                std::int64_t const after = shownDps(weaponStats(w).splash_dps);
+                LoadoutPanelModel const model =
+                    loadoutPanelModel({"Heavy", with}, std::nullopt, SlotPreview{slot, w});
+                WeaponCardView const* card = cardFor(model, slot);
+                ASSERT_NE(card, nullptr);
+                StatLineView const* line = lineWithKey(*card, "splash dps ");
+                ASSERT_NE(line, nullptr) << card->title;
+                if (after == before) {
+                    EXPECT_FALSE(line->delta.has_value()) << line->text;
+                    continue;
+                }
+                ASSERT_TRUE(line->delta.has_value()) << line->text;
+                (after > before ? saw_more : saw_less) = true;
+                EXPECT_EQ(line->delta->front(), after > before ? '+' : '-') << *line->delta;
+                EXPECT_EQ(line->sense, after > before ? DeltaSense::k_better : DeltaSense::k_worse)
+                    << line->text;
+            }
+        }
+    }
+    EXPECT_TRUE(saw_more);
+    EXPECT_TRUE(saw_less);
+}
+
+// A row with a blast previewed over one without: "splash dps" exists on one side only.
+TEST(LoadoutPanelModelTest, SplashDpsPresentOnOneSideHasNoDelta) {
+    Loadout const loadout = lightWithSmall(weapon::WeaponType::k_chaingun_s);
+    ASSERT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_weapon_2,
+                                  weapon::WeaponType::k_disc_launcher_s));
+    LoadoutPanelModel const model = loadoutPanelModel(
+        {"Light", loadout}, std::nullopt,
+        SlotPreview{InventorySlot::k_weapon_2, weapon::WeaponType::k_disc_launcher_s});
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_2);
+    ASSERT_NE(card, nullptr);
+    StatLineView const* line = lineWithKey(*card, "splash dps ");
+    ASSERT_NE(line, nullptr);
+    EXPECT_FALSE(line->delta.has_value());
+    EXPECT_EQ(line->sense, DeltaSense::k_neutral);
+}
+
+// The railgun previewed over another arm weapon: hits never has a delta, and refill exists on one
+// side only.
+TEST(LoadoutPanelModelTest, RailgunPreviewHasNoDeltaOnHitsOrRefill) {
+    Loadout const loadout = lightWithArmWeapon(weapon::WeaponType::k_disc_launcher_s);
+    ASSERT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_railgun));
+    LoadoutPanelModel const model =
+        loadoutPanelModel({"Light", loadout}, std::nullopt,
+                          SlotPreview{InventorySlot::k_arm, weapon::WeaponType::k_railgun});
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_arm);
+    ASSERT_NE(card, nullptr);
+    for (std::string const key : {"hits ", "refill "}) {
+        StatLineView const* line = lineWithKey(*card, key);
+        ASSERT_NE(line, nullptr) << key;
+        EXPECT_FALSE(line->delta.has_value()) << key;
+        EXPECT_EQ(line->sense, DeltaSense::k_neutral) << key;
+    }
+}
+
+// What follows `prefix` on the line starting with it, or empty without such a line.
+std::string valueAfter(std::vector<std::string> const& lines, std::string const& prefix) {
+    for (std::string const& line : lines) {
+        if (line.starts_with(prefix)) return line.substr(prefix.size());
+    }
+    return {};
+}
+
+// Every slot row, placed straight in a position whatever the option filter offers: the card's text
+// and the sign's text carry one shownDps number per line, and a row without the value has neither
+// line.
+TEST(LoadoutPanelModelTest, CardAndSignRoundEveryDpsToOneNumber) {
+    int checked = 0;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (!isSlotDamageRow(w)) continue;
+        Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+        loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+        LoadoutPanelModel const model = loadoutPanelModel({"Heavy", loadout}, std::nullopt);
+        WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_1);
+        ASSERT_NE(card, nullptr) << i;
+        std::vector<std::string> const texts = cardTexts(*card);
+        std::vector<std::string> const sign =
+            signLines(SignContent{.source = SignSource::k_weapon_stats, .weapon = w});
+        std::string const dps = std::to_string(shownDps(sustainedDps(w)));
+        EXPECT_EQ(valueAfter(texts, "dps "), dps) << card->title;
+        EXPECT_EQ(valueAfter(sign, "DPS "), dps) << card->title;
+        double const splash = sustainedSplashDps(w);
+        std::string const shown_splash = splash > 0 ? std::to_string(shownDps(splash)) : "";
+        EXPECT_EQ(valueAfter(texts, "splash dps "), shown_splash) << card->title;
+        EXPECT_EQ(valueAfter(sign, "SPLASH DPS "), shown_splash) << card->title;
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(LoadoutPanelModelTest, CardAndSignShowTheSameRailgunHitsAndRefill) {
+    weapon::WeaponType const railgun = weapon::WeaponType::k_railgun;
+    LoadoutPanelModel const model =
+        loadoutPanelModel({"Light", lightWithArmWeapon(railgun)}, std::nullopt);
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_arm);
+    ASSERT_NE(card, nullptr);
+    std::vector<std::string> const texts = cardTexts(*card);
+    std::vector<std::string> const sign =
+        signLines(SignContent{.source = SignSource::k_weapon_stats, .weapon = railgun});
+    EXPECT_FALSE(valueAfter(texts, "hits ").empty());
+    EXPECT_EQ(valueAfter(texts, "hits "), valueAfter(sign, "HITS "));
+    std::string refill = valueAfter(sign, "REFILL ");
+    ASSERT_TRUE(refill.ends_with(" S")) << refill;
+    refill.back() = 's';
+    EXPECT_EQ(valueAfter(texts, "refill "), refill);
 }
 
 // A magazine weapon previewed over a non-magazine occupant: its magazine and reload lines exist on

@@ -1718,6 +1718,28 @@ function appendLoadoutBlock(right, lines) {
   right.append(block);
 }
 
+// A weapon's stat lines, the same ones and in the same order as app/loadout_panel_model.hpp's card.
+function loadoutWeaponCardLines(weapon) {
+  const lines = [];
+  if (weapon.dps > 0) lines.push('dps ' + weapon.dps);
+  if (weapon.splash_dps > 0) lines.push('splash dps ' + weapon.splash_dps);
+  if (weapon.refill_s > 0) {
+    lines.push('hits ' + weapon.hits_to_kill.join('/'));
+    lines.push('refill ' + Math.round(weapon.refill_s) + ' s');
+  }
+  lines.push('per hit ' + Math.round(weapon.shot_damage));
+  lines.push('knockback ' + Math.round(weapon.knockback_ns) + ' N·s');
+  // Two decimals, not one -- a slow-firing weapon's own rate (e.g. the mortar's 0.4762/s)
+  // would otherwise round coarsely enough that rate * per-hit visibly disagrees with dps.
+  lines.push('rate ' + weapon.rate.toFixed(2) + '/s');
+  lines.push('speed ' + Math.round(weapon.speed_kph) + ' km/h');
+  if (weapon.splash_m > 0) lines.push('splash ' + weapon.splash_m.toFixed(1) + ' m');
+  if (weapon.magazine > 0) {
+    lines.push('magazine ' + weapon.magazine + ', reload ' + weapon.reload_s.toFixed(1) + ' s');
+  }
+  return lines;
+}
+
 function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armWeaponToken,
                                   chassisToken, payloadToken, focusSlot, meleeToken) {
   right.innerHTML = '';
@@ -1758,22 +1780,13 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
     const weapon = token !== 'none' ? loadoutWeaponInfo(token) : null;
     if (weapon) {
       weaponLines.push(weapon.name);
-      weaponLines.push('dps ' + Math.round(weapon.dps));
-      weaponLines.push('per hit ' + Math.round(weapon.shot_damage));
-      weaponLines.push('knockback ' + Math.round(weapon.knockback_ns) + ' N·s');
-      // Two decimals, not one -- a slow-firing weapon's own rate (e.g. the mortar's 0.4762/s)
-      // would otherwise round coarsely enough that rate * per-hit visibly disagrees with dps.
-      weaponLines.push('rate ' + weapon.rate.toFixed(2) + '/s');
-      weaponLines.push('speed ' + Math.round(weapon.speed_kph) + ' km/h');
-      if (weapon.splash_m > 0) weaponLines.push('splash ' + weapon.splash_m.toFixed(1) + ' m');
-      if (weapon.magazine > 0) {
-        weaponLines.push('magazine ' + weapon.magazine + ', reload ' +
-                         weapon.reload_s.toFixed(1) + ' s');
-      }
+      weaponLines.push(...loadoutWeaponCardLines(weapon));
     }
   }
 
   const armLines = [loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloadToken)];
+  const armWeapon = armItemToken === 'weapon' ? loadoutWeaponInfo(armWeaponToken) : null;
+  if (armWeapon) armLines.push(...loadoutWeaponCardLines(armWeapon));
 
   appendLoadoutBlock(right, suitLines);
   appendLoadoutBlock(right, capacityLines);

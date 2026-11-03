@@ -90,14 +90,18 @@ struct LoadoutPanelModel {
 ///   `display name` = `weapon::describe(w).display_name`, label "Melee" for `k_melee`, the
 ///   position number the left column shows ("1".."4", counting only positions the suit has) for
 ///   a numbered position, "Arm" for `k_arm`. A non-melee card's lines, read off `weaponStats(w)`,
-///   are in order "dps <dps>", "per hit <shot_damage>", "knockback <knockback_ns> N·s" (U+00B7),
+///   are in order "dps <dps>" (omitted when `dps == 0`), "splash dps <splash_dps>" (omitted when
+///   `splash_dps == 0`), "hits <l>/<m>/<h>" (`hits_to_kill`, slash-joined) and "refill
+///   <pouch_refill_s> s" (both omitted when `pouch_refill_s == 0`, so only the railgun has them),
+///   "per hit <shot_damage>", "knockback <knockback_ns> N·s" (U+00B7),
 ///   "rate <shots_per_second>/s", "speed <muzzle_speed_kph> km/h", "splash <splash_radius_m> m"
 ///   (omitted when `splash_radius_m == 0`), then "magazine <magazine>" and "reload
 ///   <magazine_reload_s> s" (both omitted when `magazine == 0`). Every number is rounded to an
 ///   integer except `shots_per_second` (two decimals) and `splash_radius_m`/`magazine_reload_s`
-///   (one decimal), as `snprintf` "%.Nf" prints them; the per-hit and knockback values are first
-///   rounded half away from zero (`llround`, so 810.5 prints "811"), matching the browser panel's
-///   `Math.round`. The melee card's lines are
+///   (one decimal), as `snprintf` "%.Nf" prints them; dps and splash dps are first rounded by
+///   `shownDps` (half away from zero, so 562.5 prints "563"), and the refill, per-hit and knockback
+///   values by `llround` (so 810.5 prints "811"), matching the browser panel. The melee card's
+///   lines are
 ///   `meleeStatLines(w)` without its first (name) line, for the blade and the shock lance alike. A
 ///   card is `focused` exactly when its slot equals `focused_slot`; a `focused_slot` without a card
 ///   focuses nothing.
@@ -110,8 +114,9 @@ struct LoadoutPanelModel {
 ///   `delta` = the preview's displayed value minus the occupant's displayed value (both as printed
 ///   at the line's precision), printed at that precision with an explicit ASCII sign, `+` or
 ///   `-` ("+12", "-3", "+0.25"); when that difference is zero the line has no delta. Sense is
-///   `k_better` when the change is an increase for dps, per hit, knockback, rate, speed, splash
-///   and magazine or a decrease for reload, else `k_worse`. A line present on only one side, every
+///   `k_better` when the change is an increase for dps, splash dps, per hit, knockback, rate,
+///   speed, splash and magazine or a decrease for reload and refill, else `k_worse`. The hits line
+///   never has a delta. A line present on only one side, every
 ///   line of a melee preview, and every line of a preview into an empty slot has no delta and
 ///   `k_neutral` sense; a preview equal to the occupant therefore yields no deltas. Pure.
 [[nodiscard]] LoadoutPanelModel loadoutPanelModel(

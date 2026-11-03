@@ -55,6 +55,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 
 namespace unbound {
 
@@ -372,7 +373,12 @@ std::string loadoutTablesJson() {
             << ",\"name\":" << jsonString(std::string(w.name))
             << ",\"category\":" << jsonString(std::string(slotCategoryToken(w.category)))
             << ",\"profile\":" << jsonString(std::string(damageProfileToken(w.profile)))
-            << ",\"dps\":" << w.dps << ",\"shot_damage\":" << w.shot_damage
+            << ",\"dps\":" << shownDps(w.dps) << ",\"splash_dps\":" << shownDps(w.splash_dps)
+            << ",\"hits_to_kill\":[";
+        for (std::size_t s = 0; s < w.hits_to_kill.size(); ++s) {
+            out << (s > 0 ? "," : "") << w.hits_to_kill[s];
+        }
+        out << "],\"refill_s\":" << w.pouch_refill_s << ",\"shot_damage\":" << w.shot_damage
             << ",\"knockback_ns\":" << w.knockback_ns << ",\"rate\":" << w.shots_per_second
             << ",\"speed_kph\":" << w.muzzle_speed_kph << ",\"splash_m\":" << w.splash_radius_m
             << ",\"magazine\":" << static_cast<int>(w.magazine)
