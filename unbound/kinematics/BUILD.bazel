@@ -428,3 +428,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# left_hand.hpp's four predicates and the busy gate of laserWanted / nextLaserWarmup.
+cc_test(
+    name = "left_hand_test",
+    srcs = ["left_hand_test.cc"],
+    deps = [
+        ":left_hand",
+        ":tuning",
+        ":wrist_laser",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
