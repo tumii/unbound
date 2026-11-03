@@ -127,6 +127,7 @@ SummaryRow rowQualifyingForEverything() {
     r.stats.slowest_grab = highlight(1);
     r.stats.quickest_conversion = highlight(1);
     r.stats.longest_conversion = highlight(1);
+    r.stats.longest_pass = highlight(1);
     r.stats.longest_midair_kill = highlight(1);
     r.stats.longest_midair_hit = highlight(2);
     r.stats.best_damage_window = highlight(1);
@@ -150,8 +151,9 @@ TEST(PickAwardsTest, CtfAndOtherModesHaveTheirOwnKindSetsInAwardOrder) {
         kindsOf(pickAwards(ModeKind::k_ctf, rows)),
         (std::vector<AwardKind>{AwardKind::k_fastest_grab, AwardKind::k_slowest_grab,
                                 AwardKind::k_quickest_conversion, AwardKind::k_longest_conversion,
-                                AwardKind::k_longest_midair_kill, AwardKind::k_longest_midair_hit,
-                                AwardKind::k_most_midairs, AwardKind::k_best_damage_window}));
+                                AwardKind::k_longest_pass, AwardKind::k_longest_midair_kill,
+                                AwardKind::k_longest_midair_hit, AwardKind::k_most_midairs,
+                                AwardKind::k_best_damage_window}));
     for (ModeKind const mode : k_all_mode_kinds) {
         if (mode == ModeKind::k_ctf) continue;
         EXPECT_EQ(kindsOf(pickAwards(mode, rows)),
@@ -200,6 +202,53 @@ TEST(PickAwardsTest, HardestToKillDividesByOneWithoutDeaths) {
     rows[1].base.deaths = 5;
     EXPECT_EQ(awardOf(pickAwards(ModeKind::k_tdm, rows), AwardKind::k_hardest_to_kill)->agent_id,
               1u);
+}
+
+// --- k_longest_pass -------------------------------------------------------------------
+
+TEST(PickAwardsLongestPassTest, NoRowWithAPassGivesNoAward) {
+    std::vector<SummaryRow> rows{rowOf(1), rowOf(2)};
+    rows[0].stats.fastest_grab = highlight(3000);
+    EXPECT_FALSE(awardOf(pickAwards(ModeKind::k_ctf, rows), AwardKind::k_longest_pass));
+}
+
+TEST(PickAwardsLongestPassTest, TheOnlyRowWithAPassWinsWithItsHighlightAsTheMoment) {
+    std::vector<SummaryRow> rows{rowOf(1), rowOf(2)};
+    rows[1].stats.longest_pass = StatHighlight{1'450'000'000, tickFromNanos(70), 1, true};
+    auto const award = awardOf(pickAwards(ModeKind::k_ctf, rows), AwardKind::k_longest_pass);
+    ASSERT_TRUE(award);
+    EXPECT_EQ(award->agent_id, 2u);
+    EXPECT_EQ(award->value, rows[1].stats.longest_pass.value);
+    EXPECT_EQ(award->moment, rows[1].stats.longest_pass);
+}
+
+TEST(PickAwardsLongestPassTest, TheLongerOfTwoPassesWins) {
+    std::vector<SummaryRow> rows{rowOf(1), rowOf(2)};
+    rows[0].stats.longest_pass = highlight(2'000'000'000, 10);
+    rows[1].stats.longest_pass = highlight(900'000'000, 5);
+    auto const award = awardOf(pickAwards(ModeKind::k_ctf, rows), AwardKind::k_longest_pass);
+    ASSERT_TRUE(award);
+    EXPECT_EQ(award->agent_id, 1u);
+    EXPECT_EQ(award->value, 2'000'000'000);
+}
+
+TEST(PickAwardsLongestPassTest, EqualPassesGoToTheEarlierMoment) {
+    std::vector<SummaryRow> rows{rowOf(1), rowOf(2)};
+    rows[0].stats.longest_pass = highlight(1'000'000'000, 80);
+    rows[1].stats.longest_pass = highlight(1'000'000'000, 30);
+    auto const award = awardOf(pickAwards(ModeKind::k_ctf, rows), AwardKind::k_longest_pass);
+    ASSERT_TRUE(award);
+    EXPECT_EQ(award->agent_id, 2u);
+}
+
+TEST(PickAwardsLongestPassTest, NoOtherModeGivesIt) {
+    std::vector<SummaryRow> rows{rowOf(1)};
+    rows[0].stats.longest_pass = highlight(1'000'000'000);
+    for (ModeKind const mode : k_all_mode_kinds) {
+        if (mode == ModeKind::k_ctf) continue;
+        EXPECT_FALSE(awardOf(pickAwards(mode, rows), AwardKind::k_longest_pass))
+            << static_cast<int>(mode);
+    }
 }
 
 }  // namespace

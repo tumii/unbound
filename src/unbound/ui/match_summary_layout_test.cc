@@ -440,6 +440,16 @@ TEST(MatchSummaryLayoutTest, ConversionIsMinutesSecondsTenthsTruncated) {
     EXPECT_EQ(valueText(AwardKind::k_longest_conversion, 9'999'999'999), "0:09.9");
 }
 
+TEST(MatchSummaryLayoutTest, LongestPassIsLabelledLongestPass) {
+    EXPECT_EQ(awardLabel(AwardKind::k_longest_pass), "Longest pass");
+}
+
+TEST(MatchSummaryLayoutTest, LongestPassIsSecondsAndTenthsTruncated) {
+    EXPECT_EQ(valueText(AwardKind::k_longest_pass, 0), "0.0 s");
+    EXPECT_EQ(valueText(AwardKind::k_longest_pass, 1'450'000'000), "1.4 s");
+    EXPECT_EQ(valueText(AwardKind::k_longest_pass, 12'099'999'999), "12.0 s");
+}
+
 TEST(MatchSummaryLayoutTest, MidairDistanceRoundsHalfUpToMetres) {
     EXPECT_EQ(valueText(AwardKind::k_longest_midair_kill, 12'499), "12 m");
     EXPECT_EQ(valueText(AwardKind::k_longest_midair_hit, 12'500), "13 m");
