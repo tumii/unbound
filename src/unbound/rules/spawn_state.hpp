@@ -40,7 +40,6 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   never inherited from a previous life.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert). `loadout.suit` is
 ///   a valid suit (`< suit::SuitType::k_count`, see suit::describe).
-/// \todo ISSUE 26-08-04-12 Local-play respawn path: spawn rules, bot pouches, rebuild timing
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout, NanosecondI64 spawn_hold);
 

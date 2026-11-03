@@ -1321,6 +1321,247 @@ TEST(StepMatchTest, KillsBankDuringIntermission) {
     EXPECT_EQ(out.next.team_scores[2], ended.team_scores[2] + 1);
 }
 
+// ============================================================================
+// stepMatch: teamless kills and lives
+// ============================================================================
+
+// The arena preset with the clocks the test needs: no warmup, no time limit, a long
+// intermission, and the score limit of the test's own.
+ModeRules teamlessKillsRules(std::uint32_t score_limit) {
+    ModeRules r = rulesFor(ModeKind::k_arena);
+    r.score_limit = score_limit;
+    r.time_limit_s = 0;
+    r.warmup_s = 0;
+    r.intermission_s = 1000;
+    return r;
+}
+
+// Teamless rules gone live at t = 0 with agents 1, 2, 3 on team 0.
+struct Teamless {
+    GameMap map = flatFloor();
+    WorldState world = worldAt(atSeconds(0), {body(1, 0), body(2, 0), body(3, 0)});
+    MatchState match;
+    explicit Teamless(ModeRules const& rules) {
+        match = step(withRules(rules, map, world), {}, map, world).next;
+        EXPECT_EQ(match.phase, MatchPhase::k_live);
+    }
+    MatchStep kills(std::vector<DeathEvent> list) {
+        world.tick = oneTickAfter(world.tick);
+        MatchStep out = step(match, deaths(std::move(list)), map, world);
+        match = out.next;
+        return out;
+    }
+};
+
+std::int64_t killsOf(MatchState const& m, std::uint64_t id) {
+    auto const it = m.agent_kills.find(id);
+    return it == m.agent_kills.end() ? 0 : it->second;
+}
+
+TEST(StepMatchTeamlessKillsTest, EachNonSelfKillAddsOneToTheKillersTally) {
+    Teamless f(teamlessKillsRules(100));
+    f.kills({DeathEvent{.killer = 1, .victim = 2}, DeathEvent{.killer = 1, .victim = 3}});
+    f.kills({DeathEvent{.killer = 2, .victim = 1}});
+    EXPECT_EQ(killsOf(f.match, 1), 2);
+    EXPECT_EQ(killsOf(f.match, 2), 1);
+    EXPECT_EQ(killsOf(f.match, 3), 0);
+}
+
+TEST(StepMatchTeamlessKillsTest, TalliesWhoseSumReachesTheLimitKeepTheMatchLive) {
+    Teamless f(teamlessKillsRules(3));
+    f.kills({DeathEvent{.killer = 1, .victim = 2}, DeathEvent{.killer = 1, .victim = 3}});
+    MatchStep const out = f.kills({DeathEvent{.killer = 2, .victim = 1}});
+    EXPECT_EQ(out.next.phase, MatchPhase::k_live);
+    EXPECT_FALSE(firstOf(out.events, MatchEventKind::k_match_end).has_value());
+}
+
+TEST(StepMatchTeamlessKillsTest, OneAgentReachingTheLimitEndsTheMatchNamingThatAgent) {
+    Teamless f(teamlessKillsRules(2));
+    f.kills({DeathEvent{.killer = 2, .victim = 1}});
+    MatchStep const below = f.kills({DeathEvent{.killer = 3, .victim = 1}});
+    ASSERT_EQ(below.next.phase, MatchPhase::k_live);
+    MatchStep const out = f.kills({DeathEvent{.killer = 3, .victim = 2}});
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 3u);
+    EXPECT_EQ(end->winner_team, 0);
+}
+
+TEST(StepMatchTeamlessKillsTest, TwoAgentsPassingTheLimitInOneStepNameTheHigherTally) {
+    Teamless f(teamlessKillsRules(2));
+    f.kills({DeathEvent{.killer = 1, .victim = 3}, DeathEvent{.killer = 2, .victim = 3}});
+    MatchStep const out =
+        f.kills({DeathEvent{.killer = 1, .victim = 3}, DeathEvent{.killer = 2, .victim = 3},
+                 DeathEvent{.killer = 2, .victim = 1}});
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 2u);
+    EXPECT_EQ(end->winner_team, 0);
+}
+
+TEST(StepMatchTeamlessKillsTest, TwoAgentsReachingTheLimitWithEqualTalliesNameNobody) {
+    Teamless f(teamlessKillsRules(2));
+    f.kills({DeathEvent{.killer = 1, .victim = 3}, DeathEvent{.killer = 2, .victim = 3}});
+    MatchStep const out =
+        f.kills({DeathEvent{.killer = 1, .victim = 3}, DeathEvent{.killer = 2, .victim = 3}});
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 0u);
+    EXPECT_EQ(end->winner_team, 0);
+}
+
+TEST(StepMatchTeamlessKillsTest, AZeroScoreLimitNeverEndsTheMatchByKills) {
+    Teamless f(teamlessKillsRules(0));
+    for (int i = 0; i < 20; ++i) {
+        MatchStep const out = f.kills({DeathEvent{.killer = 1, .victim = 2}});
+        ASSERT_EQ(out.next.phase, MatchPhase::k_live);
+        EXPECT_FALSE(firstOf(out.events, MatchEventKind::k_match_end).has_value());
+    }
+}
+
+TEST(StepMatchTeamlessKillsTest, ASelfKillDoesNotChangeTheTally) {
+    Teamless f(teamlessKillsRules(100));
+    f.kills({DeathEvent{.killer = 1, .victim = 2}});
+    std::map<std::uint64_t, std::int64_t> const before = f.match.agent_kills;
+    f.kills({DeathEvent{.killer = 1, .victim = 1}, DeathEvent{.killer = 2, .victim = 2}});
+    EXPECT_EQ(f.match.agent_kills, before);
+}
+
+TEST(StepMatchTeamlessKillsTest, WarmupKillsBankAndGoingLiveEmptiesTheTally) {
+    GameMap const map = flatFloor();
+    ModeRules rules = teamlessKillsRules(100);
+    rules.warmup_s = 1;
+    std::vector<PlayerState> const bodies = {body(1, 0), body(2, 0)};
+    MatchState const warm = withRules(rules, map, worldAt(atSeconds(0), bodies));
+    ASSERT_EQ(warm.phase, MatchPhase::k_warmup);
+    MatchStep const banked = step(warm, deaths({DeathEvent{.killer = 1, .victim = 2}}), map,
+                                  worldAt(atSeconds(0), bodies));
+    ASSERT_EQ(banked.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(killsOf(banked.next, 1), 1);
+    MatchStep const live = step(banked.next, {}, map, worldAt(atSeconds(1), bodies));
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    EXPECT_TRUE(live.next.agent_kills.empty());
+}
+
+TEST(StepMatchTeamlessKillsTest, IntermissionKillsBankAndTheNextWarmupEmptiesTheTally) {
+    ModeRules rules = teamlessKillsRules(1);
+    rules.intermission_s = 1;
+    Teamless f(rules);
+    f.kills({DeathEvent{.killer = 1, .victim = 2}});
+    ASSERT_EQ(f.match.phase, MatchPhase::k_intermission);
+    TickPoint const ended = f.world.tick;
+    MatchStep const banked = f.kills({DeathEvent{.killer = 2, .victim = 1}});
+    ASSERT_EQ(banked.next.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(killsOf(banked.next, 2), 1);
+    f.world.tick = atNs(toNanos(ended) + k_second_ns);
+    MatchStep const warm = step(f.match, {}, f.map, f.world);
+    ASSERT_EQ(warm.next.phase, MatchPhase::k_warmup);
+    EXPECT_TRUE(warm.next.agent_kills.empty());
+}
+
+TEST(StepMatchTeamlessKillsTest, SetModeRulesEmptiesTheTally) {
+    Teamless f(teamlessKillsRules(100));
+    f.kills({DeathEvent{.killer = 1, .victim = 2}});
+    ASSERT_FALSE(f.match.agent_kills.empty());
+    MatchState const reset =
+        act(f.match, SetModeRules{teamlessKillsRules(100)}, f.map, f.world).next;
+    EXPECT_TRUE(reset.agent_kills.empty());
+}
+
+TEST(StepMatchTeamlessKillsTest, TeamKillsLeaveTheTallyEmptyAndTheTeamLimitStillEnds) {
+    GameMap const map = flatFloor();
+    ModeRules rules = teamKillsRules();
+    rules.score_limit = 2;
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const live = liveContinuous(rules, map, world);
+    world.tick = atSeconds(1);
+    MatchStep const one = step(live, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world);
+    EXPECT_TRUE(one.next.agent_kills.empty());
+    ASSERT_EQ(one.next.phase, MatchPhase::k_live);
+    world.tick = atSeconds(2);
+    MatchStep const two =
+        step(one.next, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world);
+    EXPECT_TRUE(two.next.agent_kills.empty());
+    EXPECT_EQ(two.next.phase, MatchPhase::k_intermission);
+    std::optional<MatchEventData> const end = firstOf(two.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->winner_team, 1);
+}
+
+TEST(StepMatchTeamlessLivesTest, LivesNeverEndTheMatchAndTheTimeLimitDoesWithNoWinner) {
+    GameMap const map = flatFloor();
+    ModeRules rules = teamlessKillsRules(3);
+    rules.scoring = ScoringKind::k_lives;
+    rules.time_limit_s = 2;
+    MatchState m = step(withRules(rules, map, worldAt(atSeconds(0), {body(1, 0)})), {}, map,
+                        worldAt(atSeconds(0), {body(1, 0)}))
+                       .next;
+    ASSERT_EQ(m.phase, MatchPhase::k_live);
+    m = step(m, deaths({DeathEvent{.killer = 1, .victim = 1}}), map,
+             worldAt(atNs(k_physics_tick_ns)))
+            .next;
+    for (TickPoint t : {atNs(2 * k_physics_tick_ns), atSeconds(1), oneTickBefore(atSeconds(2))}) {
+        MatchStep const out = step(m, {}, map, worldAt(t));
+        ASSERT_EQ(out.next.phase, MatchPhase::k_live);
+        EXPECT_FALSE(firstOf(out.events, MatchEventKind::k_match_end).has_value());
+        m = out.next;
+    }
+    MatchStep const out = step(m, {}, map, worldAt(atSeconds(2)));
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->winner_team, 0);
+}
+
+// ============================================================================
+// killLimitWinner
+// ============================================================================
+
+MatchState arenaWithKills(std::uint32_t score_limit, std::map<std::uint64_t, std::int64_t> kills) {
+    MatchState m = withRules(teamlessKillsRules(score_limit), flatFloor(), worldAt(atSeconds(0)));
+    m.agent_kills = std::move(kills);
+    return m;
+}
+
+TEST(KillLimitWinnerTest, TheOneAgentAtTheLimitWins) {
+    EXPECT_EQ(killLimitWinner(arenaWithKills(3, {{4, 3}, {5, 1}})),
+              std::optional<std::uint64_t>{4});
+    EXPECT_EQ(killLimitWinner(arenaWithKills(3, {{4, 5}, {5, 3}})), std::optional<std::uint64_t>{4})
+        << "the highest tally wins when two pass the limit";
+}
+
+TEST(KillLimitWinnerTest, TheEgoAgentZeroIsAValidWinner) {
+    EXPECT_EQ(killLimitWinner(arenaWithKills(2, {{k_ego_agent_id, 2}, {5, 1}})),
+              std::optional<std::uint64_t>{k_ego_agent_id});
+}
+
+TEST(KillLimitWinnerTest, NobodyBelowTheLimitOrOnASharedTopTally) {
+    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {{4, 2}, {5, 2}})).has_value());
+    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {{4, 3}, {5, 3}})).has_value());
+    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {})).has_value());
+}
+
+TEST(KillLimitWinnerTest, NobodyWithAZeroScoreLimit) {
+    EXPECT_FALSE(killLimitWinner(arenaWithKills(0, {{4, 50}})).has_value());
+}
+
+TEST(KillLimitWinnerTest, NobodyInAnotherMode) {
+    GameMap const map = flatFloor();
+    ModeRules team = teamKillsRules();
+    team.score_limit = 1;
+    MatchState t = withRules(team, map, worldAt(atSeconds(0)));
+    t.agent_kills = {{4, 5}};
+    EXPECT_FALSE(killLimitWinner(t).has_value());
+    ModeRules lives = teamlessKillsRules(1);
+    lives.scoring = ScoringKind::k_lives;
+    MatchState l = withRules(lives, map, worldAt(atSeconds(0)));
+    l.agent_kills = {{4, 5}};
+    EXPECT_FALSE(killLimitWinner(l).has_value());
+}
+
 TEST(StepMatchTest, AnIntermissionWithTooFewEntrantsAbandonsTheMatchIntoWarmup) {
     LiveRound r(duelRules(), {1, 2});
     MatchStep const ended = r.advance(deaths({DeathEvent{.killer = 1, .victim = 2}}));
