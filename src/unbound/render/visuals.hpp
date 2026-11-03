@@ -718,6 +718,7 @@ struct MatchBannerViewer {
             }
             return MatchBanner{MatchBannerKind::k_round_over, k_banner_neutral_color, "ROUND OVER"};
         case MatchEventKind::k_match_end:
+            // ISSUE 26-11-03-23 agent id 0 doubles as nobody (the ego can be the subject).
             if (event.winner_team == 0 && event.subject_agent == 0) {
                 return MatchBanner{MatchBannerKind::k_match_draw, k_banner_neutral_color,
                                    "MATCH DRAW"};
