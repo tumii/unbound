@@ -247,11 +247,11 @@ struct MatchStep {
 /// \detail Never mutates the world; reads bodies through the same working roster as stepMatch.
 ///   `events` is always empty, `accepted` true and `team_id` 0 unless stated. Per action:
 ///   - SetModeRules: rules replaced; phase live for k_roam, else warmup; phase_start_tick =
-///     round_start_tick = now; round index, eliminations, pending events, overtime (incl.
-///     the spent flag and overtime_start_tick), match over/winner cleared; team_scores =
-///     startingScores(rules); the map reset (map_start_tick = now, matches_played 0, match_wins
-///     cleared, map_over and map_deciding false, map_winner 0); zone owners = the
-///     map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
+///     round_start_tick = now; round index, eliminations, pending events, `ready` (and
+///     `ready_forced` false), overtime (incl. the spent flag and overtime_start_tick), match
+///     over/winner cleared; team_scores = startingScores(rules); the map reset (map_start_tick =
+///     now, matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner 0);
+///     zone owners = the map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
 ///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
 ///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire,
 ///     flag_return_s in ns). Teams, ladder and parity are kept.
