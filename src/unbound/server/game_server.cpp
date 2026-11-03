@@ -136,6 +136,8 @@ void GameServer::applyEdits(std::vector<WorldEdit> const& edits) {
                     refillPouchesForNewRound();
                 } else if constexpr (std::is_same_v<Edit, ResetFlags>) {
                     m_world.flags = initialFlags(m_map);
+                    // ISSUE 26-11-03-19 flag arm release written twice (also
+                    // physics/flag_step.cpp).
                     for (PlayerState& agent : m_world.agents) {
                         if (agent.live.arm.item != ArmItem::k_flag) continue;
                         agent.live.arm.item = armItemForWeapon(agent.spawn.arm_weapon);
