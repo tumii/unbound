@@ -144,6 +144,7 @@ cc_library(
         "//src/unbound/world",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_rate",
+        "//src/unbound/world:map_catalog",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/game:voice_line",
