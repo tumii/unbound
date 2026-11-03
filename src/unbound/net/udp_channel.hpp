@@ -43,8 +43,9 @@ namespace unbound {
 ///     given byte (the app's Hello) may admit a new peer, and every other
 ///     stranger datagram is dropped -- so a stray packet can neither open a slot
 ///     nor reach the protocol layer.
-///   - Admission token: setLatchFilter also mints a random per-session secret
-///     and starts requiring a token derived from it. The token itself is NOT
+///   - Admission token: every channel mints a random per-session secret at
+///     construction; setLatchFilter turns on token enforcement for admission
+///     (out-of-band queries require the token always). The token itself is NOT
 ///     one shared value -- it is bound to the sender's exact (address, port),
 ///     so a token minted for one address is worthless presented from another
 ///     (see m_session_secret and udp_channel.cpp's tokenForAddress). A Hello
@@ -99,7 +100,9 @@ class UdpChannel : public Channel {
     ///   and `request.size() + 8 <= k_max_datagram_bytes`; a violation sends nothing.
     /// \detail A first query (no token yet) draws the server's challenge; receive() consumes it
     ///   and learns the token, so the caller's next sendQuery is answered. Callers resend until
-    ///   the reply arrives. Counts towards bytesSent like any datagram.
+    ///   the reply arrives. Counts towards bytesSent like any datagram. receive() treats ANY
+    ///   9-byte datagram from the peer whose first byte is the challenge tag 0x00 as a challenge:
+    ///   it is never delivered and its last 8 bytes replace the learned token.
     void sendQuery(std::vector<std::byte> const& request);
 
     /// \brief True iff \p host is a dotted-quad IPv4 literal connectTo accepts ("10.0.0.2").
@@ -127,7 +130,7 @@ class UdpChannel : public Channel {
     ///   setLatchFilter was called. Per query datagram of n bytes from address A:
     ///   - n < 9 (shorter than the request byte plus the token): dropped, no reply.
     ///   - the last 8 bytes equal A's token: answered with `responder()`'s bytes, fragmented as
-    ///     every outgoing payload is.
+    ///     every outgoing payload is and carrying no token trailer.
     ///   - otherwise: answered with the 9-byte token challenge (the challenge tag byte, then A's
     ///     token, little-endian) and nothing else, so a reply to an unverified sender is never
     ///     longer than its request.
@@ -135,6 +138,8 @@ class UdpChannel : public Channel {
     ///   different bytes coexist. A non-peer datagram whose first byte has no responder is
     ///   dropped as before. A token-less Hello still draws the 9-byte challenge whatever its
     ///   length: the challenge is the only reply an unverified sender can get anywhere.
+    ///   The challenge tag is byte 0x00, which no MessageType uses. No responder reply may be a
+    ///   9-byte datagram starting with 0x00: a connectTo querier would take it for a challenge.
     void setQueryResponder(std::uint8_t request_first_byte,
                            std::function<std::vector<std::byte>()> responder);
 
