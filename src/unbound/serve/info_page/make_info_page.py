@@ -434,7 +434,6 @@ def grenade_note(weapons):
             f'<a href="#equipment/weapon-table">weapon table</a> give their numbers.</p>')
 
 
-# ISSUE 26-10-31-00 Pistol and shotgun draw the same graph line
 SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}
 LEAD_FAMILIES = ('disc_launcher', 'chaingun', 'grenade_launcher')
 GRAPH_COLUMNS = ('SA', 'S', 'M', 'L')
@@ -494,6 +493,29 @@ def graph_rows(weapons):
         title = family_title(sized) if sized else cells['SA']['display_name']
         result.append((title, cells))
     return result
+
+
+def graph_marked(weapons):
+    """Names of the graphed weapons drawn with o marks, as a set. Walking `graph_rows(weapons)` in
+    row order (columns SA, S, M, L within a row), a weapon whose (color, column) pair an earlier
+    weapon of the walk already has is marked; the first weapon with a pair is not.
+    Raises ValueError naming the three weapons when a third weapon repeats a pair, since marks
+    separate only two lines. Raises what graph_rows raises."""
+    seen = {}
+    marked = set()
+    for _, cells in graph_rows(weapons):
+        for column in GRAPH_COLUMNS:
+            w = cells.get(column)
+            if w is None:
+                continue
+            earlier = seen.setdefault((w['color'], column), [])
+            if len(earlier) == 2:
+                raise ValueError(f'{earlier[0]}, {earlier[1]} and {w["name"]} share colour '
+                                 f'{w["color"]} and column {column}; o marks separate only two')
+            if earlier:
+                marked.add(w['name'])
+            earlier.append(w['name'])
+    return marked
 
 
 def shot_tick(shot_ticks, k):
@@ -578,9 +600,11 @@ def render_graph_matrix(weapons):
     """The viewer's check-mark matrix: head row SA S M L (buttons toggling their column), one row
     per `graph_rows` entry (a head button toggling its row), each filled cell a checkbox with
     `data-weapon` = name and title and aria-label = display name, labelled by a swatch in the
-    weapon's colour and its column's line style; the M column starts checked."""
+    weapon's colour and its column's line style, with class `marked` added for a weapon in
+    `graph_marked(weapons)`; the M column starts checked. Raises what graph_marked raises."""
     head = ''.join(f'<th><button type="button" class="matrix-col" data-col="{c}">{c}</button></th>'
                    for c in GRAPH_COLUMNS)
+    marked = graph_marked(weapons)
     body = []
     for title, cells in graph_rows(weapons):
         tds = []
@@ -591,9 +615,10 @@ def render_graph_matrix(weapons):
                 continue
             name = esc(w['display_name'])
             checked = ' checked' if column == 'M' else ''
+            mark = ' marked' if w['name'] in marked else ''
             tds.append(f'<td><label title="{name}"><input type="checkbox" '
                        f'data-weapon="{esc(w["name"])}" data-col="{column}" title="{name}" '
-                       f'aria-label="{name}"{checked}><span class="swatch line-{column.lower()}" '
+                       f'aria-label="{name}"{checked}><span class="swatch line-{column.lower()}{mark}" '
                        f'style="color:{esc(w["color"])}"></span></label></td>')
         body.append(f'<tr><th><button type="button" class="matrix-row">{esc(title)}</button></th>'
                     f'{"".join(tds)}</tr>')
@@ -601,12 +626,25 @@ def render_graph_matrix(weapons):
             f'<tbody>{"".join(body)}</tbody></table>')
 
 
+def render_graph_suit_toggles(suits):
+    """The viewer's suit line toggles: `<p class="graph-suits">suit lines` followed by one
+    `<label><input type="checkbox" data-suit="{name}" checked> {display_name}</label>` per suit,
+    in the order of `suits`, each name and display name escaped, then `</p>`. Every box starts
+    checked."""
+    boxes = ''.join(f'<label><input type="checkbox" data-suit="{esc(s["name"])}" checked> '
+                    f'{esc(s["display_name"])}</label>' for s in suits)
+    return f'<p class="graph-suits">suit lines{boxes}</p>'
+
+
 def graph_json(stats):
     """The viewer's data as a JSON string, graphed weapons only, with '</' written as '<\\/':
     {tick_s, full_falloff_fraction, shield, suits: [{name, display_name, kill_hp, armor,
-    armor_damage_reduction}], weapons: [{name, display_name, column, color, shot_ticks, pellets, impact_hp, blast_hp, impact_delay_ticks, blast_delay_ticks,
-    blast_radius_m}]}."""
+    armor_damage_reduction}], weapons: [{name, display_name, column, color, shot_ticks, pellets,
+    impact_hp, blast_hp, impact_delay_ticks, blast_delay_ticks, blast_radius_m, marked}]}. `marked`
+    is true exactly for the names in `graph_marked(stats['weapons'])`, else false. Raises what
+    graph_marked raises."""
     g = stats['global']
+    marked = graph_marked(stats['weapons'])
     data = {
         'tick_s': g['tick_s'],
         'full_falloff_fraction': g['full_falloff_fraction'],
@@ -620,7 +658,8 @@ def graph_json(stats):
                      'impact_hp': w['impact_hp'], 'blast_hp': w['blast_hp'],
                      'impact_delay_ticks': w['impact_delay_ticks'],
                      'blast_delay_ticks': w['blast_delay_ticks'],
-                     'blast_radius_m': w['blast_radius_m']}
+                     'blast_radius_m': w['blast_radius_m'],
+                     'marked': w['name'] in marked}
                     for w in graphed_weapons(stats['weapons'])],
     }
     return json.dumps(data, separators=(',', ':')).replace('</', '<\\/')
@@ -798,6 +837,7 @@ def render_stats(stats):
         'WEAPONS_DEPLOYABLE': render_weapon_group(weapons, 'deployable'),
         'GRENADE_NOTE': grenade_note(weapons),
         'WEAPON_GRAPH_MATRIX': render_graph_matrix(weapons),
+        'WEAPON_GRAPH_SUITS': render_graph_suit_toggles(suits),
         'WEAPON_GRAPH_DATA': graph_json(stats),
         'WEAPON_TABLE': weapon_table(weapons, suits),
     }

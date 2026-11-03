@@ -83,5 +83,36 @@ class WeaponTableTest(unittest.TestCase):
                       notes_of(weapon_display('railgun')))
 
 
+class WeaponGraphTest(unittest.TestCase):
+    def page(self):
+        with open(generated('info.html')) as f:
+            return f.read()
+
+    def test_no_two_graphed_weapons_share_colour_column_and_mark(self):
+        text = self.page()
+        start = text.index('id="weapon-graph-data">') + len('id="weapon-graph-data">')
+        data = json.loads(text[start:text.index('</script>', start)])
+        keys = [(w['color'], w['column'], w['marked']) for w in data['weapons']]
+        self.assertEqual(len(keys), len(set(keys)), keys)
+
+    def test_one_suit_box_per_suit(self):
+        boxes = SuitBoxes()
+        boxes.feed(self.page())
+        self.assertEqual(sorted(boxes.suits), sorted(s['name'] for s in STATS['suits']))
+
+
+class SuitBoxes(html.parser.HTMLParser):
+    """The data-suit values of every input on a page."""
+
+    def __init__(self):
+        super().__init__()
+        self.suits = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'input' and 'data-suit' in attrs:
+            self.suits.append(attrs['data-suit'])
+
+
 if __name__ == '__main__':
     unittest.main()
