@@ -22,19 +22,23 @@ struct Melee {
     I32 energy_cost = 0;  ///< paid per committed swing, 0 is free
 };
 
+/// @brief The blade's swing (`k_melee`): 2.5 m reach, a 120 degree arc, 200 kg*m/s push, a
+///        250 ms swing, free. The speed lance carries the same numbers.
+inline constexpr Melee k_blade_melee{.range = 2500.0 * mm,
+                                     .half_angle_cos = 0.5,
+                                     .hit_impulse = 200.0 * kg * m / s,
+                                     .swing = 250'000'000 * ns,
+                                     .energy_cost = 0};
+
 /// @brief \ref Melee of every melee weapon
 /// @details the shock lance's hit_impulse is half the blade's, following the shock payload's half
-///          push
+///          push; the speed lance's entry is `k_blade_melee` itself
 inline constexpr std::array k_melee_extensions =
     std::to_array<ExtensionEntry<WeaponType, Melee>>(  //
         {
             {//
              .key = WeaponType::k_melee,
-             .value = {.range = 2500.0 * mm,
-                       .half_angle_cos = 0.5,
-                       .hit_impulse = 200.0 * kg * m / s,
-                       .swing = 250'000'000 * ns,
-                       .energy_cost = 0}},
+             .value = k_blade_melee},
             {//
              .key = WeaponType::k_shock_lance,
              .value = {.range = 2500.0 * mm,
@@ -42,6 +46,9 @@ inline constexpr std::array k_melee_extensions =
                        .hit_impulse = 100.0 * kg * m / s,
                        .swing = 250'000'000 * ns,
                        .energy_cost = 250}},
+            {//
+             .key = WeaponType::k_speed_lance,
+             .value = k_blade_melee},
         });
 
 }  // namespace weapon

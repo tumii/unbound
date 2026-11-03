@@ -29,11 +29,10 @@ namespace unbound::app {
 ///   covers "empty"). Filtering by what actually fits a suit/position happens in the loadout screen
 ///   (`weaponFitsLoadout`), not in this schema. The melee choices are
 ///   every `weapon::k_weapons` row whose own catalogue category IS melee, in table order (today:
-///   `melee`, `shock_lance`) -- no `none` entry, the melee slot may never sit empty. The arm
-///   weapon's choices are `none` plus every `weapon::k_weapons` row that is
-///   `arm_only` or whose own category is small (the arm slot's own fixed capacity), in table
-///   order: the railgun (`arm_only`) plus every small-category weapon (a chaingun S...); never a
-///   side arm.
+///   `melee`, `shock_lance`, `speed_lance`) -- no `none` entry, the melee slot may never sit empty.
+///   The arm weapon's choices are `none` plus every `weapon::k_weapons` row that is `arm_only` or
+///   whose own category is small (the arm slot's own fixed capacity), in table order: the railgun
+///   (`arm_only`) plus every small-category weapon (a chaingun S...); never a side arm.
 void installLoadoutChoices();
 
 /// \brief A loadout's config tokens: the `loadouts` domain's per-loadout fields other than its

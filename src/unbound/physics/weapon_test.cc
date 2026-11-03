@@ -88,10 +88,11 @@ TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
     EXPECT_EQ(none.firing.hit_impulse, 0.0 * kg * mm / s);
 }
 
-TEST(WeaponTableTest, EveryRowButNoneAndTheTwoMeleeSlotWeaponsHasAtLeastOnePellet) {
+TEST(WeaponTableTest, EveryRowButNoneAndTheMeleeSlotWeaponsHasAtLeastOnePellet) {
     for (weapon::WeaponDescription const& spec : weapon::k_weapons) {
         if (spec.type == weapon::WeaponType::k_none || spec.type == weapon::WeaponType::k_melee ||
             spec.type == weapon::WeaponType::k_shock_lance ||
+            spec.type == weapon::WeaponType::k_speed_lance ||
             spec.type == weapon::WeaponType::k_grapple ||
             spec.type == weapon::WeaponType::k_protector ||
             spec.type == weapon::WeaponType::k_flag_throw ||
