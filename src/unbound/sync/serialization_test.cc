@@ -2322,6 +2322,29 @@ TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersArmRoundTrip) {
     EXPECT_EQ(restored.agents[0].spawn.arm_weapon, weapon::WeaponType::k_protector);
 }
 
+// FlagLive::plant_normal on the k_attach_normal_scale grid, and its default, round-trip
+// bit-identically.
+TEST(SerializationTest, FlagPlantNormalOnTheGridRoundTripsBitIdentically) {
+    std::vector<Vec3<double>> const normals = {
+        {0.6, 0.0, 0.8}, {0.0, -0.5, 0.866}, FlagLive{}.plant_normal};
+    WorldState world = makeVariedWorld();
+    world.flags.clear();
+    for (Vec3<double> const& n : normals) {
+        FlagState flag = makeFlagAlpha();
+        flag.live.plant_normal = n;
+        world.flags.push_back(flag);
+    }
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+
+    ASSERT_EQ(restored.flags.size(), normals.size());
+    for (std::size_t i = 0; i < normals.size(); ++i) {
+        EXPECT_EQ(restored.flags[i].live.plant_normal.x, normals[i].x) << i;
+        EXPECT_EQ(restored.flags[i].live.plant_normal.y, normals[i].y) << i;
+        EXPECT_EQ(restored.flags[i].live.plant_normal.z, normals[i].z) << i;
+    }
+}
+
 // Flags ride even a lean (agents-only) snapshot -- a carried flag moves every tick, so it can
 // never be an optional section the way projectiles/explosions/deployables are.
 TEST(SerializationTest, LeanAgentsOnlySnapshotStillCarriesFlags) {
