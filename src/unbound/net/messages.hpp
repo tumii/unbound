@@ -592,6 +592,7 @@ TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);
 /// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a team_id that
 /// is neither in [0, k_max_teams] nor k_spectator_team, or a forced byte other than 0 or 1.
 TeamAssignedData decodeTeamAssigned(std::vector<std::byte> const& datagram);
+/// \todo ISSUE 26-11-03-13 Some net decoders have no Doxygen
 ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);

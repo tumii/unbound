@@ -1,6 +1,6 @@
 # PLAN-commands-2-internal-maps: internal-testing-only maps and `/dev_test_map`
 
-Status: ready (starts after `PLAN-commands-1-force` merges: it edits the same `chat_commands` files and builds on `/force map`)
+Status: ready (plan 1 of the series, `/force`, has landed)
 Pair: normal (one pure leaf plus a filesystem read in `world`, a context field in `server`, three call sites in `app/session.cpp`, and a data file shipped through two BUILD packages; no sim, wire or threading change)
 Backlog source: docs/backlog/commands-and-voting.md, verbatim:
 
@@ -12,7 +12,7 @@ This plan delivers the tag, the command filter and `/dev_test_map`. The dropdown
 Concept sources: none (no `guidance/` row covers map catalogues or commands). No deviation file applies.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Part 2 of the commands series (the list is in `PLAN-commands-1-force.md`). Plan 3 (host dropdown) and plan 9 (votes) read the catalogue built here.
+Part 2 of the commands series (plan 1, `/force` and `/help`, has landed; the grammar is in `docs/KEYS.md` "Chat commands"). Plan 3 (host dropdown) and plan 9 (votes) read the catalogue built here.
 
 Decisions taken with the developer:
 - The tag lives in a manifest, `maps/internal_maps.txt`, one stem per line, shipped as data beside the `.fpsmap` files. Maps are discovered by file name only, and loading up to 32 MB per map to read a tag at startup is not acceptable. A field in the map JSON would need a format change.
@@ -21,7 +21,7 @@ Decisions taken with the developer:
 Decisions taken by the planner (the developer may veto at review):
 - "Not reachable via the /map command" covers `/map` (the listing) and `/force map` (the change): neither lists or matches an internal map. A needle that matches only internal maps answers "no map matches '<needle>'", so it does not reveal them.
 - `/dev_test_map` is top level, not under `/force`. It works like the old `/map`: no needle lists every map, internal ones included; a needle changes the map. It is not in `k_chat_command_help`; its Doxygen documents it.
-- The server config `map_path` is not checked against the manifest, so an internal map stays a valid startup map. The defaults move to `drop` in `PLAN-default-drop-duel` (a listed map), independent of this plan.
+- The server config `map_path` is not checked against the manifest, so an internal map stays a valid startup map. The defaults are `drop` (a listed map), independent of this plan.
 - A missing or unreadable manifest marks nothing internal. A listed stem with no `.fpsmap` is ignored at runtime. A test pins that every listed stem names a baked map, so a typo fails the build.
 
 ## Goal
@@ -184,7 +184,7 @@ Each step builds and passes on its own.
 2. Data: `maps/internal_maps.txt`, the `//maps:internal_maps` filegroup, `app/BUILD.bazel` data on `:main` and `:server_main`, `dist/BUILD.bazel` (`:data_maps`, `:layout_test` data), `dist/layout_test.py`.
 3. `server/chat_commands.hpp/.cpp`: `all_map_names`, `/dev_test_map`, the `map_names` wording. `GameHost::setMapCatalog(MapCatalog)`, `m_map_catalog`, `routeChatOrCommand`, `server/BUILD.bazel` (`game_host` gains `//src/unbound/world:map_catalog`). `app/session.cpp`'s three call sites. Move existing tests that call `setMapCatalog(std::vector…)` or build `CommandContext` positionally to the new shapes in this step (`grep -rn 'setMapCatalog\|CommandContext{' src`).
 
-Must run after `PLAN-commands-1-force`. Disjoint from the speed-lance and wrist-laser plans.
+Plan 1 has landed. Disjoint from the speed-lance and wrist-laser plans.
 
 ## Out of scope / follow-ups
 
