@@ -287,12 +287,38 @@ void foldCapture(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEven
     run = FlagRun{};
 }
 
+/// \brief Step 4d of foldMatchStatsStep: a throw, a catch or a clearing event of flag `index`.
+void foldPass(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent const& event,
+              std::size_t index, TickPoint now) {
+    std::optional<FlagThrow>& last = tracker.memory.flag_throws[index];
+    std::uint32_t const launches = in.after.flags[index].live.launches;
+    if (event.kind == FlagEventKind::k_thrown) {
+        last = FlagThrow{event.agent, now, launches};
+        return;
+    }
+    if (event.kind == FlagEventKind::k_grabbed && event.origin == FlagEventOrigin::k_air &&
+        last.has_value() && last->launches == launches) {
+        std::uint64_t const thrower = last->thrower;
+        std::uint8_t const team = teamOf(in.match, thrower);
+        if (event.agent == thrower || (team != 0 && teamOf(in.match, event.agent) == team)) {
+            std::int64_t const hang = (now - last->tick).numerical_value_in(ns);
+            for (MatchStatsTable* table : tablesOf(tracker)) {
+                keepLarger(table->rows[thrower].longest_pass, hang, now, event.agent);
+            }
+        }
+    }
+    last.reset();
+}
+
 /// \brief Step 4 of foldMatchStatsStep: every flag event.
 void foldFlags(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint now) {
     for (FlagEvent const& event : in.events.flags) {
         std::optional<std::size_t> const index = flagIndexOf(in, event);
         if (!index.has_value()) continue;
         if (tracker.memory.flag_runs.size() <= *index) tracker.memory.flag_runs.resize(*index + 1);
+        if (tracker.memory.flag_throws.size() <= *index) {
+            tracker.memory.flag_throws.resize(*index + 1);
+        }
         switch (event.kind) {
             case FlagEventKind::k_grabbed:
                 foldGrab(tracker, in, event, *index, now);
@@ -307,6 +333,7 @@ void foldFlags(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint 
             case FlagEventKind::k_thrown:
                 break;
         }
+        foldPass(tracker, in, event, *index, now);
     }
 }
 
@@ -385,6 +412,7 @@ void pruneMemory(StatsMemory& memory, StatsStepInputs const& in) {
     std::erase_if(memory.lives,
                   [&](auto const& entry) { return !findAgent(in.after, entry.first).has_value(); });
     memory.flag_runs.resize(in.after.flags.size());
+    memory.flag_throws.resize(in.after.flags.size());
     std::erase_if(memory.damage_windows, [](auto const& entry) { return entry.second.empty(); });
 }
 
@@ -415,6 +443,9 @@ void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in) {
     }
     if (tracker.memory.flag_runs.size() < in.after.flags.size()) {
         tracker.memory.flag_runs.resize(in.after.flags.size());
+    }
+    if (tracker.memory.flag_throws.size() < in.after.flags.size()) {
+        tracker.memory.flag_throws.resize(in.after.flags.size());
     }
     for (FireEvent const& fire : in.events.fires) {
         tracker.memory.rounds[fire.projectile_id] =
@@ -448,6 +479,7 @@ void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from) {
     mergeHighlight(into.slowest_grab, from.slowest_grab, false);
     mergeHighlight(into.quickest_conversion, from.quickest_conversion, false);
     mergeHighlight(into.longest_conversion, from.longest_conversion, true);
+    mergeHighlight(into.longest_pass, from.longest_pass, true);
     mergeHighlight(into.longest_midair_hit, from.longest_midair_hit, true);
     mergeHighlight(into.longest_midair_kill, from.longest_midair_kill, true);
     mergeHighlight(into.best_damage_window, from.best_damage_window, true);
@@ -468,6 +500,7 @@ void clearStatsLivesAndWindows(StatsMemory& memory) {
     memory.damage_windows.clear();
     memory.last_grab_by_team.fill(std::nullopt);
     memory.last_grab_of_team.fill(std::nullopt);
+    std::ranges::fill(memory.flag_throws, std::nullopt);
 }
 
 std::vector<SummaryRow> buildSummaryRows(MatchStatsTable const& table, std::size_t max_rows,
