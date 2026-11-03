@@ -43,6 +43,8 @@ struct SpeedLanceAxis {
 ///   `direction` is unit, points from the tuck point toward the tip, and lies within 20 degrees of
 ///   `f` for every suit. Translating `live.body.position` translates all three points; turning
 ///   `view_yaw` turns them about the vertical through the feet. Pure.
+/// \todo ISSUE 26-11-03-09 The speed lance passes through the wielder's leg when looking steeply
+/// down
 [[nodiscard]] inline SpeedLanceAxis speedLanceAxis(PlayerState const& state) {
     Vec3<Length> const eye = eyePoint(state);
     Vec3<double> const forward = aimDirFromViewAngles(state);
