@@ -1060,9 +1060,10 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
 
     ASSERT_EQ(damage.size(), 1u);
-    EXPECT_EQ(damage[0].amount, shockHitpoints(1000, 1.0));
-    EXPECT_EQ(suit::describe(suit::SuitType::k_light).armor - agents[0].live.vitals.armor,
-              shockHitpoints(1000, 1.0));
+    suit::SuitDescription const& light = suit::describe(suit::SuitType::k_light);
+    std::int32_t const removed = shockHitpoints(1000, 1.0) - light.armor_damage_reduction;
+    EXPECT_EQ(damage[0].amount, removed);
+    EXPECT_EQ(light.armor - agents[0].live.vitals.armor, removed);
     EXPECT_EQ(agents[0].live.vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
 
@@ -3210,7 +3211,7 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileI
         projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].live.velocity});
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].live.vitals.armor;
-    EXPECT_EQ(damage, predicted);
+    EXPECT_EQ(damage, predicted - suit::describe(suit).armor_damage_reduction);
 }
 
 TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImpactDamage) {
@@ -3240,7 +3241,7 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
         projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].live.velocity});
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].live.vitals.armor;
-    EXPECT_EQ(damage, predicted);
+    EXPECT_EQ(damage, predicted - suit::describe(suit).armor_damage_reduction);
 }
 
 // A direct hit

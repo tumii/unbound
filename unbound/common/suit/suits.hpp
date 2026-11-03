@@ -35,7 +35,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .height = 1800 * mm,
          .radius = 300 * mm,
          .armor = 500,
-         .armor_damage_reduction = 0,
+         .armor_damage_reduction = 1,
          .energy = 1000,
          .energy_regen_per_second = 500,
          // 50 % of the pool
@@ -56,7 +56,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .height = 2000 * mm,
          .radius = 500 * mm,
          .armor = 1500,
-         .armor_damage_reduction = 0,
+         .armor_damage_reduction = 2,
          .energy = 2000,
          .energy_regen_per_second = 750,
          // 65 % of the pool
@@ -77,7 +77,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .height = 2200 * mm,
          .radius = 700 * mm,
          .armor = 3500,
-         .armor_damage_reduction = 0,
+         .armor_damage_reduction = 4,
          .energy = 4000,
          .energy_regen_per_second = 1000,
          // 80 % of the pool

@@ -213,7 +213,7 @@ ProjectileState roundAt(WorldState const& world, std::uint64_t id, std::int64_t 
 WorldState twoHitWorld(int shield) {
     WorldState world;
     world.tick = tickFromNanos(0);
-    PlayerState target = makeAgent(0.0, 0.0, k_target, suit::SuitType::k_heavy);
+    PlayerState target = makeAgent(0.0, 0.0, k_target, suit::SuitType::k_light);
     target.spawn.team_id = 1;
     target.live.vitals.shield = shield;
     world.agents = {target};
@@ -278,6 +278,32 @@ TEST(StepWorldSamplesTest, AnUnhurtAgentHasNoBlockAndNoYaw) {
     ASSERT_NE(sample, nullptr);
     EXPECT_FALSE(sample->shield_blocked);
     EXPECT_FALSE(sample->damage_yaw.has_value());
+}
+
+// The same slow rounds hurt a light with an empty shield and stay within a heavy's reduction: the
+// heavy is hit (its regen gate moves) yet nothing is removed, so no event and no blocked sample.
+TEST(StepWorldSamplesTest, AFullyReducedHitEmitsNoDamageEventAndSetsLastDamage) {
+    auto const hits_on = [](WorldStepEvents const& events) {
+        int hits = 0;
+        for (DamageEvent const& d : events.damage) hits += d.target_agent == k_target ? 1 : 0;
+        return hits;
+    };
+    ASSERT_GT(hits_on(stepOnce(twoHitWorld(0))), 0) << "test setup: the rounds hit a light";
+
+    WorldState heavy = twoHitWorld(0);
+    heavy.agents[0].spawn.suit_type = suit::SuitType::k_heavy;
+    heavy.agents[0].live.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor;
+    heavy.agents[0].live.vitals.last_damage = std::nullopt;
+    WorldState next;
+    WorldStepEvents const events = stepOnce(heavy, &next);
+
+    EXPECT_EQ(hits_on(events), 0);
+    ASSERT_EQ(next.agents.size(), 1U);
+    EXPECT_EQ(next.agents[0].live.vitals.armor, suit::describe(suit::SuitType::k_heavy).armor);
+    EXPECT_TRUE(next.agents[0].live.vitals.last_damage.has_value());
+    PresentationSample const* sample = sampleFor(events, k_target);
+    ASSERT_NE(sample, nullptr);
+    EXPECT_FALSE(sample->shield_blocked);
 }
 
 TEST(StepWorldSamplesTest, AnAgentThatDiedThisStepGetsNoSample) {
