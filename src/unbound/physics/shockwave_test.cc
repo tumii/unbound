@@ -412,6 +412,31 @@ TEST(ApplyShockwavePushesTest, APlantedFlagGetsOnePlantedFlagPushPerPart) {
     EXPECT_TRUE(planted.empty());
 }
 
+// The same part, the same sweep: a free flag round's gain and a planted flag's push differ in
+// magnitude by the ratio of the flying and planted shares.
+TEST(ApplyShockwavePushesTest, FreeAndPlantedFlagPushesDifferByTheShareRatio) {
+    std::vector<ProjectileState> rounds{partSweeping(-1000, 0),
+                                        freeFlagRound(flagProjectileId(0, 1))};
+    std::vector<PlayerState> agents;
+    push(rounds, agents);
+    double const free_gain = magnitudeMmS(rounds[1].live.velocity);
+    ASSERT_GT(free_gain, 0.0) << "setup: the free round is pushed";
+
+    std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
+    FlagState flag;
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::vector<FlagState> const flags{flag};
+    std::vector<DamageEvent> damage;
+    std::vector<PlantedFlagPush> planted;
+    applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), {}, {}, damage, planted);
+    ASSERT_EQ(planted.size(), 1U);
+    Vec3d const d = planted[0].velocity_delta;
+    double const ratio = k_flag_impulse_scale / k_planted_flag_impulse_scale;
+    // The free round's velocity is rounded per component to whole mm/s.
+    EXPECT_NEAR(std::hypot(d.x, d.y, d.z) * ratio, free_gain, 1.0 * ratio);
+}
+
 TEST(UnearthPlantedFlagsTest, AShockwavePushJoinsTheUnearthSum) {
     auto planted_world = [] {
         WorldState w;
