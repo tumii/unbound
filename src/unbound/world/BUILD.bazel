@@ -256,6 +256,10 @@ cc_library(
 cc_test(
     name = "map_catalog_test",
     srcs = ["map_catalog_test.cc"],
+    data = [
+        "//maps:all_fpsmaps",
+        "//maps:internal_maps",
+    ],
     deps = [
         ":map_catalog",
         "@googletest//:gtest",

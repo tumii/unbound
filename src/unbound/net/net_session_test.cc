@@ -2599,7 +2599,8 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.configureServerInfo("test", "maps/testbed.fpsmap", 8, true);
-    host.setMapCatalog({"testbed", "cave"});  // "cave" is the unique second stem asked for below
+    host.setMapCatalog({{"cave", "testbed"},
+                        {"cave", "testbed"}});  // "cave" is the unique second stem asked for below
 
     std::uint64_t const joiner_id = handshakeJoiner(host, link, link.client());
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
