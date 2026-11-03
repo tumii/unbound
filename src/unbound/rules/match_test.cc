@@ -2238,6 +2238,16 @@ TEST(ReadyTallyTest, OneTeamShortFailsTheWholeWarmup) {
     EXPECT_TRUE(readyPassed(readyAll(m, {3})));
 }
 
+TEST(ReadyTallyTest, FourTeamsEachNeedTheirOwnMajority) {
+    ModeRules rules = readyTeamRules();
+    rules.team_count = 4;
+    MatchState const m =
+        readyAll(readyWarmup(rules, {{1, 4}, {2, 3}, {3, 2}, {4, 1}, {5, 4}}), {1, 2, 3, 4});
+    EXPECT_EQ(readyTally(m), (std::vector<ReadyTally>{{1, 1, 1}, {2, 1, 1}, {3, 1, 1}, {4, 2, 1}}));
+    EXPECT_FALSE(readyPassed(m));
+    EXPECT_TRUE(readyPassed(readyAll(m, {5})));
+}
+
 TEST(ReadyTallyTest, RowsAscendByTeamId) {
     MatchState const m = readyWarmup(readyTeamRules(), {{1, 2}, {2, 1}});
     std::vector<ReadyTally> const rows = readyTally(m);
