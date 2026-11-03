@@ -103,8 +103,8 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The event-log line `event` shows a viewer on `viewer_team` (with stable id
-///   `viewer_agent`), or nullopt for the round-taxonomy kinds (0-4), k_overtime and k_map_end,
-///   which the match banner shows instead.
+///   `viewer_agent`), or nullopt for the round-taxonomy kinds (0-4), k_overtime, k_map_end and
+///   k_countdown, which the match banner shows instead.
 /// \detail Texts (name segments carry the id noted in brackets; a "flag" segment is always tinted
 ///   `SegmentTint::k_team` with `tint_value = event.winner_team` -- never "your"/"enemy"/a colour
 ///   word):
@@ -150,6 +150,7 @@ namespace detail {
         case MatchEventKind::k_elimination:
         case MatchEventKind::k_overtime:
         case MatchEventKind::k_map_end:
+        case MatchEventKind::k_countdown:
             return std::nullopt;
         case MatchEventKind::k_kill: {
             bool const numbered = isNumberedTeam(viewer_team);
