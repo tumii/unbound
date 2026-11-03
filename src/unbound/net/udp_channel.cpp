@@ -90,6 +90,16 @@ bool hasValidToken(std::byte const* data, std::size_t n, std::uint64_t token) {
     return n >= k_token_bytes && getTokenLE(data + (n - k_token_bytes)) == token;
 }
 
+// The 9-byte out-of-band token challenge: the reserved tag, then `token` little-endian. The only
+// reply an unverified sender ever gets (a token-less Hello or an unverified query).
+std::vector<std::byte> challengeDatagram(std::uint64_t token) {
+    std::vector<std::byte> challenge;
+    challenge.reserve(1 + k_token_bytes);
+    challenge.push_back(k_token_challenge_tag);
+    putTokenLE(challenge, token);
+    return challenge;
+}
+
 }  // namespace
 
 UdpChannel::UdpChannel(std::uint16_t local_port)
@@ -217,6 +227,21 @@ std::vector<std::vector<std::byte>> UdpChannel::wireDatagrams(std::vector<std::b
     return datagrams;
 }
 
+void UdpChannel::setQueryResponder(std::uint8_t request_first_byte,
+                                   std::function<std::vector<std::byte>()> responder) {
+    m_query_responders[request_first_byte] = std::move(responder);
+}
+
+void UdpChannel::sendQuery(std::vector<std::byte> const& request) {
+    if (!m_peers_fixed || m_peers.empty() || request.empty() || request[0] == k_fragment_tag ||
+        request.size() + k_token_bytes > k_max_datagram_bytes) {
+        return;
+    }
+    std::vector<std::byte> datagram = request;
+    putTokenLE(datagram, m_learned_token.value_or(0));
+    sendToAddress(m_peers.front().addr, m_peers.front().port, datagram);
+}
+
 void UdpChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
     for (Peer const& p : m_peers) {
         if (p.id != peer) continue;
@@ -307,9 +332,21 @@ std::vector<Datagram> UdpChannel::receive() {
             if (un >= 1 && buf[0] == k_fragment_tag) continue;
             // Out-of-band query (server browser ping, minimap overview query, ...): answer the
             // sender directly, never admit, never deliver. One responder per first byte.
+            // The full reply goes only to a sender whose trailer is its own address's token; an
+            // unverified one gets the 9-byte challenge, never more than it sent (see the header).
             if (un >= 1) {
                 auto const it = m_query_responders.find(std::to_integer<std::uint8_t>(buf[0]));
                 if (it != m_query_responders.end()) {
+                    if (un < 1 + k_token_bytes) continue;
+                    std::uint64_t const expected =
+                        tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
+                    if (!hasValidToken(buf.data(), un, expected)) {
+                        std::vector<std::byte> const challenge = challengeDatagram(expected);
+                        ::sendto(m_fd, platform::sendBuffer(challenge.data()),
+                                 platform::bufferLen(challenge.size()), 0,
+                                 reinterpret_cast<sockaddr*>(&src), src_len);
+                        continue;
+                    }
                     std::vector<std::byte> const reply = it->second();
                     for (std::vector<std::byte> const& d : wireDatagrams(reply, false)) {
                         ::sendto(m_fd, platform::sendBuffer(d.data()),
@@ -341,10 +378,7 @@ std::vector<Datagram> UdpChannel::receive() {
                 std::uint64_t const expected =
                     tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
                 if (!hasValidToken(buf.data(), un, expected)) {
-                    std::vector<std::byte> challenge;
-                    challenge.reserve(1 + k_token_bytes);
-                    challenge.push_back(k_token_challenge_tag);
-                    putTokenLE(challenge, expected);
+                    std::vector<std::byte> const challenge = challengeDatagram(expected);
                     ::sendto(m_fd, platform::sendBuffer(challenge.data()),
                              platform::bufferLen(challenge.size()), 0,
                              reinterpret_cast<sockaddr*>(&src), src_len);

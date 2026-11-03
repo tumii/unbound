@@ -529,7 +529,13 @@ TEST(UdpChannelTest, LargeQueryReplyReachesAConnectToQuerierWhole) {
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
-    querier->send({std::byte{k_query_byte}});
+    querier->sendQuery({std::byte{k_query_byte}});
+    for (int i = 0; i < 200; ++i) {
+        (void)server->receive();
+        ASSERT_TRUE(querier->receive().empty()) << "an unverified query drew more than a challenge";
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    querier->sendQuery({std::byte{k_query_byte}});
     std::vector<Datagram> const got = collect(*querier, 1, server.get());
     ASSERT_EQ(got.size(), 1U);
     EXPECT_EQ(got[0].bytes, reply);
