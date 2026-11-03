@@ -47,6 +47,9 @@ struct MatchState {
     std::vector<std::uint8_t> zone_owners;       ///< one per map zone, map order
     bool slice_wars_active = false;              ///< k_slice_wars on a valid layout
     std::vector<MatchEventData> pending_events;  ///< announced by the next stepMatch
+    std::vector<std::uint64_t>
+        ready;                  ///< ladder entrants that declared ready this warmup, in order
+    bool ready_forced = false;  ///< `/force ready` ran this warmup
     [[nodiscard]] bool operator==(MatchState const&) const = default;
 };
 

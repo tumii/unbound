@@ -442,6 +442,20 @@ class GameServer {
     ///   changes.
     [[nodiscard]] bool forfeit(std::uint64_t agent_id);
 
+    /// \brief Applies the match action SetReady{agent_id, ready} (rules/match.hpp); returns
+    ///   whether it was accepted (warmup and `agent_id` a counting human). Refused: nothing
+    ///   changes.
+    /// \pre Between ticks.
+    [[nodiscard]] bool setReady(std::uint64_t agent_id, bool ready);
+    /// \brief Applies the match action ForceReady{}; returns whether it was accepted (the phase is
+    ///   warmup). Refused: nothing changes.
+    /// \pre Between ticks.
+    [[nodiscard]] bool forceReady();
+    /// \brief unbound::isReady(match(), agent_id).
+    [[nodiscard]] bool isReady(std::uint64_t agent_id) const;
+    /// \brief unbound::readyTally(match()).
+    [[nodiscard]] std::vector<ReadyTally> readyTally() const;
+
     /// \brief Whether `agent_id` is one of the first team_count ladder entries of a round-based
     ///   mode (a current duelist); false in every mode that is not round-based.
     [[nodiscard]] bool isDuelist(std::uint64_t agent_id) const;

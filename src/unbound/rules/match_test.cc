@@ -2076,5 +2076,254 @@ TEST(PhaseEndsNsTest, ARoundClockWinsOverTheMapClock) {
     EXPECT_EQ(phaseEndsNs(r.match, r.now), toNanos(r.match.phase_start_tick) + 3 * k_second_ns);
 }
 
+// ============================================================================
+// Ready state: readyCounts, SetReady, ForceReady, readyTally, readyPassed
+// ============================================================================
+
+ModeRules readyTeamRules() {
+    ModeRules r = teamKillsRules();
+    r.warmup_s = 100;  // the warmup does not end inside these tests
+    return r;
+}
+
+// `rules` in warmup with each (id, team) recorded (team 0 records nothing) and joined to the
+// ladder in order.
+MatchState readyWarmup(ModeRules const& rules,
+                       std::vector<std::pair<std::uint64_t, std::uint8_t>> const& entrants) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldAt(atSeconds(0));
+    MatchState m = recordTeams(withRules(rules, map, world), entrants, map, world);
+    for (auto const& [id, team] : entrants) m = act(m, JoinQueue{id}, map, world).next;
+    return m;
+}
+
+MatchStep actReady(MatchState const& m, MatchAction const& action) {
+    return act(m, action, flatFloor(), worldAt(atSeconds(0)));
+}
+
+MatchState readyAll(MatchState m, std::vector<std::uint64_t> const& ids) {
+    for (std::uint64_t const id : ids) m = actReady(m, SetReady{id, true}).next;
+    return m;
+}
+
+TEST(ReadyCountsTest, ALadderEntrantOnANumberedTeamCounts) {
+    MatchState const m = readyWarmup(readyTeamRules(), {{1, 1}, {2, 2}});
+    EXPECT_TRUE(readyCounts(m, 1));
+    EXPECT_TRUE(readyCounts(m, 2));
+}
+
+TEST(ReadyCountsTest, ALadderEntrantInATeamlessModeCountsOnTeamZero) {
+    ModeRules rules = readyTeamRules();
+    rules.team_count = 0;
+    MatchState const m = readyWarmup(rules, {{1, 0}});
+    EXPECT_TRUE(readyCounts(m, 1));
+}
+
+TEST(ReadyCountsTest, ASpectatingLadderEntrantDoesNotCount) {
+    MatchState const m = readyWarmup(readyTeamRules(), {{1, k_spectator_team}});
+    EXPECT_FALSE(readyCounts(m, 1));
+}
+
+TEST(ReadyCountsTest, AnEntrantWithoutATeamRecordInATeamModeDoesNotCount) {
+    MatchState const m = readyWarmup(readyTeamRules(), {{1, 0}});
+    ASSERT_EQ(teamOf(m, 1), 0);
+    EXPECT_FALSE(readyCounts(m, 1));
+}
+
+TEST(ReadyCountsTest, ABotOnATeamButNotOnTheLadderDoesNotCount) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldAt(atSeconds(0), {body(7, 1)});
+    MatchState const m = recordTeams(withRules(readyTeamRules(), map, world), {{7, 1}}, map, world);
+    EXPECT_FALSE(readyCounts(m, 7));
+}
+
+TEST(SetReadyTest, AcceptedInWarmupForACountingHumanAndRoundTripsThroughIsReady) {
+    MatchState const m = readyWarmup(readyTeamRules(), {{1, 1}});
+    EXPECT_FALSE(isReady(m, 1));
+    MatchStep const out = actReady(m, SetReady{1, true});
+    EXPECT_TRUE(out.accepted);
+    EXPECT_TRUE(isReady(out.next, 1));
+    EXPECT_TRUE(out.events.empty());
+    EXPECT_TRUE(out.edits.empty());
+    MatchStep const back = actReady(out.next, SetReady{1, false});
+    EXPECT_TRUE(back.accepted);
+    EXPECT_FALSE(isReady(back.next, 1));
+}
+
+TEST(SetReadyTest, ReadyTwiceGivesOneEntry) {
+    MatchState const once = readyAll(readyWarmup(readyTeamRules(), {{1, 1}}), {1});
+    MatchStep const twice = actReady(once, SetReady{1, true});
+    EXPECT_TRUE(twice.accepted);
+    EXPECT_EQ(std::count(twice.next.ready.begin(), twice.next.ready.end(), 1u), 1);
+}
+
+TEST(SetReadyTest, NotReadyOfAnAgentThatIsNotReadyIsAcceptedAndChangesNothing) {
+    MatchState const m = readyWarmup(readyTeamRules(), {{1, 1}});
+    MatchStep const out = actReady(m, SetReady{1, false});
+    EXPECT_TRUE(out.accepted);
+    EXPECT_EQ(out.next, m);
+}
+
+TEST(SetReadyTest, RefusedForANonCountingAgent) {
+    MatchState const m = readyWarmup(readyTeamRules(), {{1, 1}, {2, k_spectator_team}, {3, 0}});
+    for (std::uint64_t const id : {2u, 3u, 99u}) {
+        MatchStep const out = actReady(m, SetReady{id, true});
+        EXPECT_FALSE(out.accepted) << id;
+        EXPECT_EQ(out.next, m) << id;
+    }
+}
+
+TEST(SetReadyTest, RefusedInLiveAndInIntermission) {
+    ModeRules rules = teamKillsRules();
+    rules.score_limit = 1;
+    GameMap const map = flatFloor();
+    WorldState const world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState live = liveContinuous(rules, map, world);
+    live = act(live, JoinQueue{1}, map, world).next;
+    ASSERT_TRUE(readyCounts(live, 1));
+    MatchStep const in_live = act(live, SetReady{1, true}, map, world);
+    EXPECT_FALSE(in_live.accepted);
+    EXPECT_EQ(in_live.next, live);
+    MatchState const ended =
+        step(live, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world).next;
+    ASSERT_EQ(ended.phase, MatchPhase::k_intermission);
+    MatchStep const in_intermission = act(ended, SetReady{1, true}, map, world);
+    EXPECT_FALSE(in_intermission.accepted);
+    EXPECT_EQ(in_intermission.next, ended);
+}
+
+TEST(ForceReadyTest, AcceptedInWarmupAndRefusedInLive) {
+    MatchState const warm = readyWarmup(readyTeamRules(), {{1, 1}});
+    MatchStep const forced = actReady(warm, ForceReady{});
+    EXPECT_TRUE(forced.accepted);
+    EXPECT_TRUE(forced.next.ready_forced);
+
+    GameMap const map = flatFloor();
+    WorldState const world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const live = liveContinuous(teamKillsRules(), map, world);
+    MatchStep const refused = act(live, ForceReady{}, map, world);
+    EXPECT_FALSE(refused.accepted);
+    EXPECT_EQ(refused.next, live);
+}
+
+// One team of `humans` counting humans of whom the first `ready` declared ready.
+MatchState oneReadyTeam(std::uint32_t humans, std::uint32_t ready) {
+    std::vector<std::pair<std::uint64_t, std::uint8_t>> entrants;
+    std::vector<std::uint64_t> ready_ids;
+    for (std::uint64_t id = 1; id <= humans; ++id) {
+        entrants.emplace_back(id, 1);
+        if (id <= ready) ready_ids.push_back(id);
+    }
+    return readyAll(readyWarmup(readyTeamRules(), entrants), ready_ids);
+}
+
+TEST(ReadyTallyTest, ATeamPassesOnAStrictMajority) {
+    struct Case {
+        std::uint32_t humans, ready;
+        bool passed;
+    };
+    for (Case const c : {Case{1, 0, false}, Case{1, 1, true}, Case{2, 1, false}, Case{2, 2, true},
+                         Case{3, 2, true}, Case{4, 2, false}}) {
+        MatchState const m = oneReadyTeam(c.humans, c.ready);
+        EXPECT_EQ(readyTally(m), (std::vector<ReadyTally>{{1, c.humans, c.ready}}))
+            << c.humans << "/" << c.ready;
+        EXPECT_EQ(readyPassed(m), c.passed) << c.humans << "/" << c.ready;
+    }
+}
+
+TEST(ReadyTallyTest, OneTeamShortFailsTheWholeWarmup) {
+    MatchState const m = readyAll(readyWarmup(readyTeamRules(), {{1, 1}, {2, 2}, {3, 2}}), {1, 2});
+    EXPECT_EQ(readyTally(m), (std::vector<ReadyTally>{{1, 1, 1}, {2, 2, 1}}));
+    EXPECT_FALSE(readyPassed(m));
+    EXPECT_TRUE(readyPassed(readyAll(m, {3})));
+}
+
+TEST(ReadyTallyTest, FourTeamsEachNeedTheirOwnMajority) {
+    ModeRules rules = readyTeamRules();
+    rules.team_count = 4;
+    MatchState const m =
+        readyAll(readyWarmup(rules, {{1, 4}, {2, 3}, {3, 2}, {4, 1}, {5, 4}}), {1, 2, 3, 4});
+    EXPECT_EQ(readyTally(m), (std::vector<ReadyTally>{{1, 1, 1}, {2, 1, 1}, {3, 1, 1}, {4, 2, 1}}));
+    EXPECT_FALSE(readyPassed(m));
+    EXPECT_TRUE(readyPassed(readyAll(m, {5})));
+}
+
+TEST(ReadyTallyTest, RowsAscendByTeamId) {
+    MatchState const m = readyWarmup(readyTeamRules(), {{1, 2}, {2, 1}});
+    std::vector<ReadyTally> const rows = readyTally(m);
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_EQ(rows[0].team_id, 1);
+    EXPECT_EQ(rows[1].team_id, 2);
+}
+
+TEST(ReadyTallyTest, ATeamOfOnlyBotsHasNoRow) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldAt(atSeconds(0), {body(7, 2)});
+    MatchState m = readyWarmup(readyTeamRules(), {{1, 1}});
+    m = act(m, RecordTeam{7, 2}, map, world).next;
+    EXPECT_EQ(readyTally(m), (std::vector<ReadyTally>{{1, 1, 0}}));
+}
+
+TEST(ReadyTallyTest, NoHumansGivesAnEmptyTallyThatPasses) {
+    MatchState const m = readyWarmup(readyTeamRules(), {});
+    EXPECT_TRUE(readyTally(m).empty());
+    EXPECT_TRUE(readyPassed(m));
+}
+
+TEST(ReadyTallyTest, ATeamlessModeTalliesTeamZeroOnly) {
+    ModeRules rules = readyTeamRules();
+    rules.team_count = 0;
+    MatchState const m = readyAll(readyWarmup(rules, {{1, 0}, {2, 0}}), {1});
+    EXPECT_EQ(readyTally(m), (std::vector<ReadyTally>{{0, 2, 1}}));
+}
+
+TEST(ReadyTallyTest, ForcedPassesWhateverTheTally) {
+    MatchState const m = readyWarmup(readyTeamRules(), {{1, 1}, {2, 2}});
+    ASSERT_FALSE(readyPassed(m));
+    EXPECT_TRUE(readyPassed(actReady(m, ForceReady{}).next));
+}
+
+TEST(ReadyClearingTest, SetModeRulesInWarmupClearsTheReadySet) {
+    MatchState m = readyAll(readyWarmup(readyTeamRules(), {{1, 1}}), {1});
+    m = actReady(m, ForceReady{}).next;
+    MatchState const out = actReady(m, SetModeRules{readyTeamRules()}).next;
+    EXPECT_TRUE(out.ready.empty());
+    EXPECT_FALSE(out.ready_forced);
+}
+
+TEST(ReadyClearingTest, AFullMatchEndsBackInWarmupWithNothingReady) {
+    ModeRules rules = teamKillsRules();
+    rules.score_limit = 1;
+    GameMap const map = flatFloor();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState m = readyWarmup(rules, {{1, 1}, {2, 2}});
+    m = act(m, SetReady{1, true}, map, world).next;
+    m = act(m, ForceReady{}, map, world).next;
+    ASSERT_TRUE(isReady(m, 1));
+    m = step(m, {}, map, world).next;
+    ASSERT_EQ(m.phase, MatchPhase::k_live);
+    m = step(m, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world).next;
+    ASSERT_EQ(m.phase, MatchPhase::k_intermission);
+    world.tick = atSeconds(rules.intermission_s);
+    m = step(m, {}, map, world).next;
+    ASSERT_EQ(m.phase, MatchPhase::k_warmup);
+    EXPECT_TRUE(m.ready.empty());
+    EXPECT_FALSE(m.ready_forced);
+}
+
+TEST(ReadyClearingTest, LeaveQueueAndAssignSpectatorEraseTheEntry) {
+    MatchState const m = readyAll(readyWarmup(readyTeamRules(), {{1, 1}, {2, 2}}), {1, 2});
+    EXPECT_FALSE(isReady(actReady(m, LeaveQueue{1}).next, 1));
+    EXPECT_FALSE(isReady(actReady(m, AssignSpectator{2}).next, 2));
+}
+
+TEST(ReadyClearingTest, ATeamChangeKeepsTheEntryWhichCountsOnTheNewTeam) {
+    MatchState const m = readyAll(readyWarmup(readyTeamRules(), {{1, 1}, {2, 2}}), {1});
+    MatchStep const moved = actReady(m, AssignTeam{1, 2});
+    ASSERT_TRUE(moved.accepted);
+    EXPECT_TRUE(isReady(moved.next, 1));
+    EXPECT_EQ(readyTally(moved.next), (std::vector<ReadyTally>{{2, 2, 1}}));
+}
+
 }  // namespace
 }  // namespace unbound
