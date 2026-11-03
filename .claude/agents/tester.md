@@ -19,7 +19,7 @@ hooks:
     - matcher: "Write|Edit|NotebookEdit"
       hooks:
         - type: command
-          command: "GUARD_LABEL=tester GUARD_ALLOW_RE='(_test\\.cc|_test\\.py|BUILD\\.bazel|\\.handover/[^/]+\\.md)$' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
+          command: "GUARD_LABEL=tester GUARD_ALLOW_RE='(_test\\.cc|_test\\.py|BUILD\\.bazel|(^|/)scripts/unused_deps_allow\\.txt|(^|/)src/unbound/testing/[^/]+\\.hpp|\\.handover/[^/]+\\.md)$' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
     - matcher: "Bash"
       hooks:
         - type: command
