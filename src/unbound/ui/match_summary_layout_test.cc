@@ -416,7 +416,7 @@ TEST(MatchSummaryLayoutTest, AwardLabelsAreDistinctAndNonEmpty) {
         EXPECT_FALSE(label.empty());
         seen.insert(label);
     }
-    EXPECT_EQ(seen.size(), 11U);
+    EXPECT_EQ(seen.size(), k_award_kind_count);
 }
 
 std::string valueText(AwardKind kind, std::int64_t value,
@@ -438,6 +438,16 @@ TEST(MatchSummaryLayoutTest, GrabSpeedIsRoundedInEachUnitWithCaption) {
 TEST(MatchSummaryLayoutTest, ConversionIsMinutesSecondsTenthsTruncated) {
     EXPECT_EQ(valueText(AwardKind::k_quickest_conversion, 61'250'000'000), "1:01.2");
     EXPECT_EQ(valueText(AwardKind::k_longest_conversion, 9'999'999'999), "0:09.9");
+}
+
+TEST(MatchSummaryLayoutTest, LongestPassIsLabelledLongestPass) {
+    EXPECT_EQ(awardLabel(AwardKind::k_longest_pass), "Longest pass");
+}
+
+TEST(MatchSummaryLayoutTest, LongestPassIsSecondsAndTenthsTruncated) {
+    EXPECT_EQ(valueText(AwardKind::k_longest_pass, 0), "0.0 s");
+    EXPECT_EQ(valueText(AwardKind::k_longest_pass, 1'450'000'000), "1.4 s");
+    EXPECT_EQ(valueText(AwardKind::k_longest_pass, 12'099'999'999), "12.0 s");
 }
 
 TEST(MatchSummaryLayoutTest, MidairDistanceRoundsHalfUpToMetres) {

@@ -529,11 +529,11 @@ void requireSummary(bool ok) {
     if (!ok) throw std::runtime_error("net message: bad match summary");
 }
 
-/// \brief The seven highlights of a MatchStatsRow, in declaration order.
-std::array<StatHighlight*, 7> highlightsOf(MatchStatsRow& row) {
-    return {&row.fastest_grab,       &row.slowest_grab,       &row.quickest_conversion,
-            &row.longest_conversion, &row.longest_midair_hit, &row.longest_midair_kill,
-            &row.best_damage_window};
+/// \brief The eight highlights of a MatchStatsRow, in declaration order.
+std::array<StatHighlight*, 8> highlightsOf(MatchStatsRow& row) {
+    return {&row.fastest_grab,        &row.slowest_grab,      &row.quickest_conversion,
+            &row.longest_conversion,  &row.longest_pass,      &row.longest_midair_hit,
+            &row.longest_midair_kill, &row.best_damage_window};
 }
 
 /// \brief The twelve counts of a MatchStatsRow, in declaration order.

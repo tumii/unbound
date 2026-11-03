@@ -148,6 +148,7 @@ enum class AwardKind : std::uint8_t {
     k_slowest_grab,
     k_quickest_conversion,
     k_longest_conversion,
+    k_longest_pass,
     k_longest_midair_kill,
     k_longest_midair_hit,
     k_most_midairs,
@@ -157,7 +158,7 @@ enum class AwardKind : std::uint8_t {
     k_hardest_to_kill,
 };
 /// \brief Number of AwardKind values (the wire decoder rejects bytes at or past it).
-inline constexpr std::size_t k_award_kind_count = 11;
+inline constexpr std::size_t k_award_kind_count = 12;
 
 /// \brief One award: who won it, its value (units per AwardKind in pickAwards) and, for an award
 ///   read from a StatHighlight, that highlight's tick and other agent (`moment.set` true);
