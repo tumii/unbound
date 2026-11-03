@@ -730,6 +730,7 @@ TEST(GameHostReadyTest, TheTallyNamesBothTeamsInAscendingOrder) {
     EXPECT_TRUE(heard(w.a, w.rig.player(w.b.agent_id)->name + " is ready (" + text + ")"));
 }
 
+// ISSUE 26-11-03-16 Ready gate test leftovers
 TEST(GameHostReadyTest, ToggleReadyOutsideWarmupIsRefusedPrivately) {
     WarmupRig w(0);
     for (int t = 0; t < 20 && w.rig.host.match().phase != MatchPhase::k_live; ++t) {

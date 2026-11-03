@@ -53,3 +53,17 @@ Checklist: STATUS touched (Game modes, match flow: ready commands); issues uncha
 `/vote <map> [<mode>]` and `/vote <player> kick|spec|core|deep|merc` run one vote at a time with `/y` and `/n`; the caller counts yes, a majority of all humans passes it at once, silence for 30 s or an unreachable yes fails it, a map change cancels it. Round 1 closed contract gaps only (public line formats, the tick timing, a wrap; the idle test made exact), so it did not count against the budget. The `session.cpp` vote paths have no test seam (ISSUE 26-11-03-14); the ballot cooldown is O2.
 MERGED 9720364, 541 unit + 2 smoke.
 Checklist: STATUS touched (Server, admission, commands: votes); issues touched (26-11-03-14 filed and linked in `app/session.cpp`); PLAYTEST touched (P-MOD-48 added); KEYS touched (14-line help list, vote sentence); MAP touched (`server`: chat_commands description, `vote.hpp`); plan deleted; worktree and branch removed (forced past a stray empty `.vscode` file); no journals.
+
+### commands-7-ready-gate
+With counting humans present, warmup lasts at least `warmup_s`, then waits for the ready majority (or `/force ready`), counts down 3, 2, 1 as banners and goes live; local play and bot-only matches keep the clock. One review round, no defects; about 30 warmup tests now force ready. Joiners see the new phase up to 2 s late (ISSUE 26-11-03-15). The banners are unphotographed (scene viewer cannot show them); P-MOD-47 covers them.
+MERGED 049c8dc, 541 unit + 2 smoke.
+Checklist: STATUS touched (Game modes, match flow: ready gate); issues touched (26-11-03-15 match-state lag and 26-11-03-16 test leftovers filed, linked in `server/game_host.cpp` and `server/game_host_commands_test.cc`); PLAYTEST touched (setup line: `--host` warmup waits for `/ready`; P-MOD-45 and P-MOD-46 reworded; P-MOD-47 added); KEYS unchanged (no new binding or command); MAP unchanged (no header added or moved); plan deleted; worktree unlocked and removed; no journals.
+
+## Points of attention
+
+- Splitting the series by file set paid off: eight plans landed in one sitting with no impasse and no counted fix round, and two coders could run side by side on disjoint sets. Plans 5 and 9 named only their dependencies, not their file overlap with plan 2; checking that by hand avoided a conflict.
+- Three plans needed a contract-gap-only round, each for the same pattern: behaviour documented on a private member or missing from a `\detail` bullet the plan named. The planner could add "every format and timing a test asserts sits in a public `\detail`" to the ready checklist.
+- The existing 1 s chat cooldown shaped tests in four plans (fresh hosts per line) and is now a design question for ballots (O2). Agents found it by surprise each time; it is now named in STATUS-adjacent issue text and in this log.
+- `app/session.cpp` executors have no test seam; every command plan leaves a piece there to playtest only (ISSUE 26-11-03-14).
+- The scene viewer cannot show match banners, so the countdown went unphotographed; a banner flag in the viewer would let the critic judge them.
+- A worktree locked by its coder survives the coder's end; unlocking is needed before removal. Stray read-only empty `.vscode` files appear in worktrees and block a plain `git worktree remove`.

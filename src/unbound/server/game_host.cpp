@@ -1349,6 +1349,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             SessionInfoData{m_server.state().rules.constraint, m_respawn_delay_s,
                             m_reservation_mm / 1000.0, m_server_info_base.map_name,
                             m_slice_view_allowed || m_server.state().rules.constraint.clamped()}));
+        // ISSUE 26-11-03-15 Clients get the match state up to 2 s after a phase change
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
         broadcastAndFeed(encodeMatchState(matchState()));
