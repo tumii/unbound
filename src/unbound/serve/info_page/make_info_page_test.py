@@ -39,7 +39,8 @@ def weapon(name, family=None, category='medium', **fields):
         'blast_radius_m': 0, 'blast_hp': 0, 'blast_push': 0, 'impact_hp': 10,
         'blast_delay_s': 0, 'shot_hp': 10, 'dps': 100, 'splash_dps': 0,
         'color': '#808080', 'graphed': True,
-        'shot_ticks': [0, 10], 'blast_delay_ticks': 0, 'arm_delay_s': 0,
+        'shot_ticks': [0, 10], 'blast_delay_ticks': 0, 'impact_delay_ticks': 0,
+        'arm_delay_s': 0,
         'fuse_after_impact_s': 0, 'bounce_window_s': 0, 'hard_fuse_s': 0,
         'to_kill': [10, 20, 30], 'ttk_s': [0.9, 1.9, 2.9],
     }
@@ -416,7 +417,7 @@ class GraphJsonTest(unittest.TestCase):
         self.assertEqual(data['weapons'], [{
             'name': 'blaster_m', 'display_name': 'Blaster M', 'column': 'M', 'color': '#123456',
             'shot_ticks': [0, 5, 30], 'pellets': 3, 'impact_hp': 7, 'blast_hp': 9,
-            'blast_delay_ticks': 4, 'blast_radius_m': 2.5}])
+            'impact_delay_ticks': 0, 'blast_delay_ticks': 4, 'blast_radius_m': 2.5}])
 
     def test_carries_the_shield_and_each_suits_armor_and_reduction(self):
         data = stats(family('blaster'))

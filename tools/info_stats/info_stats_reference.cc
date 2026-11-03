@@ -45,16 +45,18 @@ void printWeapon(weapon::WeaponDescription const& w) {
     weapon::Fuse const& fuse = found != nullptr ? *found : none;
     auto const hit = directHit(w.type);
     NanosecondI64 const blast_delay = hit ? hit->blast_delay : NanosecondI64{};
+    NanosecondI64 const impact_delay = hit ? hit->impact_delay : NanosecondI64{};
     std::printf("\"%.*s\":{\"graphed\":%s,", static_cast<int>(w.name.size()), w.name.data(),
                 isSlotDamageRow(w.type) ? "true" : "false");
     printShotTicks(w.type);
     std::printf(
         ",\"arm_delay_s\":%.9g,\"fuse_after_impact_s\":%.9g,\"bounce_window_s\":%.9g,"
         "\"hard_fuse_s\":%.9g,\"blast_delay_s\":%.9g,\"blast_delay_ticks\":%lld,"
-        "\"dps\":%lld,\"splash_dps\":%lld}",
+        "\"impact_delay_ticks\":%lld,\"dps\":%lld,\"splash_dps\":%lld}",
         seconds(fuse.arm_delay), seconds(fuse.fuse_after_impact), seconds(fuse.bounce_window),
         seconds(fuse.hard_fuse), seconds(blast_delay),
         static_cast<long long>(ticksCovering(blast_delay)),
+        static_cast<long long>(ticksCovering(impact_delay)),
         static_cast<long long>(shownDps(sustainedDps(w.type))),
         static_cast<long long>(shownDps(sustainedSplashDps(w.type))));
 }
