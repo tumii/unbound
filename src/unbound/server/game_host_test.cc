@@ -15,6 +15,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/server_command.hpp"
@@ -4957,6 +4958,66 @@ TEST(GameHostSmokeTest, ADuelMapEndsAfterTwoSetsWithAForfeitBetween) {
         }
         EXPECT_EQ(maps, 1u) << "joiner " << client->agent_id;
     }
+}
+
+// The ready gate end to end: a tdm listen host (CORE) and one joiner (DEEP) both type /ready; the
+// session runs each queued ReadyCommand as toggleReady, and the joiner hears the countdown down to
+// 0, then sees the live phase in the match state.
+TEST(GameHostSmokeTest, BothSidesTypeReadyAndTheJoinerHearsTheCountdownIntoLive) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 5;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+
+    TestClient joiner{&link.client()};
+    joiner.agent_id = handshakeWithTeamPick(host, link, *joiner.link, joiner.stream, 2);
+    ASSERT_NE(joiner.agent_id, k_unspawned_agent_id);
+    auto const run = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            link.advance();
+            host.poll();
+            host.tick();
+            for (PendingCommand const& p : host.takePendingCommands()) {
+                if (auto const* ready = std::get_if<ReadyCommand>(&p.command)) {
+                    host.toggleReady(ready->agent_id);
+                }
+            }
+            pumpClient(joiner);
+        }
+    };
+    run(10);
+    ASSERT_EQ(host.match().phase, MatchPhase::k_warmup);
+    ASSERT_FALSE(readyPassed(host.match())) << "two counting humans, nobody ready";
+
+    host.postLocalChat(ChatScope::k_all, "/ready");
+    joiner.stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/ready"}));
+    run(10);
+    ASSERT_TRUE(isReady(host.match(), k_ego_agent_id));
+    ASSERT_TRUE(isReady(host.match(), joiner.agent_id));
+
+    int const budget_ticks = static_cast<int>((rules.warmup_s + k_ready_countdown_s + 2) *
+                                              1'000'000'000LL / k_physics_tick_ns);
+    for (int t = 0; t < budget_ticks && host.match().phase != MatchPhase::k_live; ++t) run(1);
+    // k_match_state goes out at least once per rebroadcast window.
+    run(static_cast<int>(k_roster_rebroadcast_ticks) + 50);
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live);
+
+    std::vector<std::int32_t> heard;
+    for (MatchEventData const& e : joiner.match_events) {
+        if (e.kind == MatchEventKind::k_countdown) heard.push_back(e.value);
+    }
+    std::vector<std::int32_t> expected;
+    for (std::int32_t n = k_ready_countdown_s; n >= 0; --n) expected.push_back(n);
+    EXPECT_EQ(heard, expected);
+    ASSERT_TRUE(joiner.match_state.has_value());
+    EXPECT_EQ(joiner.match_state->phase, MatchPhase::k_live);
 }
 
 }  // namespace
