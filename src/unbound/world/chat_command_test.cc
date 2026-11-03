@@ -11,7 +11,10 @@ namespace {
 TEST(ChatCommandTest, IsChatCommandDetectsALeadingSlashAfterLeadingWhitespace) {
     EXPECT_TRUE(isChatCommand("/map"));
     EXPECT_TRUE(isChatCommand("  /map"));
-    EXPECT_TRUE(isChatCommand("/"));
+    EXPECT_TRUE(isChatCommand("\\map"));
+    EXPECT_TRUE(isChatCommand("!map"));
+    EXPECT_FALSE(isChatCommand("/"));
+    EXPECT_FALSE(isChatCommand("!!!"));
     EXPECT_FALSE(isChatCommand("map"));
     EXPECT_FALSE(isChatCommand(""));
     EXPECT_FALSE(isChatCommand(" a/b"));
@@ -23,12 +26,6 @@ TEST(ChatCommandTest, ParseChatCommandLowerCasesTheNameAndKeepsArgsInOriginalCas
     ASSERT_EQ(c.args.size(), 2u);
     EXPECT_EQ(c.args[0], "ARX");
     EXPECT_EQ(c.args[1], "x");
-}
-
-TEST(ChatCommandTest, ParseChatCommandSlashAloneYieldsAnEmptyNameAndNoArgs) {
-    ChatCommand const c = parseChatCommand("/");
-    EXPECT_TRUE(c.name.empty());
-    EXPECT_TRUE(c.args.empty());
 }
 
 TEST(ChatCommandTest, ParseChatCommandTrailingWhitespaceOnlyYieldsNoArgs) {

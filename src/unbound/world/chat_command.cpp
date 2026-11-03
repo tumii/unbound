@@ -29,13 +29,15 @@ bool isSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; 
 bool isChatCommand(std::string_view text) {
     std::size_t i = 0;
     while (i < text.size() && isSpace(text[i])) ++i;
-    return i < text.size() && text[i] == '/';
+    if (i + 1 >= text.size()) return false;
+    char const prefix = text[i];
+    if (prefix != '/' && prefix != '\\' && prefix != '!') return false;
+    return std::isalpha(static_cast<unsigned char>(text[i + 1])) != 0;
 }
 
 ChatCommand parseChatCommand(std::string_view text) {
     std::size_t i = 0;
     while (i < text.size() && isSpace(text[i])) ++i;
-    // text[i] == '/' per precondition.
     ++i;
     ChatCommand command;
     std::size_t name_begin = i;
