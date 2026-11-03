@@ -80,6 +80,14 @@ struct FireGateInputs {
 ///   is not overcharged at the START of the tick.
 [[nodiscard]] bool armThrowGate(PlayerState const& prev, NanosecondI64 next_cooldown);
 
+/// \brief The overcharge refund gate: the arm's throw swing reaches its release this tick (the
+///   same crossing as armThrowGate: `prev`'s arm cooldown above `armFireCooldownNs(item) -
+///   k_arm_throw_swing_ns`, `next_cooldown` at or below it and still positive), the item is
+///   neither k_grapple nor k_flag, and isOvercharged(prev). Exactly the ticks on which
+///   armThrowGate's crossing holds but its overcharge clause refuses the release, minus the flag.
+///   Pure.
+[[nodiscard]] bool armThrowRefunded(PlayerState const& prev, NanosecondI64 next_cooldown);
+
 /// \brief The basis a hand-weapon shot of `author` toward `aim_target` leaves from: `origin` =
 ///   `muzzlePoint(author, aim, first_projectile_id & 0xFFFF'FFFF)` rounded to mm, with `aim =
 ///   weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author))`; `aim_target`;

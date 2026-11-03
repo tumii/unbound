@@ -286,10 +286,12 @@ struct AgentStep {
 ///   cut unconditionally (as `grapple_cut` already does for an explicit `throw_held` press), an
 ///   arm-slot (`InventorySlot::k_arm`) weapon fire is refused like an empty-cooldown press
 ///   (cooldown untouched, no `FireEvent`), and `AgentStepOutput::throw_released` is forced false
-///   even on the one tick a PRE-overcharge commit would otherwise have released its throw (the
-///   pouch/ mine-slot decrement already happened at that earlier commit tick and is never refunded;
-///   the cooldown keeps counting down on its own schedule regardless, so the reload still completes
-///   on time, but no projectile/deployable/flag-throw ever spawns for that missed release). Flag
+///   even on the one tick a PRE-overcharge commit would otherwise have released its throw; on that
+///   tick (armThrowRefunded(prev, this tick's arm cooldown)) the cancelled throw is refunded:
+///   `arm.items_ready` = min(this tick's count + 1, armCapacity(suit, item)) and
+///   `arm.cooldown_remaining` = 0, so no projectile, deployable or flag throw spawns, the item is
+///   back in the pouch and the arm can commit a fresh charge as soon as overcharge ends. A
+///   cancelled grapple cast or flag throw is never refunded. Flag
 ///   grab/return/capture (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop of a
 ///   carried flag (`dropFlagsOfOverchargedCarriers`) are not gated here: stepWorld runs them after
 ///   every agent's step() and reads `isOvercharged` on that post-step state, so they act from the

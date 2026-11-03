@@ -9126,11 +9126,10 @@ TEST(StepArmOverchargeGateTest, AChargeAlreadyInProgressIsCancelledTheTickOverch
 // isOvercharged's own doc, case (b): a charge already COMMITTED (and released) on an earlier,
 // not-yet-overcharged tick, now mid-swing, has its own release suppressed too if overcharge lands
 // before the swing's own end -- distinct from (a) above (a charge still building/waiting, which
-// is cancelled outright): here the pouch cost was already paid at the commit and is never
-// refunded, and the cooldown keeps counting down on its own schedule regardless.
-TEST(
-    StepArmOverchargeGateTest,
-    ACommittedThrowsReleaseIsSuppressedByOverchargeThePouchNeverRefundedTheCooldownRunsOnSchedule) {
+// is cancelled outright): here the pouch cost paid at the commit is refunded and the cooldown is
+// cleared on the suppressed release tick.
+TEST(StepArmOverchargeGateTest,
+     ACommittedThrowsReleaseIsSuppressedByOverchargeThePouchIsRefundedTheCooldownCleared) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -9146,6 +9145,8 @@ TEST(
               weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: must actually have committed";
     std::uint8_t const ready_after_commit = state.live.arm.items_ready;
+    ASSERT_LT(ready_after_commit, armCapacity(state.spawn.suit_type, state.live.arm.item))
+        << "test setup: the commit must have spent a pouch slot";
 
     // Run the swing to exactly one tick short of its own natural end -- still mid-swing, never
     // overcharged, so none of these ticks would have released anyway (contrast the non-
@@ -9166,12 +9167,10 @@ TEST(
 
     EXPECT_FALSE(state_step_2.output.throw_released)
         << "overcharge must suppress the release itself, not just a fresh commit";
-    EXPECT_EQ(state.live.arm.items_ready, ready_after_commit)
-        << "the pouch cost already paid at commit is never refunded";
-    EXPECT_EQ(state.live.arm.cooldown_remaining,
-              weapon::describe(weapon::k_default_arm_throw).cooldown -
-                  swing_ticks * k_physics_tick_ns * ns)
-        << "the cooldown keeps decaying on schedule despite the missed release";
+    EXPECT_GT(state.live.arm.items_ready, ready_after_commit)
+        << "the pouch cost paid at commit is refunded";
+    EXPECT_EQ(state.live.arm.cooldown_remaining, 0 * ns)
+        << "the refunded throw clears the arm cooldown";
 }
 
 // The arm is usable again only once BOTH the cooldown and the overcharge have cleared -- with
