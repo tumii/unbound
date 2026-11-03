@@ -23,7 +23,8 @@ namespace unbound {
 /// \brief What kind of contact delivered a hit -- named separately from the weapon so a melee
 ///   swing or an environmental death (no projectile at all) can still say what happened.
 /// \detail `k_projectile`/`k_explosion` are the two cases where `DamageEvent::weapon` (below)
-///   names the weapon that fired the round; `k_melee` names the swinging weapon;
+///   names the weapon that fired the round; `k_melee` names the swinging weapon, or the held
+///   `k_speed_lance` for a hit of `resolveSpeedLanceHits`;
 ///   `k_environment`/`k_collision` carry `k_none`. `k_environment`: a surface impact (fall, wall,
 ///   ceiling, structure, map edge); the DamageEvent has `source_owner == target_agent`, `position`
 ///   the agent's post-step position, `velocity` its post-impact velocity.
@@ -71,12 +72,14 @@ struct DamageEvent {
     /// \brief What delivered this hit. Every emitter sets it: resolveProjectileCollisions sets
     ///   `k_projectile`, applyExplosionForce sets `k_explosion`
     ///   (with `weapon` the explosion's `Explosion::source_weapon`), resolveMeleeHits sets
-    ///   `k_melee`, stepWorld's surface-impact damage sets `k_environment` and
-    ///   resolveAgentCollisions sets `k_collision`.
+    ///   `k_melee`, resolveSpeedLanceHits sets `k_melee` (with `weapon` = `k_speed_lance`),
+    ///   stepWorld's surface-impact damage sets `k_environment` and resolveAgentCollisions sets
+    ///   `k_collision`.
     DamageSource source = DamageSource::k_projectile;
     /// \brief The weapon that fired the impacting projectile (`ProjectileSpawn::weapon`, whose
-    ///   body is `weapon::projectile(weapon)`), whose blast this is, or that swung the melee hit --
-    ///   what a kill line names; `k_none` for environment and collision damage.
+    ///   body is `weapon::projectile(weapon)`), whose blast this is, that swung the melee hit, or
+    ///   the held speed lance (`k_speed_lance`, from resolveSpeedLanceHits) -- what a kill line
+    ///   names; `k_none` for environment and collision damage.
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     /// \brief Whether this hit forces a carried flag off `target_agent` -- see `FlagDropKind`.
     ///   `k_none` for every event but a landing, non-self, direct hit by an arm throwable whose

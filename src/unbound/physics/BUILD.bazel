@@ -1511,7 +1511,6 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:armor_hit",
         "//unbound/game:speed_lance",
-        "//unbound/kinematics:constraint",
         "//unbound/kinematics:speed_lance",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
