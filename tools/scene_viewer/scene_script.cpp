@@ -174,6 +174,12 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
     } else if (name == "fire_hold") {
         if (auto const error = duration_arg(name)) return *error;
         action.kind = SceneAction::Kind::k_fire_hold;
+    } else if (name == "melee") {
+        if (tokens.size() != 1) return std::string("melee takes no arguments");
+        action.kind = SceneAction::Kind::k_melee;
+    } else if (name == "melee_hold") {
+        if (auto const error = duration_arg(name)) return *error;
+        action.kind = SceneAction::Kind::k_melee_hold;
     } else if (name == "switch") {
         if (tokens.size() != 2) return std::string("switch needs a slot");
         auto const slot = parseI64(std::string(tokens[1]));
@@ -1034,6 +1040,17 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
                 if (tick >= start_tick && tick < start_tick + duration_ticks)
                     input.controls.fire_held = true;
                 if (tick == start_tick) input.intents.fire_pressed = true;
+                break;
+            case SceneAction::Kind::k_melee:
+                if (tick == start_tick) {
+                    input.intents.melee_pressed = true;
+                    input.controls.melee_held = true;
+                }
+                break;
+            case SceneAction::Kind::k_melee_hold:
+                if (tick >= start_tick && tick < start_tick + duration_ticks)
+                    input.controls.melee_held = true;
+                if (tick == start_tick) input.intents.melee_pressed = true;
                 break;
             case SceneAction::Kind::k_switch:
                 if (action.at_ms <= tick_ms && action.at_ms >= best_switch_ms) {
