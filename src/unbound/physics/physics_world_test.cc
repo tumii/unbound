@@ -11,6 +11,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -7963,6 +7964,41 @@ TEST(StepWorldDeployablesTest, FriendlyFireRuleAppliesWithNoOwnerSelfExemption) 
     EXPECT_LT(hitpoints_after_one_shot(1, 2, /*friendly_fire=*/false), 100);  // different teams
 }
 
+// A round's direct hit on a deployable is gated by the round's own owner_team: the firer
+// switching team or leaving the field after firing does not change whom it damages.
+TEST(StepWorldDeployablesTest, ADirectHitKeepsTheRoundsTeamAfterTheFirerSwitchesOrLeaves) {
+    GameMap const map = makeFlatTestMap();
+    auto const damage_taken = [&](std::uint8_t deployable_team, bool firer_present) {
+        WorldState world;
+        world.rules.friendly_fire = false;
+        if (firer_present) {
+            PlayerState firer = freshAgent();
+            firer.spawn.agent_id = 1;
+            firer.spawn.team_id = 2;  // fired as team 1, switched since
+            firer.live.body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+            firer.live.body.prev_position = firer.live.body.position;
+            world.agents = {firer};
+        }
+        DeployableState d = makeTestDeployable(5, 3000, 0, 1000, 500, 2000, 2000);
+        d.spawn.owner = 9;  // someone else's
+        d.spawn.team_id = deployable_team;
+        world.deployables = {d};
+        world.projectiles = {makeChainguRoundInto(d, /*owner=*/1)};
+        world.projectiles.front().spawn.owner_team = 1;
+
+        WorldState const next = stepWorld(world, WorldInput{}, map);
+        return d.live.hitpoints -
+               (next.deployables.empty() ? 0 : next.deployables.front().live.hitpoints);
+    };
+
+    for (bool const firer_present : {true, false}) {
+        EXPECT_EQ(damage_taken(1, firer_present), 0)
+            << "the round's team-1 deployable, firer present " << firer_present;
+        EXPECT_GT(damage_taken(2, firer_present), 0)
+            << "a team-2 deployable, firer present " << firer_present;
+    }
+}
+
 // A mine driven to 0 hitpoints by ordinary direct-hit damage (a chaingun round, exactly like the
 // plain-box case above) explodes with the grenade yield: an ExplosionEvent flagged with the
 // deployable id space, splash damage on a nearby agent, and the mine itself pruned -- all within
@@ -9172,6 +9208,252 @@ TEST(StepArmOverchargeGateTest,
         << "the pouch cost paid at commit is refunded";
     EXPECT_EQ(state.live.arm.cooldown_remaining, 0 * ns)
         << "the refunded throw clears the arm cooldown";
+}
+
+// --- armThrowRefunded: the crossing of the swing's release, overcharged, not grapple or flag ---
+
+namespace {
+
+// The arm cooldown at which `item`'s throw swing reaches its release (armThrowGate's crossing).
+NanosecondI64 releaseCooldown(ArmItem item) {
+    return armFireCooldownNs(item) - k_arm_throw_swing_ns;
+}
+
+PlayerState armAgent(ArmItem item, NanosecondI64 prev_cooldown, bool overcharged) {
+    PlayerState state = freshAgent();
+    state.live.arm.item = item;
+    state.live.arm.cooldown_remaining = prev_cooldown;
+    state.live.vitals.overcharge_remaining_ns =
+        overcharged ? k_overcharge_ns : NanosecondI64{0 * ns};
+    return state;
+}
+
+}  // namespace
+
+TEST(ArmThrowRefundedTest, TrueOnTheOverchargedCrossingForEveryThrownOrPlacedItem) {
+    for (ArmItem const item :
+         {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret}) {
+        NanosecondI64 const release = releaseCooldown(item);
+        PlayerState const prev = armAgent(item, release + 1 * ns, /*overcharged=*/true);
+        EXPECT_TRUE(armThrowRefunded(prev, release)) << "item " << static_cast<int>(item);
+        EXPECT_TRUE(armThrowRefunded(prev, 1 * ns)) << "item " << static_cast<int>(item);
+    }
+}
+
+TEST(ArmThrowRefundedTest, FalseOnTheCrossingWithoutOvercharge) {
+    NanosecondI64 const release = releaseCooldown(ArmItem::k_grenade);
+    PlayerState const prev = armAgent(ArmItem::k_grenade, release + 1 * ns, false);
+    EXPECT_FALSE(armThrowRefunded(prev, release));
+    EXPECT_TRUE(armThrowGate(prev, release)) << "the same tick releases instead";
+}
+
+TEST(ArmThrowRefundedTest, FalseWithoutACrossingFromEitherSide) {
+    NanosecondI64 const release = releaseCooldown(ArmItem::k_grenade);
+    // prev already at or below the release cooldown: the release happened earlier.
+    EXPECT_FALSE(armThrowRefunded(armAgent(ArmItem::k_grenade, release, true), release - 1 * ns));
+    EXPECT_FALSE(
+        armThrowRefunded(armAgent(ArmItem::k_grenade, release - 1 * ns, true), release - 2 * ns));
+    // next still above it: the swing has not reached its release yet.
+    PlayerState const mid_swing = armAgent(ArmItem::k_grenade, release + 2 * ns, true);
+    EXPECT_FALSE(armThrowRefunded(mid_swing, release + 1 * ns));
+}
+
+TEST(ArmThrowRefundedTest, TheReleaseCooldownItselfCrossesAndZeroDoesNot) {
+    NanosecondI64 const release = releaseCooldown(ArmItem::k_grenade);
+    PlayerState const prev = armAgent(ArmItem::k_grenade, release + 10 * ns, true);
+    EXPECT_TRUE(armThrowRefunded(prev, release));
+    EXPECT_FALSE(armThrowRefunded(prev, release + 1 * ns));
+    EXPECT_FALSE(armThrowRefunded(prev, 0 * ns)) << "the crossing needs a still positive cooldown";
+}
+
+TEST(ArmThrowRefundedTest, NeverForTheGrappleOrTheFlag) {
+    for (ArmItem const item : {ArmItem::k_grapple, ArmItem::k_flag}) {
+        NanosecondI64 const release = releaseCooldown(item);
+        PlayerState const prev = armAgent(item, release + 1 * ns, true);
+        EXPECT_FALSE(armThrowRefunded(prev, release)) << "item " << static_cast<int>(item);
+    }
+}
+
+// --- step(): a committed throw whose release tick starts overcharged is refunded ---
+
+namespace {
+
+struct ThrowToRelease {
+    std::uint8_t before_commit = 0;
+    std::uint8_t after_commit = 0;
+    std::uint8_t before_release = 0;
+    AgentStep release;
+};
+
+// Holds the throw key past spin-up, releases it (the commit), runs the swing to one tick short of
+// its release, optionally overcharges the agent, and steps the release tick. `refill_after_commit`
+// (when positive) replaces the pouch's running refill right after the commit.
+ThrowToRelease throwToItsRelease(PlayerState state, bool overcharge_before_release,
+                                 NanosecondI64 refill_after_commit = 0 * ns) {
+    GameMap const map = makeFlatTestMap();
+    PlayerInputState input = armInput();
+    input.intents.throw_held = true;
+    std::int64_t const hold_ticks = armSpinupTicks() + 30;
+    for (std::int64_t t = 0; t < hold_ticks; ++t) state = step(state, input, k_step_now, map).state;
+
+    ThrowToRelease out;
+    out.before_commit = state.live.arm.items_ready;
+    input.intents.throw_held = false;
+    state = step(state, input, k_step_now, map).state;
+    EXPECT_EQ(state.live.arm.cooldown_remaining, armFireCooldownNs(state.live.arm.item))
+        << "test setup: the release of the key must commit";
+    out.after_commit = state.live.arm.items_ready;
+    if (refill_after_commit > 0 * ns) state.live.arm.refill_remaining_ns = refill_after_commit;
+
+    for (std::int64_t t = 1; t < armSwingTicksAfterCommit(); ++t) {
+        AgentStep const mid = step(state, input, k_step_now, map);
+        EXPECT_FALSE(mid.output.throw_released) << "test setup: mid-swing tick " << t;
+        state = mid.state;
+    }
+    out.before_release = state.live.arm.items_ready;
+    if (overcharge_before_release) state.live.vitals.overcharge_remaining_ns = k_overcharge_ns;
+    out.release = step(state, input, k_step_now, map);
+    return out;
+}
+
+}  // namespace
+
+TEST(StepArmOverchargeRefundTest, TheRefundRestoresThePreCommitCountAndClearsTheCooldown) {
+    PlayerState start = freshAgent();
+    start.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    start.live.arm.items_ready = armCapacity(start.spawn.suit_type, ArmItem::k_grenade) - 1;
+    ThrowToRelease const r = throwToItsRelease(start, /*overcharge_before_release=*/true);
+    ASSERT_EQ(r.after_commit + 1, r.before_commit) << "test setup: the commit spends one";
+    ASSERT_EQ(r.before_release, r.after_commit) << "test setup: no refill during the swing";
+
+    EXPECT_FALSE(r.release.output.throw_released);
+    EXPECT_EQ(r.release.state.live.arm.items_ready, r.before_commit);
+    EXPECT_EQ(r.release.state.live.arm.cooldown_remaining, 0 * ns);
+}
+
+TEST(StepArmOverchargeRefundTest, ARefillFinishedDuringTheSwingLeavesThePouchAtCapacity) {
+    PlayerState start = freshAgent();
+    start.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::uint8_t const cap = armCapacity(start.spawn.suit_type, ArmItem::k_grenade);
+    ThrowToRelease const r =
+        throwToItsRelease(start, /*overcharge_before_release=*/true, k_physics_tick_ns * ns);
+    ASSERT_EQ(r.before_release, cap) << "test setup: the refill must finish during the swing";
+
+    EXPECT_FALSE(r.release.output.throw_released);
+    EXPECT_EQ(r.release.state.live.arm.items_ready, cap) << "the refund is capped at capacity";
+    EXPECT_EQ(r.release.state.live.arm.cooldown_remaining, 0 * ns);
+}
+
+TEST(StepArmOverchargeRefundTest, WithoutOverchargeTheSameSequenceReleasesAndKeepsTheCount) {
+    PlayerState start = freshAgent();
+    start.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    start.live.arm.items_ready = armCapacity(start.spawn.suit_type, ArmItem::k_grenade) - 1;
+    ThrowToRelease const r = throwToItsRelease(start, /*overcharge_before_release=*/false);
+
+    EXPECT_TRUE(r.release.output.throw_released);
+    EXPECT_EQ(r.release.state.live.arm.items_ready, r.after_commit);
+    EXPECT_GT(r.release.state.live.arm.cooldown_remaining, 0 * ns);
+}
+
+TEST(StepArmOverchargeRefundTest, EveryThrownOrPlacedItemOfEverySuitIsRefunded) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (ArmItem const item :
+             {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret}) {
+            if (armCapacity(suit, item) == 0) continue;  // the suit cannot carry it
+            PlayerState start = freshAgent();
+            start.spawn.suit_type = suit;
+            start.live.vitals.energy = suit::describe(suit).energy;
+            start.live.vitals.armor = suit::describe(suit).armor;
+            start.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+            start.live.arm.item = item;
+            start.live.arm.items_ready = armCapacity(suit, item);
+            ThrowToRelease const r = throwToItsRelease(start, true);
+            EXPECT_FALSE(r.release.output.throw_released)
+                << "suit " << int(suit) << " item " << int(item);
+            EXPECT_EQ(r.release.state.live.arm.items_ready,
+                      std::min<int>(r.before_release + 1, armCapacity(suit, item)))
+                << "suit " << int(suit) << " item " << int(item);
+            EXPECT_EQ(r.release.state.live.arm.cooldown_remaining, 0 * ns)
+                << "suit " << int(suit) << " item " << int(item);
+        }
+    }
+}
+
+TEST(StepArmOverchargeRefundTest, AMineThrowOrPlacementIsRefunded) {
+    for (weapon::WeaponType const mine :
+         {weapon::WeaponType::k_mine_explosive, weapon::WeaponType::k_ground_mine_explosive}) {
+        PlayerState start = freshAgent();
+        start.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        start.spawn.arm_weapon = mine;
+        ASSERT_TRUE(armCarriesMines(start.live.arm.item, mine)) << "test setup";
+        ThrowToRelease const r = throwToItsRelease(start, true);
+        EXPECT_FALSE(r.release.output.throw_released) << "weapon " << int(mine);
+        EXPECT_EQ(r.release.state.live.arm.items_ready, r.before_commit) << "weapon " << int(mine);
+        EXPECT_EQ(r.release.state.live.arm.cooldown_remaining, 0 * ns) << "weapon " << int(mine);
+    }
+}
+
+TEST(StepArmOverchargeRefundTest, ACancelledGrappleCastOrFlagThrowIsNotRefunded) {
+    for (ArmItem const item : {ArmItem::k_grapple, ArmItem::k_flag}) {
+        PlayerState start = freshAgent();
+        start.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        start.live.arm.item = item;
+        start.live.arm.items_ready = armCapacity(start.spawn.suit_type, item);
+        ThrowToRelease const r = throwToItsRelease(start, true);
+        EXPECT_FALSE(r.release.output.throw_released) << "item " << int(item);
+        EXPECT_EQ(r.release.state.live.arm.items_ready, r.before_release) << "item " << int(item);
+        EXPECT_GT(r.release.state.live.arm.cooldown_remaining, 0 * ns) << "item " << int(item);
+    }
+}
+
+// Smoke through stepWorld: a grenade throw cancelled by overcharge at its release spawns nothing
+// and fires nothing, and the arm commits a fresh throw on the first tick after overcharge ends.
+TEST(StepArmOverchargeRefundTest, SmokeACancelledGrenadeThrowSpawnsNothingAndTheArmIsReadyAfter) {
+    GameMap const map = makeFlatTestMap();
+    auto const run_to_release = [&](bool overcharge, WorldStepEvents* events) {
+        WorldState world;
+        PlayerState agent = freshAgent();
+        agent.spawn.agent_id = 1;
+        agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        world.agents = {agent};
+        PlayerInputState held = armInput();
+        held.intents.throw_held = true;
+        WorldInput held_input;
+        held_input.agent_inputs = {held};
+        for (std::int64_t t = 0; t < armSpinupTicks() + 30; ++t)
+            world = stepWorld(world, held_input, map);
+        PlayerInputState released = held;
+        released.intents.throw_held = false;
+        WorldInput released_input;
+        released_input.agent_inputs = {released};
+        for (std::int64_t t = 0; t < armSwingTicksAfterCommit(); ++t)
+            world = stepWorld(world, released_input, map);
+        if (overcharge) world.agents[0].live.vitals.overcharge_remaining_ns = k_overcharge_ns;
+        return stepWorld(world, released_input, map, nullptr, events);
+    };
+
+    WorldStepEvents released_events;
+    WorldState const released = run_to_release(false, &released_events);
+    ASSERT_FALSE(released.projectiles.empty()) << "test setup: the twin must throw a grenade";
+
+    WorldStepEvents events;
+    WorldState world = run_to_release(true, &events);
+    EXPECT_TRUE(world.projectiles.empty()) << "a cancelled throw spawns no projectile";
+    for (FireEvent const& fire : events.fires) EXPECT_NE(fire.owner, 1u) << "no FireEvent";
+
+    PlayerInputState held = armInput();
+    held.intents.throw_held = true;
+    WorldInput held_input;
+    held_input.agent_inputs = {held};
+    while (world.agents[0].live.vitals.overcharge_remaining_ns > 0 * ns) {
+        world = stepWorld(world, held_input, map);
+        ASSERT_EQ(world.agents[0].live.arm.charge_ns, 0 * ns)
+            << "the arm is inert while overcharged";
+    }
+    world = stepWorld(world, held_input, map);
+    EXPECT_GT(world.agents[0].live.arm.charge_ns, 0 * ns)
+        << "the first tick after overcharge commits a fresh throw";
 }
 
 // The arm is usable again only once BOTH the cooldown and the overcharge have cleared -- with
