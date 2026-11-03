@@ -34,6 +34,46 @@ TEST(ChatCommandTest, ParseChatCommandTrailingWhitespaceOnlyYieldsNoArgs) {
     EXPECT_TRUE(c.args.empty());
 }
 
+TEST(ChatCommandTest, IsChatCommandAcceptsEachPrefixFollowedByALetter) {
+    for (char const* text :
+         {"/a", "\\a", "!a", "/Z", "\\Q", "!M", " /map", "\t\\map", " \t !map", "/force restart"}) {
+        EXPECT_TRUE(isChatCommand(text)) << text;
+    }
+}
+
+TEST(ChatCommandTest, IsChatCommandRefusesAPrefixNotFollowedByALetter) {
+    for (char const* text : {"/", "\\", "!", "  /", "/ x", "! hi", "\\\tx", "/1", "!9", "/.", "!?",
+                             "/_map", "!!!", "\\/", "//map", "!/map"}) {
+        EXPECT_FALSE(isChatCommand(text)) << text;
+    }
+}
+
+TEST(ChatCommandTest, IsChatCommandRefusesOrdinaryChat) {
+    for (char const* text : {"", " ", " \t ", "hi /map", "hi !map", "a", "map"}) {
+        EXPECT_FALSE(isChatCommand(text)) << text;
+    }
+}
+
+TEST(ChatCommandTest, ParseChatCommandTheThreePrefixesParseEqual) {
+    for (char const* text : {"/Map a B", "\\map a B", "!MAP a B", "  !mAp a B"}) {
+        ChatCommand const c = parseChatCommand(text);
+        EXPECT_EQ(c.name, "map") << text;
+        EXPECT_EQ(c.args, (std::vector<std::string>{"a", "B"})) << text;
+    }
+}
+
+TEST(ChatCommandTest, ParseChatCommandRunsOfWhitespaceGiveNoEmptyArgs) {
+    ChatCommand const c = parseChatCommand("!force   Big \t Bob   kick \t ");
+    EXPECT_EQ(c.name, "force");
+    EXPECT_EQ(c.args, (std::vector<std::string>{"Big", "Bob", "kick"}));
+}
+
+TEST(ChatCommandTest, ParseChatCommandANameKeepsUnderscoresAndDigits) {
+    EXPECT_EQ(parseChatCommand("/dev_test_map").name, "dev_test_map");
+    EXPECT_EQ(parseChatCommand("\\A1 x").name, "a1");
+    EXPECT_TRUE(parseChatCommand("/a").args.empty());
+}
+
 TEST(ChatCommandTest, MatchMapNamesEmptyNeedleReturnsEveryNameInInputOrder) {
     std::vector<std::string> const names = {"alpha", "beta", "gamma"};
     EXPECT_EQ(matchMapNames(names, ""), names);
