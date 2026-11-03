@@ -42,7 +42,7 @@ Read after `docs/MAP.md`. Current state only; packages: MAP.
 - Mortar: arms 0.5 s (`Fuse::arm_delay`), bounces 1 s, fuse 20 s; unarmed: kinetic hit, bounces on.
 - Boom blaster (heavy, large; `shockwave.hpp` in common/weapon and physics): a shot is 7 `k_shockwave` parts (centre + gap-free hexagon), no gravity, 35 m; radius and push follow age. Point contact, mirror bounce off solids, no explosion or other projectile passes. Each part pushes each agent and flag once (owner after a bounce) and deals `damage_percent` (10) of that impulse's blunt hitpoints (teammates with friendly fire); late shots push along every caught-up tick.
 - Rating (`unbound/game/weapon_rating.hpp`): baseline 750 dps x size (sidearm 75, small 100, medium 125, large 150 %), tolerance 15 %; exempt: railgun, ball launcher, melee, arm throw, wrist crossbows, mortar, boom blaster.
-- Readout: `game/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits, TTK per suit by damage instance; point-blank, perfect refire), a fused row's blast follows its arming delay; sim-checked except mortar. `shownDps` rounds DPS once for card, signs, browser and info page; exploding rows show direct and splash, the railgun hits and refill.
+- Readout: `game/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits, TTK per suit by damage instance; point-blank, perfect refire), a fused row's hit waits for arming; sim-checked, melee too; shock lance and railgun have no time. `shownDps` rounds DPS once for card, signs, browser and info page; exploding rows show direct and splash, the railgun hits and refill.
 - Gotchas: `normalized()` integer-divides integer reps; `scene_runner` `agentCapsuleCentre` mirrors `grapple_step.cpp`; `physics/projectile.hpp` repeats `projectile_properties.hpp` constants.
 
 ### Movement

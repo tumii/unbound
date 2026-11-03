@@ -636,6 +636,7 @@ ABSENT_READOUT_NOTES = {'boom_blaster': 'knockback only, no damage by default',
                         'shock_lance': 'damage follows target energy'}
 
 
+# ISSUE 26-11-03-05 Some info page dashes still do not say why
 def weapon_notes(w):
     """The Notes cell of a weapon row, comma-separated in this order, each only when it applies:
     shock (payload shock), N pellets (pellets > 1), automatic, spin-up, magazine and reload,
