@@ -256,5 +256,76 @@ TEST(SpawnGateSuitTest, TeamZeroIsCappedWhenTheModeHasNoTeams) {
     EXPECT_FALSE(spawnRefusal(m, WorldState{}, std::nullopt, 0, SuitType::k_light).has_value());
 }
 
+// k_no_lives for a requester without an id (a first spawn).
+MatchState team1AtLives(std::int64_t lives) {
+    MatchState m = outOfLives();
+    m.team_scores[1] = lives;
+    m.team_scores[2] = 3;
+    return m;
+}
+
+TEST(SpawnGateFirstSpawnTest, AnIdlessRequesterOfATeamAtZeroLivesIsRefused) {
+    std::optional<SpawnRefusal> const r =
+        spawnRefusal(team1AtLives(0), WorldState{}, std::nullopt, 1, suit::SuitType::k_light);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_EQ(r->kind, SpawnRefusalKind::k_no_lives);
+    EXPECT_EQ(r->team_id, 1);
+}
+
+TEST(SpawnGateFirstSpawnTest, AnIdWithoutABodyIsRefusedAndOneWithABodyIsNot) {
+    std::optional<SpawnRefusal> const bodiless =
+        spawnRefusal(team1AtLives(0), WorldState{}, k_agent, 1, suit::SuitType::k_light);
+    ASSERT_TRUE(bodiless.has_value());
+    EXPECT_EQ(bodiless->kind, SpawnRefusalKind::k_no_lives);
+    std::optional<SpawnRefusal> const living =
+        spawnRefusal(team1AtLives(0), withBodyOf(k_agent, 1), k_agent, 1, suit::SuitType::k_light);
+    EXPECT_FALSE(living.has_value() && living->kind == SpawnRefusalKind::k_no_lives);
+}
+
+TEST(SpawnGateFirstSpawnTest, AnIdlessRequesterOfATeamWithOneLifeIsNotRefusedForLives) {
+    std::optional<SpawnRefusal> const r =
+        spawnRefusal(team1AtLives(1), WorldState{}, std::nullopt, 1, suit::SuitType::k_light);
+    EXPECT_FALSE(r.has_value() && r->kind == SpawnRefusalKind::k_no_lives);
+}
+
+TEST(SpawnGateFirstSpawnTest, AnIdlessRequesterOutsideALiveLivesMatchIsNotRefusedForLives) {
+    for (MatchPhase const phase : {MatchPhase::k_warmup, MatchPhase::k_intermission}) {
+        MatchState m = team1AtLives(0);
+        m.phase = phase;
+        std::optional<SpawnRefusal> const r =
+            spawnRefusal(m, WorldState{}, std::nullopt, 1, suit::SuitType::k_light);
+        EXPECT_FALSE(r.has_value() && r->kind == SpawnRefusalKind::k_no_lives);
+    }
+    for (ScoringKind const kind : {ScoringKind::k_none, ScoringKind::k_kills, ScoringKind::k_rounds,
+                                   ScoringKind::k_captures}) {
+        MatchState m = team1AtLives(0);
+        m.rules.scoring = kind;
+        std::optional<SpawnRefusal> const r =
+            spawnRefusal(m, WorldState{}, std::nullopt, 1, suit::SuitType::k_light);
+        EXPECT_FALSE(r.has_value() && r->kind == SpawnRefusalKind::k_no_lives)
+            << static_cast<int>(kind);
+    }
+}
+
+TEST(SpawnGateFirstSpawnTest, AnIdlessRequesterOfAnUnplayedTeamIsNotRefusedForLives) {
+    MatchState m = team1AtLives(0);
+    m.team_scores[0] = 0;
+    m.team_scores[3] = 0;
+    for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{3}}) {
+        std::optional<SpawnRefusal> const r =
+            spawnRefusal(m, WorldState{}, std::nullopt, team, suit::SuitType::k_light);
+        EXPECT_FALSE(r.has_value() && r->kind == SpawnRefusalKind::k_no_lives) << int(team);
+    }
+}
+
+TEST(SpawnGateFirstSpawnTest, NoLivesWinsOverAFullSuitForAnIdlessRequester) {
+    MatchState m = team1AtLives(0);
+    m.rules.suit_cap_thirds = {0, 0, 0};
+    std::optional<SpawnRefusal> const r =
+        spawnRefusal(m, WorldState{}, std::nullopt, 1, suit::SuitType::k_heavy);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_EQ(r->kind, SpawnRefusalKind::k_no_lives);
+}
+
 }  // namespace
 }  // namespace unbound
