@@ -1,7 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 
+#include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -24,7 +26,10 @@ struct SpeedLanceAxis {
 };
 
 /// \brief `state`'s speed lance for its committed look. With `e = eyePoint(state)`,
-///   `f = aimDirFromViewAngles(state)` and `(f, R, U) = detail::aimBasis(f)`:
+///   `f = aimDirFromViewAngles(state)`, the heading `h = (cos y, sin y, 0)` with `y =
+///   yawFromQuantum(state.live.look.view_yaw)` and `(f, R, U) = detail::aimBasis(f, h)` (the
+///   heading-aware basis, so near and at straight up or down `R` stays the body's right and the
+///   tuck point stays under the left arm at every yaw):
 ///   `tip = e + f * k_speed_lance_tip_distance`; the tuck point
 ///   `k = e + R * o.right + U * o.up + f * o.forward` with `o = speedLanceTuckOffset(suit)`;
 ///   `direction = normalize(tip - k)`; `butt = tip - direction * k_speed_lance_length`.
@@ -32,15 +37,18 @@ struct SpeedLanceAxis {
 /// \detail Reads only `spawn.suit_type`, `live.body.position` and `live.look.view_yaw/view_pitch`
 ///   (whether the lance is deployed is the caller's business). `|tip - e| =
 ///   k_speed_lance_tip_distance` and `tip - e` is parallel to `f`, at every yaw and every pitch
-///   within the pitch quantum's clamp of +-pi/2 (`common/angle.hpp`; `aimBasis` falls
-///   back near vertical). `|tip - butt| = k_speed_lance_length`. `direction` is unit,
-///   points from the tuck point toward the tip, and lies within 20 degrees of `f` for every suit.
-///   Translating `live.body.position` translates all three points; turning `view_yaw` turns them
-///   about the vertical through the feet. Pure.
+///   within the pitch quantum's clamp of +-pi/2 (`common/angle.hpp`). Near vertical
+///   `R` follows the heading continuously, so the tuck point (and the hit zone) does not jump
+///   to a world-fixed side as the pitch approaches +-pi/2. `|tip - butt| = k_speed_lance_length`.
+///   `direction` is unit, points from the tuck point toward the tip, and lies within 20 degrees of
+///   `f` for every suit. Translating `live.body.position` translates all three points; turning
+///   `view_yaw` turns them about the vertical through the feet. Pure.
 [[nodiscard]] inline SpeedLanceAxis speedLanceAxis(PlayerState const& state) {
     Vec3<Length> const eye = eyePoint(state);
     Vec3<double> const forward = aimDirFromViewAngles(state);
-    detail::AimBasis const basis = detail::aimBasis(forward);
+    double const yaw = yawFromQuantum(state.live.look.view_yaw);
+    detail::AimBasis const basis =
+        detail::aimBasis(forward, Vec3<double>{std::cos(yaw), std::sin(yaw), 0.0});
     FrameOffsetMm const offset = speedLanceTuckOffset(state.spawn.suit_type);
     Vec3<Length> const tip = eye + forward * MilliMeterF64{k_speed_lance_tip_distance};
     Vec3<Length> const tuck = eye + basis.right * MilliMeterF64{offset.right} +
