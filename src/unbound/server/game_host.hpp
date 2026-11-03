@@ -93,6 +93,14 @@ inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible 
 ///     held here (handleVoteCommand, settleVote); its call, ballot and result lines are broadcast
 ///     server chat lines, and a passed vote's proposal is queued for takePendingCommands as the
 ///     matching /force command, from the caller. One vote at a time; voteRunning() tells.
+///     Every vote line is clamped to k_max_chat_text_bytes. Broadcast (deliverChat,
+///     k_server_chat_agent_id, ChatScope::k_all): the call "<caller> called a vote: <question>;
+///     /y or /n (<yes>/<needed> yes)"; a ballot "<name> votes yes: <yes>/<needed> yes, <no> no"
+///     (or "votes no: …"); "vote passed: <question>"; "vote failed: <question>"; "vote
+///     cancelled: <question>" (changeMap). Private (deliverPrivateChat): "a vote is running:
+///     <question>" (the running one's) to a caller while a vote runs, "no vote is running" to a
+///     voter without one. Names are the ones commandPlayers() lists; the counts are countVote's
+///     over the eligible voters (commandPlayers() ids without is_bot) after the call or ballot.
 ///   - Chat backlog: a Hello gets the recent all-scope lines, plus the team lines a joiner that
 ///     already has an id may see (chatVisibleTo). When a joiner's agent id is first assigned (after
 ///     its pending team is applied), it gets the recent k_team lines chatVisibleTo it, oldest
@@ -382,7 +390,9 @@ class GameHost {
     void poll();
 
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
-    /// \detail After the server tick and before the snapshots, the verdict of a running vote is
+    /// \detail After the server tick and after m_ticks_since_start advances (so with the advanced
+    ///   tick's time: the idle close happens at the first tick where now - last_ballot_ns >=
+    ///   k_vote_idle_close_ns), and before the snapshots, the verdict of a running vote is
     ///   taken once: it passes ("vote passed: <question>" broadcast, its proposal queued for
     ///   takePendingCommands from the caller) or fails ("vote failed: <question>": 30 s,
     ///   k_vote_idle_close_ns, after its last ballot, or when a leaver's departure leaves it

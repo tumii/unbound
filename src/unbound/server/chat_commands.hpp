@@ -173,8 +173,7 @@ inline constexpr std::array<std::string_view, 14> k_chat_command_help = {
 ///     ChangeMapCommand{stem, mode}, "map <stem> (<mode name>)"} and no lines, `mode` unset when
 ///     args[1] is absent or names the current mode (the question then names the current mode).
 ///   - "y", "yes": CastVoteCommand{context.sender, true}; "n", "no":
-///   CastVoteCommand{context.sender,
-///     false}; args ignored; no lines.
+///     CastVoteCommand{context.sender, false}; args ignored; no lines.
 ///   - anything else, including "": "unknown command /<name>; see /help" (the name as parsed,
 ///     lower case).
 ///   Exactly one of: a non-empty `lines` with no command (a refusal or a listing), a non-empty
