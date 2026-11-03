@@ -52,6 +52,7 @@
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
+#include "src/unbound/render/screen_edge_beam.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/sign_mesh.hpp"
@@ -1749,11 +1750,18 @@ class Renderer3d final : public Renderer {
             for (TrajectoryTube const& tube : s.trajectory_tubes) {
                 render::addTrajectoryTube(*m_entity, tube);
             }
-            // ISSUE 26-10-24-06 Decide: marker beam starts in mid-air at self_view none and low
+            bool const wrist_hidden = view_first && !(fp.arms || fp.body) && s.ego_has_body;
             for (MarkerBeam const& beam : s.marker_beams) {
-                render::addMarkerBeam(
-                    *m_entity, render::wristAnchoredBeam(beam, s, ego_aim, m_body_motion_hold),
-                    cam.position, grapple_line_viewport_px_per_radian);
+                MarkerBeam drawn = render::wristAnchoredBeam(beam, s, ego_aim, m_body_motion_hold);
+                if (wrist_hidden && beam.wrist_agent == s.ego.spawn.agent_id) {
+                    Vec3 const start = render::screenEdgeBeamStart(
+                        Vec3{drawn.start_mm.x, drawn.start_mm.y, drawn.start_mm.z},
+                        Vec3{drawn.end_mm.x, drawn.end_mm.y, drawn.end_mm.z}, cam,
+                        static_cast<double>(m_width), static_cast<double>(m_height));
+                    drawn.start_mm = Vec3d{start.x, start.y, start.z};
+                }
+                render::addMarkerBeam(*m_entity, drawn, cam.position,
+                                      grapple_line_viewport_px_per_radian);
             }
             if (s.grapple_aim.has_value()) render::addGrappleAim(*m_entity, *s.grapple_aim);
 
