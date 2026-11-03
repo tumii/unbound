@@ -5602,5 +5602,65 @@ TEST(GameServerTest, ALightWithAnExTipWristCrossbowSwitchesFiresOnceAndReloads) 
     EXPECT_EQ(server.state().agents.front().live.slots.magazine_rounds[k_slot], 1);
 }
 
+// --- Ready state wrappers ---
+
+// A tdm server in a long warmup with two joinQueue'd humans on teams 1 and 2.
+struct ReadyServer {
+    GameServer server{makeFlatMap(), Slice{}, 128};
+    std::uint64_t a = 0;
+    std::uint64_t b = 0;
+    ReadyServer() {
+        ModeRules rules = rulesFor(ModeKind::k_tdm);
+        rules.warmup_s = 1000;
+        server.setModeRules(rules);
+        a = server.addAgent(makeAgent(0.0, 3000.0));
+        b = server.addAgent(makeAgent(6000.0, 3000.0));
+        EXPECT_TRUE(server.assignTeam(a, 1));
+        EXPECT_TRUE(server.assignTeam(b, 2));
+        server.joinQueue(a);
+        server.joinQueue(b);
+        EXPECT_EQ(server.match().phase, MatchPhase::k_warmup);
+    }
+};
+
+TEST(GameServerReadyTest, SetReadyForwardsAndIsReadyReadsItBack) {
+    ReadyServer r;
+    EXPECT_FALSE(r.server.isReady(r.a));
+    EXPECT_TRUE(r.server.setReady(r.a, true));
+    EXPECT_TRUE(r.server.isReady(r.a));
+    EXPECT_TRUE(isReady(r.server.match(), r.a));
+    EXPECT_TRUE(r.server.setReady(r.a, false));
+    EXPECT_FALSE(r.server.isReady(r.a));
+}
+
+TEST(GameServerReadyTest, SetReadyRefusesANonCountingAgentAndChangesNothing) {
+    ReadyServer r;
+    MatchState const before = r.server.match();
+    EXPECT_FALSE(r.server.setReady(r.a + r.b + 100, true));
+    EXPECT_EQ(r.server.match(), before);
+}
+
+TEST(GameServerReadyTest, ForceReadyForwardsInWarmup) {
+    ReadyServer r;
+    EXPECT_TRUE(r.server.forceReady());
+    EXPECT_TRUE(r.server.match().ready_forced);
+    EXPECT_TRUE(readyPassed(r.server.match()));
+}
+
+TEST(GameServerReadyTest, ReadyTallyForwards) {
+    ReadyServer r;
+    ASSERT_TRUE(r.server.setReady(r.b, true));
+    EXPECT_EQ(r.server.readyTally(), readyTally(r.server.match()));
+    EXPECT_EQ(r.server.readyTally(), (std::vector<ReadyTally>{{1, 1, 0}, {2, 1, 1}}));
+}
+
+TEST(GameServerReadySmokeTest, BothTeamsReadyPassesTheWarmup) {
+    ReadyServer r;
+    ASSERT_TRUE(r.server.setReady(r.a, true));
+    EXPECT_FALSE(readyPassed(r.server.match()));
+    ASSERT_TRUE(r.server.setReady(r.b, true));
+    EXPECT_TRUE(readyPassed(r.server.match()));
+}
+
 }  // namespace
 }  // namespace unbound
