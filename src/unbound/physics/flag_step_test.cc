@@ -2674,6 +2674,7 @@ TEST(UnearthPlantedFlagsTest, TwoBlastsOfAWeaponTooWeakAloneUnearthTogether) {
 // documented push is above T, the blast 1 mm farther has a documented push at or below T, and
 // unearthPlantedFlags agrees with both. A push within floating-point rounding of T is judged by
 // neither side, so a retune that lands a blast exactly on T cannot flip the test.
+// ISSUE 26-11-03-06 Tests that still break on a retune
 TEST(UnearthPlantedFlagsTest, TheFarthestUnearthingBlastAndTheNextOneOutSitOnEitherSideOfT) {
     Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
     int checked = 0;
