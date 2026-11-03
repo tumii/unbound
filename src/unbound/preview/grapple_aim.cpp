@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
@@ -26,19 +27,26 @@ std::optional<GrappleAimPreview> previewGrappleAim(
         toNanos(weapon::describe(weapon::WeaponType::k_grapple).lifetime) / k_physics_tick_ns;
     Vec3Point<ExactLength> position = basis.origin;
     Vec3<ExactSpeed> velocity = hookLaunchVelocity(basis);
+    std::vector<Vec3<Length>> path{toLength(basis.origin)};
+    auto const finish = [&](GrappleHit const& hit) {
+        Vec3<Length> const end = toLength(hit.anchor);
+        Vec3<Length> const& last = path.back();
+        bool const repeats = last.x == end.x && last.y == end.y && last.z == end.z;
+        if (path.size() < 2 || !repeats) path.push_back(end);
+        return GrappleAimPreview{toLength(basis.origin), range, hit, std::move(path)};
+    };
     for (std::int64_t step = 0; step < max_steps; ++step) {
         HookFlightTick const flight = stepHookFlight(position, velocity, map, solids, world.agents,
                                                      ego.spawn.agent_id, world.flags);
         if (flight.hit.has_value()) {
-            return GrappleAimPreview{toLength(basis.origin), range, *flight.hit};
+            return finish(*flight.hit);
         }
         position = flight.position;
         velocity = flight.velocity;
+        if ((step + 1) % k_grapple_aim_path_sample_ticks == 0) path.push_back(toLength(position));
         if (magnitude(toLength(position) - toLength(basis.origin)) > range) break;
     }
-    return GrappleAimPreview{
-        toLength(basis.origin), range,
-        GrappleHit{position, GrappleTargetKind::k_none, 0, GrappleCastOutcome::k_miss}};
+    return finish(GrappleHit{position, GrappleTargetKind::k_none, 0, GrappleCastOutcome::k_miss});
 }
 
 double grappleAimOrbRadiusMm(double distance_mm) {

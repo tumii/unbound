@@ -937,13 +937,16 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
 void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
                        unbound::TrajectoryTube const& tube);
 
-/// \brief Draws the grapple aim help: the reach shell as
-///   `addGhostShell(origin_mm, range_mm, shell_color)` (cull-none, translucent, so it shows from
-///   inside), and the orb when set: `addSphere(center_mm, radius_mm, color)` when `orb.opaque`,
-///   else `addTranslucentSphere` with the same arguments.
-/// \todo ISSUE 26-09-28-04 Aim aids art: faint reach tint, grey orb, 1 px beam, body blocks beam
+/// \brief Draws the grapple aim help: the path as `addMarkerBeam` of each consecutive pair
+///   (`MarkerBeam{path_mm[i], path_mm[i + 1], path_color}`, no wrist agent, no hit) with
+///   `camera_pos_mm` and `viewport_px_per_radian`, then the orb when set:
+///   `addSphere(center_mm, radius_mm, color)` when `orb.opaque`, else `addTranslucentSphere` with
+///   the same arguments. No reach shell. A path with fewer than two points draws no line.
+/// \pre `viewport_px_per_radian > 0`.
+/// \todo ISSUE 26-09-28-04 Aim aids art: grey orb, 1 px beam, owner's body blocks beam
 void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::GrappleAimOverlay const& aim);
+                   unbound::GrappleAimOverlay const& aim,
+                   unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
 
 /// \brief How far along `beam` (from `start_mm` toward `end_mm`, in mm) its drawn part starts.
 /// \detail 0 when `beam.wrist_agent` is set (a wrist laser starts on its box, in every view),
@@ -981,6 +984,24 @@ void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian);
+
+/// \brief Draws the wrist laser's hit dot: an opaque, emissive sphere in
+///   `fullValueColor(beam.color)` centred `radius` short of `beam.end_mm` on the line from
+///   `camera_pos_mm` to `beam.end_mm` (at `beam.end_mm` when the two coincide), with glow
+///   `k_glow_peak_marker_beam`, its radius `max(k_grapple_line_min_radius_mm, d *
+///   k_laser_dot_target_px / 2 / viewport_px_per_radian)` with d = max(|end_mm - camera_pos_mm|,
+///   k_grapple_line_min_camera_distance_mm), so it is `k_laser_dot_target_px` wide on screen at any
+///   distance; nothing unless `beam.wrist_agent` is set and `beam.hit`. With the renderer's glow
+///   percent at 0 the glow is ignored, as for the beam.
+/// \pre `viewport_px_per_radian > 0`.
+/// \detail The radius scales with the camera distance so the sphere's angular size, and with it
+///   its on-screen width, stays fixed; the floors keep it from vanishing at the camera. Pulling
+///   the centre toward the camera by the radius puts the sphere's far point at `end_mm` and keeps
+///   it at the same screen position as `end_mm`; a surface facing the camera leaves the sphere
+///   wholly in front of it, while at a grazing view the surface can hide part of it.
+void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
+                    double viewport_px_per_radian);
 
 /// \brief `beam` with its start moved to the front face of the wrist laser box as drawn this
 ///   frame: the beam starts at `wristLaserPoint` of the interpolated agent at the drawn pose time,

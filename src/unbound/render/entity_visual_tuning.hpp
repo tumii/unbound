@@ -185,15 +185,15 @@ constexpr double k_melee_trail_window_ns = 400'000'000.0;
 // the beam's on-screen full width.
 constexpr float k_trajectory_tube_alpha = 0.25f;
 constexpr double k_marker_beam_target_px = 2.0;
+/// \brief The wrist laser's hit dot: its on-screen diameter in pixels at any distance.
+constexpr double k_laser_dot_target_px = 6.0;
 // addMarkerBeam's segmenting: each segment is this fraction of its near end's camera distance long
 // (so its far end is at most 1.25x farther), and at most this many segments are drawn (the last
 // one runs to the beam's end).
 constexpr double k_marker_beam_segment_distance_fraction = 0.25;
 constexpr int k_marker_beam_max_segments = 64;
 
-// Grapple aim help: the reach shell's alpha over the grapple line colour (a faint tint of
-// everything out of reach), and the "won't hold" orb on ground.
-constexpr float k_grapple_aim_shell_alpha = 0.08f;
+// Grapple aim help: the "won't hold" orb on ground.
 constexpr SDL_FColor k_grapple_aim_ground_color{0.6f, 0.6f, 0.6f, 0.6f};
 
 // Projectile tracer streak: a crisp opaque head sphere trailed by one
