@@ -561,6 +561,25 @@ TEST(AssembleOverlaysTest, NullPartsReturnTheFramePartUnchanged) {
     EXPECT_TRUE(out.turret_beams.empty());
 }
 
+TEST(AssembleOverlaysTest, AgentBeamsCopyTheirHitAndTurretBeamsNeverHit) {
+    WorldOverlayParts parts;
+    parts.tick = tickFromNanos(2'000'000'000);
+    OverlayBeamGeometry hitting{Vec3d{1, 2, 3}, Vec3d{4, 5, 6}, 2, 1};
+    hitting.hit = true;
+    OverlayBeamGeometry const missing{Vec3d{1, 2, 3}, Vec3d{4, 5, 6}, 3, 1};
+    OverlayBeamGeometry turret{Vec3d{7, 8, 9}, Vec3d{10, 11, 12}, 7, 2};
+    turret.hit = true;
+    parts.agent_beams = {hitting, missing};
+    parts.turret_beams = {turret};
+    PreviewOverlays const out =
+        assembleOverlays(PreviewOverlays{}, &parts, egoColorScene(), k_palette);
+    ASSERT_EQ(out.agent_beams.size(), 2u);
+    EXPECT_TRUE(out.agent_beams[0].hit);
+    EXPECT_FALSE(out.agent_beams[1].hit);
+    ASSERT_EQ(out.turret_beams.size(), 1u);
+    EXPECT_FALSE(out.turret_beams[0].hit);
+}
+
 TEST(AssembleOverlaysTest, TubesArePathThenLaseredThenTrackedWithoutTheLaseredAgents) {
     WorldOverlayParts const parts = sampleParts();
     PreviewOverlays const out = assembleOverlays(framePart(), &parts, egoColorScene(), k_palette);
