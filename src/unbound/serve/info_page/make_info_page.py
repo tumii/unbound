@@ -706,7 +706,7 @@ def payload_row(rows, suit_count):
             chassis.append(f'{kind}: {", ".join(dict.fromkeys(names))}')
     if chassis:
         notes.append('; '.join(chassis))
-    cells = [f'{esc(first["payload_display"])} payload', 'Arm', '']
+    cells = [f'{esc(first["payload_display"])} payload', 'Arm', '', '']
     cells += [''] * suit_count
     cells += [
         '',
