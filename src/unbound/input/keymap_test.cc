@@ -219,6 +219,42 @@ TEST(KeyMapperEdgesTest, FireHeldIsLevelWhileFirePressedIsTheRisingEdge) {
     EXPECT_TRUE(again.intents.fire_pressed);
 }
 
+TEST(KeyMapperEdgesTest, MeleeHeldIsLevelWhileMeleePressedIsTheRisingEdge) {
+    KeyMapper mapper;
+    ActionLevels const down = with({InputAction::k_melee_attack});
+    ActionLevels const up{};
+    struct Frame {
+        ActionLevels const* levels;
+        bool held;
+        bool pressed;
+    };
+    Frame const frames[] = {
+        {&up, false, false}, {&down, true, true}, {&down, true, false}, {&up, false, false}};
+    std::int64_t ms = 0;
+    for (Frame const& f : frames) {
+        PlayerInputState const out = mapAt(mapper, *f.levels, defaultEgo(), KeymapSettings{}, ms);
+        EXPECT_EQ(out.controls.melee_held, f.held) << ms;
+        EXPECT_EQ(out.intents.melee_pressed, f.pressed) << ms;
+        ms += 10;
+    }
+}
+
+TEST(KeyMapperEdgesTest, FireAloneLeavesMeleeHeldFalse) {
+    KeyMapper mapper;
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_fire}), defaultEgo(), KeymapSettings{}, 0);
+    EXPECT_TRUE(out.controls.fire_held);
+    EXPECT_FALSE(out.controls.melee_held);
+}
+
+TEST(KeyMapperEdgesTest, MeleeAloneLeavesFireHeldFalse) {
+    KeyMapper mapper;
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_melee_attack}), defaultEgo(), KeymapSettings{}, 0);
+    EXPECT_TRUE(out.controls.melee_held);
+    EXPECT_FALSE(out.controls.fire_held);
+}
+
 // --------------------------------------------------------------------------
 // Dash: a jet rising edge within dash_double_tap_window of the previous one.
 // --------------------------------------------------------------------------
