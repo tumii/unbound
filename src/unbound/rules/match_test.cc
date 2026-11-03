@@ -2352,5 +2352,345 @@ TEST(ReadyClearingTest, ATeamChangeKeepsTheEntryWhichCountsOnTheNewTeam) {
     EXPECT_EQ(readyTally(moved.next), (std::vector<ReadyTally>{{2, 2, 1}}));
 }
 
+// ============================================================================
+// stepMatch: the warmup's ready countdown
+// ============================================================================
+
+std::vector<PlayerState> twoBodies() { return {body(1, 1), body(2, 2)}; }
+
+// `rules` in warmup at t = 0 with humans 1 (team 1) and 2 (team 2) on the ladder, both counting.
+// Round-based rules slot them as the duelists, so the warmup promotion changes nothing.
+MatchState humansWarmup(ModeRules const& rules) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldAt(atSeconds(0), twoBodies());
+    if (rules.life == LifeKind::k_round_based)
+        return roundBasedWithLadder(rules, {1, 2}, map, world);
+    MatchState m = recordTeams(withRules(rules, map, world), {{1, 1}, {2, 2}}, map, world);
+    for (std::uint64_t const id : {1u, 2u}) m = act(m, JoinQueue{id}, map, world).next;
+    return m;
+}
+
+ModeRules tdmWarmup(std::int32_t warmup_s) {
+    ModeRules r = teamKillsRules();
+    r.warmup_s = warmup_s;
+    return r;
+}
+
+ModeRules duelWarmup(std::int32_t warmup_s) {
+    ModeRules r = duelRules();
+    r.warmup_s = warmup_s;
+    return r;
+}
+
+struct CountdownCall {
+    std::int64_t at_ns;
+    MatchEventData event;
+};
+
+// What stepping every physics tick in [from, until] showed: each k_countdown with its tick, the
+// first live tick and that step's events, and the last state.
+struct Timeline {
+    std::vector<CountdownCall> countdowns;
+    std::optional<std::int64_t> live_ns;
+    std::vector<MatchEventData> live_events;
+    MatchState last;
+};
+
+Timeline runTicks(MatchState m, GameMap const& map, std::vector<PlayerState> const& bodies,
+                  TickPoint from, TickPoint until) {
+    Timeline out;
+    for (std::int64_t ns = toNanos(from); ns <= toNanos(until); ns += k_physics_tick_ns) {
+        MatchStep const s = step(m, {}, map, worldAt(atNs(ns), bodies));
+        for (MatchEventData const& e : s.events) {
+            if (e.kind == MatchEventKind::k_countdown) out.countdowns.push_back({ns, e});
+        }
+        m = s.next;
+        if (m.phase == MatchPhase::k_live) {
+            out.live_ns = ns;
+            out.live_events = s.events;
+            break;
+        }
+    }
+    out.last = m;
+    return out;
+}
+
+std::vector<std::int32_t> values(std::vector<CountdownCall> const& calls) {
+    std::vector<std::int32_t> out;
+    for (CountdownCall const& c : calls) out.push_back(c.event.value);
+    return out;
+}
+
+std::int64_t secondsNs(std::int64_t s) { return s * k_second_ns; }
+
+// Forces `m` ready at `ready_s` and steps every tick from there; the steps before only advance
+// the clock, so the warmup is stepped once at 0 and once a tick before `ready_s`.
+Timeline readyAt(MatchState m, std::int64_t ready_s, std::int64_t until_s) {
+    GameMap const map = flatFloor();
+    m = step(m, {}, map, worldAt(atSeconds(0), twoBodies())).next;
+    if (ready_s > 0)
+        m = step(m, {}, map, worldAt(oneTickBefore(atSeconds(ready_s)), twoBodies())).next;
+    EXPECT_EQ(m.phase, MatchPhase::k_warmup);
+    m = act(m, ForceReady{}, map, worldAt(atSeconds(ready_s), twoBodies())).next;
+    return runTicks(m, map, twoBodies(), atSeconds(ready_s), atSeconds(until_s));
+}
+
+TEST(ReadyCountdownTest, CountingHumansNotReadyKeepTheWarmupPastItsDuration) {
+    GameMap const map = flatFloor();
+    MatchState m = humansWarmup(tdmWarmup(5));
+    ASSERT_FALSE(readyPassed(m));
+    for (std::int64_t const s : {0, 5, 6, 60, 600}) {
+        MatchStep const out = step(m, {}, map, worldAt(atSeconds(s), twoBodies()));
+        EXPECT_EQ(out.next.phase, MatchPhase::k_warmup) << s;
+        EXPECT_FALSE(firstOf(out.events, MatchEventKind::k_countdown).has_value()) << s;
+        EXPECT_EQ(out.next.countdown_left, 0) << s;
+        EXPECT_EQ(phaseEndsNs(out.next, atSeconds(s)), 0) << "no clock while waiting, " << s;
+        m = out.next;
+    }
+}
+
+TEST(ReadyCountdownTest, WithoutCountingHumansTheWarmupEndsOnItsClockWithNoCountdown) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const bots = {body(7, 1), body(8, 2)};
+    WorldState const world = worldAt(atSeconds(0), bots);
+    MatchState const m =
+        recordTeams(withRules(tdmWarmup(5), map, world), {{7, 1}, {8, 2}}, map, world);
+    ASSERT_TRUE(readyTally(m).empty());
+    EXPECT_EQ(phaseEndsNs(m, atSeconds(0)), secondsNs(5)) << "the warmup clock runs";
+    Timeline const t = runTicks(m, map, bots, atSeconds(0), atSeconds(10));
+    EXPECT_TRUE(t.countdowns.empty());
+    ASSERT_TRUE(t.live_ns.has_value());
+    EXPECT_EQ(*t.live_ns, secondsNs(5));
+}
+
+TEST(ReadyCountdownTest, ReadyByMajorityFromTheStartCountsDownInsideTheWarmup) {
+    GameMap const map = flatFloor();
+    std::int64_t const warmup = k_ready_countdown_s + 2;
+    MatchState m = humansWarmup(tdmWarmup(static_cast<std::int32_t>(warmup)));
+    WorldState const world = worldAt(atSeconds(0), twoBodies());
+    m = act(m, SetReady{1, true}, map, world).next;
+    m = act(m, SetReady{2, true}, map, world).next;
+    ASSERT_TRUE(readyPassed(m));
+    ASSERT_FALSE(m.ready_forced);
+
+    Timeline const t = runTicks(m, map, twoBodies(), atSeconds(0), atSeconds(warmup + 5));
+    std::int64_t const start = secondsNs(warmup - k_ready_countdown_s);
+    ASSERT_EQ(t.countdowns.size(), static_cast<std::size_t>(k_ready_countdown_s) + 1);
+    for (std::int32_t i = 0; i <= k_ready_countdown_s; ++i) {
+        EXPECT_EQ(t.countdowns[i].event.value, k_ready_countdown_s - i) << i;
+        EXPECT_EQ(t.countdowns[i].at_ns, start + secondsNs(i)) << i;
+    }
+    ASSERT_TRUE(t.live_ns.has_value());
+    EXPECT_EQ(*t.live_ns, secondsNs(warmup));
+}
+
+TEST(ReadyCountdownTest, EveryCountdownEventCarriesOnlyItsValueAndTheRoundIndex) {
+    Timeline const t = readyAt(humansWarmup(tdmWarmup(0)), 2, 10);
+    ASSERT_FALSE(t.countdowns.empty());
+    for (CountdownCall const& c : t.countdowns) {
+        EXPECT_EQ(c.event.round_index, t.last.round_index);
+        EXPECT_EQ(c.event.subject_agent, 0u);
+        EXPECT_EQ(c.event.other_agent, 0u);
+        EXPECT_EQ(c.event.winner_team, 0);
+        EXPECT_EQ(c.event.detail, 0);
+    }
+}
+
+TEST(ReadyCountdownTest, AZeroWarmupForcedReadyLaterCountsDownFromTheReadyTick) {
+    std::int64_t const ready = 7;
+    Timeline const t = readyAt(humansWarmup(tdmWarmup(0)), ready, 20);
+    ASSERT_EQ(t.countdowns.size(), static_cast<std::size_t>(k_ready_countdown_s) + 1);
+    for (std::int32_t i = 0; i <= k_ready_countdown_s; ++i) {
+        EXPECT_EQ(t.countdowns[i].event.value, k_ready_countdown_s - i) << i;
+        EXPECT_EQ(t.countdowns[i].at_ns, secondsNs(ready + i)) << i;
+    }
+    ASSERT_TRUE(t.live_ns.has_value());
+    EXPECT_EQ(*t.live_ns, secondsNs(ready + k_ready_countdown_s));
+}
+
+TEST(ReadyCountdownTest, TheWarmupLastsTheLongerOfItsDurationAndReadyPlusTheCountdown) {
+    struct Case {
+        std::int64_t warmup_s, ready_s;
+    };
+    std::int64_t const c = k_ready_countdown_s;
+    for (Case const k :
+         {Case{0, 0}, Case{0, 4}, Case{c, 0}, Case{c, 1}, Case{c + 2, 0}, Case{c + 2, 1},
+          Case{c + 2, 2} /* exactly warmup - countdown */, Case{c + 2, 3}, Case{c + 2, 20}}) {
+        Timeline const t = readyAt(humansWarmup(tdmWarmup(static_cast<std::int32_t>(k.warmup_s))),
+                                   k.ready_s, k.warmup_s + k.ready_s + c + 5);
+        ASSERT_TRUE(t.live_ns.has_value()) << k.warmup_s << "/" << k.ready_s;
+        EXPECT_EQ(*t.live_ns, secondsNs(std::max(k.warmup_s, k.ready_s + c)))
+            << k.warmup_s << "/" << k.ready_s;
+        EXPECT_EQ(values(t.countdowns).front(), k_ready_countdown_s)
+            << k.warmup_s << "/" << k.ready_s;
+        EXPECT_EQ(t.countdowns.front().at_ns, *t.live_ns - secondsNs(c))
+            << "the countdown always runs its full length, " << k.warmup_s << "/" << k.ready_s;
+    }
+}
+
+TEST(ReadyCountdownTest, EachSecondIsAnnouncedOnceOnItsExactTick) {
+    std::int64_t const ready = 4;
+    Timeline const t = readyAt(humansWarmup(tdmWarmup(0)), ready, 20);
+    std::vector<std::int32_t> expected;
+    for (std::int32_t n = k_ready_countdown_s; n >= 0; --n) expected.push_back(n);
+    EXPECT_EQ(values(t.countdowns), expected) << "no value twice, none skipped";
+    // Stepped every tick: the tick before each whole second announced nothing new.
+    for (std::size_t i = 1; i < t.countdowns.size(); ++i) {
+        EXPECT_EQ(t.countdowns[i].at_ns - t.countdowns[i - 1].at_ns, k_second_ns) << i;
+    }
+}
+
+TEST(ReadyCountdownTest, TheCountdownStateRoundTripsThroughTheMatch) {
+    GameMap const map = flatFloor();
+    MatchState m =
+        act(humansWarmup(tdmWarmup(0)), ForceReady{}, map, worldAt(atSeconds(1), twoBodies())).next;
+    EXPECT_EQ(m.countdown_left, 0) << "not started before a step";
+    MatchStep const started = step(m, {}, map, worldAt(atSeconds(1), twoBodies()));
+    EXPECT_EQ(started.next.countdown_left, k_ready_countdown_s);
+    EXPECT_EQ(started.next.countdown_start_tick, atSeconds(1));
+    MatchStep const two = step(started.next, {}, map, worldAt(atSeconds(2), twoBodies()));
+    EXPECT_EQ(two.next.countdown_left, k_ready_countdown_s - 1);
+    EXPECT_EQ(two.next.countdown_start_tick, atSeconds(1));
+    MatchStep const live =
+        step(two.next, {}, map, worldAt(atSeconds(1 + k_ready_countdown_s), twoBodies()));
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(live.next.countdown_left, 0);
+}
+
+TEST(ReadyCountdownTest, PhaseEndsNsShowsTheCountdownsEnd) {
+    GameMap const map = flatFloor();
+    std::int64_t const warmup = k_ready_countdown_s + 2;
+    MatchState m = act(humansWarmup(tdmWarmup(static_cast<std::int32_t>(warmup))), ForceReady{},
+                       map, worldAt(atSeconds(0), twoBodies()))
+                       .next;
+    std::int64_t const start_s = warmup - k_ready_countdown_s;
+    m = step(m, {}, map, worldAt(atSeconds(start_s), twoBodies())).next;
+    ASSERT_GT(m.countdown_left, 0);
+    std::int64_t const end = secondsNs(warmup);
+    EXPECT_EQ(phaseEndsNs(m, atSeconds(start_s)), end);
+    m = step(m, {}, map, worldAt(atSeconds(start_s + 1), twoBodies())).next;
+    EXPECT_EQ(phaseEndsNs(m, atSeconds(start_s + 1)), end);
+    EXPECT_GE(phaseEndsNs(m, atSeconds(warmup + 2)), secondsNs(warmup + 2)) << "never before now";
+}
+
+TEST(ReadyCountdownTest, ContinuousModesAnnounceZeroOnTheLiveStep) {
+    for (ModeRules rules : {tdmWarmup(0), captureRules()}) {
+        rules.warmup_s = 0;
+        Timeline const t = readyAt(humansWarmup(rules), 1, 10);
+        ASSERT_TRUE(t.live_ns.has_value()) << static_cast<int>(rules.kind);
+        std::optional<MatchEventData> const zero =
+            firstOf(t.live_events, MatchEventKind::k_countdown);
+        ASSERT_TRUE(zero.has_value()) << static_cast<int>(rules.kind);
+        EXPECT_EQ(zero->value, 0);
+        EXPECT_FALSE(firstOf(t.live_events, MatchEventKind::k_round_start).has_value());
+    }
+}
+
+TEST(ReadyCountdownTest, RoundBasedModesStartTheRoundInsteadOfAnnouncingZero) {
+    Timeline const t = readyAt(humansWarmup(duelWarmup(0)), 1, 10);
+    ASSERT_TRUE(t.live_ns.has_value());
+    EXPECT_EQ(*t.live_ns, secondsNs(1 + k_ready_countdown_s));
+    EXPECT_TRUE(firstOf(t.live_events, MatchEventKind::k_round_start).has_value());
+    EXPECT_FALSE(firstOf(t.live_events, MatchEventKind::k_countdown).has_value());
+    std::vector<std::int32_t> expected;
+    for (std::int32_t n = k_ready_countdown_s; n >= 1; --n) expected.push_back(n);
+    EXPECT_EQ(values(t.countdowns), expected);
+}
+
+TEST(ReadyCountdownTest, UnreadyingDuringTheCountdownDoesNotStopIt) {
+    GameMap const map = flatFloor();
+    WorldState const world = worldAt(atSeconds(0), twoBodies());
+    MatchState m = humansWarmup(tdmWarmup(0));
+    m = act(m, SetReady{1, true}, map, world).next;
+    m = act(m, SetReady{2, true}, map, world).next;
+    m = step(m, {}, map, world).next;
+    ASSERT_EQ(m.countdown_left, k_ready_countdown_s);
+    WorldState const later = worldAt(atSeconds(1), twoBodies());
+    m = act(m, SetReady{1, false}, map, later).next;
+    m = act(m, SetReady{2, false}, map, later).next;
+    ASSERT_FALSE(readyPassed(m));
+    Timeline const t = runTicks(m, map, twoBodies(), atSeconds(1), atSeconds(10));
+    ASSERT_TRUE(t.live_ns.has_value());
+    EXPECT_EQ(*t.live_ns, secondsNs(k_ready_countdown_s));
+    EXPECT_EQ(values(t.countdowns).back(), 0);
+}
+
+TEST(ReadyCountdownTest, SetModeRulesDuringTheCountdownClearsItAndRestartsTheWarmup) {
+    GameMap const map = flatFloor();
+    MatchState m =
+        act(humansWarmup(tdmWarmup(0)), ForceReady{}, map, worldAt(atSeconds(0), twoBodies())).next;
+    m = step(m, {}, map, worldAt(atSeconds(0), twoBodies())).next;
+    ASSERT_GT(m.countdown_left, 0);
+    MatchStep const reset =
+        act(m, SetModeRules{tdmWarmup(0)}, map, worldAt(atSeconds(1), twoBodies()));
+    EXPECT_EQ(reset.next.countdown_left, 0);
+    EXPECT_EQ(reset.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(reset.next.phase_start_tick, atSeconds(1));
+    Timeline const t = runTicks(reset.next, map, twoBodies(), atSeconds(1), atSeconds(20));
+    EXPECT_TRUE(t.countdowns.empty()) << "no further k_countdown";
+    EXPECT_FALSE(t.live_ns.has_value()) << "nobody is ready in the restarted warmup";
+}
+
+TEST(ReadyCountdownTest, ADuelistWithoutABodyHoldsTheCountdownUntilItHasOne) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const one = {body(1, 1)};
+    MatchState m =
+        act(humansWarmup(duelWarmup(0)), ForceReady{}, map, worldAt(atSeconds(0), one)).next;
+    Timeline const held = runTicks(m, map, one, atSeconds(0), atSeconds(8));
+    EXPECT_TRUE(held.countdowns.empty());
+    EXPECT_FALSE(held.live_ns.has_value());
+    Timeline const t = runTicks(held.last, map, twoBodies(), atSeconds(10), atSeconds(20));
+    ASSERT_FALSE(t.countdowns.empty());
+    EXPECT_EQ(t.countdowns.front().at_ns, secondsNs(10));
+    EXPECT_EQ(t.countdowns.front().event.value, k_ready_countdown_s);
+    ASSERT_TRUE(t.live_ns.has_value());
+    EXPECT_EQ(*t.live_ns, secondsNs(10 + k_ready_countdown_s));
+}
+
+TEST(ReadyCountdownTest, GatesFailingAtTheCountdownsEndDelayLiveWithoutFurtherEvents) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const one = {body(1, 1)};
+    MatchState m =
+        act(humansWarmup(duelWarmup(0)), ForceReady{}, map, worldAt(atSeconds(0), twoBodies()))
+            .next;
+    m = step(m, {}, map, worldAt(atSeconds(0), twoBodies())).next;
+    ASSERT_EQ(m.countdown_left, k_ready_countdown_s);
+    // Duelist 2 loses its body before the countdown ends and gets it back at 9 s.
+    std::int64_t const end = secondsNs(k_ready_countdown_s);
+    MatchState mid =
+        runTicks(m, map, twoBodies(), oneTickAfter(atSeconds(0)), atNs(end - secondsNs(1) / 2))
+            .last;
+    for (std::int64_t ns = end - secondsNs(1) / 2 + k_physics_tick_ns; ns < secondsNs(9);
+         ns += k_physics_tick_ns) {
+        MatchStep const s = step(mid, {}, map, worldAt(atNs(ns), one));
+        ASSERT_EQ(s.next.phase, MatchPhase::k_warmup) << ns;
+        if (ns >= end) EXPECT_TRUE(s.events.empty()) << ns;
+        mid = s.next;
+    }
+    MatchStep const live = step(mid, {}, map, worldAt(atSeconds(9), twoBodies()));
+    EXPECT_EQ(live.next.phase, MatchPhase::k_live);
+    EXPECT_TRUE(firstOf(live.events, MatchEventKind::k_round_start).has_value());
+    EXPECT_FALSE(firstOf(live.events, MatchEventKind::k_countdown).has_value());
+}
+
+TEST(ReadyCountdownTest, AFinishedMatchReturnsToAWarmupWithoutACountdown) {
+    ModeRules rules = tdmWarmup(0);
+    rules.score_limit = 1;
+    GameMap const map = flatFloor();
+    Timeline const t = readyAt(humansWarmup(rules), 0, 10);
+    ASSERT_TRUE(t.live_ns.has_value());
+    WorldState world = worldAt(atNs(*t.live_ns), twoBodies());
+    MatchState m = step(t.last, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world).next;
+    ASSERT_EQ(m.phase, MatchPhase::k_intermission);
+    world.tick = atNs(*t.live_ns + rules.intermission_s * k_second_ns);
+    m = step(m, {}, map, world).next;
+    ASSERT_EQ(m.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(m.countdown_left, 0);
+    MatchStep const next =
+        step(m, {}, map, worldAt(atNs(toNanos(world.tick) + k_second_ns), twoBodies()));
+    EXPECT_EQ(next.next.phase, MatchPhase::k_warmup) << "a new ready is needed";
+    EXPECT_FALSE(firstOf(next.events, MatchEventKind::k_countdown).has_value());
+}
+
 }  // namespace
 }  // namespace unbound
