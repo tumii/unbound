@@ -993,8 +993,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 /// \pre `viewport_px_per_radian > 0`.
 /// \detail The radius scales with the camera distance so the sphere's angular size, and with it
 ///   its on-screen width, stays fixed; the floors keep it from vanishing at the camera. Pulling
-///   the centre toward the camera by the radius keeps the whole sphere in front of the surface the
-///   laser ends on, at the same screen position as `end_mm`.
+///   the centre toward the camera by the radius puts the sphere's far point at `end_mm` and keeps
+///   it at the same screen position as `end_mm`; a surface facing the camera leaves the sphere
+///   wholly in front of it, while at a grazing view the surface can hide part of it.
 void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                     double viewport_px_per_radian);

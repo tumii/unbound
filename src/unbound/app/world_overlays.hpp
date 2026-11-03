@@ -111,12 +111,13 @@ struct WorldOverlayParts {
 ///     `k_trajectory_tube_alpha`; then each `parts->tracked_tubes` entry whose agent is not
 ///     `frame_part.lasered_agent`, in `sceneAgentColors(scene, palette, agent_id,
 ///     team_id).effect`'s RGB at `k_trajectory_tube_alpha`.
-///   - `agent_beams`: `frame_part.agent_beams`, then each `parts->agent_beams` entry, in
+///   - `agent_beams`: `frame_part.agent_beams` copied unchanged (their `hit` included), then each
+///     `parts->agent_beams` entry, in
 ///     `sceneAgentColors(scene, palette, owner_id, team_id).player`'s RGB at alpha 1, with
 ///     `wrist_agent = owner_id` and `hit` = the entry's `hit`.
-///   - `turret_beams`: `frame_part.turret_beams`, then each `parts->turret_beams` entry, in
-///     `markerBeamColor(owner_id, team_id, scene, palette)`, with `wrist_agent` empty and `hit`
-///     false.
+///   - `turret_beams`: `frame_part.turret_beams` copied unchanged (their `hit` included), then
+///     each `parts->turret_beams` entry, in `markerBeamColor(owner_id, team_id, scene, palette)`;
+///     the beams appended from `parts` have `wrist_agent` empty and `hit` false.
 ///   Tubes carry the geometry's centres and radius unchanged. With null `parts`: `frame_part`
 ///   unchanged. Pure.
 [[nodiscard]] PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part,
