@@ -16,6 +16,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_command.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
 
 namespace unbound {
 
@@ -25,6 +26,7 @@ struct CommandContext {
     std::span<std::string const> all_map_names;  ///< every map, internal ones too (MapCatalog::all)
     std::span<CommandPlayer const> players;
     ModeRules rules;
+    MatchPhase phase = MatchPhase::k_live;  ///< the match phase when the line arrived
     std::size_t bot_count = 0;
     /// sliceWarsLayoutError(active map) has no value.
     bool map_hosts_slice_wars = false;
@@ -62,16 +64,18 @@ struct PlayerResolution {
 /// \brief The `/help` reply: every user-facing command with its arguments, one per line, each at
 ///   most 48 bytes. The first line names the three prefixes. Never lists a command that
 ///   runChatCommand answers with "unknown command".
-inline constexpr std::array<std::string_view, 11> k_chat_command_help = {
+inline constexpr std::array<std::string_view, 13> k_chat_command_help = {
     "use / \\ or !; names match by any part",
     "/help  this list",
     "/map [<map>]  list the maps",
     "/mode  list the modes",
     "/record [start [low|high] | stop]",
     "/forfeit  give up your duel slot in warmup",
+    "/ready  toggle your ready in warmup",
     "/force map <map>",
     "/force mode <mode>",
     "/force restart",
+    "/force ready",
     "/force bot spawn <team> <count> [l|m|h]",
     "/force <player> kick|spec|core|deep|merc",
 };
@@ -112,10 +116,12 @@ inline constexpr std::array<std::string_view, 11> k_chat_command_help = {
 ///     recording state. Fidelities are written as replay::fidelityName.
 ///   - "forfeit": ForfeitCommand{context.sender}, no reply lines, args ignored (the executor
 ///     answers a refusal).
+///   - "ready": args ignored. phase != k_warmup: "ready is only in warmup", no command. Else
+///     ReadyCommand{context.sender} and no reply lines (the executor answers).
 ///   - "force", by its first arg (args[0], case-insensitive):
 ///     - no args: lines "usage: /force map <map>", "usage: /force mode <mode>",
-///       "usage: /force restart", "usage: /force bot spawn <team> <count> [l|m|h]",
-///       "usage: /force <player> kick|spec|core|deep|merc", in that order, no command.
+///       "usage: /force restart", "usage: /force ready", "usage: /force bot spawn <team> <count>
+///       [l|m|h]", "usage: /force <player> kick|spec|core|deep|merc", in that order, no command.
 ///     - "map": no needle (args.size() == 1): "usage: /force map <map>". Else the needle args[1]
 ///       (later args ignored) through matchMapNames over `map_names`: unique:
 ///       ChangeMapCommand{name} and "changing map to <name>"; several: "matches: a, b, c" (same
@@ -126,6 +132,9 @@ inline constexpr std::array<std::string_view, 11> k_chat_command_help = {
 ///       "slice_wars needs a slice-wars map" and no command; several: "matches: a, b" (same
 ///       split); none: "no mode matches '<needle>'". Choosing the current mode is allowed.
 ///     - "restart": RestartCommand and "restarting the match"; later args ignored.
+///     - "ready" (a reserved first word like map/mode/restart/bot; later args ignored): phase !=
+///       k_warmup: "ready is only in warmup", no command. Else ForceReadyCommand{context.sender}
+///       and no reply lines.
 ///     - "bot": args[1..] must be "spawn", a team integer, a count integer and at most one suit
 ///       token "l", "m" or "h". A missing or malformed part (fewer than 3 args after "bot", the
 ///       first not "spawn", non-integer team or count, a 4th that is not a suit token, a 5th):
@@ -151,7 +160,8 @@ inline constexpr std::array<std::string_view, 11> k_chat_command_help = {
 ///   - anything else, including "": "unknown command /<name>; see /help" (the name as parsed,
 ///     lower case).
 ///   Exactly one of: a non-empty `lines` with no command (a refusal or a listing), a non-empty
-///   `lines` with a command, or ("forfeit" only) an empty `lines` with a command.
+///   `lines` with a command, or ("forfeit", "ready", "force ready" only) an empty `lines` with a
+///   command.
 /// \todo ISSUE 26-09-15-15 Chat /map admin rights and stale overview after /map
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);

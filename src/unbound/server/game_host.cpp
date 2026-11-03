@@ -37,6 +37,22 @@ constexpr std::size_t k_max_cached_snapshots = 64;
 std::int32_t dirMilli(double component) {
     return static_cast<std::int32_t>(std::lround(component * 1000.0));
 }
+
+std::string clampLine(std::string line) {
+    if (line.size() > k_max_chat_text_bytes) line.resize(k_max_chat_text_bytes);
+    return line;
+}
+
+std::string tallyText(std::vector<ReadyTally> const& tally) {
+    if (tally.empty()) return "no players on teams";
+    std::string text;
+    for (ReadyTally const& row : tally) {
+        if (!text.empty()) text += ", ";
+        text += teamDisplayName(row.team_id) + " " + std::to_string(row.ready) + "/" +
+                std::to_string(row.humans);
+    }
+    return text;
+}
 }  // namespace
 
 std::vector<SpawnPoint> GameHost::reservationsExcept(
@@ -261,6 +277,7 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                  m_map_catalog.all,
                                  players,
                                  m_server.modeRules(),
+                                 m_server.match().phase,
                                  m_command_bot_count + latched_bots,
                                  m_map_hosts_slice_wars,
                                  m_recording,
@@ -552,6 +569,40 @@ bool GameHost::requestForfeit(std::uint64_t agent_id) {
     std::string const line(k_forfeit_refused_line);
     deliverPrivateChat(agent_id, std::span<std::string const>(&line, 1));
     return false;
+}
+
+void GameHost::toggleReady(std::uint64_t agent) {
+    if (m_server.match().phase != MatchPhase::k_warmup) {
+        std::string const line = "ready is only in warmup";
+        deliverPrivateChat(agent, std::span<std::string const>(&line, 1));
+        return;
+    }
+    if (!m_server.setReady(agent, !m_server.isReady(agent))) {
+        std::string const line = "only players on a team ready up";
+        deliverPrivateChat(agent, std::span<std::string const>(&line, 1));
+        return;
+    }
+    std::string name = m_server.nameOf(agent);
+    for (CommandPlayer const& player : commandPlayers()) {
+        if (player.agent_id == agent) name = player.name;
+    }
+    std::string const state = m_server.isReady(agent) ? " is ready (" : " is not ready (";
+    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
+                         clampLine(name + state + tallyText(m_server.readyTally()) + ")")});
+}
+
+void GameHost::forceReady(std::uint64_t agent) {
+    if (!m_server.forceReady()) {
+        std::string const line = "ready is only in warmup";
+        deliverPrivateChat(agent, std::span<std::string const>(&line, 1));
+        return;
+    }
+    std::string name = m_server.nameOf(agent);
+    for (CommandPlayer const& player : commandPlayers()) {
+        if (player.agent_id == agent) name = player.name;
+    }
+    deliverChat(
+        ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(name + " forced ready")});
 }
 
 void GameHost::onHello(PeerId peer) {
