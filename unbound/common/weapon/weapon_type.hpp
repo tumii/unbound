@@ -11,6 +11,7 @@ enum class WeaponType : U8 {
     k_none = 0,
     k_melee,
     k_shock_lance,
+    k_speed_lance,
     k_pistol,
     k_shotgun,
     k_thumper,
