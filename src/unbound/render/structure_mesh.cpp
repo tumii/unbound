@@ -723,6 +723,7 @@ struct BendFrame {
     ///   min(sweep_start, -(sweep_start + sweep)) for a shell and lip_ref * sin(h - phi) for a lip
     ///   -- the grid of the level arc whose cross-section is the bowl's mirrored about its axis,
     ///   continued past that arc's end.
+    /// \todo ISSUE 26-11-03-25 The bowl's apex cell shows a hatched grid patch.
     Vec3d grid(double phi, Vec3d const& section, std::optional<double> lip_ref) const {
         double const radial = std::sqrt(section.x * section.x + section.z * section.z);
         if (bend.bend_radius_mm > 0.0) {

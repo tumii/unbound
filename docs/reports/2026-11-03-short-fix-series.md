@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D17, O3
+Next: D18, O3
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -24,6 +24,8 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 
 - D15: Flag-events-4b ran no art critic: the scene viewer cannot show the match summary; P-MOD-54 covers the line.
 - D16: Both branches merged back to back and the merge gates ran once on the result (disjoint packages, nothing between their bases but a log commit). The beam round 1 (BUILD comment and rule-block placement, a Doxygen field name) changed no contract; I read its diff instead of rerunning tester and reviewer. I shot the critic's optional extra batch (steep pitches, a yaw sweep, testbed) and judged it myself.
+
+- D17: Bend-arc-length-steps merged with the critic's one new defect deferred: the bowl's apex cell now shows a hatched grid patch where the old 15° steps showed a kinked seam. The plan named that cause (the bowl grid's interpolation across the centre line) as out of scope and to be filed, so it is issue 26-11-03-25 rather than a blocker. I shot the critic's missing corner-to-straight joins myself (clean).
 
 ## Open points for the developer
 
@@ -97,3 +99,8 @@ Checklist: STATUS touched (Rendering: cameras bullet); issues touched (26-10-24-
 The CTF match summary names the longest completed pass as the "Longest pass" award (hang time, seconds and tenths); the highlight is on the wire (eight per row), replay format 4. The `GameServer` air-catch smoke of issue 26-11-03-24 landed with it. One review round, no defect. Nits: a test pins award byte 12 instead of `k_award_kind_count`; the branch has three commits where the plan said one, and its first carries only the issue deletion under the whole award's message.
 MERGED 5953d50, 547 unit + 2 smoke.
 Checklist: STATUS touched (replay version; Match end and stats: longest pass on the wire); issues touched (26-11-03-24 closed by the coder, no dangling link); PLAYTEST touched (P-MOD-54 added); KEYS unchanged; MAP unchanged (types inside existing headers; the smoke is a test); plan deleted; worktree and branch removed; no journals.
+
+### bend-arc-length-steps
+A bend's revolution step now keeps both the angle (15°) and the outer arc length (the outer shell's segment chord) small, so U, L and bowl silhouettes and rims are smooth at 10 to 40 m. No fix round: reviewer mergeable with nits, critic mergeable after the bowl decision (D17). Taste: the bowl's outside still shows one shading band per cross-section segment (out of scope).
+MERGED 94c41ff, 547 unit + 2 smoke.
+Checklist: STATUS unchanged (no bullet describes bend tessellation); issues touched (26-10-11-12 closed by the coder, no dangling code link; your `open-decisions-review.md` still links it; 26-11-03-25 bowl apex grid patch and 26-11-03-26 dashed rim lines filed and linked in `structure_mesh.cpp`/`.hpp`); PLAYTEST touched (P-MAP-18 gains the riding and frame-time check); KEYS unchanged; MAP unchanged (header modified only); plan deleted; worktree and branch removed; no journals.
