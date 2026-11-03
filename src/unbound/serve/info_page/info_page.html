@@ -124,6 +124,14 @@ table.graph-matrix label { display:inline-flex; align-items:center; gap:0.2em; c
 .swatch.line-sa { border-top-style:dotted; }
 .swatch.line-s { border-top-style:dashed; }
 .swatch.line-l { border-top:5px double currentColor; }
+.swatch.marked { position:relative; }
+.swatch.marked::after { content:''; position:absolute; left:5px; top:-5px; width:5px; height:5px;
+  border:1.5px solid currentColor; border-radius:50%; background:var(--bg); }
+.graph-svg .mark { fill:var(--bg); stroke-width:1.5; }
+.graph-suits { display:flex; flex-wrap:wrap; align-items:center; gap:0.4em 1.2em; margin:0.6em 0 0;
+  font:0.85em var(--mono); color:var(--dim); }
+.graph-suits label { display:inline-flex; align-items:center; gap:0.3em; color:var(--text);
+  cursor:pointer; }
 .graph-plot { position:relative; height:360px; background:var(--bg); border:1px solid var(--line);
               border-radius:4px; }
 .graph-svg { display:block; width:100%; height:100%; touch-action:none; cursor:grab;
@@ -496,8 +504,11 @@ html.embedded .wordmark { display:none; }
     <p class="dim">Cumulative damage of the checked weapons against a suit at rest, from the first
       pull of the trigger, with the shortest flight the weapon allows; a mortar reads at arming
       range. The dashed lines are the light, medium and
-      heavy suits' shield plus armor; a weapon's vertical line marks its time to kill, which a
-      suit's damage reduction can put slightly right of where the curve crosses that suit's line.
+      heavy suits' shield plus armor, each with its initial; a weapon's vertical line marks its
+      time to kill, which a suit's damage reduction can put slightly right of where the curve
+      crosses that suit's line. The suit boxes under the plot show or hide a suit's dashed line
+      and every vertical line for it. Where two weapons share colour and line style, the later
+      one's line carries o marks.
       Drag to pan, wheel or pinch to zoom (Shift: time only, Alt: damage only), double-click to reset.</p>
     <div class="graph-viewer">
       <!--__WEAPON_GRAPH_MATRIX__-->
@@ -512,6 +523,7 @@ html.embedded .wordmark { display:none; }
           <label>distance from target <input type="range" class="graph-distance" min="0" step="0.1"
             value="0"> <output class="graph-distance-value"></output></label>
         </div>
+        <!--__WEAPON_GRAPH_SUITS__-->
         <p class="dim">Accuracy drops every n-th projectile (80&nbsp;%: every fifth). At distance 0
           a hit deals impact and full blast; above 0 the impact is gone and only the blast counts,
           falling off towards its radius.</p>
@@ -842,6 +854,8 @@ html.embedded .wordmark { display:none; }
     M: { width: 1.5, dash: '' },
     L: { width: 4.5, dash: '', gap: 1.5 }
   };
+  var MARK_RADIUS = 3;
+  var MARK_SPACING = 8;
 
   var svg = viewer.querySelector('.graph-svg');
   var plot = viewer.querySelector('.graph-plot');
@@ -851,6 +865,7 @@ html.embedded .wordmark { display:none; }
   var accuracyOut = viewer.querySelector('.graph-accuracy-value');
   var distanceOut = viewer.querySelector('.graph-distance-value');
   var boxes = viewer.querySelectorAll('input[data-weapon]');
+  var suitBoxes = viewer.querySelectorAll('input[data-suit]');
 
   var weapons = {};
   var maxRadius = 0;
@@ -1046,7 +1061,8 @@ html.embedded .wordmark { display:none; }
     var right = MARGIN.left + plotWidth();
     var bottom = MARGIN.top + plotHeight();
 
-    data.suits.forEach(function (suit) {
+    var suits = shownSuits();
+    suits.forEach(function (suit) {
       var y = py(suit.kill_hp);
       node('line', { x1: MARGIN.left, x2: right, y1: y, y2: y, 'class': 'pool' }, inside);
       node('text', { x: right - 4, y: y - 4, 'text-anchor': 'end' }, inside).textContent =
@@ -1065,9 +1081,10 @@ html.embedded .wordmark { display:none; }
       }
       d += 'H' + fixed(px(view.x1));
       strokes(d, w.color, w.column, inside);
+      if (w.marked) drawMarks(s, start, horizon, w.color, inside);
       node('path', { d: d, 'class': 'hit', 'data-weapon': w.name, 'data-kind': 'series' }, hits);
 
-      data.suits.forEach(function (suit) {
+      suits.forEach(function (suit) {
         var kill = killTick(s.events, suit);
         if (kill === null || kill > horizon) return;
         var ttk = kill * data.tick_s;
@@ -1078,6 +1095,24 @@ html.embedded .wordmark { display:none; }
                        'data-time': ttk }, hits);
       });
     });
+  }
+
+  function shownSuits() {
+    return data.suits.filter(function (suit) {
+      var box = viewer.querySelector('input[data-suit="' + suit.name + '"]');
+      return !box || box.checked;
+    });
+  }
+
+  function drawMarks(s, start, horizon, color, parent) {
+    var last = -Infinity;
+    for (var i = start; i < s.ticks.length && s.ticks[i] <= horizon; i++) {
+      var x = px(s.ticks[i] * data.tick_s);
+      if (x - last < MARK_SPACING) continue;
+      node('circle', { cx: fixed(x), cy: fixed(py(s.sums[i])), r: MARK_RADIUS, stroke: color,
+                       'class': 'mark' }, parent);
+      last = x;
+    }
   }
 
   function redraw() {
@@ -1247,6 +1282,7 @@ html.embedded .wordmark { display:none; }
     });
   });
   boxes.forEach(function (box) { box.addEventListener('change', redraw); });
+  suitBoxes.forEach(function (box) { box.addEventListener('change', redraw); });
   accuracyInput.addEventListener('input', redraw);
   distanceInput.addEventListener('input', redraw);
 

@@ -434,7 +434,6 @@ def grenade_note(weapons):
             f'<a href="#equipment/weapon-table">weapon table</a> give their numbers.</p>')
 
 
-# ISSUE 26-10-31-00 Pistol and shotgun draw the same graph line
 SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}
 LEAD_FAMILIES = ('disc_launcher', 'chaingun', 'grenade_launcher')
 GRAPH_COLUMNS = ('SA', 'S', 'M', 'L')
