@@ -18,6 +18,27 @@ cc_library(
 )
 
 cc_library(
+    name = "speed_lance",
+    hdrs = ["weapon/speed_lance.hpp"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "speed_lance_test",
+    srcs = ["weapon/speed_lance_test.cc"],
+    deps = [
+        ":speed_lance",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "weapon",
     hdrs = [
         "weapon/round_size.hpp",
