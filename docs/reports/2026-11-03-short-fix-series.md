@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D18, O3
+Next: D21, O4
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -27,10 +27,16 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 
 - D17: Bend-arc-length-steps merged with the critic's one new defect deferred: the bowl's apex cell now shows a hatched grid patch where the old 15° steps showed a kinked seam. The plan named that cause (the bowl grid's interpolation across the centre line) as out of scope and to be filed, so it is issue 26-11-03-25 rather than a blocker. I shot the critic's missing corner-to-straight joins myself (clean).
 
+- D18: Laser-hit-dot round 1 fixed the buried dot on the presentation side only: the preview cast `castMarkerLaser` now bisects a terrain or structure hit back to the surface (within 10 mm), so the wrist beam's end moved too; the sim's `castLaserRay` (turret beams, issue 26-09-28-20) is unchanged. The plan had put "any change to the laser's cast" out of scope; I read that as the sim cast.
+- D19: Laser-hit-dot round 2 was Doxygen only (three sentences that claimed more than the code does); I read the diff and ran neither tester nor reviewer again. Its one new claim (`assembleOverlays` copies `frame_part` beams unchanged) is untested.
+- D20: The info page ran no art critic: I photographed the graph with headless Chromium (injected copies of the page with boxes set) and judged it myself; the narrow window and zooming are unphotographed and in P-CFG-34.
+
 ## Open points for the developer
 
 - O1: Arena tie at the kill limit: when two players reach `score_limit` in the same step with equal tallies, the match ends and the summary names the damage-weighted top scorer, who can be one of the tied players or someone below the limit. This is what match-rules-1 specifies; say if a tie should name nobody or go to sudden death instead. Answered: "sudden death"; filed as ISSUE 26-11-03-20 for a plan.
 - O2: `.git/config.lock` (empty, read-only, dated 28 October) is still there; every `git config` write fails ("could not lock config file"), which so far only cost the branch-config cleanup on `git branch -d`. Remove it when no git process runs (your watch item `watch-git-lock-and-worktrees.md`).
+
+- O3: Two ready plans claim the same playtest IDs: `PLAN-flag-physics-2-push-shares` and `PLAN-nits-sidearm-lengths` both name P-WPN-54 (the sidearm plan also P-WPN-55). I gave the laser dot P-WPN-56; the planner should renumber one of the two.
 
 ## Plans
 
@@ -109,3 +115,13 @@ Checklist: STATUS unchanged (no bullet describes bend tessellation); issues touc
 A flag that comes to rest now records the normal of the surface it landed on (wedge tops included) and carries it in the snapshot; nothing visible changes until part 2. No fix round; reviewer mergeable with nits ("rounded to the grid" does not say nearest; the `stepWorld` smoke is a unit test, not a `//:smoke` case). Snapshot 75, kernel hash re-pinned; old replays no longer load.
 MERGED 16d72af, 547 unit + 2 smoke.
 Checklist: STATUS touched (version block: snapshot 75 and the kernel hash, which also had gone stale; Deployables bullet: plant normal); issues unchanged (none closed or filed); PLAYTEST unchanged (part 2's P-WPN-54 exercises it); KEYS unchanged; MAP unchanged (fields inside existing headers); plan deleted; worktree and branch removed; no journals.
+
+### info-page-graph-marks-and-suit-toggles
+On the info page's damage graph, a weapon that shares colour and line style with an earlier one (the shotgun against the pistol) carries hollow o marks on its line and swatch, and three suit boxes show or hide each suit's dashed line and kill verticals. No fix round; reviewer mergeable (read the untested page script by hand). Nits: the colour legend's second `.swatch` rule overrides the graph swatch's display (the o still lines up in the shots); `render_stats` has no docstring.
+MERGED 60db235, 547 unit + 2 smoke (with laser-hit-dot).
+Checklist: STATUS unchanged (no bullet describes the graph); issues touched (26-10-31-00 closed by the coder, no dangling code link; your `open-decisions-review.md` still names it); PLAYTEST touched (P-CFG-34 added); KEYS unchanged; MAP unchanged (Python tool, no header); plan deleted; worktree and branch removed; no journals.
+
+### laser-hit-dot
+A wrist laser that hits terrain, a structure or a player now ends in a dot of its colour, about 6 px across at any distance and resolution; open sky and turret beams draw none. Round 1 fixed a buried dot (D18) and four header gaps; round 2 was Doxygen only (D19). Critic taste items: a half-disc on shallow ground views, white stars beside an open-sky beam end look like dots; pre-existing: a beam on a player ends in front of the suit (filed).
+MERGED 8d69bfb, 547 unit + 2 smoke.
+Checklist: STATUS touched (Wrist laser bullet: preview end on the surface, hit dot); issues touched (26-10-30-04 closed by the coder, no dangling link; 26-11-04-00 laser ends before the suit filed and linked at `castMarkerLaser`; 26-09-28-20 stays open for the sim cast); PLAYTEST touched (P-WPN-56 added); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
