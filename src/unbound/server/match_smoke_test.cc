@@ -76,6 +76,10 @@ TEST(MatchSmokeTest, ADuelRunsRoundsToTheScoreLimitAndRotatesTheLadder) {
     bool killed_this_round = false;
     for (int t = 0; t < k_tick_budget && !match_ended; ++t) {
         duel.respawnDuelists();
+        if (duel.server.match().phase == MatchPhase::k_warmup &&
+            !duel.server.match().ready_forced) {
+            ASSERT_TRUE(duel.server.forceReady());
+        }
         if (duel.server.match().phase == MatchPhase::k_live && !killed_this_round &&
             hasAgent(duel.server.state(), duel.beaten)) {
             ASSERT_TRUE(duel.server.killAgent(duel.beaten));

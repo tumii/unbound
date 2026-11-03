@@ -2029,11 +2029,12 @@ TEST(GameHostTest, MatchStateAnnouncesSuddenDeathAfterATiedCtfClock) {
     rules.overtime_min = 1;
     host.setModeRules(rules);
     ASSERT_TRUE(host.requestLocalTeam(1));
+    host.forceReady(k_ego_agent_id);
     EXPECT_EQ(host.matchState().overtime, OvertimeKind::k_none);
 
     int overtime_events = 0;
     bool entered = false;
-    for (int t = 0; t < 400 && !entered; ++t) {
+    for (int t = 0; t < 800 && !entered; ++t) {
         host.tick();
         for (MatchEventData const& e : host.matchEvents()) {
             if (e.kind == MatchEventKind::k_overtime) ++overtime_events;
@@ -2236,11 +2237,14 @@ TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     EXPECT_TRUE(hasAgent(host.state(), 40));
     EXPECT_TRUE(hasAgent(host.state(), 41));
 
-    // One more tick: duelistsPresent() now sees both slots filled, so warmup
-    // (0s) elapses into a live round.
-    link.advance();
-    host.poll();
-    host.tick();
+    // duelistsPresent() now sees both slots filled, so once forced ready the warmup (0s) runs
+    // its ready countdown into a live round.
+    host.forceReady(my_id);
+    for (int t = 0; t < 400 && host.match().phase != MatchPhase::k_live; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
     EXPECT_EQ(host.match().phase, MatchPhase::k_live) << "both duelist slots are filled";
 }
 
@@ -3249,6 +3253,7 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
         handshakeWithTeamPick(host, link, second_link, stream_b, 2, suit::SuitType::k_medium);
     ASSERT_NE(id_b, k_unspawned_agent_id);
     EXPECT_NE(id_a, id_b);
+    host.forceReady(id_a);
 
     // 10s of warmup (1000 ticks at 100 Hz) plus margin: long enough for both
     // promotions AND for the round to actually begin. A real client sends
@@ -3292,6 +3297,7 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     std::uint64_t const id_b =
         handshakeWithTeamPick(host, link, second_link, stream_b, 2, suit::SuitType::k_medium);
     ASSERT_NE(id_b, k_unspawned_agent_id);
+    host.forceReady(id_a);
 
     for (int t = 0; t < 1200;
          ++t) {  // same warmup margin as BothDuelJoinersGetBodiesAndTheRoundGoesLive
@@ -3732,6 +3738,17 @@ TEST(GameHostTest,
     EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[3].footprint, toMillimeters(pos_b->x),
                                  toMillimeters(pos_b->y)))
         << "team 2 must land in zones[1]'s own spawn zone (the initial front)";
+    host.forceReady(client_a.agent_id);
+    for (int t = 0; t < 400 && host.match().phase != MatchPhase::k_live; ++t) {
+        link.client().send(encodeInputs({PlayerControls{}}));
+        second_link.send(encodeInputs({PlayerControls{}}));
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpClient(client_a);
+        pumpClient(client_b);
+    }
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live);
 
     // Team 2's duelist dies -- through the ordinary suicide path (GameServer::killAgent) -- so
     // team 1 wins the round, moving the front toward zones[2]; both lose their bodies too.
@@ -4271,7 +4288,8 @@ TEST(GameHostTest, CtfCaptureSmokeEveryJoinerReceivesTheMapSummary) {
     host.setModeRules(rules);
     ASSERT_TRUE(host.requestLocalTeam(1));
     host.setRecordFeed(true);
-    for (int t = 0; t < 5; ++t) host.tick();
+    host.forceReady(k_ego_agent_id);
+    for (int t = 0; t < 400 && host.matchState().phase != MatchPhase::k_live; ++t) host.tick();
     ASSERT_EQ(host.matchState().phase, MatchPhase::k_live) << "setup: live before anyone joins";
 
     TestClient a{&link.client()};
@@ -4402,6 +4420,7 @@ TEST(GameHostForfeitTest, ALiveDuelistsSpectateRequestIsRefusedWithThePrivateLin
     TestClient a{&link.client()};
     a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium);
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    host.forceReady(k_ego_agent_id);
     for (int t = 0; t < 2000 && host.match().phase != MatchPhase::k_live; ++t) {
         if (!hasAgent(host.state(), k_ego_agent_id)) {
             host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
@@ -4459,7 +4478,10 @@ TEST(GameHostLivesTest, TheLocalRespawnOfATeamOutOfLivesIsRefusedWithTheLine) {
     if (!hasAgent(host.state(), k_ego_agent_id)) {
         host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
     }
-    for (int t = 0; t < 10; ++t) tickHost(host, link, {&ally, &enemy});
+    host.forceReady(k_ego_agent_id);
+    for (int t = 0; t < 400 && host.match().phase != MatchPhase::k_live; ++t) {
+        tickHost(host, link, {&ally, &enemy});
+    }
     ASSERT_EQ(host.match().phase, MatchPhase::k_live);
 
     ASSERT_TRUE(host.killLocal());
@@ -4521,6 +4543,7 @@ TEST(GameHostForfeitTest, ADuelistJoinersSpectateRequestInWarmupForfeits) {
 TEST(GameHostForfeitTest, ADuelistJoinersSpectateRequestInLiveIsRefusedPrivately) {
     WireDuel d(1);
     ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
+    d.host.forceReady(k_ego_agent_id);
     for (int t = 0; t < 2000 && d.host.match().phase != MatchPhase::k_live; ++t) {
         if (!hasAgent(d.host.state(), k_ego_agent_id)) {
             d.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
@@ -4572,6 +4595,7 @@ TEST(GameHostLivesTest, AJoinersSpawnRequestOnATeamAtZeroLivesGetsTheLineAndNoBo
     enemy.agent_id = handshakeWithTeamPick(host, link, *enemy.link, enemy.stream, 2);
     ASSERT_NE(mover.agent_id, k_unspawned_agent_id) << "a first spawn is never refused";
     ASSERT_NE(enemy.agent_id, k_unspawned_agent_id);
+    host.forceReady(k_ego_agent_id);
     for (int t = 0; t < 2000 && host.match().phase != MatchPhase::k_live; ++t) {
         tickHost(host, link, {&mover, &enemy});
     }
@@ -4898,6 +4922,7 @@ TEST(GameHostSmokeTest, ADuelMapEndsAfterTwoSetsWithAForfeitBetween) {
             ASSERT_TRUE(host.requestForfeit(c.agent_id));
             forfeited = true;
         }
+        if (m.phase == MatchPhase::k_warmup && !m.ready_forced) host.forceReady(k_ego_agent_id);
         if (m.phase == MatchPhase::k_live && hasAgent(host.state(), k_ego_agent_id) &&
             isDuelistIn(m, k_ego_agent_id)) {
             ASSERT_TRUE(host.killLocal());
