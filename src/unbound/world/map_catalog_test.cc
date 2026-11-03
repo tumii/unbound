@@ -2,9 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <span>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -53,6 +57,141 @@ TEST_F(TempMapDir, DiscoversRegularFpsmapFilesSortedAndDeduplicated) {
 
 TEST_F(TempMapDir, MissingDirectoryYieldsAnEmptyList) {
     EXPECT_TRUE(discoverMapNames(dir() + "/does_not_exist").empty());
+}
+
+using Names = std::vector<std::string>;
+
+// --- parseInternalMapList -------------------------------------------------------------------
+
+TEST(ParseInternalMapListTest, EmptyTextGivesNoStems) {
+    EXPECT_TRUE(parseInternalMapList("").empty());
+}
+
+TEST(ParseInternalMapListTest, ASingleStemWithoutATrailingNewlineIsRead) {
+    EXPECT_EQ(parseInternalMapList("testbed"), (Names{"testbed"}));
+}
+
+TEST(ParseInternalMapListTest, CommentOnlyLinesGiveNoStems) {
+    EXPECT_TRUE(parseInternalMapList("# header\n  # indented\n#\n").empty());
+}
+
+TEST(ParseInternalMapListTest, ATrailingCommentIsStripped) {
+    EXPECT_EQ(parseInternalMapList("cave # stress map\ntutorial#x\n"), (Names{"cave", "tutorial"}));
+}
+
+TEST(ParseInternalMapListTest, LeadingAndTrailingSpacesAndTabsAreTrimmed) {
+    EXPECT_EQ(parseInternalMapList(" \tcave\t \n\t testbed  \n"), (Names{"cave", "testbed"}));
+}
+
+TEST(ParseInternalMapListTest, CrlfLineEndsLeaveNoCarriageReturn) {
+    EXPECT_EQ(parseInternalMapList("cave\r\ntestbed\r\n"), (Names{"cave", "testbed"}));
+}
+
+TEST(ParseInternalMapListTest, BlankLinesAreSkipped) {
+    EXPECT_EQ(parseInternalMapList("\n\ncave\n \t\n\ntestbed\n\n"), (Names{"cave", "testbed"}));
+}
+
+TEST(ParseInternalMapListTest, DuplicatesKeepTheFirstPosition) {
+    EXPECT_EQ(parseInternalMapList("b\na\nb\nc\na\n"), (Names{"b", "a", "c"}));
+}
+
+TEST(ParseInternalMapListTest, AnInnerSpaceIsKeptWhole) {
+    EXPECT_EQ(parseInternalMapList("  my map  # note\n"), (Names{"my map"}));
+}
+
+// --- makeMapCatalog -------------------------------------------------------------------------
+
+bool isSubsequence(Names const& sub, Names const& seq) {
+    std::size_t i = 0;
+    for (std::string const& s : seq) {
+        if (i < sub.size() && sub[i] == s) ++i;
+    }
+    return i == sub.size();
+}
+
+TEST(MakeMapCatalogTest, AllIsSortedAndUnique) {
+    Names const internal;
+    MapCatalog const c = makeMapCatalog({"c", "a", "b", "a", "c"}, internal);
+    EXPECT_EQ(c.all, (Names{"a", "b", "c"}));
+}
+
+TEST(MakeMapCatalogTest, ListedIsAllWithoutTheInternalNames) {
+    Names const internal{"b", "d"};
+    MapCatalog const c = makeMapCatalog({"d", "a", "c", "b"}, internal);
+    EXPECT_EQ(c.all, (Names{"a", "b", "c", "d"}));
+    EXPECT_EQ(c.listed, (Names{"a", "c"}));
+    EXPECT_TRUE(isSubsequence(c.listed, c.all));
+}
+
+TEST(MakeMapCatalogTest, AnInternalNameThatIsNoMapChangesNothing) {
+    Names const none;
+    Names const stray{"zzz", "A"};
+    MapCatalog const base = makeMapCatalog({"b", "a"}, none);
+    MapCatalog const c = makeMapCatalog({"b", "a"}, stray);
+    EXPECT_EQ(c.all, base.all);
+    EXPECT_EQ(c.listed, base.listed);
+}
+
+TEST(MakeMapCatalogTest, AnEmptyInternalListListsEverything) {
+    Names const none;
+    MapCatalog const c = makeMapCatalog({"b", "a", "b"}, none);
+    EXPECT_EQ(c.listed, c.all);
+}
+
+TEST(MakeMapCatalogTest, EveryNameInternalListsNothing) {
+    Names const internal{"a", "b"};
+    MapCatalog const c = makeMapCatalog({"b", "a"}, internal);
+    EXPECT_TRUE(c.listed.empty());
+    EXPECT_EQ(c.all, (Names{"a", "b"}));
+}
+
+// --- discoverMapCatalog ---------------------------------------------------------------------
+
+TEST_F(TempMapDir, CatalogueTakesTheManifestsStemsOutOfTheListedMaps) {
+    touchFile("a.fpsmap");
+    touchFile("b.fpsmap");
+    touchFile("c.fpsmap");
+    std::ofstream(dir() + "/" + std::string(k_internal_maps_file_name)) << "# internal\nb\n";
+    MapCatalog const c = discoverMapCatalog(dir());
+    EXPECT_EQ(c.all, (Names{"a", "b", "c"}));
+    EXPECT_EQ(c.listed, (Names{"a", "c"}));
+}
+
+TEST_F(TempMapDir, WithoutAManifestEveryMapIsListed) {
+    touchFile("a.fpsmap");
+    touchFile("b.fpsmap");
+    MapCatalog const c = discoverMapCatalog(dir());
+    EXPECT_EQ(c.all, (Names{"a", "b"}));
+    EXPECT_EQ(c.listed, c.all);
+}
+
+TEST_F(TempMapDir, AManifestThatIsADirectoryCountsAsMissing) {
+    touchFile("a.fpsmap");
+    touchDir(std::string(k_internal_maps_file_name));
+    MapCatalog const c = discoverMapCatalog(dir());
+    EXPECT_EQ(c.all, (Names{"a"}));
+    EXPECT_EQ(c.listed, c.all);
+}
+
+TEST_F(TempMapDir, AMissingMapsDirectoryGivesAnEmptyCatalogue) {
+    MapCatalog const c = discoverMapCatalog(dir() + "/does_not_exist");
+    EXPECT_TRUE(c.all.empty());
+    EXPECT_TRUE(c.listed.empty());
+}
+
+// --- the shipped manifest -------------------------------------------------------------------
+
+TEST(ShippedInternalMapsTest, EveryManifestStemNamesABakedMap) {
+    std::ifstream in("maps/" + std::string(k_internal_maps_file_name));
+    ASSERT_TRUE(in) << "maps/internal_maps.txt is not in the runfiles";
+    std::stringstream text;
+    text << in.rdbuf();
+    Names const baked = discoverMapNames("maps");
+    ASSERT_FALSE(baked.empty());
+    for (std::string const& stem : parseInternalMapList(text.str())) {
+        EXPECT_TRUE(std::find(baked.begin(), baked.end(), stem) != baked.end())
+            << stem << " names no baked map";
+    }
 }
 
 }  // namespace
