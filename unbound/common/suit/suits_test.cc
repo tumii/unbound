@@ -54,6 +54,14 @@ TEST(DescribeTest, AFullPoolAffordsADashAndTheLightAffordsMoreThanTheHeavy) {
     EXPECT_GT(light.energy / light.dash_energy_cost, heavy.energy / heavy.dash_energy_cost);
 }
 
+TEST(DescribeTest, ArmorDamageReductionStrictlyRisesFromAPositiveLight) {
+    EXPECT_GT(describe(SuitType::k_light).armor_damage_reduction, 0);
+    EXPECT_LT(describe(SuitType::k_light).armor_damage_reduction,
+              describe(SuitType::k_medium).armor_damage_reduction);
+    EXPECT_LT(describe(SuitType::k_medium).armor_damage_reduction,
+              describe(SuitType::k_heavy).armor_damage_reduction);
+}
+
 TEST(SuitNameTest, NamesAndDisplayNamesArePairwiseDistinct) {
     for (SuitType const a : k_all) {
         for (SuitType const b : k_all) {

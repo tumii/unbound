@@ -26,6 +26,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/armor_hit.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
@@ -4050,7 +4051,8 @@ TEST(ApplyDamageTest, OverflowPastShieldReachesArmor) {
     applyDamage(state, 80, tickFromNanos(1'000'000'000));
 
     EXPECT_EQ(state.live.vitals.shield, 0);
-    EXPECT_EQ(state.live.vitals.armor, 470);  // 30 overflow
+    std::int32_t const reduction = suit::describe(state.spawn.suit_type).armor_damage_reduction;
+    EXPECT_EQ(state.live.vitals.armor, 500 - (30 - reduction));
 }
 
 TEST(ApplyDamageTest, ArmorFloorsAtZeroRatherThanGoingNegative) {
@@ -4091,6 +4093,142 @@ TEST(ApplyDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
     EXPECT_EQ(state.live.vitals.shield, 200);
     EXPECT_EQ(state.live.vitals.armor, 500);
     EXPECT_FALSE(state.live.vitals.last_damage.has_value());
+}
+
+// The same rule per suit: the shield takes its part whole, what overflows pays the suit's
+// armor_damage_reduction once, and the return value is what really left the suit.
+namespace {
+
+constexpr suit::SuitType k_every_suit[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy};
+
+TickPoint hitTick() { return tickFromNanos(1'000'000'000); }
+
+PlayerState suitWith(suit::SuitType suit_type, std::int32_t shield, std::int32_t armor) {
+    PlayerState state = freshAgent();
+    state.spawn.suit_type = suit_type;
+    state.live.vitals.shield = shield;
+    state.live.vitals.armor = armor;
+    state.live.vitals.last_damage = std::nullopt;
+    return state;
+}
+
+std::int32_t reductionOf(suit::SuitType suit_type) {
+    return suit::describe(suit_type).armor_damage_reduction;
+}
+
+}  // namespace
+
+TEST(ApplyDamageReductionTest, AHitUpToTheShieldIsAbsorbedWholeForEverySuit) {
+    for (suit::SuitType const s : k_every_suit) {
+        for (std::int32_t const damage : {60, 100}) {
+            PlayerState state = suitWith(s, 100, 500);
+            EXPECT_EQ(applyDamage(state, damage, hitTick()), damage) << suit::name(s);
+            EXPECT_EQ(state.live.vitals.shield, 100 - damage) << suit::name(s);
+            EXPECT_EQ(state.live.vitals.armor, 500) << suit::name(s);
+            EXPECT_EQ(state.live.vitals.last_damage, hitTick()) << suit::name(s);
+        }
+    }
+}
+
+TEST(ApplyDamageReductionTest, AHitPastTheShieldRemovesTheShieldAndTheOverflowLessTheReduction) {
+    for (suit::SuitType const s : k_every_suit) {
+        constexpr std::int32_t k_left_on_armor = 30;
+        PlayerState state = suitWith(s, 100, 500);
+        std::int32_t const damage = 100 + reductionOf(s) + k_left_on_armor;
+        EXPECT_EQ(applyDamage(state, damage, hitTick()), 100 + k_left_on_armor) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.shield, 0) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.armor, 500 - k_left_on_armor) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.last_damage, hitTick()) << suit::name(s);
+    }
+}
+
+TEST(ApplyDamageReductionTest, AnOverflowAtOrBelowTheReductionLeavesArmorAndStillSetsLastDamage) {
+    for (suit::SuitType const s : k_every_suit) {
+        ASSERT_GT(reductionOf(s), 0) << suit::name(s);
+        for (std::int32_t const overflow : {1, reductionOf(s)}) {
+            PlayerState state = suitWith(s, 100, 500);
+            EXPECT_EQ(applyDamage(state, 100 + overflow, hitTick()), 100) << suit::name(s);
+            EXPECT_EQ(state.live.vitals.shield, 0) << suit::name(s);
+            EXPECT_EQ(state.live.vitals.armor, 500) << suit::name(s);
+            EXPECT_EQ(state.live.vitals.last_damage, hitTick()) << suit::name(s);
+        }
+    }
+}
+
+TEST(ApplyDamageReductionTest, OneHitpointAboveTheReductionOnAnEmptyShieldRemovesOne) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState state = suitWith(s, 0, 500);
+        EXPECT_EQ(applyDamage(state, reductionOf(s) + 1, hitTick()), 1) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.armor, 499) << suit::name(s);
+    }
+}
+
+TEST(ApplyDamageReductionTest, AnEmptyShieldRemovesTheDamageLessTheReduction) {
+    for (suit::SuitType const s : k_every_suit) {
+        constexpr std::int32_t k_removed = 40;
+        PlayerState state = suitWith(s, 0, 500);
+        EXPECT_EQ(applyDamage(state, k_removed + reductionOf(s), hitTick()), k_removed)
+            << suit::name(s);
+        EXPECT_EQ(state.live.vitals.armor, 500 - k_removed) << suit::name(s);
+    }
+}
+
+TEST(ApplyDamageReductionTest, AFullyReducedHitOnAnEmptyShieldReturnsZeroAndStillSetsLastDamage) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState state = suitWith(s, 0, 500);
+        EXPECT_EQ(applyDamage(state, reductionOf(s), hitTick()), 0) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.armor, 500) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.last_damage, hitTick()) << suit::name(s);
+    }
+}
+
+TEST(ApplyDamageReductionTest, NonPositiveDamageIsANoOpForEverySuit) {
+    for (suit::SuitType const s : k_every_suit) {
+        for (std::int32_t const damage : {0, -5}) {
+            PlayerState state = suitWith(s, 100, 500);
+            EXPECT_EQ(applyDamage(state, damage, hitTick()), 0) << suit::name(s);
+            EXPECT_EQ(state.live.vitals.shield, 100) << suit::name(s);
+            EXPECT_EQ(state.live.vitals.armor, 500) << suit::name(s);
+            EXPECT_FALSE(state.live.vitals.last_damage.has_value()) << suit::name(s);
+        }
+    }
+}
+
+TEST(ApplyDamageReductionTest, ASpawnHoldIsANoOpForEverySuit) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState state = suitWith(s, 100, 500);
+        state.live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
+        EXPECT_EQ(applyDamage(state, 1000, hitTick()), 0) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.shield, 100) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.armor, 500) << suit::name(s);
+        EXPECT_FALSE(state.live.vitals.last_damage.has_value()) << suit::name(s);
+    }
+}
+
+TEST(ApplyDamageReductionTest, ArmorFloorsAtZeroAndTheReturnIsWhatWasReallyRemoved) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState state = suitWith(s, 20, 10);
+        EXPECT_EQ(applyDamage(state, 1000, hitTick()), 30) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.shield, 0) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.armor, 0) << suit::name(s);
+    }
+}
+
+TEST(ApplyDamageReductionTest, AHitOnNothingLeftReturnsZero) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState state = suitWith(s, 0, 0);
+        EXPECT_EQ(applyDamage(state, 1000, hitTick()), 0) << suit::name(s);
+    }
+}
+
+TEST(ApplyArmorDamageTest, IsExactForEverySuit) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState state = suitWith(s, 100, 500);
+        EXPECT_EQ(applyArmorDamage(state, 40, hitTick()), 40) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.armor, 460) << suit::name(s);
+        EXPECT_EQ(state.live.vitals.shield, 100) << suit::name(s);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -4193,6 +4331,40 @@ PlayerState agentAt(suit::SuitType suit_type, double feet_x_mm) {
 }
 
 }  // namespace
+
+// A crash takes the documented impactHitpoints off armor, with no suit reduction.
+TEST(ResolveAgentCollisionsTest, ACrashRemovesImpactHitpointsUnreducedForEverySuit) {
+    auto const second = s;
+    for (suit::SuitType const s : k_every_suit) {
+        constexpr std::int32_t k_armor = 1'000'000;
+        PlayerState a = agentAt(s, 0.0);
+        PlayerState b = agentAt(s, 0.0);
+        b.spawn.agent_id = a.spawn.agent_id + 1;
+        b.live.body.position.x = 2 * suit::describe(s).radius - 100 * mm;
+        a.live.body.velocity.x = 50'000 * mm / second;
+        b.live.body.velocity.x = -50'000 * mm / second;
+        a.live.vitals.armor = k_armor;
+        b.live.vitals.armor = k_armor;
+        a.live.vitals.shield = 100;
+        b.live.vitals.shield = 100;
+        std::vector<PlayerState> agents = {a, b};
+        KilogramF64 const mass = suit::describe(s).mass;
+        MomentumF64 const impulse =
+            crashImpulse(Vec3<Speed>{a.live.body.velocity}, mass, Vec3<Speed>{b.live.body.velocity},
+                         mass, Vec3<double>{-1.0, 0.0, 0.0}, k_impact_bounce_fraction);
+        std::int32_t const demand = impactHitpoints(mass, impulse);
+        ASSERT_GT(demand, reductionOf(s)) << suit::name(s);
+
+        std::vector<DamageEvent> damage;
+        resolveAgentCollisions(&agents, {}, tickFromNanos(0), &damage, false);
+
+        EXPECT_EQ(agents[0].live.vitals.armor, k_armor - demand) << suit::name(s);
+        EXPECT_EQ(agents[1].live.vitals.armor, k_armor - demand) << suit::name(s);
+        EXPECT_EQ(agents[0].live.vitals.shield, 100) << suit::name(s);
+        ASSERT_EQ(damage.size(), 2U) << suit::name(s);
+        EXPECT_EQ(damage[0].amount, demand) << suit::name(s);
+    }
+}
 
 TEST(ResolveAgentCollisionsTest, OverlappingEqualAgentsArePushedApartSymmetrically) {
     // Two light agents (radius 300mm each -> 600mm combined) with feet
@@ -5945,7 +6117,80 @@ Speed meleeKnockbackOn(weapon::Melee const& spec, PlayerState const& target) {
     return Speed{spec.hit_impulse / suit::describe(target.spawn.suit_type).mass};
 }
 
+// One swing of the melee slot's `w` at a target of suit `s`, shield up; energy as given.
+struct SwingResult {
+    PlayerState target;
+    std::vector<DamageEvent> events;
+};
+
+SwingResult swingAt(weapon::WeaponType w, suit::SuitType s, std::int32_t energy,
+                    std::int32_t armor) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = w;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    target.spawn.suit_type = s;
+    target.live.vitals.armor = armor;
+    target.live.vitals.shield = 100;
+    target.live.vitals.energy = energy;
+    target.live.vitals.last_damage = std::nullopt;
+    std::vector<PlayerState> agents = {attacker, target};
+    SwingResult out;
+    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(5), &out.events,
+                     false);
+    out.target = agents[1];
+    return out;
+}
+
 }  // namespace
+
+TEST(ResolveMeleeHitsTest, ABladeSwingRemovesItsDemandLessTheReductionAndTouchesNoShield) {
+    for (suit::SuitType const s : k_every_suit) {
+        std::int32_t const removed = reducedArmorDamage(
+            meleePushDamage(meleeOf(weapon::WeaponType::k_melee)), reductionOf(s));
+        ASSERT_GT(removed, 0) << suit::name(s);
+        SwingResult const got =
+            swingAt(weapon::WeaponType::k_melee, s, suit::describe(s).energy, 100'000);
+        EXPECT_EQ(got.target.live.vitals.armor, 100'000 - removed) << suit::name(s);
+        EXPECT_EQ(got.target.live.vitals.shield, 100) << suit::name(s);
+        ASSERT_EQ(got.events.size(), 1U) << suit::name(s);
+        EXPECT_EQ(got.events[0].amount, removed) << suit::name(s);
+    }
+}
+
+TEST(ResolveMeleeHitsTest, AShockSwingPaysTheReductionOnceOnShockAndPushTogether) {
+    weapon::WeaponType const w = weapon::WeaponType::k_shock_lance;
+    for (suit::SuitType const s : k_every_suit) {
+        std::int32_t const energy = suit::describe(s).energy;
+        std::int32_t const shock = shockHitpoints(energy, 1.0);
+        ASSERT_GT(shock, 0) << suit::name(s);
+        std::int32_t const removed =
+            reducedArmorDamage(shock + meleePushDamage(meleeOf(w)), reductionOf(s));
+        SwingResult const got = swingAt(w, s, energy, 100'000);
+        EXPECT_EQ(got.target.live.vitals.armor, 100'000 - removed) << suit::name(s);
+        EXPECT_EQ(got.target.live.vitals.shield, 100) << suit::name(s);
+        ASSERT_EQ(got.events.size(), 1U) << suit::name(s);
+        EXPECT_EQ(got.events[0].amount, removed) << suit::name(s);
+    }
+}
+
+// resolveMeleeHits passes applyArmorDamage reducedArmorDamage(damage, r). No melee row demands r or
+// less today, so the case is pinned on that composition: a demand reduced to 0 touches nothing,
+// where applyDamage's fully reduced hit moves last_damage.
+TEST(ResolveMeleeHitsTest, ADemandReducedToZeroIsANoOpUnlikeAFullyReducedApplyDamage) {
+    for (suit::SuitType const s : k_every_suit) {
+        PlayerState melee = suitWith(s, 0, 500);
+        EXPECT_EQ(
+            applyArmorDamage(melee, reducedArmorDamage(reductionOf(s), reductionOf(s)), hitTick()),
+            0)
+            << suit::name(s);
+        EXPECT_EQ(melee.live.vitals.armor, 500) << suit::name(s);
+        EXPECT_FALSE(melee.live.vitals.last_damage.has_value()) << suit::name(s);
+
+        PlayerState shot = suitWith(s, 0, 500);
+        EXPECT_EQ(applyDamage(shot, reductionOf(s), hitTick()), 0) << suit::name(s);
+        EXPECT_TRUE(shot.live.vitals.last_damage.has_value()) << suit::name(s);
+    }
+}
 
 // A landed melee hit reports a DamageEvent::source_yaw toward the attacker --
 // here the attacker stands north (+y) of the target, swinging south (-y) to reach it, so the
@@ -5978,13 +6223,15 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    EXPECT_EQ(agents[1].live.vitals.armor, std::max(0, 500 - meleePushDamage(spec)));
+    std::int32_t const demand =
+        meleePushDamage(spec) - suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
+    EXPECT_EQ(agents[1].live.vitals.armor, std::max(0, 500 - demand));
     EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]), agents[1].live.body.velocity.x,
                          1.0 * mm / s);
     ASSERT_EQ(dmg.size(), 1u);
     EXPECT_EQ(dmg[0].source_owner, 1u);
     EXPECT_EQ(dmg[0].target_agent, 2u);
-    EXPECT_EQ(dmg[0].amount, meleePushDamage(spec));
+    EXPECT_EQ(dmg[0].amount, demand);
 }
 
 // events.hpp's DamageEvent::position/velocity: for a melee hit, position is the attacker's own
@@ -6012,7 +6259,8 @@ TEST(ResolveMeleeHitsTest,
 
 // The blade costs a light and a heavy the same armor (shield
 // untouched) and knocks them back in the inverse ratio of their masses.
-TEST(ResolveMeleeHitsTest, BladeOnALightAndAHeavyCostsEqualArmorAndKnocksBackInInverseMassRatio) {
+TEST(ResolveMeleeHitsTest,
+     BladeOnALightAndAHeavyCostsTheSameDemandAndKnocksBackInInverseMassRatio) {
     auto const swing_at = [](suit::SuitType suit) {
         PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
         target.spawn.suit_type = suit;
@@ -6026,7 +6274,8 @@ TEST(ResolveMeleeHitsTest, BladeOnALightAndAHeavyCostsEqualArmorAndKnocksBackInI
     auto const [light_loss, light] = swing_at(suit::SuitType::k_light);
     auto const [heavy_loss, heavy] = swing_at(suit::SuitType::k_heavy);
     ASSERT_GT(light_loss, 0);
-    EXPECT_EQ(light_loss, heavy_loss);
+    EXPECT_EQ(light_loss + suit::describe(suit::SuitType::k_light).armor_damage_reduction,
+              heavy_loss + suit::describe(suit::SuitType::k_heavy).armor_damage_reduction);
     EXPECT_EQ(light.live.vitals.shield, k_shield_max_hitpoints);
     EXPECT_EQ(heavy.live.vitals.shield, k_shield_max_hitpoints);
     double const mass_ratio = (suit::describe(suit::SuitType::k_light).mass /
@@ -6231,7 +6480,8 @@ TEST(ResolveMeleeHitsTest,
 
     std::int32_t const expected_damage =
         shockHitpoints(starting_energy, 1.0) +
-        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance)) -
+        suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
     ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
         << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].live.vitals.armor, 500 - expected_damage);
@@ -6257,7 +6507,9 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsOnlyItsPushDamageAndSt
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
     std::int32_t const push_damage = meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
-    EXPECT_EQ(agents[1].live.vitals.armor, 500 - push_damage)
+    EXPECT_EQ(
+        agents[1].live.vitals.armor,
+        500 - (push_damage - suit::describe(agents[1].spawn.suit_type).armor_damage_reduction))
         << "shockHitpoints(0, 1.0) is 0 -- only the lance's own push damage is removed";
     EXPECT_EQ(agents[1].live.vitals.overcharge_remaining_ns, k_overcharge_ns)
         << "a zero-energy target is still grounded (overcharged) by a landed swing";
@@ -6979,7 +7231,8 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
 
     std::int32_t const expected_damage =
         shockHitpoints(starting_energy, 1.0) +
-        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance)) -
+        suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
     ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
         << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].live.vitals.armor, 500 - expected_damage);
@@ -7387,8 +7640,8 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     PlayerState target = freshAgent();
     target.spawn.agent_id = 2;
     target.live.body.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
-    target.live.vitals.armor =
-        meleePushDamage(meleeOf(weapon::WeaponType::k_melee));  // exactly lethal for this one hit
+    target.live.vitals.armor = meleePushDamage(meleeOf(weapon::WeaponType::k_melee)) -
+                               suit::describe(target.spawn.suit_type).armor_damage_reduction;
     world.agents = {attacker, target};
 
     PlayerInputState attacker_input;

@@ -181,10 +181,12 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
     };
 
     // Full peak damage anywhere within half the radius...
-    EXPECT_EQ(armor_lost_at(0.0), suit::describe(suit::SuitType::k_light).armor - 300);
-    EXPECT_EQ(armor_lost_at(radius_mm * 0.5), suit::describe(suit::SuitType::k_light).armor - 300);
+    suit::SuitDescription const& light = suit::describe(suit::SuitType::k_light);
+    std::int32_t const reduction = light.armor_damage_reduction;
+    EXPECT_EQ(armor_lost_at(0.0), light.armor - (300 - reduction));
+    EXPECT_EQ(armor_lost_at(radius_mm * 0.5), light.armor - (300 - reduction));
     // ...then a linear taper from half radius to the edge...
-    EXPECT_EQ(armor_lost_at(radius_mm * 0.75), suit::describe(suit::SuitType::k_light).armor - 150);
+    EXPECT_EQ(armor_lost_at(radius_mm * 0.75), light.armor - (150 - reduction));
     // ...reaching exactly 0 at (and beyond) the full radius.
     EXPECT_EQ(armor_lost_at(radius_mm), suit::describe(suit::SuitType::k_light).armor);
     EXPECT_EQ(armor_lost_at(radius_mm * 1.5), suit::describe(suit::SuitType::k_light).armor);
@@ -304,10 +306,11 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
         return suit::describe(suit::SuitType::k_light).armor - ego.live.vitals.armor;
     };
 
-    EXPECT_EQ(armor_lost_at(0.0), shockHitpoints(k_energy, 1.0));
-    EXPECT_EQ(armor_lost_at(radius_mm * 0.5), shockHitpoints(k_energy, 1.0))
+    std::int32_t const reduction = suit::describe(suit::SuitType::k_light).armor_damage_reduction;
+    EXPECT_EQ(armor_lost_at(0.0), shockHitpoints(k_energy, 1.0) - reduction);
+    EXPECT_EQ(armor_lost_at(radius_mm * 0.5), shockHitpoints(k_energy, 1.0) - reduction)
         << "the plateau extends to half the radius, same as the ordinary damage falloff";
-    EXPECT_EQ(armor_lost_at(radius_mm * 0.75), shockHitpoints(k_energy, 0.5));
+    EXPECT_EQ(armor_lost_at(radius_mm * 0.75), shockHitpoints(k_energy, 0.5) - reduction);
     EXPECT_EQ(armor_lost_at(radius_mm), 0);
 }
 
@@ -797,7 +800,8 @@ TEST(ExplosionFalloffTest, FullToHalfTheRadiusLinearToTheRadiusZeroBeyond) {
 }
 
 // For an explosive row: at each falloff band every suit's velocity changes by f·P/mass and
-// loses llround(f·blastCentreHitpoints); two suits at the same distance lose equal hitpoints.
+// loses llround(f·blastCentreHitpoints), its shield taking its part whole and what overflows paying
+// that suit's armor damage reduction.
 TEST(ApplyExplosionForceTest, EverySuitGetsFalloffTimesPushOverMassAndCentreHitpoints) {
     weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_m;
     double const r = toMillimetersF64(explosionRadius(blastAtOrigin(w)));
@@ -805,15 +809,18 @@ TEST(ApplyExplosionForceTest, EverySuitGetsFalloffTimesPushOverMassAndCentreHitp
     for (double const frac : {0.0, 0.25, 0.5, 0.75, 1.0}) {
         double const d = frac * r;
         double const f = explosionFalloff(blastAtOrigin(w), Vec3d{d, 0.0, 0.0});
-        std::int32_t const light_hp = blastOn(w, suit::SuitType::k_light, d).hitpoints_lost;
         for (suit::SuitType const suit : k_all_suits) {
             BlastOutcome const got = blastOn(w, suit, d);
             EXPECT_NEAR(got.delta_v_mm_s,
                         f * (peak / suit::describe(suit).mass).numerical_value_in(mm / s), 1.0)
                 << "suit " << static_cast<int>(suit) << " at " << frac << "R";
-            EXPECT_EQ(got.hitpoints_lost, std::llround(f * blastCentreHitpoints(w)))
+            std::int64_t const demand = std::llround(f * blastCentreHitpoints(w));
+            std::int64_t const overflow =
+                std::max<std::int64_t>(0, demand - k_shield_max_hitpoints);
+            std::int64_t const armor_loss =
+                std::max<std::int64_t>(0, overflow - suit::describe(suit).armor_damage_reduction);
+            EXPECT_EQ(got.hitpoints_lost, demand - overflow + armor_loss)
                 << "suit " << static_cast<int>(suit) << " at " << frac << "R";
-            EXPECT_EQ(got.hitpoints_lost, light_hp);
         }
     }
 }

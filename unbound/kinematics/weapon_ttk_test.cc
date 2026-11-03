@@ -300,7 +300,9 @@ TEST(WeaponTtk, HitsToKillIsTheSmallestShotCountCoveringThePool) {
             std::int64_t const n = hitsToKill(w.type, s.type);
             ASSERT_GE(n, 1) << w.name;
             EXPECT_GE(n * shot, pool(s)) << w.name << " vs " << s.name;
-            EXPECT_LT((n - 1) * shot, pool(s)) << w.name << " vs " << s.name;
+            std::int64_t const least_removed_per_shot =
+                shot - std::int64_t{2} * directHit(w.type)->pellets * s.armor_damage_reduction;
+            EXPECT_LT((n - 1) * least_removed_per_shot, pool(s)) << w.name << " vs " << s.name;
         }
     }
 }
@@ -446,6 +448,36 @@ TEST(WeaponTtk, TimeToKillIsTheFirstTickOfTheDocumentedInstanceWalk) {
     }
 }
 
+// With the real table the reductions must move results, or the walks above prove nothing the
+// plain `n * shotHitpoints` rule would not.
+TEST(WeaponTtk, TheSuitReductionsChangeShotCountsAndKillTimesOfRealRows) {
+    int more_shots = 0;
+    int later_kills = 0;
+    int delayed_rows = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        DirectHit const hit = *directHit(w.type);
+        if (nanos(hit.blast_delay) > 0) ++delayed_rows;
+        std::int64_t const shot = shotHitpoints(w.type);
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            std::int64_t const unreduced_shots = (pool(s) + shot - 1) / shot;
+            std::int64_t const n = hitsToKill(w.type, s.type);
+            EXPECT_GE(n, unreduced_shots) << w.name << " vs " << s.name;
+            if (n > unreduced_shots) ++more_shots;
+            if (nanos(hit.blast_delay) > 0) continue;
+            std::int64_t const unreduced_ttk =
+                *shotTick(w.type, static_cast<std::size_t>(unreduced_shots) - 1) *
+                k_physics_tick_ns;
+            EXPECT_GE(nanos(*timeToKill(w.type, s.type)), unreduced_ttk)
+                << w.name << " vs " << s.name;
+            if (nanos(*timeToKill(w.type, s.type)) > unreduced_ttk) ++later_kills;
+        }
+    }
+    EXPECT_GT(more_shots, 0);
+    EXPECT_GT(later_kills, 0);
+    EXPECT_GT(delayed_rows, 0);
+}
+
 TEST(WeaponTtk, TimeToKillDoesNotDecreaseFromLightToHeavy) {
     auto const suits = suitsLightToHeavy();
     ASSERT_LE(suits[0].armor, suits[1].armor);
@@ -530,40 +562,6 @@ TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
         ++blast_kills;
     }
     EXPECT_GT(blast_kills, 0);
-}
-
-TEST(WeaponTtk, TimeToKillIsTheFirstTickTheDocumentedDamageEventsReachTheKillPool) {
-    int delayed = 0;
-    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
-        if (!isSlotDamageRow(w.type)) continue;
-        DirectHit const hit = *directHit(w.type);
-        std::int64_t const delay = ticksCovering(hit.blast_delay);
-        if (delay > 0) ++delayed;
-        std::int64_t const impact = std::int64_t{hit.pellets} * hit.impact_hp;
-        std::int64_t const blast = std::int64_t{hit.pellets} * hit.blast_hp;
-        for (suit::SuitDescription const& s : suit::k_suits) {
-            auto const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
-            std::int64_t const last_tick = *shotTick(w.type, n - 1) + delay;
-            std::map<std::int64_t, std::int64_t> damage;
-            for (std::size_t k = 0; *shotTick(w.type, k) <= last_tick; ++k) {
-                std::int64_t const tick = *shotTick(w.type, k);
-                damage[tick] += impact;
-                if (blast > 0) damage[tick + delay] += blast;
-            }
-            std::int64_t dealt = 0;
-            std::int64_t kill_tick = -1;
-            for (auto const& [tick, hp] : damage) {
-                dealt += hp;
-                if (dealt >= killHitpoints(s.type)) {
-                    kill_tick = tick;
-                    break;
-                }
-            }
-            EXPECT_EQ(nanos(*timeToKill(w.type, s.type)), kill_tick * k_physics_tick_ns)
-                << w.name << " vs " << s.name;
-        }
-    }
-    EXPECT_GT(delayed, 0);
 }
 
 }  // namespace
