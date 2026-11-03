@@ -137,7 +137,10 @@ struct DirectHit {
 ///   `killHitpoints(suit)`, so without a blast delay it is
 ///   `(shotTick(t, hitsToKill(t, suit) - 1) + ceil(impact_delay / tick)) * tick`, and with one it
 ///   is at most that plus `ceil(blast_delay / tick) * tick`, because impacts of later shots can
-///   land before earlier blasts. Shield regeneration never enters: for every slot row
+///   land before earlier blasts. For `k_melee`:
+///   `(hitsToKill(k_melee, suit) - 1) * ceil(meleeCooldown(k_melee) / tick) * tick`, the first
+///   swing landing on tick 0 and the shield ignored. Empty for `k_shock_lance` and `k_railgun`.
+///   Shield regeneration never enters: for every slot row
 ///   the longest gap between two consecutive damage events is below `k_shield_regen_delay` (the
 ///   leaf test checks it). Pure.
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.

@@ -12,6 +12,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/impact_behavior.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/armor_hit.hpp"
@@ -140,9 +141,12 @@ std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit) {
 }
 
 std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType suit) {
-    if (!isSlotDamageRow(t)) return std::nullopt;
     std::int32_t const shots = hitsToKill(t, suit);
     if (shots <= 0) return std::nullopt;
+    if (t == weapon::WeaponType::k_melee) {
+        return NanosecondI64{(shots - 1) * ticksCovering(meleeCooldown(t)) * k_weapon_tick_ns * ns};
+    }
+    if (!isSlotDamageRow(t)) return std::nullopt;
     std::optional<DirectHit> const hit = directHit(t);
     std::int64_t const blast_ticks = ticksCovering(hit->blast_delay);
     std::int64_t const impact_ticks = ticksCovering(hit->impact_delay);

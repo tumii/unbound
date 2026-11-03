@@ -433,11 +433,13 @@ TEST(WeaponTtk, HitsToKillDoesNotDecreaseFromLightToHeavy) {
 TEST(WeaponTtk, TimeToKillIsEmptyExceptForSlotRows) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         for (suit::SuitDescription const& s : suit::k_suits) {
-            EXPECT_EQ(timeToKill(w.type, s.type).has_value(), isSlotDamageRow(w.type)) << w.name;
+            EXPECT_EQ(timeToKill(w.type, s.type).has_value(),
+                      isSlotDamageRow(w.type) || w.type == WeaponType::k_melee)
+                << w.name;
         }
     }
     EXPECT_FALSE(timeToKill(WeaponType::k_railgun, suit::SuitType::k_light).has_value());
-    EXPECT_FALSE(timeToKill(WeaponType::k_melee, suit::SuitType::k_light).has_value());
+    EXPECT_FALSE(timeToKill(WeaponType::k_shock_lance, suit::SuitType::k_light).has_value());
 }
 
 TEST(WeaponTtk, TimeToKillWithoutBlastDelayIsTheKillingShotsTick) {
@@ -628,7 +630,7 @@ TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
     for (suit::SuitDescription const& s : suit::k_suits) {
         if (hitsToKill(WeaponType::k_mortar, s.type) != 1) continue;
         if (std::int64_t{hit.pellets} * hit.impact_hp >= killHitpoints(s.type)) continue;
-        EXPECT_GE(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
+        EXPECT_EQ(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
                   ticksCovering(fuse->arm_delay) * k_weapon_tick_ns)
             << s.name;
         ++blast_kills;
