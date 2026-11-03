@@ -88,13 +88,18 @@ The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 a
     - `PLAN-flag-events-4a-longest-pass-stat.md` **ready** (rules and state; after part 1).
     - `PLAN-flag-events-4b-longest-pass-award.md` **ready** (after 4a): the CTF award "Longest pass" and the summary wire. It bumps the replay format version to 4. Five packages, forced by one enum; see its containment note.
   - Series order: part 1 -> part 2 -> part 3; 4a after part 1 (may run beside 2 and 3) -> 4b after 4a.
-- C. **Aim and beam visuals** (render, preview; art critic):
+- C. **Aim and beam visuals**: three **ready** plans, run in this order:
+  - `PLAN-beam-screen-edge.md`;
+  - `PLAN-laser-hit-dot.md`;
+  - `PLAN-grapple-aim-flight.md`. Developer: the dropped sphere is the reach shell, and the orb stays.
+
+  The items:
   - without a drawn wrist the marker beam enters from the lower-left screen edge (26-10-24-06);
   - the wrist laser draws a small dot where it hits a surface, not at 750 m in the sky (26-10-30-04);
   - the grapple aim help draws the hook's predicted flight and drops its sphere (developer: "like 2 and drop the sphere", 26-10-25-11).
-- D. **Info page** (`serve/info_page`, `low`):
-  - one sidearm's line is drawn with `o` markers so pistol and shotgun differ (26-10-31-00);
-  - while there, add toggles for the light/medium/heavy armour horizontals and their down lines (developer's request).
+- D. **Info page**: `PLAN-info-page-graph-marks-and-suit-toggles.md` **ready**, `low`, independent of every other plan.
+  - A graphed weapon whose colour and column repeat an earlier one's gets `o` marks; today that is the shotgun beside the pistol (26-10-31-00). A third repeat fails the build.
+  - Light, Medium and Heavy checkboxes show or hide each suit's dashed line and its time-to-kill verticals (developer's request).
 - E. **Bend faceting** (`render/structure_mesh`; art critic): each bend's angle step comes from its arc length, so the outer chord stays under the cross-section's own chord (26-10-11-12). Done when `pipe_park` shots show smooth rims at 10–40 m.
 
 ## After those, in order
