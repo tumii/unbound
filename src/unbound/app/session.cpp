@@ -1627,6 +1627,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         } else if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
             last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
+            // ISSUE 26-11-03-18 bots never respawn: only the ego's request is served here.
             // Clamped re-points at the freshly picked slice, unclamped stays
             // unclamped so a third-person player respawns still free-heading.
             MovementConstraint const constraint =
