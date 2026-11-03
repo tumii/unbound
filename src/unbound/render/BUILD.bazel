@@ -2663,6 +2663,17 @@ cc_library(
     deps = [":camera3d"],
 )
 
+cc_test(
+    name = "screen_edge_beam_test",
+    srcs = ["screen_edge_beam_test.cc"],
+    deps = [
+        ":camera3d",
+        ":screen_edge_beam",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "camera3d",
     srcs = ["camera3d.cpp"],
