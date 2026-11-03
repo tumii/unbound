@@ -9,15 +9,88 @@ The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 a
 ## Ranked
 
 1. **`fix-match-rules-and-lives.md`**, split in two by the developer:
-   - Part 1 `PLAN-match-rules-1-scores-and-local-respawn.md`: **ready**. Teamless score limit per player, teamless lives, local respawn in place.
-   - Part 2 `PLAN-match-rules-2-spawn-gate-and-flags.md`: **ready**, starts after part 1 merges. Decided:
+   - Part 1: **merged** (f4076e6).
+   - Part 2 `PLAN-match-rules-2-spawn-gate-and-flags.md`: **running** (short fix series). Decided:
      - A team at 0 lives in live gives no body to anyone, first spawns included; a team switch onto a team with lives stays allowed.
      - Nobody gets a body before a team pick in a mode with teams (roam and arena keep team 0, their only team). A joiner without one is refused "pick a team first". The host's bodiless start stays at the session and is documented and tested, not moved into the `GameHost` constructor (26-10-29-03). The tutorial's `setAgentWeapons` is accepted.
      - Flag carriers must lose the flag item when go-live's `ResetFlags` sends flags home (26-10-28-13; `GameServer`'s `ResetFlags` sets `m_world.flags` only).
      - The nits 26-10-28-14 and 26-10-29-08.
-2. **Out-of-band terrain reply amplification** (26-10-26-01), carved out of `ship-v0-and-packaging.md`: the only open item that gates a public v0 without a plan. Small, `net` responders + `session.cpp`, done-when stated in the issue; likely `Pair: low`. Disjoint from part 1 except `session.cpp`; run it after part 1.
-3. **`open-decisions-review.md`**: a session with the developer, no coder cost; closes about 19 decisions and lagging guidance (`deviation-boom-blaster-push-only.md` stale, `configs/tester*.server.cfg` set a removed key, deviation files that belong in `under-playtest-*`). Makes later drafts cheaper.
+2. **Out-of-band terrain reply amplification** (26-10-26-01), carved out of `ship-v0-and-packaging.md`: `PLAN-oob-query-token.md` **ready**.
+   - Queries carry the Hello's address-bound token; an unverified one gets only the 9-byte challenge.
+   - The panel resends until answered, and `/overview`'s budget is 400 ms.
+   - Pair normal (a wire behaviour change).
+   - Independent of the match-rules plans (one comment line in `session.cpp`), so it can run beside part 1.
+3. **`open-decisions-review.md`**: **reviewed** with the developer; verdicts in the section below. `PLAN-decisions-closeout.md` (**ready**, `Pair: low`) removes the code links of the issues closed outright. Developer: it merges right after match-rules-2 lands, alone, because it invalidates most of the build cache once. Plans A–E below are still to write.
 4. **`playtest-findings-11-02.md`, UI half** (SELECT TEAM dim 60 %, loadout numbers in a key-styled column of their own): quick, likely `low`. The armour bullets wait for the pack-ridge backlog item named in the 11-02 polish run (O6).
+
+## Open-decisions review: verdicts (developer, planning session)
+
+### Closed outright (links removed by `PLAN-decisions-closeout.md`, which deletes the files)
+
+- 26-07-19-06 (c) protector turn rate: keep 720 deg/s and 1440 deg/s².
+- 26-09-28-21 `MatchStateData::mode_changes`: approved.
+- 26-09-19-10 loadout hint placement: leave it where it is.
+- 26-10-06-01 anatomy proportions, 26-10-21-14 helmet optics: superseded by the armour notes in `playtest-findings-11-02.md`.
+- 26-09-19-04 idle railgun tip: the tip above the helmet is accepted; the texts that call it wrong are corrected.
+
+### For the orchestrator, on the developer's word
+
+- Delete `docs/issues/low-26-10-01-02-suit-look-taste-decisions.md` (no code link; superseded by the 11-02 armour notes).
+- Rewrite `docs/issues/low-26-09-07-18-weapon-rule-decisions.md`: drop (b), whose verdict is "keep". The refill is sequential: one item per period from the tick the pouch first goes short, never restarted by a throw, so the first new grenade takes the same time after a spam as after a single throw (`unbound/state/agent.hpp` `refill_remaining_ns`). (c) and (d) go to plan A.
+- Rewrite `docs/issues/low-26-09-20-21-flag-interaction-decisions.md`: keep only (a), the same-tick drop+grab pair, which goes to plan B. (b) is decided:
+  - protectors never shoot flags;
+  - the unearth point stays the flag's centre of mass;
+  - the containment backstop keeps its current behaviour (not planting).
+- `docs/issues/low-26-10-01-09-impact-armor-cost-decisions.md`: absorbed by the developer's collision-tuning draft (text below). Delete it, with its link in `src/unbound/physics/impact_damage.hpp`, when that draft's plan lands.
+- `docs/issues/low-26-09-06-02-classic-map-orientation-check.md`: parked by the developer; stays open.
+- Guidance:
+  - Delete `guidance/deviation-boom-blaster-push-only.md` (the developer's explicit wish).
+  - Rename `guidance/deviation-dash-energy.md` to `guidance/under-playtest-dash-energy.md`.
+  - `guidance/deviation-mortar-fuse.md` stays a deviation.
+  - The wrist crossbow needs no row in the weapons CSV; no open issue claims otherwise (searched).
+- The server-address display problem (`playtest-findings-10-28.md`) is dropped: Connect works. Nothing to file.
+- `docs/issues/low-26-10-01-07-ski-lock-behaviour.md` has no part (a) any more (only b–f, all fixes), so the review had nothing to decide there.
+
+### For the developer by hand
+
+- `configs/tester2.server.cfg` line 17 `shockwave_damage_percent = 0`: the key was removed from the game. The `configs/tester*` files are gitignored personal configs, so no plan can reach them: delete the line. `tester.server.cfg` no longer has it.
+- Move this collision-tuning draft into `docs/backlog/` (agents do not write there):
+
+  ```markdown
+  # Collision tuning: player/player, player/ground, dash
+
+  Player/player and player/ground collisions get one fine-tuning pass; the dash is handled in it too.
+
+  ## Absorbs
+  - 26-10-01-09: surface impact damage above 15 m/s costs armour on ski grabs and landings;
+    a heavy dash head-on into a wall costs 13-19 % armour, and every dash overcharges
+    1.6 / 2.13 / 3.2 s (light/medium/heavy), disarming the arm and dropping a carried flag.
+
+  ## Decide first
+  - One impact rule for agent-agent and agent-surface (today: `impactHitpoints` with the 15 m/s
+    dead zone for crashes, a linear rule without dead zone for surface landings), or two?
+  - Does a dash into a wall cost armour at all, and does the dash overcharge stay?
+  ```
+
+### Plans to write (planner), from the verdicts
+
+- A. **Sim rule fixes**: `PLAN-sim-rule-fixes.md` **ready** (after the closeout). Kernel hash changes. Developer: no owner handling for mines; the placer must clear 4.8 m within the 3 s arming, friend and foe. Items:
+  - a throw committed when overcharge starts refunds its item and clears the cooldown (26-09-07-18 d);
+  - the mine placer: accepted as is, documented in `stepMine` (26-09-07-18 c);
+  - a round in flight counts for the team it was fired with, for both the damage gate and the midair mark (26-10-07-00).
+- B. **Small rules and HUD**:
+  - bots keep their scoreboard rows but are marked as bots (26-07-09-01);
+  - a same-agent drop+grab in one tick announces neither (26-09-20-21 a).
+
+  May split into two `low` plans (ui; rules/net events).
+- C. **Aim and beam visuals** (render, preview; art critic):
+  - without a drawn wrist the marker beam enters from the lower-left screen edge (26-10-24-06);
+  - the wrist laser draws a small dot where it hits a surface, not at 750 m in the sky (26-10-30-04);
+  - the grapple aim help draws the hook's predicted flight and drops its sphere (developer: "like 2 and drop the sphere", 26-10-25-11).
+- D. **Info page** (`serve/info_page`, `low`):
+  - one sidearm's line is drawn with `o` markers so pistol and shotgun differ (26-10-31-00);
+  - while there, add toggles for the light/medium/heavy armour horizontals and their down lines (developer's request).
+- E. **Bend faceting** (`render/structure_mesh`; art critic): each bend's angle step comes from its arc length, so the outer chord stays under the cross-section's own chord (26-10-11-12). Done when `pipe_park` shots show smooth rims at 10–40 m.
 
 ## After those, in order
 
@@ -43,5 +116,6 @@ A keyword search of `docs/issues/` and `docs/STATUS.md` found nothing for these 
 - shotgun on the arm slot reloads with the left arm;
 - mortar and similar take too much screen space when moving straight;
 - leg animation reads as walking while the player is practically sprinting;
-- minimap draws the glowing outlines of buildings;
-- the page no longer showed the server on the correct address (the server-address plan was removed until the next playtest; `open-decisions-review.md` "Parked work without a home").
+- minimap draws the glowing outlines of buildings.
+
+(The server-address display bullet was dropped by the developer in the open-decisions review.)
