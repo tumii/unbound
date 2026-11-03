@@ -17,3 +17,8 @@ Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-ma
 The shipped config and the compiled defaults now host the duel on `drop` with no bots. One review round, no findings beyond nits; the `game_mode` comment names `/force mode`, which commands-1-force delivers.
 MERGED f18f378, 540 unit + 2 smoke.
 Checklist: STATUS touched (Game modes bullet 1); issues unchanged (none filed or closed); PLAYTEST touched (setup line: default is duel, steps with bots mean tdm + 5 bots; P-MOD-45 added); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
+
+### commands-1-force
+Commands take `/`, `\` or `!` plus a letter; every change sits under `/force`, `/map` and `/mode` only list, and `/help` prints the list. One review round, two nits. A joiner's second command line within 1 s is refused by the existing chat cooldown (`world/chat_rate.hpp`), which the smoke had to work around.
+MERGED a5415c8, 540 unit + 2 smoke.
+Checklist: STATUS touched (Server, admission, commands: grammar bullet); issues unchanged (26-09-15-15 and 26-09-28-22 stay open as the plan says); PLAYTEST touched (46 old command forms moved to `/force`, P-MOD-42 and P-MOD-43 added); KEYS touched (Chat commands section with the help list); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
