@@ -1,6 +1,6 @@
 # Run log: weapon balance and damage reduction series (2026-11-02)
 
-Next: D8, O5
+Next: D9, O5
 
 Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-sim, weapon-numbers, weapon-ttk-to-game, dps-readouts, ttk-model-gaps, weapon-test-decoupling.
 
@@ -13,6 +13,7 @@ Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-si
 - D5: Armor-reduction-model ran without the critic and without a playtest step: nothing changes in play or in the numbers, and the page's reduction row is checked in armor-reduction-sim's step.
 - D6: Armor-reduction-sim: I wrote `guidance/deviation-armor-damage-reduction.md` with "Confirmed: yes", as the plan's concept sources direct, from your planning-session decision; and I fixed the one stale `deployable_step.hpp` comment and placed two issue links myself in the docs commit, comments only.
 - D7: Weapon-numbers merged with shuriken L's near-certain one-shot open, as the plan's number and the merge rule stand (O2); and its fix round, comments, a BUILD dep and scene timing only, went unreviewed. `weapons_pips_a.sh` was re-timed by arithmetic and not run.
+- D8: Dps-readouts: the plan said `info_stats` publishes `sustainedSplashDps(type)`. I amended that on the reviewer's recommendation: one C++ rounding function, half away from zero, and both JSON outputs publish the rounded whole number, so Python and JavaScript cannot disagree on a tie.
 
 ## Open points for the developer
 
