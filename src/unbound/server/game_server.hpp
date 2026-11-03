@@ -593,9 +593,10 @@ class GameServer {
     ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing.
     ///   Round-taxonomy kinds (k_round_start/k_round_end/k_up_next/k_elimination) appear only in
     ///   a round-based mode; k_match_end also ends a continuous match (stepMatch). For a
-    ///   continuous match of a teamless mode (team_count 0) tick() keeps a non-zero k_match_end
-    ///   subject from stepMatch (the agent whose kills reached the score limit) and otherwise sets
-    ///   it to the top scorer of matchStats().match.base (scoreFor with the mode's
+    ///   continuous match of a teamless mode (team_count 0) tick() sets that k_match_end's
+    ///   subject to killLimitWinner(match state after the tick's stepMatch) when that has a value
+    ///   (the agent whose kills reached the score limit, the ego, agent 0, included) and
+    ///   otherwise to the top scorer of matchStats().match.base (scoreFor with the mode's
     ///   scoreWeightsFor, world/score_rules.hpp), or 0 when the top score is shared or the table
     ///   is empty; winner_team stays 0; k_flag_taken/k_flag_returned/k_flag_captured/
     ///   k_flag_dropped appear in ANY mode whose map has a flag stand, including roam, independent

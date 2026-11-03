@@ -242,8 +242,9 @@ struct MatchStep {
 ///        mode's FFA bucket when team_count == 0), 0 when the highest score is shared, round index
 ///        = the index after the increment; subject = for the teamless k_kills score-limit end,
 ///        the agent with the highest agent_kills when exactly one agent holds that value, else 0;
-///        0 for every other end. GameServer::tick names the top scorer when the subject is 0 in a
-///        teamless mode.
+///        0 for every other end (k_ego_agent_id is 0 too, so a subject 0 alone does not tell
+///        the ego's win from no winner; killLimitWinner does). GameServer::tick re-derives the
+///        subject of a teamless k_match_end from killLimitWinner and the top scorer.
 ///      - intermission, after intermission_s: round-based and not over -> promote; with at least
 ///        team_count entrants the next round starts once every duelist has a body (else it
 ///        waits); with fewer the match is abandoned (match_winner 0) and the same transition as
@@ -369,6 +370,13 @@ struct ReadyTally {
 /// \brief The scores a phase starts with: for ScoringKind::k_lives, rules.score_limit at every
 ///   index in [1, team_count] and 0 elsewhere; for every other kind all 0. Pure.
 [[nodiscard]] std::array<std::int64_t, k_max_teams + 1> startingScores(ModeRules const& rules);
+
+/// \brief The agent whose kills reached a teamless score limit: with team_count == 0,
+///   ScoringKind::k_kills and score_limit > 0, the one agent holding the highest agent_kills
+///   value when that value is >= score_limit and no other agent holds it. nullopt in every other
+///   case (another mode, score_limit 0, top tally below the limit, a shared top tally). Agent 0
+///   (k_ego_agent_id) is a valid result. Pure.
+[[nodiscard]] std::optional<std::uint64_t> killLimitWinner(MatchState const& match);
 
 /// \brief Each team's standing in a k_lives match: team_scores[t] plus the bodies in `world` on
 ///   t, for t in [1, team_count] with teamPopulation(match, world, t) > 0; 0 for every other

@@ -111,7 +111,6 @@ class MatchCall {
     [[nodiscard]] std::array<std::int64_t, k_max_teams + 1> verdictScores() const;
     [[nodiscard]] bool teamOut(std::uint8_t team) const;
     [[nodiscard]] std::optional<std::uint8_t> livesRemainingTeam() const;
-    [[nodiscard]] std::optional<std::uint64_t> killLimitLeader() const;
     void endContinuousMatch(std::optional<std::uint8_t> winner_override = std::nullopt,
                             std::uint64_t subject = 0);
     void finishRound(std::uint64_t winner, std::uint8_t winner_team);
@@ -422,24 +421,6 @@ std::optional<std::uint8_t> MatchCall::livesRemainingTeam() const {
     return remaining;
 }
 
-std::optional<std::uint64_t> MatchCall::killLimitLeader() const {
-    MatchState const& m = m_out.next;
-    std::int64_t best = 0;
-    std::uint64_t leader = 0;
-    bool shared = false;
-    for (auto const& [agent, kills] : m.agent_kills) {
-        if (kills > best) {
-            best = kills;
-            leader = agent;
-            shared = false;
-        } else if (kills == best) {
-            shared = true;
-        }
-    }
-    if (best < static_cast<std::int64_t>(m.rules.score_limit)) return std::nullopt;
-    return shared ? 0 : leader;
-}
-
 void MatchCall::endContinuousMatch(std::optional<std::uint8_t> winner_override,
                                    std::uint64_t subject) {
     std::array<std::int64_t, k_max_teams + 1> const scores = verdictScores();
@@ -737,8 +718,11 @@ void MatchCall::advanceClock() {
             }
             if (m.rules.team_count == 0) {
                 if (m.rules.scoring == ScoringKind::k_kills && m.rules.score_limit > 0) {
-                    if (std::optional<std::uint64_t> const leader = killLimitLeader()) {
-                        endContinuousMatch(std::nullopt, *leader);
+                    bool const reached = std::ranges::any_of(m.agent_kills, [&](auto const& entry) {
+                        return entry.second >= static_cast<std::int64_t>(m.rules.score_limit);
+                    });
+                    if (reached) {
+                        endContinuousMatch(std::nullopt, killLimitWinner(m).value_or(0));
                         break;
                     }
                 }
@@ -859,6 +843,27 @@ void MatchCall::step(WorldStepEvents const& events) {
 }
 
 }  // namespace
+
+std::optional<std::uint64_t> killLimitWinner(MatchState const& m) {
+    if (m.rules.team_count != 0 || m.rules.scoring != ScoringKind::k_kills ||
+        m.rules.score_limit == 0) {
+        return std::nullopt;
+    }
+    std::int64_t best = 0;
+    std::uint64_t leader = 0;
+    bool shared = false;
+    for (auto const& [agent, kills] : m.agent_kills) {
+        if (kills > best) {
+            best = kills;
+            leader = agent;
+            shared = false;
+        } else if (kills == best) {
+            shared = true;
+        }
+    }
+    if (shared || best < static_cast<std::int64_t>(m.rules.score_limit)) return std::nullopt;
+    return leader;
+}
 
 MatchStep stepMatch(MatchState const& prev, WorldStepEvents const& events,
                     MatchContext const& ctx) {
