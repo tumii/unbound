@@ -937,15 +937,17 @@ TEST(GameHostVoteTest, ABallotRestartsTheIdleCloseAndSilenceFailsIt) {
     EXPECT_TRUE(heard(v.b, "vote failed: map cave (" + modeText(ModeKind::k_tdm) + ")"));
 }
 
-TEST(GameHostVoteTest, ASilentVoteFailsAfterTheIdleClose) {
+// The host calls between ticks, so the call time is exact: the vote is still open after
+// k_idle_close_ticks - 1 ticks and fails on the next one.
+TEST(GameHostVoteTest, ASilentVoteFailsOnTheIdleCloseTickNotOneEarlier) {
     VoteRig v;
-    v.rig.say(v.a, v.peers, "/vote cave");
+    v.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
     ASSERT_TRUE(v.rig.host.voteRunning());
-    v.idle(k_idle_close_ticks - 10);
+    v.idle(k_idle_close_ticks - 1);
     ASSERT_EQ(v.rig.host.joinerCount(), 2u) << "test setup: a joiner timed out";
     EXPECT_TRUE(v.rig.host.voteRunning()) << "closed before the idle close";
-    v.idle(20);
-    EXPECT_FALSE(v.rig.host.voteRunning());
+    v.idle(1);
+    EXPECT_FALSE(v.rig.host.voteRunning()) << "still open on the idle close tick";
     EXPECT_TRUE(heard(v.a, "vote failed: map cave (" + modeText(ModeKind::k_tdm) + ")"));
 }
 
