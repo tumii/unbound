@@ -340,12 +340,12 @@ TEST(GameHostRecordFeedTest, ACommandsPrivateReplyNeverAppears) {
     rig.join(peer);
     rig.host.setRecordFeed(true);
     (void)rig.host.takeRecordFeed();
-    rig.host.postLocalChat(ChatScope::k_all, "/restart");
+    rig.host.postLocalChat(ChatScope::k_all, "/force restart");
     rig.pump(peer, 3);
     std::vector<ChatLine> const lines = chatLinesOf(rig.host.takeRecordFeed());
     for (ChatLine const& l : lines) {
         EXPECT_NE(l.from_agent, k_server_chat_agent_id) << l.text;
-        EXPECT_NE(l.text, "/restart");
+        EXPECT_NE(l.text, "/force restart");
     }
     std::vector<std::string> const private_lines{"a private line"};
     rig.host.deliverPrivateChat(k_ego_agent_id, private_lines);

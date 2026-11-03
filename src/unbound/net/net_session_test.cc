@@ -2586,7 +2586,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
     EXPECT_TRUE(respawned) << "a spawn request after a map change must still work";
 }
 
-// Smoke test: a joiner's own "/map <name>" chat command reaches the host, its
+// Smoke test: a joiner's own "/force map <name>" chat command reaches the host, its
 // private CommandReply lands on that joiner alone (never the public ring, never the local ego),
 // and once the session thread's own role (resolve + load the map, then GameHost::changeMap) is
 // played back, both ends of the wire agree on the new map.
@@ -2606,7 +2606,7 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
 
     ReliableStream joiner_stream;
     std::int64_t ticks = 0;
-    joiner_stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/map cave"}));
+    joiner_stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/force map cave"}));
     for (std::vector<std::byte>& dg : joiner_stream.drainOutgoing(++ticks)) {
         link.client().send(std::move(dg));
     }

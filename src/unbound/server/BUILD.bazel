@@ -94,6 +94,7 @@ cc_library(
         "//src/unbound/replay:format",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
+        "//src/unbound/world:team_palette",
         "//unbound/game:game_mode",
         "//unbound/common:suit",
     ],

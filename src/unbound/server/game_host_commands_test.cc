@@ -169,7 +169,7 @@ TEST(GameHostCommandsTest, AJoinersCommandIsQueuedOnceWithItsSender) {
     rig.join(a, {&a});
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
 
-    rig.say(a, {&a}, "/restart");
+    rig.say(a, {&a}, "/force restart");
     std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, a.agent_id);
@@ -182,15 +182,15 @@ TEST(GameHostCommandsTest, ARefusedCommandQueuesNothing) {
     Rig rig(egoWorld());
     Peer a{&rig.link.client()};
     rig.join(a, {&a});
-    rig.say(a, {&a}, "/kick nobody_by_this_name");
+    rig.say(a, {&a}, "/force nobody_by_this_name kick");
     EXPECT_TRUE(rig.host.takePendingCommands().empty());
     EXPECT_TRUE(heard(a, "no player matches 'nobody_by_this_name'"));
 }
 
 TEST(GameHostCommandsTest, CommandsAreQueuedInArrivalOrder) {
     Rig rig(egoWorld());
-    rig.host.postLocalChat(ChatScope::k_all, "/restart");
-    rig.host.postLocalChat(ChatScope::k_all, "/mode tdm");
+    rig.host.postLocalChat(ChatScope::k_all, "/force restart");
+    rig.host.postLocalChat(ChatScope::k_all, "/force mode tdm");
     std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 2u);
     EXPECT_EQ(pending[0].from_agent, k_ego_agent_id);
@@ -390,15 +390,15 @@ TEST(GameHostCommandsTest, ASameMapChangeRaisesTheWelcomeGeneration) {
               before);
 }
 
-// Two /bot spawn lines before the session thread drains the first: the second is parsed against
-// the roster plus the still-pending spawn, so together they cannot pass k_max_bots.
+// Two /force bot spawn lines before the session thread drains the first: the second is parsed
+// against the roster plus the still-pending spawn, so together they cannot pass k_max_bots.
 TEST(GameHostCommandsTest, APendingBotSpawnCountsAgainstTheCap) {
     Rig rig(egoWorld());
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
     rig.host.setCommandSessionFacts(30, false);
-    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 2");
+    rig.host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
     (void)rig.host.takeLocalChat();
-    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 1");
+    rig.host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 1");
     std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(std::get<SpawnBotsCommand>(pending[0].command).count, 2);
@@ -411,11 +411,11 @@ TEST(GameHostCommandsTest, SessionFactsReachTheParser) {
     Rig rig(egoWorld());
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
     rig.host.setCommandSessionFacts(31, false);
-    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 2");
+    rig.host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
     EXPECT_TRUE(rig.host.takePendingCommands().empty());
     rig.host.setCommandSessionFacts(30, true);
-    rig.host.postLocalChat(ChatScope::k_all, "/bot spawn 1 2");
-    rig.host.postLocalChat(ChatScope::k_all, "/mode slice_wars");
+    rig.host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
+    rig.host.postLocalChat(ChatScope::k_all, "/force mode slice_wars");
     EXPECT_EQ(rig.host.takePendingCommands().size(), 2u);
 }
 
@@ -459,8 +459,8 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
         return pending.empty() ? PendingCommand{} : pending.front();
     };
 
-    // 1. /bot spawn 1 2 m
-    rig.say(a, both, "/bot spawn 1 2 m");
+    // 1. /force bot spawn 1 2 m
+    rig.say(a, both, "/force bot spawn 1 2 m");
     PendingCommand const spawn = drain_one();
     ASSERT_TRUE(std::holds_alternative<SpawnBotsCommand>(spawn.command));
     SpawnBotsCommand const& bots = std::get<SpawnBotsCommand>(spawn.command);
@@ -486,9 +486,9 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     for (CommandPlayer const& p : rig.host.commandPlayers()) listed_bots += p.is_bot ? 1 : 0;
     EXPECT_EQ(listed_bots, 4u);
 
-    // 2. B: /team 1 alpha
+    // 2. B: /force alpha core
     a.assigned.clear();
-    rig.say(b, both, "/team 1 alpha");
+    rig.say(b, both, "/force alpha core");
     PendingCommand const move = drain_one();
     ASSERT_TRUE(std::holds_alternative<MoveTeamCommand>(move.command));
     EXPECT_EQ(move.from_agent, b.agent_id);
@@ -501,8 +501,8 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     EXPECT_TRUE(a.assigned.back().forced);
     EXPECT_EQ(a.assigned.back().team_id, 1);
 
-    // 3. A: /restart -- rebuild the world from the roster and reload the same map. First give the
-    // scoreboard something to clear: the host's own death.
+    // 3. A: /force restart -- rebuild the world from the roster and reload the same map. First give
+    // the scoreboard something to clear: the host's own death.
     ASSERT_TRUE(rig.host.killLocal());
     rig.pump(both, 2);
     auto const any_nonzero_row = [&] {
@@ -516,7 +516,7 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
                             [](ScoreEntryData const& r) { return r.deaths > 0; }))
         << "test setup: the death was not recorded";
     wait_out_chat_cooldown(k_chat_base_cooldown_ns);
-    rig.say(a, both, "/restart");
+    rig.say(a, both, "/force restart");
     ASSERT_TRUE(std::holds_alternative<RestartCommand>(drain_one().command));
     WorldState rebuilt;
     for (BotEntry const& entry : roster) {
@@ -538,10 +538,10 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     EXPECT_FALSE(any_nonzero_row()) << "the restart kept a stat";
     EXPECT_EQ(rig.player(a.agent_id)->team, 1) << "a restart keeps teams";
 
-    // 4. A: /kick bravo
+    // 4. A: /force bravo kick
     rig.match_events.clear();
     wait_out_chat_cooldown(2 * k_chat_base_cooldown_ns);
-    rig.say(a, both, "/kick bravo");
+    rig.say(a, both, "/force bravo kick");
     PendingCommand const kick = drain_one();
     ASSERT_TRUE(std::holds_alternative<KickCommand>(kick.command));
     EXPECT_EQ(std::get<KickCommand>(kick.command).agent_id, b.agent_id);
