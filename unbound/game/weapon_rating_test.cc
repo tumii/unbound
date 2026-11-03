@@ -141,12 +141,12 @@ TEST(WeaponRatingTest, NominalShotDamageIsZeroWhenPelletsIsZero) {
     EXPECT_EQ(nominalShotDamage(weapon::WeaponType::k_none), 0.0);
 }
 
-// The shotgun's documented 6 pellets (weapon::WeaponDescription::pellets' own doc comment) must
+// The shotgun's pellets (weapon::WeaponDescription::pellets' own doc comment) must
 // multiply nominalShotDamage, not just add a flat count -- re-derived from the row's own
 // pellets/cooldown, never a hardcoded 0.9s.
 TEST(WeaponRatingTest, NominalDpsScalesLinearlyWithPelletCount) {
     weapon::WeaponDescription const& shotgun = weapon::describe(weapon::WeaponType::k_shotgun);
-    ASSERT_EQ(shotgun.firing.pellets, 6);
+    ASSERT_GT(shotgun.firing.pellets, 1);
     double const cooldown_ns = static_cast<double>(toNanos(shotgun.cooldown));
     double const expected = static_cast<double>(shotgun.firing.pellets) *
                             nominalShotDamage(weapon::WeaponType::k_shotgun) * 1e9 / cooldown_ns;

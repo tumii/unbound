@@ -54,27 +54,29 @@ inline namespace common {
 /// \brief The tangent of the shotgun's ring pellets' angle off the aim (about 1.7 degrees).
 inline constexpr double k_shotgun_ring_tan = 0.03;
 
-/// \brief The shotgun's fixed 6-pellet spread pattern: index 0 the centre {0, 0}; index k = 1..5
-///   `k_shotgun_ring_tan * (cos a, sin a)` with a = 9 + (k - 1) * 72 degrees, baked to 6 decimals
-///   (a regular pentagon around the centre). Indexed by the pellet number of a shot.
+/// \brief The shotgun's fixed 8-pellet spread pattern: index 0 the centre {0, 0}; index k = 1..7
+///   `k_shotgun_ring_tan * (cos a, sin a)` with a = 9 + (k - 1) * 360 / 7 degrees, baked to 6
+///   decimals (a regular heptagon around the centre). Indexed by the pellet number of a shot.
 /// \detail A regular ring around a centre averages to zero, so the shot's mean direction is the
 ///   aim. The 9-degree turn keeps every row's `up_mix` distinct and none of the ring's at 0: in a
 ///   clamped (2D) session, projecting a projectile's velocity onto the slice line zeroes exactly
-///   the `right_mix` axis -- only `up_mix` (vertical) survives -- so the fan stays visibly six-wide
-///   in both movement modes.
-inline constexpr std::array<ShotgunPelletMix, 6> k_shotgun_pattern = {{
+///   the `right_mix` axis -- only `up_mix` (vertical) survives -- so the fan stays visibly wide in
+///   both movement modes.
+inline constexpr std::array<ShotgunPelletMix, 8> k_shotgun_pattern = {{
     {0.000000, 0.000000},
     {0.029631, 0.004693},
-    {0.004693, 0.029631},
-    {-0.026730, 0.013620},
-    {-0.021213, -0.021213},
-    {0.013620, -0.026730},
+    {0.014805, 0.026092},
+    {-0.011169, 0.027843},
+    {-0.028733, 0.008628},
+    {-0.024660, -0.017085},
+    {-0.002018, -0.029932},
+    {0.022144, -0.020240},
 }};
 
 namespace pellet_detail {
 consteval double absoluteMix(double v) { return v < 0.0 ? -v : v; }
 
-consteval bool shotgunPatternIsAnEvenPentagon() {
+consteval bool shotgunPatternIsAnEvenRing() {
     if (k_shotgun_pattern[0].right_mix != 0.0 || k_shotgun_pattern[0].up_mix != 0.0) return false;
     double right_sum = 0.0;
     double up_sum = 0.0;
@@ -98,9 +100,10 @@ consteval bool shotgunPatternIsAnEvenPentagon() {
 static_assert(weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets ==
                   k_shotgun_pattern.size(),
               "one shotgun pattern row per pellet");
-static_assert(pellet_detail::shotgunPatternIsAnEvenPentagon(),
-              "k_shotgun_pattern: a centre and a pentagon on k_shotgun_ring_tan, mean on the aim, "
-              "distinct up_mix");
+static_assert(
+    pellet_detail::shotgunPatternIsAnEvenRing(),
+    "k_shotgun_pattern: a centre and an even ring on k_shotgun_ring_tan, mean on the aim, "
+    "distinct up_mix");
 
 /// \brief The direction mix of pellet `pellet_index` of `w`: `k_shotgun_pattern[i]` for the
 ///   shotgun, `weapon::k_shockwave_pattern[i]` for a weapon with a `weapon::Shockwave` row,

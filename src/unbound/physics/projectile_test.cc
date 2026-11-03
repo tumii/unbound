@@ -2636,7 +2636,7 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     Vec3<Length> const expected_muzzle = documentedMuzzle(state, input);
 
     std::uint8_t const pellets = weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets;
-    ASSERT_EQ(pellets, 6);
+    ASSERT_EQ(pellets, k_shotgun_pattern.size());
     for (std::size_t pellet_index = 0; pellet_index < pellets; ++pellet_index) {
         ProjectileState const pellet =
             spawnFiredProjectile(state, input, k_spawn_tick, pellet_index);
