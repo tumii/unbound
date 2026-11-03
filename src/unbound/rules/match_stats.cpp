@@ -223,7 +223,6 @@ void foldGrab(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent c
     std::uint64_t const grabber = event.agent;
     std::uint8_t const grabber_team = teamOf(in.match, grabber);
     if (grabber_team == event.flag_team) return;
-    // ISSUE 26-10-28-13 A flag grabbed in warmup and carried into live earns no carrier credit
     LifeRecord& life = memory.lives[grabber];
     life.carried_flag = true;
     FlagRun& run = memory.flag_runs[index];
@@ -464,7 +463,7 @@ void resetMatchStatsTable(MatchStatsTable& table) {
     table.rows.clear();
 }
 
-void clearStatsMemoryWindows(StatsMemory& memory) {
+void clearStatsLivesAndWindows(StatsMemory& memory) {
     memory.lives.clear();
     memory.damage_windows.clear();
     memory.last_grab_by_team.fill(std::nullopt);

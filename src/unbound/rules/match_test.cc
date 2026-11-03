@@ -2933,5 +2933,50 @@ TEST(ReadyCountdownTest, AFinishedMatchReturnsToAWarmupWithoutACountdown) {
     EXPECT_FALSE(firstOf(next.events, MatchEventKind::k_countdown).has_value());
 }
 
+// ============================================================================
+// stepMatch: going live resets the flags in every mode
+// ============================================================================
+
+TEST(StepMatchTest, ARoundBasedModeGoingLiveFromWarmupResetsFlagsBeforeRefillingPouches) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
+    MatchState const warm =
+        roundBasedWithLadder(duelRules(), {1, 2}, map, worldAt(atSeconds(0), bodies));
+    MatchStep const live = readyThroughCountdown(warm, map, bodies);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    auto const reset = findEdit(live.edits, ResetFlags{});
+    auto const refill = findEdit(live.edits, RefillPouches{});
+    ASSERT_NE(reset, live.edits.end());
+    ASSERT_NE(refill, live.edits.end()) << "ResetFlags is always followed by RefillPouches";
+    EXPECT_LT(reset, refill);
+}
+
+TEST(StepMatchTest, AContinuousModeGoingLiveResetsFlagsBeforeRefillingPouches) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
+    ModeRules rules = captureRules();
+    rules.warmup_s = 1;
+    MatchState const warm = recordTeams(withRules(rules, map, worldAt(atSeconds(0), bodies)),
+                                        {{1, 1}, {2, 2}}, map, worldAt(atSeconds(0), bodies));
+    MatchStep const live = readyThroughCountdown(warm, map, bodies);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    auto const reset = findEdit(live.edits, ResetFlags{});
+    auto const refill = findEdit(live.edits, RefillPouches{});
+    ASSERT_NE(reset, live.edits.end());
+    ASSERT_NE(refill, live.edits.end());
+    EXPECT_LT(reset, refill);
+}
+
+TEST(StepMatchTest, ALaterRoundGoingLiveFromIntermissionDoesNotResetFlags) {
+    LiveRound r(duelRules(), {1, 2});
+    MatchStep const ended = r.advance(deaths({DeathEvent{.killer = 1, .victim = 2}}));
+    ASSERT_EQ(ended.next.phase, MatchPhase::k_intermission);
+    ASSERT_FALSE(ended.next.match_over);
+    TickPoint const due = atNs(toNanos(r.now) + duelRules().intermission_s * k_second_ns);
+    MatchStep const out = step(ended.next, {}, r.map, worldAt(due, {body(1, 1), body(2, 2)}));
+    ASSERT_EQ(out.next.phase, MatchPhase::k_live);
+    EXPECT_FALSE(hasEdit(out.edits, ResetFlags{}));
+}
+
 }  // namespace
 }  // namespace unbound
