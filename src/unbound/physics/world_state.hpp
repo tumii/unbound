@@ -221,7 +221,7 @@ struct WorldStepTiming {
 ///   (`impact_solid` indexes past `map.structures` in `worldSolids`), that deployable takes
 ///   `projectileImpactDamage(round, round velocity before this tick's step)` through
 ///   `applyDeployableDamage`, when `damageLands` holds for the owner's team
-///   (`teamOfAgent(next.agents, owner)`, 0 once the owner has left) and the deployable's.
+///   (the round's `spawn.owner_team`) and the deployable's.
 ///   This holds for every round, bouncing or not, armed or not, shockwave parts included; only a
 ///   `k_landing` round deals none. A deployable does not move, so that velocity is the relative
 ///   one. A round bouncing against a deployable takes this rule on each contact tick.

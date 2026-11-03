@@ -668,16 +668,6 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
     return source_team != target_team;
 }
 
-/// \brief The team of `agent_id` among `agents`, or 0 (no team) when no such agent is on the
-///   field -- a departed firer's shot still in flight hurts everyone.
-[[nodiscard]] inline std::uint8_t teamOfAgent(std::vector<PlayerState> const& agents,
-                                              std::uint64_t agent_id) {
-    for (PlayerState const& agent : agents) {
-        if (agent.spawn.agent_id == agent_id) return agent.spawn.team_id;
-    }
-    return 0;
-}
-
 /// \brief Resolves contact between the agents on the field, pairwise, and damages both sides of
 ///   every crash.
 /// \pre `agents` and `damage_out` non-null.
