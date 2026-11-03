@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 
 #include "src/unbound/physics/action_gate.hpp"
@@ -384,11 +385,27 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
     }
 }
 
+std::optional<Vec3<ExactSpeed>> plantedFlagLaunchVelocity(Vec3d const& push_mm_s,
+                                                          Vec3<double> const& plant_normal) {
+    Vec3<ExactSpeed> const v = toExactSpeedVecMm(push_mm_s.x, push_mm_s.y, push_mm_s.z);
+    double const vx = static_cast<double>(v.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(v.y.numerical_value_in(mm / s));
+    double const vz = static_cast<double>(v.z.numerical_value_in(mm / s));
+    double const v_length = std::sqrt(vx * vx + vy * vy + vz * vz);
+    if (v_length <= 0.0) return std::nullopt;
+    double const n_length = magnitude(plant_normal);
+    double const along_normal =
+        (vx * plant_normal.x + vy * plant_normal.y + vz * plant_normal.z) / n_length;
+    double const min_elevation_rad =
+        static_cast<double>(k_flag_unearth_min_elevation.numerical_value_in(deg)) *
+        std::numbers::pi / 180.0;
+    if (along_normal <= v_length * std::sin(min_elevation_rad)) return std::nullopt;
+    return v;
+}
+
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions,
                          std::span<PlantedFlagPush const> shockwave_pushes) {
     if (explosions.empty() && shockwave_pushes.empty()) return;
-    double const unearth_threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
-    double const unearth_lift_mm_s = k_flag_unearth_min_lift_mm_s.numerical_value_in(mm / s);
     for (std::size_t i = 0; i < next->flags.size(); ++i) {
         FlagState const& flag = next->flags[i];
         if (flag.live.phase != FlagPhase::k_dropped) continue;
@@ -412,13 +429,10 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
             if (!owner.has_value()) owner = push.owner;
         }
         if (!owner.has_value()) continue;
-        double const magnitude_mm_s = std::sqrt(dot(sum, sum));
-        if (magnitude_mm_s <= unearth_threshold_mm_s || sum.z < unearth_lift_mm_s) continue;
-        double const excess_scale = (magnitude_mm_s - unearth_threshold_mm_s) *
-                                    k_flag_unearth_excess_scale / magnitude_mm_s;
-        Vec3d const launch = sum * excess_scale;
-        launchFlagProjectile(next, i, flag.live.position,
-                             toExactSpeedVecMm(launch.x, launch.y, launch.z), *owner,
+        std::optional<Vec3<ExactSpeed>> const launch =
+            plantedFlagLaunchVelocity(sum, flag.live.plant_normal);
+        if (!launch.has_value()) continue;
+        launchFlagProjectile(next, i, flag.live.position, *launch, *owner,
                              /*keep_return_timer=*/true);
     }
 }

@@ -101,8 +101,9 @@ struct ShotRecoil {
 ///     (base at its `position`), rounded to whole mm/s; its id is recorded.
 ///   - Planted flags (`flags` with phase `k_dropped`), in index order while the list has room: one
 ///     whose hit volume at `position` the swept sphere touches, keyed `flagProjectileId(index,
-///     launches)` and not yet in the list, adds a `PlantedFlagPush` of the same magnitude and
-///     direction rule (centre of mass at its `position`) to `planted_out`; the key is recorded.
+///     launches)` and not yet in the list, adds a `PlantedFlagPush` of `J *
+///     k_planted_flag_impulse_scale / flag body mass` along the same direction rule (centre of mass
+///     at its `position`) to `planted_out`; the key is recorded.
 ///   A part that is not `k_shockwave` is untouched, and every other round is untouched. A target
 ///   in a part's list is never pushed by that part again, so one shot pushes a target at most
 ///   once per part. Deterministic, pure in its arguments.

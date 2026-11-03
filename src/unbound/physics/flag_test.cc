@@ -10,6 +10,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -222,6 +223,22 @@ TEST(FlagCarryVelocityCorrectionTest, TheThreeSuitsOrderStrictlyByMassAllElseEqu
 
     EXPECT_GT(light, medium);
     EXPECT_GT(medium, heavy);
+}
+
+// The drag term reads the k_flag body's own air drag and mass from the projectile table.
+TEST(FlagCarryVelocityCorrectionTest, DragOnlyCorrectionFollowsTheFlagBodysTableDrag) {
+    weapon::ProjectileDescription const& body = weapon::describe(weapon::ProjectileType::k_flag);
+    KilogramF64 const suit_mass = suit::describe(suit::SuitType::k_medium).mass;
+    Vec3<Speed> const v{20.0 * (m / s), 0.0 * (m / s), -15.0 * (m / s)};
+    NanosecondI64 const dt = 10'000'000 * ns;
+    double const share = (body.mass / (suit_mass + body.mass)).numerical_value_in(mp_units::one);
+    Vec3<Speed> const expected = v * (body.air_drag * magnitude(v)) * dt * (-share);
+
+    Vec3<Speed> const result = flagCarryVelocityCorrection(suit_mass, v, Vec3<Speed>{}, dt);
+
+    EXPECT_QUANTITY_NEAR(expected.x, result.x, 1e-9 * (m / s));
+    EXPECT_QUANTITY_NEAR(expected.y, result.y, 1e-9 * (m / s));
+    EXPECT_QUANTITY_NEAR(expected.z, result.z, 1e-9 * (m / s));
 }
 
 // Only the drag contribution (velocity * |v| * dt) scales with dt -- dv_non_gravity is already a

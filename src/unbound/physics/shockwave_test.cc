@@ -346,11 +346,10 @@ TEST(ApplyShockwavePushesTest, IsDeterministic) {
 
 namespace {
 
-double flagDvMmS(ProjectileState const& p) {
+double flagDvMmS(ProjectileState const& p, double share = k_flag_impulse_scale) {
     double const flag_mass =
         weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
-    return shockwavePush(p, now()).numerical_value_in(kg * mm / s) * k_flag_impulse_scale /
-           flag_mass;
+    return shockwavePush(p, now()).numerical_value_in(kg * mm / s) * share / flag_mass;
 }
 
 double magnitudeMmS(Vec3<ExactSpeed> const& v) {
@@ -404,13 +403,38 @@ TEST(ApplyShockwavePushesTest, APlantedFlagGetsOnePlantedFlagPushPerPart) {
     EXPECT_EQ(planted[0].flag_index, 0U);
     EXPECT_EQ(planted[0].owner, k_shooter);
     Vec3d const d = planted[0].velocity_delta;
-    EXPECT_NEAR(std::hypot(d.x, d.y, d.z), flagDvMmS(parts[0]), 2.0);
+    EXPECT_NEAR(std::hypot(d.x, d.y, d.z), flagDvMmS(parts[0], k_planted_flag_impulse_scale), 2.0);
     ASSERT_EQ(parts[0].live.shockwave_hits.flag_count, 1);
     EXPECT_EQ(parts[0].live.shockwave_hits.flags[0], flagProjectileId(0, flag.live.launches));
 
     planted.clear();
     applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), {}, {}, damage, planted);
     EXPECT_TRUE(planted.empty());
+}
+
+// The same part, the same sweep: a free flag round's gain and a planted flag's push differ in
+// magnitude by the ratio of the flying and planted shares.
+TEST(ApplyShockwavePushesTest, FreeAndPlantedFlagPushesDifferByTheShareRatio) {
+    std::vector<ProjectileState> rounds{partSweeping(-1000, 0),
+                                        freeFlagRound(flagProjectileId(0, 1))};
+    std::vector<PlayerState> agents;
+    push(rounds, agents);
+    double const free_gain = magnitudeMmS(rounds[1].live.velocity);
+    ASSERT_GT(free_gain, 0.0) << "setup: the free round is pushed";
+
+    std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
+    FlagState flag;
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::vector<FlagState> const flags{flag};
+    std::vector<DamageEvent> damage;
+    std::vector<PlantedFlagPush> planted;
+    applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), {}, {}, damage, planted);
+    ASSERT_EQ(planted.size(), 1U);
+    Vec3d const d = planted[0].velocity_delta;
+    double const ratio = k_flag_impulse_scale / k_planted_flag_impulse_scale;
+    // The free round's velocity is rounded per component to whole mm/s.
+    EXPECT_NEAR(std::hypot(d.x, d.y, d.z) * ratio, free_gain, 1.0 * ratio);
 }
 
 TEST(UnearthPlantedFlagsTest, AShockwavePushJoinsTheUnearthSum) {
@@ -422,27 +446,24 @@ TEST(UnearthPlantedFlagsTest, AShockwavePushJoinsTheUnearthSum) {
         w.flags.push_back(flag);
         return w;
     };
-    double const t = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
-    double const lift = k_flag_unearth_min_lift_mm_s.numerical_value_in(mm / s);
 
-    WorldState strong = planted_world();
-    std::vector<PlantedFlagPush> const big{
-        PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 2.0 * t}, .owner = 9}};
-    unearthPlantedFlags(&strong, {}, big);
-    EXPECT_EQ(strong.flags[0].live.phase, FlagPhase::k_flying);
+    WorldState up = planted_world();
+    std::vector<PlantedFlagPush> const rising{
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 5000.0}, .owner = 9}};
+    unearthPlantedFlags(&up, {}, rising);
+    EXPECT_EQ(up.flags[0].live.phase, FlagPhase::k_flying);
 
-    WorldState weak = planted_world();
-    std::vector<PlantedFlagPush> const small{PlantedFlagPush{
-        .flag_index = 0, .velocity_delta = {0.0, 0.0, std::max(lift, t / 2.0)}, .owner = 9}};
-    ASSERT_LT(std::max(lift, t / 2.0), t);
-    unearthPlantedFlags(&weak, {}, small);
-    EXPECT_EQ(weak.flags[0].live.phase, FlagPhase::k_dropped);
+    WorldState level = planted_world();
+    std::vector<PlantedFlagPush> const sideways{
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = {50000.0, 0.0, 0.0}, .owner = 9}};
+    unearthPlantedFlags(&level, {}, sideways);
+    EXPECT_EQ(level.flags[0].live.phase, FlagPhase::k_dropped);
 
-    // Two sub-threshold pushes add before the threshold.
+    // Two pushes each within the cone add before the angle test: their sum rises straight up.
     WorldState pair = planted_world();
     std::vector<PlantedFlagPush> const two{
-        PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 0.6 * t}, .owner = 9},
-        PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 0.6 * t}, .owner = 9}};
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = {1000.0, 0.0, 100.0}, .owner = 9},
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = {-1000.0, 0.0, 100.0}, .owner = 9}};
     unearthPlantedFlags(&pair, {}, two);
     EXPECT_EQ(pair.flags[0].live.phase, FlagPhase::k_flying);
 }

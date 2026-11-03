@@ -52,10 +52,11 @@ Vec3d flagCentreOfMass(Vec3<Length> const& base) {
     return toVec3d(base) + Vec3d{0.0, 0.0, k_flag_com_height_mm.numerical_value_in(mm)};
 }
 
-/// \brief The velocity change (mm/s) a push of `impulse` along `direction` gives a flag.
-Vec3d flagPushDelta(MomentumF64 impulse, Vec3d const& direction) {
+/// \brief The velocity change (mm/s) a push of `impulse` along `direction` gives a flag that
+///   receives the share `share` of a free body's push.
+Vec3d flagPushDelta(MomentumF64 impulse, Vec3d const& direction, double share) {
     KilogramF64 const flag_mass = weapon::describe(weapon::ProjectileType::k_flag).mass;
-    double const speed = (impulse / flag_mass).numerical_value_in(mm / s) * k_flag_impulse_scale;
+    double const speed = (impulse / flag_mass).numerical_value_in(mm / s) * share;
     return direction * speed;
 }
 
@@ -186,7 +187,8 @@ void pushFlagRounds(ProjectileState& part, Sweep const& sweep,
         Vec3d const direction =
             shockwavePushDirection(velocity, toVec3d(sweep.end), flagCentreOfMass(base_end));
         flag.live.velocity =
-            toExactSpeedVec(toVec3d(flag.live.velocity) + flagPushDelta(sweep.impulse, direction));
+            toExactSpeedVec(toVec3d(flag.live.velocity) +
+                            flagPushDelta(sweep.impulse, direction, k_flag_impulse_scale));
     }
 }
 
@@ -209,10 +211,10 @@ void pushPlantedFlags(ProjectileState& part, Sweep const& sweep, std::span<FlagS
         hits.flags[hits.flag_count++] = key;
         Vec3d const direction =
             shockwavePushDirection(velocity, toVec3d(sweep.end), flagCentreOfMass(base));
-        planted_out.push_back(
-            PlantedFlagPush{.flag_index = i,
-                            .velocity_delta = flagPushDelta(sweep.impulse, direction),
-                            .owner = part.spawn.owner});
+        planted_out.push_back(PlantedFlagPush{
+            .flag_index = i,
+            .velocity_delta = flagPushDelta(sweep.impulse, direction, k_planted_flag_impulse_scale),
+            .owner = part.spawn.owner});
     }
 }
 

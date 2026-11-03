@@ -121,7 +121,8 @@ Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 peak_impuls
 Vec3d plantedFlagBlastVelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
                                     Vec3<Length> const& base) {
     Vec3d const push = flagBlastVelocityDelta(explosion, peak_impulse, base);
-    double const speed_mm_s = std::sqrt(push.x * push.x + push.y * push.y + push.z * push.z);
+    double const speed_mm_s = std::sqrt(push.x * push.x + push.y * push.y + push.z * push.z) *
+                              k_planted_flag_impulse_scale / k_flag_impulse_scale;
     if (speed_mm_s <= 0.0) return Vec3d{};
     Vec3<double> const c =
         toMmVec(Vec3<Length>{explosion.position.x, explosion.position.y, explosion.position.z});
