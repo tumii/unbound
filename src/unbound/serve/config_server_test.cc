@@ -68,7 +68,7 @@ bool const k_g_loadout_test_choices_installed = [] {
     std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
     std::vector<std::string_view> const weapon_choices = {
         "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
-    std::vector<std::string_view> const melee_choices = {"melee", "shock_lance"};
+    std::vector<std::string_view> const melee_choices = {"melee", "shock_lance", "speed_lance"};
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
@@ -1158,9 +1158,9 @@ TEST(ConfigServerTest, PageCarriesTheHudKindButtonsAndTheCrosshairPanel) {
 // -- /loadout_tables --------------------------------------------------
 
 // The endpoint's own comment: every real weapon's config token except arm_throw/none (a melee-
-// category token -- "melee", "shock_lance" -- lives in its own "melee_weapons" list instead),
-// the three suits, the four loadout-eligible arm items (flag is never a
-// valid loadout choice), and every grenade chassis/payload token -- all as plain substring checks.
+// category token -- "melee", "shock_lance", "speed_lance" -- lives in its own "melee_weapons" list
+// instead), the three suits, the four loadout-eligible arm items (flag is never a valid loadout
+// choice), and every grenade chassis/payload token -- all as plain substring checks.
 TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_tokens");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -1479,7 +1479,8 @@ TEST(ConfigServerTest, LoadoutTablesMeleeEntriesCarryArmorDamageAndKnockback) {
         std::size_t const melee_pos = response->find("\"melee_weapons\"");
         ASSERT_NE(melee_pos, std::string::npos) << *response;
         for (weapon::WeaponType const t :
-             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance,
+              weapon::WeaponType::k_speed_lance}) {
             std::string const token_key = "\"token\":\"" + std::string(weapon::name(t)) + "\"";
             std::size_t const pos = response->find(token_key, melee_pos);
             ASSERT_NE(pos, std::string::npos) << token_key << " " << *response;
