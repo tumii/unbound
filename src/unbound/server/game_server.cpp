@@ -273,6 +273,18 @@ std::optional<SpawnRefusal> GameServer::spawnRefusalFor(std::optional<std::uint6
 
 bool GameServer::forfeit(std::uint64_t agent_id) { return actOnMatch(Forfeit{agent_id}).accepted; }
 
+bool GameServer::setReady(std::uint64_t agent_id, bool ready) {
+    return actOnMatch(SetReady{agent_id, ready}).accepted;
+}
+
+bool GameServer::forceReady() { return actOnMatch(ForceReady{}).accepted; }
+
+bool GameServer::isReady(std::uint64_t agent_id) const {
+    return unbound::isReady(m_match, agent_id);
+}
+
+std::vector<ReadyTally> GameServer::readyTally() const { return unbound::readyTally(m_match); }
+
 bool GameServer::isDuelist(std::uint64_t agent_id) const {
     if (!roundBased(m_match)) return false;
     std::size_t const slots = std::min<std::size_t>(m_match.rules.team_count, m_match.queue.size());
