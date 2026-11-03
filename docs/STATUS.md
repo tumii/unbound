@@ -94,7 +94,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - Conventions in `render/camera3d.hpp`'s header comment: double math, world mm, RH z-up, depth 0..1, no y-flip. One render pass, scene before the ImGui HUD; glow is a bloom chain the HUD skips.
 - `suit_model` = `body` | `capsule` | `mesh` (default mesh); faction looks for mesh suits in `render/faction_style.hpp` (thruster roots `render/thruster_root`, pack `render/pack_ridge`). Cameras: first person on the posed head (`self_view`; where no wrist is drawn, at none, low and capsule levels, the own wrist beam enters from the screen border along its line, `render/screen_edge_beam.hpp`), third-person ports, spring-arm chase, top-down map select.
 - Colour roles: `world/team_palette.hpp` (MERC 0, CORE 1, DEEP 2); only the shell builds `ShellState::palette`, consumers take it `const&`.
-- Trails, shield flash and death debris (renderer-only, own worker thread) in `render/`; previews (trajectory, laser, grapple aim) are 3D-only and local (`preview/`, `app:overlays_worker`).
+- Trails, shield flash and death debris (renderer-only, own worker thread) in `render/`; previews (trajectory, laser, grapple aim) are 3D-only and local (`preview/`, `app:overlays_worker`). While a grapple charges, its aim help draws the hook's predicted flight (sampled every 5th tick) as a thin rope-coloured line to an orb: opaque on a hold, translucent grey on ground, none on a miss; there is no reach shell.
 
 ### HUD, menus, UI
 - The HUD is data: `hud_element_1..64`, grammar in `render/hud_layout.hpp`; the shipped layout is `configs/default.hud.cfg` (`defaultHudLines()` is only the schema seed); hot-reloaded. `configs/default.hud.cfg` is overlap-free at every logical viewport from 1280x720.
