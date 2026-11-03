@@ -1721,8 +1721,8 @@ function appendLoadoutBlock(right, lines) {
 // A weapon's stat lines, the same ones and in the same order as app/loadout_panel_model.hpp's card.
 function loadoutWeaponCardLines(weapon) {
   const lines = [];
-  if (weapon.dps > 0) lines.push('dps ' + Math.round(weapon.dps));
-  if (weapon.splash_dps > 0) lines.push('splash dps ' + Math.round(weapon.splash_dps));
+  if (weapon.dps > 0) lines.push('dps ' + weapon.dps);
+  if (weapon.splash_dps > 0) lines.push('splash dps ' + weapon.splash_dps);
   if (weapon.refill_s > 0) {
     lines.push('hits ' + weapon.hits_to_kill.join('/'));
     lines.push('refill ' + Math.round(weapon.refill_s) + ' s');
@@ -1779,14 +1779,14 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
     const token = currentTokens[focusSlot - 1];
     const weapon = token !== 'none' ? loadoutWeaponInfo(token) : null;
     if (weapon) {
+      weaponLines.push(weapon.name);
       weaponLines.push(...loadoutWeaponCardLines(weapon));
     }
   }
 
   const armLines = [loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloadToken)];
-  if (armItemToken === 'weapon' && armWeaponToken === 'railgun') {
-    armLines.push(...loadoutWeaponCardLines(loadoutWeaponInfo(armWeaponToken)));
-  }
+  const armWeapon = armItemToken === 'weapon' ? loadoutWeaponInfo(armWeaponToken) : null;
+  if (armWeapon) armLines.push(...loadoutWeaponCardLines(armWeapon));
 
   appendLoadoutBlock(right, suitLines);
   appendLoadoutBlock(right, capacityLines);
