@@ -939,6 +939,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             std::int64_t const now_ns =
                 static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
             // ISSUE 26-10-26-02 A reconnect resets the chat cooldown
+            // ISSUE 26-11-03-17 Chat commands are held by the chat flood cooldown
             if (!tryChatLine(joiner->chat_cooldown, now_ns, k_chat_server_tolerance_ns)) {
                 std::string const wait_line =
                     chatBlockedLine(chatCooldownRemainingNs(joiner->chat_cooldown, now_ns));
