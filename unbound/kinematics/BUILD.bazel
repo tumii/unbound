@@ -219,6 +219,21 @@ cc_library(
 )
 
 cc_library(
+    name = "speed_lance",
+    hdrs = ["speed_lance.hpp"],
+    deps = [
+        ":suit",
+        ":volume",
+        ":weapon_pose",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:speed_lance",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_library(
     name = "weapon_pose",
     hdrs = ["weapon_pose.hpp"],
     deps = [
