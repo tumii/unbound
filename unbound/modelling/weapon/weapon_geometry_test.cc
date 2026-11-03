@@ -611,7 +611,8 @@ TEST(WeaponFoldedHalfExtentsTest, EqualsTheBoxForEveryNonImpalerNonMeleeWeapon) 
     for (std::size_t i = 0; i < k_type_count; ++i) {
         weapon::WeaponType const type = typeAt(i);
         if (isImpaler(type) || type == weapon::WeaponType::k_melee ||
-            type == weapon::WeaponType::k_shock_lance) {
+            type == weapon::WeaponType::k_shock_lance ||
+            type == weapon::WeaponType::k_speed_lance) {
             continue;
         }
         EXPECT_EQ(weaponFoldedHalfExtents(type), weaponBoxHalfExtents(type)) << weapon::name(type);

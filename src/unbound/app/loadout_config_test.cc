@@ -136,10 +136,10 @@ TEST(InstallLoadoutChoicesTest,
 
 // installLoadoutChoices' own \detail -- "melee choices are every
 // weapon::k_weapons row whose own catalogue category IS melee, in table order (today: melee,
-// shock_lance) -- no none entry, the melee slot may never sit empty".
-TEST(InstallLoadoutChoicesTest, MeleeChoicesAreMeleeThenShockLanceWithNoNoneEntry) {
+// shock_lance, speed_lance) -- no none entry, the melee slot may never sit empty".
+TEST(InstallLoadoutChoicesTest, MeleeChoicesAreTheMeleeRowsInTableOrderWithNoNoneEntry) {
     installLoadoutChoices();
-    std::vector<std::string_view> const expected = {"melee", "shock_lance"};
+    std::vector<std::string_view> const expected = {"melee", "shock_lance", "speed_lance"};
     EXPECT_EQ(choicesFor("loadout_1_melee"), expected);
     EXPECT_EQ(choicesFor("loadout_9_melee"), expected);
 }
