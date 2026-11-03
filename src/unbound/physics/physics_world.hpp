@@ -220,7 +220,19 @@ struct AgentStep {
 ///   `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry `prev`'s own values
 ///   forward unchanged, so the swing (and the tilted plane `resolveMeleeHits` tests it against)
 ///   holds at whatever facing/pitch was looked at the instant it was committed until the next
-///   commit, however far the ego's live view moves in between. Shield regen
+///   commit, however far the ego's live view moves in between.
+///   A melee weapon with `holdsToDeploy` (game/speed_lance.hpp: the speed lance) is held out
+///   instead of swung. Its commit follows every rule above (gate, presses, authored actions,
+///   cooldown reset, latched angles, energy, `melee_committed`, the `k_melee_swing` action) but
+///   starts no swing: `melee.swing_remaining_ns` stays 0. `melee.deployed` is true on a commit
+///   tick, and on every later tick on which `prev.live.melee.deployed` holds and so does the
+///   deploy level `input.controls.melee_held || (input.controls.fire_held &&` this tick's resolved
+///   `current_slot == InventorySlot::k_melee)`; it is false otherwise and always false for a
+///   swung melee weapon. A spawn-held body (stepped with `heldInput`) never commits and is never
+///   deployed. While `melee.deployed` is true, including the commit tick, the hand weapon's fire
+///   rule and the arm's launch are locked exactly as during a swing. A landing hit retracts it
+///   (`resolveSpeedLanceHits`). A held key never re-deploys by itself: the next deploy needs a new
+///   press after the cooldown. Shield regen
 ///   (shieldRegenRateHpPerSecond) gates on `prev.live.vitals.last_damage`: a never-damaged agent
 ///   below max shield has its regen gate open since tick 0 and regenerates from tick 0, exactly
 ///   like a never-damaged DeployableState (stepDeployableShield, deployable_step.hpp) -- it is not
@@ -760,7 +772,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   never steals the kill's attribution. No branch ever appends a `FlagDropKind`
 ///   -- unlike the two grenades, neither melee weapon ever forces a carried flag out of a target's
 ///   arm. An agent is never tested against itself. Pure over its arguments; deterministic order
-///   (attackers, then targets, both in vector order).
+///   (attackers, then targets, both in vector order). An attacker whose melee-slot weapon
+///   `holdsToDeploy` is skipped (its hits are `resolveSpeedLanceHits`').
 /// \todo ISSUE 26-09-20-16 Hurt ring, minimap and scene_viewer feed test nits
 /// \todo ISSUE 26-09-20-10 A downward melee hit pushes a grounded target into the floor
 void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutput const> outputs,

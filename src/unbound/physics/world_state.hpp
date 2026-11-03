@@ -53,8 +53,9 @@ struct WorldStepTiming {
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
 ///   landing hit on an agent (direct projectile, splash, or melee) also reports the direction
 ///   toward the hit's own origin in its `DamageEvent::source_yaw` -- see
-///   `resolveProjectileCollisions`/ `applyExplosionForce`/`resolveMeleeHits`'s own doc comments for
-///   which origin each uses.
+///   `resolveProjectileCollisions`/
+///   `applyExplosionForce`/`resolveMeleeHits`/`resolveSpeedLanceHits` (speed_lance.hpp, run right
+///   after `resolveMeleeHits`)'s own doc comments for which origin each uses.
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.rules.slice) always
 ///   yields the same result, so a recorded WorldInput stream re-simulates identically (see
 ///   replay_test). An empty `prev.deployables` reproduces byte-identical results to before
