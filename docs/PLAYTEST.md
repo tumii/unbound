@@ -204,6 +204,15 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Heavy suit with a mortar in its large slot, mortar drawn, hold E: the mortar hangs from the large arm while E is held.
   - A second player holds E in front of you, standing and turning: their hands stay on their lance.
 
+- P-WPN-53 Laser off while the left hand is busy: `./play --host`, `testbed`, bots on, third person (C) unless stated; laser = middle mouse held.
+  - Medium, loadout melee sword, shotgun, chaingun S, chaingun M; shotgun drawn, hold middle mouse, fire. Correct: the beam and the pointing arm vanish at the shot, the left hand works the breech with no beam, about a second later the beam is back by itself while you keep holding. Wrong: a beam leaving the hand at the breech, pointing forward or sweeping; the laser not back until you release and press again. Over: the beam gone while the hand is free (chaingun S firing with the laser held), or flickering with no reload running. First person, same: no beam line from the screen edge during the break.
+  - Same suit with a pistol instead of the shotgun: empty the magazine or press R with the laser held. The beam is off during the magazine change and back right after; single shots with a full magazine keep the beam.
+  - Laser held, switch chaingun S to chaingun M (keys 3/4): the beam blinks off for the switch and comes back.
+  - Laser held, chaingun S drawn, press E (sword swing): no beam through the swing; back after it.
+  - Heavy, loadout melee Speed Lance, shotgun, chaingun S, disc launcher M, mortar; mortar drawn (its laser is always on), hold E: no beam on the lance hand, in first person no second bright line to the crosshair beside the lance tip; release: the mortar laser is back just after.
+  - Medium shotgun case with `marker_laser_toggle = true` in `configs/default.input.cfg` (laser toggled on): the laser comes back after the break without touching middle mouse.
+  - Joiner (`./play --connect <host IP>`): the host does the shotgun case; on the joiner's screen the host's beam goes off at the shot and returns at the same moment as on the host.
+
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.
 
