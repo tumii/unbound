@@ -1,10 +1,10 @@
 # Status
 
-Read after `docs/MAP.md`. Current state only; packages and dependency rules: MAP.
+Read after `docs/MAP.md`. Current state only; packages: MAP.
 
 ## Build, run, test
 
-- Toolchain: C++20, Bazel bzlmod, clang-21 pinned in `.bazelrc` (`/usr/lib/llvm21/bin/clang-21`; clang-22 has an open mp-units regression); other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` on both OSes is a determinism requirement; never drop it.
+- Toolchain: C++20, Bazel bzlmod, clang-21 pinned in `.bazelrc` (clang-22 has an open mp-units regression); other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` on both OSes is a determinism requirement; never drop it.
 - Windows: clang-cl (LLVM 21.x) selected by execution platform `//:x64_windows_clang` + `--extra_toolchains` (not `--compiler`), flags in `.bazelrc`. Windows arms (`platform/*_windows.cpp`, `//dist:unbound_windows_zip`) and mp-units on clang-cl are unproven there. `kernel_identity_test` and `//maps/tools:ter_to_source_test` are Linux-only.
 - Hermetic deps (versions in `MODULE.bazel`): SDL3 CMake-built by `rules_foreign_cc` into shared `libSDL3.so.0` (X11 + ALSA only; `//third_party/sdl3:sdl3` is a `select` with no default arm); ImGui (SDL_Renderer for 2D, SDLGPU3 for 3D); mp-units; miniupnpc; stb; nlohmann-json (map tools only).
 - Bazel pinned in `.bazelversion` (Bazelisk). Docker image `tools/docker/`; Windows native `tools/windows/`.
@@ -20,7 +20,7 @@ Read after `docs/MAP.md`. Current state only; packages and dependency rules: MAP
 - Snapshot format `k_snapshot_format_version` = 72 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
 - Kernel identity `k_kernel_identity_hash` = `0xaeb0bd22844a9101` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
 - Replay `k_replay_format_version` = 3 (`replay/replay_format.hpp`, "UBRP"; world records carry a replay-only `k_presentation` section); the header stores the snapshot version, so a snapshot bump invalidates recordings. Low period 5, keyframe 500, ring 6000 ticks.
-- `.fpsmap`: unversioned dev format (magic `UNBNDMAP`); rebake all on change.
+- `.fpsmap`: unversioned dev format; rebake all on change.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field = one descriptor edit plus the default file. Wire has no protocol version.
 
 ## Features by area
@@ -42,7 +42,7 @@ Read after `docs/MAP.md`. Current state only; packages and dependency rules: MAP
 - Mortar: arms 0.5 s (`Fuse::arm_delay`), bounces 1 s, fuse 20 s; unarmed: kinetic hit, bounces on.
 - Boom blaster (heavy, large; `shockwave.hpp` in common/weapon and physics): a shot is 7 `k_shockwave` parts (centre + gap-free hexagon), no gravity, 35 m; radius and push follow age. Point contact, mirror bounce off solids, no explosion or other projectile passes. Each part pushes each agent and flag once (owner after a bounce) and deals `damage_percent` (10) of that impulse's blunt hitpoints (teammates with friendly fire); late shots push along every caught-up tick.
 - Rating (`unbound/game/weapon_rating.hpp`): baseline 750 dps x size (sidearm 75, small 100, medium 125, large 150 %), tolerance 15 %; exempt: railgun, ball launcher, melee, arm throw, wrist crossbows, mortar, boom blaster.
-- Readout: `game/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits, TTK per suit by damage instance; point-blank, perfect refire), a fused row's blast follows its arming delay; sim-checked except mortar; info page only.
+- Readout: `game/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits, TTK per suit by damage instance; point-blank, perfect refire), a fused row's blast follows its arming delay; sim-checked except mortar. `shownDps` is the one rounding of DPS: loadout card, signs, browser tab and info page agree; exploding rows show direct and splash DPS, the railgun hits and refill.
 - Gotchas: `normalized()` integer-divides integer reps; `scene_runner` `agentCapsuleCentre` mirrors `grapple_step.cpp`; `physics/projectile.hpp` repeats `projectile_properties.hpp` constants.
 
 ### Movement

@@ -1,6 +1,6 @@
 # Run log: weapon balance and damage reduction series (2026-11-02)
 
-Next: D9, O5
+Next: D9, O6
 
 Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-sim, weapon-numbers, weapon-ttk-to-game, dps-readouts, ttk-model-gaps, weapon-test-decoupling.
 
@@ -21,6 +21,7 @@ Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-si
 - O2: Shuriken L one-shots a fresh light at about 0.35 m/s of closing speed, because a direct hit scales with relative speed; the plan's limit held only at launch speed. Derived from the code, not run. ISSUE 26-11-03-02, a `Decide:` with options.
 - O3: The shotgun ring may sit about 12 px off the crosshair in first person, likely older than this series. ISSUE 26-10-31-04, judged in P-WPN-47.
 - O4: `docs/backlog/weapon-balance-pass.md` line 7 links the deleted file of issue 26-10-28-09; the backlog is yours.
+- O5: `dps` and `splash dps` can read as two amounts to add, and `per hit` times `rate` matches the splash number, not `dps`, because `shot_damage` stays nominal as the plan says. Judged in P-WPN-48. Also `docs/backlog/weapon-balance-pass.md` line 8 links the deleted file of issue 26-10-28-08.
 
 ## Plans
 
@@ -63,3 +64,11 @@ The weapon output model moved from `kinematics` to `game` with `k_weapon_tick_ns
 MERGED 29195eb, 532 tests plus 2 smoke.
 
 Checklist: STATUS touched (path); issues touched (paths); PLAYTEST unchanged: nothing to confirm; KEYS unchanged: no binding; MAP touched (`weapon_ttk.hpp` moved); plan deleted; worktree and branch removed; journals none.
+
+### dps-readouts
+
+Card, sign, browser tab and info page now read the sim's DPS, exploding rows show direct and splash, the railgun hits and refill. One fix round: an exact .5 tie split the surfaces, closed by `shownDps` (D8), and the browser had lost its weapon title and its arm lines. The critic passed the card at 720p and 1080p; signs, the browser tab, the page column and the railgun lines are unphotographed, and no JavaScript ever ran on this.
+
+MERGED 88845a7, 532 tests plus 2 smoke.
+
+Checklist: STATUS touched (readout bullet, trims for the cap); issues touched (26-10-28-08 closed by the coder; 26-11-03-03 filed with link); PLAYTEST touched (P-WPN-48, stale link out of P-WPN-47); KEYS unchanged: no binding; MAP unchanged: no module moved; plan deleted; worktree and branch removed; journals none.

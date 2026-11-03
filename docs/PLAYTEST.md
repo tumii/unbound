@@ -182,7 +182,8 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Impaler L on a heavy: a full magazine leaves it alive, shield gone and armor well down. Wrong: dead in one magazine. Over-corrected: the reload makes it feel like a second chaingun.
   - Crossbow: one bolt, a clear pause, a sidearm with weight. Wrong: refires as quickly as the shotgun.
   - Shuriken S against disc S at range: the shuriken rewards the direct hit, the disc's splash forgives a miss. Their direct-hit kill times now match: does the shuriken have a reason to exist? Shuriken L on a light while closing: ISSUE 26-11-03-02.
-  - Loadout screen, wall signs, info page: numbers updated, with the known mismatch of issue 26-10-28-08.
+  - Loadout screen, wall signs, info page: numbers updated.
+- P-WPN-48 One DPS everywhere (`./play --host`, each suit, 720p and 1080p, then `./play --configure`): pick disc S: the card reads `dps` and `splash dps`, and the same two numbers stand on the wall sign, in the browser loadout tab and on the info page. Grenade launcher L: `splash dps` 563 in all four, `dps` 588. Chaingun S: one number. Railgun (card and sign): no `dps`, `hits` with three numbers, `refill 30 s`. Browser tab, never run in a test: the focused weapon's block starts with its name, and a small gun on the arm prints its lines under the arm line. Wrong: any two places disagree. Over-corrected: the sign truncates; the card fit is already shot. Judge: do `dps` and `splash dps` read as two amounts to add?
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.

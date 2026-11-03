@@ -1543,6 +1543,7 @@ function loadoutWeaponOptionsForPosition(suitToken, currentTokens, slotIndex) {
 // small-category weapon (the arm's own fixed capacity, unaffected by
 // loadoutCapacityHolds -- unbound/game/loadout.hpp's weaponFitsLoadout never runs the numbered-
 // position capacity rule for `InventorySlot::k_arm`).
+// ISSUE 26-11-03-03 Loadout readout leftovers
 function loadoutArmWeaponOptions() {
   const options = ['none'];
   for (const weapon of loadoutTables.weapons) {
