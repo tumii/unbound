@@ -389,3 +389,12 @@ filegroup(
     srcs = [":all"],
     visibility = ["//visibility:public"],
 )
+
+# The internal-testing-only manifest (world/map_catalog.hpp's k_internal_maps_file_name):
+# shipped beside the baked maps so discoverMapCatalog keeps these stems out of the
+# player-facing map list.
+filegroup(
+    name = "internal_maps",
+    srcs = ["internal_maps.txt"],
+    visibility = ["//visibility:public"],
+)
