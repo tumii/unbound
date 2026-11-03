@@ -261,6 +261,7 @@ cc_test(
     deps = [
         ":game_host",
         ":server_command",
+        "//src/unbound/rules:match",
         "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/client:game_client",
