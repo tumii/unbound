@@ -85,6 +85,7 @@
 //src/unbound/server:authored_agent_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/server/authored_agent_test.cc:63
 //src/unbound/server:chat_commands -> //unbound/common:suit  # used without include: SuitType at src/unbound/server/chat_commands.cpp:86
 //src/unbound/server:chat_commands_test -> //src/unbound/server:server_command  # used without include: ChangeMapCommand at src/unbound/server/chat_commands_test.cc:66
+//src/unbound/server:flag_catch_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/server:game_host -> //unbound/game:game_mode  # used without include: ModeRules at src/unbound/server/game_host.hpp:108
 //src/unbound/server:game_host -> //unbound/game:match_event  # used without include: MatchEventData at src/unbound/server/game_host.hpp:264
 //src/unbound/server:game_server_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/server/game_server_test.cc:128
