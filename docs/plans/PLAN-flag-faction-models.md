@@ -40,7 +40,7 @@ The flag is the objective every player looks for. Today all three factions draw 
 
 ## Current state
 
-- `src/unbound/render/renderer3d_impl.cpp` (target `:backend_3d`), the flag loop at lines 1449-1494:
+- `src/unbound/render/renderer3d_impl.cpp` (target `:backend_3d`), the flag loop at lines 1450-1496:
   - it takes `FlagPose` from `flagPoseAt(position)` (home, dropped, flying) or `heldFlagPose(...)` (carried);
   - it draws the pole with `addOrientedCylinder` (`k_flag_pole_radius_mm`, `k_flag_pole_height_mm`, `k_flag_stand_color`) and the T-bar with `addOrientedCylinder` about `pose.tbar_axis` (`k_flag_tbar_width_mm`), both grey;
   - it draws the patch with `addOrientedBox` in `paletteTeam(palette, team).effect` at `glowForAlpha(k_bright, 1)`.
@@ -57,7 +57,7 @@ The flag is the objective every player looks for. Today all three factions draw 
   - `palette[tone]` colours each vertex, and `k_emissive` faces glow at `emissive_glow`;
   - `skin` draws on mail-toned vertices (`mailTone`, `render/entity_vertex.hpp`).
 
-  Extra meshes are handed to the `EntityRenderer` constructor; `buildSuitMeshUpload()` (`renderer3d_impl.cpp:190`) builds that list and its index tables.
+  Extra meshes are handed to the `EntityRenderer` constructor; `buildSuitMeshUpload()` (`renderer3d_impl.cpp:191`) builds that list and its index tables.
 - Builders to reuse:
   - `buildLoft` / `buildFacetedLoft(rings, segments, tone)` (`render/loft_mesh.hpp`, target `:loft_mesh`): closed tubes through elliptical rings, smooth or hard-edged;
   - `buildFacetedSolid(faces)` (`render/plate_mesh.hpp`, `:plate_mesh`): convex flat faces with their own tones;
@@ -109,20 +109,28 @@ Here `team = paletteTeam(palette, flag.spawn.team_id)` and `faction = factionOfT
 - Pole: a hexagonal prism, circumradius `r`, from `y = 0` to `y = H`. Its corners sit at angles `30° + k·60°` around +y, measured from +x toward +z, so one edge faces +z (front) and one -z. Hard-edged (`buildFacetedLoft`, 6 segments), tone `k_primary`.
 - Bar: the same prism about the x axis, from `x = -W/2` to `x = W/2`. Its corners are at `30° + k·60°` measured from +y toward +z.
 - Edges: every lengthwise prism edge carries a thin emissive strip: a square section of side `k_merc_flag_edge_mm` (6 mm), centred on the edge line, the full prism length, `buildFacetedLoft` with 4 segments, tone `k_emissive`. The same strips run along the six cap edges of the pole's foot (`y = 0`) and of both bar tips (`x = ±W/2`).
-- Ball: centred on `(0, H, 0)`, radius `k_merc_flag_ball_radius_mm` (90 mm), hard-edged (a `buildFacetedLoft` through `k_merc_flag_ball_rings` = 8 latitude rings of 8 segments; its end fans close the poles), tone `k_primary`. It hides the pole's top and the joint.
+- Ball: centred on `(0, H, 0)`, radius `k_merc_flag_ball_radius_mm` (90 mm), hard-edged, tone `k_primary`. It is a `buildFacetedLoft` along +y through `k_merc_flag_ball_rings` = 8 latitude rings at latitudes `-78.75° + k·22.5°`, 8 segments each; its end fans close the poles. It hides the pole's top and the joint.
 
 ### CORE (grown, striped)
 
-- Pole: a round tube (`buildLoft`, `k_flag_mesh_segments` = 16), radius `r`, from `y = 0` to `y = H - R`, with `R = k_core_flag_bend_radius_mm` = `2r` (80 mm). The pole stops short of the T.
-- Arms: two tubes of radius `r`, one per side `s = ±1`. Each centre line runs:
-  - first along a quarter circle from `(0, H - R, 0)` (tangent +y) to `(s·R, H, 0)` (tangent `s`·x), centre of curvature `(s·R, H - R, 0)`, sampled in `k_core_flag_bend_steps` = 8 steps;
+The T splits like two tentacles leaving the pole side by side with a small gap between them.
+
+- Constants:
+  - `R = k_core_flag_bend_radius_mm` = 60;
+  - `a = k_core_flag_arm_radius_mm` = `r / 2` (20 mm);
+  - `g = k_core_flag_split_gap_mm` = 4;
+  - `c = a + g / 2` (22 mm), the arm centre lines' offset from the pole axis at the split. The two arms together (`2c + 2a` = 84 mm) are as wide as the pole's top.
+- Pole: a round tube (`buildLoft`, `k_flag_mesh_segments` = 16), radius `r`, from `y = 0` to `y = H - R`, closed by its end fans. It stops short of the T.
+- Arms: two tubes of radius `a`, one per side `s = ±1`. Each centre line runs:
+  - straight up from `(s·c, H - R - 40, 0)` (inside the pole's top, so the root is hidden) to `(s·c, H - R, 0)`;
+  - then along a quarter circle to `(s·(c + R), H, 0)` (tangent `s`·x), centre of curvature `(s·(c + R), H - R, 0)`, sampled in `k_core_flag_bend_steps` = 8 steps;
   - then straight to `(s·W/2, H, 0)`.
 
-  Both arms start on the pole's top centre and diverge. The two rounded bends leave a small open notch at the T's top centre, no deeper than `r` below `y = H + r`, where they part. This is the draft's "very small gap to center".
+  An arm's inner side starts at `|x| = c - a = g / 2` and only moves outward, so the gap between the arms is `g` where they leave the pole and widens as they bend: the draft's "very small gap to center". No geometry lies within `|x| < g / 2` above the pole's top `y = H - R`.
 - Skin: every pole and arm vertex has tone `mailTone(MeshTone::k_primary, MeshAxis::k_pos_y)`, so `SkinPattern::k_rough_skin` draws CORE's pebbled skin on it.
-- Stripes: thin emissive tubes of radius `k_core_flag_stripe_radius_mm` (5 mm), centred on the tube surface (at distance `r` from the centre line, half embedded), `buildLoft` with 6 segments, tone `k_emissive`.
+- Stripes: thin emissive tubes of radius `k_core_flag_stripe_radius_mm` (4 mm), centred on their tube's surface (at the tube radius from its centre line, half embedded), `buildLoft` with 6 segments, tone `k_emissive`.
   - Pole: 6 stripes (`k_core_flag_pole_stripes`) at angles `30° + k·60°` around +y (from +x toward +z), from `y = 50` to `y = H - R`.
-  - Each arm: 3 stripes (`k_core_flag_arm_stripes`) at 120° spacing along the arm's straight part, from `|x| = R` to `|x| = W/2 - 20`. Their angles are 90°, 210° and 330° around the arm's axis, measured from +z toward +y, so one runs along the top.
+  - Each arm: 3 stripes (`k_core_flag_arm_stripes`) at 120° spacing along the arm's straight part, from `|x| = c + R` to `|x| = W/2 - 20`. Their angles are 90°, 210° and 330° around the arm's axis, measured from +z toward +y, so one runs along the top.
 
 ### DEEP (metal rod, ringed bars, chevron plates)
 
@@ -146,7 +154,7 @@ Here `team = paletteTeam(palette, flag.spawn.team_id)` and `faction = factionOfT
 Every flag dimension comes from `unbound/game/flag.hpp`. The new constants live in `flag_mesh.hpp`, all engineering:
 - `k_flag_mesh_segments` 16;
 - `k_merc_flag_edge_mm` 6, `k_merc_flag_ball_radius_mm` 90, `k_merc_flag_ball_rings` 8;
-- `k_core_flag_bend_radius_mm` = 2 `k_flag_pole_radius_mm`, `k_core_flag_bend_steps` 8, `k_core_flag_stripe_radius_mm` 5, `k_core_flag_pole_stripes` 6, `k_core_flag_arm_stripes` 3;
+- `k_core_flag_bend_radius_mm` 60, `k_core_flag_arm_radius_mm` = `k_flag_pole_radius_mm / 2`, `k_core_flag_split_gap_mm` 4, `k_core_flag_bend_steps` 8, `k_core_flag_stripe_radius_mm` 4, `k_core_flag_pole_stripes` 6, `k_core_flag_arm_stripes` 3;
 - `k_deep_flag_sleeve_radius_mm` {36, 28}, `k_deep_flag_ring_proud_mm` 4, `k_deep_flag_ring_length_mm` 20;
 - `k_deep_flag_chevron_half_span_mm` 130, `k_deep_flag_chevron_band_mm` 70, `k_deep_flag_chevron_standoff_mm` 20, `k_deep_flag_chevron_thickness_mm` 12.
 
@@ -174,9 +182,10 @@ The stripe and ring counts come from the draft (CORE 3 per arm, 6 on the pole) a
 ///     around +y (from +x toward +z). A ball of radius k_merc_flag_ball_radius_mm is centred on
 ///     (0, H, 0): some vertex lies at y >= H + 0.9 k_merc_flag_ball_radius_mm.
 ///   - `k_core`: every non-emissive vertex has tone `mailTone(k_primary, MeshAxis::k_pos_y)`.
-///     The pole ends at y = H - k_core_flag_bend_radius_mm; two arms bend from its top centre into
-///     the bar, leaving the T's top centre open: no vertex with |x| < k_flag_pole_radius_mm / 2 lies
-///     above y = H. At mid-pole the emissive vertices fall into exactly 6 angular groups around +y
+///     The pole ends at y = H - k_core_flag_bend_radius_mm; two arms of radius
+///     k_core_flag_arm_radius_mm leave its top side by side and bend out into the bar, with a gap
+///     between them: no vertex with |x| < k_core_flag_split_gap_mm / 2 lies above y = H -
+///     k_core_flag_bend_radius_mm + 1. At mid-pole the emissive vertices fall into exactly 6 angular groups around +y
 ///     centred on 30° + k·60° (each within 10°); on each arm's straight part (|x| in [W/4 - 50,
 ///     W/4 + 50]) into exactly 3 groups around the arm's axis centred on 90°, 210° and 330° from +z
 ///     toward +y.
@@ -185,8 +194,8 @@ The stripe and ring counts come from the draft (CORE 3 per arm, 6 on the pole) a
 ///     its tip. A chevron plate covers the joint in front and behind: vertices exist with z >=
 ///     k_flag_pole_radius_mm + k_deep_flag_chevron_standoff_mm and with z <= -(that), all of them
 ///     within |x| <= k_deep_flag_chevron_half_span_mm and H - 150 <= y <= H + 70; every emissive
-///     vertex with |z| > k_flag_pole_radius_mm has a normal whose z points toward the pole
-///     (sign(normal.z) == -sign(z)): the plates glow inward.
+///     vertex with |z| > k_flag_pole_radius_mm + k_deep_flag_chevron_standoff_mm / 2 has a normal
+///     whose z points toward the pole (sign(normal.z) == -sign(z)): the plates glow inward.
 ///   Deterministic: the same faction gives the same mesh. Pure.
 /// \pre `faction` is one of the three enumerators.
 [[nodiscard]] EntityMeshData buildFlagMesh(render::Faction faction);
@@ -241,7 +250,7 @@ None: no kernel hash, snapshot, map, layout, hold table or relation test reads t
   - emissive vertices exist;
   - two calls give equal meshes.
 - `k_merc`: every triangle flat-shaded; no mail bit; emissive vertices at mid-pole near the six edge lines at `30° + k·60°`; the ball's top reaches `H + 0.9 R_ball`.
-- `k_core`: every non-emissive vertex mail-toned primary along +y; the open top centre (no vertex with `|x| < r/2` above `y = H`); 6 emissive angular groups at mid-pole; 3 per arm on the straight part at the stated angles.
+- `k_core`: every non-emissive vertex mail-toned primary along +y; the split gap (no vertex with `|x| < k_core_flag_split_gap_mm / 2` above `y = H - k_core_flag_bend_radius_mm + 1`); 6 emissive angular groups at mid-pole; 3 per arm on the straight part at the stated angles.
 - `k_deep`: no mail bit; plate vertices in front and behind within the stated box; inward-facing emissive normals on the plates; emissive vertices near `|x| = W/4` and near the tips on the bar.
 - `flagSkinPattern`, `flagMarkGlow`: the per-faction mapping to the named constants.
 - Must not be tested: the engineering dimensions as literals beyond the stated bounds, segment and ring counts, the draw call itself (no headless `EntityRenderer`; ISSUE 26-09-03-00).
@@ -252,7 +261,7 @@ None: no kernel hash, snapshot, map, layout, hold table or relation test reads t
 P-REN-63 (next free in REN):
 - Setup: `./play --host`, 1280x720, `/force mode ctf`, `/force map dangerous_crossing_t2`.
 - Steps:
-  1. Walk to each home flag and look at it from 5 m and from 50 m. Correct: CORE's flag is a dark slate grown tube with a rough skin and cyan stripes, six on the pole and three on each bent arm, with a small notch at the T's top. DEEP's is a grey rod with ringed, narrowing bar arms glowing orange at the rings, and a downward chevron plate front and back whose inside glows orange. Both cloths are as before.
+  1. Walk to each home flag and look at it from 5 m and from 50 m. Correct: CORE's flag is a dark slate grown tube with a rough skin and cyan stripes, six on the pole and three on each arm. Its two thinner arms leave the pole's top side by side, with a small gap between them, and bend out into the bar. DEEP's is a grey rod with ringed, narrowing bar arms glowing orange at the rings, and a downward chevron plate front and back whose inside glows orange. Both cloths are as before.
   2. Grab the enemy flag. Look at it in first person while carrying, then in third person (the free camera key).
 - Wrong: grey cylinders as before; a mark in the wrong colour; the bar not level with the cloth's top; the plates or ball floating off the flag; the flag turned 90 degrees against its cloth.
 - MERC flags (teams 3 and 4) appear only in the scene script.
@@ -269,12 +278,13 @@ The scene script, verbatim:
 #!/usr/bin/env bash
 # Each faction's flag: three medium suits on the flat map, all facing +x, each carrying a flag of its
 # own team -- MERC style (team 3) at y = 2.5 m, CORE (team 1) at y = 0, DEEP (team 2) at y = -2.5 m;
-# the ego stands out of shot. Shots: front and back at 6 m and front at 30 m of the CORE suit, front
-# at 4 m of each suit, then a free close-up of a DEEP home flag's T-joint from 1.8 m.
+# the ego stands 60 m away, out of shot. Shots: front and back at 6 m and front at 30 m of the CORE
+# suit, front at 5 m of each suit, then a free close-up of a DEEP home flag's T-joint from 1.8 m.
 # Output: <out>/<shot>/.
 # Correct: MERC's pole and bar are white hexagonal prisms with glowing edge lines and a white ball at
 # the T; CORE's is a rough dark tube with six glowing stripes on the pole and three on each arm,
-# its arms bending out of the pole with a small notch at the top centre; DEEP's is a grey rod with
+# its two thinner arms leaving the pole's top side by side with a small gap and bending out into the
+# bar; DEEP's is a grey rod with
 # ringed, narrowing bar arms and a downward chevron plate in front of and behind the joint, glowing
 # on its inner side. Every cloth hangs from its bar as before. Wrong: grey cylinders; a mark in
 # another team's colour; a model turned against its cloth; plates, ball or rings detached from the
@@ -297,7 +307,7 @@ lineup() {
     "$V" \
         --out "$out/$name" \
         --map flat \
-        --spawn-xy 0,-9000 \
+        --spawn-xy 0,-60000 \
         --suit medium \
         --ego-team 1 \
         --agent "suit=medium,team=3,flag=3,x=0,y=2500" \
@@ -315,9 +325,9 @@ lineup() {
 lineup front_6000 front 6000 "$core" "$@"
 lineup back_6000 back 6000 "$core" "$@"
 lineup front_30000 front 30000 "$core" "$@"
-lineup merc_4000 front 4000 "$merc" "$@"
-lineup core_4000 front 4000 "$core" "$@"
-lineup deep_4000 front 4000 "$deep" "$@"
+lineup merc_5000 front 5000 "$merc" "$@"
+lineup core_5000 front 5000 "$core" "$@"
+lineup deep_5000 front 5000 "$deep" "$@"
 
 "$V" \
     --out "$out/deep_joint_closeup" \
@@ -337,7 +347,7 @@ lineup deep_4000 front 4000 "$deep" "$@"
 
 The close-up looks at the `--flags` home flag (team 2), whose stand is at the ego's spawn + (4000, -2500) on the flat floor. Its cloth faces ±y (`flagPoseAt`'s `tbar_axis` is +x), so the camera 1.8 m out along -y faces the back chevron plate. All shot times are 100 ms (a 10 ms multiple).
 
-This plan shares no file with `PLAN-flag-physics-1-plant-normal.md` or `-2-push-shares.md` and can run beside them. It touches `renderer3d_impl.cpp` like `PLAN-beam-screen-edge.md`, `PLAN-laser-hit-dot.md` and `PLAN-grapple-aim-flight.md`, in a different block (the flag loop), so it should not run at the same time as those, to keep merges trivial.
+This plan shares no file with `PLAN-flag-physics-1-plant-normal.md` or `-2-push-shares.md` and can run beside them. It touches `renderer3d_impl.cpp` like `PLAN-laser-hit-dot.md` and `PLAN-grapple-aim-flight.md`, in a different block (the flag loop), so it should not run at the same time as those, to keep merges trivial.
 
 ## Out of scope / follow-ups
 
