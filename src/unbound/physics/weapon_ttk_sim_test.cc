@@ -380,6 +380,54 @@ TEST(WeaponTtkSimTest, MortarKillsEverySuitOnTheModelledTickAtArmingRange) {
     }
 }
 
+// A heavy presses melee on every tick beside a resting target; the swing lands on its commit tick
+// and goes around the shield.
+TEST(WeaponTtkSimTest, MeleeKillsEverySuitOnTheModelledTickWithTheShieldUntouched) {
+    GameMap const map = flatFloor();
+    Loadout loadout;
+    loadout.suit = suit::SuitType::k_heavy;
+    loadout.weapons.fill(WeaponType::k_none);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        SCOPED_TRACE(std::string(suit.name));
+        PlayerState const shooter = makeAgent(k_shooter, suit::SuitType::k_heavy, loadout,
+                                              Vec3Point<ExactLength>{-500 * mm, 0 * mm, 0 * mm});
+        Loadout target_loadout;
+        target_loadout.suit = suit.type;
+        PlayerState target = makeAgent(k_target, suit.type, target_loadout,
+                                       Vec3Point<ExactLength>{500 * mm, 0 * mm, 0 * mm});
+        target.live.vitals.shield = k_shield_max_hitpoints;
+        WorldState world;
+        world.rules.constraint = freeHeading();
+        world.agents = {shooter, target};
+        PlayerInputState in;
+        in.intents.melee_pressed = true;
+        std::optional<int> kill;
+        for (int t = 0; t < k_max_ticks && !kill; ++t) {
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            WorldInput input;
+            input.agent_inputs.push_back(AgentInput(in));
+            PlayerInputState idle;
+            idle.controls.tick = in.controls.tick;
+            input.agent_inputs.push_back(AgentInput(idle));
+            world = stepWorld(world, input, map);
+            PlayerState* const victim = findAgent(world, k_target);
+            if (victim == nullptr || victim->live.vitals.armor <= 0) {
+                kill = t;
+                break;
+            }
+            EXPECT_EQ(victim->live.vitals.shield, k_shield_max_hitpoints);
+            PlayerState* const anchored = findAgent(world, k_shooter);
+            ASSERT_NE(anchored, nullptr);
+            anchored->live.body = shooter.live.body;
+            victim->live.body = target.live.body;
+        }
+        ASSERT_TRUE(kill.has_value());
+        EXPECT_EQ(*kill, timeToKill(WeaponType::k_melee, suit.type)->numerical_value_in(ns) /
+                             k_physics_tick_ns);
+    }
+}
+
 PlayerState freshSuit(suit::SuitType s) {
     PlayerState a;
     a.spawn.agent_id = k_target;
