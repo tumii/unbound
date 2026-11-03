@@ -71,7 +71,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 100'000'000 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.hit_impulse = 55.8 * kg * m / s, .profile = DamageProfile::k_sustained}},
+         .firing = {.hit_impulse = 55.0 * kg * m / s, .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_shotgun,
          .name = "shotgun",
@@ -84,8 +84,8 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 900'000'000 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.pellets = 6,
-                    .hit_impulse = 42.0 * kg * m / s,
+         .firing = {.pellets = 8,
+                    .hit_impulse = 33.0 * kg * m / s,
                     .profile = DamageProfile::k_alpha}},
         {//
          .type = WeaponType::k_thumper,
@@ -125,7 +125,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 1'000'000'000 * ns,
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
-         .firing = {.hit_impulse = 748.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
+         .firing = {.hit_impulse = 400.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_wrist_crossbow_ex,
          .name = "wrist_crossbow_ex",
@@ -138,7 +138,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 1'000'000'000 * ns,
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
-         .firing = {.hit_impulse = 112.5 * kg * m / s, .profile = DamageProfile::k_explosive}},
+         .firing = {.hit_impulse = 50.0 * kg * m / s, .profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_chaingun_s,
          .name = "chaingun_s",
@@ -167,7 +167,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
          .firing = {.automatic = true,
-                    .hit_impulse = 31.0 * kg * m / s,
+                    .hit_impulse = 33.0 * kg * m / s,
                     .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_chaingun_l,
@@ -182,7 +182,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
          .firing = {.automatic = true,
-                    .hit_impulse = 29.7 * kg * m / s,
+                    .hit_impulse = 33.0 * kg * m / s,
                     .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_disc_launcher_s,
@@ -232,10 +232,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_disc,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_kinetic,
-         .cooldown = 500'000'000 * ns,
+         .cooldown = 666'666'667 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.hit_impulse = 500.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
+         .firing = {.hit_impulse = 665.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_shuriken_launcher_m,
          .name = "shuriken_launcher_m",
@@ -245,10 +245,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_disc,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_kinetic,
-         .cooldown = 500'000'000 * ns,
+         .cooldown = 666'666'667 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.hit_impulse = 625.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
+         .firing = {.hit_impulse = 831.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_shuriken_launcher_l,
          .name = "shuriken_launcher_l",
@@ -258,10 +258,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .projectile = ProjectileType::k_disc,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_kinetic,
-         .cooldown = 500'000'000 * ns,
+         .cooldown = 666'666'667 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.hit_impulse = 750.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
+         .firing = {.hit_impulse = 998.0 * kg * m / s, .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_impaler_s,
          .name = "impaler_s",
@@ -275,7 +275,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .hit_impulse = 823.0 * kg * m / s,
+                    .hit_impulse = 400.0 * kg * m / s,
                     .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_impaler_m,
@@ -290,7 +290,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .hit_impulse = 763.7 * kg * m / s,
+                    .hit_impulse = 400.0 * kg * m / s,
                     .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_impaler_l,
@@ -305,7 +305,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .hit_impulse = 810.5 * kg * m / s,
+                    .hit_impulse = 400.0 * kg * m / s,
                     .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_impaler_ex_s,
@@ -320,7 +320,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .hit_impulse = 150.0 * kg * m / s,
+                    .hit_impulse = 50.0 * kg * m / s,
                     .profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_impaler_ex_m,
@@ -335,7 +335,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .hit_impulse = 140.0 * kg * m / s,
+                    .hit_impulse = 50.0 * kg * m / s,
                     .profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_impaler_ex_l,
@@ -350,7 +350,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .hit_impulse = 150.0 * kg * m / s,
+                    .hit_impulse = 50.0 * kg * m / s,
                     .profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_grenade_launcher_s,
