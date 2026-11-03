@@ -120,6 +120,19 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# The generated page's real weapon table: no blank cell, and each absent readout explained.
+py_test(
+    name = "info_page_table_test",
+    srcs = ["info_page/info_page_table_test.py"],
+    data = [
+        ":info.html",
+        ":info_stats.json",
+    ],
+    legacy_create_init = False,
+    main = "info_page/info_page_table_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # The configure page (GET /), embedded verbatim as k_config_page_html.
 genrule(
     name = "config_page",

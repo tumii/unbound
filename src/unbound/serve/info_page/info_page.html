@@ -493,8 +493,9 @@ html.embedded .wordmark { display:none; }
     <h4 class="group" id="equipment-deployables">Deployables</h4>
     <!--__WEAPONS_DEPLOYABLE__-->
     <h4 class="group" id="equipment-damage">Damage over time</h4>
-    <p class="dim">Cumulative damage of the checked weapons against a suit at rest, flight time
-      excluded, from the first pull of the trigger. The dashed lines are the light, medium and
+    <p class="dim">Cumulative damage of the checked weapons against a suit at rest, from the first
+      pull of the trigger, with the shortest flight the weapon allows; a mortar reads at arming
+      range. The dashed lines are the light, medium and
       heavy suits' shield plus armor; a weapon's vertical line marks its time to kill, which a
       suit's damage reduction can put slightly right of where the curve crosses that suit's line.
       Drag to pan, wheel or pinch to zoom (Shift: time only, Alt: damage only), double-click to reset.</p>
@@ -520,7 +521,8 @@ html.embedded .wordmark { display:none; }
     <h4 class="group" id="equipment-weapon-table">All weapons</h4>
     <p class="dim">DpS: damage per second of a long burst of direct hits, reloads included. TTK L /
       M / H: time from pulling the trigger until a light, medium or heavy suit with full shield and
-      armor dies, point-blank, every shot a direct hit; in brackets the hits it takes. V: muzzle
+      armor dies, with the shortest flight the weapon allows and every shot a direct hit; a mortar
+      reads at arming range, melee in swings, not shots; in brackets the hits it takes. V: muzzle
       velocity. R: blast radius. RoF: shots per second. DpP: damage of one projectile's direct hit
       (impact + blast). FpP: push of one projectile (hit + blast). Melee ignores the shield. A
       payload row covers every grenade and mine chassis carrying it.</p>
@@ -893,11 +895,12 @@ html.embedded .wordmark { display:none; }
       for (var i = 0; i < w.pellets; i++) {
         var j = k * w.pellets + i;
         if (Math.floor((j + 1) * miss / 100) > Math.floor(j * miss / 100)) continue;
-        if (impact > 0) {
-          byTick[tick] = (byTick[tick] || 0) + impact;
-          impacts.push({ tick: tick, hp: impact });
+        var hitTick = tick + w.impact_delay_ticks;
+        if (impact > 0 && hitTick <= horizon) {
+          byTick[hitTick] = (byTick[hitTick] || 0) + impact;
+          impacts.push({ tick: hitTick, hp: impact });
         }
-        var blastTick = tick + w.blast_delay_ticks;
+        var blastTick = hitTick + w.blast_delay_ticks;
         if (blast > 0 && blastTick <= horizon) {
           byTick[blastTick] = (byTick[blastTick] || 0) + blast;
           blasts.push({ tick: blastTick, hp: blast });

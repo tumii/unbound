@@ -39,7 +39,8 @@ def weapon(name, family=None, category='medium', **fields):
         'blast_radius_m': 0, 'blast_hp': 0, 'blast_push': 0, 'impact_hp': 10,
         'blast_delay_s': 0, 'shot_hp': 10, 'dps': 100, 'splash_dps': 0,
         'color': '#808080', 'graphed': True,
-        'shot_ticks': [0, 10], 'blast_delay_ticks': 0, 'arm_delay_s': 0,
+        'shot_ticks': [0, 10], 'blast_delay_ticks': 0, 'impact_delay_ticks': 0,
+        'arm_delay_s': 0, 'pouch_shots': [], 'pouch_refill_s': 0,
         'fuse_after_impact_s': 0, 'bounce_window_s': 0, 'hard_fuse_s': 0,
         'to_kill': [10, 20, 30], 'ttk_s': [0.9, 1.9, 2.9],
     }
@@ -233,6 +234,24 @@ class PatternTtkTest(unittest.TestCase):
         w = weapon('w', impact_hp=40, blast_hp=40, blast_delay_ticks=25, shot_ticks=[0, 10])
         self.assertAlmostEqual(ttk(w, 160), 25 * TICK_S)
 
+    def test_an_impact_does_not_count_before_its_delay(self):
+        w = weapon('w', impact_hp=100, impact_delay_ticks=7, shot_ticks=[0, 100])
+        self.assertAlmostEqual(ttk(w, 100), 7 * TICK_S)
+
+    def test_the_impact_delay_moves_every_shot(self):
+        """The second shot of 50 leaves on tick 10 and lands on tick 17."""
+        w = weapon('w', impact_hp=50, impact_delay_ticks=7, shot_ticks=[0, 10])
+        self.assertAlmostEqual(ttk(w, 100), 17 * TICK_S)
+
+    def test_a_blast_lands_its_delay_after_the_delayed_impact(self):
+        w = weapon('w', impact_hp=1, blast_hp=99, impact_delay_ticks=5, blast_delay_ticks=3,
+                   shot_ticks=[0, 100])
+        self.assertAlmostEqual(ttk(w, 100), 8 * TICK_S)
+
+    def test_impact_and_blast_share_the_delayed_tick_without_a_blast_delay(self):
+        w = weapon('w', impact_hp=50, blast_hp=50, impact_delay_ticks=5, shot_ticks=[0, 100])
+        self.assertAlmostEqual(ttk(w, 100), 5 * TICK_S)
+
     def test_the_first_shots_offset_counts(self):
         w = weapon('w', impact_hp=25, shot_ticks=[8, 18])
         self.assertAlmostEqual(ttk(w, 100), (8 + 3 * 10) * TICK_S)
@@ -341,6 +360,16 @@ class CheckGraphDataTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.check_graph_data(stats([w]))
 
+    def test_a_time_ignoring_the_impact_delay_raises(self):
+        w = weapon('late_m', 'late', impact_hp=100, impact_delay_ticks=50, shot_ticks=[0, 100],
+                   ttk_s=[0.5, 1.5, 2.5])
+        with patched():
+            self.assertIsNone(m.check_graph_data(stats([w])))
+        w['ttk_s'] = [0.0, 1.0, 2.0]
+        with patched():
+            with self.assertRaisesRegex(ValueError, 'late_m'):
+                m.check_graph_data(stats([w]))
+
     def test_non_graphed_weapons_are_not_checked(self):
         off = weapon('off_m', 'off', graphed=False, ttk_s=[5.0, 5.0, 5.0])
         with patched():
@@ -416,7 +445,12 @@ class GraphJsonTest(unittest.TestCase):
         self.assertEqual(data['weapons'], [{
             'name': 'blaster_m', 'display_name': 'Blaster M', 'column': 'M', 'color': '#123456',
             'shot_ticks': [0, 5, 30], 'pellets': 3, 'impact_hp': 7, 'blast_hp': 9,
-            'blast_delay_ticks': 4, 'blast_radius_m': 2.5}])
+            'impact_delay_ticks': 0, 'blast_delay_ticks': 4, 'blast_radius_m': 2.5}])
+
+    def test_carries_the_impact_delay(self):
+        with patched():
+            data = json.loads(m.graph_json(stats([weapon('m_m', 'm', impact_delay_ticks=50)])))
+        self.assertEqual(data['weapons'][0]['impact_delay_ticks'], 50)
 
     def test_carries_the_shield_and_each_suits_armor_and_reduction(self):
         data = stats(family('blaster'))
@@ -558,23 +592,23 @@ class WeaponTableTest(unittest.TestCase):
         self.assertEqual((row['DpS'], row['Splash']), ('150', '100'))
         self.assertEqual(table.header.index('Splash'), table.header.index('DpS') + 1)
 
-    def test_a_row_without_a_blast_has_a_blank_splash_cell(self):
+    def test_a_row_without_a_blast_has_a_dash_splash_cell(self):
         table = self.table([weapon('gun_m', 'gun', dps=100, splash_dps=0)])
         row = dict(zip(table.header, self.row_named(table, 'Gun M')))
-        self.assertEqual((row['DpS'], row['Splash']), ('100', ''))
+        self.assertEqual((row['DpS'], row['Splash']), ('100', '–'))
 
-    def test_a_row_without_dps_has_neither_cell(self):
+    def test_a_row_without_dps_has_both_cells_dashed(self):
         table = self.table([weapon('rail', 'rail', 'arm', dps=0, splash_dps=0)])
         row = dict(zip(table.header, self.row_named(table, 'Rail')))
-        self.assertEqual((row['DpS'], row['Splash']), ('', ''))
+        self.assertEqual((row['DpS'], row['Splash']), ('–', '–'))
 
-    def test_a_payload_row_is_as_wide_as_the_header_with_both_dps_cells_blank(self):
+    def test_a_payload_row_is_as_wide_as_the_header_with_both_dps_cells_dashed(self):
         rows = [weapon('grenade_a', 'grenade_a', 'arm', projectile='grenade', payload='boom',
                        payload_display='Boom', blast_hp=50)]
         table = self.table(family('blaster') + rows)
         self.assertEqual([len(r) for r in table.rows], [len(table.header)] * len(table.rows))
         row = dict(zip(table.header, self.row_named(table, 'Boom payload')))
-        self.assertEqual((row['DpS'], row['Splash']), ('', ''))
+        self.assertEqual((row['DpS'], row['Splash']), ('–', '–'))
 
     def test_ttk_columns_follow_the_suits_given(self):
         two = [{'name': 'x', 'display_name': 'Xeno', 'kill_hp': 1, 'armor': 1,
@@ -632,16 +666,18 @@ class WeaponTableTest(unittest.TestCase):
         table = self.table(weapons)
         self.assertEqual([r[0] for r in table.rows], ['Blaster S', 'Blaster M', 'Blaster L'])
 
-    def test_a_zero_value_leaves_its_cell_blank(self):
+    def test_a_zero_value_reads_a_dash_and_notes_stay_empty(self):
         table = self.table([weapon('bare_m', 'bare', dps=0, speed_kmh=0, blast_radius_m=0,
                                    cooldown_s=0, impact_hp=0, blast_hp=0, hit_impulse=0,
                                    blast_push=0, shot_ticks=[], graphed=False,
                                    to_kill=[0, 0, 0], ttk_s=[-1, -1, -1])])
         row = dict(zip(table.header, self.row_named(table, 'Bare M')))
+        notes = row.pop('Notes')
         del row['Name'], row['Cat']
-        self.assertEqual(set(row.values()), {''})
+        self.assertEqual(notes, '')
+        self.assertEqual(set(row.values()), {'–'})
 
-    def test_chassis_that_disagree_show_a_range_and_a_blank_v(self):
+    def test_chassis_that_disagree_show_a_range_and_a_dash_v(self):
         rows = [weapon('grenade_a', 'grenade_a', 'arm', projectile='grenade', payload='boom',
                        payload_display='Boom', blast_hp=50, blast_push=7),
                 weapon('mine_a', 'mine_a', 'arm', projectile='mine', behavior='mine',
@@ -650,7 +686,7 @@ class WeaponTableTest(unittest.TestCase):
         table = self.table(rows)
         row = dict(zip(table.header, self.row_named(table, 'Boom payload')))
         self.assertEqual(row['Cat'], 'Arm')
-        self.assertEqual(row['V'], '')
+        self.assertEqual(row['V'], '–')
         self.assertEqual(row['DpP'], '50–80')
         self.assertIn('7', row['FpP'])
         self.assertNotIn('–', row['FpP'])
@@ -674,6 +710,63 @@ class WeaponTableTest(unittest.TestCase):
 
     def test_a_sticky_row_without_a_fuse_time_is_just_sticky(self):
         self.assertEqual(m.weapon_notes(weapon('s_m', 's', behavior='sticky')), 'sticky')
+
+    def test_a_time_and_a_shot_count_read_both(self):
+        table = self.table([weapon('gun_m', 'gun', to_kill=[2, 3, 4], ttk_s=[0.67, 1.5, 2.25])])
+        row = dict(zip(table.header, self.row_named(table, 'Gun M')))
+        self.assertEqual(row['TTK L'].replace('\N{NO-BREAK SPACE}', ' '), '0.67 s (2)')
+
+    def test_a_shot_count_without_a_time_reads_the_count_alone(self):
+        table = self.table([weapon('rail', 'rail', 'arm', to_kill=[2, 3, 4], ttk_s=[-1, -1, -1])])
+        row = dict(zip(table.header, self.row_named(table, 'Rail')))
+        self.assertEqual((row['TTK L'], row['TTK M'], row['TTK H']), ('(2)', '(3)', '(4)'))
+
+    def test_no_count_and_no_time_reads_a_dash(self):
+        table = self.table([weapon('toy_m', 'toy', to_kill=[0, 0, 0], ttk_s=[-1, -1, -1])])
+        row = dict(zip(table.header, self.row_named(table, 'Toy M')))
+        self.assertEqual((row['TTK L'], row['TTK M'], row['TTK H']), ('–', '–', '–'))
+
+    def test_weapon_row_dashes_every_valueless_cell_but_notes(self):
+        bare = weapon('bare_m', 'bare', dps=0, speed_kmh=0, cooldown_s=0, impact_hp=0, blast_hp=0,
+                      hit_impulse=0, to_kill=[0, 0, 0], ttk_s=[-1, -1, -1])
+        with patched():
+            table = parse_table('<table><tbody>' + m.weapon_row(bare, 3) + '</tbody></table>')
+        cells = table.rows[0]
+        self.assertEqual(cells[2:-1], ['–'] * (len(cells) - 3))
+        self.assertEqual(cells[-1], '')
+
+    def test_a_row_with_a_pouch_says_so_last_with_its_numbers_from_the_row(self):
+        notes = m.weapon_notes(weapon('slug', 'slug', 'arm', pouch_shots=[2, 7, 9],
+                                      pouch_refill_s=12))
+        self.assertTrue(notes.endswith('pouch 2/7/9 shots, 12&nbsp;s refill per shot, '
+                                       'no DpS or time: the pouch decides'), notes)
+
+    def test_a_row_without_a_pouch_has_no_pouch_note(self):
+        self.assertNotIn('pouch', m.weapon_notes(weapon('slug', 'slug', 'arm')))
+
+    def test_the_named_rows_give_their_fixed_reason_last(self):
+        for name, reason in (('boom_blaster', 'knockback only, no damage by default'),
+                             ('ball_launcher', 'tutorial weapon, blunt hit only'),
+                             ('shock_lance', 'damage follows target energy')):
+            self.assertEqual(m.weapon_notes(weapon(name, name)), reason)
+            self.assertEqual(m.weapon_notes(weapon(name, name, automatic=True)),
+                             f'automatic, {reason}')
+
+    def test_another_row_has_no_fixed_reason(self):
+        self.assertEqual(m.weapon_notes(weapon('blaster_m', 'blaster')), '')
+
+    def test_the_rubber_payload_says_it_does_nothing(self):
+        row = [weapon('grenade_rubber', 'grenade_rubber', 'arm', projectile='grenade',
+                      payload='rubber', payload_display='Rubber', blast_hp=0, blast_push=0)]
+        table = parse_table('<table><tbody>' + m.payload_row(row, 3) + '</tbody></table>')
+        cells = table.rows[0]
+        self.assertTrue(cells[-1].startswith('no damage or push'), cells[-1])
+        self.assertNotIn('', cells[:-1])
+
+    def test_another_payload_has_no_rubber_note(self):
+        row = [weapon('grenade_boom', 'grenade_boom', 'arm', projectile='grenade',
+                      payload='boom', payload_display='Boom', blast_hp=50)]
+        self.assertNotIn('no damage or push', m.payload_row(row, 3))
 
     def test_raises_as_graph_rows_does(self):
         with self.assertRaises(ValueError):
