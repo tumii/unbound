@@ -1975,3 +1975,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The drawn speed lance: shaft, taper and rings on the sim's lance axis.
+cc_library(
+    name = "speed_lance_pose",
+    hdrs = ["speed_lance_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":weapon_progress",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:speed_lance",
+        "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:speed_lance",
+        "//unbound/state:agent",
+    ],
+)
