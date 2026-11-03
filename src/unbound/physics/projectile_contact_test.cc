@@ -1331,6 +1331,8 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BallContactDemandsTheBluntHitpoint
 TEST(ResolveProjectileCollisionsBehaviorTest,
      UnarmedMortarReturningToItsShooterDealsBouncingDamage) {
     WeaponType const w = WeaponType::k_mortar;
+    ASSERT_LT(nanos(k_owner_collision_grace), nanos(fuseOf(w).arm_delay) - k_tick)
+        << "setup: the owner grace has ended before the shell is armed";
     TickPoint const now = at(nanos(fuseOf(w).arm_delay) - k_tick);
     PlayerState const before = standingAgent(7);  // the round's owner
     std::vector<PlayerState> agents = {before};
