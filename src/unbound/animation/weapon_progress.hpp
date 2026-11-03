@@ -10,6 +10,7 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/speed_lance.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
@@ -73,13 +74,25 @@ namespace unbound {
     return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 
+/// \brief Whether `state`'s speed lance is held out: `state.live.melee.deployed` and the melee
+///   slot's weapon `holdsToDeploy` (game/speed_lance.hpp). False for every swung melee weapon,
+///   whatever `deployed` says. Pure.
+[[nodiscard]] inline bool speedLanceOut(PlayerState const& state) {
+    return state.live.melee.deployed &&
+           holdsToDeploy(
+               state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+}
+
 /// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
-///   `nullopt` when `state.live.melee.cooldown_remaining <= 0`, else `clamp((cooldown - remaining)
-///   / swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
+///   `nullopt` when `state.live.melee.cooldown_remaining <= 0` or when the melee slot's weapon
+///   `holdsToDeploy` (the speed lance is held out, never swung: no grab, arc, trail or put-back,
+///   whatever its cooldown), else `clamp((cooldown - remaining) / swing, 0, 1)` with
+///   `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
 [[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
     if (state.live.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
     weapon::WeaponType const melee_weapon =
         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    if (holdsToDeploy(melee_weapon)) return std::nullopt;
     weapon::Melee const& spec = meleeOf(melee_weapon);
     if (spec.swing <= 0 * ns) return std::nullopt;
     NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.live.melee.cooldown_remaining;
@@ -115,14 +128,15 @@ static_assert(meleeCooldown(weapon::WeaponType::k_melee) -
 }
 
 /// \brief The put-back's progress: `nullopt` when `state.live.melee.cooldown_remaining <= 0`,
-///   when `meleeOf(w).swing <= 0`, or while the swing runs (`elapsed < swing`); otherwise
-///   `clamp((elapsed - swing) / k_melee_stow_duration, 0, 1)`, with `elapsed = meleeCooldown(w) -
-///   cooldown_remaining` and `w` the melee slot's occupant. So at `elapsed == swing` it is 0 while
-///   `meleeSwingProgress` is 1. Pure.
+///   when `meleeOf(w).swing <= 0`, when `w` `holdsToDeploy`, or while the swing runs (`elapsed <
+///   swing`); otherwise `clamp((elapsed - swing) / k_melee_stow_duration, 0, 1)`, with `elapsed =
+///   meleeCooldown(w) - cooldown_remaining` and `w` the melee slot's occupant. So at `elapsed ==
+///   swing` it is 0 while `meleeSwingProgress` is 1. Pure.
 [[nodiscard]] inline std::optional<double> meleeStowProgress(PlayerState const& state) {
     if (state.live.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
     weapon::WeaponType const melee_weapon =
         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    if (holdsToDeploy(melee_weapon)) return std::nullopt;
     weapon::Melee const& spec = meleeOf(melee_weapon);
     if (spec.swing <= 0 * ns) return std::nullopt;
     NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.live.melee.cooldown_remaining;
