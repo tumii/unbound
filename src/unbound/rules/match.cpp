@@ -626,7 +626,7 @@ void MatchCall::goLive() {
     m.countdown_left = 0;
     m.team_scores = startingScores(m.rules);
     m.agent_kills.clear();
-    if (!roundBasedNow()) m_out.edits.emplace_back(ResetFlags{});
+    m_out.edits.emplace_back(ResetFlags{});
     beginRound();
 }
 
