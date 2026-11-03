@@ -88,7 +88,7 @@ LaserPart buildLaserPart(PreviewOverlayInputs const& inputs, FrameScene const& s
         toRenderMm(hit.end),
         RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g, scene.ego_colors.player.b,
                     1.0f},
-        inputs.ego.spawn.agent_id};
+        inputs.ego.spawn.agent_id, hit.hit};
     if (!hit.agent_id.has_value()) return part;
     for (PlayerState const& agent : world.agents) {
         if (agent.spawn.agent_id != *hit.agent_id) continue;
@@ -125,7 +125,7 @@ LiveBeam buildLiveBeam(PreviewOverlayInputs const& inputs, FrameScene const& sce
         toRenderMm(hit.end),
         RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g, scene.ego_colors.player.b,
                     1.0f},
-        inputs.ego.spawn.agent_id};
+        inputs.ego.spawn.agent_id, hit.hit};
     if (hit.agent_id.has_value() &&
         std::ranges::any_of(world.agents, [&hit](PlayerState const& agent) {
             return agent.spawn.agent_id == *hit.agent_id;
@@ -142,15 +142,16 @@ std::optional<GrappleAimOverlay> buildGrappleAimPart(PreviewOverlayInputs const&
         previewGrappleAim(*inputs.world, *inputs.map, inputs.ego, inputs.held.aim_target);
     if (!preview.has_value()) return std::nullopt;
     GrappleAimOverlay overlay;
-    overlay.origin_mm = toRenderMm(preview->origin);
-    overlay.range_mm = preview->range.numerical_value_in(mm);
-    overlay.shell_color = RenderColor{k_grapple_line_color.r, k_grapple_line_color.g,
-                                      k_grapple_line_color.b, render::k_grapple_aim_shell_alpha};
+    overlay.path_mm.reserve(preview->path.size());
+    for (Vec3<Length> const& point : preview->path) overlay.path_mm.push_back(toRenderMm(point));
+    overlay.path_color =
+        RenderColor{k_grapple_line_color.r, k_grapple_line_color.g, k_grapple_line_color.b, 1.0f};
     GrappleCastOutcome const outcome = preview->hit.outcome;
     if (outcome == GrappleCastOutcome::k_miss) return overlay;
     Vec3d const anchor_mm = toRenderMm(toLength(preview->hit.anchor));
-    Vec3d const offset{anchor_mm.x - overlay.origin_mm.x, anchor_mm.y - overlay.origin_mm.y,
-                       anchor_mm.z - overlay.origin_mm.z};
+    Vec3d const origin_mm = toRenderMm(preview->origin);
+    Vec3d const offset{anchor_mm.x - origin_mm.x, anchor_mm.y - origin_mm.y,
+                       anchor_mm.z - origin_mm.z};
     double const distance_mm =
         std::sqrt(offset.x * offset.x + offset.y * offset.y + offset.z * offset.z);
     bool const attached = outcome == GrappleCastOutcome::k_attached;
@@ -196,8 +197,8 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs, FrameScene const&
         part.agent_beams.push_back(MarkerBeam{
             toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick, BodyMotion{},
                                        presentationIn(inputs, agent.spawn.agent_id))),
-            toRenderMm(hit.end), RenderColor{color.r, color.g, color.b, 1.0f},
-            agent.spawn.agent_id});
+            toRenderMm(hit.end), RenderColor{color.r, color.g, color.b, 1.0f}, agent.spawn.agent_id,
+            hit.hit});
     }
     for (DeployableState const& turret : world.deployables) {
         if (turret.spawn.kind != DeployableKind::k_marker_turret || turret.live.hitpoints <= 0)
