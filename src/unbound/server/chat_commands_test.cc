@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <optional>
 #include <span>
 #include <string>
@@ -19,6 +20,7 @@
 #include "src/unbound/world/chat_command.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
 
 // server/chat_commands.hpp's own contract: runChatCommand's four reply shapes (list, unique
 // match, several matches, no/unknown match) and handleChatOrCommand's routing between a command
@@ -545,6 +547,77 @@ TEST(ForfeitCommandTest, YieldsAForfeitForTheSenderWithNoLinesWhateverTheArgs) {
     }
 }
 
+// --- /ready and /force ready --------------------------------------------------------------
+
+CommandContext phaseContext(MatchPhase phase, std::span<CommandPlayer const> players = {}) {
+    CommandContext context = modeContext(ModeKind::k_tdm, players);
+    context.phase = phase;
+    context.sender = 42;
+    return context;
+}
+
+TEST(ReadyCommandTest, InWarmupYieldsAReadyForTheSenderWithNoLinesWhateverTheArgs) {
+    for (std::vector<std::string> const& args :
+         {std::vector<std::string>{}, std::vector<std::string>{"x", "y"}}) {
+        CommandReply const reply =
+            runChatCommand(cmd("ready", args), phaseContext(MatchPhase::k_warmup));
+        EXPECT_TRUE(reply.lines.empty());
+        ASSERT_TRUE(reply.command.has_value());
+        ASSERT_TRUE(std::holds_alternative<ReadyCommand>(*reply.command));
+        EXPECT_EQ(std::get<ReadyCommand>(*reply.command).agent_id, 42u);
+    }
+}
+
+TEST(ReadyCommandTest, OutsideWarmupIsRefusedWhateverTheArgs) {
+    for (MatchPhase const phase : {MatchPhase::k_live, MatchPhase::k_intermission}) {
+        for (std::vector<std::string> const& args :
+             {std::vector<std::string>{}, std::vector<std::string>{"x"}}) {
+            expectRefusal(runChatCommand(cmd("ready", args), phaseContext(phase)),
+                          "ready is only in warmup");
+        }
+    }
+}
+
+TEST(ForceReadyCommandTest, InWarmupYieldsAForceReadyForTheSenderWithNoLinesWhateverTheArgs) {
+    for (std::vector<std::string> const& args :
+         {std::vector<std::string>{}, std::vector<std::string>{"x", "y"}}) {
+        CommandReply const reply =
+            runChatCommand(forceCommand("ready", args), phaseContext(MatchPhase::k_warmup));
+        EXPECT_TRUE(reply.lines.empty());
+        ASSERT_TRUE(reply.command.has_value());
+        ASSERT_TRUE(std::holds_alternative<ForceReadyCommand>(*reply.command));
+        EXPECT_EQ(std::get<ForceReadyCommand>(*reply.command).agent_id, 42u);
+    }
+}
+
+TEST(ForceReadyCommandTest, OutsideWarmupIsRefused) {
+    for (MatchPhase const phase : {MatchPhase::k_live, MatchPhase::k_intermission}) {
+        expectRefusal(runChatCommand(forceCommand("ready"), phaseContext(phase)),
+                      "ready is only in warmup");
+    }
+}
+
+TEST(ForceReadyCommandTest, TheSubCommandWordIsCaseInsensitive) {
+    CommandReply const reply =
+        runChatCommand(forceCommand("ReAdY"), phaseContext(MatchPhase::k_warmup));
+    ASSERT_TRUE(reply.command.has_value());
+    EXPECT_TRUE(std::holds_alternative<ForceReadyCommand>(*reply.command));
+}
+
+TEST(ForceReadyCommandTest, ReadyIsReservedAndNeverTakenAsAPlayerName) {
+    std::vector<CommandPlayer> const players = {human(5, "ready", 1), human(6, "readyman", 2)};
+    for (char const* action : {"kick", "spec", "core"}) {
+        CommandReply const warm = runChatCommand(forceCommand("ready", {action}),
+                                                 phaseContext(MatchPhase::k_warmup, players));
+        ASSERT_TRUE(warm.command.has_value()) << action;
+        EXPECT_TRUE(std::holds_alternative<ForceReadyCommand>(*warm.command)) << action;
+
+        expectRefusal(runChatCommand(forceCommand("ready", {action}),
+                                     phaseContext(MatchPhase::k_live, players)),
+                      "ready is only in warmup");
+    }
+}
+
 TEST(SpecCommandTest, AnUnknownActionWordGivesUsage) {
     expectRefusal(runChatCommand(cmd("force", {"alice", "x"}), modeContext(ModeKind::k_tdm)),
                   "usage: /force <player> kick|spec|core|deep|merc");
@@ -813,6 +886,16 @@ TEST(HelpCommandTest, RepliesWithTheConstantAndNoCommand) {
             EXPECT_EQ(reply.lines[i], k_chat_command_help[i]);
         }
     }
+}
+
+TEST(HelpCommandTest, ListsReadyAndForceReady) {
+    EXPECT_EQ(k_chat_command_help.size(), 13u);
+    auto const listed = [](std::string_view prefix) {
+        return std::any_of(k_chat_command_help.begin(), k_chat_command_help.end(),
+                           [&](std::string_view line) { return line.starts_with(prefix); });
+    };
+    EXPECT_TRUE(listed("/ready "));
+    EXPECT_TRUE(listed("/force ready"));
 }
 
 TEST(HelpCommandTest, EveryLineIsNonEmptyAndAtMostFortyEightBytes) {
