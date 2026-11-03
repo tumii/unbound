@@ -3429,7 +3429,7 @@ TEST(StepWorldProjectileExplosionTest,
 // is stepWorld's loop, not step()'s or spawnFiredProjectile's own contract
 // (see projectile_test.cc for that). ---
 
-TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsAndEvents) {
+TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsEveryPelletWithConsecutiveIdsAndEvents) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
     PlayerState agent = freshAgent();
@@ -3455,10 +3455,11 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     world = stepWorld(world, input_msg, map, nullptr, &events);
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(world.agents.front().live.projectiles_spawned, spawned_before + 6)
+    std::size_t const pellets = weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets;
+    EXPECT_EQ(world.agents.front().live.projectiles_spawned, spawned_before + pellets)
         << "projectiles_spawned must advance by the shotgun's own pellet count";
-    EXPECT_EQ(events.fires.size(), 6u) << "one FireEvent per pellet";
-    ASSERT_EQ(world.projectiles.size(), 6u);
+    EXPECT_EQ(events.fires.size(), pellets) << "one FireEvent per pellet";
+    ASSERT_EQ(world.projectiles.size(), pellets);
 
     std::vector<std::uint64_t> ids;
     for (ProjectileState const& p : world.projectiles) ids.push_back(p.spawn.id);

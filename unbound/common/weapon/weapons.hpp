@@ -84,8 +84,8 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 900'000'000 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.pellets = 6,
-                    .hit_impulse = 42.0 * kg * m / s,
+         .firing = {.pellets = 8,
+                    .hit_impulse = 33.0 * kg * m / s,
                     .profile = DamageProfile::k_alpha}},
         {//
          .type = WeaponType::k_thumper,
