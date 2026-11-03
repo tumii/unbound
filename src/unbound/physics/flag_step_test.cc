@@ -2669,11 +2669,12 @@ TEST(UnearthPlantedFlagsTest, TwoBlastsOfAWeaponTooWeakAloneUnearthTogether) {
     EXPECT_GT(checked, 0) << "setup: some weak weapon must clear the threshold doubled";
 }
 
-// Blasts straight below the bottom cap push along +z from a whole-mm distance. For every blast
-// weapon whose peak push exceeds T, the blast at the whole-mm distance nearest the one giving a
-// push of exactly T unearths exactly when its documented push is strictly above T (m > T); a push
-// of exactly T, when the floating-point maths reaches it, does not unearth.
-TEST(UnearthPlantedFlagsTest, APushOfExactlyTheThresholdDoesNotUnearth) {
+// Blasts straight below the bottom cap push along +z. For every blast weapon whose peak push
+// exceeds T, sweeping the distance in 1 mm steps finds the farthest blast that unearths: its
+// documented push is above T, the blast 1 mm farther has a documented push at or below T, and
+// unearthPlantedFlags agrees with both. A push within floating-point rounding of T is judged by
+// neither side, so a retune that lands a blast exactly on T cannot flip the test.
+TEST(UnearthPlantedFlagsTest, TheFarthestUnearthingBlastAndTheNextOneOutSitOnEitherSideOfT) {
     Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
     int checked = 0;
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
@@ -2682,36 +2683,46 @@ TEST(UnearthPlantedFlagsTest, APushOfExactlyTheThresholdDoesNotUnearth) {
         Speed const peak = ex->peak_impulse * k_flag_impulse_scale /
                            weapon::describe(weapon::ProjectileType::k_flag).mass;
         if (peak <= k_flag_unearth_min_delta_mm_s) continue;
-        Length const d =
-            ex->radius *
-            (1.0 - (k_flag_unearth_min_delta_mm_s / peak).numerical_value_in(mp_units::one) / 2.0);
-        Length const d_whole = std::round(d.numerical_value_in(mm)) * mm;
-        Vec3<Length> const at{Length{base.x}, Length{base.y},
-                              Length{base.z} - k_flag_pole_radius_mm - d_whole};
-        ExplosionEvent blast = blastAt(pointFromLength(at), 5);
-        blast.weapon = w.type;
-        Vec3<Speed> const got_push = documentedPush(base, blast);
-        WorldState world = plantedFlagWorld(base, 0);
-        unearthPlantedFlags(&world, {blast});
+        auto const blast_at_distance = [&](std::int64_t d_mm) {
+            Vec3<Length> const at{
+                Length{base.x}, Length{base.y},
+                Length{base.z} - k_flag_pole_radius_mm - static_cast<double>(d_mm) * mm};
+            ExplosionEvent blast = blastAt(pointFromLength(at), 5);
+            blast.weapon = w.type;
+            return blast;
+        };
+        Speed const above_t = k_flag_unearth_min_delta_mm_s * (1.0 + 1e-9);
+        Speed const below_t = k_flag_unearth_min_delta_mm_s * (1.0 - 1e-9);
+        std::int64_t const reach = static_cast<std::int64_t>(ex->radius.numerical_value_in(mm)) + 2;
+        std::int64_t farthest = -1;
+        for (std::int64_t d = 0; d <= reach; ++d) {
+            if (magnitude(documentedPush(base, blast_at_distance(d))) > above_t) farthest = d;
+        }
+        ASSERT_GE(farthest, 0) << "setup: the peak push is above T, so a blast unearths";
+        ASSERT_LT(farthest, reach) << "setup: the push falls to zero at the radius";
         ++checked;
-        if (magnitude(got_push) == k_flag_unearth_min_delta_mm_s) {
-            EXPECT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped) << static_cast<int>(w.type);
-            EXPECT_TRUE(world.projectiles.empty());
-        } else {
-            EXPECT_EQ(world.flags[0].live.phase,
-                      unearths(got_push) ? FlagPhase::k_flying : FlagPhase::k_dropped)
+        Speed const next_push = magnitude(documentedPush(base, blast_at_distance(farthest + 1)));
+        EXPECT_LE(next_push, above_t) << static_cast<int>(w.type);
+
+        WorldState near_world = plantedFlagWorld(base, 0);
+        unearthPlantedFlags(&near_world, {blast_at_distance(farthest)});
+        EXPECT_EQ(near_world.flags[0].live.phase, FlagPhase::k_flying) << static_cast<int>(w.type);
+        if (next_push < below_t) {
+            WorldState far_world = plantedFlagWorld(base, 0);
+            unearthPlantedFlags(&far_world, {blast_at_distance(farthest + 1)});
+            EXPECT_EQ(far_world.flags[0].live.phase, FlagPhase::k_dropped)
                 << static_cast<int>(w.type);
+            EXPECT_TRUE(far_world.projectiles.empty());
         }
     }
     EXPECT_GT(checked, 0) << "setup: some weapon must reach T inside its radius";
 }
 
-// The exactly-T boundary, constructed rather than searched for by distance: n blasts of one weak
-// weapon at the pole base sum to n times its peak push, and some n makes that exactly T. That
-// push does not unearth (the threshold is strict); one more blast does.
-TEST(UnearthPlantedFlagsTest, BlastsSummingToExactlyTheThresholdDoNotUnearthOneMoreDoes) {
+// Blasts of one weak weapon at the pole base add up: with n the smallest count whose documented
+// sum is above T, n blasts unearth and n - 1 do not.
+TEST(UnearthPlantedFlagsTest, TheBlastCountThatFirstSumsAboveTheThresholdUnearthsOneFewerDoesNot) {
     Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
-    int exact_cases = 0;
+    int checked = 0;
     for (weapon::WeaponType const w : weaponsTooWeakToUnearthAlone()) {
         ExplosionEvent blast = blastAt(base, 5);
         blast.weapon = w;
@@ -2719,23 +2730,23 @@ TEST(UnearthPlantedFlagsTest, BlastsSummingToExactlyTheThresholdDoNotUnearthOneM
         if (magnitude(one) <= 0.0 * (mm / s)) continue;
         Vec3<Speed> sum = one;
         std::vector<ExplosionEvent> blasts = {blast};
-        while (magnitude(sum) < k_flag_unearth_min_delta_mm_s) {
+        while (!unearths(sum)) {
             sum = sum + one;
             blasts.push_back(blast);
         }
-        if (magnitude(sum) != k_flag_unearth_min_delta_mm_s) continue;
-        ++exact_cases;
-        WorldState at_t = plantedFlagWorld(base, 0);
-        unearthPlantedFlags(&at_t, blasts);
-        EXPECT_EQ(at_t.flags[0].live.phase, FlagPhase::k_dropped)
-            << static_cast<int>(w) << " x" << blasts.size();
-        EXPECT_TRUE(at_t.projectiles.empty());
-        blasts.push_back(blast);
+        ASSERT_GE(blasts.size(), 2u) << "setup: a weak weapon cannot unearth alone";
+        ++checked;
         WorldState above_t = plantedFlagWorld(base, 0);
         unearthPlantedFlags(&above_t, blasts);
         EXPECT_EQ(above_t.flags[0].live.phase, FlagPhase::k_flying) << static_cast<int>(w);
+        blasts.pop_back();
+        WorldState below_t = plantedFlagWorld(base, 0);
+        unearthPlantedFlags(&below_t, blasts);
+        EXPECT_EQ(below_t.flags[0].live.phase, FlagPhase::k_dropped)
+            << static_cast<int>(w) << " x" << blasts.size();
+        EXPECT_TRUE(below_t.projectiles.empty());
     }
-    EXPECT_GT(exact_cases, 0) << "setup: some weak weapon's push must divide T exactly";
+    EXPECT_GT(checked, 0) << "setup: some weak weapon must push the flag";
 }
 
 TEST(UnearthPlantedFlagsTest, NoExplosionsIsANoOp) {

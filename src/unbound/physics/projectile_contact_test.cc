@@ -1243,16 +1243,16 @@ TEST(ContactRuleTest, MortarPastItsWindowIsArmedWithProximityAndHardFuseComesDue
 }
 
 TEST(ContactRuleTest, WeaponsWithoutAnArmDelayAreArmedAtLaunch) {
-    ASSERT_EQ(fuseOf(WeaponType::k_grenade_launcher_s).arm_delay, 0 * ns);
-    EXPECT_TRUE(contactRule(freeRound(WeaponType::k_grenade_launcher_s), at(0)).armed);
     for (auto const& entry : weapon::k_fuse_extensions) {
         if (entry.value.arm_delay > 0 * ns) continue;
         EXPECT_TRUE(contactRule(freeRound(entry.key), at(0)).armed)
             << "weapon " << static_cast<int>(entry.key);
     }
-    ASSERT_EQ(extension<weapon::Fuse>(WeaponType::k_disc_launcher_s), nullptr);
-    EXPECT_TRUE(contactRule(freeRound(WeaponType::k_disc_launcher_s), at(0)).armed)
-        << "no Fuse: armed";
+    for (int i = 0; i < static_cast<int>(WeaponType::k_count); ++i) {
+        auto const w = static_cast<WeaponType>(i);
+        if (w == WeaponType::k_none || hasExtension<weapon::Fuse>(w)) continue;
+        EXPECT_TRUE(contactRule(freeRound(w), at(0)).armed) << "no Fuse, weapon " << i;
+    }
 }
 
 // An unarmed shell touching an agent damages it, bounces off and flies on.
@@ -1331,6 +1331,8 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BallContactDemandsTheBluntHitpoint
 TEST(ResolveProjectileCollisionsBehaviorTest,
      UnarmedMortarReturningToItsShooterDealsBouncingDamage) {
     WeaponType const w = WeaponType::k_mortar;
+    ASSERT_LT(nanos(k_owner_collision_grace), nanos(fuseOf(w).arm_delay) - k_tick)
+        << "setup: the owner grace has ended before the shell is armed";
     TickPoint const now = at(nanos(fuseOf(w).arm_delay) - k_tick);
     PlayerState const before = standingAgent(7);  // the round's owner
     std::vector<PlayerState> agents = {before};
@@ -1492,13 +1494,25 @@ TEST(StepProjectileBehaviorTest, MortarBouncesOffTheFloorUntilItsWindowThenDespa
     EXPECT_TRUE(stepProjectile(fallingOntoFloor(w), map, at(window)).live.should_despawn);
 }
 
-// The mortar row's restitution is 0.75x 0.2 (projectile.hpp's MortarShell); the entity class
-// and the table agree.
-TEST(MortarShellTest, RestitutionIsThreeQuartersOfTheEarlierValueInBothPlaces) {
-    constexpr double k_earlier_restitution = 0.2;
-    double const table = weapon::describe(weapon::ProjectileType::k_mortar_shell).restitution;
-    EXPECT_DOUBLE_EQ(table, 0.75 * k_earlier_restitution);
-    EXPECT_DOUBLE_EQ(MortarShell::restitution(), table);
+// The entity class and the table agree on the mortar shell's restitution.
+TEST(MortarShellTest, RestitutionMatchesTheTableInBothPlaces) {
+    EXPECT_DOUBLE_EQ(MortarShell::restitution(),
+                     weapon::describe(weapon::ProjectileType::k_mortar_shell).restitution);
+}
+
+// Dropped the same way inside the bounce window, the mortar shell rebounds lower than a bouncy
+// round of higher restitution.
+TEST(StepProjectileBehaviorTest, MortarShellReboundsLowerThanABodyOfHigherRestitution) {
+    GameMap const map = flatFloor();
+    WeaponType const mortar = WeaponType::k_mortar;
+    WeaponType const bouncier = WeaponType::k_grenade_launcher_s;
+    ASSERT_GT(weapon::describe(weapon::projectile(bouncier)).restitution,
+              weapon::describe(weapon::projectile(mortar)).restitution);
+    ProjectileState const shell = stepProjectile(fallingOntoFloor(mortar), map, at(0));
+    ProjectileState const other = stepProjectile(fallingOntoFloor(bouncier), map, at(0));
+    ASSERT_GT(shell.live.velocity.z, 0 * mm / s) << "setup: the shell rebounds";
+    ASSERT_GT(other.live.velocity.z, 0 * mm / s) << "setup: the other body rebounds";
+    EXPECT_LT(shell.live.velocity.z, other.live.velocity.z);
 }
 
 // Smoke: a heavy fires the mortar at the floor 2 m ahead through stepWorld. No blast before the
@@ -1547,8 +1561,13 @@ TEST(MortarArmingSmokeTest, ShellFiredAtTheFloorNeverBlastsBeforeItsArmDelayAndB
     ASSERT_TRUE(shell_id.has_value()) << "the heavy must fire a mortar shell";
     ASSERT_EQ(blasts.size(), 1u) << "exactly one blast before the hard fuse runs out";
     EXPECT_EQ(blasts[0].projectile_id, *shell_id);
-    EXPECT_GE(toNanos(blasts[0].tick) - *spawn_ns, nanos(fuseOf(w).arm_delay))
-        << "no blast before the shell is armed";
+    std::int64_t const blast_age = toNanos(blasts[0].tick) - *spawn_ns;
+    EXPECT_GE(blast_age, nanos(fuseOf(w).arm_delay)) << "no blast before the shell is armed";
+    EXPECT_GE(blast_age, nanos(fuseOf(w).bounce_window))
+        << "ground contacts inside the bounce window bounce the shell";
+    EXPECT_LT(blast_age, nanos(fuseOf(w).hard_fuse)) << "the blast is a contact, not the hard fuse";
+    EXPECT_LE(blasts[0].position.z, weapon::describe(weapon::projectile(w)).radius * 2)
+        << "the blast is at the floor: the first ground contact past the bounce window";
 }
 
 TEST(ContactRuleTest, TheExTipWristCrossbowSticksAndThePlainOneDoesNot) {

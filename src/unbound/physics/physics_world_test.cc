@@ -19,7 +19,9 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
@@ -8353,11 +8355,25 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndPushesHarderThanExplos
 
 namespace {
 
+// The distance from the blast at which every weapon in `weapons` still pushes at full strength:
+// half the smallest blast radius among them. The light suit's capsule must clear the fall line
+// there, so the target is hit by the splash only.
+Millimeters fullPushOffsetMm(std::initializer_list<weapon::WeaponType> weapons) {
+    double smallest = 0.0;
+    for (weapon::WeaponType const w : weapons) {
+        double const radius = extension<weapon::Explosion>(w)->radius.numerical_value_in(mm);
+        if (smallest == 0.0 || radius < smallest) smallest = radius;
+    }
+    Millimeters const offset = static_cast<Millimeters>(smallest / 2.0);
+    EXPECT_GT(offset, suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm));
+    return offset;
+}
+
 // Drops `kind` straight down (zero horizontal velocity throughout, so gravity/drag differences
 // between kinds never move the detonation point sideways) from well above a flat floor onto
 // (0, 0, ~0) -- the SAME blast location for every call. A stationary light suit sits at
 // `target_x_mm` the whole time, clear of the round's own vertical fall path (the light suit's own
-// 300mm radius, well under this test's 1500mm offset), so only the blast's SPLASH push is
+// radius, under the full-push offset), so only the blast's SPLASH push is
 // measured, never a direct hit. Every weapon it is called with detonates on its first contact
 // (no bounce away first). Returns the target's own speed once the round has fully despawned.
 double blastSpeedAtFixedDistance(GameMap const& map, weapon::WeaponType weapon,
@@ -8391,7 +8407,8 @@ double blastSpeedAtFixedDistance(GameMap const& map, weapon::WeaponType weapon,
 
 TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) {
     GameMap const map = makeFlatTestMap();
-    constexpr Millimeters k_target_x_mm = 1500;
+    Millimeters const k_target_x_mm =
+        fullPushOffsetMm({weapon::WeaponType::k_thumper, weapon::WeaponType::k_disc_launcher_s});
 
     double const grenade_speed =
         blastSpeedAtFixedDistance(map, weapon::WeaponType::k_thumper, k_target_x_mm);
@@ -8436,13 +8453,14 @@ BlastOutcome readTarget(WorldState const& world, PlayerState const& before,
 
 // Drops the round `weapon` fires straight down onto (0, 0, ~0) of a flat floor; every weapon it is
 // called with detonates on its first contact, so it detonates where it lands. A resting light suit
-// waits at x = 1500 mm, clear of the fall line, so only the splash reaches it.
-BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w) {
+// waits at x = `target_x_mm`, clear of the fall line, so only the splash reaches it.
+BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w,
+                                         Millimeters target_x_mm) {
     WorldState world;
     PlayerState target = freshAgent();
     target.spawn.agent_id = 1;
     target.spawn.suit_type = suit::SuitType::k_light;
-    target.live.body.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
+    target.live.body.position = Vec3Point<ExactLength>{target_x_mm * mm, 0 * mm, 0 * mm};
     target.live.body.prev_position = target.live.body.position;
     world.agents = {target};
 
@@ -8499,10 +8517,16 @@ BlastOutcome shootMineNextToRestingAgent(GameMap const& map, weapon::PayloadType
 
 TEST(BlastPushFromWeaponTest, ArmGrenadeImpulsePushesMoreAndShockLessThanExplosive) {
     GameMap const map = makeFlatTestMap();
+    auto const arm = [](weapon::PayloadType p) {
+        return weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, p);
+    };
+    Millimeters const offset =
+        fullPushOffsetMm({arm(weapon::PayloadType::k_explosive),
+                          arm(weapon::PayloadType::k_impulse), arm(weapon::PayloadType::k_shock)});
     auto const push = [&](weapon::PayloadType p) {
-        weapon::WeaponType const w = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, p);
+        weapon::WeaponType const w = arm(p);
         EXPECT_NE(w, weapon::WeaponType::k_none);
-        return dropRoundNextToRestingAgent(map, w).target_speed_mm_s;
+        return dropRoundNextToRestingAgent(map, w, offset).target_speed_mm_s;
     };
     double const explosive = push(weapon::PayloadType::k_explosive);
     double const impulse = push(weapon::PayloadType::k_impulse);
@@ -8532,7 +8556,7 @@ TEST(ExplosionEventPayloadTest, EveryExplodingRoundReportsItsWeaponsPayload) {
          {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_impaler_ex_s,
           weapon::WeaponType::k_grenade_impact_shock, weapon::WeaponType::k_grenade_impact_impulse,
           weapon::WeaponType::k_mortar}) {
-        BlastOutcome const out = dropRoundNextToRestingAgent(map, w);
+        BlastOutcome const out = dropRoundNextToRestingAgent(map, w, fullPushOffsetMm({w}));
         ASSERT_EQ(out.explosions.size(), 1u) << weapon::name(w);
         EXPECT_EQ(out.explosions.front().weapon, w) << weapon::name(w);
     }
