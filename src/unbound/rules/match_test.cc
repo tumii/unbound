@@ -1516,6 +1516,52 @@ TEST(StepMatchTeamlessLivesTest, LivesNeverEndTheMatchAndTheTimeLimitDoesWithNoW
     EXPECT_EQ(end->winner_team, 0);
 }
 
+// ============================================================================
+// killLimitWinner
+// ============================================================================
+
+MatchState arenaWithKills(std::uint32_t score_limit, std::map<std::uint64_t, std::int64_t> kills) {
+    MatchState m = withRules(teamlessKillsRules(score_limit), flatFloor(), worldAt(atSeconds(0)));
+    m.agent_kills = std::move(kills);
+    return m;
+}
+
+TEST(KillLimitWinnerTest, TheOneAgentAtTheLimitWins) {
+    EXPECT_EQ(killLimitWinner(arenaWithKills(3, {{4, 3}, {5, 1}})),
+              std::optional<std::uint64_t>{4});
+    EXPECT_EQ(killLimitWinner(arenaWithKills(3, {{4, 5}, {5, 3}})), std::optional<std::uint64_t>{4})
+        << "the highest tally wins when two pass the limit";
+}
+
+TEST(KillLimitWinnerTest, TheEgoAgentZeroIsAValidWinner) {
+    EXPECT_EQ(killLimitWinner(arenaWithKills(2, {{k_ego_agent_id, 2}, {5, 1}})),
+              std::optional<std::uint64_t>{k_ego_agent_id});
+}
+
+TEST(KillLimitWinnerTest, NobodyBelowTheLimitOrOnASharedTopTally) {
+    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {{4, 2}, {5, 2}})).has_value());
+    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {{4, 3}, {5, 3}})).has_value());
+    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {})).has_value());
+}
+
+TEST(KillLimitWinnerTest, NobodyWithAZeroScoreLimit) {
+    EXPECT_FALSE(killLimitWinner(arenaWithKills(0, {{4, 50}})).has_value());
+}
+
+TEST(KillLimitWinnerTest, NobodyInAnotherMode) {
+    GameMap const map = flatFloor();
+    ModeRules team = teamKillsRules();
+    team.score_limit = 1;
+    MatchState t = withRules(team, map, worldAt(atSeconds(0)));
+    t.agent_kills = {{4, 5}};
+    EXPECT_FALSE(killLimitWinner(t).has_value());
+    ModeRules lives = teamlessKillsRules(1);
+    lives.scoring = ScoringKind::k_lives;
+    MatchState l = withRules(lives, map, worldAt(atSeconds(0)));
+    l.agent_kills = {{4, 5}};
+    EXPECT_FALSE(killLimitWinner(l).has_value());
+}
+
 TEST(StepMatchTest, AnIntermissionWithTooFewEntrantsAbandonsTheMatchIntoWarmup) {
     LiveRound r(duelRules(), {1, 2});
     MatchStep const ended = r.advance(deaths({DeathEvent{.killer = 1, .victim = 2}}));
