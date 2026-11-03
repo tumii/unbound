@@ -68,6 +68,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "vote_test",
+    srcs = ["vote_test.cc"],
+    deps = [
+        ":vote",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The session thread's bot roster: entries, caps, the suit rotation and the config seed.
 cc_library(
     name = "bot_roster",
