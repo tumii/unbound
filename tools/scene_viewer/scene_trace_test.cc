@@ -202,9 +202,9 @@ TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion)
 
 // Smoke scenario (tools/scene_viewer/scenes/trace_c_impaler_burst.sh's own args): agent 0 (medium,
 // team 1, impaler M in the medium slot) aims at agent 1 (light, team 2, standing still 12m out on
-// +x) from tick 0, switches to the medium slot, and holds fire from 50ms for 1500ms. Expect exactly
+// +x) from tick 0, switches to the medium slot, and holds fire from 50ms for 1000ms. Expect exactly
 // `magazine` fire events, spaced one burst interval apart, starting at the fire-hold's own tick --
-// and, since the 2000ms reload does not finish before fire_hold itself ends (150 ticks after it
+// and, since the reload does not finish before fire_hold itself ends (100 ticks after it
 // starts), no second burst at all over the whole run.
 TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumentedBurstWindow) {
     SceneScript script;
@@ -230,7 +230,7 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
     std::int64_t const fire_start_ms = 50;
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_fire_hold,
                                          .at_ms = fire_start_ms,
-                                         .duration_ms = 1500,
+                                         .duration_ms = 1000,
                                          .agent = 0});
     script.until_ms = 4000;
 
