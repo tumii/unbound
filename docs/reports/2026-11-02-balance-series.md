@@ -1,6 +1,6 @@
 # Run log: weapon balance and damage reduction series (2026-11-02)
 
-Next: D10, O7
+Next: D11, O8
 
 Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-sim, weapon-numbers, weapon-ttk-to-game, dps-readouts, ttk-model-gaps, weapon-test-decoupling.
 
@@ -15,6 +15,7 @@ Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-si
 - D7: Weapon-numbers merged with shuriken L's near-certain one-shot open, as the plan's number and the merge rule stand (O2); and its fix round, comments, a BUILD dep and scene timing only, went unreviewed. `weapons_pips_a.sh` was re-timed by arithmetic and not run.
 - D8: Dps-readouts: the plan said `info_stats` publishes `sustainedSplashDps(type)`. I amended that on the reviewer's recommendation: one C++ rounding function, half away from zero, and both JSON outputs publish the rounded whole number, so Python and JavaScript cannot disagree on a tie.
 - D9: Ttk-model-gaps: the fix round, header and page text only, was not re-reviewed. I filed the mortar's drag shortfall (26-11-03-04) rather than change the model, as the plan keeps `impact_hp`.
+- D10: Weapon-test-decoupling: the coder wrote the tests, as the plan is test code; the tester's audit ran four tool calls, so the reviewer's read of each test carries the weight. The scratch file was restored by `git checkout` of an uncommitted file, not a forward edit.
 
 ## Open points for the developer
 
@@ -24,6 +25,7 @@ Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-si
 - O4: `docs/backlog/weapon-balance-pass.md` line 7 links the deleted file of issue 26-10-28-09; the backlog is yours.
 - O5: `dps` and `splash dps` can read as two amounts to add, and `per hit` times `rate` matches the splash number, not `dps`, because `shot_damage` stays nominal as the plan says. Judged in P-WPN-48. Also `docs/backlog/weapon-balance-pass.md` line 8 links the deleted file of issue 26-10-28-08.
 - O6: `docs/backlog/weapon-balance-pass.md` lines 10-12 link the three issue files ttk-model-gaps closed. Melee DpS and other dashes still give no reason (26-11-03-05): the plan's criteria named five rows, its Goal says every cell; keep or fix.
+- O7: `docs/backlog/weapon-balance-pass.md` line 13 links the closed issue 26-09-20-19, as lines 7, 8 and 10-12 link four others; the whole draft is now landed or filed.
 
 ## Plans
 
@@ -82,3 +84,21 @@ The mortar's hit now waits for arming in model, page and viewer, melee has a sim
 MERGED 79cfa58, 533 tests plus 2 smoke.
 
 Checklist: STATUS touched (readout bullet); issues touched (26-10-28-10, 26-10-31-01, 26-10-28-06 closed by the coder; 26-11-03-04 and 26-11-03-05 filed with links; 26-11-03-00 cut-off text); PLAYTEST touched (P-WPN-49); KEYS unchanged: no binding; MAP unchanged: a test target only; plan deleted; worktree and branch removed; journals none.
+
+### weapon-test-decoupling
+
+Weapon tests now hold relations instead of table values; a scratch doubling of disc and grenade push failed none of them, but 13 other targets, filed as 26-11-03-06. No fix round.
+
+MERGED 3e2c997, 533 tests plus 2 smoke.
+
+Checklist: STATUS unchanged: tests only; issues touched (26-09-20-19 closed by the coder; 26-11-03-06 filed with link); PLAYTEST unchanged: no behaviour change; KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals: the coder's scratch logs in its `.handover/`, not committed, gone with the worktree.
+
+## Points of attention
+
+- Agents ran two bazel commands at once twice (a coder's gate scripts beside a backgrounded suite, a tester's parallel greps); the server died and a `tail` exit code read as green. "One bazel command at a time, real exit codes" in every brief stopped it. Worth a line in the coder and tester agent files.
+- A coder used `git reset --soft` on its own branch: `.claude/settings.json` denies only `--hard`. The brief line "never reset, rebase or amend" held after that.
+- Rounding across C++, Python and JavaScript is a trap: exact .5 ties exist in real data. One C++ rounding with whole numbers in the JSON is the pattern.
+- No JavaScript runs anywhere in this repo's tests or sandbox, and two browser defects hid behind that in one round. A JS harness, or a rule that page logic lives in testable Python, would close it.
+- Plans written against the state before earlier plans in the same series drift: line numbers, values, and the info_stats rounding. Briefs naming what landed since kept coders on track.
+- Testers resumed long after their last turn are cheap enough; a coder resumed from inside its worktree fails to resume, so leave the worktree first.
+- `SendMessage` to a finished agent within the hour worked every time; nine fix and contract rounds ran without a respawn.
