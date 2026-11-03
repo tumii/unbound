@@ -239,7 +239,6 @@ struct MatchStateData {
     std::vector<std::uint8_t> zone_owners;
     /// How many `/mode` commands this server has executed since it started (u32 on the wire,
     /// after zone_owners). Clients react to it advancing, never to its absolute value.
-    /// \todo ISSUE 26-09-28-21 Decide: MatchStateData::mode_changes wire field beyond plan budget
     std::uint32_t mode_changes = 0;
     /// GameServer::overtime(); one byte after mode_changes; decode throws on a byte >=
     /// k_overtime_kind_count ("net message: invalid overtime kind").

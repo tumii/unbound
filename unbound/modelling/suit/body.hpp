@@ -597,7 +597,6 @@ inline namespace modelling {
     return body;
 }
 
-/// \todo ISSUE 26-10-21-14 Decide: helmet optics read as a smile
 /// \brief The helmet optics of `p` for `eyes_per_side` optics on each side, seated on the helmet
 ///   ellipsoid grown by `seat_inflation`.
 /// \pre `3 <= eyes_per_side <= 5`; `0 <= seat_inflation`. Otherwise the result has `count == 0`
