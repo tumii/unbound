@@ -14,6 +14,7 @@
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/server_command.hpp"
+#include "src/unbound/server/vote.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
@@ -817,6 +818,243 @@ TEST(GameHostReadyTest, SmokeBothTeamsReadyUpThroughChat) {
             }));
         EXPECT_EQ(tallies, 2u);
     }
+}
+
+// --- votes ------------------------------------------------------------------------------------
+
+std::string modeText(ModeKind kind) { return std::string(modeName(kind)); }
+
+// A listen host ("hosty") in tdm with two listed maps and two joiners, alpha on CORE and bravo on
+// DEEP: three eligible humans, so a vote needs two yes.
+struct VoteRig {
+    Rig rig;
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    std::vector<Peer*> peers{&a, &b};
+
+    explicit VoteRig(WorldState initial = egoWorld()) : rig(std::move(initial)) {
+        rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+        rig.host.setLocalIdentity(AgentIdentity{.name = "hosty", .body_color = {10, 20, 30, 255}});
+        rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+        rig.host.setMapCatalog(MapCatalog{.listed = {"cave", "drop"}, .all = {"cave", "drop"}});
+        rig.join(a, peers, "alpha", 1);
+        rig.join(b, peers, "bravo", 2);
+        (void)rig.host.takeLocalChat();
+    }
+
+    std::string name(std::uint64_t id) const { return rig.player(id)->name; }
+
+    // A joiner's next line only after its chat cooldown window has fully lapsed.
+    void sayLater(Peer& peer, std::string const& text) {
+        rig.pump(peers, static_cast<int>(2 * k_chat_base_cooldown_ns / k_physics_tick_ns) + 1);
+        rig.say(peer, peers, text);
+    }
+
+    // `ticks` host ticks with every joiner pinging often enough to stay connected.
+    void idle(int ticks) {
+        while (ticks > 0) {
+            for (Peer* peer : peers) peer->link->send(encodePing(peer->now_ticks));
+            int const chunk = std::min(ticks, 100);
+            rig.pump(peers, chunk);
+            ticks -= chunk;
+        }
+    }
+
+    void hostSays(std::string const& text) {
+        rig.host.postLocalChat(ChatScope::k_all, text);
+        rig.pump(peers, 4);
+    }
+};
+
+int const k_idle_close_ticks = static_cast<int>(k_vote_idle_close_ns / k_physics_tick_ns);
+
+TEST(GameHostVoteTest, ALoneHumansCallPassesAtOnceAndBotsDoNotVote) {
+    Rig rig(egoAndBotWorld());
+    rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    rig.host.setMapCatalog(MapCatalog{.listed = {"cave", "drop"}, .all = {"cave", "drop"}});
+    ASSERT_TRUE(rig.player(k_bot_id)->is_bot);
+
+    rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    EXPECT_FALSE(rig.host.voteRunning());
+    std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, k_ego_agent_id);
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));
+    EXPECT_EQ(std::get<ChangeMapCommand>(pending[0].command).stem, "cave");
+    EXPECT_FALSE(std::get<ChangeMapCommand>(pending[0].command).mode.has_value());
+    EXPECT_TRUE(serverLineIn(rig.host.takeLocalChat(),
+                             "vote passed: map cave (" + modeText(ModeKind::k_tdm) + ")"));
+}
+
+TEST(GameHostVoteTest, ACallIsBroadcastAndStaysOpenBelowTheMajority) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote drop");
+    EXPECT_TRUE(v.rig.host.voteRunning());
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+    std::string const call = v.name(v.a.agent_id) + " called a vote: map drop (" +
+                             modeText(ModeKind::k_tdm) + "); /y or /n (1/2 yes)";
+    EXPECT_TRUE(heard(v.a, call)) << call;
+    EXPECT_TRUE(heard(v.b, call)) << call;
+    EXPECT_TRUE(serverLineIn(v.rig.host.takeLocalChat(), call)) << call;
+}
+
+TEST(GameHostVoteTest, TwoNoBallotsFailItAtOnce) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote alpha deep");  // alpha is on CORE
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    std::string const question =
+        "move " + v.name(v.a.agent_id) + " to " + std::string(k_team_names[2]);
+
+    v.hostSays("/n");
+    EXPECT_TRUE(v.rig.host.voteRunning()) << "one no still leaves a second yes reachable";
+    EXPECT_TRUE(heard(v.b, v.name(k_ego_agent_id) + " votes no: 1/2 yes, 1 no"));
+
+    v.sayLater(v.b, "/no");
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+    EXPECT_TRUE(heard(v.a, "vote failed: " + question));
+    EXPECT_TRUE(heard(v.b, "vote failed: " + question));
+}
+
+TEST(GameHostVoteTest, ABallotRestartsTheIdleCloseAndSilenceFailsIt) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote cave");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+
+    v.idle(k_idle_close_ticks / 2);
+    v.hostSays("/n");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+
+    // Past the idle close counted from the call, short of it counted from the ballot.
+    v.idle(k_idle_close_ticks * 3 / 4);
+    EXPECT_TRUE(v.rig.host.voteRunning()) << "the ballot did not restart the idle close";
+
+    v.idle(k_idle_close_ticks / 2);
+    ASSERT_EQ(v.rig.host.joinerCount(), 2u) << "test setup: a joiner timed out";
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+    EXPECT_TRUE(heard(v.b, "vote failed: map cave (" + modeText(ModeKind::k_tdm) + ")"));
+}
+
+// The host calls between ticks, so the call time is exact: the vote is still open after
+// k_idle_close_ticks - 1 ticks and fails on the next one.
+TEST(GameHostVoteTest, ASilentVoteFailsOnTheIdleCloseTickNotOneEarlier) {
+    VoteRig v;
+    v.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    v.idle(k_idle_close_ticks - 1);
+    ASSERT_EQ(v.rig.host.joinerCount(), 2u) << "test setup: a joiner timed out";
+    EXPECT_TRUE(v.rig.host.voteRunning()) << "closed before the idle close";
+    v.idle(1);
+    EXPECT_FALSE(v.rig.host.voteRunning()) << "still open on the idle close tick";
+    EXPECT_TRUE(heard(v.a, "vote failed: map cave (" + modeText(ModeKind::k_tdm) + ")"));
+}
+
+TEST(GameHostVoteTest, ASecondCallIsRefusedPrivatelyAndLeavesTheRunningVote) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote drop");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    std::string const running = "a vote is running: map drop (" + modeText(ModeKind::k_tdm) + ")";
+
+    v.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    EXPECT_TRUE(serverLineIn(v.rig.host.takeLocalChat(), running));
+    v.rig.pump(v.peers, 4);
+    EXPECT_FALSE(heard(v.b, running));
+    EXPECT_TRUE(v.rig.host.voteRunning());
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+
+    v.sayLater(v.b, "/y");
+    std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));
+    EXPECT_EQ(std::get<ChangeMapCommand>(pending[0].command).stem, "drop");
+}
+
+TEST(GameHostVoteTest, ABallotWithoutAVoteIsAnsweredPrivately) {
+    VoteRig v;
+    v.rig.host.postLocalChat(ChatScope::k_all, "/y");
+    EXPECT_TRUE(serverLineIn(v.rig.host.takeLocalChat(), "no vote is running"));
+    v.rig.say(v.a, v.peers, "/no");
+    EXPECT_TRUE(heard(v.a, "no vote is running"));
+    EXPECT_FALSE(heard(v.b, "no vote is running"));
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+}
+
+TEST(GameHostVoteTest, AMapChangeCancelsTheRunningVote) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote drop");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    (void)v.rig.host.takeLocalChat();
+
+    v.rig.host.changeMap("flat", makeFlatMap(), egoWorld());
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    std::string const cancelled = "vote cancelled: map drop (" + modeText(ModeKind::k_tdm) + ")";
+    EXPECT_TRUE(serverLineIn(v.rig.host.takeLocalChat(), cancelled));
+    v.rig.pump(v.peers, 6);
+    EXPECT_TRUE(heard(v.a, cancelled));
+    EXPECT_TRUE(heard(v.b, cancelled));
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+}
+
+TEST(GameHostVoteTest, ALeaversBallotStopsCountingAndNeededShrinks) {
+    VoteRig v;
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.a, &v.b, &c};
+    v.peers = all;
+    v.rig.join(c, all, "charlie", 1);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+
+    // Four humans: needed 3.
+    v.rig.say(v.a, all, "/vote cave");
+    v.sayLater(v.b, "/y");
+    ASSERT_TRUE(v.rig.host.voteRunning()) << "2 of 4 passed";
+
+    // bravo leaves: three humans, needed 2, and only alpha's yes still counts.
+    ASSERT_TRUE(v.rig.host.kickAgent(v.b.agent_id));
+    v.peers = {&v.a, &c};
+    v.rig.pump(v.peers, 4);
+    EXPECT_TRUE(v.rig.host.voteRunning()) << "the leaver's yes still counted";
+
+    v.rig.host.postLocalChat(ChatScope::k_all, "/y");
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    std::vector<ChatLine> const local = v.rig.host.takeLocalChat();
+    EXPECT_TRUE(serverLineIn(local, v.name(k_ego_agent_id) + " votes yes: 2/2 yes, 0 no"));
+    std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
+}
+
+// The plan's scenario: a joiner calls a map-and-mode vote, the other joiner's yes passes it, and
+// the session thread receives the /force map twin from the caller.
+TEST(GameHostVoteTest, SmokeAJoinersMapVotePassesOnTheSecondYes) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/vote drop ctf");
+    ASSERT_TRUE(v.rig.host.voteRunning());
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+
+    v.sayLater(v.b, "/y");
+    EXPECT_FALSE(v.rig.host.voteRunning());
+    std::string const question = "map drop (" + modeText(ModeKind::k_ctf) + ")";
+    std::string const ballot = v.name(v.b.agent_id) + " votes yes: 2/2 yes, 0 no";
+    std::vector<ChatLine> const local = v.rig.host.takeLocalChat();
+    EXPECT_TRUE(serverLineIn(local, ballot)) << ballot;
+    EXPECT_TRUE(serverLineIn(local, "vote passed: " + question));
+    v.rig.pump(v.peers, 4);
+    for (Peer const* peer : v.peers) {
+        EXPECT_TRUE(heard(*peer, ballot)) << ballot;
+        EXPECT_TRUE(heard(*peer, "vote passed: " + question));
+    }
+
+    std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));
+    ChangeMapCommand const& change = std::get<ChangeMapCommand>(pending[0].command);
+    EXPECT_EQ(change.stem, "drop");
+    EXPECT_EQ(change.mode, ModeKind::k_ctf);
 }
 
 }  // namespace

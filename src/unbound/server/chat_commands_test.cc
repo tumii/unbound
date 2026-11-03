@@ -18,6 +18,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_command.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -889,13 +890,13 @@ TEST(HelpCommandTest, RepliesWithTheConstantAndNoCommand) {
 }
 
 TEST(HelpCommandTest, ListsReadyAndForceReady) {
-    EXPECT_EQ(k_chat_command_help.size(), 13u);
+    EXPECT_EQ(k_chat_command_help.size(), 14u);
     auto const listed = [](std::string_view prefix) {
         return std::any_of(k_chat_command_help.begin(), k_chat_command_help.end(),
                            [&](std::string_view line) { return line.starts_with(prefix); });
     };
     EXPECT_TRUE(listed("/ready "));
-    EXPECT_TRUE(listed("/force ready"));
+    EXPECT_TRUE(listed("/force restart | ready"));
 }
 
 TEST(HelpCommandTest, EveryLineIsNonEmptyAndAtMostFortyEightBytes) {
@@ -926,6 +927,217 @@ TEST(RemovedCommandsTest, OldTopLevelNamesAreUnknown) {
         EXPECT_FALSE(with_args.command.has_value()) << name;
         expectRefusal(runChatCommand(cmd(name), modeContext(ModeKind::k_tdm)),
                       std::string("unknown command /") + name + "; see /help");
+    }
+}
+
+// --- /vote, /y /yes /n /no ----------------------------------------------------------------
+
+TEST(HelpCommandTest, ListsTheVoteForms) {
+    auto const listed = [](std::string_view prefix) {
+        return std::any_of(k_chat_command_help.begin(), k_chat_command_help.end(),
+                           [&](std::string_view line) { return line.starts_with(prefix); });
+    };
+    EXPECT_TRUE(listed("/vote <map>"));
+    EXPECT_TRUE(listed("/vote <player>"));
+    EXPECT_TRUE(listed("/y /yes or /n /no"));
+}
+
+std::vector<std::string> const k_vote_maps{"cave", "drop", "dune"};
+
+CommandContext voteContext(ModeKind kind, std::span<CommandPlayer const> players = {},
+                           bool hosts_slice_wars = false) {
+    CommandContext context = modeContext(kind, players, 0, hosts_slice_wars);
+    context.map_names = k_vote_maps;
+    context.sender = 42;
+    return context;
+}
+
+// The accepted shape: no lines, a CallVoteCommand from the sender.
+CallVoteCommand expectCall(CommandReply const& reply) {
+    EXPECT_TRUE(reply.lines.empty());
+    EXPECT_TRUE(reply.command.has_value());
+    if (!reply.command || !std::holds_alternative<CallVoteCommand>(*reply.command)) {
+        ADD_FAILURE() << "no CallVoteCommand";
+        return {};
+    }
+    CallVoteCommand const call = std::get<CallVoteCommand>(*reply.command);
+    EXPECT_EQ(call.caller, 42u);
+    return call;
+}
+
+TEST(VoteCommandTest, NoArgsGiveBothUsageLines) {
+    CommandReply const reply = runChatCommand(cmd("vote"), voteContext(ModeKind::k_tdm));
+    EXPECT_FALSE(reply.command.has_value());
+    EXPECT_EQ(reply.lines,
+              (std::vector<std::string>{"usage: /vote <map> [<mode>]",
+                                        "usage: /vote <player> kick|spec|core|deep|merc"}));
+}
+
+TEST(VoteCommandTest, AMapWithoutAModeKeepsTheCurrentMode) {
+    CallVoteCommand const call =
+        expectCall(runChatCommand(cmd("vote", {"cav"}), voteContext(ModeKind::k_tdm)));
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(call.proposal));
+    ChangeMapCommand const& change = std::get<ChangeMapCommand>(call.proposal);
+    EXPECT_EQ(change.stem, "cave");
+    EXPECT_FALSE(change.mode.has_value());
+    EXPECT_EQ(call.question, "map cave (" + std::string(modeName(ModeKind::k_tdm)) + ")");
+}
+
+TEST(VoteCommandTest, TheCurrentModeLeavesTheModeUnset) {
+    CallVoteCommand const call =
+        expectCall(runChatCommand(cmd("vote", {"cave", std::string(modeName(ModeKind::k_tdm))}),
+                                  voteContext(ModeKind::k_tdm)));
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(call.proposal));
+    EXPECT_FALSE(std::get<ChangeMapCommand>(call.proposal).mode.has_value());
+    EXPECT_EQ(call.question, "map cave (" + std::string(modeName(ModeKind::k_tdm)) + ")");
+}
+
+TEST(VoteCommandTest, AnotherModeIsCarriedAndNamed) {
+    CallVoteCommand const call =
+        expectCall(runChatCommand(cmd("vote", {"drop", std::string(modeName(ModeKind::k_ctf))}),
+                                  voteContext(ModeKind::k_tdm)));
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(call.proposal));
+    ChangeMapCommand const& change = std::get<ChangeMapCommand>(call.proposal);
+    EXPECT_EQ(change.stem, "drop");
+    EXPECT_EQ(change.mode, ModeKind::k_ctf);
+    EXPECT_EQ(call.question, "map drop (" + std::string(modeName(ModeKind::k_ctf)) + ")");
+}
+
+TEST(VoteCommandTest, SliceWarsCannotBeVotedOnAnyMap) {
+    for (bool const hosts : {false, true}) {
+        expectRefusal(runChatCommand(cmd("vote", {"cave", "slice_wars"}),
+                                     voteContext(ModeKind::k_tdm, {}, hosts)),
+                      "slice_wars cannot be voted; use /force mode");
+    }
+}
+
+TEST(VoteCommandTest, SeveralOrNoMapMatchesAnswerAsForceMap) {
+    CommandContext const context = voteContext(ModeKind::k_tdm);
+    CommandReply const several = runChatCommand(cmd("vote", {"d"}), context);
+    CommandReply const force_several = runChatCommand(forceCommand("map", {"d"}), context);
+    ASSERT_FALSE(force_several.lines.empty());
+    ASSERT_TRUE(force_several.lines[0].starts_with("matches: ")) << "test setup";
+    EXPECT_FALSE(several.command.has_value());
+    EXPECT_EQ(several.lines, force_several.lines);
+
+    expectRefusal(runChatCommand(cmd("vote", {"zzz"}), context), "no map matches 'zzz'");
+    expectRefusal(runChatCommand(cmd("vote", {"zzz", "ctf"}), context), "no map matches 'zzz'");
+}
+
+TEST(VoteCommandTest, SeveralOrNoModeMatchesAreRefused) {
+    CommandContext const context = voteContext(ModeKind::k_tdm);
+    CommandReply const force_several = runChatCommand(forceCommand("mode", {"a"}), context);
+    ASSERT_FALSE(force_several.lines.empty());
+    ASSERT_TRUE(force_several.lines[0].starts_with("matches: ")) << "test setup";
+    CommandReply const several = runChatCommand(cmd("vote", {"cave", "a"}), context);
+    EXPECT_FALSE(several.command.has_value());
+    EXPECT_EQ(several.lines, force_several.lines);
+
+    expectRefusal(runChatCommand(cmd("vote", {"cave", "zzz"}), context), "no mode matches 'zzz'");
+}
+
+TEST(VoteCommandTest, ThreeArgsWithoutAnActionWordGiveTheMapUsage) {
+    expectRefusal(runChatCommand(cmd("vote", {"cave", "tdm", "x"}), voteContext(ModeKind::k_tdm)),
+                  "usage: /vote <map> [<mode>]");
+}
+
+TEST(VoteCommandTest, ALoneActionWordIsAMapNeedle) {
+    expectRefusal(runChatCommand(cmd("vote", {"kick"}), voteContext(ModeKind::k_tdm)),
+                  "no map matches 'kick'");
+}
+
+TEST(VoteCommandTest, ThePlayerFormCarriesWhatForceWouldQueue) {
+    std::vector<CommandPlayer> const players = {host(0, "hoster", 2), human(5, "alice", 2)};
+    CommandContext const context = voteContext(ModeKind::k_tdm, players);
+
+    CallVoteCommand const kick = expectCall(runChatCommand(cmd("vote", {"ali", "kick"}), context));
+    ASSERT_TRUE(std::holds_alternative<KickCommand>(kick.proposal));
+    EXPECT_EQ(std::get<KickCommand>(kick.proposal).agent_id, 5u);
+    EXPECT_EQ(kick.question, "kick alice");
+
+    CallVoteCommand const spec =
+        expectCall(runChatCommand(cmd("vote", {"alice", "SPEC"}), context));
+    ASSERT_TRUE(std::holds_alternative<SpectateCommand>(spec.proposal));
+    EXPECT_EQ(std::get<SpectateCommand>(spec.proposal).agent_id, 5u);
+    EXPECT_EQ(spec.question, "move alice to spectators");
+
+    CallVoteCommand const core =
+        expectCall(runChatCommand(cmd("vote", {"alice", "core"}), context));
+    ASSERT_TRUE(std::holds_alternative<MoveTeamCommand>(core.proposal));
+    EXPECT_EQ(std::get<MoveTeamCommand>(core.proposal).agent_id, 5u);
+    EXPECT_EQ(std::get<MoveTeamCommand>(core.proposal).team, 1);
+    EXPECT_EQ(core.question, "move alice to " + std::string(k_team_names[1]));
+
+    std::vector<CommandPlayer> const on_core = {human(5, "alice", 1)};
+    CallVoteCommand const deep = expectCall(
+        runChatCommand(cmd("vote", {"alice", "deep"}), voteContext(ModeKind::k_tdm, on_core)));
+    ASSERT_TRUE(std::holds_alternative<MoveTeamCommand>(deep.proposal));
+    EXPECT_EQ(std::get<MoveTeamCommand>(deep.proposal).team, 2);
+    EXPECT_EQ(deep.question, "move alice to " + std::string(k_team_names[2]));
+
+    CallVoteCommand const merc = expectCall(
+        runChatCommand(cmd("vote", {"alice", "merc"}), voteContext(ModeKind::k_roam, on_core)));
+    ASSERT_TRUE(std::holds_alternative<MoveTeamCommand>(merc.proposal));
+    EXPECT_EQ(std::get<MoveTeamCommand>(merc.proposal).team, 0);
+    EXPECT_EQ(merc.question, "move alice to " + std::string(k_team_names[0]));
+}
+
+TEST(VoteCommandTest, AMultiWordNeedleIsEveryArgBeforeTheAction) {
+    std::vector<CommandPlayer> const players = {human(5, "big bob"), human(6, "bob")};
+    CallVoteCommand const call = expectCall(
+        runChatCommand(cmd("vote", {"big", "bob", "kick"}), voteContext(ModeKind::k_tdm, players)));
+    ASSERT_TRUE(std::holds_alternative<KickCommand>(call.proposal));
+    EXPECT_EQ(std::get<KickCommand>(call.proposal).agent_id, 5u);
+    EXPECT_EQ(call.question, "kick big bob");
+}
+
+TEST(VoteCommandTest, ThePlayerFormRefusesWithForcesLines) {
+    std::vector<CommandPlayer> const players = {
+        host(0, "hoster", 1), human(5, "alice", 2), human(6, "alicia", 1),
+        human(7, "watcher", k_spectator_team), bot(9, "bot_light", 1)};
+    struct Case {
+        ModeKind mode;
+        std::vector<std::string> args;
+    };
+    std::vector<Case> const cases = {
+        {ModeKind::k_tdm, {"hoster", "kick"}},     // cannot kick the host
+        {ModeKind::k_tdm, {"zzz", "kick"}},        // unresolved
+        {ModeKind::k_tdm, {"ali", "kick"}},        // ambiguous
+        {ModeKind::k_tdm, {"bot_light", "spec"}},  // a bot cannot spectate
+        {ModeKind::k_tdm, {"watcher", "spec"}},    // already spectating
+        {ModeKind::k_tdm, {"zzz", "spec"}},        // unresolved
+        {ModeKind::k_tdm, {"alice", "merc"}},      // not a team in the mode
+        {ModeKind::k_tdm, {"zzz", "merc"}},        // team checked before the needle
+        {ModeKind::k_tdm, {"alice", "deep"}},      // already on the team
+        {ModeKind::k_roam, {"alice", "core"}},     // not a team in the mode
+        {ModeKind::k_tdm, {"zzz", "core"}},        // unresolved
+    };
+    for (Case const& c : cases) {
+        SCOPED_TRACE(joinLines(c.args));
+        CommandContext const context = voteContext(c.mode, players);
+        CommandReply const forced = runChatCommand(cmd("force", c.args), context);
+        ASSERT_FALSE(forced.command.has_value()) << "test setup: /force accepted it";
+        CommandReply const voted = runChatCommand(cmd("vote", c.args), context);
+        EXPECT_FALSE(voted.command.has_value());
+        EXPECT_EQ(voted.lines, forced.lines);
+        EXPECT_FALSE(voted.lines.empty());
+    }
+}
+
+TEST(VoteCommandTest, BallotWordsYieldTheSendersBallotWithNoLines) {
+    for (auto const& [word, yes] : std::vector<std::tuple<std::string, bool>>{
+             {"y", true}, {"yes", true}, {"n", false}, {"no", false}}) {
+        for (std::vector<std::string> const& args :
+             {std::vector<std::string>{}, std::vector<std::string>{"x", "y"}}) {
+            SCOPED_TRACE(word);
+            CommandReply const reply =
+                runChatCommand(cmd(word, args), voteContext(ModeKind::k_tdm));
+            EXPECT_TRUE(reply.lines.empty());
+            ASSERT_TRUE(reply.command.has_value());
+            ASSERT_TRUE(std::holds_alternative<CastVoteCommand>(*reply.command));
+            EXPECT_EQ(std::get<CastVoteCommand>(*reply.command).agent_id, 42u);
+            EXPECT_EQ(std::get<CastVoteCommand>(*reply.command).yes, yes);
+        }
     }
 }
 

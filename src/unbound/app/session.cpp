@@ -779,7 +779,16 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     target.owned_map = std::move(new_map);
                     target.active_map = &*target.owned_map;
                     target.map_stem = command.stem;
+                    if (command.mode) {
+                        target.mode_rules = rulesForCommandedMode(
+                            *command.mode, target.configured_rules, target.ctf_overtime_min);
+                        target.host.setModeRules(target.mode_rules);
+                    }
                     rebuildOnActiveMap(target);
+                    if (command.mode) {
+                        target.host.resetTeamsForNewMode();
+                        outcome.mode_changed = true;
+                    }
                     outcome.world_rebuilt = true;
                     std::printf("[%s] map changed to %s\n", target.log_tag, command.stem.c_str());
                     beginReplayMap(target.replay, command.stem, target.log_tag);
@@ -1497,6 +1506,15 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         owned_map = std::move(new_map);
                         active_map = &*owned_map;
                         loaded_map_name = mapPathForStem(command.stem);
+                        if (command.mode) {
+                            mode_rules = rulesForCommandedMode(*command.mode, configured_rules,
+                                                               ctf_overtime_min);
+                            server.setModeRules(mode_rules);
+                            server.assignSpectator(k_ego_agent_id);
+                            session_team = k_spectator_team;
+                            watching_by_choice = false;
+                            session_view.setModeChanges(++mode_changes);
+                        }
                         rebuild_local_world();
                         std::printf("[session] map changed to %s\n", command.stem.c_str());
                     } catch (std::exception const& e) {
@@ -1746,6 +1764,17 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                            (std::holds_alternative<ReadyCommand>(*reply->command) ||
                             std::holds_alternative<ForceReadyCommand>(*reply->command))) {
                     reply->lines = {"local play starts without ready"};
+                    reply->command.reset();
+                } else if (auto* call = reply->command
+                                            ? std::get_if<CallVoteCommand>(&*reply->command)
+                                            : nullptr) {
+                    reply->lines = {"vote passed: " + call->question};
+                    reply->command =
+                        std::visit([](auto const& proposal) -> ServerCommand { return proposal; },
+                                   call->proposal);
+                } else if (reply->command &&
+                           std::holds_alternative<CastVoteCommand>(*reply->command)) {
+                    reply->lines = {"no vote is running"};
                     reply->command.reset();
                 }
                 for (std::string const& text : reply->lines) {
