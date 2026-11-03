@@ -34,3 +34,8 @@ Checklist: STATUS unchanged (nothing emits the event yet; plan 7 rewrites the ma
 Match state now records who is ready per warmup, with the per-team strict majority, `/force ready`'s forced flag and the clearing rules; nothing gates on it yet. Round 1 closed contract gaps only (one Doxygen clause, a four-team test and a server-level refusal test), so it did not count against the budget.
 MERGED 0bdf237, 540 unit + 2 smoke.
 Checklist: STATUS touched (Game modes, match flow: ready bullet); issues unchanged (none filed or closed); PLAYTEST unchanged (plans 5 and 7 carry the steps); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted, references in plans 5 and 7 repointed; worktree and branch removed; no journals.
+
+### commands-2-internal-maps
+`maps/internal_maps.txt` marks cave_stress, rolling_hills_1600x1600, testbed and tutorial internal: a server config may still start on one, `/map` and `/force map` see only the listed maps, and the unlisted `/dev_test_map` reaches all. One review round, nits only; `/dev_test_map` has no permission gate, like every command (ISSUE 26-09-15-15 stays open).
+MERGED 30b2772, 540 unit + 2 smoke.
+Checklist: STATUS touched (Server, admission, commands: internal maps); issues unchanged (26-09-15-15 stays open); PLAYTEST touched (9 internal-map steps moved to `/dev_test_map`, P-MOD-44 added); KEYS unchanged (`/dev_test_map` is undocumented by design); MAP touched (`world` leaves: map catalogue); plan deleted; worktree and branch removed; no journals.

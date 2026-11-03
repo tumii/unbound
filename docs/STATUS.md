@@ -78,7 +78,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 
 ### Server, admission, commands
 - `GameServer` is pure: roster, stats, modes, ladder, chat. Spawns go through `selectSpawn` (`spawn_select.hpp`); the client refuses out-of-zone picks with `spawnPickAllowed`.
-- Chat commands (`server/chat_commands.hpp`, list in `docs/KEYS.md`): prefix `/`, `\` or `!` plus a letter; every change sits under `/force` (map, mode, restart, bot spawn, `<player> kick|spec|core|deep|merc`), `/map` and `/mode` only list, `/help` prints `k_chat_command_help`. They run between ticks, one per line; a map change re-Welcomes joiners bodiless, no reconnect.
+- Chat commands (`server/chat_commands.hpp`, list in `docs/KEYS.md`): prefix `/`, `\` or `!` plus a letter; every change sits under `/force` (map, mode, restart, bot spawn, `<player> kick|spec|core|deep|merc`), `/map` and `/mode` only list, `/help` prints `k_chat_command_help`. Maps named in `maps/internal_maps.txt` (`world/map_catalog.hpp`: `MapCatalog`, `discoverMapCatalog`) are internal: a server config may start on one, but `/map` and `/force map` see only the listed maps; the unlisted `/dev_test_map [<map>]` reaches every map. They run between ticks, one per line; a map change re-Welcomes joiners bodiless, no reconnect.
 - K requests suicide; after a death the sim holds the respawn until a reliable `k_spawn_release`.
 
 ### Replay, spectating, kill-cam
