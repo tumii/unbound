@@ -120,6 +120,9 @@ class MatchCall {
     [[nodiscard]] bool advanceMapClock();
     void resetMap();
     void goLive();
+    [[nodiscard]] bool goLiveGatesHold() const;
+    void announceCountdown(std::uint8_t seconds_left);
+    void advanceWarmup();
     void sliceWarsRoundEndReset(std::uint8_t front);
     void sliceWarsHandleCapture(std::uint64_t holder);
     void announceStep(WorldStepEvents const& events);
@@ -191,6 +194,7 @@ void MatchCall::setModeRules(ModeRules const& rules) {
     m.pending_events.clear();
     m.ready.clear();
     m.ready_forced = false;
+    m.countdown_left = 0;
     m.match_over = false;
     m.match_winner = 0;
     resetMap();
@@ -573,8 +577,50 @@ void MatchCall::resetMap() {
     m.map_winner = 0;
 }
 
+bool MatchCall::goLiveGatesHold() const {
+    return !m_roster.empty() && (!roundBasedNow() || duelistsPresent());
+}
+
+void MatchCall::announceCountdown(std::uint8_t seconds_left) {
+    MatchEventData event{MatchEventKind::k_countdown, match().round_index, 0, 0, 0};
+    event.value = seconds_left;
+    m_out.events.push_back(event);
+}
+
+void MatchCall::advanceWarmup() {
+    MatchState& m = match();
+    std::int64_t const warmup_ticks = secondsToTicks(m.rules.warmup_s);
+    std::int64_t const countdown_ticks =
+        secondsToTicks(static_cast<std::uint32_t>(k_ready_countdown_s));
+    if (m.countdown_left == 0) {
+        if (readyTally(m).empty()) {
+            if (phaseTicks() >= warmup_ticks && goLiveGatesHold()) goLive();
+            return;
+        }
+        if (readyPassed(m) && goLiveGatesHold() && phaseTicks() + countdown_ticks >= warmup_ticks) {
+            m.countdown_left = static_cast<std::uint8_t>(k_ready_countdown_s);
+            m.countdown_start_tick = m_now;
+            announceCountdown(m.countdown_left);
+        }
+        return;
+    }
+    std::int64_t const elapsed = ticksBetween(m.countdown_start_tick, m_now);
+    if (elapsed >= countdown_ticks) {
+        if (!goLiveGatesHold()) return;
+        if (!roundBasedNow()) announceCountdown(0);
+        goLive();
+        return;
+    }
+    std::int64_t const left = k_ready_countdown_s - elapsed / secondsToTicks(1);
+    if (left >= 1 && left < m.countdown_left) {
+        m.countdown_left = static_cast<std::uint8_t>(left);
+        announceCountdown(m.countdown_left);
+    }
+}
+
 void MatchCall::goLive() {
     MatchState& m = match();
+    m.countdown_left = 0;
     m.team_scores = startingScores(m.rules);
     if (!roundBasedNow()) m_out.edits.emplace_back(ResetFlags{});
     beginRound();
@@ -646,10 +692,7 @@ void MatchCall::advanceClock() {
     switch (m.phase) {
         case MatchPhase::k_warmup:
             if (roundBasedNow()) promoteFromQueue();
-            if (phaseTicks() >= secondsToTicks(m.rules.warmup_s) && !m_roster.empty() &&
-                (!roundBasedNow() || duelistsPresent())) {
-                goLive();
-            }
+            advanceWarmup();
             break;
         case MatchPhase::k_live: {
             if (roundBasedNow()) {
@@ -720,6 +763,7 @@ void MatchCall::advanceClock() {
             enterPhase(MatchPhase::k_warmup);
             m.ready.clear();
             m.ready_forced = false;
+            m.countdown_left = 0;
             m.team_scores = startingScores(m.rules);
             if (roundBasedNow()) {
                 rotateQueue(m.match_winner);
@@ -970,6 +1014,13 @@ std::int64_t phaseEndsNs(MatchState const& match, TickPoint now) {
     std::uint32_t duration_s = 0;
     switch (match.phase) {
         case MatchPhase::k_warmup:
+            if (match.countdown_left > 0) {
+                std::int64_t const remaining = std::max<std::int64_t>(
+                    0, secondsToTicks(static_cast<std::uint32_t>(k_ready_countdown_s)) -
+                           ticksBetween(match.countdown_start_tick, now));
+                return toNanos(now) + remaining * k_physics_tick_ns;
+            }
+            if (!readyTally(match).empty()) return 0;
             duration_s = match.rules.warmup_s;
             break;
         case MatchPhase::k_live:

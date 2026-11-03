@@ -1638,9 +1638,17 @@ bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t vi
     return false;
 }
 
-// Ticks until the phase is `want`, so a test never pins an exact tick count.
+// Ticks until the phase is `want`, so a test never pins an exact tick count. Waiting for live
+// forces the warmup ready before every warmup tick and adds the ready countdown to the budget.
 bool tickUntilPhase(GameServer& server, MatchPhase want, int max_ticks) {
+    if (want == MatchPhase::k_live) {
+        max_ticks +=
+            static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+    }
     for (int t = 0; t < max_ticks; ++t) {
+        if (want == MatchPhase::k_live && server.match().phase == MatchPhase::k_warmup) {
+            (void)server.forceReady();
+        }
         server.tick();
         if (server.match().phase == want) return true;
     }
@@ -1842,7 +1850,10 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     drain();
     server.resetAgent(a, makeDuelist(0.0));
     server.resetAgent(b, makeDuelist(3000.0));
-    for (int t = 0; t < 4; ++t) {
+    ASSERT_TRUE(server.forceReady());
+    int const countdown_ticks =
+        static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+    for (int t = 0; t < 4 + countdown_ticks && server.match().phase != MatchPhase::k_live; ++t) {
         server.tick();
         drain();
     }
@@ -1907,14 +1918,18 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
         // Nobody was moved to the spectators and nobody lost a body.
         EXPECT_EQ(server.state().agents.size(), 3u);
         EXPECT_EQ(server.teamOf(c), kind == ModeKind::k_tdm ? 1 : 0);
+        if (kind == ModeKind::k_tdm) ASSERT_TRUE(server.forceReady());
 
-        for (int t = 0; t < 40; ++t) {
+        int const ticks =
+            40 + static_cast<int>(std::int64_t{k_ready_countdown_s} * 1'000'000'000 / k_tick_ns);
+        for (int t = 0; t < ticks; ++t) {
             server.tick();
-            // k_team_joined (from the assignTeam calls above) and
-            // k_kill fire in every mode now -- what stays inert here is the round taxonomy.
+            // k_team_joined (from the assignTeam calls above), k_kill and tdm's ready countdown
+            // fire in every mode now -- what stays inert here is the round taxonomy.
             for (MatchEventData const& event : server.matchEvents()) {
                 EXPECT_TRUE(event.kind == MatchEventKind::k_kill ||
-                            event.kind == MatchEventKind::k_team_joined)
+                            event.kind == MatchEventKind::k_team_joined ||
+                            event.kind == MatchEventKind::k_countdown)
                     << "no round announcements outside a ladder";
             }
             EXPECT_FALSE(server.isEliminated(a));
@@ -5538,6 +5553,7 @@ TEST(GameServerMapTest, AMapEndingBySetsSummarisesTheSetThenTheMap) {
     std::vector<MatchSummaryKind> kinds;
     for (int t = 0; t < 2000 && kinds.empty(); ++t) {
         duel.rebody();
+        if (duel.server.match().phase == MatchPhase::k_warmup) (void)duel.server.forceReady();
         if (duel.server.match().phase == MatchPhase::k_live &&
             hasAgent(duel.server.state(), duel.ids[1])) {
             ASSERT_TRUE(duel.server.killAgent(duel.ids[1]));
