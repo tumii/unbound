@@ -29,9 +29,9 @@ struct SpawnRefusal {
 /// \detail `agent_id` empty = a requester the server has not minted an id for yet. In order:
 ///   - k_no_lives (team_id = `team_id`) when all hold: match.rules.scoring ==
 ///     ScoringKind::k_lives, match.phase == MatchPhase::k_live, team_id in [1,
-///     match.rules.team_count], match.team_scores[team_id] == 0, and `agent_id` is set and has no
-///     body in `world` (a living agent's re-spawn in place is never refused; an empty
-///     `agent_id` never matches this rule).
+///     match.rules.team_count], match.team_scores[team_id] == 0, and the requester has no body
+///     in `world`: `agent_id` empty (a first spawn, which has no body by definition) or set
+///     without a body. A living agent's re-spawn in place is never refused for lives.
 ///   - k_suit_full (team_id, suit, cap = suitCap(thirds, n)), only for a team the mode plays
 ///     (team_id in [1, match.rules.team_count], or team_id == 0 while team_count == 0; never
 ///     k_spectator_team, never team 0 in a team mode), when `!suitCapAllows(thirds, n, others)`
