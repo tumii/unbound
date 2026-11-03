@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <type_traits>
 #include <utility>
 
 #include "src/unbound/server/bot_roster.hpp"
@@ -254,6 +255,82 @@ CommandReply runForcePlayer(std::vector<std::string> const& args, CommandContext
     return action == "kick" ? runForceKick(player) : runForceSpec(player);
 }
 
+CommandReply voteUsage() {
+    return CommandReply{
+        {"usage: /vote <map> [<mode>]", "usage: /vote <player> kick|spec|core|deep|merc"},
+        std::nullopt};
+}
+
+bool isActionWord(std::string_view word) {
+    std::string const lowered = toLowerAscii(word);
+    return lowered == "kick" || lowered == "spec" || lowered == "core" || lowered == "deep" ||
+           lowered == "merc";
+}
+
+std::string playerQuestion(ServerCommand const& command, CommandContext const& context) {
+    return std::visit(
+        [&](auto const& resolved) -> std::string {
+            using Resolved = std::decay_t<decltype(resolved)>;
+            if constexpr (std::is_same_v<Resolved, KickCommand>) {
+                return "kick " + playerById(context.players, resolved.agent_id)->name;
+            } else if constexpr (std::is_same_v<Resolved, SpectateCommand>) {
+                return "move " + playerById(context.players, resolved.agent_id)->name +
+                       " to spectators";
+            } else if constexpr (std::is_same_v<Resolved, MoveTeamCommand>) {
+                return "move " + playerById(context.players, resolved.agent_id)->name + " to " +
+                       std::string(k_team_names[resolved.team]);
+            } else {
+                return {};
+            }
+        },
+        command);
+}
+
+VoteProposal playerProposal(ServerCommand const& command) {
+    if (auto const* kick = std::get_if<KickCommand>(&command)) return *kick;
+    if (auto const* spec = std::get_if<SpectateCommand>(&command)) return *spec;
+    return std::get<MoveTeamCommand>(command);
+}
+
+CommandReply runVotePlayer(std::vector<std::string> const& args, CommandContext const& context) {
+    CommandReply forced = runForcePlayer(args, context);
+    if (!forced.command) return forced;
+    return CommandReply{{},
+                        CallVoteCommand{context.sender, playerProposal(*forced.command),
+                                        playerQuestion(*forced.command, context)}};
+}
+
+CommandReply runVoteMap(std::vector<std::string> const& args, CommandContext const& context) {
+    if (args.size() > 2) return refusal("usage: /vote <map> [<mode>]");
+    std::vector<std::string> const maps = matchMapNames(context.map_names, args[0]);
+    if (maps.empty()) return refusal("no map matches '" + args[0] + "'");
+    if (maps.size() > 1) return CommandReply{joinNamesIntoLines("matches: ", maps), {}};
+    std::optional<ModeKind> mode;
+    if (args.size() == 2) {
+        std::vector<std::string> names;
+        for (ModeKind const kind : k_all_mode_kinds) names.emplace_back(modeName(kind));
+        std::vector<std::string> const modes = matchMapNames(names, args[1]);
+        if (modes.empty()) return refusal("no mode matches '" + args[1] + "'");
+        if (modes.size() > 1) return CommandReply{joinNamesIntoLines("matches: ", modes), {}};
+        ModeKind const kind = modeKindFromName(modes.front()).value_or(ModeKind::k_roam);
+        if (kind == ModeKind::k_slice_wars) {
+            return refusal("slice_wars cannot be voted; use /force mode");
+        }
+        if (kind != context.rules.kind) mode = kind;
+    }
+    std::string const question = "map " + maps.front() + " (" +
+                                 std::string(modeName(mode.value_or(context.rules.kind))) + ")";
+    return CommandReply{
+        {}, CallVoteCommand{context.sender, ChangeMapCommand{maps.front(), mode}, question}};
+}
+
+CommandReply runVote(ChatCommand const& command, CommandContext const& context) {
+    std::vector<std::string> const& args = command.args;
+    if (args.empty()) return voteUsage();
+    if (args.size() >= 2 && isActionWord(args.back())) return runVotePlayer(args, context);
+    return runVoteMap(args, context);
+}
+
 CommandReply runReady(CommandContext const& context, ServerCommand command) {
     if (context.phase != MatchPhase::k_warmup) return refusal("ready is only in warmup");
     return CommandReply{{}, std::move(command)};
@@ -315,6 +392,13 @@ CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& c
     if (command.name == "forfeit") return CommandReply{{}, ForfeitCommand{context.sender}};
     if (command.name == "ready") return runReady(context, ReadyCommand{context.sender});
     if (command.name == "force") return runForce(command, context);
+    if (command.name == "vote") return runVote(command, context);
+    if (command.name == "y" || command.name == "yes") {
+        return CommandReply{{}, CastVoteCommand{context.sender, true}};
+    }
+    if (command.name == "n" || command.name == "no") {
+        return CommandReply{{}, CastVoteCommand{context.sender, false}};
+    }
     return refusal("unknown command /" + command.name + "; see /help");
 }
 }  // namespace
