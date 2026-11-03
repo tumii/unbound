@@ -52,6 +52,16 @@ struct ForfeitCommand {
     std::uint64_t agent_id = 0;  ///< the sender
 };
 
+/// \brief Toggle the sender's ready in warmup (`/ready`).
+struct ReadyCommand {
+    std::uint64_t agent_id = 0;  ///< the sender
+};
+
+/// \brief Count the warmup as ready (`/force ready`).
+struct ForceReadyCommand {
+    std::uint64_t agent_id = 0;  ///< the sender, named in the announcement
+};
+
 /// \brief Start or stop the server's replay recording (`/record`).
 struct RecordCommand {
     enum class Action : std::uint8_t { k_start, k_stop };
@@ -60,9 +70,9 @@ struct RecordCommand {
 };
 
 /// \brief One resolved chat command, executed by the session thread between ticks.
-using ServerCommand =
-    std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, SpawnBotsCommand, KickCommand,
-                 SpectateCommand, MoveTeamCommand, RecordCommand, ForfeitCommand>;
+using ServerCommand = std::variant<ChangeMapCommand, SetModeCommand, RestartCommand,
+                                   SpawnBotsCommand, KickCommand, SpectateCommand, MoveTeamCommand,
+                                   RecordCommand, ForfeitCommand, ReadyCommand, ForceReadyCommand>;
 
 /// \brief A command awaiting execution on the session thread, with the agent that issued it
 ///   (the recipient of any execution-time reply).

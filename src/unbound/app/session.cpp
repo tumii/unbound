@@ -1723,9 +1723,13 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
             last_chat_request_id = chat_request.request_id;
             std::vector<CommandPlayer> const players = localCommandPlayers(server);
-            CommandContext const context{
-                map_catalog.listed, map_catalog.all,   players,
-                server.modeRules(), bot_roster.size(), mapHostsSliceWars(*active_map)};
+            CommandContext const context{map_catalog.listed,
+                                         map_catalog.all,
+                                         players,
+                                         server.modeRules(),
+                                         server.match().phase,
+                                         bot_roster.size(),
+                                         mapHostsSliceWars(*active_map)};
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
                 server, k_ego_agent_id, chat_request.scope, chat_request.text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {
@@ -1733,6 +1737,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             } else if (auto* reply = std::get_if<CommandReply>(&result)) {
                 if (reply->command && std::holds_alternative<RecordCommand>(*reply->command)) {
                     reply->lines = {"local play does not record"};
+                    reply->command.reset();
+                } else if (reply->command &&
+                           (std::holds_alternative<ReadyCommand>(*reply->command) ||
+                            std::holds_alternative<ForceReadyCommand>(*reply->command))) {
+                    reply->lines = {"local play starts without ready"};
                     reply->command.reset();
                 }
                 for (std::string const& text : reply->lines) {

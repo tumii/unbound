@@ -96,6 +96,7 @@ cc_library(
         "//src/unbound/world:chat_command",
         "//src/unbound/world:team_palette",
         "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
         "//unbound/common:suit",
     ],
 )

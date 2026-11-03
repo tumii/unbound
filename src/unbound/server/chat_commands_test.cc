@@ -660,13 +660,14 @@ TEST(TeamCommandTest, TheNeedleIsEveryArgBeforeTheActionWord) {
     EXPECT_EQ(std::get<MoveTeamCommand>(*reply.command).agent_id, 5u);
 }
 
-TEST(ForceCommandTest, NoArgsGiveTheFiveUsageLines) {
+TEST(ForceCommandTest, NoArgsGiveTheSixUsageLines) {
     CommandReply const reply = runChatCommand(cmd("force"), modeContext(ModeKind::k_tdm));
     expectWellFormed(reply);
     EXPECT_FALSE(reply.command.has_value());
     EXPECT_EQ(reply.lines,
               (std::vector<std::string>{"usage: /force map <map>", "usage: /force mode <mode>",
-                                        "usage: /force restart", k_bot_usage, k_player_usage}));
+                                        "usage: /force restart", "usage: /force ready", k_bot_usage,
+                                        k_player_usage}));
 }
 
 TEST(ForceCommandTest, SubCommandWordsAreCaseInsensitive) {
