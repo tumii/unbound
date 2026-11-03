@@ -168,10 +168,27 @@ struct MatchStep {
 ///      - warmup: round-based modes promote the ladder (the front team_count entrants take
 ///        teams 1..n in ladder order, everyone behind spectates; each change is an AssignTeam or
 ///        AssignSpectator whose k_team_joined goes to next.pending_events, a promotion to a
-///        numbered team also announces k_up_next now). Goes live (see "round start") when
-///        phase_ticks >= warmup_s and the roster is non-empty and, round-based, every duelist
-///        slot (the ladder's first team_count entries; fewer entries than team_count fails) has
-///        a body. Going live first resets team_scores to startingScores(rules); a continuous
+///        numbered team also announces k_up_next now). The go-live gates are: the roster is
+///        non-empty and, round-based, every duelist slot (the ladder's first team_count entries;
+///        fewer entries than team_count fails) has a body. Without a counting human
+///        (readyTally(next) empty) and no countdown running, the phase goes live (see "round
+///        start") when phase_ticks >= warmup_s and the gates hold, with no countdown. With one:
+///        - no countdown running (countdown_left == 0): when readyPassed(next), the gates hold
+///          and phase_ticks + k_ready_countdown_s >= warmup_s (both in ticks), countdown_left =
+///          k_ready_countdown_s, countdown_start_tick = now and a k_countdown event with value
+///          k_ready_countdown_s. Otherwise the phase stays warmup, past warmup_s too.
+///        - running (countdown_left > 0, whoever counts now): with e = now -
+///          countdown_start_tick in ticks, n = k_ready_countdown_s - floor(e / one second).
+///          While 1 <= n < countdown_left: countdown_left = n and a k_countdown with value n
+///          (one event per step at most). When e >= k_ready_countdown_s seconds and the gates
+///          hold: a continuous mode emits a k_countdown with value 0, then the phase goes live
+///          (a round-based mode's k_round_start follows as below). When e >=
+///          k_ready_countdown_s seconds but the gates fail: the phase stays warmup with no
+///          event until they hold.
+///        Readiness is not read again once the countdown runs. Every k_countdown carries the
+///        current round index, subjects 0, winner_team 0, detail 0. The live phase thus starts
+///        at max(warmup_s, ready + k_ready_countdown_s). Going live sets countdown_left = 0
+///        and first resets team_scores to startingScores(rules); a continuous
 ///        mode also emits ResetFlags before the round start's edits (a round-based mode thereby
 ///        resets them when the match's first round starts from warmup).
 ///      - live, round-based: on a valid slice-wars layout a capture (sliceWarsCapturer) gives
@@ -224,7 +241,8 @@ struct MatchStep {
 ///        team_count entrants the next round starts once every duelist has a body (else it
 ///        waits); with fewer the match is abandoned (match_winner 0) and the same transition as
 ///        a finished match follows. That transition (a finished or abandoned round-based match,
-///        or any continuous one): warmup, `ready` cleared and `ready_forced` false, scores =
+///        or any continuous one): warmup, `ready` cleared, `ready_forced` false and
+///        countdown_left 0, scores =
 ///        startingScores(rules); round-based also rotates the ladder (the duelists other than
 ///        match_winner move to the back in ladder order; an abandoned match's winner 0 rotates
 ///        every duelist), clears match over/winner and the round index; slice wars resets the
@@ -242,19 +260,23 @@ struct MatchStep {
 [[nodiscard]] MatchStep stepMatch(MatchState const& prev, WorldStepEvents const& events,
                                   MatchContext const& ctx);
 
+/// \brief Length of the warmup's ready countdown, announced once per second (k_countdown 3, 2, 1).
+inline constexpr std::int32_t k_ready_countdown_s = 3;
+
 /// \brief Applies one between-tick change (now = ctx.world.tick).
 /// \pre Between steps.
 /// \detail Never mutates the world; reads bodies through the same working roster as stepMatch.
 ///   `events` is always empty, `accepted` true and `team_id` 0 unless stated. Per action:
 ///   - SetModeRules: rules replaced; phase live for k_roam, else warmup; phase_start_tick =
 ///     round_start_tick = now; round index, eliminations, pending events, `ready` (and
-///     `ready_forced` false), overtime (incl. the spent flag and overtime_start_tick), match
-///     over/winner cleared; team_scores = startingScores(rules); the map reset (map_start_tick =
-///     now, matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner 0);
-///     zone owners = the map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
-///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
-///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire,
-///     flag_return_s in ns). Teams, ladder and parity are kept.
+///     `ready_forced` false), the ready countdown (countdown_left 0), overtime (incl. the spent
+///     flag and overtime_start_tick), match over/winner cleared; team_scores =
+///     startingScores(rules); the map reset (map_start_tick = now, matches_played 0, match_wins
+///     cleared, map_over and map_deciding false, map_winner 0); zone owners = the map's authored
+///     owners (`zones[i].owner_team`), or sliceWarsZoneOwners at sliceWarsInitialFront when
+///     k_slice_wars and sliceWarsLayoutError is nullopt (then slice_wars_active, else false); one
+///     SetMatchSessionRules edit (friendly_fire, flag_return_s in ns). Teams, ladder and parity are
+///     kept.
 ///   - AssignTeam: refused (accepted false, next == prev, no edits) when team_id > team_count,
 ///     or team_id == 0 while team_count > 0. Else the team is recorded and a k_team_joined
 ///     (subject the agent, winner_team the team, the current round index) is appended to
@@ -325,7 +347,10 @@ struct ReadyTally {
 [[nodiscard]] std::size_t teamPopulation(MatchState const& match, WorldState const& world,
                                          std::uint8_t team_id);
 /// \brief Absolute ns the current phase ends at, 0 when no clock runs.
-/// \detail With phase_ticks = (now - phase_start_tick) in physics ticks: warmup -> warmup_s,
+/// \detail With phase_ticks = (now - phase_start_tick) in physics ticks. Warmup: while the
+///   ready countdown runs (countdown_left > 0), countdown_start_tick + k_ready_countdown_s
+///   seconds, in ns, never before now; else with a counting human (readyTally non-empty) 0 (no
+///   clock: waiting for ready); else warmup_s as below. Otherwise: warmup -> warmup_s,
 ///   live -> time_limit_s, intermission -> intermission_s; a 0 duration gives 0, else
 ///   now + max(0, duration - phase_ticks) ticks, in ns. Live overtime: flag held gives 0; sudden
 ///   death gives 0 when overtime_min <= 0, else now + max(0, overtime_min minutes - (now -

@@ -214,6 +214,23 @@ MatchState roundBasedWithLadder(ModeRules const& rules, std::vector<std::uint64_
     return m;
 }
 
+// The tick a warmup that started at t = 0 and was forced ready at once goes live:
+// max(warmup_s, k_ready_countdown_s).
+TickPoint readyLiveTick(ModeRules const& rules) {
+    return atSeconds(std::max<std::int64_t>(rules.warmup_s, k_ready_countdown_s));
+}
+
+// Forces `m` (a warmup that started at t = 0) ready, steps it at the tick its ready countdown can
+// start, then returns the step at readyLiveTick.
+MatchStep readyThroughCountdown(MatchState const& m, GameMap const& map,
+                                std::vector<PlayerState> const& bodies) {
+    TickPoint const live = readyLiveTick(m.rules);
+    TickPoint const start = atNs(toNanos(live) - k_ready_countdown_s * k_second_ns);
+    MatchState const ready = act(m, ForceReady{}, map, worldAt(start, bodies)).next;
+    MatchState const counting = step(ready, {}, map, worldAt(start, bodies)).next;
+    return step(counting, {}, map, worldAt(live, bodies));
+}
+
 // A slice-wars-legal 3-zone map on flatFloor: zones[0..2] at y = -6000/0/6000 mm, team 1's stand
 // in zones[0], team 2's in zones[2], each zone with one linked spawn zone per team at x = -1500
 // (team 1) / +1500 (team 2) mm.
@@ -842,12 +859,15 @@ TEST(StepMatchTest, RoundScoringBanksNeitherKillsNorCaptures) {
 // stepMatch: warmup
 // ============================================================================
 
-TEST(StepMatchTest, RoundBasedWarmupGoesLiveExactlyWhenTheWarmupElapses) {
+TEST(StepMatchTest, RoundBasedWarmupGoesLiveExactlyWhenTheReadyCountdownElapses) {
     GameMap const map = flatFloor();
     std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
-    MatchState const start =
-        roundBasedWithLadder(duelRules(), {1, 2}, map, worldAt(atSeconds(0), bodies));
-    TickPoint const end = atSeconds(duelRules().warmup_s);
+    MatchState const forced =
+        act(roundBasedWithLadder(duelRules(), {1, 2}, map, worldAt(atSeconds(0), bodies)),
+            ForceReady{}, map, worldAt(atSeconds(0), bodies))
+            .next;
+    MatchState const start = step(forced, {}, map, worldAt(atSeconds(0), bodies)).next;
+    TickPoint const end = readyLiveTick(duelRules());
 
     MatchStep const early = step(start, {}, map, worldAt(oneTickBefore(end), bodies));
     EXPECT_EQ(early.next.phase, MatchPhase::k_warmup);
@@ -1097,8 +1117,8 @@ TEST(StepMatchTest, ADecidingCarriedFlagHoldsTheMatchUntilItIsDropped) {
 // stepMatch: round-based live
 // ============================================================================
 
-// A round-based match gone live at t = 1 s with the ladder's front `team_count` duelists on
-// teams 1..n, every entrant with a body.
+// A round-based match forced ready and gone live at readyLiveTick with the ladder's front
+// `team_count` duelists on teams 1..n, every entrant with a body.
 struct LiveRound {
     GameMap map;
     std::vector<PlayerState> bodies;
@@ -1116,8 +1136,8 @@ struct LiveRound {
             }
         }
         match = roundBasedWithLadder(rules, ladder, map, worldAt(atSeconds(0), bodies));
-        now = atSeconds(rules.warmup_s);
-        match = step(match, {}, map, world()).next;
+        now = readyLiveTick(rules);
+        match = readyThroughCountdown(match, map, bodies).next;
         EXPECT_EQ(match.phase, MatchPhase::k_live);
     }
     WorldState world() const { return worldAt(now, bodies); }
@@ -1395,7 +1415,7 @@ TEST(StepMatchTest, ARoundStartAtTheMiddleFrontAddsNoProtector) {
     MatchState const start =
         roundBasedWithLadder(sliceWarsRules(), {1, 2}, map, worldAt(atSeconds(0), bodies));
     ASSERT_FALSE(sliceWarsDefendingTeam(*sliceWarsFront(start), map.zones.size()).has_value());
-    MatchStep const out = step(start, {}, map, worldAt(atSeconds(1), bodies));
+    MatchStep const out = readyThroughCountdown(start, map, bodies);
     ASSERT_EQ(out.next.phase, MatchPhase::k_live);
     EXPECT_EQ(countEdits<AddDeployable>(out.edits), 0u);
 }
@@ -1759,7 +1779,12 @@ void playToNextSet(LiveRound& r) {
     r.match = step(r.match, {}, r.map, r.world()).next;  // the warmup promotion
     r.bodies.clear();
     for (std::uint64_t const id : r.match.queue) r.bodies.push_back(body(id, teamOf(r.match, id)));
-    r.now = atNs(toNanos(r.now) + r.match.rules.warmup_s * k_second_ns);
+    std::int64_t const wait_s = std::max<std::int64_t>(
+        0, static_cast<std::int64_t>(r.match.rules.warmup_s) - k_ready_countdown_s);
+    r.match = act(r.match, ForceReady{}, r.map, r.world()).next;
+    r.now = atNs(toNanos(r.now) + wait_s * k_second_ns);
+    r.match = step(r.match, {}, r.map, r.world()).next;  // the ready countdown starts
+    r.now = atNs(toNanos(r.now) + k_ready_countdown_s * k_second_ns);
     r.match = step(r.match, {}, r.map, r.world()).next;
     ASSERT_EQ(r.match.phase, MatchPhase::k_live);
 }
@@ -1856,12 +1881,12 @@ TEST(StepMatchTest, TheMapClockDuringWarmupEndsTheMapIntoIntermission) {
 }
 
 TEST(StepMatchTest, TheMapClockDuringIntermissionEndsTheMapAndRestartsTheIntermission) {
-    ModeRules rules = duelMapRules(0, 3);
+    ModeRules rules = duelMapRules(0, 6);
     rules.intermission_s = 100;
     LiveRound r(rules, {1, 2});
     winRound(r, 1, 2);
     ASSERT_EQ(r.match.phase, MatchPhase::k_intermission);
-    r.now = atSeconds(3);
+    r.now = atSeconds(6);
     MatchStep const out = step(r.match, {}, r.map, r.world());
     EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
     EXPECT_EQ(out.next.phase_start_tick, r.now);
@@ -1871,8 +1896,8 @@ TEST(StepMatchTest, TheMapClockDuringIntermissionEndsTheMapAndRestartsTheIntermi
 }
 
 TEST(StepMatchTest, TheMapClockOnAPlayOutSetsMapDecidingAndPlaysOn) {
-    LiveRound r(duelMapRules(0, 3), {1, 2});
-    r.now = oneTickBefore(atSeconds(3));
+    LiveRound r(duelMapRules(0, 6), {1, 2});
+    r.now = oneTickBefore(atSeconds(6));
     MatchStep const out = r.advance();  // nobody has a set: both duelists lead
     EXPECT_TRUE(out.next.map_deciding);
     EXPECT_FALSE(out.next.map_over);
@@ -2301,10 +2326,12 @@ TEST(ReadyClearingTest, AFullMatchEndsBackInWarmupWithNothingReady) {
     m = act(m, ForceReady{}, map, world).next;
     ASSERT_TRUE(isReady(m, 1));
     m = step(m, {}, map, world).next;
+    world.tick = readyLiveTick(rules);
+    m = step(m, {}, map, world).next;
     ASSERT_EQ(m.phase, MatchPhase::k_live);
     m = step(m, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world).next;
     ASSERT_EQ(m.phase, MatchPhase::k_intermission);
-    world.tick = atSeconds(rules.intermission_s);
+    world.tick = atNs(toNanos(world.tick) + rules.intermission_s * k_second_ns);
     m = step(m, {}, map, world).next;
     ASSERT_EQ(m.phase, MatchPhase::k_warmup);
     EXPECT_TRUE(m.ready.empty());
