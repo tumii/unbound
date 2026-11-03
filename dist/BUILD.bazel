@@ -11,7 +11,10 @@ package(default_visibility = ["//visibility:private"])
 # flattening for free.
 pkg_files(
     name = "data_maps",
-    srcs = ["//maps:all_fpsmaps"],
+    srcs = [
+        "//maps:all_fpsmaps",
+        "//maps:internal_maps",
+    ],
     prefix = "unbound/maps",
     strip_prefix = strip_prefix.from_pkg(),
 )
@@ -97,7 +100,7 @@ pkg_zip(
     srcs = [":data"],
 )
 
-# Asserts :data_zip's entry list against the same //maps:all_fpsmaps,
+# Asserts :data_zip's entry list against the same //maps:all_fpsmaps, //maps:internal_maps,
 # //sounds:voice_samples and //configs:default_cfgs labels the packaging rules above read, rather than a
 # hard-coded file list -- see the test's own docstring.
 py_test(
@@ -107,6 +110,7 @@ py_test(
         ":data_zip",
         "//configs:default_cfgs",
         "//maps:all_fpsmaps",
+        "//maps:internal_maps",
         "//sounds:voice_samples",
     ],
     legacy_create_init = False,

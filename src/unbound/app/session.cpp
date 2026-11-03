@@ -906,7 +906,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setSliceViewAllowed(serve_settings.slice_view_allowed);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/false);
-    host.setMapCatalog(discoverMapNames(platform::resolveRuntimePath("maps")));
+    host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
@@ -1286,8 +1286,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // own bot placement/sound production must read the CURRENT one too.
     std::optional<GameMap> owned_map;
     GameMap const* active_map = map;
-    std::vector<std::string> const map_names =
-        discoverMapNames(platform::resolveRuntimePath("maps"));
+    MapCatalog const map_catalog = discoverMapCatalog(platform::resolveRuntimePath("maps"));
     session_view.setSession(SessionInfo{false, respawn_delay_s, 0.0, map_name},
                             mode_rules.team_count);
     std::string loaded_map_name = std::move(map_name);
@@ -1724,8 +1723,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
             last_chat_request_id = chat_request.request_id;
             std::vector<CommandPlayer> const players = localCommandPlayers(server);
-            CommandContext const context{map_names, players, server.modeRules(), bot_roster.size(),
-                                         mapHostsSliceWars(*active_map)};
+            CommandContext const context{
+                map_catalog.listed, map_catalog.all,   players,
+                server.modeRules(), bot_roster.size(), mapHostsSliceWars(*active_map)};
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
                 server, k_ego_agent_id, chat_request.scope, chat_request.text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {
@@ -2086,7 +2086,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // player (listen-server).
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/true);
-    host.setMapCatalog(discoverMapNames(platform::resolveRuntimePath("maps")));
+    host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;

@@ -23,6 +23,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
@@ -253,9 +254,11 @@ class GameHost {
     ///   drained, so each is returned once.
     [[nodiscard]] std::vector<VoiceDelivery> takeLocalVoiceLines();
 
-    /// \brief The map stems `/map` may list/switch to (world/map_catalog.hpp's
-    ///   discoverMapNames), captured once like setRespawnDelay.
-    void setMapCatalog(std::vector<std::string> map_names) { m_map_names = std::move(map_names); }
+    /// \brief The maps commands may list and switch to (world/map_catalog.hpp's
+    /// discoverMapCatalog),
+    ///   captured once like setRespawnDelay: `/map` and `/force map` see `catalog.listed`,
+    ///   `/dev_test_map` sees `catalog.all`.
+    void setMapCatalog(MapCatalog catalog) { m_map_catalog = std::move(catalog); }
 
     /// \brief Switches the served session to `map`: resets the server world (see
     ///   GameServer::resetWorld), announces it as "maps/<map_name>.fpsmap" (serverInfo()'s own
@@ -684,7 +687,7 @@ class GameHost {
     // See setSliceViewAllowed.
     bool m_slice_view_allowed = true;
     // See setMapCatalog.
-    std::vector<std::string> m_map_names;
+    MapCatalog m_map_catalog;
     std::vector<PendingCommand> m_pending_commands;
     std::size_t m_command_bot_count = 0;
     bool m_map_hosts_slice_wars = false;

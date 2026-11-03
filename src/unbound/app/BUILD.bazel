@@ -1259,6 +1259,7 @@ cc_binary(
     srcs = ["main.cpp"],
     data = [
         "//maps:all_fpsmaps",
+        "//maps:internal_maps",
         "//sounds:voice_samples",
     ],
     visibility = ["//visibility:public"],
@@ -1387,7 +1388,10 @@ cc_binary(
 cc_binary(
     name = "server_main",
     srcs = ["server_main.cpp"],
-    data = ["//maps:all_fpsmaps"],
+    data = [
+        "//maps:all_fpsmaps",
+        "//maps:internal_maps",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":cli_args",

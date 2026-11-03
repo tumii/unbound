@@ -257,7 +257,8 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
             latched_bots += static_cast<std::size_t>(spawn->count);
         }
     }
-    CommandContext const context{m_map_names,
+    CommandContext const context{m_map_catalog.listed,
+                                 m_map_catalog.all,
                                  players,
                                  m_server.modeRules(),
                                  m_command_bot_count + latched_bots,

@@ -16,6 +16,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -599,6 +600,35 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     EXPECT_EQ(countLeft(rig.match_events, b.agent_id), 1u);
     EXPECT_EQ(rig.host.joinerCount(), 1u);
     EXPECT_TRUE(a.refusals.empty());
+}
+
+TEST(GameHostCommandsTest, SmokeInternalMapsReachableOnlyThroughDevTestMap) {
+    // A fresh host per line, so the chat rate limit never interferes.
+    auto joined_rig = [](Rig& rig, Peer& a) {
+        rig.host.setMapCatalog(MapCatalog{.listed = {"cave"}, .all = {"cave", "testbed"}});
+        rig.join(a, {&a});
+    };
+    {
+        Rig rig(egoWorld());
+        Peer a{&rig.link.client()};
+        joined_rig(rig, a);
+        ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+        rig.say(a, {&a}, "/force map testbed");
+        EXPECT_TRUE(rig.host.takePendingCommands().empty());
+        EXPECT_TRUE(heard(a, "no map matches 'testbed'"));
+    }
+    {
+        Rig rig(egoWorld());
+        Peer a{&rig.link.client()};
+        joined_rig(rig, a);
+        ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+        rig.say(a, {&a}, "/dev_test_map testbed");
+        std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+        ASSERT_EQ(pending.size(), 1u);
+        EXPECT_EQ(pending[0].from_agent, a.agent_id);
+        ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));
+        EXPECT_EQ(std::get<ChangeMapCommand>(pending[0].command).stem, "testbed");
+    }
 }
 
 }  // namespace

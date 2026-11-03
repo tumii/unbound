@@ -119,6 +119,21 @@ CommandReply runMap(ChatCommand const& command, CommandContext const& context) {
     return CommandReply{joinNamesIntoLines("maps: ", matches), std::nullopt};
 }
 
+CommandReply runDevTestMap(ChatCommand const& command, CommandContext const& context) {
+    if (command.args.empty()) {
+        std::vector<std::string> const names(context.all_map_names.begin(),
+                                             context.all_map_names.end());
+        return CommandReply{joinNamesIntoLines("maps: ", names), std::nullopt};
+    }
+    std::string const& needle = command.args.front();
+    std::vector<std::string> const matches = matchMapNames(context.all_map_names, needle);
+    if (matches.size() == 1) {
+        return accepted("changing map to " + matches.front(), ChangeMapCommand{matches.front()});
+    }
+    if (matches.empty()) return refusal("no map matches '" + needle + "'");
+    return CommandReply{joinNamesIntoLines("matches: ", matches), std::nullopt};
+}
+
 CommandReply runMode(CommandContext const& context) {
     std::vector<std::string> names;
     for (ModeKind const kind : k_all_mode_kinds) names.emplace_back(modeName(kind));
@@ -287,6 +302,7 @@ CommandReply runRecord(ChatCommand const& command, CommandContext const& context
 CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& context) {
     if (command.name == "help") return runHelp();
     if (command.name == "map") return runMap(command, context);
+    if (command.name == "dev_test_map") return runDevTestMap(command, context);
     if (command.name == "mode") return runMode(context);
     if (command.name == "record") return runRecord(command, context);
     if (command.name == "forfeit") return CommandReply{{}, ForfeitCommand{context.sender}};
