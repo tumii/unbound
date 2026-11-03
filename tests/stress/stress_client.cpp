@@ -249,6 +249,9 @@ void StressClient::processDatagrams() {
                             team_req.kind = TeamRequestKind::k_join_team;
                             team_req.team_id = m_config.team_id;
                             m_reliable.send(encodeTeamRequest(team_req));
+                            for (auto const& dg : m_reliable.drainOutgoing(m_tick)) {
+                                m_link.send(dg);
+                            }
                             m_state = State::k_spawning;
                             sendSpawnRequest();
                             m_last_spawn_request = std::chrono::steady_clock::now();

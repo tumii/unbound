@@ -112,19 +112,19 @@ struct Rig {
         }
     }
 
-    // Hello -> spawned Welcome, optionally named and on a team.
+    // Hello (and the team pick, when given) -> spawned Welcome, optionally named.
     void join(Peer& peer, std::vector<Peer*> const& everyone, std::string const& name = "",
               std::optional<std::uint8_t> team = std::nullopt) {
         peer.link->send(encodeHello());
+        if (team) {
+            peer.stream.send(
+                encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
+        }
         for (int t = 0; t < 200 && peer.agent_id == k_unspawned_agent_id; ++t) pump(everyone);
         peer.wants_body = false;
         if (!name.empty())
             peer.link->send(
                 encodePlayerInfo(AgentIdentity{.name = name, .body_color = {1, 2, 3, 255}}));
-        if (team) {
-            peer.stream.send(
-                encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
-        }
         pump(everyone, 6);
     }
 
