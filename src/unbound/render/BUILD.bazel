@@ -2063,6 +2063,7 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":faction_style",
+        ":flag_mesh",
         ":fov",
         ":glow",
         ":glow_tuning",

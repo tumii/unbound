@@ -35,6 +35,7 @@
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/flag_mesh.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
@@ -173,6 +174,8 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 struct SuitMeshUpload {
     std::vector<render3d::EntityMeshData> meshes;
     std::array<render::SuitMeshTable, render::k_faction_count> tables;
+    /// \brief Each faction's `buildFlagMesh` index in `meshes`, `Faction` order.
+    std::array<std::size_t, render::k_faction_count> flag_mesh{};
 };
 
 /// \brief Per suit (light, medium, heavy, in that order) and per faction (`Faction` order), unless
@@ -188,6 +191,7 @@ struct SuitMeshUpload {
 ///   `pod_mesh[s]` are their indices in `meshes`; `clearance[s]` is `buildThrusterClearance(suit,
 ///   k_thruster_flame_length_mm)`. Every member but `base_mesh`, `armor_mesh`, `shell_mesh`,
 ///   `optics_mesh` and `faction` is equal across `tables`; `tables[i].faction` is `Faction(i)`.
+///   Last, `buildFlagMesh(Faction(f))` per faction in `Faction` order, `flag_mesh[f]` its index.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
     render::SuitMeshTable& first = upload.tables[0];
@@ -267,6 +271,10 @@ struct SuitMeshUpload {
         table.arm = first.arm;
         table.faction = static_cast<render::Faction>(f);
     }
+    for (std::size_t f = 0; f < render::k_faction_count; ++f) {
+        upload.flag_mesh[f] = upload.meshes.size();
+        upload.meshes.push_back(render3d::buildFlagMesh(static_cast<render::Faction>(f)));
+    }
     return upload;
 }
 
@@ -296,6 +304,7 @@ class Renderer3d final : public Renderer {
                             render3d::k_depth_format, map);
         SuitMeshUpload suit_meshes = buildSuitMeshUpload();
         m_suit_meshes = suit_meshes.tables;
+        m_flag_meshes = suit_meshes.flag_mesh;
         m_entity.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
                          std::array<render3d::EntityRenderer::CapsuleDims,
                                     render3d::EntityRenderer::k_suit_mesh_count>{
@@ -1452,7 +1461,9 @@ class Renderer3d final : public Renderer {
             // carried one draws at its holder's held pose (heldFlagPose), ego included -- in first
             // person the patch is what the player sees. A holder not found among the drawn agents
             // (a stale snapshot mid-transition) skips that one flag. The patch glows (k_bright) in
-            // its team's effect colour in every phase.
+            // its team's effect colour in every phase. The pole and T-bar are one rigid draw of the
+            // team's faction flag mesh (buildFlagMesh) on the pose's frame: body in the team
+            // colour, marks glowing in the player colour.
             for (std::size_t flag_index = 0; flag_index < s.flags.size(); ++flag_index) {
                 FlagState const& flag = s.flags[flag_index];
                 FlagPose pose;
@@ -1469,21 +1480,18 @@ class Renderer3d final : public Renderer {
                         static_cast<double>(toMillimeters(flag.live.position.z))});
                 }
                 Vec3 const pole_bottom = toVec3(pose.pole_bottom);
-                Vec3 const pole_top = toVec3(pose.pole_top);
-                Vec3 const pole_center{(pole_bottom.x + pole_top.x) * 0.5,
-                                       (pole_bottom.y + pole_top.y) * 0.5,
-                                       (pole_bottom.z + pole_top.z) * 0.5};
                 Vec3 const up{0.0, 0.0, 1.0};
-                Vec3 const pole_axis = normalized(pole_top - pole_bottom);
-                m_entity->addOrientedCylinder(
-                    pole_center, pole_axis, toMillimetersF64(k_flag_pole_radius_mm),
-                    toMillimetersF64(k_flag_pole_height_mm) * 0.5, k_flag_stand_color);
+                Vec3 const pole_axis = normalized(toVec3(pose.pole_top) - pole_bottom);
                 Vec3 const tbar_axis = toVec3(pose.tbar_axis);
-                m_entity->addOrientedCylinder(
-                    pole_top, tbar_axis, toMillimetersF64(k_flag_pole_radius_mm),
-                    toMillimetersF64(k_flag_tbar_width_mm) * 0.5, k_flag_stand_color);
-                SDL_FColor const patch_color =
-                    opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
+                ResolvedColors const team = paletteTeam(palette, flag.spawn.team_id);
+                render::Faction const faction = render::factionOfTeam(flag.spawn.team_id);
+                m_entity->addRigidMesh(
+                    m_flag_meshes[render::factionIndex(faction)], pole_bottom, tbar_axis, pole_axis,
+                    toVec3(pose.patch_normal),
+                    render::suitMeshPalette(opaqueSdlColor(team.team), opaqueSdlColor(team.player),
+                                            opaqueSdlColor(team.effect)),
+                    render3d::flagMarkGlow(faction), render3d::flagSkinPattern(faction));
+                SDL_FColor const patch_color = opaqueSdlColor(team.effect);
                 // addOrientedBox pairs half_extents_mm with (right, up, forward) -- the patch is a
                 // vertical square hanging from the T-bar, so `forward` (tbar_axis) and `up` each
                 // get the full half-width and only `right` (patch_normal, the thin axis) gets the
@@ -2185,6 +2193,9 @@ class Renderer3d final : public Renderer {
     BodyMotionHold m_body_motion_hold;
     render::DebrisField m_debris;
     std::array<render::SuitMeshTable, render::k_faction_count> m_suit_meshes;
+    /// \brief Each faction's `buildFlagMesh` index in the entity renderer's meshes, `Faction`
+    /// order.
+    std::array<std::size_t, render::k_faction_count> m_flag_meshes{};
     /// Declared after `m_map`, so it is destroyed (and its thread joined) first.
     std::optional<render::DebrisWorker> m_debris_worker;
     int m_width = 0;
