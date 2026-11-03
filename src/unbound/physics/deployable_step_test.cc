@@ -877,6 +877,51 @@ TEST(StepMineTest, AnAgentOutsideTheCaptureRadiusMovingAwayWithoutEverAlertingDo
     EXPECT_FALSE(tick.next.live.mine_alert);
 }
 
+// The placer gets no grace: standing inside the capture radius through the arming tick, the
+// owner is tracked like anyone else and sets the mine off by walking out.
+TEST(StepMineTest, PlacerInsideTheCaptureRadiusWhenTheMineArmsSetsItOffByWalkingAway) {
+    DeployableState mine = makeMine(0.0);
+    mine.spawn.owner = 1;
+    mine.live.mine_arm_remaining_ns = k_mine_test_dt;  // the next tick arms it
+    double const inside_x = captureRadiusMm() / 2.0 + lightSuitRadiusMm();
+    PlayerState const placer = makeAgentAt(inside_x);
+    ASSERT_EQ(placer.spawn.agent_id, mine.spawn.owner);
+
+    MineTick const arming = stepMine(mine, {placer}, tickFromNanos(0), k_mine_test_dt);
+    ASSERT_TRUE(arming.next.live.mine_armed) << "test setup: this tick arms the mine";
+    ASSERT_FALSE(arming.detonate);
+
+    MineTick const alerted =
+        stepMine(arming.next, {placer}, tickFromNanos(k_physics_tick_ns), k_mine_test_dt);
+    EXPECT_TRUE(alerted.next.live.mine_alert) << "the placer is tracked like anyone else";
+    EXPECT_FALSE(alerted.detonate);
+
+    MineTick const walked_out = stepMine(alerted.next, {makeAgentAt(inside_x + 500.0)},
+                                         tickFromNanos(2 * k_physics_tick_ns), k_mine_test_dt);
+    EXPECT_TRUE(walked_out.detonate) << "walking away after the alert sets the mine off";
+}
+
+// The twin: a placer already outside the capture radius when the mine arms can walk away freely.
+TEST(StepMineTest, PlacerOutsideTheCaptureRadiusWhenTheMineArmsWalksAwayWithoutAnAlert) {
+    DeployableState mine = makeMine(0.0);
+    mine.spawn.owner = 1;
+    mine.live.mine_arm_remaining_ns = k_mine_test_dt;
+    double const outside_x = captureRadiusMm() + lightSuitRadiusMm() + 100.0;
+
+    MineTick const arming =
+        stepMine(mine, {makeAgentAt(outside_x)}, tickFromNanos(0), k_mine_test_dt);
+    ASSERT_TRUE(arming.next.live.mine_armed) << "test setup: this tick arms the mine";
+
+    DeployableState current = arming.next;
+    for (int t = 1; t <= 3; ++t) {
+        MineTick const tick = stepMine(current, {makeAgentAt(outside_x + 500.0 * t)},
+                                       tickFromNanos(t * k_physics_tick_ns), k_mine_test_dt);
+        EXPECT_FALSE(tick.next.live.mine_alert) << "tick " << t;
+        EXPECT_FALSE(tick.detonate) << "tick " << t;
+        current = tick.next;
+    }
+}
+
 TEST(StepMineTest, ArmedContactDetonatesRegardlessOfPriorAlertState) {
     DeployableState const mine = makeArmedMine(0.0);
     std::vector<PlayerState> const agents = {makeAgentAt(0.0)};  // standing right on it
