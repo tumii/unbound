@@ -4331,7 +4331,8 @@ TEST(GameServerOvertimeTest, OvertimeClearsOnTheNextMatchAndOnSetModeRules) {
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
     ASSERT_EQ(server.overtime(), OvertimeKind::k_sudden_death);
     server.setModeRules(server.modeRules());
-    EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "/restart and /mode go through here";
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none)
+        << "/force restart and /force mode go through here";
 
     ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 10));
     ASSERT_TRUE(tickUntilOvertimeChangesOrMatchEnds(server, k_regular_clock_budget_ticks).changed);
@@ -4346,7 +4347,7 @@ TEST(GameServerOvertimeTest, OvertimeClearsOnResetWorld) {
     WorldState fresh;
     fresh.rules.slice = Slice{};
     server.resetWorld(server.map(), fresh);
-    EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "/map goes through here";
+    EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "/force map goes through here";
 }
 
 TEST(GameServerOvertimeTest, EveryPresetButCtfAndTdmHasNoOvertime) {

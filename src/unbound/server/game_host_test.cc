@@ -2946,9 +2946,9 @@ TEST(GameHostChatRateTest, ACommandInsideTheCooldownIsNotRun) {
     rig.step(5);
     (void)rig.host.takePendingCommands();
 
-    rig.sayAll(rig.a, {"hello", "/restart"});
+    rig.sayAll(rig.a, {"hello", "/force restart"});
     rig.step(10);
-    EXPECT_TRUE(rig.host.takePendingCommands().empty()) << "a refused /restart was queued";
+    EXPECT_TRUE(rig.host.takePendingCommands().empty()) << "a refused /force restart was queued";
     std::vector<ChatLine> const private_a = fromServer(rig.a);
     ASSERT_EQ(private_a.size(), 1U);
     EXPECT_EQ(private_a[0].text.rfind(k_wait_prefix, 0), 0U) << private_a[0].text;
