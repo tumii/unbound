@@ -464,7 +464,7 @@ void resetMatchStatsTable(MatchStatsTable& table) {
     table.rows.clear();
 }
 
-void clearStatsMemoryWindows(StatsMemory& memory) {
+void clearStatsLivesAndWindows(StatsMemory& memory) {
     memory.lives.clear();
     memory.damage_windows.clear();
     memory.last_grab_by_team.fill(std::nullopt);
