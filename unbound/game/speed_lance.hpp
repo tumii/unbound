@@ -23,6 +23,8 @@ inline constexpr Speed k_speed_lance_one_shot_speed = (300.0 / 3.6) * m / s;
 /// \brief The suit `k_speed_lance_one_shot_speed` is defined against.
 inline constexpr suit::SuitType k_speed_lance_reference_suit = suit::SuitType::k_heavy;
 
+}  // namespace game
+
 namespace detail {
 
 /// \brief The speed term's coefficient `c` in hp per (m/s)^2: `(A + r -
@@ -38,6 +40,8 @@ namespace detail {
 }
 
 }  // namespace detail
+
+inline namespace game {
 
 /// \brief Armour damage (before the target's `armor_damage_reduction`) of a speed lance hit at
 ///   closing speed `closing`: `k_speed_lance_base_hitpoints + floor(c * closing^2 + 0.5)`, with
