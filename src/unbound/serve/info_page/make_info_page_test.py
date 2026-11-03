@@ -40,7 +40,7 @@ def weapon(name, family=None, category='medium', **fields):
         'blast_delay_s': 0, 'shot_hp': 10, 'dps': 100, 'splash_dps': 0,
         'color': '#808080', 'graphed': True,
         'shot_ticks': [0, 10], 'blast_delay_ticks': 0, 'impact_delay_ticks': 0,
-        'arm_delay_s': 0,
+        'arm_delay_s': 0, 'pouch_shots': [], 'pouch_refill_s': 0,
         'fuse_after_impact_s': 0, 'bounce_window_s': 0, 'hard_fuse_s': 0,
         'to_kill': [10, 20, 30], 'ttk_s': [0.9, 1.9, 2.9],
     }
@@ -559,23 +559,23 @@ class WeaponTableTest(unittest.TestCase):
         self.assertEqual((row['DpS'], row['Splash']), ('150', '100'))
         self.assertEqual(table.header.index('Splash'), table.header.index('DpS') + 1)
 
-    def test_a_row_without_a_blast_has_a_blank_splash_cell(self):
+    def test_a_row_without_a_blast_has_a_dash_splash_cell(self):
         table = self.table([weapon('gun_m', 'gun', dps=100, splash_dps=0)])
         row = dict(zip(table.header, self.row_named(table, 'Gun M')))
-        self.assertEqual((row['DpS'], row['Splash']), ('100', ''))
+        self.assertEqual((row['DpS'], row['Splash']), ('100', '–'))
 
     def test_a_row_without_dps_has_neither_cell(self):
         table = self.table([weapon('rail', 'rail', 'arm', dps=0, splash_dps=0)])
         row = dict(zip(table.header, self.row_named(table, 'Rail')))
-        self.assertEqual((row['DpS'], row['Splash']), ('', ''))
+        self.assertEqual((row['DpS'], row['Splash']), ('–', '–'))
 
-    def test_a_payload_row_is_as_wide_as_the_header_with_both_dps_cells_blank(self):
+    def test_a_payload_row_is_as_wide_as_the_header_with_both_dps_cells_dashed(self):
         rows = [weapon('grenade_a', 'grenade_a', 'arm', projectile='grenade', payload='boom',
                        payload_display='Boom', blast_hp=50)]
         table = self.table(family('blaster') + rows)
         self.assertEqual([len(r) for r in table.rows], [len(table.header)] * len(table.rows))
         row = dict(zip(table.header, self.row_named(table, 'Boom payload')))
-        self.assertEqual((row['DpS'], row['Splash']), ('', ''))
+        self.assertEqual((row['DpS'], row['Splash']), ('–', '–'))
 
     def test_ttk_columns_follow_the_suits_given(self):
         two = [{'name': 'x', 'display_name': 'Xeno', 'kill_hp': 1, 'armor': 1,
@@ -633,16 +633,18 @@ class WeaponTableTest(unittest.TestCase):
         table = self.table(weapons)
         self.assertEqual([r[0] for r in table.rows], ['Blaster S', 'Blaster M', 'Blaster L'])
 
-    def test_a_zero_value_leaves_its_cell_blank(self):
+    def test_a_zero_value_reads_a_dash_and_notes_stay_empty(self):
         table = self.table([weapon('bare_m', 'bare', dps=0, speed_kmh=0, blast_radius_m=0,
                                    cooldown_s=0, impact_hp=0, blast_hp=0, hit_impulse=0,
                                    blast_push=0, shot_ticks=[], graphed=False,
                                    to_kill=[0, 0, 0], ttk_s=[-1, -1, -1])])
         row = dict(zip(table.header, self.row_named(table, 'Bare M')))
+        notes = row.pop('Notes')
         del row['Name'], row['Cat']
-        self.assertEqual(set(row.values()), {''})
+        self.assertEqual(notes, '')
+        self.assertEqual(set(row.values()), {'–'})
 
-    def test_chassis_that_disagree_show_a_range_and_a_blank_v(self):
+    def test_chassis_that_disagree_show_a_range_and_a_dash_v(self):
         rows = [weapon('grenade_a', 'grenade_a', 'arm', projectile='grenade', payload='boom',
                        payload_display='Boom', blast_hp=50, blast_push=7),
                 weapon('mine_a', 'mine_a', 'arm', projectile='mine', behavior='mine',
@@ -651,7 +653,7 @@ class WeaponTableTest(unittest.TestCase):
         table = self.table(rows)
         row = dict(zip(table.header, self.row_named(table, 'Boom payload')))
         self.assertEqual(row['Cat'], 'Arm')
-        self.assertEqual(row['V'], '')
+        self.assertEqual(row['V'], '–')
         self.assertEqual(row['DpP'], '50–80')
         self.assertIn('7', row['FpP'])
         self.assertNotIn('–', row['FpP'])
