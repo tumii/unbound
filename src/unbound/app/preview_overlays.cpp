@@ -88,7 +88,7 @@ LaserPart buildLaserPart(PreviewOverlayInputs const& inputs, FrameScene const& s
         toRenderMm(hit.end),
         RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g, scene.ego_colors.player.b,
                     1.0f},
-        inputs.ego.spawn.agent_id};
+        inputs.ego.spawn.agent_id, hit.hit};
     if (!hit.agent_id.has_value()) return part;
     for (PlayerState const& agent : world.agents) {
         if (agent.spawn.agent_id != *hit.agent_id) continue;
@@ -125,7 +125,7 @@ LiveBeam buildLiveBeam(PreviewOverlayInputs const& inputs, FrameScene const& sce
         toRenderMm(hit.end),
         RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g, scene.ego_colors.player.b,
                     1.0f},
-        inputs.ego.spawn.agent_id};
+        inputs.ego.spawn.agent_id, hit.hit};
     if (hit.agent_id.has_value() &&
         std::ranges::any_of(world.agents, [&hit](PlayerState const& agent) {
             return agent.spawn.agent_id == *hit.agent_id;
@@ -196,8 +196,8 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs, FrameScene const&
         part.agent_beams.push_back(MarkerBeam{
             toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick, BodyMotion{},
                                        presentationIn(inputs, agent.spawn.agent_id))),
-            toRenderMm(hit.end), RenderColor{color.r, color.g, color.b, 1.0f},
-            agent.spawn.agent_id});
+            toRenderMm(hit.end), RenderColor{color.r, color.g, color.b, 1.0f}, agent.spawn.agent_id,
+            hit.hit});
     }
     for (DeployableState const& turret : world.deployables) {
         if (turret.spawn.kind != DeployableKind::k_marker_turret || turret.live.hitpoints <= 0)

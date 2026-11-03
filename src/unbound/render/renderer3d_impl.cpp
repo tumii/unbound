@@ -1762,6 +1762,8 @@ class Renderer3d final : public Renderer {
                 }
                 render::addMarkerBeam(*m_entity, drawn, cam.position,
                                       grapple_line_viewport_px_per_radian);
+                render::addLaserHitDot(*m_entity, drawn, cam.position,
+                                       grapple_line_viewport_px_per_radian);
             }
             if (s.grapple_aim.has_value()) render::addGrappleAim(*m_entity, *s.grapple_aim);
 

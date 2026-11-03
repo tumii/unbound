@@ -982,6 +982,24 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian);
 
+/// \brief Draws the wrist laser's hit dot: an opaque, emissive sphere in
+///   `fullValueColor(beam.color)` centred `radius` short of `beam.end_mm` on the line from
+///   `camera_pos_mm` to `beam.end_mm` (at `beam.end_mm` when the two coincide), with glow
+///   `k_glow_peak_marker_beam`, its radius `max(k_grapple_line_min_radius_mm, d *
+///   k_laser_dot_target_px / 2 / viewport_px_per_radian)` with d = max(|end_mm - camera_pos_mm|,
+///   k_grapple_line_min_camera_distance_mm), so it is `k_laser_dot_target_px` wide on screen at any
+///   distance; nothing unless `beam.wrist_agent` is set and `beam.hit`. With the renderer's glow
+///   percent at 0 the glow is ignored, as for the beam.
+/// \pre `viewport_px_per_radian > 0`.
+/// \detail The radius scales with the camera distance so the sphere's angular size, and with it
+///   its on-screen width, stays fixed; the floors keep it from vanishing at the camera. Pulling
+///   the centre toward the camera by the radius puts the sphere's far point at `end_mm` and keeps
+///   it at the same screen position as `end_mm`; a surface facing the camera leaves the sphere
+///   wholly in front of it, while at a grazing view the surface can hide part of it.
+void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
+                    double viewport_px_per_radian);
+
 /// \brief `beam` with its start moved to the front face of the wrist laser box as drawn this
 ///   frame: the beam starts at `wristLaserPoint` of the interpolated agent at the drawn pose time,
 ///   on the body as the renderer draws it this frame.
