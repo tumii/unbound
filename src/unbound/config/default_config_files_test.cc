@@ -201,5 +201,21 @@ TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameCon
     EXPECT_EQ(d.bind_view_first.primary, input.config.bind_view_first.primary);
 }
 
+// The shipped server file hosts the same match as the compiled fallback: duel on drop, no bots
+// (parsed over a base that differs in all three, so each value comes from the file).
+TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultDuelOnDropWithNoBots) {
+    GameConfig base;
+    base.map_path = "maps/other.fpsmap";
+    base.game_mode = "tdm";
+    base.bots = GameConfig{}.bots + 4;
+    DomainParseResult const server = parseGameConfigDomain(
+        ConfigSection::k_server, readFile(defaultCfgPath(ConfigSection::k_server)), base);
+    ASSERT_TRUE(server.ok());
+    GameConfig const d{};
+    EXPECT_EQ(server.config.map_path, d.map_path);
+    EXPECT_EQ(server.config.game_mode, d.game_mode);
+    EXPECT_EQ(server.config.bots, d.bots);
+}
+
 }  // namespace
 }  // namespace unbound
