@@ -1,7 +1,7 @@
 # SW building and leaky pipe: leftovers from review and art critique
 
 Area: maps/tutorial
-Where: `maps/tutorial_source/gen_tutorial.py` (`leaky_pipe`, `booth_pads`, `sw_building`), `src/unbound/tutorial/map_test.cc`
+Where: `maps/tutorial_source/gen_tutorial.py` (`leaky_pipe`, `booths`, `booth_stands`, `sw_building`), `src/unbound/tutorial/map_test.cc`
 
 - (a) Legibility (art critic): the armour booth at each strip floor's east end looks like the weapon booths apart from its tag; pipe gaps that face grey ground or buildings (the 6 o'clock gaps that drop a rider) read only as a shading change, and from outside a neighbour's open quarter seen through a gap looks like a hole; worse in the competitive flat-colour mode.
 - (b) Each segment's centre z is rounded to whole millimetres on its own, so the ride axis steps at joints: +0.667 mm (an upward ledge for a rider sliding downhill) at joints 3, 6, 9, 12 and -0.333 mm elsewhere. Probably below what the physics catches; P-MAP-25 checks for a snag.

@@ -1,7 +1,7 @@
 # Fix minimap glyph, symbol and shot rendering
 
 Area: hud/ui
-Where: render/hud.cpp drawOverviewAgentSymbol and its two renderer twins; minimap symbols; minimap FOV wedge; minimap glyph; minimap flag glyph; OverviewShot, OverviewBlast; minimap flag icon, free flag pose
+Where: render/hud.cpp drawOverviewAgentSymbol and its two renderer twins; minimap symbols; minimap FOV wedge; minimap glyph; minimap flag glyph; minimap flag icon, free flag pose
 
 One unit of work: fix minimap glyph, symbol and shot rendering. Done when every item below is fixed or explicitly decided, and tests cover the changed behaviour where practical.
 
@@ -10,6 +10,5 @@ One unit of work: fix minimap glyph, symbol and shot rendering. Done when every 
 - [ ] (c) **Minimap FOV wedge is about 8 px long at the light's glyph size and does not scale**: The FOV wedge is about 8 px long at the light's glyph size and does not scale with resolution (taste; PLAYTEST 603).
 - [ ] (d) **Viewer glyph and rays clipped at minimap panel edge when ego leaves map bounds**: Pre-existing: the viewer glyph and its rays are clipped at the minimap panel edge when the ego leaves the map bounds.
 - [ ] (e) **Carried flag's pennant reads about 100 m north of the true position**: The carried flag's pennant sits on its carrier's glyph and its bright mass reads about 100 m north of the true position at minimap scale.
-- [ ] (f) **Minimap shot and blast dots stay flat orange**: Minimap shot and blast dots stay flat orange: `OverviewShot`/`OverviewBlast` carry no payload. Carry the payload and colour them.
 - [ ] (g) **Two flag icons on the minimap right after a throw**: One tick after a side throw the minimap shows two flag icons while the world still draws the carried pose: either the free flag is drawn with the carried lean for a tick, or the minimap leads the world by one tick (medium confidence). Reproduce with `--at 700,720,...,800` on the side-throw sequence and fix the lagging side.
 - [ ] (h) **Sparse and full enemy symbols look almost alike**: An enemy with 1 to 3 quarters of information differs from a fully known one only by the 1 to 2 px suit glyph inside a dark disc, which the viewer's own symbol and view wedge often cover; enemies 20 m apart merge into one disc. The sparse/full split should read at a glance (shape or fill), on the minimap, the 3D map-select symbols and the 2D bird's-eye.

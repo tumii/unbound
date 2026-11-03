@@ -1625,7 +1625,6 @@ class Renderer3d final : public Renderer {
             render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
             if (!view_first && s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
-                // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
                 render::addSuitBody(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
                                     s.suit_model, meshesFor(s.ego), player_color,
                                     player_armor_color, player_effect_color, ego_motion,
