@@ -191,13 +191,18 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Hold E standing next to the bot: one hit of about 100 armour, then nothing until a new press. Wrong: repeated hits while held.
   - Hold E and fire, or throw: nothing leaves while E is held; both work after release. Wrong: a shot while held; Over: the gun stays locked after release.
   - Tap E as briefly as you can: the hit still lands when the bot is within reach. Wrong: taps often do nothing.
-  - Known: the hands stay off the lance.
 - P-WPN-51 Speed lance look: `./play --host`, chat `/map rolling_hills`; loadout (L) light suit, melee Speed Lance; HUD speed in km/h; graphics `self_view` med.
   - First person, standing, hold E. Correct: a thin white lance from the lower left to the crosshair, pointed, its tip on the crosshair at every pitch; three dark bands about a third of the way back from the tip; no blade swing. Release: it is gone at once. Wrong: a blade swing on press, the tip off the crosshair, bands white or another colour. Over: the lance covers the crosshair or a large part of the view.
   - Ski downhill holding E, looking along your travel. Correct: the band nearest the tip glows from about 103 km/h, the next from about 193, the last from about 300, and they go dark as you slow; from your eye you can tell one lit band from two at a glance. Wrong: a band glows standing still, the order runs from the hands toward the tip, or the bands merge into one glow. Over: bands flicker while the speed stays steady above a threshold.
   - Look backward over your travel at high speed with E held. Correct: no band glows.
-  - Third person (C) with E held: the lance passes under the left arm, white, tip 3 m out on your aim; look straight up and straight down: it stays under the left arm (Wrong: it jumps to the right side). Known: looking steeply down it passes through your own left leg (ISSUE 26-11-03-09).
+  - Third person (C) with E held: the lance passes under the left arm, white, tip 3 m out on your aim; look straight up and straight down: it stays under the left arm (Wrong: it jumps to the right side). Accepted: looking steeply down it passes through your own left leg.
   - A second player charges you with a lit lance from 20-40 m: can you see the lance and how many bands glow? (ISSUE 26-11-03-08 (a)).
+- P-WPN-52 Speed lance hold: `./play --host`, chat `/map rolling_hills`; loadout (L) light suit, melee Speed Lance, a pistol and a disc launcher; graphics `self_view` med.
+  - Third person (C), pistol drawn, hold E. Correct: the pistol snaps onto the right forearm, the left fist grips under the lance ahead of the shoulder, the right hand is palm-up under it farther forward, the lance passes under the left arm. Release: the pistol is back in the hand at once. Wrong: the pistol floats in front (on the forearm it lies across the chest: ISSUE 26-11-03-11), a hand off the lance at rest, the lance through the upper arm. Over: the hands visibly slide along or off the shaft while you turn at normal speed (a finger's width that settles when you stop is expected; ISSUE 26-11-03-12).
+  - Same with the disc launcher drawn: it goes to its tube while E is held, and is back in hand on release.
+  - First person, E held, look up and down. Correct: the hands stay on the shaft or out of view, never cover the crosshair.
+  - Heavy suit with a mortar in its large slot, mortar drawn, hold E: the mortar hangs from the large arm while E is held.
+  - A second player holds E in front of you, standing and turning: their hands stay on their lance.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.

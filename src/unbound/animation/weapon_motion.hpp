@@ -768,6 +768,7 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
 
         weapon::WeaponCategoryType const carrier =
             carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
+        // ISSUE 26-11-03-11 Decide: the side arm lies across the chest while the speed lance is out
         if (speedLanceOut(state)) {
             result[i] =
                 carrier == weapon::WeaponCategoryType::k_large
