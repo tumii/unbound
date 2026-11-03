@@ -112,3 +112,4 @@
 //src/unbound/sync:serialization_test -> //src/unbound/physics:sim  # link: step is declared in :types headers and defined in :sim
 //src/unbound/app:gait_smoke_test -> //src/unbound/physics:sim  # link: stepWorld
 //src/unbound/physics:wrist_crossbow_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
+//src/unbound/physics:left_hand_laser_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim, which also re-exports :types
