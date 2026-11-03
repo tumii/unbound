@@ -100,7 +100,7 @@ The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 a
 - D. **Info page**: `PLAN-info-page-graph-marks-and-suit-toggles.md` **ready**, `low`, independent of every other plan.
   - A graphed weapon whose colour and column repeat an earlier one's gets `o` marks; today that is the shotgun beside the pistol (26-10-31-00). A third repeat fails the build.
   - Light, Medium and Heavy checkboxes show or hide each suit's dashed line and its time-to-kill verticals (developer's request).
-- E. **Bend faceting** (`render/structure_mesh`; art critic): each bend's angle step comes from its arc length, so the outer chord stays under the cross-section's own chord (26-10-11-12). Done when `pipe_park` shots show smooth rims at 10–40 m.
+- E. **Bend faceting**: `PLAN-bend-arc-length-steps.md` **ready**, `low`, independent of every other plan. Each bend takes the fewest steps whose outer arc length is at most the cross-section's chord, at most 256 (26-10-11-12). Example: pipe_park's U corner goes from 12 to 139 steps. A new scene, `bend_a_facets.sh`, shoots it before and after at 10, 20 and 40 m.
 
 ## After those, in order
 
@@ -112,20 +112,7 @@ The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 a
 
 ## Not now
 
-- `style-the-flags.md`: one line, no content yet.
 - `MUCH-LATER-proximity-voice-chat.md`, `REDO-BROKEN--add-gamemode-slice-wars.md`, `ZZZ-housekeeping.md`: not asked for now.
 - `watch-git-lock-and-worktrees.md`: a watch item, not work.
 - `FIX-verify-map-editor-js.md`: low issues only.
 - `commands-and-voting.md`: plans 3 and 8 of the series are not ready; the developer decides whether they come before item 1.
-
-## Possibly unrecorded findings
-
-A keyword search of `docs/issues/` and `docs/STATUS.md` found nothing for these `playtest-findings-10-28.md` bullets; if that holds, the draft is their only record:
-
-- ball launcher ball gets stuck on self on the arm slot;
-- shotgun on the arm slot reloads with the left arm;
-- mortar and similar take too much screen space when moving straight;
-- leg animation reads as walking while the player is practically sprinting;
-- minimap draws the glowing outlines of buildings.
-
-(The server-address display bullet was dropped by the developer in the open-decisions review.)

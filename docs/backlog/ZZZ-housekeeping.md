@@ -14,17 +14,10 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
 * minor: 
   * evaluate: how much work would an arm server (raspi/android) be? -- and: measure the performance the current server has first (does it do superfluous work?)
   * evaluate: how to release for linux (without building there) in the best way (as portable as possible)
-  * skatepark: ragged edges at crack (screenshot_20261012_080421.png)
-  * skatepark: spawn points must be far larger (take full 20% side-length rounded corners each)
-  * build system: see to it that gtest is included as system library (should suppress the external/googletest+/googletest/include/gtest/gtest-printers.h:528:35: warning: implicit conversion from 'char8_t' to 'char32_t' may change the meaning of the represented code unit [-Wcharacter-conversion]
- etc. warnings, if that does not help, ignore the warning for that package)
- 
-  
 
 * features:
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
   * animations - add reload animations for all weapons
   * revisit netcode, in detail (understand status quo vs vision)
-  * story draft to page / rework art / decide on arms/flags style
   * arch pass: do same for session as was done for main
 
