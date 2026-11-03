@@ -11,6 +11,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/speed_lance.hpp"
+#include "unbound/kinematics/left_hand.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
@@ -72,15 +73,6 @@ namespace unbound {
         toNanos(robot_carried ? k_robot_arm_draw_duration
                               : suit::describe(state.spawn.suit_type).slot_switch_duration));
     return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
-}
-
-/// \brief Whether `state`'s speed lance is held out: `state.live.melee.deployed` and the melee
-///   slot's weapon `holdsToDeploy` (game/speed_lance.hpp). False for every swung melee weapon,
-///   whatever `deployed` says. Pure.
-[[nodiscard]] inline bool speedLanceOut(PlayerState const& state) {
-    return state.live.melee.deployed &&
-           holdsToDeploy(
-               state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
 }
 
 /// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
@@ -156,22 +148,19 @@ struct ReloadMotion {
     double progress = 0.0;
 };
 
-/// \brief The current slot's reload animation at `now`, when its switch is complete
-///   (`slotSwitchProgress(state, now) >= 1`). With `s = state.live.slots.current` and `w` the
-///   weapon in it: `w == k_pistol` with `R = magazineReload(k_pistol) > 0` and
-///   `slots.magazine_reload_remaining[s] > 0` -> `{k_pistol_magazine, clamp(1 - remaining / R, 0,
-///   1)}`; `w == k_shotgun` with `C = weapon::describe(k_shotgun).cooldown > 0` and
-///   `slots.cooldown_remaining[s] > 0` -> `{k_shotgun_break, clamp(1 - remaining / C, 0, 1)}`
-///   (clamped because a switch may leave the cooldown above `C`, giving 0); `nullopt` otherwise
-///   (any other weapon, no timer running, a switch in progress, an empty slot). Keyed on the
-///   weapon type, not the carrier; only the current slot ever animates. `nullopt` while
-///   `speedLanceOut(state)` (both hands are on the lance), whatever the timers. Pure.
+/// \brief The current slot's reload animation at `now`: `nullopt` iff `!leftHandReloading(state,
+///   now)` (kinematics/left_hand.hpp: no switch in progress, the lance not out, and a pistol
+///   magazine change or a shotgun break running in the current slot). Otherwise, with `s =
+///   state.live.slots.current`: a pistol -> `{k_pistol_magazine, clamp(1 - remaining / R, 0, 1)}`
+///   with `R = magazineReload(k_pistol)` and `remaining = slots.magazine_reload_remaining[s]`; a
+///   shotgun -> `{k_shotgun_break, clamp(1 - remaining / C, 0, 1)}` with `C =
+///   weapon::describe(k_shotgun).cooldown` and `remaining = slots.cooldown_remaining[s]` (clamped
+///   because a switch may leave the cooldown above `C`, giving 0). Pure.
 /// \pre `state.live.slots.current < k_inventory_slot_count`; `now >= *state.live.slots.switched_at`
 ///   when set.
 [[nodiscard]] inline std::optional<ReloadMotion> reloadMotion(PlayerState const& state,
                                                               TickPoint now) {
-    if (speedLanceOut(state)) return std::nullopt;
-    if (slotSwitchProgress(state, now) < 1.0) return std::nullopt;
+    if (!leftHandReloading(state, now)) return std::nullopt;
     std::size_t const slot = state.live.slots.current;
     weapon::WeaponType const held = state.spawn.loadout.weapons[slot];
     auto const fraction = [](NanosecondI64 remaining, NanosecondI64 total) {
@@ -180,18 +169,13 @@ struct ReloadMotion {
             0.0, 1.0);
     };
     if (held == weapon::WeaponType::k_pistol) {
-        NanosecondI64 const reload = magazineReload(held);
-        NanosecondI64 const remaining = state.live.slots.magazine_reload_remaining[slot];
-        if (reload <= 0 * ns || remaining <= 0 * ns) return std::nullopt;
-        return ReloadMotion{ReloadKind::k_pistol_magazine, fraction(remaining, reload)};
+        return ReloadMotion{
+            ReloadKind::k_pistol_magazine,
+            fraction(state.live.slots.magazine_reload_remaining[slot], magazineReload(held))};
     }
-    if (held == weapon::WeaponType::k_shotgun) {
-        NanosecondI64 const cooldown = weapon::describe(held).cooldown;
-        NanosecondI64 const remaining = state.live.slots.cooldown_remaining[slot];
-        if (cooldown <= 0 * ns || remaining <= 0 * ns) return std::nullopt;
-        return ReloadMotion{ReloadKind::k_shotgun_break, fraction(remaining, cooldown)};
-    }
-    return std::nullopt;
+    return ReloadMotion{
+        ReloadKind::k_shotgun_break,
+        fraction(state.live.slots.cooldown_remaining[slot], weapon::describe(held).cooldown)};
 }
 
 }  // namespace unbound
