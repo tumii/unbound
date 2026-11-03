@@ -69,10 +69,25 @@ void sendPredicted(GameClient& client, PlayerInputState const& input, Channel& c
 // `reliable`, when given, is the joiner's own reliable stream: every datagram of the handshake
 // is unwrapped through it (so the host's join-time reliable messages, e.g. the new body's
 // k_agent_loadouts row, are delivered to it like to a real client) and its acks go back out.
+// `team`, when given, is the funnel's team pick, sent right after the Hello on `reliable`, else on
+// `team_stream` (the caller's stream for later requests), else on a handshake-local stream; a
+// mode with teams gives no body before it.
 std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client,
                           ReliableStream* reliable = nullptr,
-                          suit::SuitType suit = suit::SuitType::k_light) {
+                          suit::SuitType suit = suit::SuitType::k_light,
+                          std::optional<std::uint8_t> team = std::nullopt,
+                          ReliableStream* team_stream = nullptr) {
     client.send(encodeHello());
+    if (team) {
+        ReliableStream local_stream;
+        ReliableStream& pick = reliable != nullptr      ? *reliable
+                               : team_stream != nullptr ? *team_stream
+                                                        : local_stream;
+        pick.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
+        if (reliable == nullptr) {
+            for (std::vector<std::byte>& dg : pick.drainOutgoing(1)) client.send(std::move(dg));
+        }
+    }
     std::uint64_t my_id = k_unspawned_agent_id;
     std::int64_t reliable_ticks = 0;
     for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
@@ -106,8 +121,10 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client,
 }
 
 std::uint64_t handshake(GameHost& host, LoopbackLink& link, ReliableStream* reliable = nullptr,
-                        suit::SuitType suit = suit::SuitType::k_light) {
-    return handshakeOn(host, link, link.client(), reliable, suit);
+                        suit::SuitType suit = suit::SuitType::k_light,
+                        std::optional<std::uint8_t> team = std::nullopt,
+                        ReliableStream* team_stream = nullptr) {
+    return handshakeOn(host, link, link.client(), reliable, suit, team, team_stream);
 }
 
 // Like handshakeOn, but with an explicit (reliable) team pick sent right
@@ -1075,7 +1092,7 @@ TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
         256, 5);
     host.setModeRules(rulesFor(ModeKind::k_duel));  // round-based, two duelist slots
 
-    std::uint64_t const joiner_id = handshake(host, link, nullptr, suit::SuitType::k_medium);
+    std::uint64_t const joiner_id = handshake(host, link, nullptr, suit::SuitType::k_medium, 2);
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
 
     PlayerState const* promoted = nullptr;
@@ -1562,13 +1579,14 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
     // in game_server_test.cc, and beside the point here.
     host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
 
-    std::uint64_t const my_id = handshake(host, link);
-    ASSERT_NE(my_id, k_unspawned_agent_id);
-
     // One stream for the whole test: a fresh one would restart the sequence and
     // the host would drop the later requests as already-delivered duplicates.
     ReliableStream peer_stream;
-    std::int64_t peer_now_ticks = 0;
+    std::int64_t peer_now_ticks = 1;
+    std::uint64_t const my_id =
+        handshake(host, link, nullptr, suit::SuitType::k_light, 2, &peer_stream);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
     auto const send_reliable = [&](std::vector<std::byte> const& inner) {
         peer_stream.send(inner);
         for (std::vector<std::byte>& dg : peer_stream.drainOutgoing(++peer_now_ticks)) {
@@ -1586,7 +1604,6 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
         return std::nullopt;
     };
 
-    send_reliable(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
     ASSERT_TRUE(joiner_body());
     EXPECT_EQ(*joiner_body(), 2);
 
@@ -1989,10 +2006,11 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
 
     // A second real client joins the OPPOSING team over the wire -- the
     // literal "two clients on opposing teams" the mode has to support.
-    std::uint64_t const joiner_id = handshake(host, link);
-    ASSERT_NE(joiner_id, k_unspawned_agent_id);
     ReliableStream peer_stream;
-    std::int64_t peer_now_ticks = 0;
+    std::int64_t peer_now_ticks = 1;
+    std::uint64_t const joiner_id =
+        handshake(host, link, nullptr, suit::SuitType::k_light, 2, &peer_stream);
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
     peer_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
     for (std::vector<std::byte>& dg : peer_stream.drainOutgoing(++peer_now_ticks)) {
         link.client().send(std::move(dg));
@@ -2225,7 +2243,7 @@ TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     rules.warmup_s = 0;
     host.setModeRules(rules);
 
-    std::uint64_t const my_id = handshake(host, link, nullptr, suit::SuitType::k_medium);
+    std::uint64_t const my_id = handshake(host, link, nullptr, suit::SuitType::k_medium, 2);
     ASSERT_NE(my_id, k_unspawned_agent_id);
 
     // The joiner's first spawn puts it on the ladder; the SAME tick promotes
@@ -2269,7 +2287,7 @@ TEST(GameHostTest, RoutesChatByScopeAcrossTheWire) {
     // One stream for the whole test, like the team-request test above -- from the Hello on, as a
     // real client's.
     ReliableStream peer_stream;
-    std::uint64_t const my_id = handshake(host, link, &peer_stream);
+    std::uint64_t const my_id = handshake(host, link, &peer_stream, suit::SuitType::k_light, 1);
     ASSERT_NE(my_id, k_unspawned_agent_id);
 
     std::int64_t peer_now_ticks = 0;
@@ -2721,8 +2739,10 @@ TEST(GameHostTest, RoutesChatPerClientAcrossThreePlayers) {
 
     TestClient mate{&link.client()};
     TestClient foe{&second_link};
-    mate.agent_id = handshakeOn(host, link, *mate.link);
-    foe.agent_id = handshakeOn(host, link, *foe.link);
+    mate.agent_id =
+        handshakeOn(host, link, *mate.link, nullptr, suit::SuitType::k_light, 1, &mate.stream);
+    foe.agent_id =
+        handshakeOn(host, link, *foe.link, nullptr, suit::SuitType::k_light, 2, &foe.stream);
     ASSERT_NE(mate.agent_id, k_unspawned_agent_id);
     ASSERT_NE(foe.agent_id, k_unspawned_agent_id);
 
@@ -3171,7 +3191,8 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
     clients.push_back(TestClient{&second_link});
     clients.push_back(TestClient{&third_link});
     for (TestClient& client : clients) {
-        client.agent_id = handshakeOn(host, link, *client.link, nullptr, suit::SuitType::k_medium);
+        client.agent_id = handshakeOn(host, link, *client.link, nullptr, suit::SuitType::k_medium,
+                                      2, &client.stream);
         ASSERT_NE(client.agent_id, k_unspawned_agent_id);
     }
     for (int t = 0; t < 200; ++t) {  // long enough for a reliable resend to land
@@ -4397,8 +4418,8 @@ TEST(GameHostForfeitTest, ALocalSpectateRequestOfAWarmupDuelistIsAnAcceptedForfe
     host.setModeRules(hostDuelRules(600));
     TestClient a{&link.client()};
     TestClient c{&second_link};
-    a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium);
-    c.agent_id = handshakeOn(host, link, *c.link, nullptr, suit::SuitType::k_medium);
+    a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium, 2, &a.stream);
+    c.agent_id = handshakeOn(host, link, *c.link, nullptr, suit::SuitType::k_medium, 2, &c.stream);
     ASSERT_NE(c.agent_id, k_unspawned_agent_id);
     tickHost(host, link, {&a, &c});
     ASSERT_EQ(host.match().phase, MatchPhase::k_warmup);
@@ -4419,7 +4440,7 @@ TEST(GameHostForfeitTest, ALiveDuelistsSpectateRequestIsRefusedWithThePrivateLin
     GameHost host = makeHost(map, initial, link);
     host.setModeRules(hostDuelRules(1));
     TestClient a{&link.client()};
-    a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium);
+    a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium, 2, &a.stream);
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
     host.forceReady(k_ego_agent_id);
     for (int t = 0; t < 2000 && host.match().phase != MatchPhase::k_live; ++t) {
@@ -4520,8 +4541,10 @@ struct WireDuel {
               }(),
               link)) {
         host.setModeRules(hostDuelRules(warmup_s));
-        a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium);
-        c.agent_id = handshakeOn(host, link, *c.link, nullptr, suit::SuitType::k_medium);
+        a.agent_id =
+            handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium, 2, &a.stream);
+        c.agent_id =
+            handshakeOn(host, link, *c.link, nullptr, suit::SuitType::k_medium, 2, &c.stream);
     }
     void tick() { tickHost(host, link, {&a, &c}); }
 };
@@ -4703,7 +4726,7 @@ TEST(GameHostSuitCapTest, AnIdlessDuelJoinerAskingMediumSpawns) {
     host.setModeRules(hostDuelRules(600));
 
     TestClient a{&link.client()};
-    std::uint64_t const id = joinAsking(host, link, a, std::nullopt, suit::SuitType::k_medium);
+    std::uint64_t const id = joinAsking(host, link, a, std::uint8_t{2}, suit::SuitType::k_medium);
     ASSERT_NE(id, k_unspawned_agent_id);
     for (int t = 0; t < 20 && !hasAgent(host.state(), id); ++t) tickHost(host, link, {&a});
     EXPECT_TRUE(hasAgent(host.state(), id));
@@ -4894,10 +4917,10 @@ TEST(GameHostSmokeTest, ADuelMapEndsAfterTwoSetsWithAForfeitBetween) {
 
     TestClient a{&link.client()};
     TestClient c{&c_link};
-    a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium);
+    a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium, 2, &a.stream);
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
     ASSERT_TRUE(host.requestLocalTeam(1));  // B joins behind A
-    c.agent_id = handshakeOn(host, link, *c.link, nullptr, suit::SuitType::k_medium);
+    c.agent_id = handshakeOn(host, link, *c.link, nullptr, suit::SuitType::k_medium, 2, &c.stream);
     ASSERT_NE(c.agent_id, k_unspawned_agent_id);
     std::vector<TestClient*> const clients{&a, &c};
 

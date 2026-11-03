@@ -65,6 +65,10 @@ inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 /// \brief The private line a refused forfeit (outside warmup) answers with.
 inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible during warmup";
 
+/// \brief The private line a joiner's spawn request answers with while the joiner has picked no
+///   team yet.
+inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
+
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
 ///   plays locally (its own ego is k_ego_agent_id).
 /// \detail It owns the authoritative GameServer and drives the wire protocol (net/messages):
@@ -120,10 +124,22 @@ inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible 
 ///     Accepted (warmup, someone waiting behind the duelists): it moves to the ladder's back and
 ///     the next tick's promotion spectates it. Refused: that joiner alone gets
 ///     k_forfeit_refused_line privately; its slot, team and body are kept.
+///   - No body before a team: in a mode with teams, nobody gets a body before a team is picked.
+///     A SpawnRequest from a joiner without an id and without a pending funnel team (no
+///     k_team_request yet, or a k_spectate one last) while modeRules().team_count > 0 (in a
+///     teamless mode such a joiner lands on team 0, the only team, as before): its
+///     last_spawn_request is recorded as for any request; then nothing else happens for a
+///     reserve_only request; any other gets k_pick_team_first_line as one private server line on
+///     its reliable stream and a Welcome with k_unspawned_agent_id. No spawn marker, no id, no
+///     ladder entry, no team assigned on its behalf. The listen host's ego starts bodiless too:
+///     the session calls spectateLocal right after construction, and respawnLocal (resetAgent's
+///     spectator gate) builds no body until requestLocalTeam succeeds. A world pre-composed with
+///     an ego body keeps it (test scaffolding; neither binary does that without spectateLocal).
 ///   - Spawn refusal: every non-reserve_only SpawnRequest is checked before any body is built
 ///     with GameServer::spawnRefusalFor(id, teamOf(id), loadout suit) for a joiner with an id,
-///     (nullopt, pending funnel team or 0, loadout suit) for a joiner without one. A refusal (a
-///     k_lives team at 0 lives, live phase, no body; or the suit over the team's cap) gives no
+///     (nullopt, its pending funnel team, loadout suit) for a joiner without one (team 0 in a
+///     teamless mode when it picked none). A refusal (a k_lives team at 0 lives in live with no
+///     body, a first spawn included; or the suit over the team's cap) gives no
 ///     body and mints no id: that joiner alone gets spawnRefusalLine as one server chat line on
 ///     its reliable stream (an id-less joiner included); addAgent/resetAgent are not called; the
 ///     spawn marker is still recorded and broadcast and the Welcome is still sent (with
