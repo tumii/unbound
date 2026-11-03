@@ -26,10 +26,9 @@ inline constexpr suit::SuitType k_speed_lance_reference_suit = suit::SuitType::k
 namespace detail {
 
 /// \brief The speed term's coefficient `c` in hp per (m/s)^2: `(A + r -
-/// k_speed_lance_base_hitpoints)
-///   / v^2`, with `A`/`r` the reference suit's `armor`/`armor_damage_reduction` and `v` the
-///   reference speed in m/s. The reduction is added so that the reduced hit still covers the
-///   armour.
+///   k_speed_lance_base_hitpoints) / v^2`, with `A`/`r` the reference suit's
+///   `armor`/`armor_damage_reduction` and `v` the reference speed in m/s. The reduction is added so
+///   that the reduced hit still covers the armour.
 [[nodiscard]] constexpr double speedLanceHitpointsPerSpeedSquared() {
     suit::SuitDescription const& row = suit::describe(k_speed_lance_reference_suit);
     double const reference_speed = k_speed_lance_one_shot_speed.numerical_value_in(m / s);

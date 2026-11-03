@@ -32,7 +32,8 @@ struct SpeedLanceAxis {
 /// \detail Reads only `spawn.suit_type`, `live.body.position` and `live.look.view_yaw/view_pitch`
 ///   (whether the lance is deployed is the caller's business). `|tip - e| =
 ///   k_speed_lance_tip_distance` and `tip - e` is parallel to `f`, at every yaw and every pitch
-///   within the view-pitch range. `|tip - butt| = k_speed_lance_length`. `direction` is unit,
+///   within the pitch quantum's clamp of +-pi/2 (`common/angle.hpp`; `aimBasis` falls
+///   back near vertical). `|tip - butt| = k_speed_lance_length`. `direction` is unit,
 ///   points from the tuck point toward the tip, and lies within 20 degrees of `f` for every suit.
 ///   Translating `live.body.position` translates all three points; turning `view_yaw` turns them
 ///   about the vertical through the feet. Pure.
