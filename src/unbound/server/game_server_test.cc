@@ -41,9 +41,13 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/match_stats.hpp"
 #include "unbound/state/stats.hpp"
 #include "unbound/structure/structure_primitive.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The headless GameServer must (a) run the same deterministic kernel -- two
 // servers fed identical inputs produce byte-identical snapshots every tick;
@@ -5819,6 +5823,151 @@ TEST(GameServerReadySmokeTest, BothTeamsReadyPassesTheWarmup) {
     EXPECT_FALSE(readyPassed(r.server.match()));
     ASSERT_TRUE(r.server.setReady(r.b, true));
     EXPECT_TRUE(readyPassed(r.server.match()));
+}
+
+// -- Going live releases flag carriers ----------------------------
+
+// ctf on a flat map with team 1's stand at x = 0 and team 2's at x = 20000. A (team 1) carries
+// team 2's flag out of warmup; B (team 2) never carries and shares A's suit and arm.
+struct CarrierServer {
+    GameServer server{
+        [] {
+            GameMap map = makeFlatMap();
+            map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+            map.objectives.push_back(
+                MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+            return map;
+        }(),
+        Slice{}, 64};
+    std::uint64_t a = 0;
+    std::uint64_t b = 0;
+
+    CarrierServer() {
+        ModeRules rules = rulesFor(ModeKind::k_ctf);
+        // Live starts at max(warmup_s, ready + countdown): a short warmup leaves the countdown
+        // after forceReady as the gate.
+        rules.warmup_s = 1;
+        server.setModeRules(rules);
+        a = server.addAgent(makeAgent(-10000.0, 0.0));
+        b = server.addAgent(makeAgent(-12000.0, 0.0));
+        EXPECT_TRUE(server.assignTeam(a, 1));
+        EXPECT_TRUE(server.assignTeam(b, 2));
+    }
+
+    PlayerState const* body(std::uint64_t id) const {
+        for (PlayerState const& p : server.state().agents) {
+            if (p.spawn.agent_id == id) return &p;
+        }
+        return nullptr;
+    }
+
+    // Moves `id`'s living body to (x, 0) with resetAgent, keeping everything else.
+    void moveTo(std::uint64_t id, double x) {
+        PlayerState moved = *body(id);
+        moved.live.body.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(x) * mm, moved.live.body.position.y,
+                                   moved.live.body.position.z};
+        server.resetAgent(id, moved);
+    }
+
+    // Places A on team 2's stand and ticks until a k_grabbed FlagEvent names A.
+    bool grabWithA() {
+        moveTo(a, 20000.0);
+        for (int t = 0; t < 50; ++t) {
+            server.tick();
+            for (FlagEvent const& e : server.events().flags) {
+                if (e.kind == FlagEventKind::k_grabbed && e.agent == a) return true;
+            }
+        }
+        return false;
+    }
+
+    // forceReady, then ticks until the phase turns live (the go-live tick is the last one).
+    bool goLive() {
+        if (!server.forceReady()) {
+            ADD_FAILURE() << "forceReady refused in phase " << int(server.match().phase);
+            return false;
+        }
+        for (int t = 0; t < 5000; ++t) {
+            server.tick();
+            if (server.match().phase == MatchPhase::k_live) return true;
+        }
+        return false;
+    }
+};
+
+TEST(GameServerGoLiveFlagTest, GoingLiveSendsTheFlagsHomeAndFreesTheCarriersArm) {
+    CarrierServer r;
+    ASSERT_TRUE(r.grabWithA());
+    r.moveTo(r.a, 10000.0);  // off both stands, still carrying
+    ASSERT_EQ(r.body(r.a)->live.arm.item, ArmItem::k_flag) << "setup: A carries";
+    ASSERT_TRUE(r.goLive());
+
+    for (FlagState const& f : r.server.state().flags) {
+        EXPECT_EQ(f.live.phase, FlagPhase::k_home) << "flag of team " << int(f.spawn.team_id);
+        EXPECT_EQ(f.live.holder, 0u);
+    }
+    PlayerState const* a = r.body(r.a);
+    PlayerState const* b = r.body(r.b);
+    ASSERT_NE(a, nullptr);
+    ASSERT_NE(b, nullptr);
+    EXPECT_EQ(a->live.arm.item, armItemForWeapon(a->spawn.arm_weapon));
+    ASSERT_EQ(a->spawn.suit_type, b->spawn.suit_type);
+    ASSERT_EQ(a->live.arm.item, b->live.arm.item);
+    EXPECT_EQ(a->live.arm.items_ready, b->live.arm.items_ready)
+        << "the release is followed by the same refill a non-carrier gets";
+    EXPECT_QUANTITY_EQ(a->live.arm.refill_remaining_ns, b->live.arm.refill_remaining_ns);
+}
+
+TEST(GameServerGoLiveFlagTest, AnAgentNotCarryingKeepsItsArmItemThroughGoLive) {
+    CarrierServer r;
+    ArmItem const before = r.body(r.b)->live.arm.item;
+    ASSERT_NE(before, ArmItem::k_flag);
+    ASSERT_TRUE(r.goLive());
+    ASSERT_NE(r.body(r.b), nullptr);
+    EXPECT_EQ(r.body(r.b)->live.arm.item, before);
+}
+
+// An in-place resetAgent continues the life: a carrier reset in place and then killed by an
+// enemy still credits that enemy with a carrier kill.
+TEST(GameServerGoLiveFlagTest, AnInPlaceResetKeepsTheCarriedFlagForTheStatsFold) {
+    CarrierServer r;
+    ASSERT_TRUE(r.goLive());
+    ASSERT_TRUE(r.grabWithA()) << "setup: A grabs in live";
+
+    PlayerState fragile = *r.body(r.a);
+    fragile.live.vitals.armor = 1;
+    fragile.live.vitals.shield = 0;
+    r.server.resetAgent(r.a, fragile);
+    ASSERT_NE(r.body(r.a), nullptr);
+    ASSERT_EQ(r.body(r.a)->live.arm.item, ArmItem::k_flag) << "setup: still carrying";
+
+    DeployableState mine;  // B's armed mine against A's chest
+    mine.spawn.owner = r.b;
+    mine.spawn.kind = DeployableKind::k_mine;
+    mine.spawn.center = r.body(r.a)->live.body.position;
+    mine.spawn.half_extents = Vec3<ExactLength>{100 * mm, 100 * mm, 100 * mm};
+    mine.live.mine_armed = true;
+    ASSERT_NE(r.server.addDeployable(mine), 0u);
+    for (int t = 0; t < 50 && r.body(r.a) != nullptr; ++t) r.server.tick();
+    ASSERT_EQ(r.body(r.a), nullptr) << "setup: the mine kills A";
+
+    auto const& rows = r.server.matchStats().match.rows;
+    auto const it = rows.find(r.b);
+    ASSERT_NE(it, rows.end());
+    EXPECT_EQ(it->second.carrier_kills, 1);
+}
+
+// Smoke: a warmup grab, go-live releases it, and the flag is grabbable again in live.
+TEST(GameServerGoLiveFlagSmokeTest, AWarmupCarrierIsFreedAtGoLiveAndCanGrabAgain) {
+    CarrierServer r;
+    ASSERT_TRUE(r.grabWithA());
+    r.moveTo(r.a, 10000.0);
+    ASSERT_TRUE(r.goLive());
+    ASSERT_NE(r.body(r.a), nullptr);
+    EXPECT_EQ(r.body(r.a)->live.arm.item, armItemForWeapon(r.body(r.a)->spawn.arm_weapon));
+    EXPECT_FALSE(flagIndexHeldBy(r.server.state().flags, r.a).has_value());
+    EXPECT_TRUE(r.grabWithA()) << "team 2's flag is home and grabbable in live";
 }
 
 }  // namespace
