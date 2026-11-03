@@ -469,6 +469,7 @@ class Frame {
         applyFunnelPanelActions(m_s.funnel, m_s.screen, m_s.death, m_frame_in, funnelContext(),
                                 m_s.request_ids, m_out.requests);
         applyFunnelEffects();
+        // ISSUE 26-11-03-17 Chat commands are held by the chat flood cooldown
         if (m_in.panel_actions.chat_send.has_value()) {
             if (m_in.panel_actions.chat_send->empty()) {
                 m_s.routing.chat_input_open = false;

@@ -15,7 +15,7 @@ Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-ma
 ## Open points for the developer
 
 - O1: Plan 9 asks for a backlog item "restrict `/force` once authentication exists" (today every player may run every `/force` and `/dev_test_map`, as you decided). `docs/backlog/` is yours, so I did not write it; add it if you want it tracked.
-- O2: A joiner's `/y` or `/n` sent within 1 s of their previous chat line is refused by the chat cooldown (`world/chat_rate.hpp`), so a quick change of ballot, or a ballot right after chatting, is lost with "chat blocked". The caller never needs `/y` (the call counts as yes) and the host has no cooldown. Exempt ballots from the cooldown, or accept it?
+- O2: A joiner's `/y` or `/n` sent within 1 s of their previous chat line is refused by the chat cooldown (`world/chat_rate.hpp`), so a quick change of ballot, or a ballot right after chatting, is lost with "chat blocked". The caller never needs `/y` (the call counts as yes) and the host has no cooldown. Answered: "A command is no chat message, the flood protection is only for chat messages other players see"; filed as ISSUE 26-11-03-17 for a plan.
 
 ## Plans
 
