@@ -2060,6 +2060,7 @@ cc_library(
         ":minimap_layout",
         ":mount_mesh",
         ":rubber_patch_visual",
+        ":screen_edge_beam",
         ":self_view",
         ":shield_flash",
         ":sign_mesh",
@@ -2647,6 +2648,26 @@ cc_test(
         ":camera_arm",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Where the own wrist beam enters the picture when no wrist is drawn (first person).
+cc_library(
+    name = "screen_edge_beam",
+    srcs = ["screen_edge_beam.cpp"],
+    hdrs = ["screen_edge_beam.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":camera3d"],
+)
+
+cc_test(
+    name = "screen_edge_beam_test",
+    srcs = ["screen_edge_beam_test.cc"],
+    deps = [
+        ":camera3d",
+        ":screen_edge_beam",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
