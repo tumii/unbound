@@ -17,8 +17,8 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 
 ## Current versions
 
-- Snapshot format `k_snapshot_format_version` = 74 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0x8edffd26f269c035` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
+- Snapshot format `k_snapshot_format_version` = 75 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
+- Kernel identity `k_kernel_identity_hash` = `0x68c2c6547e2557e6` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
 - Replay `k_replay_format_version` = 4 (`replay/replay_format.hpp`); the header stores the snapshot version, so a snapshot bump invalidates recordings.
 - `.fpsmap`: unversioned dev format; rebake all on change. Wire: no protocol version.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
@@ -54,7 +54,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - Flag events carry their origin (`FlagEventOrigin` in `state/events.hpp`: stand, ground, air, timer); only a timer return means no agent, so agent 0 (the ego) grabbing, dropping, throwing or returning is announced and credited. `stepMatch` maps the origin into the `detail` byte of k_flag_taken and k_flag_returned (`game/match_event.hpp`); the event log and the flag announcement word it as grabbed, picked up or caught, and returned, intercepted or a nameless timed return (`ui/event_log.hpp`, `ui/flag_announcement.hpp`).
 - Forced flag drops (`DamageEvent::flag_drop`, `applyForcedFlagDrops` right after projectile collisions); never on self-hit, spawn-held or suppressed targets.
 - Wrist laser and laser ballistic aim (`kinematics/wrist_laser.hpp`, `physics/ballistic_aim.hpp`): a warm-up gates both; `castLaserRay` serves sim and preview. Off while the left hand is busy (`kinematics/left_hand.hpp` `leftHandBusy`: speed lance out, melee swing, slot draw, pistol magazine change or shotgun break), for every carrier including the large carrier's always-on laser; the warm-up restarts once the hand is free.
-- Deployables (`DeployableState`): boxes, mines, protector, marker; placement through `deployPlacement`/`placementBlocked` (blocked = nothing placed, refunded). Mines are team 0. Flag: `physics/flag*.hpp`, `resolveFlagTouches` (capture > grab > return).
+- Deployables (`DeployableState`): boxes, mines, protector, marker; placement through `deployPlacement`/`placementBlocked` (blocked = nothing placed, refunded). Mines are team 0. Flag: `physics/flag*.hpp`, `resolveFlagTouches` (capture > grab > return). A flag that comes to rest keeps the normal of the surface it landed on (`FlagLive::plant_normal`, on the wire; the drawn flag stays upright).
 
 ### Arms, animation, rig
 - `//unbound/modelling` holds integer-mm geometry: core body for no-clip promises, drawn body, envelope for clearance rules. Sim-visible geometry lives here and changes the kernel hash; presentation poses must not.
