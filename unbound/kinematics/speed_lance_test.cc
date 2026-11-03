@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <optional>
 
 #include "unbound/common/angle.hpp"
 #include "unbound/game/armor_hit.hpp"
@@ -141,6 +142,56 @@ TEST(SpeedLanceAxisTest, TurningTheYawTurnsTheLanceAboutTheVerticalThroughTheFee
                 SpeedLanceAxis const lb = speedLanceAxis(b);
                 expectSamePoint(turned(la.tip, angle), lb.tip);
                 expectSamePoint(turned(la.butt, angle), lb.butt);
+            }
+        }
+    }
+}
+
+// Yaws where world x and the body's left disagree (and the axis-aligned ones).
+constexpr double k_near_vertical_yaws[] = {0.0, k_pi / 2.0, k_pi, -k_pi / 2.0, 2.5, -2.0, 0.7};
+
+// How far `p` lies along the heading's right `(sin y, -cos y, 0)` from the feet, in mm.
+double alongHeadingRightMm(PlayerState const& s, Vec3<Length> const& p) {
+    double const yaw = yawFromQuantum(s.live.look.view_yaw);
+    Vec3<Length> const r =
+        p - Vec3<Length>{s.live.body.position.x, s.live.body.position.y, s.live.body.position.z};
+    return (r.x * std::sin(yaw) - r.y * std::cos(yaw)).numerical_value_in(mm);
+}
+
+TEST(SpeedLanceAxisTest, ButtStaysOnTheBodysLeftNearAndAtVertical) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : k_near_vertical_yaws) {
+            for (double const pitch_deg : {0.0, 89.5, -89.5, 90.0, -90.0}) {
+                PlayerState const s = agent(suit, origin(), yaw, pitch_deg * k_pi / 180.0);
+                EXPECT_LT(alongHeadingRightMm(s, speedLanceAxis(s).butt), 0.0)
+                    << "suit " << static_cast<int>(suit) << " yaw " << yaw << " pitch "
+                    << pitch_deg;
+            }
+        }
+    }
+}
+
+TEST(SpeedLanceAxisTest, AxisIsContinuousAsThePitchApproachesVertical) {
+    // 0.05 degree steps move a point ~4 m from the eye by ~3.5 mm; a fallback to a world-fixed
+    // side would move the butt by a large share of the tuck offset.
+    constexpr double k_max_step_mm = 30.0;
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : k_near_vertical_yaws) {
+            for (double const sign : {1.0, -1.0}) {
+                std::optional<SpeedLanceAxis> prev;
+                for (int i = 0; i <= 100; ++i) {
+                    double const pitch = sign * (85.0 + 0.05 * i) * k_pi / 180.0;
+                    SpeedLanceAxis const a = speedLanceAxis(agent(suit, origin(), yaw, pitch));
+                    if (prev) {
+                        EXPECT_LT(magnitude(a.butt - prev->butt).numerical_value_in(mm),
+                                  k_max_step_mm)
+                            << "suit " << static_cast<int>(suit) << " yaw " << yaw << " step " << i
+                            << " sign " << sign;
+                        EXPECT_LT(magnitude(a.tip - prev->tip).numerical_value_in(mm),
+                                  k_max_step_mm);
+                    }
+                    prev = a;
+                }
             }
         }
     }
