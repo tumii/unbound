@@ -178,6 +178,53 @@ TEST(GameHostCommandsTest, AJoinersCommandIsQueuedOnceWithItsSender) {
     EXPECT_TRUE(heard(a, "restarting the match")) << "the private reply never reached the sender";
 }
 
+TEST(GameHostCommandsTest, BackslashAndBangPrefixesQueueTheSameRestart) {
+    // A fresh host per line, so the chat rate limit never interferes.
+    for (char const* text : {"/force restart", "\\force restart", "!force restart"}) {
+        Rig rig(egoWorld());
+        Peer a{&rig.link.client()};
+        Peer b{&rig.link.addClient()};
+        rig.join(a, {&a, &b});
+        rig.join(b, {&a, &b});
+        rig.say(a, {&a, &b}, text);
+        std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+        ASSERT_EQ(pending.size(), 1u) << text;
+        EXPECT_EQ(pending[0].from_agent, a.agent_id) << text;
+        EXPECT_TRUE(std::holds_alternative<RestartCommand>(pending[0].command)) << text;
+        EXPECT_TRUE(heard(a, "restarting the match")) << text;
+        EXPECT_TRUE(
+            std::none_of(b.chat.begin(), b.chat.end(),
+                         [](ChatLine const& l) { return l.from_agent != k_server_chat_agent_id; }))
+            << text << " was broadcast as chat";
+    }
+}
+
+TEST(GameHostCommandsTest, TheHostsBangForceSpecTargetsTheJoiner) {
+    Rig rig(egoAndBotWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    Peer a{&rig.link.client()};
+    rig.join(a, {&a}, "alpha", 1);
+    rig.host.postLocalChat(ChatScope::k_all, "!force alpha spec");
+    std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, k_ego_agent_id);
+    ASSERT_TRUE(std::holds_alternative<SpectateCommand>(pending[0].command));
+    EXPECT_EQ(std::get<SpectateCommand>(pending[0].command).agent_id, a.agent_id);
+}
+
+TEST(GameHostCommandsTest, AJoinersBangsWithoutALetterAreBroadcastAsChat) {
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    rig.join(a, {&a, &b});
+    rig.join(b, {&a, &b});
+    rig.say(a, {&a, &b}, "!!!");
+    EXPECT_TRUE(rig.host.takePendingCommands().empty());
+    EXPECT_TRUE(std::any_of(b.chat.begin(), b.chat.end(), [&](ChatLine const& l) {
+        return l.from_agent == a.agent_id && l.text == "!!!";
+    })) << "the other joiner never heard the line";
+}
+
 TEST(GameHostCommandsTest, ARefusedCommandQueuesNothing) {
     Rig rig(egoWorld());
     Peer a{&rig.link.client()};
