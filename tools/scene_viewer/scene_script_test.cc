@@ -2117,4 +2117,44 @@ TEST(AimPointForTickTest, AimAtWinsWhenLaterAndOnATie) {
     EXPECT_FALSE(aimPointForTick(tie, 0, 15).has_value());
 }
 
+// -- melee / melee_hold ---------------------------------------------------
+
+TEST(ParseSceneArgsTest, MeleeParsesToATapAtItsTime) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "melee@100"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_melee);
+    EXPECT_EQ(script.actions[0].at_ms, 100);
+}
+
+TEST(ParseSceneArgsTest, MeleeHoldParsesAgentAndDuration) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "x=1000", "--do", "1:melee_hold:600@0"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_melee_hold);
+    EXPECT_EQ(script.actions[0].agent, 1u);
+    EXPECT_EQ(script.actions[0].at_ms, 0);
+    EXPECT_EQ(script.actions[0].duration_ms, 600);
+}
+
+TEST(ParseSceneArgsTest, MeleeRejectsAnArgument) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "melee:5@0"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("melee takes no arguments"), std::string::npos)
+        << std::get<std::string>(result);
+}
+
+TEST(ParseSceneArgsTest, MeleeHoldNeedsADuration) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "melee_hold@100"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("melee_hold needs a duration"), std::string::npos)
+        << std::get<std::string>(result);
+}
+
 }  // namespace
