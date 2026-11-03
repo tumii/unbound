@@ -26,6 +26,24 @@ cc_library(
     ],
 )
 
+# Local play's ego respawn in place through the spawn gate, selectSpawn and resetAgent.
+cc_library(
+    name = "local_respawn",
+    srcs = ["local_respawn.cpp"],
+    hdrs = ["local_respawn.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/rules:spawn_gate",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_server",
+        "//src/unbound/shell:session_datums",
+        "//unbound/common:units",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
 # stepWorld's timing side channel as sim.* scopes on the calling thread's profile.
 cc_library(
     name = "step_timing_scopes",
