@@ -20,6 +20,8 @@
 // structure so the renderer can draw each run of equal style with its own
 // colours.
 //
+// ISSUE 26-11-03-26 Pipe rim highlight lines break into dashes.
+//
 // Shading is flat: every face carries its own outward normal on all of its
 // vertices (no shared/averaged vertices between faces). Winding is CCW as seen
 // from the side the face normal points toward -- the geometric face normal
