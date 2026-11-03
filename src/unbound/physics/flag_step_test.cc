@@ -3271,7 +3271,6 @@ TEST(FlagEventOriginTest, ACaptureIsOriginNone) {
     EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_none);
 }
 
-}  // namespace
 // --- resolveFlagTouches: catching and intercepting a flying flag ---
 
 constexpr std::uint64_t k_launcher_id = 5;
@@ -3311,6 +3310,7 @@ TEST(ResolveFlagTouchesCatchTest, AnEnemyCatchesAFlyingFlag) {
     EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag);
     EXPECT_EQ(flagProjectileCount(next), 0u);
     EXPECT_QUANTITY_EQ(0 * (mm / s), next.flags[0].live.velocity.x);
+    EXPECT_EQ(next.flags[0].live.return_remaining_ns, 0 * ns);
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
     EXPECT_EQ(events.flags[0].agent, 1u);
@@ -3331,6 +3331,7 @@ TEST(ResolveFlagTouchesCatchTest, ATeammateInterceptsAFlyingFlagHome) {
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
     expectSamePoint(next.flags[0].spawn.stand, next.flags[0].live.position);
     EXPECT_EQ(flagProjectileCount(next), 0u);
+    EXPECT_EQ(next.flags[0].live.return_remaining_ns, 0 * ns);
     EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_grenade);
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
@@ -3433,4 +3434,5 @@ TEST(ResolveFlagTouchesCatchTest, AnOverchargedAgentTakesNothing) {
     EXPECT_TRUE(events.flags.empty());
 }
 
+}  // namespace
 }  // namespace unbound
