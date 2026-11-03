@@ -286,6 +286,7 @@ cc_library(
     name = "wrist_laser",
     hdrs = ["wrist_laser.hpp"],
     deps = [
+        ":left_hand",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
