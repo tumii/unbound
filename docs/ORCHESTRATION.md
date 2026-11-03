@@ -11,7 +11,7 @@ this page is the human-facing description and the place to change the setup deli
 | planner | Opus 5.5, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
 | orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `docs/issues/`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (only on the developer's word), plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
 | coder | Opus 5.5, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `guidance/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
-| tester | Opus 5.5, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `*_test.py`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
+| tester | Opus 5.5, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `*_test.py`, `BUILD.bazel`, `.handover/`; lines for `scripts/unused_deps_allow.txt` and shared helpers under `src/unbound/testing/` go to the coder through its report | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
 | reviewer | Opus 5.5, medium | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
 | coder_low | Sonnet 5.5, medium | as coder, but only when the plan says `Pair: low` | as coder | same guards as coder |
 | reviewer_low | Opus 5.5, low | as reviewer, but only when the plan says `Pair: low` | nothing | same guards as reviewer |
@@ -34,7 +34,7 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
 2. `claude --agent planner`: together you refine it into `docs/plans/PLAN-<slug>.md` following `PLAN-TEMPLATE.md`, until `Status: ready` with no open questions.
    The plan carries the public API sketch with Doxygen and the test contract; that is what makes the coder and
    the tester independent of the conversation.
-3. `claude --agent orchestrator`: it asks which ready plan to run, spawns the coder of the plan's pair (below) into a fresh worktree (`.claude/worktrees/<name>`, branch `worktree-<name>`, branched from your current local `main`), then enters that
+3. `claude --agent orchestrator`: it asks which ready plan to run, spawns the coder of the plan's pair (below) into a fresh worktree (`.claude/worktrees/<name>`, branch `worktree-<name>`, branched from the session's current `HEAD`, so it spawns coders only while standing on `main`), then enters that
    worktree to run the tester, the reviewer and, when the plan changes what a
    player sees, the art critic on a screenshot batch.
    Must-fix findings go back to the same coder, at most two rounds.
@@ -42,7 +42,9 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
    otherwise, or if that also fails, it escalates to you.
 4. Merge: since 2026-09-03 the orchestrator merges without asking, as soon as the tests are green and the review verdict is mergeable, and fixes the rest on the way (open should-fix items become issue files with code links, or go to the next coder round on `main`).
    That is the throughput rule: merge early, minimize interaction.
-   It will not merge while `main` has uncommitted changes of yours.
+   Your uncommitted changes on `main` do not stop a merge as long as it touches none of your files; if it touches one, it waits.
+   When another branch landed after this branch's base, it first merges `main` into the coder's worktree and runs the suite there, since two branches that each passed can still break `main` together.
+   It judges every gate by its exit code, not by its last lines.
    It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
    It never rewrites history: no rebase, amend, reset or force anywhere; a bad merge is reverted with a new commit.
 5. You playtest on `main` whenever you like; the agents never touch `main`'s working tree except for that merge.
@@ -51,6 +53,12 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
 
 Two coders can run in parallel on plans with disjoint file sets; the orchestrator says so in each brief.
 More than two is not worth the Bazel cost.
+
+**Lanes and worktrees.** Agents spawned without `isolation` (tester, reviewer, art critic) run in whichever worktree the orchestrator's session stands in, and `EnterWorktree` on another worktree takes their write access away mid-run.
+With two plans in flight only one of them runs at a time; coders, with their own isolation, are unaffected.
+Resuming follows the same binding the other way round: a coder resumes only after `ExitWorktree` (keep), a tester, reviewer or critic only from inside its worktree.
+Two Bazel commands in one worktree restart each other's server, so the orchestrator builds there only when no agent does, and a bench criterion gets a slot of its own.
+Agents' hand-backs sometimes never arrive; the orchestrator then reads the branch and runs the gate itself instead of waiting.
 
 ## The three pairs
 
