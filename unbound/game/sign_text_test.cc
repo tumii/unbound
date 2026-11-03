@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 
 namespace unbound {
 namespace {
@@ -268,6 +270,9 @@ TEST(SignLines, ZeroValuedStatsAreOmitted) {
     };
     std::vector<Field> const fields = {
         {"DPS ", [](WeaponStats const& s) { return s.dps; }},
+        {"SPLASH DPS ", [](WeaponStats const& s) { return s.splash_dps; }},
+        {"HITS ", [](WeaponStats const& s) { return s.pouch_refill_s; }},
+        {"REFILL ", [](WeaponStats const& s) { return s.pouch_refill_s; }},
         {"PER HIT ", [](WeaponStats const& s) { return s.shot_damage; }},
         {"SHOTS/S ", [](WeaponStats const& s) { return s.shots_per_second; }},
         {"SPEED ", [](WeaponStats const& s) { return s.muzzle_speed_kph; }},
@@ -306,6 +311,83 @@ TEST(SignLines, StatLinesFollowDocumentedOrder) {
             ++next;
         }
     }
+}
+
+std::string oneDecimal(double v) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.1f", v);
+    return buf;
+}
+
+std::string hitsLine(WeaponStats const& s) {
+    std::string line = "HITS ";
+    for (std::size_t i = 0; i < s.hits_to_kill.size(); ++i) {
+        line += (i > 0 ? "/" : "") + std::to_string(s.hits_to_kill[i]);
+    }
+    return line;
+}
+
+std::string rounded(double v) { return std::to_string(std::llround(v)); }
+
+// The k_weapon_stats list signLines documents, every line of it, off `weaponStats`.
+std::vector<std::string> documentedStatLines(WeaponStats const& s) {
+    std::vector<std::string> lines;
+    if (s.dps > 0) lines.push_back("DPS " + rounded(s.dps));
+    if (s.splash_dps > 0) lines.push_back("SPLASH DPS " + rounded(s.splash_dps));
+    if (s.pouch_refill_s > 0) {
+        lines.push_back(hitsLine(s));
+        lines.push_back("REFILL " + rounded(s.pouch_refill_s) + " S");
+    }
+    if (s.shot_damage > 0) lines.push_back("PER HIT " + rounded(s.shot_damage));
+    if (s.shots_per_second > 0) lines.push_back("SHOTS/S " + oneDecimal(s.shots_per_second));
+    if (s.muzzle_speed_kph > 0) lines.push_back("SPEED " + rounded(s.muzzle_speed_kph) + " KM/H");
+    if (s.splash_radius_m > 0) lines.push_back("SPLASH " + oneDecimal(s.splash_radius_m) + " M");
+    if (s.magazine > 0) {
+        lines.push_back("MAGAZINE " + std::to_string(s.magazine) + ", RELOAD " +
+                        oneDecimal(s.magazine_reload_s) + " S");
+    }
+    return lines;
+}
+
+TEST(SignLines, EveryFiringRowShowsExactlyTheDocumentedStatLines) {
+    for (WeaponType w : allWeapons()) {
+        if (!isFiringNonMelee(w)) continue;
+        EXPECT_EQ(signLines(weaponSign(SignSource::k_weapon_stats, w)),
+                  documentedStatLines(weaponStats(w)))
+            << weapon::name(w);
+    }
+}
+
+// End to end for a disc: the sign prints the two numbers of the sim's output model, in that order.
+TEST(SignLines, ADiscSignOpensWithTheSustainedDpsThenTheSplashDps) {
+    WeaponType const disc = WeaponType::k_disc_launcher_s;
+    std::vector<std::string> const lines = signLines(weaponSign(SignSource::k_weapon_stats, disc));
+    ASSERT_GE(lines.size(), 3U);
+    EXPECT_EQ(lines[0], "DPS " + rounded(sustainedDps(disc)));
+    EXPECT_EQ(lines[1], "SPLASH DPS " + rounded(sustainedSplashDps(disc)));
+    EXPECT_TRUE(lines[2].starts_with("PER HIT ")) << lines[2];
+}
+
+TEST(SignLines, AChaingunSignShowsOnlyTheOneDps) {
+    WeaponType const chaingun = WeaponType::k_chaingun_s;
+    std::vector<std::string> const lines =
+        signLines(weaponSign(SignSource::k_weapon_stats, chaingun));
+    ASSERT_GE(lines.size(), 2U);
+    EXPECT_EQ(lines[0], "DPS " + rounded(sustainedDps(chaingun)));
+    EXPECT_TRUE(lines[1].starts_with("PER HIT ")) << lines[1];
+    EXPECT_FALSE(hasLineStartingWith(lines, "SPLASH DPS "));
+}
+
+TEST(SignLines, ARailgunSignShowsHitsAndRefillAndNoDps) {
+    WeaponStats const stats = weaponStats(WeaponType::k_railgun);
+    std::vector<std::string> const lines =
+        signLines(weaponSign(SignSource::k_weapon_stats, WeaponType::k_railgun));
+    ASSERT_GE(lines.size(), 3U);
+    EXPECT_EQ(lines[0], hitsLine(stats));
+    EXPECT_EQ(lines[1], "REFILL " + rounded(stats.pouch_refill_s) + " S");
+    EXPECT_TRUE(lines[2].starts_with("PER HIT ")) << lines[2];
+    EXPECT_FALSE(hasLineStartingWith(lines, "DPS "));
+    EXPECT_FALSE(hasLineStartingWith(lines, "SPLASH DPS "));
 }
 
 TEST(SignLines, MeleeWeaponGivesMeleeStatLines) {

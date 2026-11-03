@@ -552,6 +552,30 @@ class WeaponTableTest(unittest.TestCase):
         self.assertEqual(table.header, ['Name', 'Cat', 'DpS', 'Splash', 'TTK L', 'TTK M', 'TTK H',
                                         'V', 'R', 'RoF', 'DpP', 'FpP', 'Notes'])
 
+    def test_splash_directly_follows_dps_and_shows_the_rounded_splash_dps(self):
+        table = self.table([weapon('disc_m', 'disc', dps=149.6, splash_dps=99.6)])
+        row = dict(zip(table.header, self.row_named(table, 'Disc M')))
+        self.assertEqual((row['DpS'], row['Splash']), ('150', '100'))
+        self.assertEqual(table.header.index('Splash'), table.header.index('DpS') + 1)
+
+    def test_a_row_without_a_blast_has_a_blank_splash_cell(self):
+        table = self.table([weapon('gun_m', 'gun', dps=100, splash_dps=0)])
+        row = dict(zip(table.header, self.row_named(table, 'Gun M')))
+        self.assertEqual((row['DpS'], row['Splash']), ('100', ''))
+
+    def test_a_row_without_dps_has_neither_cell(self):
+        table = self.table([weapon('rail', 'rail', 'arm', dps=0, splash_dps=0)])
+        row = dict(zip(table.header, self.row_named(table, 'Rail')))
+        self.assertEqual((row['DpS'], row['Splash']), ('', ''))
+
+    def test_a_payload_row_is_as_wide_as_the_header_with_both_dps_cells_blank(self):
+        rows = [weapon('grenade_a', 'grenade_a', 'arm', projectile='grenade', payload='boom',
+                       payload_display='Boom', blast_hp=50)]
+        table = self.table(family('blaster') + rows)
+        self.assertEqual([len(r) for r in table.rows], [len(table.header)] * len(table.rows))
+        row = dict(zip(table.header, self.row_named(table, 'Boom payload')))
+        self.assertEqual((row['DpS'], row['Splash']), ('', ''))
+
     def test_ttk_columns_follow_the_suits_given(self):
         two = [{'name': 'x', 'display_name': 'Xeno', 'kill_hp': 1, 'armor': 1,
                 'armor_damage_reduction': 0},

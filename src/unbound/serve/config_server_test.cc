@@ -1,6 +1,7 @@
 #include "src/unbound/serve/config_server.hpp"
 
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -1322,6 +1323,75 @@ TEST(ConfigServerTest, LoadoutTablesWeaponObjectsCarryEveryDocumentedKeyInOrder)
             {"token", "name", "category", "profile", "dps", "splash_dps", "hits_to_kill",
              "refill_s", "shot_damage", "knockback_ns", "rate", "speed_kph", "splash_m", "magazine",
              "reload_s", "arm_only"});
+    });
+}
+
+// The "weapons" entry of `token` in a /loadout_tables response; empty when it lists none.
+std::string weaponEntry(std::string const& response, std::string_view token) {
+    std::size_t const begin = response.find("\"weapons\":[");
+    std::size_t const end = response.find("\"melee_weapons\"", begin);
+    if (begin == std::string::npos || end == std::string::npos) return {};
+    std::string const array = response.substr(begin, end - begin);
+    std::string const key = "\"token\":\"" + std::string(token) + "\"";
+    std::size_t const pos = array.find(key);
+    if (pos == std::string::npos) return {};
+    return array.substr(pos, array.find("\"token\":", pos + key.size()) - pos);
+}
+
+// The number after `"key":` in `entry`.
+double jsonNumber(std::string const& entry, std::string const& key) {
+    std::string const needle = "\"" + key + "\":";
+    std::size_t const pos = entry.find(needle);
+    EXPECT_NE(pos, std::string::npos) << key << " in " << entry;
+    return pos == std::string::npos ? -1.0 : std::stod(entry.substr(pos + needle.size()));
+}
+
+// Smoke over the loadout JSON: every listed row carries its WeaponStats, at the integer the page's
+// Math.round prints.
+TEST(ConfigServerTest, LoadoutTablesWeaponEntriesCarryDpsHitsAndRefillOffWeaponStats) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_dps");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        bool saw_blast = false;
+        bool saw_direct_only = false;
+        bool saw_railgun = false;
+        for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+            std::string const entry = weaponEntry(*response, w.name);
+            if (entry.empty()) continue;
+            WeaponStats const stats = weaponStats(w.type);
+            EXPECT_EQ(std::llround(jsonNumber(entry, "dps")), std::llround(stats.dps)) << w.name;
+            EXPECT_EQ(std::llround(jsonNumber(entry, "splash_dps")), std::llround(stats.splash_dps))
+                << w.name;
+            EXPECT_EQ(std::llround(jsonNumber(entry, "refill_s")),
+                      std::llround(stats.pouch_refill_s))
+                << w.name;
+            std::string hits = "\"hits_to_kill\":[";
+            for (std::size_t i = 0; i < stats.hits_to_kill.size(); ++i) {
+                hits += (i > 0 ? "," : "") + std::to_string(stats.hits_to_kill[i]);
+            }
+            EXPECT_NE(entry.find(hits + "]"), std::string::npos) << hits << " in " << entry;
+            saw_blast = saw_blast || stats.splash_dps > 0;
+            saw_direct_only = saw_direct_only || (stats.dps > 0 && stats.splash_dps == 0);
+            saw_railgun = saw_railgun || w.type == weapon::WeaponType::k_railgun;
+        }
+        EXPECT_TRUE(saw_blast);
+        EXPECT_TRUE(saw_direct_only);
+        EXPECT_TRUE(saw_railgun);
+    });
+}
+
+TEST(ConfigServerTest, LoadoutTablesRailgunEntryHasNoDpsAndARefill) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_railgun");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::string const entry =
+            weaponEntry(*response, weapon::describe(weapon::WeaponType::k_railgun).name);
+        ASSERT_FALSE(entry.empty()) << *response;
+        EXPECT_EQ(jsonNumber(entry, "dps"), 0.0);
+        EXPECT_EQ(jsonNumber(entry, "splash_dps"), 0.0);
+        EXPECT_GT(jsonNumber(entry, "refill_s"), 0.0);
     });
 }
 

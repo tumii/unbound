@@ -378,6 +378,50 @@ TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
     EXPECT_DOUBLE_EQ(stats.magazine_reload_s, 0.0);
 }
 
+TEST(WeaponStatsDpsTest, DpsAndSplashDpsReadTheOutputModelForEveryFiringRow) {
+    bool saw_blast = false;
+    bool saw_direct_only = false;
+    bool saw_unmodelled = false;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        weapon::WeaponType const t = static_cast<weapon::WeaponType>(i);
+        if (weapon::describe(t).firing.pellets == 0) continue;
+        WeaponStats const stats = weaponStats(t);
+        EXPECT_DOUBLE_EQ(stats.dps, sustainedDps(t)) << i;
+        EXPECT_DOUBLE_EQ(stats.splash_dps, sustainedSplashDps(t)) << i;
+        saw_blast = saw_blast || stats.splash_dps > 0.0;
+        saw_direct_only = saw_direct_only || (stats.dps > 0.0 && stats.splash_dps == 0.0);
+        saw_unmodelled = saw_unmodelled || stats.dps == 0.0;
+    }
+    EXPECT_TRUE(saw_blast);
+    EXPECT_TRUE(saw_direct_only);
+    EXPECT_TRUE(saw_unmodelled);
+}
+
+TEST(WeaponStatsDpsTest, RailgunReadsHitsToKillPerSuitAndItsRefillAndNoDps) {
+    WeaponStats const stats = weaponStats(weapon::WeaponType::k_railgun);
+    ASSERT_EQ(stats.hits_to_kill.size(), suit::k_suits.size());
+    for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
+        EXPECT_EQ(stats.hits_to_kill[i],
+                  hitsToKill(weapon::WeaponType::k_railgun, suit::k_suits[i].type))
+            << suit::k_suits[i].name;
+        EXPECT_GT(stats.hits_to_kill[i], 0) << suit::k_suits[i].name;
+    }
+    EXPECT_DOUBLE_EQ(stats.pouch_refill_s,
+                     static_cast<double>(toNanos(armReloadNs(ArmItem::k_weapon))) * 1e-9);
+    EXPECT_EQ(stats.dps, 0.0);
+    EXPECT_EQ(stats.splash_dps, 0.0);
+}
+
+TEST(WeaponStatsDpsTest, HitsToKillAndRefillStayZeroOnEveryOtherRow) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        weapon::WeaponType const t = static_cast<weapon::WeaponType>(i);
+        if (weapon::describe(t).firing.pellets == 0 || t == weapon::WeaponType::k_railgun) continue;
+        WeaponStats const stats = weaponStats(t);
+        for (std::int32_t const hits : stats.hits_to_kill) EXPECT_EQ(hits, 0) << i;
+        EXPECT_EQ(stats.pouch_refill_s, 0.0) << i;
+    }
+}
+
 // arm_can_handle_flag reads armCanHandleFlag(loadout.arm_item) verbatim for every ArmItem, per
 // loadoutStats' own \detail -- true only for the plain grenade and the protector and marker
 // turrets.

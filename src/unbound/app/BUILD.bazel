@@ -914,6 +914,7 @@ cc_test(
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/game:loadout_stats",
+        "//unbound/game:sign_text",
         "//unbound/kinematics:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

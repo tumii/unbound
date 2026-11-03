@@ -273,6 +273,64 @@ TEST(WeaponTtk, SustainedDpsIsShotDamageOverTheCycle) {
     }
 }
 
+TEST(WeaponTtk, SustainedSplashDpsIsBetweenZeroAndSustainedDpsForARowWithImpactAndBlast) {
+    bool saw_row = false;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        DirectHit const hit = *directHit(w.type);
+        if (hit.blast_hp == 0 || hit.impact_hp == 0) continue;
+        saw_row = true;
+        EXPECT_GT(sustainedSplashDps(w.type), 0.0) << w.name;
+        EXPECT_LT(sustainedSplashDps(w.type), sustainedDps(w.type)) << w.name;
+    }
+    EXPECT_TRUE(saw_row);
+}
+
+TEST(WeaponTtk, SustainedSplashDpsIsZeroForASlotRowWithoutABlast) {
+    bool saw_row = false;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type) || directHit(w.type)->blast_hp != 0) continue;
+        saw_row = true;
+        EXPECT_EQ(sustainedSplashDps(w.type), 0.0) << w.name;
+    }
+    EXPECT_TRUE(saw_row);
+}
+
+TEST(WeaponTtk, SustainedSplashDpsIsZeroForNonSlotRows) {
+    bool saw_railgun = false;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (isSlotDamageRow(w.type)) continue;
+        saw_railgun = saw_railgun || w.type == WeaponType::k_railgun;
+        EXPECT_EQ(sustainedSplashDps(w.type), 0.0) << w.name;
+    }
+    EXPECT_TRUE(saw_railgun);
+}
+
+// The same schedule as sustainedDps, so only the per-shot damage differs, magazine or not.
+TEST(WeaponTtk, SustainedSplashDpsIsTheBlastShareOfSustainedDpsOnMagazineAndPlainRows) {
+    bool saw_magazine = false;
+    bool saw_plain = false;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        DirectHit const hit = *directHit(w.type);
+        if (hit.blast_hp == 0) continue;
+        (magazineRounds(w.type) > 0 ? saw_magazine : saw_plain) = true;
+        double const share = static_cast<double>(hit.blast_hp) / (hit.impact_hp + hit.blast_hp);
+        EXPECT_DOUBLE_EQ(sustainedSplashDps(w.type), sustainedDps(w.type) * share) << w.name;
+    }
+    EXPECT_TRUE(saw_magazine);
+    EXPECT_TRUE(saw_plain);
+}
+
+TEST(WeaponTtk, SustainedSplashDpsEqualsSustainedDpsOnlyWithoutAnImpact) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type) || directHit(w.type)->blast_hp == 0) continue;
+        EXPECT_EQ(sustainedSplashDps(w.type) == sustainedDps(w.type),
+                  directHit(w.type)->impact_hp == 0)
+            << w.name;
+    }
+}
+
 TEST(WeaponTtk, SustainedDpsDoesNotDecreaseFromSmallToLargeWithinAFamily) {
     std::map<std::string_view, std::map<weapon::WeaponCategoryType, WeaponType>> families;
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
