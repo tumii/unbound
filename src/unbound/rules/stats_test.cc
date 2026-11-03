@@ -109,6 +109,19 @@ TEST(FoldStepStatsTest, CapturesAndCreditedReturnsCountATimedReturnCreditsNobody
     EXPECT_EQ(stats[3].returns, 0);
 }
 
+TEST(FoldStepStatsTest, AnAgentZeroReturnCreditsAgentZeroATimedOneDoesNot) {
+    StatsTable stats;
+    WorldStepEvents events;
+    events.flags = {
+        FlagEvent{
+            .kind = FlagEventKind::k_returned, .agent = 0, .origin = FlagEventOrigin::k_ground},
+        FlagEvent{
+            .kind = FlagEventKind::k_returned, .agent = 0, .origin = FlagEventOrigin::k_timer}};
+    foldStepStats(stats, events, {});
+    ASSERT_TRUE(stats.contains(0));
+    EXPECT_EQ(stats[0].returns, 1) << "the ground return counts, the timed one does not";
+}
+
 TEST(FoldStepStatsTest, TopSpeedKeepsTheMaximumOverSteps) {
     StatsTable stats;
     std::vector<PlayerState> fast = {agentMoving(1, 3000, 4000)};
