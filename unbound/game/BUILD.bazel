@@ -427,6 +427,7 @@ cc_test(
         ":loadout",
         ":loadout_stats",
         ":sign_text",
+        ":weapon_ttk",
         "//unbound/common:enum",
         "//unbound/common:sign_content",
         "//unbound/common:suit",
