@@ -191,6 +191,7 @@ ProjectileState flownOutOfMap(ProjectileState const& prev, Vec3<Length> pos, Vec
     out.live.should_despawn = false;
     out.scratch.impact_solid = -1;
     out.scratch.stuck_this_tick = false;
+    out.scratch.rest_normal = Vec3<double>{};
     out.live.left_map_at = left_map_at;
     return out;
 }
@@ -261,6 +262,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             out.live.velocity = Vec3<ExactSpeed>{};
         out.scratch.stuck_this_tick = false;
         out.scratch.impact_solid = -1;
+        out.scratch.rest_normal = Vec3<double>{};
         out.live.should_despawn = false;
         bool const rests_landed = prev.live.motion == ProjectileMotion::k_stuck &&
                                   projectileBehavior(prev) == weapon::ImpactBehavior::k_landing;
@@ -329,6 +331,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     bool const should_bounce = rule.bounces;
     bool landed = false;
+    Vec3<double> rest_normal{};
     Speed max_into_face_speed = 0.0 * mm / s;
     auto const note_into_face = [&](Vec3<double> const& normal) {
         Speed const into = -(new_v.x * normal.x + new_v.y * normal.y + new_v.z * normal.z);
@@ -336,7 +339,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     };
     auto const note_contact_normal = [&](Vec3<double> const& normal) {
         if (should_bounce && rubber_response(new_v, normal)) return;
-        if (rule.lands && normal.z >= k_walk_support_cos) landed = true;
+        if (rule.lands && normal.z >= k_walk_support_cos) {
+            if (!landed || normal.z > rest_normal.z) rest_normal = normal;
+            landed = true;
+        }
     };
 
     // Map edges are solid walls for a landing round (the flag), same as the ego -- but a ball's
@@ -538,6 +544,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         new_pos = prev_pos;
         hit_something = true;
         landed = rule.lands;
+        rest_normal = Vec3<double>{0.0, 0.0, 1.0};
         if (should_bounce) new_v = Vec3<Speed>{};
         max_into_face_speed = 0.0 * mm / s;
     }
@@ -613,6 +620,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         (hit_something && !should_bounce) || (countdown_running && counted_down <= 0 * ns);
 
     ProjectileMotion motion_out = prev.live.motion;
+    bool landed_to_rest = false;
     NanosecondI64 armed_remaining_out = counted_down;
     if (rule.sticks && hit_something) {
         motion_out = ProjectileMotion::k_stuck;
@@ -629,6 +637,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         motion_out = ProjectileMotion::k_hover;
         new_v = Vec3<Speed>{};
     } else if (landed) {
+        landed_to_rest = true;
         should_despawn = false;
         motion_out = ProjectileMotion::k_stuck;
         new_v = Vec3<Speed>{};
@@ -671,6 +680,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     }
     out.scratch.impact_solid = impact_solid_out;
     out.scratch.stuck_this_tick = motion_out == ProjectileMotion::k_stuck && !countdown_running;
+    out.scratch.rest_normal = landed_to_rest ? rest_normal : Vec3<double>{};
     out.scratch.bounced_this_tick =
         !shockwave && should_bounce && !should_despawn && motion_out == ProjectileMotion::k_free &&
         max_into_face_speed >= static_cast<double>(k_bounce_event_min_speed_mm_s) * mm / s;

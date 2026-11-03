@@ -160,6 +160,15 @@ struct ProjectileScratch {
     /// other non-bouncing, non-sticking direct hit. Read by stepWorld's blast pass
     /// (HitDelivery::k_own_contact_blast). Optional because the local ego's agent id is 0.
     std::optional<std::uint64_t> struck_agent;
+    /// Transient, never serialized: when the stepProjectile call that produced this state brought
+    /// a landing round (`k_landing`, the flag) to rest (`stuck_this_tick` set through a floor
+    /// contact), the outward unit normal of the floor-facing contact (normal z >=
+    /// `k_walk_support_cos`) that landed it -- of several such contacts in the tick, the one with
+    /// the greatest z, the first found on a tie; `(0, 0, 1)` when it came to rest through the
+    /// containment backstop (no face normal). The zero vector after every other call (a round
+    /// that did not come to rest this tick, a non-landing round, a round already at rest) and by
+    /// default.
+    Vec3<double> rest_normal{};
 };
 
 /// \brief One live projectile in flight -- the element type of WorldState::projectiles, which can

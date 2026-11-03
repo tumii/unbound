@@ -1039,6 +1039,7 @@ void putFlag(Bytes& b, FlagState const& f) {
     putU64(b, f.live.holder);
     putNanos(b, f.live.return_remaining_ns);
     putU32(b, f.live.launches);
+    putNormal(b, f.live.plant_normal);
 }
 FlagState getFlag(Reader& r) {
     FlagState f;
@@ -1050,6 +1051,7 @@ FlagState getFlag(Reader& r) {
     f.live.holder = r.u64();
     f.live.return_remaining_ns = checkedNonNegativeNanos(r);
     f.live.launches = r.u32();
+    f.live.plant_normal = getNormal(r);
     return f;
 }
 
