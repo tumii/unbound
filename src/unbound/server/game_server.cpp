@@ -136,6 +136,12 @@ void GameServer::applyEdits(std::vector<WorldEdit> const& edits) {
                     refillPouchesForNewRound();
                 } else if constexpr (std::is_same_v<Edit, ResetFlags>) {
                     m_world.flags = initialFlags(m_map);
+                    for (PlayerState& agent : m_world.agents) {
+                        if (agent.live.arm.item != ArmItem::k_flag) continue;
+                        agent.live.arm.item = armItemForWeapon(agent.spawn.arm_weapon);
+                        agent.live.arm.items_ready = 0;
+                        agent.live.arm.refill_remaining_ns = 0 * ns;
+                    }
                 } else if constexpr (std::is_same_v<Edit, ClearDeployables>) {
                     m_world.deployables.clear();
                 } else if constexpr (std::is_same_v<Edit, AddDeployable>) {
