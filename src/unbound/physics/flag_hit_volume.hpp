@@ -68,21 +68,20 @@ struct FlagHitVolume {
                                            Vec3<Length> const& base);
 
 /// \brief The velocity change, in mm/s, a blast gives a PLANTED (`k_dropped`) flag standing at pole
-///   base `base`, the push `unearthPlantedFlags` sums and judges; the flag is launched along the
-///   sum with `k_flag_unearth_excess_scale` of its excess over the unearth threshold
-///: the magnitude of
-///   `flagBlastVelocityDelta`, aimed at the flag's centre of mass.
+///   base `base`, the push `unearthPlantedFlags` sums and judges: measured like
+///   `flagBlastVelocityDelta` with the planted share, aimed at the flag's centre of mass.
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
-/// \detail Magnitude: equal, to floating-point rounding, to
-///   `magnitude(flagBlastVelocityDelta(explosion, peak_impulse, base))`. It is measured
-///   from `nearestFlagPoint(base, centre)` with the same falloff f, `k_flag` body mass and
-///   `k_flag_impulse_scale`, and it is zero (the zero vector) when `explosionRadius(explosion) <=
-///   0` or the nearest point is at or beyond the radius. Direction: `normalize(com - centre)` with
-///   `com = base + (0, 0, k_flag_com_height_mm)` and `centre` the blast position; `+z` when
-///   `centre` is within 1 mm of `com`. So a blast below the centre-of-mass height has a positive
-///   z component, one level with it (and farther than 1 mm) has none, and one above it has a
-///   negative one. The horizontal component, when non-zero, points from the blast toward the pole
-///   axis (away from the blast). Translation invariant in (`base`, blast position) together. Pure.
+/// \detail Magnitude: `peak_impulse * f / m * k_planted_flag_impulse_scale`, with f, m and the
+///   nearest-point distance as in `flagBlastVelocityDelta`; so it equals, to floating-point
+///   rounding, `k_planted_flag_impulse_scale / k_flag_impulse_scale` times
+///   `magnitude(flagBlastVelocityDelta(explosion, peak_impulse, base))`. Zero (the zero vector)
+///   when `explosionRadius(explosion) <= 0` or the nearest point is at or beyond the radius.
+///   Direction: `normalize(com - centre)`, `com = base + (0, 0, k_flag_com_height_mm)` (the centre
+///   of `flagHitVolume(base).patch`) and `centre` the blast position; `+z` when `centre` is
+///   within 1 mm of `com`. So a blast below the centre-of-mass height has a positive z component,
+///   one level with it (and farther than 1 mm) has none, and one above it has a negative one. The
+///   horizontal component, when non-zero, points from the blast toward the pole axis (away from
+///   the blast). Translation invariant in (`base`, blast position) together. Pure.
 [[nodiscard]] Vec3d plantedFlagBlastVelocityDelta(Explosion const& explosion,
                                                   MomentumF64 peak_impulse,
                                                   Vec3<Length> const& base);
