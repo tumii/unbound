@@ -5332,6 +5332,52 @@ TEST(GameServerMatchStatsTest, ATeamlessScoreLimitEndNamesTheKillerOverAHigherTo
     EXPECT_EQ(server.matchSummaries()[0].winner_agent, killer);
 }
 
+TEST(GameServerMatchStatsTest, TheEgoReachingATeamlessScoreLimitIsTheWinnerOverAHigherTopScorer) {
+    WorldState initial;
+    initial.agents = {makeDuelist(-3000.0)};
+    initial.agents[0].spawn.agent_id = k_ego_agent_id;
+    GameServer server{makeFlatMap(), initial, 512};
+    ModeRules rules = rulesFor(ModeKind::k_arena);
+    rules.score_limit = 1;
+    rules.time_limit_s = 0;
+    rules.warmup_s = 0;
+    rules.intermission_s = 5;
+    server.setModeRules(rules);
+    std::uint64_t const damager = server.addAgent(makeDuelist(0.0));
+    PlayerState sponge = makeDuelist(3000.0);
+    sponge.live.vitals.armor = 1'000'000'000;
+    std::uint64_t const target = server.addAgent(sponge);
+    ASSERT_NE(damager, k_ego_agent_id);
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50));
+    server.tick();
+
+    for (int round = 0; round < 200 && arenaScoreOf(server, damager) <= 300; ++round) {
+        fireAt(server, damager, 3000.0, 100);
+    }
+    ASSERT_GT(arenaScoreOf(server, damager), 300);
+    ASSERT_TRUE(hasAgent(server.state(), target));
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live);
+
+    std::optional<MatchEventData> end;
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.fire_held = true;
+    in.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    for (int t = 0; t < 400 && !end; ++t) {
+        in.controls.tick = server.state().tick;
+        server.setInput(k_ego_agent_id, in);
+        server.tick();
+        end = matchEndOf(server);
+    }
+    ASSERT_TRUE(end.has_value());
+    ASSERT_GT(arenaScoreOf(server, damager), arenaScoreOf(server, k_ego_agent_id))
+        << "the top scorer alone would name the damager";
+    EXPECT_EQ(end->subject_agent, k_ego_agent_id);
+    EXPECT_EQ(end->winner_team, 0);
+    ASSERT_EQ(server.matchSummaries().size(), 1u);
+    EXPECT_EQ(server.matchSummaries()[0].winner_agent, k_ego_agent_id);
+}
+
 TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheTopScorer) {
     ArenaStats f(0, 2);
     ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
