@@ -60,6 +60,14 @@ cc_library(
     ],
 )
 
+# A running vote's ballots, counts and verdict; pure, no deps beyond std.
+cc_library(
+    name = "vote",
+    srcs = ["vote.cpp"],
+    hdrs = ["vote.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The session thread's bot roster: entries, caps, the suit rotation and the config seed.
 cc_library(
     name = "bot_roster",
