@@ -15,6 +15,7 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
+#include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
@@ -1469,6 +1470,17 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
     }
 }
 
+// The held-out speed lance (2D): its shaft only, speedLanceShaftBox of speedLancePose, through the
+// same drawWeaponBoxRect projection drawWeaponBoxes uses, in the lance's `weaponColor`. Nothing
+// while the lance is not out. The taper and the rings are drawn by the 3D view alone.
+void drawSpeedLance(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                    PlayerState const& state) {
+    std::optional<SpeedLancePose> const pose = speedLancePose(state);
+    if (!pose.has_value()) return;
+    drawWeaponBoxRect(renderer, camera, slice, speedLanceShaftBox(*pose),
+                      weaponColor(weapon::WeaponType::k_speed_lance));
+}
+
 // The melee swing trail (2D): render/melee_trail.hpp's buildMeleeTrail's slabs drawn in
 // `effect_color` at each slab's own alpha -- the 2D counterpart of entity_effects.cpp's
 // addMeleeSwing, from state alone (so a joined client draws a remote swing identically) via the
@@ -1733,6 +1745,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, presentation, aim, now);
+    drawSpeedLance(renderer, camera, slice, state);
     drawArmWeaponBox(renderer, camera, slice, state, presentation, aim, now);
     drawHeldPlaceable(renderer, camera, slice, state, aim, now, color);
     drawArm(renderer, camera, slice, state, presentation, aim, now, flags, flag_presentation,
