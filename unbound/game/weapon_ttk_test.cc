@@ -430,16 +430,80 @@ TEST(WeaponTtk, HitsToKillDoesNotDecreaseFromLightToHeavy) {
     }
 }
 
-TEST(WeaponTtk, TimeToKillIsEmptyExceptForSlotRows) {
+TEST(WeaponTtk, TimeToKillExistsExactlyForSlotRowsAndMeleeThatCanKill) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         for (suit::SuitDescription const& s : suit::k_suits) {
             EXPECT_EQ(timeToKill(w.type, s.type).has_value(),
-                      isSlotDamageRow(w.type) || w.type == WeaponType::k_melee)
-                << w.name;
+                      hitsToKill(w.type, s.type) > 0 &&
+                          (isSlotDamageRow(w.type) || w.type == WeaponType::k_melee))
+                << w.name << " vs " << s.name;
         }
     }
-    EXPECT_FALSE(timeToKill(WeaponType::k_railgun, suit::SuitType::k_light).has_value());
-    EXPECT_FALSE(timeToKill(WeaponType::k_shock_lance, suit::SuitType::k_light).has_value());
+}
+
+TEST(WeaponTtk, ShockLanceAndRailgunHaveNoTimeOnAnySuit) {
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        EXPECT_FALSE(timeToKill(WeaponType::k_shock_lance, s.type).has_value()) << s.name;
+        EXPECT_FALSE(timeToKill(WeaponType::k_railgun, s.type).has_value()) << s.name;
+    }
+}
+
+TEST(WeaponTtk, MeleeTimeIsTheSwingsAfterTheFirstTimesTheCooldownTicks) {
+    std::int64_t const cooldown = ticksCovering(meleeCooldown(WeaponType::k_melee));
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        std::int64_t const swings = hitsToKill(WeaponType::k_melee, s.type);
+        ASSERT_GE(swings, 1) << s.name;
+        EXPECT_EQ(nanos(*timeToKill(WeaponType::k_melee, s.type)),
+                  (swings - 1) * cooldown * k_weapon_tick_ns)
+            << s.name;
+    }
+}
+
+TEST(WeaponTtk, OneSwingNeverKillsASuitThatTakesSeveral) {
+    int several = 0;
+    std::int64_t const cooldown_ns =
+        ticksCovering(meleeCooldown(WeaponType::k_melee)) * k_weapon_tick_ns;
+    ASSERT_GT(cooldown_ns, 0);
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        if (hitsToKill(WeaponType::k_melee, s.type) < 2) continue;
+        ++several;
+        EXPECT_GE(nanos(*timeToKill(WeaponType::k_melee, s.type)), cooldown_ns) << s.name;
+    }
+    EXPECT_GT(several, 0);
+}
+
+TEST(WeaponTtk, MeleeTimeGrowsFromLightToHeavy) {
+    auto const suits = suitsLightToHeavy();
+    for (std::size_t i = 0; i + 1 < suits.size(); ++i) {
+        EXPECT_LE(nanos(*timeToKill(WeaponType::k_melee, suits[i].type)),
+                  nanos(*timeToKill(WeaponType::k_melee, suits[i + 1].type)))
+            << suits[i].name;
+    }
+    EXPECT_LT(nanos(*timeToKill(WeaponType::k_melee, suits.front().type)),
+              nanos(*timeToKill(WeaponType::k_melee, suits.back().type)));
+}
+
+TEST(WeaponTtk, NoMortarKillComesBeforeTheArmingTick) {
+    std::int64_t const arming =
+        *shotTick(WeaponType::k_mortar, 0) +
+        ticksCovering(extension<weapon::Fuse>(WeaponType::k_mortar)->arm_delay);
+    ASSERT_GT(arming, 0);
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        EXPECT_GE(nanos(*timeToKill(WeaponType::k_mortar, s.type)), arming * k_weapon_tick_ns)
+            << s.name;
+    }
+}
+
+// Impact and blast of a mortar shell share a tick, so a kill can only fall on a shell's own tick.
+TEST(WeaponTtk, MortarKillsOnTheTickOfTheKillingShellWithImpactAndBlastTogether) {
+    std::int64_t const arm = ticksCovering(directHit(WeaponType::k_mortar)->impact_delay);
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        auto const n = static_cast<std::size_t>(hitsToKill(WeaponType::k_mortar, s.type));
+        ASSERT_GE(n, 1U) << s.name;
+        EXPECT_EQ(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
+                  (*shotTick(WeaponType::k_mortar, n - 1) + arm) * k_weapon_tick_ns)
+            << s.name;
+    }
 }
 
 TEST(WeaponTtk, TimeToKillWithoutBlastDelayIsTheKillingShotsTick) {
@@ -451,11 +515,6 @@ TEST(WeaponTtk, TimeToKillWithoutBlastDelayIsTheKillingShotsTick) {
             EXPECT_EQ(nanos(*timeToKill(w.type, s.type)),
                       (*shotTick(w.type, n - 1) + impact_ticks) * k_weapon_tick_ns)
                 << w.name << " vs " << s.name;
-            if (n == 1) {
-                EXPECT_EQ(nanos(*timeToKill(w.type, s.type)),
-                          (*shotTick(w.type, 0) + impact_ticks) * k_weapon_tick_ns)
-                    << w.name << " one-hit kill";
-            }
         }
     }
 }
@@ -467,16 +526,17 @@ TEST(WeaponTtk, TimeToKillWithBlastDelayLiesWithinItsBounds) {
         DirectHit const hit = *directHit(w.type);
         if (nanos(hit.blast_delay) == 0) continue;
         ++checked;
+        std::int64_t const impact_ticks = ceilTicks(hit.impact_delay);
         for (suit::SuitDescription const& s : suit::k_suits) {
             std::size_t const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
             std::int64_t const per_shot = std::int64_t{hit.pellets} * hit.impact_hp +
                                           std::int64_t{hit.pellets} * hit.blast_hp;
             auto const lower_n = static_cast<std::size_t>((pool(s) + per_shot - 1) / per_shot);
             std::int64_t const ttk = nanos(*timeToKill(w.type, s.type));
-            EXPECT_GE(ttk, *shotTick(w.type, lower_n - 1) * k_weapon_tick_ns)
+            EXPECT_GE(ttk, (*shotTick(w.type, lower_n - 1) + impact_ticks) * k_weapon_tick_ns)
                 << w.name << " vs " << s.name;
-            EXPECT_LE(ttk,
-                      (*shotTick(w.type, n - 1) + ceilTicks(hit.blast_delay)) * k_weapon_tick_ns)
+            EXPECT_LE(ttk, (*shotTick(w.type, n - 1) + impact_ticks + ceilTicks(hit.blast_delay)) *
+                               k_weapon_tick_ns)
                 << w.name << " vs " << s.name;
         }
     }
@@ -502,7 +562,9 @@ TEST(WeaponTtk, TimeToKillIsTheFirstTickOfTheDocumentedInstanceWalk) {
             for (std::size_t k = 0; *shotTick(w.type, k) + impact_ticks <= last_tick; ++k) {
                 std::int64_t const tick = *shotTick(w.type, k) + impact_ticks;
                 pellets_on_tick[tick].first += hit.pellets;
-                if (hit.blast_hp > 0) pellets_on_tick[tick + delay].second += hit.pellets;
+                if (hit.blast_hp > 0 && tick + delay <= last_tick) {
+                    pellets_on_tick[tick + delay].second += hit.pellets;
+                }
             }
             Target target{s};
             std::int64_t kill_tick = -1;
@@ -514,7 +576,11 @@ TEST(WeaponTtk, TimeToKillIsTheFirstTickOfTheDocumentedInstanceWalk) {
                     break;
                 }
             }
-            ASSERT_GE(kill_tick, 0) << w.name << " vs " << s.name;
+            if (kill_tick < 0) {
+                EXPECT_FALSE(timeToKill(w.type, s.type).has_value()) << w.name << " vs " << s.name;
+                continue;
+            }
+            ASSERT_TRUE(timeToKill(w.type, s.type).has_value()) << w.name << " vs " << s.name;
             EXPECT_EQ(nanos(*timeToKill(w.type, s.type)), kill_tick * k_weapon_tick_ns)
                 << w.name << " vs " << s.name;
         }
@@ -622,6 +688,30 @@ TEST(WeaponTtk, ImpactDelayIsTheArmDelayAndBlastDelayTheStickyFuse) {
     EXPECT_GT(armed, 0);
 }
 
+TEST(WeaponTtk, TheMortarDelaysItsImpactByArmingAndItsBlastNotAtAll) {
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(WeaponType::k_mortar);
+    ASSERT_NE(fuse, nullptr);
+    ASSERT_GT(nanos(fuse->arm_delay), 0);
+    DirectHit const hit = *directHit(WeaponType::k_mortar);
+    EXPECT_EQ(nanos(hit.impact_delay), nanos(fuse->arm_delay));
+    EXPECT_EQ(nanos(hit.blast_delay), 0);
+}
+
+TEST(WeaponTtk, AStickyRowThatArmsAtOnceDelaysOnlyItsBlast) {
+    int rows = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
+        if (!isSlotDamageRow(w.type) || fuse == nullptr) continue;
+        if (w.behavior != weapon::ImpactBehavior::k_sticky || nanos(fuse->arm_delay) != 0) continue;
+        ++rows;
+        DirectHit const hit = *directHit(w.type);
+        EXPECT_EQ(nanos(hit.impact_delay), 0) << w.name;
+        EXPECT_EQ(nanos(hit.blast_delay), nanos(fuse->fuse_after_impact)) << w.name;
+        EXPECT_GT(nanos(hit.blast_delay), 0) << w.name;
+    }
+    EXPECT_GT(rows, 0);
+}
+
 TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(WeaponType::k_mortar);
     ASSERT_NE(fuse, nullptr);
@@ -631,7 +721,8 @@ TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
         if (hitsToKill(WeaponType::k_mortar, s.type) != 1) continue;
         if (std::int64_t{hit.pellets} * hit.impact_hp >= killHitpoints(s.type)) continue;
         EXPECT_EQ(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
-                  ticksCovering(fuse->arm_delay) * k_weapon_tick_ns)
+                  (*shotTick(WeaponType::k_mortar, 0) + ticksCovering(fuse->arm_delay)) *
+                      k_weapon_tick_ns)
             << s.name;
         ++blast_kills;
     }
