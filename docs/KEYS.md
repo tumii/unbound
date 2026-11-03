@@ -137,9 +137,30 @@ between first and third person.
 
 Chat: while the field is open it owns the keyboard like the settings menu:
 mouselook released, no keystroke reaches gameplay, Enter sends, Escape cancels
-(it does not open the settings menu). Chat command
-`/record [start [low|high] | stop]` reports, starts or stops a recording on the
-host; local play answers "local play does not record".
+(it does not open the settings menu).
+
+Chat commands: a line whose first non-blank character is `/`, `\` or `!`
+followed directly by a letter is a command, answered privately; anything else
+is chat (`!!!` too). `/help` prints this list (`k_chat_command_help` in
+`server/chat_commands.hpp`):
+
+```
+use / \ or !; names match by any part
+/help  this list
+/map [<map>]  list the maps
+/mode  list the modes
+/record [start [low|high] | stop]
+/forfeit  give up your duel slot in warmup
+/force map <map>
+/force mode <mode>
+/force restart
+/force bot spawn <team> <count> [l|m|h]
+/force <player> kick|spec|core|deep|merc
+```
+
+`/record` reports, starts or stops a recording on the host; local play answers
+"local play does not record". Every player may run `/force`. `core`, `deep`
+and `merc` are teams 1, 2 and 0; a team the mode does not play is refused.
 
 Kill-cam: playback keys, the spectator camera and view keys, RMB, the wheel and
 HUD clicks keep it up (and mark it interacted: it then stays until you leave);
