@@ -445,7 +445,7 @@ class GraphJsonTest(unittest.TestCase):
         self.assertEqual(data['weapons'], [{
             'name': 'blaster_m', 'display_name': 'Blaster M', 'column': 'M', 'color': '#123456',
             'shot_ticks': [0, 5, 30], 'pellets': 3, 'impact_hp': 7, 'blast_hp': 9,
-            'impact_delay_ticks': 0, 'blast_delay_ticks': 4, 'blast_radius_m': 2.5}])
+            'impact_delay_ticks': 0, 'blast_delay_ticks': 4, 'blast_radius_m': 2.5, 'marked': False}])
 
     def test_carries_the_impact_delay(self):
         with patched():
