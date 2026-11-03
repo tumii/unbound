@@ -37,7 +37,8 @@ namespace unbound {
 /// \detail Emits no event and no `FireEvent` (callers emit their own `FlagEvent`). A launch before
 ///   `stepWorld`'s projectile step (the throw) takes its first step that tick; every later one on
 ///   the next tick. How the flag projectile meets the rest of the tick: the agent and proximity
-///   passes skip it (a flying flag passes through agents and never hits, attaches or detonates);
+///   passes skip it (in these projectile passes a flying flag passes through agents and never
+///   hits, attaches or detonates; the touch pass `resolveFlagTouches` may catch it);
 ///   the projectile-pair pass and `applyExplosionForce` treat it as a `k_free` round without a
 ///   countdown, with the `k_flag` body: in the pair pass (velocity change scaled by
 ///   `k_flag_impulse_scale`, no cap) other rounds meet its hit volume (`sweptSphereFlagHit`, pole
@@ -112,7 +113,8 @@ inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 250'000'000 * ns;
 ///   an agent unless that agent is its flying projectile's `spawn.owner` and
 ///   `next->tick - spawn_timestamp` is under `k_flag_owner_catch_grace_ns`. Taking a `k_flying`
 ///   flag (catch or intercept) first erases its projectile (`flagProjectileId(flag index,
-///   flag.live.launches)`) from `next->projectiles`, resets its velocity and return timer, and is
+///   flag.live.launches)`) from `next->projectiles`, sets its velocity and `return_remaining_ns` to
+///   0 (as every GRAB and RETURN does), and is
 ///   otherwise the GRAB or RETURN above; a GRAB of it also appends the FlagPresentationSample. A
 ///   flying flag with no projectile (inconsistent state) is taken the same way, with nothing
 ///   erased. A carried flag only changes hands through its holder's throw or death.
