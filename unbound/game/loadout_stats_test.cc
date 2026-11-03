@@ -325,9 +325,8 @@ TEST(LoadoutStatsTest, CapacityRowsLetASecondMediumRideTheLargeRow) {
     EXPECT_TRUE(saw_large);
 }
 
-// The plan's own acceptance criterion, verbatim: weaponStats(k_disc_launcher_l).dps ==
-// sustainedDps(...) -- a large-slot weapon distinct from the small/medium ones already exercised
-// above.
+// weaponStats(k_disc_launcher_l).dps == sustainedDps(...) -- a large-slot weapon distinct from the
+// small/medium ones already exercised above.
 TEST(LoadoutStatsTest, WeaponStatsDpsForDiscLauncherLEqualsSustainedDps) {
     WeaponStats const stats = weaponStats(weapon::WeaponType::k_disc_launcher_l);
     EXPECT_DOUBLE_EQ(stats.dps, sustainedDps(weapon::WeaponType::k_disc_launcher_l));

@@ -225,6 +225,7 @@ cc_test(
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:loadout_stats",
+        "//unbound/game:weapon_ttk",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

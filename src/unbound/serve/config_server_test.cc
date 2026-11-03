@@ -49,6 +49,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 #include "unbound/state/world.hpp"
 
 // The browser config panel, driven by a raw HTTP client: GET the config text,
@@ -1346,8 +1347,18 @@ double jsonNumber(std::string const& entry, std::string const& key) {
     return pos == std::string::npos ? -1.0 : std::stod(entry.substr(pos + needle.size()));
 }
 
-// Smoke over the loadout JSON: every listed row carries its WeaponStats, at the integer the page's
-// Math.round prints.
+// The raw text of the value after `"key":` in `entry`, up to the next ',' or '}'.
+std::string jsonText(std::string const& entry, std::string const& key) {
+    std::string const needle = "\"" + key + "\":";
+    std::size_t const pos = entry.find(needle);
+    EXPECT_NE(pos, std::string::npos) << key << " in " << entry;
+    if (pos == std::string::npos) return {};
+    std::size_t const begin = pos + needle.size();
+    return entry.substr(begin, entry.find_first_of(",}", begin) - begin);
+}
+
+// Smoke over the loadout JSON: every listed row carries its WeaponStats, "dps" and "splash_dps" as
+// the whole shownDps number, as text, so no fraction is left for the page to round.
 TEST(ConfigServerTest, LoadoutTablesWeaponEntriesCarryDpsHitsAndRefillOffWeaponStats) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_dps");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -1360,8 +1371,8 @@ TEST(ConfigServerTest, LoadoutTablesWeaponEntriesCarryDpsHitsAndRefillOffWeaponS
             std::string const entry = weaponEntry(*response, w.name);
             if (entry.empty()) continue;
             WeaponStats const stats = weaponStats(w.type);
-            EXPECT_EQ(std::llround(jsonNumber(entry, "dps")), std::llround(stats.dps)) << w.name;
-            EXPECT_EQ(std::llround(jsonNumber(entry, "splash_dps")), std::llround(stats.splash_dps))
+            EXPECT_EQ(jsonText(entry, "dps"), std::to_string(shownDps(stats.dps))) << w.name;
+            EXPECT_EQ(jsonText(entry, "splash_dps"), std::to_string(shownDps(stats.splash_dps)))
                 << w.name;
             EXPECT_EQ(std::llround(jsonNumber(entry, "refill_s")),
                       std::llround(stats.pouch_refill_s))
