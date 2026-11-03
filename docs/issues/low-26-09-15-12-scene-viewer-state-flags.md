@@ -7,3 +7,4 @@ States the viewer still cannot reach; done when each is photographed or accepted
 
 - [ ] (a) A joined client's rows and blast: the viewer has no second client, and a grey scoreboard row comes from a fixture.
 - [ ] (b) The death zoom-out, the nag and the drag arrow: the K/M prompt and kill-cam label are HUD fixtures, not the real death state machine.
+- [ ] (c) A melee swing (`SceneAction::Kind` has no melee action) and an open loadout combo cannot be scripted, so neither the swing nor a combo's list can be photographed.
