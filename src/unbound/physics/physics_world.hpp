@@ -214,8 +214,10 @@ struct AgentStep {
 ///   (less what late authored actions of this tick already spent) `>=` the cost
 ///   (`FireGateInputs::energy_covers`), a late authored fire needs the same of its own, and each
 ///   fire that goes out pays the cost once (not per pellet) out of `new_energy` after this tick's
-///   regen/drain, re-clamped to `[0, pool]`; overcharge does not block it. A commit resets
-///   `melee.swing_remaining_ns`/`melee.cooldown_remaining` to `meleeOf(...).swing`/`.cooldown` and
+///   regen/drain, re-clamped to `[0, pool]`; overcharge does not block it. Every call decays
+///   `melee.cooldown_remaining` by `k_physics_tick_ns` (floored at 0). A commit resets
+///   `melee.swing_remaining_ns` to `meleeOf(...).swing` and `melee.cooldown_remaining` to
+///   `meleeCooldown(...)` (melee_table.hpp) and
 ///   LATCHES `melee.swing_yaw`/`melee.swing_pitch` from this same tick's
 ///   `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry `prev`'s own values
 ///   forward unchanged, so the swing (and the tilted plane `resolveMeleeHits` tests it against)
