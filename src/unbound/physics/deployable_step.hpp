@@ -25,10 +25,10 @@ namespace unbound {
 /// \brief Applies `damage` to `deployable`: shield absorbs first, the overflow reaches
 ///   `hitpoints` (floored at 0); `last_damage` is set to `now` whenever `damage > 0`.
 /// \pre None; every input is answered.
-/// \detail Same contract as physics_world.hpp's applyDamage for a PlayerState: `damage <= 0`
-///   is a no-op that returns 0 and leaves `last_damage` alone; a fully-wasted hit (already at
-///   0/0) returns 0 but still touches `last_damage`. Returns the hitpoints actually removed
-///   (shield + hitpoints). Pure with respect to everything but its first argument.
+/// \detail No reduction: unlike physics_world.hpp's applyDamage, the overflow lands whole.
+///   `damage <= 0` is a no-op that returns 0 and leaves `last_damage` alone; a fully-wasted hit
+///   (already at 0/0) returns 0 but still touches `last_damage`. Returns the hitpoints actually
+///   removed (shield + hitpoints). Pure with respect to everything but its first argument.
 [[nodiscard]] std::int32_t applyDeployableDamage(DeployableState& deployable, std::int32_t damage,
                                                  TickPoint now);
 

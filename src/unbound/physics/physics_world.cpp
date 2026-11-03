@@ -202,6 +202,7 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
     return std::exp(1.0 + 1.5 * seconds_since_gate_opened);
 }
 
+// ISSUE 26-11-03-01 A fully reduced hit flashes the hurt ring with a stale direction
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return 0;
     if (state.live.vitals.spawn_hold_remaining_ns > 0 * ns) return 0;
