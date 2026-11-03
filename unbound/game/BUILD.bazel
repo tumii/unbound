@@ -363,7 +363,6 @@ cc_test(
         ":loadout_stats",
         ":shield",
         ":shock",
-        ":speed_lance",
         ":weapon_rating",
         ":weapon_ttk",
         "//unbound/common:suit",
