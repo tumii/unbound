@@ -1693,6 +1693,8 @@ class Renderer3d final : public Renderer {
                     // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
                     render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim,
                                            frame_tick, weaponColor, ego_motion);
+                    // ISSUE 26-11-03-12 The ego's arms are posed from the tick's look, its lance
+                    // from the frame's look
                     render::addSpeedLance(
                         *m_entity,
                         s.view_mode == ViewMode::k_side
