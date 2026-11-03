@@ -326,9 +326,9 @@ TEST(EventLogLineForTest, FlagReturnedAndCapturedTextsAndTonesByViewerRelation) 
     }
 }
 
-// A timed return (subject_agent == 0) drops the name and its segment entirely.
+// A timed return (detail == 1) drops the name and its segment entirely.
 TEST(EventLogLineForTest, TimedFlagReturnDropsTheNameSegment) {
-    MatchEventData const timed = makeEvent(MatchEventKind::k_flag_returned, 0, 0, 2);
+    MatchEventData const timed = makeEvent(MatchEventKind::k_flag_returned, 0, 0, 2, 1);
     EventActors const actors{"agent", "", 0, 0, "red"};
     std::optional<EventLogLine> const line =
         eventLogLineFor(timed, 0, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
@@ -339,7 +339,7 @@ TEST(EventLogLineForTest, TimedFlagReturnDropsTheNameSegment) {
 
 // -- k_flag_dropped ---------------------------------------------------------------------------
 
-TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNulloptWithNoSubject) {
+TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNoSubjectStillReads) {
     EventActors const actors{"carrier", "", 0, 0, ""};
 
     MatchEventData const dropped =
@@ -376,7 +376,91 @@ TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNulloptWithNoSubject) 
 
     MatchEventData const no_subject =
         makeEvent(MatchEventKind::k_flag_dropped, /*subject=*/0, /*other=*/0, /*winner_team=*/2);
-    EXPECT_FALSE(eventLogLineFor(no_subject, 0, 0, actors, render::SpeedUnit::k_kmh).has_value());
+    EXPECT_TRUE(eventLogLineFor(no_subject, 0, 0, actors, render::SpeedUnit::k_kmh).has_value());
+}
+
+// -- flag wording by detail -------------------------------------------------------------------
+
+// The name segment carrying `agent`, or nullptr when the line has none.
+TextSegment const* nameSegment(EventLogLine const& line, std::uint64_t agent,
+                               std::string const& name) {
+    for (TextSegment const& segment : line.segments) {
+        if (segment.text == name && segment.agent == agent) return &segment;
+    }
+    return nullptr;
+}
+
+// k_flag_taken words the take by detail: 0 grabbed, 1 picked up, 2 caught, anything else as 0;
+// the speed suffix is the same for every detail.
+TEST(EventLogLineForTest, FlagTakenWordsGrabbedPickedUpCaughtByDetailAndReadsUnknownAsGrabbed) {
+    EventActors const actors{"grabber", "", 0, 0, "red"};
+    struct Case {
+        std::uint8_t detail;
+        std::string verb;
+    };
+    for (Case const& c :
+         {Case{0, "grabbed"}, Case{1, "picked up"}, Case{2, "caught"}, Case{7, "grabbed"}}) {
+        MatchEventData const event =
+            makeEvent(MatchEventKind::k_flag_taken, 3, 0, 2, c.detail, /*value=*/22222);
+        std::optional<EventLogLine> const line =
+            eventLogLineFor(event, 0, 2, actors, render::SpeedUnit::k_kmh);
+        ASSERT_TRUE(line.has_value()) << int{c.detail};
+        EXPECT_EQ(concatText(*line), "grabber " + c.verb + " the flag with 80 km/h")
+            << int{c.detail};
+        EXPECT_NE(nameSegment(*line, 3, "grabber"), nullptr) << int{c.detail};
+        EXPECT_EQ(line->tone, AnnouncementTone::k_bad) << int{c.detail};
+    }
+}
+
+// k_flag_returned: detail 0 (and unknown details) "returned the", detail 2 "intercepted the",
+// both with a name segment for every subject id including 0; detail 1 the timer, no name.
+TEST(EventLogLineForTest, FlagReturnedWordsReturnedInterceptedOrTimerByDetailForEverySubject) {
+    EventActors const actors{"agent", "", 0, 0, "red"};
+    struct Case {
+        std::uint8_t detail;
+        std::string verb;
+    };
+    for (std::uint64_t const subject : {std::uint64_t{0}, std::uint64_t{5}}) {
+        for (Case const& c : {Case{0, "returned"}, Case{2, "intercepted"}, Case{7, "returned"}}) {
+            MatchEventData const event =
+                makeEvent(MatchEventKind::k_flag_returned, subject, 0, 2, c.detail);
+            std::optional<EventLogLine> const line =
+                eventLogLineFor(event, 0, 2, actors, render::SpeedUnit::k_kmh);
+            ASSERT_TRUE(line.has_value()) << subject << " " << int{c.detail};
+            EXPECT_EQ(concatText(*line), "agent " + c.verb + " the flag")
+                << subject << " " << int{c.detail};
+            EXPECT_NE(nameSegment(*line, subject, "agent"), nullptr)
+                << subject << " " << int{c.detail};
+            EXPECT_EQ(line->tone, AnnouncementTone::k_good);
+        }
+        MatchEventData const timed =
+            makeEvent(MatchEventKind::k_flag_returned, subject, 0, 2, /*detail=*/1);
+        std::optional<EventLogLine> const line =
+            eventLogLineFor(timed, 0, 2, actors, render::SpeedUnit::k_kmh);
+        ASSERT_TRUE(line.has_value()) << subject;
+        EXPECT_EQ(concatText(*line), "the flag returned") << subject;
+        EXPECT_EQ(nameSegment(*line, subject, "agent"), nullptr) << subject;
+    }
+}
+
+// k_flag_dropped reads for every subject id, 0 included: detail 0 "dropped", detail 1 "threw",
+// with the subject's name segment.
+TEST(EventLogLineForTest, FlagDroppedAndThrownReadForSubjectZeroAndNonZero) {
+    EventActors const actors{"carrier", "", 0, 0, ""};
+    for (std::uint64_t const subject : {std::uint64_t{0}, std::uint64_t{3}}) {
+        for (std::uint8_t const detail : {std::uint8_t{0}, std::uint8_t{1}}) {
+            MatchEventData const event =
+                makeEvent(MatchEventKind::k_flag_dropped, subject, 0, 2, detail);
+            std::optional<EventLogLine> const line =
+                eventLogLineFor(event, 0, 1, actors, render::SpeedUnit::k_kmh);
+            ASSERT_TRUE(line.has_value()) << subject << " " << int{detail};
+            EXPECT_EQ(concatText(*line),
+                      detail == 0 ? "carrier dropped the flag" : "carrier threw the flag")
+                << subject;
+            EXPECT_NE(nameSegment(*line, subject, "carrier"), nullptr) << subject;
+            EXPECT_EQ(line->tone, AnnouncementTone::k_bad) << subject;
+        }
+    }
 }
 
 // Every real weapon::ProjectileType byte tints the kill weapon segment k_projectile with that exact

@@ -166,7 +166,6 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   inputs; no flags or no explosions is a no-op. Direct hits never move a planted flag: a planted
 ///   flag has no projectile, so neither the agent nor the pair pass moves it (it is a static
 ///   obstacle for flying rounds, see `resolveProjectileCollisions`).
-/// \todo ISSUE 26-09-20-21 Flag interaction decisions (carrier hit lines, protectors, unearth)
 /// \todo ISSUE 26-09-13-07 Flag physics header docs and include hygiene
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions,
                          std::span<PlantedFlagPush const> shockwave_pushes = {});
