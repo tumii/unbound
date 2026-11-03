@@ -1346,3 +1346,29 @@ TEST(WriteSceneTraceTest, AnUnwritablePathReturnsFalse) {
 }
 
 }  // namespace
+
+// The melee key from a script: a tap presses and holds on its start tick only; a hold keeps the
+// level for its duration and presses on its start tick only.
+TEST(SceneInputsForTickTest, MeleeTapAndHoldDriveTheMeleeKey) {
+    struct Case {
+        char const* action;
+        std::int64_t held_last;
+    };
+    for (Case const c : {Case{"melee@100", 10}, Case{"melee_hold:300@100", 39}}) {
+        SCOPED_TRACE(c.action);
+        std::variant<SceneScript, std::string> const parsed =
+            unbound::tools::parseSceneArgs({"--out", "unwritten", "--do", c.action});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(parsed)) << std::get<std::string>(parsed);
+        SceneScript const& script = std::get<SceneScript>(parsed);
+        SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+        for (std::int64_t tick = 0; tick <= 50; ++tick) {
+            unbound::WorldInput const input = sceneInputsForTick(script, setup.world, tick);
+            ASSERT_FALSE(input.agent_inputs.empty());
+            bool const held = input.agent_inputs[0].controls.melee_held;
+            bool const pressed =
+                std::get<unbound::PlayerIntents>(input.agent_inputs[0].decisions).melee_pressed;
+            EXPECT_EQ(held, tick >= 10 && tick <= c.held_last) << "tick " << tick;
+            EXPECT_EQ(pressed, tick == 10) << "tick " << tick;
+        }
+    }
+}

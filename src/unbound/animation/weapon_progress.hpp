@@ -164,11 +164,13 @@ struct ReloadMotion {
 ///   `slots.cooldown_remaining[s] > 0` -> `{k_shotgun_break, clamp(1 - remaining / C, 0, 1)}`
 ///   (clamped because a switch may leave the cooldown above `C`, giving 0); `nullopt` otherwise
 ///   (any other weapon, no timer running, a switch in progress, an empty slot). Keyed on the
-///   weapon type, not the carrier; only the current slot ever animates. Pure.
+///   weapon type, not the carrier; only the current slot ever animates. `nullopt` while
+///   `speedLanceOut(state)` (both hands are on the lance), whatever the timers. Pure.
 /// \pre `state.live.slots.current < k_inventory_slot_count`; `now >= *state.live.slots.switched_at`
 ///   when set.
 [[nodiscard]] inline std::optional<ReloadMotion> reloadMotion(PlayerState const& state,
                                                               TickPoint now) {
+    if (speedLanceOut(state)) return std::nullopt;
     if (slotSwitchProgress(state, now) < 1.0) return std::nullopt;
     std::size_t const slot = state.live.slots.current;
     weapon::WeaponType const held = state.spawn.loadout.weapons[slot];
