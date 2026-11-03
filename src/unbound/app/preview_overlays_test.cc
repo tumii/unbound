@@ -617,12 +617,16 @@ TEST(BuildPreviewOverlaysGrappleTest, AnAttachingCastGivesAnOpaqueGrappleColoure
     ASSERT_EQ(expected->hit.outcome, GrappleCastOutcome::k_attached);
 
     ASSERT_TRUE(out.grapple_aim.has_value());
-    EXPECT_NEAR(out.grapple_aim->origin_mm.x, expected->origin.x.numerical_value_in(mm), k_tol_mm);
-    EXPECT_NEAR(out.grapple_aim->origin_mm.z, expected->origin.z.numerical_value_in(mm), k_tol_mm);
-    EXPECT_NEAR(out.grapple_aim->range_mm, expected->range.numerical_value_in(mm), k_tol_mm);
+    ASSERT_EQ(out.grapple_aim->path_mm.size(), expected->path.size());
+    for (std::size_t i = 0; i < expected->path.size(); ++i) {
+        EXPECT_NEAR(out.grapple_aim->path_mm[i].x, expected->path[i].x.numerical_value_in(mm),
+                    k_tol_mm);
+        EXPECT_NEAR(out.grapple_aim->path_mm[i].z, expected->path[i].z.numerical_value_in(mm),
+                    k_tol_mm);
+    }
     expectRgb(k_grapple_line_color.r, k_grapple_line_color.g, k_grapple_line_color.b,
-              out.grapple_aim->shell_color);
-    EXPECT_EQ(out.grapple_aim->shell_color.a, render::k_grapple_aim_shell_alpha);
+              out.grapple_aim->path_color);
+    EXPECT_EQ(out.grapple_aim->path_color.a, 1.0f);
 
     ASSERT_TRUE(out.grapple_aim->orb.has_value());
     GrappleAimOverlay::Orb const& orb = *out.grapple_aim->orb;

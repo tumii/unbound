@@ -193,9 +193,7 @@ constexpr double k_laser_dot_target_px = 6.0;
 constexpr double k_marker_beam_segment_distance_fraction = 0.25;
 constexpr int k_marker_beam_max_segments = 64;
 
-// Grapple aim help: the reach shell's alpha over the grapple line colour (a faint tint of
-// everything out of reach), and the "won't hold" orb on ground.
-constexpr float k_grapple_aim_shell_alpha = 0.08f;
+// Grapple aim help: the "won't hold" orb on ground.
 constexpr SDL_FColor k_grapple_aim_ground_color{0.6f, 0.6f, 0.6f, 0.6f};
 
 // Projectile tracer streak: a crisp opaque head sphere trailed by one

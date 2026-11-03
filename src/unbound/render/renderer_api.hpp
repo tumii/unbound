@@ -240,8 +240,8 @@ struct BallisticTilt {
     Vec3d agent_position_mm;
 };
 
-/// \brief The grapple aim help drawn this frame: the reach shell and, if the cast would hit
-///   something, the hit orb.
+/// \brief The grapple aim help drawn this frame: the hook's predicted flight and, when it holds or
+///   lands, the hit orb.
 struct GrappleAimOverlay {
     /// \brief The hit orb: a sphere at `center_mm` of `radius_mm`, opaque or translucent.
     struct Orb {
@@ -250,10 +250,8 @@ struct GrappleAimOverlay {
         RenderColor color;
         bool opaque = true;
     };
-    Vec3d origin_mm;
-    double range_mm = 0.0;
-    /// k_grapple_line_color at k_grapple_aim_shell_alpha.
-    RenderColor shell_color;
+    std::vector<Vec3d> path_mm;  ///< the flight, launch first, mm world; at least two points
+    RenderColor path_color;      ///< k_grapple_line_color, alpha 1
     std::optional<Orb> orb;
 };
 
@@ -439,8 +437,8 @@ struct FrameScene {
     // shows the world.
     std::vector<TrajectoryTube> trajectory_tubes;
     std::vector<MarkerBeam> marker_beams;
-    // The grapple aim help, owned like trajectory_tubes: the reach shell and hit orb while the ego
-    // charges a grapple. 3D only.
+    // The grapple aim help, owned like trajectory_tubes: the predicted flight and hit orb while the
+    // ego charges a grapple. 3D only.
     std::optional<GrappleAimOverlay> grapple_aim;
     /// The agents (ego or not) whose large weapon is drawn tilted onto its ballistic launch this
     /// frame, at most one entry per agent id (`app::ballisticTilts`); main.cpp- and
