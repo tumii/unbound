@@ -191,6 +191,7 @@ cc_test(
         ":bot_roster",
         ":game_host",
         ":server_command",
+        ":vote",
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
