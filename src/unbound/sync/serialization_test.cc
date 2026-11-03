@@ -3308,5 +3308,101 @@ TEST(SerializationTest, LaserMarkPresenceByteOtherThanZeroOrOneIsRejected) {
     }
 }
 
+// --- AgentMelee::deployed in the snapshot, PlayerControls::melee_held on the input wires ---
+
+TEST(SerializationTest, AWorldWithNoAgentsRoundTripsWithoutAgents) {
+    WorldState original = makeVariedWorld();
+    original.agents.clear();
+    WorldState const restored =
+        deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+    EXPECT_TRUE(restored.agents.empty());
+}
+
+TEST(SerializationTest, ASingleDeployedAgentStaysDeployed) {
+    WorldState original = makeVariedWorld();
+    original.agents.resize(1);
+    original.agents[0].live.melee.deployed = true;
+    WorldState const restored =
+        deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+    ASSERT_EQ(restored.agents.size(), 1U);
+    EXPECT_TRUE(restored.agents[0].live.melee.deployed);
+}
+
+TEST(SerializationTest, MixedDeployedFlagsSurviveASnapshotPerAgent) {
+    WorldState original = makeVariedWorld();
+    original.agents.push_back(makeAgentAlpha());
+    original.agents.back().spawn.agent_id = 21;
+    original.agents[0].live.melee.deployed = true;
+    original.agents[1].live.melee.deployed = false;
+    original.agents[2].live.melee.deployed = true;
+    WorldState const restored =
+        deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+    ASSERT_EQ(restored.agents.size(), original.agents.size());
+    for (std::size_t i = 0; i < original.agents.size(); ++i) {
+        EXPECT_EQ(restored.agents[i].live.melee.deployed, original.agents[i].live.melee.deployed)
+            << i;
+    }
+    EXPECT_EQ(signature(restored), signature(original));
+}
+
+TEST(SerializationTest, DeployedAndMeleeHeldDefaultToFalse) {
+    EXPECT_FALSE(AgentMelee{}.deployed);
+    EXPECT_FALSE(PlayerControls{}.melee_held);
+}
+
+TEST(SerializationTest, MeleeHeldAndFireHeldRoundTripIndependentlyInPlayerInput) {
+    for (bool const fire : {false, true}) {
+        for (bool const melee : {false, true}) {
+            PlayerInputState in;
+            in.controls.fire_held = fire;
+            in.controls.melee_held = melee;
+            PlayerInputState const out = deserializePlayerInput(serializePlayerInput(in));
+            EXPECT_EQ(out.controls.fire_held, fire) << fire << melee;
+            EXPECT_EQ(out.controls.melee_held, melee) << fire << melee;
+        }
+    }
+}
+
+TEST(SerializationTest, MeleeHeldAndFireHeldRoundTripIndependentlyInWorldInput) {
+    WorldInput original;
+    for (bool const fire : {false, true}) {
+        for (bool const melee : {false, true}) {
+            PlayerInputState in;
+            in.controls.fire_held = fire;
+            in.controls.melee_held = melee;
+            original.agent_inputs.push_back(in);
+        }
+    }
+    WorldInput const restored = deserializeWorldInput(serializeWorldInput(original));
+    ASSERT_EQ(restored.agent_inputs.size(), original.agent_inputs.size());
+    for (std::size_t i = 0; i < original.agent_inputs.size(); ++i) {
+        EXPECT_EQ(restored.agent_inputs[i].controls.fire_held,
+                  original.agent_inputs[i].controls.fire_held)
+            << i;
+        EXPECT_EQ(restored.agent_inputs[i].controls.melee_held,
+                  original.agent_inputs[i].controls.melee_held)
+            << i;
+    }
+}
+
+TEST(SerializationTest, MeleeHeldAndFireHeldRoundTripIndependentlyInPlayerControls) {
+    std::vector<PlayerControls> original;
+    for (bool const fire : {false, true}) {
+        for (bool const melee : {false, true}) {
+            PlayerControls c;
+            c.fire_held = fire;
+            c.melee_held = melee;
+            original.push_back(c);
+        }
+    }
+    std::vector<PlayerControls> const restored =
+        deserializePlayerControls(serializePlayerControls(original));
+    ASSERT_EQ(restored.size(), original.size());
+    for (std::size_t i = 0; i < original.size(); ++i) {
+        EXPECT_EQ(restored[i].fire_held, original[i].fire_held) << i;
+        EXPECT_EQ(restored[i].melee_held, original[i].melee_held) << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

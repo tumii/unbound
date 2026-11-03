@@ -38,7 +38,9 @@ namespace unbound {
 ///   (`app::updateLaserKey`). `fire_held`: the fire key's level this tick. Automatic weapons fire
 ///   on it, and `step()` spins a spin-up weapon while it is held (`AgentSlots::spin_ns`). On the
 ///   wire every tick, so the server spins an authoring client's weapon exactly as its prediction
-///   did.
+///   did. `melee_held`: the direct-use melee key's level this tick (`InputAction::k_melee_attack`);
+///   its rising edge is `PlayerIntents::melee_pressed`. On the wire every tick, like `fire_held`;
+///   false for every producer without a melee key (bots, scripted agents).
 /// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 struct PlayerControls {
     TickPoint tick = tickFromNanos(0);
@@ -52,6 +54,7 @@ struct PlayerControls {
     bool attach_held = false;
     bool laser_held = false;
     bool fire_held = false;
+    bool melee_held = false;
     std::uint16_t view_yaw = 0;
     std::int16_t view_pitch = 0;
     /// The world point under the crosshair or cursor (mm), or nullopt when the producer has none

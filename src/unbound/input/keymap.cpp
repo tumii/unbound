@@ -107,6 +107,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     }
 
     out.controls.fire_held = at(InputAction::k_fire);
+    out.controls.melee_held = at(InputAction::k_melee_attack);
     out.intents.fire_pressed = risingEdge(out.controls.fire_held, m_prev_fire);
     out.intents.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
     out.intents.reload_pressed = risingEdge(at(InputAction::k_reload), m_prev_reload);
