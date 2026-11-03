@@ -8,6 +8,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 
 namespace unbound {
 inline namespace game {
@@ -98,8 +99,8 @@ std::vector<std::string> weaponStatLines(weapon::WeaponType w) {
     }
     if (weapon::describe(w).firing.pellets == 0) return lines;
     WeaponStats const s = weaponStats(w);
-    if (s.dps > 0.0) lines.push_back("DPS " + rounded(s.dps));
-    if (s.splash_dps > 0.0) lines.push_back("SPLASH DPS " + rounded(s.splash_dps));
+    if (s.dps > 0.0) lines.push_back("DPS " + std::to_string(shownDps(s.dps)));
+    if (s.splash_dps > 0.0) lines.push_back("SPLASH DPS " + std::to_string(shownDps(s.splash_dps)));
     if (s.pouch_refill_s > 0.0) {
         std::string hits = "HITS ";
         for (std::size_t i = 0; i < s.hits_to_kill.size(); ++i) {

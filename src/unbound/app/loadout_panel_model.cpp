@@ -11,6 +11,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 
 namespace unbound::app {
 
@@ -80,16 +81,18 @@ NumericLine hitsLine(WeaponStats const& stats) {
 std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
     std::vector<NumericLine> lines;
     if (stats.dps > 0.0) {
-        lines.push_back(numericLine(StatKey::k_dps, "dps ", stats.dps, 0, "", true));
+        lines.push_back(numericLine(StatKey::k_dps, "dps ",
+                                    static_cast<double>(shownDps(stats.dps)), 0, "", true));
     }
     if (stats.splash_dps > 0.0) {
-        lines.push_back(
-            numericLine(StatKey::k_splash_dps, "splash dps ", stats.splash_dps, 0, "", true));
+        lines.push_back(numericLine(StatKey::k_splash_dps, "splash dps ",
+                                    static_cast<double>(shownDps(stats.splash_dps)), 0, "", true));
     }
     if (stats.pouch_refill_s > 0.0) {
         lines.push_back(hitsLine(stats));
-        lines.push_back(
-            numericLine(StatKey::k_refill, "refill ", stats.pouch_refill_s, 0, " s", false));
+        lines.push_back(numericLine(StatKey::k_refill, "refill ",
+                                    static_cast<double>(std::llround(stats.pouch_refill_s)), 0,
+                                    " s", false));
     }
     lines.push_back(numericLine(StatKey::k_per_hit, "per hit ",
                                 static_cast<double>(std::llround(stats.shot_damage)), 0, "", true));

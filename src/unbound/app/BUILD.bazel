@@ -897,6 +897,7 @@ cc_library(
         "//unbound/game:loadout_stats",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
+        "//unbound/game:weapon_ttk",
         ":loadout_screen_row",
     ],
 )
