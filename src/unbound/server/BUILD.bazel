@@ -485,3 +485,24 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Smoke test: a flag thrown to a teammate and caught in the air records the thrower's longest pass.
+cc_test(
+    name = "longest_pass_smoke_test",
+    srcs = ["longest_pass_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:flag",
+        "//unbound/state:match_stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
