@@ -74,32 +74,16 @@ inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
 /// \brief The default unheld-return timer, 60 seconds.
 inline constexpr NanosecondI64 k_flag_return_default_ns = 60'000'000'000 * ns;
 
-/// \brief Height of a flag's centre of mass above its pole base. It is the point the unearth push
-///   on a planted flag aims at (`plantedFlagBlastVelocityDelta`); a flying flag's push stays at the
-///   nearest hit-volume point. Engineering value (the patch and T-bar sit in the top metre of the
-///   3 m pole).
-inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
-/// \brief The magnitude the summed blast push of one tick must exceed to unearth a planted
-///   (`k_dropped`) flag (`physics/flag_step.hpp`'s `unearthPlantedFlags`), and which the push then
-///   spends: the unearthed flag leaves with `k_flag_unearth_excess_scale` of the push's magnitude
-///   minus this value. A weapon whose peak push on the flag is at or below this value never
-///   unearths a flag with a single blast. 15 m/s: a disc beside the pole unearths, a single grenade
-///   does not.
-inline constexpr Speed k_flag_unearth_min_delta_mm_s = 15000.0 * mm / s;
-/// \brief The fraction of the push's excess over `k_flag_unearth_min_delta_mm_s` an unearthed flag
-///   leaves with (`unearthPlantedFlags`). In (0, 1]; 0.25 launches the flag at 25% of the excess.
-inline constexpr double k_flag_unearth_excess_scale = 0.25;
-/// \brief Minimum upward component the summed blast push of one tick (before the
-///   `k_flag_unearth_min_delta_mm_s` deduction) must have to unearth a planted flag
-///   (`unearthPlantedFlags`): a gate on the push's direction, so a sideways blast does not unearth
-///   it; it is not deducted.
-inline constexpr Speed k_flag_unearth_min_lift_mm_s = 2000.0 * mm / s;
-/// \brief Fraction of the velocity change a projectile or a blast would give a free body of the
-///   flag's mass that the flag actually receives (a 10% share). Read by `applyExplosionForce`
-///   (flying flag), `unearthPlantedFlags` (planted flag) and `resolveProjectileCollisions` (pair
-///   pass).
-inline constexpr double k_flag_impulse_scale = 0.1;
-
+/// \brief Height of a flag's centre of mass above its pole base: the centre of the cloth (the
+///   patch hangs from the pole top, so `k_flag_pole_height_mm - k_flag_patch_mm / 2`). It is the
+///   point a push on a planted flag (`plantedFlagBlastVelocityDelta`) and every shockwave push on
+///   a flag (`applyShockwavePushes`) aims at; a blast on a flying flag stays at the nearest
+///   hit-volume point.
+inline constexpr MilliMeterF64 k_flag_com_height_mm = k_flag_pole_height_mm - k_flag_patch_mm / 2.0;
+/// \brief Share of the velocity change a projectile, a blast or a shockwave part would give a
+///   free body of the flag's mass that a FLYING flag receives: 0.2. Read by `applyExplosionForce`,
+///   `resolveProjectileCollisions` (pair pass) and `applyShockwavePushes` (free flag rounds).
+inline constexpr double k_flag_impulse_scale = 0.2;
 /// \brief Share of the velocity change a blast or a shockwave part would give a free body of the
 ///   flag's mass that a PLANTED (`k_dropped`) flag receives: 0.1, below the flying share, so a flag
 ///   stuck in the ground is sturdier. Read by `plantedFlagBlastVelocityDelta` and

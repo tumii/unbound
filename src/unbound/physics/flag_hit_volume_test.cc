@@ -1125,12 +1125,14 @@ std::vector<Vec3<Length>> classOffsets(Vec3<Length> const& base) {
 
 }  // namespace
 
-TEST(PlantedFlagBlastVelocityDeltaTest, MagnitudeEqualsTheFlyingPushForEveryClassAndWeapon) {
+TEST(PlantedFlagBlastVelocityDeltaTest,
+     MagnitudeIsTheShareRatioOfTheFlyingPushForEveryClassAndWeapon) {
     Vec3<Length> const base = lenOf(300.0, -200.0, 1000.0);
     for (WeaponType const w : blastWeapons()) {
         for (Vec3<Length> const& off : classOffsets(base)) {
             TableBlast const b = tableBlastAt(w, base + off);
-            double const expected = magnitudeOf(flagBlastVelocityDelta(b.e, b.impulse, base));
+            double const expected = magnitudeOf(flagBlastVelocityDelta(b.e, b.impulse, base)) *
+                                    k_planted_flag_impulse_scale / k_flag_impulse_scale;
             EXPECT_NEAR(magnitudeOf(plantedAt(b, base)), expected, 1e-9 * (1.0 + expected))
                 << static_cast<int>(w) << " at z+" << mmOf(off.z);
         }
