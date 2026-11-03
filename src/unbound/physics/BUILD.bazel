@@ -513,6 +513,7 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
