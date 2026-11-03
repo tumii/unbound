@@ -50,6 +50,9 @@ struct MatchState {
     std::vector<std::uint64_t>
         ready;                  ///< ladder entrants that declared ready this warmup, in order
     bool ready_forced = false;  ///< `/force ready` ran this warmup
+    std::uint8_t countdown_left =
+        0;  ///< seconds the ready countdown has left to announce; 0 = none running
+    TickPoint countdown_start_tick = tickFromNanos(0);  ///< the tick the ready countdown began
     [[nodiscard]] bool operator==(MatchState const&) const = default;
 };
 
