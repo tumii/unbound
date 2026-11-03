@@ -15,6 +15,8 @@ namespace unbound {
 struct MarkerLaserHit {
     Vec3<Length> end;
     std::optional<std::uint64_t> agent_id;
+    bool hit = false;  ///< the ray ended on an agent or a solid within range; false when it ran
+                       ///< out at range_mm
 };
 
 /// \brief Casts the ray eye + t * aim_dir, 0 < t <= range_mm, and returns its first hit.
@@ -33,7 +35,7 @@ struct MarkerLaserHit {
 ///   The nearer of (a)'s nearest entry and (b) wins; an agent hit and a solid at equal distance
 ///   gives the agent. `end` is that point with `agent_id` set for (a); for (b) `end` is the solid
 ///   sample and `agent_id` empty; with neither, `end = eye + aim_dir * range_mm` and `agent_id`
-///   empty. Pure.
+///   empty. `hit` is true for (a) and (b), false with neither. Pure.
 [[nodiscard]] MarkerLaserHit castMarkerLaser(WorldState const& world, GameMap const& map,
                                              std::uint64_t shooter_id, Vec3<Length> const& eye,
                                              Vec3<double> const& aim_dir, double range_mm);
