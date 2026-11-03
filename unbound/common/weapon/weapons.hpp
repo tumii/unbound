@@ -60,6 +60,18 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 0 * ns,
          .firing = {.pellets = 0}},
         {//
+         .type = WeaponType::k_speed_lance,
+         .name = "speed_lance",
+         .display_name = "Speed Lance",
+         .family = "speed_lance",
+         .category = WeaponCategoryType::k_melee,
+         .projectile = ProjectileType::k_none,
+         .behavior = ImpactBehavior::k_none,
+         .payload = PayloadType::k_kinetic,
+         .cooldown = 700'000'000 * ns,
+         .lifetime = 0 * ns,
+         .firing = {.pellets = 0}},
+        {//
          .type = WeaponType::k_pistol,
          .name = "pistol",
          .display_name = "Pistol",
