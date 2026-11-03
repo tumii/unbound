@@ -241,11 +241,12 @@ struct FlagReach {
 ///   `slotSwitchProgress(state, now)` while the arm slot is current; `1 -
 ///   slotStowProgress(state, presentation, now)` while it is the just-left previous slot
 ///   (`presentation.previous_slot == k_arm`, `previous_slot != current`) with that stow progress
-///   `< 1`; 0 otherwise. Pure.
+///   `< 1`; 0 otherwise. 0 while `speedLanceOut(state)`. Pure.
 /// \pre `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] inline double armSlotReadyProgress(PlayerState const& state,
                                                  AgentPresentation const& presentation,
                                                  TickPoint now) {
+    if (speedLanceOut(state)) return 0.0;
     auto const arm_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     if (state.live.slots.current == arm_slot) return slotSwitchProgress(state, now);
     double const stow_progress = slotStowProgress(state, presentation, now);
