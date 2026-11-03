@@ -1448,6 +1448,7 @@ TEST(NetSessionTest, JoinerGrabsThenDiesAndItsWireOrderIsFlagTakenThenFlagDroppe
     link.client().send(encodeHello());
     link.advance();
     host.poll();
+    link.client().send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
     link.client().send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     link.advance();
@@ -1638,6 +1639,7 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
     link.client().send(encodeHello());
     link.advance();
     host.poll();
+    link.client().send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
     link.client().send(
         encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
     link.advance();
@@ -2420,9 +2422,8 @@ TEST(NetSessionTest, DuelJoinerPromotedToADuelistKeepsAPresentRow) {
 
     std::vector<Channel*> const alive = {&observer_link, &joiner_link};
     AgentIdentity const identity{.name = "Alice", .uid = 31};
-    std::uint64_t const joiner_id =
-        joinInRealOrder(host, link, joiner_link, identity, std::nullopt, 2000, {&observer_link},
-                        suit::SuitType::k_medium);
+    std::uint64_t const joiner_id = joinInRealOrder(host, link, joiner_link, identity, 2, 2000,
+                                                    {&observer_link}, suit::SuitType::k_medium);
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
     for (int t = 0; t < k_client_timeout_ticks && !hostHasBody(host, joiner_id); ++t) {
         tickKeepingAlive(host, link, alive);

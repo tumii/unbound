@@ -18,15 +18,16 @@ namespace {
 std::optional<SpawnRefusal> noLivesRefusal(MatchState const& match, WorldState const& world,
                                            std::optional<std::uint64_t> agent_id,
                                            std::uint8_t team_id) {
-    if (!agent_id.has_value()) return std::nullopt;
     if (match.rules.scoring != ScoringKind::k_lives) return std::nullopt;
     if (match.phase != MatchPhase::k_live) return std::nullopt;
     if (team_id == 0 || team_id > match.rules.team_count || team_id >= match.team_scores.size()) {
         return std::nullopt;
     }
     if (match.team_scores[team_id] != 0) return std::nullopt;
-    bool const has_body = std::ranges::any_of(
-        world.agents, [&](PlayerState const& a) { return a.spawn.agent_id == *agent_id; });
+    bool const has_body =
+        agent_id.has_value() && std::ranges::any_of(world.agents, [&](PlayerState const& a) {
+            return a.spawn.agent_id == *agent_id;
+        });
     if (has_body) return std::nullopt;
     return SpawnRefusal{.kind = SpawnRefusalKind::k_no_lives, .team_id = team_id};
 }

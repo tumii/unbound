@@ -200,8 +200,10 @@ class GameServer {
     ///   nothing changes (a k_lives team out of lives gets no new body; a body over the team's
     ///   suit cap is not built; a living agent's in-place re-spawn is never refused for lives,
     ///   and its own body never counts against its suit's cap).
-    /// \todo ISSUE 26-10-29-08 GameServer::resetAgent: no promise whether an in-place reset keeps
-    ///   the life for match stats
+    ///   An in-place reset of an agent that has a body continues its life for the match-stats fold
+    ///   (its LifeRecord: damagers, spotters, carried flag), because the fold ends a life only when
+    ///   the agent is absent from a step's `after`; a reset that gives a dead agent a body starts a
+    ///   new life.
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
@@ -653,6 +655,11 @@ class GameServer {
     /// \detail `timing_out`, if non-null, receives the per-phase step cost. An agent with no input
     ///   on record (its very first tick, or the tick right after `resetAgent` erases the old
     ///   life's) steps on a default `PlayerInputState` (no command, no slot selection).
+    ///   Order within one tick: stepWorld, then the match-stats fold of that step, then the
+    ///   history record, then stepMatch on the step's events, then applyEdits of its edits. A
+    ///   tick's edits (ResetFlags included) therefore land after that tick's world step: a
+    ///   carrier released by ResetFlags while standing on a flag stand grabs again on the next
+    ///   tick's step at the earliest.
     ///   `debug_out`, if non-null, receives stepWorld's per-agent debug samples of this tick (see
     ///   stepWorld's `debug_out`).
     WorldState const& tick(WorldStepTiming* timing_out = nullptr,
@@ -712,7 +719,7 @@ class GameServer {
     ///   stats(), and erase the departed row. setModeRules and resetWorld empty the whole tracker
     ///   (both tables and the memory). Whenever a live phase begins (the phase before the tick's
     ///   stepMatch was not k_live, the phase after is) the memory's windows, grab ticks and lives
-    ///   are cleared (clearStatsMemoryWindows); the match table is emptied only when that phase
+    ///   are cleared (clearStatsLivesAndWindows); the match table is emptied only when that phase
     ///   came from k_warmup.
     [[nodiscard]] MatchStatsTracker const& matchStats() const { return m_match_stats; }
 
@@ -824,7 +831,8 @@ class GameServer {
     MatchStep actOnMatch(MatchAction const& action);
     /// \brief Applies the rules' world edits in order: RemoveBody -> removeBody, SetBodyTeam -> the
     ///   body's `spawn.team_id`, RefillPouches -> refillPouchesForNewRound, ResetFlags ->
-    ///   `initialFlags(m_map)`, ClearDeployables -> no deployables, AddDeployable ->
+    ///   `initialFlags(m_map)` and every flag-arm agent released (ResetFlags' contract),
+    ///   ClearDeployables -> no deployables, AddDeployable ->
     ///   addDeployable, SetMatchSessionRules -> `m_world.rules.friendly_fire`/`flag_return_ns`.
     void applyEdits(std::vector<WorldEdit> const& edits);
     /// \brief Records every agent of `m_world` with its own body team (RecordTeam), the way the

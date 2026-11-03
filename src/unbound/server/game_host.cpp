@@ -87,7 +87,6 @@ GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
     bool const has_ego = std::any_of(
         m_server.state().agents.begin(), m_server.state().agents.end(),
         [](PlayerState const& agent) { return agent.spawn.agent_id == k_ego_agent_id; });
-    // ISSUE 26-10-29-03 Initial and team-0 bodies skip the suit caps
     if (has_ego) m_server.joinQueue(k_ego_agent_id);
 }
 
@@ -767,12 +766,22 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // (resetAgent no-ops while spectating) -- a later ladder promotion
             // replays it via spawnPromoted.
             joiner->last_spawn_request = request;
+            // In a mode with teams nobody gets a body (or an id) before a team pick.
+            if (!joiner->agent_id && !joiner->pending_team && m_server.modeRules().team_count > 0) {
+                if (!request.reserve_only) {
+                    std::string const line(k_pick_team_first_line);
+                    sendServerLines(*joiner, std::span<std::string const>(&line, 1));
+                    m_link->sendTo(peer, encodeWelcome(k_unspawned_agent_id, m_server.state(),
+                                                       m_map_generation));
+                }
+                break;
+            }
             // The requested spot is client-supplied intent: selectSpawn clamps
             // it to the map (so a hostile or buggy client can't spawn at absurd
             // coordinates), holds it to the zones this joiner's team may use, and
             // relocates it only if it crowds a same-team reservation. A joiner
-            // with no id yet spawns on the team it picked in the funnel (team 0
-            // if it somehow picked none).
+            // with no id yet spawns on the team it picked in the funnel (team 0,
+            // the only team, in a teamless mode where it picked none).
             std::uint8_t const team = joiner->agent_id ? m_server.teamOf(*joiner->agent_id)
                                                        : joiner->pending_team.value_or(0);
             SpawnPoint const point = selectSpawn(
@@ -803,8 +812,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
                     stale_uid_twin = staleUidTwin(peer, uid);
                     joiner->agent_id =
-                        // ISSUE 26-10-29-02 A player out of team lives gets a body by rejoining or
-                        // switching team
                         m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
                     m_server.setAuthored(*joiner->agent_id);
                     m_server.setAgentName(*joiner->agent_id, joiner->identity

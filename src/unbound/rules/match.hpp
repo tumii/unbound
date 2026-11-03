@@ -35,7 +35,10 @@ struct SetBodyTeam {
 struct RefillPouches {
     [[nodiscard]] bool operator==(RefillPouches const&) const = default;
 };
-/// \brief World edit: flags back to the map's own stands (initialFlags).
+/// \brief World edit: flags back to the map's own stands (initialFlags), and every agent whose
+///   arm item is ArmItem::k_flag lets go of it: arm item = armItemForWeapon(its arm weapon),
+///   items_ready 0, refill_remaining_ns 0 (what a capture or drop does to the carrier). The
+///   match always follows it with RefillPouches in the same edit list.
 struct ResetFlags {
     [[nodiscard]] bool operator==(ResetFlags const&) const = default;
 };
@@ -189,9 +192,8 @@ struct MatchStep {
 ///        Readiness is not read again once the countdown runs. Every k_countdown carries the
 ///        current round index, subjects 0, winner_team 0, detail 0. The live phase thus starts
 ///        at max(warmup_s, ready + k_ready_countdown_s). Going live sets countdown_left = 0
-///        and first resets team_scores to startingScores(rules); a continuous
-///        mode also emits ResetFlags before the round start's edits (a round-based mode thereby
-///        resets them when the match's first round starts from warmup).
+///        and first resets team_scores to startingScores(rules), then emits ResetFlags (every
+///        mode, continuous and round-based) before the round start's edits.
 ///      - live, round-based: on a valid slice-wars layout a capture (sliceWarsCapturer) gives
 ///        the capturer's team a point, round index + 1, k_round_end then k_match_end (subject the
 ///        capturer), match over with that winner, intermission, eliminations cleared, then the

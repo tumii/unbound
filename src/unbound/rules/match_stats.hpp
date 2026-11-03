@@ -25,12 +25,11 @@ inline constexpr NanosecondI64 k_damage_window = 3'000'000'000 * ns;
 /// \brief Whether `weapon`'s fired or thrown rounds count for accuracy: the weapon puts a round
 ///   into the world that can damage an agent on contact or by its own blast. Read from the weapon
 ///   table: false for a melee-category weapon, for a weapon whose projectile is k_none (melee,
-///   placed turrets, ground mines), k_grapple_hook, k_flag (the flag throw), k_mine (a mine's
-///   blast carries no round id) or k_shockwave (the boom blaster), and for a payload of k_rubber,
-///   k_deployable_protector or k_deployable_marker; true for every other weapon (pistol, shotgun
-///   per pellet, ball launcher, chainguns, discs, shurikens, impalers, grenade launchers, mortar,
-///   railgun, the non-rubber grenades). k_protector (turret rounds) is false. Pure.
-/// \todo ISSUE 26-10-28-14 Match stats: ground-mine wording and the memory-clear name
+///   placed turrets), k_grapple_hook, k_flag (the flag throw), k_mine (ground mines: a mine's
+///   blast carries no round id) or k_shockwave (the boom blaster), and for a payload of
+///   k_rubber, k_deployable_protector or k_deployable_marker; true for every other weapon (pistol,
+///   shotgun per pellet, ball launcher, chainguns, discs, shurikens, impalers, grenade launchers,
+///   mortar, railgun, the non-rubber grenades). k_protector (turret rounds) is false. Pure.
 [[nodiscard]] bool countsForAccuracy(weapon::WeaponType weapon);
 
 /// \brief What one fold reads: the world before and after the step, the step's events, and the
@@ -121,11 +120,11 @@ void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from);
 /// \brief Empties `table` (base and rows).
 void resetMatchStatsTable(MatchStatsTable& table);
 
-/// \brief Empties every damage window, the grab ticks (`last_grab_by_team`,
-///   `last_grab_of_team`) and every life record (`lives`: damagers, spotters, carried flag);
-///   rounds and flag runs are kept. GameServer calls it whenever a live phase begins, so nothing
-///   done or suffered outside a folded phase credits anyone later.
-void clearStatsMemoryWindows(StatsMemory& memory);
+/// \brief Empties the life records (`lives`: damagers, spotters, carried flag), every damage
+///   window and the grab ticks (`last_grab_by_team`, `last_grab_of_team`); rounds and flag runs
+///   are kept. GameServer calls it whenever a live phase begins, so nothing done or suffered
+///   outside a folded phase credits anyone later.
+void clearStatsLivesAndWindows(StatsMemory& memory);
 
 /// \brief Who a summary row is: name, team and presence (GameServer::nameOf, teamOf, isPresent).
 struct RowIdentity {
