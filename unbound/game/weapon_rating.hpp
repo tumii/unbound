@@ -16,7 +16,6 @@ namespace unbound {
 inline namespace game {
 
 /// \brief The disc launcher S's nominal dps, the 100% reference (500 hp per 0.6667s).
-/// \todo ISSUE 26-10-28-09 Decide: direct-hit damage and the rating, from the info page's numbers
 inline constexpr double k_baseline_dps = 750.0;
 
 /// \brief Allowed relative deviation of a rated row's `nominalDps` from `targetDps`.
@@ -142,11 +141,13 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   slot's second occupant, no projectile either), `k_ball_launcher` (the tutorial's teaching
 ///   weapon), `k_railgun` (a pouch-limited arm weapon, its own one-shot tier), `k_mortar`
 ///   (a heavy-only unique weapon, hand-tuned, its own tier -- like the railgun), `k_boom_blaster`
-///   (a heavy-only push weapon: no damage by default, nothing to rate), an arm throwable
-///   (`weapon::isArmThrowable`) (the arm's own hand-tuned throw), `k_pistol` (a magazine sidearm,
-///   hand-tuned, per-shot damage pinned to its projectile's other users rather than the size x
-///   profile band), and `k_none` (an empty slot). True for every other row, the wrist crossbows
-///   included.
+///   (a heavy-only push weapon: no damage by default, nothing to rate), every arm item
+///   (`weapon::isArmItemWeapon`: throwables, grapple, protector, marker), `k_pistol` (a magazine
+///   sidearm, hand-tuned, its per-shot damage an exception above the shared bullet),
+///   `k_wrist_crossbow` and `k_wrist_crossbow_ex` (hand-tuned sidearms: they share the bolt's
+///   damage and keep a slow reload, so they sit far below the size and profile band), and `k_none`
+///   (an empty slot). True only for the shotgun, thumper, chaingun, disc, shuriken, impaler, ex-tip
+///   impaler and grenade launcher rows; a row not listed there is false.
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr bool ratingApplies(weapon::WeaponType t) {
@@ -159,12 +160,12 @@ inline constexpr double k_rating_tolerance = 0.15;
         case weapon::WeaponType::k_boom_blaster:
         default:  // arm items (throwables, grapple, protector)
         case weapon::WeaponType::k_pistol:
+        case weapon::WeaponType::k_wrist_crossbow:
+        case weapon::WeaponType::k_wrist_crossbow_ex:
         case weapon::WeaponType::k_none:
             return false;
         case weapon::WeaponType::k_shotgun:
         case weapon::WeaponType::k_thumper:
-        case weapon::WeaponType::k_wrist_crossbow:
-        case weapon::WeaponType::k_wrist_crossbow_ex:
         case weapon::WeaponType::k_chaingun_s:
         case weapon::WeaponType::k_chaingun_m:
         case weapon::WeaponType::k_chaingun_l:

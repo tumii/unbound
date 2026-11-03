@@ -32,22 +32,22 @@ inline constexpr std::array k_magazine_extensions =
              .value = {.rounds = 1, .reload = 1'000'000'000 * ns}},
             {//
              .key = WeaponType::k_impaler_s,
-             .value = {.rounds = 2, .reload = 1'500'000'000 * ns}},
+             .value = {.rounds = 2, .reload = 650'000'000 * ns}},
             {//
              .key = WeaponType::k_impaler_m,
-             .value = {.rounds = 4, .reload = 2'000'000'000 * ns}},
+             .value = {.rounds = 4, .reload = 750'000'000 * ns}},
             {//
              .key = WeaponType::k_impaler_l,
-             .value = {.rounds = 6, .reload = 2'500'000'000 * ns}},
+             .value = {.rounds = 6, .reload = 850'000'000 * ns}},
             {//
              .key = WeaponType::k_impaler_ex_s,
-             .value = {.rounds = 2, .reload = 1'500'000'000 * ns}},
+             .value = {.rounds = 2, .reload = 650'000'000 * ns}},
             {//
              .key = WeaponType::k_impaler_ex_m,
-             .value = {.rounds = 4, .reload = 2'000'000'000 * ns}},
+             .value = {.rounds = 4, .reload = 750'000'000 * ns}},
             {//
              .key = WeaponType::k_impaler_ex_l,
-             .value = {.rounds = 6, .reload = 2'500'000'000 * ns}},
+             .value = {.rounds = 6, .reload = 850'000'000 * ns}},
         });
 
 }  // namespace weapon

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <utility>
 
 #include "gtest/gtest.h"
 #include "unbound/common/extension.hpp"
@@ -111,8 +112,10 @@ TEST(PelletMixTest, ShotgunAndBoomBlasterFollowTheirPatternsAndEverythingElseIsZ
         EXPECT_EQ(m.right_mix, weapon::k_shockwave_pattern[k].right_mix);
         EXPECT_EQ(m.up_mix, weapon::k_shockwave_pattern[k].up_mix);
     }
-    for (WeaponType w : {WeaponType::k_shotgun, WeaponType::k_boom_blaster}) {
-        ShotgunPelletMix const past = pelletMix(w, 7);
+    for (auto const& [w, past_end] :
+         {std::pair{WeaponType::k_shotgun, k_shotgun_pattern.size()},
+          std::pair{WeaponType::k_boom_blaster, weapon::k_shockwave_pattern.size()}}) {
+        ShotgunPelletMix const past = pelletMix(w, past_end);
         EXPECT_EQ(past.right_mix, 0.0);
         EXPECT_EQ(past.up_mix, 0.0);
     }
@@ -126,13 +129,18 @@ TEST(PelletMixTest, ShotgunAndBoomBlasterFollowTheirPatternsAndEverythingElseIsZ
     }
 }
 
-TEST(ShotgunPatternTest, CentreAndAnEvenPentagonWhoseMeanIsTheAim) {
-    ASSERT_EQ(k_shotgun_pattern.size(), 6U);
+TEST(ShotgunPatternTest, NoRingPelletHasAZeroUpMix) {
+    for (std::size_t k = 1; k < k_shotgun_pattern.size(); ++k) {
+        EXPECT_NE(k_shotgun_pattern[k].up_mix, 0.0) << k;
+    }
+}
+
+TEST(ShotgunPatternTest, CentreAndAnEvenRingWhoseMeanIsTheAim) {
     EXPECT_EQ(k_shotgun_pattern[0].right_mix, 0.0);
     EXPECT_EQ(k_shotgun_pattern[0].up_mix, 0.0);
     double right = 0.0;
     double up = 0.0;
-    for (std::size_t k = 0; k < 6; ++k) {
+    for (std::size_t k = 0; k < k_shotgun_pattern.size(); ++k) {
         right += k_shotgun_pattern[k].right_mix;
         up += k_shotgun_pattern[k].up_mix;
         if (k == 0) continue;
@@ -142,13 +150,15 @@ TEST(ShotgunPatternTest, CentreAndAnEvenPentagonWhoseMeanIsTheAim) {
         if (k >= 2) {
             double const step =
                 wrapDeg(angleDeg(k_shotgun_pattern[k]) - angleDeg(k_shotgun_pattern[k - 1]));
-            EXPECT_NEAR(step, 72.0, 1e-2) << k;
+            double const ring_pellets = static_cast<double>(k_shotgun_pattern.size() - 1);
+            EXPECT_NEAR(step, 360.0 / ring_pellets, 1e-2) << k;
         }
     }
-    EXPECT_NEAR(right / 6.0, 0.0, 1e-6);
-    EXPECT_NEAR(up / 6.0, 0.0, 1e-6);
-    for (std::size_t i = 0; i < 6; ++i) {
-        for (std::size_t j = i + 1; j < 6; ++j) {
+    double const count = static_cast<double>(k_shotgun_pattern.size());
+    EXPECT_NEAR(right / count, 0.0, 1e-6);
+    EXPECT_NEAR(up / count, 0.0, 1e-6);
+    for (std::size_t i = 0; i < k_shotgun_pattern.size(); ++i) {
+        for (std::size_t j = i + 1; j < k_shotgun_pattern.size(); ++j) {
             EXPECT_NE(k_shotgun_pattern[i].up_mix, k_shotgun_pattern[j].up_mix) << i << " " << j;
         }
     }

@@ -3429,7 +3429,7 @@ TEST(StepWorldProjectileExplosionTest,
 // is stepWorld's loop, not step()'s or spawnFiredProjectile's own contract
 // (see projectile_test.cc for that). ---
 
-TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsAndEvents) {
+TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsEveryPelletWithConsecutiveIdsAndEvents) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
     PlayerState agent = freshAgent();
@@ -3455,10 +3455,11 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     world = stepWorld(world, input_msg, map, nullptr, &events);
 
     ASSERT_EQ(world.agents.size(), 1u);
-    EXPECT_EQ(world.agents.front().live.projectiles_spawned, spawned_before + 6)
+    std::size_t const pellets = weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets;
+    EXPECT_EQ(world.agents.front().live.projectiles_spawned, spawned_before + pellets)
         << "projectiles_spawned must advance by the shotgun's own pellet count";
-    EXPECT_EQ(events.fires.size(), 6u) << "one FireEvent per pellet";
-    ASSERT_EQ(world.projectiles.size(), 6u);
+    EXPECT_EQ(events.fires.size(), pellets) << "one FireEvent per pellet";
+    ASSERT_EQ(world.projectiles.size(), pellets);
 
     std::vector<std::uint64_t> ids;
     for (ProjectileState const& p : world.projectiles) ids.push_back(p.spawn.id);
@@ -3483,6 +3484,37 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
         for (std::size_t j = i + 1; j < dirs.size(); ++j) {
             EXPECT_LT(dot(dirs[i], dirs[j]), 1.0 - 1e-6)
                 << "pellets " << i << " and " << j << " fired in the exact same direction";
+        }
+    }
+}
+
+TEST(StepWorldPelletsTest, ClampedSessionKeepsEveryShotgunPelletAtADistinctVerticalOffset) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    ASSERT_TRUE(world.rules.constraint.clamped());
+    PlayerState agent = freshAgent();
+    agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_shotgun;
+    agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.intents.select_slot = agent.live.slots.current;
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+    in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+    WorldInput input_msg;
+    input_msg.agent_inputs.push_back(in);
+    WorldStepEvents events;
+    world = stepWorld(world, input_msg, map, nullptr, &events);
+
+    ASSERT_EQ(world.projectiles.size(), k_shotgun_pattern.size());
+    for (std::size_t i = 0; i < world.projectiles.size(); ++i) {
+        for (std::size_t j = i + 1; j < world.projectiles.size(); ++j) {
+            EXPECT_TRUE(world.projectiles[i].live.velocity.z !=
+                        world.projectiles[j].live.velocity.z)
+                << "pellets " << i << " and " << j;
         }
     }
 }

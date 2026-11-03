@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +22,7 @@
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/game/weapon_rating.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -562,6 +564,58 @@ TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
         ++blast_kills;
     }
     EXPECT_GT(blast_kills, 0);
+}
+
+TEST(WeaponTtk, NoShotOfAnyRowButTheMortarKillsAFreshLightInOneHit) {
+    std::int64_t const light = killHitpoints(suit::SuitType::k_light);
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (w.type == WeaponType::k_mortar) continue;
+        if (w.category == weapon::WeaponCategoryType::k_melee) continue;  // swings, not shots
+        if (isModelled(w.type)) {
+            EXPECT_LT(shotHitpoints(w.type), light) << w.name;
+            EXPECT_GT(hitsToKill(w.type, suit::SuitType::k_light), 1) << w.name;
+        } else {
+            std::int64_t const shot = directImpactHitpoints(w.type, Speed{w.launch_speed}) +
+                                      std::llround(blastCentreHitpoints(w.type));
+            EXPECT_LT(shot, light) << w.name;
+        }
+    }
+}
+
+TEST(WeaponTtk, ImpalerLFullMagazineLeavesAFreshHeavyAlive) {
+    EXPECT_GT(hitsToKill(WeaponType::k_impaler_l, suit::SuitType::k_heavy),
+              magazineRounds(WeaponType::k_impaler_l));
+}
+
+// Neither crossbow out-damages one plain bolt per reload, and both sit below the rating band.
+TEST(WeaponTtk, CrossbowSustainedDpsStaysAtTheBoltPerReloadCeilingBelowTheRatingBand) {
+    double const reload_s =
+        static_cast<double>(nanos(magazineReload(WeaponType::k_wrist_crossbow))) * 1e-9;
+    double const ceiling = shotHitpoints(WeaponType::k_wrist_crossbow) / reload_s;
+    for (WeaponType const t : {WeaponType::k_wrist_crossbow, WeaponType::k_wrist_crossbow_ex}) {
+        weapon::WeaponDescription const& w = weapon::describe(t);
+        EXPECT_GT(sustainedDps(t), 0.0) << w.name;
+        EXPECT_LE(sustainedDps(t), ceiling) << w.name;
+        double const target = targetDps(w.category, w.firing.profile, w.payload);
+        EXPECT_LT(sustainedDps(t), target * (1.0 - k_rating_tolerance)) << w.name;
+    }
+}
+
+// The shot counts are a stated contract of the armor reduction, the one literal allowed here.
+TEST(WeaponTtk, DiscSTakesThreeFiveAndNineFullSplashes) {
+    std::int32_t const blast = directHit(WeaponType::k_disc_launcher_s)->blast_hp;
+    std::array<std::pair<suit::SuitType, int>, 3> const cases = {{{suit::SuitType::k_light, 3},
+                                                                  {suit::SuitType::k_medium, 5},
+                                                                  {suit::SuitType::k_heavy, 9}}};
+    for (auto const& [type, expected] : cases) {
+        Target target{suit::describe(type)};
+        int splashes = 0;
+        while (!target.dead()) {
+            ++splashes;
+            target.take(blast);
+        }
+        EXPECT_EQ(splashes, expected) << suit::describe(type).name;
+    }
 }
 
 }  // namespace

@@ -109,8 +109,9 @@ TEST(WeaponTableTest, MeleeRowHasZeroPelletsMarkingItAsNonSpawning) {
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_melee).firing.pellets, 0);
 }
 
-TEST(WeaponTableTest, ShotgunFiresSixPellets) {
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets, 6);
+TEST(WeaponTableTest, ShotgunFiresOnePelletPerPatternRow) {
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets,
+              k_shotgun_pattern.size());
 }
 
 TEST(WeaponTableTest, DiscLauncherSizesShareKindAndCooldownWithStrictlyIncreasingDamage) {

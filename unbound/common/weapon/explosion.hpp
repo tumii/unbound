@@ -51,22 +51,22 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_wrist_crossbow_ex,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 481.25}},
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_impaler_ex_s,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 537.5}},
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_impaler_ex_m,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 497.5}},
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_impaler_ex_l,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 537.5}},
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_grenade_launcher_s,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'200'000.0 * kg * mm / s}},

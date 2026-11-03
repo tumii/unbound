@@ -238,8 +238,8 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
 
 // Integration check (real stepWorld, not just bossInput in isolation): the behind-target branch's
 // sidearm action actually fires the shotgun bossLoadout() carries in InventorySlot::k_weapon_1 --
-// a six-pellet volley, all weapon::ProjectileType::k_bullet_light (the shotgun's own catalogue row,
-// unbound/common/weapon/weapon_table.hpp), the unique signature six simultaneous same-kind
+// a pellet volley, all weapon::ProjectileType::k_bullet_light (the shotgun's own catalogue row,
+// unbound/common/weapon/weapon_table.hpp), the unique signature of simultaneous same-kind
 // projectiles from one
 // fire_requested tick gives among every weapon in bossLoadout().
 TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
@@ -270,7 +270,7 @@ TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
         }
     }
     EXPECT_TRUE(found_shotgun_volley)
-        << "the boss's behind-target branch never fired a six-pellet shotgun volley";
+        << "the boss's behind-target branch never fired a shotgun volley";
 }
 
 // Finding 6's own contract: a target in front runs the k_boss_volley_slots volley, never
