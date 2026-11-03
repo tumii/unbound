@@ -220,6 +220,13 @@ bool armThrowGate(PlayerState const& prev, NanosecondI64 next_cooldown) {
            next_cooldown > 0 * ns && !isOvercharged(prev);
 }
 
+bool armThrowRefunded(PlayerState const& prev, NanosecondI64 next_cooldown) {
+    NanosecondI64 const threshold = armFireCooldownNs(prev.live.arm.item) - k_arm_throw_swing_ns;
+    return prev.live.arm.item != ArmItem::k_grapple && prev.live.arm.item != ArmItem::k_flag &&
+           prev.live.arm.cooldown_remaining > threshold && next_cooldown <= threshold &&
+           next_cooldown > 0 * ns && isOvercharged(prev);
+}
+
 LaunchBasis flagThrowLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
     WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
     return viewBasis(author, throwOrigin(author, aim.frame), aim_target);
