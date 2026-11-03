@@ -152,6 +152,8 @@ render:backend_3d -> render:hud_common
 render:backend_3d -> render:hud_overlay_tuning
 render:backend_3d -> render:hud_overlays_3d
 render:backend_3d -> render:minimap_layout
+# backend_3d -> screen_edge_beam: the own wrist beam enters from the screen edge when no wrist is drawn.
+render:backend_3d -> render:screen_edge_beam
 render:backend_3d -> render:self_view
 render:backend_3d -> render:shield_flash
 render:backend_3d -> render:skybox_renderer
@@ -193,6 +195,8 @@ render:entity_effects -> render:api
 render:entity_effects -> kinematics
 render:entity_effects -> state
 render:entity_effects -> render:camera3d
+# screen_edge_beam projects the beam line with the 3D camera.
+render:screen_edge_beam -> render:camera3d
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
 # glowForAlpha and the level constants at the thruster and ski dish draws.
