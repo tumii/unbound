@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -960,6 +961,115 @@ TEST(StructureMeshTaperedBoxTest, CoplanarSlopedFacesSuppressTheSharedEdge) {
     }
     EXPECT_EQ(sloped_pos_x_vertices, 4);
     EXPECT_EQ(sloped_pos_x_suppressed, 4);
+}
+
+StructurePrimitive cornerBend(double bend_radius_mm) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_bend;
+    s.radius_mm = 1000.0;
+    s.thickness_mm = 0.0;
+    s.arc_concave = true;
+    s.sweep_start_rad = 0.0;
+    s.sweep_rad = std::numbers::pi / 2.0;
+    s.bend_radius_mm = bend_radius_mm;
+    s.bend_rad = std::numbers::pi / 2.0;
+    return s;
+}
+
+// The bendRevolutionSteps Doxygen formula, written out from the header.
+int documentedSteps(StructurePrimitive const& b, int arc_segments) {
+    double const thickness = std::max(0.0, b.thickness_mm);
+    double const r_hi = b.arc_concave ? b.radius_mm + thickness : b.radius_mm;
+    int const n = std::max(2, arc_segments);
+    int const segs = b.bend_radius_mm > 0.0 ? n : (n + 1) / 2;
+    double const c = 2.0 * r_hi * std::sin(b.sweep_rad / (2.0 * segs));
+    double const reach = b.bend_radius_mm + r_hi;
+    int const by_angle = static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad));
+    int const by_arc = static_cast<int>(std::ceil(b.bend_rad * reach / c));
+    return std::min(k_bend_max_steps, std::max({2, by_angle, by_arc}));
+}
+
+TEST(BendRevolutionStepsTest, ArcLengthRegimeIsTheFewestStepsWithinTheChord) {
+    StructurePrimitive const b = cornerBend(3000.0);
+    int const r = bendRevolutionSteps(b, k_arc_segments);
+    double const c = 2.0 * b.radius_mm * std::sin(b.sweep_rad / (2.0 * k_arc_segments));
+    double const reach = b.bend_radius_mm + b.radius_mm;
+    ASSERT_GT(r, static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad)));
+    ASSERT_LT(r, k_bend_max_steps);
+    EXPECT_LE(reach * b.bend_rad / r, c + 1e-9);
+    EXPECT_GT(reach * b.bend_rad / (r - 1), c);
+}
+
+TEST(BendRevolutionStepsTest, AngleRegimeUsesTheStepAngle) {
+    StructurePrimitive const b = cornerBend(1.0);
+    int const by_angle = static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad));
+    double const c = 2.0 * b.radius_mm * std::sin(b.sweep_rad / 4.0);
+    ASSERT_LT(std::ceil(b.bend_rad * (b.bend_radius_mm + b.radius_mm) / c), by_angle);
+    EXPECT_EQ(bendRevolutionSteps(b, 2), by_angle);
+}
+
+TEST(BendRevolutionStepsTest, TinyBendGivesTheFloorOfTwo) {
+    StructurePrimitive b = cornerBend(1.0);
+    b.bend_rad = 1.0e-4;
+    EXPECT_EQ(bendRevolutionSteps(b, 2), 2);
+}
+
+TEST(BendRevolutionStepsTest, HugeBendIsCappedAtMaxSteps) {
+    StructurePrimitive const b = cornerBend(1.0e7);
+    EXPECT_EQ(bendRevolutionSteps(b), k_bend_max_steps);
+}
+
+TEST(BendRevolutionStepsTest, BowlUsesTheHalvedSegmentCount) {
+    StructurePrimitive const bowl = cornerBend(0.0);
+    for (int const n : {1, 2, 7, 24, 25}) {
+        EXPECT_EQ(bendRevolutionSteps(bowl, n), documentedSteps(bowl, n)) << "arc_segments " << n;
+    }
+    StructurePrimitive const corner = cornerBend(1.0e-3);
+    EXPECT_EQ(bendRevolutionSteps(corner, 25), documentedSteps(corner, 25));
+    EXPECT_NE(bendRevolutionSteps(bowl, 25), bendRevolutionSteps(corner, 25));
+}
+
+TEST(BendRevolutionStepsTest, ConcaveWallWidensOuterRadiusAndNegativeWallCountsAsZero) {
+    StructurePrimitive walled = cornerBend(3000.0);
+    walled.thickness_mm = 600.0;
+    StructurePrimitive bare = walled;
+    bare.thickness_mm = 0.0;
+    StructurePrimitive negative = walled;
+    negative.thickness_mm = -200.0;
+    StructurePrimitive convex = walled;
+    convex.arc_concave = false;
+    EXPECT_EQ(bendRevolutionSteps(walled), documentedSteps(walled, k_arc_segments));
+    EXPECT_EQ(bendRevolutionSteps(bare), documentedSteps(bare, k_arc_segments));
+    EXPECT_NE(bendRevolutionSteps(walled), bendRevolutionSteps(bare));
+    EXPECT_EQ(bendRevolutionSteps(negative), bendRevolutionSteps(bare));
+    EXPECT_EQ(bendRevolutionSteps(convex), bendRevolutionSteps(bare));
+}
+
+TEST(BendRevolutionStepsTest, LargerBendRadiusNeverGivesFewerSteps) {
+    int previous = 0;
+    for (double radius = 0.0; radius <= 200000.0; radius = radius * 1.5 + 50.0) {
+        int const steps = bendRevolutionSteps(cornerBend(radius));
+        EXPECT_GE(steps, previous) << "bend_radius_mm " << radius;
+        previous = steps;
+    }
+}
+
+TEST(BendRevolutionStepsTest, MeshIndicesPerRevolutionStepDoNotDependOnBendRadius) {
+    StructurePrimitive tight = cornerBend(1500.0);
+    tight.start_joined = true;
+    tight.end_joined = true;
+    StructurePrimitive wide = tight;
+    wide.bend_radius_mm = 12000.0;
+    int const tight_steps = bendRevolutionSteps(tight);
+    int const wide_steps = bendRevolutionSteps(wide);
+    ASSERT_NE(tight_steps, wide_steps);
+    StructureMesh const a = buildStructureMesh(mapWith({tight}));
+    StructureMesh const b = buildStructureMesh(mapWith({wide}));
+    ASSERT_FALSE(a.batches.empty());
+    ASSERT_FALSE(b.batches.empty());
+    EXPECT_EQ(a.batches[0].index_count % tight_steps, 0u);
+    EXPECT_EQ(b.batches[0].index_count % wide_steps, 0u);
+    EXPECT_EQ(a.batches[0].index_count / tight_steps, b.batches[0].index_count / wide_steps);
 }
 
 }  // namespace
