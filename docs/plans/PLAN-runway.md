@@ -83,10 +83,11 @@ The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 a
   - The flag pair: not a same-tick event. A shocked carrier's flag drops in place and the 1 s overcharge blocks the re-grab, so it reads as two lines about a second apart. The developer's request instead: "a field pickup shall not read grab, but 'picked up'; if the flag did not hit the ground it should read 'caught' the flag, if a flag is thrown, not dropped, let it say 'threw'; record longest (hang time) pass (thrown and caught) for highlight stats."
   - `PLAN-flag-events-1-origin.md` **ready** (after match-rules-2). `FlagEvent::origin` (stand, ground, timer) becomes `detail` on the flag match events. It also fixes agent id 0 (the host's ego) being read as "nobody": the host's drops, throws and returns are now announced and credited.
   - `PLAN-flag-events-2-wording.md` **ready**, `low`, after part 1: grabbed, picked up, threw, returned. It deletes 26-09-20-21, so the orchestrator need not rewrite that issue.
-  - C1. **Mid-air catch and longest pass** (to write after part 2). Developer: add catching.
-    - A player who could grab or return a flag on the ground, touching it in flight, takes it: "caught", or "returned" for the own flag.
-    - A pass is a throw by A caught in the air by a teammate B other than A. Its hang time runs from the throw tick to the catch tick, and the longest pass is a highlight stat.
-    - Sim change (kernel hash), plus `match_stats` and the summary highlights.
+  - Part 3 `PLAN-flag-events-3-catch.md` **ready** (after part 1, best after part 2). A flying flag is caught by an enemy ("caught") or intercepted by its own team ("intercepted", a mid-air return; developer). The launcher has a 250 ms grace (planner). Physics only, kernel hash changes. Parts 1 and 2 now carry the k_air origin and the two words.
+  - Part 4, **the longest-pass highlight**: a throw by A caught in the air by a teammate of A or by A itself (developer: "as 1", then "Self pass may also be longest pass"). Hang time runs from the throw tick to the catch tick, and the pass is credited to the thrower (planner).
+    - `PLAN-flag-events-4a-longest-pass-stat.md` **ready** (rules and state; after part 1).
+    - `PLAN-flag-events-4b-longest-pass-award.md` **ready** (after 4a): the CTF award "Longest pass" and the summary wire. It bumps the replay format version to 4. Five packages, forced by one enum; see its containment note.
+  - Series order: part 1 -> part 2 -> part 3; 4a after part 1 (may run beside 2 and 3) -> 4b after 4a.
 - C. **Aim and beam visuals** (render, preview; art critic):
   - without a drawn wrist the marker beam enters from the lower-left screen edge (26-10-24-06);
   - the wrist laser draws a small dot where it hits a surface, not at 750 m in the sky (26-10-30-04);
