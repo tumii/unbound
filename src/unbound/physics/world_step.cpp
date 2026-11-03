@@ -22,6 +22,7 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/shockwave.hpp"
+#include "src/unbound/physics/speed_lance.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/explosion.hpp"
@@ -545,6 +546,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
     // simultaneous shot both land on the same tick they're each requested.
     resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.rules.friendly_fire);
+    resolveSpeedLanceHits(&next.agents, next.tick, damage_out, next.rules.friendly_fire);
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(

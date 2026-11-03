@@ -12,8 +12,11 @@ namespace unbound {
 // sim thread (consumes at the fixed sim tick). A plain latest-wins
 // SnapshotBuffer LOSES sub-tick button presses: a click shorter than one tick
 // can be published and then overwritten between two sim reads, so the sim
-// never sees the rising edge. Here every boolean button LATCHES once pressed
-// and stays reported-held until the next consume(), so no press is ever lost;
+// never sees the rising edge. Here every boolean button -- the key levels
+// (fire, melee, ski, attach, jet, moves) and the edges (fire, melee, reload,
+// jump, dash, throw) -- LATCHES once pressed and stays reported-held until the
+// next consume(), so no press is lost: a melee tap shorter than one tick still
+// commits, and so deploys a held melee weapon for that tick;
 // the slot selection (an edge, see PlayerIntents::select_slot) latches its most
 // recent value the same way; everything else (aim target, tick, thrust_z, view
 // angles) stays latest-wins.
@@ -30,6 +33,9 @@ class LatchedInputBuffer {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_latest = sampled;
         m_fire_held_latch |= sampled.controls.fire_held;
+        m_melee_held_latch |= sampled.controls.melee_held;
+        m_melee_pressed_latch |= sampled.intents.melee_pressed;
+        m_reload_pressed_latch |= sampled.intents.reload_pressed;
         m_fire_pressed_latch |= sampled.intents.fire_pressed;
         m_jump_pressed_latch |= sampled.intents.jump_pressed;
         m_ski_held_latch |= sampled.controls.ski_held;
@@ -53,6 +59,9 @@ class LatchedInputBuffer {
         std::lock_guard<std::mutex> lock(m_mutex);
         PlayerInputState out = m_latest;
         out.controls.fire_held |= m_fire_held_latch;
+        out.controls.melee_held |= m_melee_held_latch;
+        out.intents.melee_pressed |= m_melee_pressed_latch;
+        out.intents.reload_pressed |= m_reload_pressed_latch;
         out.intents.fire_pressed |= m_fire_pressed_latch;
         out.intents.jump_pressed |= m_jump_pressed_latch;
         out.controls.ski_held |= m_ski_held_latch;
@@ -66,6 +75,9 @@ class LatchedInputBuffer {
         out.controls.move_back |= m_back_pressed_latch;
         out.intents.select_slot = m_select_slot_latch;
         m_fire_held_latch = false;
+        m_melee_held_latch = false;
+        m_melee_pressed_latch = false;
+        m_reload_pressed_latch = false;
         m_fire_pressed_latch = false;
         m_jump_pressed_latch = false;
         m_ski_held_latch = false;
@@ -86,6 +98,9 @@ class LatchedInputBuffer {
     PlayerInputState m_latest;
     // Pressed at any point since the last consume() -- the anti-loss latches.
     bool m_fire_held_latch = false;
+    bool m_melee_held_latch = false;
+    bool m_melee_pressed_latch = false;
+    bool m_reload_pressed_latch = false;
     bool m_fire_pressed_latch = false;
     bool m_jump_pressed_latch = false;
     bool m_ski_held_latch = false;

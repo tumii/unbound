@@ -6177,23 +6177,14 @@ SwingResult swingAt(weapon::WeaponType w, suit::SuitType s, std::int32_t energy,
 
 }  // namespace
 
-// A speed lance in the melee slot lands exactly as the blade: same armor, shield, velocity change
-// and damage event, on every suit (the two runs compared, never a number).
-TEST(ResolveMeleeHitsTest, SpeedLanceSwingLandsExactlyAsTheBladeOnEverySuit) {
+// resolveMeleeHits never resolves a speed lance: a committed lance leaves the target untouched on
+// every suit and appends no event (its hits are resolveSpeedLanceHits').
+TEST(ResolveMeleeHitsTest, SpeedLanceIsNeverResolvedByTheSwingPass) {
     for (suit::SuitDescription const& s : suit::k_suits) {
-        SwingResult const blade = swingAt(weapon::WeaponType::k_melee, s.type, 500, 500);
         SwingResult const lance = swingAt(weapon::WeaponType::k_speed_lance, s.type, 500, 500);
-        EXPECT_LT(lance.target.live.vitals.armor, 500) << "the lance lands at all";
-        EXPECT_EQ(lance.target.live.vitals.armor, blade.target.live.vitals.armor);
-        EXPECT_EQ(lance.target.live.vitals.shield, blade.target.live.vitals.shield);
-        EXPECT_EQ(lance.target.live.vitals.energy, blade.target.live.vitals.energy);
-        EXPECT_QUANTITY_EQ(blade.target.live.body.velocity.x, lance.target.live.body.velocity.x);
-        EXPECT_QUANTITY_EQ(blade.target.live.body.velocity.y, lance.target.live.body.velocity.y);
-        EXPECT_QUANTITY_EQ(blade.target.live.body.velocity.z, lance.target.live.body.velocity.z);
-        ASSERT_EQ(lance.events.size(), blade.events.size());
-        for (std::size_t i = 0; i < lance.events.size(); ++i) {
-            EXPECT_EQ(lance.events[i].amount, blade.events[i].amount);
-        }
+        EXPECT_EQ(lance.target.live.vitals.armor, 500);
+        EXPECT_EQ(lance.target.live.vitals.shield, 100);
+        EXPECT_TRUE(lance.events.empty());
     }
 }
 
@@ -6930,9 +6921,9 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
     EXPECT_EQ(next.live.melee.swing_yaw, 12345);
 }
 
-// step(): a speed lance in the melee slot commits on melee_pressed with the blade's swing and
-// cooldown.
-TEST(StepMeleeTest, SpeedLanceCommitsWithTheBladesSwingAndCooldown) {
+// step(): a speed lance in the melee slot commits on melee_pressed with its own cooldown and
+// energy cost, starts no swing and is deployed; the blade is never deployed.
+TEST(StepMeleeTest, SpeedLanceCommitsDeployedWithItsOwnCooldownAndNoSwing) {
     GameMap const map = makeFlatTestMap();
     auto const commit = [&map](weapon::WeaponType w) {
         PlayerState state = freshAgent();
@@ -6945,9 +6936,15 @@ TEST(StepMeleeTest, SpeedLanceCommitsWithTheBladesSwingAndCooldown) {
     AgentStep const lance = commit(weapon::WeaponType::k_speed_lance);
     ASSERT_TRUE(blade.output.melee_committed);
     EXPECT_TRUE(lance.output.melee_committed);
-    EXPECT_EQ(lance.state.live.melee.swing_remaining_ns, blade.state.live.melee.swing_remaining_ns);
-    EXPECT_EQ(lance.state.live.melee.cooldown_remaining, blade.state.live.melee.cooldown_remaining);
-    EXPECT_EQ(lance.state.live.vitals.energy, blade.state.live.vitals.energy);
+    EXPECT_FALSE(blade.state.live.melee.deployed);
+    EXPECT_TRUE(lance.state.live.melee.deployed);
+    EXPECT_EQ(lance.state.live.melee.swing_remaining_ns, NanosecondI64{});
+    EXPECT_EQ(lance.state.live.melee.cooldown_remaining,
+              meleeCooldown(weapon::WeaponType::k_speed_lance));
+    // The blade costs nothing, so its post-tick pool is the regenerated one the lance pays from.
+    EXPECT_EQ(lance.state.live.vitals.energy,
+              std::max(0, blade.state.live.vitals.energy -
+                              meleeOf(weapon::WeaponType::k_speed_lance).energy_cost));
 }
 
 TEST(StepMeleeTest, PressingMeleeAgainWellWithinTheCooldownDoesNothing) {
@@ -7111,6 +7108,40 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
     state = state_step_4.state;
     EXPECT_TRUE(state_step_4.output.throw_released)
         << "the deferred launch must fire on the throw's own swing end";
+}
+
+// step(): while a speed lance is held out the arm's launch stays locked exactly as during a swing;
+// the deferred commit lands once the lance is retracted.
+TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedWhileTheSpeedLanceIsOutAndReleasesAfter) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = freshAgent();
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_speed_lance;
+    PlayerInputState input = armInput();
+    input.intents.throw_held = true;
+    for (std::int64_t t = 0; t < armSpinupTicks() + 30; ++t)
+        state = step(state, input, k_step_now, map).state;
+    ASSERT_GT(state.live.arm.charge_ns, 0 * ns) << "test setup: the arm must be charged";
+
+    input.intents.throw_held = false;
+    input.intents.melee_pressed = true;
+    input.controls.melee_held = true;
+    input.intents.melee_pressed = true;
+    for (int t = 0; t < 30; ++t) {
+        AgentStep const s = step(state, input, k_step_now, map);
+        state = s.state;
+        input.intents.melee_pressed = false;
+        ASSERT_TRUE(state.live.melee.deployed) << t;
+        EXPECT_FALSE(s.output.throw_released) << t;
+        EXPECT_EQ(state.live.arm.cooldown_remaining, 0 * ns)
+            << "the arm must not commit while the lance locks it, tick " << t;
+    }
+
+    input.controls.melee_held = false;
+    AgentStep const released = step(state, input, k_step_now, map);
+    EXPECT_FALSE(released.state.live.melee.deployed);
+    EXPECT_GT(released.state.live.arm.cooldown_remaining, 0 * ns)
+        << "the deferred commit must land the tick the lance is retracted";
 }
 
 // ---------------------------------------------------------------------------

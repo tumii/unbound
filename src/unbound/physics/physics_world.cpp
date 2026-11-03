@@ -30,6 +30,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/game/speed_lance.hpp"
 #include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
@@ -379,6 +380,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
         if (!outputs[a].melee_committed) continue;
         weapon::WeaponType const melee_weapon =
             attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        if (holdsToDeploy(melee_weapon)) continue;
         weapon::Melee const& spec = meleeOf(melee_weapon);
         bool const shock = meleeIsShock(melee_weapon);
         double const swing_yaw = yawFromQuantum(attacker.live.melee.swing_yaw);
@@ -1454,10 +1456,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // melee_spec.energy_cost` is trivially true); the shock lance does --
     // a press with less energy currently banked than `energy_cost` is ignored outright (no swing,
     // no cooldown), same as an arm press during cooldown. While the swing is out (including the
-    // commit tick) it locks the hand weapon's fire rule and the arm's launch below.
+    // commit tick) it locks the hand weapon's fire rule and the arm's launch below. A
+    // hold-to-deploy weapon starts no swing; it stays out while the deploy level holds and locks
+    // the same way.
     weapon::WeaponType const melee_weapon =
         prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& melee_spec = meleeOf(melee_weapon);
+    bool const melee_holds_to_deploy = holdsToDeploy(melee_weapon);
+    NanosecondI64 const melee_swing_length =
+        melee_holds_to_deploy ? NanosecondI64{} : melee_spec.swing;
     NanosecondI64 const decayed_melee_cooldown =
         std::max<NanosecondI64>(0 * ns, prev.live.melee.cooldown_remaining - tick_dt);
     NanosecondI64 const decayed_melee_swing =
@@ -1477,7 +1484,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                                                         melee_spec.energy_cost)) {
                 late_energy_spent += melee_spec.energy_cost;
                 NanosecondI64 const lag = authored.lagOf(late_swing);
-                new_melee_swing = std::max<NanosecondI64>(new_melee_swing, melee_spec.swing - lag);
+                new_melee_swing =
+                    std::max<NanosecondI64>(new_melee_swing, melee_swing_length - lag);
                 new_melee_cooldown =
                     std::max<NanosecondI64>(new_melee_cooldown, meleeCooldown(melee_weapon) - lag);
                 new_melee_swing_yaw = late_swing->basis.yaw;
@@ -1490,21 +1498,28 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                                               meleeGate(withEnergy(prev, prev.live.vitals.energy -
                                                                              late_energy_spent),
                                                         new_melee_cooldown))) {
-            new_melee_swing = melee_spec.swing;
+            new_melee_swing = melee_swing_length;
             new_melee_cooldown = meleeCooldown(melee_weapon);
             new_melee_swing_yaw = in_time_swing->basis.yaw;
             new_melee_swing_pitch = in_time_swing->basis.pitch;
             ++swings;
         }
     } else if (melee_wants_to_swing && meleeGate(prev, decayed_melee_cooldown)) {
-        new_melee_swing = melee_spec.swing;
+        new_melee_swing = melee_swing_length;
         new_melee_cooldown = meleeCooldown(melee_weapon);
         new_melee_swing_yaw = input.controls.view_yaw;
         new_melee_swing_pitch = input.controls.view_pitch;
         swings = 1;
     }
     bool const melee_commits = swings > 0;
-    bool const melee_locks_other_weapons = new_melee_swing > 0 * ns;
+    bool const melee_deploy_level =
+        input.controls.melee_held ||
+        (input.controls.fire_held &&
+         new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
+    bool const new_melee_deployed =
+        melee_holds_to_deploy &&
+        (melee_commits || (prev.live.melee.deployed && melee_deploy_level));
+    bool const melee_locks_other_weapons = new_melee_swing > 0 * ns || new_melee_deployed;
     // The wielder pays `energy_cost` once per committed swing, hit or
     // miss (0 for the blade, a no-op) -- applied on top of this same tick's regen/drain, clamped
     // back into range the same way every other energy change on this tick already is.
@@ -1954,6 +1969,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.melee.cooldown_remaining = new_melee_cooldown;
     out.live.melee.swing_yaw = new_melee_swing_yaw;
     out.live.melee.swing_pitch = new_melee_swing_pitch;
+    out.live.melee.deployed = new_melee_deployed;
     out.live.look.view_yaw = input.controls.view_yaw;
     out.live.look.view_pitch = input.controls.view_pitch;
     out.live.look.aim_target = input.controls.aim_target;

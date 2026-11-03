@@ -20,6 +20,7 @@
 #include "unbound/game/rubber_patch.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/game/speed_lance.hpp"
 #include "unbound/game/weapon_rating.hpp"
 #include "unbound/game/weapon_ttk.hpp"
 
@@ -225,6 +226,19 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
 
 std::vector<std::string> meleeStatLines(weapon::WeaponType t) {
     weapon::Melee const& spec = meleeOf(t);
+    if (holdsToDeploy(t)) {
+        auto const kmh = [](suit::SuitType suit) {
+            return std::to_string(
+                std::llround(speedLanceOneShotSpeed(suit).numerical_value_in(m / s) * 3.6));
+        };
+        return {
+            std::string(weapon::describe(t).display_name),
+            "per hit " + std::to_string(k_speed_lance_base_hitpoints) + " + speed\xC2\xB2 (armor)",
+            "knockback " + roundedNewtonSeconds(spec.hit_impulse) + " N\xC2\xB7s",
+            "one-shot " + kmh(suit::SuitType::k_light) + " / " + kmh(suit::SuitType::k_medium) +
+                " / " + kmh(suit::SuitType::k_heavy) + " km/h",
+        };
+    }
     std::vector<std::string> lines{
         std::string(weapon::describe(t).display_name),
         "per hit " + std::to_string(meleeHitArmorDamage(t)) + " (armor)",
