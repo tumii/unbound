@@ -593,10 +593,16 @@ TEST(ResolveFlagTouchesTest, FlyingFlagIsCaughtByAnEnemy) {
     flag.live.phase = FlagPhase::k_flying;
     next.flags = {flag};
 
-    resolveFlagTouches(&next, nullptr);
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
 
     EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].live.holder, 1u);
     EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag);
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
+    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_air);
+    EXPECT_EQ(events.flag_presentation.size(), 1u);
 }
 
 // (h) a dead agent, and a spawn-held one, both do nothing.
@@ -3266,4 +3272,165 @@ TEST(FlagEventOriginTest, ACaptureIsOriginNone) {
 }
 
 }  // namespace
+// --- resolveFlagTouches: catching and intercepting a flying flag ---
+
+constexpr std::uint64_t k_launcher_id = 5;
+
+// Team 1's flag launched from (0, 0, 1000) away from its far stand by `launcher` at `launch_tick`,
+// moving sideways; `next->tick` is then set to `now`.
+WorldState launchedFlagWorld(std::uint64_t launcher, TickPoint launch_tick, TickPoint now) {
+    WorldState world;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
+    world.tick = launch_tick;
+    world.flags = {homeFlag(1, 9000.0, 9000.0, 0.0)};
+    launchFlagProjectile(&world, 0, pointAt(0.0, 0.0, 1000.0),
+                         Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)}, launcher);
+    world.tick = now;
+    return world;
+}
+
+PlayerState handAt(std::uint64_t id, std::uint8_t team, double x_mm) {
+    PlayerState p = agentAt(id, x_mm, 0.0, 1000.0);
+    p.spawn.team_id = team;
+    p.live.arm.item = ArmItem::k_grenade;
+    return p;
+}
+
+TickPoint launchTick() { return tickFromNanos(2'000'000'000); }
+
+TEST(ResolveFlagTouchesCatchTest, AnEnemyCatchesAFlyingFlag) {
+    WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
+    Vec3Point<ExactLength> const before = next.flags[0].live.position;
+    next.agents = {handAt(1, 2, 0.0)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].live.holder, 1u);
+    EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag);
+    EXPECT_EQ(flagProjectileCount(next), 0u);
+    EXPECT_QUANTITY_EQ(0 * (mm / s), next.flags[0].live.velocity.x);
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
+    EXPECT_EQ(events.flags[0].agent, 1u);
+    EXPECT_EQ(events.flags[0].flag_team, 1);
+    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_air);
+    ASSERT_EQ(events.flag_presentation.size(), 1u);
+    EXPECT_EQ(events.flag_presentation[0].flag_index, 0u);
+    expectSamePoint(before, events.flag_presentation[0].grabbed_from);
+}
+
+TEST(ResolveFlagTouchesCatchTest, ATeammateInterceptsAFlyingFlagHome) {
+    WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
+    next.agents = {handAt(7, 1, 0.0)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
+    expectSamePoint(next.flags[0].spawn.stand, next.flags[0].live.position);
+    EXPECT_EQ(flagProjectileCount(next), 0u);
+    EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_grenade);
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
+    EXPECT_EQ(events.flags[0].agent, 7u);
+    EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_air);
+    EXPECT_TRUE(events.flag_presentation.empty());
+}
+
+TEST(ResolveFlagTouchesCatchTest, TheLauncherCannotTakeItOneTickBeforeTheGraceEnds) {
+    for (std::uint8_t const team : {std::uint8_t{2}, std::uint8_t{1}}) {
+        WorldState next = launchedFlagWorld(k_launcher_id, launchTick(),
+                                            launchTick() + k_flag_owner_catch_grace_ns - k_dt);
+        next.agents = {handAt(k_launcher_id, team, 0.0)};
+
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+
+        EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying) << int{team};
+        EXPECT_EQ(flagProjectileCount(next), 1u) << int{team};
+        EXPECT_TRUE(events.flags.empty()) << int{team};
+    }
+}
+
+TEST(ResolveFlagTouchesCatchTest, TheLauncherTakesItOnceTheGraceHasPassed) {
+    for (std::uint8_t const team : {std::uint8_t{2}, std::uint8_t{1}}) {
+        WorldState next = launchedFlagWorld(k_launcher_id, launchTick(),
+                                            launchTick() + k_flag_owner_catch_grace_ns);
+        next.agents = {handAt(k_launcher_id, team, 0.0)};
+
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+
+        EXPECT_EQ(next.flags[0].live.phase, team == 2 ? FlagPhase::k_carried : FlagPhase::k_home)
+            << int{team};
+        EXPECT_EQ(flagProjectileCount(next), 0u) << int{team};
+        ASSERT_EQ(events.flags.size(), 1u) << int{team};
+        EXPECT_EQ(events.flags[0].origin, FlagEventOrigin::k_air) << int{team};
+    }
+}
+
+TEST(ResolveFlagTouchesCatchTest, AnotherAgentCatchesItOnTheLaunchTick) {
+    WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick());
+    next.agents = {handAt(1, 2, 0.0)};
+
+    resolveFlagTouches(&next, nullptr);
+
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].live.holder, 1u);
+}
+
+TEST(ResolveFlagTouchesCatchTest, OfTwoAgentsTouchingItTheLowerIndexActsAndTheOtherGetsNothing) {
+    {
+        WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
+        next.agents = {handAt(1, 2, 0.0), handAt(7, 1, 0.0)};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
+        EXPECT_EQ(next.flags[0].live.holder, 1u);
+        ASSERT_EQ(events.flags.size(), 1u);
+        EXPECT_EQ(events.flags[0].agent, 1u);
+    }
+    {
+        WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
+        next.agents = {handAt(7, 1, 0.0), handAt(1, 2, 0.0)};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
+        EXPECT_EQ(next.agents[1].live.arm.item, ArmItem::k_grenade) << "the enemy got nothing";
+        ASSERT_EQ(events.flags.size(), 1u);
+        EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
+        EXPECT_EQ(events.flags[0].agent, 7u);
+    }
+}
+
+TEST(ResolveFlagTouchesCatchTest, AnAgentOutsideTheGrabVolumeTakesNothing) {
+    WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
+    next.agents = {handAt(1, 2, 20000.0), handAt(7, 1, -20000.0)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying);
+    EXPECT_EQ(flagProjectileCount(next), 1u);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+TEST(ResolveFlagTouchesCatchTest, AnOverchargedAgentTakesNothing) {
+    WorldState next = launchedFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
+    PlayerState enemy = handAt(1, 2, 0.0);
+    enemy.live.vitals.overcharge_remaining_ns = k_overcharge_ns;
+    PlayerState mate = handAt(7, 1, 0.0);
+    mate.live.vitals.overcharge_remaining_ns = k_overcharge_ns;
+    next.agents = {enemy, mate};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying);
+    EXPECT_EQ(flagProjectileCount(next), 1u);
+    EXPECT_TRUE(events.flags.empty());
+}
+
 }  // namespace unbound

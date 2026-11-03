@@ -107,9 +107,13 @@ struct Pair {
     std::vector<std::int32_t> expected_light_damage;
     // Whether some part recorded the free flag round.
     bool flag_recorded = false;
+    // The free flag round's x velocity over the control's on the first tick a part recorded it
+    // (unset while either world has no such round on that tick).
+    std::optional<ExactSpeed> flag_first_push_x;
 };
 
 Vec3<ExactSpeed> velocityOver(WorldState const& fired, WorldState const& control, std::uint64_t id);
+ProjectileState const* flagRound(WorldState const& w);
 
 // Steps a fired and a control world `ticks` ticks; the heavy presses the trigger on the first tick
 // of the fired world only, aiming at `aim`.
@@ -153,7 +157,14 @@ Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
             ShockwaveHits const& h = p.live.shockwave_hits;
             r.max_bounces = std::max<int>(r.max_bounces, h.bounces);
             for (std::size_t i = 0; i < h.flag_count; ++i) {
-                r.flag_recorded = r.flag_recorded || h.flags[i] == flagProjectileId(0, 1);
+                if (h.flags[i] != flagProjectileId(0, 1) || r.flag_recorded) continue;
+                r.flag_recorded = true;
+                ProjectileState const* fired_flag = flagRound(r.fired);
+                ProjectileState const* control_flag = flagRound(r.control);
+                if (fired_flag != nullptr && control_flag != nullptr) {
+                    r.flag_first_push_x =
+                        fired_flag->live.velocity.x - control_flag->live.velocity.x;
+                }
             }
             std::size_t& counted = seen_agents[p.spawn.id];
             for (std::size_t i = counted; i < h.agent_count; ++i) {
@@ -255,13 +266,11 @@ TEST(BoomBlasterSmokeTest, PushesTheLightForwardAndThrowsTheShooterBack) {
     EXPECT_QUANTITY_EQ(0 * mm / s, deltaV(r, k_mate).y);
     EXPECT_QUANTITY_EQ(0 * mm / s, deltaV(r, k_mate).z);
 
-    // The free flag 15 m ahead is reached by a part.
+    // The free flag 15 m ahead is reached by a part and pushed forward on that tick.
     EXPECT_TRUE(r.flag_recorded);
-    ProjectileState const* flag = flagRound(r.fired);
-    ProjectileState const* flag_control = flagRound(r.control);
-    if (flag != nullptr && flag_control != nullptr) {
-        EXPECT_GT(flag->live.velocity.x, flag_control->live.velocity.x);
-    }
+    ASSERT_TRUE(r.flag_first_push_x.has_value())
+        << "the flag round was gone when a part reached it";
+    EXPECT_GT(*r.flag_first_push_x, 0 * mm / s);
 
     // Recoil: on the shot's tick the shooter is pushed back along the aim.
     ASSERT_TRUE(r.recoil.has_value());
