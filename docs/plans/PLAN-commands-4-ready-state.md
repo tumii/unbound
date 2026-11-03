@@ -13,7 +13,7 @@ Developer, in the planning session: "Warmup s is the minimum overall, after vote
 Concept sources: none (no `guidance/` row covers warmup or ready-up). No deviation file applies.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Part 4 of the commands series (`PLAN-commands-1-force.md` lists it). The ready-up is cut into layers so `main` stays playable after each one:
+Part 4 of the commands series. The ready-up is cut into layers so `main` stays playable after each one:
 - **4 ready state** (this): the bookkeeping. Nothing reads it yet, so behaviour is unchanged.
 - 5 ready commands: `/ready`, `/force ready` and the broadcast tally.
 - 6 countdown event: the `k_countdown` announcement kind and its banner (a shared header, so a plan of its own).

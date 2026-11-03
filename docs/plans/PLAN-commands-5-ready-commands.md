@@ -1,6 +1,6 @@
 # PLAN-commands-5-ready-commands: `/ready`, `/force ready` and the ready tally line
 
-Status: ready (starts after `PLAN-commands-1-force` and `PLAN-commands-4-ready-state` merge)
+Status: ready (starts after `PLAN-commands-4-ready-state` merges; plan 1 has landed)
 Pair: low (two command variants, two parser branches, two `GameHost` entry points with one line format, two executor branches; no wire, sim or threading change)
 Backlog source: docs/backlog/commands-and-voting.md, verbatim:
 
@@ -11,7 +11,7 @@ Backlog source: docs/backlog/commands-and-voting.md, verbatim:
 Concept sources: none. No deviation file applies.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Part 5 of the commands series (`PLAN-commands-1-force.md`; the ready layers are listed in `PLAN-commands-4-ready-state.md`). After this plan players can ready up and see the tally in chat. Warmup still ends on its timer until plan 7.
+Part 5 of the commands series (the ready layers are listed in `PLAN-commands-4-ready-state.md`). After this plan players can ready up and see the tally in chat. Warmup still ends on its timer until plan 7.
 
 Decisions taken by the planner (the developer may veto at review):
 - `/ready` toggles: ready if not ready, else not ready. The M panel button (plan 8) will send the same command, so one press toggles.

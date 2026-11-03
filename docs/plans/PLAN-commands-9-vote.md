@@ -13,7 +13,7 @@ Developer, in the planning session: "Vote stays open for 30s after the last vote
 Concept sources: guidance/unbound - progression.csv row "pub","people/groups joining random server, starting level to get used to maps/weapons etc." (public servers are where votes matter). No deviation file applies.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Part 9 of the commands series (`PLAN-commands-1-force.md`).
+Part 9 of the commands series (plans 1 and 6 have landed).
 
 Decisions taken with the developer:
 - Eligible voters are the humans: the listen host's ego and every joiner, spectators included. Bots never vote.

@@ -1,6 +1,6 @@
 # Run log: commands series (2026-11-03)
 
-Next: D3, O1
+Next: D4, O1
 
 Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-maps, commands-4-ready-state, commands-5-ready-commands, commands-6-countdown-event, commands-7-ready-gate, commands-9-vote. Plans 3 and 8 of the series were not ready at the start.
 
@@ -8,6 +8,7 @@ Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-ma
 
 - D1: All eight plans were committed to `main` before the run. Plans with disjoint file sets run two at a time: default-drop-duel beside commands-1-force; the rest follow the series' own sequencing lines.
 - D2: Merges go around your uncommitted `docs/backlog/` edits, as answered in the speed lance run: no merge touches `docs/backlog/`.
+- D3: Commands-6-countdown-event ran no art critic: the scene viewer cannot show match banners, and nothing emits the countdown until plan 7, whose P-MOD-47 covers the banners. Merges also went around an uncommitted edit of `PLAN-wrist-laser-reload.md` on `main` (planner work, touched by no merge).
 
 ## Open points for the developer
 
@@ -22,3 +23,8 @@ Checklist: STATUS touched (Game modes bullet 1); issues unchanged (none filed or
 Commands take `/`, `\` or `!` plus a letter; every change sits under `/force`, `/map` and `/mode` only list, and `/help` prints the list. One review round, two nits. A joiner's second command line within 1 s is refused by the existing chat cooldown (`world/chat_rate.hpp`), which the smoke had to work around.
 MERGED a5415c8, 540 unit + 2 smoke.
 Checklist: STATUS touched (Server, admission, commands: grammar bullet); issues unchanged (26-09-15-15 and 26-09-28-22 stay open as the plan says); PLAYTEST touched (46 old command forms moved to `/force`, P-MOD-42 and P-MOD-43 added); KEYS touched (Chat commands section with the help list); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
+
+### commands-6-countdown-event
+`MatchEventKind::k_countdown` decodes, shows as a neutral "3", "2", "1", "GO" centre banner and stays out of the event log; nothing emits it yet. One review round, no defects; unphotographed (D3).
+MERGED 296befe, 540 unit + 2 smoke.
+Checklist: STATUS unchanged (nothing emits the event yet; plan 7 rewrites the match-flow bullet); issues touched (26-11-03-13 filed: net decoders without Doxygen, linked in `net/messages.hpp`); PLAYTEST unchanged (plan 7's P-MOD-47 covers the banners); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted, references to plans 1 and 6 in the remaining plans rewritten; worktree and branch removed; no journals.
