@@ -3488,6 +3488,37 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsEveryPelletWithConsecutiveIds
     }
 }
 
+TEST(StepWorldPelletsTest, ClampedSessionKeepsEveryShotgunPelletAtADistinctVerticalOffset) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    ASSERT_TRUE(world.rules.constraint.clamped());
+    PlayerState agent = freshAgent();
+    agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_shotgun;
+    agent.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.intents.select_slot = agent.live.slots.current;
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+    in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+    WorldInput input_msg;
+    input_msg.agent_inputs.push_back(in);
+    WorldStepEvents events;
+    world = stepWorld(world, input_msg, map, nullptr, &events);
+
+    ASSERT_EQ(world.projectiles.size(), k_shotgun_pattern.size());
+    for (std::size_t i = 0; i < world.projectiles.size(); ++i) {
+        for (std::size_t j = i + 1; j < world.projectiles.size(); ++j) {
+            EXPECT_TRUE(world.projectiles[i].live.velocity.z !=
+                        world.projectiles[j].live.velocity.z)
+                << "pellets " << i << " and " << j;
+        }
+    }
+}
+
 TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDamagePercent) {
     GameMap const map = makeFlatTestMap();
     WorldState world;

@@ -1,16 +1,21 @@
 // The weapon family rule: rows firing the same projectile deal the same damage, and sizes differ
 // by rate or amount. Every check walks the tables and compares rows, never literals.
 
-#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
+#include <vector>
 
 #include "gtest/gtest.h"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -18,74 +23,106 @@ namespace {
 using weapon::WeaponDescription;
 using weapon::WeaponType;
 
+constexpr std::string_view k_plain_family = "impaler";
+constexpr std::string_view k_ex_tip_family = "impaler_ex";
+
+/// The rows of `family` in table order, which runs from small to large.
+std::vector<WeaponDescription> rowsOf(std::string_view family) {
+    std::vector<WeaponDescription> rows;
+    for (WeaponDescription const& row : weapon::k_weapons) {
+        if (row.family == family) rows.push_back(row);
+    }
+    return rows;
+}
+
+std::int32_t directHitAtLaunch(WeaponDescription const& row) {
+    return directImpactHitpoints(row.type, Speed{row.launch_speed});
+}
+
 TEST(WeaponFamilyTest, EveryBulletRowButThePistolSharesOneHitImpulse) {
-    double const shared = weapon::describe(WeaponType::k_chaingun_s)
-                              .firing.hit_impulse.numerical_value_in(kg * m / s);
+    std::optional<MomentumF64> shared;
     int rows = 0;
     for (WeaponDescription const& row : weapon::k_weapons) {
         if (row.projectile != weapon::ProjectileType::k_bullet_light) continue;
         if (row.type == WeaponType::k_pistol) continue;
         ++rows;
-        EXPECT_EQ(row.firing.hit_impulse.numerical_value_in(kg * m / s), shared) << row.name;
+        if (!shared) shared = row.firing.hit_impulse;
+        EXPECT_QUANTITY_EQ(row.firing.hit_impulse, *shared) << row.name;
     }
     EXPECT_GT(rows, 1);
 }
 
-TEST(WeaponFamilyTest, EveryBoltRowOfATipSharesOneDamage) {
-    WeaponDescription const& plain = weapon::describe(WeaponType::k_wrist_crossbow);
-    WeaponDescription const& ex_tip = weapon::describe(WeaponType::k_wrist_crossbow_ex);
-    int plain_rows = 0;
-    int ex_rows = 0;
+TEST(WeaponFamilyTest, EveryPlainBoltRowSharesOneHitImpulseAndNoBlast) {
+    WeaponDescription const reference = weapon::describe(WeaponType::k_wrist_crossbow);
+    int rows = 0;
     for (WeaponDescription const& row : weapon::k_weapons) {
-        if (row.projectile != weapon::ProjectileType::k_bolt) continue;
-        bool const is_ex = row.family == ex_tip.family;
-        ++(is_ex ? ex_rows : plain_rows);
-        WeaponDescription const& reference = is_ex ? ex_tip : plain;
-        EXPECT_EQ(row.firing.hit_impulse.numerical_value_in(kg * m / s),
-                  reference.firing.hit_impulse.numerical_value_in(kg * m / s))
-            << row.name;
-        if (is_ex) {
-            EXPECT_EQ(blastCentreHitpoints(row.type), blastCentreHitpoints(ex_tip.type))
-                << row.name;
+        if (row.projectile != weapon::ProjectileType::k_bolt || row.family == k_ex_tip_family) {
+            continue;
         }
+        ++rows;
+        EXPECT_EQ(row.family, k_plain_family) << row.name;
+        EXPECT_QUANTITY_EQ(row.firing.hit_impulse, reference.firing.hit_impulse) << row.name;
+        EXPECT_EQ(extension<weapon::Explosion>(row.type), nullptr) << row.name;
     }
-    EXPECT_GT(plain_rows, 1);
-    EXPECT_GT(ex_rows, 1);
+    EXPECT_GT(rows, 1);
+}
+
+TEST(WeaponFamilyTest, EveryExTipRowSharesOneHitImpulseAndOneBlastCentre) {
+    WeaponDescription const reference = weapon::describe(WeaponType::k_wrist_crossbow_ex);
+    std::vector<WeaponDescription> const rows = rowsOf(k_ex_tip_family);
+    EXPECT_GT(rows.size(), 1U);
+    EXPECT_GT(blastCentreHitpoints(reference.type), 0.0);
+    for (WeaponDescription const& row : rows) {
+        EXPECT_EQ(row.projectile, weapon::ProjectileType::k_bolt) << row.name;
+        EXPECT_QUANTITY_EQ(row.firing.hit_impulse, reference.firing.hit_impulse) << row.name;
+        EXPECT_EQ(blastCentreHitpoints(row.type), blastCentreHitpoints(reference.type)) << row.name;
+    }
 }
 
 TEST(WeaponFamilyTest, ShurikensShareTheDiscRateAndOutHitItsDirectHitRisingBySize) {
-    std::array<WeaponType, 3> const shurikens = {WeaponType::k_shuriken_launcher_s,
-                                                 WeaponType::k_shuriken_launcher_m,
-                                                 WeaponType::k_shuriken_launcher_l};
-    std::array<WeaponType, 3> const discs = {WeaponType::k_disc_launcher_s,
-                                             WeaponType::k_disc_launcher_m,
-                                             WeaponType::k_disc_launcher_l};
+    std::vector<WeaponDescription> const discs = rowsOf("disc_launcher");
+    std::vector<WeaponDescription> const shurikens = rowsOf("shuriken_launcher");
+    ASSERT_FALSE(discs.empty());
+    ASSERT_GT(shurikens.size(), 1U);
     std::optional<std::int32_t> previous;
-    for (WeaponType const shuriken : shurikens) {
-        WeaponDescription const& row = weapon::describe(shuriken);
-        std::int32_t const damage = directImpactHitpoints(shuriken, row.launch_speed);
-        for (WeaponType const disc : discs) {
-            WeaponDescription const& disc_row = weapon::describe(disc);
-            EXPECT_EQ(toNanos(row.cooldown), toNanos(disc_row.cooldown)) << row.name;
-            EXPECT_GT(damage, directImpactHitpoints(disc, disc_row.launch_speed)) << row.name;
+    for (WeaponDescription const& row : shurikens) {
+        for (WeaponDescription const& disc : discs) {
+            EXPECT_EQ(toNanos(row.cooldown), toNanos(disc.cooldown)) << row.name;
+            EXPECT_GT(directHitAtLaunch(row), directHitAtLaunch(disc)) << row.name;
         }
-        if (previous.has_value()) {
-            EXPECT_GT(damage, *previous) << row.name;
+        if (previous) {
+            EXPECT_GT(directHitAtLaunch(row), *previous) << row.name;
         }
-        previous = damage;
+        previous = directHitAtLaunch(row);
     }
 }
 
-TEST(WeaponFamilyTest, ImpalerReloadsAreEvenlySpacedRiseBySizeAndMatchTheirExTip) {
-    NanosecondI64 const s = magazineReload(WeaponType::k_impaler_s);
-    NanosecondI64 const medium = magazineReload(WeaponType::k_impaler_m);
-    NanosecondI64 const l = magazineReload(WeaponType::k_impaler_l);
-    EXPECT_LT(toNanos(s), toNanos(medium));
-    EXPECT_LT(toNanos(medium), toNanos(l));
-    EXPECT_EQ(toNanos(medium) - toNanos(s), toNanos(l) - toNanos(medium));
-    EXPECT_EQ(toNanos(magazineReload(WeaponType::k_impaler_ex_s)), toNanos(s));
-    EXPECT_EQ(toNanos(magazineReload(WeaponType::k_impaler_ex_m)), toNanos(medium));
-    EXPECT_EQ(toNanos(magazineReload(WeaponType::k_impaler_ex_l)), toNanos(l));
+TEST(WeaponFamilyTest, ImpalerReloadsAreEvenlySpacedAndRiseBySize) {
+    std::vector<std::int64_t> reloads;
+    for (WeaponDescription const& row : rowsOf(k_plain_family)) {
+        if (row.category == weapon::WeaponCategoryType::k_side_arm) continue;
+        reloads.push_back(toNanos(magazineReload(row.type)));
+    }
+    ASSERT_GT(reloads.size(), 2U);
+    std::int64_t const step = reloads[1] - reloads[0];
+    EXPECT_GT(step, 0);
+    for (std::size_t i = 1; i < reloads.size(); ++i) {
+        EXPECT_EQ(reloads[i] - reloads[i - 1], step) << i;
+    }
+}
+
+TEST(WeaponFamilyTest, EveryExTipRowReloadsLikeThePlainRowOfItsCategory) {
+    std::size_t pairs = 0;
+    std::vector<WeaponDescription> const ex_tips = rowsOf(k_ex_tip_family);
+    for (WeaponDescription const& ex_tip : ex_tips) {
+        for (WeaponDescription const& plain : rowsOf(k_plain_family)) {
+            if (plain.category != ex_tip.category) continue;
+            ++pairs;
+            EXPECT_EQ(toNanos(magazineReload(ex_tip.type)), toNanos(magazineReload(plain.type)))
+                << ex_tip.name;
+        }
+    }
+    EXPECT_EQ(pairs, ex_tips.size());
 }
 
 }  // namespace
