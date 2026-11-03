@@ -61,6 +61,8 @@ namespace unbound {
 ///     Once admitted, every further datagram from that peer is checked the
 ///     same way and dropped (not the peer -- just that one datagram) on a
 ///     mismatch.
+///   - Out-of-band queries (setQueryResponder) carry the same address-bound token as a trailer
+///     (sendQuery); an unverified one gets only the 9-byte challenge.
 ///
 ///   sendTo() to an unknown peer, and broadcast() with no peers, are silent
 ///   no-ops.
@@ -90,6 +92,16 @@ class UdpChannel : public Channel {
     ///   receive() drops everyone else.
     void connectTo(std::string const& host, std::uint16_t port);
 
+    /// \brief Client side: sends one out-of-band query to the connectTo peer: `request` followed
+    ///   by the 8-byte token this channel has learned from that server's challenge, or 8 zero
+    ///   bytes before one is learned, as ONE datagram (never fragmented).
+    /// \pre connectTo was called. `request` is non-empty, `request[0]` is not the fragment tag
+    ///   and `request.size() + 8 <= k_max_datagram_bytes`; a violation sends nothing.
+    /// \detail A first query (no token yet) draws the server's challenge; receive() consumes it
+    ///   and learns the token, so the caller's next sendQuery is answered. Callers resend until
+    ///   the reply arrives. Counts towards bytesSent like any datagram.
+    void sendQuery(std::vector<std::byte> const& request);
+
     /// \brief True iff \p host is a dotted-quad IPv4 literal connectTo accepts ("10.0.0.2").
     /// \detail False for "", hostnames, IPv6 literals, "1.2.3", "1.2.3.4:7777", leading/trailing
     ///   spaces. Pure; opens no socket.
@@ -108,16 +120,23 @@ class UdpChannel : public Channel {
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
     /// \brief Server side, OUT-OF-BAND queries: a non-peer datagram whose first byte equals
-    ///   `request_first_byte` is answered directly to its sender with `responder()`'s bytes -- it
-    ///   never admits a peer, never reaches the protocol layer, never disturbs a served session.
-    /// \detail One responder PER request byte (a second call with the same byte replaces the
-    ///   first); different bytes coexist -- the server browser's `k_server_info_request` and the
-    ///   overview queries are served side by side. A non-peer datagram whose first byte has no
-    ///   responder is dropped as before.
+    ///   `request_first_byte` is a query; it never admits a peer, never reaches the protocol
+    ///   layer and never disturbs a served session.
+    /// \detail A query must end in the 8-byte token bound to its sender's own (address, port)
+    ///   (the same token the Hello handshake uses, see the class comment), whether or not
+    ///   setLatchFilter was called. Per query datagram of n bytes from address A:
+    ///   - n < 9 (shorter than the request byte plus the token): dropped, no reply.
+    ///   - the last 8 bytes equal A's token: answered with `responder()`'s bytes, fragmented as
+    ///     every outgoing payload is.
+    ///   - otherwise: answered with the 9-byte token challenge (the challenge tag byte, then A's
+    ///     token, little-endian) and nothing else, so a reply to an unverified sender is never
+    ///     longer than its request.
+    ///   One responder PER request byte (a second call with the same byte replaces the first);
+    ///   different bytes coexist. A non-peer datagram whose first byte has no responder is
+    ///   dropped as before. A token-less Hello still draws the 9-byte challenge whatever its
+    ///   length: the challenge is the only reply an unverified sender can get anywhere.
     void setQueryResponder(std::uint8_t request_first_byte,
-                           std::function<std::vector<std::byte>()> responder) {
-        m_query_responders[request_first_byte] = std::move(responder);
-    }
+                           std::function<std::vector<std::byte>()> responder);
 
     [[nodiscard]] bool hasPeer() const { return !m_peers.empty(); }
     [[nodiscard]] std::size_t peerCount() const { return m_peers.size(); }
