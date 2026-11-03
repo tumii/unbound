@@ -655,6 +655,11 @@ class GameServer {
     /// \detail `timing_out`, if non-null, receives the per-phase step cost. An agent with no input
     ///   on record (its very first tick, or the tick right after `resetAgent` erases the old
     ///   life's) steps on a default `PlayerInputState` (no command, no slot selection).
+    ///   Order within one tick: stepWorld, then the match-stats fold of that step, then the
+    ///   history record, then stepMatch on the step's events, then applyEdits of its edits. A
+    ///   tick's edits (ResetFlags included) therefore land after that tick's world step: a
+    ///   carrier released by ResetFlags while standing on a flag stand grabs again on the next
+    ///   tick's step at the earliest.
     ///   `debug_out`, if non-null, receives stepWorld's per-agent debug samples of this tick (see
     ///   stepWorld's `debug_out`).
     WorldState const& tick(WorldStepTiming* timing_out = nullptr,

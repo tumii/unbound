@@ -135,7 +135,9 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///     the session calls spectateLocal right after construction, and respawnLocal (resetAgent's
 ///     spectator gate) builds no body until requestLocalTeam succeeds. A world pre-composed with
 ///     an ego body keeps it (test scaffolding; neither binary does that without spectateLocal).
-///   - Spawn refusal: every non-reserve_only SpawnRequest is checked before any body is built
+///   - Spawn refusal: every non-reserve_only SpawnRequest that passes the team-pick check above
+///     (a joiner with an id, a pending funnel team, or a teamless mode) is checked before any body
+///     is built
 ///     with GameServer::spawnRefusalFor(id, teamOf(id), loadout suit) for a joiner with an id,
 ///     (nullopt, its pending funnel team, loadout suit) for a joiner without one (team 0 in a
 ///     teamless mode when it picked none). A refusal (a k_lives team at 0 lives in live with no
@@ -143,7 +145,8 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///     body and mints no id: that joiner alone gets spawnRefusalLine as one server chat line on
 ///     its reliable stream (an id-less joiner included); addAgent/resetAgent are not called; the
 ///     spawn marker is still recorded and broadcast and the Welcome is still sent (with
-///     k_unspawned_agent_id when it has no id), as for any spawn request. A ladder promotion's
+///     k_unspawned_agent_id when it has no id), as for any request that passed the team-pick
+///     check. A ladder promotion's
 ///     replayed request (spawnPromoted) and respawnLocal run the same check with the promoted
 ///     id or k_ego_agent_id. The request a promotion replays is the entrant's latest
 ///     SpawnRequest as received, reserve_only or not (the joiner's last_spawn_request, the
@@ -472,7 +475,8 @@ class GameHost {
     ///   identity.
     std::vector<AgentIdentity> roster() const;
 
-    /// \brief Every known reservation (host ego + joiners that ever sent a spawn request), the
+    /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
+    ///   team-pick check; a request refused for having no team pick records none), the
     ///   k_spawn_markers payload. Each entry carries the holder's `agent_id` (k_ego_agent_id for
     ///   the host itself) and current team alongside its marker -- never the marker alone.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
