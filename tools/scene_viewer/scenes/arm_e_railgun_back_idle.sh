@@ -4,8 +4,9 @@
 # current): it hangs down and back from the two-segment weapon arm (up from the pack top, then
 # straight back), gripped at the rear end of its bottom face, top face away from the pack, at the
 # suit's idle hang angle. Companion: arm_j_railgun_idle_side.sh. Wrong: a gap between the arm's end
-# and the railgun, the railgun buried in the back or above the helmet. Run `bazel build
-# //tools/scene_viewer` first; this only runs the already-built binary.
+# and the railgun, the railgun buried in the back. The tip may stand above the helmet top: the
+# idle cap follows the held pose's top. Run `bazel build //tools/scene_viewer` first; this only
+# runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
