@@ -1,8 +1,8 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D12, O3
+Next: D13, O3
 
-Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award).
+Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
 ## Decisions taken without the developer
 
@@ -17,6 +17,7 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - D9: Decisions-closeout ran no tester (comment-only, no contract change). The planner added a seventh issue (26-07-09-01, bots on the scoreboard: "the names are the mark") to the plan after the coder had started; I removed its two `\todo` lines (`server/bot_roster.hpp`, `ui/scoreboard_layout.hpp`) and its file myself in the doc commit instead of a second coder run. 26-09-19-04 was already closed by your triage merge.
 - D10: Flag-events-1-origin (made ready by the planner during the run) waits for sim-rule-fixes instead of running beside it: both may change the kernel identity hash, and part 1 edits the widely included `state/events.hpp`. Both flag-events plans were committed to `main` before their run.
 - D11: The flag-events chain runs in its stated order with at most two coders: after part 1, part 2 (UI wording, low) beside part 3 (sim catch rule), then 4a, then 4b. Plans 3, 4a and 4b were committed to `main` before their run.
+- D12: Flag-events-4a runs beside part 3 (match-stats fold against the sim's flag touch pass). Four more plans the planner made ready mid-run (the render chain beam-screen-edge, laser-hit-dot, grapple-aim-flight in that order, and info-page-graph-marks-and-suit-toggles) were committed and queue behind the flag chain, at most two coders at a time.
 
 ## Open points for the developer
 
