@@ -32,11 +32,7 @@ cc_test(
     name = "speed_lance_test",
     srcs = ["weapon/speed_lance_test.cc"],
     deps = [
-        ":frame_offset",
         ":speed_lance",
-        ":suit",
-        "//unbound/common:suit",
-        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
