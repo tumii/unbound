@@ -257,7 +257,7 @@ struct GameConfig {
     bool auto_close_spawn_screen = true;
 
     // -- World / net --
-    std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
+    std::string map_path = "maps/drop.fpsmap";
     int net_port = 7777;
     // 0/1 (no BoolField kind in the descriptor table yet, like friendly_fire below):
     // whether a hosting session (--host / --serve / the dedicated server) tries a
@@ -296,14 +296,10 @@ struct GameConfig {
     // A rule of the match, announced to joiners like respawn_delay_s so a
     // joiner's picker refuses against the SAME value the server enforces.
     double spawn_reservation_distance_m = 5.0;
-    // Match mode (game/game_mode.hpp's ModeKind, by name) + ModeRules
-    // overrides, applied on top of rulesFor(game_mode) at server start.
-    // "roam" (today's free play: 0 teams, no scoring, no round) is the
-    // default and the only mode with server logic behind it yet -- the rest
-    // are declared so the wire/config surface is ready before that logic
-    // lands. Mode selection is server-config only: no in-game vote, no
-    // mid-session change.
-    std::string game_mode = "roam";
+    // Match mode the server starts with (game/game_mode.hpp's ModeKind, by modeName) + ModeRules
+    // overrides, applied on top of rulesFor(game_mode) at server start. The default is the 1v1
+    // duel on drop; /force mode changes the mode in game (and a vote will, once votes exist).
+    std::string game_mode = "duel";
     int team_count = 0;
     int score_limit = 0;
     // Round-based modes: matches (duel sets) per map, ModeRules::match_limit. 0 keeps the preset,
@@ -336,9 +332,9 @@ struct GameConfig {
     // -1 unlimited sudden death, 0 none (the match always ends at the time limit), N > 0 minutes.
     // Always applied for ctf (no "0 keeps the preset": 0 is meaningful). Range -1..600.
     int ctf_overtime_min = 5;
-    // Test-bot count for local play/serving. 0 = no bots at all. Default 3
-    // (today's light/medium/heavy trio); suits cycle past 3.
-    int bots = 3;
+    // Test-bot count for local play/serving. The default is 0; 0 means no bots at all.
+    // Suits cycle light/medium/heavy past 3.
+    int bots = 0;
     // Team id the bots spawn on, IF that team exists in the running mode
     // ([1, ModeRules::team_count]); otherwise they are teamless (team 0).
     int bot_team = 0;
