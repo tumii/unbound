@@ -138,6 +138,16 @@ cc_library(
     hdrs = ["armor_hit.hpp"],
 )
 
+cc_library(
+    name = "speed_lance",
+    hdrs = ["speed_lance.hpp"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
 cc_test(
     name = "armor_hit_test",
     srcs = ["armor_hit_test.cc"],
