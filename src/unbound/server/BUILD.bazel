@@ -458,3 +458,30 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Smoke test: a thrown flag caught in the air by a teammate, through stepWorld and stepMatch.
+cc_test(
+    name = "flag_catch_smoke_test",
+    srcs = ["flag_catch_smoke_test.cc"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/rules:match",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:flag",
+        "//unbound/game:match_event",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:match",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
