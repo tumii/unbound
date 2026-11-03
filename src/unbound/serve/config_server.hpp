@@ -189,7 +189,7 @@ struct ModelRenderResult {
 //                                 "grenade_chassis","grenade_payload","arm_weapon"} (the
 //                                 suit default's loadout tokens, app::loadoutTokens)}…],
 //                                 "weapons":[{"token","name","category","profile","dps",
-//                                 "shot_damage","knockback_ns","rate","speed_kph","splash_m",
+//                                 "splash_dps","hits_to_kill","refill_s","shot_damage","knockback_ns","rate","speed_kph","splash_m",
 //                                 "magazine","reload_s","arm_only"}…],
 //                                 "melee_weapons":[{"token","name","shock","energy_cost",
 //                                 "shock_damage_percent","overcharge_s","armor_damage",
@@ -209,15 +209,23 @@ struct ModelRenderResult {
 //                                 every `armThrowBehaviors()` x `armThrowPayloads()` pair in enum
 //                                 order (chassis outer), tokens as in "chassis"/"payloads", with
 //                                 "line" = `grenadeBlastLine(chassis, payload)` verbatim. A
-//                                 "weapons" entry's "knockback_ns" is `WeaponStats::knockback_ns`;
+//                                 "weapons" entry's "knockback_ns" is `WeaponStats::knockback_ns`,
+//                                 its "dps" and "splash_dps" are `WeaponStats::dps` and
+//                                 `splash_dps`, its "hits_to_kill" is `WeaponStats::hits_to_kill`
+//                                 as an array in `k_suits` order and its "refill_s" is
+//                                 `WeaponStats::pouch_refill_s`;
 //                                 a "melee_weapons" entry's "armor_damage" is
 //                                 `meleeHitArmorDamage` and its "knockback_ns" is
 //                                 `meleeOf(t).hit_impulse` in N·s. The embedded page prints the
-//                                 same lines as app/loadout_panel_model.hpp: "knockback <n> N·s"
-//                                 after "per hit", the melee "per hit <armor_damage> (armor)" and
-//                                 knockback lines for every melee entry, and the matching
-//                                 "grenade_blasts" line under the grenade descriptions. The page
-//                                 rounds "dps", "shot_damage", "knockback_ns" and "speed_kph" with
+//                                 same lines as app/loadout_panel_model.hpp: "dps <n>" only when
+//                                 "dps" is above 0, "splash dps <n>" only when "splash_dps" is
+//                                 above 0, "hits <l>/<m>/<h>" and "refill <r> s" only when
+//                                 "refill_s" is above 0 (the railgun's card sits in the arm block,
+//                                 under the arm line), "knockback <n> N·s" after "per hit", the
+//                                 melee "per hit <armor_damage> (armor)" and knockback lines for
+//                                 every melee entry, and the matching "grenade_blasts" line under
+//                                 the grenade descriptions. The page rounds "dps", "splash_dps",
+//                                 "refill_s", "shot_damage", "knockback_ns" and "speed_kph" with
 //                                 `Math.round` (half up), which for these non-negative values
 //                                 equals the native panel's `llround` on the per-hit and knockback
 //                                 lines. Strings carry UTF-8 raw (the "·" in "N·s" is not
