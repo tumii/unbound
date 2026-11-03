@@ -1438,10 +1438,14 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::GrappleAimOverlay const& aim) {
-    entity_renderer.addGhostShell(
-        unbound::render3d::Vec3{aim.origin_mm.x, aim.origin_mm.y, aim.origin_mm.z}, aim.range_mm,
-        SDL_FColor{aim.shell_color.r, aim.shell_color.g, aim.shell_color.b, aim.shell_color.a});
+                   unbound::GrappleAimOverlay const& aim,
+                   unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
+    for (std::size_t i = 0; i + 1 < aim.path_mm.size(); ++i) {
+        addMarkerBeam(entity_renderer,
+                      unbound::MarkerBeam{aim.path_mm[i], aim.path_mm[i + 1], aim.path_color,
+                                          std::nullopt, false},
+                      camera_pos_mm, viewport_px_per_radian);
+    }
     if (!aim.orb.has_value()) return;
     unbound::render3d::Vec3 const center{aim.orb->center_mm.x, aim.orb->center_mm.y,
                                          aim.orb->center_mm.z};
