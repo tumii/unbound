@@ -24,6 +24,8 @@ std::optional<StatHighlight> highlightOf(AwardKind kind, MatchStatsRow const& st
             return stats.quickest_conversion;
         case AwardKind::k_longest_conversion:
             return stats.longest_conversion;
+        case AwardKind::k_longest_pass:
+            return stats.longest_pass;
         case AwardKind::k_longest_midair_kill:
             return stats.longest_midair_kill;
         case AwardKind::k_longest_midair_hit:
@@ -120,8 +122,9 @@ std::vector<Award> pickAwards(ModeKind mode, std::span<SummaryRow const> rows) {
     if (mode == ModeKind::k_ctf) {
         kinds = {AwardKind::k_fastest_grab,        AwardKind::k_slowest_grab,
                  AwardKind::k_quickest_conversion, AwardKind::k_longest_conversion,
-                 AwardKind::k_longest_midair_kill, AwardKind::k_longest_midair_hit,
-                 AwardKind::k_most_midairs,        AwardKind::k_best_damage_window};
+                 AwardKind::k_longest_pass,        AwardKind::k_longest_midair_kill,
+                 AwardKind::k_longest_midair_hit,  AwardKind::k_most_midairs,
+                 AwardKind::k_best_damage_window};
     } else {
         kinds = {AwardKind::k_longest_midair_kill, AwardKind::k_longest_midair_hit,
                  AwardKind::k_most_midairs,        AwardKind::k_best_accuracy,
