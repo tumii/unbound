@@ -26,6 +26,17 @@ TEST(LatchedInputBufferTest, SubTickClickSurvivesUntilConsumed) {
     EXPECT_FALSE(second.controls.fire_held) << "the latch failed to clear -> phantom auto-fire";
 }
 
+TEST(LatchedInputBufferTest, ASubTickMeleeKeyLevelSurvivesUntilConsumedThenClears) {
+    LatchedInputBuffer buffer;
+    PlayerInputState tap = idle();
+    tap.controls.melee_held = true;
+    buffer.publish(tap);
+    buffer.publish(idle());
+
+    EXPECT_TRUE(buffer.consume().controls.melee_held) << "the sub-tick melee key was lost";
+    EXPECT_FALSE(buffer.consume().controls.melee_held) << "the latch failed to clear";
+}
+
 TEST(LatchedInputBufferTest, AllButtonsLatch) {
     LatchedInputBuffer buffer;
     PlayerInputState tap = idle();

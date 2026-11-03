@@ -10,6 +10,7 @@
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/speed_lance.hpp"
 
 // Test contract for the momentum-to-hitpoints conversion: relations only,
 // never the value of κ, the penetration factor or a row's impulse.
@@ -145,6 +146,10 @@ TEST(MeleeHitArmorDamageTest, EqualsRoundedPenetratingHitpointsOfTheMeleeImpulse
 TEST(MeleeHitArmorDamageTest, IsPositiveForTheBladeAndTheLance) {
     EXPECT_GT(meleeHitArmorDamage(WeaponType::k_melee), 0);
     EXPECT_GT(meleeHitArmorDamage(WeaponType::k_shock_lance), 0);
+}
+
+TEST(MeleeHitArmorDamageTest, TheSpeedLanceDemandsItsBaseOnly) {
+    EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_speed_lance), k_speed_lance_base_hitpoints);
 }
 
 TEST(MeleeHitArmorDamageTest, NonMeleeTypeReadsTheBlade) {

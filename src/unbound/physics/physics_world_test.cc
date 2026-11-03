@@ -6921,9 +6921,9 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
     EXPECT_EQ(next.live.melee.swing_yaw, 12345);
 }
 
-// step(): a speed lance in the melee slot commits on melee_pressed with the blade's cooldown and
-// energy, starts no swing and is deployed; the blade is never deployed.
-TEST(StepMeleeTest, SpeedLanceCommitsDeployedWithTheBladesCooldownAndNoSwing) {
+// step(): a speed lance in the melee slot commits on melee_pressed with its own cooldown and
+// energy cost, starts no swing and is deployed; the blade is never deployed.
+TEST(StepMeleeTest, SpeedLanceCommitsDeployedWithItsOwnCooldownAndNoSwing) {
     GameMap const map = makeFlatTestMap();
     auto const commit = [&map](weapon::WeaponType w) {
         PlayerState state = freshAgent();
@@ -6939,8 +6939,12 @@ TEST(StepMeleeTest, SpeedLanceCommitsDeployedWithTheBladesCooldownAndNoSwing) {
     EXPECT_FALSE(blade.state.live.melee.deployed);
     EXPECT_TRUE(lance.state.live.melee.deployed);
     EXPECT_EQ(lance.state.live.melee.swing_remaining_ns, NanosecondI64{});
-    EXPECT_EQ(lance.state.live.melee.cooldown_remaining, blade.state.live.melee.cooldown_remaining);
-    EXPECT_EQ(lance.state.live.vitals.energy, blade.state.live.vitals.energy);
+    EXPECT_EQ(lance.state.live.melee.cooldown_remaining,
+              meleeCooldown(weapon::WeaponType::k_speed_lance));
+    // The blade costs nothing, so its post-tick pool is the regenerated one the lance pays from.
+    EXPECT_EQ(lance.state.live.vitals.energy,
+              std::max(0, blade.state.live.vitals.energy -
+                              meleeOf(weapon::WeaponType::k_speed_lance).energy_cost));
 }
 
 TEST(StepMeleeTest, PressingMeleeAgainWellWithinTheCooldownDoesNothing) {

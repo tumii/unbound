@@ -214,6 +214,7 @@ cc_test(
     srcs = ["damage_test.cc"],
     deps = [
         ":damage",
+        ":speed_lance",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "@googletest//:gtest",
@@ -363,6 +364,7 @@ cc_test(
         ":loadout_stats",
         ":shield",
         ":shock",
+        ":speed_lance",
         ":weapon_rating",
         ":weapon_ttk",
         "//unbound/common:suit",
