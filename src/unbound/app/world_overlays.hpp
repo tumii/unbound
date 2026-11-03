@@ -71,12 +71,13 @@ struct WorldOverlayParts {
 /// \detail `tick = world->tick`. With a null `path_cache` the geometry equals
 ///   `buildPreviewOverlays`' for the same world (with `ego` the agent `ego_id`, the same
 ///   presentation and knowledge):
-///   - `agent_beams`: its `agent_beams` geometry (`start_mm`, `end_mm`), with `owner_id`/`team_id`
-///     the agent's. One per agent with `laserShown`, in `world->agents` order, skipping the agent
-///     with `ego_id` when `ego_has_body` (a bodiless viewer skips none).
+///   - `agent_beams`: its `agent_beams` geometry (`start_mm`, `end_mm`) and `hit` (the cast's
+///     `hit`), with `owner_id`/`team_id` the agent's. One per agent with `laserShown`, in
+///     `world->agents` order, skipping the agent with `ego_id` when `ego_has_body` (a bodiless
+///     viewer skips none).
 ///   - `turret_beams`: its `turret_beams` geometry, with `owner_id = spawn.owner` and `team_id =
-///     spawn.team_id`, in `world->deployables` order: one per marker turret with hitpoints > 0
-///     and a `tracked_agent` (a dead turret or one without a target gives none).
+///     spawn.team_id` and `hit` false, in `world->deployables` order: one per marker turret with
+///     hitpoints > 0 and a `tracked_agent` (a dead turret or one without a target gives none).
 ///   - `tracked_tubes`: its tracked tubes, trimmed at the agent's body: with `p` the agent's
 ///     current capsule centre (feet plus half the suit height), the first centre is dropped when
 ///     the second is strictly nearer `p` (a reused path whose agent has moved past the middle
@@ -112,9 +113,10 @@ struct WorldOverlayParts {
 ///     team_id).effect`'s RGB at `k_trajectory_tube_alpha`.
 ///   - `agent_beams`: `frame_part.agent_beams`, then each `parts->agent_beams` entry, in
 ///     `sceneAgentColors(scene, palette, owner_id, team_id).player`'s RGB at alpha 1, with
-///     `wrist_agent = owner_id`.
+///     `wrist_agent = owner_id` and `hit` = the entry's `hit`.
 ///   - `turret_beams`: `frame_part.turret_beams`, then each `parts->turret_beams` entry, in
-///     `markerBeamColor(owner_id, team_id, scene, palette)`, with `wrist_agent` empty.
+///     `markerBeamColor(owner_id, team_id, scene, palette)`, with `wrist_agent` empty and `hit`
+///     false.
 ///   Tubes carry the geometry's centres and radius unchanged. With null `parts`: `frame_part`
 ///   unchanged. Pure.
 [[nodiscard]] PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part,

@@ -1527,15 +1527,20 @@ void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                     double viewport_px_per_radian) {
     if (!beam.wrist_agent.has_value() || !beam.hit) return;
-    unbound::render3d::Vec3 const end{beam.end_mm.x, beam.end_mm.y, beam.end_mm.z};
-    double const distance_mm =
-        std::max(unbound::render3d::length(unbound::render3d::Vec3{
-                     end.x - camera_pos_mm.x, end.y - camera_pos_mm.y, end.z - camera_pos_mm.z}),
-                 k_grapple_line_min_camera_distance_mm);
+    unbound::render3d::Vec3 const to_end{beam.end_mm.x - camera_pos_mm.x,
+                                         beam.end_mm.y - camera_pos_mm.y,
+                                         beam.end_mm.z - camera_pos_mm.z};
+    double const end_distance_mm = unbound::render3d::length(to_end);
+    double const distance_mm = std::max(end_distance_mm, k_grapple_line_min_camera_distance_mm);
     double const radius_mm =
         std::max(k_grapple_line_min_radius_mm,
                  distance_mm * (k_laser_dot_target_px * 0.5) / viewport_px_per_radian);
-    entity_renderer.addSphere(end, radius_mm, fullValueColor(beam.color), k_glow_peak_marker_beam);
+    double const pull = end_distance_mm > 1e-6 ? radius_mm / end_distance_mm : 0.0;
+    unbound::render3d::Vec3 const center{beam.end_mm.x - to_end.x * pull,
+                                         beam.end_mm.y - to_end.y * pull,
+                                         beam.end_mm.z - to_end.z * pull};
+    entity_renderer.addSphere(center, radius_mm, fullValueColor(beam.color),
+                              k_glow_peak_marker_beam);
 }
 
 std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,

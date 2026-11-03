@@ -11,6 +11,10 @@
 
 namespace unbound {
 
+/// \brief The largest distance along the ray between a solid hit's refined `end` and the
+///   surface behind it (castMarkerLaser).
+inline constexpr double k_marker_laser_surface_tolerance_mm = 10.0;
+
 /// \brief Where the laser's eye ray ends and which agent, if any, it ends on.
 struct MarkerLaserHit {
     Vec3<Length> end;
@@ -33,9 +37,14 @@ struct MarkerLaserHit {
 ///   max(distance_mm, k_marker_laser_solid_step_mm) along the ray (clearanceAlong reports its
 ///   probe sample, which lies one step out, as 0).
 ///   The nearer of (a)'s nearest entry and (b) wins; an agent hit and a solid at equal distance
-///   gives the agent. `end` is that point with `agent_id` set for (a); for (b) `end` is the solid
-///   sample and `agent_id` empty; with neither, `end = eye + aim_dir * range_mm` and `agent_id`
-///   empty. `hit` is true for (a) and (b), false with neither. Pure.
+///   gives the agent. `end` is that point with `agent_id` set for (a); for (b) `end` lies on the
+///   near side of the surface, within k_marker_laser_surface_tolerance_mm of it along the ray,
+///   and `agent_id` empty; with neither, `end = eye + aim_dir * range_mm` and `agent_id`
+///   empty. `hit` is true for (a) and (b), false with neither.
+///   (b)'s surface is found by bisecting between the last clear sample (one
+///   k_marker_laser_solid_step_mm nearer the eye, or the eye) and the solid one with the same
+///   solid test as the march (pointInSolidColumn or a map structure containing the point); `end`
+///   is the clear end of the final interval. Pure.
 [[nodiscard]] MarkerLaserHit castMarkerLaser(WorldState const& world, GameMap const& map,
                                              std::uint64_t shooter_id, Vec3<Length> const& eye,
                                              Vec3<double> const& aim_dir, double range_mm);
