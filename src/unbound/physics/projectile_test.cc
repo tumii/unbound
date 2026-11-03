@@ -1220,6 +1220,7 @@ TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrSh
 TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFlagDrop) {
     std::vector<ProjectileState> rounds = {
         grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
+    rounds[0].spawn.owner_team = 3;  // fired by team 3
 
     std::vector<PlayerState> agents(2, freshAgent());
     agents[0].spawn.agent_id = 2;
@@ -1246,6 +1247,7 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFla
 TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffReportsNoShieldBlock) {
     std::vector<ProjectileState> rounds = {
         grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
+    rounds[0].spawn.owner_team = 3;  // fired by team 3
 
     std::vector<PlayerState> agents(2, freshAgent());
     agents[0].spawn.agent_id = 2;
@@ -1275,6 +1277,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
         std::vector<ProjectileState> rounds(1);
         rounds[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
         rounds[0].spawn.owner = 7;
+        rounds[0].spawn.owner_team = shooter_team;
         rounds[0].live.position = Vec3Point<ExactLength>{
             static_cast<Millimeters>(
                 asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
@@ -1288,7 +1291,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
         agents[0].spawn.team_id = target_team;
         agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         agents[0].live.body.prev_position = agents[0].live.body.position;
-        // The shooter itself, far away -- only there to give owner 7 a team.
+        // The shooter itself, far away.
         agents[1].spawn.agent_id = 7;
         agents[1].spawn.team_id = shooter_team;
         agents[1].live.body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};

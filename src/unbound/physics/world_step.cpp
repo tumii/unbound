@@ -513,8 +513,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 static_cast<std::size_t>(projectile.scratch.impact_solid) - map.structures.size();
             if (deployable_index < next.deployables.size()) {
                 DeployableState& deployable = next.deployables[deployable_index];
-                std::uint8_t const owner_team = teamOfAgent(next.agents, projectile.spawn.owner);
-                if (damageLands(owner_team, deployable.spawn.team_id, next.rules.friendly_fire)) {
+                if (damageLands(projectile.spawn.owner_team, deployable.spawn.team_id,
+                                next.rules.friendly_fire)) {
                     std::int32_t const removed = applyDeployableDamage(
                         deployable, projectileImpactDamage(projectile, Vec3<Speed>{v0}), next.tick);
                     if (events_out != nullptr && removed > 0) {

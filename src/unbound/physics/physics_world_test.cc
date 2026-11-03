@@ -7949,6 +7949,7 @@ TEST(StepWorldDeployablesTest, FriendlyFireRuleAppliesWithNoOwnerSelfExemption) 
         world.deployables = {d};
         // The shot is the OWNER's own.
         world.projectiles = {makeChainguRoundInto(d, /*owner=*/owner.spawn.agent_id)};
+        world.projectiles.front().spawn.owner_team = owner_team;
 
         WorldState const next = stepWorld(world, WorldInput{}, map);
         return next.deployables.empty() ? 0 : next.deployables.front().live.hitpoints;

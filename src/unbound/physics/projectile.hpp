@@ -663,13 +663,15 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   as any free round hitting that agent (damage, bounce, attach or despawn at the hit point)
 ///   and its `left_map_at` is cleared, after which it also takes part in the pair and
 ///   planted-flag passes. Without a hit it keeps its stamp and skips every other pass.
+/// \detail Round allegiance. Every damage gate of a round (a direct agent hit here, a direct hit
+///   on a deployable in stepWorld, and its explosion) and its midair mark use the round's stored
+///   `spawn.owner_team`, the firer's team at firing: a round in flight keeps that team through
+///   the firer's team switch, death or departure.
 /// \detail Midair marking. Every round's `struck_agent` is reset first; a direct agent hit that
 ///   despawns a round which neither bounces nor sticks sets it to that agent's id. The DamageEvent
 ///   of a direct hit carries `midair = removed > 0 && isMidairHit(HitDelivery::k_direct, round's
 ///   weapon, owner, the round's owner_team, the hit agent)` (physics/midair.hpp), read on the
-///   agent as stepped this tick. The round's stored owner_team is used, so a pruned owner's round
-///   still sees its team.
-/// \todo ISSUE 26-10-07-00 Decide: direct-hit damage gate vs midair owner_team can disagree
+///   agent as stepped this tick.
 /// \todo ISSUE 26-09-26-02 Projectile pair/flag passes: terrain clamp, ordering, tunnelling
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,

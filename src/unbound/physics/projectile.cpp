@@ -913,7 +913,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         }
         if (is_shock_grenade) direct_hit_damage = shockHitpoints(agent.live.vitals.energy, 1.0);
         std::uint64_t const owner = (*projectiles)[i].spawn.owner;
-        if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
+        if (damageLands(owner, (*projectiles)[i].spawn.owner_team, agent, friendly_fire)) {
             if (is_shock_grenade) {
                 agent.live.vitals.overcharge_remaining_ns =
                     std::max(agent.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
