@@ -651,6 +651,234 @@ TEST(FoldMatchStatsStepTest, BothTablesReceiveTheSameRowsAndTheBaseIsFoldStepSta
     }
 }
 
+// --- Passes (step 4d) ----------------------------------------------------------------
+
+// Agents 5 and 6 are on team 0. Flag 1 is team 2's.
+struct PassSim : Sim {
+    PassSim() {
+        match.teams[5] = 0;
+        match.teams[6] = 0;
+        agent(5);
+        agent(6);
+    }
+    void flagStep(FlagEventKind kind, std::uint64_t who, std::size_t flag, FlagEventOrigin origin,
+                  std::uint32_t launches) {
+        WorldStepEvents events;
+        FlagEvent e;
+        e.kind = kind;
+        e.agent = who;
+        e.flag_team = world.flags[flag].spawn.team_id;
+        e.agent_team = match.teams[who];
+        e.origin = origin;
+        events.flags = {e};
+        step(events, [&](WorldState& after) { after.flags[flag].live.launches = launches; });
+    }
+    TickPoint throwFlag(std::uint64_t who, std::size_t flag, std::uint32_t launches) {
+        flagStep(FlagEventKind::k_thrown, who, flag, FlagEventOrigin::k_none, launches);
+        return world.tick;
+    }
+    void airCatch(std::uint64_t who, std::size_t flag, std::uint32_t launches) {
+        flagStep(FlagEventKind::k_grabbed, who, flag, FlagEventOrigin::k_air, launches);
+    }
+    void idle(int steps) {
+        for (int i = 0; i < steps; ++i) step({});
+    }
+};
+
+std::int64_t hangNs(TickPoint thrown, TickPoint caught) {
+    return toNanos(caught) - toNanos(thrown);
+}
+
+TEST(FoldMatchStatsPassTest, ATeammatesAirCatchOfTheSameFlightIsThePassersLongestPass) {
+    PassSim sim;
+    TickPoint const thrown = sim.throwFlag(1, 1, 4);
+    sim.idle(3);
+    sim.airCatch(3, 1, 4);
+    StatHighlight const p = sim.row(1).longest_pass;
+    ASSERT_TRUE(p.set);
+    EXPECT_EQ(p.value, hangNs(thrown, sim.world.tick));
+    EXPECT_GT(p.value, 0);
+    EXPECT_EQ(p.other_agent, 3u);
+    EXPECT_EQ(p.tick, sim.world.tick);
+    EXPECT_FALSE(sim.row(3).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, AThrowAndCatchInOneStepIsAPassOfZeroHang) {
+    PassSim sim;
+    WorldStepEvents events;
+    FlagEvent t;
+    t.kind = FlagEventKind::k_thrown;
+    t.agent = 1;
+    t.flag_team = 2;
+    FlagEvent c;
+    c.kind = FlagEventKind::k_grabbed;
+    c.agent = 3;
+    c.flag_team = 2;
+    c.origin = FlagEventOrigin::k_air;
+    events.flags = {t, c};
+    sim.step(events, [](WorldState& after) { after.flags[1].live.launches = 1; });
+    StatHighlight const p = sim.row(1).longest_pass;
+    ASSERT_TRUE(p.set);
+    EXPECT_EQ(p.value, 0);
+    EXPECT_EQ(p.other_agent, 3u);
+    EXPECT_EQ(p.tick, sim.world.tick);
+}
+
+TEST(FoldMatchStatsPassTest, CatchingTheOwnThrowIsASelfPassOnATeam) {
+    PassSim sim;
+    TickPoint const thrown = sim.throwFlag(1, 1, 1);
+    sim.idle(2);
+    sim.airCatch(1, 1, 1);
+    StatHighlight const p = sim.row(1).longest_pass;
+    ASSERT_TRUE(p.set);
+    EXPECT_EQ(p.value, hangNs(thrown, sim.world.tick));
+    EXPECT_EQ(p.other_agent, 1u);
+}
+
+TEST(FoldMatchStatsPassTest, CatchingTheOwnThrowIsASelfPassOnTeamZero) {
+    PassSim sim;
+    TickPoint const thrown = sim.throwFlag(5, 1, 1);
+    sim.idle(2);
+    sim.airCatch(5, 1, 1);
+    StatHighlight const p = sim.row(5).longest_pass;
+    ASSERT_TRUE(p.set);
+    EXPECT_EQ(p.value, hangNs(thrown, sim.world.tick));
+    EXPECT_EQ(p.other_agent, 5u);
+}
+
+TEST(FoldMatchStatsPassTest, ASelfPassCountsAfterTheThrowerDiedAndRespawned) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.kill(2, 1);
+    sim.respawn(1);
+    sim.airCatch(1, 1, 1);
+    EXPECT_TRUE(sim.row(1).longest_pass.set);
+    EXPECT_EQ(sim.row(1).longest_pass.other_agent, 1u);
+}
+
+TEST(FoldMatchStatsPassTest, ATeammatesAirCatchOfTheirOwnTeamsFlagCounts) {
+    // The rule reads only the thrower's and catcher's teams, not the flag's.
+    PassSim sim;
+    sim.throwFlag(1, 0, 1);
+    sim.airCatch(3, 0, 1);
+    EXPECT_TRUE(sim.row(1).longest_pass.set);
+    EXPECT_EQ(sim.row(1).longest_pass.other_agent, 3u);
+}
+
+TEST(FoldMatchStatsPassTest, AnEnemyAirCatchIsNoPass) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.airCatch(2, 1, 1);
+    EXPECT_FALSE(sim.row(1).longest_pass.set);
+    EXPECT_FALSE(sim.row(2).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, AnotherTeamZeroAgentsAirCatchIsNoPass) {
+    PassSim sim;
+    sim.throwFlag(5, 1, 1);
+    sim.airCatch(6, 1, 1);
+    EXPECT_FALSE(sim.row(5).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, AGroundPickupIsNoPass) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.flagStep(FlagEventKind::k_grabbed, 3, 1, FlagEventOrigin::k_ground, 1);
+    EXPECT_FALSE(sim.row(1).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, ACatchOfALaterFlightIsNoPass) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.airCatch(3, 1, 2);
+    EXPECT_FALSE(sim.row(1).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, ADropBetweenThrowAndCatchClearsTheThrow) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.flagStep(FlagEventKind::k_dropped, 3, 1, FlagEventOrigin::k_none, 1);
+    sim.airCatch(3, 1, 1);
+    EXPECT_FALSE(sim.row(1).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, AReturnBetweenThrowAndCatchClearsTheThrow) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.flagStep(FlagEventKind::k_returned, 2, 1, FlagEventOrigin::k_air, 1);
+    sim.airCatch(3, 1, 1);
+    EXPECT_FALSE(sim.row(1).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, ACaptureBetweenThrowAndCatchClearsTheThrow) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.flagStep(FlagEventKind::k_captured, 3, 1, FlagEventOrigin::k_none, 1);
+    sim.airCatch(3, 1, 1);
+    EXPECT_FALSE(sim.row(1).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, ANonPassGrabStillClearsTheThrow) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.airCatch(2, 1, 1);  // enemy: no pass, but a k_grabbed of the flag
+    sim.airCatch(3, 1, 1);
+    EXPECT_FALSE(sim.row(1).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, AnEventOfAnotherFlagLeavesTheThrowStanding) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.flagStep(FlagEventKind::k_dropped, 2, 0, FlagEventOrigin::k_none, 0);
+    sim.airCatch(3, 1, 1);
+    EXPECT_TRUE(sim.row(1).longest_pass.set);
+}
+
+TEST(FoldMatchStatsPassTest, AShorterLaterPassKeepsTheLongerOne) {
+    PassSim sim;
+    TickPoint const thrown = sim.throwFlag(1, 1, 1);
+    sim.idle(4);
+    sim.airCatch(3, 1, 1);
+    StatHighlight const longer = sim.row(1).longest_pass;
+    ASSERT_EQ(longer.value, hangNs(thrown, sim.world.tick));
+    sim.throwFlag(1, 1, 2);
+    sim.airCatch(3, 1, 2);
+    EXPECT_EQ(sim.row(1).longest_pass, longer);
+}
+
+TEST(FoldMatchStatsPassTest, ALongerLaterPassReplacesTheShorterOne) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.airCatch(3, 1, 1);
+    StatHighlight const shorter = sim.row(1).longest_pass;
+    ASSERT_TRUE(shorter.set);
+    TickPoint const thrown = sim.throwFlag(1, 1, 2);
+    sim.idle(4);
+    sim.airCatch(1, 1, 2);
+    StatHighlight const p = sim.row(1).longest_pass;
+    EXPECT_GT(p.value, shorter.value);
+    EXPECT_EQ(p.value, hangNs(thrown, sim.world.tick));
+    EXPECT_EQ(p.other_agent, 1u);
+    EXPECT_EQ(p.tick, sim.world.tick);
+}
+
+TEST(FoldMatchStatsPassTest, BothTablesRecordThePass) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    sim.idle(1);
+    sim.airCatch(3, 1, 1);
+    ASSERT_TRUE(sim.tracker.match.rows.at(1).longest_pass.set);
+    EXPECT_EQ(sim.tracker.map.rows.at(1).longest_pass, sim.tracker.match.rows.at(1).longest_pass);
+}
+
+TEST(FoldMatchStatsPassTest, ClearingLivesAndWindowsForgetsTheThrow) {
+    PassSim sim;
+    sim.throwFlag(1, 1, 1);
+    clearStatsLivesAndWindows(sim.tracker.memory);
+    sim.airCatch(3, 1, 1);
+    EXPECT_FALSE(sim.row(1).longest_pass.set);
+}
+
 // --- foldMatchStatsRow ------------------------------------------------------------
 
 StatHighlight highlight(std::int64_t value, std::int64_t tick_ns = 0) {
@@ -745,6 +973,30 @@ TEST(MatchStatsResetTest, ClearingWindowsEmptiesLivesAndKeepsRoundsAndRuns) {
     EXPECT_EQ(memory.rounds.size(), 1u);
     EXPECT_TRUE(memory.lives.empty());
     EXPECT_EQ(memory.flag_runs.size(), 2u);
+}
+
+TEST(FoldMatchStatsRowTest, LongestPassFoldsUnsetIntoSetSetIntoUnsetAndKeepsTheLarger) {
+    MatchStatsRow set_row;
+    set_row.longest_pass = highlight(30);
+    MatchStatsRow into = set_row;
+    foldMatchStatsRow(into, MatchStatsRow{});
+    EXPECT_EQ(into.longest_pass, set_row.longest_pass);
+    MatchStatsRow empty;
+    foldMatchStatsRow(empty, set_row);
+    EXPECT_EQ(empty.longest_pass, set_row.longest_pass);
+    MatchStatsRow larger;
+    larger.longest_pass = highlight(50);
+    foldMatchStatsRow(into, larger);
+    EXPECT_EQ(into.longest_pass.value, 50);
+    foldMatchStatsRow(into, set_row);
+    EXPECT_EQ(into.longest_pass.value, 50);
+}
+
+TEST(MatchStatsResetTest, ClearingWindowsEmptiesEveryRememberedThrow) {
+    StatsMemory memory;
+    memory.flag_throws = {FlagThrow{1, tickFromNanos(5), 1}, std::nullopt};
+    clearStatsLivesAndWindows(memory);
+    for (auto const& t : memory.flag_throws) EXPECT_FALSE(t.has_value());
 }
 
 // --- buildSummaryRows --------------------------------------------------------------

@@ -93,6 +93,15 @@ struct StatsStepInputs {
 ///         longest_conversion when unset or larger (tick, other 0); every carrier of the run
 ///         other than c whose team equals c's gets capture_assists += 1. The run is cleared.
 ///      c. k_returned: the run is cleared. k_dropped / k_thrown: nothing.
+///      d. Passes, per event of flag i, after a-c: k_thrown by t sets `flag_throws[i] =
+///         {t, current, in.after.flags[i].live.launches}`. A k_grabbed by g with origin k_air,
+///         while `flag_throws[i]` is set, its `launches` equals `in.after.flags[i].live.launches`
+///         (the same flight), and g is the thrower itself (a self pass: thrown up and caught, or
+///         caught again after a respawn; the agent id survives death) or g and the thrower are on
+///         the same team that is not team 0 (`teamOf` on `in.match`), is a completed pass: hang =
+///         current - its tick (ns), which replaces the thrower's longest_pass when unset or larger
+///         (tick = current, other = g). Every k_grabbed, k_returned, k_captured and k_dropped of
+///         flag i then clears `flag_throws[i]` (a k_thrown sets it, as above).
 ///   5. Deaths, per DeathEvent (victim v, killer k):
 ///      a. Every agent in `lives[v].damagers` other than k and v: assists += 1. When
 ///         `lives[v].carried_flag`: every agent in `carrier_damagers` other than k and v:
@@ -107,23 +116,25 @@ struct StatsStepInputs {
 ///         when unset or larger (tick, other = v).
 ///   6. Memory pruning: `rounds` entries whose id is not in `in.after.projectiles`; `lives`
 ///      entries whose agent is not in `in.after.agents` (a death or a removed body ends the
-///      life); `flag_runs` resized to `in.after.flags.size()`; empty damage windows.
+///      life); `flag_runs` and `flag_throws` resized to `in.after.flags.size()` (new entries
+///      empty); empty damage windows.
 ///   Deterministic (ordered containers only).
 void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in);
 
 /// \brief Adds `from` into `into`: every count adds; each StatHighlight keeps the better one
-///   (larger for fastest_grab, longest_conversion, longest_midair_hit, longest_midair_kill,
-///   best_damage_window; smaller for slowest_grab, quickest_conversion; an unset one never wins;
-///   equal values keep `into`'s); accuracy adds per weapon. Pure.
+///   (larger for fastest_grab, longest_conversion, longest_pass, longest_midair_hit,
+///   longest_midair_kill, best_damage_window; smaller for slowest_grab, quickest_conversion; an
+///   unset one never wins; equal values keep `into`'s); accuracy adds per weapon. Pure.
 void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from);
 
 /// \brief Empties `table` (base and rows).
 void resetMatchStatsTable(MatchStatsTable& table);
 
 /// \brief Empties the life records (`lives`: damagers, spotters, carried flag), every damage
-///   window and the grab ticks (`last_grab_by_team`, `last_grab_of_team`); rounds and flag runs
-///   are kept. GameServer calls it whenever a live phase begins, so nothing done or suffered
-///   outside a folded phase credits anyone later.
+///   window, the grab ticks (`last_grab_by_team`, `last_grab_of_team`) and every remembered flag
+///   throw (each `flag_throws` entry reset to empty); rounds and flag runs are kept. GameServer
+///   calls it whenever a live phase begins, so nothing done or suffered outside a folded phase
+///   credits anyone later.
 void clearStatsLivesAndWindows(StatsMemory& memory);
 
 /// \brief Who a summary row is: name, team and presence (GameServer::nameOf, teamOf, isPresent).
