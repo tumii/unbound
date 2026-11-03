@@ -51,10 +51,12 @@ void printWeapon(weapon::WeaponDescription const& w) {
     std::printf(
         ",\"arm_delay_s\":%.9g,\"fuse_after_impact_s\":%.9g,\"bounce_window_s\":%.9g,"
         "\"hard_fuse_s\":%.9g,\"blast_delay_s\":%.9g,\"blast_delay_ticks\":%lld,"
-        "\"splash_dps\":%.9g}",
+        "\"dps\":%lld,\"splash_dps\":%lld}",
         seconds(fuse.arm_delay), seconds(fuse.fuse_after_impact), seconds(fuse.bounce_window),
         seconds(fuse.hard_fuse), seconds(blast_delay),
-        static_cast<long long>(ticksCovering(blast_delay)), sustainedSplashDps(w.type));
+        static_cast<long long>(ticksCovering(blast_delay)),
+        static_cast<long long>(shownDps(sustainedDps(w.type))),
+        static_cast<long long>(shownDps(sustainedSplashDps(w.type))));
 }
 
 }  // namespace
