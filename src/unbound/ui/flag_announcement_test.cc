@@ -87,10 +87,10 @@ TEST(FlagAnnouncementForTest, ReturnedOwnEnemyNeutralAndSpectatorTexts) {
     EXPECT_EQ(concatText(*spectator), "the flag was returned by guy");
 }
 
-// subject_agent == 0 (a timed return, no credited agent) drops the " by <name>" suffix, own/
-// enemy/neutral alike.
-TEST(FlagAnnouncementForTest, ReturnedWithNoSubjectAgentDropsTheBySuffix) {
-    MatchEventData const event = makeEvent(MatchEventKind::k_flag_returned, 0, 2);
+// detail == 1 (the return timer) drops the " by <name>" suffix, own/enemy/neutral alike.
+TEST(FlagAnnouncementForTest, TimedReturnDropsTheBySuffix) {
+    MatchEventData event = makeEvent(MatchEventKind::k_flag_returned, 0, 2);
+    event.detail = 1;
 
     EXPECT_EQ(concatText(*flagAnnouncementFor(event, 2, "guy")), "the flag was returned");
     EXPECT_EQ(concatText(*flagAnnouncementFor(event, 1, "guy")), "the flag was returned");
@@ -176,9 +176,10 @@ TEST(FlagAnnouncementForTest, SegmentsAreTheFlagWordThenVerbThenNameForEveryView
     }
 }
 
-// A timed return (subject_agent == 0) has no name segment at all, not an empty one.
-TEST(FlagAnnouncementForTest, ReturnedWithNoSubjectAgentHasNoNameSegment) {
-    MatchEventData const event = makeEvent(MatchEventKind::k_flag_returned, 0, 2);
+// A timed return (detail == 1) has no name segment at all, not an empty one.
+TEST(FlagAnnouncementForTest, TimedReturnHasNoNameSegment) {
+    MatchEventData event = makeEvent(MatchEventKind::k_flag_returned, 0, 2);
+    event.detail = 1;
     std::optional<FlagAnnouncement> const a = flagAnnouncementFor(event, 2, "guy");
     ASSERT_TRUE(a.has_value());
     ASSERT_EQ(a->segments.size(), 3u);
