@@ -372,13 +372,13 @@ inline namespace modelling {
 ///   never longer than the pistol (static_asserted). Impalers and ex-tip impalers (one envelope per
 ///   size): `forward` the class length, `right == up` the smallest integer mm bounding every
 ///   crossbow half-limb at every roll around a spine of that rule (see `weaponParts`), never below
-///   the spine. `k_railgun` (60, 400, 60): 80 cm long. `k_melee`, `k_shock_lance` (15, 350, 50).
-///   Zero on every axis for `k_none` and every other `k_arm`-category weapon (throwables, grapple,
-///   protector, marker never occupy a drawn slot box). Strictly positive on every axis for every
-///   other weapon. Within each s/m/l family (chaingun, disc launcher, shuriken launcher, grenade
-///   launcher, impaler) `forward` strictly increases with size and `right` never decreases; `up`
-///   never decreases except from chaingun M to L (L's two clusters sit side by side, lower than M's
-///   single ring). Every weapon's cross-section holds its bore (`right >=
+///   the spine. `k_railgun` (60, 400, 60): 80 cm long. `k_melee`, `k_shock_lance`, `k_speed_lance`
+///   (15, 350, 50). Zero on every axis for `k_none` and every other `k_arm`-category weapon
+///   (throwables, grapple, protector, marker never occupy a drawn slot box). Strictly positive on
+///   every axis for every other weapon. Within each s/m/l family (chaingun, disc launcher, shuriken
+///   launcher, grenade launcher, impaler) `forward` strictly increases with size and `right` never
+///   decreases; `up` never decreases except from chaingun M to L (L's two clusters sit side by
+///   side, lower than M's single ring). Every weapon's cross-section holds its bore (`right >=
 ///   weaponBoreHalfExtents(type).right`, `up >= weaponBoreHalfExtents(type).up`), and so its round,
 ///   except the boom blaster, whose shockwave parts are not solid rounds (its bore is its box
 ///   section).
@@ -387,6 +387,7 @@ inline namespace modelling {
     switch (type) {
         case weapon::WeaponType::k_melee:
         case weapon::WeaponType::k_shock_lance:
+        case weapon::WeaponType::k_speed_lance:
             return {.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
         case weapon::WeaponType::k_railgun:
             return {.right = 60 * mm, .forward = 400 * mm, .up = 60 * mm};
@@ -811,15 +812,17 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_ext
 ///   whose square is `>= (r + t)^2 + w^2` for every folding part (`r = |offset.up|`, `t =
 ///   half_extents.up`, `w = half_extents.forward`). So every part of the impaler, the spine
 ///   included and every half-limb fully folded (`weaponPartPoses` at `fold = 1`) at every roll,
-///   lies inside this envelope. `k_melee` and `k_shock_lance`: `k_melee_grip_half_extents` (the
-///   grip alone; the blade is drawn only in the swing). The wrist crossbows: `(max(spine.right, w),
-///   spine.forward, max(spine.up, r + t))` with `w` the limb's half width: the folded bar at its
-///   one roll; its `right` never exceeds the pistol's (static_asserted). Every other type:
-///   `weaponBoxHalfExtents(type)`. Never larger than `weaponBoxHalfExtents(type)` on any axis.
+///   lies inside this envelope. `k_melee`, `k_shock_lance` and `k_speed_lance`:
+///   `k_melee_grip_half_extents` (the grip alone; the blade is drawn only in the swing). The wrist
+///   crossbows: `(max(spine.right, w), spine.forward, max(spine.up, r + t))` with `w` the limb's
+///   half width: the folded bar at its one roll; its `right` never exceeds the pistol's
+///   (static_asserted). Every other type: `weaponBoxHalfExtents(type)`. Never larger than
+///   `weaponBoxHalfExtents(type)` on any axis.
 [[nodiscard]] constexpr FrameOffsetMm weaponFoldedHalfExtents(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_melee:
         case weapon::WeaponType::k_shock_lance:
+        case weapon::WeaponType::k_speed_lance:
             return k_melee_grip_half_extents;
         case weapon::WeaponType::k_wrist_crossbow:
         case weapon::WeaponType::k_wrist_crossbow_ex: {
