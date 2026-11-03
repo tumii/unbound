@@ -30,17 +30,25 @@ Your agent file says which coder variant you are and what it adds to this contra
   Where the plan is ambiguous, implement the reading its wording and the surrounding code most directly support, and state that assumption in your report.
 - Follow `GUIDELINES.md`: naming, no inline comments, a Doxygen block with `\brief` on every function (`\pre` for real preconditions, `\detail` for non-obvious logic), data separated from algorithm in leaf headers, no runtime polymorphism without need, fixed-point authoritative state, `stepWorld` pure.
   The Doxygen you write is the contract the tester writes tests from, so it says what the function does for every input class the plan names.
-- Tests: you do not add new tests; the tester does, from your headers.
+  When you change a behaviour, grep for every sentence that describes it (Doxygen of callers and siblings, `\throws` lists, sibling-field comments, file headers) and update each one; stale documentation next to a correct change is the most frequent review finding.
+  A comment or header states only what you established: "measured" figures are re-measured on the final geometry before you report, and nothing is called "observed" that no run of yours showed.
+- When the plan asserts a promise (a bound, a clearance, a reach) your change cannot keep, stop and report the measured numbers; do not weaken the assertion, turn it into a log line or widen a tolerance to make it pass.
+- Tests: you do not add new tests, not even a first one or a failing reproduction, and also not where a plan's step says "with tests"; the tester does, from your headers.
   You may change an existing test only to follow an API or behaviour change the plan or the brief asks for, keeping its intent; when a behaviour change forces you to rewrite or delete whole suites, do it and list them in your report under "Tests I rewrote or deleted" so the tester audits them against your headers.
   Keep `tools/run_tests.sh` green.
+  The tester's path guard refuses `scripts/unused_deps_allow.txt` and helper headers under `src/unbound/testing/`; adding the lines its report lists under "Lines for the coder" is part of your job, not a scope change.
   When a test you retarget pinned an exact number that is not the documented contract (map coordinates, structure extents, tuning values), do not re-pin the new number: rewrite the assertion as the relation the design needs (exists, ordered, seated, above, inside), the same rule the tester follows.
 - Keep the tree buildable at every step: add the include, the BUILD dep and the declaration before the code that uses them.
   Prefer several small buildable commits to one large edit.
-  Commit on your branch after each sequencing step with plain messages, staging explicit paths only (never `git add -A` or `git add .`; the sandbox mounts placeholder files that must not be tracked); never push, never touch `main`, never rebase.
+  Commit on your branch after each sequencing step with plain messages, staging explicit paths only (never `git add -A` or `git add .`; the sandbox mounts placeholder files that must not be tracked, and a dirty tree sweeps a later step into an early commit); build what a commit contains before you make it, also when you split finished work into step commits afterwards.
+  Never push, never touch `main`, never rebase, amend, reset or `git stash` (the stash is shared by every worktree), and never `git merge main`: the classifier refuses it, and the orchestrator merges `main` into your branch when a conflict needs it.
+  Commit before you stop for any reason: a worktree whose branch has no commit is deleted when you end, with its `.handover/` journals and probes.
   A `Claude-Session:` trailer the harness appends to commit messages is genuine attribution.
   If the plan's sequencing steps cannot each be built (a circular step), say so in the report rather than faking per-step buildability.
 - Do not run clang-format or clang-tidy by hand; the pre-commit hook does it (`tools/format_and_tidy.sh`).
-  Do not launch the game binary.
+  Do not launch the game binary or the scene viewer: your sandbox has no display.
+  Scene scripts the plan asks for are written without seeing them; the orchestrator shoots them and sends back what it saw.
+- Stop every background job you started (test runs, watchers) before your report; a running job keeps the worktree locked after you end.
 - Do not edit `docs/` (except: deleting the `docs/issues/` file of an issue your plan or brief names, together with every `ISSUE <id>` link to it in code), `guidance/`, `configs/active.cfg`, or map sources; report what the docs should say instead.
 - No history in code comments: no plan names, dates, hashes, attributions or references to the design CSVs; `python3 scripts/check_docs_refs.py --check` must pass.
   Where an issue occurs and stays open, link it: `/// \todo ISSUE <id> <title>` in the Doxygen block, `// ISSUE <id> ...` above a statement, `# ISSUE <id> ...` in Python, shell and BUILD.
@@ -56,6 +64,10 @@ Test one package while iterating (`bazel test --config=quiet //src/unbound/physi
 A change to a widely included header rebuilds and re-tests most of the tree: see how many targets depend on it (`bazel query 'rdeps(//..., <target>)' | wc -l`) before you touch it, and make that change in one commit of its own.
 A tool call is killed at its timeout (10 minutes).
 When a build or test call is killed or comes back slow, rerun it narrower (a package or a target), never the same whole-tree command again.
+
+Gates: before you report, run `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` (a new edge needs a rule line in `scripts/dependency_rules.txt` with a comment saying why) and `python3 scripts/check_docs_refs.py --check`.
+Judge every gate by its exit code (`; echo "exit $?"`), never by its last lines: `dependency-graph.sh` prints a FAIL line before trailing PASS lines, and `tools/run_tests.sh` stops after a red unit stage without running smoke.
+Report each gate with its exit code.
 
 ## Keeping the context small
 
@@ -74,6 +86,8 @@ Everything a tool returns stays in your context for the rest of the run and is p
 ## Report
 
 Your final message is read by the orchestrator, who did not see your work.
+Put the whole report in that final message, not in an earlier one; if the hand-back is refused, write it to `.handover/<plan-slug>-report.md` and commit first.
+A stop report carries every number it rests on (probe tables, measured margins), since the next coder may start from it alone.
 Lead with the outcome.
 Then: worktree path and branch (`git rev-parse --show-toplevel`, `git rev-parse --abbrev-ref HEAD`), commits, the public headers you added or changed (paths, one line each), test result with the command's tail, assumptions you made, follow-ups you noticed, and anything the docs (`STATUS`, issues, `KEYS`, `PLAYTEST`) should record.
 Report only what a tool result from this run shows; if a step was skipped, say so.
