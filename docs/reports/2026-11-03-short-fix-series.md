@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D13, O3
+Next: D14, O3
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -18,6 +18,7 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - D10: Flag-events-1-origin (made ready by the planner during the run) waits for sim-rule-fixes instead of running beside it: both may change the kernel identity hash, and part 1 edits the widely included `state/events.hpp`. Both flag-events plans were committed to `main` before their run.
 - D11: The flag-events chain runs in its stated order with at most two coders: after part 1, part 2 (UI wording, low) beside part 3 (sim catch rule), then 4a, then 4b. Plans 3, 4a and 4b were committed to `main` before their run.
 - D12: Flag-events-4a runs beside part 3 (match-stats fold against the sim's flag touch pass). Four more plans the planner made ready mid-run (the render chain beam-screen-edge, laser-hit-dot, grapple-aim-flight in that order, and info-page-graph-marks-and-suit-toggles) were committed and queue behind the flag chain, at most two coders at a time.
+- D13: On your word the series stops after flag-events-3 and 4a; flag-events-4b, beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles stay committed and `Status: ready` for a fresh orchestrator session.
 
 ## Open points for the developer
 
@@ -45,7 +46,7 @@ Checklist: STATUS touched (Game modes: go-live flag reset; Server: spawn gate an
 
 - Plans: match-rules-1 carried a design defect into review (agent id 0, the ego, doubled as "no subject"); the planner's ready check could ask of every sentinel value whether it collides with a valid id. Match-rules-2's test contract built a `k_no_lives` case that cannot exist (a lone ego at 0 lives makes its team out and ends live), and wrist-laser's acceptance criterion asked for more suits than its test contract.
 - Agent files: a coder committed its `.handover/` report to the branch, though `.handover/` is gitignored (it used `git add -f` or similar); the coder contract could say journals are never committed. The tester's guard keeps it from reading `tests/stress/`, so test-support rewrites there need the reviewer to audit them.
-- Tools: entering one coder's worktree with `EnterWorktree` while another worktree's agent was live made the other worktree read-only for that agent (a tester committed outside the sandbox once); and from inside a worktree the main checkout's `generated/` is read-only for the sandbox, so scene viewer output and its script copy had to go through unsandboxed commands. Running reviewers without entering their worktree worked.
+- Tools: entering a worktree with `EnterWorktree` while an agent is live in another worktree takes that other worktree's write access away for the agent (a tester stopped once, another committed outside the sandbox); a worktree also drops out of the writable paths when its coder finishes, and entering and leaving it once restores it. Only step in when no other agent is live, or not at all for read-only agents. Earlier in the run: entering one coder's worktree with `EnterWorktree` while another worktree's agent was live made the other worktree read-only for that agent (a tester committed outside the sandbox once); and from inside a worktree the main checkout's `generated/` is read-only for the sandbox, so scene viewer output and its script copy had to go through unsandboxed commands. Running reviewers without entering their worktree worked.
 
 ### decisions-closeout
 The code links and files of the seven issues closed in your open-decisions review are gone (five by the coder, 26-07-09-01 by me, 26-09-19-04 already by the triage merge); the railgun idle scene no longer calls the tip above the helmet wrong. One review round, no defect.
@@ -76,3 +77,8 @@ Checklist: STATUS touched (flag event origin bullet: the wording); issues touche
 The match stats now record each player's longest completed flag pass (a throw caught in the air by the thrower or a teammate, as hang time) in the match and map tables; it is not on the wire yet. One review round, no defect. The plan's `GameServer` smoke was deferred until the catch rule lands and no plan carried it, so it is filed (26-11-03-24) for the award plan.
 MERGED 9d3f0c9, 544 unit + 2 smoke.
 Checklist: STATUS touched (Match end and stats: longest pass); issues touched (26-11-03-24 filed and linked at `foldPass`); PLAYTEST unchanged (the award plan's step covers it); KEYS unchanged; MAP unchanged (types inside existing headers); plan deleted; worktree and branch removed; no journals.
+
+### flag-events-3-catch
+A thrown flag is now caught in the air by an enemy who touches it, intercepted home by its own team, and its launcher waits 250 ms before it can take it back. One round, header text only (the return timer's value, a confirmed contract gap, plus the projectile passes' pass-through sentence), so it does not count against the budget; I checked that diff myself. The kernel hash changed as planned. The tester's first run stopped without writing: my entering the 4a worktree took its write access away (see points of attention).
+MERGED 598516a, 545 unit + 2 smoke.
+Checklist: STATUS touched (flags: catch and intercept); issues touched (26-11-03-24 updated: the server smoke can run now); PLAYTEST touched (P-MOD-53 added); KEYS unchanged; MAP unchanged (constant inside an existing header; the new `server/flag_catch_smoke_test` is a test); plan deleted; worktree and branch removed; no journals.
