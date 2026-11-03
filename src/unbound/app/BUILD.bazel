@@ -295,6 +295,33 @@ cc_library(
 )
 
 cc_test(
+    name = "local_respawn_test",
+    srcs = ["local_respawn_test.cc"],
+    deps = [
+        ":local_respawn",
+        "//src/unbound/rules:spawn_gate",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_server",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:match",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "local_death_test",
     srcs = ["local_death_test.cc"],
     deps = [
