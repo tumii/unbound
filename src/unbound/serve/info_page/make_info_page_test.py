@@ -37,7 +37,8 @@ def weapon(name, family=None, category='medium', **fields):
         'automatic': False, 'pellets': 1, 'cooldown_s': 0.1, 'speed_kmh': 1000,
         'lifetime_s': 1, 'hit_impulse': 10, 'magazine': 0, 'reload_s': 0, 'spinup_s': 0,
         'blast_radius_m': 0, 'blast_hp': 0, 'blast_push': 0, 'impact_hp': 10,
-        'blast_delay_s': 0, 'shot_hp': 10, 'dps': 100, 'color': '#808080', 'graphed': True,
+        'blast_delay_s': 0, 'shot_hp': 10, 'dps': 100, 'splash_dps': 0,
+        'color': '#808080', 'graphed': True,
         'shot_ticks': [0, 10], 'blast_delay_ticks': 0, 'arm_delay_s': 0,
         'fuse_after_impact_s': 0, 'bounce_window_s': 0, 'hard_fuse_s': 0,
         'to_kill': [10, 20, 30], 'ttk_s': [0.9, 1.9, 2.9],
@@ -546,10 +547,10 @@ class WeaponTableTest(unittest.TestCase):
         self.assertEqual(len(found), 1, name)
         return found[0]
 
-    def test_header_has_the_twelve_columns_in_order(self):
+    def test_header_has_the_thirteen_columns_in_order(self):
         table = self.table(family('blaster'))
-        self.assertEqual(table.header, ['Name', 'Cat', 'DpS', 'TTK L', 'TTK M', 'TTK H', 'V',
-                                        'R', 'RoF', 'DpP', 'FpP', 'Notes'])
+        self.assertEqual(table.header, ['Name', 'Cat', 'DpS', 'Splash', 'TTK L', 'TTK M', 'TTK H',
+                                        'V', 'R', 'RoF', 'DpP', 'FpP', 'Notes'])
 
     def test_ttk_columns_follow_the_suits_given(self):
         two = [{'name': 'x', 'display_name': 'Xeno', 'kill_hp': 1, 'armor': 1,
