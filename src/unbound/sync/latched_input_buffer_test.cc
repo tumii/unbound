@@ -37,6 +37,22 @@ TEST(LatchedInputBufferTest, ASubTickMeleeKeyLevelSurvivesUntilConsumedThenClear
     EXPECT_FALSE(buffer.consume().controls.melee_held) << "the latch failed to clear";
 }
 
+TEST(LatchedInputBufferTest, SubTickMeleeAndReloadPressesSurviveUntilConsumedThenClear) {
+    LatchedInputBuffer buffer;
+    PlayerInputState tap = idle();
+    tap.intents.melee_pressed = true;
+    tap.intents.reload_pressed = true;
+    buffer.publish(tap);
+    buffer.publish(idle());
+
+    PlayerInputState const first = buffer.consume();
+    EXPECT_TRUE(first.intents.melee_pressed) << "the sub-tick melee press was lost";
+    EXPECT_TRUE(first.intents.reload_pressed) << "the sub-tick reload press was lost";
+    PlayerInputState const second = buffer.consume();
+    EXPECT_FALSE(second.intents.melee_pressed) << "the melee latch failed to clear";
+    EXPECT_FALSE(second.intents.reload_pressed) << "the reload latch failed to clear";
+}
+
 TEST(LatchedInputBufferTest, AllButtonsLatch) {
     LatchedInputBuffer buffer;
     PlayerInputState tap = idle();
