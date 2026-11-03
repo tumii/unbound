@@ -897,6 +897,7 @@ cc_library(
         "//unbound/game:loadout_stats",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
+        "//unbound/game:weapon_ttk",
         ":loadout_screen_row",
     ],
 )
@@ -914,6 +915,8 @@ cc_test(
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/game:loadout_stats",
+        "//unbound/game:sign_text",
+        "//unbound/game:weapon_ttk",
         "//unbound/kinematics:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

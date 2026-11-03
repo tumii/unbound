@@ -116,6 +116,24 @@ class WeaponsTest(unittest.TestCase):
             self.assertTrue(close(row['blast_delay_s'], game['blast_delay_s']), row['name'])
             self.assertEqual(row['blast_delay_ticks'], game['blast_delay_ticks'], row['name'])
 
+    def test_splash_dps_directly_follows_dps(self):
+        for row, _ in self.rows():
+            keys = list(row)
+            self.assertEqual(keys.index('splash_dps'), keys.index('dps') + 1, row['name'])
+
+    def test_dps_and_splash_dps_are_exactly_the_games_whole_numbers(self):
+        for row, game in self.rows():
+            for key in ('dps', 'splash_dps'):
+                self.assertIs(type(row[key]), int, (row['name'], key))
+                self.assertEqual(row[key], game[key], (row['name'], key))
+        self.assertTrue(any(row['splash_dps'] > 0 for row, _ in self.rows()))
+        self.assertTrue(any(row['dps'] > 0 and row['splash_dps'] == 0 for row, _ in self.rows()))
+
+    def test_splash_dps_is_zero_off_the_slot_rows(self):
+        for row, _ in self.rows():
+            if not row['graphed']:
+                self.assertEqual(row['splash_dps'], 0, row['name'])
+
 
 if __name__ == '__main__':
     unittest.main()

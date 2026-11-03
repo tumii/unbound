@@ -10,8 +10,7 @@
 // One rule every weapon's nominal damage per second derives from --
 // the disc launcher S is the 100% reference, a size factor and a damage-profile factor rate
 // everything else. DATA/ALGORITHM leaf only: reads weapon::WeaponDescription/weapon::ProjectileType
-// tables, never the simulation kernel; app/loadout_stats.hpp's dps readout and a rating test both
-// call nominalDps.
+// tables, never the simulation kernel; the rating test reads nominalDps.
 namespace unbound {
 inline namespace game {
 
