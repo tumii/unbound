@@ -1,0 +1,43 @@
+# Run log: short fix series (2026-11-03)
+
+Next: D8, O3
+
+Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags.
+
+## Decisions taken without the developer
+
+- D1: "The just landed short fix series" read as the three `Status: ready` plans; `PLAN-runway.md` is not run. All four plan files were committed to `main` before the run (aee2109); your uncommitted `docs/backlog/` edits stay untouched.
+- D2: Wrist-laser-reload and match-rules-1 run in parallel (disjoint files: kinematics/animation against rules/server/app).
+- D3: Match-rules-2 starts after match-rules-1 merges, as its status line says.
+- D4: Match-rules-1 round 1 keeps the plan's tie rule (O1) but fixes agent id 0 (the ego) colliding with subject 0 ("nobody"), which handed an ego win at the kill limit to the top scorer.
+- D5: The wrist-laser coder committed its `.handover/` report to the branch (gitignored); the file was dropped inside the merge commit instead of a fix round. Merges went around your uncommitted `docs/backlog/` edits and the planner's uncommitted `PLAN-runway.md` and `PLAN-oob-query-token.md`; no merge touches them.
+- D6: Match-rules-2 ran no art critic: nothing it changes is visible to the scene viewer (spawn refusals are chat, flag resets happen at go-live); P-MOD-33/50/51 cover it.
+- D7: Your issue cleanup (`claude/hopeful-heisenberg-82zkf0`, one commit cut from this morning's main) was merged with `--no-ff` after the series as asked (e571309): issues 26-08-04-12 and 26-09-02-00, which it edited, stay closed as on main; 26-10-21-14 keeps main's newer text (its (b) was settled on main, the branch only reworded the old (a)). No code link dangles; 544 unit + 2 smoke green.
+
+## Open points for the developer
+
+- O1: Arena tie at the kill limit: when two players reach `score_limit` in the same step with equal tallies, the match ends and the summary names the damage-weighted top scorer, who can be one of the tied players or someone below the limit. This is what match-rules-1 specifies; say if a tie should name nobody or go to sudden death instead.
+- O2: `.git/config.lock` (empty, read-only, dated 28 October) is still there; every `git config` write fails ("could not lock config file"), which so far only cost the branch-config cleanup on `git branch -d`. Remove it when no git process runs (your watch item `watch-git-lock-and-worktrees.md`).
+
+## Plans
+
+### wrist-laser-reload
+The wrist laser is off while the left hand is busy (lance out, swing, draw, pistol magazine change, shotgun break), every carrier included, and comes back after a fresh warm-up. One review round with no defect: the only must-fix was the committed journal (D5); the tester's smoke needed one unused-deps allowlist line. The art critic passed all 30 shots; its taste items (first-person reload hand out of frame, swing trail over the returned beam, shotgun and pistol alike at 720p, a white sliver beside the first-person forearm) and the mortar occluder are in the merge summary and issue 26-09-07-00 (d).
+MERGED 9dc5367, 543 unit + 2 smoke.
+Checklist: STATUS touched (Weapons: wrist laser bullet); issues touched (26-11-03-10 closed by the coder, no dangling link; 26-09-07-00 gains (d)); PLAYTEST touched (P-WPN-53 added); KEYS unchanged (no binding); MAP touched (kinematics `left_hand.hpp` entry, animation `weapon_progress.hpp` line); plan deleted; worktree and branch removed; journal dropped in the merge.
+
+### match-rules-1-scores-and-local-respawn
+An arena match now ends when one player's kills reach the limit and names that player, the ego included; teamless lives never end a match; local play respawns only the ego, in place, so the clock and lives go on. Round 1 fixed one plan-level defect (agent id 0 = ego doubled as "no subject", handing an ego win to the top scorer) plus two stale comments; the tie rule stays as planned (O1). Nits left: the 300 threshold literal in two server tests, a slice test that checks only x/y, teamless non-kill scoring no longer ending by score limit (no preset reaches it).
+MERGED f4076e6, 544 unit + 2 smoke.
+Checklist: STATUS touched (Game modes: teamless kills and lives; Server: local respawn); issues touched (26-10-28-12, 26-10-29-01, 26-10-29-00, 26-08-04-12 closed by the coder, no dangling link; 26-11-03-18 bots never respawn filed and linked in `session.cpp`); PLAYTEST touched (P-MOD-29 arena leg, P-MOD-31 local, P-MOD-49 added); KEYS unchanged (no binding); MAP touched (app `local_respawn.hpp`); plan deleted; worktree and branch removed; no journals.
+
+### match-rules-2-spawn-gate-and-flags
+A team at 0 lives gets no body in live, first spawns included; in a mode with teams nobody gets a body before a team pick (joiners hear "pick a team first", the host starts bodiless); going live from warmup sends flags home in every mode and frees each carrier's arm. One round, header text only (two `game_host.hpp` sentences the new gate made false, plus the tick step order as a confirmed contract gap), so it does not count against the budget. Nit left: an unused `peer_now_ticks` local in `game_host_test.cc`; the host still records its spawn marker while spectating, harmless today because the funnel never asks before a team pick.
+MERGED 9bcbc53, 544 unit + 2 smoke.
+Checklist: STATUS touched (Game modes: go-live flag reset; Server: spawn gate and team pick first); issues touched (26-10-29-02, 26-10-29-03, 26-10-28-13, 26-10-28-14, 26-10-29-08 closed by the coder, no dangling code link; your backlog draft and the planner's runway still name them; 26-11-03-19 filed and linked in `game_server.cpp`); PLAYTEST touched (P-MOD-33 extended, P-MOD-34 note dropped, P-MOD-50/51 added); KEYS unchanged (no binding); MAP unchanged (headers modified only, nothing in MAP named the renamed `clearStatsMemoryWindows`); plan deleted; worktree and branch removed; no journals.
+
+## Points of attention
+
+- Plans: match-rules-1 carried a design defect into review (agent id 0, the ego, doubled as "no subject"); the planner's ready check could ask of every sentinel value whether it collides with a valid id. Match-rules-2's test contract built a `k_no_lives` case that cannot exist (a lone ego at 0 lives makes its team out and ends live), and wrist-laser's acceptance criterion asked for more suits than its test contract.
+- Agent files: a coder committed its `.handover/` report to the branch, though `.handover/` is gitignored (it used `git add -f` or similar); the coder contract could say journals are never committed. The tester's guard keeps it from reading `tests/stress/`, so test-support rewrites there need the reviewer to audit them.
+- Tools: entering one coder's worktree with `EnterWorktree` while another worktree's agent was live made the other worktree read-only for that agent (a tester committed outside the sandbox once); and from inside a worktree the main checkout's `generated/` is read-only for the sandbox, so scene viewer output and its script copy had to go through unsandboxed commands. Running reviewers without entering their worktree worked.
