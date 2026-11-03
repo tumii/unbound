@@ -11,7 +11,7 @@ Developer, in the planning session: "Warmup s is the minimum overall, after vote
 Concept sources: none. No deviation file applies.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Part 7 of the commands series (the ready layers are listed in `PLAN-commands-4-ready-state.md`).
+Part 7 of the commands series (plans 4 and 6 have landed: the ready state in `rules/match.hpp`, `k_countdown` in `game/match_event.hpp`).
 
 Decisions taken with the developer:
 - With humans on teams, warmup ends only after `readyPassed` (plan 4), then a 3 s countdown announced 3, 2, 1. The whole warmup is never shorter than `warmup_s`.
