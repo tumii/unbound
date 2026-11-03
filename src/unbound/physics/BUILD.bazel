@@ -1498,6 +1498,32 @@ cc_test(
     ],
 )
 
+# resolveSpeedLanceHits, step()'s hold-to-deploy rule and a stepWorld lance charge.
+cc_test(
+    name = "speed_lance_test",
+    srcs = ["speed_lance_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:armor_hit",
+        "//unbound/game:speed_lance",
+        "//unbound/kinematics:constraint",
+        "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The wrist crossbows through stepWorld: one shot, reload, off-hand rate, sticky ex-tip blast.
 cc_test(
     name = "wrist_crossbow_test",
