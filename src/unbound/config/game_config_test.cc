@@ -2044,13 +2044,10 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
 }
 
 // The server's match rules come from the named preset, with only deliberately
-// set options on top -- the default config must still be plain roam.
+// set options on top -- the default config is the plain duel preset.
 TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     GameConfig config;
-    ModeRules const roam = modeRulesFromConfig(config);
-    EXPECT_EQ(roam.kind, ModeKind::k_roam);
-    EXPECT_EQ(roam.team_count, 0);
-    EXPECT_FALSE(roam.friendly_fire);
+    EXPECT_EQ(modeRulesFromConfig(config), rulesFor(ModeKind::k_duel));
 
     config.game_mode = "tdm";
     config.team_count = 3;
