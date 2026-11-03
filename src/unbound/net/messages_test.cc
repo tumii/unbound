@@ -1094,6 +1094,29 @@ TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDeta
 
 // MatchEventKind has k_flag_dropped (12) -- it round-trips with a
 // non-zero detail (0 dropped / 1 thrown) and decode still rejects anything past the top.
+TEST(MessagesTest, MatchEventCountdownRoundTripsEachValueAndTheKindAfterItIsRejected) {
+    for (std::int32_t const value : {3, 2, 1, 0}) {
+        MatchEventData sent;
+        sent.kind = MatchEventKind::k_countdown;
+        sent.round_index = 4;
+        sent.value = value;
+        std::vector<std::byte> const datagram = encodeMatchEvent(sent);
+        MatchEventData const got = decodeMatchEvent(datagram);
+        EXPECT_EQ(got.kind, MatchEventKind::k_countdown);
+        EXPECT_EQ(got.round_index, 4u);
+        EXPECT_EQ(got.value, value);
+        EXPECT_EQ(got.subject_agent, 0u);
+        EXPECT_EQ(got.other_agent, 0u);
+        EXPECT_EQ(got.winner_team, 0);
+        EXPECT_EQ(got.detail, 0);
+
+        std::vector<std::byte> bad_kind = datagram;
+        bad_kind[1] =
+            static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_countdown) + 1);
+        EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
+    }
+}
+
 TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsAKindPastTheLast) {
     MatchEventData const dropped{MatchEventKind::k_flag_dropped, 5, 11, 0, 2, /*detail=*/0};
     MatchEventData const dropped_got = decodeMatchEvent(encodeMatchEvent(dropped));

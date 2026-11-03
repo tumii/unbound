@@ -534,6 +534,21 @@ TEST(EventLogLineForTest, MapEndReturnsNulloptForEveryViewer) {
     }
 }
 
+// the banner announces the countdown; the feed stays silent for every viewer and value.
+TEST(EventLogLineForTest, CountdownReturnsNulloptForEveryViewer) {
+    EventActors const actors{"", "", 0, 0, ""};
+    for (std::int32_t const value : {3, 2, 1, 0}) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_countdown;
+        event.value = value;
+        for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+            EXPECT_FALSE(
+                eventLogLineFor(event, 5, team, actors, render::SpeedUnit::k_kmh).has_value())
+                << value;
+        }
+    }
+}
+
 // -- eventLogAlpha ----------------------------------------------------------------------------
 
 TEST(EventLogAlphaTest, HoldsAtOneThenFadesLinearlyToZeroAndClampsNegativeAgeToOne) {
