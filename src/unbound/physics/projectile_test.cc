@@ -1220,6 +1220,7 @@ TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrSh
 TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFlagDrop) {
     std::vector<ProjectileState> rounds = {
         grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
+    rounds[0].spawn.owner_team = 3;  // fired by team 3
 
     std::vector<PlayerState> agents(2, freshAgent());
     agents[0].spawn.agent_id = 2;
@@ -1246,6 +1247,7 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFla
 TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffReportsNoShieldBlock) {
     std::vector<ProjectileState> rounds = {
         grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
+    rounds[0].spawn.owner_team = 3;  // fired by team 3
 
     std::vector<PlayerState> agents(2, freshAgent());
     agents[0].spawn.agent_id = 2;
@@ -1275,6 +1277,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
         std::vector<ProjectileState> rounds(1);
         rounds[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
         rounds[0].spawn.owner = 7;
+        rounds[0].spawn.owner_team = shooter_team;
         rounds[0].live.position = Vec3Point<ExactLength>{
             static_cast<Millimeters>(
                 asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
@@ -1288,7 +1291,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
         agents[0].spawn.team_id = target_team;
         agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         agents[0].live.body.prev_position = agents[0].live.body.position;
-        // The shooter itself, far away -- only there to give owner 7 a team.
+        // The shooter itself, far away.
         agents[1].spawn.agent_id = 7;
         agents[1].spawn.team_id = shooter_team;
         agents[1].live.body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
@@ -1305,6 +1308,77 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
     EXPECT_GT(shoot(3, 3, /*friendly_fire=*/true), 0);
     EXPECT_GT(shoot(3, 1, /*friendly_fire=*/false), 0);
     EXPECT_GT(shoot(0, 0, /*friendly_fire=*/false), 0);  // FFA: never suppressed
+}
+
+// Round allegiance: a round's direct-hit gate uses its stored owner_team, so the firer switching
+// team or leaving the field after firing changes nothing (the midair mark: midair_test.cc).
+namespace {
+
+enum class FirerAfterFiring { k_stays, k_switched_team, k_left_field };
+
+struct AllegianceHit {
+    std::int32_t damage = 0;  // shield taken off the target
+};
+
+// One team-1 round, friendly fire off, on a target of `target_team` (agent id 2); the
+// firer (id 7) is on team 1, on team 2, or absent per `firer`. `self_hit` makes the target the
+// round's own owner.
+AllegianceHit hitAfterFiring(std::uint8_t target_team, FirerAfterFiring firer,
+                             bool self_hit = false) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    rounds[0].spawn.owner = self_hit ? 2 : 7;
+    rounds[0].spawn.owner_team = 1;
+    rounds[0].live.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
+    rounds[0].live.prev_position = rounds[0].live.position;
+    rounds[0].live.velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1, freshAgent());
+    agents[0].spawn.agent_id = 2;
+    agents[0].spawn.team_id = target_team;
+    agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].live.body.prev_position = agents[0].live.body.position;
+    if (firer != FirerAfterFiring::k_left_field && !self_hit) {
+        PlayerState shooter = freshAgent();
+        shooter.spawn.agent_id = 7;
+        shooter.spawn.team_id = firer == FirerAfterFiring::k_stays ? 1 : 2;
+        shooter.live.body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+        shooter.live.body.prev_position = shooter.live.body.position;
+        agents.push_back(shooter);
+    }
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
+                                /*friendly_fire=*/false);
+    EXPECT_TRUE(rounds[0].live.should_despawn);  // the round always connects
+    AllegianceHit hit;
+    hit.damage = k_shield_max_hitpoints - agents[0].live.vitals.shield;
+    return hit;
+}
+
+}  // namespace
+
+TEST(ResolveProjectileCollisionsTest, ARoundOnTheFirersOldTeamStaysHarmlessAfterTheFirerSwitches) {
+    EXPECT_EQ(hitAfterFiring(1, FirerAfterFiring::k_stays).damage, 0) << "baseline";
+    EXPECT_EQ(hitAfterFiring(1, FirerAfterFiring::k_switched_team).damage, 0);
+    EXPECT_EQ(hitAfterFiring(1, FirerAfterFiring::k_left_field).damage, 0);
+}
+
+TEST(ResolveProjectileCollisionsTest, ARoundOnTheFirersNewTeamStillDamagesAfterTheFirerSwitches) {
+    std::int32_t const baseline = hitAfterFiring(2, FirerAfterFiring::k_stays).damage;
+    ASSERT_GT(baseline, 0) << "test setup: an enemy hit must land";
+    EXPECT_EQ(hitAfterFiring(2, FirerAfterFiring::k_switched_team).damage, baseline);
+    EXPECT_EQ(hitAfterFiring(2, FirerAfterFiring::k_left_field).damage, baseline);
+}
+
+TEST(ResolveProjectileCollisionsTest, ASelfHitStillLandsWithFriendlyFireOff) {
+    EXPECT_GT(hitAfterFiring(1, FirerAfterFiring::k_stays, /*self_hit=*/true).damage, 0);
 }
 
 // With friendly fire off a penetrating hit on a teammate still pushes it by

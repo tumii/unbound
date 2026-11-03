@@ -291,6 +291,27 @@ TEST(StruckAgentTest, TeamMateWithFriendlyFireIsNotMidair) {
     EXPECT_FALSE(damage[0].midair);
 }
 
+// The midair mark reads the round's stored owner_team: an enemy hit stays a midair after the
+// firer joined the target's team or left the field.
+TEST(StruckAgentTest, MidairMarkKeepsTheRoundsTeamAfterTheFirerSwitchesOrLeaves) {
+    PlayerState t = flyingTarget();
+    t.spawn.team_id = 2;
+    PlayerState switched = agentAt(k_shooter, suit::SuitType::k_medium, -20'000.0, 0.0, 0.0, true);
+    switched.spawn.team_id = 2;  // fired as team 1, now the target's teammate
+    for (bool const firer_present : {true, false}) {
+        std::vector<PlayerState> agents = {t};
+        if (firer_present) agents.push_back(switched);
+        std::vector<ProjectileState> rounds = {roundSweepingInto(t, k_disc)};
+        rounds[0].spawn.owner_team = 1;
+        std::vector<DamageEvent> damage;
+        resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &rounds, &damage,
+                                    /*friendly_fire=*/false);
+        ASSERT_EQ(damage.size(), 1U) << "firer present " << firer_present;
+        EXPECT_GT(damage[0].amount, 0) << "firer present " << firer_present;
+        EXPECT_TRUE(damage[0].midair) << "firer present " << firer_present;
+    }
+}
+
 TEST(StruckAgentTest, StickyAttachLeavesItEmpty) {
     WeaponType const w = WeaponType::k_grenade_sticky_explosive;
     ContactResult const r = resolveAgainst(flyingTarget(), roundSweepingInto(flyingTarget(), w));

@@ -1700,7 +1700,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         --new_magazine_rounds[new_current_slot];
     }
 
-    // ISSUE 26-09-07-18 Developer decisions: grenade refill, own mines, throw
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
     // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.live.arm.item)
     // countdown; otherwise the running countdown just decays, granting one item back and
@@ -1852,12 +1851,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // throw" without exempting a throw already mid-swing, and for a flag specifically this is
     // the only thing that stops launchFlag's throw-speed launch from beating
     // dropFlagsOfOverchargedCarriers to it (both this tick, the throw loop before the drop pass
-    // in stepWorld's own order). The pouch/ammo decrement above already happened at COMMIT time
-    // and is never refunded (sunk cost, the same as a hand weapon's spent cooldown on a target
-    // that died first); `arm.cooldown_remaining` keeps counting down on its own schedule
-    // regardless, so the reload still completes on time and the arm is free for a genuinely new
-    // charge once cooldown reaches 0 AND overcharge has ended -- the missed release is simply
-    // never recovered, no projectile ever spawns for it.
+    // in stepWorld's own order). On that tick (armThrowRefunded) the cancelled throw is refunded:
+    // the pouch/mine-slot decrement paid at COMMIT time is given back (+1, capped at
+    // `full_capacity`) and `arm.cooldown_remaining` is cleared, so no projectile, deployable or
+    // flag throw spawns, the item is back in the pouch and the arm can commit a fresh charge as
+    // soon as overcharge ends. A cancelled grapple cast or flag throw is never refunded.
+    bool const throw_refunded = armThrowRefunded(prev, stepped_arm_cooldown);
     bool arm_releases_this_tick = !authored.applying() && armThrowGate(prev, stepped_arm_cooldown);
     for (AgentAction const* late_throw : authored.takeLate(ActionKind::k_arm_throw)) {
         if (authored.admit(late_throw, prev.live.arm.item != ArmItem::k_grapple && !overcharged)) {
@@ -1937,10 +1936,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.slots.spin_ns = new_spin;
     out.live.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
     out.live.arm.cooldown_remaining =
-        grapple_cut ? std::max<NanosecondI64>(
-                          arm_tick.cooldown,
-                          weapon::describe(weapon::WeaponType::k_grapple).cooldown - cut_lag)
-                    : arm_tick.cooldown;
+        throw_refunded ? fromNanos(0)
+        : grapple_cut  ? std::max<NanosecondI64>(
+                             arm_tick.cooldown,
+                             weapon::describe(weapon::WeaponType::k_grapple).cooldown - cut_lag)
+                       : arm_tick.cooldown;
     out.live.arm.item = prev.live.arm.item;
     out.spawn.arm_weapon = prev.spawn.arm_weapon;
     NanosecondI64 const decayed_overcharge =
@@ -1951,7 +1951,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                                   dashOverchargeNs(prev.spawn.suit_type) - authored.lagOf(&dash));
     }
     out.live.vitals.overcharge_remaining_ns = new_overcharge;
-    out.live.arm.items_ready = new_items_ready;
+    out.live.arm.items_ready = throw_refunded
+                                   ? std::min<std::uint8_t>(new_items_ready + 1, full_capacity)
+                                   : new_items_ready;
     out.live.arm.refill_remaining_ns = new_refill_remaining;
     out.live.grapple = prev.live.grapple;
     GrapplePhase const grapple_phase = prev.live.grapple.phase;

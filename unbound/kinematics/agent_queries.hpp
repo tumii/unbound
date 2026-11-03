@@ -22,7 +22,6 @@ namespace unbound {
 /// \brief Whether `state` is overcharged: `state.live.vitals.overcharge_remaining_ns > 0`. Pure.
 /// \detail What overcharge gates (no energy regen, an inert arm, a dropped flag) and on which
 ///   state each gate reads it is documented with `step()` (physics/physics_world.hpp).
-/// \todo ISSUE 26-09-07-18 Developer decisions: grenade refill, own mines, throw
 [[nodiscard]] constexpr bool isOvercharged(PlayerState const& state) {
     return state.live.vitals.overcharge_remaining_ns > 0 * ns;
 }
