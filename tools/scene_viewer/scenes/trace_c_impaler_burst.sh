@@ -7,8 +7,8 @@
 # 1000ms. The impaler M's magazine is 4 rounds at a 150ms burst interval and a 750ms reload: shots
 # fire at 50/200/350/500ms (ticks 5/20/35/50), all before tick 100, then rounds hit 0 and the reload
 # starts the following tick (51), finishing around tick 126 -- so no 5th shot can fire before
-# fire_hold itself stops at tick 105. Expect exactly 4 `event fire` lines, all with tick < 100. Run `bazel build
-# //tools/scene_viewer` first; this only runs the already-built binary.
+# fire_hold itself stops at tick 105. Expect exactly 4 `event fire` lines, all with tick < 100.
+# Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 #
 # `--trace -` and `--verify-determinism` cannot share one invocation (parseSceneArgs rejects it --
 # the two runs would otherwise interleave their trace text on stdout), so this script demonstrates

@@ -208,15 +208,13 @@ cc_library(
     ],
 )
 
-# weapon_rating.hpp's own Test contract -- the size/profile
-# factor tables, nominalShotDamage/nominalDps against the tables they read, ratingApplies' exempt
-# set, and the rating test itself (every ratingApplies row within k_rating_tolerance of targetDps).
 cc_test(
     name = "weapon_family_test",
     srcs = ["weapon_family_test.cc"],
     deps = [
         ":damage",
         ":direct_hit",
+        "//unbound/common:extension",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/test_support:quantity_matchers",
@@ -225,6 +223,9 @@ cc_test(
     ],
 )
 
+# weapon_rating.hpp's own Test contract -- the size/profile
+# factor tables, nominalShotDamage/nominalDps against the tables they read, ratingApplies' exempt
+# set, and the rating test itself (every ratingApplies row within k_rating_tolerance of targetDps).
 cc_test(
     name = "weapon_rating_test",
     srcs = ["weapon_rating_test.cc"],
