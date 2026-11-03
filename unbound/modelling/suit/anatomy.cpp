@@ -42,7 +42,6 @@ double smoothMin(double x, double y, double k) {
 
 }  // namespace
 
-// ISSUE 26-10-06-01 Decide and fix anatomy proportions and readability
 BodyPart anatomyHost(suit::SuitType suit, std::size_t part_index) {
     BodyPart part = suitCoreBody(suit)[part_index];
     BodyProportions const& p = suitGeometry(suit).body_proportions;
