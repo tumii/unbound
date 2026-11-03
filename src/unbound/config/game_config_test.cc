@@ -2043,14 +2043,19 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
     EXPECT_EQ(std::find(names.begin(), names.end(), "other"), names.end());
 }
 
+// The compiled fallback hosts the 1v1 duel on drop with no bots.
+TEST(GameConfigTest, DefaultMatchIsTheDuelOnDropWithNoBots) {
+    GameConfig const config;
+    EXPECT_EQ(config.map_path, "maps/drop.fpsmap");
+    EXPECT_EQ(config.game_mode, "duel");
+    EXPECT_EQ(config.bots, 0);
+}
+
 // The server's match rules come from the named preset, with only deliberately
-// set options on top -- the default config must still be plain roam.
+// set options on top -- the default config is the plain duel preset.
 TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     GameConfig config;
-    ModeRules const roam = modeRulesFromConfig(config);
-    EXPECT_EQ(roam.kind, ModeKind::k_roam);
-    EXPECT_EQ(roam.team_count, 0);
-    EXPECT_FALSE(roam.friendly_fire);
+    EXPECT_EQ(modeRulesFromConfig(config), rulesFor(ModeKind::k_duel));
 
     config.game_mode = "tdm";
     config.team_count = 3;
