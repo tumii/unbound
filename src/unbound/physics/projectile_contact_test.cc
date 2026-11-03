@@ -28,6 +28,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
@@ -1192,6 +1193,133 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingARestingFlagRoundLea
     expectSamePosition(rounds[0].live.position, flag.live.position);
     EXPECT_EQ(rounds[0].live.motion, ProjectileMotion::k_stuck);
     EXPECT_FALSE(rounds[0].live.should_despawn);
+}
+
+// --- ProjectileScratch::rest_normal ---
+
+namespace {
+
+// flatFloor() with one unyawed wedge 4 m long rising 1 m along +x, its footprint on the floor.
+GameMap floorWithWedge() {
+    GameMap map = flatFloor();
+    StructurePrimitive wedge;
+    wedge.kind = StructureKind::k_wedge;
+    wedge.center_z_mm = 500.0;
+    wedge.half_x_mm = 2000.0;
+    wedge.half_y_mm = 2000.0;
+    wedge.half_z_mm = 500.0;
+    map.structures.push_back(wedge);
+    return map;
+}
+
+// The outward normal of that wedge's top face, from structure_primitive.hpp's geometry: the top
+// rises 2 * half_z over 2 * half_x along +x.
+Vec3<double> wedgeTopNormal() {
+    double const len = std::sqrt(1.0 * 1.0 + 4.0 * 4.0);
+    return Vec3<double>{-1.0 / len, 0.0, 4.0 / len};
+}
+
+void expectZeroNormal(Vec3<double> const& n) {
+    EXPECT_EQ(n.x, 0.0);
+    EXPECT_EQ(n.y, 0.0);
+    EXPECT_EQ(n.z, 0.0);
+}
+
+void expectNormalNear(Vec3<double> const& expected, Vec3<double> const& actual) {
+    EXPECT_NEAR(actual.x, expected.x, 1e-9);
+    EXPECT_NEAR(actual.y, expected.y, 1e-9);
+    EXPECT_NEAR(actual.z, expected.z, 1e-9);
+}
+
+}  // namespace
+
+TEST(StepProjectileRestNormalTest, FlagRoundOnFlatGroundRestsWithUpNormalAndZeroBefore) {
+    GameMap const map = flatFloor();
+    ProjectileState p = flagRound();
+    p.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    p.live.prev_position = p.live.position;
+
+    std::int64_t now = 0;
+    for (int tick = 0; tick < 200 && p.live.motion == ProjectileMotion::k_free; ++tick) {
+        now += k_tick;
+        p = stepProjectile(p, map, at(now));
+        if (p.live.motion == ProjectileMotion::k_free) expectZeroNormal(p.scratch.rest_normal);
+    }
+    ASSERT_EQ(p.live.motion, ProjectileMotion::k_stuck);
+    ASSERT_TRUE(p.scratch.stuck_this_tick);
+    expectNormalNear(Vec3<double>{0.0, 0.0, 1.0}, p.scratch.rest_normal);
+}
+
+TEST(StepProjectileRestNormalTest, FlagRoundOnAWalkableWedgeTopRestsWithThatTopsNormal) {
+    ASSERT_GE(wedgeTopNormal().z, k_walk_support_cos) << "setup: the wedge top is a floor";
+    GameMap const map = floorWithWedge();
+    ProjectileState p = flagRound();
+    p.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    p.live.prev_position = p.live.position;
+
+    std::int64_t now = 0;
+    for (int tick = 0; tick < 200 && p.live.motion == ProjectileMotion::k_free; ++tick) {
+        now += k_tick;
+        p = stepProjectile(p, map, at(now));
+    }
+    ASSERT_EQ(p.live.motion, ProjectileMotion::k_stuck);
+    EXPECT_GT(toMillimeters(p.live.position.z), 400)
+        << "setup: resting on the wedge, not the floor";
+    expectNormalNear(wedgeTopNormal(), p.scratch.rest_normal);
+}
+
+// verticalSideCavern: a vertical wall face at x = +7800 mm.
+TEST(StepProjectileRestNormalTest, FlagRoundStrikingAVerticalWallHasNoRestNormal) {
+    GameMap const map = verticalSideCavern();
+    ProjectileState p = flagRound();
+    p.live.position = Vec3Point<ExactLength>{7000 * mm, 0 * mm, 2000 * mm};
+    p.live.prev_position = p.live.position;
+    p.live.velocity = Vec3<ExactSpeed>{20'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::int64_t now = 0;
+    bool hit_wall = false;
+    for (int tick = 0; tick < 500 && !hit_wall; ++tick) {
+        now += k_tick;
+        p = stepProjectile(p, map, at(now));
+        if (p.live.velocity.x <= 0 * mm / s) hit_wall = true;
+        ASSERT_EQ(p.live.motion, ProjectileMotion::k_free) << "tick " << tick;
+        expectZeroNormal(p.scratch.rest_normal);
+    }
+    ASSERT_TRUE(hit_wall) << "setup: the round never reached the wall";
+}
+
+TEST(StepProjectileRestNormalTest, FlagRoundAlreadyAtRestHasNoRestNormal) {
+    GameMap const map = flatFloor();
+    ProjectileState p = flagRound();
+    p.live.motion = ProjectileMotion::k_stuck;
+    p.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, flagRoundRadiusMm() * mm};
+    p.live.prev_position = p.live.position;
+    p.scratch.rest_normal = Vec3<double>{0.0, 0.0, 1.0};  // a leftover from an earlier call
+
+    ProjectileState const next = stepProjectile(p, map, at(k_tick));
+
+    ASSERT_EQ(next.live.motion, ProjectileMotion::k_stuck);
+    expectZeroNormal(next.scratch.rest_normal);
+}
+
+TEST(StepProjectileRestNormalTest, FlagRoundHeldByTheContainmentBackstopRestsWithUpNormal) {
+    GameMap const map = flatFloor();  // solid below z == 0
+    ProjectileState p = flagRound();
+    p.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, -3000 * mm};
+    p.live.prev_position = p.live.position;
+
+    ProjectileState const next = stepProjectile(p, map, at(k_tick));
+
+    ASSERT_EQ(next.live.motion, ProjectileMotion::k_stuck);
+    expectNormalNear(Vec3<double>{0.0, 0.0, 1.0}, next.scratch.rest_normal);
+}
+
+TEST(StepProjectileRestNormalTest, StickyRoundStickingToTheGroundHasNoRestNormal) {
+    GameMap const map = flatFloor();
+    ProjectileState const next =
+        stepProjectile(fallingOntoFloor(WeaponType::k_impaler_ex_s), map, at(0));
+    ASSERT_EQ(next.live.motion, ProjectileMotion::k_stuck);
+    expectZeroNormal(next.scratch.rest_normal);
 }
 
 // --- Fuse::arm_delay, ContactRule::armed, the unarmed agent bounce ---
