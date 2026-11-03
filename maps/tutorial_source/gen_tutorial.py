@@ -178,7 +178,7 @@ CLUSTER_ROWS = ("ground_mine_%s", "mine_%s", "grenade_sticky_%s", "grenade_impac
                 "grenade_bouncy_%s")
 CLUSTER_Y0 = -30.0
 CLUSTER_DY = 8.0
-MELEE_ROW = {"melee": "impulse", "shock_lance": "shock"}
+MELEE_ROW = {"speed_lance": "explosive", "melee": "impulse", "shock_lance": "shock"}
 WEST_LINE_INSET = 4.0
 WEST_LINE_Y0 = -30.0
 WEST_LINE_DY = 6.0
@@ -1252,7 +1252,7 @@ def booths():
     CLUSTER_PAYLOADS entry west to east, BOOTH_DX apart and centred on the medium floor's x
     middle, one row per CLUSTER_ROWS entry north to south from CLUSTER_Y0, CLUSTER_DY apart
     (each row west to east); then the melee row one CLUSTER_DY further south, each MELEE_ROW
-    weapon in its payload's column. Then the west line, facing east, WEST_LINE_INSET east of
+    weapon in the cluster column it names. Then the west line, facing east, WEST_LINE_INSET east of
     the hall's west wall from WEST_LINE_Y0 southward WEST_LINE_DY apart: WEST_LINE_BOOTHS, then
     ARM_BOOTH_PREFIX + each SIZED_WEAPONS entry + "_s". Last the niche booth NICHE_BOOTH in the
     north wall's alcove (centre NICHE_X's middle, SW_Y1 + NICHE_DEPTH / 2, floor NICHE_FLOOR_Z),
