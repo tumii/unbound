@@ -110,7 +110,10 @@ namespace unbound {
 ///   explode this tick.
 /// \pre `mine.spawn.kind == k_mine`; `dt > 0`.
 /// \detail No friend-or-foe: every agent with `armor > 0` and `spawn_hold_remaining_ns == 0`
-///   counts -- the placer, their teammates and every enemy alike. `ds` = the smallest
+///   counts -- the placer, their teammates and every enemy alike. The placer gets no grace: a
+///   placer still inside the capture radius when the mine arms (`k_mine_arm_delay_ns` after it
+///   lands) is tracked like anyone else and sets the mine off by walking out, so it has to leave
+///   before the mine arms. `ds` = the smallest
 ///   `mineSurfaceDistanceMm(mine.spawn.center, agent)` over the qualifying agents, int mm, ties
 ///   toward the lower agent index (or none with no such agent at all). Only this single nearest
 ///   agent is tracked: while agent A stays nearest and does not retreat, another agent B passing
