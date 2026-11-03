@@ -18,11 +18,15 @@
 // press), flight time excluded, in a free-heading world (no slice clamp; a clamped session
 // projects the round onto its slice and can deal slightly less impact damage). Times are on the
 // sim's tick grid
-// (k_physics_tick_ns). Pure functions of the weapon, suit, shield and damage tables; the info page
+// (k_weapon_tick_ns). Pure functions of the weapon, suit, shield and damage tables; the info page
 // reads them through tools/info_stats; weapon_ttk_sim_test proves them against stepWorld.
 // ISSUE 26-10-28-10 Time to kill is not modelled for mortar at arming range, melee swings and the
 // railgun pouch
 namespace unbound {
+
+/// \brief The simulation tick the weapon schedules sit on: 10 ms. `//unbound/game` cannot reach
+///   `k_physics_tick_ns`; physics pins the equality with a static_assert.
+inline constexpr std::int64_t k_weapon_tick_ns = 10'000'000;
 
 /// \brief What one pellet of a weapon deals on a centre-mass direct hit, split the way the sim
 ///   applies it.
@@ -35,7 +39,7 @@ struct DirectHit {
     std::uint8_t pellets = 0;            ///< weapon::describe(t).firing.pellets
 };
 
-/// \brief Whole ticks covering `duration`: `ceil(duration / k_physics_tick_ns)`, 0 for a
+/// \brief Whole ticks covering `duration`: `ceil(duration / k_weapon_tick_ns)`, 0 for a
 ///   non-positive duration. Pure.
 [[nodiscard]] std::int64_t ticksCovering(NanosecondI64 duration);
 
@@ -83,7 +87,7 @@ struct DirectHit {
 /// \detail `offset(0) = max(0, ceil(weaponSpinup(t) / tick) - 1)`; `offset(k+1) - offset(k)` is
 ///   `1 + ceil(magazineReload(t) / tick)` when `magazineRounds(t) > 0` and
 ///   `(k + 1) % magazineRounds(t) == 0` (the shot that empties the magazine; the reload starts on
-///   the next tick), else `ceil(describe(t).cooldown / tick)`; tick = k_physics_tick_ns. So the
+///   the next tick), else `ceil(describe(t).cooldown / tick)`; tick = k_weapon_tick_ns. So the
 ///   schedule is periodic with period `magazineRounds(t)` shots for a magazine row and evenly
 ///   spaced otherwise. Pure.
 /// \pre `t < weapon::WeaponType::k_count`.

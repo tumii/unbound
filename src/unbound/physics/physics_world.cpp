@@ -30,6 +30,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -43,6 +44,8 @@ namespace unbound {
 
 static_assert(toNanos(k_slot_switch_granularity) == k_physics_tick_ns,
               "slotSwitchDuration rounds to 10 ms, which must be one physics tick");
+static_assert(k_weapon_tick_ns == k_physics_tick_ns,
+              "the weapon schedules sit on the physics tick");
 
 namespace {
 
