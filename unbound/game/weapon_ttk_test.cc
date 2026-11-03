@@ -1,4 +1,4 @@
-#include "unbound/kinematics/weapon_ttk.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 
 #include <gtest/gtest.h>
 
@@ -23,7 +23,6 @@
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/weapon_rating.hpp"
-#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 namespace {

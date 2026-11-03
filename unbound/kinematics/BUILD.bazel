@@ -385,36 +385,3 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
-
-cc_library(
-    name = "weapon_ttk",
-    srcs = ["weapon_ttk.cpp"],
-    hdrs = ["weapon_ttk.hpp"],
-    deps = [
-        "//unbound/common:extension",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:weapon",
-        "//unbound/game:armor_hit",
-        "//unbound/game:damage",
-        "//unbound/game:direct_hit",
-        "//unbound/game:shield",
-    ],
-)
-
-cc_test(
-    name = "weapon_ttk_test",
-    srcs = ["weapon_ttk_test.cc"],
-    deps = [
-        ":tuning",
-        ":weapon_ttk",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:armor_hit",
-        "//unbound/game:damage",
-        "//unbound/game:shield",
-        "//unbound/game:weapon_rating",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)

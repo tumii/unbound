@@ -1,4 +1,4 @@
-#include "unbound/kinematics/weapon_ttk.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 
 #include <algorithm>
 #include <cmath>

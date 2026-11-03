@@ -30,6 +30,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -37,7 +38,6 @@
 #include "unbound/kinematics/volume.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
-#include "unbound/kinematics/weapon_ttk.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 
 namespace unbound {

@@ -10,9 +10,9 @@
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/tuning.hpp"
-#include "unbound/kinematics/weapon_ttk.hpp"
 
 namespace {
 
