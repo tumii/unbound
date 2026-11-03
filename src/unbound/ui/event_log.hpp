@@ -121,16 +121,20 @@ namespace detail {
 ///     `weapon::WeaponType`, untinted (melee or "the world") otherwise; tone k_good if
 ///     other_agent == viewer_agent or other_team == viewer_team (numbered), k_bad if subject_team
 ///     == viewer_team (numbered), else neutral.
-///   - k_flag_taken: "[subject] grabbed the " + tinted "flag" + " with {speed} {unit}", speed via
-///     render::speedInUnit(event.value, speed_unit) rounded to the nearest integer; tone as
+///   - k_flag_taken: "[subject] grabbed the " (detail 0, from the stand), "[subject] picked up
+///     the " (detail 1, from the ground) or "[subject] caught the " (detail 2, in the air), then
+///     tinted "flag" + " with {speed} {unit}", speed via render::speedInUnit(event.value,
+///     speed_unit) rounded to the nearest integer; any other detail reads as 0. Tone as
 ///     detail::flagTone.
-///   - k_flag_returned/k_flag_captured: "[subject] returned/captured the " + tinted "flag"; with
-///     subject_agent == 0 (a timed return), "the " + tinted "flag" + " returned" instead, no name
-///     segment.
+///   - k_flag_returned: "[subject] returned the " + tinted "flag" when detail == 0 and
+///     "[subject] intercepted the " + tinted "flag" when detail == 2, for every subject id (0 is
+///     the host's ego); "the " + tinted "flag" + " returned" when detail == 1 (the return timer),
+///     no name segment; any other detail reads as 0. k_flag_captured: "[subject] captured the " +
+///     tinted "flag" for every subject id.
 ///   - k_flag_dropped: "[subject] dropped the " + tinted "flag" (detail == 0) or "[subject] threw
-///     the " + tinted "flag" (detail == 1); nullopt when subject_agent == 0. Tone as
-///     detail::flagTone (a drop reads exactly like a return: good for the flag's own team, bad for
-///     a numbered viewer on another team).
+///     the " + tinted "flag" (detail == 1), for every subject id. Tone as detail::flagTone (a drop
+///     reads exactly like a return: good for the flag's own team, bad for a numbered viewer on
+///     another team).
 ///   - k_player_joined: "[subject] connected"; k_player_left: "[subject] disconnected"; both
 ///     neutral.
 ///   - k_team_joined: "[subject] is spectating" when winner_team == k_spectator_team, else
@@ -195,31 +199,35 @@ namespace detail {
             std::string const speed_text =
                 std::to_string(static_cast<long long>(std::llround(speed))) + " " +
                 std::string(render::speedUnitCaption(speed_unit));
+            char const* const phrase = event.detail == 1   ? " picked up the "
+                                       : event.detail == 2 ? " caught the "
+                                                           : " grabbed the ";
             return EventLogLine{
                 {TextSegment{std::string(actors.subject_name), event.subject_agent},
-                 TextSegment{" grabbed the "}, flag_word, TextSegment{" with " + speed_text}},
+                 TextSegment{phrase}, flag_word, TextSegment{" with " + speed_text}},
                 flagTone(event.kind, viewer_team, event.winner_team)};
         }
         case MatchEventKind::k_flag_returned:
         case MatchEventKind::k_flag_captured: {
             TextSegment const flag_word = flagWordSegment(event.winner_team);
-            char const* const verb =
-                event.kind == MatchEventKind::k_flag_returned ? "returned" : "captured";
             AnnouncementTone const tone = flagTone(event.kind, viewer_team, event.winner_team);
-            if (event.subject_agent == 0) {
-                return EventLogLine{
-                    {TextSegment{"the "}, flag_word, TextSegment{std::string(" ") + verb}}, tone};
+            char const* verb = " captured the ";
+            if (event.kind == MatchEventKind::k_flag_returned) {
+                if (event.detail == 1) {
+                    return EventLogLine{{TextSegment{"the "}, flag_word, TextSegment{" returned"}},
+                                        tone};
+                }
+                verb = event.detail == 2 ? " intercepted the " : " returned the ";
             }
             return EventLogLine{{TextSegment{std::string(actors.subject_name), event.subject_agent},
-                                 TextSegment{std::string(" ") + verb + " the "}, flag_word},
+                                 TextSegment{verb}, flag_word},
                                 tone};
         }
         case MatchEventKind::k_flag_dropped: {
-            if (event.subject_agent == 0) return std::nullopt;
             TextSegment const flag_word = flagWordSegment(event.winner_team);
-            char const* const verb = event.detail == 1 ? "threw" : "dropped";
+            char const* const verb = event.detail == 1 ? " threw the " : " dropped the ";
             return EventLogLine{{TextSegment{std::string(actors.subject_name), event.subject_agent},
-                                 TextSegment{std::string(" ") + verb + " the "}, flag_word},
+                                 TextSegment{verb}, flag_word},
                                 flagTone(event.kind, viewer_team, event.winner_team)};
         }
         case MatchEventKind::k_player_joined:

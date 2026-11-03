@@ -326,9 +326,9 @@ TEST(EventLogLineForTest, FlagReturnedAndCapturedTextsAndTonesByViewerRelation) 
     }
 }
 
-// A timed return (subject_agent == 0) drops the name and its segment entirely.
+// A timed return (detail == 1) drops the name and its segment entirely.
 TEST(EventLogLineForTest, TimedFlagReturnDropsTheNameSegment) {
-    MatchEventData const timed = makeEvent(MatchEventKind::k_flag_returned, 0, 0, 2);
+    MatchEventData const timed = makeEvent(MatchEventKind::k_flag_returned, 0, 0, 2, 1);
     EventActors const actors{"agent", "", 0, 0, "red"};
     std::optional<EventLogLine> const line =
         eventLogLineFor(timed, 0, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
@@ -339,7 +339,7 @@ TEST(EventLogLineForTest, TimedFlagReturnDropsTheNameSegment) {
 
 // -- k_flag_dropped ---------------------------------------------------------------------------
 
-TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNulloptWithNoSubject) {
+TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNoSubjectStillReads) {
     EventActors const actors{"carrier", "", 0, 0, ""};
 
     MatchEventData const dropped =
@@ -376,7 +376,7 @@ TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNulloptWithNoSubject) 
 
     MatchEventData const no_subject =
         makeEvent(MatchEventKind::k_flag_dropped, /*subject=*/0, /*other=*/0, /*winner_team=*/2);
-    EXPECT_FALSE(eventLogLineFor(no_subject, 0, 0, actors, render::SpeedUnit::k_kmh).has_value());
+    EXPECT_TRUE(eventLogLineFor(no_subject, 0, 0, actors, render::SpeedUnit::k_kmh).has_value());
 }
 
 // Every real weapon::ProjectileType byte tints the kill weapon segment k_projectile with that exact
