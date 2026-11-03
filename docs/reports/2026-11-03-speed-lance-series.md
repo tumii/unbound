@@ -1,8 +1,8 @@
 # Run log: speed lance series (2026-11-03)
 
-Next: D8, O8
+Next: D8, O11
 
-Plans, in run order: speed-lance-1-wire, speed-lance-2-row, speed-lance-3-rules, speed-lance-4-sim, speed-lance-5-visuals (a draft at the start; finished by the planner after plan 4 lands).
+Plans, in run order: speed-lance-1-wire, speed-lance-2-row, speed-lance-3-rules, speed-lance-4-sim, speed-lance-5-visuals (a draft at the start; finished by the planner after plan 4 lands), speed-lance-6-hold (planned after plan 5 merged; its ready text was committed to `main` before its coder started).
 
 ## Decisions taken without the developer
 
@@ -23,6 +23,9 @@ Plans, in run order: speed-lance-1-wire, speed-lance-2-row, speed-lance-3-rules,
 - O5: On the ground the one-shot needs skiing: a non-skiing body at 96 m/s loses about 28 m/s in 4 ticks to run friction; a skiing charge at 1.15 times the one-shot speed kills a heavy in the test. P-WPN-50 says ski.
 - O6: Looking steeply down with the lance out, it runs through your own left leg and foot (ISSUE 26-11-03-09). The drawn lance is the hit zone, so a fix is a rule change: move the tuck, or bend the axis away from the body below some pitch. Also relevant to plan 6's hold.
 - O7: The rings barely read at 20 m and not at 40 m, a black player colour never lights them, and from the wielder's eye the three bands may merge (ISSUE 26-11-03-08; P-WPN-51 checks the eye and the 20-40 m view).
+- O8: With the heavy's mortar current the wrist laser stays on while the lance is out; its beam now starts at the left hand on the lance, and in first person draws a second line to the crosshair beside the tip (ISSUE 26-11-03-10: laser off while out, or its own source?).
+- O9: The side arm's rest on the right forearm lies across the chest while the lance is out, so every front view reads as a gun held across the body (ISSUE 26-11-03-11: accept and reword P-WPN-52, or move the rest).
+- O10: `.git/config.lock` is an empty stale lock from 2026-10-28; `git branch -d` warns it cannot update `.git/config`. Not mine to remove; delete it if no git process of yours holds it.
 
 ## Plans
 
@@ -56,6 +59,12 @@ Both renderers draw the deployed lance on the sim's hit axis, tip on the crossha
 MERGED 9e0073c, 538 tests + 2 smoke.
 Checklist: STATUS touched (melee bullet; 45.8 KB, under 45 KiB); issues touched (26-11-03-08 ring readability and 26-11-03-09 lance through own leg filed with links, 26-09-15-12 (d) viewer first-person gap, 26-10-03-00 (b) heavy chest and knee ovals); PLAYTEST touched (P-WPN-50 Known line, P-WPN-51); KEYS unchanged; MAP touched (animation `speed_lance_pose.hpp`, `speedLanceOut`); plan deleted; worktree and branch removed; no journals.
 
+### speed-lance-6-hold
+
+With the lance out both hands hold it (left fist under the shaft ahead of the shoulder, right hand cradling a hand's width ahead), every gun goes to its rest, no reload or laser arm plays, and the scene viewer gained `melee` and `melee_hold`; the own-leg clip is accepted. No fix round: reviewer mergeable with four nits, tester no contract gaps, critic mergeable after one extra batch (left side, top, remote agent, turn), its two should-fix items filed (O8, O9).
+MERGED 351bba2, 540 tests + 2 smoke.
+Checklist: STATUS touched (melee definitions line); issues touched (26-11-03-09 closed by the coder, 26-09-15-12 (c) narrowed to the combo, 26-11-03-10/11/12 filed with links); PLAYTEST touched (P-WPN-50 Known line dropped, P-WPN-51 leg line, P-WPN-52 added); KEYS unchanged (no binding); MAP touched (animation Arms and Weapons lines; headers modified only, none added or moved); plan deleted; worktree and branch removed; no journals (scratch only).
+
 ## Points of attention
 
 - Plans that ask for a scene with a moving agent should give shot times only as a first guess: the coder cannot run the viewer, so I trace and retime; plan 5's own estimate missed drag.
@@ -63,3 +72,4 @@ Checklist: STATUS touched (melee bullet; 45.8 KB, under 45 KiB); issues touched 
 - `--camera first` ignores `--camera-agent`, so a first-person view at speed cannot be photographed.
 - A plan that adds a weapon must list the tutorial booth (plan 2) and the kernel identity re-pin when the wire changes.
 - A broken agent file (a YAML escape in `tester.md`) silently removes the agent type; check the frontmatter after editing.
+- An over-the-shoulder side camera sits on the suit's right, so a left-hand hold needs its own free-camera shots; plan the left side explicitly in any scene for the left arm.
