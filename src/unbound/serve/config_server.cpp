@@ -541,6 +541,7 @@ void splitAddress(std::string const& address, int default_port, std::string* hos
 // draws the server's token challenge, which the channel learns inside receive()), for at most
 // `budget_polls` polls. Returns `on_reply`'s result for the first `want` datagram it decodes, or
 // nullopt when the budget runs out; a datagram `on_reply` throws on is skipped as stray.
+// ISSUE 26-11-03-21 panel queries take two round trips.
 std::optional<std::string> awaitQueryReply(
     UdpChannel& channel, std::vector<std::byte> const& request, MessageType want, int budget_polls,
     std::function<std::string(std::vector<std::byte> const&)> const& on_reply) {
