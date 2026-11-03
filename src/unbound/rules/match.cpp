@@ -722,6 +722,7 @@ void MatchCall::advanceClock() {
                         return entry.second >= static_cast<std::int64_t>(m.rules.score_limit);
                     });
                     if (reached) {
+                        // ISSUE 26-11-03-20 a tied top tally should go to sudden death.
                         endContinuousMatch(std::nullopt, killLimitWinner(m).value_or(0));
                         break;
                     }

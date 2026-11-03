@@ -16,7 +16,7 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 
 ## Open points for the developer
 
-- O1: Arena tie at the kill limit: when two players reach `score_limit` in the same step with equal tallies, the match ends and the summary names the damage-weighted top scorer, who can be one of the tied players or someone below the limit. This is what match-rules-1 specifies; say if a tie should name nobody or go to sudden death instead.
+- O1: Arena tie at the kill limit: when two players reach `score_limit` in the same step with equal tallies, the match ends and the summary names the damage-weighted top scorer, who can be one of the tied players or someone below the limit. This is what match-rules-1 specifies; say if a tie should name nobody or go to sudden death instead. Answered: "sudden death"; filed as ISSUE 26-11-03-20 for a plan.
 - O2: `.git/config.lock` (empty, read-only, dated 28 October) is still there; every `git config` write fails ("could not lock config file"), which so far only cost the branch-config cleanup on `git branch -d`. Remove it when no git process runs (your watch item `watch-git-lock-and-worktrees.md`).
 
 ## Plans
