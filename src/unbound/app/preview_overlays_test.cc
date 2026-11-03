@@ -404,6 +404,25 @@ TEST(PreviewOverlayCacheTest, AnswersWhatBuildPreviewOverlaysWouldForTheSameFram
     expectOverlaysEqual(buildPreviewOverlays(in, egoColorScene(), k_palette), cached);
 }
 
+TEST(PreviewOverlayCacheTest, TheOwnBeamsHitIsTheCastsOnTheHeldLook) {
+    CacheScene const scene;
+    for (double const pitch : {0.0, 1.2}) {
+        PreviewFrame f = scene.frame();
+        setLaser(&f.ego, true);
+        f.held.view_pitch = pitchToQuantum(pitch);
+        double const yaw = yawFromQuantum(f.held.view_yaw);
+        double const look_pitch = pitchFromQuantum(f.held.view_pitch);
+        MarkerLaserHit const cast = castMarkerLaser(
+            previewWorld(f), *f.map, f.ego.spawn.agent_id, eyePointForLook(f.ego, yaw, look_pitch),
+            aimDirFromYawPitch(yaw, look_pitch), k_marker_laser_range_mm);
+        EXPECT_EQ(cast.hit, pitch == 0.0) << "fixture: level hits agent 1, steep is open sky";
+        PreviewOverlayCache cache;
+        PreviewOverlays const out = cache.update(f, egoColorScene(), k_palette);
+        ASSERT_TRUE(out.beam.has_value());
+        EXPECT_EQ(out.beam->hit, cast.hit) << "pitch " << pitch;
+    }
+}
+
 TEST(PreviewOverlayCacheTest, RepeatedFramesOfOneTickBuildThePathOnceAndCastTheBeamEachTime) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();

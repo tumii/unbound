@@ -183,12 +183,6 @@ TEST(CastMarkerLaserTest, MatchesCastLaserRayExcludingTheShooterWithTheMarkerSte
     }
 }
 
-}  // namespace
-}  // namespace unbound
-
-namespace unbound {
-namespace {
-
 TEST(CastMarkerLaserHitFlagTest, AnAgentHitSetsHitWithTheAgent) {
     GameMap const map = flatFloor();
     MarkerLaserHit const hit =
@@ -235,6 +229,33 @@ TEST(CastMarkerLaserHitFlagTest, AnAgentBeyondRangeClearsHit) {
     MarkerLaserHit const hit =
         castMarkerLaser(worldWith({agentAt(4, 5000)}), map, 0, k_eye, k_plus_x, 2000.0);
     EXPECT_FALSE(hit.hit);
+}
+
+// A solid hit's end lies on the clear side of the surface, within the documented tolerance.
+TEST(CastMarkerLaserSurfaceTest, AGroundHitEndsJustAboveTheFloor) {
+    GameMap const map = flatFloor();
+    MarkerLaserHit const hit =
+        castMarkerLaser(WorldState{}, map, 0, k_eye, Vec3<double>{0.0, 0.0, -1.0}, k_range_mm);
+    ASSERT_TRUE(hit.hit);
+    EXPECT_GE(hit.end.z, 0.0 * mm);
+    EXPECT_LE(hit.end.z, k_marker_laser_surface_tolerance_mm * mm);
+}
+
+TEST(CastMarkerLaserSurfaceTest, AWallHitEndsJustInFrontOfItsNearFace) {
+    GameMap map = flatFloor();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = 2500.0;
+    wall.center_z_mm = 1500.0;
+    wall.half_x_mm = 250.0;
+    wall.half_y_mm = 2000.0;
+    wall.half_z_mm = 1500.0;
+    map.structures.push_back(wall);
+    MarkerLaserHit const hit = castMarkerLaser(WorldState{}, map, 0, k_eye, k_plus_x, k_range_mm);
+    ASSERT_TRUE(hit.hit);
+    double const face_mm = wall.center_x_mm - wall.half_x_mm;
+    EXPECT_LE(hit.end.x, face_mm * mm);
+    EXPECT_GE(hit.end.x, (face_mm - k_marker_laser_surface_tolerance_mm) * mm);
 }
 
 }  // namespace
