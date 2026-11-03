@@ -33,6 +33,8 @@ inline constexpr std::size_t k_sign_wrap_columns = 14;
 ///   - k_suit_stats: six lines from `loadoutStats(defaultLoadout(suit))`: "ARMOR <armor_max>",
 ///     "SHIELD <shield_max>", "ENERGY <energy_max>", "REGEN <energy_regen_per_s>/S",
 ///     "MASS <round(mass_kg)> KG", "WEAPONS <weapon_slot_count>".
+///   `round(dps)` and `round(splash_dps)` are `shownDps`; every other `round` is `llround`; both
+///   round an exact tie half away from zero.
 ///   Each non-ASCII UTF-8 sequence of a table string becomes one space; any other byte outside
 ///   0x20..0x7E becomes a space too. Pure.
 /// \pre content.source == k_text implies non-empty text; a name source's non-empty `text` is

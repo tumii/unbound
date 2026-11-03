@@ -106,6 +106,11 @@ struct DirectHit {
 /// \pre `t < weapon::WeaponType::k_count`.
 [[nodiscard]] double sustainedSplashDps(weapon::WeaponType t);
 
+/// \brief The whole number every readout shows for the DPS value `dps`: `std::llround`, so an
+///   exact tie rounds half away from zero (562.5 shows 563). Every readout goes through this one
+///   rule. Pure.
+[[nodiscard]] std::int64_t shownDps(double dps);
+
 /// \brief The number of shots (for `k_melee`, swings) that kill a fresh `suit`.
 /// \detail For `isSlotDamageRow(t)` or `t == k_railgun`: walks shots in order on a full shield and
 ///   full armor, applying each shot's `pellets` impacts and then its `pellets` blasts as separate

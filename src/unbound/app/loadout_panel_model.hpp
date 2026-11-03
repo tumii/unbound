@@ -98,9 +98,10 @@ struct LoadoutPanelModel {
 ///   (omitted when `splash_radius_m == 0`), then "magazine <magazine>" and "reload
 ///   <magazine_reload_s> s" (both omitted when `magazine == 0`). Every number is rounded to an
 ///   integer except `shots_per_second` (two decimals) and `splash_radius_m`/`magazine_reload_s`
-///   (one decimal), as `snprintf` "%.Nf" prints them; the per-hit and knockback values are first
-///   rounded half away from zero (`llround`, so 810.5 prints "811"), matching the browser panel's
-///   `Math.round`. The melee card's lines are
+///   (one decimal), as `snprintf` "%.Nf" prints them; dps and splash dps are first rounded by
+///   `shownDps` (half away from zero, so 562.5 prints "563"), and the refill, per-hit and knockback
+///   values by `llround` (so 810.5 prints "811"), matching the browser panel. The melee card's
+///   lines are
 ///   `meleeStatLines(w)` without its first (name) line, for the blade and the shock lance alike. A
 ///   card is `focused` exactly when its slot equals `focused_slot`; a `focused_slot` without a card
 ///   focuses nothing.

@@ -414,6 +414,7 @@ cc_library(
     deps = [
         ":loadout",
         ":loadout_stats",
+        ":weapon_ttk",
         "//unbound/common:sign_content",
         "//unbound/common:suit",
         "//unbound/common:weapon",

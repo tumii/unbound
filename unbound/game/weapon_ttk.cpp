@@ -119,6 +119,8 @@ double sustainedSplashDps(weapon::WeaponType t) {
     return perSecondOverCycle(t, static_cast<std::int32_t>(hit.pellets) * hit.blast_hp);
 }
 
+std::int64_t shownDps(double dps) { return std::llround(dps); }
+
 std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit) {
     suit::SuitDescription const& row = suit::describe(suit);
     std::int32_t const reduction = row.armor_damage_reduction;
