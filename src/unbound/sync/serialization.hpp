@@ -34,7 +34,7 @@ namespace unbound {
 ///   structure, u8 feature, i8 winding, i32 wrapped_urad, far_point (i32 per axis), owner_point
 ///   (i32 per axis)`; entries at or past `pivot_count` are not written and decode as
 ///   `RopePivot{}`.
-inline constexpr std::uint8_t k_snapshot_format_version = 72;
+inline constexpr std::uint8_t k_snapshot_format_version = 73;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
