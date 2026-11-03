@@ -225,6 +225,7 @@ cc_library(
         ":suit",
         ":volume",
         ":weapon_pose",
+        "//unbound/common:angle",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:frame_offset",
