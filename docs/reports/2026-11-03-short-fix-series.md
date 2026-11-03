@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D15, O3
+Next: D17, O3
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -21,6 +21,9 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - D13: On your word the series stops after flag-events-3 and 4a; flag-events-4b, beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles stay committed and `Status: ready` for a fresh orchestrator session.
 
 - D14: A fresh session continues the series from D13: flag-events-4b beside beam-screen-edge, then laser-hit-dot and grapple-aim-flight in that order, with info-page-graph-marks-and-suit-toggles and bend-arc-length-steps (made ready since, committed on `main`) in the second slot. Flag-events-4b also carries issue 26-11-03-24 (its `GameServer` smoke), as that issue says.
+
+- D15: Flag-events-4b ran no art critic: the scene viewer cannot show the match summary; P-MOD-54 covers the line.
+- D16: Both branches merged back to back and the merge gates ran once on the result (disjoint packages, nothing between their bases but a log commit). The beam round 1 (BUILD comment and rule-block placement, a Doxygen field name) changed no contract; I read its diff instead of rerunning tester and reviewer. I shot the critic's optional extra batch (steep pitches, a yaw sweep, testbed) and judged it myself.
 
 ## Open points for the developer
 
@@ -84,3 +87,13 @@ Checklist: STATUS touched (Match end and stats: longest pass); issues touched (2
 A thrown flag is now caught in the air by an enemy who touches it, intercepted home by its own team, and its launcher waits 250 ms before it can take it back. One round, header text only (the return timer's value, a confirmed contract gap, plus the projectile passes' pass-through sentence), so it does not count against the budget; I checked that diff myself. The kernel hash changed as planned. The tester's first run stopped without writing: my entering the 4a worktree took its write access away (see points of attention).
 MERGED 598516a, 545 unit + 2 smoke.
 Checklist: STATUS touched (flags: catch and intercept); issues touched (26-11-03-24 updated: the server smoke can run now); PLAYTEST touched (P-MOD-53 added); KEYS unchanged; MAP unchanged (constant inside an existing header; the new `server/flag_catch_smoke_test` is a test); plan deleted; worktree and branch removed; no journals.
+
+### beam-screen-edge
+Where no wrist is drawn (self_view none, low, capsule levels) the own first-person wrist beam now enters from the screen border along its line, at 720p and 1080p alike; med and high with limbs and third person are unchanged. One round, layout only (a BUILD comment above the wrong target, a dependency rule inside another block, a stale field name in Doxygen). The critic passed all 54 shots (no gap at the near plane); taste items: at low the extended beam runs along the held weapon box and can read as a gun sight; the beam's faint glow ends a few pixels above the border.
+MERGED 655890d, 547 unit + 2 smoke (with 4b).
+Checklist: STATUS touched (Rendering: cameras bullet); issues touched (26-10-24-06 closed by the coder, no dangling code link; your `open-decisions-review.md` and the runway still name it); PLAYTEST touched (P-REN-28 known-issue clause replaced by the beam check); KEYS unchanged; MAP touched (`:backend_3d` lists `screen_edge_beam`); plan deleted; worktree and branch removed; no journals.
+
+### flag-events-4b-longest-pass-award
+The CTF match summary names the longest completed pass as the "Longest pass" award (hang time, seconds and tenths); the highlight is on the wire (eight per row), replay format 4. The `GameServer` air-catch smoke of issue 26-11-03-24 landed with it. One review round, no defect. Nits: a test pins award byte 12 instead of `k_award_kind_count`; the branch has three commits where the plan said one, and its first carries only the issue deletion under the whole award's message.
+MERGED 5953d50, 547 unit + 2 smoke.
+Checklist: STATUS touched (replay version; Match end and stats: longest pass on the wire); issues touched (26-11-03-24 closed by the coder, no dangling link); PLAYTEST touched (P-MOD-54 added); KEYS unchanged; MAP unchanged (types inside existing headers; the smoke is a test); plan deleted; worktree and branch removed; no journals.
