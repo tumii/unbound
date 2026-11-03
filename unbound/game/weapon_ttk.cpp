@@ -81,9 +81,9 @@ std::optional<DirectHit> directHit(weapon::WeaponType t) {
     hit.blast_hp = static_cast<std::int32_t>(std::llround(blastCentreHitpoints(t)));
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(t);
     if (fuse != nullptr) {
-        hit.blast_delay = fuse->arm_delay;
+        hit.impact_delay = fuse->arm_delay;
         if (description.behavior == weapon::ImpactBehavior::k_sticky) {
-            hit.blast_delay = std::max(hit.blast_delay, fuse->fuse_after_impact);
+            hit.blast_delay = fuse->fuse_after_impact;
         }
     }
     hit.pellets = description.firing.pellets;
@@ -145,10 +145,12 @@ std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType sui
     if (shots <= 0) return std::nullopt;
     std::optional<DirectHit> const hit = directHit(t);
     std::int64_t const blast_ticks = ticksCovering(hit->blast_delay);
-    std::int64_t const deadline = *shotTick(t, static_cast<std::size_t>(shots)) + blast_ticks;
+    std::int64_t const impact_ticks = ticksCovering(hit->impact_delay);
+    std::int64_t const deadline =
+        *shotTick(t, static_cast<std::size_t>(shots)) + impact_ticks + blast_ticks;
     std::map<std::int64_t, TickInstances> instances_by_tick;
-    for (std::size_t k = 0; *shotTick(t, k) <= deadline; ++k) {
-        std::int64_t const tick = *shotTick(t, k);
+    for (std::size_t k = 0; *shotTick(t, k) + impact_ticks <= deadline; ++k) {
+        std::int64_t const tick = *shotTick(t, k) + impact_ticks;
         instances_by_tick[tick].impacts += hit->pellets;
         if (hit->blast_hp > 0) instances_by_tick[tick + blast_ticks].blasts += hit->pellets;
     }

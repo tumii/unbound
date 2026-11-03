@@ -161,7 +161,8 @@ void printSuit(suit::SuitDescription const& row) {
 ///   `isSlotDamageRow(type)`; `shot_ticks` is `[shotTick(type, 0), ..., shotTick(type, N)]` with
 ///   `N = max(1, magazineRounds(type))` for a graphed row, `[]` otherwise, so shot k leaves on
 ///   `shot_ticks[k % N] + (k / N) * (shot_ticks[N] - shot_ticks[0])`. `blast_delay_ticks` is
-///   `ticksCovering(directHit(type)->blast_delay)`, 0 without a direct hit. `arm_delay_s`,
+///   `ticksCovering(directHit(type)->blast_delay)` and `impact_delay_ticks` is
+///   `ticksCovering(directHit(type)->impact_delay)`, each 0 without a direct hit. `arm_delay_s`,
 ///   `fuse_after_impact_s`, `bounce_window_s` and `hard_fuse_s` are the `weapon::Fuse` fields in
 ///   s, 0 without a Fuse.
 void printWeapon(weapon::WeaponDescription const& row) {
@@ -259,6 +260,8 @@ void printWeapon(weapon::WeaponDescription const& row) {
     std::printf("], ");
     printKey("blast_delay_ticks");
     std::printf("%lld, ", static_cast<long long>(hit ? ticksCovering(hit->blast_delay) : 0));
+    printKey("impact_delay_ticks");
+    std::printf("%lld, ", static_cast<long long>(hit ? ticksCovering(hit->impact_delay) : 0));
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(row.type);
     printKey("arm_delay_s");
     std::printf("%g, ", fuse != nullptr ? seconds(fuse->arm_delay) : 0.0);

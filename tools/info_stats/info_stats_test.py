@@ -10,7 +10,8 @@ import unittest
 
 KILL_KEY = 'kill_hp'
 FUSE_KEYS = ('arm_delay_s', 'fuse_after_impact_s', 'bounce_window_s', 'hard_fuse_s')
-WEAPON_KEYS = FUSE_KEYS + ('color', 'graphed', 'shot_ticks', 'blast_delay_s', 'blast_delay_ticks')
+WEAPON_KEYS = FUSE_KEYS + ('color', 'graphed', 'shot_ticks', 'blast_delay_s', 'blast_delay_ticks',
+                           'impact_delay_ticks')
 
 
 def run_tool(name):
@@ -115,6 +116,7 @@ class WeaponsTest(unittest.TestCase):
         for row, game in self.rows():
             self.assertTrue(close(row['blast_delay_s'], game['blast_delay_s']), row['name'])
             self.assertEqual(row['blast_delay_ticks'], game['blast_delay_ticks'], row['name'])
+            self.assertEqual(row['impact_delay_ticks'], game['impact_delay_ticks'], row['name'])
 
     def test_splash_dps_directly_follows_dps(self):
         for row, _ in self.rows():

@@ -513,9 +513,9 @@ def take_instances(pools, damage, count, reduction):
 
 def pattern_ttk(weapon, suit, shield, tick_s):
     """Seconds until `weapon` (every projectile hits, distance 0) kills `suit` from full `shield`
-    and full `suit['armor']`: shot k deals `pellets` separate impacts of impact_hp on its tick and,
-    when blast_hp > 0, `pellets` separate blasts of blast_hp blast_delay_ticks later, impacts first
-    within a tick. Each instance goes to the shield first; what overflows loses
+    and full `suit['armor']`: shot k deals `pellets` separate impacts of impact_hp
+    impact_delay_ticks after its tick and, when blast_hp > 0, `pellets` separate blasts of blast_hp
+    blast_delay_ticks after those, impacts first within a tick. Each instance goes to the shield first; what overflows loses
     suit['armor_damage_reduction'], at least 0, and comes off armor. The result is the first event
     tick on which armor reaches 0, times tick_s; None when no instance exceeds the reduction, or
     the schedule has fewer than two entries."""
@@ -533,15 +533,16 @@ def pattern_ttk(weapon, suit, shield, tick_s):
         shots += 1
         take_instances(pools, impact, pellets, reduction)
         take_instances(pools, blast, pellets, reduction)
-    delay = weapon['blast_delay_ticks']
-    deadline = shot_tick(schedule, shots) + delay
+    impact_delay = weapon['impact_delay_ticks']
+    blast_delay = weapon['blast_delay_ticks']
+    deadline = shot_tick(schedule, shots) + impact_delay + blast_delay
     instances = {}
     k = 0
-    while shot_tick(schedule, k) <= deadline:
-        tick = shot_tick(schedule, k)
+    while shot_tick(schedule, k) + impact_delay <= deadline:
+        tick = shot_tick(schedule, k) + impact_delay
         instances.setdefault(tick, [0, 0])[0] += pellets
         if blast > 0:
-            instances.setdefault(tick + delay, [0, 0])[1] += pellets
+            instances.setdefault(tick + blast_delay, [0, 0])[1] += pellets
         k += 1
     pools = [shield, armor]
     for tick in sorted(instances):
@@ -599,7 +600,7 @@ def render_graph_matrix(weapons):
 def graph_json(stats):
     """The viewer's data as a JSON string, graphed weapons only, with '</' written as '<\\/':
     {tick_s, full_falloff_fraction, shield, suits: [{name, display_name, kill_hp, armor,
-    armor_damage_reduction}], weapons: [{name, display_name, column, color, shot_ticks, pellets, impact_hp, blast_hp, blast_delay_ticks,
+    armor_damage_reduction}], weapons: [{name, display_name, column, color, shot_ticks, pellets, impact_hp, blast_hp, impact_delay_ticks, blast_delay_ticks,
     blast_radius_m}]}."""
     g = stats['global']
     data = {
@@ -613,6 +614,7 @@ def graph_json(stats):
                      'column': graph_column(w), 'color': w['color'],
                      'shot_ticks': w['shot_ticks'], 'pellets': w['pellets'],
                      'impact_hp': w['impact_hp'], 'blast_hp': w['blast_hp'],
+                     'impact_delay_ticks': w['impact_delay_ticks'],
                      'blast_delay_ticks': w['blast_delay_ticks'],
                      'blast_radius_m': w['blast_radius_m']}
                     for w in graphed_weapons(stats['weapons'])],

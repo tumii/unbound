@@ -893,11 +893,12 @@ html.embedded .wordmark { display:none; }
       for (var i = 0; i < w.pellets; i++) {
         var j = k * w.pellets + i;
         if (Math.floor((j + 1) * miss / 100) > Math.floor(j * miss / 100)) continue;
-        if (impact > 0) {
-          byTick[tick] = (byTick[tick] || 0) + impact;
-          impacts.push({ tick: tick, hp: impact });
+        var hitTick = tick + w.impact_delay_ticks;
+        if (impact > 0 && hitTick <= horizon) {
+          byTick[hitTick] = (byTick[hitTick] || 0) + impact;
+          impacts.push({ tick: hitTick, hp: impact });
         }
-        var blastTick = tick + w.blast_delay_ticks;
+        var blastTick = hitTick + w.blast_delay_ticks;
         if (blast > 0 && blastTick <= horizon) {
           byTick[blastTick] = (byTick[blastTick] || 0) + blast;
           blasts.push({ tick: blastTick, hp: blast });
