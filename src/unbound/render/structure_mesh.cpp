@@ -866,8 +866,9 @@ BendProfile bendShellProfile(StructurePrimitive const& b, double radius, int seg
 }
 
 /// \brief Emits a k_bend: the cross-section's shells, faced sweep-end cuts or lips, and the end
-///   cross-sections at phi = 0 and bend_rad unless joined, revolved in max(2, ceil(bend_rad /
-///   k_bend_step_rad)) steps. A non-positive sweep or revolution contributes no geometry.
+///   cross-sections at phi = 0 and bend_rad unless joined, revolved in
+///   bendRevolutionSteps(b, segments) steps. A non-positive sweep or revolution contributes no
+///   geometry.
 /// \detail A corner splits its sweep into max(2, segments) segments, as an arc does. A bowl covers
 ///   half of the mirrored cross-section an arc it closes carries, so it takes half that count
 ///   (rounded up): its section points then fall on the arc's, and the shells meet without
@@ -877,7 +878,7 @@ void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
     if (b.sweep_rad <= 0.0 || b.bend_rad <= 0.0) return;
     int const arc_segs = std::max(2, segments);
     int const segs = b.bend_radius_mm > 0.0 ? arc_segs : (arc_segs + 1) / 2;
-    int const steps = std::max(2, static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad)));
+    int const steps = bendRevolutionSteps(b, segments);
     BendFrame const f{b, bendSectionSide(b)};
     bool const closed = b.sweep_rad >= 2.0 * std::numbers::pi - 1e-9;
     double const end_angle = b.sweep_start_rad + b.sweep_rad;
@@ -917,6 +918,20 @@ void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
 }
 
 }  // namespace
+
+int bendRevolutionSteps(StructurePrimitive const& bend, int arc_segments) {
+    int const arc_segs = std::max(2, arc_segments);
+    int const segs = bend.bend_radius_mm > 0.0 ? arc_segs : (arc_segs + 1) / 2;
+    double const thickness = std::max(0.0, bend.thickness_mm);
+    double const r_hi = bend.arc_concave ? bend.radius_mm + thickness : bend.radius_mm;
+    double const chord = 2.0 * r_hi * std::sin(bend.sweep_rad / (2.0 * segs));
+    double const reach = bend.bend_radius_mm + r_hi;
+    int const by_angle = static_cast<int>(std::ceil(bend.bend_rad / k_bend_step_rad));
+    double const by_length_d = std::ceil(bend.bend_rad * reach / chord);
+    int const by_length =
+        by_length_d >= k_bend_max_steps ? k_bend_max_steps : static_cast<int>(by_length_d);
+    return std::min(k_bend_max_steps, std::max({2, by_angle, by_length}));
+}
 
 // ISSUE 26-10-11-09 Box cuts: export, order and flag-tunnel readability
 bool creaseContinues(StructurePlanarFace const& face, std::array<float, 3> const& a,

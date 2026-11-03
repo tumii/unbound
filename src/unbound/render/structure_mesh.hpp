@@ -45,10 +45,12 @@ inline constexpr int k_sphere_rings = 12;
 /// \brief A rounded pipe lip's semicircular profile is split into this many quads.
 inline constexpr int k_arc_edge_segments = 6;
 
-/// \brief A bend's revolution is split into equal steps of at most this angle (radians), at
-///   least two.
-/// \todo ISSUE 26-10-11-12 Decide: corners and bowls look faceted at the 15° step
+/// \brief A bend's revolution is split into equal steps of at most this angle (radians): the
+///   coarsest step, used where the arc-length rule of bendRevolutionSteps asks for fewer.
 inline constexpr double k_bend_step_rad = std::numbers::pi / 12.0;
+
+/// \brief The most steps a bend's revolution is split into, whatever its size.
+inline constexpr int k_bend_max_steps = 256;
 
 /// \brief Distance value marking "no crease edge here" in StructureVertex::edge_mm.
 inline constexpr float k_no_edge_mm = 1.0e9f;
@@ -135,6 +137,21 @@ struct StructurePlanarFace {
                                    std::span<StructurePlanarFace const> faces,
                                    std::span<StructurePrimitive const> solids = {});
 
+/// \brief How many equal steps buildStructureMesh revolves `bend` over [0, bend_rad] in.
+/// \pre `bend.kind == StructureKind::k_bend`, `bend.sweep_rad > 0`, `bend.bend_rad > 0`,
+///   `bend.radius_mm > 0`, `bend.bend_radius_mm >= 0`.
+/// \detail With thickness = max(0, thickness_mm), r_hi = (arc_concave ? radius_mm + thickness :
+///   radius_mm), segs = max(2, arc_segments) for a corner (bend_radius_mm > 0) and
+///   (max(2, arc_segments) + 1) / 2 for a bowl (bend_radius_mm == 0), the outer shell's segment
+///   chord c = 2 * r_hi * sin(sweep_rad / (2 * segs)) and the outer reach R = bend_radius_mm +
+///   r_hi, the result is
+///   min(k_bend_max_steps, max(2, ceil(bend_rad / k_bend_step_rad), ceil(bend_rad * R / c))):
+///   the fewest steps whose angle is at most k_bend_step_rad and whose outer arc length
+///   R * bend_rad / steps is at most c, so a facet on the outer wall is no longer along the bend
+///   than across it -- unless that needs more than k_bend_max_steps. Pure.
+[[nodiscard]] int bendRevolutionSteps(StructurePrimitive const& bend,
+                                      int arc_segments = k_arc_segments);
+
 /// \brief Builds the combined mesh for every primitive in `map.structures`. Returns an empty mesh
 ///   (no vertices, no indices, no batches) when there are none.
 /// \detail One StructureBatch per structure in `map.structures` order, `style` copied from the
@@ -178,7 +195,7 @@ struct StructurePlanarFace {
 ///   for an even count, the join free of T-junctions), and a straight
 ///   cut or a rounded lip of k_arc_edge_segments segments at each faced sweep end
 ///   (bendSweepEndFaced: a bowl's sweep end on its axis has none) -- over [0, bend_rad] in
-///   max(2, ceil(bend_rad / k_bend_step_rad)) equal steps, one flat quad per segment and step (a
+///   bendRevolutionSteps(bend, arc_segments) equal steps, one flat quad per segment and step (a
 ///   triangle where a profile point lies on the bend axis), plus the planar end cross-section (the
 ///   ring between the shells across the sweep) at phi = 0 and at phi = bend_rad unless that end
 ///   is joined. Every bend vertex lies on the solid's surface and every face normal points out of
