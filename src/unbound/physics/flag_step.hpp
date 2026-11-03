@@ -37,7 +37,8 @@ namespace unbound {
 /// \detail Emits no event and no `FireEvent` (callers emit their own `FlagEvent`). A launch before
 ///   `stepWorld`'s projectile step (the throw) takes its first step that tick; every later one on
 ///   the next tick. How the flag projectile meets the rest of the tick: the agent and proximity
-///   passes skip it (a flying flag passes through agents and never hits, attaches or detonates);
+///   passes skip it (in these projectile passes a flying flag passes through agents and never
+///   hits, attaches or detonates; the touch pass `resolveFlagTouches` may catch it);
 ///   the projectile-pair pass and `applyExplosionForce` treat it as a `k_free` round without a
 ///   countdown, with the `k_flag` body: in the pair pass (velocity change scaled by
 ///   `k_flag_impulse_scale`, no cap) other rounds meet its hit volume (`sweptSphereFlagHit`, pole
@@ -82,6 +83,11 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                   WorldStepEvents* events_out);
 
+/// \brief How long after a flag's launch its launcher (the flying flag projectile's
+///   `spawn.owner`) cannot catch or intercept it: every launch starts at the launcher's own
+///   position, so without it a thrower would re-catch its own throw on the launch tick.
+inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 250'000'000 * ns;
+
 /// \brief Resolves this tick's flag touches, agents then flags in vector order, at most one action
 ///   per agent per tick, first match wins; only agents with `armor > 0`,
 ///   `spawn_hold_remaining_ns == 0` AND `!isOvercharged(agent)` (an
@@ -95,16 +101,23 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   `arm_item == k_flag` touching
 ///   (`flagTouches`) the first flag of ITS OWN team while that flag is `k_home` returns the flag it
 ///   carries and releases the arm (`k_captured`); an agent on team 0 has no own flag and never
-///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching a `k_home` or
-///   `k_dropped` flag of another team (team 0 is another team to every flag) carries it:
-///   `k_carried`, `holder`, the arm becomes `k_flag` (`arm_weapon` is untouched and still names
-///   the loadout's arm), `arm.items_ready = 1`, charge/cooldown/refill zeroed (`k_grabbed`,
-///   `origin` k_stand for a k_home flag, k_ground for a k_dropped one); (3) RETURN -- an agent with
-///   `armCanHandleFlag(arm_item)` touching a `k_dropped` flag of its own team returns it
-///   (`k_returned` with `agent` set, `origin` k_ground). A `k_flying` flag is never touched; a
-///   carried flag only changes hands through its holder's throw or death. GRAB and RETURN targets
-///   are exactly the flags with `flagHandleable(flag, agent.spawn.team_id)` (GRAB: another team's,
-///   RETURN: the own team's).
+///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching (`flagTouches`) a
+///   flag of another team (team 0 is another team to every flag) that is `k_home`, `k_dropped`, or
+///   `k_flying` and catchable by it carries it: `k_carried`, `holder`, the arm becomes `k_flag`
+///   (`arm_weapon` is untouched and still names the loadout's arm), `arm.items_ready = 1`,
+///   charge/cooldown/refill zeroed (`k_grabbed`, `origin` k_stand for a k_home flag, k_ground for
+///   a k_dropped one, k_air for a k_flying one); (3) RETURN -- an agent with
+///   `armCanHandleFlag(arm_item)` touching a flag of its own team that is `k_dropped`, or
+///   `k_flying` and catchable by it, returns it home (`k_returned` with `agent` set, `origin`
+///   k_ground for a k_dropped flag, k_air for a k_flying one). A `k_flying` flag is catchable by
+///   an agent unless that agent is its flying projectile's `spawn.owner` and
+///   `next->tick - spawn_timestamp` is under `k_flag_owner_catch_grace_ns`. Taking a `k_flying`
+///   flag (catch or intercept) first erases its projectile (`flagProjectileId(flag index,
+///   flag.live.launches)`) from `next->projectiles`, sets its velocity and `return_remaining_ns` to
+///   0 (as every GRAB and RETURN does), and is
+///   otherwise the GRAB or RETURN above; a GRAB of it also appends the FlagPresentationSample. A
+///   flying flag with no projectile (inconsistent state) is taken the same way, with nothing
+///   erased. A carried flag only changes hands through its holder's throw or death.
 /// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); arm.items_ready = 0;
 ///   arm.refill_remaining_ns = 0` (grenades are lost on flag pickup). Each GRAB also appends a
 ///   `FlagPresentationSample{flag index, the flag's position before the grab}` to
