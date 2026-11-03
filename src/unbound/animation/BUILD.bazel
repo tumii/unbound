@@ -1991,6 +1991,7 @@ cc_library(
         "//unbound/kinematics:speed_lance",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:speed_lance",
+        "//unbound/modelling:suit",
         "//unbound/state:agent",
     ],
 )
