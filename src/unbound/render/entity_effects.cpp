@@ -1523,6 +1523,21 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
+                    double viewport_px_per_radian) {
+    if (!beam.wrist_agent.has_value() || !beam.hit) return;
+    unbound::render3d::Vec3 const end{beam.end_mm.x, beam.end_mm.y, beam.end_mm.z};
+    double const distance_mm =
+        std::max(unbound::render3d::length(unbound::render3d::Vec3{
+                     end.x - camera_pos_mm.x, end.y - camera_pos_mm.y, end.z - camera_pos_mm.z}),
+                 k_grapple_line_min_camera_distance_mm);
+    double const radius_mm =
+        std::max(k_grapple_line_min_radius_mm,
+                 distance_mm * (k_laser_dot_target_px * 0.5) / viewport_px_per_radian);
+    entity_renderer.addSphere(end, radius_mm, fullValueColor(beam.color), k_glow_peak_marker_beam);
+}
+
 std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
                                         unbound::AgentPresentation const& presentation,
                                         unbound::WeaponAim const& aim, unbound::TickPoint now,
