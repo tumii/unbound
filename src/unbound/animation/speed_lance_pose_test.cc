@@ -187,17 +187,14 @@ TEST(WeaponBoxPosesLance, RetractedLanceRestsLikeTheBlade) {
     EXPECT_FALSE(poses[k_arm_slot].has_value());
 }
 
-TEST(WeaponBoxPosesLance, OtherSlotsUnchangedByDeploying) {
+TEST(WeaponBoxPosesLance, CurrentGunRestsWhileOut) {
     PlayerState out = agent(suit::SuitType::k_light);
     ASSERT_NE(out.spawn.loadout.weapons[k_weapon_1_slot], WeaponType::k_none);
     out.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    PlayerState in = out;
-    in.live.melee.deployed = false;
     auto const out_poses = weaponBoxPoses(out, aimOf(out), k_now);
-    auto const in_poses = weaponBoxPoses(in, aimOf(in), k_now);
     ASSERT_TRUE(out_poses[k_weapon_1_slot].has_value());
-    ASSERT_TRUE(in_poses[k_weapon_1_slot].has_value());
-    expectSameBox(*out_poses[k_weapon_1_slot], *in_poses[k_weapon_1_slot]);
+    expectSameBox(*out_poses[k_weapon_1_slot],
+                  idleWeaponPose(out, aimOf(out), k_now, InventorySlot::k_weapon_1));
 }
 
 // --- speedLancePose ---

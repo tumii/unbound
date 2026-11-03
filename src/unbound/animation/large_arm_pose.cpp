@@ -45,9 +45,10 @@ std::optional<LargeArmPose> largeArmPose(PlayerState const& state, WeaponAim con
         double const stow_progress = slotStowProgress(state, presentation, now);
         bool const leaving = presentation.previous_slot != state.live.slots.current &&
                              *slot == presentation.previous_slot && stow_progress < 1.0;
-        double const draw = *slot == state.live.slots.current ? progress
-                            : leaving                         ? 1.0 - stow_progress
-                                                              : 0.0;
+        double const draw = speedLanceOut(state)                ? 0.0
+                            : *slot == state.live.slots.current ? progress
+                            : leaving                           ? 1.0 - stow_progress
+                                                                : 0.0;
         ArmReadyPose const ready =
             armReadyPose(state, aim, -1.0, state.spawn.loadout.weapons[*slot], draw, motion);
         pose.joint = {ready.joint[0], ready.joint[1], ready.joint[2]};

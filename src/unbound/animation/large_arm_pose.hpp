@@ -37,19 +37,21 @@ struct LargeArmPose {
 ///   `carrierClass` is `k_large` and `w` the weapon there: the joints of `armReadyPose(state, aim,
 ///   -1, w, τ, motion).joint` (arm_ready_pose.hpp) with `τ = t` while `s` is the current slot (1
 ///   once the switch is done), `1 - t_out` while it is the just-left previous slot
-///   (`presentation.previous_slot` differs from the current slot and `t_out < 1`), 0 otherwise,
-///   so the arm and the large slot's `weaponBoxPoses` gun are one ready pose. At `τ == 0` the arm
-///   is exactly the hang's forward kinematics (its effector the hanging gun's claw anchor,
-///   `hangingWeaponPose`), at `τ == 1` the drawn pose (`railArmSolve` with the claws on the drawn
-///   gun's grip, the elbow toward the hold's pole, `railArmHoldHint` with side -1), and in
-///   between the effector follows the eased Bezier through the mirrored via with the claws on the
-///   gun's rail (`armReadySolve`). `holding` is true exactly when the slot is occupied. The settled
-///   ends are the layout's poses (animation/arm_layout.hpp); the path's clearance, including the
-///   lockstep switch with the arm slot, is checked by `armReadyViolations`, measured, not promised
-///   on the shipped rows. With no gun on the large carrier: the same forward kinematics,
-///   `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q, armKeyframeDirections(
-///   k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)` with `Q` the chest bone
-///   of `torsoSkeletonPose(state, aim.frame, motion)`. Consecutive joints are exactly their segment
+///   (`presentation.previous_slot` differs from the current slot and `t_out < 1`), 0 otherwise;
+///   `τ = 0` while `speedLanceOut(state)`, whatever the switch (the large gun hangs while both
+///   hands hold the lance), matching `weaponBoxPoses`. So the arm and the large slot's
+///   `weaponBoxPoses` gun are one ready pose. At `τ == 0` the arm is exactly the hang's forward
+///   kinematics (its effector the hanging gun's claw anchor, `hangingWeaponPose`), at `τ == 1` the
+///   drawn pose (`railArmSolve` with the claws on the drawn gun's grip, the elbow toward the hold's
+///   pole, `railArmHoldHint` with side -1), and in between the effector follows the eased Bezier
+///   through the mirrored via with the claws on the gun's rail (`armReadySolve`). `holding` is true
+///   exactly when the slot is occupied. The settled ends are the layout's poses
+///   (animation/arm_layout.hpp); the path's clearance, including the lockstep switch with the arm
+///   slot, is checked by `armReadyViolations`, measured, not promised on the shipped rows. With no
+///   gun on the large carrier: the same forward kinematics, `armForward(weaponArmRoot(state,
+///   aim.frame, -1, motion), Q, armKeyframeDirections( k_weapon_idle, suit, -1),
+///   detail::weaponArmSegmentLengths(suit), 2)` with `Q` the chest bone of
+///   `torsoSkeletonPose(state, aim.frame, motion)`. Consecutive joints are exactly their segment
 ///   length apart (relative 1e-9); `segment_radius` is the large arm's
 ///   (`k_utility_arm_segment_radius`).
 ///
@@ -59,8 +61,9 @@ struct LargeArmPose {
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest), world-referenced ones do not. With the
 ///   zero motion the result is the unmoved pose. For every `motion`, with `C` the rigid map that
 ///   takes the rest chest frame onto the posed one: `joint[0]` is `C` of its zero-motion point;
-///   `joint[1]` and `joint[2]` are `C` of theirs whenever its gun's box is (no gun, or its slot
-///   neither current nor the just-left previous slot: the hanging gun rides on the chest), while a
+///   `joint[1]` and `joint[2]` are `C` of theirs whenever its gun's box is (no gun, its slot
+///   neither current nor the just-left previous slot, or the lance out: the hanging gun rides on
+///   the chest), while a
 ///   drawn gun's box is world-referenced.
 /// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 /// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
