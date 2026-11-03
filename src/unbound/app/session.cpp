@@ -779,7 +779,16 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     target.owned_map = std::move(new_map);
                     target.active_map = &*target.owned_map;
                     target.map_stem = command.stem;
+                    if (command.mode) {
+                        target.mode_rules = rulesForCommandedMode(
+                            *command.mode, target.configured_rules, target.ctf_overtime_min);
+                        target.host.setModeRules(target.mode_rules);
+                    }
                     rebuildOnActiveMap(target);
+                    if (command.mode) {
+                        target.host.resetTeamsForNewMode();
+                        outcome.mode_changed = true;
+                    }
                     outcome.world_rebuilt = true;
                     std::printf("[%s] map changed to %s\n", target.log_tag, command.stem.c_str());
                     beginReplayMap(target.replay, command.stem, target.log_tag);
@@ -1497,6 +1506,15 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         owned_map = std::move(new_map);
                         active_map = &*owned_map;
                         loaded_map_name = mapPathForStem(command.stem);
+                        if (command.mode) {
+                            mode_rules = rulesForCommandedMode(*command.mode, configured_rules,
+                                                               ctf_overtime_min);
+                            server.setModeRules(mode_rules);
+                            server.assignSpectator(k_ego_agent_id);
+                            session_team = k_spectator_team;
+                            watching_by_choice = false;
+                            session_view.setModeChanges(++mode_changes);
+                        }
                         rebuild_local_world();
                         std::printf("[session] map changed to %s\n", command.stem.c_str());
                     } catch (std::exception const& e) {
