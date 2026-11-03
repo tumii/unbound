@@ -781,5 +781,14 @@ TEST(WeaponTtk, DiscSTakesThreeFiveAndNineFullSplashes) {
     }
 }
 
+// hitsToKill/timeToKill: rows other than slot damage rows, the railgun and k_melee give 0/empty.
+TEST(WeaponTtk, SpeedLanceHasNoHitsToKillAndNoTimeToKill) {
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        EXPECT_EQ(hitsToKill(weapon::WeaponType::k_speed_lance, s.type), 0);
+        EXPECT_FALSE(timeToKill(weapon::WeaponType::k_speed_lance, s.type).has_value());
+    }
+    EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_speed_lance));
+}
+
 }  // namespace
 }  // namespace unbound

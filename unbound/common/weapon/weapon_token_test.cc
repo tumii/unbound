@@ -2,8 +2,10 @@
 
 #include <cstddef>
 #include <optional>
+#include <string_view>
 
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 namespace {
@@ -86,6 +88,22 @@ TEST(WristCrossbowRowTest, TokensRoundTripAndTheRowsMatchTheirImpalers) {
         EXPECT_GT(magazineReload(r.gun), 0 * ns) << r.token;
         EXPECT_TRUE(weapon::countsMidair(r.gun)) << r.token;
     }
+}
+
+TEST(SpeedLanceRowTest, TokenRoundTripsAndTheRowIsMeleeCategory) {
+    EXPECT_EQ(weapon::weaponFromName(weapon::name(weapon::WeaponType::k_speed_lance)),
+              weapon::WeaponType::k_speed_lance);
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_speed_lance).category,
+              weapon::WeaponCategoryType::k_melee);
+}
+
+TEST(SpeedLanceRowTest, IsTheOnlyRowOfItsFamily) {
+    std::string_view const family = weapon::describe(weapon::WeaponType::k_speed_lance).family;
+    int count = 0;
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        if (row.family == family) ++count;
+    }
+    EXPECT_EQ(count, 1);
 }
 
 }  // namespace

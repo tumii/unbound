@@ -6177,6 +6177,26 @@ SwingResult swingAt(weapon::WeaponType w, suit::SuitType s, std::int32_t energy,
 
 }  // namespace
 
+// A speed lance in the melee slot lands exactly as the blade: same armor, shield, velocity change
+// and damage event, on every suit (the two runs compared, never a number).
+TEST(ResolveMeleeHitsTest, SpeedLanceSwingLandsExactlyAsTheBladeOnEverySuit) {
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        SwingResult const blade = swingAt(weapon::WeaponType::k_melee, s.type, 500, 500);
+        SwingResult const lance = swingAt(weapon::WeaponType::k_speed_lance, s.type, 500, 500);
+        EXPECT_LT(lance.target.live.vitals.armor, 500) << "the lance lands at all";
+        EXPECT_EQ(lance.target.live.vitals.armor, blade.target.live.vitals.armor);
+        EXPECT_EQ(lance.target.live.vitals.shield, blade.target.live.vitals.shield);
+        EXPECT_EQ(lance.target.live.vitals.energy, blade.target.live.vitals.energy);
+        EXPECT_QUANTITY_EQ(blade.target.live.body.velocity.x, lance.target.live.body.velocity.x);
+        EXPECT_QUANTITY_EQ(blade.target.live.body.velocity.y, lance.target.live.body.velocity.y);
+        EXPECT_QUANTITY_EQ(blade.target.live.body.velocity.z, lance.target.live.body.velocity.z);
+        ASSERT_EQ(lance.events.size(), blade.events.size());
+        for (std::size_t i = 0; i < lance.events.size(); ++i) {
+            EXPECT_EQ(lance.events[i].amount, blade.events[i].amount);
+        }
+    }
+}
+
 TEST(ResolveMeleeHitsTest, ABladeSwingRemovesItsDemandLessTheReductionAndTouchesNoShield) {
     for (suit::SuitType const s : k_every_suit) {
         std::int32_t const removed = reducedArmorDamage(
@@ -6908,6 +6928,26 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
     EXPECT_EQ(next.live.melee.swing_remaining_ns, spec.swing);
     EXPECT_EQ(next.live.melee.cooldown_remaining, meleeCooldown(weapon::WeaponType::k_melee));
     EXPECT_EQ(next.live.melee.swing_yaw, 12345);
+}
+
+// step(): a speed lance in the melee slot commits on melee_pressed with the blade's swing and
+// cooldown.
+TEST(StepMeleeTest, SpeedLanceCommitsWithTheBladesSwingAndCooldown) {
+    GameMap const map = makeFlatTestMap();
+    auto const commit = [&map](weapon::WeaponType w) {
+        PlayerState state = freshAgent();
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = w;
+        PlayerInputState input;
+        input.intents.melee_pressed = true;
+        return step(state, input, k_step_now, map);
+    };
+    AgentStep const blade = commit(weapon::WeaponType::k_melee);
+    AgentStep const lance = commit(weapon::WeaponType::k_speed_lance);
+    ASSERT_TRUE(blade.output.melee_committed);
+    EXPECT_TRUE(lance.output.melee_committed);
+    EXPECT_EQ(lance.state.live.melee.swing_remaining_ns, blade.state.live.melee.swing_remaining_ns);
+    EXPECT_EQ(lance.state.live.melee.cooldown_remaining, blade.state.live.melee.cooldown_remaining);
+    EXPECT_EQ(lance.state.live.vitals.energy, blade.state.live.vitals.energy);
 }
 
 TEST(StepMeleeTest, PressingMeleeAgainWellWithinTheCooldownDoesNothing) {

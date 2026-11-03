@@ -1593,5 +1593,12 @@ TEST(WristCrossbowGeometryTest, TriggerIsThePistolsOnTheSideArmCarrier) {
     }
 }
 
+TEST(WeaponBoxHalfExtentsTest, SpeedLanceEqualsTheBladeBoxAndFoldedBox) {
+    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_speed_lance),
+              weaponBoxHalfExtents(weapon::WeaponType::k_melee));
+    EXPECT_EQ(weaponFoldedHalfExtents(weapon::WeaponType::k_speed_lance),
+              weaponFoldedHalfExtents(weapon::WeaponType::k_melee));
+}
+
 }  // namespace
 }  // namespace unbound
