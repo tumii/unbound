@@ -156,11 +156,12 @@ struct MatchStep {
 ///      of `prev`.
 ///   4. k_roam: phase live, phase_start_tick = now, return (nothing scores, no clock).
 ///   5. Scoring: ScoringKind::k_kills banks every non-self kill into teamOf(killer) (team 0 for
-///      a teamless mode); k_captures banks every k_captured into the event's agent_team; both
-///      bank in every phase (warmup and intermission included); the warmup -> live transition
-///      resets the scores to startingScores. k_lives: in live only (prev.phase), each DeathEvent
-///      whose victim's team (teamOf) is in [1, team_count] lowers that team's score by 1, never
-///      below 0. No other scoring kind banks anything.
+///      a teamless mode); in a teamless mode (team_count == 0) the same kill also adds 1 to
+///      agent_kills[killer]. k_captures banks every k_captured into the event's agent_team; both
+///      kinds bank in every phase (warmup and intermission included); the warmup -> live
+///      transition resets team_scores to startingScores and empties agent_kills. k_lives: in live
+///      only (prev.phase), each DeathEvent whose victim's team (teamOf) is in [1, team_count]
+///      lowers that team's score by 1, never below 0. No other scoring kind banks anything.
 ///   6. Round-based and live (prev.phase): every victim on the ladder not yet eliminated is
 ///      eliminated, with a k_elimination event (subject victim, other killer).
 ///   7. The phase clock, phase_ticks = (now - phase_start_tick) in physics ticks, seconds of
@@ -222,9 +223,13 @@ struct MatchStep {
 ///        t; once at most one team is not out the match ends with k_match_end winner_team = the
 ///        team not out (0 when none is). The time limit, sudden death and the k_match_end winner
 ///        of every other end read livesStandings (over the working roster) instead of
-///        team_scores, with no carried flags (so never flag held).
-///      - live, continuous: a team score >= score_limit (scoring neither k_none nor k_lives,
-///        score_limit > 0) ends the match. Else without overtime the elapsed time_limit_s > 0 asks
+///        team_scores, with no carried flags (so never flag held). With team_count == 0 no team
+///        is ever out, so lives never end the match (it ends only by the time limit;
+///        overtimeVerdict with team_count 0 is k_none).
+///      - live, continuous: with team_count == 0 and k_kills, some agent_kills value >=
+///        score_limit > 0 ends the match (team_scores[0] is not read for it); with team_count > 0
+///        a team score >= score_limit (scoring neither k_none nor k_lives, score_limit > 0) ends
+///        it. Else without overtime the elapsed time_limit_s > 0 asks
 ///        overtimeVerdict (sudden_death_spent false); sudden death ends the match on the first
 ///        untied score, and with overtime_min > 0 after overtime_min minutes marks the sudden death
 ///        spent and asks overtimeVerdict again; flag held re-asks overtimeVerdict (with the spent
@@ -232,23 +237,25 @@ struct MatchStep {
 ///        it (sudden death stamps overtime_start_tick = now) with a k_overtime event (detail = the
 ///        kind). Ending the match: intermission, round index + 1, overtime none.
 ///        Ending a continuous match (score limit, time limit with a k_none verdict, a sudden death
-///        that is decided or spent into k_none) also announces k_match_end: subject 0, winner_team
+///        that is decided or spent into k_none) also announces k_match_end: winner_team
 ///        = the one team in [1, team_count] with the highest team score (team 0 for a teamless
 ///        mode's FFA bucket when team_count == 0), 0 when the highest score is shared, round index
-///        = the index after the increment. stepMatch holds no per-player score, so it leaves the
-///        subject 0 even for a teamless mode; GameServer::tick names the top scorer there.
+///        = the index after the increment; subject = for the teamless k_kills score-limit end,
+///        the agent with the highest agent_kills when exactly one agent holds that value, else 0;
+///        0 for every other end. GameServer::tick names the top scorer when the subject is 0 in a
+///        teamless mode.
 ///      - intermission, after intermission_s: round-based and not over -> promote; with at least
 ///        team_count entrants the next round starts once every duelist has a body (else it
 ///        waits); with fewer the match is abandoned (match_winner 0) and the same transition as
 ///        a finished match follows. That transition (a finished or abandoned round-based match,
 ///        or any continuous one): warmup, `ready` cleared, `ready_forced` false and
 ///        countdown_left 0, scores =
-///        startingScores(rules); round-based also rotates the ladder (the duelists other than
-///        match_winner move to the back in ladder order; an abandoned match's winner 0 rotates
-///        every duelist), clears match over/winner and the round index; slice wars resets the
-///        owners to the initial front with ResetFlags and ClearDeployables; then RefillPouches.
-///        After a map end (map_over) it also resets the map: map_start_tick = now, matches_played
-///        0, match_wins cleared, map_over and map_deciding false, map_winner 0.
+///        startingScores(rules), agent_kills emptied; round-based also rotates the ladder (the
+///        duelists other than match_winner move to the back in ladder order; an abandoned match's
+///        winner 0 rotates every duelist), clears match over/winner and the round index; slice wars
+///        resets the owners to the initial front with ResetFlags and ClearDeployables; then
+///        RefillPouches. After a map end (map_over) it also resets the map: map_start_tick = now,
+///        matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner 0.
 ///      Round start: phase live, phase_start_tick = round_start_tick = now, overtime cleared
 ///      (incl. spent flag), eliminations cleared, RefillPouches; round-based also announces
 ///      k_round_start (subject/other = the first two duelists or 0); on slice wars with a
@@ -271,12 +278,12 @@ inline constexpr std::int32_t k_ready_countdown_s = 3;
 ///     round_start_tick = now; round index, eliminations, pending events, `ready` (and
 ///     `ready_forced` false), the ready countdown (countdown_left 0), overtime (incl. the spent
 ///     flag and overtime_start_tick), match over/winner cleared; team_scores =
-///     startingScores(rules); the map reset (map_start_tick = now, matches_played 0, match_wins
-///     cleared, map_over and map_deciding false, map_winner 0); zone owners = the map's authored
-///     owners (`zones[i].owner_team`), or sliceWarsZoneOwners at sliceWarsInitialFront when
-///     k_slice_wars and sliceWarsLayoutError is nullopt (then slice_wars_active, else false); one
-///     SetMatchSessionRules edit (friendly_fire, flag_return_s in ns). Teams, ladder and parity are
-///     kept.
+///     startingScores(rules); agent_kills emptied; the map reset (map_start_tick = now,
+///     matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner 0); zone
+///     owners = the map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
+///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
+///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire, flag_return_s
+///     in ns). Teams, ladder and parity are kept.
 ///   - AssignTeam: refused (accepted false, next == prev, no edits) when team_id > team_count,
 ///     or team_id == 0 while team_count > 0. Else the team is recorded and a k_team_joined
 ///     (subject the agent, winner_team the team, the current round index) is appended to

@@ -111,7 +111,9 @@ class MatchCall {
     [[nodiscard]] std::array<std::int64_t, k_max_teams + 1> verdictScores() const;
     [[nodiscard]] bool teamOut(std::uint8_t team) const;
     [[nodiscard]] std::optional<std::uint8_t> livesRemainingTeam() const;
-    void endContinuousMatch(std::optional<std::uint8_t> winner_override = std::nullopt);
+    [[nodiscard]] std::optional<std::uint64_t> killLimitLeader() const;
+    void endContinuousMatch(std::optional<std::uint8_t> winner_override = std::nullopt,
+                            std::uint64_t subject = 0);
     void finishRound(std::uint64_t winner, std::uint8_t winner_team);
     void endRoundIfDecided();
     [[nodiscard]] bool mapLevel() const;
@@ -190,6 +192,7 @@ void MatchCall::setModeRules(ModeRules const& rules) {
     m.round_start_tick = m_now;
     m.round_index = 0;
     m.team_scores = startingScores(rules);
+    m.agent_kills.clear();
     m.eliminated.clear();
     m.pending_events.clear();
     m.ready.clear();
@@ -405,9 +408,9 @@ bool MatchCall::teamOut(std::uint8_t team) const {
                                 [&](RosterBody const& body) { return body.team_id == team; });
 }
 
-// ISSUE 26-10-29-01 Team lives without numbered teams end the match at once
 std::optional<std::uint8_t> MatchCall::livesRemainingTeam() const {
     MatchState const& m = m_out.next;
+    if (m.rules.team_count == 0) return std::nullopt;
     std::size_t standing = 0;
     std::uint8_t remaining = 0;
     for (std::uint8_t team = 1; team <= m.rules.team_count && team < m.team_scores.size(); ++team) {
@@ -419,7 +422,26 @@ std::optional<std::uint8_t> MatchCall::livesRemainingTeam() const {
     return remaining;
 }
 
-void MatchCall::endContinuousMatch(std::optional<std::uint8_t> winner_override) {
+std::optional<std::uint64_t> MatchCall::killLimitLeader() const {
+    MatchState const& m = m_out.next;
+    std::int64_t best = 0;
+    std::uint64_t leader = 0;
+    bool shared = false;
+    for (auto const& [agent, kills] : m.agent_kills) {
+        if (kills > best) {
+            best = kills;
+            leader = agent;
+            shared = false;
+        } else if (kills == best) {
+            shared = true;
+        }
+    }
+    if (best < static_cast<std::int64_t>(m.rules.score_limit)) return std::nullopt;
+    return shared ? 0 : leader;
+}
+
+void MatchCall::endContinuousMatch(std::optional<std::uint8_t> winner_override,
+                                   std::uint64_t subject) {
     std::array<std::int64_t, k_max_teams + 1> const scores = verdictScores();
     enterPhase(MatchPhase::k_intermission);
     MatchState& m = match();
@@ -438,7 +460,7 @@ void MatchCall::endContinuousMatch(std::optional<std::uint8_t> winner_override) 
     if (shared) winner_team = 0;
     if (winner_override) winner_team = *winner_override;
     m_out.events.push_back(
-        MatchEventData{MatchEventKind::k_match_end, m.round_index, 0, 0, winner_team});
+        MatchEventData{MatchEventKind::k_match_end, m.round_index, subject, 0, winner_team});
 }
 
 void MatchCall::sliceWarsRoundEndReset(std::uint8_t front) {
@@ -622,6 +644,7 @@ void MatchCall::goLive() {
     MatchState& m = match();
     m.countdown_left = 0;
     m.team_scores = startingScores(m.rules);
+    m.agent_kills.clear();
     if (!roundBasedNow()) m_out.edits.emplace_back(ResetFlags{});
     beginRound();
 }
@@ -712,15 +735,24 @@ void MatchCall::advanceClock() {
                     break;
                 }
             }
-            bool const score_reached =
-                m.rules.scoring != ScoringKind::k_none && m.rules.scoring != ScoringKind::k_lives &&
-                m.rules.score_limit > 0 &&
-                std::ranges::any_of(m.team_scores, [&](std::int64_t score) {
-                    return score >= static_cast<std::int64_t>(m.rules.score_limit);
-                });
-            if (score_reached) {
-                endContinuousMatch();
-                break;
+            if (m.rules.team_count == 0) {
+                if (m.rules.scoring == ScoringKind::k_kills && m.rules.score_limit > 0) {
+                    if (std::optional<std::uint64_t> const leader = killLimitLeader()) {
+                        endContinuousMatch(std::nullopt, *leader);
+                        break;
+                    }
+                }
+            } else {
+                bool const score_reached =
+                    m.rules.scoring != ScoringKind::k_none &&
+                    m.rules.scoring != ScoringKind::k_lives && m.rules.score_limit > 0 &&
+                    std::ranges::any_of(m.team_scores, [&](std::int64_t score) {
+                        return score >= static_cast<std::int64_t>(m.rules.score_limit);
+                    });
+                if (score_reached) {
+                    endContinuousMatch();
+                    break;
+                }
             }
             switch (m.overtime) {
                 case OvertimeKind::k_none:
@@ -765,6 +797,7 @@ void MatchCall::advanceClock() {
             m.ready_forced = false;
             m.countdown_left = 0;
             m.team_scores = startingScores(m.rules);
+            m.agent_kills.clear();
             if (roundBasedNow()) {
                 rotateQueue(m.match_winner);
                 m.match_winner = 0;
@@ -793,12 +826,12 @@ void MatchCall::step(WorldStepEvents const& events) {
         m.phase_start_tick = m_now;
         return;
     }
-    // ISSUE 26-10-28-12 A teamless match's score limit counts every player's kills together
     if (m.rules.scoring == ScoringKind::k_kills) {
         for (DeathEvent const& e : events.deaths) {
             if (e.killer == e.victim) continue;
             std::uint8_t const team = teamOf(m, e.killer);
             if (team < m.team_scores.size()) m.team_scores[team] += 1;
+            if (m.rules.team_count == 0) m.agent_kills[e.killer] += 1;
         }
     }
     if (m.rules.scoring == ScoringKind::k_captures) {
