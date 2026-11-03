@@ -58,7 +58,7 @@ inline constexpr NanosecondI64 k_laser_warmup_ns = 100'000'000 * ns;
 ///   (whatever `laser_on` says: the laser key toggles the latch there, it does not light the
 ///   laser), else `state.live.look.laser_on` (`large_laser_off` is ignored). Below the warm-up it
 ///   is false whatever the look flags say. Pure.
-/// \todo ISSUE 26-11-03-10 Wrist laser stays on while the speed lance is out
+/// \todo ISSUE 26-11-03-10 The wrist laser stays on while the left hand is busy
 /// \pre `state.live.slots.current < k_inventory_slot_count`.
 [[nodiscard]] inline bool laserShown(PlayerState const& state) {
     if (state.live.look.laser_warmup_ns < k_laser_warmup_ns) return false;
