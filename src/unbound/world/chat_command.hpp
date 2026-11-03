@@ -7,20 +7,25 @@
 
 namespace unbound {
 
-/// \brief One parsed `/`-command: the lower-cased name and its whitespace-separated arguments in
+/// \brief One parsed chat command: the lower-cased name and its whitespace-separated arguments in
 ///   original case.
 struct ChatCommand {
     std::string name;
     std::vector<std::string> args;
 };
 
-/// \brief True iff `text`, after leading whitespace, starts with '/'. Pure.
+/// \brief True iff `text`, after leading ASCII whitespace, starts with a command prefix ('/', '\\'
+///   or '!') immediately followed by an ASCII letter (a-z, A-Z). Pure.
+/// \detail Everything else is ordinary chat: an empty or whitespace-only text, a prefix followed
+///   by whitespace, a digit, punctuation or another prefix ("/ hi", "/1", "!!!", "\\/"), a lone
+///   prefix, and a letter-first line ("hi /map").
 [[nodiscard]] bool isChatCommand(std::string_view text);
 
-/// \brief Splits "/name arg1 arg2" into a lower-cased `name` and its args (original case,
-///   whitespace-separated).
-/// \detail Leading whitespace before the '/' is skipped; "/" alone (nothing after the slash, or
-///   only whitespace after it) yields an empty `name` and no args.
+/// \brief Splits "<prefix>name arg1 arg2" into a lower-cased `name` and its args (original case,
+///   split on ASCII whitespace, empty args never produced).
+/// \detail Leading whitespace and the one prefix character are skipped; `name` is the run of
+///   non-whitespace characters after the prefix, lower-cased ASCII, never empty. The three
+///   prefixes parse identically: "/Map x", "\\map x" and "!MAP x" give name "map", args {"x"}.
 /// \pre `isChatCommand(text)`.
 [[nodiscard]] ChatCommand parseChatCommand(std::string_view text);
 

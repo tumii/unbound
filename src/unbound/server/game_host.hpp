@@ -223,7 +223,8 @@ class GameHost {
     ///   how the local app learns it has no body by choice.
     [[nodiscard]] std::uint8_t localTeam() const { return m_server.teamOf(k_ego_agent_id); }
 
-    /// The host's own chat line -- the local counterpart of a joiner's k_chat. A leading '/' is a
+    /// The host's own chat line -- the local counterpart of a joiner's k_chat. A line
+    /// `isChatCommand` accepts is a
     ///   server command (see server/chat_commands.hpp), answered privately to the host itself
     ///   instead of routed; otherwise routed by the same authoritative rule, so a team line never
     ///   reaches a joiner unless the server has it on the host's team.

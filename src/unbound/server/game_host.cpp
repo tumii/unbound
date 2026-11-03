@@ -798,7 +798,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_chat: {
             // A joiner's line (reliable). The SERVER decides the scope's
             // recipients and owns the sanitized text -- the client's own bytes
-            // are never forwarded verbatim. A leading '/' is a server command,
+            // are never forwarded verbatim. A line `isChatCommand` accepts is a server command,
             // answered privately to this joiner alone (see routeChatOrCommand).
             // The joiner's own cooldown judges every non-empty line first.
             if (!joiner->agent_id) break;

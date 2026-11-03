@@ -1717,7 +1717,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 
         // Chat / server commands: local play is its own server, so a plain line takes the same
         // postChat path a joiner's would and comes straight back to the overlay (the ego is
-        // always a recipient of its own line); a leading '/' is a command (server/
+        // always a recipient of its own line); a line `isChatCommand` accepts is a command (server/
         // chat_commands.hpp), answered privately -- which, for local play, is simply "shown to
         // the overlay" too, since the ego is the only viewer there is to keep private from.
         ChatRequest const chat_request = chat_buffer->read();

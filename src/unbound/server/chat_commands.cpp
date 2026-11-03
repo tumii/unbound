@@ -5,10 +5,21 @@
 #include <utility>
 
 #include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 namespace unbound {
 
 namespace {
+constexpr std::size_t k_max_help_line_bytes = 48;
+
+constexpr bool helpLinesFitThePanel() {
+    for (std::string_view const line : k_chat_command_help) {
+        if (line.empty() || line.size() > k_max_help_line_bytes) return false;
+    }
+    return true;
+}
+static_assert(helpLinesFitThePanel(), "every /help line must fit the chat panel");
+
 // Truncates to k_max_chat_text_bytes -- the last-resort clamp joinNamesIntoLines falls back to
 // when a single name (plus, on the first line, `prefix`) is already longer than the whole bound
 // on its own, so a name that long is the only case that is ever split.
@@ -101,12 +112,36 @@ std::string noTeamLine(std::uint32_t team, CommandContext const& context) {
 
 CommandReply runMap(ChatCommand const& command, CommandContext const& context) {
     std::string const needle = command.args.empty() ? std::string{} : command.args.front();
-    if (needle.empty()) {
-        return CommandReply{
-            joinNamesIntoLines("maps: ", std::vector<std::string>(context.map_names.begin(),
-                                                                  context.map_names.end())),
-            std::nullopt};
-    }
+    std::vector<std::string> const names(context.map_names.begin(), context.map_names.end());
+    if (needle.empty()) return CommandReply{joinNamesIntoLines("maps: ", names), std::nullopt};
+    std::vector<std::string> const matches = matchMapNames(context.map_names, needle);
+    if (matches.empty()) return refusal("no map matches '" + needle + "'");
+    return CommandReply{joinNamesIntoLines("maps: ", matches), std::nullopt};
+}
+
+CommandReply runMode(CommandContext const& context) {
+    std::vector<std::string> names;
+    for (ModeKind const kind : k_all_mode_kinds) names.emplace_back(modeName(kind));
+    return CommandReply{joinNamesIntoLines("mode: " + modeLabel(context) + "; modes: ", names),
+                        std::nullopt};
+}
+
+CommandReply runHelp() {
+    CommandReply reply;
+    for (std::string_view const line : k_chat_command_help) reply.lines.emplace_back(line);
+    return reply;
+}
+
+CommandReply forceUsage() {
+    return CommandReply{{"usage: /force map <map>", "usage: /force mode <mode>",
+                         "usage: /force restart", "usage: /force bot spawn <team> <count> [l|m|h]",
+                         "usage: /force <player> kick|spec|core|deep|merc"},
+                        std::nullopt};
+}
+
+CommandReply runForceMap(std::vector<std::string> const& args, CommandContext const& context) {
+    if (args.size() < 2) return refusal("usage: /force map <map>");
+    std::string const& needle = args[1];
     std::vector<std::string> const matches = matchMapNames(context.map_names, needle);
     if (matches.size() == 1) {
         return accepted("changing map to " + matches.front(), ChangeMapCommand{matches.front()});
@@ -115,14 +150,11 @@ CommandReply runMap(ChatCommand const& command, CommandContext const& context) {
     return CommandReply{joinNamesIntoLines("matches: ", matches), std::nullopt};
 }
 
-CommandReply runMode(ChatCommand const& command, CommandContext const& context) {
+CommandReply runForceMode(std::vector<std::string> const& args, CommandContext const& context) {
+    if (args.size() < 2) return refusal("usage: /force mode <mode>");
     std::vector<std::string> names;
     for (ModeKind const kind : k_all_mode_kinds) names.emplace_back(modeName(kind));
-    if (command.args.empty()) {
-        return CommandReply{joinNamesIntoLines("mode: " + modeLabel(context) + "; modes: ", names),
-                            std::nullopt};
-    }
-    std::string const& needle = command.args.front();
+    std::string const& needle = args[1];
     std::vector<std::string> const matches = matchMapNames(names, needle);
     if (matches.empty()) return refusal("no mode matches '" + needle + "'");
     if (matches.size() > 1) return CommandReply{joinNamesIntoLines("matches: ", matches), {}};
@@ -133,17 +165,16 @@ CommandReply runMode(ChatCommand const& command, CommandContext const& context) 
     return accepted("changing mode to " + matches.front(), SetModeCommand{kind});
 }
 
-CommandReply runBot(ChatCommand const& command, CommandContext const& context) {
-    std::string const usage = "usage: /bot spawn <team> <count> [l|m|h]";
-    std::vector<std::string> const& args = command.args;
-    if (args.size() < 3 || args.size() > 4 || toLowerAscii(args[0]) != "spawn") {
+CommandReply runForceBot(std::vector<std::string> const& args, CommandContext const& context) {
+    std::string const usage = "usage: /force bot spawn <team> <count> [l|m|h]";
+    if (args.size() < 4 || args.size() > 5 || toLowerAscii(args[1]) != "spawn") {
         return refusal(usage);
     }
-    std::optional<std::uint32_t> const team = parseDecimal(args[1]);
-    std::optional<std::uint32_t> const count = parseDecimal(args[2]);
+    std::optional<std::uint32_t> const team = parseDecimal(args[2]);
+    std::optional<std::uint32_t> const count = parseDecimal(args[3]);
     std::optional<suit::SuitType> suit;
-    if (args.size() == 4) {
-        suit = suitFromToken(args[3]);
+    if (args.size() == 5) {
+        suit = suitFromToken(args[4]);
         if (!suit) return refusal(usage);
     }
     if (!team || !count) return refusal(usage);
@@ -163,42 +194,59 @@ CommandReply runBot(ChatCommand const& command, CommandContext const& context) {
         SpawnBotsCommand{static_cast<std::uint8_t>(*team), static_cast<int>(*count), suit});
 }
 
-CommandReply runKick(ChatCommand const& command, CommandContext const& context) {
-    if (command.args.empty()) return refusal("usage: /kick <player>");
-    PlayerResolution const resolution =
-        resolvePlayer(context.players, joinArgsFrom(command.args, 0));
-    if (!resolution.agent_id) return CommandReply{resolution.lines, std::nullopt};
-    CommandPlayer const& player = *playerById(context.players, *resolution.agent_id);
+CommandReply runForceKick(CommandPlayer const& player) {
     if (player.is_host) return refusal("cannot kick the host");
     return accepted("kicking " + player.name, KickCommand{player.agent_id});
 }
 
-CommandReply runSpec(ChatCommand const& command, CommandContext const& context) {
-    if (command.args.empty()) return refusal("usage: /spec <player>");
-    PlayerResolution const resolution =
-        resolvePlayer(context.players, joinArgsFrom(command.args, 0));
-    if (!resolution.agent_id) return CommandReply{resolution.lines, std::nullopt};
-    CommandPlayer const& player = *playerById(context.players, *resolution.agent_id);
-    if (player.is_bot) return refusal("bots cannot spectate; use /kick");
+CommandReply runForceSpec(CommandPlayer const& player) {
+    if (player.is_bot) return refusal("bots cannot spectate; use /force <player> kick");
     if (player.team == k_spectator_team) return refusal(player.name + " is already spectating");
     return accepted("moving " + player.name + " to spectators", SpectateCommand{player.agent_id});
 }
 
-CommandReply runTeam(ChatCommand const& command, CommandContext const& context) {
-    std::optional<std::uint32_t> const team =
-        command.args.size() < 2 ? std::nullopt : parseDecimal(command.args[0]);
-    if (!team) return refusal("usage: /team <team> <player>");
-    if (!teamPlayableUnder(*team, context.rules.team_count)) {
-        return refusal(noTeamLine(*team, context));
+CommandReply runForceTeam(std::uint32_t team, std::string const& needle,
+                          CommandContext const& context) {
+    std::string const team_label(k_team_names[team]);
+    if (!teamPlayableUnder(team, context.rules.team_count)) {
+        return refusal(team_label + " is not a team in " + modeLabel(context));
     }
-    PlayerResolution const resolution =
-        resolvePlayer(context.players, joinArgsFrom(command.args, 1));
+    PlayerResolution const resolution = resolvePlayer(context.players, needle);
     if (!resolution.agent_id) return CommandReply{resolution.lines, std::nullopt};
     CommandPlayer const& player = *playerById(context.players, *resolution.agent_id);
-    std::string const team_text = std::to_string(*team);
-    if (player.team == *team) return refusal(player.name + " is already on team " + team_text);
-    return accepted("moving " + player.name + " to team " + team_text,
-                    MoveTeamCommand{player.agent_id, static_cast<std::uint8_t>(*team)});
+    if (player.team == team) return refusal(player.name + " is already on " + team_label);
+    return accepted("moving " + player.name + " to " + team_label,
+                    MoveTeamCommand{player.agent_id, static_cast<std::uint8_t>(team)});
+}
+
+CommandReply runForcePlayer(std::vector<std::string> const& args, CommandContext const& context) {
+    std::string const usage = "usage: /force <player> kick|spec|core|deep|merc";
+    if (args.size() < 2) return refusal(usage);
+    std::string const action = toLowerAscii(args.back());
+    std::string needle;
+    for (std::size_t i = 0; i + 1 < args.size(); ++i) {
+        if (!needle.empty()) needle += ' ';
+        needle += args[i];
+    }
+    if (action == "core") return runForceTeam(1, needle, context);
+    if (action == "deep") return runForceTeam(2, needle, context);
+    if (action == "merc") return runForceTeam(0, needle, context);
+    if (action != "kick" && action != "spec") return refusal(usage);
+    PlayerResolution const resolution = resolvePlayer(context.players, needle);
+    if (!resolution.agent_id) return CommandReply{resolution.lines, std::nullopt};
+    CommandPlayer const& player = *playerById(context.players, *resolution.agent_id);
+    return action == "kick" ? runForceKick(player) : runForceSpec(player);
+}
+
+CommandReply runForce(ChatCommand const& command, CommandContext const& context) {
+    std::vector<std::string> const& args = command.args;
+    if (args.empty()) return forceUsage();
+    std::string const sub = toLowerAscii(args.front());
+    if (sub == "map") return runForceMap(args, context);
+    if (sub == "mode") return runForceMode(args, context);
+    if (sub == "restart") return accepted("restarting the match", RestartCommand{});
+    if (sub == "bot") return runForceBot(args, context);
+    return runForcePlayer(args, context);
 }
 
 // ISSUE 26-09-30-43 Local-play recording, /record reply tests and file start order
@@ -237,16 +285,13 @@ CommandReply runRecord(ChatCommand const& command, CommandContext const& context
 }
 
 CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& context) {
+    if (command.name == "help") return runHelp();
     if (command.name == "map") return runMap(command, context);
-    if (command.name == "mode") return runMode(command, context);
-    if (command.name == "restart") return accepted("restarting the match", RestartCommand{});
-    if (command.name == "bot") return runBot(command, context);
-    if (command.name == "kick") return runKick(command, context);
-    if (command.name == "spec") return runSpec(command, context);
-    if (command.name == "team") return runTeam(command, context);
+    if (command.name == "mode") return runMode(context);
     if (command.name == "record") return runRecord(command, context);
     if (command.name == "forfeit") return CommandReply{{}, ForfeitCommand{context.sender}};
-    return refusal("unknown command /" + command.name);
+    if (command.name == "force") return runForce(command, context);
+    return refusal("unknown command /" + command.name + "; see /help");
 }
 }  // namespace
 
