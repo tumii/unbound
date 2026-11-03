@@ -331,6 +331,17 @@ TEST(WeaponTtk, SustainedSplashDpsEqualsSustainedDpsOnlyWithoutAnImpact) {
     }
 }
 
+TEST(WeaponTtk, ShownDpsRoundsAnExactTieUp) {
+    EXPECT_EQ(shownDps(562.5), 563);
+    EXPECT_EQ(shownDps(587.5), 588);
+}
+
+TEST(WeaponTtk, ShownDpsRoundsToTheNearestWholeNumberAroundATie) {
+    EXPECT_EQ(shownDps(562.49), 562);
+    EXPECT_EQ(shownDps(562.51), 563);
+    EXPECT_EQ(shownDps(0.0), 0);
+}
+
 TEST(WeaponTtk, SustainedDpsDoesNotDecreaseFromSmallToLargeWithinAFamily) {
     std::map<std::string_view, std::map<weapon::WeaponCategoryType, WeaponType>> families;
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {

@@ -121,10 +121,11 @@ class WeaponsTest(unittest.TestCase):
             keys = list(row)
             self.assertEqual(keys.index('splash_dps'), keys.index('dps') + 1, row['name'])
 
-    def test_splash_dps_is_the_games(self):
+    def test_dps_and_splash_dps_are_exactly_the_games_whole_numbers(self):
         for row, game in self.rows():
-            self.assertTrue(close(row['splash_dps'], game['splash_dps']), row['name'])
-            self.assertEqual(f'{row["splash_dps"]:.0f}', f'{game["splash_dps"]:.0f}', row['name'])
+            for key in ('dps', 'splash_dps'):
+                self.assertIs(type(row[key]), int, (row['name'], key))
+                self.assertEqual(row[key], game[key], (row['name'], key))
         self.assertTrue(any(row['splash_dps'] > 0 for row, _ in self.rows()))
         self.assertTrue(any(row['dps'] > 0 and row['splash_dps'] == 0 for row, _ in self.rows()))
 

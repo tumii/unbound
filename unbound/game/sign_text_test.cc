@@ -332,8 +332,8 @@ std::string rounded(double v) { return std::to_string(std::llround(v)); }
 // The k_weapon_stats list signLines documents, every line of it, off `weaponStats`.
 std::vector<std::string> documentedStatLines(WeaponStats const& s) {
     std::vector<std::string> lines;
-    if (s.dps > 0) lines.push_back("DPS " + rounded(s.dps));
-    if (s.splash_dps > 0) lines.push_back("SPLASH DPS " + rounded(s.splash_dps));
+    if (s.dps > 0) lines.push_back("DPS " + std::to_string(shownDps(s.dps)));
+    if (s.splash_dps > 0) lines.push_back("SPLASH DPS " + std::to_string(shownDps(s.splash_dps)));
     if (s.pouch_refill_s > 0) {
         lines.push_back(hitsLine(s));
         lines.push_back("REFILL " + rounded(s.pouch_refill_s) + " S");
@@ -363,8 +363,8 @@ TEST(SignLines, ADiscSignOpensWithTheSustainedDpsThenTheSplashDps) {
     WeaponType const disc = WeaponType::k_disc_launcher_s;
     std::vector<std::string> const lines = signLines(weaponSign(SignSource::k_weapon_stats, disc));
     ASSERT_GE(lines.size(), 3U);
-    EXPECT_EQ(lines[0], "DPS " + rounded(sustainedDps(disc)));
-    EXPECT_EQ(lines[1], "SPLASH DPS " + rounded(sustainedSplashDps(disc)));
+    EXPECT_EQ(lines[0], "DPS " + std::to_string(shownDps(sustainedDps(disc))));
+    EXPECT_EQ(lines[1], "SPLASH DPS " + std::to_string(shownDps(sustainedSplashDps(disc))));
     EXPECT_TRUE(lines[2].starts_with("PER HIT ")) << lines[2];
 }
 
@@ -373,7 +373,7 @@ TEST(SignLines, AChaingunSignShowsOnlyTheOneDps) {
     std::vector<std::string> const lines =
         signLines(weaponSign(SignSource::k_weapon_stats, chaingun));
     ASSERT_GE(lines.size(), 2U);
-    EXPECT_EQ(lines[0], "DPS " + rounded(sustainedDps(chaingun)));
+    EXPECT_EQ(lines[0], "DPS " + std::to_string(shownDps(sustainedDps(chaingun))));
     EXPECT_TRUE(lines[1].starts_with("PER HIT ")) << lines[1];
     EXPECT_FALSE(hasLineStartingWith(lines, "SPLASH DPS "));
 }
