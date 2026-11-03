@@ -90,7 +90,7 @@ std::vector<OverlayBeamGeometry> buildAgentBeams(WorldOverlayInputs const& input
         beams.push_back(OverlayBeamGeometry{
             toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick, BodyMotion{},
                                        presentationIn(inputs, agent.spawn.agent_id))),
-            toRenderMm(hit.end), agent.spawn.agent_id, agent.spawn.team_id});
+            toRenderMm(hit.end), agent.spawn.agent_id, agent.spawn.team_id, hit.hit});
     }
     return beams;
 }
@@ -191,7 +191,7 @@ PreviewOverlays assembleOverlays(PreviewOverlays const& frame_part, WorldOverlay
             sceneAgentColors(scene, palette, beam.owner_id, beam.team_id).player;
         out.agent_beams.push_back(MarkerBeam{beam.start_mm, beam.end_mm,
                                              RenderColor{color.r, color.g, color.b, 1.0f},
-                                             beam.owner_id});
+                                             beam.owner_id, beam.hit});
     }
     for (OverlayBeamGeometry const& beam : parts->turret_beams) {
         out.turret_beams.push_back(
