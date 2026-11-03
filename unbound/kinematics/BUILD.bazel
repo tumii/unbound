@@ -271,9 +271,22 @@ cc_library(
 )
 
 cc_library(
+    name = "left_hand",
+    hdrs = ["left_hand.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/game:speed_lance",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_library(
     name = "wrist_laser",
     hdrs = ["wrist_laser.hpp"],
     deps = [
+        ":left_hand",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
@@ -411,6 +424,25 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:rope",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# left_hand.hpp's four predicates and the busy gate of laserWanted / nextLaserWarmup.
+cc_test(
+    name = "left_hand_test",
+    srcs = ["left_hand_test.cc"],
+    deps = [
+        ":left_hand",
+        ":tuning",
+        ":wrist_laser",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

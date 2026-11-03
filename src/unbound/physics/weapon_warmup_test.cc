@@ -235,7 +235,6 @@ TEST(StepSpinTest, ASpawnHeldBodyDoesNotSpinWithFireHeld) {
 TEST(LaserWantedTest, OffTheLargeCarrierItIsTheLaserKeyAlone) {
     PlayerState p = heavyWithMortar();
     TickPoint const now = tickFromNanos(1'000'000'000);
-    p.live.slots.switched_at = now;
     ASSERT_FALSE(largeCarrierCurrent(p));
     for (bool const on : {false, true}) {
         for (bool const off : {false, true}) {
