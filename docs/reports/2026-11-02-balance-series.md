@@ -1,8 +1,8 @@
 # Run log: weapon balance and damage reduction series (2026-11-02)
 
-Next: D7, O2
+Next: D8, O5
 
-Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-sim, weapon-numbers.
+Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-sim, weapon-numbers, weapon-ttk-to-game, dps-readouts, ttk-model-gaps, weapon-test-decoupling.
 
 ## Decisions taken without the developer
 
@@ -12,10 +12,14 @@ Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-si
 - D4: The armor-reduction-model coder ran `git reset --soft` on its branch to split a raced commit, against the no-rewrite rule. Reflog and diff show nothing lost; merged as is. `.claude/settings.json` denies only `--hard` (see closing points).
 - D5: Armor-reduction-model ran without the critic and without a playtest step: nothing changes in play or in the numbers, and the page's reduction row is checked in armor-reduction-sim's step.
 - D6: Armor-reduction-sim: I wrote `guidance/deviation-armor-damage-reduction.md` with "Confirmed: yes", as the plan's concept sources direct, from your planning-session decision; and I fixed the one stale `deployable_step.hpp` comment and placed two issue links myself in the docs commit, comments only.
+- D7: Weapon-numbers merged with shuriken L's near-certain one-shot open, as the plan's number and the merge rule stand (O2); and its fix round, comments, a BUILD dep and scene timing only, went unreviewed. `weapons_pips_a.sh` was re-timed by arithmetic and not run.
 
 ## Open points for the developer
 
 - O1: Against deployables a ball, an unarmed mortar shell and a bouncy launcher grenade now deal about 19, 125 and 10 hp per contact, and a boom blaster part about 9, where each dealt 1. Disc is 104. No plan named this; judge it in play.
+- O2: Shuriken L one-shots a fresh light at about 0.35 m/s of closing speed, because a direct hit scales with relative speed; the plan's limit held only at launch speed. Derived from the code, not run. ISSUE 26-11-03-02, a `Decide:` with options.
+- O3: The shotgun ring may sit about 12 px off the crosshair in first person, likely older than this series. ISSUE 26-10-31-04, judged in P-WPN-47.
+- O4: `docs/backlog/weapon-balance-pass.md` line 7 links the deleted file of issue 26-10-28-09; the backlog is yours.
 
 ## Plans
 
@@ -42,3 +46,11 @@ Suits reduce each weapon instance reaching armor by 1/2/4 and melee likewise; la
 MERGED 89710d0, 531 tests plus 2 smoke.
 
 Checklist: STATUS touched (damage bullet, kernel hash, which the direct-hit-blunt doc pass had missed, trims for the cap); issues touched (26-11-03-00 corrected, 26-11-03-01 filed with link); PLAYTEST touched (P-WPN-46); KEYS unchanged: no binding; MAP unchanged: no module moved; deviation written; plan deleted; worktree and branch removed; journals none.
+
+### weapon-numbers
+
+One bullet, bolt and ex-tip bolt now deal one number, the shotgun fires eight pellets in a heptagon, impalers reload in 650/750/850 ms, crossbows left the rating. One fix round. The critic passed the ring at 720p from five shots; wall impacts, the 2D slice and the HUD stay in P-WPN-47.
+
+MERGED 5fc19f8, 532 tests plus 2 smoke.
+
+Checklist: STATUS touched (pattern, rating exempt list); issues touched (26-11-03-02 filed with link; 26-10-28-09 closed by the coder; 26-07-19-06 item (a) out; 26-10-31-04, 26-09-07-01, 26-11-03-00 updated); PLAYTEST touched (P-WPN-47, P-MOD-11 and two stale lines); KEYS unchanged: no binding; MAP unchanged: `weapon_family_test` is a test beside its code; plan deleted; worktree and branch removed; journals none.
