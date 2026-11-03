@@ -71,7 +71,7 @@ namespace unbound {
 /// \brief The rested melee grip of `w`: `forearmRidgeBox(forearmHull(suit, k_left),
 ///   weaponFrameVec(weaponFoldedHalfExtents(w)), left_forearm)` (the grip, flat on the left
 ///   ridge). Pure.
-/// \pre `suit` valid; `w` is `k_melee` or `k_shock_lance`; `left_forearm` orthonormal.
+/// \pre `suit` valid; `w` is a melee-category weapon; `left_forearm` orthonormal.
 /// \todo ISSUE 26-10-26-10 Rested melee grip hard to read in body mode and end-on
 [[nodiscard]] inline WeaponBoxPose meleeRestBox(suit::SuitType suit, weapon::WeaponType w,
                                                 BoneFrame const& left_forearm) {

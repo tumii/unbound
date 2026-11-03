@@ -42,5 +42,23 @@ TEST(MeleeTest, AWeaponWithoutMeleeNumbersSwingsAsTheBlade) {
     EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_shock_lance), weapon::WeaponType::k_shock_lance);
 }
 
+// The speed lance swings with the blade's numbers: same Melee, same cooldown, not a shock hit.
+TEST(MeleeTest, SpeedLanceSwingsExactlyAsTheBlade) {
+    weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& lance = meleeOf(weapon::WeaponType::k_speed_lance);
+    EXPECT_EQ(lance.range, blade.range);
+    EXPECT_EQ(lance.half_angle_cos, blade.half_angle_cos);
+    EXPECT_EQ(lance.hit_impulse, blade.hit_impulse);
+    EXPECT_EQ(lance.swing, blade.swing);
+    EXPECT_EQ(lance.energy_cost, blade.energy_cost);
+    EXPECT_EQ(meleeCooldown(weapon::WeaponType::k_speed_lance),
+              meleeCooldown(weapon::WeaponType::k_melee));
+    EXPECT_FALSE(meleeIsShock(weapon::WeaponType::k_speed_lance));
+}
+
+TEST(MeleeTest, SpeedLanceIsItsOwnMeleeWeapon) {
+    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_speed_lance), weapon::WeaponType::k_speed_lance);
+}
+
 }  // namespace
 }  // namespace unbound

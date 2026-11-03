@@ -5313,6 +5313,19 @@
     {
       "kind": "box",
       "center_mm": [
+        -179000,
+        -68350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
         -173000,
         -68350,
         1550
@@ -9232,6 +9245,33 @@
     },
     {
       "kind": "course",
+      "name": "booth_speed_lance",
+      "z_span_mm": [
+        1000,
+        4000
+      ],
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -180250,
+          -71250
+        ],
+        [
+          -177750,
+          -71250
+        ],
+        [
+          -177750,
+          -68750
+        ],
+        [
+          -180250,
+          -68750
+        ]
+      ]
+    },
+    {
+      "kind": "course",
       "name": "booth_melee",
       "z_span_mm": [
         1000,
@@ -9949,7 +9989,7 @@
         -21500
       ],
       "radius_mm": 2000,
-      "zone": 88,
+      "zone": 89,
       "team": 0,
       "z_span_mm": [
         28000,
@@ -9963,7 +10003,7 @@
         224000
       ],
       "radius_mm": 7000,
-      "zone": 90,
+      "zone": 91,
       "team": 0,
       "z_span_mm": [
         0,
@@ -11854,6 +11894,42 @@
       "position_mm": [
         -161000,
         -60680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "speed_lance",
+      "show": "name",
+      "position_mm": [
+        -179000,
+        -67550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "speed_lance",
+      "show": "stats",
+      "position_mm": [
+        -179000,
+        -68680,
         1750
       ],
       "height_mm": 60,

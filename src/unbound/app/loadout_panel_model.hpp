@@ -102,7 +102,7 @@ struct LoadoutPanelModel {
 ///   `shownDps` (half away from zero, so 562.5 prints "563"), and the refill, per-hit and knockback
 ///   values by `llround` (so 810.5 prints "811"), matching the browser panel. The melee card's
 ///   lines are
-///   `meleeStatLines(w)` without its first (name) line, for the blade and the shock lance alike. A
+///   `meleeStatLines(w)` without its first (name) line, for every melee weapon. A
 ///   card is `focused` exactly when its slot equals `focused_slot`; a `focused_slot` without a card
 ///   focuses nothing.
 ///

@@ -580,10 +580,10 @@ struct WeaponPartPoses {
 ///   right end at 1); `rear = meleeHandPoint(state, arc_progress)`; `forward = unit(tip - rear)`;
 ///   `center = (tip + rear)/2`; `half_extents = (x, y, |tip - rear|/2)` with x/y from
 ///   `weaponBoxHalfExtents` of the melee slot's occupant (the shock lance
-///   shares the blade's own box); `up` = `meleeSwingNormal(swing_yaw, swing_pitch)` minus its
-///   `forward` component, normalised (if shorter than 1e-6: `detail::aimBasis(forward).up`);
-///   `right = cross(forward, up)`. The tip is on the sim's `resolveMeleeHits` range for every
-///   arc progress.
+///   and the speed lance share the blade's own box); `up` = `meleeSwingNormal(swing_yaw,
+///   swing_pitch)` minus its `forward` component, normalised (if shorter than 1e-6:
+///   `detail::aimBasis(forward).up`); `right = cross(forward, up)`. The tip is on the sim's
+///   `resolveMeleeHits` range for every arc progress.
 [[nodiscard]] inline WeaponBoxPose meleeBladeReachPose(PlayerState const& state,
                                                        double arc_progress) {
     weapon::WeaponType const melee_weapon =
@@ -639,7 +639,7 @@ struct WeaponPartPoses {
 }
 
 /// \brief The melee slot's drawn box.
-/// \pre as `weaponBoxPoses`; the melee slot holds `k_melee` or `k_shock_lance`.
+/// \pre as `weaponBoxPoses`; the melee slot holds a melee-category weapon.
 /// \detail `T = torsoSkeletonPose(state, aim.frame, motion)`, `L = humanArmPoses(state, aim, now,
 ///   motion, presentation).left`, `Fb = forearmBone(T, L, k_left)`, `R = meleeRestBox(suit, w,
 ///   Fb)`, `G* = meleeGripInHandBox(suit, w, L')` with `L'` = `L`'s joints and the axes
@@ -725,7 +725,7 @@ struct WeaponPartPoses {
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` <
 ///   `k_inventory_slot_count`; every field of `motion` finite; an occupied melee slot holds
-///   `k_melee` or `k_shock_lance` (`meleeSlotBox`).
+///   a melee-category weapon (`meleeSlotBox`).
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
