@@ -409,6 +409,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/game:speed_lance",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
     ],
@@ -1969,6 +1970,49 @@ cc_test(
         "//unbound/modelling:forearm_hull",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The drawn speed lance: shaft, taper and rings on the sim's lance axis.
+cc_library(
+    name = "speed_lance_pose",
+    hdrs = ["speed_lance_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":weapon_progress",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:speed_lance",
+        "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:speed_lance",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "speed_lance_pose_test",
+    srcs = ["speed_lance_pose_test.cc"],
+    deps = [
+        ":speed_lance_pose",
+        ":weapon",
+        ":weapon_progress",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/game:speed_lance",
+        "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:speed_lance",
+        "//unbound/state:agent",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

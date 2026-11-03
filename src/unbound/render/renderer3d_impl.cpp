@@ -19,6 +19,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
+#include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
@@ -1585,6 +1586,7 @@ class Renderer3d final : public Renderer {
                 beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
                                        frame_tick, weaponColor, motion);
+                render::addSpeedLance(*m_entity, agent.state, color);
                 render::addArmWeaponBox(*m_entity, agent.state, agent.presentation, remote_aim,
                                         frame_tick, weaponColor, motion);
                 render::addArm(*m_entity, agent.state, agent.presentation, remote_aim, frame_tick,
@@ -1691,6 +1693,12 @@ class Renderer3d final : public Renderer {
                     // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
                     render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim,
                                            frame_tick, weaponColor, ego_motion);
+                    render::addSpeedLance(
+                        *m_entity,
+                        s.view_mode == ViewMode::k_side
+                            ? s.ego
+                            : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
+                        player_color);
                 }
                 if (view_first && fp.arms) {
                     // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms

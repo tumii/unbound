@@ -688,7 +688,9 @@ struct WeaponPartPoses {
 /// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a
 ///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (the
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
-///   mount-based -- callers draw it separately, the same way they draw the arm itself).
+///   mount-based -- callers draw it separately, the same way they draw the arm itself), and for
+///   `InventorySlot::k_melee` while `speedLanceOut(state)` (the held-out lance is drawn from
+///   `speedLancePose`, animation/speed_lance_pose.hpp, not as a slot box).
 /// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot,
 ///   motion)`, `t = slotSwitchProgress(state, now)` (the current slot's draw) and `t_out =
 ///   slotStowProgress(state, presentation, now)` (the just-left previous slot's put-away: over
@@ -753,6 +755,7 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         if (slot == InventorySlot::k_arm) continue;
 
         if (slot == InventorySlot::k_melee) {
+            if (speedLanceOut(state)) continue;
             result[i] = meleeSlotBox(state, aim, now, motion, presentation);
             continue;
         }
