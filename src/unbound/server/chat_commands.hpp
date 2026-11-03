@@ -21,7 +21,8 @@ namespace unbound {
 
 /// \brief Everything runChatCommand reads about the session, captured by the caller between ticks.
 struct CommandContext {
-    std::span<std::string const> map_names;
+    std::span<std::string const> map_names;      ///< the listed maps (MapCatalog::listed)
+    std::span<std::string const> all_map_names;  ///< every map, internal ones too (MapCatalog::all)
     std::span<CommandPlayer const> players;
     ModeRules rules;
     std::size_t bot_count = 0;
@@ -86,12 +87,18 @@ inline constexpr std::array<std::string_view, 11> k_chat_command_help = {
 ///   "CORE", "DEEP"). Sub-command words and action words are matched ASCII case-insensitively.
 /// \detail By `command.name`:
 ///   - "help": lines == k_chat_command_help in order, no command; args ignored.
-///   - "map": no command, ever. No args: "maps: " + every name in `map_names`, joined by ", " and
+///   - "map": no command, ever; internal maps are never listed or matched. No args: "maps: " +
+///     every name in `map_names` (the listed maps), joined by ", " and
 ///     greedily split across lines so each is at most k_max_chat_text_bytes; a name is never split
 ///     across two lines unless a single name (or, on the first line, "maps: " + that name) is
 ///     already longer than the bound, in which case that line is truncated. With a needle (first
 ///     arg, later args ignored): matchMapNames over `map_names`; one or more matches: "maps: " +
 ///     the matches, same split; none: "no map matches '<needle>'".
+///   - "dev_test_map": a developer command, deliberately absent from k_chat_command_help. No args:
+///     "maps: " + every name in `all_map_names`, same split as "map". A needle (first arg, later
+///     args ignored) through matchMapNames over `all_map_names`: unique: ChangeMapCommand{name}
+///     and "changing map to <name>"; several: "matches: a, b, c" (same split, no command); none:
+///     "no map matches '<needle>'".
 ///   - "mode": no command, ever; args ignored: "mode: <mode>; modes: " + every modeName in enum
 ///     order joined by ", " (same split).
 ///   - "record": no args: "recording (<low|high>)" while `recording` is set, else "not
