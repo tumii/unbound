@@ -27,6 +27,11 @@ struct FlagLive {
     /// `flagProjectileId(index, launches)`. Only `launchFlagProjectile` changes it (+1, wrapping
     /// at 2^32). Rides the wire.
     std::uint32_t launches = 0;
+    /// The outward unit normal of the surface this flag last came to rest on, each component on
+    /// the `k_attach_normal_scale` grid (state/agent.hpp; the grid of `AgentBody::ski_normal`).
+    /// `(0, 0, 1)` until its first plant. Written only by `advanceFlags` when the flag becomes
+    /// `k_dropped`; meaningful only while `k_dropped`. Rides the wire.
+    Vec3<double> plant_normal{0.0, 0.0, 1.0};
 };
 
 /// \brief One flag: the element type of `WorldState::flags`, one per `ObjectiveKind::k_flag_stand`
