@@ -556,7 +556,9 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 ///   k_max_teams + 1 x i64 team_scores, u8 row count, rows, u8 award count, awards), all
 ///   little-endian. A row: u64 agent_id, u8 name length + bytes, u8 team_id, u8 present, the
 ///   PlayerStats fields in declaration order (i64, top_speed i32), the MatchStatsRow counts in
-///   declaration order (i64 each), its seven highlights (u8 set, i64 value, i64 tick ns, u64
+///   declaration order (i64 each), its eight highlights (fastest_grab, slowest_grab,
+///   quickest_conversion, longest_conversion, longest_pass, longest_midair_hit,
+///   longest_midair_kill, best_damage_window; each u8 set, i64 value, i64 tick ns, u64
 ///   other_agent), u8 accuracy entry count then per entry (u8 weapon, i64 fired, i64 hit) in
 ///   weapon order, u8 role. An award: u8 kind, u64 agent_id, i64 value, one highlight.
 /// \pre `summary.rows.size() <= k_max_summary_rows`, every name <= k_max_player_name_bytes,

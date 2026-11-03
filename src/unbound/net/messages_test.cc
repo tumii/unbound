@@ -1,5 +1,6 @@
 #include "src/unbound/net/messages.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -1919,6 +1920,49 @@ TEST(MatchSummaryCodecTest, RoundTripsBothKindsAndEveryMode) {
     }
     MatchSummary const empty;
     EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(empty)), empty);
+}
+
+TEST(MatchSummaryCodecTest, ARowWithAllEightHighlightsSetRoundTrips) {
+    MatchSummary s = fullSummary(1, "pilot");
+    MatchStatsRow& r = s.rows[0].stats;
+    // Distinct values per highlight, so a swapped pair on the wire would not round-trip.
+    r.fastest_grab = StatHighlight{11, tickFromNanos(101), 201, true};
+    r.slowest_grab = StatHighlight{12, tickFromNanos(102), 202, true};
+    r.quickest_conversion = StatHighlight{13, tickFromNanos(103), 203, true};
+    r.longest_conversion = StatHighlight{14, tickFromNanos(104), 204, true};
+    r.longest_pass = StatHighlight{15, tickFromNanos(105), 205, true};
+    r.longest_midair_hit = StatHighlight{16, tickFromNanos(106), 206, true};
+    r.longest_midair_kill = StatHighlight{17, tickFromNanos(107), 207, true};
+    r.best_damage_window = StatHighlight{18, tickFromNanos(108), 208, true};
+    EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
+}
+
+TEST(MatchSummaryCodecTest, AnAwardOfEveryKindRoundTrips) {
+    MatchSummary s = fullSummary(1, "pilot");
+    s.awards.clear();
+    for (std::size_t k = 0; k < k_award_kind_count; ++k) {
+        s.awards.push_back(Award{static_cast<AwardKind>(k), 100, static_cast<std::int64_t>(k) + 1,
+                                 StatHighlight{7, tickFromNanos(9), 101, true}});
+    }
+    ASSERT_NE(std::find_if(s.awards.begin(), s.awards.end(),
+                           [](Award const& a) { return a.kind == AwardKind::k_longest_pass; }),
+              s.awards.end());
+    EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s);
+}
+
+TEST(MatchSummaryCodecTest, AnAwardKindByteOfTwelveIsBad) {
+    MatchSummary base = fullSummary(1, "a");
+    base.awards = {Award{AwardKind::k_longest_pass, 100, 1, {}}};
+    std::vector<std::byte> dg = encodeMatchSummary(base);
+    MatchSummary other = base;
+    other.awards[0].kind = AwardKind::k_hardest_to_kill;
+    dg[differingByte(dg, encodeMatchSummary(other))] = std::byte{12};
+    try {
+        (void)decodeMatchSummary(dg);
+        ADD_FAILURE() << "kind byte 12 decoded";
+    } catch (std::runtime_error const& e) {
+        EXPECT_STREQ(e.what(), "net message: bad match summary");
+    }
 }
 
 TEST(MatchSummaryCodecTest, AWorstCaseSummaryFitsOneMessage) {
