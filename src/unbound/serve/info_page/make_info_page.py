@@ -362,14 +362,17 @@ def weapon_group(weapon):
     return 'arm'
 
 
+DASH = '&ndash;'
+
+
 def ttk(index):
     """The time-to-kill cell for the suit at `index`: `0.67 s (2)`, `(2)` without a time, else
-    blank."""
+    &ndash;."""
     def cell(w):
         seconds, hits = w['ttk_s'][index], w['to_kill'][index]
         if seconds >= 0:
             return f'{seconds:.2f}&nbsp;s ({hits})'
-        return f'({hits})' if hits > 0 else ''
+        return f'({hits})' if hits > 0 else DASH
     return cell
 
 
@@ -513,10 +516,11 @@ def take_instances(pools, damage, count, reduction):
 
 def pattern_ttk(weapon, suit, shield, tick_s):
     """Seconds until `weapon` (every projectile hits, distance 0) kills `suit` from full `shield`
-    and full `suit['armor']`: shot k deals `pellets` separate impacts of impact_hp on its tick and,
-    when blast_hp > 0, `pellets` separate blasts of blast_hp blast_delay_ticks later, impacts first
-    within a tick. Each instance goes to the shield first; what overflows loses
-    suit['armor_damage_reduction'], at least 0, and comes off armor. The result is the first event
+    and full `suit['armor']`: shot k deals `pellets` separate impacts of impact_hp
+    impact_delay_ticks after its tick and, when blast_hp > 0, `pellets` separate blasts of blast_hp
+    blast_delay_ticks after those, impacts first within a tick. Each instance goes to the shield
+    first; what overflows loses suit['armor_damage_reduction'], at least 0, and comes off armor.
+    The result is the first event
     tick on which armor reaches 0, times tick_s; None when no instance exceeds the reduction, or
     the schedule has fewer than two entries."""
     schedule = weapon['shot_ticks']
@@ -533,15 +537,16 @@ def pattern_ttk(weapon, suit, shield, tick_s):
         shots += 1
         take_instances(pools, impact, pellets, reduction)
         take_instances(pools, blast, pellets, reduction)
-    delay = weapon['blast_delay_ticks']
-    deadline = shot_tick(schedule, shots) + delay
+    impact_delay = weapon['impact_delay_ticks']
+    blast_delay = weapon['blast_delay_ticks']
+    deadline = shot_tick(schedule, shots) + impact_delay + blast_delay
     instances = {}
     k = 0
-    while shot_tick(schedule, k) <= deadline:
-        tick = shot_tick(schedule, k)
+    while shot_tick(schedule, k) + impact_delay <= deadline:
+        tick = shot_tick(schedule, k) + impact_delay
         instances.setdefault(tick, [0, 0])[0] += pellets
         if blast > 0:
-            instances.setdefault(tick + delay, [0, 0])[1] += pellets
+            instances.setdefault(tick + blast_delay, [0, 0])[1] += pellets
         k += 1
     pools = [shield, armor]
     for tick in sorted(instances):
@@ -599,7 +604,7 @@ def render_graph_matrix(weapons):
 def graph_json(stats):
     """The viewer's data as a JSON string, graphed weapons only, with '</' written as '<\\/':
     {tick_s, full_falloff_fraction, shield, suits: [{name, display_name, kill_hp, armor,
-    armor_damage_reduction}], weapons: [{name, display_name, column, color, shot_ticks, pellets, impact_hp, blast_hp, blast_delay_ticks,
+    armor_damage_reduction}], weapons: [{name, display_name, column, color, shot_ticks, pellets, impact_hp, blast_hp, impact_delay_ticks, blast_delay_ticks,
     blast_radius_m}]}."""
     g = stats['global']
     data = {
@@ -613,6 +618,7 @@ def graph_json(stats):
                      'column': graph_column(w), 'color': w['color'],
                      'shot_ticks': w['shot_ticks'], 'pellets': w['pellets'],
                      'impact_hp': w['impact_hp'], 'blast_hp': w['blast_hp'],
+                     'impact_delay_ticks': w['impact_delay_ticks'],
                      'blast_delay_ticks': w['blast_delay_ticks'],
                      'blast_radius_m': w['blast_radius_m']}
                     for w in graphed_weapons(stats['weapons'])],
@@ -625,12 +631,18 @@ TABLE_CATEGORIES = {'sidearm': 'SA', 'small': 'S', 'medium': 'M', 'large': 'L', 
 TABLE_GROUPS = ('melee', 'arm')
 
 
+ABSENT_READOUT_NOTES = {'boom_blaster': 'knockback only, no damage by default',
+                        'ball_launcher': 'tutorial weapon, blunt hit only',
+                        'shock_lance': 'damage follows target energy'}
+
+
 def weapon_notes(w):
     """The Notes cell of a weapon row, comma-separated in this order, each only when it applies:
     shock (payload shock), N pellets (pellets > 1), automatic, spin-up, magazine and reload,
     arms after (arm_delay_s > 0), bouncy, sticky (with the blast delay when fuse_after_impact_s >
-    0), only arm slot (category arm), ignores shield (category melee). Impact behaviour has no
-    note."""
+    0), only arm slot (category arm), ignores shield (category melee), then what explains an absent
+    readout: the pouch per suit and its refill for a row with pouch_shots, and a fixed reason for
+    boom_blaster, ball_launcher and shock_lance. Impact behaviour has no note."""
     notes = []
     if w['payload'] == 'shock':
         notes.append('shock')
@@ -653,6 +665,13 @@ def weapon_notes(w):
         notes.append('only arm slot')
     if w['category'] == 'melee':
         notes.append('ignores shield')
+    if w['pouch_shots']:
+        pouch = '/'.join(str(shots) for shots in w['pouch_shots'])
+        notes.append(f'pouch {pouch} shots')
+        notes.append(f'{number(w["pouch_refill_s"])}&nbsp;s refill per shot')
+        notes.append('no DpS or time: the pouch decides')
+    if w['name'] in ABSENT_READOUT_NOTES:
+        notes.append(ABSENT_READOUT_NOTES[w['name']])
     return ', '.join(notes)
 
 
@@ -673,20 +692,21 @@ def table_row(cells):
 
 
 def weapon_row(w, suit_count):
-    """One weapon's row of the unified table, with one TTK cell for each of `suit_count` suits."""
+    """One weapon's row of the unified table, with one TTK cell for each of `suit_count` suits; a
+    cell without a value reads &ndash;, Notes excepted."""
     name = f'<a href="#equipment/weapon-{card_slug(w)}">{esc(w["display_name"])}</a>'
     per_projectile = w['impact_hp'] + w['blast_hp']
     force = w['hit_impulse'] + w['blast_push']
     cells = [name, TABLE_CATEGORIES.get(w['category'], esc(w['category'])),
-             number(w['dps'], 0) if w['dps'] else '',
-             number(w['splash_dps'], 0) if w['splash_dps'] else '']
+             number(w['dps'], 0) if w['dps'] else DASH,
+             number(w['splash_dps'], 0) if w['splash_dps'] else DASH]
     cells += [ttk(i)(w) for i in range(suit_count)]
     cells += [
-        f'{number(w["speed_kmh"], 0)}&nbsp;km/h' if w['speed_kmh'] else '',
-        f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else '',
-        f'{number(1 / w["cooldown_s"], 1)}/s' if w['cooldown_s'] else '',
-        str(per_projectile) if per_projectile else '',
-        f'{number(force, 0)}&nbsp;N&middot;s' if force else '',
+        f'{number(w["speed_kmh"], 0)}&nbsp;km/h' if w['speed_kmh'] else DASH,
+        f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else DASH,
+        f'{number(1 / w["cooldown_s"], 1)}/s' if w['cooldown_s'] else DASH,
+        str(per_projectile) if per_projectile else DASH,
+        f'{number(force, 0)}&nbsp;N&middot;s' if force else DASH,
         weapon_notes(w),
     ]
     return table_row(cells)
@@ -694,11 +714,14 @@ def weapon_row(w, suit_count):
 
 def payload_row(rows, suit_count):
     """One grenade/mine payload's row of the unified table, merged over every chassis in `rows`:
-    Cat Arm; R, RoF, DpP (blast_hp) and FpP (blast_push) as `value_range`; Notes `shock` for the
-    shock payload, then `grenade: <chassis>; mine: <chassis>` from behavior_display."""
+    Cat Arm; R, RoF, DpP (blast_hp) and FpP (blast_push) as `value_range`, every cell without a
+    value &ndash;; Notes `shock` for the shock payload, `no damage or push` for the rubber payload,
+    then `grenade: <chassis>; mine: <chassis>` from behavior_display."""
     first = rows[0]
     rates = [1 / w['cooldown_s'] if w['cooldown_s'] else 0 for w in rows]
     notes = ['shock'] if first['payload'] == 'shock' else []
+    if first['payload'] == 'rubber':
+        notes.append('no damage or push')
     chassis = []
     for kind in ('grenade', 'mine'):
         names = [esc(w['behavior_display']) for w in rows if w['projectile'] == kind]
@@ -706,20 +729,19 @@ def payload_row(rows, suit_count):
             chassis.append(f'{kind}: {", ".join(dict.fromkeys(names))}')
     if chassis:
         notes.append('; '.join(chassis))
-    cells = [f'{esc(first["payload_display"])} payload', 'Arm', '', '']
-    cells += [''] * suit_count
+    cells = [f'{esc(first["payload_display"])} payload', 'Arm', DASH, DASH]
+    cells += [DASH] * suit_count
     cells += [
-        '',
-        value_range([w['blast_radius_m'] for w in rows], 1, '&nbsp;m'),
-        value_range(rates, 1, '/s'),
-        value_range([w['blast_hp'] for w in rows], 0),
-        value_range([w['blast_push'] for w in rows], 0, '&nbsp;N&middot;s'),
+        DASH,
+        value_range([w['blast_radius_m'] for w in rows], 1, '&nbsp;m') or DASH,
+        value_range(rates, 1, '/s') or DASH,
+        value_range([w['blast_hp'] for w in rows], 0) or DASH,
+        value_range([w['blast_push'] for w in rows], 0, '&nbsp;N&middot;s') or DASH,
         ', '.join(notes),
     ]
     return table_row(cells)
 
 
-# ISSUE 26-10-31-01 Weapon table cells read blank without saying why
 def weapon_table(weapons, suits):
     """The unified weapon table HTML: header Name, Cat, DpS, Splash, one `TTK <initial>` per suit of
     `suits` (the first letter of its display_name, in order; L, M, H for the game's suits), V, R,
@@ -728,7 +750,8 @@ def weapon_table(weapons, suits):
     remaining sidearm and sized weapons in input order (unclustered sidearms, sized rows the
     viewer does not draw); then melee, then arm, each in input order. Then one row per
     grenade/mine payload named '<payload_display> payload', merged over every chassis carrying it
-    (`min–max` where they disagree; V blank). Cells are blank where the value is 0 or absent.
+    (`min–max` where they disagree). A cell without a value reads &ndash;; Notes says why when a
+    whole readout is absent. `ttk` gives `0.67 s (2)`, `(2)` without a time, else &ndash;.
     Raises ValueError as `graph_rows` does."""
     initials = [s['display_name'][0] for s in suits]
     heads = (['Name', 'Cat', 'DpS', 'Splash'] + [f'TTK {i}' for i in initials] +
