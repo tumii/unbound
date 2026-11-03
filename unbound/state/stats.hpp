@@ -11,13 +11,13 @@ namespace unbound {
 /// \detail Keyed by the stable agent id, so they persist across death/respawn (resetAgent keeps
 ///   the id). NOT part of WorldState / snapshots -- broadcast separately for the client
 ///   scoreboard. `captures`/`returns` come from the flag event stream: a `FlagEvent::k_captured`
-///   credits its `agent` with a capture; a `FlagEvent::k_returned` with `agent != 0` credits its
-///   `agent` with a return; a timed return (`agent == 0`) credits nobody. `midairs` counts midair
-///   contacts, credited to source_owner: +1 per DamageEvent of the tick with `midair` and source
-///   k_projectile, and +1 per one with `midair` and source k_explosion for which the tick holds no
-///   `midair` k_projectile DamageEvent with the same source_owner and target_agent (a contact
-///   blast carries the hit alone only when the direct contact dealt nothing). `damage_dealt`
-///   counts damage to OTHER agents only (self-damage excluded).
+///   credits its `agent` with a capture; a `FlagEvent::k_returned` credits its `agent` (any id, 0
+///   included) with a return unless its `origin` is k_timer; a timed return credits nobody.
+///   `midairs` counts midair contacts, credited to source_owner: +1 per DamageEvent of the tick
+///   with `midair` and source k_projectile, and +1 per one with `midair` and source k_explosion for
+///   which the tick holds no `midair` k_projectile DamageEvent with the same source_owner and
+///   target_agent (a contact blast carries the hit alone only when the direct contact dealt
+///   nothing). `damage_dealt` counts damage to OTHER agents only (self-damage excluded).
 struct PlayerStats {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
