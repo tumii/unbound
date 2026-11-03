@@ -65,3 +65,8 @@ Checklist: STATUS touched (Movement: overcharge refund and round allegiance); is
 Flag events now say where a flag came from (stand, ground, air, timer), and only a timer return means "no agent", so the ego's (agent 0's) grabs, drops, throws and returns are announced and credited; the match-event detail byte carries the origin. One round, header text only (a stale `state/stats.hpp` sentence still reading agent 0 as nobody), so it does not count against the budget; I checked that two-sentence fix myself instead of a reviewer rerun. Kernel hash unchanged.
 MERGED d609863, 544 unit + 2 smoke.
 Checklist: STATUS touched (Weapons and flags: flag event origin); issues touched (26-11-03-23 agent 0 as nobody filed and linked in `render/visuals.hpp`); PLAYTEST unchanged (no visible change until part 2); KEYS unchanged; MAP unchanged (types added inside existing headers); plan deleted; worktree and branch removed; no journals.
+
+### flag-events-2-wording
+The event log and flag announcements now say "picked up" for a flag from the ground, "caught" and "intercepted" for flags taken in flight (part 3 emits those), name the timed return without a player, and show the host's own drops and throws. One review round, no defect, nits only. No art critic: the scene viewer cannot show the event log; P-MOD-52 covers it.
+MERGED f8e9bc8, 544 unit + 2 smoke.
+Checklist: STATUS touched (flag event origin bullet: the wording); issues touched (26-09-20-21 closed by the coder, no dangling code link; your `open-decisions-review.md` still links it; 26-11-03-23 no longer names `event_log.hpp`); PLAYTEST touched (P-MOD-52 added); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
