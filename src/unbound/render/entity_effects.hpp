@@ -491,6 +491,18 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
+/// \brief `state`'s held-out speed lance (animation/speed_lance_pose.hpp `speedLancePose`); draws
+///   nothing when it is `nullopt`. The shaft is an `addOrientedCylinder` from the butt to
+///   `taper_start` and the taper an `addOrientedFrustum` from `taper_start` (shaft radius) to the
+///   tip (radius 0), both in `weaponColor(k_speed_lance)` without glow. Each ring is an
+///   `addOrientedCylinder` about the lance's direction at its centre (radius
+///   `k_speed_lance_ring_radius`, half length `k_speed_lance_ring_half_width`) in
+///   `eyeOrbColor(player_color)`, glowing `glowForAlpha(k_glow_suit_optics, 1.0f)` when lit and
+///   not at all when dark: the suit optics' look. `player_color` is the agent's palette `player`
+///   colour. From state alone, so a joined client draws a remote lance and its rings identically.
+void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::PlayerState const& state, SDL_FColor player_color);
+
 /// \brief One tutorial booth item, by `render/course_prop.hpp`'s coursePropFigure(prop):
 ///   - k_suit: suitCapsule of that suit as a translucent vertical cylinder of the capsule's
 ///     radius and segment length plus a translucent sphere at each end, centred on
