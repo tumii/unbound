@@ -593,8 +593,9 @@ class GameServer {
     ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing.
     ///   Round-taxonomy kinds (k_round_start/k_round_end/k_up_next/k_elimination) appear only in
     ///   a round-based mode; k_match_end also ends a continuous match (stepMatch). For a
-    ///   continuous match of a teamless mode (team_count 0) tick() sets that k_match_end's
-    ///   subject to the top scorer of matchStats().match.base (scoreFor with the mode's
+    ///   continuous match of a teamless mode (team_count 0) tick() keeps a non-zero k_match_end
+    ///   subject from stepMatch (the agent whose kills reached the score limit) and otherwise sets
+    ///   it to the top scorer of matchStats().match.base (scoreFor with the mode's
     ///   scoreWeightsFor, world/score_rules.hpp), or 0 when the top score is shared or the table
     ///   is empty; winner_team stays 0; k_flag_taken/k_flag_returned/k_flag_captured/
     ///   k_flag_dropped appear in ANY mode whose map has a flag stand, including roam, independent
@@ -716,7 +717,7 @@ class GameServer {
 
     /// \brief The summaries the most recent tick() produced, in event order; empty on most ticks.
     ///   winner_agent is the k_match_end subject as matchEvents() carries it (a teamless
-    ///   continuous match's top scorer included).
+    ///   continuous match's score-limit agent or top scorer included).
     /// \detail One per k_match_end and k_map_end of the tick, in event order: a round-based
     ///   k_match_end -> kind k_match (match table, no awards); a continuous k_match_end or a
     ///   k_map_end -> kind k_map (map table, awards; winner from that event); mode =

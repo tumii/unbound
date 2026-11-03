@@ -890,7 +890,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
             continue;
         }
         if (event.kind == MatchEventKind::k_match_end && !roundBased(m_match) &&
-            m_match.rules.team_count == 0) {
+            m_match.rules.team_count == 0 && event.subject_agent == 0) {
             event.subject_agent = matchTopScorer();
         }
         m_match_summaries.push_back(buildMatchSummary(event));
