@@ -39,7 +39,8 @@ struct WeaponAccuracy {
 };
 
 /// \brief The per-player stats beyond PlayerStats, one row per agent id.
-/// \detail Units: grab speeds mm/s, conversions ns, midair distances mm, damage hitpoints.
+/// \detail Units: grab speeds mm/s, conversions ns, pass hang times ns, midair distances mm, damage
+/// hitpoints.
 ///   Every rule is foldMatchStatsStep's (src/unbound/rules/match_stats.hpp).
 struct MatchStatsRow {
     std::int64_t assists = 0;
@@ -58,6 +59,9 @@ struct MatchStatsRow {
     StatHighlight slowest_grab;
     StatHighlight quickest_conversion;
     StatHighlight longest_conversion;
+    StatHighlight longest_pass;  ///< longest completed pass this player threw: ns from the throw
+                                 ///< to its catch in the air by a teammate or the thrower itself,
+                                 ///< other = the receiver (the thrower's own id on a self pass)
     StatHighlight longest_midair_hit;
     StatHighlight longest_midair_kill;
     StatHighlight best_damage_window;  ///< most damage dealt to enemies within k_damage_window
@@ -98,6 +102,15 @@ struct FlagRun {
     std::vector<std::uint64_t> carriers;
 };
 
+/// \brief The last throw of one flag that a pass may still complete: who threw it, on which tick,
+///   and the flag's `launches` count right after the throw (the flight it started).
+struct FlagThrow {
+    std::uint64_t thrower = 0;
+    TickPoint tick = tickFromNanos(0);
+    std::uint32_t launches = 0;
+    [[nodiscard]] bool operator==(FlagThrow const&) const = default;
+};
+
 /// \brief One damage sample of an attacker's sliding window.
 struct DamageSample {
     TickPoint tick = tickFromNanos(0);
@@ -106,9 +119,10 @@ struct DamageSample {
 
 /// \brief The cross-tick memory both tables read.
 struct StatsMemory {
-    std::map<std::uint64_t, RoundOrigin> rounds;  ///< by projectile id
-    std::map<std::uint64_t, LifeRecord> lives;    ///< by agent id
-    std::vector<FlagRun> flag_runs;               ///< by WorldState::flags index
+    std::map<std::uint64_t, RoundOrigin> rounds;        ///< by projectile id
+    std::map<std::uint64_t, LifeRecord> lives;          ///< by agent id
+    std::vector<FlagRun> flag_runs;                     ///< by WorldState::flags index
+    std::vector<std::optional<FlagThrow>> flag_throws;  ///< by WorldState::flags index
     std::array<std::optional<TickPoint>, k_max_teams + 1>
         last_grab_by_team{};  ///< team grabbed an enemy stand
     std::array<std::optional<TickPoint>, k_max_teams + 1>
