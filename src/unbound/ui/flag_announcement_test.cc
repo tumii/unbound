@@ -97,6 +97,64 @@ TEST(FlagAnnouncementForTest, TimedReturnDropsTheBySuffix) {
     EXPECT_EQ(concatText(*flagAnnouncementFor(event, 0, "guy")), "the flag was returned");
 }
 
+// -- wording by detail ------------------------------------------------------------------------
+
+std::optional<FlagAnnouncement> announce(MatchEventKind kind, std::uint64_t subject,
+                                         std::uint8_t detail) {
+    MatchEventData event = makeEvent(kind, subject, 2);
+    event.detail = detail;
+    return flagAnnouncementFor(event, 1, "guy");
+}
+
+bool hasNameSegment(FlagAnnouncement const& a, std::uint64_t subject) {
+    for (TextSegment const& segment : a.segments) {
+        if (segment.text == "guy" && segment.agent == subject) return true;
+    }
+    return false;
+}
+
+// taken: detail 0 taken, 1 picked up, 2 caught, anything else as 0; always named.
+TEST(FlagAnnouncementForTest, TakenWordsTakenPickedUpCaughtByDetail) {
+    struct Case {
+        std::uint8_t detail;
+        std::string text;
+    };
+    for (Case const& c :
+         {Case{0, "the flag was taken by guy"}, Case{1, "the flag was picked up by guy"},
+          Case{2, "the flag was caught by guy"}, Case{7, "the flag was taken by guy"}}) {
+        std::optional<FlagAnnouncement> const a =
+            announce(MatchEventKind::k_flag_taken, 7, c.detail);
+        ASSERT_TRUE(a.has_value()) << int{c.detail};
+        EXPECT_EQ(concatText(*a), c.text);
+        EXPECT_TRUE(hasNameSegment(*a, 7)) << int{c.detail};
+    }
+}
+
+// returned: detail 0 (and unknown) returned, 2 intercepted, named for subject 0 and non-0 alike;
+// detail 1 the timer, unnamed.
+TEST(FlagAnnouncementForTest, ReturnedWordsReturnedInterceptedOrTimerByDetailForEverySubject) {
+    for (std::uint64_t const subject : {std::uint64_t{0}, std::uint64_t{7}}) {
+        struct Case {
+            std::uint8_t detail;
+            std::string text;
+        };
+        for (Case const& c :
+             {Case{0, "the flag was returned by guy"}, Case{2, "the flag was intercepted by guy"},
+              Case{7, "the flag was returned by guy"}}) {
+            std::optional<FlagAnnouncement> const a =
+                announce(MatchEventKind::k_flag_returned, subject, c.detail);
+            ASSERT_TRUE(a.has_value()) << subject << " " << int{c.detail};
+            EXPECT_EQ(concatText(*a), c.text) << subject;
+            EXPECT_TRUE(hasNameSegment(*a, subject)) << subject << " " << int{c.detail};
+        }
+        std::optional<FlagAnnouncement> const timed =
+            announce(MatchEventKind::k_flag_returned, subject, 1);
+        ASSERT_TRUE(timed.has_value()) << subject;
+        EXPECT_EQ(concatText(*timed), "the flag was returned") << subject;
+        EXPECT_FALSE(hasNameSegment(*timed, subject)) << subject;
+    }
+}
+
 // -- k_flag_captured -------------------------------------------------------------------------
 
 TEST(FlagAnnouncementForTest, CapturedOwnEnemyNeutralAndSpectatorTexts) {
