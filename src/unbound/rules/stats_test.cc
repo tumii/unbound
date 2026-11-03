@@ -95,10 +95,12 @@ TEST(FoldStepStatsTest, AKillCreditsKillerAndVictimASuicideOnlyADeath) {
 TEST(FoldStepStatsTest, CapturesAndCreditedReturnsCountATimedReturnCreditsNobody) {
     StatsTable stats;
     WorldStepEvents events;
-    events.flags = {FlagEvent{.kind = FlagEventKind::k_captured, .agent = 1},
-                    FlagEvent{.kind = FlagEventKind::k_returned, .agent = 2},
-                    FlagEvent{.kind = FlagEventKind::k_returned, .agent = 0},
-                    FlagEvent{.kind = FlagEventKind::k_grabbed, .agent = 3}};
+    events.flags = {
+        FlagEvent{.kind = FlagEventKind::k_captured, .agent = 1},
+        FlagEvent{.kind = FlagEventKind::k_returned, .agent = 2},
+        FlagEvent{
+            .kind = FlagEventKind::k_returned, .agent = 0, .origin = FlagEventOrigin::k_timer},
+        FlagEvent{.kind = FlagEventKind::k_grabbed, .agent = 3}};
     foldStepStats(stats, events, {});
     EXPECT_EQ(stats[1].captures, 1);
     EXPECT_EQ(stats[2].returns, 1);

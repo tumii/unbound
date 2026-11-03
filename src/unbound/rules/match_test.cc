@@ -745,14 +745,20 @@ TEST(StepMatchTest, FlagEventsMapToTheirAnnouncements) {
     EXPECT_EQ(out.events[3].winner_team, 2);
 }
 
-TEST(StepMatchTest, ADropOrThrowWithNoAgentAnnouncesNothing) {
+TEST(StepMatchTest, ADropOrThrowByAgentZeroIsAnnounced) {
     AnnounceFixture f;
     MatchStep const out =
         step(f.match,
              flagEvents({FlagEvent{.kind = FlagEventKind::k_dropped, .agent = 0, .flag_team = 1},
                          FlagEvent{.kind = FlagEventKind::k_thrown, .agent = 0, .flag_team = 2}}),
              f.map, f.world);
-    EXPECT_TRUE(out.events.empty());
+    ASSERT_EQ(out.events.size(), 2u);
+    EXPECT_EQ(out.events[0].kind, MatchEventKind::k_flag_dropped);
+    EXPECT_EQ(out.events[0].subject_agent, 0u);
+    EXPECT_EQ(out.events[0].detail, 0) << "dropped";
+    EXPECT_EQ(out.events[1].kind, MatchEventKind::k_flag_dropped);
+    EXPECT_EQ(out.events[1].subject_agent, 0u);
+    EXPECT_EQ(out.events[1].detail, 1) << "thrown";
 }
 
 TEST(StepMatchTest, FlagTakenCarriesTheGrabbersSpeed) {
