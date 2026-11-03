@@ -712,7 +712,7 @@ class GameServer {
     ///   stats(), and erase the departed row. setModeRules and resetWorld empty the whole tracker
     ///   (both tables and the memory). Whenever a live phase begins (the phase before the tick's
     ///   stepMatch was not k_live, the phase after is) the memory's windows, grab ticks and lives
-    ///   are cleared (clearStatsMemoryWindows); the match table is emptied only when that phase
+    ///   are cleared (clearStatsLivesAndWindows); the match table is emptied only when that phase
     ///   came from k_warmup.
     [[nodiscard]] MatchStatsTracker const& matchStats() const { return m_match_stats; }
 

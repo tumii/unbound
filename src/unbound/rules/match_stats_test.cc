@@ -738,7 +738,7 @@ TEST(MatchStatsResetTest, ClearingWindowsEmptiesLivesAndKeepsRoundsAndRuns) {
     memory.last_grab_by_team[1] = tickFromNanos(5);
     memory.last_grab_of_team[2] = tickFromNanos(5);
     memory.damage_windows[1].push_back(DamageSample{tickFromNanos(5), 10});
-    clearStatsMemoryWindows(memory);
+    clearStatsLivesAndWindows(memory);
     EXPECT_TRUE(memory.damage_windows.empty() || memory.damage_windows.begin()->second.empty());
     for (auto const& t : memory.last_grab_by_team) EXPECT_FALSE(t.has_value());
     for (auto const& t : memory.last_grab_of_team) EXPECT_FALSE(t.has_value());
