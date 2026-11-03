@@ -195,8 +195,6 @@ render:entity_effects -> render:api
 render:entity_effects -> kinematics
 render:entity_effects -> state
 render:entity_effects -> render:camera3d
-# screen_edge_beam projects the beam line with the 3D camera.
-render:screen_edge_beam -> render:camera3d
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
 # glowForAlpha and the level constants at the thruster and ski dish draws.
@@ -829,3 +827,6 @@ render:thruster_root -> animation
 render:thruster_root -> modelling
 render:thruster_root -> render:surface_hit
 render:entity_effects -> render:thruster_root
+
+# screen_edge_beam projects the beam line with the 3D camera.
+render:screen_edge_beam -> render:camera3d

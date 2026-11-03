@@ -2653,8 +2653,7 @@ cc_test(
     ],
 )
 
-# Pure camera math (item 1b): view/projection matrices, picking rays, and screen projection.
-# Standard-library only -- no SDL, no mp-units, no I/O -- so it is exercised entirely by gtest.
+# Where the own wrist beam enters the picture when no wrist is drawn (first person).
 cc_library(
     name = "screen_edge_beam",
     srcs = ["screen_edge_beam.cpp"],
@@ -2674,6 +2673,8 @@ cc_test(
     ],
 )
 
+# Pure camera math (item 1b): view/projection matrices, picking rays, and screen projection.
+# Standard-library only -- no SDL, no mp-units, no I/O -- so it is exercised entirely by gtest.
 cc_library(
     name = "camera3d",
     srcs = ["camera3d.cpp"],
