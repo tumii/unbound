@@ -1574,7 +1574,6 @@ float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const&
 ///   drawn in the row's grey) then the word "flag" in team `flag_team`'s resolved effect colour
 ///   (white for a team that is not numbered) -- the HUD-side twin of ui::flagWordSegment, never a
 ///   colour word.
-/// \todo ISSUE 26-09-15-04 Unify flag vocabulary across score bar, banner and feed
 std::vector<HudTextSegment> scoreFlagCarriedSegments(ColorPalette const& palette,
                                                      std::uint8_t flag_team) {
     SegmentColor flag_color{255, 255, 255};

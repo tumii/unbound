@@ -1,7 +1,7 @@
 # Render geometry helper docs
 
 Area: build/hygiene
-Where: projectedPatchFraction, detail::clipConvexPolygon, convexPolygonArea; armSegmentDrawnLengthsMm, armMeshDraws
+Where: `src/unbound/animation/flag_pose.hpp` (projectedPatchFraction, detail::clipConvexPolygon, convexPolygonArea); `src/unbound/render/arm_mesh.hpp` (armSegmentDrawnLengthsMm), `src/unbound/render/entity_effects.hpp` (armMeshDraws)
 
 Done when each item below is fixed.
 

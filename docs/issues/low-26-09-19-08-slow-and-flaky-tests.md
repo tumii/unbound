@@ -1,7 +1,7 @@
 # Make slow and flaky tests cheap and load-independent
 
 Area: build/hygiene
-Where: src/unbound/physics/collision_performance_test; joint_limits_rigor_test (A4); layout_search_test; src/unbound/animation/BUILD.bazel (joint_limit_build_test, weapon_clearance_test, joint_limits_scenarios_test)
+Where: src/unbound/physics/collision_performance_test; joint_limits_rigor_test (A4); tools/arm_layout:layout_search_test; src/unbound/animation/BUILD.bazel (joint_limit_build_test, weapon_clearance_test); src/unbound/app/BUILD.bazel (joint_limits_scenarios_test)
 
 Done when the merge gate is not flaky and the listed tests are cheaper.
 
