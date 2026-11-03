@@ -43,9 +43,13 @@ ReturnType functionName(ArgType arg);
 
 Per changed header: its Bazel target and the number of targets that depend on it (`bazel query 'rdeps(//..., <target>)' | wc -l`). Name the headers the whole tree includes and say how the plan keeps edits to them in one small step of their own. State the expected size: changed files, modules touched, rough coder turns. A plan over about a dozen files, three modules or 150 turns is split before it is ready.
 
+### Derived data
+
+What this change invalidates and whether the plan updates it: hold tables, layouts, baked maps, the kernel hash, the snapshot version, the relation tests whose margins the new numbers touch (with current margins). "None" is a valid answer once checked.
+
 ## Acceptance criteria
 
-Checkable statements, one per line. A reviewer compares the diff against these one by one.
+Checkable statements, one per line. A reviewer compares the diff against these one by one. Each follows from the numbers above and holds for every variant it quantifies over; none needs the coder's hand-off to be checked.
 
 ## Test contract
 
@@ -66,7 +70,10 @@ Must be empty before `Status: ready`. Resolve with the developer, record the dec
 ## Ready checklist (planner)
 
 - [ ] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
-- [ ] Every number has a source.
+- [ ] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
+- [ ] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan.
+- [ ] Geometric, manoeuvre or search premises carry a probe result; derived data is listed.
+- [ ] Playtest and issue IDs are free or exist; scene shot times are 10 ms multiples; no "with tests" in coder steps.
 - [ ] No new dependency edge violates MAP.md; no include cycle.
 - [ ] Blast radius filled in; shared-header edits are a step of their own; the plan fits the size limit.
 - [ ] Simulation invariants in GUIDELINES.md hold (pure `stepWorld`, fixed-point state, affine time).
