@@ -19,8 +19,7 @@
 // clamp; a clamped session projects the round onto its slice and can deal slightly less impact
 // damage). Times are on the sim's tick grid (k_weapon_tick_ns). Pure functions of the weapon, suit,
 // shield and damage tables; the info page reads them through tools/info_stats; weapon_ttk_sim_test
-// proves them against stepWorld. ISSUE 26-10-28-10 Time to kill is not modelled for mortar at
-// arming range, melee swings and the railgun pouch
+// proves them against stepWorld.
 namespace unbound {
 
 /// \brief The simulation tick the weapon schedules sit on: 10 ms. `//unbound/game` cannot reach
