@@ -161,7 +161,9 @@ struct MouseLookAngles {
 ///   block. `melee_pressed` is the rising edge of `k_melee_attack`, independent of
 ///   `fire_pressed`/`select_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
 ///   also treats a `fire_pressed` edge as a melee request when the melee slot is equipped, so this
-///   is the ADDITIONAL always-ready key, not the only way to swing). `reload_pressed` is the rising
+///   is the ADDITIONAL always-ready key, not the only way to swing). `controls.melee_held` is the
+///   level of `k_melee_attack` this frame (true on every frame the key is down, including the
+///   frame of its rising edge), independent of `fire_held`. `reload_pressed` is the rising
 ///   edge of `k_reload`, independent of every other action. `intents.select_slot`
 ///   is an EDGE: set only on the tick a slot-select key, the arm weapon-select or a cycle key
 ///   resolves, empty on every other tick, including while such a key stays held. It follows

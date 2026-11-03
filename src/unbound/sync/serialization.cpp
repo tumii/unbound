@@ -450,6 +450,7 @@ void putControls(Bytes& b, PlayerControls const& controls) {
     putBool(b, controls.attach_held);
     putBool(b, controls.laser_held);
     putBool(b, controls.fire_held);
+    putBool(b, controls.melee_held);
     putU16(b, controls.view_yaw);
     putI16(b, controls.view_pitch);
     putOptionalPoint(b, controls.aim_target);
@@ -467,6 +468,7 @@ PlayerControls getControls(Reader& r) {
     controls.attach_held = r.boolean();
     controls.laser_held = r.boolean();
     controls.fire_held = r.boolean();
+    controls.melee_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = r.i16();
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -491,6 +493,7 @@ PlayerControls getCheckedControls(Reader& r) {
     controls.attach_held = r.boolean();
     controls.laser_held = r.boolean();
     controls.fire_held = r.boolean();
+    controls.melee_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = checkedViewPitch(r, "view_pitch");
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -756,6 +759,7 @@ void putMelee(Bytes& b, AgentMelee const& melee) {
     putNanos(b, melee.cooldown_remaining);
     putU16(b, melee.swing_yaw);
     putI16(b, melee.swing_pitch);
+    putBool(b, melee.deployed);
 }
 AgentMelee getMelee(Reader& r) {
     AgentMelee melee;
@@ -763,6 +767,7 @@ AgentMelee getMelee(Reader& r) {
     melee.cooldown_remaining = getNanos(r);
     melee.swing_yaw = r.u16();
     melee.swing_pitch = checkedViewPitch(r, "melee.swing_pitch");
+    melee.deployed = r.boolean();
     return melee;
 }
 
