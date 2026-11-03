@@ -290,8 +290,9 @@ TEST(SignLines, ZeroValuedStatsAreOmitted) {
 }
 
 TEST(SignLines, StatLinesFollowDocumentedOrder) {
-    std::vector<std::string_view> const order = {"DPS ",   "PER HIT ", "SHOTS/S ",
-                                                 "SPEED ", "SPLASH ",  "MAGAZINE "};
+    std::vector<std::string_view> const order = {"DPS ",    "SPLASH DPS ", "HITS ",
+                                                 "REFILL ", "PER HIT ",    "SHOTS/S ",
+                                                 "SPEED ",  "SPLASH ",     "MAGAZINE "};
     for (WeaponType w : allWeapons()) {
         if (!isFiringNonMelee(w)) {
             continue;
