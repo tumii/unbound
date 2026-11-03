@@ -27,6 +27,7 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 
 // loadoutStats reads straight off suit.hpp/weapon::k_weapons -- no duplicated numbers of its own --
 // so every assertion below compares against those same tables rather than a pinned literal.
@@ -184,9 +185,9 @@ TEST(LoadoutStatsTest, ArmCapacityForTheArmWeaponMatchesArmCapacity) {
     EXPECT_EQ(stats.arm_capacity, armCapacity(suit::SuitType::k_medium, ArmItem::k_weapon));
 }
 
-// A firing slot's own dps reads physics::nominalDps verbatim, per
+// A firing slot's own dps reads sustainedDps verbatim, per
 // loadoutStats' own \detail -- not a duplicated formula of its own.
-TEST(LoadoutStatsTest, WeaponStatsDpsEqualsNominalDpsForTheLightDefaultLoadout) {
+TEST(LoadoutStatsTest, WeaponStatsDpsEqualsSustainedDpsForTheLightDefaultLoadout) {
     Loadout const light = defaultLoadout(suit::SuitType::k_light);
     LoadoutStats const stats = loadoutStats(light);
     std::size_t const weapon_1_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -196,9 +197,10 @@ TEST(LoadoutStatsTest, WeaponStatsDpsEqualsNominalDpsForTheLightDefaultLoadout) 
     ASSERT_TRUE(stats.weapons[weapon_1_index].has_value());
     ASSERT_TRUE(stats.weapons[small_index].has_value());
 
-    EXPECT_DOUBLE_EQ(stats.weapons[weapon_1_index]->dps, nominalDps(weapon::WeaponType::k_pistol));
+    EXPECT_DOUBLE_EQ(stats.weapons[weapon_1_index]->dps,
+                     sustainedDps(weapon::WeaponType::k_pistol));
     EXPECT_DOUBLE_EQ(stats.weapons[small_index]->dps,
-                     nominalDps(weapon::WeaponType::k_disc_launcher_s));
+                     sustainedDps(weapon::WeaponType::k_disc_launcher_s));
 }
 
 // The arm slot's own weapon stats cover it automatically, the same as every other firing slot,
@@ -210,7 +212,7 @@ TEST(LoadoutStatsTest, WeaponStatsCoverTheArmSlotForARealFiringWeapon) {
     LoadoutStats const stats = loadoutStats(loadout);
     std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
     ASSERT_TRUE(stats.weapons[arm_index].has_value());
-    EXPECT_GT(stats.weapons[arm_index]->dps, 0.0);
+    EXPECT_GT(stats.weapons[arm_index]->pouch_refill_s, 0.0);
     EXPECT_EQ(stats.weapons[arm_index]->name,
               weapon::describe(weapon::WeaponType::k_railgun).display_name);
 }
@@ -324,23 +326,23 @@ TEST(LoadoutStatsTest, CapacityRowsLetASecondMediumRideTheLargeRow) {
 }
 
 // The plan's own acceptance criterion, verbatim: weaponStats(k_disc_launcher_l).dps ==
-// nominalDps(...) -- a large-slot weapon distinct from the small/medium ones already exercised
+// sustainedDps(...) -- a large-slot weapon distinct from the small/medium ones already exercised
 // above.
-TEST(LoadoutStatsTest, WeaponStatsDpsForDiscLauncherLEqualsNominalDps) {
+TEST(LoadoutStatsTest, WeaponStatsDpsForDiscLauncherLEqualsSustainedDps) {
     WeaponStats const stats = weaponStats(weapon::WeaponType::k_disc_launcher_l);
-    EXPECT_DOUBLE_EQ(stats.dps, nominalDps(weapon::WeaponType::k_disc_launcher_l));
+    EXPECT_DOUBLE_EQ(stats.dps, sustainedDps(weapon::WeaponType::k_disc_launcher_l));
 }
 
 // The loadout screen's own dps readout for the
 // four kinetic rows (half damage, double rate of fire, DPS kept) reads straight
-// off nominalDps, unaffected by the payload/impulse -- same relation as the disc launcher L
+// off sustainedDps, unaffected by the payload/impulse -- same relation as the disc launcher L
 // case above, never a duplicated formula of its own (weaponStats' own \detail).
-TEST(LoadoutStatsTest, WeaponStatsDpsForTheFourKineticRowsEqualsNominalDps) {
+TEST(LoadoutStatsTest, WeaponStatsDpsForTheFourKineticRowsEqualsSustainedDps) {
     for (weapon::WeaponType const t :
          {weapon::WeaponType::k_thumper, weapon::WeaponType::k_grenade_launcher_s,
           weapon::WeaponType::k_grenade_launcher_m, weapon::WeaponType::k_grenade_launcher_l}) {
         WeaponStats const stats = weaponStats(t);
-        EXPECT_DOUBLE_EQ(stats.dps, nominalDps(t)) << weapon::describe(t).display_name;
+        EXPECT_DOUBLE_EQ(stats.dps, sustainedDps(t)) << weapon::describe(t).display_name;
     }
 }
 

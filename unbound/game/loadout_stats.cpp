@@ -21,6 +21,7 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 
 namespace unbound {
 inline namespace game {
@@ -147,7 +148,14 @@ WeaponStats weaponStats(weapon::WeaponType t) {
     stats.name = spec.display_name;
     stats.category = spec.category;
     stats.profile = spec.firing.profile;
-    stats.dps = nominalDps(t);
+    stats.dps = sustainedDps(t);
+    stats.splash_dps = sustainedSplashDps(t);
+    if (t == weapon::WeaponType::k_railgun) {
+        for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
+            stats.hits_to_kill[i] = hitsToKill(t, suit::k_suits[i].type);
+        }
+        stats.pouch_refill_s = static_cast<double>(toNanos(armReloadNs(ArmItem::k_weapon))) * 1e-9;
+    }
     stats.shot_damage = nominalShotDamage(t);
     stats.knockback_ns = nominalShotImpulse(t).numerical_value_in(kg * m / s);
     stats.shots_per_second = spec.cooldown == 0 * ns
