@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/extension.hpp"
@@ -244,6 +245,147 @@ TEST(PreviewGrappleAimTest, NulloptWhenNotChargingOrNotTheGrapple) {
     PlayerState charging = world.agents[0];
     charging.live.arm.charge_ns = 100'000'000 * ns;
     EXPECT_TRUE(previewGrappleAim(world, map, charging, pointAt(8000, 0, 1000)).has_value());
+}
+
+// --- GrappleAimPreview::path ---
+
+Vec3<Length> asLength(Vec3Point<ExactLength> const& p) {
+    return Vec3<Length>{Length{p.x}, Length{p.y}, Length{p.z}};
+}
+
+void expectSamePoint(Vec3<Length> const& a, Vec3<Length> const& b) {
+    EXPECT_QUANTITY_NEAR(a.x, b.x, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(a.y, b.y, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(a.z, b.z, 1e-6 * mm);
+}
+
+// A charged grappler: the preview's ego.
+PlayerState chargedGrappler() {
+    PlayerState p = grappler();
+    p.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
+    return p;
+}
+
+// How far the hook flies in one step at launch (hookLaunchVelocity times one physics tick).
+Length oneStepAtLaunch(PlayerState const& ego, Vec3Point<ExactLength> aim) {
+    Vec3<ExactSpeed> const v = hookLaunchVelocity(grappleLaunchBasis(ego, aim));
+    Vec3<Length> const step{Length{v.x * k_physics_tick}, Length{v.y * k_physics_tick},
+                            Length{v.z * k_physics_tick}};
+    return magnitude(step);
+}
+
+TEST(PreviewGrappleAimPathTest, AnAttachingCastRunsFromTheOriginToTheAnchorInFlightOrder) {
+    GameMap map = bigFlatMap();
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 20000.0;
+    box.center_z_mm = 2000.0;
+    box.half_x_mm = 1000.0;
+    box.half_y_mm = 3000.0;
+    box.half_z_mm = 2000.0;
+    map.structures.push_back(box);
+    WorldState const world = worldOf({chargedGrappler()});
+    Vec3Point<ExactLength> const aim = pointAt(19000, 0, 1500);
+    std::optional<GrappleAimPreview> const preview =
+        previewGrappleAim(world, map, world.agents[0], aim);
+    ASSERT_TRUE(preview.has_value());
+    ASSERT_EQ(preview->hit.outcome, GrappleCastOutcome::k_attached);
+    std::vector<Vec3<Length>> const& path = preview->path;
+    ASSERT_GE(path.size(), 3u) << "a 20 m flight spans several samples";
+    expectSamePoint(path.front(), preview->origin);
+    expectSamePoint(path.back(), asLength(preview->hit.anchor));
+
+    // Flight order: every point is further along the cast than the one before.
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        EXPECT_GT(path[i].x, path[i - 1].x) << i;
+    }
+    // Falling arc: past its highest point the path never climbs again.
+    std::size_t apex = 0;
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        if (path[i].z > path[apex].z) apex = i;
+    }
+    for (std::size_t i = apex + 1; i < path.size(); ++i) {
+        EXPECT_LE(path[i].z, path[i - 1].z) << i;
+    }
+}
+
+// The sampling rule: one interior point every k_grapple_aim_path_sample_ticks steps, so each
+// interior segment is that many steps of flight long, and the end segment no longer.
+TEST(PreviewGrappleAimPathTest, InteriorPointsAreOneSamplePeriodOfFlightApart) {
+    GameMap map = bigFlatMap();
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 20000.0;
+    box.center_z_mm = 2000.0;
+    box.half_x_mm = 1000.0;
+    box.half_y_mm = 3000.0;
+    box.half_z_mm = 2000.0;
+    map.structures.push_back(box);
+    WorldState const world = worldOf({chargedGrappler()});
+    Vec3Point<ExactLength> const aim = pointAt(19000, 0, 1500);
+    std::optional<GrappleAimPreview> const preview =
+        previewGrappleAim(world, map, world.agents[0], aim);
+    ASSERT_TRUE(preview.has_value());
+    std::vector<Vec3<Length>> const& path = preview->path;
+    ASSERT_GE(path.size(), 3u);
+    Length const period = oneStepAtLaunch(world.agents[0], aim) *
+                          static_cast<double>(k_grapple_aim_path_sample_ticks);
+    // The arc is nearly straight over a sample period: within 5 % of the launch speed's reach.
+    for (std::size_t i = 1; i + 1 < path.size(); ++i) {
+        EXPECT_QUANTITY_NEAR(magnitude(path[i] - path[i - 1]), period, period * 0.05) << i;
+    }
+    EXPECT_LE(magnitude(path.back() - path[path.size() - 2]), period * 1.05);
+    // The whole flight: floor(steps / period) samples plus origin and end, so the straight span
+    // is about (size - 2) to (size - 1) periods.
+    Length const span = magnitude(path.back() - path.front());
+    EXPECT_GE(span, period * static_cast<double>(path.size() - 2) * 0.95);
+    EXPECT_LE(span, period * static_cast<double>(path.size() - 1) * 1.05);
+}
+
+TEST(PreviewGrappleAimPathTest, AnOpenSkyMissEndsAtTheLastPositionAboutTheRangeAway) {
+    GameMap const map = bigFlatMap();
+    WorldState const world = worldOf({chargedGrappler()});
+    Vec3Point<ExactLength> const aim = pointAt(1000, 0, 100'000);
+    std::optional<GrappleAimPreview> const preview =
+        previewGrappleAim(world, map, world.agents[0], aim);
+    ASSERT_TRUE(preview.has_value());
+    ASSERT_EQ(preview->hit.outcome, GrappleCastOutcome::k_miss);
+    ASSERT_GE(preview->path.size(), 2u);
+    expectSamePoint(preview->path.front(), preview->origin);
+    expectSamePoint(preview->path.back(), asLength(preview->hit.anchor));
+    Length const step = oneStepAtLaunch(world.agents[0], aim);
+    EXPECT_QUANTITY_NEAR(magnitude(preview->path.back() - preview->origin), preview->range,
+                         step * 1.05);
+}
+
+TEST(PreviewGrappleAimPathTest, AFirstStepHitGivesExactlyTheOriginAndTheAnchor) {
+    WorldState const world = worldOf({chargedGrappler()});
+    PlayerState const& ego = world.agents[0];
+    GameMap open = bigFlatMap();
+    // Find the cast origin with nothing in the way, then put a wall a hand's width ahead of it.
+    Vec3Point<ExactLength> const aim_far = pointAt(8000, 0, 1500);
+    Vec3Point<ExactLength> const origin = grappleLaunchBasis(ego, aim_far).origin;
+    double const ox = static_cast<double>(origin.x.numerical_value_in(mm));
+    double const oz = static_cast<double>(origin.z.numerical_value_in(mm));
+    Vec3Point<ExactLength> const aim =
+        pointAt(static_cast<std::int64_t>(ox) + 8000, origin.y.numerical_value_in(mm),
+                static_cast<std::int64_t>(oz));
+    ASSERT_GT(oneStepAtLaunch(ego, aim), 200.0 * mm) << "the wall must be within one step";
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = ox + 100.0 + 500.0;
+    wall.center_z_mm = oz;
+    wall.half_x_mm = 500.0;
+    wall.half_y_mm = 3000.0;
+    wall.half_z_mm = 1000.0;
+    open.structures.push_back(wall);
+
+    std::optional<GrappleAimPreview> const preview = previewGrappleAim(world, open, ego, aim);
+    ASSERT_TRUE(preview.has_value());
+    ASSERT_EQ(preview->hit.outcome, GrappleCastOutcome::k_attached);
+    ASSERT_EQ(preview->path.size(), 2u);
+    expectSamePoint(preview->path[0], preview->origin);
+    expectSamePoint(preview->path[1], asLength(preview->hit.anchor));
 }
 
 // --- grappleAimOrbRadiusMm: max(min radius, distance * angular radius) ---
