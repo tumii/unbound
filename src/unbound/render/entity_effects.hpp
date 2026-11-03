@@ -983,15 +983,18 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    double viewport_px_per_radian);
 
 /// \brief Draws the wrist laser's hit dot: an opaque, emissive sphere in
-///   `fullValueColor(beam.color)` at `beam.end_mm` with glow `k_glow_peak_marker_beam`, its radius
-///   `max(k_grapple_line_min_radius_mm, d * k_laser_dot_target_px / 2 / viewport_px_per_radian)`
-///   with d = max(|end_mm - camera_pos_mm|, k_grapple_line_min_camera_distance_mm), so it is
-///   `k_laser_dot_target_px` wide on screen at any distance; nothing unless `beam.wrist_agent` is
-///   set and `beam.hit`. With the renderer's glow percent at 0 the glow is ignored, as for the
-///   beam.
+///   `fullValueColor(beam.color)` centred `radius` short of `beam.end_mm` on the line from
+///   `camera_pos_mm` to `beam.end_mm` (at `beam.end_mm` when the two coincide), with glow
+///   `k_glow_peak_marker_beam`, its radius `max(k_grapple_line_min_radius_mm, d *
+///   k_laser_dot_target_px / 2 / viewport_px_per_radian)` with d = max(|end_mm - camera_pos_mm|,
+///   k_grapple_line_min_camera_distance_mm), so it is `k_laser_dot_target_px` wide on screen at any
+///   distance; nothing unless `beam.wrist_agent` is set and `beam.hit`. With the renderer's glow
+///   percent at 0 the glow is ignored, as for the beam.
 /// \pre `viewport_px_per_radian > 0`.
 /// \detail The radius scales with the camera distance so the sphere's angular size, and with it
-///   its on-screen width, stays fixed; the floors keep it from vanishing at the camera.
+///   its on-screen width, stays fixed; the floors keep it from vanishing at the camera. Pulling
+///   the centre toward the camera by the radius keeps the whole sphere in front of the surface the
+///   laser ends on, at the same screen position as `end_mm`.
 void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                     double viewport_px_per_radian);

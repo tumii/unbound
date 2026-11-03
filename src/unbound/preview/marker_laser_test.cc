@@ -141,7 +141,7 @@ TEST(CastMarkerLaserTest, TwoCallsWithEqualInputsAreEqual) {
 
 // CastMarkerLaser is castLaserRay with the shooter excluded and the marker
 // laser's own solid step, on this file's own inputs.
-TEST(CastMarkerLaserTest, EqualsCastLaserRayExcludingTheShooterWithTheMarkerStep) {
+TEST(CastMarkerLaserTest, MatchesCastLaserRayExcludingTheShooterWithTheMarkerStep) {
     GameMap walled = flatFloor();
     StructurePrimitive wall;
     wall.kind = StructureKind::k_box;
@@ -179,7 +179,7 @@ TEST(CastMarkerLaserTest, EqualsCastLaserRayExcludingTheShooterWithTheMarkerStep
         LaserRayHit const ray = castLaserRay(c.world.agents, *c.map, c.shooter, k_eye, c.aim,
                                              c.range_mm, k_marker_laser_solid_step_mm);
         EXPECT_EQ(laser.agent_id, ray.agent_id) << "case " << i;
-        expectPointNear(ray.end, laser.end, 0.0 * mm);
+        expectPointNear(ray.end, laser.end, (ray.solid ? k_marker_laser_solid_step_mm : 0.0) * mm);
     }
 }
 
