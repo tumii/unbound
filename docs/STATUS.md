@@ -71,7 +71,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - Snapshots: lean (agents only) and full, delta-compressed against the acked baseline; a joiner's first one is full. Loadouts travel in `k_agent_loadouts`, not snapshots.
 - One reliable stream per joiner (`net/reliable_stream`) for everything that must survive loss; snapshots and inputs are fire-and-forget. Encode/decode helpers own their `MessageType` byte; never strip or prepend tags by hand.
 - Remote rounds are re-simulated from fire events (`RemoteProjectileReconstructor`); `RemoteExplosionFeed` is the sole source of remote explosions.
-- `Channel` is peer-addressed (`UdpChannel`, `WebSocketChannel`, `LoopbackLink`); `UdpChannel` is Hello-gated with a cookie challenge and fragments above 1200 bytes.
+- `Channel` is peer-addressed (`UdpChannel`, `WebSocketChannel`, `LoopbackLink`); `UdpChannel` is Hello-gated with a cookie challenge and fragments above 1200 bytes. Out-of-band queries (`sendQuery`, the browser panel's server info, overview and terrain) carry the same address-bound token: an unknown sender gets the 9-byte challenge first, so a panel query takes two round trips (ISSUE 26-11-03-21).
 - `GameHost` keeps a `Joiner` per client; one client's drop resets only its state; never special-case joiner 0. Only `GameHost::releaseJoiner` calls `removeAgent`; team changes and spectating use `removeBody` (row kept).
 - Identity (`AgentIdentity`, `player_uid`) rides `k_player_info`/`k_roster`, never snapshots; unauthenticated.
 - Session threads (`app/session.hpp`, replay thread) publish one `SnapshotBuffer<SessionView>`; `LocalPlayerView::world_tick` drives the render clock (a bodiless view's state is default-constructed).

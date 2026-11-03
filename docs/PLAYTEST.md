@@ -629,6 +629,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 - P-NET-20 Kill-cam from the host's eyes (same setup): the host kills the joiner with the disc launcher from about 20 m, facing it, jetting forward. The joiner's kill-cam shows the host's first person looking at the joiner, the disc leaving toward it. Wrong: a view along a fixed world direction.
 - P-NET-21 Dedicated server, two joiners: `./play --serve`, two clients on opposite teams; repeat P-NET-18 to 20 between them.
 - P-NET-22 Teammate enemy information: host and joiner on one team, bots on; the host faces a bot at 50 m the joiner cannot see. The joiner gets the bot's corners from the host's sight. Wrong: corners only when the host faces world +x.
+- P-NET-23 Browser panel queries with the token: machine A runs `./play --host` on `drop`; from machine B (LAN, then over the Internet with the port forwarded) open the browser panel's play tab, enter A's address and query it: the server's name, map and players show; open the watch view: the minimap terrain draws and the dots move at the page's usual rate. Repeat with `./play --serve` on A. Wrong: "offline: no answer", a blank terrain, or a visibly slower watch than before.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body and the round goes live.

@@ -48,3 +48,8 @@ Checklist: STATUS touched (Game modes: go-live flag reset; Server: spawn gate an
 The code links and files of the seven issues closed in your open-decisions review are gone (five by the coder, 26-07-09-01 by me, 26-09-19-04 already by the triage merge); the railgun idle scene no longer calls the tip above the helmet wrong. One review round, no defect.
 MERGED dbe5e48, 544 unit + 2 smoke.
 Checklist: STATUS unchanged (no behaviour); issues touched (seven closed, no dangling link; your `open-decisions-review.md` backlog draft still links them); PLAYTEST touched (the optics step and P-REN-44 no longer name 26-10-21-14; the one-band reading is accepted); KEYS unchanged; MAP unchanged (comment-only); plan deleted; worktree and branch removed; no journals.
+
+### oob-query-token
+Out-of-band queries (browser panel server info, overview, terrain) now need the sender's address-bound token, so the server no longer answers spoofed sources with large replies; panel queries resend until answered and take two round trips. One round, header text only (the challenge tag 0x00 reserved against responder replies, no trailer on replies: two confirmed contract gaps), so it does not count against the budget. Nit left: the real terrain request byte is never tested with a responder on the channel level.
+MERGED 4909cc1, 544 unit + 2 smoke.
+Checklist: STATUS touched (Netcode: `UdpChannel` bullet); issues touched (26-10-26-01 closed by the coder, no dangling link; 26-11-03-21 panel two round trips filed and linked in `config_server.cpp`); PLAYTEST touched (P-NET-23 added); KEYS unchanged (no binding); MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
