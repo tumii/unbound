@@ -10,7 +10,9 @@
 
 #include "src/unbound/app/agent_path_cache.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
+#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -24,6 +26,7 @@
 #include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
@@ -223,6 +226,67 @@ TEST(BuildWorldOverlayPartsTest, GeometryMatchesBuildPreviewOverlaysPositionForP
     EXPECT_EQ(parts.tracked_tubes[1].agent_id, 3u);
     EXPECT_EQ(parts.tracked_tubes[1].team_id, 2u);
     EXPECT_FALSE(parts.lasered_tube.has_value());
+}
+
+// The World with a second lasering agent (5) looking steeply up into open sky, next to agent 2
+// whose laser runs along +x into the ego.
+World withSkyLaser() {
+    World w;
+    PlayerState sky = agentAt(5, 3000, 3000);
+    sky.live.look.view_pitch = pitchToQuantum(1.2);
+    setLaser(&sky, true);
+    w.world.agents.push_back(sky);
+    return w;
+}
+
+bool castHit(World const& w, std::uint64_t agent_id) {
+    for (PlayerState const& agent : w.world.agents) {
+        if (agent.spawn.agent_id != agent_id) continue;
+        return castMarkerLaser(w.world, w.map, agent_id, eyePoint(agent),
+                               aimDirFromViewAngles(agent), k_marker_laser_range_mm)
+            .hit;
+    }
+    ADD_FAILURE() << "no agent " << agent_id;
+    return false;
+}
+
+TEST(BuildWorldOverlayPartsTest, AnAgentBeamsHitEqualsItsCastsAndTurretBeamsNever) {
+    World const w = withSkyLaser();
+    ASSERT_TRUE(castHit(w, 2)) << "fixture: agent 2's laser should end on something";
+    ASSERT_FALSE(castHit(w, 5)) << "fixture: agent 5's laser should run out at range";
+    WorldOverlayParts const parts = buildWorldOverlayParts(w.inputs());
+    ASSERT_EQ(parts.agent_beams.size(), 2u);
+    for (OverlayBeamGeometry const& beam : parts.agent_beams) {
+        EXPECT_EQ(beam.hit, castHit(w, beam.owner_id)) << "owner " << beam.owner_id;
+    }
+    ASSERT_FALSE(parts.turret_beams.empty());
+    for (OverlayBeamGeometry const& beam : parts.turret_beams) EXPECT_FALSE(beam.hit);
+}
+
+TEST(BuildPreviewOverlaysHitTest, AnAgentBeamsHitEqualsItsCastsAndTurretBeamsNever) {
+    World const w = withSkyLaser();
+    PreviewOverlays const preview =
+        buildPreviewOverlays(w.previewInputs(), egoColorScene(), k_palette);
+    ASSERT_EQ(preview.agent_beams.size(), 2u);
+    for (MarkerBeam const& beam : preview.agent_beams) {
+        ASSERT_TRUE(beam.wrist_agent.has_value());
+        EXPECT_EQ(beam.hit, castHit(w, *beam.wrist_agent)) << "agent " << *beam.wrist_agent;
+    }
+    ASSERT_FALSE(preview.turret_beams.empty());
+    for (MarkerBeam const& beam : preview.turret_beams) EXPECT_FALSE(beam.hit);
+}
+
+TEST(BuildPreviewOverlaysHitTest, TheEgosBeamHitEqualsItsCast) {
+    for (double const pitch : {0.0, 1.2}) {
+        World w;
+        w.world.agents[0].live.look.view_pitch = pitchToQuantum(pitch);
+        setLaser(&w.world.agents[0], true);
+        PreviewOverlays const preview =
+            buildPreviewOverlays(w.previewInputs(), egoColorScene(), k_palette);
+        ASSERT_TRUE(preview.beam.has_value());
+        EXPECT_EQ(preview.beam->hit, castHit(w, 0)) << "pitch " << pitch;
+        EXPECT_EQ(preview.beam->hit, pitch == 0.0) << "level: on agent 1; steep: open sky";
+    }
 }
 
 TEST(BuildWorldOverlayPartsTest, TheEgoIsSkippedOnlyWithABody) {
@@ -495,6 +559,25 @@ TEST(AssembleOverlaysTest, NullPartsReturnTheFramePartUnchanged) {
     EXPECT_TRUE(out.grapple_aim.has_value());
     EXPECT_TRUE(out.agent_beams.empty());
     EXPECT_TRUE(out.turret_beams.empty());
+}
+
+TEST(AssembleOverlaysTest, AgentBeamsCopyTheirHitAndTurretBeamsNeverHit) {
+    WorldOverlayParts parts;
+    parts.tick = tickFromNanos(2'000'000'000);
+    OverlayBeamGeometry hitting{Vec3d{1, 2, 3}, Vec3d{4, 5, 6}, 2, 1};
+    hitting.hit = true;
+    OverlayBeamGeometry const missing{Vec3d{1, 2, 3}, Vec3d{4, 5, 6}, 3, 1};
+    OverlayBeamGeometry turret{Vec3d{7, 8, 9}, Vec3d{10, 11, 12}, 7, 2};
+    turret.hit = true;
+    parts.agent_beams = {hitting, missing};
+    parts.turret_beams = {turret};
+    PreviewOverlays const out =
+        assembleOverlays(PreviewOverlays{}, &parts, egoColorScene(), k_palette);
+    ASSERT_EQ(out.agent_beams.size(), 2u);
+    EXPECT_TRUE(out.agent_beams[0].hit);
+    EXPECT_FALSE(out.agent_beams[1].hit);
+    ASSERT_EQ(out.turret_beams.size(), 1u);
+    EXPECT_FALSE(out.turret_beams[0].hit);
 }
 
 TEST(AssembleOverlaysTest, TubesArePathThenLaseredThenTrackedWithoutTheLaseredAgents) {
