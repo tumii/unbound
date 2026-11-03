@@ -603,8 +603,23 @@ void expectRgb(float r, float g, float b, RenderColor const& c) {
     EXPECT_EQ(c.b, b);
 }
 
-// Charging with the aim on agent 1: the shell in the grapple colour, an opaque grapple-coloured
-// orb at the preview's anchor, sized by grappleAimOrbRadiusMm of its distance.
+// The documented path rule: path_mm is the preview's path point by point in mm, path_color the
+// rope's RGB at alpha 1.
+void expectPathIsThePreviews(GrappleAimOverlay const& aim, GrappleAimPreview const& preview) {
+    ASSERT_EQ(aim.path_mm.size(), preview.path.size());
+    for (std::size_t i = 0; i < preview.path.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_NEAR(aim.path_mm[i].x, preview.path[i].x.numerical_value_in(mm), k_tol_mm);
+        EXPECT_NEAR(aim.path_mm[i].y, preview.path[i].y.numerical_value_in(mm), k_tol_mm);
+        EXPECT_NEAR(aim.path_mm[i].z, preview.path[i].z.numerical_value_in(mm), k_tol_mm);
+    }
+    expectRgb(k_grapple_line_color.r, k_grapple_line_color.g, k_grapple_line_color.b,
+              aim.path_color);
+    EXPECT_EQ(aim.path_color.a, 1.0f);
+}
+
+// Charging with the aim on agent 1: the preview's path in the rope colour, an opaque
+// grapple-coloured orb at the preview's anchor, sized by grappleAimOrbRadiusMm of its distance.
 TEST(BuildPreviewOverlaysGrappleTest, AnAttachingCastGivesAnOpaqueGrappleColouredOrb) {
     Scene scene;
     scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
@@ -617,16 +632,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AnAttachingCastGivesAnOpaqueGrappleColoure
     ASSERT_EQ(expected->hit.outcome, GrappleCastOutcome::k_attached);
 
     ASSERT_TRUE(out.grapple_aim.has_value());
-    ASSERT_EQ(out.grapple_aim->path_mm.size(), expected->path.size());
-    for (std::size_t i = 0; i < expected->path.size(); ++i) {
-        EXPECT_NEAR(out.grapple_aim->path_mm[i].x, expected->path[i].x.numerical_value_in(mm),
-                    k_tol_mm);
-        EXPECT_NEAR(out.grapple_aim->path_mm[i].z, expected->path[i].z.numerical_value_in(mm),
-                    k_tol_mm);
-    }
-    expectRgb(k_grapple_line_color.r, k_grapple_line_color.g, k_grapple_line_color.b,
-              out.grapple_aim->path_color);
-    EXPECT_EQ(out.grapple_aim->path_color.a, 1.0f);
+    expectPathIsThePreviews(*out.grapple_aim, *expected);
 
     ASSERT_TRUE(out.grapple_aim->orb.has_value());
     GrappleAimOverlay::Orb const& orb = *out.grapple_aim->orb;
@@ -651,25 +657,31 @@ TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesATranslucentGroundColoured
     scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
     PreviewOverlayInputs in = scene.inputs();
     in.held.aim_target = Vec3Point<ExactLength>{2000 * mm, 2000 * mm, 0 * mm};
-    ASSERT_EQ(previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target)->hit.outcome,
-              GrappleCastOutcome::k_ground);
+    std::optional<GrappleAimPreview> const expected =
+        previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target);
+    ASSERT_TRUE(expected.has_value());
+    ASSERT_EQ(expected->hit.outcome, GrappleCastOutcome::k_ground);
     PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.grapple_aim.has_value());
+    expectPathIsThePreviews(*out.grapple_aim, *expected);
     ASSERT_TRUE(out.grapple_aim->orb.has_value());
     expectRgb(render::k_grapple_aim_ground_color.r, render::k_grapple_aim_ground_color.g,
               render::k_grapple_aim_ground_color.b, out.grapple_aim->orb->color);
     EXPECT_FALSE(out.grapple_aim->orb->opaque);
 }
 
-TEST(BuildPreviewOverlaysGrappleTest, AMissGivesTheShellWithoutAnOrb) {
+TEST(BuildPreviewOverlaysGrappleTest, AMissGivesThePathWithoutAnOrb) {
     Scene scene;
     scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
     PreviewOverlayInputs in = scene.inputs();
     in.held.aim_target = Vec3Point<ExactLength>{0 * mm, 1000 * mm, 100'000 * mm};
-    ASSERT_EQ(previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target)->hit.outcome,
-              GrappleCastOutcome::k_miss);
+    std::optional<GrappleAimPreview> const expected =
+        previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target);
+    ASSERT_TRUE(expected.has_value());
+    ASSERT_EQ(expected->hit.outcome, GrappleCastOutcome::k_miss);
     PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.grapple_aim.has_value());
+    expectPathIsThePreviews(*out.grapple_aim, *expected);
     EXPECT_FALSE(out.grapple_aim->orb.has_value());
 }
 
