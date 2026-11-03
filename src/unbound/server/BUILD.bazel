@@ -134,6 +134,7 @@ cc_test(
         "//unbound/common:suit",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
+        "//src/unbound/world:team_palette",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
