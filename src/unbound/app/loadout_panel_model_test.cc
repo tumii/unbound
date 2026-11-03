@@ -283,8 +283,9 @@ TEST(LoadoutPanelModelTest, CardTitlesUseMeleeLabelAndPositionNumbers) {
 TEST(LoadoutPanelModelTest, NonMeleeCardLinesFollowTheDocumentedOrder) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-    std::vector<std::string> const order{"dps ",   "per hit ", "knockback ", "rate ",
-                                         "speed ", "splash ",  "magazine ",  "reload "};
+    std::vector<std::string> const order{"dps ",     "splash dps ", "hits ",  "refill ",
+                                         "per hit ", "knockback ",  "rate ",  "speed ",
+                                         "splash ",  "magazine ",   "reload "};
     for (WeaponCardView const& card : model.weapon_cards) {
         if (card.slot == InventorySlot::k_melee) continue;
         std::size_t next = 0;
@@ -295,8 +296,7 @@ TEST(LoadoutPanelModelTest, NonMeleeCardLinesFollowTheDocumentedOrder) {
             EXPECT_EQ(line.sense, DeltaSense::k_neutral);
         }
         ASSERT_GE(card.lines.size(), 5u);
-        EXPECT_TRUE(card.lines[0].text.starts_with("dps "));
-        EXPECT_TRUE(card.lines[4].text.starts_with("speed "));
+        EXPECT_TRUE(anyLineContains(cardTexts(card), "speed "));
         bool const has_mag = anyLineContains(cardTexts(card), "magazine ");
         EXPECT_EQ(has_mag, anyLineContains(cardTexts(card), "reload ")) << card.title;
     }
@@ -522,13 +522,16 @@ TEST(LoadoutPanelModelTest, PreviewWithMoreKnockbackIsBetterAndLessIsWorse) {
     EXPECT_TRUE(saw_less);
 }
 
-TEST(LoadoutPanelModelTest, RangedCardsThirdLineIsTheKnockbackLine) {
+TEST(LoadoutPanelModelTest, RangedCardsKnockbackLineFollowsThePerHitLine) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     for (WeaponCardView const& card : loadoutPanelModel(row, std::nullopt).weapon_cards) {
         if (card.slot == InventorySlot::k_melee) continue;
-        ASSERT_GE(card.lines.size(), 3u) << card.title;
-        EXPECT_TRUE(card.lines[2].text.starts_with("knockback ")) << card.lines[2].text;
-        EXPECT_TRUE(card.lines[2].text.ends_with(" N\xC2\xB7s")) << card.lines[2].text;
+        auto const per_hit = std::ranges::find_if(
+            card.lines, [](StatLineView const& l) { return l.text.starts_with("per hit "); });
+        ASSERT_NE(per_hit, card.lines.end()) << card.title;
+        ASSERT_NE(per_hit + 1, card.lines.end()) << card.title;
+        EXPECT_TRUE((per_hit + 1)->text.starts_with("knockback ")) << (per_hit + 1)->text;
+        EXPECT_TRUE((per_hit + 1)->text.ends_with(" N\xC2\xB7s")) << (per_hit + 1)->text;
     }
 }
 
@@ -548,11 +551,21 @@ std::string fmt(double v, int decimals) {
 }
 
 std::vector<std::string> expectedWeaponLines(WeaponStats const& w) {
-    std::vector<std::string> lines{
-        "dps " + fmt(w.dps, 0), "per hit " + std::to_string(std::llround(w.shot_damage)),
-        "knockback " + std::to_string(std::llround(w.knockback_ns)) + " N\xC2\xB7s",
-        "rate " + fmt(w.shots_per_second, 2) + "/s",
-        "speed " + fmt(w.muzzle_speed_kph, 0) + " km/h"};
+    std::vector<std::string> lines;
+    if (w.dps != 0) lines.push_back("dps " + fmt(w.dps, 0));
+    if (w.splash_dps != 0) lines.push_back("splash dps " + fmt(w.splash_dps, 0));
+    if (w.pouch_refill_s != 0) {
+        std::string hits = "hits ";
+        for (std::size_t i = 0; i < w.hits_to_kill.size(); ++i) {
+            hits += (i > 0 ? "/" : "") + std::to_string(w.hits_to_kill[i]);
+        }
+        lines.push_back(hits);
+        lines.push_back("refill " + fmt(w.pouch_refill_s, 0) + " s");
+    }
+    lines.push_back("per hit " + std::to_string(std::llround(w.shot_damage)));
+    lines.push_back("knockback " + std::to_string(std::llround(w.knockback_ns)) + " N\xC2\xB7s");
+    lines.push_back("rate " + fmt(w.shots_per_second, 2) + "/s");
+    lines.push_back("speed " + fmt(w.muzzle_speed_kph, 0) + " km/h");
     if (w.splash_radius_m != 0) lines.push_back("splash " + fmt(w.splash_radius_m, 1) + " m");
     if (w.magazine != 0) {
         lines.push_back("magazine " + std::to_string(w.magazine));

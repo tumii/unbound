@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
@@ -34,6 +35,9 @@ std::string_view categoryLabel(weapon::WeaponCategoryType category) {
 /// \brief Which stat a card line shows, so a preview matches lines by stat, not position.
 enum class StatKey : std::uint8_t {
     k_dps,
+    k_splash_dps,
+    k_hits,
+    k_refill,
     k_per_hit,
     k_knockback,
     k_rate,
@@ -62,10 +66,31 @@ NumericLine numericLine(StatKey key, std::string_view prefix, double value, int 
                        std::llround(shown * std::pow(10.0, decimals)), decimals, higher_is_better};
 }
 
+/// \brief The "hits <l>/<m>/<h>" line of `stats`; it never carries a delta.
+NumericLine hitsLine(WeaponStats const& stats) {
+    std::string text = "hits ";
+    for (std::size_t i = 0; i < stats.hits_to_kill.size(); ++i) {
+        if (i > 0) text += '/';
+        text += std::to_string(stats.hits_to_kill[i]);
+    }
+    return NumericLine{.key = StatKey::k_hits, .text = std::move(text)};
+}
+
 /// \brief The card lines of a non-melee weapon, per `loadoutPanelModel`'s own \detail.
 std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
     std::vector<NumericLine> lines;
-    lines.push_back(numericLine(StatKey::k_dps, "dps ", stats.dps, 0, "", true));
+    if (stats.dps > 0.0) {
+        lines.push_back(numericLine(StatKey::k_dps, "dps ", stats.dps, 0, "", true));
+    }
+    if (stats.splash_dps > 0.0) {
+        lines.push_back(
+            numericLine(StatKey::k_splash_dps, "splash dps ", stats.splash_dps, 0, "", true));
+    }
+    if (stats.pouch_refill_s > 0.0) {
+        lines.push_back(hitsLine(stats));
+        lines.push_back(
+            numericLine(StatKey::k_refill, "refill ", stats.pouch_refill_s, 0, " s", false));
+    }
     lines.push_back(numericLine(StatKey::k_per_hit, "per hit ",
                                 static_cast<double>(std::llround(stats.shot_damage)), 0, "", true));
     lines.push_back(numericLine(StatKey::k_knockback, "knockback ",
