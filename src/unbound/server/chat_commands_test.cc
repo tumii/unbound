@@ -1072,5 +1072,83 @@ TEST(RecordChatCommandTest, AnUnknownSubCommandIsUsage) {
                   k_record_usage);
 }
 
+// --- listed versus internal maps ------------------------------------------------------------
+
+std::vector<std::string> const k_listed{"cave", "hills"};
+std::vector<std::string> const k_all{"cave", "cave_stress", "hills", "testbed"};
+
+CommandContext catalogContext() {
+    CommandContext context;
+    context.map_names = k_listed;
+    context.all_map_names = k_all;
+    return context;
+}
+
+ChatCommand devTestMapCommand(std::vector<std::string> args = {}) {
+    ChatCommand c;
+    c.name = "dev_test_map";
+    c.args = std::move(args);
+    return c;
+}
+
+TEST(RunChatCommandTest, BareMapListsOnlyTheListedMaps) {
+    CommandReply const reply = runChatCommand(mapCommand(), catalogContext());
+    EXPECT_FALSE(reply.command.has_value());
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"maps: cave, hills"}));
+}
+
+TEST(RunChatCommandTest, MapNeedleMatchingOnlyAnInternalMapMatchesNothing) {
+    CommandReply const reply = runChatCommand(mapCommand({"testbed"}), catalogContext());
+    EXPECT_FALSE(reply.command.has_value());
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"no map matches 'testbed'"}));
+}
+
+TEST(RunChatCommandTest, ForceMapCannotReachAnInternalMap) {
+    CommandReply const reply = runChatCommand(forceCommand("map", {"testbed"}), catalogContext());
+    EXPECT_FALSE(reply.command.has_value());
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"no map matches 'testbed'"}));
+}
+
+TEST(RunChatCommandTest, ForceMapIsUniqueAmongTheListedMapsDespiteAnInternalMatch) {
+    // "cav" is in both "cave" (listed) and "cave_stress" (internal).
+    CommandReply const reply = runChatCommand(forceCommand("map", {"cav"}), catalogContext());
+    ASSERT_TRUE(reply.command.has_value());
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(*reply.command));
+    EXPECT_EQ(std::get<ChangeMapCommand>(*reply.command).stem, "cave");
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"changing map to cave"}));
+}
+
+TEST(RunChatCommandTest, BareDevTestMapListsEveryMap) {
+    CommandReply const reply = runChatCommand(devTestMapCommand(), catalogContext());
+    EXPECT_FALSE(reply.command.has_value());
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"maps: cave, cave_stress, hills, testbed"}));
+}
+
+TEST(RunChatCommandTest, DevTestMapChangesToAUniqueInternalMap) {
+    CommandReply const reply = runChatCommand(devTestMapCommand({"testbed"}), catalogContext());
+    ASSERT_TRUE(reply.command.has_value());
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(*reply.command));
+    EXPECT_EQ(std::get<ChangeMapCommand>(*reply.command).stem, "testbed");
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"changing map to testbed"}));
+}
+
+TEST(RunChatCommandTest, DevTestMapListsSeveralMatchesOverEveryMap) {
+    CommandReply const reply = runChatCommand(devTestMapCommand({"cav"}), catalogContext());
+    EXPECT_FALSE(reply.command.has_value());
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"matches: cave, cave_stress"}));
+}
+
+TEST(RunChatCommandTest, DevTestMapWithNoMatchSaysSo) {
+    CommandReply const reply = runChatCommand(devTestMapCommand({"zzz"}), catalogContext());
+    EXPECT_FALSE(reply.command.has_value());
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"no map matches 'zzz'"}));
+}
+
+TEST(ChatCommandHelpTest, HelpNeverMentionsDevTestMap) {
+    for (std::string_view line : k_chat_command_help) {
+        EXPECT_EQ(line.find("dev_test_map"), std::string_view::npos) << line;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
