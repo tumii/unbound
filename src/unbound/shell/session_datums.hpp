@@ -320,7 +320,7 @@ struct SessionView {
     /// oldest end first (the builder's `RoundLedger::ended()` at `publish` time).
     std::shared_ptr<std::vector<EndedRound> const> ended_rounds =
         std::make_shared<std::vector<EndedRound> const>();
-    /// Bumped by every `SessionViewBuilder::resetRounds` (respawn rebuild, map change, reconnect):
+    /// Bumped by every `SessionViewBuilder::resetRounds` (map change, reconnect):
     /// the world clock and round ids may restart, so a renderer seeing a new value drops every
     /// projectile trail it holds (`FrameScene::round_epoch`). Published together with the
     /// emptied `ended_rounds`, so no stale ended round ever carries the new epoch.

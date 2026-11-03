@@ -23,6 +23,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -41,6 +42,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/stats.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // The headless GameServer must (a) run the same deterministic kernel -- two
@@ -5258,6 +5260,136 @@ TEST(GameServerMatchStatsTest, ATeamlessMatchEndWithASharedTopScoreIsADraw) {
     EXPECT_EQ(end->winner_team, 0);
     ASSERT_EQ(f.server.matchSummaries().size(), 1u);
     EXPECT_EQ(f.server.matchSummaries()[0].winner_agent, 0u);
+}
+
+// Fires `shooter`'s chaingun at the point `aim_x_mm` on the y = 0 line for `ticks` ticks, or
+// until `victim` has no body when `victim` is set; then stops firing.
+void fireAt(GameServer& server, std::uint64_t shooter, double aim_x_mm, int ticks,
+            std::optional<std::uint64_t> victim = std::nullopt) {
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.fire_held = true;
+    in.controls.aim_target =
+        Vec3Point<ExactLength>{static_cast<std::int64_t>(aim_x_mm) * mm, 0 * mm, 1500 * mm};
+    for (int t = 0; t < ticks; ++t) {
+        in.controls.tick = server.state().tick;
+        server.setInput(shooter, in);
+        server.tick();
+        if (victim && !hasAgent(server.state(), *victim)) break;
+    }
+    server.setInput(shooter, PlayerInputState{});
+}
+
+std::int64_t arenaScoreOf(GameServer const& server, std::uint64_t id) {
+    StatsTable const& base = server.matchStats().match.base;
+    auto const it = base.find(id);
+    if (it == base.end()) return 0;
+    return scoreFor(it->second.kills, it->second.damage_dealt, it->second.captures,
+                    it->second.returns, scoreWeightsFor(ScoringKind::k_kills));
+}
+
+TEST(GameServerMatchStatsTest, ATeamlessScoreLimitEndNamesTheKillerOverAHigherTopScorer) {
+    GameServer server{makeFlatMap(), Slice{}, 512};
+    ModeRules rules = rulesFor(ModeKind::k_arena);
+    rules.score_limit = 1;
+    rules.time_limit_s = 0;
+    rules.warmup_s = 0;
+    rules.intermission_s = 5;
+    server.setModeRules(rules);
+    std::uint64_t const killer = server.addAgent(makeDuelist(-3000.0));
+    std::uint64_t const damager = server.addAgent(makeDuelist(0.0));
+    PlayerState sponge = makeDuelist(3000.0);
+    sponge.live.vitals.armor = 1'000'000'000;
+    std::uint64_t const target = server.addAgent(sponge);
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50));
+    server.tick();
+
+    // The damager piles up damage dealt (no kill) until a kill would not outscore it.
+    for (int round = 0; round < 200 && arenaScoreOf(server, damager) <= 300; ++round) {
+        fireAt(server, damager, 3000.0, 100);
+    }
+    ASSERT_GT(arenaScoreOf(server, damager), 300);
+    ASSERT_TRUE(hasAgent(server.state(), target));
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live);
+
+    std::optional<MatchEventData> end;
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.fire_held = true;
+    in.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    for (int t = 0; t < 400 && !end; ++t) {
+        in.controls.tick = server.state().tick;
+        server.setInput(killer, in);
+        server.tick();
+        end = matchEndOf(server);
+    }
+    ASSERT_TRUE(end.has_value());
+    ASSERT_GT(arenaScoreOf(server, damager), arenaScoreOf(server, killer))
+        << "the top scorer alone would name the damager";
+    EXPECT_EQ(end->subject_agent, killer);
+    EXPECT_EQ(end->winner_team, 0);
+    ASSERT_EQ(server.matchSummaries().size(), 1u);
+    EXPECT_EQ(server.matchSummaries()[0].winner_agent, killer);
+}
+
+TEST(GameServerMatchStatsTest, TheEgoReachingATeamlessScoreLimitIsTheWinnerOverAHigherTopScorer) {
+    WorldState initial;
+    initial.agents = {makeDuelist(-3000.0)};
+    initial.agents[0].spawn.agent_id = k_ego_agent_id;
+    GameServer server{makeFlatMap(), initial, 512};
+    ModeRules rules = rulesFor(ModeKind::k_arena);
+    rules.score_limit = 1;
+    rules.time_limit_s = 0;
+    rules.warmup_s = 0;
+    rules.intermission_s = 5;
+    server.setModeRules(rules);
+    std::uint64_t const damager = server.addAgent(makeDuelist(0.0));
+    PlayerState sponge = makeDuelist(3000.0);
+    sponge.live.vitals.armor = 1'000'000'000;
+    std::uint64_t const target = server.addAgent(sponge);
+    ASSERT_NE(damager, k_ego_agent_id);
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50));
+    server.tick();
+
+    for (int round = 0; round < 200 && arenaScoreOf(server, damager) <= 300; ++round) {
+        fireAt(server, damager, 3000.0, 100);
+    }
+    ASSERT_GT(arenaScoreOf(server, damager), 300);
+    ASSERT_TRUE(hasAgent(server.state(), target));
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live);
+
+    std::optional<MatchEventData> end;
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.fire_held = true;
+    in.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    for (int t = 0; t < 400 && !end; ++t) {
+        in.controls.tick = server.state().tick;
+        server.setInput(k_ego_agent_id, in);
+        server.tick();
+        end = matchEndOf(server);
+    }
+    ASSERT_TRUE(end.has_value());
+    ASSERT_GT(arenaScoreOf(server, damager), arenaScoreOf(server, k_ego_agent_id))
+        << "the top scorer alone would name the damager";
+    EXPECT_EQ(end->subject_agent, k_ego_agent_id);
+    EXPECT_EQ(end->winner_team, 0);
+    ASSERT_EQ(server.matchSummaries().size(), 1u);
+    EXPECT_EQ(server.matchSummaries()[0].winner_agent, k_ego_agent_id);
+}
+
+TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheTopScorer) {
+    ArenaStats f(0, 2);
+    ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_live);
+    std::optional<MatchEventData> end;
+    for (int t = 0; t < 400 && !end; ++t) {
+        f.server.tick();
+        end = matchEndOf(f.server);
+    }
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, f.a);
+    EXPECT_EQ(end->winner_team, 0);
 }
 
 TEST(GameServerMatchStatsTest, AUidReconnectFoldsTheDepartedRowsIntoTheSurvivor) {
