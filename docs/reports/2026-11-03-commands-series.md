@@ -1,6 +1,6 @@
 # Run log: commands series (2026-11-03)
 
-Next: D4, O1
+Next: D5, O1
 
 Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-maps, commands-4-ready-state, commands-5-ready-commands, commands-6-countdown-event, commands-7-ready-gate, commands-9-vote. Plans 3 and 8 of the series were not ready at the start.
 
@@ -9,6 +9,7 @@ Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-ma
 - D1: All eight plans were committed to `main` before the run. Plans with disjoint file sets run two at a time: default-drop-duel beside commands-1-force; the rest follow the series' own sequencing lines.
 - D2: Merges go around your uncommitted `docs/backlog/` edits, as answered in the speed lance run: no merge touches `docs/backlog/`.
 - D3: Commands-6-countdown-event ran no art critic: the scene viewer cannot show match banners, and nothing emits the countdown until plan 7, whose P-MOD-47 covers the banners. Merges also went around an uncommitted edit of `PLAN-wrist-laser-reload.md` on `main` (planner work, touched by no merge).
+- D4: Commands-5-ready-commands waits for commands-2 to merge, though its own dependencies (1 and 4) have landed: both edit `chat_commands`, `game_host` and `app/session.cpp`.
 
 ## Open points for the developer
 
@@ -28,3 +29,8 @@ Checklist: STATUS touched (Server, admission, commands: grammar bullet); issues 
 `MatchEventKind::k_countdown` decodes, shows as a neutral "3", "2", "1", "GO" centre banner and stays out of the event log; nothing emits it yet. One review round, no defects; unphotographed (D3).
 MERGED 296befe, 540 unit + 2 smoke.
 Checklist: STATUS unchanged (nothing emits the event yet; plan 7 rewrites the match-flow bullet); issues touched (26-11-03-13 filed: net decoders without Doxygen, linked in `net/messages.hpp`); PLAYTEST unchanged (plan 7's P-MOD-47 covers the banners); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted, references to plans 1 and 6 in the remaining plans rewritten; worktree and branch removed; no journals.
+
+### commands-4-ready-state
+Match state now records who is ready per warmup, with the per-team strict majority, `/force ready`'s forced flag and the clearing rules; nothing gates on it yet. Round 1 closed contract gaps only (one Doxygen clause, a four-team test and a server-level refusal test), so it did not count against the budget.
+MERGED 0bdf237, 540 unit + 2 smoke.
+Checklist: STATUS touched (Game modes, match flow: ready bullet); issues unchanged (none filed or closed); PLAYTEST unchanged (plans 5 and 7 carry the steps); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted, references in plans 5 and 7 repointed; worktree and branch removed; no journals.
