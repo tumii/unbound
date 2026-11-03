@@ -4,6 +4,7 @@
 // never as millisecond figures.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -11,6 +12,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
@@ -25,6 +27,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/left_hand.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -194,6 +197,82 @@ TEST(ReloadMotionTest, ANonCurrentSlotNeverAnimates) {
             WeaponType::k_disc_launcher_s;
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         EXPECT_FALSE(reloadMotion(state, k_now).has_value());
+    }
+}
+
+// reloadMotion has a value exactly when the left hand works a side-arm reload (left_hand.hpp),
+// over the classes leftHandReloading names.
+TEST(ReloadMotionTest, HasAValueExactlyWhenTheLeftHandIsReloading) {
+    std::vector<PlayerState> states;
+    for (suit::SuitType const suit : k_suits) {
+        for (PlayerState const& reloading :
+             {pistolReloadAt(suit, 0.5), shotgunBreakAt(suit, 0.5)}) {
+            states.push_back(reloading);
+            PlayerState one_left = reloading;
+            one_left.live.slots.magazine_reload_remaining[k_index] = std::min(
+                one_left.live.slots.magazine_reload_remaining[k_index], NanosecondI64{1 * ns});
+            one_left.live.slots.cooldown_remaining[k_index] =
+                std::min(one_left.live.slots.cooldown_remaining[k_index], NanosecondI64{1 * ns});
+            states.push_back(one_left);
+            PlayerState switching = reloading;
+            switching.live.slots.switched_at = k_now;
+            states.push_back(switching);
+            PlayerState lance = reloading;
+            lance.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+                WeaponType::k_speed_lance;
+            lance.live.melee.deployed = true;
+            states.push_back(lance);
+            PlayerState other_slot = reloading;
+            other_slot.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+                WeaponType::k_disc_launcher_s;
+            other_slot.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+            states.push_back(other_slot);
+        }
+        PlayerState cooling_pistol = holding(suit, WeaponType::k_pistol);
+        cooling_pistol.live.slots.cooldown_remaining[k_index] =
+            weapon::describe(WeaponType::k_pistol).cooldown;
+        states.push_back(cooling_pistol);
+        states.push_back(holding(suit, WeaponType::k_shotgun));
+        for (WeaponType const type :
+             {WeaponType::k_chaingun_s, WeaponType::k_disc_launcher_m, WeaponType::k_none}) {
+            PlayerState other = holding(suit, type);
+            other.live.slots.cooldown_remaining[k_index] = 100'000'000 * ns;
+            other.live.slots.magazine_reload_remaining[k_index] = 100'000'000 * ns;
+            states.push_back(other);
+        }
+    }
+    bool seen_true = false;
+    bool seen_false = false;
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        bool const reloading = leftHandReloading(states[i], k_now);
+        (reloading ? seen_true : seen_false) = true;
+        EXPECT_EQ(reloadMotion(states[i], k_now).has_value(), reloading) << "case " << i;
+    }
+    EXPECT_TRUE(seen_true);
+    EXPECT_TRUE(seen_false);
+}
+
+// --- slotSwitchInProgress against slotSwitchProgress ---
+
+// For every now >= switched_at, a draw is in progress exactly while its progress is below 1, on
+// every suit and every slot.
+TEST(SlotSwitchInProgressTest, AgreesWithTheProgressBelowOne) {
+    for (suit::SuitType const suit : k_suits) {
+        for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+            PlayerState state = holding(suit, WeaponType::k_pistol);
+            state.live.slots.current = static_cast<std::uint8_t>(s);
+            state.live.slots.switched_at = k_now;
+            NanosecondI64 const d = slotSwitchDuration(suit, state.spawn.loadout.weapons,
+                                                       static_cast<InventorySlot>(s));
+            std::vector<TickPoint> nows = {k_now, k_now + 1 * ns, k_now + d - 1 * ns, k_now + d,
+                                           k_now + d + 1 * ns};
+            for (std::int64_t ms = 0; ms * 1'000'000 * ns <= 2 * d; ++ms)
+                nows.push_back(k_now + ms * 1'000'000 * ns);
+            for (TickPoint const now : nows) {
+                EXPECT_EQ(slotSwitchInProgress(state, now), slotSwitchProgress(state, now) < 1.0)
+                    << suit::name(suit) << " slot " << s << " at " << toNanos(now - k_now) << " ns";
+            }
+        }
     }
 }
 
