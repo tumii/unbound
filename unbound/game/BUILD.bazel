@@ -154,9 +154,6 @@ cc_test(
     deps = [
         ":armor_hit",
         ":speed_lance",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:weapon",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
