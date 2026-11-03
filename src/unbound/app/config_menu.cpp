@@ -586,8 +586,6 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
             ImGui::Separator();
         }
         if (section == ConfigSection::k_loadouts) {
-            // ISSUE 26-09-19-10 Decide: loadout hint sits in the loadouts settings section, seventh
-            // of nine
             ImGui::TextWrapped("%s", loadoutHintText(*config).c_str());
             if (ImGui::Button("Open loadout screen")) *out_open_loadout_screen = true;
             ImGui::Separator();
