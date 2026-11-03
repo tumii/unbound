@@ -26,6 +26,7 @@ enum class MatchEventKind : std::uint8_t {
     k_flag_dropped = 12,
     k_overtime = 13,
     k_map_end = 14,
+    k_countdown = 15,
 };
 
 /// \brief `MatchEventData::detail` for a k_kill whose damage cause was a melee swing -- above
@@ -79,6 +80,9 @@ inline constexpr std::int32_t k_kill_value_midair = 1;
 ///                  round_index = the current round index, winner_team 0, subjects 0
 ///   k_map_end      subject = the map winner (0 = none), winner_team = its team record at the
 ///                  event, value = its match wins this map, round_index = the current index
+///   k_countdown    the warmup's ready countdown: value = whole seconds left (3, 2, 1), or 0 as
+///                  the live phase starts; round_index = the current index, subjects 0,
+///                  winner_team 0, detail 0
 struct MatchEventData {
     MatchEventKind kind = MatchEventKind::k_round_start;
     std::uint32_t round_index = 0;
