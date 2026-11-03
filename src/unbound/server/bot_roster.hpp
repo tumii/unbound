@@ -13,7 +13,6 @@ namespace unbound {
 /// \detail `team` is never overwritten by a mode change: every rebuild places the body on
 ///   `resolveBotTeam(team, team_count)` of the running mode (app/session.hpp), so a bot asked for
 ///   on team 2 is teamless in roam and back on team 2 after the next `/mode tdm`.
-/// \todo ISSUE 26-07-09-01 Decide: bots appear on the scoreboard
 struct BotEntry {
     std::uint64_t agent_id = 0;
     std::uint8_t team = 0;

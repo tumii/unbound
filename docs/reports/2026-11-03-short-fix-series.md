@@ -1,8 +1,8 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D8, O3
+Next: D10, O3
 
-Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags.
+Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token.
 
 ## Decisions taken without the developer
 
@@ -13,6 +13,8 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - D5: The wrist-laser coder committed its `.handover/` report to the branch (gitignored); the file was dropped inside the merge commit instead of a fix round. Merges went around your uncommitted `docs/backlog/` edits and the planner's uncommitted `PLAN-runway.md` and `PLAN-oob-query-token.md`; no merge touches them.
 - D6: Match-rules-2 ran no art critic: nothing it changes is visible to the scene viewer (spawn refusals are chat, flag resets happen at go-live); P-MOD-33/50/51 cover it.
 - D7: Your issue cleanup (`claude/hopeful-heisenberg-82zkf0`, one commit cut from this morning's main) was merged with `--no-ff` after the series as asked (e571309): issues 26-08-04-12 and 26-09-02-00, which it edited, stay closed as on main; 26-10-21-14 keeps main's newer text (its (b) was settled on main, the branch only reworded the old (a)). No code link dangles; 544 unit + 2 smoke green.
+- D8: The series continues with the three plans the planner made ready during the run, committed to `main` first; decisions-closeout runs alone (its blast radius), then sim-rule-fixes and oob-query-token in parallel (no shared file, as both plans state).
+- D9: Decisions-closeout ran no tester (comment-only, no contract change). The planner added a seventh issue (26-07-09-01, bots on the scoreboard: "the names are the mark") to the plan after the coder had started; I removed its two `\todo` lines (`server/bot_roster.hpp`, `ui/scoreboard_layout.hpp`) and its file myself in the doc commit instead of a second coder run. 26-09-19-04 was already closed by your triage merge.
 
 ## Open points for the developer
 
@@ -41,3 +43,8 @@ Checklist: STATUS touched (Game modes: go-live flag reset; Server: spawn gate an
 - Plans: match-rules-1 carried a design defect into review (agent id 0, the ego, doubled as "no subject"); the planner's ready check could ask of every sentinel value whether it collides with a valid id. Match-rules-2's test contract built a `k_no_lives` case that cannot exist (a lone ego at 0 lives makes its team out and ends live), and wrist-laser's acceptance criterion asked for more suits than its test contract.
 - Agent files: a coder committed its `.handover/` report to the branch, though `.handover/` is gitignored (it used `git add -f` or similar); the coder contract could say journals are never committed. The tester's guard keeps it from reading `tests/stress/`, so test-support rewrites there need the reviewer to audit them.
 - Tools: entering one coder's worktree with `EnterWorktree` while another worktree's agent was live made the other worktree read-only for that agent (a tester committed outside the sandbox once); and from inside a worktree the main checkout's `generated/` is read-only for the sandbox, so scene viewer output and its script copy had to go through unsandboxed commands. Running reviewers without entering their worktree worked.
+
+### decisions-closeout
+The code links and files of the seven issues closed in your open-decisions review are gone (five by the coder, 26-07-09-01 by me, 26-09-19-04 already by the triage merge); the railgun idle scene no longer calls the tip above the helmet wrong. One review round, no defect.
+MERGED dbe5e48, 544 unit + 2 smoke.
+Checklist: STATUS unchanged (no behaviour); issues touched (seven closed, no dangling link; your `open-decisions-review.md` backlog draft still links them); PLAYTEST touched (the optics step and P-REN-44 no longer name 26-10-21-14; the one-band reading is accepted); KEYS unchanged; MAP unchanged (comment-only); plan deleted; worktree and branch removed; no journals.
