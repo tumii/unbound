@@ -60,7 +60,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - Pose rules in `//src/unbound/animation` (utility arm, tube arms, hands, side-arm snap, thrusters, pack wings), 3D only. Relation tests (reach, clearance, grip) bind every later geometry change, several with thin margins: run them before re-tuning a body number.
 
 ### Game modes, match flow (`rules`, `game/game_mode.hpp`)
-- `ModeRules` presets by `game_mode`: roam (default), tdm, ctf, duel, slice_wars; server keys in the config schema, 0 keeps the preset.
+- `ModeRules` presets by `game_mode`: roam, tdm, ctf, duel, slice_wars; the shipped and compiled default is the duel on `drop` with no bots; server keys in the config schema, 0 keeps the preset.
 - `MatchState` stepped by `rules/match.hpp`; no phase in `WorldState`; warmup -> live -> intermission. Scoring kinds, lives, CTF overtime (`rules/overtime.hpp`), duel ladder and slice wars (`rules/slice_wars.hpp`, map contract `sliceWarsLayoutError`) live in `rules/`.
 - Teams: `team_id` 0 is MERC (the FFA team); `assignTeam`/`assignSpectator` are the only ways to change team; `damageLands` is the single friendly-fire rule.
 - Match end, summary and stats: `rules/match_stats.hpp`, `rules/awards.hpp`, `shell/match_summary`. Scores (`world/score_rules.hpp`) are computed by host or local, never by clients.
