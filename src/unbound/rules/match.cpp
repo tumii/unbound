@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <concepts>
+#include <map>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -188,6 +189,8 @@ void MatchCall::setModeRules(ModeRules const& rules) {
     m.team_scores = startingScores(rules);
     m.eliminated.clear();
     m.pending_events.clear();
+    m.ready.clear();
+    m.ready_forced = false;
     m.match_over = false;
     m.match_winner = 0;
     resetMap();
@@ -231,6 +234,7 @@ bool MatchCall::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
 void MatchCall::assignSpectator(std::uint64_t agent_id) {
     MatchState& m = match();
     m.teams[agent_id] = k_spectator_team;
+    std::erase(m.ready, agent_id);
     m.pending_events.push_back(MatchEventData{MatchEventKind::k_team_joined, m.round_index,
                                               agent_id, 0, k_spectator_team});
     removeBody(agent_id);
@@ -714,6 +718,8 @@ void MatchCall::advanceClock() {
                 m.match_winner = 0;
             }
             enterPhase(MatchPhase::k_warmup);
+            m.ready.clear();
+            m.ready_forced = false;
             m.team_scores = startingScores(m.rules);
             if (roundBasedNow()) {
                 rotateQueue(m.match_winner);
@@ -808,6 +814,7 @@ MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
             } else if constexpr (std::is_same_v<Action, LeaveQueue>) {
                 std::erase(call.next().queue, a.agent_id);
                 std::erase(call.next().eliminated, a.agent_id);
+                std::erase(call.next().ready, a.agent_id);
             } else if constexpr (std::is_same_v<Action, RecordTeam>) {
                 if (a.team_id != 0) {
                     call.next().teams[a.agent_id] = a.team_id;
@@ -818,6 +825,19 @@ MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
                 call.next().teams.erase(a.agent_id);
             } else if constexpr (std::is_same_v<Action, Forfeit>) {
                 accepted = call.forfeit(a.agent_id);
+            } else if constexpr (std::is_same_v<Action, SetReady>) {
+                accepted = prev.phase == MatchPhase::k_warmup && readyCounts(prev, a.agent_id);
+                if (accepted) {
+                    std::vector<std::uint64_t>& ready = call.next().ready;
+                    if (!a.ready) {
+                        std::erase(ready, a.agent_id);
+                    } else if (std::ranges::find(ready, a.agent_id) == ready.end()) {
+                        ready.push_back(a.agent_id);
+                    }
+                }
+            } else if constexpr (std::is_same_v<Action, ForceReady>) {
+                accepted = prev.phase == MatchPhase::k_warmup;
+                if (accepted) call.next().ready_forced = true;
             }
         },
         action);
@@ -883,6 +903,38 @@ MapVerdict mapVerdict(MatchState const& match) {
             return std::pair{ladder_index(a), a} < std::pair{ladder_index(b), b};
         });
     return MapVerdict{false, winner};
+}
+
+bool isReady(MatchState const& match, std::uint64_t agent_id) {
+    return std::ranges::find(match.ready, agent_id) != match.ready.end();
+}
+
+bool readyCounts(MatchState const& match, std::uint64_t agent_id) {
+    if (std::ranges::find(match.queue, agent_id) == match.queue.end()) return false;
+    std::uint8_t const team = teamOf(match, agent_id);
+    if (match.rules.team_count == 0) return team == 0;
+    return team >= 1 && team <= match.rules.team_count;
+}
+
+std::vector<ReadyTally> readyTally(MatchState const& match) {
+    std::map<std::uint8_t, ReadyTally> rows;
+    for (std::uint64_t const id : match.queue) {
+        if (!readyCounts(match, id)) continue;
+        std::uint8_t const team = teamOf(match, id);
+        ReadyTally& row = rows[team];
+        row.team_id = team;
+        ++row.humans;
+        if (isReady(match, id)) ++row.ready;
+    }
+    std::vector<ReadyTally> out;
+    for (auto const& entry : rows) out.push_back(entry.second);
+    return out;
+}
+
+bool readyPassed(MatchState const& match) {
+    if (match.ready_forced) return true;
+    return std::ranges::all_of(readyTally(match),
+                               [](ReadyTally const& row) { return 2 * row.ready > row.humans; });
 }
 
 std::uint8_t teamOf(MatchState const& match, std::uint64_t agent_id) {
