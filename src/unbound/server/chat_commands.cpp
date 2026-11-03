@@ -148,10 +148,11 @@ CommandReply runHelp() {
 }
 
 CommandReply forceUsage() {
-    return CommandReply{{"usage: /force map <map>", "usage: /force mode <mode>",
-                         "usage: /force restart", "usage: /force bot spawn <team> <count> [l|m|h]",
-                         "usage: /force <player> kick|spec|core|deep|merc"},
-                        std::nullopt};
+    return CommandReply{
+        {"usage: /force map <map>", "usage: /force mode <mode>", "usage: /force restart",
+         "usage: /force ready", "usage: /force bot spawn <team> <count> [l|m|h]",
+         "usage: /force <player> kick|spec|core|deep|merc"},
+        std::nullopt};
 }
 
 CommandReply runForceMap(std::vector<std::string> const& args, CommandContext const& context) {
@@ -253,6 +254,11 @@ CommandReply runForcePlayer(std::vector<std::string> const& args, CommandContext
     return action == "kick" ? runForceKick(player) : runForceSpec(player);
 }
 
+CommandReply runReady(CommandContext const& context, ServerCommand command) {
+    if (context.phase != MatchPhase::k_warmup) return refusal("ready is only in warmup");
+    return CommandReply{{}, std::move(command)};
+}
+
 CommandReply runForce(ChatCommand const& command, CommandContext const& context) {
     std::vector<std::string> const& args = command.args;
     if (args.empty()) return forceUsage();
@@ -260,6 +266,7 @@ CommandReply runForce(ChatCommand const& command, CommandContext const& context)
     if (sub == "map") return runForceMap(args, context);
     if (sub == "mode") return runForceMode(args, context);
     if (sub == "restart") return accepted("restarting the match", RestartCommand{});
+    if (sub == "ready") return runReady(context, ForceReadyCommand{context.sender});
     if (sub == "bot") return runForceBot(args, context);
     return runForcePlayer(args, context);
 }
@@ -306,6 +313,7 @@ CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& c
     if (command.name == "mode") return runMode(context);
     if (command.name == "record") return runRecord(command, context);
     if (command.name == "forfeit") return CommandReply{{}, ForfeitCommand{context.sender}};
+    if (command.name == "ready") return runReady(context, ReadyCommand{context.sender});
     if (command.name == "force") return runForce(command, context);
     return refusal("unknown command /" + command.name + "; see /help");
 }
