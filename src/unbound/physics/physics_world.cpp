@@ -1858,6 +1858,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // soon as overcharge ends. A cancelled grapple cast or flag throw is never refunded.
     bool const throw_refunded = armThrowRefunded(prev, stepped_arm_cooldown);
     bool arm_releases_this_tick = !authored.applying() && armThrowGate(prev, stepped_arm_cooldown);
+    // ISSUE 26-11-03-22 overcharge refund leftovers (late throw after a refund).
     for (AgentAction const* late_throw : authored.takeLate(ActionKind::k_arm_throw)) {
         if (authored.admit(late_throw, prev.live.arm.item != ArmItem::k_grapple && !overcharged)) {
             arm_releases_this_tick = true;

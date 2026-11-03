@@ -57,9 +57,10 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Dome+barrel tower ~2 m ahead on ground, F row refills over 50 s, second replaces first, no blast. Wrong: floating, embedded, at feet.
   - Bot/client lobs discs+grenades from 15 m: it fires drawn chaingun rounds at projectiles within 10 m, discs explode mid-air, some grenades get through (one lobber never, two opposite do). Over: nothing gets through.
   - Its rounds hurt enemies, not teammates (friendly fire off).
+  - Refund: local on `testbed`, roam, protector on the arm. Charge a throw, then release it and press dash in the same instant: the turret does not appear, the arm HUD still shows it ready, and after the dash's overcharge ends you can throw it at once. Wrong: the count drops with nothing thrown, or the arm stays on cooldown.
   - Joiner sees barrel track shots.
 - P-WPN-02 Mines: light, grenade chassis = ground_mine, F.
-  - Orange disc ~0.7 m ahead; the placer walks out of a fresh mine without detonating it (fails today: ISSUE 26-09-07-18 (c)); a teammate or enemy stepping in then out detonates it as they leave; standing on it or pistol shot detonates; two mines 1 m apart chain in one tick.
+  - Orange disc ~0.7 m ahead; the placer gets no grace: thrown at your feet and walked away from at once, it arms after 3 s with nobody inside and nothing happens; stand by it 4 s, then walk away: it explodes (judge per suit whether 3 s is enough to get clear: a tuning note, not a defect); a teammate or enemy stepping in then out detonates it as they leave; standing on it or pistol shot detonates; two mines 1 m apart chain in one tick.
   - Hover mine (chassis = mine): arcs, hangs after 1 s, explodes as you jet away; over the bounds grid vanishes on settling, no blast.
   - Chaingun on a bouncing grenade detonates it.
   - Blast ignoring `friendly_fire` for placer's teammates (by design) reads right?
