@@ -1,7 +1,7 @@
 # Map editor JS has no tests or verification
 
 Area: tools
-Where: maps/tools editor.js; serve/config_server.cpp / editor JS; map editor frustum/sphere inspector JS; `step()` push-out
+Where: maps/tools/editor/editor.js; serve/config_server.cpp / editor JS; map editor frustum/sphere inspector JS; `step()` push-out
 
 Add a check for the browser map editor JavaScript (run under node or a browser harness); done when each item below is covered.
 

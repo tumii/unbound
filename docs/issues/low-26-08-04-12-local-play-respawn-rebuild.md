@@ -1,7 +1,7 @@
 # Local-play respawn path: spawn rules, bot pouches, rebuild timing
 
 Area: server/modes
-Where: app/session.cpp:makeSpawnState, GameHost, selectSpawn; local-play respawn path (app/session.cpp); local play respawn
+Where: rules/spawn_state.hpp:makeSpawnState, GameHost, selectSpawn; local-play respawn path (app/session.cpp); local play respawn
 
 Local-play respawn path: spawn rules, bot pouches, rebuild timing. Done when every item below is fixed, or recorded as a decision where it says developer call.
 

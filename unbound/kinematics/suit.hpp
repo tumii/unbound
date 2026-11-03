@@ -34,7 +34,6 @@ inline constexpr Speed k_jump_directional_boost = 3000.0 * mm / s;
 ///   shared, and the measured hang time is ~940 ms -- 94 ticks -- for all three suits alike).
 ///   Read only by `AgentLive::body.jump_cooldown_remaining`'s decay in
 ///   `physics_world.cpp`'s `step()`.
-/// \todo ISSUE 26-09-21-05 Jump rate limit drops presses shortly after landing
 inline constexpr NanosecondI64 k_jump_min_interval = std::int64_t{800'000'000} * ns;
 /// \brief Energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_energy_drain_per_second = 1000;

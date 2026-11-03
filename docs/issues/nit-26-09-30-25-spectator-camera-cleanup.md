@@ -1,7 +1,7 @@
 # Spectator camera/HUD split, dead field and contract docs
 
 Area: docs
-Where: shownListRows, parseSceneArgs, config_server, playbackClockText, playbackLabel; ui/spectator_camera.hpp; FrameScene::allow_camera_input; render:api, ui/spectator_camera.cpp, MouseOwners
+Where: shownListRows, parseSceneArgs, config_server, playbackClockText, playbackLabel; ui/spectator_camera.hpp; render:api, ui/spectator_camera.cpp, MouseOwners
 
 Done when each item below is fixed.
 

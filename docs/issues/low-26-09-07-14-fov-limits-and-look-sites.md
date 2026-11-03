@@ -1,7 +1,7 @@
 # FOV limits, range messages and look-site consistency
 
 Area: config/front-end
-Where: config/game_config_fields.cpp:365-367 (fov_min_deg, fov_deg, fov_max_deg); IntField/FloatField; mouse look sites; normalizeFovRange; game_config.hpp mouse_fov_scaling
+Where: config/game_config_fields.cpp:391-393 (fov_min_deg, fov_deg, fov_max_deg); IntField/FloatField; mouse look sites; normalizeFovRange; game_config.hpp mouse_fov_scaling
 
 Widen and report FOV limits and make FOV handling consistent across look sites; done when each item below is resolved.
 

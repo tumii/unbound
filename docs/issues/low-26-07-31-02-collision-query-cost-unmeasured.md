@@ -1,7 +1,7 @@
 # Measure and bound collision and volume-query cost
 
 Area: physics
-Where: queryStructureContacts, classifyStructureSupport, nearestStructureSurface; render3d/camera_arm.cpp, solidIntervals, classifyVolumeContact
+Where: queryStructureContacts, classifyStructureSupport, nearestStructureSurface; render/camera_arm.cpp, solidIntervals, classifyVolumeContact
 
 Profile the per-tick and per-frame collision cost below and add the cheap fix (grid, cache, cap) only where the measurement justifies it; done when each item is measured and either fixed or recorded as acceptable.
 - [ ] (a) Structure queries loop over every structure (no broad phase): These three loop over every structure with only a bounding-sphere reject: O(bodies x structures) per tick. Fine for a room or building; an interior complex of hundreds of primitives would dominate tick cost. Structures are static map data, so a uniform grid or AABB tree built once at load would suffice. Measure before building it.

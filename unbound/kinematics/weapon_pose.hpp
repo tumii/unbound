@@ -578,7 +578,6 @@ namespace detail {
 ///   firing position, unaffected by any swap in flight.
 /// \pre as `firingWeaponPose` with `slot = state.live.slots.current`.
 /// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
-/// \todo ISSUE 26-09-19-04 Decide: idle railgun tip sits above the capsule top
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state, WeaponAim const& aim) {
     return firingWeaponPose(state, aim, static_cast<InventorySlot>(state.live.slots.current));
 }

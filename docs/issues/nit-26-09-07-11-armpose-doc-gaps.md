@@ -1,6 +1,6 @@
-# armPose comment blocks and the shield-shell branch
+# Shield-shell branch comment block
 
 Area: docs
-Where: `armPose`, shield-shell branch
+Where: `src/unbound/render/renderer3d_impl.cpp` (the protector turret's shield-shell branch of the deployable draw)
 
-Inline comment blocks in `armPose` and the shield-shell branch should become Doxygen or be removed.
+The inline comment block in the protector turret's shield-shell branch should become Doxygen or be removed.

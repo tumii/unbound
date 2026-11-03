@@ -1,7 +1,7 @@
 # Ski hover band, spawn-hold error text and downhill test
 
 Area: docs
-Where: `step()` / `jump_pressed` in src/unbound/physics; `state.hpp` ~178, `checkedNonNegativeNanos`, downhill test; ski header in src/unbound/physics (hover, `skiSurface`)
+Where: `step()` / `jump_pressed` in src/unbound/physics; `checkedNonNegativeNanos` (src/unbound/sync/serialization.cpp), downhill test; ski header in src/unbound/physics (hover, `skiSurface`)
 
 Done when the physics headers state each point below.
 
