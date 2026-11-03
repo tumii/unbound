@@ -10,6 +10,8 @@
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -48,6 +50,14 @@ void printWeapon(weapon::WeaponDescription const& w) {
     NanosecondI64 const impact_delay = hit ? hit->impact_delay : NanosecondI64{};
     std::printf("\"%.*s\":{\"graphed\":%s,", static_cast<int>(w.name.size()), w.name.data(),
                 isSlotDamageRow(w.type) ? "true" : "false");
+    bool const pouch = w.type == weapon::WeaponType::k_railgun;
+    std::printf("\"pouch_shots\":[");
+    for (std::size_t i = 0; pouch && i < suit::k_suits.size(); ++i) {
+        std::printf("%s%d", i == 0 ? "" : ",",
+                    static_cast<int>(armCapacity(suit::k_suits[i].type, ArmItem::k_weapon)));
+    }
+    std::printf("],\"pouch_refill_s\":%.9g,",
+                pouch ? seconds(armReloadNs(ArmItem::k_weapon)) : 0.0);
     printShotTicks(w.type);
     std::printf(
         ",\"arm_delay_s\":%.9g,\"fuse_after_impact_s\":%.9g,\"bounce_window_s\":%.9g,"

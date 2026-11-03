@@ -18,6 +18,8 @@
 #include "unbound/common/weapon/weapon_categories.hpp"  // for name(WeaponCategoryType)
 #include "unbound/common/weapon/weapon_table.hpp"       // for magazineRounds, weaponSpinup
 #include "unbound/common/weapon/weapons.hpp"            // for k_weapons, WeaponDescription
+#include "unbound/game/arm.hpp"                         // for armCapacity, armReloadNs
+#include "unbound/game/arm_item.hpp"                    // for ArmItem
 #include "unbound/game/damage.hpp"                      // for blastCentreHitpoints
 #include "unbound/game/shield.hpp"                      // for k_shield_max_hitpoints
 #include "unbound/game/weapon_ttk.hpp"                  // for directHit, timeToKill
@@ -164,7 +166,9 @@ void printSuit(suit::SuitDescription const& row) {
 ///   `ticksCovering(directHit(type)->blast_delay)` and `impact_delay_ticks` is
 ///   `ticksCovering(directHit(type)->impact_delay)`, each 0 without a direct hit. `arm_delay_s`,
 ///   `fuse_after_impact_s`, `bounce_window_s` and `hard_fuse_s` are the `weapon::Fuse` fields in
-///   s, 0 without a Fuse.
+///   s, 0 without a Fuse. `pouch_shots` is `armCapacity(suit, ArmItem::k_weapon)` in
+///   `suit::k_suits` order for the railgun, `[]` otherwise; `pouch_refill_s` is
+///   `armReloadNs(ArmItem::k_weapon)` in s for the railgun, else 0.
 void printWeapon(weapon::WeaponDescription const& row) {
     weapon::Explosion const* const blast = extension<weapon::Explosion>(row.type);
     std::optional<DirectHit> const hit = directHit(row.type);
@@ -271,6 +275,16 @@ void printWeapon(weapon::WeaponDescription const& row) {
     std::printf("%g, ", fuse != nullptr ? seconds(fuse->bounce_window) : 0.0);
     printKey("hard_fuse_s");
     std::printf("%g, ", fuse != nullptr ? seconds(fuse->hard_fuse) : 0.0);
+    bool const pouch = row.type == weapon::WeaponType::k_railgun;
+    printKey("pouch_shots");
+    std::printf("[");
+    for (std::size_t i = 0; pouch && i < suit::k_suits.size(); ++i) {
+        std::printf(i > 0 ? ", %d" : "%d",
+                    static_cast<int>(armCapacity(suit::k_suits[i].type, ArmItem::k_weapon)));
+    }
+    std::printf("], ");
+    printKey("pouch_refill_s");
+    std::printf("%g, ", pouch ? seconds(armReloadNs(ArmItem::k_weapon)) : 0.0);
     printKey("to_kill");
     std::printf("[");
     for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
