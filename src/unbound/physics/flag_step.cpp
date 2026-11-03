@@ -26,6 +26,38 @@ namespace unbound {
 
 namespace {
 
+/// \brief Whether the `k_flying` flag `flag_index` of `next` is catchable by agent `agent_id`:
+///   true unless `agent_id` owns the flag's projectile and less than
+///   `k_flag_owner_catch_grace_ns` passed since its launch; true when no projectile exists.
+bool flyingFlagCatchable(WorldState const& next, std::size_t flag_index, std::uint64_t agent_id) {
+    std::uint64_t const id = flagProjectileId(flag_index, next.flags[flag_index].live.launches);
+    for (ProjectileState const& p : next.projectiles) {
+        if (p.spawn.id != id) continue;
+        return p.spawn.owner != agent_id ||
+               next.tick - p.spawn.spawn_timestamp >= k_flag_owner_catch_grace_ns;
+    }
+    return true;
+}
+
+/// \brief Whether agent `agent_id` of team `team` may take flag `flag_index` of `next` by touch:
+///   `flagHandleable` (`k_home`/`k_dropped`), or `k_flying` and `flyingFlagCatchable`.
+bool flagTakeable(WorldState const& next, std::size_t flag_index, std::uint8_t team,
+                  std::uint64_t agent_id) {
+    FlagState const& flag = next.flags[flag_index];
+    if (flagHandleable(flag, team)) return true;
+    return flag.live.phase == FlagPhase::k_flying &&
+           flyingFlagCatchable(next, flag_index, agent_id);
+}
+
+/// \brief Erases the projectile of flag `flag_index` from `next->projectiles` if that flag is
+///   `k_flying`; otherwise does nothing.
+void eraseFlyingFlagProjectile(WorldState* next, std::size_t flag_index) {
+    FlagState const& flag = next->flags[flag_index];
+    if (flag.live.phase != FlagPhase::k_flying) return;
+    std::uint64_t const id = flagProjectileId(flag_index, flag.live.launches);
+    std::erase_if(next->projectiles, [id](ProjectileState const& p) { return p.spawn.id == id; });
+}
+
 Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
     return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm / s))) * (mm / s),
             static_cast<std::int64_t>(std::llround(v.y.numerical_value_in(mm / s))) * (mm / s),
@@ -259,11 +291,14 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
             for (std::size_t flag_index = 0; flag_index < next->flags.size(); ++flag_index) {
                 FlagState& flag = next->flags[flag_index];
                 if (flag.spawn.team_id == agent.spawn.team_id) continue;
-                if (!flagHandleable(flag, agent.spawn.team_id)) continue;
+                if (!flagTakeable(*next, flag_index, agent.spawn.team_id, agent.spawn.agent_id))
+                    continue;
                 if (!flagTouches(flag, agent.live.body.position)) continue;
-                FlagEventOrigin const origin = flag.live.phase == FlagPhase::k_home
-                                                   ? FlagEventOrigin::k_stand
-                                                   : FlagEventOrigin::k_ground;
+                FlagEventOrigin const origin =
+                    flag.live.phase == FlagPhase::k_home     ? FlagEventOrigin::k_stand
+                    : flag.live.phase == FlagPhase::k_flying ? FlagEventOrigin::k_air
+                                                             : FlagEventOrigin::k_ground;
+                eraseFlyingFlagProjectile(next, flag_index);
                 if (events_out != nullptr) {
                     events_out->flag_presentation.push_back(FlagPresentationSample{
                         static_cast<std::uint32_t>(flag_index), flag.live.position});
@@ -289,18 +324,24 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
         }
 
         if (!acted && armCanHandleFlag(agent.live.arm.item)) {
-            for (FlagState& flag : next->flags) {
+            for (std::size_t flag_index = 0; flag_index < next->flags.size(); ++flag_index) {
+                FlagState& flag = next->flags[flag_index];
                 if (flag.spawn.team_id != agent.spawn.team_id) continue;
-                if (!flagHandleable(flag, agent.spawn.team_id)) continue;
+                if (!flagTakeable(*next, flag_index, agent.spawn.team_id, agent.spawn.agent_id))
+                    continue;
                 if (!flagTouches(flag, agent.live.body.position)) continue;
+                FlagEventOrigin const origin = flag.live.phase == FlagPhase::k_flying
+                                                   ? FlagEventOrigin::k_air
+                                                   : FlagEventOrigin::k_ground;
+                eraseFlyingFlagProjectile(next, flag_index);
                 flag.live.phase = FlagPhase::k_home;
                 flag.live.position = flag.spawn.stand;
                 flag.live.velocity = Vec3<ExactSpeed>{};
                 flag.live.return_remaining_ns = 0 * ns;
                 if (events_out != nullptr) {
-                    events_out->flags.push_back(FlagEvent{
-                        FlagEventKind::k_returned, agent.spawn.agent_id, flag.spawn.team_id,
-                        agent.spawn.team_id, FlagEventOrigin::k_ground});
+                    events_out->flags.push_back(FlagEvent{FlagEventKind::k_returned,
+                                                          agent.spawn.agent_id, flag.spawn.team_id,
+                                                          agent.spawn.team_id, origin});
                 }
                 acted = true;
                 break;
