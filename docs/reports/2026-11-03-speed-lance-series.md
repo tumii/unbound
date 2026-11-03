@@ -23,8 +23,8 @@ Plans, in run order: speed-lance-1-wire, speed-lance-2-row, speed-lance-3-rules,
 - O5: On the ground the one-shot needs skiing: a non-skiing body at 96 m/s loses about 28 m/s in 4 ticks to run friction; a skiing charge at 1.15 times the one-shot speed kills a heavy in the test. P-WPN-50 says ski.
 - O6: Looking steeply down with the lance out, it runs through your own left leg and foot (ISSUE 26-11-03-09). The drawn lance is the hit zone, so a fix is a rule change: move the tuck, or bend the axis away from the body below some pitch. Also relevant to plan 6's hold.
 - O7: The rings barely read at 20 m and not at 40 m, a black player colour never lights them, and from the wielder's eye the three bands may merge (ISSUE 26-11-03-08; P-WPN-51 checks the eye and the 20-40 m view).
-- O8: With the heavy's mortar current the wrist laser stays on while the lance is out; its beam now starts at the left hand on the lance, and in first person draws a second line to the crosshair beside the tip (ISSUE 26-11-03-10: laser off while out, or its own source?).
-- O9: The side arm's rest on the right forearm lies across the chest while the lance is out, so every front view reads as a gun held across the body (ISSUE 26-11-03-11: accept and reword P-WPN-52, or move the rest).
+- O8: With the heavy's mortar current the wrist laser stays on while the lance is out; its beam now starts at the left hand on the lance, and in first person draws a second line to the crosshair beside the tip (ISSUE 26-11-03-10). Answered: the laser goes off whenever the left hand is busy (lance out, reload, weapon switch); the issue now carries that rule for a plan.
+- O9: The side arm's rest on the right forearm lies across the chest while the lance is out, so every front view reads as a gun held across the body Answered: the side arm stays on the forearm; ISSUE 26-11-03-11 closed and P-WPN-52 reworded.
 - O10: `.git/config.lock` is an empty stale lock from 2026-10-28; `git branch -d` warns it cannot update `.git/config`. Not mine to remove; delete it if no git process of yours holds it.
 
 ## Plans
