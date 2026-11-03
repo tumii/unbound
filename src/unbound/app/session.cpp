@@ -779,6 +779,7 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     target.owned_map = std::move(new_map);
                     target.active_map = &*target.owned_map;
                     target.map_stem = command.stem;
+                    // ISSUE 26-11-03-14 Session executors' vote paths have no test
                     if (command.mode) {
                         target.mode_rules = rulesForCommandedMode(
                             *command.mode, target.configured_rules, target.ctf_overtime_min);

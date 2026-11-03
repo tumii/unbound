@@ -1,6 +1,6 @@
 # Run log: commands series (2026-11-03)
 
-Next: D6, O2
+Next: D6, O3
 
 Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-maps, commands-4-ready-state, commands-5-ready-commands, commands-6-countdown-event, commands-7-ready-gate, commands-9-vote. Plans 3 and 8 of the series were not ready at the start.
 
@@ -15,6 +15,7 @@ Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-ma
 ## Open points for the developer
 
 - O1: Plan 9 asks for a backlog item "restrict `/force` once authentication exists" (today every player may run every `/force` and `/dev_test_map`, as you decided). `docs/backlog/` is yours, so I did not write it; add it if you want it tracked.
+- O2: A joiner's `/y` or `/n` sent within 1 s of their previous chat line is refused by the chat cooldown (`world/chat_rate.hpp`), so a quick change of ballot, or a ballot right after chatting, is lost with "chat blocked". The caller never needs `/y` (the call counts as yes) and the host has no cooldown. Exempt ballots from the cooldown, or accept it?
 
 ## Plans
 
@@ -47,3 +48,8 @@ Checklist: STATUS touched (Server, admission, commands: internal maps); issues u
 `/ready` toggles a player's ready in warmup and `/force ready` passes the warmup; `GameHost` broadcasts each change with the per-team tally, and local play answers "local play starts without ready". One review round, nits only. The local-play answer has no test seam and rests on P-MOD-46.
 MERGED 7303219, 540 unit + 2 smoke.
 Checklist: STATUS touched (Game modes, match flow: ready commands); issues unchanged (none filed or closed); PLAYTEST touched (P-MOD-46 added); KEYS touched (help list gains `/ready` and `/force ready`, ready sentence); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
+
+### commands-9-vote
+`/vote <map> [<mode>]` and `/vote <player> kick|spec|core|deep|merc` run one vote at a time with `/y` and `/n`; the caller counts yes, a majority of all humans passes it at once, silence for 30 s or an unreachable yes fails it, a map change cancels it. Round 1 closed contract gaps only (public line formats, the tick timing, a wrap; the idle test made exact), so it did not count against the budget. The `session.cpp` vote paths have no test seam (ISSUE 26-11-03-14); the ballot cooldown is O2.
+MERGED 9720364, 541 unit + 2 smoke.
+Checklist: STATUS touched (Server, admission, commands: votes); issues touched (26-11-03-14 filed and linked in `app/session.cpp`); PLAYTEST touched (P-MOD-48 added); KEYS touched (14-line help list, vote sentence); MAP touched (`server`: chat_commands description, `vote.hpp`); plan deleted; worktree and branch removed (forced past a stray empty `.vscode` file); no journals.

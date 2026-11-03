@@ -152,10 +152,11 @@ use / \ or !; names match by any part
 /record [start [low|high] | stop]
 /forfeit  give up your duel slot in warmup
 /ready  toggle your ready in warmup
-/force map <map>
-/force mode <mode>
-/force restart
-/force ready
+/vote <map> [<mode>]
+/vote <player> kick|spec|core|deep|merc
+/y /yes or /n /no  vote
+/force map <map> | mode <mode>
+/force restart | ready
 /force bot spawn <team> <count> [l|m|h]
 /force <player> kick|spec|core|deep|merc
 ```
@@ -163,7 +164,10 @@ use / \ or !; names match by any part
 `/record` reports, starts or stops a recording on the host; local play answers
 "local play does not record". `/ready` and `/force ready` work in warmup only; every
 ready change is broadcast with the tally; local play answers "local play starts
-without ready". Every player may run `/force`. `core`, `deep`
+without ready". One vote runs at a time: the caller counts as yes; it
+passes when more than half of all human players say yes, fails once yes cannot
+reach that or after 30 s without a ballot, and a map change cancels it; local
+play passes it at once. Every player may run `/force`. `core`, `deep`
 and `merc` are teams 1, 2 and 0; a team the mode does not play is refused.
 
 Kill-cam: playback keys, the spectator camera and view keys, RMB, the wheel and
