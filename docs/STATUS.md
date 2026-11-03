@@ -12,7 +12,7 @@ Read after `docs/MAP.md`. Current state only; packages: MAP.
 - Binaries: `//src/unbound/app:main` (client: local, `--host`, `--connect IP`, `--serve`, `--configure`, `--replay FILE`, `--play`, `--config`, `--config-dir`) and `:server_main` (headless). `server_main` links no SDL/ImGui; both run `runDedicatedServer`; argv in `app/cli_args.hpp`. `unbound.portable` beside the exe: a bare start opens the browser panel (`--play` starts local).
 - Maps are build products (MAP); `//maps:all_fpsmaps` is a data dep of both binaries and `scene_viewer`, found under `<exe>.runfiles/_main`.
 - Runtime paths (`platform::resolveRuntimePath`): exe dir, runfiles, `./`, `UNBOUND_INSTALL_PREFIX`; else unchanged. Config dir: `--config-dir` > `UNBOUND_CONFIG_DIR` > `configs`.
-- Tests: `tools/run_tests.sh` = `bazel test //...` then `//:smoke`. Merge gates (MAP): `scripts/dependency-graph.sh --check`, `scripts/check_docs_refs.py --check`; pre-commit `tools/format_and_tidy.sh`. A `guidance/deviation-*.md` must pin a CSV row in the info page's format (else `serve:info_page` fails).
+- Merge gates (MAP): `scripts/dependency-graph.sh --check`, `scripts/check_docs_refs.py --check`; pre-commit `tools/format_and_tidy.sh`. A `guidance/deviation-*.md` must pin a CSV row in the info page's format (else `serve:info_page` fails).
 - `.bazelignore` excludes `.claude` (worktree symlinks); `layering_check` off (`fmt` via mp-units).
 
 ## Current versions
@@ -42,7 +42,7 @@ Read after `docs/MAP.md`. Current state only; packages: MAP.
 - Mortar: arms 0.5 s (`Fuse::arm_delay`), bounces 1 s, fuse 20 s; unarmed: kinetic hit, bounces on.
 - Boom blaster (heavy, large; `shockwave.hpp` in common/weapon and physics): a shot is 7 `k_shockwave` parts (centre + gap-free hexagon), no gravity, 35 m; radius and push follow age. Point contact, mirror bounce off solids, no explosion or other projectile passes. Each part pushes each agent and flag once (owner after a bounce) and deals `damage_percent` (10) of that impulse's blunt hitpoints (teammates with friendly fire); late shots push along every caught-up tick.
 - Rating (`unbound/game/weapon_rating.hpp`): baseline 750 dps x size (sidearm 75, small 100, medium 125, large 150 %), tolerance 15 %; exempt: railgun, ball launcher, melee, arm throw, wrist crossbows, mortar, boom blaster.
-- Readout: `game/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits, TTK per suit by damage instance; point-blank, perfect refire), a fused row's blast follows its arming delay; sim-checked except mortar. `shownDps` is the one rounding of DPS: loadout card, signs, browser tab and info page agree; exploding rows show direct and splash DPS, the railgun hits and refill.
+- Readout: `game/weapon_ttk.hpp` (per-shot impact + blast, DPS, hits, TTK per suit by damage instance; point-blank, perfect refire), a fused row's blast follows its arming delay; sim-checked except mortar. `shownDps` rounds DPS once for card, signs, browser and info page; exploding rows show direct and splash, the railgun hits and refill.
 - Gotchas: `normalized()` integer-divides integer reps; `scene_runner` `agentCapsuleCentre` mirrors `grapple_step.cpp`; `physics/projectile.hpp` repeats `projectile_properties.hpp` constants.
 
 ### Movement
