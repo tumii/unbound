@@ -28,6 +28,7 @@ struct OverlayBeamGeometry {
     Vec3d end_mm;
     std::uint64_t owner_id = 0;
     std::uint8_t team_id = 0;
+    bool hit = false;  ///< the laser's MarkerLaserHit::hit (agent beams; false for turret beams)
 };
 
 /// \brief An uncoloured path tube of agent `agent_id` (team `team_id`): centres and radius in mm.

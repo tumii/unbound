@@ -10,7 +10,7 @@ MarkerLaserHit castMarkerLaser(WorldState const& world, GameMap const& map,
                                Vec3<double> const& aim_dir, double range_mm) {
     LaserRayHit const hit = castLaserRay(world.agents, map, shooter_id, eye, aim_dir, range_mm,
                                          k_marker_laser_solid_step_mm);
-    return MarkerLaserHit{hit.end, hit.agent_id};
+    return MarkerLaserHit{hit.end, hit.agent_id, hit.agent_id.has_value() || hit.solid};
 }
 
 }  // namespace unbound

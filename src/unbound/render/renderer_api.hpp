@@ -218,6 +218,8 @@ struct MarkerBeam {
     Vec3d end_mm;
     RenderColor color;
     std::optional<std::uint64_t> wrist_agent;
+    bool hit = false;  ///< a wrist laser that ends on what it hit; the 3D renderer draws the hit
+                       ///< dot at end_mm (render::addLaserHitDot). False for turret beams.
 };
 
 /// \brief One agent whose large weapon is drawn tilted onto its ballistic launch (the solve its
