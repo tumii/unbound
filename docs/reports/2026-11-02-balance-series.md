@@ -1,6 +1,6 @@
 # Run log: weapon balance and damage reduction series (2026-11-02)
 
-Next: D9, O6
+Next: D10, O7
 
 Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-sim, weapon-numbers, weapon-ttk-to-game, dps-readouts, ttk-model-gaps, weapon-test-decoupling.
 
@@ -14,6 +14,7 @@ Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-si
 - D6: Armor-reduction-sim: I wrote `guidance/deviation-armor-damage-reduction.md` with "Confirmed: yes", as the plan's concept sources direct, from your planning-session decision; and I fixed the one stale `deployable_step.hpp` comment and placed two issue links myself in the docs commit, comments only.
 - D7: Weapon-numbers merged with shuriken L's near-certain one-shot open, as the plan's number and the merge rule stand (O2); and its fix round, comments, a BUILD dep and scene timing only, went unreviewed. `weapons_pips_a.sh` was re-timed by arithmetic and not run.
 - D8: Dps-readouts: the plan said `info_stats` publishes `sustainedSplashDps(type)`. I amended that on the reviewer's recommendation: one C++ rounding function, half away from zero, and both JSON outputs publish the rounded whole number, so Python and JavaScript cannot disagree on a tie.
+- D9: Ttk-model-gaps: the fix round, header and page text only, was not re-reviewed. I filed the mortar's drag shortfall (26-11-03-04) rather than change the model, as the plan keeps `impact_hp`.
 
 ## Open points for the developer
 
@@ -22,6 +23,7 @@ Plans, in run order: direct-hit-blunt, armor-reduction-model, armor-reduction-si
 - O3: The shotgun ring may sit about 12 px off the crosshair in first person, likely older than this series. ISSUE 26-10-31-04, judged in P-WPN-47.
 - O4: `docs/backlog/weapon-balance-pass.md` line 7 links the deleted file of issue 26-10-28-09; the backlog is yours.
 - O5: `dps` and `splash dps` can read as two amounts to add, and `per hit` times `rate` matches the splash number, not `dps`, because `shot_damage` stays nominal as the plan says. Judged in P-WPN-48. Also `docs/backlog/weapon-balance-pass.md` line 8 links the deleted file of issue 26-10-28-08.
+- O6: `docs/backlog/weapon-balance-pass.md` lines 10-12 link the three issue files ttk-model-gaps closed. Melee DpS and other dashes still give no reason (26-11-03-05): the plan's criteria named five rows, its Goal says every cell; keep or fix.
 
 ## Plans
 
@@ -72,3 +74,11 @@ Card, sign, browser tab and info page now read the sim's DPS, exploding rows sho
 MERGED 88845a7, 532 tests plus 2 smoke.
 
 Checklist: STATUS touched (readout bullet, trims for the cap); issues touched (26-10-28-08 closed by the coder; 26-11-03-03 filed with link); PLAYTEST touched (P-WPN-48, stale link out of P-WPN-47); KEYS unchanged: no binding; MAP unchanged: no module moved; plan deleted; worktree and branch removed; journals none.
+
+### ttk-model-gaps
+
+The mortar's hit now waits for arming in model, page and viewer, melee has a sim-checked time, and every empty table cell reads a dash, with notes on the five named rows. Heavy reads 5.90 s for the mortar and 11.90 s for melee. One text round; no critic, as the page cannot be shot with the viewer and no JavaScript ran.
+
+MERGED 79cfa58, 533 tests plus 2 smoke.
+
+Checklist: STATUS touched (readout bullet); issues touched (26-10-28-10, 26-10-31-01, 26-10-28-06 closed by the coder; 26-11-03-04 and 26-11-03-05 filed with links; 26-11-03-00 cut-off text); PLAYTEST touched (P-WPN-49); KEYS unchanged: no binding; MAP unchanged: a test target only; plan deleted; worktree and branch removed; journals none.
