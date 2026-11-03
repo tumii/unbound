@@ -1,7 +1,7 @@
 # TTK walk's cut-off is not a bound once a reduction is above 0
 
 Area: kinematics, info page
-Where: `unbound/kinematics/weapon_ttk.cpp` `timeToKill`, `pattern_ttk` in `src/unbound/serve/info_page/make_info_page.py`
+Where: `unbound/game/weapon_ttk.cpp` `timeToKill`, `pattern_ttk` in `src/unbound/serve/info_page/make_info_page.py`
 
 Both walks stop at `shotTick(hitsToKill) + blast_delay`. With a reduction above 0 that does not bound the kill: on a magazine schedule the timed order can put more impacts into the shield than the untimed `hitsToKill` walk, and later shots sit past the next reload. Traced by hand, not run: shot ticks 0..59 and 1000, 1 pellet, impact 11, blast 10, delay 30, reduction 10, shield 960, armor 13 gives `hitsToKill` 59 and a deadline of tick 89; the timed walk leaves armor untouched there and returns none, while the true kill is on tick 1012. Past the deadline only trailing blasts remain, so a kill found there can also land on a late tick. `check_graph_data` treats a none pair as consistent, so it fails silently; the viewer's `killTick` walks its whole horizon and would show a marker the table does not.
 

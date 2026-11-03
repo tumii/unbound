@@ -54,3 +54,11 @@ One bullet, bolt and ex-tip bolt now deal one number, the shotgun fires eight pe
 MERGED 5fc19f8, 532 tests plus 2 smoke.
 
 Checklist: STATUS touched (pattern, rating exempt list); issues touched (26-11-03-02 filed with link; 26-10-28-09 closed by the coder; 26-07-19-06 item (a) out; 26-10-31-04, 26-09-07-01, 26-11-03-00 updated); PLAYTEST touched (P-WPN-47, P-MOD-11 and two stale lines); KEYS unchanged: no binding; MAP unchanged: `weapon_family_test` is a test beside its code; plan deleted; worktree and branch removed; journals none.
+
+### weapon-ttk-to-game
+
+The weapon output model moved from `kinematics` to `game` with `k_weapon_tick_ns`, pinned to the physics tick by a `static_assert`. No behaviour change and no fix round; `weapon_ttk_test` declares `:direct_hit` only transitively, left as a nit.
+
+MERGED 29195eb, 532 tests plus 2 smoke.
+
+Checklist: STATUS touched (path); issues touched (paths); PLAYTEST unchanged: nothing to confirm; KEYS unchanged: no binding; MAP touched (`weapon_ttk.hpp` moved); plan deleted; worktree and branch removed; journals none.

@@ -1,7 +1,7 @@
 # Weapon table cells read blank without saying why
 
 Area: tools, weapons
-Where: `src/unbound/serve/info_page/make_info_page.py` (`weapon_table`, `weapon_notes`), `unbound/kinematics/weapon_ttk.hpp`
+Where: `src/unbound/serve/info_page/make_info_page.py` (`weapon_table`, `weapon_notes`), `unbound/game/weapon_ttk.hpp`
 
 The unified weapon table leaves cells empty for rows the direct-hit model does not cover, and a blank cannot be told apart from a broken row:
 - Boom Blaster: DpS, TTK, R, DpP and FpP all blank, though it deals `damage_percent` of its push; its note does not say what it does.
