@@ -5958,6 +5958,25 @@ TEST(GameServerGoLiveFlagTest, AnInPlaceResetKeepsTheCarriedFlagForTheStatsFold)
     EXPECT_EQ(it->second.carrier_kills, 1);
 }
 
+// A tick's edits land after its world step: a carrier left on the enemy stand through go-live
+// holds no flag after the go-live tick and regrabs on a later step.
+TEST(GameServerGoLiveFlagTest, ACarrierLeftOnTheEnemyStandRegrabsOnlyAfterTheGoLiveTick) {
+    CarrierServer r;
+    ASSERT_TRUE(r.grabWithA());  // A stays on team 2's stand
+    ASSERT_TRUE(r.goLive());
+    EXPECT_FALSE(flagIndexHeldBy(r.server.state().flags, r.a).has_value());
+    ASSERT_NE(r.body(r.a), nullptr);
+    EXPECT_NE(r.body(r.a)->live.arm.item, ArmItem::k_flag);
+    bool regrabbed = false;
+    for (int t = 0; t < 50 && !regrabbed; ++t) {
+        r.server.tick();
+        for (FlagEvent const& e : r.server.events().flags) {
+            if (e.kind == FlagEventKind::k_grabbed && e.agent == r.a) regrabbed = true;
+        }
+    }
+    EXPECT_TRUE(regrabbed);
+}
+
 // Smoke: a warmup grab, go-live releases it, and the flag is grabbable again in live.
 TEST(GameServerGoLiveFlagSmokeTest, AWarmupCarrierIsFreedAtGoLiveAndCanGrabAgain) {
     CarrierServer r;

@@ -2011,10 +2011,6 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     std::uint64_t const joiner_id =
         handshake(host, link, nullptr, suit::SuitType::k_light, 2, &peer_stream);
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
-    peer_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
-    for (std::vector<std::byte>& dg : peer_stream.drainOutgoing(++peer_now_ticks)) {
-        link.client().send(std::move(dg));
-    }
     link.advance();
     host.poll();
     host.tick();
@@ -5280,6 +5276,7 @@ TEST(GameHostLivesTest, AnIdlessJoinerPickingATeamOutOfLivesIsRefusedAndOneWithL
             probeJoin(host, link, probe, {TeamRequestData{TeamRequestKind::k_join_team, pick}},
                       requestFor(suit::SuitType::k_light), {&mate, &enemy}, 60);
         std::string const line = spawnRefusalLine(SpawnRefusal{SpawnRefusalKind::k_no_lives, 2});
+        ASSERT_FALSE(r.welcomes_after_request.empty()) << int(pick);
         std::uint64_t const id = mintedId(r);
         if (pick == 2) {
             EXPECT_EQ(countLines(r.chat, line), 1u);
