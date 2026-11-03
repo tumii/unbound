@@ -104,6 +104,7 @@ cc_test(
     name = "chat_commands_test",
     srcs = ["chat_commands_test.cc"],
     deps = [
+        ":bot_roster",
         ":chat_commands",
         ":game_server",
         ":server_command",
