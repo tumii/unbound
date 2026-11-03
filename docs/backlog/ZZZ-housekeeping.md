@@ -18,13 +18,13 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * skatepark: spawn points must be far larger (take full 20% side-length rounded corners each)
   * build system: see to it that gtest is included as system library (should suppress the external/googletest+/googletest/include/gtest/gtest-printers.h:528:35: warning: implicit conversion from 'char8_t' to 'char32_t' may change the meaning of the represented code unit [-Wcharacter-conversion]
  etc. warnings, if that does not help, ignore the warning for that package)
+ 
+  
 
 * features:
-  * add weapon: speed lance
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
   * animations - add reload animations for all weapons
   * revisit netcode, in detail (understand status quo vs vision)
   * story draft to page / rework art / decide on arms/flags style
-  * three faction armors
   * arch pass: do same for session as was done for main
 
