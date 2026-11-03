@@ -107,7 +107,34 @@ struct HoldFireOptions {
     std::optional<std::int32_t> shield;
     std::optional<std::int32_t> armor;
     bool stop_after_first_damage = false;
+    std::optional<Vec3Point<ExactLength>> target_feet;  ///< replaces the target's place
+    std::optional<Vec3Point<ExactLength>> aim_point;    ///< replaces the capsule-centre aim
+    bool slowed_impact = false;  ///< air drag has slowed the round: no floor on an impact's amount
+    bool wide_floor = false;     ///< `wideFlatFloor()` for `flatFloor()`
 };
+
+/// \brief A flat floor at z = 0 mm, 160 m on a side, for a target at a round's arming range.
+GameMap wideFlatFloor() {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 4000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    return map;
+}
+
+/// \brief Where a row with an Explosion places a holdFireAt shooter.
+Vec3Point<ExactLength> explosiveShooterFeet() {
+    return Vec3Point<ExactLength>{-5'000 * mm, 0 * mm, 0 * mm};
+}
+
+/// \brief The view pitch that looks from `shooter`'s eye at `aim_point`, along +x.
+std::int16_t pitchAt(PlayerState const& shooter, Vec3Point<ExactLength> aim_point) {
+    Vec3<Length> const eye = eyePoint(shooter);
+    return pitchToQuantum(std::atan2((Length{aim_point.z} - eye.z).numerical_value_in(mm),
+                                     (Length{aim_point.x} - eye.x).numerical_value_in(mm)));
+}
 
 /// \brief Fires `w` from a heavy at a fresh `suit` under weapon_ttk.hpp's reference condition and
 ///   returns the first shot, first damage and kill ticks (counted from the first step, index 0).
@@ -121,7 +148,9 @@ struct HoldFireOptions {
 ///   a blast's `amount` lies in `[blast_hp - r, blast_hp]` and an impact's in `[impact_hp - r,
 ///   impact_hp + 1]`, `r` being the target suit's reduction, which a hit pays only on what reaches
 ///   armor; gravity adds a little speed to a falling round in flight and can round its hit up by
-///   one.
+///   one; `options.slowed_impact` drops the impact's lower bound for a target far enough for air
+///   drag to count. `options.target_feet` and `options.aim_point`, when set, replace the target's
+///   place and the aim on its centre.
 Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& options = {}) {
     Measured out;
     std::optional<std::pair<Loadout, InventorySlot>> const setup = heavyLoadoutWith(w);
@@ -132,7 +161,7 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
     DirectHit const hit = *directHit(w);
     std::int32_t const reduction = suit::describe(suit).armor_damage_reduction;
     bool const exploding = extension<weapon::Explosion>(w) != nullptr;
-    GameMap const map = flatFloor();
+    GameMap const map = options.wide_floor ? wideFlatFloor() : flatFloor();
     ExactLength const half_gap = (exploding ? 5'000 : 1'500) * mm;
     PlayerState shooter = makeAgent(k_shooter, suit::SuitType::k_heavy, setup->first,
                                     Vec3Point<ExactLength>{-half_gap, 0 * mm, 0 * mm});
@@ -140,7 +169,8 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
     Loadout target_loadout;
     target_loadout.suit = suit;
     PlayerState target =
-        makeAgent(k_target, suit, target_loadout, Vec3Point<ExactLength>{half_gap, 0 * mm, 0 * mm});
+        makeAgent(k_target, suit, target_loadout,
+                  options.target_feet.value_or(Vec3Point<ExactLength>{half_gap, 0 * mm, 0 * mm}));
     if (options.shield) target.live.vitals.shield = *options.shield;
     if (options.armor) target.live.vitals.armor = *options.armor;
     WorldState world;
@@ -149,13 +179,10 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
     world.agents.push_back(target);
 
     PlayerInputState in;
-    in.controls.aim_target =
+    in.controls.aim_target = options.aim_point.value_or(
         Vec3Point<ExactLength>{target.live.body.position.x, target.live.body.position.y,
-                               target.live.body.position.z + suit::describe(suit).height / 2};
-    Vec3<Length> const eye = eyePoint(shooter);
-    in.controls.view_pitch =
-        pitchToQuantum(std::atan2((suit::describe(suit).height / 2 - eye.z).numerical_value_in(mm),
-                                  (target.live.body.position.x - eye.x).numerical_value_in(mm)));
+                               target.live.body.position.z + suit::describe(suit).height / 2});
+    in.controls.view_pitch = pitchAt(shooter, *in.controls.aim_target);
     in.controls.fire_held = true;
     in.intents.fire_pressed = true;
 
@@ -194,7 +221,9 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
                 EXPECT_LE(d.amount, hit.blast_hp) << "tick " << t;
             } else {
                 EXPECT_EQ(d.source, DamageSource::k_projectile) << "tick " << t;
-                EXPECT_GE(d.amount, hit.impact_hp - reduction) << "tick " << t;
+                if (!options.slowed_impact) {
+                    EXPECT_GE(d.amount, hit.impact_hp - reduction) << "tick " << t;
+                }
                 EXPECT_LE(d.amount, hit.impact_hp + 1) << "tick " << t;
             }
         }
@@ -216,6 +245,43 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
         victim->live.body.velocity = target.live.body.velocity;
     }
     return out;
+}
+
+/// \brief Where a lone heavy's first mortar shell, aimed at `aim_point`, is on the tick after it
+///   arms; empty when no shell gets there.
+std::optional<Vec3Point<ExactLength>> mortarShellAfterArming(Vec3Point<ExactLength> aim_point) {
+    std::optional<std::pair<Loadout, InventorySlot>> const setup =
+        heavyLoadoutWith(WeaponType::k_mortar);
+    if (!setup) return std::nullopt;
+    GameMap const map = wideFlatFloor();
+    PlayerState shooter =
+        makeAgent(k_shooter, suit::SuitType::k_heavy, setup->first, explosiveShooterFeet());
+    shooter.live.slots.current = static_cast<std::uint8_t>(setup->second);
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    world.agents.push_back(shooter);
+    PlayerInputState in;
+    in.controls.aim_target = aim_point;
+    in.controls.view_pitch = pitchAt(shooter, aim_point);
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+    std::optional<int> first_fire;
+    std::int64_t const flight = ticksCovering(directHit(WeaponType::k_mortar)->impact_delay) + 1;
+    for (int t = 0; t < k_max_ticks; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        WorldInput input;
+        input.agent_inputs.push_back(AgentInput(in));
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        if (!first_fire && !events.fires.empty()) first_fire = t;
+        if (first_fire && t == *first_fire + flight) {
+            if (world.projectiles.empty()) return std::nullopt;
+            return world.projectiles.front().live.position;
+        }
+        world.agents[0].live.body.position = shooter.live.body.position;
+        world.agents[0].live.body.velocity = shooter.live.body.velocity;
+    }
+    return std::nullopt;
 }
 
 TEST(WeaponTtkSimTest, DiscSOnAStationaryLightRemovesDirectPlusBlastInTheSameTick) {
@@ -288,6 +354,29 @@ TEST(WeaponTtkSimTest, EverySlotRowKillsEverySuitOnTheModelledTick) {
             EXPECT_EQ(*m.kill - flight, expected) << "kill tick " << *m.kill << ", flight ticks "
                                                   << flight << ", expected TTK ticks " << expected;
         }
+    }
+}
+
+// The target stands where a dry run finds the shell on the tick after arming, so every shell
+// reaches it armed. The aim climbs so the shell stays clear of the floor.
+TEST(WeaponTtkSimTest, MortarKillsEverySuitOnTheModelledTickAtArmingRange) {
+    Vec3Point<ExactLength> const aim_point{100'000 * mm, 0 * mm, 12'000 * mm};
+    std::optional<Vec3Point<ExactLength>> const shell = mortarShellAfterArming(aim_point);
+    ASSERT_TRUE(shell.has_value());
+    for (suit::SuitDescription const& suit : suit::k_suits) {
+        SCOPED_TRACE(std::string(suit.name));
+        Vec3Point<ExactLength> feet = *shell;
+        feet.z -= suit.height / 2;
+        Measured const m = holdFireAt(WeaponType::k_mortar, suit.type,
+                                      HoldFireOptions{.target_feet = feet,
+                                                      .aim_point = aim_point,
+                                                      .slowed_impact = true,
+                                                      .wide_floor = true});
+        ASSERT_TRUE(m.first_fire.has_value());
+        ASSERT_TRUE(m.kill.has_value());
+        std::int64_t const expected =
+            timeToKill(WeaponType::k_mortar, suit.type)->numerical_value_in(ns) / k_physics_tick_ns;
+        EXPECT_NEAR(*m.kill - *m.first_fire, expected, 1);
     }
 }
 
