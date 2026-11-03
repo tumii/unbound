@@ -180,6 +180,8 @@ cc_test(
         "//src/unbound/world:map_catalog",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//src/unbound/rules:match",
         "//unbound/kinematics:tuning",
         "//unbound/common:suit",
         "//unbound/state:agent",

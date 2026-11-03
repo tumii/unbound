@@ -10,6 +10,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/rules/match.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/server_command.hpp"
@@ -21,6 +22,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -628,6 +630,192 @@ TEST(GameHostCommandsTest, SmokeInternalMapsReachableOnlyThroughDevTestMap) {
         EXPECT_EQ(pending[0].from_agent, a.agent_id);
         ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));
         EXPECT_EQ(std::get<ChangeMapCommand>(pending[0].command).stem, "testbed");
+    }
+}
+
+// --- toggleReady / forceReady -------------------------------------------------------------
+
+ModeRules tdmRules(std::uint32_t warmup_s) {
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = warmup_s;
+    return rules;
+}
+
+// The documented tally text: "<TEAM> <ready>/<humans>" rows joined by ", ", or the no-row text.
+std::string tallyText(MatchState const& match) {
+    std::vector<ReadyTally> const rows = readyTally(match);
+    if (rows.empty()) return "no players on teams";
+    std::string text;
+    for (ReadyTally const& row : rows) {
+        if (!text.empty()) text += ", ";
+        text += teamDisplayName(row.team_id) + " " + std::to_string(row.ready) + "/" +
+                std::to_string(row.humans);
+    }
+    return text;
+}
+
+bool serverLineIn(std::vector<ChatLine> const& lines, std::string const& text) {
+    return std::any_of(lines.begin(), lines.end(), [&](ChatLine const& l) {
+        return l.from_agent == k_server_chat_agent_id && l.text == text;
+    });
+}
+
+std::vector<ChatLine> feedChat(GameHost& host) {
+    std::vector<ChatLine> out;
+    for (std::vector<std::byte> const& dg : host.takeRecordFeed()) {
+        if (messageType(dg) == MessageType::k_chat_line) out.push_back(decodeChatLine(dg));
+    }
+    return out;
+}
+
+// Two joiners on CORE (alpha) and DEEP (bravo) in a long tdm warmup.
+struct WarmupRig {
+    Rig rig{egoWorld()};
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    std::vector<Peer*> both{&a, &b};
+
+    explicit WarmupRig(std::uint32_t warmup_s = 600) {
+        rig.host.setModeRules(tdmRules(warmup_s));
+        rig.join(a, both, "alpha", 1);
+        rig.join(b, both, "bravo", 2);
+    }
+};
+
+TEST(GameHostReadyTest, ToggleReadyOnAndOffBroadcastsTheNameAndTheTallyAfterTheChange) {
+    WarmupRig w;
+    ASSERT_NE(w.a.agent_id, k_unspawned_agent_id);
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_warmup);
+    std::string const name = w.rig.player(w.a.agent_id)->name;
+    w.rig.host.setRecordFeed(true);
+    (void)w.rig.host.takeRecordFeed();
+    (void)w.rig.host.takeLocalChat();
+
+    w.rig.host.toggleReady(w.a.agent_id);
+    EXPECT_TRUE(isReady(w.rig.host.match(), w.a.agent_id));
+    std::string const on = name + " is ready (" + tallyText(w.rig.host.match()) + ")";
+    std::vector<ChatLine> const local_on = w.rig.host.takeLocalChat();
+    std::vector<ChatLine> const feed_on = feedChat(w.rig.host);
+    w.rig.pump(w.both, 4);
+    EXPECT_TRUE(heard(w.a, on)) << on;
+    EXPECT_TRUE(heard(w.b, on)) << on;
+    EXPECT_TRUE(serverLineIn(local_on, on)) << on;
+    EXPECT_TRUE(serverLineIn(feed_on, on)) << on;
+
+    w.rig.host.toggleReady(w.a.agent_id);
+    EXPECT_FALSE(isReady(w.rig.host.match(), w.a.agent_id));
+    std::string const off = name + " is not ready (" + tallyText(w.rig.host.match()) + ")";
+    EXPECT_NE(on, off);
+    std::vector<ChatLine> const local_off = w.rig.host.takeLocalChat();
+    std::vector<ChatLine> const feed_off = feedChat(w.rig.host);
+    w.rig.pump(w.both, 4);
+    EXPECT_TRUE(heard(w.a, off)) << off;
+    EXPECT_TRUE(heard(w.b, off)) << off;
+    EXPECT_TRUE(serverLineIn(local_off, off)) << off;
+    EXPECT_TRUE(serverLineIn(feed_off, off)) << off;
+}
+
+TEST(GameHostReadyTest, TheTallyNamesBothTeamsInAscendingOrder) {
+    WarmupRig w;
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_warmup);
+    w.rig.host.toggleReady(w.b.agent_id);
+    std::string const text = tallyText(w.rig.host.match());
+    std::size_t const core = text.find("CORE ");
+    std::size_t const deep = text.find("DEEP ");
+    ASSERT_NE(core, std::string::npos) << text;
+    ASSERT_NE(deep, std::string::npos) << text;
+    EXPECT_LT(core, deep);
+    w.rig.pump(w.both, 4);
+    EXPECT_TRUE(heard(w.a, w.rig.player(w.b.agent_id)->name + " is ready (" + text + ")"));
+}
+
+TEST(GameHostReadyTest, ToggleReadyOutsideWarmupIsRefusedPrivately) {
+    WarmupRig w(0);
+    for (int t = 0; t < 20 && w.rig.host.match().phase != MatchPhase::k_live; ++t) {
+        w.rig.pump(w.both);
+    }
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_live);
+    (void)w.rig.host.takeLocalChat();
+
+    w.rig.host.toggleReady(w.a.agent_id);
+    EXPECT_FALSE(isReady(w.rig.host.match(), w.a.agent_id));
+    EXPECT_FALSE(serverLineIn(w.rig.host.takeLocalChat(), "ready is only in warmup"));
+    w.rig.pump(w.both, 4);
+    EXPECT_TRUE(heard(w.a, "ready is only in warmup"));
+    EXPECT_FALSE(heard(w.b, "ready is only in warmup"));
+}
+
+TEST(GameHostReadyTest, ASpectatorIsRefusedPrivately) {
+    WarmupRig w;
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(w.rig.host.forceSpectate(w.a.agent_id));
+    w.rig.pump(w.both, 4);
+
+    w.rig.host.toggleReady(w.a.agent_id);
+    EXPECT_FALSE(isReady(w.rig.host.match(), w.a.agent_id));
+    w.rig.pump(w.both, 4);
+    EXPECT_TRUE(heard(w.a, "only players on a team ready up"));
+    EXPECT_FALSE(heard(w.b, "only players on a team ready up"));
+}
+
+TEST(GameHostReadyTest, ForceReadyInWarmupPassesTheReadyAndIsAnnounced) {
+    WarmupRig w;
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_warmup);
+    ASSERT_FALSE(readyPassed(w.rig.host.match()));
+    std::string const line = w.rig.player(w.b.agent_id)->name + " forced ready";
+
+    w.rig.host.forceReady(w.b.agent_id);
+    EXPECT_TRUE(readyPassed(w.rig.host.match()));
+    EXPECT_TRUE(serverLineIn(w.rig.host.takeLocalChat(), line));
+    w.rig.pump(w.both, 4);
+    EXPECT_TRUE(heard(w.a, line));
+    EXPECT_TRUE(heard(w.b, line));
+}
+
+TEST(GameHostReadyTest, ForceReadyWhenLiveIsRefusedPrivately) {
+    WarmupRig w(0);
+    for (int t = 0; t < 20 && w.rig.host.match().phase != MatchPhase::k_live; ++t) {
+        w.rig.pump(w.both);
+    }
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_live);
+    std::string const announced = w.rig.player(w.a.agent_id)->name + " forced ready";
+
+    w.rig.host.forceReady(w.a.agent_id);
+    w.rig.pump(w.both, 4);
+    EXPECT_TRUE(heard(w.a, "ready is only in warmup"));
+    EXPECT_FALSE(heard(w.b, "ready is only in warmup"));
+    EXPECT_FALSE(heard(w.b, announced));
+}
+
+// Both joiners type /ready; the session executes each queued ReadyCommand as toggleReady.
+TEST(GameHostReadyTest, SmokeBothTeamsReadyUpThroughChat) {
+    WarmupRig w;
+    ASSERT_NE(w.a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(w.b.agent_id, k_unspawned_agent_id);
+    ASSERT_EQ(w.rig.host.match().phase, MatchPhase::k_warmup);
+    ASSERT_FALSE(readyPassed(w.rig.host.match()));
+
+    auto const execute = [&]() {
+        for (PendingCommand const& p : w.rig.host.takePendingCommands()) {
+            ASSERT_TRUE(std::holds_alternative<ReadyCommand>(p.command));
+            EXPECT_EQ(std::get<ReadyCommand>(p.command).agent_id, p.from_agent);
+            w.rig.host.toggleReady(std::get<ReadyCommand>(p.command).agent_id);
+        }
+    };
+    w.rig.say(w.a, w.both, "/ready");
+    execute();
+    w.rig.say(w.b, w.both, "/ready");
+    execute();
+    EXPECT_TRUE(readyPassed(w.rig.host.match()));
+    w.rig.pump(w.both, 4);
+
+    for (Peer const* peer : w.both) {
+        std::size_t const tallies = static_cast<std::size_t>(
+            std::count_if(peer->chat.begin(), peer->chat.end(), [](ChatLine const& l) {
+                return l.from_agent == k_server_chat_agent_id &&
+                       l.text.find(" is ready (") != std::string::npos;
+            }));
+        EXPECT_EQ(tallies, 2u);
     }
 }
 
