@@ -219,6 +219,7 @@ cc_test(
         ":direct_hit",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

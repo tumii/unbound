@@ -129,6 +129,12 @@ TEST(PelletMixTest, ShotgunAndBoomBlasterFollowTheirPatternsAndEverythingElseIsZ
     }
 }
 
+TEST(ShotgunPatternTest, NoRingPelletHasAZeroUpMix) {
+    for (std::size_t k = 1; k < k_shotgun_pattern.size(); ++k) {
+        EXPECT_NE(k_shotgun_pattern[k].up_mix, 0.0) << k;
+    }
+}
+
 TEST(ShotgunPatternTest, CentreAndAnEvenRingWhoseMeanIsTheAim) {
     EXPECT_EQ(k_shotgun_pattern[0].right_mix, 0.0);
     EXPECT_EQ(k_shotgun_pattern[0].up_mix, 0.0);
