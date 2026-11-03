@@ -235,6 +235,8 @@ std::string_view awardLabel(AwardKind kind) {
             return "Quickest conversion";
         case AwardKind::k_longest_conversion:
             return "Longest conversion";
+        case AwardKind::k_longest_pass:
+            return "Longest pass";
         case AwardKind::k_longest_midair_kill:
             return "Longest midair kill";
         case AwardKind::k_longest_midair_hit:
@@ -263,6 +265,10 @@ std::string awardValueText(Award const& award, render::SpeedUnit unit) {
         case AwardKind::k_quickest_conversion:
         case AwardKind::k_longest_conversion:
             return conversionText(v);
+        case AwardKind::k_longest_pass: {
+            std::int64_t const tenths = v / 100'000'000;
+            return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " s";
+        }
         case AwardKind::k_longest_midair_kill:
         case AwardKind::k_longest_midair_hit:
             return roundedText(static_cast<double>(v) / 1000.0) + " m";

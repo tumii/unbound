@@ -416,7 +416,7 @@ TEST(MatchSummaryLayoutTest, AwardLabelsAreDistinctAndNonEmpty) {
         EXPECT_FALSE(label.empty());
         seen.insert(label);
     }
-    EXPECT_EQ(seen.size(), 11U);
+    EXPECT_EQ(seen.size(), k_award_kind_count);
 }
 
 std::string valueText(AwardKind kind, std::int64_t value,

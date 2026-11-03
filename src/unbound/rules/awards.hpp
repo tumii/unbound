@@ -21,16 +21,16 @@ namespace unbound {
 /// \brief The awards of a map summary for `mode`, from `rows`, in AwardKind order.
 /// \pre Every row's base and stats are from the same table.
 /// \detail Candidate kinds: for ModeKind::k_ctf: k_fastest_grab, k_slowest_grab,
-///   k_quickest_conversion, k_longest_conversion, k_longest_midair_kill, k_longest_midair_hit,
-///   k_most_midairs, k_best_damage_window; for every other mode: k_best_accuracy,
-///   k_longest_midair_kill, k_longest_midair_hit, k_most_midairs, k_most_efficient,
-///   k_hardest_to_kill. Per kind, among the rows that qualify, the best wins; ties go to the
-///   earlier `moment.tick` (highlight kinds), then the lower agent id. A kind no row qualifies for
-///   gives no award. Per kind (value; qualifies; best):
+///   k_quickest_conversion, k_longest_conversion, k_longest_pass, k_longest_midair_kill,
+///   k_longest_midair_hit, k_most_midairs, k_best_damage_window; for every other mode:
+///   k_best_accuracy, k_longest_midair_kill, k_longest_midair_hit, k_most_midairs,
+///   k_most_efficient, k_hardest_to_kill. Per kind, among the rows that qualify, the best wins;
+///   ties go to the earlier `moment.tick` (highlight kinds), then the lower agent id. A kind no row
+///   qualifies for gives no award. Per kind (value; qualifies; best):
 ///   - highlight kinds (fastest_grab mm/s, slowest_grab mm/s, quickest_conversion ns,
-///     longest_conversion ns, longest_midair_kill mm, longest_midair_hit mm, best_damage_window
-///     hitpoints): the highlight's value with `moment` = the highlight; qualifies when set; best =
-///     largest, except slowest_grab and quickest_conversion = smallest.
+///     longest_conversion ns, longest_pass ns, longest_midair_kill mm, longest_midair_hit mm,
+///     best_damage_window hitpoints): the highlight's value with `moment` = the highlight;
+///     qualifies when set; best = largest, except slowest_grab and quickest_conversion = smallest.
 ///   - k_longest_midair_hit is dropped afterwards unless its value is larger than the
 ///     k_longest_midair_kill award's value (or there is no such award).
 ///   - k_most_midairs: base.midairs; qualifies when > 0; largest.
