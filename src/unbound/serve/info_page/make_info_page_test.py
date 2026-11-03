@@ -844,5 +844,153 @@ class RenderBackgroundTest(unittest.TestCase):
                                    'STORY_MERC_COLOURS'})
 
 
+class GraphMarkedTest(unittest.TestCase):
+    def test_no_shared_pair_marks_nothing(self):
+        weapons = [weapon('a_m', 'a', color='#ff0000'), weapon('b_m', 'b', color='#00ff00')]
+        with patched():
+            self.assertEqual(m.graph_marked(weapons), set())
+
+    def test_only_the_later_weapon_in_row_order_is_marked(self):
+        # Input order puts beta last, but beta is a lead family, so its row comes first.
+        weapons = [weapon('alpha_m', 'alpha', color='#ff0000'),
+                   weapon('beta_m', 'beta', color='#ff0000')]
+        with patched(lead=('beta',)):
+            self.assertEqual(m.graph_marked(weapons), {'alpha_m'})
+
+    def test_same_colour_in_different_columns_marks_nothing(self):
+        weapons = [weapon('a_m', 'a', 'medium', color='#ff0000'),
+                   weapon('b_l', 'b', 'large', color='#ff0000')]
+        with patched():
+            self.assertEqual(m.graph_marked(weapons), set())
+
+    def test_same_column_with_different_colours_marks_nothing(self):
+        weapons = [weapon('a_m', 'a', color='#ff0000'), weapon('b_m', 'b', color='#0000ff')]
+        with patched():
+            self.assertEqual(m.graph_marked(weapons), set())
+
+    def test_a_third_weapon_on_one_pair_raises_naming_all_three(self):
+        weapons = [weapon(f'{n}_m', n, color='#ff0000') for n in ('aa', 'bb', 'cc')]
+        with patched(), self.assertRaises(ValueError) as caught:
+            m.graph_marked(weapons)
+        for name in ('aa_m', 'bb_m', 'cc_m'):
+            self.assertIn(name, str(caught.exception))
+
+    def test_a_bad_sidearm_rows_entry_raises_what_graph_rows_raises(self):
+        weapons = family('blaster')
+        with patched({'thumper': 'blaster'}):
+            with self.assertRaises(ValueError) as rows_error:
+                m.graph_rows(weapons)
+            with self.assertRaises(ValueError) as marked_error:
+                m.graph_marked(weapons)
+        self.assertEqual(str(marked_error.exception), str(rows_error.exception))
+
+
+class GraphJsonMarkedTest(unittest.TestCase):
+    def test_marked_is_true_exactly_for_the_graph_marked_names(self):
+        weapons = [weapon('alpha_m', 'alpha', color='#ff0000'),
+                   weapon('beta_m', 'beta', color='#ff0000'),
+                   weapon('gamma_m', 'gamma', color='#00ff00')]
+        with patched(lead=('beta',)):
+            expected = m.graph_marked(weapons)
+            data = json.loads(m.graph_json(stats(weapons)))
+        self.assertTrue(expected)
+        self.assertEqual({w['name'] for w in data['weapons'] if w['marked']}, expected)
+        self.assertTrue(all(isinstance(w['marked'], bool) for w in data['weapons']))
+
+    def test_raises_what_graph_marked_raises(self):
+        weapons = [weapon(f'{n}_m', n, color='#ff0000') for n in ('aa', 'bb', 'cc')]
+        with patched(), self.assertRaises(ValueError):
+            m.graph_json(stats(weapons))
+
+
+class SwatchParser(html.parser.HTMLParser):
+    """Maps each matrix checkbox's data-weapon to the class list of the swatch after it."""
+
+    def __init__(self):
+        super().__init__()
+        self.swatches, self._weapon = {}, None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'input':
+            self._weapon = attrs.get('data-weapon')
+        elif tag == 'span' and self._weapon is not None:
+            self.swatches[self._weapon] = (attrs.get('class') or '').split()
+            self._weapon = None
+
+
+class RenderGraphMatrixMarkTest(unittest.TestCase):
+    def test_only_the_marked_weapons_swatch_has_class_marked(self):
+        weapons = [weapon('alpha_m', 'alpha', color='#ff0000'),
+                   weapon('beta_m', 'beta', color='#ff0000'),
+                   weapon('gamma_m', 'gamma', color='#00ff00')] + family('delta')
+        with patched(lead=('beta',)):
+            expected = m.graph_marked(weapons)
+            parser = SwatchParser()
+            parser.feed(m.render_graph_matrix(weapons))
+        self.assertEqual(expected, {'alpha_m'})
+        self.assertEqual(len(parser.swatches), 6)
+        self.assertEqual({n for n, c in parser.swatches.items() if 'marked' in c}, expected)
+
+    def test_raises_what_graph_marked_raises(self):
+        weapons = [weapon(f'{n}_m', n, color='#ff0000') for n in ('aa', 'bb', 'cc')]
+        with patched(), self.assertRaises(ValueError):
+            m.render_graph_matrix(weapons)
+
+
+class SuitToggleParser(html.parser.HTMLParser):
+    """Collects each input's attributes and the text of the label that holds it."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.boxes, self.labels, self._label = [], [], None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'label':
+            self._label = []
+        elif tag == 'input':
+            self.boxes.append(dict(attrs))
+
+    def handle_endtag(self, tag):
+        if tag == 'label' and self._label is not None:
+            self.labels.append(''.join(self._label).strip())
+            self._label = None
+
+    def handle_data(self, data):
+        if self._label is not None:
+            self._label.append(data)
+
+
+class RenderGraphSuitTogglesTest(unittest.TestCase):
+    def toggles(self, suit_list):
+        parser = SuitToggleParser()
+        parser.feed(m.render_graph_suit_toggles(suit_list))
+        return parser
+
+    def test_one_checked_box_per_suit_in_input_order_labelled_with_its_display_name(self):
+        order = list(reversed(suits()))
+        parsed = self.toggles(order)
+        self.assertEqual([b.get('data-suit') for b in parsed.boxes], [s['name'] for s in order])
+        self.assertTrue(all('checked' in b for b in parsed.boxes))
+        self.assertEqual(parsed.labels, [s['display_name'] for s in order])
+
+    def test_no_box_carries_a_weapon_or_column(self):
+        for box in self.toggles(suits()).boxes:
+            self.assertNotIn('data-weapon', box)
+            self.assertNotIn('data-col', box)
+
+    def test_a_display_name_with_markup_stays_escaped(self):
+        markup = m.render_graph_suit_toggles([{'name': 'x', 'display_name': '<b>'}])
+        self.assertNotIn('<b>', markup)
+        self.assertEqual(self.toggles([{'name': 'x', 'display_name': '<b>'}]).labels, ['<b>'])
+
+
+class WeaponGraphSuitsMarkerTest(unittest.TestCase):
+    def test_the_template_carries_the_suit_toggles_marker_once(self):
+        here = pathlib.Path(__file__).resolve().parent
+        template = (here / 'info_page.html').read_text()
+        self.assertEqual(template.count('<!--__WEAPON_GRAPH_SUITS__-->'), 1)
+
+
 if __name__ == '__main__':
     unittest.main()
