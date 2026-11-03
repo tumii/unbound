@@ -212,6 +212,19 @@ cc_library(
 # factor tables, nominalShotDamage/nominalDps against the tables they read, ratingApplies' exempt
 # set, and the rating test itself (every ratingApplies row within k_rating_tolerance of targetDps).
 cc_test(
+    name = "weapon_family_test",
+    srcs = ["weapon_family_test.cc"],
+    deps = [
+        ":damage",
+        ":direct_hit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "weapon_rating_test",
     srcs = ["weapon_rating_test.cc"],
     deps = [
