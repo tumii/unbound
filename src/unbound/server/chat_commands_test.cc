@@ -889,13 +889,13 @@ TEST(HelpCommandTest, RepliesWithTheConstantAndNoCommand) {
 }
 
 TEST(HelpCommandTest, ListsReadyAndForceReady) {
-    EXPECT_EQ(k_chat_command_help.size(), 13u);
+    EXPECT_EQ(k_chat_command_help.size(), 14u);
     auto const listed = [](std::string_view prefix) {
         return std::any_of(k_chat_command_help.begin(), k_chat_command_help.end(),
                            [&](std::string_view line) { return line.starts_with(prefix); });
     };
     EXPECT_TRUE(listed("/ready "));
-    EXPECT_TRUE(listed("/force ready"));
+    EXPECT_TRUE(listed("/force restart | ready"));
 }
 
 TEST(HelpCommandTest, EveryLineIsNonEmptyAndAtMostFortyEightBytes) {
