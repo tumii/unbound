@@ -914,8 +914,8 @@ namespace detail {
 ///   (suitHand(suit).palm_half.up + h.x)`, half extents `h =
 ///   weaponFrameVec(weaponFoldedHalfExtents(w))`. Its face toward the palm lies on the palm's
 ///   inner face. Moves rigidly with the hand. Pure.
-/// \pre `left_arm`'s hand axes unit and orthogonal; `suit` valid; `w` is `k_melee` or
-///   `k_shock_lance`.
+/// \pre `left_arm`'s hand axes unit and orthogonal; `suit` valid; `w` is a melee-category
+///   weapon.
 [[nodiscard]] inline WeaponBoxPose meleeGripInHandBox(suit::SuitType suit, weapon::WeaponType w,
                                                       HumanArmPose const& left_arm) {
     Vec3<double> const f = left_arm.hand_forward;
