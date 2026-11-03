@@ -135,6 +135,7 @@ cc_library(
         "//unbound/kinematics:volume",
         "//unbound/kinematics:weapon",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:weapon_ttk",
         "//unbound/kinematics:wrist_laser",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",

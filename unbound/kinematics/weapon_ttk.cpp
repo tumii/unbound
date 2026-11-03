@@ -18,7 +18,6 @@
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
-#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 namespace {
@@ -56,7 +55,7 @@ struct TickInstances {
 std::int64_t ticksCovering(NanosecondI64 duration) {
     std::int64_t const nanoseconds = duration.numerical_value_in(ns);
     if (nanoseconds <= 0) return 0;
-    return (nanoseconds + k_physics_tick_ns - 1) / k_physics_tick_ns;
+    return (nanoseconds + k_weapon_tick_ns - 1) / k_weapon_tick_ns;
 }
 
 std::int64_t killHitpoints(suit::SuitType suit) {
@@ -103,7 +102,7 @@ double sustainedDps(weapon::WeaponType t) {
     std::size_t const rounds = std::max<std::size_t>(1, magazineRounds(t));
     std::int64_t const span = *shotTick(t, rounds) - *shotTick(t, 0);
     if (span <= 0) return 0.0;
-    double const seconds = static_cast<double>(span * k_physics_tick_ns) * 1e-9;
+    double const seconds = static_cast<double>(span * k_weapon_tick_ns) * 1e-9;
     return static_cast<double>(shotHitpoints(t)) * static_cast<double>(rounds) / seconds;
 }
 
@@ -143,7 +142,7 @@ std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType sui
     for (auto const& [tick, instances] : instances_by_tick) {
         target.take(hit->impact_hp, instances.impacts, row.armor_damage_reduction);
         target.take(hit->blast_hp, instances.blasts, row.armor_damage_reduction);
-        if (target.armor <= 0) return NanosecondI64{tick * k_physics_tick_ns * ns};
+        if (target.armor <= 0) return NanosecondI64{tick * k_weapon_tick_ns * ns};
     }
     return std::nullopt;
 }

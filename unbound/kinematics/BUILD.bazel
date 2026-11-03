@@ -391,7 +391,6 @@ cc_library(
     srcs = ["weapon_ttk.cpp"],
     hdrs = ["weapon_ttk.hpp"],
     deps = [
-        ":tuning",
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:units",

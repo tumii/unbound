@@ -34,7 +34,7 @@ std::int64_t nanos(NanosecondI64 d) { return d.numerical_value_in(ns); }
 
 /// Whole ticks covering `d`, rounded up.
 std::int64_t ceilTicks(NanosecondI64 d) {
-    return (nanos(d) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+    return (nanos(d) + k_weapon_tick_ns - 1) / k_weapon_tick_ns;
 }
 
 bool isModelled(WeaponType t) { return isSlotDamageRow(t) || t == WeaponType::k_railgun; }
@@ -259,12 +259,12 @@ TEST(WeaponTtk, SustainedDpsIsShotDamageOverTheCycle) {
         std::size_t const mag = magazineRounds(w.type);
         std::size_t const n = mag > 0 ? mag : 1;
         double const cycle_s =
-            static_cast<double>((*shotTick(w.type, n) - *shotTick(w.type, 0)) * k_physics_tick_ns) *
+            static_cast<double>((*shotTick(w.type, n) - *shotTick(w.type, 0)) * k_weapon_tick_ns) *
             1e-9;
         double const expected = shotHitpoints(w.type) * static_cast<double>(n) / cycle_s;
         EXPECT_DOUBLE_EQ(sustainedDps(w.type), expected) << w.name;
         double const interval_s =
-            static_cast<double>(ceilTicks(w.cooldown) * k_physics_tick_ns) * 1e-9;
+            static_cast<double>(ceilTicks(w.cooldown) * k_weapon_tick_ns) * 1e-9;
         double const burst = shotHitpoints(w.type) / interval_s;
         if (mag > 0) {
             EXPECT_LT(sustainedDps(w.type), burst) << w.name;
@@ -379,11 +379,11 @@ TEST(WeaponTtk, TimeToKillWithoutBlastDelayIsTheKillingShotsTick) {
         for (suit::SuitDescription const& s : suit::k_suits) {
             std::size_t const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
             EXPECT_EQ(nanos(*timeToKill(w.type, s.type)),
-                      *shotTick(w.type, n - 1) * k_physics_tick_ns)
+                      *shotTick(w.type, n - 1) * k_weapon_tick_ns)
                 << w.name << " vs " << s.name;
             if (n == 1) {
                 EXPECT_EQ(nanos(*timeToKill(w.type, s.type)),
-                          *shotTick(w.type, 0) * k_physics_tick_ns)
+                          *shotTick(w.type, 0) * k_weapon_tick_ns)
                     << w.name << " one-hit kill";
             }
         }
@@ -403,10 +403,10 @@ TEST(WeaponTtk, TimeToKillWithBlastDelayLiesWithinItsBounds) {
                                           std::int64_t{hit.pellets} * hit.blast_hp;
             auto const lower_n = static_cast<std::size_t>((pool(s) + per_shot - 1) / per_shot);
             std::int64_t const ttk = nanos(*timeToKill(w.type, s.type));
-            EXPECT_GE(ttk, *shotTick(w.type, lower_n - 1) * k_physics_tick_ns)
+            EXPECT_GE(ttk, *shotTick(w.type, lower_n - 1) * k_weapon_tick_ns)
                 << w.name << " vs " << s.name;
             EXPECT_LE(ttk,
-                      (*shotTick(w.type, n - 1) + ceilTicks(hit.blast_delay)) * k_physics_tick_ns)
+                      (*shotTick(w.type, n - 1) + ceilTicks(hit.blast_delay)) * k_weapon_tick_ns)
                 << w.name << " vs " << s.name;
         }
     }
@@ -444,7 +444,7 @@ TEST(WeaponTtk, TimeToKillIsTheFirstTickOfTheDocumentedInstanceWalk) {
                 }
             }
             ASSERT_GE(kill_tick, 0) << w.name << " vs " << s.name;
-            EXPECT_EQ(nanos(*timeToKill(w.type, s.type)), kill_tick * k_physics_tick_ns)
+            EXPECT_EQ(nanos(*timeToKill(w.type, s.type)), kill_tick * k_weapon_tick_ns)
                 << w.name << " vs " << s.name;
         }
     }
@@ -468,8 +468,7 @@ TEST(WeaponTtk, TheSuitReductionsChangeShotCountsAndKillTimesOfRealRows) {
             if (n > unreduced_shots) ++more_shots;
             if (nanos(hit.blast_delay) > 0) continue;
             std::int64_t const unreduced_ttk =
-                *shotTick(w.type, static_cast<std::size_t>(unreduced_shots) - 1) *
-                k_physics_tick_ns;
+                *shotTick(w.type, static_cast<std::size_t>(unreduced_shots) - 1) * k_weapon_tick_ns;
             EXPECT_GE(nanos(*timeToKill(w.type, s.type)), unreduced_ttk)
                 << w.name << " vs " << s.name;
             if (nanos(*timeToKill(w.type, s.type)) > unreduced_ttk) ++later_kills;
@@ -499,7 +498,7 @@ TEST(WeaponTtk, NoDamageGapUpToTheHeavyKillReachesShieldRegenDelay) {
         if (!isSlotDamageRow(w.type)) continue;
         DirectHit const hit = *directHit(w.type);
         std::int64_t const kill_tick =
-            nanos(*timeToKill(w.type, suit::SuitType::k_heavy)) / k_physics_tick_ns;
+            nanos(*timeToKill(w.type, suit::SuitType::k_heavy)) / k_weapon_tick_ns;
         std::vector<std::int64_t> events;
         for (std::size_t k = 0;; ++k) {
             std::int64_t const shot = *shotTick(w.type, k);
@@ -509,7 +508,7 @@ TEST(WeaponTtk, NoDamageGapUpToTheHeavyKillReachesShieldRegenDelay) {
         }
         std::ranges::sort(events);
         for (std::size_t i = 0; i + 1 < events.size() && events[i + 1] <= kill_tick; ++i) {
-            EXPECT_LT((events[i + 1] - events[i]) * k_physics_tick_ns, nanos(k_shield_regen_delay))
+            EXPECT_LT((events[i + 1] - events[i]) * k_weapon_tick_ns, nanos(k_shield_regen_delay))
                 << w.name << " gap after tick " << events[i];
         }
     }
@@ -518,11 +517,11 @@ TEST(WeaponTtk, NoDamageGapUpToTheHeavyKillReachesShieldRegenDelay) {
 TEST(WeaponTtk, TicksCoveringRoundsUpAndClampsNonPositiveToZero) {
     EXPECT_EQ(ticksCovering(0 * ns), 0);
     EXPECT_EQ(ticksCovering(-1 * ns), 0);
-    EXPECT_EQ(ticksCovering(-k_physics_tick_ns * ns), 0);
+    EXPECT_EQ(ticksCovering(-k_weapon_tick_ns * ns), 0);
     EXPECT_EQ(ticksCovering(1 * ns), 1);
-    EXPECT_EQ(ticksCovering(k_physics_tick_ns * ns), 1);
-    EXPECT_EQ(ticksCovering((k_physics_tick_ns + 1) * ns), 2);
-    EXPECT_EQ(ticksCovering(2 * k_physics_tick_ns * ns), 2);
+    EXPECT_EQ(ticksCovering(k_weapon_tick_ns * ns), 1);
+    EXPECT_EQ(ticksCovering((k_weapon_tick_ns + 1) * ns), 2);
+    EXPECT_EQ(ticksCovering(2 * k_weapon_tick_ns * ns), 2);
 }
 
 TEST(WeaponTtk, KillHitpointsIsFullShieldPlusArmor) {
@@ -559,7 +558,7 @@ TEST(WeaponTtk, MortarOneShotKillWaitsForArming) {
         if (hitsToKill(WeaponType::k_mortar, s.type) != 1) continue;
         if (std::int64_t{hit.pellets} * hit.impact_hp >= killHitpoints(s.type)) continue;
         EXPECT_GE(nanos(*timeToKill(WeaponType::k_mortar, s.type)),
-                  ticksCovering(fuse->arm_delay) * k_physics_tick_ns)
+                  ticksCovering(fuse->arm_delay) * k_weapon_tick_ns)
             << s.name;
         ++blast_kills;
     }

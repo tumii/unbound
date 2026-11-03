@@ -37,12 +37,15 @@
 #include "unbound/kinematics/volume.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/weapon_ttk.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 
 namespace unbound {
 
 static_assert(toNanos(k_slot_switch_granularity) == k_physics_tick_ns,
               "slotSwitchDuration rounds to 10 ms, which must be one physics tick");
+static_assert(k_weapon_tick_ns == k_physics_tick_ns,
+              "the weapon schedules sit on the physics tick");
 
 namespace {
 
