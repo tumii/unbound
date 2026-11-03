@@ -6,7 +6,8 @@
 # under the left arm, its last metre tapering to a point 3 m out on the view line (in first person
 # on the image centre), three dark bands in the player colour just behind the taper, no swing trail
 # and no grip box on the rail; 800 ms retracted, the grip back on the rail. `look_up` (side, view
-# pitch 40 degrees, 200 ms): the lance points up along the view. `2d` (200 ms): the shaft alone, a
+# pitch 40 degrees, distance 9000 so the tip is in frame, 200 ms): the lance points up along the
+# view. `2d` (200 ms): the shaft alone, a
 # thin white quad about 3 m long toward the facing direction, no swing wedge. Wrong: a blade swing
 # or trail on the deploy; the grip box on the rail while the lance is out; the tip off the image
 # centre in first person; the bands lit while standing; the lance left drawn after the release. Run
@@ -24,7 +25,7 @@ for suit in light medium heavy; do
             --camera "$camera" --do "fire_hold:600@100" --at 50,200,800 --size 1280x720 "$@"
     done
     "$V" --out "$out/$suit/look_up" --map flat --suit "$suit" --weapons speed_lance --slot 0 \
-        --camera side --do "look:0,40@0,fire_hold:600@100" --at 200 --size 1280x720 "$@"
+        --camera side --distance 9000 --do "look:0,40@0,fire_hold:600@100" --at 200 --size 1280x720 "$@"
     "$V" --out "$out/$suit/2d" --map flat --suit "$suit" --weapons speed_lance --slot 0 \
         --backend 2d --do "fire_hold:600@100" --at 200 --size 1280x720 "$@"
 done
