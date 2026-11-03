@@ -214,6 +214,22 @@ class GameHost {
     ///   -> deliverPrivateChat(agent_id, {k_forfeit_refused_line}). Returns whether accepted.
     bool requestForfeit(std::uint64_t agent_id);
 
+    /// \brief Toggles `agent`'s ready: GameServer::setReady(agent, !isReady(agent)).
+    /// \detail Accepted: one broadcast server line (deliverChat, ChatScope::k_all, sender
+    ///   k_server_chat_agent_id) "<name> is ready (<tally>)" or "<name> is not ready (<tally>)",
+    ///   <name> being the name commandPlayers() lists for `agent` and <tally> the readyTally rows
+    ///   after the change, "<TEAM> <ready>/<humans>" joined by ", " in row order, <TEAM> =
+    ///   teamDisplayName(team_id); "no players on teams" with no row. Refused: the private line
+    ///   "ready is only in warmup" when the phase is not warmup, else "only players on a team ready
+    ///   up". Every line is clamped to k_max_chat_text_bytes.
+    /// \pre Between ticks.
+    void toggleReady(std::uint64_t agent);
+
+    /// \brief GameServer::forceReady(): accepted broadcasts "<name> forced ready" (<name> as above,
+    ///   for `agent`); refused answers `agent` privately with "ready is only in warmup".
+    /// \pre Between ticks.
+    void forceReady(std::uint64_t agent);
+
     /// \brief The host's own auto-join, through the same GameServer rule a
     ///   joiner's k_auto_team request uses; returns the team it lands on.
     [[nodiscard]] std::uint8_t requestLocalAutoTeam() {

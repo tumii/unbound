@@ -847,6 +847,10 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                 }
             } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
                 std::ignore = target.host.requestForfeit(command.agent_id);
+            } else if constexpr (std::is_same_v<Command, ReadyCommand>) {
+                target.host.toggleReady(command.agent_id);
+            } else if constexpr (std::is_same_v<Command, ForceReadyCommand>) {
+                target.host.forceReady(command.agent_id);
             }
         },
         pending.command);
