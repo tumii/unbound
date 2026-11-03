@@ -60,9 +60,12 @@ inline constexpr std::int32_t k_kill_value_midair = 1;
 ///   k_elimination  subject = the agent knocked out of this round,
 ///                  other = its killer (equal to subject on a suicide)
 ///   k_flag_taken   subject = the grabbing agent, winner_team = the flag's own team, other = 0,
-///                  value = the grabber's speed at the event tick, mm/s
-///   k_flag_returned subject = the returning agent (0 = a timed return with no credited agent),
-///                  winner_team = the flag's own team, other = 0
+///                  value = the grabber's speed at the event tick, mm/s, detail = 0 from the
+///                  stand, 1 picked up from the ground, 2 caught in the air
+///   k_flag_returned subject = the returning agent (any id, 0 = the host's ego), winner_team = the
+///                  flag's own team, other = 0, detail = 0 returned by that agent, 1 returned by
+///                  the timer (subject then 0 and meaningless), 2 intercepted in the air by that
+///                  agent
 ///   k_flag_captured subject = the capturing agent, winner_team = the flag's own team, other = 0
 ///   k_kill         subject = the victim, other = the killer (equal to subject on a suicide),
 ///                  winner_team = the killer's team, detail = k_kill_detail_melee /
@@ -73,7 +76,8 @@ inline constexpr std::int32_t k_kill_value_midair = 1;
 ///   k_player_left  subject = the departing agent
 ///   k_team_joined  subject = the agent, winner_team = the team it joined (k_spectator_team for
 ///                  spectating)
-///   k_flag_dropped subject = the agent the flag left (death, forced drop or throw),
+///   k_flag_dropped subject = the agent the flag left (death, forced drop or throw; any id, 0
+///                  included),
 ///                  winner_team = the flag's own team, detail = 0 dropped / 1 thrown
 ///   k_overtime     a continuous match's live phase entered (or changed) overtime: detail = the
 ///                  OvertimeKind being entered as a byte (1 sudden death, 2 flag held),
