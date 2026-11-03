@@ -1,9 +1,9 @@
 # Spawn loop and kill-cam: refused respawn, zoom, grace
 
 Area: config/front-end
-Where: app/main.cpp; automatic_respawn_in_flight; app/main.cpp:pending_crater_zoom; app/main.cpp; app/session_view.hpp; app/local_death.hpp
+Where: shell/death.hpp (`DeathState::automatic_respawn_in_flight`, `DeathState::pending_crater_zoom`), shell/shell.cpp; shell/session_datums.hpp
 
-Fix the re-spawn / kill-cam loop in `main.cpp` and make it testable; done when each item below is resolved.
+Fix the re-spawn / kill-cam loop in the shell (`shell/death.hpp`, `shell/shell.cpp`) and make it testable; done when each item below is resolved.
 
 - [ ] (a) A held re-spawn that the server refuses (an eliminated round player) leaves the K/M prompt up with an empty timer, and K latches a release that never comes, because `automatic_respawn_in_flight` is cleared only by a later publish or body. Done when a refused re-spawn clears the prompt and the latch.
 - [ ] (b) A crater with no kill-cam while on an M-opened spawn screen starts its zoom only on return to play, possibly long after the death (`pending_crater_zoom`). Done when the zoom is either played at death time or dropped when stale.

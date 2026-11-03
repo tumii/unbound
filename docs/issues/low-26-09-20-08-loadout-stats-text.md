@@ -1,7 +1,7 @@
 # Loadout stat text, labels, rounding and blade card lines
 
 Area: hud/ui
-Where: loadout block / form; loadout labels, weapon table melee name; meleeStatLines (src/unbound/game/loadout_stats.cpp); game/loadout_stats.cpp (classRank, capacityPipCount, grenadePayloadDescription); native loadout panel formatting, serve/config_server.cpp JS; game/loadout_stats.cpp, loadout panels;...
+Where: loadout block / form; loadout labels, weapon table melee name; meleeStatLines (unbound/game/loadout_stats.cpp); game/loadout_stats.cpp (classRank, capacityPipCount, grenadePayloadDescription); native loadout panel formatting, serve/config_server.cpp JS; game/loadout_stats.cpp, loadout panels;...
 
 One unit of work: loadout stat text, labels, rounding and blade card lines. Done when every item below is fixed or explicitly decided, and tests cover the changed behaviour where practical.
 

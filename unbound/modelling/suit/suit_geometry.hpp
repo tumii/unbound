@@ -779,7 +779,6 @@ inline constexpr std::array
 ///   of `upper_arm_length + forearm_length` from the right shoulder joint, half the
 ///   `shoulder_half_width` right of the axis, 30 mm above the shoulder, rounded to 5 mm.  The
 ///   large arm is the utility arm's mirror twin (its weapon arm, `l`, `derivedCarrierArms`).
-/// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
     makeSuitGeometry(k_suit_geometry_inputs[1]),

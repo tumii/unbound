@@ -56,7 +56,6 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   shield-flash timestamp over from whatever its previous life last held.
 /// \pre `spawn_hold >= 0 ns` (assert); `loadout.suit` is a valid suit (`<
 /// suit::SuitType::k_count`).
-/// \todo ISSUE 26-09-02-06 App tidy-up: fold the spawn helper
 [[nodiscard]] PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
                                                   Loadout const& loadout, NanosecondI64 spawn_hold);
 
