@@ -180,6 +180,7 @@ cc_library(
     name = "damage",
     hdrs = ["damage.hpp"],
     deps = [
+        ":speed_lance",
         "//unbound/common:units",
         "//unbound/common:weapon",
     ],
@@ -340,6 +341,7 @@ cc_library(
         ":rubber_patch",
         ":shield",
         ":shock",
+        ":speed_lance",
         ":weapon_rating",
         ":weapon_ttk",
         "//unbound/common:suit",
@@ -361,6 +363,7 @@ cc_test(
         ":loadout_stats",
         ":shield",
         ":shock",
+        ":speed_lance",
         ":weapon_rating",
         ":weapon_ttk",
         "//unbound/common:suit",
