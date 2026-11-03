@@ -1498,6 +1498,31 @@ cc_test(
     ],
 )
 
+# stepWorld: the wrist laser is off while the left hand is busy and back after a warm-up.
+cc_test(
+    name = "left_hand_laser_test",
+    srcs = ["left_hand_laser_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:left_hand",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # resolveSpeedLanceHits, step()'s hold-to-deploy rule and a stepWorld lance charge.
 cc_test(
     name = "speed_lance_test",
