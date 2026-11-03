@@ -373,10 +373,19 @@ TEST(WeaponTtkSimTest, MortarKillsEverySuitOnTheModelledTickAtArmingRange) {
                                                       .slowed_impact = true,
                                                       .wide_floor = true});
         ASSERT_TRUE(m.first_fire.has_value());
+        ASSERT_TRUE(m.first_damage.has_value());
         ASSERT_TRUE(m.kill.has_value());
+        EXPECT_EQ(*m.first_fire, *shotTick(WeaponType::k_mortar, 0));
+        // An armed hit: no earlier than the arming tick, impact and blast on one tick.
+        EXPECT_GE(*m.first_damage - *m.first_fire,
+                  ticksCovering(directHit(WeaponType::k_mortar)->impact_delay));
+        EXPECT_GT(m.first_tick_impact, 0);
+        EXPECT_GT(m.first_tick_blast, 0);
         std::int64_t const expected =
             timeToKill(WeaponType::k_mortar, suit.type)->numerical_value_in(ns) / k_physics_tick_ns;
-        EXPECT_NEAR(*m.kill - *m.first_fire, expected, 1);
+        // Tick 0 is the trigger, as for timeToKill.
+        EXPECT_GE(*m.kill, expected - 1);
+        EXPECT_LE(*m.kill, expected + 1);
     }
 }
 
