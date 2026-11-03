@@ -7,6 +7,7 @@
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/speed_lance.hpp"
 
 // The conversion from momentum to hitpoints, the game balance numbers shared by
 // the simulation kernel (projectile.cpp's projectileImpactDamage) and the weapon rating
@@ -51,12 +52,15 @@ inline constexpr double k_penetration_factor = 8.0;
     return bluntHitpoints(explosion->peak_impulse) + explosion->explosive_damage;
 }
 
-/// \brief Armor hitpoints one landing swing of melee weapon `t` demands, shock term excluded:
+/// \brief Armor hitpoints one landing hit of melee weapon `t` demands, shock and speed terms
+///   excluded: `k_speed_lance_base_hitpoints` when `holdsToDeploy(t)` (its speed term,
+///   `speedLanceHitpoints`, comes on top at hit time), else
 ///   `llround(penetratingHitpoints(meleeOf(t).hit_impulse))`.
 /// \detail A `t` without a `weapon::Melee` extension reads the blade, as `meleeOf` does.
 ///   `resolveMeleeHits` and the loadout panels both read this; a shock weapon adds
 ///   `shockHitpoints(target energy, 1.0)` at hit time on top. Pure.
 [[nodiscard]] inline std::int32_t meleeHitArmorDamage(weapon::WeaponType t) {
+    if (holdsToDeploy(t)) return k_speed_lance_base_hitpoints;
     return static_cast<std::int32_t>(std::llround(penetratingHitpoints(meleeOf(t).hit_impulse)));
 }
 

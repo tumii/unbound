@@ -26,6 +26,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/game/speed_lance.hpp"
 #include "unbound/game/weapon_rating.hpp"
 #include "unbound/game/weapon_ttk.hpp"
 
@@ -447,6 +448,35 @@ TEST(MeleeStatLinesTest, ShockLanceNamesEnergyCostAndHitLines) {
                                    " % of target energy, overcharge ";
     EXPECT_TRUE(lines[4].starts_with(hit_prefix)) << lines[4];
     EXPECT_TRUE(lines[4].ends_with(" s")) << lines[4];
+}
+
+// meleeStatLines' hold-to-deploy branch: name, "per hit <base> + speed² (armor)", the knockback
+// line, and the one-shot speeds of light, medium, heavy in km/h, each read off the lance helpers.
+TEST(MeleeStatLinesTest, SpeedLanceNamesItsBaseAndTheOneShotSpeedsPerSuit) {
+    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_speed_lance);
+    ASSERT_EQ(lines.size(), 4u);
+    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_speed_lance).display_name);
+    EXPECT_EQ(lines[1],
+              "per hit " + std::to_string(k_speed_lance_base_hitpoints) + " + speed² (armor)");
+    EXPECT_TRUE(lines[2].starts_with("knockback ")) << lines[2];
+    auto const kmh = [](suit::SuitType suit_type) {
+        return std::to_string(
+            std::llround(speedLanceOneShotSpeed(suit_type).numerical_value_in(m / s) * 3.6));
+    };
+    EXPECT_EQ(lines[3], "one-shot " + kmh(suit::SuitType::k_light) + " / " +
+                            kmh(suit::SuitType::k_medium) + " / " + kmh(suit::SuitType::k_heavy) +
+                            " km/h");
+}
+
+// The knockback line is the rounded impulse for the blade, the shock lance and the speed lance.
+TEST(MeleeStatLinesTest, KnockbackLineIsTheRoundedImpulseForEveryMeleeWeapon) {
+    for (weapon::WeaponType const t :
+         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance,
+          weapon::WeaponType::k_speed_lance}) {
+        std::string const n = std::to_string(std::llround(meleeOf(t).hit_impulse.numerical_value_in(
+            mp_units::si::newton * mp_units::si::second)));
+        EXPECT_EQ(meleeStatLines(t)[2], "knockback " + n + " N·s") << static_cast<int>(t);
+    }
 }
 
 TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
