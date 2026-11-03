@@ -50,6 +50,17 @@ struct TickInstances {
     std::int32_t blasts = 0;
 };
 
+/// \brief `shot_hp` per shot of `t` as a rate over `t`'s full firing cycle, reloads included; 0 for
+///   a cycle of no ticks.
+/// \pre `isSlotDamageRow(t)`.
+double perSecondOverCycle(weapon::WeaponType t, std::int32_t shot_hp) {
+    std::size_t const rounds = std::max<std::size_t>(1, magazineRounds(t));
+    std::int64_t const span = *shotTick(t, rounds) - *shotTick(t, 0);
+    if (span <= 0) return 0.0;
+    double const seconds = static_cast<double>(span * k_weapon_tick_ns) * 1e-9;
+    return static_cast<double>(shot_hp) * static_cast<double>(rounds) / seconds;
+}
+
 }  // namespace
 
 std::int64_t ticksCovering(NanosecondI64 duration) {
@@ -99,11 +110,13 @@ std::optional<std::int64_t> shotTick(weapon::WeaponType t, std::size_t k) {
 
 double sustainedDps(weapon::WeaponType t) {
     if (!isSlotDamageRow(t)) return 0.0;
-    std::size_t const rounds = std::max<std::size_t>(1, magazineRounds(t));
-    std::int64_t const span = *shotTick(t, rounds) - *shotTick(t, 0);
-    if (span <= 0) return 0.0;
-    double const seconds = static_cast<double>(span * k_weapon_tick_ns) * 1e-9;
-    return static_cast<double>(shotHitpoints(t)) * static_cast<double>(rounds) / seconds;
+    return perSecondOverCycle(t, shotHitpoints(t));
+}
+
+double sustainedSplashDps(weapon::WeaponType t) {
+    if (!isSlotDamageRow(t)) return 0.0;
+    DirectHit const hit = *directHit(t);
+    return perSecondOverCycle(t, static_cast<std::int32_t>(hit.pellets) * hit.blast_hp);
 }
 
 std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit) {
