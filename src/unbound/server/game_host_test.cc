@@ -5043,5 +5043,254 @@ TEST(GameHostSmokeTest, BothSidesTypeReadyAndTheJoinerHearsTheCountdownIntoLive)
     EXPECT_EQ(joiner.match_state->phase, MatchPhase::k_live);
 }
 
+// ============================================================================
+// No body before a team
+// ============================================================================
+
+// What one joiner saw: every Welcome id after its SpawnRequest went out, and every chat line.
+struct ProbeResult {
+    std::vector<std::uint64_t> welcomes_after_request;
+    std::vector<ChatLine> chat;
+};
+
+// Hello, then `teams` on the joiner's own reliable stream, then exactly one `request` once the
+// first id-less Welcome arrived; ticks `ticks` times in all. `others` are pumped alongside.
+ProbeResult probeJoin(GameHost& host, LoopbackLink& link, TestClient& client,
+                      std::vector<TeamRequestData> const& teams, SpawnRequestData const& request,
+                      std::vector<TestClient*> const& others = {}, int ticks = 120) {
+    ProbeResult out;
+    client.link->send(encodeHello());
+    for (TeamRequestData const& team : teams) client.stream.send(encodeTeamRequest(team));
+    bool requested = false;
+    for (int t = 0; t < ticks; ++t) {
+        for (std::vector<std::byte>& dg : client.stream.drainOutgoing(++client.now_ticks)) {
+            client.link->send(std::move(dg));
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        for (TestClient* other : others) pumpClient(*other);
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : client.link->receive()) {
+            try {
+                client.stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_chat_line) {
+                out.chat.push_back(decodeChatLine(dg));
+            } else if (messageType(dg) == MessageType::k_welcome) {
+                std::uint64_t const id = decodeWelcomeAgentId(dg);
+                if (requested) {
+                    out.welcomes_after_request.push_back(id);
+                } else if (id == k_unspawned_agent_id) {
+                    client.link->send(encodeSpawnRequest(request));
+                    requested = true;
+                }
+            }
+        }
+    }
+    client.chat = out.chat;
+    return out;
+}
+
+std::size_t countLines(std::vector<ChatLine> const& chat, std::string_view text) {
+    return static_cast<std::size_t>(
+        std::count_if(chat.begin(), chat.end(), [&](ChatLine const& l) { return l.text == text; }));
+}
+
+SpawnRequestData requestFor(suit::SuitType suit) {
+    return SpawnRequestData{defaultLoadout(suit), 0, 0};
+}
+
+// The id the last Welcome after the request carried that was not k_unspawned_agent_id.
+std::uint64_t mintedId(ProbeResult const& r) {
+    std::uint64_t id = k_unspawned_agent_id;
+    for (std::uint64_t const w : r.welcomes_after_request) {
+        if (w != k_unspawned_agent_id) id = w;
+    }
+    return id;
+}
+
+std::optional<std::uint8_t> bodyTeam(WorldState const& w, std::uint64_t id) {
+    for (PlayerState const& p : w.agents) {
+        if (p.spawn.agent_id == id) return p.spawn.team_id;
+    }
+    return std::nullopt;
+}
+
+// The refusal every "no team picked" case shares: no id, no body, no marker, no ladder entry,
+// one k_pick_team_first_line, a Welcome with k_unspawned_agent_id.
+void expectPickTeamFirst(GameHost& host, LoopbackLink& link,
+                         std::vector<TeamRequestData> const& teams, SpawnRequestData const& request,
+                         std::string const& label) {
+    std::size_t const bodies = host.state().agents.size();
+    std::size_t const markers = host.spawnMarkers().size();
+    std::vector<std::uint64_t> const ladder = host.match().queue;
+    TestClient a{&link.client()};
+    ProbeResult const r = probeJoin(host, link, a, teams, request);
+    EXPECT_EQ(host.state().agents.size(), bodies) << label;
+    EXPECT_EQ(countLines(r.chat, k_pick_team_first_line), 1u) << label;
+    ASSERT_FALSE(r.welcomes_after_request.empty()) << label;
+    for (std::uint64_t const id : r.welcomes_after_request) {
+        EXPECT_EQ(id, k_unspawned_agent_id) << label;
+    }
+    EXPECT_EQ(host.spawnMarkers().size(), markers) << label << ": no spawn marker";
+    EXPECT_EQ(host.match().queue, ladder) << label << ": no ladder entry";
+}
+
+TEST(GameHostTeamFirstTest, ASpawnRequestWithoutATeamPickInATeamModeGetsTheLineAndNoBody) {
+    for (ModeKind const kind : {ModeKind::k_tdm, ModeKind::k_duel}) {
+        bool const duel = kind == ModeKind::k_duel;
+        GameMap const map = makeFlatMap();
+        WorldState initial;
+        initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id, suit::SuitType::k_medium)};
+        LoopbackLink link;
+        GameHost host = makeHost(map, initial, link);
+        host.setModeRules(duel ? hostDuelRules(600) : rulesFor(kind));
+        ASSERT_GT(host.match().rules.team_count, 0u);
+        expectPickTeamFirst(host, link, {},
+                            requestFor(duel ? suit::SuitType::k_medium : suit::SuitType::k_light),
+                            duel ? "duel" : "tdm");
+    }
+}
+
+TEST(GameHostTeamFirstTest, ASpectateRequestThenASpawnRequestGetsTheSameRefusal) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    expectPickTeamFirst(host, link, {TeamRequestData{TeamRequestKind::k_spectate, 0}},
+                        requestFor(suit::SuitType::k_light), "spectate");
+}
+
+TEST(GameHostTeamFirstTest, AReserveOnlyRequestWithoutATeamGetsNoLineAndNoId) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::size_t const bodies = host.state().agents.size();
+    SpawnRequestData request = requestFor(suit::SuitType::k_light);
+    request.reserve_only = true;
+    TestClient a{&link.client()};
+    ProbeResult const r = probeJoin(host, link, a, {}, request);
+    EXPECT_EQ(countLines(r.chat, k_pick_team_first_line), 0u);
+    EXPECT_EQ(mintedId(r), k_unspawned_agent_id);
+    EXPECT_EQ(host.state().agents.size(), bodies);
+}
+
+TEST(GameHostTeamFirstTest, AfterATeamPickTheSameRequestSpawnsOnThePickedTeam) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    TestClient a{&link.client()};
+    ProbeResult const r =
+        probeJoin(host, link, a, {TeamRequestData{TeamRequestKind::k_join_team, 1}},
+                  requestFor(suit::SuitType::k_light));
+    EXPECT_EQ(countLines(r.chat, k_pick_team_first_line), 0u);
+    std::uint64_t const id = mintedId(r);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    EXPECT_EQ(bodyTeam(host.state(), id), std::optional<std::uint8_t>{1});
+}
+
+TEST(GameHostTeamFirstTest, ATeamlessModeSpawnsAJoinerWithoutAPickOnTeamZero) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_roam));
+    ASSERT_EQ(host.match().rules.team_count, 0u);
+    TestClient a{&link.client()};
+    ProbeResult const r = probeJoin(host, link, a, {}, requestFor(suit::SuitType::k_light));
+    EXPECT_EQ(countLines(r.chat, k_pick_team_first_line), 0u);
+    std::uint64_t const id = mintedId(r);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    EXPECT_EQ(bodyTeam(host.state(), id), std::optional<std::uint8_t>{0});
+}
+
+TEST(GameHostTeamFirstTest, TheEgoGetsNoBodyAfterSpectateLocalUntilItPicksATeam) {
+    for (ModeKind const kind : {ModeKind::k_tdm, ModeKind::k_roam}) {
+        std::uint8_t const team = kind == ModeKind::k_tdm ? 1 : 0;
+        GameMap const map = makeFlatMap();
+        WorldState initial;
+        initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+        LoopbackLink link;
+        GameHost host = makeHost(map, initial, link);
+        host.setModeRules(rulesFor(kind));
+        host.spectateLocal();
+        host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+        EXPECT_FALSE(hasAgent(host.state(), k_ego_agent_id)) << int(kind);
+        ASSERT_TRUE(host.requestLocalTeam(team)) << int(kind);
+        host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+        EXPECT_EQ(bodyTeam(host.state(), k_ego_agent_id), std::optional<std::uint8_t>{team})
+            << int(kind);
+    }
+}
+
+// tdm with one life a team: the ego (team 2) dies in live while its teammate stands, so team 2 is
+// at 0 lives with a body alive and team 1 keeps its life.
+TEST(GameHostLivesTest, AnIdlessJoinerPickingATeamOutOfLivesIsRefusedAndOneWithLivesSpawns) {
+    for (std::uint8_t const pick : {std::uint8_t{2}, std::uint8_t{1}}) {
+        GameMap const map = makeFlatMap();
+        WorldState initial;
+        initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+        LoopbackLink link;
+        Channel& second_link = link.addClient();
+        Channel& probe_link = link.addClient();
+        GameHost host = makeHost(map, initial, link);
+        ModeRules rules = rulesFor(ModeKind::k_tdm);
+        ASSERT_EQ(rules.scoring, ScoringKind::k_lives);
+        rules.score_limit = 1;
+        rules.warmup_s = 0;
+        rules.time_limit_s = 0;
+        host.setModeRules(rules);
+        ASSERT_TRUE(host.requestLocalTeam(2));
+        TestClient mate{&link.client()};
+        TestClient enemy{&second_link};
+        mate.agent_id = handshakeWithTeamPick(host, link, *mate.link, mate.stream, 2);
+        enemy.agent_id = handshakeWithTeamPick(host, link, *enemy.link, enemy.stream, 1);
+        ASSERT_NE(mate.agent_id, k_unspawned_agent_id);
+        ASSERT_NE(enemy.agent_id, k_unspawned_agent_id);
+        if (!hasAgent(host.state(), k_ego_agent_id)) {
+            host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+        }
+        host.forceReady(k_ego_agent_id);
+        for (int t = 0; t < 400 && host.match().phase != MatchPhase::k_live; ++t) {
+            tickHost(host, link, {&mate, &enemy});
+        }
+        ASSERT_EQ(host.match().phase, MatchPhase::k_live);
+        ASSERT_TRUE(host.killLocal());
+        tickHost(host, link, {&mate, &enemy});
+        ASSERT_EQ(host.match().phase, MatchPhase::k_live) << "the mate still stands for team 2";
+        ASSERT_EQ(host.match().team_scores[2], 0);
+        ASSERT_GT(host.match().team_scores[1], 0);
+        ASSERT_TRUE(hasAgent(host.state(), mate.agent_id));
+
+        TestClient probe{&probe_link};
+        ProbeResult const r =
+            probeJoin(host, link, probe, {TeamRequestData{TeamRequestKind::k_join_team, pick}},
+                      requestFor(suit::SuitType::k_light), {&mate, &enemy}, 60);
+        std::string const line = spawnRefusalLine(SpawnRefusal{SpawnRefusalKind::k_no_lives, 2});
+        std::uint64_t const id = mintedId(r);
+        if (pick == 2) {
+            EXPECT_EQ(countLines(r.chat, line), 1u);
+            EXPECT_EQ(id, k_unspawned_agent_id);
+        } else {
+            EXPECT_EQ(countLines(r.chat, line), 0u);
+            ASSERT_NE(id, k_unspawned_agent_id);
+            EXPECT_EQ(bodyTeam(host.state(), id), std::optional<std::uint8_t>{1});
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
