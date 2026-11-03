@@ -37,6 +37,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -2594,6 +2595,341 @@ TEST(StepWorldFlagIntegrationTest, ADiscLandingOneMetreBesideAPlantedFlagUnearth
 
     for (int tick = 0; tick < 5; ++tick) world = stepWorld(world, WorldInput{}, map);
     EXPECT_GT(world.flags[0].live.position.z, base.z) << "the pole base left the ground";
+}
+
+// --- plantedFlagLaunchVelocity ---
+
+Vec3<double> const k_up{0.0, 0.0, 1.0};
+
+// tan of the documented least elevation above the plant plane.
+double tanMinElevation() {
+    double const degrees =
+        static_cast<double>(k_flag_unearth_min_elevation.numerical_value_in(deg));
+    return std::tan(degrees * std::numbers::pi / 180.0);
+}
+
+TEST(PlantedFlagLaunchVelocityTest, AStraightUpPushOnLevelGroundLaunchesWithThatPush) {
+    std::optional<Vec3<ExactSpeed>> const v =
+        plantedFlagLaunchVelocity(Vec3d{0.0, 0.0, 5000.0}, k_up);
+    ASSERT_TRUE(v.has_value());
+    expectVelocity(*v, 0, 0, 5000);
+}
+
+TEST(PlantedFlagLaunchVelocityTest, AStraightDownPushNeverLaunches) {
+    EXPECT_FALSE(plantedFlagLaunchVelocity(Vec3d{0.0, 0.0, -5000.0}, k_up).has_value());
+}
+
+TEST(PlantedFlagLaunchVelocityTest, AHorizontalPushOnLevelGroundNeverLaunches) {
+    EXPECT_FALSE(plantedFlagLaunchVelocity(Vec3d{5000.0, 0.0, 0.0}, k_up).has_value());
+    EXPECT_FALSE(plantedFlagLaunchVelocity(Vec3d{0.0, -50000.0, 0.0}, k_up).has_value());
+}
+
+// On whole mm/s: the steepest push at or below the least elevation stays, the next mm/s up
+// launches with itself.
+TEST(PlantedFlagLaunchVelocityTest, TheLeastElevationIsTheBoundaryOnWholeMillimetresPerSecond) {
+    double const exact = 1000.0 * tanMinElevation();
+    auto const below = static_cast<std::int64_t>(std::floor(exact));
+    ASSERT_GT(below, 0) << "setup";
+    ASSERT_LT(static_cast<double>(below), exact) << "setup: not exactly on the boundary";
+    EXPECT_FALSE(plantedFlagLaunchVelocity(Vec3d{1000.0, 0.0, static_cast<double>(below)}, k_up)
+                     .has_value());
+    std::optional<Vec3<ExactSpeed>> const v =
+        plantedFlagLaunchVelocity(Vec3d{1000.0, 0.0, static_cast<double>(below + 1)}, k_up);
+    ASSERT_TRUE(v.has_value());
+    expectVelocity(*v, 1000, 0, below + 1);
+}
+
+TEST(PlantedFlagLaunchVelocityTest, APushThatRoundsToZeroNeverLaunches) {
+    EXPECT_FALSE(plantedFlagLaunchVelocity(Vec3d{0.4, 0.4, 0.4}, k_up).has_value());
+    EXPECT_FALSE(plantedFlagLaunchVelocity(Vec3d{}, k_up).has_value());
+}
+
+TEST(PlantedFlagLaunchVelocityTest, ALaunchIsThePushRoundedPerComponentHalvesAwayFromZero) {
+    std::optional<Vec3<ExactSpeed>> const v =
+        plantedFlagLaunchVelocity(Vec3d{0.4, 0.0, 5000.6}, k_up);
+    ASSERT_TRUE(v.has_value());
+    expectVelocity(*v, 0, 0, 5001);
+    std::optional<Vec3<ExactSpeed>> const halves =
+        plantedFlagLaunchVelocity(Vec3d{-0.5, 2.5, 3000.5}, k_up);
+    ASSERT_TRUE(halves.has_value());
+    expectVelocity(*halves, -1, 3, 3001);
+}
+
+TEST(PlantedFlagLaunchVelocityTest, TheConeStandsOnThePlantPlaneNotTheHorizontal) {
+    double const t = std::numbers::pi / 6.0;
+    Vec3<double> const slope{std::sin(t), 0.0, std::cos(t)};  // 30 deg from up, toward +x
+    Vec3d const rising_into_slope{-1000.0, 0.0, 400.0};
+    Vec3d const level_off_slope{1000.0, 0.0, 100.0};
+
+    EXPECT_TRUE(plantedFlagLaunchVelocity(rising_into_slope, k_up).has_value());
+    EXPECT_FALSE(plantedFlagLaunchVelocity(rising_into_slope, slope).has_value());
+
+    EXPECT_FALSE(plantedFlagLaunchVelocity(level_off_slope, k_up).has_value());
+    std::optional<Vec3<ExactSpeed>> const v = plantedFlagLaunchVelocity(level_off_slope, slope);
+    ASSERT_TRUE(v.has_value());
+    expectVelocity(*v, 1000, 0, 100);
+}
+
+TEST(PlantedFlagLaunchVelocityTest, ThePlantNormalsLengthDoesNotMatter) {
+    double const t = std::numbers::pi / 6.0;
+    Vec3<double> const slope{std::sin(t), 0.0, std::cos(t)};
+    double const below = std::floor(1000.0 * tanMinElevation());
+    for (Vec3d const& push :
+         {Vec3d{-1000.0, 0.0, 400.0}, Vec3d{1000.0, 0.0, 100.0}, Vec3d{0.0, 0.0, 5000.0},
+          Vec3d{0.0, 0.0, -5000.0}, Vec3d{1000.0, 0.0, below}, Vec3d{1000.0, 0.0, below + 1.0}}) {
+        for (Vec3<double> const& n : {k_up, slope}) {
+            Vec3<double> const n2{2.0 * n.x, 2.0 * n.y, 2.0 * n.z};
+            std::optional<Vec3<ExactSpeed>> const a = plantedFlagLaunchVelocity(push, n);
+            std::optional<Vec3<ExactSpeed>> const b = plantedFlagLaunchVelocity(push, n2);
+            ASSERT_EQ(a.has_value(), b.has_value()) << push.x << " " << push.z;
+            if (a) {
+                expectVelocity(*b, a->x.numerical_value_in(mm / s), a->y.numerical_value_in(mm / s),
+                               a->z.numerical_value_in(mm / s));
+            }
+        }
+    }
+}
+
+// --- unearthPlantedFlags under the cone rule ---
+
+Vec3<Length> lengthOf(Vec3Point<ExactLength> const& p) {
+    return Vec3<Length>{Length{p.x}, Length{p.y}, Length{p.z}};
+}
+
+// The documented summed push of `events` on a planted flag at `base`
+// (plantedFlagBlastVelocityDelta per contributing event).
+Vec3d documentedSum(Vec3Point<ExactLength> const& base, std::vector<ExplosionEvent> const& events) {
+    Vec3d sum{};
+    Vec3<Length> const b = lengthOf(base);
+    for (ExplosionEvent const& e : events) {
+        weapon::Explosion const* ex = extension<weapon::Explosion>(e.weapon);
+        if (ex == nullptr || ex->radius <= 0.0 * mm) continue;
+        Vec3<Length> const c = lengthOf(e.position);
+        if (magnitude(nearestFlagPoint(b, c) - c) >= ex->radius) continue;
+        Explosion blast;
+        blast.position = e.position;
+        blast.source_weapon = e.weapon;
+        Vec3d const d = plantedFlagBlastVelocityDelta(blast, ex->peak_impulse, b);
+        sum = Vec3d{sum.x + d.x, sum.y + d.y, sum.z + d.z};
+    }
+    return sum;
+}
+
+ExplosionEvent grenadeAt(Vec3Point<ExactLength> const& at, std::uint64_t owner) {
+    ExplosionEvent e = blastAt(at, owner);
+    e.weapon = weapon::WeaponType::k_grenade_impact_explosive;
+    return e;
+}
+
+void expectVelocityNear(Vec3<ExactSpeed> const& want, Vec3<ExactSpeed> const& got) {
+    Vec3<Speed> const w{want};
+    Vec3<Speed> const g{got};
+    EXPECT_QUANTITY_NEAR(w.x, g.x, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(w.y, g.y, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(w.z, g.z, 1.0 * (mm / s));
+}
+
+// Unearths `world`'s flag 0 with `events` and expects the documented outcome under its normal.
+void expectTheRuleFor(WorldState world, std::vector<ExplosionEvent> const& events) {
+    Vec3Point<ExactLength> const base = world.flags[0].live.position;
+    std::optional<Vec3<ExactSpeed>> const want =
+        plantedFlagLaunchVelocity(documentedSum(base, events), world.flags[0].live.plant_normal);
+    unearthPlantedFlags(&world, events);
+    if (!want) {
+        EXPECT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped);
+        EXPECT_TRUE(world.projectiles.empty());
+        return;
+    }
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_flying);
+    expectVelocityNear(*want, world.flags[0].live.velocity);
+}
+
+TEST(UnearthPlantedFlagsTest, AnExplosiveGrenadeAtThePoleBaseLaunchesTheFlagUpByTheRule) {
+    Vec3Point<ExactLength> const base = pointAt(500.0, 200.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 2);
+    world.flags[0].live.plant_normal = k_up;
+    NanosecondI64 const running = world.flags[0].live.return_remaining_ns;
+    std::vector<ExplosionEvent> const blast{grenadeAt(base, 13)};
+    std::optional<Vec3<ExactSpeed>> const want =
+        plantedFlagLaunchVelocity(documentedSum(base, blast), k_up);
+    ASSERT_TRUE(want.has_value()) << "a grenade at the base pushes up toward the centre of mass";
+
+    unearthPlantedFlags(&world, blast);
+
+    FlagState const& flag = world.flags[0];
+    ASSERT_EQ(flag.live.phase, FlagPhase::k_flying);
+    expectVelocityNear(*want, flag.live.velocity);
+    EXPECT_GT(flag.live.velocity.z, 0 * (mm / s));
+    EXPECT_EQ(flag.live.return_remaining_ns, running);
+    ProjectileState const* p = findProjectile(world, flagProjectileId(0, 3));
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->spawn.owner, 13u);
+}
+
+TEST(UnearthPlantedFlagsTest, AGrenadeLevelWithThePatchCentreTwoMetresAsideLeavesItPlanted) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 2);
+    world.flags[0].live.plant_normal = k_up;
+    Length const patch_z = flagHitVolume(lengthOf(base)).patch.center_z_mm * mm;
+    Vec3<Length> const at{Length{base.x} - 2000.0 * mm, Length{base.y}, patch_z};
+    std::vector<ExplosionEvent> const blast{grenadeAt(pointFromLength(at), 13)};
+    Vec3d const push = documentedSum(base, blast);
+    ASSERT_GT(std::hypot(push.x, push.y, push.z), 0.0) << "setup: the grenade reaches the flag";
+
+    unearthPlantedFlags(&world, blast);
+
+    EXPECT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+TEST(UnearthPlantedFlagsTest, ABlastAboveThePatchLeavesItPlanted) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 2);
+    world.flags[0].live.plant_normal = k_up;
+    Vec3<Length> const at{Length{base.x} + 200.0 * mm, Length{base.y},
+                          Length{base.z} + k_flag_pole_height_mm + 300.0 * mm};
+    std::vector<ExplosionEvent> const blast{blastAt(pointFromLength(at), 13)};
+    Vec3d const push = documentedSum(base, blast);
+    ASSERT_GT(std::hypot(push.x, push.y, push.z), 0.0) << "setup: the blast reaches the flag";
+
+    unearthPlantedFlags(&world, blast);
+
+    EXPECT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+TEST(UnearthPlantedFlagsTest, ALowBlastOnGroundTiltedTowardItFollowsTheRuleForThatNormal) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    double const t = std::numbers::pi / 4.0;
+    for (double const side : {-1.0, 1.0}) {
+        WorldState world = plantedFlagWorld(base, 2);
+        // The blast sits on the `side` x side; the ground faces it.
+        world.flags[0].live.plant_normal = Vec3<double>{side * std::sin(t), 0.0, std::cos(t)};
+        Vec3<Length> const at{side * 1000.0 * mm, 0.0 * mm, 0.0 * mm};
+        expectTheRuleFor(world, {grenadeAt(pointFromLength(at), 13)});
+    }
+}
+
+// Two blasts on either side of the pole, a little below the centre of mass: each push rises
+// less than the least elevation, their horizontal parts cancel and the sum rises straight up.
+TEST(UnearthPlantedFlagsTest, TwoPushesEachWithinTheConeLaunchWhenTheirSumRisesAboveIt) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 2);
+    world.flags[0].live.plant_normal = k_up;
+    weapon::Explosion const& ex =
+        *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
+    Length const d = ex.radius / 2.0;
+    Length const drop = d * tanMinElevation() / 2.0;
+    Length const z = Length{base.z} + k_flag_com_height_mm - drop;
+    ExplosionEvent const left = blastAt(pointFromLength(Vec3<Length>{-d, 0.0 * mm, z}), 21);
+    ExplosionEvent const right = blastAt(pointFromLength(Vec3<Length>{d, 0.0 * mm, z}), 22);
+    Vec3d const one = documentedSum(base, {left});
+    Vec3d const other = documentedSum(base, {right});
+    ASSERT_GT(one.z, 0.0) << "setup: each push rises";
+    ASSERT_FALSE(plantedFlagLaunchVelocity(one, k_up).has_value()) << "setup: within the cone";
+    ASSERT_FALSE(plantedFlagLaunchVelocity(other, k_up).has_value()) << "setup: within the cone";
+    std::optional<Vec3<ExactSpeed>> const want =
+        plantedFlagLaunchVelocity(documentedSum(base, {left, right}), k_up);
+    ASSERT_TRUE(want.has_value()) << "setup: the sum rises above the cone";
+
+    unearthPlantedFlags(&world, {left, right});
+
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_flying);
+    expectVelocityNear(*want, world.flags[0].live.velocity);
+    ProjectileState const* p = findProjectile(world, flagProjectileId(0, 3));
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->spawn.owner, 21u) << "the first contributing blast's owner";
+}
+
+TEST(UnearthPlantedFlagsTest, AShockwavePushAloneLaunchesByTheRuleWithItsOwner) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 2);
+    world.flags[0].live.plant_normal = k_up;
+    NanosecondI64 const running = world.flags[0].live.return_remaining_ns;
+    Vec3d const delta{300.4, -200.0, 4000.6};
+    std::vector<PlantedFlagPush> const pushes{
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = delta, .owner = 9}};
+    std::optional<Vec3<ExactSpeed>> const want = plantedFlagLaunchVelocity(delta, k_up);
+    ASSERT_TRUE(want.has_value());
+
+    unearthPlantedFlags(&world, {}, pushes);
+
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_flying);
+    expectVelocity(world.flags[0].live.velocity, want->x.numerical_value_in(mm / s),
+                   want->y.numerical_value_in(mm / s), want->z.numerical_value_in(mm / s));
+    EXPECT_EQ(world.flags[0].live.return_remaining_ns, running);
+    ProjectileState const* p = findProjectile(world, flagProjectileId(0, 3));
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->spawn.owner, 9u);
+}
+
+TEST(UnearthPlantedFlagsTest, ABlastsOwnerWinsOverAShockwavePushsOwner) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 2);
+    world.flags[0].live.plant_normal = k_up;
+    std::vector<PlantedFlagPush> const pushes{
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 4000.0}, .owner = 9}};
+
+    unearthPlantedFlags(&world, {grenadeAt(base, 13)}, pushes);
+
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_flying);
+    ProjectileState const* p = findProjectile(world, flagProjectileId(0, 3));
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->spawn.owner, 13u);
+}
+
+TEST(UnearthPlantedFlagsTest, AShockwavePushOnAFlagThatIsNotPlantedIsIgnored) {
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_flying, FlagPhase::k_carried}) {
+        WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 2);
+        world.flags[0].live.phase = phase;
+        if (phase == FlagPhase::k_carried) world.flags[0].live.holder = 7;
+        std::vector<PlantedFlagPush> const pushes{
+            PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 5000.0}, .owner = 9}};
+        unearthPlantedFlags(&world, {}, pushes);
+        EXPECT_EQ(world.flags[0].live.phase, phase);
+        EXPECT_EQ(world.flags[0].live.launches, 2u);
+        EXPECT_TRUE(world.projectiles.empty()) << static_cast<int>(phase);
+    }
+}
+
+// Smoke, through stepWorld: a flag dropped onto flat ground plants with its stored normal; an
+// impact grenade landing 1 m from the pole base lifts it out the tick it detonates, and it
+// plants again.
+TEST(StepWorldFlagIntegrationTest, AnImpactGrenadeBesideAPlantedFlagLiftsItOutAndItPlantsAgain) {
+    GameMap const map = flatFloor();
+    WorldState world = flyingFlagWorld(pointAt(0.0, 0.0, 200.0), Vec3<ExactSpeed>{});
+    for (int tick = 0; tick < 300 && world.flags[0].live.phase != FlagPhase::k_dropped; ++tick) {
+        world = stepWorld(world, WorldInput{}, map);
+    }
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped) << "setup: the flag plants";
+    expectNormalEq(k_up, world.flags[0].live.plant_normal);
+    Vec3Point<ExactLength> const base = world.flags[0].live.position;
+
+    ProjectileState grenade;
+    grenade.spawn.id = 1;
+    grenade.spawn.owner = 9;
+    grenade.spawn.weapon = weapon::WeaponType::k_grenade_impact_explosive;
+    grenade.spawn.spawn_timestamp = world.tick;
+    grenade.live.position = Vec3Point<ExactLength>{base.x + 1000 * mm, base.y, base.z + 300 * mm};
+    grenade.live.prev_position = grenade.live.position;
+    grenade.live.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -20'000 * (mm / s)};
+    world.projectiles.push_back(grenade);
+
+    bool exploded = false;
+    for (int tick = 0; tick < 100 && !exploded; ++tick) {
+        WorldStepEvents events;
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+        exploded = !events.explosions.empty();
+    }
+    ASSERT_TRUE(exploded) << "the grenade never detonated on the ground";
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_flying) << "lifted out on the blast's tick";
+    EXPECT_GT(world.flags[0].live.velocity.z, 0 * (mm / s));
+
+    for (int tick = 0; tick < 300 && world.flags[0].live.phase != FlagPhase::k_dropped; ++tick) {
+        world = stepWorld(world, WorldInput{}, map);
+    }
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped) << "plants again within 300 ticks";
+    expectNormalEq(k_up, world.flags[0].live.plant_normal);
 }
 
 TEST(UnearthPlantedFlagsTest, NoExplosionsIsANoOp) {
