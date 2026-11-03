@@ -2672,7 +2672,8 @@ TEST(UnearthPlantedFlagsTest, TwoBlastsOfAWeaponTooWeakAloneUnearthTogether) {
 // Blasts straight below the bottom cap push along +z. For every blast weapon whose peak push
 // exceeds T, sweeping the distance in 1 mm steps finds the farthest blast that unearths: its
 // documented push is above T, the blast 1 mm farther has a documented push at or below T, and
-// unearthPlantedFlags agrees with both.
+// unearthPlantedFlags agrees with both. A push within floating-point rounding of T is judged by
+// neither side, so a retune that lands a blast exactly on T cannot flip the test.
 TEST(UnearthPlantedFlagsTest, TheFarthestUnearthingBlastAndTheNextOneOutSitOnEitherSideOfT) {
     Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
     int checked = 0;
@@ -2690,28 +2691,29 @@ TEST(UnearthPlantedFlagsTest, TheFarthestUnearthingBlastAndTheNextOneOutSitOnEit
             blast.weapon = w.type;
             return blast;
         };
+        Speed const above_t = k_flag_unearth_min_delta_mm_s * (1.0 + 1e-9);
+        Speed const below_t = k_flag_unearth_min_delta_mm_s * (1.0 - 1e-9);
         std::int64_t const reach = static_cast<std::int64_t>(ex->radius.numerical_value_in(mm)) + 2;
         std::int64_t farthest = -1;
         for (std::int64_t d = 0; d <= reach; ++d) {
-            if (unearths(documentedPush(base, blast_at_distance(d)))) farthest = d;
+            if (magnitude(documentedPush(base, blast_at_distance(d))) > above_t) farthest = d;
         }
         ASSERT_GE(farthest, 0) << "setup: the peak push is above T, so a blast unearths";
         ASSERT_LT(farthest, reach) << "setup: the push falls to zero at the radius";
         ++checked;
-        EXPECT_GT(magnitude(documentedPush(base, blast_at_distance(farthest))),
-                  k_flag_unearth_min_delta_mm_s)
-            << static_cast<int>(w.type);
-        EXPECT_LE(magnitude(documentedPush(base, blast_at_distance(farthest + 1))),
-                  k_flag_unearth_min_delta_mm_s)
-            << static_cast<int>(w.type);
+        Speed const next_push = magnitude(documentedPush(base, blast_at_distance(farthest + 1)));
+        EXPECT_LE(next_push, above_t) << static_cast<int>(w.type);
 
         WorldState near_world = plantedFlagWorld(base, 0);
         unearthPlantedFlags(&near_world, {blast_at_distance(farthest)});
         EXPECT_EQ(near_world.flags[0].live.phase, FlagPhase::k_flying) << static_cast<int>(w.type);
-        WorldState far_world = plantedFlagWorld(base, 0);
-        unearthPlantedFlags(&far_world, {blast_at_distance(farthest + 1)});
-        EXPECT_EQ(far_world.flags[0].live.phase, FlagPhase::k_dropped) << static_cast<int>(w.type);
-        EXPECT_TRUE(far_world.projectiles.empty());
+        if (next_push < below_t) {
+            WorldState far_world = plantedFlagWorld(base, 0);
+            unearthPlantedFlags(&far_world, {blast_at_distance(farthest + 1)});
+            EXPECT_EQ(far_world.flags[0].live.phase, FlagPhase::k_dropped)
+                << static_cast<int>(w.type);
+            EXPECT_TRUE(far_world.projectiles.empty());
+        }
     }
     EXPECT_GT(checked, 0) << "setup: some weapon must reach T inside its radius";
 }
