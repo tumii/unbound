@@ -1765,6 +1765,17 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                             std::holds_alternative<ForceReadyCommand>(*reply->command))) {
                     reply->lines = {"local play starts without ready"};
                     reply->command.reset();
+                } else if (auto* call = reply->command
+                                            ? std::get_if<CallVoteCommand>(&*reply->command)
+                                            : nullptr) {
+                    reply->lines = {"vote passed: " + call->question};
+                    reply->command =
+                        std::visit([](auto const& proposal) -> ServerCommand { return proposal; },
+                                   call->proposal);
+                } else if (reply->command &&
+                           std::holds_alternative<CastVoteCommand>(*reply->command)) {
+                    reply->lines = {"no vote is running"};
+                    reply->command.reset();
                 }
                 for (std::string const& text : reply->lines) {
                     publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, text},

@@ -288,9 +288,84 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
         deliverChat(*line);
     } else if (auto* reply = std::get_if<CommandReply>(&result)) {
         deliverPrivateChat(from_agent, reply->lines);
-        if (reply->command) {
+        if (reply->command && (std::holds_alternative<CallVoteCommand>(*reply->command) ||
+                               std::holds_alternative<CastVoteCommand>(*reply->command))) {
+            handleVoteCommand(*reply->command);
+        } else if (reply->command) {
             m_pending_commands.push_back(PendingCommand{from_agent, std::move(*reply->command)});
         }
+    }
+}
+
+namespace {
+std::vector<std::uint64_t> voteEligible(std::span<CommandPlayer const> players) {
+    std::vector<std::uint64_t> ids;
+    for (CommandPlayer const& player : players) {
+        if (!player.is_bot) ids.push_back(player.agent_id);
+    }
+    return ids;
+}
+
+std::string commandName(std::span<CommandPlayer const> players, std::uint64_t agent,
+                        std::string fallback) {
+    for (CommandPlayer const& player : players) {
+        if (player.agent_id == agent) return player.name;
+    }
+    return fallback;
+}
+}  // namespace
+
+void GameHost::handleVoteCommand(ServerCommand const& command) {
+    std::int64_t const now_ns = static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+    std::vector<CommandPlayer> const players = commandPlayers();
+    std::vector<std::uint64_t> const eligible = voteEligible(players);
+    auto const broadcast = [&](std::string line) {
+        deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(std::move(line))});
+    };
+    auto const tell = [&](std::uint64_t agent, std::string line) {
+        std::string const clamped = clampLine(std::move(line));
+        deliverPrivateChat(agent, std::span<std::string const>(&clamped, 1));
+    };
+    if (auto const* call = std::get_if<CallVoteCommand>(&command)) {
+        if (m_vote) {
+            tell(call->caller, "a vote is running: " + m_vote->question);
+            return;
+        }
+        m_vote = RunningVote{call->caller, call->proposal, call->question,
+                             openVote(call->caller, now_ns)};
+        VoteCount const count = countVote(m_vote->ballots, eligible);
+        broadcast(commandName(players, call->caller, m_server.nameOf(call->caller)) +
+                  " called a vote: " + call->question + "; /y or /n (" + std::to_string(count.yes) +
+                  "/" + std::to_string(count.needed) + " yes)");
+    } else if (auto const* cast = std::get_if<CastVoteCommand>(&command)) {
+        if (!m_vote) {
+            tell(cast->agent_id, "no vote is running");
+            return;
+        }
+        m_vote->ballots = withBallot(std::move(m_vote->ballots), cast->agent_id, cast->yes, now_ns);
+        VoteCount const count = countVote(m_vote->ballots, eligible);
+        broadcast(commandName(players, cast->agent_id, m_server.nameOf(cast->agent_id)) +
+                  (cast->yes ? " votes yes: " : " votes no: ") + std::to_string(count.yes) + "/" +
+                  std::to_string(count.needed) + " yes, " + std::to_string(count.no) + " no");
+    }
+    settleVote();
+}
+
+void GameHost::settleVote() {
+    if (!m_vote) return;
+    std::int64_t const now_ns = static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+    std::vector<std::uint64_t> const eligible = voteEligible(commandPlayers());
+    VoteVerdict const verdict = voteVerdict(m_vote->ballots, eligible, now_ns);
+    if (verdict == VoteVerdict::k_open) return;
+    RunningVote const vote = std::move(*m_vote);
+    m_vote.reset();
+    std::string const line =
+        (verdict == VoteVerdict::k_passed ? "vote passed: " : "vote failed: ") + vote.question;
+    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(line)});
+    if (verdict == VoteVerdict::k_passed) {
+        m_pending_commands.push_back(PendingCommand{
+            vote.caller, std::visit([](auto const& proposal) -> ServerCommand { return proposal; },
+                                    vote.proposal)});
     }
 }
 
@@ -474,6 +549,11 @@ std::vector<PendingCommand> GameHost::takePendingCommands() {
 }
 
 void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) {
+    if (m_vote) {
+        std::string const line = clampLine("vote cancelled: " + m_vote->question);
+        m_vote.reset();
+        deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line});
+    }
     m_server.resetWorld(std::move(map), std::move(initial));
     // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
     // GameConfig::map_path): "maps/<stem>.fpsmap", never the bare catalogue stem this function
@@ -1117,6 +1197,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
+    settleVote();
     // Loadouts do not ride snapshots (only the Welcome carries them): every change this tick
     // goes to every joiner reliably, at most 255 rows per k_agent_loadouts message.
     std::vector<AgentLoadoutEntryData> const& loadout_changes = m_server.loadoutChanges();
