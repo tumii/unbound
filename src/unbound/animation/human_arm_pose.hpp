@@ -12,6 +12,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_blend.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
@@ -51,8 +52,16 @@ namespace unbound {
 ///   its way back to the left hip); `k_steady` left hand under the held weapon's left edge;
 ///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` the left hand takes,
 ///   swings and puts back the melee weapon; `k_reload` left hand working a reload (the pistol's
-///   magazine, the shotgun's breech).
-enum class HandHold : std::uint8_t { k_ready, k_grip, k_steady, k_laser, k_melee, k_reload };
+///   magazine, the shotgun's breech); `k_lance` a hand on the held-out speed lance (both arms).
+enum class HandHold : std::uint8_t {
+    k_ready,
+    k_grip,
+    k_steady,
+    k_laser,
+    k_melee,
+    k_reload,
+    k_lance
+};
 
 /// \brief How a hand is closed: `k_open` flat; `k_relaxed` slightly curled (the ready hand);
 ///   `k_fist` closed; `k_trigger` closed with the index finger half curled; `k_cradle` the fingers
@@ -1611,8 +1620,21 @@ namespace detail {
 ///   is continuous in time except at `q = k_melee_grab_end` (the hand cuts from the grab pose to
 ///   the arc start) and at `p = k_melee_stow_return_end` (the solved elbow may step onto
 ///   `L_h`'s); neither is promised otherwise. While the grab runs, and from `p >=
-///   k_melee_stow_return_end`, `forearmBone(T, left, k_left) == Fb` exactly. The right arm never
-///   depends on the melee state.
+///   k_melee_stow_return_end`, `forearmBone(T, left, k_left) == Fb` exactly. Outside the lance
+///   rule below the right arm never depends on the melee state.
+///
+///   Lance. While `speedLanceOut(state)` both arms are replaced and no rule above applies
+///   (switch, tube, side arm, reload, laser, melee): with `H = speedLanceHands(state,
+///   L_r.shoulder)` (animation/speed_lance_pose.hpp; the lance of the committed look, the sim's
+///   hit zone; `L_r`/`R_r` the ready arms of `T`), the left arm is `detail::solvedArmPose(state,
+///   L_r, {H.left.palm, H.left.forward, H.left.up, k_fist}, -K.right - K.up, k_lance, K.right)`
+///   and the right arm `detail::solvedArmPose(state, R_r, {H.right.palm, H.right.forward,
+///   H.right.up, k_cradle}, detail::defaultElbowHint(K, k_right), k_lance, K.right)`, both
+///   `open_share` 0. So each palm centre is on its `H` palm and its axes are `H`'s whenever that
+///   wrist target is within reach (the Consequences paragraph), at every heading. `aim` moves
+///   the hands only through the torso (the shoulder); the lance itself never follows `aim`. The
+///   arms snap onto the lance on the deploy tick and back to the rules above on the retract
+///   tick. Not out: this rule changes nothing.
 ///
 ///   Consequences. Every arm: `hand_forward` and `hand_up` unit and orthogonal (within 1e-9) and
 ///   `palmCenter(suit, arm) == wrist + hand_forward * o`; the wrist is on `P - f' * o` whenever
@@ -1694,6 +1716,20 @@ namespace detail {
     Length const to_palm = MilliMeterF64{hand.wrist_to_palm};
     HumanArmPose const ready_left = detail::readyArmPose(torso, BodySide::k_left);
     HumanArmPose const ready_right = detail::readyArmPose(torso, BodySide::k_right);
+    if (speedLanceOut(state)) {
+        SpeedLanceHands const lance = speedLanceHands(state, ready_left.shoulder);
+        HumanArmPoses const held{
+            .left = detail::solvedArmPose(
+                state, ready_left,
+                HandTarget{lance.left.palm, lance.left.forward, lance.left.up, HandGrip::k_fist},
+                -chest.right - chest.up, HandHold::k_lance, chest.right),
+            .right = detail::solvedArmPose(state, ready_right,
+                                           HandTarget{lance.right.palm, lance.right.forward,
+                                                      lance.right.up, HandGrip::k_cradle},
+                                           detail::defaultElbowHint(chest, BodySide::k_right),
+                                           HandHold::k_lance, chest.right)};
+        return held;
+    }
     HandTarget const ready_left_hand = detail::readyHand(suit, ready_left);
     HandTarget const ready_right_hand = detail::readyHand(suit, ready_right);
     auto const current = static_cast<InventorySlot>(state.live.slots.current);

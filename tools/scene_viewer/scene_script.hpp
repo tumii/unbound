@@ -113,9 +113,9 @@ enum class SceneSpawn { k_ground, k_air };
 /// \brief One scripted command and when it starts.
 /// \detail `duration_ms` is the held interval for the
 /// `_hold`/`jet`/`ski`/`attach`/`laser`/`move`/`thrust_z` kinds (an instantaneous kind --
-/// `k_fire`/`k_throw`/`k_jump`/`k_dash`/`k_reload` -- ignores it: see `inputForTick`). `slot` is
-/// only meaningful for `k_switch` (an `InventorySlot` value, 0..4); `move_dir` is the travel
-/// direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical thrust direction for
+/// `k_fire`/`k_melee`/`k_throw`/`k_jump`/`k_dash`/`k_reload` -- ignores it: see `inputForTick`).
+/// `slot` is only meaningful for `k_switch` (an `InventorySlot` value, 0..4); `move_dir` is the
+/// travel direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical thrust direction for
 /// `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`; `target_agent` only for
 /// `k_aim_at`. `at_ms == 0` is a perfectly ordinary start time, not a special case: tick 0 is
 /// stepped like every other tick (see `inputForTick`), so a `fire@0`/`jump@0` action fires. `agent`
@@ -125,6 +125,14 @@ struct SceneAction {
     enum class Kind {
         k_fire,
         k_fire_hold,
+        /// The melee key tapped on its start tick: `melee_pressed` and `melee_held` that tick
+        /// only, like `k_fire`. Grammar `melee@<ms>`; any argument is rejected with
+        /// "melee takes no arguments".
+        k_melee,
+        /// The melee key held for `duration_ms` from its start: `melee_held` on every tick in
+        /// `[start, start + duration)`, `melee_pressed` on the start tick, like `k_fire_hold`.
+        /// Grammar `melee_hold:<ms>@<ms>`; without a duration "melee_hold needs a duration".
+        k_melee_hold,
         k_switch,
         k_throw,
         k_throw_hold,

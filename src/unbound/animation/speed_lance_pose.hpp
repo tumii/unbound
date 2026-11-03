@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 
@@ -12,6 +13,7 @@
 #include "unbound/game/speed_lance.hpp"
 #include "unbound/kinematics/speed_lance.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/speed_lance.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -32,6 +34,11 @@ inline constexpr MilliMeterI32 k_speed_lance_ring_half_width = 15 * mm;
 inline constexpr MilliMeterI32 k_speed_lance_ring_offset = 1080 * mm;
 /// \brief Distance between consecutive ring centres.
 inline constexpr MilliMeterI32 k_speed_lance_ring_spacing = 80 * mm;
+/// \brief How far along the lance the left grip sits ahead of the left shoulder's foot on the
+///   lance's line.
+inline constexpr MilliMeterI32 k_speed_lance_left_grip_ahead = 200 * mm;
+/// \brief How far along the lance the right hand supports it ahead of the left grip.
+inline constexpr MilliMeterI32 k_speed_lance_hand_gap = 150 * mm;
 /// \brief Number of rings.
 inline constexpr std::size_t k_speed_lance_ring_count = 3;
 /// \brief The suit whose one-shot speed lights ring `i`: ring 0 (nearest the tip) the light,
@@ -124,6 +131,55 @@ struct SpeedLancePose {
     state.live.look.view_yaw = yawToQuantum(heading_yaw);
     state.live.look.view_pitch = pitchToQuantum(view_pitch);
     return state;
+}
+
+/// \brief Where one hand holds the lance: its palm centre and its axes (`forward` wrist toward
+///   knuckles, `up` out of the back of the hand), as a `HumanArmPose` hand.
+struct SpeedLanceHand {
+    Vec3<Length> palm;
+    Vec3<double> forward;
+    Vec3<double> up;
+};
+
+/// \brief Both hands on the lance.
+struct SpeedLanceHands {
+    SpeedLanceHand left;
+    SpeedLanceHand right;
+};
+
+/// \brief Where `state`'s hands hold its speed lance, the left shoulder joint at `left_shoulder`:
+///   with `A = speedLanceAxis(state)`, `d = A.direction`, `y =
+///   yawFromQuantum(state.live.look.view_yaw)`, `n = -detail::aimBasis(d, (cos y, sin y, 0)).up`
+///   (kinematics/weapon_pose.hpp, the heading-aware basis), `F` the foot of `left_shoulder` on
+///   the line through `A.butt` along `d`, `G_L = F + d * k_speed_lance_left_grip_ahead`, `G_R =
+///   G_L + d * k_speed_lance_hand_gap` and `h = suitHand(suit).palm_half.up +
+///   k_speed_lance_shaft_radius`: `left = {G_L + n * h, cross(n, d), n}`, `right = {G_R + n * h,
+///   cross(d, n), n}`.
+/// \pre `speedLanceOut(state)`; `state.spawn.suit_type` valid.
+/// \detail The lance is `speedLancePose(state)->axis`, the hit zone; `aim` plays no part (callers
+///   pass only the shoulder). Both palms lie on the side of the shaft along `n`, each `h` from the
+///   axis line, the palm's inner face on the shaft; `n` points away from world up (`n.z < 0`)
+///   whenever `|d.z| <= k_weapon_pose_near_vertical_dot`, and follows the heading continuously
+///   steeper than that, so the hands never flip to a world-fixed side near vertical. Every hand's
+///   axes are unit and orthogonal (1e-9). `cross(left.forward, left.up) == d` (the left thumb
+///   toward the tip), `-cross(right.forward, right.up) == d` (the right thumb toward the tip).
+///   The right palm is `k_speed_lance_hand_gap` farther along `d` than the left. Moving
+///   `left_shoulder` along `d` moves both palms by the same vector; moving it orthogonally to `d`
+///   moves neither. Translating `live.body.position` and `left_shoulder` by one vector translates
+///   both palms by it and leaves the axes unchanged. Pure.
+[[nodiscard]] inline SpeedLanceHands speedLanceHands(PlayerState const& state,
+                                                     Vec3<Length> const& left_shoulder) {
+    SpeedLanceAxis const axis = speedLanceAxis(state);
+    Vec3<double> const d = axis.direction;
+    double const yaw = yawFromQuantum(state.live.look.view_yaw);
+    Vec3<double> const n = -detail::aimBasis(d, Vec3<double>{std::cos(yaw), std::sin(yaw), 0.0}).up;
+    Vec3<Length> const foot = axis.butt + d * dot(d, left_shoulder - axis.butt);
+    Vec3<Length> const left_grip = foot + d * MilliMeterF64{k_speed_lance_left_grip_ahead};
+    Vec3<Length> const right_grip = left_grip + d * MilliMeterF64{k_speed_lance_hand_gap};
+    Length const h = MilliMeterF64{suitHand(state.spawn.suit_type).palm_half.up} +
+                     MilliMeterF64{k_speed_lance_shaft_radius};
+    return SpeedLanceHands{SpeedLanceHand{left_grip + n * h, cross(n, d), n},
+                           SpeedLanceHand{right_grip + n * h, cross(d, n), n}};
 }
 
 }  // namespace unbound

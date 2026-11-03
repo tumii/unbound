@@ -532,13 +532,15 @@ struct WeaponPartPoses {
 ///   current with `t = slotSwitchProgress(state, now) < 1` -> `sidearmDrawHandShare(t)`; current
 ///   and settled -> 1; the just-left previous slot (`presentation.previous_slot`, differing from
 ///   the current slot) with `t_out = slotStowProgress(state, presentation, now) < 1` ->
-///   `sidearmPutAwayHandShare(t_out)`; otherwise 0. Pure.
+///   `sidearmPutAwayHandShare(t_out)`; otherwise 0. 0 while `speedLanceOut(state)` (with a side
+///   arm). Pure.
 /// \pre as `weaponBoxPoses`.
 [[nodiscard]] inline std::optional<double> sidearmHandShare(PlayerState const& state,
                                                             AgentPresentation const& presentation,
                                                             TickPoint now) {
     std::optional<InventorySlot> const slot = sidearmSlot(state);
     if (!slot.has_value()) return std::nullopt;
+    if (speedLanceOut(state)) return 0.0;
     auto const i = static_cast<std::size_t>(*slot);
     if (i == state.live.slots.current) {
         double const t = slotSwitchProgress(state, now);
@@ -721,8 +723,11 @@ struct WeaponPartPoses {
 ///   `outgoing` box while that is engaged (its put-away share `tubeOutgoingProgress < 1`, the
 ///   suit's `slot_switch_duration`), its idle pose (the stow) after. When the two durations are
 ///   equal (every switch except one to the side-arm carrier, from a hand-held slot to a
-///   robot-carried one, or from the large slot to a hand-held one) `t == t_out`. Colour is the
-///   caller's
+///   robot-carried one, or from the large slot to a hand-held one) `t == t_out`. While
+///   `speedLanceOut(state)` (both hands on the lance) every occupied numbered slot is at its rest,
+///   whatever the switch progress: a large-carrier slot `armReadyPose(state, aim, -1, w, 0,
+///   motion).gun` (the hang), every other one `idleWeaponPose(state, aim, now, slot, motion,
+///   presentation)`. Colour is the caller's
 ///   (`weaponColor(state.spawn.loadout.weapons[i])`). Pure; both renderers draw exactly this set
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` <
@@ -738,9 +743,10 @@ struct WeaponPartPoses {
 ///   `previous_slot` (the outgoing slot of a swap) is read, through the swap rules above. The
 ///   default is the presentation of an agent that never switched (`previous_slot` 0).
 ///   For a settled state (no switch in progress) the box of every tube-stowed or large-carried
-///   slot that is not the current slot is `C` of its zero-motion box (centre and axes), `C` the
-///   rigid map that takes the rest chest frame onto the posed one; the current slot's settled box
-///   (a numbered slot, `t >= 1`) is `heldWeaponPose(state, aim)` exactly and so independent of
+///   slot that is not the current slot (every such slot while `speedLanceOut(state)`) is `C` of its
+///   zero-motion box (centre and axes), `C` the rigid map that takes the rest chest frame onto the
+///   posed one; the current slot's settled box (a numbered slot, `t >= 1`, the lance not out) is
+///   `heldWeaponPose(state, aim)` exactly and so independent of
 ///   `motion`.
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
 weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
@@ -762,6 +768,14 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
 
         weapon::WeaponCategoryType const carrier =
             carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot);
+        if (speedLanceOut(state)) {
+            result[i] =
+                carrier == weapon::WeaponCategoryType::k_large
+                    ? armReadyPose(state, aim, -1.0, state.spawn.loadout.weapons[i], 0.0, motion)
+                          .gun
+                    : idleWeaponPose(state, aim, now, slot, motion, presentation);
+            continue;
+        }
         if (tubeSlotOf(state, slot).has_value()) {
             if (tube.incoming.has_value() && tube.incoming->slot == slot) {
                 result[i] = tube.incoming->box;
