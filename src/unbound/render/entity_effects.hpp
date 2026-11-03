@@ -943,7 +943,7 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addSphere(center_mm, radius_mm, color)` when `orb.opaque`, else `addTranslucentSphere` with
 ///   the same arguments. No reach shell. A path with fewer than two points draws no line.
 /// \pre `viewport_px_per_radian > 0`.
-/// \todo ISSUE 26-09-28-04 Aim aids art: faint reach tint, grey orb, 1 px beam, body blocks beam
+/// \todo ISSUE 26-09-28-04 Aim aids art: grey orb, 1 px beam, owner's body blocks beam
 void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::GrappleAimOverlay const& aim,
                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);

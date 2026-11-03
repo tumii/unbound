@@ -24,7 +24,7 @@ inline constexpr std::int64_t k_grapple_aim_path_sample_ticks = 5;
 
 /// \brief What a grapple release this tick would do: where the cast starts, how far it reaches,
 ///   what it hits, and the path the hook flies.
-/// \todo ISSUE 26-09-28-04 Aim aids art: faint reach tint, grey orb, 1 px beam, owner's body blo...
+/// 	odo ISSUE 26-09-28-04 Aim aids art: grey orb, 1 px beam, owner's body blocks beam
 struct GrappleAimPreview {
     Vec3<Length> origin;
     Length range;
