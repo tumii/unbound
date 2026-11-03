@@ -832,10 +832,7 @@ TEST(UdpChannelTest, QueryDatagramsAreDroppedChallengedOrAnsweredByTheirToken) {
             exchange(*server, a, withTrailer(k_answered_query_byte, token));
         ASSERT_TRUE(answer.has_value()) << "the right token drew no reply";
         EXPECT_FALSE(isChallenge(answer));
-        ASSERT_GE(answer->size(), reply.size());
-        EXPECT_EQ(std::vector<std::byte>(
-                      answer->begin(), answer->begin() + static_cast<std::ptrdiff_t>(reply.size())),
-                  reply);
+        EXPECT_EQ(*answer, reply) << "a verified reply is the responder's bytes, no trailer";
 
         EXPECT_TRUE(isChallenge(exchange(*server, b, withTrailer(k_answered_query_byte, token))))
             << "a token bound to another socket must draw only the challenge";
@@ -904,6 +901,22 @@ TEST(UdpChannelTest, SendQueryAppendsZerosUntilAChallengeTeachesTheToken) {
     std::vector<std::byte> with_token = request;
     with_token.insert(with_token.end(), token.begin(), token.end());
     EXPECT_EQ(*second, with_token) << "after the challenge: request plus the learned token";
+
+    // A later 9-byte 0x00 datagram from the peer is a challenge too: consumed, its token wins.
+    std::vector<std::byte> const newer{std::byte{0xA1}, std::byte{0xB2}, std::byte{0xC3},
+                                       std::byte{0xD4}, std::byte{0xE5}, std::byte{0xF6},
+                                       std::byte{0x07}, std::byte{0x18}};
+    raw_server.sendTo(querier->localPort(), withTrailer(0, newer));
+    for (int i = 0; i < 50; ++i) {
+        EXPECT_TRUE(querier->receive().empty()) << "a later challenge surfaced as a Datagram";
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    querier->sendQuery(request);
+    std::optional<std::vector<std::byte>> const third = raw_server.recv();
+    ASSERT_TRUE(third.has_value());
+    std::vector<std::byte> with_newer = request;
+    with_newer.insert(with_newer.end(), newer.begin(), newer.end());
+    EXPECT_EQ(*third, with_newer) << "the later challenge's token replaces the learned one";
 }
 
 TEST(UdpChannelTest, SendQueryViolatingItsPreconditionSendsNothing) {
