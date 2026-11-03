@@ -198,9 +198,9 @@ inline constexpr std::string_view k_arm_flag_warning =
 ///   an integer ("N·s" spelled with U+00B7). A shock weapon (`meleeIsShock(t)`) then adds
 ///   "Energy cost <meleeOf(t).energy_cost>" and "Hit: <percent> % of target energy, overcharge
 ///   <seconds> s" with `<percent>` = `k_shock_damage_percent_of_energy` and `<seconds>` =
-///   `k_overcharge_ns` in seconds (both `unbound/game/shock.hpp`). So the blade gives 3 lines and
-///   the
-///   shock lance 5; every number is read off those functions and constants, never a literal. Pure.
+///   `k_overcharge_ns` in seconds (both `unbound/game/shock.hpp`). So the blade and the speed
+///   lance give 3 lines and the shock lance 5; every number is read off those functions and
+///   constants, never a literal. Pure.
 /// \pre `t`'s own catalogue slot category is `weapon::WeaponCategoryType::k_melee`.
 /// \todo ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines
 [[nodiscard]] std::vector<std::string> meleeStatLines(weapon::WeaponType t);
