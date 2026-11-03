@@ -5611,6 +5611,7 @@ struct ReadyServer {
     std::uint64_t b = 0;
     ReadyServer() {
         ModeRules rules = rulesFor(ModeKind::k_tdm);
+        rules.team_count = 2;
         rules.warmup_s = 1000;
         server.setModeRules(rules);
         a = server.addAgent(makeAgent(0.0, 3000.0));
@@ -5645,6 +5646,15 @@ TEST(GameServerReadyTest, ForceReadyForwardsInWarmup) {
     EXPECT_TRUE(r.server.forceReady());
     EXPECT_TRUE(r.server.match().ready_forced);
     EXPECT_TRUE(readyPassed(r.server.match()));
+}
+
+TEST(GameServerReadyTest, ForceReadyOutsideWarmupIsRefusedAndChangesNothing) {
+    GameServer server(makeFlatMap(), Slice{}, 128);
+    server.setModeRules(rulesFor(ModeKind::k_roam));
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live);
+    MatchState const before = server.match();
+    EXPECT_FALSE(server.forceReady());
+    EXPECT_EQ(server.match(), before);
 }
 
 TEST(GameServerReadyTest, ReadyTallyForwards) {
