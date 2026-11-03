@@ -191,7 +191,13 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Hold E standing next to the bot: one hit of about 100 armour, then nothing until a new press. Wrong: repeated hits while held.
   - Hold E and fire, or throw: nothing leaves while E is held; both work after release. Wrong: a shot while held; Over: the gun stays locked after release.
   - Tap E as briefly as you can: the hit still lands when the bot is within reach. Wrong: taps often do nothing.
-  - Known: no lance is drawn yet; a deploy plays the blade's grip pose on the left forearm.
+  - Known: the hands stay off the lance.
+- P-WPN-51 Speed lance look: `./play --host`, chat `/map rolling_hills`; loadout (L) light suit, melee Speed Lance; HUD speed in km/h; graphics `self_view` med.
+  - First person, standing, hold E. Correct: a thin white lance from the lower left to the crosshair, pointed, its tip on the crosshair at every pitch; three dark bands about a third of the way back from the tip; no blade swing. Release: it is gone at once. Wrong: a blade swing on press, the tip off the crosshair, bands white or another colour. Over: the lance covers the crosshair or a large part of the view.
+  - Ski downhill holding E, looking along your travel. Correct: the band nearest the tip glows from about 103 km/h, the next from about 193, the last from about 300, and they go dark as you slow; from your eye you can tell one lit band from two at a glance. Wrong: a band glows standing still, the order runs from the hands toward the tip, or the bands merge into one glow. Over: bands flicker while the speed stays steady above a threshold.
+  - Look backward over your travel at high speed with E held. Correct: no band glows.
+  - Third person (C) with E held: the lance passes under the left arm, white, tip 3 m out on your aim; look straight up and straight down: it stays under the left arm (Wrong: it jumps to the right side). Known: looking steeply down it passes through your own left leg (ISSUE 26-11-03-09).
+  - A second player charges you with a lit lance from 20-40 m: can you see the lance and how many bands glow? (ISSUE 26-11-03-08 (a)).
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), side view (bind `bind_toggle_slice_view`), each suit via the loadout screen (L); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.

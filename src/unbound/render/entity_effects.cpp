@@ -588,6 +588,7 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+// ISSUE 26-11-03-08 Speed lance rings are hard to read
 void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor player_color) {
     std::optional<unbound::SpeedLancePose> const pose = unbound::speedLancePose(state);
