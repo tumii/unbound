@@ -477,11 +477,13 @@ struct Charge {
     std::int32_t armor_before = 0;
     std::optional<std::int32_t> armor_after;  // nullopt: the heavy is gone (dead, pruned)
     Speed closing_at_start{};
-    // From the hit tick's resulting states, the push taken back out; 0 when the struck body was
-    // pruned (dead).
-    Speed closing_at_hit{};
+    // From the states the hit tick starts from (the end of the tick before): the target's velocity
+    // after the lance pass is not final for its tick, so the hit tick's own result is not used.
+    Speed closing_before_hit{};
     int hit_tick = -1;
 };
+
+enum class ChargeStart { k_airborne, k_grounded_skiing };
 
 PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& p : w.agents)
@@ -489,16 +491,17 @@ PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
     return nullptr;
 }
 
-Charge charge(Speed closing_target) {
+Charge charge(Speed closing_target, ChargeStart start = ChargeStart::k_airborne) {
     GameMap const map = flatFloor();
     WorldState w;
     w.rules.constraint = freeHeading();
-    // Both bodies start in the air at the same height and fall together, so no ground friction
-    // eats the charge before contact.
-    constexpr double k_height_mm = 3000.0;
+    // Airborne: both bodies start at the same height and fall together, so no ground friction
+    // eats the charge before contact. Grounded: both on the floor, the wielder skiing.
+    bool const airborne = start == ChargeStart::k_airborne;
+    double const k_height_mm = airborne ? 3000.0 : 0.0;
     PlayerState a = lancer(1, 0, 1);
     a.live.melee.deployed = false;
-    a.live.body.grounded = false;
+    a.live.body.grounded = !airborne;
     placeFeet(a, Vec3<double>{0.0, 0.0, k_height_mm});
     Vec3<double> dir = speedLanceAxis(a).direction;
     Vec3<double> horizontal{dir.x, dir.y, 0.0};
@@ -510,7 +513,7 @@ Charge charge(Speed closing_target) {
     PlayerState t = body(2, suit::SuitType::k_heavy, 2);
     t.live.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor;
     Vec3<double> const tip = toMm(speedLanceAxis(a).tip);
-    t.live.body.grounded = false;
+    t.live.body.grounded = !airborne;
     placeFeet(
         t, Vec3<double>{tip.x + horizontal.x * 4000.0, tip.y + horizontal.y * 4000.0, k_height_mm});
     w.agents = {a, t};
@@ -526,9 +529,11 @@ Charge charge(Speed closing_target) {
             if (w.agents[k].spawn.agent_id == 1) {
                 in.intents.melee_pressed = i == 0;
                 in.controls.melee_held = true;
+                in.controls.ski_held = !airborne;
             }
             input.agent_inputs.push_back(AgentInput(in));
         }
+        WorldState const before = w;
         WorldStepEvents events;
         w = stepWorld(w, input, map, nullptr, &events);
         for (DamageEvent const& e : events.damage) {
@@ -536,15 +541,12 @@ Charge charge(Speed closing_target) {
         }
         if (out.hit) {
             out.hit_tick = i;
-            PlayerState const* wielder = findAgent(w, 1);
-            PlayerState const* struck = findAgent(w, 2);
+            PlayerState const* wielder = findAgent(before, 1);
+            PlayerState const* struck = findAgent(before, 2);
             if (wielder != nullptr && struck != nullptr) {
-                Vec3<ExactSpeed> before_push = struck->live.body.velocity;
-                before_push.x -= out.hit->velocity.x;
-                before_push.y -= out.hit->velocity.y;
-                before_push.z -= out.hit->velocity.z;
-                out.closing_at_hit = speedLanceClosingSpeed(
-                    wielder->live.body.velocity, before_push, speedLanceAxis(*wielder).direction);
+                out.closing_before_hit =
+                    speedLanceClosingSpeed(wielder->live.body.velocity, struck->live.body.velocity,
+                                           speedLanceAxis(*wielder).direction);
             }
         }
     }
@@ -558,10 +560,21 @@ TEST(SpeedLanceSmokeTest, AChargeAtTheOneShotSpeedKillsAStandingHeavy) {
     EXPECT_EQ(c.hit->target_agent, 2U);
     EXPECT_EQ(c.hit->source, DamageSource::k_melee);
     EXPECT_TRUE(!c.armor_after.has_value() || *c.armor_after <= 0)
-        << "removed " << c.hit->amount << " of " << c.armor_before << "; start closing "
-        << c.closing_at_start.numerical_value_in(m / s) << " m/s, one-shot "
-        << speedLanceOneShotSpeed(suit::SuitType::k_heavy).numerical_value_in(m / s) << ", at hit "
-        << c.closing_at_hit.numerical_value_in(m / s) << " tick " << c.hit_tick;
+        << "removed " << c.hit->amount << " of " << c.armor_before << "; closing before the hit "
+        << c.closing_before_hit.numerical_value_in(m / s) << " m/s, one-shot "
+        << speedLanceOneShotSpeed(suit::SuitType::k_heavy).numerical_value_in(m / s) << ", tick "
+        << c.hit_tick;
+}
+
+// Skiing on the ground keeps enough of the charge for the same one-shot.
+TEST(SpeedLanceSmokeTest, AGroundedSkiingChargeAtTheOneShotSpeedKillsAStandingHeavy) {
+    Charge const c = charge(speedLanceOneShotSpeed(suit::SuitType::k_heavy) * 1.15,
+                            ChargeStart::k_grounded_skiing);
+    ASSERT_TRUE(c.hit.has_value()) << "no lance hit within the run";
+    EXPECT_TRUE(!c.armor_after.has_value() || *c.armor_after <= 0)
+        << "removed " << c.hit->amount << " of " << c.armor_before << "; closing before the hit "
+        << c.closing_before_hit.numerical_value_in(m / s) << " m/s, one-shot "
+        << speedLanceOneShotSpeed(suit::SuitType::k_heavy).numerical_value_in(m / s);
 }
 
 TEST(SpeedLanceSmokeTest, AChargeAtAThirdOfThatSpeedHurtsButLeavesTheHeavyAlive) {
@@ -572,8 +585,115 @@ TEST(SpeedLanceSmokeTest, AChargeAtAThirdOfThatSpeedHurtsButLeavesTheHeavyAlive)
     std::int32_t const lost = c.armor_before - *c.armor_after;
     EXPECT_EQ(lost, c.hit->amount);
     EXPECT_GT(*c.armor_after, 0);
-    EXPECT_EQ(lost, reducedArmorDamage(speedLanceHitpoints(c.closing_at_hit), r));
+    // The closing speed is read one tick before the hit (the hit tick's own velocities are not
+    // final); within that one airborne tick both bodies fall alike and only drag slows the
+    // charge, so the hit lies between that speed's damage and the damage of 95 % of it.
+    ASSERT_GT(c.closing_before_hit, 0.0 * m / s);
+    EXPECT_LE(lost, reducedArmorDamage(speedLanceHitpoints(c.closing_before_hit), r));
+    EXPECT_GE(lost, reducedArmorDamage(speedLanceHitpoints(c.closing_before_hit * 0.95), r));
     EXPECT_GT(lost, reducedArmorDamage(k_speed_lance_base_hitpoints, r));
+}
+
+// --- Apply mode: an authored k_melee_swing deploys as the decided one --------------------------
+
+struct Applied {
+    WorldState world;
+    std::vector<AgentAction> actions;
+    std::size_t rejected = 0;
+};
+
+WorldState worldOf(PlayerState const& p) {
+    WorldState w;
+    w.agents = {p};
+    return w;
+}
+
+Applied stepOne(WorldState const& prev, AgentInput const& input, GameMap const& map) {
+    WorldInput wi;
+    wi.agent_inputs.push_back(input);
+    Applied out;
+    WorldStepEvents events;
+    out.world = stepWorld(prev, wi, map, nullptr, &events);
+    for (AgentActionRecord const& r : events.actions) {
+        AgentAction a = r.action;
+        a.seq = out.actions.size() + 1;
+        out.actions.push_back(a);
+    }
+    out.rejected = events.rejected_actions.size();
+    return out;
+}
+
+PlayerInputState keyAt(TickPoint tick, bool pressed, bool held) {
+    PlayerInputState in = meleeKey(pressed, held);
+    in.controls.tick = tick;
+    return in;
+}
+
+std::vector<AgentAction> meleeSwings(std::vector<AgentAction> const& actions) {
+    std::vector<AgentAction> out;
+    for (AgentAction const& a : actions)
+        if (a.kind == ActionKind::k_melee_swing) out.push_back(a);
+    return out;
+}
+
+TickPoint nextTickOf(WorldState const& w) { return w.tick + k_physics_tick_ns * ns; }
+
+TEST(SpeedLanceApplyTest, AnInTimeAuthoredSwingWithTheKeyHeldDeploysAsTheDecidedOne) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = worldOf(stepper());
+    Applied const decided = stepOne(w0, AgentInput(keyAt(nextTickOf(w0), true, true)), map);
+    std::vector<AgentAction> const swing = meleeSwings(decided.actions);
+    ASSERT_EQ(swing.size(), 1U);
+    PlayerControls controls = keyAt(nextTickOf(w0), false, true).controls;
+    Applied const applied = stepOne(w0, AgentInput(controls, swing), map);
+    EXPECT_EQ(applied.rejected, 0U);
+    ASSERT_EQ(applied.world.agents.size(), 1U);
+    EXPECT_TRUE(decided.world.agents[0].live.melee.deployed);
+    EXPECT_EQ(applied.world.agents[0].live.melee.deployed,
+              decided.world.agents[0].live.melee.deployed);
+    EXPECT_EQ(applied.world.agents[0].live.melee.cooldown_remaining,
+              decided.world.agents[0].live.melee.cooldown_remaining);
+
+    // Held on, both stay out; released, both retract.
+    for (bool const held : {true, false}) {
+        WorldState const& d = decided.world;
+        WorldState const& a = applied.world;
+        Applied const d2 = stepOne(d, AgentInput(keyAt(nextTickOf(d), false, held)), map);
+        Applied const a2 = stepOne(
+            a, AgentInput(keyAt(nextTickOf(a), false, held).controls, std::vector<AgentAction>{}),
+            map);
+        EXPECT_EQ(d2.world.agents[0].live.melee.deployed, held);
+        EXPECT_EQ(a2.world.agents[0].live.melee.deployed, held);
+    }
+}
+
+// A late swing (authored `lag` ticks ago) applied with the key held deploys on the applying tick
+// and back-dates its cooldown to the in-time swing's.
+TEST(SpeedLanceApplyTest, ALateAuthoredSwingDeploysWithTheBackDatedCooldown) {
+    GameMap const map = flatFloor();
+    for (int const lag : {1, 3, 7}) {
+        WorldState const w0 = worldOf(stepper());
+        Applied const decided = stepOne(w0, AgentInput(keyAt(nextTickOf(w0), true, true)), map);
+        std::vector<AgentAction> const swing = meleeSwings(decided.actions);
+        ASSERT_EQ(swing.size(), 1U);
+
+        WorldState in_time = decided.world;
+        WorldState late = w0;
+        for (int i = 0; i < lag; ++i) {
+            in_time =
+                stepOne(in_time, AgentInput(keyAt(nextTickOf(in_time), false, true)), map).world;
+            late = stepOne(late, AgentInput(keyAt(nextTickOf(late), false, false)), map).world;
+        }
+        ASSERT_FALSE(late.agents[0].live.melee.deployed);
+        Applied const applied =
+            stepOne(late, AgentInput(keyAt(nextTickOf(late), false, true).controls, swing), map);
+        EXPECT_EQ(applied.rejected, 0U) << lag;
+        EXPECT_TRUE(applied.world.agents[0].live.melee.deployed) << lag;
+        EXPECT_TRUE(in_time.agents[0].live.melee.deployed) << lag;
+        EXPECT_EQ(applied.world.agents[0].live.melee.cooldown_remaining,
+                  in_time.agents[0].live.melee.cooldown_remaining)
+            << lag;
+    }
 }
 
 }  // namespace

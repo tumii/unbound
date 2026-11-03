@@ -7110,6 +7110,40 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
         << "the deferred launch must fire on the throw's own swing end";
 }
 
+// step(): while a speed lance is held out the arm's launch stays locked exactly as during a swing;
+// the deferred commit lands once the lance is retracted.
+TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedWhileTheSpeedLanceIsOutAndReleasesAfter) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = freshAgent();
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_speed_lance;
+    PlayerInputState input = armInput();
+    input.intents.throw_held = true;
+    for (std::int64_t t = 0; t < armSpinupTicks() + 30; ++t)
+        state = step(state, input, k_step_now, map).state;
+    ASSERT_GT(state.live.arm.charge_ns, 0 * ns) << "test setup: the arm must be charged";
+
+    input.intents.throw_held = false;
+    input.intents.melee_pressed = true;
+    input.controls.melee_held = true;
+    input.intents.melee_pressed = true;
+    for (int t = 0; t < 30; ++t) {
+        AgentStep const s = step(state, input, k_step_now, map);
+        state = s.state;
+        input.intents.melee_pressed = false;
+        ASSERT_TRUE(state.live.melee.deployed) << t;
+        EXPECT_FALSE(s.output.throw_released) << t;
+        EXPECT_EQ(state.live.arm.cooldown_remaining, 0 * ns)
+            << "the arm must not commit while the lance locks it, tick " << t;
+    }
+
+    input.controls.melee_held = false;
+    AgentStep const released = step(state, input, k_step_now, map);
+    EXPECT_FALSE(released.state.live.melee.deployed);
+    EXPECT_GT(released.state.live.arm.cooldown_remaining, 0 * ns)
+        << "the deferred commit must land the tick the lance is retracted";
+}
+
 // ---------------------------------------------------------------------------
 // AgentLive::melee.swing_pitch -- captured from input.view_pitch at
 // commit (state.hpp's own field doc: "the tick the current (or most recent) swing was committed"),
