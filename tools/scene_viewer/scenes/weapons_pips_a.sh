@@ -7,11 +7,11 @@
 # still at a spent count. The body spawns on impaler M already (switch:3 is a no-op); every later
 # slot switch gates the new slot for 150ms, so each first fire there sits 150ms after its switch.
 # 0-550ms: impaler M equipped, held fire empties its 4-round magazine (150ms burst interval), so its
-# 2000ms reload is already running before the slot is ever left off-hand. 700-850ms: switch to
+# 750ms reload is already running before the slot is ever left off-hand. 700-850ms: switch to
 # impaler S, one press. 900-1350ms: switch to the pistol, three separate presses from 1050ms (150ms
 # apart, over its 100ms cooldown) spend 3 of its 12 rounds, then the slot stays equipped and current
 # through the 1800ms snapshot -- static at 9/12, not reloading. By the snapshot: impaler S short of
-# full (fired once, now recovering off-hand at half rate), impaler M's reload a third or so done
+# full (fired once, now recovering off-hand at half rate), impaler M's reload nearly done
 # (also decaying off-hand since 700ms). Wrong: any row still showing a "<rounds>/<capacity>" name
 # suffix, a pip row that isn't left-to-right monotone, the pistol row itself reloading, or the two
 # impaler rows reading as fully spent/fully ready instead of mid-state. Run `bazel build

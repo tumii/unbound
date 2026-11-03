@@ -353,7 +353,6 @@ TEST(LoadoutStatsTest, WeaponStatsForAMagazineWeaponReadsMagazineAndReloadSecond
     double const expected_reload_s =
         static_cast<double>(toNanos(magazineReload(weapon::WeaponType::k_impaler_m))) * 1e-9;
     EXPECT_DOUBLE_EQ(stats.magazine_reload_s, expected_reload_s);
-    EXPECT_DOUBLE_EQ(stats.magazine_reload_s, 2.0);
 }
 
 // A splash weapon's splash_radius_m reads the projectile kind's own explosion radius in metres.

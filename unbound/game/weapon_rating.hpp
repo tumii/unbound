@@ -16,7 +16,6 @@ namespace unbound {
 inline namespace game {
 
 /// \brief The disc launcher S's nominal dps, the 100% reference (500 hp per 0.6667s).
-/// \todo ISSUE 26-10-28-09 Decide: direct-hit damage and the rating, from the info page's numbers
 inline constexpr double k_baseline_dps = 750.0;
 
 /// \brief Allowed relative deviation of a rated row's `nominalDps` from `targetDps`.
