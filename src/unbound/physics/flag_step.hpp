@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -140,48 +141,51 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
                 WorldStepEvents* events_out);
 
-/// \brief Unearths planted (`k_dropped`) flags pushed by this tick's blasts. Per `k_dropped` flag,
-///   with `base` its `position` (the pole base), the push is summed over every event of
-///   `explosions` whose `weapon` has a `weapon::Explosion` with `radius > 0` and whose centre lies
-///   strictly within that radius of `nearestFlagPoint(base, centre)` (physics/flag_hit_volume.hpp):
-///   each such event adds `plantedFlagBlastVelocityDelta(explosion, peak_impulse,
-///   base)`, `explosion` at the event's position with the event's weapon as source, `peak_impulse`
-///   that weapon's `weapon::Explosion::peak_impulse`. With `m = |sum|`, `T =
-///   k_flag_unearth_min_delta_mm_s` and `k = k_flag_unearth_excess_scale`: a sum with `m > T`
-///   (strictly) and z component `>= k_flag_unearth_min_lift_mm_s` launches the flag through
-///   `launchFlagProjectile` at its `position` with velocity `sum * ((m - T) * k / m)` (the sum's
-///   direction, magnitude `(m - T) * k`; each component rounded to mm/s), owner the first
-///   contributing event's `owner`, keeping the return timer. The threshold is a cost the push
-///   pays and only the fraction `k` of the excess launches. Only the
-///   magnitude threshold is deducted; the lift threshold gates the raw sum's z component and is
-///   neither deducted nor scaled. Every other flag, and a planted flag whose sum misses either
-///   condition (`m == T` included), is untouched. No event is emitted.
-/// \detail Every `shockwave_pushes` element (physics/shockwave.hpp, this tick's shockwave parts'
-///   pushes) whose `flag_index` names a `k_dropped` flag adds its `velocity_delta` to that flag's
-///   sum after the blasts and counts as a contributing event (its `owner` the launch owner when no
-///   blast contributed).
+/// \brief The velocity a planted flag leaves the ground with under the summed push `push_mm_s`
+///   (mm/s) of one tick, or nullopt when that push leaves it planted.
+/// \pre `plant_normal` is not the zero vector (any length: it is normalized); every component of
+///   both arguments finite.
+/// \detail `v` = `push_mm_s` rounded per component to the nearest whole mm/s (`std::llround`,
+///   halves away from zero), `n = plant_normal / |plant_normal|`. Returns `v` iff `dot(v, n) > |v|
+///   * sin(k_flag_unearth_min_elevation)`, i.e. `v` points strictly more than that angle above the
+///   plane through the base with normal `n`; otherwise nullopt. So:
+///   - a zero `v` (no push, or one that rounds to zero) never launches;
+///   - a push into the plane, along it, or at most the angle above it never launches, whatever
+///     its magnitude;
+///   - a push that launches keeps its whole rounded magnitude and direction (no threshold, no
+///     share of an excess).
+///   The test is against the plant plane, not the horizontal: on ground tilted toward the push a
+///   rising push can still be cancelled, and on ground tilted away a level push can launch.
+///   Pure.
+[[nodiscard]] std::optional<Vec3<ExactSpeed>> plantedFlagLaunchVelocity(
+    Vec3d const& push_mm_s, Vec3<double> const& plant_normal);
+
+/// \brief Unearths planted (`k_dropped`) flags pushed by this tick's blasts and shockwave parts.
+///   Per `k_dropped` flag, with `base` its `position` (the pole base), the push is summed over
+///   every event of `explosions` whose `weapon` has a `weapon::Explosion` with `radius > 0` and
+///   whose centre lies strictly within that radius of `nearestFlagPoint(base, centre)`
+///   (physics/flag_hit_volume.hpp): each such event adds `plantedFlagBlastVelocityDelta(explosion,
+///   peak_impulse, base)`, `explosion` at the event's position with the event's weapon as source,
+///   `peak_impulse` that weapon's `weapon::Explosion::peak_impulse`. Every `shockwave_pushes`
+///   element (physics/shockwave.hpp, this tick's shockwave parts' pushes) whose `flag_index` names
+///   a `k_dropped` flag then adds its `velocity_delta` to that flag's sum. When
+///   `plantedFlagLaunchVelocity(sum, flag.live.plant_normal)` returns a value, the flag is
+///   launched through `launchFlagProjectile` at its `position` with that velocity, owner the first
+///   contributing event's `owner` (a shockwave push's `owner` when no blast contributed), keeping
+///   the return timer. Every other flag, a planted flag without a contributing event, and one the
+///   rule leaves planted are untouched. No event is emitted.
 /// \pre `next->flags.size() < 2^30`.
-/// \detail The magnitude is the one `applyExplosionForce` gives a free `k_flag` body (same
-///   nearest-point distance, falloff f, mass and `k_flag_impulse_scale`, no cap). The
-///   direction differs: a planted flag is pushed toward its centre of mass
-///   (`k_flag_com_height_mm` above the base), a flying one at the nearest volume point. Therefore:
-///   - A blast below the centre-of-mass height lifts the flag up and away from the blast.
-///   - Two blasts in one tick add before the threshold is applied, so two pushes that each stay
-///     at or below `T` can unearth together.
-///   - A single blast of a weapon whose peak push (`peak_impulse / m_flag * k_flag_impulse_scale`,
-///     the push at falloff f = 1, i.e. within half the radius; `m_flag` the `k_flag` body mass;
-///     elsewhere it is `f` times that) is `<= T` never unearths a flag,
-///     wherever it explodes, the pole base included.
-///   - Every `disc_launcher_s`/`_m`/`_l` blast whose centre is within 1 m horizontally of the pole
-///     axis and between the pole base and 0.5 m above it unearths the flag on its own, with launch
-///     speed `(m - T) * k`, below a quarter of its push `m`.
-///   - A blast level with or above the centre of mass never unearths it on its own.
+/// \detail A planted flag is pushed toward its centre of mass (`k_flag_com_height_mm` above the
+///   base) with `k_planted_flag_impulse_scale` of a free body's push. Therefore:
+///   - A blast beside the pole below the centre-of-mass height pushes up and away and launches the
+///     flag with its whole push.
+///   - A blast level with the centre of mass or above it never launches it on level ground.
+///   - Two pushes in one tick add before the angle test.
 ///   - An event whose weapon has no `weapon::Explosion` (a chaingun, a bullet) never contributes.
-///   The thresholds compare against, and `T` is deducted from, the scaled sum. Pure over its
-///   inputs; no flags or no explosions is a no-op. Direct hits never move a planted flag: a planted
-///   flag has no projectile, so neither the agent nor the pair pass moves it (it is a static
-///   obstacle for flying rounds, see `resolveProjectileCollisions`).
-/// \todo ISSUE 26-09-13-07 Flag physics header docs and include hygiene
+///   Pure over its inputs; no flags, or neither explosions nor pushes, is a no-op. Direct hits
+///   never move a planted flag: a planted flag has no projectile, so neither the agent nor the
+///   pair pass moves it (it is a static obstacle for flying rounds, see
+///   `resolveProjectileCollisions`).
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions,
                          std::span<PlantedFlagPush const> shockwave_pushes = {});
 
