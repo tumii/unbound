@@ -1319,8 +1319,9 @@ TEST(ConfigServerTest, LoadoutTablesWeaponObjectsCarryEveryDocumentedKeyInOrder)
         ASSERT_NE(weapons_pos, std::string::npos) << *response;
         expectKeysAppearInOrderFrom(
             *response, weapons_pos,
-            {"token", "name", "category", "profile", "dps", "shot_damage", "knockback_ns", "rate",
-             "speed_kph", "splash_m", "magazine", "reload_s", "arm_only"});
+            {"token", "name", "category", "profile", "dps", "splash_dps", "hits_to_kill",
+             "refill_s", "shot_damage", "knockback_ns", "rate", "speed_kph", "splash_m", "magazine",
+             "reload_s", "arm_only"});
     });
 }
 
