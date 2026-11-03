@@ -306,7 +306,7 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
     // The "server browser" asks who's there.
     std::optional<ServerInfoData> info;
     for (int t = 0; t < 400 && !info; ++t) {
-        browser_link->send(encodeServerInfoRequest());
+        browser_link->sendQuery(encodeServerInfoRequest());
         host.poll();  // pumps the transport (the responder answers inside receive())
         host.tick();
         for (auto const& [from, dg] : browser_link->receive()) {
@@ -390,8 +390,8 @@ TEST(UdpSessionTest, StrangerCanQueryOverviewAlongsideServerInfo) {
     std::optional<OverviewFrame> overview;
     bool still_converging = false;
     for (int t = 0; t < 400 && (!info || !overview); ++t) {
-        browser_link->send(encodeServerInfoRequest());
-        browser_link->send(encodeOverviewRequest());
+        browser_link->sendQuery(encodeServerInfoRequest());
+        browser_link->sendQuery(encodeOverviewRequest());
         client_link->send(encodeHello());  // the joiner keeps converging alongside the queries
         host.poll();  // pumps the transport (the responders answer inside receive())
         host.tick();
@@ -423,7 +423,7 @@ TEST(UdpSessionTest, StrangerCanQueryOverviewAlongsideServerInfo) {
     // A request byte with no registered responder (k_overview_terrain_request) gets no reply.
     bool terrain_reply = false;
     for (int t = 0; t < 50; ++t) {
-        browser_link->send(encodeOverviewTerrainRequest());
+        browser_link->sendQuery(encodeOverviewTerrainRequest());
         host.poll();
         host.tick();
         for (auto const& [from, dg] : browser_link->receive()) {

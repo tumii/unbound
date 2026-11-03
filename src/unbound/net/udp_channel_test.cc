@@ -529,7 +529,13 @@ TEST(UdpChannelTest, LargeQueryReplyReachesAConnectToQuerierWhole) {
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
-    querier->send({std::byte{k_query_byte}});
+    querier->sendQuery({std::byte{k_query_byte}});
+    for (int i = 0; i < 200; ++i) {
+        (void)server->receive();
+        ASSERT_TRUE(querier->receive().empty()) << "an unverified query drew more than a challenge";
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    querier->sendQuery({std::byte{k_query_byte}});
     std::vector<Datagram> const got = collect(*querier, 1, server.get());
     ASSERT_EQ(got.size(), 1U);
     EXPECT_EQ(got[0].bytes, reply);
@@ -710,6 +716,245 @@ TEST(UdpChannelTest, FragmentsWithABadTokenFromAnAdmittedPeerAreDropped) {
     ASSERT_EQ(good.size(), 1U) << "positive control: the right token delivers";
     EXPECT_EQ(good[0].bytes, message);
     platform::closeSocket(fd);
+}
+
+// A raw loopback UDP socket for hand-made datagrams; closes on destruction.
+struct RawSocket {
+    platform::SocketHandle fd{};
+    std::vector<std::byte> buf = std::vector<std::byte>(65536);
+
+    RawSocket() = default;
+    RawSocket(RawSocket const&) = delete;
+    RawSocket& operator=(RawSocket const&) = delete;
+    ~RawSocket() {
+        if (platform::isValidSocket(fd)) platform::closeSocket(fd);
+    }
+
+    bool open() {
+        platform::initSockets();
+        fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+        if (!platform::isValidSocket(fd)) return false;
+        sockaddr_in local{};
+        local.sin_family = AF_INET;
+        local.sin_port = 0;
+        if (::inet_pton(AF_INET, "127.0.0.1", &local.sin_addr) != 1) return false;
+        if (::bind(fd, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0) return false;
+        return platform::setReceiveTimeout(fd, std::chrono::milliseconds{100});
+    }
+
+    std::uint16_t port() const {
+        sockaddr_in local{};
+        platform::SocketLen len = sizeof(local);
+        ::getsockname(fd, reinterpret_cast<sockaddr*>(&local), &len);
+        return ntohs(local.sin_port);
+    }
+
+    void sendTo(std::uint16_t to_port, std::vector<std::byte> const& d) const {
+        sockaddr_in to{};
+        to.sin_family = AF_INET;
+        to.sin_port = htons(to_port);
+        ::inet_pton(AF_INET, "127.0.0.1", &to.sin_addr);
+        ::sendto(fd, platform::sendBuffer(d.data()), platform::bufferLen(d.size()), 0,
+                 reinterpret_cast<sockaddr*>(&to), sizeof(to));
+    }
+
+    // One datagram, or nullopt after the receive timeout.
+    std::optional<std::vector<std::byte>> recv() {
+        sockaddr_in from{};
+        platform::SocketLen from_len = sizeof(from);
+        platform::SocketSSize const n =
+            ::recvfrom(fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
+                       reinterpret_cast<sockaddr*>(&from), &from_len);
+        if (n < 0) return std::nullopt;
+        return std::vector<std::byte>(buf.begin(), buf.begin() + n);
+    }
+};
+
+constexpr std::uint8_t k_answered_query_byte = 0x42;
+constexpr std::uint8_t k_unanswered_query_byte = 0x43;
+
+std::vector<std::byte> withTrailer(std::uint8_t first, std::vector<std::byte> const& trailer) {
+    std::vector<std::byte> d{std::byte{first}};
+    d.insert(d.end(), trailer.begin(), trailer.end());
+    return d;
+}
+
+std::vector<std::byte> trailerOf(std::vector<std::byte> const& datagram) {
+    return {datagram.end() - static_cast<std::ptrdiff_t>(k_transport_trailer_bytes),
+            datagram.end()};
+}
+
+bool isChallenge(std::optional<std::vector<std::byte>> const& d) {
+    return d.has_value() && d->size() == 1 + k_transport_trailer_bytes && (*d)[0] == std::byte{0};
+}
+
+// Sends `datagram` from `raw`, lets `server` drain it, then reads one datagram at `raw`.
+std::optional<std::vector<std::byte>> exchange(UdpChannel& server, RawSocket& raw,
+                                               std::vector<std::byte> const& datagram) {
+    raw.sendTo(server.localPort(), datagram);
+    for (int i = 0; i < 50; ++i) {
+        (void)server.receive();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return raw.recv();
+}
+
+TEST(UdpChannelTest, QueryDatagramsAreDroppedChallengedOrAnsweredByTheirToken) {
+    std::vector<std::byte> const reply = payloadOf(40, 7);
+    for (bool const latch : {false, true}) {
+        SCOPED_TRACE(latch ? "latch on" : "latch off");
+        std::unique_ptr<UdpChannel> server;
+        try {
+            server = std::make_unique<UdpChannel>(0);
+            if (latch) server->setLatchFilter(k_hello_byte);
+            server->setQueryResponder(k_answered_query_byte, [&reply] { return reply; });
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+        }
+        RawSocket a;
+        RawSocket b;
+        ASSERT_TRUE(a.open());
+        ASSERT_TRUE(b.open());
+
+        EXPECT_FALSE(exchange(*server, a, {std::byte{k_answered_query_byte}}).has_value())
+            << "a bare request byte drew a reply";
+        EXPECT_FALSE(
+            exchange(*server, a, withTrailer(k_answered_query_byte, std::vector<std::byte>(7)))
+                .has_value())
+            << "an 8-byte query drew a reply";
+
+        std::optional<std::vector<std::byte>> const challenge =
+            exchange(*server, a, withTrailer(k_answered_query_byte, std::vector<std::byte>(8)));
+        ASSERT_TRUE(isChallenge(challenge)) << "a zero trailer must draw the 9-byte challenge";
+        std::vector<std::byte> const token = trailerOf(*challenge);
+
+        std::optional<std::vector<std::byte>> const answer =
+            exchange(*server, a, withTrailer(k_answered_query_byte, token));
+        ASSERT_TRUE(answer.has_value()) << "the right token drew no reply";
+        EXPECT_FALSE(isChallenge(answer));
+        EXPECT_EQ(*answer, reply) << "a verified reply is the responder's bytes, no trailer";
+
+        EXPECT_TRUE(isChallenge(exchange(*server, b, withTrailer(k_answered_query_byte, token))))
+            << "a token bound to another socket must draw only the challenge";
+
+        EXPECT_EQ(server->peerCount(), 0U) << "a querier was counted as a peer";
+    }
+}
+
+TEST(UdpChannelTest, QueryByteWithoutAResponderGetsNoReplyEvenWithAValidToken) {
+    for (bool const latch : {false, true}) {
+        SCOPED_TRACE(latch ? "latch on" : "latch off");
+        std::unique_ptr<UdpChannel> server;
+        try {
+            server = std::make_unique<UdpChannel>(0);
+            if (latch) server->setLatchFilter(k_hello_byte);
+            server->setQueryResponder(k_answered_query_byte, [] { return payloadOf(16, 1); });
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+        }
+        RawSocket a;
+        ASSERT_TRUE(a.open());
+        std::optional<std::vector<std::byte>> const challenge =
+            exchange(*server, a, withTrailer(k_answered_query_byte, std::vector<std::byte>(8)));
+        ASSERT_TRUE(isChallenge(challenge));
+        EXPECT_FALSE(
+            exchange(*server, a, withTrailer(k_unanswered_query_byte, trailerOf(*challenge)))
+                .has_value())
+            << "a byte with no responder drew a reply";
+        // Without the latch any non-query datagram may admit its sender; with it, only a Hello.
+        if (latch) EXPECT_EQ(server->peerCount(), 0U);
+    }
+}
+
+// A raw socket stands in as the server and reads what sendQuery puts on the wire.
+TEST(UdpChannelTest, SendQueryAppendsZerosUntilAChallengeTeachesTheToken) {
+    std::unique_ptr<UdpChannel> querier;
+    RawSocket raw_server;
+    try {
+        querier = std::make_unique<UdpChannel>(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    ASSERT_TRUE(raw_server.open());
+    querier->connectTo("127.0.0.1", raw_server.port());
+    std::vector<std::byte> const request{std::byte{k_answered_query_byte}, std::byte{0x10}};
+
+    querier->sendQuery(request);
+    std::optional<std::vector<std::byte>> const first = raw_server.recv();
+    ASSERT_TRUE(first.has_value());
+    std::vector<std::byte> zeros = request;
+    zeros.resize(request.size() + k_transport_trailer_bytes, std::byte{0});
+    EXPECT_EQ(*first, zeros) << "before a token: request plus 8 zero bytes";
+
+    std::vector<std::byte> const token{std::byte{0x11}, std::byte{0x22}, std::byte{0x33},
+                                       std::byte{0x44}, std::byte{0x55}, std::byte{0x66},
+                                       std::byte{0x77}, std::byte{0x88}};
+    raw_server.sendTo(querier->localPort(), withTrailer(0, token));
+    for (int i = 0; i < 50; ++i) {
+        EXPECT_TRUE(querier->receive().empty()) << "the challenge surfaced as a Datagram";
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    querier->sendQuery(request);
+    std::optional<std::vector<std::byte>> const second = raw_server.recv();
+    ASSERT_TRUE(second.has_value());
+    std::vector<std::byte> with_token = request;
+    with_token.insert(with_token.end(), token.begin(), token.end());
+    EXPECT_EQ(*second, with_token) << "after the challenge: request plus the learned token";
+
+    // A later 9-byte 0x00 datagram from the peer is a challenge too: consumed, its token wins.
+    std::vector<std::byte> const newer{std::byte{0xA1}, std::byte{0xB2}, std::byte{0xC3},
+                                       std::byte{0xD4}, std::byte{0xE5}, std::byte{0xF6},
+                                       std::byte{0x07}, std::byte{0x18}};
+    raw_server.sendTo(querier->localPort(), withTrailer(0, newer));
+    for (int i = 0; i < 50; ++i) {
+        EXPECT_TRUE(querier->receive().empty()) << "a later challenge surfaced as a Datagram";
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    querier->sendQuery(request);
+    std::optional<std::vector<std::byte>> const third = raw_server.recv();
+    ASSERT_TRUE(third.has_value());
+    std::vector<std::byte> with_newer = request;
+    with_newer.insert(with_newer.end(), newer.begin(), newer.end());
+    EXPECT_EQ(*third, with_newer) << "the later challenge's token replaces the learned one";
+}
+
+TEST(UdpChannelTest, SendQueryViolatingItsPreconditionSendsNothing) {
+    std::unique_ptr<UdpChannel> querier;
+    RawSocket raw_server;
+    try {
+        querier = std::make_unique<UdpChannel>(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    ASSERT_TRUE(raw_server.open());
+    querier->connectTo("127.0.0.1", raw_server.port());
+
+    std::vector<std::byte> too_long =
+        payloadOf(k_max_datagram_bytes - k_transport_trailer_bytes + 1, 2);
+    too_long[0] = std::byte{k_answered_query_byte};
+    std::vector<std::byte> fragment_tagged = payloadOf(4, 3);
+    fragment_tagged[0] = k_fragment_tag;
+    struct Case {
+        char const* name;
+        std::vector<std::byte> request;
+    };
+    for (Case const& c : {Case{"empty", {}}, Case{"over the datagram limit", too_long},
+                          Case{"fragment tag first", fragment_tagged}}) {
+        std::uint64_t const sent_before = querier->bytesSent();
+        querier->sendQuery(c.request);
+        EXPECT_FALSE(raw_server.recv().has_value()) << c.name << ": a datagram went out";
+        EXPECT_EQ(querier->bytesSent(), sent_before) << c.name;
+    }
+
+    // Boundary: a request that just fits with the trailer goes out as one datagram.
+    std::vector<std::byte> at_limit =
+        payloadOf(k_max_datagram_bytes - k_transport_trailer_bytes, 4);
+    at_limit[0] = std::byte{k_answered_query_byte};
+    querier->sendQuery(at_limit);
+    std::optional<std::vector<std::byte>> const got = raw_server.recv();
+    ASSERT_TRUE(got.has_value()) << "a request at the limit was not sent";
+    EXPECT_EQ(got->size(), k_max_datagram_bytes);
 }
 
 }  // namespace

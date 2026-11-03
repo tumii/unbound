@@ -957,7 +957,6 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     // the overview itself reads the host's live authoritative world on every query.
     OverviewTerrain const overview_terrain =
         buildOverviewTerrain(*map, k_overview_terrain_cells, k_overview_terrain_cells);
-    // ISSUE 26-10-26-01 Out-of-band terrain query is a reflection amplifier
     std::vector<std::byte> const overview_terrain_bytes = encodeOverviewTerrain(overview_terrain);
     link.setQueryResponder(
         static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, map] {
@@ -2125,7 +2124,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // authoritative world on every query.
     OverviewTerrain const overview_terrain =
         buildOverviewTerrain(*map, k_overview_terrain_cells, k_overview_terrain_cells);
-    // ISSUE 26-10-26-01 Out-of-band terrain query is a reflection amplifier
     std::vector<std::byte> const overview_terrain_bytes = encodeOverviewTerrain(overview_terrain);
     link.setQueryResponder(
         static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, map] {
