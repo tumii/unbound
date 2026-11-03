@@ -458,6 +458,7 @@ cc_library(
     hdrs = ["human_arm_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":speed_lance_pose",
         ":arm_chain",
         ":arm_ready",
         ":body_motion",
