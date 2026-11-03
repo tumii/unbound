@@ -18,6 +18,17 @@ cc_library(
 )
 
 cc_library(
+    name = "speed_lance",
+    hdrs = ["weapon/speed_lance.hpp"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
+cc_library(
     name = "weapon",
     hdrs = [
         "weapon/round_size.hpp",
