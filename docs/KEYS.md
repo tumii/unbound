@@ -151,15 +151,19 @@ use / \ or !; names match by any part
 /mode  list the modes
 /record [start [low|high] | stop]
 /forfeit  give up your duel slot in warmup
+/ready  toggle your ready in warmup
 /force map <map>
 /force mode <mode>
 /force restart
+/force ready
 /force bot spawn <team> <count> [l|m|h]
 /force <player> kick|spec|core|deep|merc
 ```
 
 `/record` reports, starts or stops a recording on the host; local play answers
-"local play does not record". Every player may run `/force`. `core`, `deep`
+"local play does not record". `/ready` and `/force ready` work in warmup only; every
+ready change is broadcast with the tally; local play answers "local play starts
+without ready". Every player may run `/force`. `core`, `deep`
 and `merc` are teams 1, 2 and 0; a team the mode does not play is refused.
 
 Kill-cam: playback keys, the spectator camera and view keys, RMB, the wheel and

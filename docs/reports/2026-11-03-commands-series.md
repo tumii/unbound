@@ -1,6 +1,6 @@
 # Run log: commands series (2026-11-03)
 
-Next: D5, O1
+Next: D6, O2
 
 Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-maps, commands-4-ready-state, commands-5-ready-commands, commands-6-countdown-event, commands-7-ready-gate, commands-9-vote. Plans 3 and 8 of the series were not ready at the start.
 
@@ -10,8 +10,11 @@ Plans, in run order: default-drop-duel, commands-1-force, commands-2-internal-ma
 - D2: Merges go around your uncommitted `docs/backlog/` edits, as answered in the speed lance run: no merge touches `docs/backlog/`.
 - D3: Commands-6-countdown-event ran no art critic: the scene viewer cannot show match banners, and nothing emits the countdown until plan 7, whose P-MOD-47 covers the banners. Merges also went around an uncommitted edit of `PLAN-wrist-laser-reload.md` on `main` (planner work, touched by no merge).
 - D4: Commands-5-ready-commands waits for commands-2 to merge, though its own dependencies (1 and 4) have landed: both edit `chat_commands`, `game_host` and `app/session.cpp`.
+- D5: Commands-7-ready-gate and commands-9-vote run in parallel after plan 5: they share only `game_host` test files; the later one merges `main` into its branch if they conflict.
 
 ## Open points for the developer
+
+- O1: Plan 9 asks for a backlog item "restrict `/force` once authentication exists" (today every player may run every `/force` and `/dev_test_map`, as you decided). `docs/backlog/` is yours, so I did not write it; add it if you want it tracked.
 
 ## Plans
 
@@ -39,3 +42,8 @@ Checklist: STATUS touched (Game modes, match flow: ready bullet); issues unchang
 `maps/internal_maps.txt` marks cave_stress, rolling_hills_1600x1600, testbed and tutorial internal: a server config may still start on one, `/map` and `/force map` see only the listed maps, and the unlisted `/dev_test_map` reaches all. One review round, nits only; `/dev_test_map` has no permission gate, like every command (ISSUE 26-09-15-15 stays open).
 MERGED 30b2772, 540 unit + 2 smoke.
 Checklist: STATUS touched (Server, admission, commands: internal maps); issues unchanged (26-09-15-15 stays open); PLAYTEST touched (9 internal-map steps moved to `/dev_test_map`, P-MOD-44 added); KEYS unchanged (`/dev_test_map` is undocumented by design); MAP touched (`world` leaves: map catalogue); plan deleted; worktree and branch removed; no journals.
+
+### commands-5-ready-commands
+`/ready` toggles a player's ready in warmup and `/force ready` passes the warmup; `GameHost` broadcasts each change with the per-team tally, and local play answers "local play starts without ready". One review round, nits only. The local-play answer has no test seam and rests on P-MOD-46.
+MERGED 7303219, 540 unit + 2 smoke.
+Checklist: STATUS touched (Game modes, match flow: ready commands); issues unchanged (none filed or closed); PLAYTEST touched (P-MOD-46 added); KEYS touched (help list gains `/ready` and `/force ready`, ready sentence); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
