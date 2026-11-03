@@ -20,11 +20,11 @@
 #include "unbound/common/weapon/weapons.hpp"            // for k_weapons, WeaponDescription
 #include "unbound/game/damage.hpp"                      // for blastCentreHitpoints
 #include "unbound/game/shield.hpp"                      // for k_shield_max_hitpoints
+#include "unbound/game/weapon_ttk.hpp"                  // for directHit, timeToKill
 #include "unbound/kinematics/explosion.hpp"             // for k_explosion_full_falloff_fraction
 #include "unbound/kinematics/jet_ground_effect.hpp"     // for k_jet_ground_effect_range_mm
 #include "unbound/kinematics/suit.hpp"                  // for thrustAccel, dashImpulse
 #include "unbound/kinematics/tuning.hpp"                // for k_gravity, k_ski_layer
-#include "unbound/kinematics/weapon_ttk.hpp"            // for directHit, timeToKill
 
 namespace unbound {
 namespace {
