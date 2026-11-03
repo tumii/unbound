@@ -252,12 +252,15 @@ struct ModelRenderResult {
 //                                 per suit, unbound/game/deployable_choice.hpp);
 //                                 "default_deployable" is `armItemToken(defaultDeployable())`.
 //   POST /query                  body "ip[:port]" -> ask that server who it
-//                                 is (k_server_info)
+//                                 is (k_server_info); two round trips: the
+//                                 token challenge, then the answer
 //   POST /overview                body "ip[:port]" -> that server's live overview
 //                                 (k_overview) as JSON {"ok":true,...} or
-//                                 {"ok":false,"error":"..."}; ~200 ms budget
+//                                 {"ok":false,"error":"..."}; ~400 ms budget (two
+//                                 round trips: the token challenge, then the answer)
 //   POST /overview_terrain        body "ip[:port]" -> its once-per-map shading
-//                                 (k_overview_terrain) as JSON; ~400 ms budget
+//                                 (k_overview_terrain) as JSON; ~400 ms budget (two
+//                                 round trips: the token challenge, then the answer)
 //   GET  /replays                the replays directory's listing, JSON
 //                                 {"ok":true,"dir":"<replays dir>","replays":[...]}, one object
 //                                 per regular file whose name passes isReplayFileName:

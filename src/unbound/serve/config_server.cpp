@@ -536,8 +536,32 @@ void splitAddress(std::string const& address, int default_port, std::string* hos
     if (*port <= 0 || *port > 65535) *port = default_port;
 }
 
-// The Play tab's server query: fire a k_server_info_request at the address and
-// wait briefly for the out-of-band answer. Plain-text result for the page.
+// The out-of-band wait loop every panel query shares: sends `request` through sendQuery before the
+// first 10 ms poll and again every 5th poll while no `want` reply has arrived (the first send only
+// draws the server's token challenge, which the channel learns inside receive()), for at most
+// `budget_polls` polls. Returns `on_reply`'s result for the first `want` datagram it decodes, or
+// nullopt when the budget runs out; a datagram `on_reply` throws on is skipped as stray.
+std::optional<std::string> awaitQueryReply(
+    UdpChannel& channel, std::vector<std::byte> const& request, MessageType want, int budget_polls,
+    std::function<std::string(std::vector<std::byte> const&)> const& on_reply) {
+    constexpr int k_resend_every_polls = 5;
+    for (int i = 0; i < budget_polls; ++i) {
+        if (i % k_resend_every_polls == 0) channel.sendQuery(request);
+        for (auto const& [from, datagram] : channel.receive()) {
+            try {
+                if (messageType(datagram) != want) continue;
+                return on_reply(datagram);
+            } catch (std::exception const&) {
+                // stray datagram: keep waiting
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return std::nullopt;
+}
+
+// The Play tab's server query: ask the address for k_server_info through awaitQueryReply (~400ms
+// budget, two round trips). Plain-text result for the page.
 std::string queryGameServer(std::string const& address, int default_port) {
     std::string host;
     int port = 0;
@@ -546,18 +570,12 @@ std::string queryGameServer(std::string const& address, int default_port) {
     try {
         UdpChannel channel;
         channel.connectTo(host, static_cast<std::uint16_t>(port));
-        channel.send(encodeServerInfoRequest());
-        for (int i = 0; i < 40; ++i) {  // ~400ms budget
-            for (auto const& [from, datagram] : channel.receive()) {
-                try {
-                    if (messageType(datagram) != MessageType::k_server_info) continue;
-                    return serverInfoText(decodeServerInfo(datagram));
-                } catch (std::exception const&) {
-                    // stray datagram: keep waiting
-                }
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        std::optional<std::string> const text =
+            awaitQueryReply(channel, encodeServerInfoRequest(), MessageType::k_server_info,
+                            /*budget_polls=*/40, [](std::vector<std::byte> const& datagram) {
+                                return serverInfoText(decodeServerInfo(datagram));
+                            });
+        if (text) return *text;
         return "offline: no answer from " + host + ":" + std::to_string(port) + "\n";
     } catch (std::exception const& e) {
         return std::string("query failed: ") + e.what() + "\n";
@@ -695,10 +713,9 @@ std::string overviewFailureJson(std::string error_text) {
     return "{\"ok\":false,\"error\":" + jsonString(error_text) + "}";
 }
 
-// Shared by queryOverview/queryOverviewTerrain: splitAddress + the same out-of-band wait loop
-// queryGameServer uses, generalized over the request/reply message types and a decode-to-JSON
-// callback so each caller only names its own wire pair. `budget_polls` * 10ms is the wait budget
-// (20 => ~200ms for /overview, 40 => ~400ms for /overview_terrain, matching /query's own).
+// Shared by queryOverview/queryOverviewTerrain: splitAddress + awaitQueryReply, generalized over
+// the request/reply message types and a decode-to-JSON callback so each caller only names its own
+// wire pair. `budget_polls` * 10ms is the wait budget (40 => ~400ms for both, matching /query's).
 std::string queryOutOfBand(
     std::string const& address, int default_port, std::vector<std::byte> const& request,
     MessageType want, int budget_polls,
@@ -710,18 +727,9 @@ std::string queryOutOfBand(
     try {
         UdpChannel channel;
         channel.connectTo(host, static_cast<std::uint16_t>(port));
-        channel.send(request);
-        for (int i = 0; i < budget_polls; ++i) {
-            for (auto const& [from, datagram] : channel.receive()) {
-                try {
-                    if (messageType(datagram) != want) continue;
-                    return on_reply(datagram);
-                } catch (std::exception const&) {
-                    // stray datagram: keep waiting
-                }
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        std::optional<std::string> const json =
+            awaitQueryReply(channel, request, want, budget_polls, on_reply);
+        if (json) return *json;
         return overviewFailureJson("offline: no answer from " + host + ":" + std::to_string(port));
     } catch (std::exception const& e) {
         return overviewFailureJson(std::string("query failed: ") + e.what());
@@ -730,7 +738,7 @@ std::string queryOutOfBand(
 
 std::string queryOverview(std::string const& address, int default_port) {
     return queryOutOfBand(address, default_port, encodeOverviewRequest(), MessageType::k_overview,
-                          /*budget_polls=*/20, [](std::vector<std::byte> const& datagram) {
+                          /*budget_polls=*/40, [](std::vector<std::byte> const& datagram) {
                               return overviewJson(decodeOverview(datagram));
                           });
 }
