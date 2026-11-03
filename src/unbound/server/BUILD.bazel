@@ -60,6 +60,24 @@ cc_library(
     ],
 )
 
+# A running vote's ballots, counts and verdict; pure, no deps beyond std.
+cc_library(
+    name = "vote",
+    srcs = ["vote.cpp"],
+    hdrs = ["vote.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "vote_test",
+    srcs = ["vote_test.cc"],
+    deps = [
+        ":vote",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The session thread's bot roster: entries, caps, the suit rotation and the config seed.
 cc_library(
     name = "bot_roster",
@@ -116,6 +134,7 @@ cc_test(
         "//unbound/common:suit",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
+        "//src/unbound/world:team_palette",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -133,6 +152,7 @@ cc_library(
         ":chat_commands",
         ":game_server",
         ":server_command",
+        ":vote",
         "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/net",
@@ -171,6 +191,7 @@ cc_test(
         ":bot_roster",
         ":game_host",
         ":server_command",
+        ":vote",
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",

@@ -64,7 +64,7 @@ struct PlayerResolution {
 /// \brief The `/help` reply: every user-facing command with its arguments, one per line, each at
 ///   most 48 bytes. The first line names the three prefixes. Never lists a command that
 ///   runChatCommand answers with "unknown command".
-inline constexpr std::array<std::string_view, 13> k_chat_command_help = {
+inline constexpr std::array<std::string_view, 14> k_chat_command_help = {
     "use / \\ or !; names match by any part",
     "/help  this list",
     "/map [<map>]  list the maps",
@@ -72,10 +72,11 @@ inline constexpr std::array<std::string_view, 13> k_chat_command_help = {
     "/record [start [low|high] | stop]",
     "/forfeit  give up your duel slot in warmup",
     "/ready  toggle your ready in warmup",
-    "/force map <map>",
-    "/force mode <mode>",
-    "/force restart",
-    "/force ready",
+    "/vote <map> [<mode>]",
+    "/vote <player> kick|spec|core|deep|merc",
+    "/y /yes or /n /no  vote",
+    "/force map <map> | mode <mode>",
+    "/force restart | ready",
     "/force bot spawn <team> <count> [l|m|h]",
     "/force <player> kick|spec|core|deep|merc",
 };
@@ -157,11 +158,27 @@ inline constexpr std::array<std::string_view, 13> k_chat_command_help = {
 ///         (checked before the needle is resolved); unresolved: resolvePlayer's lines; chosen
 ///         player's team == t: "<name> is already on <TEAM>"; else MoveTeamCommand{id, t} and
 ///         "moving <name> to <TEAM>". Bots and spectators may be moved.
+///   - "vote": no args: lines "usage: /vote <map> [<mode>]", "usage: /vote <player>
+///     kick|spec|core|deep|merc", no command. With at least 2 args and a last arg that is an
+///     action word (kick, spec, core, deep, merc): the player form, checked exactly as /force's
+///     player form (same refusal lines in the same order); accepted it yields CallVoteCommand
+///     {context.sender, the KickCommand / SpectateCommand / MoveTeamCommand /force would yield,
+///     question} and no lines, the question being "kick <name>", "move <name> to spectators" or
+///     "move <name> to <TEAM>" (<name> the chosen player's name). Otherwise the map form: more
+///     than 2 args: "usage: /vote <map> [<mode>]". args[0] through matchMapNames over
+///     `map_names`: several: "matches: …" (as /force map), none: "no map matches '<needle>'".
+///     args[1], when given, through matchMapNames over the nine modeNames: several: "matches:
+///     …", none: "no mode matches '<needle>'"; slice_wars (whatever map_hosts_slice_wars says):
+///     "slice_wars cannot be voted; use /force mode". Accepted: CallVoteCommand{context.sender,
+///     ChangeMapCommand{stem, mode}, "map <stem> (<mode name>)"} and no lines, `mode` unset when
+///     args[1] is absent or names the current mode (the question then names the current mode).
+///   - "y", "yes": CastVoteCommand{context.sender, true}; "n", "no":
+///     CastVoteCommand{context.sender, false}; args ignored; no lines.
 ///   - anything else, including "": "unknown command /<name>; see /help" (the name as parsed,
 ///     lower case).
 ///   Exactly one of: a non-empty `lines` with no command (a refusal or a listing), a non-empty
-///   `lines` with a command, or ("forfeit", "ready", "force ready" only) an empty `lines` with a
-///   command.
+///   `lines` with a command, or ("forfeit", "ready", "force ready", "vote", "y", "yes", "n", "no"
+///   only) an empty `lines` with a command.
 /// \todo ISSUE 26-09-15-15 Chat /map admin rights and stale overview after /map
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);

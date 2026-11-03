@@ -21,6 +21,7 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
+#include "src/unbound/server/vote.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_catalog.hpp"
@@ -88,6 +89,18 @@ inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible 
 ///     whole seconds, at least 1. An accepted line takes routeChatOrCommand as before. The host's
 ///     own ego (postLocalChat) is not rate-limited here. A joiner's cooldown lives as long as its
 ///     peer slot.
+///   - Votes: a /vote, /y, /yes, /n or /no line (from a joiner or postLocalChat) runs the vote
+///     held here (handleVoteCommand, settleVote); its call, ballot and result lines are broadcast
+///     server chat lines, and a passed vote's proposal is queued for takePendingCommands as the
+///     matching /force command, from the caller. One vote at a time; voteRunning() tells.
+///     Every vote line is clamped to k_max_chat_text_bytes. Broadcast (deliverChat,
+///     k_server_chat_agent_id, ChatScope::k_all): the call "<caller> called a vote: <question>;
+///     /y or /n (<yes>/<needed> yes)"; a ballot "<name> votes yes: <yes>/<needed> yes, <no> no"
+///     (or "votes no: …"); "vote passed: <question>"; "vote failed: <question>"; "vote
+///     cancelled: <question>" (changeMap). Private (deliverPrivateChat): "a vote is running:
+///     <question>" (the running one's) to a caller while a vote runs, "no vote is running" to a
+///     voter without one. Names are the ones commandPlayers() lists; the counts are countVote's
+///     over the eligible voters (commandPlayers() ids without is_bot) after the call or ballot.
 ///   - Chat backlog: a Hello gets the recent all-scope lines, plus the team lines a joiner that
 ///     already has an id may see (chatVisibleTo). When a joiner's agent id is first assigned (after
 ///     its pending team is applied), it gets the recent k_team lines chatVisibleTo it, oldest
@@ -292,6 +305,8 @@ class GameHost {
     ///   tick, same generation), so a client adopts whichever arrives first and ignores the other
     ///   as stale. While the record feed is on, the convergent group for the new map is queued last
     ///   (see setRecordFeed).
+    ///   A running vote ends first, with "vote cancelled: <question>" broadcast (deliverChat,
+    ///   k_server_chat_agent_id, ChatScope::k_all).
     /// \pre Between ticks; `map_name` is the catalogue stem (no path, no extension).
     void changeMap(std::string map_name, GameMap map, WorldState initial);
 
@@ -343,10 +358,14 @@ class GameHost {
     /// \brief Every command a chat line produced since the last call, in arrival order, cleared on
     ///   read. Replaces takePendingMapChange.
     /// \detail Each entry carries the agent whose chat line produced it. Queued by
-    ///   postLocalChat/handleDatagram's k_chat case after the sender's private reply went out;
-    ///   GameHost never executes one itself (map I/O and the bot roster belong on the session
-    ///   thread).
+    ///   postLocalChat/handleDatagram's k_chat case after the sender's private reply went out, or
+    ///   by a passed vote (from its caller, see handleVoteCommand); GameHost never executes one
+    ///   itself (map I/O and the bot roster belong on the session thread).
     [[nodiscard]] std::vector<PendingCommand> takePendingCommands();
+
+    /// \brief Whether a vote is running (called through /vote, not yet passed, failed or
+    ///   cancelled).
+    [[nodiscard]] bool voteRunning() const { return m_vote.has_value(); }
 
     /// \brief The targetable players: the host ego (listen host only, is_host), every joiner
     ///   with an agent id (its identity name, else nameOf), and every other agent in the world
@@ -371,14 +390,20 @@ class GameHost {
     void poll();
 
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
-    /// \detail Runs whether or not any joiner is connected (broadcasts to no peer are no-ops on the
-    ///   link, but still reach the record feed, see setRecordFeed). `debug_out` is forwarded to
-    ///   `GameServer::tick`. Per joiner with an agent id, after its k_match_event messages: one
-    ///   k_hit_confirm carrying hitConfirmFor(events(), its id) when that is set; then, when
-    ///   `damageTakenBy(events(), its id, pool_after)` is set, that DamageTakenData as one
-    ///   k_damage_taken, both over its reliable stream, with pool_after = its agent's post-tick
-    ///   shield + armor (0 when its agent is not in state(), i.e. severity 1); no other joiner gets
-    ///   them and neither ever reaches the record feed.
+    /// \detail After the server tick and after m_ticks_since_start advances (so with the advanced
+    ///   tick's time: the idle close happens at the first tick where now - last_ballot_ns >=
+    ///   k_vote_idle_close_ns), and before the snapshots, the verdict of a running vote is
+    ///   taken once: it passes ("vote passed: <question>" broadcast, its proposal queued for
+    ///   takePendingCommands from the caller) or fails ("vote failed: <question>": 30 s,
+    ///   k_vote_idle_close_ns, after its last ballot, or when a leaver's departure leaves it
+    ///   unable to pass) as voteVerdict says. Runs whether or not any joiner is connected
+    ///   (broadcasts to no peer are no-ops on the link, but still reach the record feed, see
+    ///   setRecordFeed). `debug_out` is forwarded to `GameServer::tick`. Per joiner with an agent
+    ///   id, after its k_match_event messages: one k_hit_confirm carrying hitConfirmFor(events(),
+    ///   its id) when that is set; then, when `damageTakenBy(events(), its id, pool_after)` is set,
+    ///   that DamageTakenData as one k_damage_taken, both over its reliable stream, with pool_after
+    ///   = its agent's post-tick shield + armor (0 when its agent is not in state(), i.e. severity
+    ///   1); no other joiner gets them and neither ever reaches the record feed.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -589,7 +614,25 @@ class GameHost {
     // dispatches `text` via server/chat_commands.hpp's handleChatOrCommand, then either
     // deliverChat's routing (an ordinary line) or deliverPrivateChat + queueing the command onto
     // m_pending_commands (a command's reply). A refused (whitespace-only) line is a no-op.
+    // A CallVoteCommand or CastVoteCommand is handled here (handleVoteCommand) and never queued.
     void routeChatOrCommand(std::uint64_t from_agent, ChatScope scope, std::string_view text);
+    /// \brief Runs a vote command; every vote line is broadcast with deliverChat
+    ///   (k_server_chat_agent_id, ChatScope::k_all, clamped to k_max_chat_text_bytes).
+    /// \detail The eligible voters are the ids of commandPlayers() without is_bot; time is
+    ///   m_ticks_since_start * k_physics_tick_ns.
+    ///   - CallVoteCommand: while a vote runs, "a vote is running: <question>" (the running one's)
+    ///     goes privately to the caller and nothing else changes. Else the vote opens (openVote),
+    ///     "<caller> called a vote: <question>; /y or /n (<yes>/<needed> yes)" is broadcast and
+    ///     the verdict taken (settleVote).
+    ///   - CastVoteCommand: without a vote, "no vote is running" goes privately to the voter. Else
+    ///     withBallot, "<name> votes yes: <yes>/<needed> yes, <no> no" (or "votes no") is
+    ///     broadcast and the verdict taken. Names are the ones commandPlayers() lists.
+    void handleVoteCommand(ServerCommand const& command);
+    /// \brief Takes the running vote's verdict (voteVerdict over the eligible voters, now).
+    /// \detail k_passed: "vote passed: <question>" is broadcast, the vote ends, and the proposal is
+    ///   appended to m_pending_commands as PendingCommand{caller, proposal}. k_failed: "vote
+    ///   failed: <question>" is broadcast and the vote ends. k_open or no vote: nothing.
+    void settleVote();
     /// \brief Whether `agent_id` is in the world, owned by no joiner and not k_ego_agent_id.
     [[nodiscard]] bool isBot(std::uint64_t agent_id) const;
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
@@ -705,6 +748,14 @@ class GameHost {
     // See setMapCatalog.
     MapCatalog m_map_catalog;
     std::vector<PendingCommand> m_pending_commands;
+    // The running vote, if any (see handleVoteCommand).
+    struct RunningVote {
+        std::uint64_t caller = 0;
+        VoteProposal proposal;
+        std::string question;
+        VoteBallots ballots;
+    };
+    std::optional<RunningVote> m_vote;
     std::size_t m_command_bot_count = 0;
     bool m_map_hosts_slice_wars = false;
     std::uint32_t m_mode_changes = 0;

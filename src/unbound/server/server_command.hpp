@@ -11,9 +11,11 @@
 
 namespace unbound {
 
-/// \brief Load the map `stem` from the catalogue and restart the match on it (`/map`).
+/// \brief Load the map `stem` from the catalogue and restart the match on it (`/force map`, a map
+///   vote); with `mode` set, switch to that mode on the new map as `/force mode` would.
 struct ChangeMapCommand {
     std::string stem;
+    std::optional<ModeKind> mode;  ///< unset = keep the current mode
 };
 
 /// \brief Switch the running match to `kind` on the current map (`/mode`).
@@ -69,10 +71,27 @@ struct RecordCommand {
     std::optional<replay::Fidelity> fidelity;  ///< k_start only; unset = the configured one
 };
 
+/// \brief What a vote may decide: the commands its `/force` twins queue.
+using VoteProposal = std::variant<ChangeMapCommand, KickCommand, SpectateCommand, MoveTeamCommand>;
+
+/// \brief Call a vote on `proposal` (`/vote`); `question` names it in every vote line.
+struct CallVoteCommand {
+    std::uint64_t caller = 0;
+    VoteProposal proposal;
+    std::string question;
+};
+
+/// \brief One ballot on the running vote (`/y`, `/yes`, `/n`, `/no`).
+struct CastVoteCommand {
+    std::uint64_t agent_id = 0;
+    bool yes = true;
+};
+
 /// \brief One resolved chat command, executed by the session thread between ticks.
-using ServerCommand = std::variant<ChangeMapCommand, SetModeCommand, RestartCommand,
-                                   SpawnBotsCommand, KickCommand, SpectateCommand, MoveTeamCommand,
-                                   RecordCommand, ForfeitCommand, ReadyCommand, ForceReadyCommand>;
+using ServerCommand =
+    std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, SpawnBotsCommand, KickCommand,
+                 SpectateCommand, MoveTeamCommand, RecordCommand, ForfeitCommand, ReadyCommand,
+                 ForceReadyCommand, CallVoteCommand, CastVoteCommand>;
 
 /// \brief A command awaiting execution on the session thread, with the agent that issued it
 ///   (the recipient of any execution-time reply).
