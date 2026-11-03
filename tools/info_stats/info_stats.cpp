@@ -154,7 +154,8 @@ void printSuit(suit::SuitDescription const& row) {
 ///   `peak_impulse` in kg·m/s. `impact_hp` is `directHit(type)->impact_hp`, for a melee-category
 ///   row `meleeHitArmorDamage(type)`, else 0; `blast_delay_s` is `directHit(type)->blast_delay` in
 ///   s, else 0; `shot_hp` is `shotHitpoints(type)`, for a melee-category row
-///   `meleeHitArmorDamage(type)`; `dps` is `sustainedDps(type)`. `to_kill` and `ttk_s` are arrays
+///   `meleeHitArmorDamage(type)`; `dps` is `sustainedDps(type)`; `splash_dps` is
+///   `sustainedSplashDps(type)`. `to_kill` and `ttk_s` are arrays
 ///   in `suit::k_suits` order: `hitsToKill(type, suit)` and `timeToKill(type, suit)` in s, -1 when
 ///   that is empty. `color` is `weapon::color(type)` as `"#rrggbb"` (alpha dropped). `graphed` is
 ///   `isSlotDamageRow(type)`; `shot_ticks` is `[shotTick(type, 0), ..., shotTick(type, N)]` with
@@ -238,6 +239,8 @@ void printWeapon(weapon::WeaponDescription const& row) {
                 static_cast<int>(melee ? meleeHitArmorDamage(row.type) : shotHitpoints(row.type)));
     printKey("dps");
     std::printf("%g, ", sustainedDps(row.type));
+    printKey("splash_dps");
+    std::printf("%g, ", sustainedSplashDps(row.type));
     Color const tint = weapon::color(row.type);
     printKey("color");
     std::printf("\"#%02x%02x%02x\", ", static_cast<unsigned>(tint.r), static_cast<unsigned>(tint.g),

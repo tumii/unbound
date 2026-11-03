@@ -678,7 +678,8 @@ def weapon_row(w, suit_count):
     per_projectile = w['impact_hp'] + w['blast_hp']
     force = w['hit_impulse'] + w['blast_push']
     cells = [name, TABLE_CATEGORIES.get(w['category'], esc(w['category'])),
-             number(w['dps'], 0) if w['dps'] else '']
+             number(w['dps'], 0) if w['dps'] else '',
+             number(w['splash_dps'], 0) if w['splash_dps'] else '']
     cells += [ttk(i)(w) for i in range(suit_count)]
     cells += [
         f'{number(w["speed_kmh"], 0)}&nbsp;km/h' if w['speed_kmh'] else '',
@@ -720,7 +721,7 @@ def payload_row(rows, suit_count):
 
 # ISSUE 26-10-31-01 Weapon table cells read blank without saying why
 def weapon_table(weapons, suits):
-    """The unified weapon table HTML: header Name, Cat, DpS, one `TTK <initial>` per suit of
+    """The unified weapon table HTML: header Name, Cat, DpS, Splash, one `TTK <initial>` per suit of
     `suits` (the first letter of its display_name, in order; L, M, H for the game's suits), V, R,
     RoF, DpP, FpP, Notes. One row per shown weapon outside the grenade and deployable groups, in
     this order: the `graph_rows` rows in matrix order, each as its SA, S, M, L weapons; then the
@@ -730,7 +731,7 @@ def weapon_table(weapons, suits):
     (`min–max` where they disagree; V blank). Cells are blank where the value is 0 or absent.
     Raises ValueError as `graph_rows` does."""
     initials = [s['display_name'][0] for s in suits]
-    heads = (['Name', 'Cat', 'DpS'] + [f'TTK {i}' for i in initials] +
+    heads = (['Name', 'Cat', 'DpS', 'Splash'] + [f'TTK {i}' for i in initials] +
              ['V', 'R', 'RoF', 'DpP', 'FpP', 'Notes'])
     body = []
     placed = set()
