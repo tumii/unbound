@@ -105,10 +105,17 @@ struct ForgetAgent {
 struct Forfeit {
     std::uint64_t agent_id = 0;
 };
+/// \brief Match action: `agent_id` declares itself ready (`ready` true) or not ready.
+struct SetReady {
+    std::uint64_t agent_id = 0;
+    bool ready = true;
+};
+/// \brief Match action: the warmup counts as ready whoever is ready (`/force ready`).
+struct ForceReady {};
 /// \brief A between-tick change to the match.
 using MatchAction =
     std::variant<SetModeRules, AssignTeam, AssignSpectator, AssignAutoTeam, ChooseAutoTeam,
-                 JoinQueue, LeaveQueue, RecordTeam, ForgetAgent, Forfeit>;
+                 JoinQueue, LeaveQueue, RecordTeam, ForgetAgent, Forfeit, SetReady, ForceReady>;
 
 /// \brief What the match reads besides its own state: the map and the world as it is now (after
 ///   the step, for stepMatch; between steps, for applyMatchAction).
@@ -217,13 +224,13 @@ struct MatchStep {
 ///        team_count entrants the next round starts once every duelist has a body (else it
 ///        waits); with fewer the match is abandoned (match_winner 0) and the same transition as
 ///        a finished match follows. That transition (a finished or abandoned round-based match,
-///        or any continuous one): warmup, scores = startingScores(rules); round-based also rotates
-///        the ladder (the duelists other than match_winner move to the back in ladder order; an
-///        abandoned match's winner 0 rotates every duelist), clears match over/winner and the round
-///        index; slice wars resets the owners to the initial front with ResetFlags and
-///        ClearDeployables; then RefillPouches. After a map end (map_over) it also resets the map:
-///        map_start_tick = now, matches_played 0, match_wins cleared, map_over and map_deciding
-///        false, map_winner 0.
+///        or any continuous one): warmup, `ready` cleared and `ready_forced` false, scores =
+///        startingScores(rules); round-based also rotates the ladder (the duelists other than
+///        match_winner move to the back in ladder order; an abandoned match's winner 0 rotates
+///        every duelist), clears match over/winner and the round index; slice wars resets the
+///        owners to the initial front with ResetFlags and ClearDeployables; then RefillPouches.
+///        After a map end (map_over) it also resets the map: map_start_tick = now, matches_played
+///        0, match_wins cleared, map_over and map_deciding false, map_winner 0.
 ///      Round start: phase live, phase_start_tick = round_start_tick = now, overtime cleared
 ///      (incl. spent flag), eliminations cleared, RefillPouches; round-based also announces
 ///      k_round_start (subject/other = the first two duelists or 0); on slice wars with a
@@ -253,7 +260,8 @@ struct MatchStep {
 ///     (subject the agent, winner_team the team, the current round index) is appended to
 ///     pending_events; a CHANGE of an existing record emits RemoveBody, a first record emits
 ///     SetBodyTeam, re-assigning the same team emits neither.
-///   - AssignSpectator: always; team k_spectator_team, pending k_team_joined, RemoveBody.
+///   - AssignSpectator: always; team k_spectator_team, pending k_team_joined, RemoveBody; the
+///     agent is erased from `ready`.
 ///   - ChooseAutoTeam: team_id 0 when team_count == 0 (parity untouched); else over teams
 ///     1..team_count the fewest (teamPopulation + occurrences in reserved), tie -> lowest score,
 ///     tie -> the tied team at index parity % tied (ascending ids), parity += 1 (only on that
@@ -261,7 +269,7 @@ struct MatchStep {
 ///   - AssignAutoTeam: ChooseAutoTeam({}) then AssignTeam with its answer; team_id = the team.
 ///   - JoinQueue: appended to the ladder unless already on it (then nothing changes); in a
 ///     round-based mode a fresh entrant is also AssignSpectator'd.
-///   - LeaveQueue: removed from the ladder and the eliminations; the team record stays.
+///   - LeaveQueue: removed from the ladder, the eliminations and `ready`; the team record stays.
 ///   - RecordTeam: team recorded (team 0 erases the record); no event, no edit.
 ///   - ForgetAgent: the team record erased; no event, no edit.
 ///   - Forfeit: accepted iff the mode is round-based, the phase is warmup, the agent is one
@@ -270,8 +278,38 @@ struct MatchStep {
 ///     ladder's back and nothing else changes (the next stepMatch's warmup promotion re-slots the
 ///     ladder: the forfeiter is AssignSpectator'd, the newcomer announced with k_up_next). Refused:
 ///     accepted false, next == prev, no edits.
+///   - SetReady: accepted iff prev.phase is warmup and readyCounts(prev, agent_id). ready true
+///     appends agent_id to `ready` unless it is there already; false erases it. Refused: accepted
+///     false, next == prev. No events, no edits.
+///   - ForceReady: accepted iff prev.phase is warmup; ready_forced = true. Refused as above.
 [[nodiscard]] MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
                                          MatchContext const& ctx);
+
+/// \brief Whether `agent_id` is in `match.ready`. Pure.
+[[nodiscard]] bool isReady(MatchState const& match, std::uint64_t agent_id);
+
+/// \brief Whether `agent_id` is a human whose readiness counts: on the ladder (`match.queue`) and
+///   teamOf(match, agent_id) is a counted team, i.e. 0 when rules.team_count == 0, else in
+///   [1, team_count]. A spectator (k_spectator_team) or a human without a team record in a team
+///   mode never counts. Pure.
+[[nodiscard]] bool readyCounts(MatchState const& match, std::uint64_t agent_id);
+
+/// \brief One counted team's ready standing.
+struct ReadyTally {
+    std::uint8_t team_id = 0;
+    std::uint32_t humans = 0;  ///< ladder entrants with readyCounts on this team
+    std::uint32_t ready = 0;   ///< of those, the ones isReady
+    [[nodiscard]] bool operator==(ReadyTally const&) const = default;
+};
+
+/// \brief One row per counted team that has at least one counting human, ascending team id
+///   (only team 0 in a teamless mode). A team without humans has no row. Pure.
+[[nodiscard]] std::vector<ReadyTally> readyTally(MatchState const& match);
+
+/// \brief Whether the warmup counts as ready: ready_forced, or every readyTally row has
+///   2 * ready > humans (a strict majority per team). True when there is no row (no counting
+///   human at all). Pure. Says nothing about the phase.
+[[nodiscard]] bool readyPassed(MatchState const& match);
 
 /// \brief The team of `agent_id` (0 when none is recorded).
 [[nodiscard]] std::uint8_t teamOf(MatchState const& match, std::uint64_t agent_id);
