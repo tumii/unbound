@@ -71,3 +71,8 @@ Checklist: STATUS touched (Weapons and flags: flag event origin); issues touched
 The event log and flag announcements now say "picked up" for a flag from the ground, "caught" and "intercepted" for flags taken in flight (part 3 emits those), name the timed return without a player, and show the host's own drops and throws. One review round, no defect, nits only. No art critic: the scene viewer cannot show the event log; P-MOD-52 covers it.
 MERGED f8e9bc8, 544 unit + 2 smoke.
 Checklist: STATUS touched (flag event origin bullet: the wording); issues touched (26-09-20-21 closed by the coder, no dangling code link; your `open-decisions-review.md` still links it; 26-11-03-23 no longer names `event_log.hpp`); PLAYTEST touched (P-MOD-52 added); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
+
+### flag-events-4a-longest-pass-stat
+The match stats now record each player's longest completed flag pass (a throw caught in the air by the thrower or a teammate, as hang time) in the match and map tables; it is not on the wire yet. One review round, no defect. The plan's `GameServer` smoke was deferred until the catch rule lands and no plan carried it, so it is filed (26-11-03-24) for the award plan.
+MERGED 9d3f0c9, 544 unit + 2 smoke.
+Checklist: STATUS touched (Match end and stats: longest pass); issues touched (26-11-03-24 filed and linked at `foldPass`); PLAYTEST unchanged (the award plan's step covers it); KEYS unchanged; MAP unchanged (types inside existing headers); plan deleted; worktree and branch removed; no journals.

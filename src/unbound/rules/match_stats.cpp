@@ -288,6 +288,7 @@ void foldCapture(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEven
 }
 
 /// \brief Step 4d of foldMatchStatsStep: a throw, a catch or a clearing event of flag `index`.
+// ISSUE 26-11-03-24 longest pass has no end-to-end test.
 void foldPass(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent const& event,
               std::size_t index, TickPoint now) {
     std::optional<FlagThrow>& last = tracker.memory.flag_throws[index];
