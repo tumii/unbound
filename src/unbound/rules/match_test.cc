@@ -745,14 +745,20 @@ TEST(StepMatchTest, FlagEventsMapToTheirAnnouncements) {
     EXPECT_EQ(out.events[3].winner_team, 2);
 }
 
-TEST(StepMatchTest, ADropOrThrowWithNoAgentAnnouncesNothing) {
+TEST(StepMatchTest, ADropOrThrowByAgentZeroIsAnnounced) {
     AnnounceFixture f;
     MatchStep const out =
         step(f.match,
              flagEvents({FlagEvent{.kind = FlagEventKind::k_dropped, .agent = 0, .flag_team = 1},
                          FlagEvent{.kind = FlagEventKind::k_thrown, .agent = 0, .flag_team = 2}}),
              f.map, f.world);
-    EXPECT_TRUE(out.events.empty());
+    ASSERT_EQ(out.events.size(), 2u);
+    EXPECT_EQ(out.events[0].kind, MatchEventKind::k_flag_dropped);
+    EXPECT_EQ(out.events[0].subject_agent, 0u);
+    EXPECT_EQ(out.events[0].detail, 0) << "dropped";
+    EXPECT_EQ(out.events[1].kind, MatchEventKind::k_flag_dropped);
+    EXPECT_EQ(out.events[1].subject_agent, 0u);
+    EXPECT_EQ(out.events[1].detail, 1) << "thrown";
 }
 
 TEST(StepMatchTest, FlagTakenCarriesTheGrabbersSpeed) {
@@ -768,6 +774,64 @@ TEST(StepMatchTest, FlagTakenCarriesTheGrabbersSpeed) {
     EXPECT_EQ(taken->subject_agent, 1u);
     EXPECT_EQ(taken->winner_team, 2);
     EXPECT_EQ(taken->value, 5000);
+}
+
+TEST(StepMatchTest, FlagTakenDetailNamesTheGrabOriginAndKeepsTheSpeed) {
+    AnnounceFixture f;
+    f.world.agents[0].live.body.velocity =
+        Vec3<ExactSpeed>{3000 * mm / s, 4000 * mm / s, 0 * mm / s};
+    MatchStep const reference =
+        step(f.match,
+             flagEvents({FlagEvent{.kind = FlagEventKind::k_grabbed, .agent = 1, .flag_team = 2}}),
+             f.map, f.world);
+    std::optional<MatchEventData> const ref_taken =
+        firstOf(reference.events, MatchEventKind::k_flag_taken);
+    ASSERT_TRUE(ref_taken.has_value());
+    struct Case {
+        FlagEventOrigin origin;
+        std::uint8_t detail;
+    };
+    for (Case const c : {Case{FlagEventOrigin::k_stand, 0}, Case{FlagEventOrigin::k_ground, 1},
+                         Case{FlagEventOrigin::k_air, 2}}) {
+        MatchStep const out = step(
+            f.match,
+            flagEvents({FlagEvent{
+                .kind = FlagEventKind::k_grabbed, .agent = 1, .flag_team = 2, .origin = c.origin}}),
+            f.map, f.world);
+        std::optional<MatchEventData> const taken =
+            firstOf(out.events, MatchEventKind::k_flag_taken);
+        ASSERT_TRUE(taken.has_value());
+        EXPECT_EQ(taken->detail, c.detail);
+        EXPECT_EQ(taken->subject_agent, 1u);
+        EXPECT_EQ(taken->value, ref_taken->value) << "the origin never changes the speed";
+    }
+}
+
+TEST(StepMatchTest, FlagReturnedDetailAndSubjectFollowTheReturnOrigin) {
+    AnnounceFixture f;
+    struct Case {
+        std::uint64_t agent;
+        FlagEventOrigin origin;
+        std::uint8_t detail;
+        std::uint64_t subject;
+    };
+    for (Case const c :
+         {Case{0, FlagEventOrigin::k_timer, 1, 0}, Case{0, FlagEventOrigin::k_ground, 0, 0},
+          Case{5, FlagEventOrigin::k_ground, 0, 5}, Case{5, FlagEventOrigin::k_air, 2, 5}}) {
+        MatchStep const out = step(f.match,
+                                   flagEvents({FlagEvent{.kind = FlagEventKind::k_returned,
+                                                         .agent = c.agent,
+                                                         .flag_team = 1,
+                                                         .origin = c.origin}}),
+                                   f.map, f.world);
+        std::optional<MatchEventData> const returned =
+            firstOf(out.events, MatchEventKind::k_flag_returned);
+        ASSERT_TRUE(returned.has_value());
+        EXPECT_EQ(returned->detail, c.detail) << static_cast<int>(c.origin) << " by " << c.agent;
+        EXPECT_EQ(returned->subject_agent, c.subject)
+            << static_cast<int>(c.origin) << " by " << c.agent;
+        EXPECT_EQ(returned->winner_team, 1);
+    }
 }
 
 TEST(StepMatchTest, FlagTakenByABodilessAgentHasSpeedZero) {

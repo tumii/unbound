@@ -3278,6 +3278,76 @@ TEST(GameServerTest, GrabRecordsTheGrabbersSpeedAsTheFlagTakenEventsValue) {
     EXPECT_NEAR(static_cast<double>(grab_event->value), speed_mm_s, 1.0);
 }
 
+// Smoke: the host's ego (agent 0) grabs the enemy flag from its stand, throws it and picks it up
+// from the ground; every step is announced with subject 0 and the detail naming its origin.
+TEST(GameServerTest, TheEgosGrabThrowAndPickupAreAnnouncedWithTheirOrigins) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+    WorldState initial;
+    initial.rules.slice = Slice{};
+    PlayerState ego = makeAgent(20000.0, 0.0);  // on team 2's stand
+    ego.spawn.agent_id = 0;
+    ego.spawn.team_id = 1;
+    PlayerState enemy = makeAgent(0.0, 10000.0);  // far from both stands
+    enemy.spawn.agent_id = 1;
+    enemy.spawn.team_id = 2;
+    initial.agents = {ego, enemy};
+
+    GameServer server(map, initial, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
+    server.setModeRules(rules);
+
+    std::vector<MatchEventData> seen;
+    auto const tick = [&] {
+        server.tick();
+        for (MatchEventData const& e : server.matchEvents()) {
+            if (e.kind == MatchEventKind::k_flag_taken || e.kind == MatchEventKind::k_flag_dropped)
+                seen.push_back(e);
+        }
+    };
+
+    tick();  // grabs team 2's flag from its stand
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, 0).has_value())
+        << "test setup: the ego must grab the flag";
+    ASSERT_EQ(seen.size(), 1u);
+    EXPECT_EQ(seen[0].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(seen[0].subject_agent, 0u);
+    EXPECT_EQ(seen[0].detail, 0) << "from the stand";
+
+    PlayerInputState in;
+    in.controls.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(15000), 0 * mm, 0 * mm};
+    in.intents.throw_held = true;
+    server.setInput(0, in);
+    for (int t = 0; t < 60; ++t) tick();
+    in.intents.throw_held = false;
+    server.setInput(0, in);
+    for (int t = 0; t < 200 && server.state().flags[1].live.phase != FlagPhase::k_dropped; ++t) {
+        tick();
+    }
+    ASSERT_EQ(server.state().flags[1].live.phase, FlagPhase::k_dropped)
+        << "test setup: the thrown flag must land";
+    ASSERT_EQ(seen.size(), 2u);
+    EXPECT_EQ(seen[1].kind, MatchEventKind::k_flag_dropped);
+    EXPECT_EQ(seen[1].subject_agent, 0u);
+    EXPECT_EQ(seen[1].detail, 1) << "thrown";
+
+    PlayerState at_flag = *agentById(server, 0);
+    at_flag.live.body.position = server.state().flags[1].live.position;
+    at_flag.live.body.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    server.resetAgent(0, at_flag);
+    server.setInput(0, PlayerInputState{});
+    tick();  // picks it up from the ground
+    ASSERT_EQ(seen.size(), 3u);
+    EXPECT_EQ(seen[2].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(seen[2].subject_agent, 0u);
+    EXPECT_EQ(seen[2].detail, 1) << "from the ground";
+}
+
 // The capture itself produces a k_flag_captured match event AND credits the capturer's own
 // stats row with one capture (server/game_server.hpp's PlayerStats doc).
 TEST(GameServerTest, CaptureProducesAFlagCapturedMatchEventAndCreditsTheCapturersStats) {

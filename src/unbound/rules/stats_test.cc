@@ -95,16 +95,31 @@ TEST(FoldStepStatsTest, AKillCreditsKillerAndVictimASuicideOnlyADeath) {
 TEST(FoldStepStatsTest, CapturesAndCreditedReturnsCountATimedReturnCreditsNobody) {
     StatsTable stats;
     WorldStepEvents events;
-    events.flags = {FlagEvent{.kind = FlagEventKind::k_captured, .agent = 1},
-                    FlagEvent{.kind = FlagEventKind::k_returned, .agent = 2},
-                    FlagEvent{.kind = FlagEventKind::k_returned, .agent = 0},
-                    FlagEvent{.kind = FlagEventKind::k_grabbed, .agent = 3}};
+    events.flags = {
+        FlagEvent{.kind = FlagEventKind::k_captured, .agent = 1},
+        FlagEvent{.kind = FlagEventKind::k_returned, .agent = 2},
+        FlagEvent{
+            .kind = FlagEventKind::k_returned, .agent = 0, .origin = FlagEventOrigin::k_timer},
+        FlagEvent{.kind = FlagEventKind::k_grabbed, .agent = 3}};
     foldStepStats(stats, events, {});
     EXPECT_EQ(stats[1].captures, 1);
     EXPECT_EQ(stats[2].returns, 1);
     EXPECT_FALSE(stats.contains(0)) << "a timed return names nobody";
     EXPECT_EQ(stats[3].captures, 0);
     EXPECT_EQ(stats[3].returns, 0);
+}
+
+TEST(FoldStepStatsTest, AnAgentZeroReturnCreditsAgentZeroATimedOneDoesNot) {
+    StatsTable stats;
+    WorldStepEvents events;
+    events.flags = {
+        FlagEvent{
+            .kind = FlagEventKind::k_returned, .agent = 0, .origin = FlagEventOrigin::k_ground},
+        FlagEvent{
+            .kind = FlagEventKind::k_returned, .agent = 0, .origin = FlagEventOrigin::k_timer}};
+    foldStepStats(stats, events, {});
+    ASSERT_TRUE(stats.contains(0));
+    EXPECT_EQ(stats[0].returns, 1) << "the ground return counts, the timed one does not";
 }
 
 TEST(FoldStepStatsTest, TopSpeedKeepsTheMaximumOverSteps) {
