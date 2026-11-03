@@ -11,7 +11,8 @@
 #include "unbound/common/weapon/weapons.hpp"
 
 // What a weapon deals on direct hits under one reference condition: shooter and target at rest,
-// point-blank (relative speed = launch_speed), every pellet a centre-mass direct hit, the target
+// impact damage at relative speed = launch_speed (point-blank; a fused row keeps this value at its
+// arming range, see `directHit`), every pellet a centre-mass direct hit, the target
 // spawned with full shield and armor, firing from a ready slot (full magazine, spin 0, cooldown 0,
 // no switch) as a perfect refire: an automatic row's trigger held, a semi-automatic row's trigger
 // pressed again on every tick the slot is ready (the sim fires a semi-automatic row only on a
@@ -29,10 +30,11 @@ inline constexpr std::int64_t k_weapon_tick_ns = 10'000'000;
 /// \brief What one pellet of a weapon deals on a centre-mass direct hit, split the way the sim
 ///   applies it.
 struct DirectHit {
-    std::int32_t impact_hp = 0;  ///< the direct hit, applied on the hit tick
+    std::int32_t impact_hp = 0;  ///< the direct hit at launch speed, applied on the hit tick
     std::int32_t blast_hp = 0;   ///< the blast at falloff 1; 0 for a row without weapon::Explosion
     NanosecondI64 impact_delay = 0 * ns;  ///< shot to hit: Fuse::arm_delay of a fused row, else 0.
-                                          ///< The shortest flight at which the round can hit armed.
+                                          ///< The shortest flight at which the round can hit
+                                          ///< armed; `impact_hp` ignores that flight's drag.
     NanosecondI64 blast_delay = 0 * ns;   ///< hit to blast: Fuse::fuse_after_impact of a sticky
                                           ///< row, else 0
     std::uint8_t pellets = 0;             ///< weapon::describe(t).firing.pellets
@@ -68,12 +70,15 @@ struct DirectHit {
 ///   an Explosion. With a `fuse = extension<weapon::Fuse>(t)`, `impact_delay` is `fuse->arm_delay`,
 ///   and `blast_delay` is `fuse->fuse_after_impact` when `describe(t).behavior == k_sticky`, else
 ///   0; both 0 without a Fuse. A hit before arming bounces off, so a round with an arming delay
-///   models a target at exactly arming range, the earliest it can hit: impact and blast land
-///   together on the arming tick. Falloff 1 holds because a centre-mass contact point lies within
+///   takes its timing from a target at exactly arming range, the earliest it can hit: impact and
+///   blast land together on the arming tick. Its `impact_hp` stays the launch-speed value: air
+///   drag lowers the real armed hit, which does not change the shot count on today's rows.
+///   Falloff 1 holds because a centre-mass contact point lies within
 ///   `k_explosion_full_falloff_fraction` of R of the feet point for every suit (the leaf test
 ///   checks `sqrt(radius^2 + (height/2)^2) <= k_explosion_full_falloff_fraction * R` for every
 ///   modelled exploding row and suit). Pure.
 /// \pre `t < weapon::WeaponType::k_count`.
+/// \todo ISSUE 26-11-03-04 Mortar's direct hit at arming range is below the model's
 [[nodiscard]] std::optional<DirectHit> directHit(weapon::WeaponType t);
 
 /// \brief `pellets * (impact_hp + blast_hp)` of `directHit(t)`; 0 when that is empty. Pure.
@@ -131,12 +136,12 @@ struct DirectHit {
 ///   `ceil(blast_delay / tick)` after those; within one tick impacts before blasts. The result is
 ///   the first tick armor reaches 0, times the tick. The walk ends at the last event of the shot
 ///   after the `hitsToKill(t, suit)`-th, because the timed order can move which instance straddles
-///   the shield; every shot hitting by then counts, and the result is empty if armor is left. With
-///   a reduction of 0 this equals the first tick the cumulative damage reaches
-///   `killHitpoints(suit)`, so without a blast delay it is
-///   `(shotTick(t, hitsToKill(t, suit) - 1) + ceil(impact_delay / tick)) * tick`, and with one it
-///   is at most that plus `ceil(blast_delay / tick) * tick`, because impacts of later shots can
-///   land before earlier blasts. For `k_melee`:
+///   the shield; every shot hitting by then counts, and the result is empty if armor is left.
+///   Without a blast delay the timed order is `hitsToKill`'s walk at any reduction, so the result
+///   is `(shotTick(t, hitsToKill(t, suit) - 1) + ceil(impact_delay / tick)) * tick`. With one,
+///   impacts of later shots can land before earlier blasts; on today's rows the result is at most
+///   that plus `ceil(blast_delay / tick) * tick`, which is no general bound (ISSUE 26-11-03-00).
+///   For `k_melee`:
 ///   `(hitsToKill(k_melee, suit) - 1) * ceil(meleeCooldown(k_melee) / tick) * tick`, the first
 ///   swing landing on tick 0 and the shield ignored. Empty for `k_shock_lance` and `k_railgun`.
 ///   Shield regeneration never enters: for every slot row

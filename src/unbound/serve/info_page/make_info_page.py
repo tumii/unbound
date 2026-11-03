@@ -518,8 +518,9 @@ def pattern_ttk(weapon, suit, shield, tick_s):
     """Seconds until `weapon` (every projectile hits, distance 0) kills `suit` from full `shield`
     and full `suit['armor']`: shot k deals `pellets` separate impacts of impact_hp
     impact_delay_ticks after its tick and, when blast_hp > 0, `pellets` separate blasts of blast_hp
-    blast_delay_ticks after those, impacts first within a tick. Each instance goes to the shield first; what overflows loses
-    suit['armor_damage_reduction'], at least 0, and comes off armor. The result is the first event
+    blast_delay_ticks after those, impacts first within a tick. Each instance goes to the shield
+    first; what overflows loses suit['armor_damage_reduction'], at least 0, and comes off armor.
+    The result is the first event
     tick on which armor reaches 0, times tick_s; None when no instance exceeds the reduction, or
     the schedule has fewer than two entries."""
     schedule = weapon['shot_ticks']
