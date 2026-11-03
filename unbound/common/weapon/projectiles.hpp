@@ -118,8 +118,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .color = Color{255, 51, 204, 255},
          .radius = 50.0 * mm},
         {//
-         // radius: the flag pole's radius. 10 kg, double drag and no bounce. No color: the team
-         // decides.
+         // radius: the flag pole's radius. 10 kg, no bounce; drag ten times the grenade's. No
+         // color: the team decides.
          .type = ProjectileType::k_flag,
          .name = "flag",
          .display_name = "Flag",
@@ -127,7 +127,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .radius = 40.0 * mm,
          .mass = 10.0 * kg,
          .restitution = 0.0,
-         .air_drag = 2e-5 / mm},
+         .air_drag = 1e-5 / mm},
         {//
          // radius: a part's radius at the muzzle (it grows with the distance flown, see
          // kinematics::projectileRadius). The mass is read only by the direct-hit rule on
