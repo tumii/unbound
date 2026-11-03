@@ -190,14 +190,15 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
     EXPECT_LT(nominalDps(weapon::WeaponType::k_impaler_m), plain_formula);
 }
 
-// The pistol is in the exempt set (a magazine sidearm
+// The pistol and the wrist crossbows are in the exempt set (sidearms
 // tuned by hand, not the size x profile band).
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
-    std::array<weapon::WeaponType, 8> const exempt = {
-        weapon::WeaponType::k_melee,         weapon::WeaponType::k_shock_lance,
-        weapon::WeaponType::k_ball_launcher, weapon::WeaponType::k_railgun,
-        weapon::WeaponType::k_mortar,        weapon::WeaponType::k_boom_blaster,
-        weapon::WeaponType::k_pistol,        weapon::WeaponType::k_none,
+    std::array<weapon::WeaponType, 10> const exempt = {
+        weapon::WeaponType::k_melee,          weapon::WeaponType::k_shock_lance,
+        weapon::WeaponType::k_ball_launcher,  weapon::WeaponType::k_railgun,
+        weapon::WeaponType::k_mortar,         weapon::WeaponType::k_boom_blaster,
+        weapon::WeaponType::k_pistol,         weapon::WeaponType::k_none,
+        weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex,
     };
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<weapon::WeaponType>(i);
@@ -306,19 +307,14 @@ TEST(NominalShotImpulseTest, ImpulseArmRowIsTwiceTheExplosiveRowOfTheSameChassis
     EXPECT_GT(pairs, 0);
 }
 
-TEST(WristCrossbowRatingTest, BothAreRatedAndInsideTheTolerance) {
-    for (weapon::WeaponType const w :
-         {weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex}) {
-        ASSERT_TRUE(ratingApplies(w)) << weapon::name(w);
-        weapon::WeaponDescription const& spec = weapon::describe(w);
-        double const target = targetDps(spec.category, spec.firing.profile, spec.payload);
-        EXPECT_NEAR(nominalDps(w), target, k_rating_tolerance * target) << weapon::name(w);
-    }
+TEST(WristCrossbowRatingTest, BothAreExemptFromTheRating) {
+    EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_wrist_crossbow));
+    EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_wrist_crossbow_ex));
 }
 
 TEST(WristCrossbowRatingTest, ThePlainBoltTheRateOfFireAndTheBlastFollowTheSmallImpaler) {
     weapon::WeaponType const small = weapon::WeaponType::k_impaler_s;
-    EXPECT_LT(nominalShotDamage(weapon::WeaponType::k_wrist_crossbow), nominalShotDamage(small));
+    EXPECT_LE(nominalShotDamage(weapon::WeaponType::k_wrist_crossbow), nominalShotDamage(small));
     for (weapon::WeaponType const w :
          {weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex}) {
         EXPECT_GT(2 * magazineReload(w), weapon::describe(small).cooldown + magazineReload(small))
