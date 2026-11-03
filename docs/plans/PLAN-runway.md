@@ -37,7 +37,7 @@ The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 a
 
 - Delete `docs/issues/low-26-10-01-02-suit-look-taste-decisions.md` (no code link; superseded by the 11-02 armour notes).
 - Rewrite `docs/issues/low-26-09-07-18-weapon-rule-decisions.md`: drop (b), whose verdict is "keep". The refill is sequential: one item per period from the tick the pouch first goes short, never restarted by a throw, so the first new grenade takes the same time after a spam as after a single throw (`unbound/state/agent.hpp` `refill_remaining_ns`). (c) and (d) go to plan A.
-- Rewrite `docs/issues/low-26-09-20-21-flag-interaction-decisions.md`: keep only (a), the same-tick drop+grab pair, which goes to plan B. (b) is decided:
+- `docs/issues/low-26-09-20-21-flag-interaction-decisions.md`: deleted by `PLAN-flag-events-2-wording.md`; no rewrite needed. (b) is decided:
   - protectors never shoot flags;
   - the unearth point stays the flag's centre of mass;
   - the containment backstop keeps its current behaviour (not planting).
@@ -78,11 +78,15 @@ The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 a
   - a throw committed when overcharge starts refunds its item and clears the cooldown (26-09-07-18 d);
   - the mine placer: accepted as is, documented in `stepMine` (26-09-07-18 c);
   - a round in flight counts for the team it was fired with, for both the damage gate and the midair mark (26-10-07-00).
-- B. **Small rules and HUD**:
-  - bots keep their scoreboard rows but are marked as bots (26-07-09-01);
-  - a same-agent drop+grab in one tick announces neither (26-09-20-21 a).
-
-  May split into two `low` plans (ui; rules/net events).
+- B. **Bots and flag wording**, revised with the developer:
+  - Bots: "the names are the mark" ("bot_light", "bot_medium", "bot_heavy"); 26-07-09-01 closes through `PLAN-decisions-closeout.md`.
+  - The flag pair: not a same-tick event. A shocked carrier's flag drops in place and the 1 s overcharge blocks the re-grab, so it reads as two lines about a second apart. The developer's request instead: "a field pickup shall not read grab, but 'picked up'; if the flag did not hit the ground it should read 'caught' the flag, if a flag is thrown, not dropped, let it say 'threw'; record longest (hang time) pass (thrown and caught) for highlight stats."
+  - `PLAN-flag-events-1-origin.md` **ready** (after match-rules-2). `FlagEvent::origin` (stand, ground, timer) becomes `detail` on the flag match events. It also fixes agent id 0 (the host's ego) being read as "nobody": the host's drops, throws and returns are now announced and credited.
+  - `PLAN-flag-events-2-wording.md` **ready**, `low`, after part 1: grabbed, picked up, threw, returned. It deletes 26-09-20-21, so the orchestrator need not rewrite that issue.
+  - C1. **Mid-air catch and longest pass** (to write after part 2). Developer: add catching.
+    - A player who could grab or return a flag on the ground, touching it in flight, takes it: "caught", or "returned" for the own flag.
+    - A pass is a throw by A caught in the air by a teammate B other than A. Its hang time runs from the throw tick to the catch tick, and the longest pass is a highlight stat.
+    - Sim change (kernel hash), plus `match_stats` and the summary highlights.
 - C. **Aim and beam visuals** (render, preview; art critic):
   - without a drawn wrist the marker beam enters from the lower-left screen edge (26-10-24-06);
   - the wrist laser draws a small dot where it hits a surface, not at 750 m in the sky (26-10-30-04);
