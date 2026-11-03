@@ -149,6 +149,21 @@ cc_library(
 )
 
 cc_test(
+    name = "speed_lance_test",
+    srcs = ["speed_lance_test.cc"],
+    deps = [
+        ":armor_hit",
+        ":speed_lance",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "armor_hit_test",
     srcs = ["armor_hit_test.cc"],
     deps = [
