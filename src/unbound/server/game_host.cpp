@@ -613,6 +613,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         m_link->sendTo(joiner.peer, welcome);
         joiner.reliable.send(session_datagram);
         joiner.reliable.send(welcome);
+        queueAllLoadouts(joiner);
     }
     feedConvergent();
 }
@@ -708,6 +709,22 @@ void GameHost::forceReady(std::uint64_t agent) {
         ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(name + " forced ready")});
 }
 
+/// \brief Sends every agent's `{agent_id, spawn.loadout}` of the server state, in state order,
+///   as k_agent_loadouts messages of at most 255 rows each on `joiner`'s reliable stream; an
+///   empty world sends nothing.
+void GameHost::queueAllLoadouts(Joiner& joiner) {
+    std::vector<AgentLoadoutEntryData> rows;
+    for (PlayerState const& agent : m_server.state().agents) {
+        rows.push_back(AgentLoadoutEntryData{agent.spawn.agent_id, agent.spawn.loadout});
+    }
+    for (std::size_t first = 0; first < rows.size(); first += 255) {
+        std::size_t const last = std::min(first + 255, rows.size());
+        joiner.reliable.send(encodeAgentLoadouts(
+            std::vector<AgentLoadoutEntryData>(rows.begin() + static_cast<std::ptrdiff_t>(first),
+                                               rows.begin() + static_cast<std::ptrdiff_t>(last))));
+    }
+}
+
 void GameHost::onHello(PeerId peer) {
     Joiner* joiner = joinerFor(peer);
     if (joiner == nullptr) {
@@ -734,6 +751,7 @@ void GameHost::onHello(PeerId peer) {
     joiner->pending_events.clear();
     joiner->reliable.reset();
     joiner->snapshots_sent = 0;
+    queueAllLoadouts(*joiner);
     // Register the connection; do NOT spawn a body -- the client chooses a
     // spawn via the bird's-eye picker and follows up with a SpawnRequest.
     // Session info BEFORE the welcome: the joiner needs the map name to load
@@ -1235,8 +1253,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
     settleVote();
-    // Loadouts do not ride snapshots (only the Welcome carries them): every change this tick
-    // goes to every joiner reliably, at most 255 rows per k_agent_loadouts message.
+    // Loadouts do not ride snapshots (the Welcome and queueAllLoadouts carry the full set): every
+    // change this tick goes to every joiner reliably, at most 255 rows per k_agent_loadouts
+    // message.
     std::vector<AgentLoadoutEntryData> const& loadout_changes = m_server.loadoutChanges();
     for (std::size_t first = 0; first < loadout_changes.size(); first += 255) {
         std::size_t const last = std::min(first + 255, loadout_changes.size());
