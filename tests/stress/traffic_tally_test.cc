@@ -6,14 +6,21 @@
 #include <numeric>
 #include <optional>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/sync/varint.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {
@@ -242,6 +249,102 @@ TEST(DeltaEntryBytes, EntryWithoutBaseCostsMoreThanAgainstEqualBase) {
     auto const without = deltaEntryBytes(base_without, target, RecordSection::k_agents);
     ASSERT_EQ(with.size(), without.size());
     for (std::size_t e = 0; e < with.size(); ++e) EXPECT_GT(without[e], with[e]) << e;
+}
+
+// --- deltaPartBytes / deltaEntryBytes on stepped per-viewer records (k_fields) ---
+
+constexpr SnapshotSections k_pv = SnapshotSections::k_full | SnapshotSections::k_per_viewer;
+constexpr std::uint64_t k_viewer = 2;
+
+WorldInput movingJetting(WorldState const& w, int t) {
+    WorldInput in;
+    for (std::size_t i = 0; i < w.agents.size(); ++i) {
+        PlayerInputState pi = botInput(t);
+        pi.controls.jet_held = true;
+        in.agent_inputs.push_back(pi);
+    }
+    return in;
+}
+
+/// \brief Two stepped three-agent worlds five ticks apart, every agent moving and jetting.
+std::pair<WorldState, WorldState> steppedWorlds() {
+    GameMap const map = makeFlatMap();
+    WorldState w;
+    for (std::uint64_t id = 1; id <= 3; ++id) {
+        w.agents.push_back(makeAgent(1500.0 * static_cast<double>(id), 3000.0, id));
+    }
+    for (int t = 1; t <= 3; ++t) w = stepWorld(w, movingJetting(w, t), map);
+    WorldState const base = w;
+    for (int t = 4; t <= 8; ++t) w = stepWorld(w, movingJetting(w, t), map);
+    return {base, w};
+}
+
+SnapshotRecords viewerRecords(WorldState const& w) {
+    return snapshotRecords(w, k_pv, nullptr, k_viewer);
+}
+
+TEST(DeltaPartBytesFields, SteppedRecordsPartsAndEntriesSumToTheFieldDelta) {
+    auto const [w0, w1] = steppedWorlds();
+    SnapshotRecords const base = viewerRecords(w0);
+    SnapshotRecords const target = viewerRecords(w1);
+    ASSERT_NE(base.sections[idx(RecordSection::k_agents)],
+              target.sections[idx(RecordSection::k_agents)]);
+    expectPartsSumToDelta(base, target);
+}
+
+TEST(DeltaEntryBytesFields, AgentEntryEqualToItsBaseCostsKeyPlusOne) {
+    auto const [w0, w1] = steppedWorlds();
+    SnapshotRecords const base = viewerRecords(w0);
+    SnapshotRecords target = viewerRecords(w1);
+    auto& agents = target.sections[idx(RecordSection::k_agents)];
+    ASSERT_FALSE(agents.empty());
+    std::uint64_t const key = agents[0].key;
+    for (SnapshotRecord const& b : base.sections[idx(RecordSection::k_agents)]) {
+        if (b.key == key) {
+            agents[0].bytes = b.bytes;
+            break;
+        }
+    }
+    auto const entries = deltaEntryBytes(base, target, RecordSection::k_agents);
+    ASSERT_EQ(entries.size(), agents.size());
+    EXPECT_EQ(entries[0], varintLen(key) + 1);
+    expectPartsSumToDelta(base, target);
+}
+
+TEST(DeltaPartBytesFields, ChangingOnlyAProjectileChangesOnlyTheProjectilePart) {
+    auto const [w0, w1] = steppedWorlds();
+    SnapshotRecords base = viewerRecords(w0);
+    SnapshotRecords target = viewerRecords(w1);
+    SnapshotRecord const shot{9001, bytes(20, 11)};
+    base.sections[idx(RecordSection::k_projectiles)].push_back(shot);
+    target.sections[idx(RecordSection::k_projectiles)].push_back(shot);
+    SnapshotRecords changed = target;
+    changed.sections[idx(RecordSection::k_projectiles)].back().bytes[4] ^= std::byte{0x33};
+    expectPartsSumToDelta(base, changed);
+    auto const before = deltaPartBytes(base, target);
+    auto const after = deltaPartBytes(base, changed);
+    std::size_t const proj = 1 + idx(RecordSection::k_projectiles);
+    EXPECT_NE(after[proj], before[proj]);
+    for (std::size_t p = 0; p < before.size(); ++p) {
+        if (p != proj) EXPECT_EQ(after[p], before[p]) << "part " << p;
+    }
+}
+
+TEST(DeltaPartBytesFields, ChangingOnlyTheTargetTickTouchesAtMostHeadAndAgents) {
+    auto const [w0, w1] = steppedWorlds();
+    WorldState later = w1;
+    later.tick = tickFromNanos(toNanos(w1.tick) + k_test_tick_ns);
+    SnapshotRecords const base = viewerRecords(w0);
+    SnapshotRecords const target = viewerRecords(w1);
+    SnapshotRecords const shifted = viewerRecords(later);
+    ASSERT_NE(target.head, shifted.head);
+    expectPartsSumToDelta(base, shifted);
+    auto const before = deltaPartBytes(base, target);
+    auto const after = deltaPartBytes(base, shifted);
+    std::size_t const agents = 1 + idx(RecordSection::k_agents);
+    for (std::size_t p = 0; p < before.size(); ++p) {
+        if (p != 0 && p != agents) EXPECT_EQ(after[p], before[p]) << "part " << p;
+    }
 }
 
 // --- nearestRankPercentile ---
