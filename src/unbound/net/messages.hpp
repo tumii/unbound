@@ -330,8 +330,8 @@ std::vector<std::byte> encodePong(std::int64_t stamp);
 ///   k_snapshot datagrams, lean or full on its usual cadence.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 /// \brief A k_delta_snapshot datagram: the type byte, `i64 base_tick_ns`, `u64 actions_received`
-///   (as encodeSnapshot's, outside the delta body), then `encodeRecordDelta(base records, target
-///   records)`.
+///   (as encodeSnapshot's, outside the delta body), then the delta as given; the game host writes
+///   `encodeRecordDelta(base records, target records, AgentEntryCoding::k_fields)`.
 std::vector<std::byte> encodeDeltaSnapshot(
     std::int64_t base_tick_ns, std::vector<std::byte> const& delta,
     std::uint64_t actions_received = k_every_action_received);

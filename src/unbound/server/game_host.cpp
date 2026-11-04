@@ -1118,8 +1118,9 @@ void GameHost::sendSnapshotTo(Joiner& joiner) {
             SnapshotRecords const base =
                 viewerRecords(sent_entry->full ? ring_entry->full : ring_entry->lean,
                               ring_entry->owners, sent_entry->viewer);
-            datagram =
-                encodeDeltaSnapshot(base_ns, encodeRecordDelta(base, target), actions_received);
+            datagram = encodeDeltaSnapshot(
+                base_ns, encodeRecordDelta(base, target, AgentEntryCoding::k_fields),
+                actions_received);
         }
     }
     if (datagram.empty() || datagram.size() >= raw.size()) datagram = std::move(raw);

@@ -8,9 +8,17 @@
 namespace unbound {
 
 namespace {
-// encodeRecordDelta writes one byte for each empty part, so a delta with a single non-empty part
-// spends this many bytes on the other parts.
-constexpr std::size_t k_empty_other_parts_bytes = k_record_section_count + 1;
+/// \brief encodeRecordDelta(base, target, AgentEntryCoding::k_fields).size().
+std::size_t fieldsDeltaBytes(SnapshotRecords const& base, SnapshotRecords const& target) {
+    return encodeRecordDelta(base, target, AgentEntryCoding::k_fields).size();
+}
+
+/// \brief A records value holding only `records.head`.
+SnapshotRecords headOnly(SnapshotRecords const& records) {
+    SnapshotRecords head;
+    head.head = records.head;
+    return head;
+}
 }  // namespace
 
 SnapshotKind snapshotKind(MessageType type, std::optional<SnapshotSections> sections) {
@@ -48,40 +56,38 @@ void TrafficTally::merge(TrafficTally const& other) {
 std::array<std::size_t, k_record_section_count + 2> deltaPartBytes(SnapshotRecords const& base,
                                                                    SnapshotRecords const& target) {
     std::array<std::size_t, k_record_section_count + 2> parts{};
-    SnapshotRecords base_head;
-    SnapshotRecords target_head;
-    base_head.head = base.head;
-    target_head.head = target.head;
-    parts[0] = encodeRecordDelta(base_head, target_head).size() - k_empty_other_parts_bytes;
+    SnapshotRecords const base_head = headOnly(base);
+    SnapshotRecords const target_head = headOnly(target);
+    std::size_t const heads = fieldsDeltaBytes(base_head, target_head);
+    parts[0] = heads - (k_record_section_count + 1);
     for (std::size_t s = 0; s < k_record_section_count; ++s) {
-        SnapshotRecords base_section;
-        SnapshotRecords target_section;
+        SnapshotRecords base_section = base_head;
+        SnapshotRecords target_section = target_head;
         base_section.sections[s] = base.sections[s];
         target_section.sections[s] = target.sections[s];
-        parts[1 + s] =
-            encodeRecordDelta(base_section, target_section).size() - k_empty_other_parts_bytes;
+        parts[1 + s] = fieldsDeltaBytes(base_section, target_section) - heads + 1;
     }
-    SnapshotRecords base_tail;
-    SnapshotRecords target_tail;
+    SnapshotRecords base_tail = base_head;
+    SnapshotRecords target_tail = target_head;
     base_tail.tail = base.tail;
     target_tail.tail = target.tail;
-    parts[k_record_section_count + 1] =
-        encodeRecordDelta(base_tail, target_tail).size() - k_empty_other_parts_bytes;
+    parts[k_record_section_count + 1] = fieldsDeltaBytes(base_tail, target_tail) - heads + 1;
     return parts;
 }
 
 std::vector<std::size_t> deltaEntryBytes(SnapshotRecords const& base, SnapshotRecords const& target,
                                          RecordSection section) {
     auto const s = static_cast<std::size_t>(section);
-    SnapshotRecords base_section;
+    SnapshotRecords base_section = headOnly(base);
     base_section.sections[s] = base.sections[s];
+    SnapshotRecords const target_none = headOnly(target);
+    std::size_t const none = fieldsDeltaBytes(base_section, target_none);
     std::vector<std::size_t> entries;
     entries.reserve(target.sections[s].size());
     for (SnapshotRecord const& record : target.sections[s]) {
-        SnapshotRecords target_one;
+        SnapshotRecords target_one = target_none;
         target_one.sections[s].push_back(record);
-        entries.push_back(encodeRecordDelta(base_section, target_one).size() -
-                          k_empty_other_parts_bytes - 1);
+        entries.push_back(fieldsDeltaBytes(base_section, target_one) - none);
     }
     return entries;
 }

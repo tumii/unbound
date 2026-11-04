@@ -42,10 +42,11 @@ std::int64_t tickNs(WorldState const& w) { return toNanos(w.tick); }
 std::vector<std::byte> deltaDatagram(WorldState const& base, SnapshotSections base_sections,
                                      WorldState const& target, SnapshotSections target_sections,
                                      std::uint64_t actions_received) {
-    return encodeDeltaSnapshot(tickNs(base),
-                               encodeRecordDelta(snapshotRecords(base, base_sections),
-                                                 snapshotRecords(target, target_sections)),
-                               actions_received);
+    return encodeDeltaSnapshot(
+        tickNs(base),
+        encodeRecordDelta(snapshotRecords(base, base_sections),
+                          snapshotRecords(target, target_sections), AgentEntryCoding::k_fields),
+        actions_received);
 }
 
 /// \brief Expects `got` to be `want` with `sections` and `actions_received`: same signature and
@@ -232,10 +233,11 @@ std::vector<std::byte> perViewerDelta(WorldState const& w0, Owner owner0, WorldS
                                       Owner owner1, SnapshotSections m,
                                       std::uint64_t actions_received) {
     SnapshotSections const pv = m | SnapshotSections::k_per_viewer;
-    return encodeDeltaSnapshot(tickNs(w0),
-                               encodeRecordDelta(snapshotRecords(w0, pv, nullptr, owner0),
-                                                 snapshotRecords(w1, pv, nullptr, owner1)),
-                               actions_received);
+    return encodeDeltaSnapshot(
+        tickNs(w0),
+        encodeRecordDelta(snapshotRecords(w0, pv, nullptr, owner0),
+                          snapshotRecords(w1, pv, nullptr, owner1), AgentEntryCoding::k_fields),
+        actions_received);
 }
 
 /// \brief Expects `got` to be `viewedBy(want, owner)` with per-viewer `m` and `owner`.
@@ -361,6 +363,77 @@ TEST(SnapshotBaselinesPerViewerTest, ClientFollowsASteppedSixAgentWorldAsAgentTh
         << "agent 3 keeps prev_position, drains and aim target";
 }
 
+// --- Field-residual deltas (AgentEntryCoding::k_fields) ---
+
+/// \brief Two stepped four-agent worlds five ticks apart, every agent moving and jetting.
+struct SteppedPair {
+    WorldState base;
+    WorldState target;
+};
+
+SteppedPair steppedPair() {
+    GameMap const map = makeFlatMap();
+    WorldState w;
+    for (std::uint64_t id = 1; id <= 4; ++id) {
+        w.agents.push_back(makeAgent(1500.0 * static_cast<double>(id), 3000.0, id));
+    }
+    for (int t = 1; t <= 3; ++t) w = stepWorld(w, movingJettingAiming(w, t), map);
+    WorldState const base = w;
+    for (int t = 4; t <= 8; ++t) w = stepWorld(w, movingJettingAiming(w, t), map);
+    return {base, w};
+}
+
+struct FieldDeltaCase {
+    char const* name;
+    SnapshotSections m;
+    Owner owner;
+};
+
+class FieldDeltaTest : public ::testing::TestWithParam<FieldDeltaCase> {};
+
+TEST_P(FieldDeltaTest, RememberedBaseRebuildsTheMovedTargetWithItsOwner) {
+    FieldDeltaCase const& c = GetParam();
+    SteppedPair const p = steppedPair();
+    ASSERT_NE(serializeWorldState(p.base, c.m), serializeWorldState(p.target, c.m))
+        << "agents must have moved";
+    SnapshotBaselines baselines;
+    std::optional<ReceivedSnapshot> const raw =
+        baselines.decode(rawPerViewer(p.base, c.m, c.owner, 1));
+    ASSERT_TRUE(raw.has_value());
+    baselines.remember(*raw);
+    expectViewedAs(baselines.decode(perViewerDelta(p.base, c.owner, p.target, c.owner, c.m, 9)),
+                   p.target, c.m, c.owner, 9);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Classes, FieldDeltaTest,
+    ::testing::Values(FieldDeltaCase{"LeanPublic", k_lean, std::nullopt},
+                      FieldDeltaCase{"LeanOwner", k_lean, 3},
+                      FieldDeltaCase{"FullPublic", SnapshotSections::k_full, std::nullopt},
+                      FieldDeltaCase{"FullOwner", SnapshotSections::k_full, 3}),
+    [](::testing::TestParamInfo<FieldDeltaCase> const& info) { return info.param.name; });
+
+TEST(SnapshotBaselinesFieldDeltaTest, ByteCodedDeltaWithAChangedAgentDoesNotRebuildTheTarget) {
+    SteppedPair const p = steppedPair();
+    SnapshotSections const pv = k_lean | SnapshotSections::k_per_viewer;
+    SnapshotRecords const base = snapshotRecords(p.base, pv);
+    SnapshotRecords const target = snapshotRecords(p.target, pv);
+    ASSERT_NE(base.sections[static_cast<std::size_t>(RecordSection::k_agents)],
+              target.sections[static_cast<std::size_t>(RecordSection::k_agents)]);
+    SnapshotBaselines baselines;
+    baselines.remember({p.base, pv, 0});
+    std::vector<std::byte> const dg = encodeDeltaSnapshot(
+        tickNs(p.base), encodeRecordDelta(base, target, AgentEntryCoding::k_bytes), 0);
+    try {
+        std::optional<ReceivedSnapshot> const got = baselines.decode(dg);
+        if (got.has_value()) {
+            EXPECT_NE(serializeWorldState(got->world, pv), serializeWorldState(p.target, pv));
+        }
+    } catch (std::runtime_error const&) {
+        SUCCEED() << "throwing is one of the two allowed outcomes";
+    }
+}
+
 // --- Expiry ticks (k_expiry_ticks) ---
 
 /// \brief ownedWorldAt with running countdowns that expire on the same ticks whatever `tick`:
@@ -389,11 +462,11 @@ TEST(SnapshotBaselinesExpiryTicksTest, RememberedRawExpiryTickSnapshotIsTheBaseO
         ASSERT_TRUE(raw.has_value());
         EXPECT_EQ(raw->sections, bits);
         baselines.remember(*raw);
-        std::optional<ReceivedSnapshot> const got = baselines.decode(
-            encodeDeltaSnapshot(tickNs(w0),
-                                encodeRecordDelta(snapshotRecords(w0, bits, nullptr, 2),
-                                                  snapshotRecords(w1, bits, nullptr, 2)),
-                                5));
+        std::optional<ReceivedSnapshot> const got = baselines.decode(encodeDeltaSnapshot(
+            tickNs(w0),
+            encodeRecordDelta(snapshotRecords(w0, bits, nullptr, 2),
+                              snapshotRecords(w1, bits, nullptr, 2), AgentEntryCoding::k_fields),
+            5));
         ASSERT_TRUE(got.has_value());
         EXPECT_EQ(got->sections, bits);
         EXPECT_EQ(got->owner, Owner{2});
