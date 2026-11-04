@@ -10,6 +10,8 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 
 namespace unbound {
 
@@ -22,7 +24,6 @@ GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState ini
       m_next_action_seq(first_action_seq) {
     for (PlayerState const& agent : m_world.agents)
         m_loadouts[agent.spawn.agent_id] = agent.spawn.loadout;
-    rememberCarried(m_world, true);
 }
 
 void GameClient::setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout) {
@@ -40,6 +41,7 @@ void GameClient::applyLoadouts() {
 }
 
 WorldInput GameClient::buildInput(AgentInput const& local_input) const {
+    TickPoint const tick = m_world.tick + k_physics_tick_ns * ns;
     WorldInput input;
     input.agent_inputs.reserve(m_world.agents.size());
     for (PlayerState const& agent : m_world.agents) {
@@ -47,7 +49,14 @@ WorldInput GameClient::buildInput(AgentInput const& local_input) const {
             input.agent_inputs.push_back(local_input);
             continue;
         }
-        input.agent_inputs.push_back(AgentInput{PlayerControls{}, std::vector<AgentAction>{}});
+        AgentLook const& look = agent.live.look;
+        // ISSUE 26-10-29-16 Remote look steps at the snapshot rate on a joined client
+        PlayerControls const carried = withHeld(PlayerControls{.tick = tick,
+                                                               .laser_held = look.laser_on,
+                                                               .view_yaw = look.view_yaw,
+                                                               .view_pitch = look.view_pitch},
+                                                look.held);
+        input.agent_inputs.push_back(AgentInput{carried, std::vector<AgentAction>{}});
     }
     return input;
 }
@@ -64,7 +73,6 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
                                 /*timing_out=*/nullptr, &events, debug_out);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     m_world = std::move(next);
-    applyCarriedRemotes();
     notePredictedDamage(events, m_world.tick);
     PredictedTick predicted;
     predicted.controls = local_input.controls;
@@ -149,29 +157,6 @@ void GameClient::applyMatchOverride() {
     m_world.rules.friendly_fire = m_match_override->friendly_fire;
 }
 
-void GameClient::rememberCarried(WorldState const& source, bool clear) {
-    if (clear) m_carried.clear();
-    for (PlayerState const& agent : source.agents) {
-        if (agent.spawn.agent_id == m_local_agent_id) continue;
-        m_carried[agent.spawn.agent_id] =
-            CarriedRemote{.look = agent.live.look,
-                          .jetting = agent.live.body.jetting,
-                          .jet_thrust_dir = agent.live.body.jet_thrust_dir};
-    }
-}
-
-// ISSUE 26-10-29-16 Remote look steps at the snapshot rate on a joined client
-void GameClient::applyCarriedRemotes() {
-    for (PlayerState& agent : m_world.agents) {
-        if (agent.spawn.agent_id == m_local_agent_id) continue;
-        auto const it = m_carried.find(agent.spawn.agent_id);
-        if (it == m_carried.end()) continue;
-        agent.live.look = it->second.look;
-        agent.live.body.jetting = it->second.jetting;
-        agent.live.body.jet_thrust_dir = it->second.jet_thrust_dir;
-    }
-}
-
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                std::uint64_t actions_received, bool complete) {
     if (!complete) full = false;
@@ -198,7 +183,6 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         saved_explosions = std::move(prior.explosions);
     }
     m_world = authoritative;
-    rememberCarried(authoritative, complete);
     applyLoadouts();
     // Re-assert the session's movement mode before replaying: a deserialized
     // snapshot's constraint always reads clamped (deliberately not
@@ -232,12 +216,11 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     }
     std::ranges::stable_sort(
         in_flight, [](AgentAction const& a, AgentAction const& b) { return a.tick < b.tick; });
-    // ISSUE 26-10-17-03 Remote spin direction flickers on a joined client
     m_presentation = foldWorldPresentation(m_presentation, prior, m_world, WorldStepEvents{});
     std::optional<WorldState> previous_authoritative;
     if (!complete) previous_authoritative = std::move(m_last_authoritative);
     foldAuthoritativeChanges(authoritative,
-                             complete ? m_last_authoritative : previous_authoritative);
+                             complete ? m_last_authoritative : previous_authoritative, prior.tick);
     if (!complete) {
         keepUncoveredAuthoritative(previous_authoritative);
         // ISSUE 26-11-04-10 Uncovered agents replay from their predicted state on a partial
@@ -265,7 +248,6 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                     m_map, /*timing_out=*/nullptr, &events);
         m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
         m_world = std::move(next);
-        applyCarriedRemotes();
         notePredictedDamage(events, m_world.tick);
     }
     for (PlayerState const& before : uncovered) {
@@ -290,6 +272,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
 void GameClient::notePredictedDamage(WorldStepEvents const& events, TickPoint tick) {
     for (PresentationSample const& sample : events.presentation) {
         if (sample.damage_yaw.has_value()) m_predicted_damage.emplace_back(sample.agent_id, tick);
+        if (sample.shield_blocked) m_predicted_shield_blocks.emplace_back(sample.agent_id, tick);
     }
 }
 
@@ -309,7 +292,8 @@ void GameClient::keepUncoveredAuthoritative(std::optional<WorldState> const& pre
 }
 
 void GameClient::foldAuthoritativeChanges(WorldState const& authoritative,
-                                          std::optional<WorldState> const& previous) {
+                                          std::optional<WorldState> const& previous,
+                                          TickPoint present) {
     if (previous.has_value()) {
         for (PlayerState const& now : authoritative.agents) {
             std::uint64_t const id = now.spawn.agent_id;
@@ -323,16 +307,20 @@ void GameClient::foldAuthoritativeChanges(WorldState const& authoritative,
             bool const hit = hit_at.has_value() && (!was.live.vitals.last_damage.has_value() ||
                                                     *was.live.vitals.last_damage < *hit_at);
             bool const remote = id != m_local_agent_id;
-            // ISSUE 26-10-17-04 Remote dash flash lost at a high render lead
             if (remote && !hit &&
-                now.live.vitals.overcharge_remaining_ns > was.live.vitals.overcharge_remaining_ns) {
-                presentation.last_dash_at = authoritative.tick;
+                now.live.vitals.overcharge_remaining_ns > was.live.vitals.overcharge_remaining_ns &&
+                (!presentation.last_dash_at.has_value() || *presentation.last_dash_at < present)) {
+                presentation.last_dash_at = present;
             }
             if (!hit) continue;
-            if (now.live.vitals.shield < was.live.vitals.shield &&
+            bool const block_predicted = std::ranges::any_of(
+                m_predicted_shield_blocks, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
+                    return entry.first == id && entry.second == *hit_at;
+                });
+            if (now.live.vitals.shield < was.live.vitals.shield && !block_predicted &&
                 (!presentation.last_shield_block.has_value() ||
-                 *presentation.last_shield_block < *hit_at)) {
-                presentation.last_shield_block = *hit_at;
+                 *presentation.last_shield_block < present)) {
+                presentation.last_shield_block = present;
             }
             bool const predicted = std::ranges::any_of(
                 m_predicted_damage, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
@@ -348,6 +336,9 @@ void GameClient::foldAuthoritativeChanges(WorldState const& authoritative,
         }
     }
     std::erase_if(m_predicted_damage, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
+        return entry.second <= authoritative.tick;
+    });
+    std::erase_if(m_predicted_shield_blocks, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
         return entry.second <= authoritative.tick;
     });
     m_last_authoritative = authoritative;
