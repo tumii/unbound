@@ -17,6 +17,7 @@
 #include <thread>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -2569,6 +2570,22 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // to the predicted client after every (re)build and reconcile -- same
     // precedent/pitfall as announced_constraint above.
     std::optional<SimRulesData> announced_sim_rules;
+    // Every agent's loadout learned from k_agent_loadouts rows and Welcome worlds, cleared on a
+    // reconnect and on a map change; loadouts never ride snapshots, so every rebuilt client gets
+    // back the cached ones its Welcome's world lacks.
+    std::unordered_map<std::uint64_t, AgentLoadout> agent_loadouts;
+    auto const restore_loadouts = [&](WorldState const& world) {
+        for (auto const& [agent_id, loadout] : agent_loadouts) {
+            if (!std::ranges::any_of(world.agents, [&](PlayerState const& agent) {
+                    return agent.spawn.agent_id == agent_id;
+                })) {
+                client->setAgentLoadout(agent_id, loadout);
+            }
+        }
+        for (PlayerState const& agent : world.agents) {
+            agent_loadouts[agent.spawn.agent_id] = agent.spawn.loadout;
+        }
+    };
     auto const adopt_sim_rules = [&](std::vector<std::byte> const& datagram) {
         SimRulesData const r = decodeSimRules(datagram);
         announced_sim_rules = r;
@@ -2587,8 +2604,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 if (messageType(datagram) == MessageType::k_welcome) {
                     local_id = decodeWelcomeAgentId(datagram);
                     setClientReplayViewer(replay, local_id);
-                    client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
-                                   k_input_log_capacity, next_action_seq);
+                    WorldState world = decodeWelcomeWorld(datagram);
+                    client.emplace(*active_map, local_id, world, k_input_log_capacity,
+                                   next_action_seq);
+                    restore_loadouts(world);
                     session_view.resetRounds();
                     session_view.clearMatchSummaries();
                     event_generation = decodeWelcomeMapGeneration(datagram);
@@ -2891,8 +2910,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // processed first -- a no-op once the right map is already loaded.
                         reload_map_for(last_announced_map_name);
                         if (client) next_action_seq = client->nextActionSeq();
-                        client.emplace(*active_map, local_id, std::move(world),
-                                       k_input_log_capacity, next_action_seq);
+                        if (was_reconnect || was_map_change) agent_loadouts.clear();
+                        client.emplace(*active_map, local_id, world, k_input_log_capacity,
+                                       next_action_seq);
+                        restore_loadouts(world);
                         session_view.resetRounds();
                         session_view.clearMatchSummaries();
                         // Re-arm the sticky clamp on the rebuilt client (the
@@ -3134,9 +3155,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             break;
                         }
                     case MessageType::k_agent_loadouts:
-                        // Loadouts ride only the Welcome and these reliable change rows; without
-                        // a client yet, the next Welcome carries them anyway.
+                        // Loadouts ride only the Welcome and these reliable rows (the full set on
+                        // join and map change, then changes): cached for every rebuilt client.
                         for (AgentLoadoutEntryData const& entry : decodeAgentLoadouts(datagram)) {
+                            agent_loadouts[entry.agent_id] = entry.loadout;
                             if (client) client->setAgentLoadout(entry.agent_id, entry.loadout);
                         }
                         break;
