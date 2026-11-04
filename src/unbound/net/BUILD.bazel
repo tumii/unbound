@@ -207,9 +207,13 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
+        "//unbound/state:deployable",
         "//unbound/state:events",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
         "//unbound/state:projectile",
         "//unbound/state:rope",
+        "//unbound/state:rubber_patch",
         "//unbound/state:rules",
         "//unbound/state:world",
         "@googletest//:gtest",
@@ -567,4 +571,22 @@ cc_library(
     hdrs = ["welcome.hpp"],
     visibility = ["//visibility:public"],
     deps = ["//unbound/state:world"],
+)
+
+cc_test(
+    name = "welcome_test",
+    srcs = ["welcome_test.cc"],
+    deps = [
+        ":welcome",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
