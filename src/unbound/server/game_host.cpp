@@ -1026,6 +1026,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_action_verdicts:
         case MessageType::k_voice_line:
         case MessageType::k_match_summary:
+        case MessageType::k_snapshot_part:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:

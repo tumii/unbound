@@ -254,6 +254,50 @@ std::uint64_t decodeDeltaSnapshotActionsReceived(std::vector<std::byte> const& d
     return u64At(datagram, 1 + 8);
 }
 
+std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
+                                          std::vector<std::byte> const& delta) {
+    std::vector<std::byte> out;
+    out.reserve(k_snapshot_part_header_bytes + delta.size());
+    out.push_back(static_cast<std::byte>(MessageType::k_snapshot_part));
+    auto const put64 = [&out](std::uint64_t v) {
+        for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFFU));
+    };
+    put64(static_cast<std::uint64_t>(header.tick_ns));
+    out.push_back(static_cast<std::byte>(header.base_tick_ns.has_value() ? 1 : 0));
+    put64(static_cast<std::uint64_t>(header.base_tick_ns.value_or(0)));
+    put64(header.actions_received);
+    out.push_back(static_cast<std::byte>(header.index));
+    out.push_back(static_cast<std::byte>(header.count));
+    out.insert(out.end(), delta.begin(), delta.end());
+    return out;
+}
+
+SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_snapshot_part);
+    if (datagram.size() < k_snapshot_part_header_bytes)
+        throw std::runtime_error("net message: truncated snapshot part");
+    auto const u8_at = [&datagram](std::size_t at) {
+        return static_cast<std::uint8_t>(datagram[at]);
+    };
+    std::uint8_t const has_base = u8_at(9);
+    if (has_base > 1) throw std::runtime_error("net message: snapshot part has_base not 0 or 1");
+    SnapshotPartHeader header;
+    header.tick_ns = static_cast<std::int64_t>(u64At(datagram, 1));
+    if (has_base == 1) header.base_tick_ns = static_cast<std::int64_t>(u64At(datagram, 10));
+    header.actions_received = u64At(datagram, 18);
+    header.index = u8_at(26);
+    header.count = u8_at(27);
+    if (header.count == 0) throw std::runtime_error("net message: snapshot part count 0");
+    if (header.index >= header.count)
+        throw std::runtime_error("net message: snapshot part index not below count");
+    return header;
+}
+
+std::vector<std::byte> decodeSnapshotPartDelta(std::vector<std::byte> const& datagram) {
+    (void)decodeSnapshotPartHeader(datagram);
+    return payloadOf(datagram, k_snapshot_part_header_bytes);
+}
+
 namespace {
 
 // {r,g,b, effect_r,effect_g,effect_b, u8 name_len, name bytes, u64 uid} -- the
