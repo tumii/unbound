@@ -81,8 +81,9 @@ The server BUILD gains `//src/unbound/net:fragment` for `k_max_whole_payload_byt
 - `snapshot_baselines` becomes `SnapshotIntake snapshot_intake`, cleared where the baselines were (`:2868`).
 - `k_snapshot_part` datagrams go to `snapshot_intake.add` (a throw is caught like other malformed datagrams).
 - After the loop that drains one poll's datagrams (the loop holding `:2952`):
-  1. `if (auto r = snapshot_intake.takeNewest(last_applied_snapshot_ns)) apply_authoritative(*r);`
+  1. `if (auto r = snapshot_intake.takeNewest(last_applied_snapshot_ns))`: apply it with `apply_authoritative(*r)`, except an incomplete tick (`!r->complete`) that lacks the local agent while the client has one (`local_id != k_unspawned_agent_id` and `client->state()` holds it). Such a tick is not applied: it is treated as a lost snapshot, `last_applied_snapshot_ns` is not advanced, and its parts stay held, so a late part can still complete it for the ack (and for applying, if no newer tick has come).
   2. `for (std::int64_t tick : snapshot_intake.rememberComplete()) link.send(encodeSnapshotAck(tick));`
+- Why the skip: net-14 replays an uncovered local agent from its predicted state, and its logged shots are then rejected by the action gate in that replay (fresh-projectile-id check). Remotes would be re-predicted without the player's own hits for one snapshot. Skipping such a tick keeps today's lost-snapshot behaviour for exactly those ticks. It costs, at 64 clients and 5 % loss, about 5 % × (1 − 1/parts) of ticks, roughly 3.5 points of applied ticks on a real client. The stress client has no prediction and applies every tick with part 0. Owner-first packing, which would remove the cost, needs a part-format change and is a follow-up.
 - `apply_authoritative` passes `received.complete` to `applySnapshot`. It treats `full` as before, since `applySnapshot` itself ignores `full` for an incomplete tick. It no longer remembers or acks.
 
 The `k_snapshot`/`k_delta_snapshot` cases stay until the cleanup; the host no longer sends them.
@@ -188,7 +189,7 @@ Three modules is at the limit. The host and both receivers must switch in one me
 1. `sendSnapshotTo` sends only `k_snapshot_part` datagrams on the cadence, per the Doxygen above. `grep -n "encodeSerializedSnapshot\|encodeDeltaSnapshot" src/unbound/server/game_host.cpp` finds no call in `sendSnapshotTo`.
 2. The session's network path holds a `SnapshotIntake`:
    - parts go through `add`;
-   - after each drained batch, at most one tick is applied (`takeNewest`, passing `complete`) and every tick returned by `rememberComplete()` is acked;
+   - after each drained batch, at most one tick is applied (`takeNewest`, passing `complete`), never an incomplete tick lacking the client's own agent (Design, Session), and every tick returned by `rememberComplete()` is acked;
    - nothing else remembers or acks a cadence snapshot.
 3. The stress client follows the same rule; the tally and summary carry the fields and lines above.
 4. Issue 26-10-26-03's file and its code link are deleted.
@@ -221,7 +222,7 @@ Three modules is at the limit. The host and both receivers must switch in one me
 - **Datagram size.** Every part datagram is at most `k_max_whole_payload_bytes` for a host with 64 agents on `makeFlatMap()` (`makeAgent` in a grid, 5 m up).
 - **Base gone.** When the acked tick has left the host's 64-tick ring (ack once, then never again for 70 cadence ticks), parts have no base tick again.
 
-**Session.** Not unit-testable as a whole; P-NET-29 covers it.
+**Session.** Not unit-testable as a whole; P-NET-29 covers it. The skip rule (an incomplete tick without the local agent is not applied) is checked by the reviewer against the Design text.
 
 **Stress.**
 - `snapshotKind` for `k_snapshot_part` with true and false.
@@ -263,6 +264,7 @@ None.
 ## Out of scope / follow-ups
 
 - **Cleanup (low pair).** Retire `k_delta_snapshot` (9) and its encode and decode functions, the session's and stress client's `k_snapshot`/`k_delta_snapshot` cadence cases, and `SnapshotBaselines::decode`'s delta branch.
+- **Owner record first in part 0.** This would make the session's skip of incomplete ticks lacking the local agent almost never fire. It needs the parts format to carry the owner's position, because the world's agent order must stay the server's on complete ticks for exact reconciliation. Take it up if P-NET-29 or a lossy 64-client playtest shows the skipped ticks.
 - **Lossy part 0 at 64.** If run g shows many partial ticks with part 0 lost (applied below 95 %), part 0 could repeat the frame in a second datagram.
 - **Cost bars.** The cheap-host marks in the runway (about 25 % at 64 on the dev machine for a small web host) are recorded against b's Budget; another cost plan follows if the developer wants 64 on such a host now.
 
