@@ -18,12 +18,21 @@ class TestSnapshotReceiver {
    public:
     /// \brief Takes one received datagram; returns the decoded snapshot when it is a
     ///   k_snapshot_part after which the newest held tick with part 0 is complete and newer than
-    ///   every tick returned before; nullopt otherwise (other message types, incomplete ticks).
-    /// \detail On a return, every complete held tick is remembered as a baseline and queued for
-    ///   takeAcks().
-    /// \throws std::runtime_error as SnapshotIntake::add.
+    ///   every tick returned since the last map generation change; nullopt otherwise (other
+    ///   message types, incomplete ticks, parts the intake ignores).
+    /// \detail A k_welcome sets the intake's map generation to the Welcome's, as the session
+    ///   does; a Welcome of a new generation also forgets the newest returned tick. On a return,
+    ///   every complete held tick is remembered as a baseline and queued for takeAcks().
+    /// \throws std::runtime_error as SnapshotIntake::add or decodeWelcomeMapGeneration.
     std::optional<ReceivedSnapshot> receive(std::vector<std::byte> const& datagram) {
-        if (messageType(datagram) != MessageType::k_snapshot_part) return std::nullopt;
+        MessageType const type = messageType(datagram);
+        if (type == MessageType::k_welcome) {
+            std::uint32_t const generation = decodeWelcomeMapGeneration(datagram);
+            if (generation != m_intake.mapGeneration()) m_last_ns = -1;
+            m_intake.setMapGeneration(generation);
+            return std::nullopt;
+        }
+        if (type != MessageType::k_snapshot_part) return std::nullopt;
         m_intake.add(datagram);
         std::optional<ReceivedSnapshot> received = m_intake.takeNewest(m_last_ns);
         if (!received || !received->complete) return std::nullopt;

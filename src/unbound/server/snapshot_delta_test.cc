@@ -72,6 +72,8 @@ struct Joiner {
 std::vector<Arrival> receiveSnapshots(Joiner& joiner, GameHost const& host) {
     std::vector<Arrival> out;
     for (auto const& [from, dg] : joiner.link->receive()) {
+        if (messageType(dg) == MessageType::k_welcome)
+            joiner.intake.setMapGeneration(decodeWelcomeMapGeneration(dg));
         if (messageType(dg) != MessageType::k_snapshot_part) continue;
         joiner.intake.add(dg);
         SnapshotPartHeader const header = decodeSnapshotPartHeader(dg);

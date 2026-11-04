@@ -382,10 +382,11 @@ void StressClient::processDatagrams() {
                     std::uint32_t const generation = decodeWelcomeMapGeneration(datagram);
                     bool const new_generation = generation != m_event_generation;
                     m_event_generation = generation;
-                    // A new map restarts the host's clock and acks: held parts and baselines
-                    // are dead. Any other Welcome keeps them.
+                    // A new map restarts the host's clock and acks: the intake's new generation
+                    // forgets held parts and baselines and ignores old-map parts. Any other
+                    // Welcome keeps them.
+                    m_intake.setMapGeneration(generation);
                     if (new_generation) {
-                        m_intake.clear();
                         m_tally_parts.clear();
                         m_tally_records.clear();
                     }
