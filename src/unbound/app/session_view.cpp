@@ -148,6 +148,10 @@ void SessionViewBuilder::setReplayPlayback(PlaybackView playback) {
 
 void SessionViewBuilder::observeRounds(WorldState const& world) { m_round_ledger.observe(world); }
 
+void SessionViewBuilder::addEndedRounds(std::span<EndedRound const> rounds) {
+    for (EndedRound const& round : rounds) m_round_ledger.addEnded(round);
+}
+
 void SessionViewBuilder::resetRounds() {
     m_round_ledger.reset();
     ++m_view.round_epoch;
