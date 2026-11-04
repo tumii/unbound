@@ -384,12 +384,12 @@ Bytes zeroRunDelta(std::size_t head_len, std::size_t records, std::size_t record
     return cat({delta, filled(6, 0)});
 }
 
-// The budget counts head, tail and record bytes plus sizeof(SnapshotRecord) per section record.
+// The budget counts head, tail and record bytes plus k_record_object_charge per section record.
 TEST(RecordDeltaTest, ARebuiltTotalAtTheMaximumDecodesAndOneByteMoreThrows) {
     std::size_t const records = 16;
-    std::size_t const record_len = k_max_rebuilt_snapshot_bytes / records - sizeof(SnapshotRecord);
+    std::size_t const record_len = k_max_rebuilt_snapshot_bytes / records - k_record_object_charge;
     ASSERT_LE(record_len, k_max_record_bytes);
-    ASSERT_EQ(records * (record_len + sizeof(SnapshotRecord)), k_max_rebuilt_snapshot_bytes);
+    ASSERT_EQ(records * (record_len + k_record_object_charge), k_max_rebuilt_snapshot_bytes);
 
     SnapshotRecords const at_limit =
         decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(0, records, record_len));
@@ -403,9 +403,9 @@ TEST(RecordDeltaTest, ARebuiltTotalAtTheMaximumDecodesAndOneByteMoreThrows) {
 }
 
 TEST(RecordDeltaTest, EmptyRecordsAreChargedTheirObjectSize) {
-    // Empty records cost only sizeof(SnapshotRecord) each; one past the budget throws.
-    std::size_t const fit = k_max_rebuilt_snapshot_bytes / sizeof(SnapshotRecord);
-    std::size_t const head = k_max_rebuilt_snapshot_bytes - fit * sizeof(SnapshotRecord);
+    // Empty records cost only k_record_object_charge each; one past the budget throws.
+    std::size_t const fit = k_max_rebuilt_snapshot_bytes / k_record_object_charge;
+    std::size_t const head = k_max_rebuilt_snapshot_bytes - fit * k_record_object_charge;
     EXPECT_EQ(decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(head, fit, 0)).sections[0].size(),
               fit);
     EXPECT_THROW((void)decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(head + 1, fit, 0)),
@@ -446,6 +446,59 @@ TEST(RecordDeltaTest, ABaseDifferingOnlyPastTheRebuiltLengthStillDecodesTheTarge
     other.head.push_back(std::byte{0x99});
     other.head[3] = std::byte{0x98};
     EXPECT_EQ(decodeRecordDelta(other, delta), target);
+}
+
+TEST(RecordDeltaTest, AShorterBaseRecordWhosePaddingMatchesTheZeroTailReproducesTheTarget) {
+    SnapshotRecords base;
+    section(base, RecordSection::k_agents) = {rec(5, bytesOf({0x0A, 0x0B, 0, 0}))};
+    SnapshotRecords target;
+    section(target, RecordSection::k_agents) = {rec(5, bytesOf({0x0C, 0x0B, 0, 0}))};
+    Bytes const delta = encodeRecordDelta(base, target);
+
+    SnapshotRecords shorter;
+    section(shorter, RecordSection::k_agents) = {rec(5, bytesOf({0x0A, 0x0B}))};
+    EXPECT_EQ(decodeRecordDelta(shorter, delta), target);
+    SnapshotRecords shorter_differing;
+    section(shorter_differing, RecordSection::k_agents) = {rec(5, bytesOf({0x0A, 0x0C}))};
+    try {
+        EXPECT_NE(decodeRecordDelta(shorter_differing, delta), target);
+    } catch (std::runtime_error const&) {
+        SUCCEED();
+    }
+}
+
+TEST(RecordDeltaTest, MarkerZeroOnAnEntryWhoseFirstBaseRecordDiffersDoesNotReproduceTheTarget) {
+    SnapshotRecords base;
+    section(base, RecordSection::k_agents) = {rec(5, filled(4, 0x01))};
+    SnapshotRecords const target = base;
+    Bytes const delta = encodeRecordDelta(base, target);
+
+    SnapshotRecords other;
+    section(other, RecordSection::k_agents) = {rec(5, filled(4, 0x02)), rec(5, filled(4, 0x01))};
+    try {
+        EXPECT_NE(decodeRecordDelta(other, delta), target);
+    } catch (std::runtime_error const&) {
+        SUCCEED();
+    }
+    // Marker 0 needs the full record: a zero-padded longer base record is not the same.
+    SnapshotRecords longer;
+    section(longer, RecordSection::k_agents) = {rec(5, cat({filled(4, 0x01), bytesOf({0})}))};
+    try {
+        EXPECT_NE(decodeRecordDelta(longer, delta), target);
+    } catch (std::runtime_error const&) {
+        SUCCEED();
+    }
+}
+
+TEST(RecordDeltaTest, MarkerZeroOnTheHeadNeedsTheWholeBaseHead) {
+    SnapshotRecords const base = withHead(bytesOf({1, 2}));
+    Bytes const delta = encodeRecordDelta(base, base);
+    EXPECT_EQ(decodeRecordDelta(withHead(bytesOf({1, 2})), delta), base);
+    try {
+        EXPECT_NE(decodeRecordDelta(withHead(bytesOf({1, 2, 0})), delta), base);
+    } catch (std::runtime_error const&) {
+        SUCCEED();
+    }
 }
 
 TEST(RecordDeltaTest, ABaseDifferingInAUsedRecordDoesNotReproduceTheTarget) {
