@@ -35,6 +35,20 @@ cc_library(
     ],
 )
 
+# A test client's cadence-snapshot receiver over net:snapshot_intake.
+cc_library(
+    name = "snapshot_receiver",
+    testonly = True,
+    hdrs = ["snapshot_receiver.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/net:snapshot_baselines",
+        "//src/unbound/net:snapshot_intake",
+        "//unbound/common:units",
+    ],
+)
+
 cc_test(
     name = "net_test_util_test",
     srcs = ["net_test_util_test.cc"],

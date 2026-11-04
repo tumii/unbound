@@ -181,21 +181,24 @@ class GameHost {
     /// \detail Delta rule, per joiner: an ack (k_snapshot_ack) counts only when its tick is one of
     ///   the last 64 cadence snapshots this host sent that joiner since its Hello or the last
     ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
-    ///   Every cadence snapshot but a joiner's first is sent as a k_delta_snapshot naming the
-    ///   joiner's newest counted ack as its base tick, its delta `encodeRecordDelta(records of the
-    ///   base, records of this snapshot, AgentEntryCoding::k_fields)` where each side's records are
-    ///   the public record set of the host's state at that tick, of the kind that joiner was sent
-    ///   then (full or lean), with the owner record of the viewer that joiner was sent then swapped
-    ///   in (none when it had no agent or its agent was not in the world; see "Per viewer" below),
-    ///   when the base tick is still among the host's last 64 cadence ticks and the delta datagram
-    ///   is shorter than the raw k_snapshot datagram of this snapshot; otherwise the raw
-    ///   k_snapshot. Lean and full snapshots follow the same rule.
+    ///   Every cadence snapshot is sent as the k_snapshot_part datagrams of
+    ///   `encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
+    ///   k_max_whole_payload_bytes - k_snapshot_part_header_bytes)`, in index order, each with
+    ///   header {tick, base tick, actions_received, index, count}: base is the records of the
+    ///   joiner's newest counted ack as that joiner was sent it (its kind and viewer then) when
+    ///   that tick is still among the host's last 64 cadence ticks, else SnapshotRecords{} with no
+    ///   base tick (a joiner's first snapshot always); target is this snapshot's records for that
+    ///   joiner (Per viewer, below). Each side's records are the public record set of the host's
+    ///   state at that tick, of the kind that joiner was sent then (full or lean), with the owner
+    ///   record of the viewer that joiner was sent then swapped in (none when it had no agent or
+    ///   its agent was not in the world). No k_snapshot or k_delta_snapshot is sent on the cadence.
+    ///   Lean and full snapshots follow the same rule.
     /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer |
     ///   k_expiry_ticks (running countdowns as expiry ticks, exact after decoding). The joiner's
     ///   own agent (Joiner agent id at send time) is in owner form and every other agent,
     ///   the listen host's own included, in public form (serializeWorldState); a joiner without an
     ///   agent, or whose agent is not in the world, gets every agent in public form. So the world a
-    ///   joiner decodes for tick T is viewedBy(host state at T, its agent id). A delta's base is
+    ///   joiner decodes for tick T is viewedBy(host state at T, its agent id). A part's base is
     ///   the acked snapshot as that joiner received it (its kind and its viewer then).
     static constexpr int k_full_snapshot_period = 4;
 

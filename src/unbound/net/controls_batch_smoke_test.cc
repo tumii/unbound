@@ -16,6 +16,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/snapshot_receiver.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/loadout.hpp"
@@ -120,6 +121,7 @@ TEST(ControlsBatchSmokeTest, RedundantBatchesFillEveryFifthDroppedInputDatagram)
     int checked = 0;
     std::int64_t step = 0;
     std::int64_t last_snapshot_ns = -1;
+    TestSnapshotReceiver snapshots;
     for (int t = 1; t <= 300; ++t) {
         link.advance();
         // Snapshots keep the prediction anchored; everything else is ignored.
@@ -131,13 +133,14 @@ TEST(ControlsBatchSmokeTest, RedundantBatchesFillEveryFifthDroppedInputDatagram)
             }
         }
         for (std::vector<std::byte> const& dg : inner) {
-            if (messageType(dg) != MessageType::k_snapshot) continue;
-            SnapshotSections sections{};
-            WorldState const snap = decodeSnapshot(dg, &sections);
+            std::optional<ReceivedSnapshot> const received = snapshots.receive(dg);
+            if (!received) continue;
+            WorldState const& snap = received->world;
+            SnapshotSections const sections = received->sections;
             if (toNanos(snap.tick) <= last_snapshot_ns) continue;
             last_snapshot_ns = toNanos(snap.tick);
             client.applySnapshot(snap, hasSection(sections, SnapshotSections::k_projectiles),
-                                 decodeSnapshotActionsReceived(dg));
+                                 received->actions_received);
         }
         for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) c.send(std::move(out));
 

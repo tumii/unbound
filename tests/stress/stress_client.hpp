@@ -15,6 +15,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -65,11 +66,14 @@ struct StressClientConfig {
 struct StressClientMetrics {
     /// Client loop iterations spent in play (one per 10 ms loop).
     int ticks_played = 0;
-    /// Snapshot and delta snapshot messages the down conditioner released to the client, counted
-    /// before decoding: undecodable ones count too, applied or not.
+    /// Snapshot messages (k_snapshot_part, and k_snapshot or k_delta_snapshot should a host send
+    /// one) the down conditioner released to the client, counted before decoding: undecodable
+    /// ones count too, applied or not. A snapshot tick sent as several parts counts once per part.
     int snapshots_received = 0;
-    int delta_snapshots_received = 0;  ///< the share of snapshots_received that were deltas
-    int events_received = 0;           ///< game events delivered from the current map generation
+    /// The share of snapshots_received that were deltas: parts naming a base tick and
+    /// k_delta_snapshot messages.
+    int delta_snapshots_received = 0;
+    int events_received = 0;  ///< game events delivered from the current map generation
     /// Bytes the client's socket sent: only messages its up conditioner released, none it dropped.
     std::int64_t bytes_sent = 0;
     /// Bytes the client's socket received, counted before the down conditioner can drop or delay.
@@ -86,11 +90,17 @@ struct StressClientMetrics {
     double connect_time_ms = 0.0;
     int deaths = 0;  ///< times the client lost its agent and went to respawn
     /// \brief The client's received traffic, filled by this client alone (merge for a total).
-    /// \detail `traffic.snapshot_sizes` holds one entry per snapshot counted in
+    /// \detail `traffic.snapshot_sizes` holds one entry per snapshot message counted in
     ///   snapshots_received (decodable or not), so the entry counts over all kinds sum to
-    ///   snapshots_received. `traffic.snapshots_applied` counts the snapshots newer than the last
-    ///   applied one, so it is at most snapshots_received. `traffic.delta_part_bytes` and the
-    ///   owner and public entry fields stay 0 unless StressClientConfig::tally is set.
+    ///   snapshots_received. Parts are held in a SnapshotIntake; after each batch of received
+    ///   messages the client applies the newest tick above the last applied one whose part 0
+    ///   arrived and whose parts decode, whole or partial, and acks every tick whose parts are all
+    ///   held. `traffic.snapshots_applied` counts the applied snapshots, so it is at most
+    ///   snapshots_received; `traffic.partial_applied` counts the applied ticks that lacked some
+    ///   part; `traffic.parts_per_tick` holds the header count of every part 0 received.
+    ///   `traffic.delta_part_bytes` and the owner and public entry fields stay 0 unless
+    ///   StressClientConfig::tally is set; with it, they are filled for every acked tick whose
+    ///   parts name a base tick the client still holds the records of.
     TrafficTally traffic;
 };
 
@@ -132,10 +142,10 @@ class StressClient {
     void processDatagrams();
     void sendUp(std::vector<std::byte> message);
     void flushUp();
-    void recordSnapshot(std::vector<std::byte> const& datagram, MessageType type,
-                        std::optional<SnapshotSections> sections);
-    void tallyDelta(MessageType type, std::vector<std::byte> const& datagram,
-                    ReceivedSnapshot const& received);
+    void recordSnapshot(std::vector<std::byte> const& datagram, SnapshotKind snapshot_kind);
+    void tallyDelta(std::optional<std::int64_t> base_tick_ns, ReceivedSnapshot const& received);
+    void applyReceived(ReceivedSnapshot const& received);
+    void applySnapshotParts();
 
     StressClientConfig m_config;
     UdpChannel m_link;
@@ -155,9 +165,11 @@ class StressClient {
     std::uint32_t m_event_generation = 0;
     // The world tick of the last adopted Welcome with a body (a repeated copy is ignored).
     std::int64_t m_last_welcome_tick_ns = -1;
-    // The snapshot delta baselines this client remembered and acked.
-    SnapshotBaselines m_baselines;
-    // With config.tally: the records of every snapshot remembered (the set m_baselines holds), by
+    // The held snapshot parts and the delta baselines this client remembered and acked.
+    SnapshotIntake m_intake;
+    // With config.tally: the part datagrams of every held tick, by tick, decoded once acked.
+    std::map<std::int64_t, std::vector<std::vector<std::byte>>> m_tally_parts;
+    // With config.tally: the records of every snapshot remembered (the set m_intake holds), by
     // tick, the base of the next delta.
     std::map<std::int64_t, SnapshotRecords> m_tally_records;
     std::optional<std::chrono::steady_clock::time_point> m_last_applied_at;

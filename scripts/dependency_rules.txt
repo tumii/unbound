@@ -443,6 +443,9 @@ client -> state
 ui -> state
 
 testing -> world
+# testing:snapshot_receiver receives a host's cadence snapshot parts for the net, server and app
+# suites through net:snapshot_intake.
+testing -> net
 
 # //src/unbound/shell: the app shell's SDL- and ImGui-free frame logic (state datums and their
 # update functions). It reads the world through //unbound/state datums and the session view, never
