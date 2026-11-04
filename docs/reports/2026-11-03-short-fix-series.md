@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D23, O6
+Next: D24, O6
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -32,6 +32,8 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - D20: The info page ran no art critic: I photographed the graph with headless Chromium (injected copies of the page with boxes set) and judged it myself; the narrow window and zooming are unphotographed and in P-CFG-34.
 
 - D21: Flag-physics-2 started from an older `main`; I merged `main` into its branch before the review (the reviewer ran the suite on the merged tree). It ran no art critic (physics tuning; P-WPN-54).
+
+- D23: Nits-spawn-zones ran no art critic: I shot the spawn screen before and after (`generated/sv/spawn-zones/`) and judged the plain shape change myself.
 
 ## Open points for the developer
 
@@ -161,3 +163,8 @@ Checklist: STATUS unchanged (no bullet named the chin parts); issues touched (26
 Side arms (pistol, shotgun, ball launcher, both wrist crossbows) are 23 cm long, and the wrist crossbow's half-limbs 88 mm hinge to tip (open bar 17.6 cm). The plan's 13 cm half-limbs failed `look_pitch_view_test` (the light suit's open bar in the view ray); on your word (O4, O5) the coder took the longest half span that passes. Its stop-rule probe and reading held: no fold overhang, hold rows unchanged with heavy residuals relisted, kernel hash unchanged (the sim spawn does not read the held muzzle). One must-fix in a new test (it pinned the plan's superseded box formula), fixed by the tester. Critic: side arms read well in hand, holstered and drawing; leftovers filed.
 MERGED e9f7a26, 548 unit + 2 smoke.
 Checklist: STATUS touched (Weapons bullet: side-arm and crossbow lengths and their cap); issues touched (26-11-04-04 side-arm look leftovers filed and linked at `k_wrist_crossbow_limb_half_span`); PLAYTEST touched (P-WPN-55 added); KEYS unchanged; MAP unchanged (constant inside an existing header); plan deleted; worktree and branch removed; no journals.
+
+### nits-spawn-zones
+Skatepark's four spawn zones are now 160 m x 200 m corner rectangles with 40 m rounded corners (from the generator), and dangerous_crossing_t2's zones span the map's full width from behind each base to the edge; the classic-maps test keeps only the 50 m behind-the-flag rule. No fix round; reviewer mergeable, no defects.
+MERGED 835b47b, 548 unit + 2 smoke.
+Checklist: STATUS unchanged (no bullet describes these zones); issues unchanged; PLAYTEST touched (P-MAP-34 added); KEYS unchanged; MAP unchanged (map data and a generator); plan deleted; worktree and branch removed; no journals.
