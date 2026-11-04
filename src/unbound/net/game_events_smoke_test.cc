@@ -22,10 +22,11 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 
-// Smoke test: two agents in a stepped world fire a disc launcher and a shotgun, throw sticky
-// grenades at each other and swing melee; every tick's toNetEvents, sent in live
+// Smoke test: two agents in a stepped world fire a disc launcher and a shotgun, throw a sticky
+// and a bouncy grenade at each other and swing melee; every tick's toNetEvents, sent in live
 // k_game_events_per_datagram batches, decodes to the same events, and the compact encoding takes
-// at most a third of the fixed 106-byte-per-event size.
+// at most a third of the fixed 106-byte-per-event size; the rounds' bounces round-trip as
+// record-only k_bounce events.
 namespace unbound {
 namespace {
 
@@ -39,7 +40,7 @@ void putInSlot(PlayerState& p, InventorySlot slot, WeaponType w) {
     p.live.slots.magazine_rounds[i] = magazineRounds(w);
 }
 
-PlayerState duelist(std::uint64_t id, std::int64_t x_mm, WeaponType hand) {
+PlayerState duelist(std::uint64_t id, std::int64_t x_mm, WeaponType hand, WeaponType arm) {
     constexpr suit::SuitType k_suit = suit::SuitType::k_medium;
     PlayerState p;
     p.spawn.agent_id = id;
@@ -52,7 +53,6 @@ PlayerState duelist(std::uint64_t id, std::int64_t x_mm, WeaponType hand) {
     putInSlot(p, InventorySlot::k_weapon_1, hand);
     putInSlot(p, InventorySlot::k_weapon_2, WeaponType::k_shotgun);
     p.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    WeaponType const arm = WeaponType::k_grenade_sticky_explosive;
     p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm;
     p.spawn.arm_weapon = arm;
     p.live.arm.item = armItemForWeapon(arm);
@@ -91,16 +91,36 @@ bool sameEvent(NetGameEvent const& a, NetGameEvent const& b) {
 TEST(GameEventsSmoke, ADuelsEventsRoundTripInLiveBatchesAtAThirdOfTheFixedSize) {
     GameMap const map = flatFloor();
     WorldState world;
-    world.agents.push_back(duelist(1, -1500, WeaponType::k_disc_launcher_m));
-    world.agents.push_back(duelist(2, 1500, WeaponType::k_shotgun));
+    world.agents.push_back(
+        duelist(1, -1500, WeaponType::k_disc_launcher_m, WeaponType::k_grenade_sticky_explosive));
+    world.agents.push_back(
+        duelist(2, 1500, WeaponType::k_shotgun, WeaponType::k_grenade_sticky_explosive));
+    // A third agent beside the duel lobs bouncy grenades onto the floor (the map is 16 m across),
+    // for the bounces.
+    world.agents.push_back(
+        duelist(3, -5500, WeaponType::k_shotgun, WeaponType::k_grenade_bouncy_explosive));
 
     std::vector<NetGameEvent> all;
+    std::vector<BounceEvent> bounces;
     for (int t = 0; t < 600; ++t) {
         WorldInput input;
         input.agent_inputs.resize(world.agents.size());
         for (std::size_t i = 0; i < world.agents.size(); ++i) {
-            PlayerState const& other = world.agents[(i + 1) % world.agents.size()];
-            PlayerInputState in = script(t + static_cast<int>(i) * 15, other.live.body.position);
+            PlayerState const& self = world.agents[i];
+            PlayerInputState in;
+            if (self.spawn.agent_id == 3) {
+                in.intents.throw_held = t % 60 < 10;
+                in.controls.aim_target =
+                    self.live.body.position + Vec3<ExactLength>{0 * mm, 2500 * mm, 0 * mm};
+            } else {
+                std::uint64_t const other_id = self.spawn.agent_id == 1 ? 2 : 1;
+                auto const other = std::find_if(
+                    world.agents.begin(), world.agents.end(),
+                    [&](PlayerState const& a) { return a.spawn.agent_id == other_id; });
+                if (other == world.agents.end()) continue;
+                in = script(t + static_cast<int>(self.spawn.agent_id - 1) * 15,
+                            other->live.body.position);
+            }
             in.controls.tick = world.tick + k_physics_tick_ns * ns;
             input.agent_inputs[i] = AgentInput(in);
         }
@@ -108,7 +128,7 @@ TEST(GameEventsSmoke, ADuelsEventsRoundTripInLiveBatchesAtAThirdOfTheFixedSize) 
         world = stepWorld(world, input, map, nullptr, &events);
         std::vector<NetGameEvent> const net = toNetEvents(events);
         all.insert(all.end(), net.begin(), net.end());
-        if (world.agents.size() < 2) break;
+        bounces.insert(bounces.end(), events.bounces.begin(), events.bounces.end());
     }
 
     std::set<NetEventKind> kinds;
@@ -121,6 +141,26 @@ TEST(GameEventsSmoke, ADuelsEventsRoundTripInLiveBatchesAtAThirdOfTheFixedSize) 
     EXPECT_TRUE(fired.contains(WeaponType::k_shotgun)) << "setup: no shotgun fired";
     EXPECT_TRUE(kinds.contains(NetEventKind::k_attach)) << "setup: no grenade stuck to an agent";
     EXPECT_TRUE(kinds.contains(NetEventKind::k_melee_swing)) << "setup: no melee swing";
+    EXPECT_TRUE(kinds.contains(NetEventKind::k_explosion)) << "setup: no explosion";
+    EXPECT_TRUE(kinds.contains(NetEventKind::k_despawn)) << "setup: no despawn";
+    ASSERT_FALSE(bounces.empty()) << "setup: no round bounced";
+
+    // The record feed's bounces, in batches of up to k_max_game_events_per_message.
+    std::vector<NetGameEvent> const bounce_events = bounceNetEvents(bounces);
+    for (std::size_t begin = 0; begin < bounce_events.size();
+         begin += k_max_game_events_per_message) {
+        std::size_t const end =
+            std::min(bounce_events.size(), begin + k_max_game_events_per_message);
+        std::vector<NetGameEvent> const batch(
+            bounce_events.begin() + static_cast<std::ptrdiff_t>(begin),
+            bounce_events.begin() + static_cast<std::ptrdiff_t>(end));
+        std::vector<NetGameEvent> const out = decodeGameEvents(encodeGameEvents(batch));
+        ASSERT_EQ(out.size(), batch.size());
+        for (std::size_t i = 0; i < batch.size(); ++i) {
+            EXPECT_EQ(out[i].kind, NetEventKind::k_bounce);
+            EXPECT_TRUE(sameEvent(out[i], batch[i])) << "bounce " << begin + i;
+        }
+    }
 
     std::size_t total_bytes = 0;
     std::size_t batches = 0;
