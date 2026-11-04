@@ -120,6 +120,12 @@ class GameClient {
     ///   explosions are preserved from the client's predicted state so own predicted shots survive
     ///   across lean applies; deployables are the snapshot's (plus the own placements the replay
     ///   re-creates), as after a full snapshot.
+    ///   Before the replay, every flag of `authoritative` that is k_flying and whose projectile
+    ///   (flagProjectileId(index, launches)) is neither in `authoritative.projectiles` nor, for a
+    ///   lean or incomplete call, among the preserved predicted projectiles, gets that projectile
+    ///   rebuilt from the flag (flagProjectileFromState, owner UINT64_MAX: no agent's), so the
+    ///   replay flies it; for a lean or incomplete call it is kept with the preserved projectiles
+    ///   after the replay. The server's next full snapshot replaces it.
     /// \detail `complete` false (a snapshot tick decoded from some but not all of its parts, see
     ///   ReceivedSnapshot::complete): `full` is treated as false (projectiles and explosions
     ///   preserved from the prediction as for a lean snapshot). Every agent of state() before the
@@ -227,6 +233,12 @@ class GameClient {
     // Writes every remembered loadout into the m_world agent with the same id -- see
     // setAgentLoadout.
     void applyLoadouts();
+
+    /// \brief Appends to `*world` the flag projectile (flagProjectileFromState, owner UINT64_MAX)
+    ///   of every k_flying flag whose projectile id is in neither `world->projectiles` nor
+    ///   `preserved`, and returns the appended ids in flag order.
+    static std::vector<std::uint64_t> rebuildMissingFlagProjectiles(
+        WorldState* world, std::vector<ProjectileState> const& preserved);
 
     // Folds the authoritative changes between `previous` and `authoritative` into m_presentation
     // and sets m_last_authoritative to `authoritative` -- see presentation().
