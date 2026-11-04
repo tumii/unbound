@@ -115,7 +115,10 @@ cc_library(
     srcs = ["record_delta.cpp"],
     hdrs = ["record_delta.hpp"],
     visibility = ["//visibility:public"],
-    deps = [":snapshot_records"],
+    deps = [
+        ":snapshot_records",
+        ":varint",
+    ],
 )
 
 cc_test(
