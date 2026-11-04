@@ -1,6 +1,6 @@
 # Net series (2026-11-04)
 
-Next: D6, O3
+Next: D7, O3
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
@@ -11,6 +11,7 @@ Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot
 - D3: net-15's coder added a `testing -> net` dependency rule and the test-only `TestSnapshotReceiver` the plan did not name, shared by about 15 retargeted test sites; accepted (testonly, no cycle, graph gate green) and recorded in MAP.
 - D4: net-17 runs without the art critic: the scene viewer steps the world directly and has no `GameClient`, so a remote predicted between snapshots cannot be photographed; its visible checks are P-NET-30.
 - D5: net-16 merged with acceptance 5(b) (64-client Budget at most 36.2 %) unmet: an interleaved A/B on `main` before and after the merge, built from the same tree and run back to back, gave base 38.7 % / 39.8 % and net-16 40.3 % / 38.4 % (the 64 clients load the machine themselves); the bar from net-12's tree is not reachable on today's `main`, and net-16 adds nothing measurable. Runs in `generated/net16-ab/`.
+- D6: net-17's plan stamps every snapshot-revealed shield block at the client's present, which re-flashes a block the prediction already showed (P-NET-11's over-correction); round 1 keeps the predicted stamp for a shield block a predicted step already sampled and stamps only unpredicted ones at present.
 
 ## Open points (for the developer)
 
@@ -311,6 +312,21 @@ MERGED 3bce9eb, 567 unit + 2 smoke tests.
 - PLAYTEST: unchanged: no visible change; P-NET-29 covers the link.
 - KEYS: unchanged: no bindings.
 - MAP: touched: net entry (`snapshot_baselines` decodes parts only).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+### PLAN-net-test-gaps (Pair: low, beside net-17)
+
+`deserializeWorldState`'s `@throws` is a bulleted list (with the deployable half-extent reject), `serializeWorldState` says integers are little-endian, every negative-countdown reject names its field, and `decodeRecordDelta` states its cross-coding outcome; the tester added the field-coding wrap and velocity-change cost tests, the cross-coding test, the mixed-phase assertion in the three-joiner smoke and the deserialize rejects; issues 26-11-04-05, -07, -09 closed. Mergeable at first review, no fix round; nits: the comment above `checkedNonNegativeNanos` still names only the spawn hold, the plan's 07 (b) "all-zero field body" contradicts the header (the test follows the header), tidy-renamed test constants (`k_k`).
+
+MERGED 1832a48, 567 unit + 2 smoke tests.
+
+- STATUS: unchanged: no behaviour change (Doxygen, error text, tests).
+- issues: touched: 26-11-04-05, -07, -09 deleted by the coder, no link dangles.
+- PLAYTEST: unchanged: none.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
