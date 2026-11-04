@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <unordered_map>
 
+#include "src/unbound/sync/varint.hpp"
+
 namespace unbound {
 
 namespace {
@@ -14,15 +16,6 @@ using Bytes = std::vector<std::byte>;
 
 constexpr std::uint8_t k_nibble_ext = 15;
 
-/// \brief Appends `v` as an unsigned LEB128 varint.
-void putVarint(Bytes& out, std::uint64_t v) {
-    while (v >= 0x80) {
-        out.push_back(static_cast<std::byte>((v & 0x7F) | 0x80));
-        v >>= 7;
-    }
-    out.push_back(static_cast<std::byte>(v));
-}
-
 /// \brief The byte of pad(base) at `i`: the base byte, or zero past its end.
 std::byte padAt(std::span<std::byte const> base, std::size_t i) {
     return i < base.size() ? base[i] : std::byte{0};
@@ -30,7 +23,7 @@ std::byte padAt(std::span<std::byte const> base, std::size_t i) {
 
 /// \brief Appends a run's nibble extension (`run - 15`) when the run is 15 or longer.
 void putRunExtension(Bytes& out, std::size_t run) {
-    if (run >= k_nibble_ext) putVarint(out, run - k_nibble_ext);
+    if (run >= k_nibble_ext) appendVarint(out, run - k_nibble_ext);
 }
 
 /// \brief Appends `body(target)` against `base` in the canonical form encodeRecordDelta documents.
@@ -38,10 +31,10 @@ void putRunExtension(Bytes& out, std::size_t run) {
 void putBody(Bytes& out, std::span<std::byte const> base, bool has_base,
              std::span<std::byte const> target) {
     if (has_base && std::ranges::equal(base, target)) {
-        putVarint(out, 0);
+        appendVarint(out, 0);
         return;
     }
-    putVarint(out, std::uint64_t{target.size()} + 1);
+    appendVarint(out, std::uint64_t{target.size()} + 1);
     std::size_t i = 0;
     while (i < target.size()) {
         std::size_t const zero_start = i;
@@ -84,19 +77,9 @@ class DeltaReader {
         return static_cast<std::uint8_t>(m_delta[m_pos++]);
     }
 
-    /// \brief Reads one unsigned LEB128 varint.
-    /// \throws std::runtime_error past the end, on more than 10 bytes, or on a value above
-    ///   UINT64_MAX (a tenth byte carrying more than its lowest bit).
-    std::uint64_t varint() {
-        std::uint64_t v = 0;
-        for (int i = 0; i < 10; ++i) {
-            std::uint8_t const b = u8();
-            if (i == 9 && (b & 0x7F) > 1) throw std::runtime_error("record delta: varint overflow");
-            v |= std::uint64_t{b & 0x7Fu} << (7 * i);
-            if ((b & 0x80) == 0) return v;
-        }
-        throw std::runtime_error("record delta: varint longer than 10 bytes");
-    }
+    /// \brief Reads one unsigned LEB128 varint through readVarint.
+    /// \throws std::runtime_error as readVarint.
+    std::uint64_t varint() { return readVarint(m_delta, m_pos); }
 
     /// \brief Reads one `body` against `base` and returns the rebuilt record.
     /// \detail `has_base` says whether marker 0 is legal. Every rebuilt byte is counted against
@@ -164,9 +147,9 @@ std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base,
     putBody(out, base.head, true, target.head);
     for (std::size_t s = 0; s < k_record_section_count; ++s) {
         auto const first = firstByKey(base.sections[s]);
-        putVarint(out, target.sections[s].size());
+        appendVarint(out, target.sections[s].size());
         for (SnapshotRecord const& r : target.sections[s]) {
-            putVarint(out, r.key);
+            appendVarint(out, r.key);
             auto const it = first.find(r.key);
             if (it == first.end())
                 putBody(out, {}, false, r.bytes);
