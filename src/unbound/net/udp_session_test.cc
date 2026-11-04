@@ -89,9 +89,8 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     EXPECT_GT(my_id, 1U);  // server-assigned, past the host ego (0) + bot (1)
     ASSERT_EQ(host.clientIds().size(), 1U);
     EXPECT_EQ(host.clientIds().front(), my_id);
-    // The Welcome world already contains the joiner and the host.
+    // The Welcome world contains the joiner; the host's agent arrives with the snapshots.
     EXPECT_TRUE(hasAgent(client->state(), my_id));
-    EXPECT_TRUE(hasAgent(client->state(), k_ego_agent_id));
 
     // Session: joiner predicts + sends input, host serves, both advance.
     int snapshots_applied = 0;
@@ -650,9 +649,10 @@ TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
 }
 
 // End to end over real sockets with the admission token on: a host with 15 bots serves a
-// Welcome larger than one datagram, the joiner keeps applying snapshots, nothing is dropped as
-// oversize, and three chat lines in one tick give one routed line and two private wait lines.
-TEST(UdpSessionTest, CrowdedSessionWelcomesAcrossFragmentsAndRateLimitsChat) {
+// one-datagram Welcome holding only the joiner, the joiner keeps applying snapshots, nothing is
+// dropped as oversize, and three chat lines in one tick give one routed line and two private wait
+// lines.
+TEST(UdpSessionTest, CrowdedSessionWelcomesInOneDatagramAndRateLimitsChat) {
     std::optional<UdpChannel> host_link;
     std::optional<UdpChannel> client_link;
     try {
@@ -745,9 +745,8 @@ TEST(UdpSessionTest, CrowdedSessionWelcomesAcrossFragmentsAndRateLimitsChat) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     ASSERT_TRUE(client.has_value()) << "the joiner never spawned";
-    EXPECT_GT(welcome_bytes, k_max_whole_payload_bytes)
-        << "test setup: the Welcome fit one datagram, so nothing was fragmented";
-    EXPECT_EQ(client->state().agents.size(), host.state().agents.size());
+    EXPECT_LE(welcome_bytes, k_max_whole_payload_bytes);
+    EXPECT_EQ(client->state().agents.size(), 1U);
 
     for (int t = 0; t < 200; ++t) {
         PlayerInputState in;

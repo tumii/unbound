@@ -51,8 +51,19 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
     for (int i = 0; i < 4; ++i) {
         payload[8 + i] = static_cast<std::byte>((map_generation >> (8 * i)) & 0xFFU);
     }
+    WorldState reduced;
+    reduced.tick = world.tick;
+    reduced.next_deployable_id = world.next_deployable_id;
+    reduced.rules = world.rules;
+    reduced.flags = world.flags;
+    for (PlayerState const& agent : world.agents) {
+        if (agent.spawn.agent_id == agent_id) reduced.agents.push_back(agent);
+    }
     std::vector<std::byte> const world_bytes =
-        serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts);
+        serializeWorldState(reduced,
+                            SnapshotSections::k_loadouts | SnapshotSections::k_per_viewer |
+                                SnapshotSections::k_expiry_ticks,
+                            nullptr, agent_id);
     payload.insert(payload.end(), world_bytes.begin(), world_bytes.end());
     return withType(MessageType::k_welcome, std::move(payload));
 }
