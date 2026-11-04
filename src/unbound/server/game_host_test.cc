@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -5368,12 +5369,14 @@ TEST(GameHostLivesTest, AnIdlessJoinerPickingATeamOutOfLivesIsRefusedAndOneWithL
 // ---------------------------------------------------------------------------
 
 // What one client saw over its reliable stream: every k_agent_loadouts row by agent id (a later row
-// for an id overwrites an earlier one), the row count of each message, and whether a Welcome had
-// been seen before the first loadout message.
+// for an id overwrites an earlier one), the row count of each message, whether a Welcome carried
+// in a k_reliable envelope had arrived before the first loadout message, and whether every loadout
+// message came in a k_reliable envelope.
 struct LoadoutsSeen {
     std::map<std::uint64_t, AgentLoadout> rows;
     std::vector<std::size_t> message_sizes;
     bool welcome_before_first_loadouts = false;
+    bool all_loadouts_reliable = true;
 };
 
 // Runs `ticks` host ticks, unwrapping everything the client receives through `reliable` (acks go
@@ -5386,14 +5389,22 @@ LoadoutsSeen collectLoadouts(GameHost& host, LoopbackLink& link, ReliableStream&
         link.advance();
         host.poll();
         host.tick();
-        std::vector<std::vector<std::byte>> inner;
-        for (auto& [from, dg] : link.client().receive()) reliable.unwrap(std::move(dg), &inner);
+        // Each received datagram's inner messages, flagged by whether a k_reliable envelope
+        // carried them (a plain datagram passes unwrap unchanged).
+        std::vector<std::pair<bool, std::vector<std::byte>>> inner;
+        for (auto& [from, dg] : link.client().receive()) {
+            bool const wrapped = messageType(dg) == MessageType::k_reliable;
+            std::vector<std::vector<std::byte>> out;
+            reliable.unwrap(std::move(dg), &out);
+            for (std::vector<std::byte>& one : out) inner.emplace_back(wrapped, std::move(one));
+        }
         for (std::vector<std::byte>& out : reliable.drainOutgoing(++reliable_ticks)) {
             link.client().send(std::move(out));
         }
-        for (std::vector<std::byte> const& dg : inner) {
-            if (messageType(dg) == MessageType::k_welcome) welcome_seen = true;
+        for (auto const& [wrapped, dg] : inner) {
+            if (wrapped && messageType(dg) == MessageType::k_welcome) welcome_seen = true;
             if (messageType(dg) != MessageType::k_agent_loadouts) continue;
+            if (!wrapped) seen.all_loadouts_reliable = false;
             if (seen.message_sizes.empty()) seen.welcome_before_first_loadouts = welcome_seen;
             std::vector<AgentLoadoutEntryData> const rows = decodeAgentLoadouts(dg);
             seen.message_sizes.push_back(rows.size());
@@ -5445,7 +5456,37 @@ TEST(GameHostLoadoutsOnJoin, HelloDeliversEveryAgentsLoadoutOnTheReliableStream)
     // No spawn request: the joiner gets no body, so the world's agents stay the initial ones.
     LoadoutsSeen const seen = collectLoadouts(host, link, reliable, reliable_ticks, 30);
     ASSERT_FALSE(seen.message_sizes.empty()) << "no k_agent_loadouts after the Hello";
+    EXPECT_TRUE(seen.all_loadouts_reliable) << "loadouts must ride the reliable stream";
     expectRowsMatchWorld(seen.rows, host.state());
+}
+
+TEST(GameHostLoadoutsOnJoin, HelloLoadoutsLeaveOnlyWithTheNextTick) {
+    LoopbackLink link;
+    GameHost host(
+        makeFlatMap(), egoAndTwoBotsOfDistinctLoadouts(), &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ReliableStream reliable;
+    link.client().send(encodeHello());
+    link.advance();
+    host.poll();
+    link.advance();
+
+    bool welcome_before_tick = false;
+    for (auto& [from, dg] : link.client().receive()) {
+        std::vector<std::vector<std::byte>> inner;
+        reliable.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte> const& one : inner) {
+            EXPECT_NE(messageType(one), MessageType::k_agent_loadouts)
+                << "loadouts left before any tick";
+            if (messageType(one) == MessageType::k_welcome) welcome_before_tick = true;
+        }
+    }
+    EXPECT_TRUE(welcome_before_tick) << "the unreliable Welcome precedes the loadouts";
+
+    std::int64_t reliable_ticks = 0;
+    LoadoutsSeen const seen = collectLoadouts(host, link, reliable, reliable_ticks, 1);
+    EXPECT_FALSE(seen.message_sizes.empty()) << "the next tick's drain carries the loadouts";
+    EXPECT_TRUE(seen.all_loadouts_reliable);
 }
 
 TEST(GameHostLoadoutsOnJoin, MapChangeDeliversEveryAgentsLoadoutAfterTheWelcome) {
@@ -5468,7 +5509,8 @@ TEST(GameHostLoadoutsOnJoin, MapChangeDeliversEveryAgentsLoadoutAfterTheWelcome)
     LoadoutsSeen const seen = collectLoadouts(host, link, reliable, reliable_ticks, 30);
     ASSERT_FALSE(seen.message_sizes.empty()) << "no k_agent_loadouts after changeMap";
     EXPECT_TRUE(seen.welcome_before_first_loadouts)
-        << "the map change's loadouts must follow its Welcome";
+        << "the map change's loadouts must follow its reliable Welcome";
+    EXPECT_TRUE(seen.all_loadouts_reliable);
     expectRowsMatchWorld(seen.rows, after_change);
 }
 
