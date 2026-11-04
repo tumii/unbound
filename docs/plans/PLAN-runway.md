@@ -19,13 +19,19 @@ The planner's ranking of `docs/backlog/` for the next planning sessions. It is n
 - The `playtest-findings-11-02.md` UI half, held back in that session, has landed since (`4aa310c`).
 - Session 11-04b (netcode, with the developer): net-3 to net-7 planned; net-2 amended before it started and merged that way; net-5 replaces "facts as events" on the developer's choice.
 - Session 11-04c (netcode, after net-1 to net-7 merged): probe on `main` `66884b7`, net-8 (input batches) and net-9 (stress metrics) planned; "measure first" before the snapshot cut on the developer's choice.
+- Session 11-04d (netcode, after net-8 and net-9 merged at `d02d470`): from net-9's split the developer chose "delta, then parts" for the snapshot cut; net-10 (field-residual codec, `sync`) and net-11 (on the wire, probe) planned.
+- Session 11-04e (after net-10 and net-11 merged at `e81998a`): the host Budget at 64 doubled. The planner reran without `--tally` (70.4 %), so the clients' tallying is not the cause. The developer chose "keep `k_fields`, add a host memo"; net-12 planned.
 
 ## Ready, waiting to run
 
-Net-1 to net-7 have merged. Two plans with disjoint files, which may run side by side:
+Net-1 to net-11 have merged.
 
-- `PLAN-net-8-compact-input-batches.md` (normal; `sync` leaf plus `net/messages`): k_inputs as per-control deltas, upload about 40 → about 10 KB/s per client. P-NET-27.
-- `PLAN-net-9-stress-traffic-metrics.md` (`low`, `tests/stress` only): `--ping`/`--jitter`/`--loss` actually applied, and the received traffic split by type, snapshot kind, delta section and agent entry. Its four probe runs (32, 32 with `--tally`, 64 with `--tally`, 16 lossy) are the input to the snapshot-cut plan.
+Net-1 to net-12 have merged (`main` `c55bc94`). Snapshot parts, three plans:
+- `PLAN-net-13-snapshot-parts-codec.md` (normal; sync and net, nothing sent): `encodeRecordDeltaParts`/`joinRecordParts`, `k_snapshot_part` (45), `SnapshotBaselines::decodeParts`, `SnapshotIntake`.
+- `PLAN-net-14-partial-snapshot-apply.md` (normal; `client/game_client` only): `applySnapshot(…, complete)`; uncovered agents keep their prediction, rounds as a lean.
+- `PLAN-net-15-snapshot-parts-on-the-wire.md` (normal; server, app, tests/stress; after 13 and 14): the host sends parts (empty base for joins), the session and stress client apply via the intake and ack complete ticks; six probe runs including `--loss 5` at 32 and 64. Closes 26-10-26-03. P-NET-29.
+
+Net-13 and net-14 may run side by side (disjoint files).
 
 ## Ranked (to plan next)
 
@@ -47,6 +53,7 @@ Decided with the developer:
 - Remote aim target leaves the live record (owner record and server recording keep it); the remote laser beam is cast locally from the carried look, and only `laser_mark` travels.
 - Projectile ids already are `agent_id << 32 | projectiles_spawned` (`world_step.cpp`); on the wire they narrow to (owner slot, counter varint).
 
+- Host cost (developer, session 11-04e): the host must also run on a cheap machine. The dev machine (16 cores) is strong, so host Budget bars will have to come down. During playtests the dev machine may be the host while also running the game (listen host). Every netcode plan states a host-cost bar for both the 32- and the 64-client run. Reference machines, recorded only and not blocking progress: a Pi-class ARM board was the original target, and a cheap web host (a small VPS) is the realistic one. Planner's conversion, unmeasured: per core the VPS is about 2x and a Pi 5 about 3 to 4x slower than the dev machine, so 64 clients would need about 25 % (VPS) or 15 % (Pi) Budget on the dev machine. An aarch64 build is unverified. Plans keep "no worse than before" bars and record the measured Budget against these marks.
 - Countdowns to deadlines in the sim: later and optional (developer: "deadlines later, wire first"). Measured cost: 17 timer fields, about 70 production and 150 test files, and `//unbound/state:agent` has 497 of 1121 targets as dependents. Net-5 takes its whole wire gain by writing countdowns as expiry ticks in serialization only, so what remains is code clarity.
 
 Series, in this order (the planner put the codec before the event fold: it is the largest cut, and it touches neither the sim nor prediction):
@@ -57,15 +64,45 @@ Series, in this order (the planner put the codec before the event fold: it is th
 5. `PLAN-net-5-wire-expiry-ticks.md` **merged** (normal, after 4; sync plus one host constant): running countdowns (20 per agent, 2 per deployable, the flag return) written as their expiry tick under a new bit, so they cost nothing in a delta while running; exact on decode. Replaces "facts as events plus a client fold" (developer, session 11-04b: same bytes saved, no new events, no fold, no sim change, and spectators and the kill-cam keep exact timers).
 6. `PLAN-net-6-varint.md` **merged** (`low`, sync only): the record delta's private LEB128 code becomes `//src/unbound/sync:varint` with zigzag; no behaviour change.
 7. `PLAN-net-7-compact-game-events.md` **merged** (normal, after 6; net plus the replay version): `k_game_events` written with varints and only the fields each kind carries; replay format 4 → 5. Server out 49.8 → 25.0 MB in the probe (about 650 chaingun-driven events per second per client).
-8. `PLAN-net-8-compact-input-batches.md` **ready** (normal): k_inputs as one full control plus per-field differences (the 8-control redundancy stays); about 394 → about 95 bytes per datagram for a real client. No version bump (k_inputs is not recorded; `serializePlayerControls` stays for `k_own_controls`).
-9. `PLAN-net-9-stress-traffic-metrics.md` **ready** (`low`, `tests/stress`): link conditions and the traffic split; the measurement the next item is planned from.
-10. The snapshot cut, planned from net-9's runs. Planner's estimate today, by subtraction: at 32 clients about 30 KB/s of snapshots (about 24 of it agent entries, about 37 B per agent per snapshot; 5-6 KB/s rounds in fulls) and about 14 KB/s of events. At 64, a snapshot of about 3 KB in 3 fragments breaks the "no fragmented snapshot" rule. Candidates, to be ranked by the numbers:
-    - agent entries as arithmetic differences against an extrapolated base (position + velocity·dt; reproducible, so off the wire);
-    - independent snapshot datagrams (26-10-26-03);
-    - rounds out of snapshots (remote rounds only from fire events; a prediction-core design round with the developer).
+8. `PLAN-net-8-compact-input-batches.md` **merged** (`9f03da4`): k_inputs as a delta batch; server in 19.3 → 3.4 MB at 32 clients in 15 s.
+9. `PLAN-net-9-stress-traffic-metrics.md` **merged** (`8a258d3`).
+   - Split at 32 clients: delta snapshots 64 % and reliable 27 % of what clients receive; agent records about 80 % of delta bytes (public entry 36.9 B, owner 46.2 B); lean 1,211 B (61 % in two datagrams); full 2,396 B.
+   - At 64 clients: lean 2,425 B, full 4,876 B, every snapshot multi-datagram, Budget 37.1 %.
+   - Under 5 % loss at 32: 20 raw fulls of about 10.8 KB (9.4 datagrams); worst gap 201 ms against 55 ms lossless.
+   - Ping runs are unusable until 26-11-04-06.
+10. `PLAN-net-10-agent-field-deltas.md` **merged** (`47cfee8`): `k_fields` in the record delta (field residuals, predicted position).
+11. `PLAN-net-11-field-deltas-on-the-wire.md` **merged** (`0b8d720`).
+    - Public entry 36.9 → 32.1 B (13 %, below the planner's 25 to 30 B estimate); server out −6 %.
+    - At 32: lean 1,211 → 1,056 B, multi-datagram 61 % → 6 %.
+    - At 64: lean 2,425 → 2,130 B, but host Budget 35.7 % → 78.7 % with `--tally`, 70.4 % without (planner's rerun on `e81998a`). Cause: per joiner, every changed agent entry is decoded twice and encoded twice, about 4.3 µs each (26-11-04-08).
+    - Lesson for plans: a cost bar must name the 64-client run, not only the 32-client one.
+12. `PLAN-net-12-shared-delta-entries.md` **merged** (`8c64a62`): one content-keyed `RecordDeltaMemo` per snapshot pass, and the raw snapshot built only when sent. Probe (`64a1839`, no `--tally`):
 
-    A full's base is the joiner's newest acked tick, usually a lean one, so a full's projectile, explosion and deployable sections have no base. That costs nothing for rounds: by Little's law, about 13 in flight at about 300 fired per second means they live about 43 ms, under one snapshot period. It does cost for deployables, which are static. On a deployable-heavy map a per-section full base is a small fix; net-9's delta-part line shows whether it matters.
-11. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan with the developer; may share the extrapolation rule with item 10's first candidate.
+    | Clients | Budget | Avg tick | Server out | delta_full | delta_lean |
+    |---|---|---|---|---|---|
+    | 64 | 34.2 % (net-11 70.4 %; `--tally` 40.9 %) | 3.42 ms | 82.2 MB | 4,597 B | 2,095 B (2.04 datagrams, 100 % multi-datagram) |
+    | 32 | 8.8 % (bar 8.3 % from an older `--tally` run, accepted as noise) | — | — | 2,347 B (97 % multi) | 1,056 B (6.9 % multi) |
+
+    Against the cheap-host marks (about 25 % VPS, 15 % Pi at 64), 64 clients still needs about a 1.4x cut for a small web host.
+
+    Open nits:
+    - the memo overload duplicates the per-entry dispatch;
+    - `game_host.hpp` includes `record_delta.hpp` for a private parameter;
+    - issues 26-11-04-07 and 26-11-04-09.
+
+    Plan-writing lesson: write probe criteria as "a commit message on the branch", not "the last commit", since the tester commits after the probe.
+13. to 15. Snapshot parts, **ready** as net-13 (codec and intake), net-14 (partial apply) and net-15 (wire switch and probe). Decided with the developer (session 11-04f): a lost part leaves its agents as predicted; a snapshot without a usable base is a delta against empty records. Decided by the planner:
+    - part 0 carries the frame (deployables, flags, rubber, tail), so a tick is used only with part 0;
+    - acks only for complete ticks;
+    - any missing part makes the tick's rounds a lean;
+    - the intake holds 8 ticks.
+
+    After net-15, a low-pair cleanup retires `k_delta_snapshot`. The original item text follows:
+    - each part at most `k_max_whole_payload_bytes` and decodable alone, the client filling a lost part's agents from its newest state;
+    - makes "no fragmented snapshot" hold at any count and closes 26-10-26-03.
+
+    A full's projectile section has no base (its base is usually a lean) and costs about 2.1 KB per full at 64. Most of those rounds are new (Little's law: they live about 43 ms, under one snapshot period), so a per-section base would not help. Parts carry them, or rounds leave snapshots in a design round with the developer.
+16. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan with the developer; it may share net-10's position predictor.
 
 Dropped by the planner (vetoable): roster slot indices on the wire. After record deltas an unchanged u64 id costs nothing, and the key is a varint of the id; only raw snapshots pay the widths (item 6). Per-viewer was split into 3 and 4 because together they span four modules; split, each stays within two.
 
