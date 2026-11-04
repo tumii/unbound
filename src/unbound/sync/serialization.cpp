@@ -31,6 +31,7 @@
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/held_controls.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -786,12 +787,45 @@ AgentMelee getMelee(Reader& r) {
     return melee;
 }
 
+/// \brief Writes `held` as one u16: bits 0-8 the nine level flags, bits 9-10 the thrust code
+///   (0 for 0, 1 for +1, 2 for -1; any other thrust_z as 0), bits 11-15 zero.
+void putHeld(Bytes& b, HeldControls const& held) {
+    unsigned const thrust_code = held.thrust_z == 1 ? 1U : held.thrust_z == -1 ? 2U : 0U;
+    unsigned const bits = (held.move_left ? 1U : 0U) | (held.move_right ? 1U << 1 : 0U) |
+                          (held.move_forward ? 1U << 2 : 0U) | (held.move_back ? 1U << 3 : 0U) |
+                          (held.jet_held ? 1U << 4 : 0U) | (held.ski_held ? 1U << 5 : 0U) |
+                          (held.attach_held ? 1U << 6 : 0U) | (held.fire_held ? 1U << 7 : 0U) |
+                          (held.melee_held ? 1U << 8 : 0U) | (thrust_code << 9);
+    putU16(b, static_cast<std::uint16_t>(bits));
+}
+/// \brief Reads putHeld's u16.
+/// \throws std::runtime_error on thrust code 3 or any bit 11-15 set.
+HeldControls getHeld(Reader& r) {
+    unsigned const bits = r.u16();
+    if ((bits >> 11) != 0) throw std::runtime_error("deserialize: bad look.held high bits");
+    unsigned const thrust_code = (bits >> 9) & 3U;
+    if (thrust_code == 3) throw std::runtime_error("deserialize: bad look.held thrust code");
+    HeldControls held;
+    held.move_left = (bits & 1U) != 0;
+    held.move_right = (bits & (1U << 1)) != 0;
+    held.move_forward = (bits & (1U << 2)) != 0;
+    held.move_back = (bits & (1U << 3)) != 0;
+    held.jet_held = (bits & (1U << 4)) != 0;
+    held.ski_held = (bits & (1U << 5)) != 0;
+    held.attach_held = (bits & (1U << 6)) != 0;
+    held.fire_held = (bits & (1U << 7)) != 0;
+    held.melee_held = (bits & (1U << 8)) != 0;
+    held.thrust_z = static_cast<std::int8_t>(thrust_code == 1 ? 1 : thrust_code == 2 ? -1 : 0);
+    return held;
+}
+
 /// \brief Writes `look`; `aim_target` only when `owner_fields`.
 void putLook(Bytes& b, AgentLook const& look, bool owner_fields) {
     putU16(b, look.view_yaw);
     putI16(b, look.view_pitch);
     if (owner_fields) putOptionalPoint(b, look.aim_target);
     putBool(b, look.laser_on);
+    putHeld(b, look.held);
     putBool(b, look.large_laser_off);
     putNanos(b, look.laser_warmup_ns);
     putBool(b, look.laser_mark.has_value());
@@ -804,6 +838,7 @@ AgentLook getLook(Reader& r, bool owner_fields) {
     look.view_pitch = checkedViewPitch(r, "view_pitch");
     if (owner_fields) look.aim_target = getOptionalPoint(r, "aim_target");
     look.laser_on = r.boolean();
+    look.held = getHeld(r);
     look.large_laser_off = r.boolean();
     look.laser_warmup_ns = getNanos(r);
     std::uint8_t const mark_raw = r.u8();

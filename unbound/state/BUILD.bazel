@@ -13,6 +13,7 @@ cc_library(
     name = "agent",
     hdrs = ["agent.hpp"],
     deps = [
+        ":held_controls",
         ":rope",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -53,9 +54,15 @@ cc_library(
     name = "controls",
     hdrs = ["controls.hpp"],
     deps = [
+        ":held_controls",
         "//unbound/common:units",
         "//unbound/common:vec3",
     ],
+)
+
+cc_library(
+    name = "held_controls",
+    hdrs = ["held_controls.hpp"],
 )
 
 cc_library(
@@ -141,6 +148,19 @@ cc_library(
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/game:flag",
+    ],
+)
+
+cc_test(
+    name = "held_controls_test",
+    srcs = ["held_controls_test.cc"],
+    deps = [
+        ":controls",
+        ":held_controls",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

@@ -1977,6 +1977,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.look.view_pitch = input.controls.view_pitch;
     out.live.look.aim_target = input.controls.aim_target;
     out.live.look.laser_on = input.controls.laser_held;
+    out.live.look.held = heldOf(input.controls);
     out.live.look.large_laser_off =
         nextLargeLaserOff(prev, out.live.slots.current, input.controls.laser_held);
     out.live.look.laser_warmup_ns = prev.live.look.laser_warmup_ns;
