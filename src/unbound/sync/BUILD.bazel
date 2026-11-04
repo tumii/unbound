@@ -158,8 +158,10 @@ cc_library(
     hdrs = ["record_delta.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":serialization",
         ":snapshot_records",
         ":varint",
+        "//unbound/kinematics:tuning",
     ],
 )
 
@@ -196,6 +198,8 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:world",
@@ -321,6 +325,28 @@ cc_test(
         "//unbound/state:deployable",
         "//unbound/state:flag",
         "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "agent_record_layout_test",
+    srcs = ["agent_record_layout_test.cc"],
+    deps = [
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rope",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

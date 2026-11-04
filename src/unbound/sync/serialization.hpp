@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/sync/snapshot_records.hpp"
@@ -281,5 +282,65 @@ PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
 ///   +k_pitch_quarter_turn_units], an aim-target presence byte other than 0/1, or an aim target
 ///   component beyond k_max_wire_coordinate_mm.
 std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes);
+
+/// \brief The sections byte and tick a snapshot head (SnapshotRecords::head) carries.
+struct SnapshotHead {
+    SnapshotSections sections = SnapshotSections::k_agents_only;
+    std::int64_t tick_ns = 0;
+    bool operator==(SnapshotHead const&) const = default;
+};
+
+/// \brief Reads the sections and tick of `head`.
+/// \detail A head starts `u32 magic, u8 version, u8 sections, i64 tick_ns` (little-endian; the
+///   tick at byte offset 6). Returns nullopt when `head` is shorter than 14 bytes, its magic is
+///   not the one serializeWorldState writes, or its version byte is not
+///   k_snapshot_format_version. `sections` is the byte as written (bits this build does not know
+///   are kept); bytes past offset 14 are not read. For every state, sections and owner,
+///   `readSnapshotHead(snapshotRecords(state, sections, p, owner).head)` is
+///   `SnapshotHead{sections, toNanos(state.tick)}`. Pure.
+[[nodiscard]] std::optional<SnapshotHead> readSnapshotHead(std::span<std::byte const> head);
+
+/// \brief One fixed-width little-endian integer of a serialized record.
+struct WireField {
+    /// Byte offset in the record.
+    std::uint32_t offset = 0;
+    /// 1, 2, 4 or 8.
+    std::uint8_t width = 0;
+    bool operator==(WireField const&) const = default;
+};
+
+/// \brief An agent record cut into its wire fields.
+struct AgentRecordLayout {
+    /// Every field in byte order: the first at offset 0, each next one at the previous offset
+    /// plus its width, the last ending at the record's size.
+    std::vector<WireField> fields;
+    /// Index in `fields` of body.position.x; .y and .z are the next two.
+    std::size_t position = 0;
+    /// Index in `fields` of body.velocity.x; .y and .z are the next two.
+    std::size_t velocity = 0;
+    bool operator==(AgentRecordLayout const&) const = default;
+};
+
+/// \brief `record` cut into the fields deserializeWorldState reads for one agent record of a
+///   snapshot with `sections`; nullopt when it is not exactly one such record.
+/// \detail One field per primitive read: a u8, i8 or bool is width 1, a u16 or i16 width 2, a
+///   u32 or i32 width 4, a u64, i64 or tick width 8. So a point or velocity is three width-8
+///   fields, a normal three width-2 fields, and an optional tick or point a width-1 presence field
+///   followed, when present, by its fields. With k_per_viewer the first field is the form byte
+///   and the rest follow that form (the owner form has prev_position between position and
+///   velocity, so `velocity == position + 6`; the public form has `velocity == position + 3`);
+///   without it, the owner-form fields without a form byte. k_loadouts adds the loadout's weapon
+///   bytes before the body. k_expiry_ticks changes no field: the same state with and without it
+///   has the same layout, and no expiry check is applied. The field values are not part of the
+///   result. For every record r in `snapshotRecords(state, sections, p, owner)`'s agent section,
+///   `agentRecordLayout(sections, r.bytes)` has a value, and the three i64 at `position` and at
+///   `velocity` are the agent's position (mm) and velocity (mm/s) as written.
+///   nullopt when: a read runs past the end of `record`; a value is one deserializeWorldState
+///   rejects in an agent record (form byte above 1, suit, team, weapon or other enum bytes out
+///   of range, a coordinate or speed beyond its wire bound, a bool byte above 1 where the decode
+///   rejects it, a negative countdown, a pivot count above capacity); or bytes are left after the
+///   record. Pure.
+[[nodiscard]] std::optional<AgentRecordLayout> agentRecordLayout(SnapshotSections sections,
+                                                                 std::span<std::byte const> record);
 
 }  // namespace unbound
