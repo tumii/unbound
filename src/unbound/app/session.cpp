@@ -2861,10 +2861,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::printf("[net] reconnected\n");
                             connection_lost = false;
                             replay.clearLive();
-                            // Tick-keyed state from before the outage may
-                            // collide with the restarted host's fresh clock.
-                            snapshot_intake.clear();
-                            last_applied_snapshot_ns = -1;
                             // Our Hello restarted the host's reliable sequence
                             // at 1; keeping the delivered mark would reject
                             // the whole new stream as duplicates.
@@ -2908,7 +2904,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (announced_sim_rules) {
                             client->setMatchOverride(announced_sim_rules->friendly_fire);
                         }
-                        last_applied_snapshot_ns = -1;
+                        // A reconnect or a map change restarts the host's clock and acks, so
+                        // held parts and baselines are dead; an ordinary respawn keeps them
+                        // (they still match the host's acks) and only skips ticks up to the
+                        // Welcome's world.
+                        if (was_reconnect || was_map_change) {
+                            snapshot_intake.clear();
+                            last_applied_snapshot_ns = -1;
+                        } else {
+                            last_applied_snapshot_ns = world_ns;
+                        }
                         // Remote-entity state (the reliable stream's
                         // delivered-seq cursor, the reconstructed projectiles,
                         // the snapshot interpolation buffer) is about OTHER
