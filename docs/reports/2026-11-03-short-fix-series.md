@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D22, O4
+Next: D23, O5
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -39,6 +39,8 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - O2: `.git/config.lock` (empty, read-only, dated 28 October) is still there; every `git config` write fails ("could not lock config file"), which so far only cost the branch-config cleanup on `git branch -d`. Remove it when no git process runs (your watch item `watch-git-lock-and-worktrees.md`).
 
 - O3: Two ready plans claim the same playtest IDs: `PLAN-flag-physics-2-push-shares` and `PLAN-nits-sidearm-lengths` both name P-WPN-54 (the sidearm plan also P-WPN-55). I gave the laser dot P-WPN-56; the planner should renumber one of the two.
+
+- O4: Nits-sidearm-lengths stopped under its stop rule: with 23 cm side arms and 13 cm crossbow half-limbs, the light suit's open crossbow bar crosses the first-person view ray at pitch -72 to -36 degrees (`look_pitch_view_test`). Answered: "Shorter crossbow limbs"; the coder probes the largest half-limb length that clears.
 
 ## Plans
 
