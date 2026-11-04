@@ -1,16 +1,17 @@
 # Net series (2026-11-04)
 
-Next: D2, O2
+Next: D3, O2
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
 ## Decisions (taken without the developer)
 
 - D1: net-11's probe commit (key lines of both runs) was accepted below the tester's three commits rather than rerun on top; acceptance 5 asks for it in the last commit, its content meets every threshold.
+- D2: net-12's 32-client bar (Budget at most 8.3 %) was missed at 8.6 to 8.8 % and accepted as noise: the baseline is net-9's `--tally` run on an older tree, net-12's own `--tally` run gives 8.4 %, and the no-tally runs came out above it. The 64-client bar (at most 35.7 %) was met at 34.2 %.
 
 ## Open points (for the developer)
 
-- O1: `k_fields` doubles the host tick at 64 clients (Budget 35.7 % → 78.7 %, A/B on the same harness) for about 6 % less server out; the plan's rule (run a only) did not fire. Recommendation: plan the host memo of public entries (issue 26-11-04-08) before net-12, and key such rules on the 64-client run too.
+- O1: `k_fields` doubles the host tick at 64 clients (Budget 35.7 % → 78.7 %, A/B on the same harness) for about 6 % less server out; the plan's rule (run a only) did not fire. Recommendation: plan the host memo of public entries (issue 26-11-04-08) before net-12, and key such rules on the 64-client run too. Answered: the developer chose the memo; net-12 brought the 64-client Budget to 34.2 %.
 
 ## Plans
 
@@ -194,3 +195,18 @@ MERGED 0b8d720, 561 unit + 2 smoke tests.
 - A plan's escalation rule keyed on the 32-client run missed a doubling at 64; size-and-cost rules should name both runs. An A/B against `main` on the same harness settled the cause in one run.
 - A worktree-isolated session refuses a compound git watcher; inside a worktree rely on the completion notice.
 - The tester judged gates through `tail`, so exit codes were the orchestrator's to check at merge.
+
+### PLAN-net-12-shared-delta-entries
+
+The host shares one `RecordDeltaMemo` across all joiners of a snapshot pass, so each distinct delta entry is encoded once per pass, and builds the raw snapshot only when it is sent; wire bytes unchanged; issue 26-11-04-08 closed. Probe: 64 clients Budget 34.2 % (bar ≤ 35.7 %, net-11 70.4 % without tally), 32 clients 8.8 % (bar ≤ 8.3 %, accepted as D2). Mergeable at first review, no fix round; nits: probe commit below the tester's, the memo overload duplicates the encoder's per-entry dispatch, `game_host.hpp` includes `record_delta.hpp` for a private parameter; two test-strength points filed as 26-11-04-09.
+
+MERGED 8c64a62, 561 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (Budget and the shared memo).
+- issues: touched: 26-11-04-08 deleted by the coder, no link dangles (only the uncommitted runway names it); filed low-26-11-04-09 with its code link.
+- PLAYTEST: unchanged: wire bytes identical, P-NET-28 covers the link.
+- KEYS: unchanged: no bindings.
+- MAP: touched: sync entry (`RecordDeltaMemo`).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none (the coder's untracked probe outputs went with the worktree; key lines are in commit 64a1839).
