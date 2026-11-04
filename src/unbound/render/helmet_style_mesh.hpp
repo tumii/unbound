@@ -11,6 +11,7 @@
 // signed distance for parts seated on it. Pure; mesh convention as render/suit_mesh.hpp.
 namespace unbound::render3d {
 
+/// \todo ISSUE 26-11-04-03 CORE eyes unlit and DEEP chin guard invisible in the head shots
 /// \brief How much longer the `k_twin_domes` chin is than the core jaw, as a share of the core
 ///   jaw's `half_extents.up`, applied as a lowered bottom face. Engineering (tuned in playtest).
 inline constexpr double k_core_chin_drop_share = 0.6;
