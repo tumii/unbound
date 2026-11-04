@@ -75,6 +75,20 @@ SnapshotRecords viewerRecords(SnapshotRecords const& public_set,
     return records;
 }
 
+/// \brief The size of `encodeSerializedSnapshot(joinSnapshotRecords(records), a)` for any `a`,
+///   without building it.
+/// \detail encodeSnapshot's layout is one type byte and a `u64 actions_received` before the
+///   world bytes; joinSnapshotRecords writes `head`, then per section a `u32` count and its
+///   records' bytes, then `tail`.
+std::size_t rawSnapshotSize(SnapshotRecords const& records) {
+    std::size_t size = 1 + 8 + records.head.size() + records.tail.size();
+    for (std::vector<SnapshotRecord> const& section : records.sections) {
+        size += 4;
+        for (SnapshotRecord const& r : section) size += r.bytes.size();
+    }
+    return size;
+}
+
 }  // namespace
 
 std::vector<SpawnPoint> GameHost::reservationsExcept(
@@ -1090,7 +1104,7 @@ void GameHost::releaseJoinerByPeer(PeerId peer) {
     }
 }
 
-void GameHost::sendSnapshotTo(Joiner& joiner) {
+void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
     // What this joiner's own agent had authored and the server had taken when it produced this
     // state (read after tick(), so every queueActions of the polls before it counts).
     std::uint64_t const actions_received =
@@ -1104,8 +1118,6 @@ void GameHost::sendSnapshotTo(Joiner& joiner) {
     CachedSnapshot const& current = m_snapshot_ring.back();
     SnapshotRecords const target =
         viewerRecords(is_full ? current.full : current.lean, current.owners, joiner.agent_id);
-    std::vector<std::byte> raw =
-        encodeSerializedSnapshot(joinSnapshotRecords(target), actions_received);
     // Delta against THIS client's acked tick, when the ring still holds it, rebuilt with the kind
     // and viewer that client was sent then, and only when the delta datagram comes out shorter.
     std::vector<std::byte> datagram;
@@ -1118,13 +1130,13 @@ void GameHost::sendSnapshotTo(Joiner& joiner) {
             SnapshotRecords const base =
                 viewerRecords(sent_entry->full ? ring_entry->full : ring_entry->lean,
                               ring_entry->owners, sent_entry->viewer);
-            // ISSUE 26-11-04-08 Field-residual delta encoder doubles the host tick at 64 clients
             datagram = encodeDeltaSnapshot(
-                base_ns, encodeRecordDelta(base, target, AgentEntryCoding::k_fields),
+                base_ns, encodeRecordDelta(base, target, AgentEntryCoding::k_fields, memo),
                 actions_received);
         }
     }
-    if (datagram.empty() || datagram.size() >= raw.size()) datagram = std::move(raw);
+    if (datagram.empty() || datagram.size() >= rawSnapshotSize(target))
+        datagram = encodeSerializedSnapshot(joinSnapshotRecords(target), actions_received);
     m_link->sendTo(joiner.peer, datagram);
     joiner.sent.push_back(
         SentSnapshot{.tick_ns = current.tick_ns, .full = is_full, .viewer = joiner.agent_id});
@@ -1351,8 +1363,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         while (m_snapshot_ring.size() > k_max_cached_snapshots) {
             m_snapshot_ring.pop_front();
         }
+        RecordDeltaMemo memo;
         for (Joiner& joiner : m_joiners) {
-            sendSnapshotTo(joiner);
+            sendSnapshotTo(joiner, memo);
             // The accumulated game events on the snapshot cadence, through this client's
             // reliable stream, in batches that each fit one unfragmented datagram. NOT gated on
             // agent_id: a bodiless spectator's backlog is fed above just like anyone else's.

@@ -22,6 +22,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/vote.hpp"
+#include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
@@ -700,8 +701,10 @@ class GameHost {
     ///   k_full_snapshot_period), each datagram stamped with the joiner's own agent's
     ///   GameServer::highestActionSeq, with the joiner's agent in owner form when the ring entry
     ///   holds its owner record; records the tick, kind and viewer in the joiner's `sent`.
+    ///   `memo` is shared by every joiner of one snapshot pass, so an agent or other entry two
+    ///   joiners share is encoded once; the datagrams are the same as without it.
     /// \pre m_snapshot_ring.back() holds the current tick's records.
-    void sendSnapshotTo(Joiner& joiner);
+    void sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo);
     // Frees a joiner's slot: removes its body, unregisters it from the ladder,
     // and releases the transport peer. The Joiner record itself is erased by
     // the caller.
