@@ -20,7 +20,9 @@ class SnapshotIntake {
     static constexpr std::size_t k_max_ticks = 8;
 
     /// \brief Holds one k_snapshot_part datagram.
-    /// \detail A part whose (tick, index) is already held is ignored. A part of a tick not held
+    /// \detail A part whose (tick, index) is already held is ignored when it agrees with the
+    ///   tick's held parts; disagreement is checked first, so a part that disagrees throws even
+    ///   when its (tick, index) is already held. A part of a tick not held
     ///   when k_max_ticks ticks are held drops the held tick with the lowest tick_ns, unless the
     ///   new part's tick is lower than all of them, in which case the new part is dropped.
     /// \throws std::runtime_error as decodeSnapshotPartHeader, or when the part's count,
