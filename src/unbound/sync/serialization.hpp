@@ -205,12 +205,12 @@ std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 /// server maps the connection to an agent id, so no id rides the wire).
 std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 
-/// \brief Encodes a redundant controls batch (oldest first) for k_inputs: magic, version, `u32
-///   count`, then each `PlayerControls` (tick, the movement/jet/ski/attach/laser levels, thrust_z,
-///   view_yaw, view_pitch, then the aim target: a presence byte (0 = none, 1 = present; any other
-///   value is rejected with std::runtime_error by every decoder), followed, when present, by the
-///   point in the `putPoint` layout) in the layout `serializeWorldInput` uses for an agent's
-///   controls.
+/// \brief Encodes a controls batch (oldest first) for the replay's k_own_controls record
+///   (replay/replay_format.hpp): magic, version, `u32 count`, then each `PlayerControls` (tick, the
+///   movement/jet/ski/attach/laser levels, thrust_z, view_yaw, view_pitch, then the aim target: a
+///   presence byte (0 = none, 1 = present; any other value is rejected with std::runtime_error by
+///   every decoder), followed, when present, by the point in the `putPoint` layout) in the layout
+///   `serializeWorldInput` uses for an agent's controls.
 std::vector<std::byte> serializePlayerControls(std::vector<PlayerControls> const& controls);
 
 /// Encodes the session's movement clamp announcement -- its own wire message,

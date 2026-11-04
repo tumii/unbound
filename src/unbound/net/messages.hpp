@@ -299,8 +299,8 @@ std::vector<std::byte> encodeHello();
 ///   changes: the generation every k_game_events batch for this world carries), then the world.
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
                                      std::uint32_t map_generation = 0);
-/// \brief A k_inputs datagram: the redundant batch of the client's recent stamped controls
-///   (oldest first), `serializePlayerControls` after the type byte.
+/// \brief A k_inputs datagram: the type byte, then encodeControlsBatch(controls), the redundant
+///   batch of the client's recent stamped controls (oldest first).
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls);
 /// \brief A k_snapshot datagram: the type byte, `u64 actions_received` (little-endian: the
 ///   highest action seq of the receiving joiner's own agent the server had taken when it produced
@@ -515,10 +515,9 @@ std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 /// \brief The map generation a Welcome names (throws on a wrong type or a cut-short header).
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);
-/// \brief Decodes k_inputs; throws std::runtime_error on a wrong type tag or whatever
-///   `deserializePlayerControls` rejects (bad magic/version, an implausible count, truncation, a
-///   thrust_z outside {-1, 0, 1}, a view_pitch outside the view-pitch range, an aim-target
-///   presence byte other than 0 (no aim point) or 1 (the point follows)).
+/// \brief Decodes k_inputs: decodeControlsBatch of the bytes after the type byte.
+/// \throws std::runtime_error on a type byte other than k_inputs or whatever decodeControlsBatch
+///   rejects.
 std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_snapshot datagram's world (deserializeWorldState of the bytes after the
 ///   type byte and actions_received); `sections_out` and `owner_out` as deserializeWorldState's.
