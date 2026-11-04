@@ -286,4 +286,78 @@ TEST(RoundLedgerSmokeTest, PointBlankShotgunPelletsAllEndWithTheirFireEventMuzzl
     }
 }
 
+namespace {
+
+EndedRound endedAt(std::uint64_t id, std::int64_t end_tick_index) {
+    EndedRound r;
+    r.id = id;
+    r.weapon = weapon::WeaponType::k_chaingun_s;
+    r.muzzle = at(0, 0, 1000);
+    r.spawn_tick = tickFromNanos(0);
+    r.end_position = at(100, 0, 1000);
+    r.end_tick = tickFromNanos(end_tick_index * k_physics_tick_ns);
+    return r;
+}
+
+}  // namespace
+
+TEST(RoundLedgerTest, AddEndedInsertsByEndTickAfterEqualEndTicks) {
+    RoundLedger ledger;
+    TickPoint const spawn = tickFromNanos(0);
+    ledger.observe(worldAt(10, {round(1, at(0, 0, 0), at(1, 0, 0), spawn)}));
+    ledger.observe(worldAt(11, {}));  // 1 ends at tick 10
+    ledger.observe(worldAt(30, {round(3, at(0, 0, 0), at(1, 0, 0), spawn)}));
+    ledger.observe(worldAt(31, {}));  // 3 ends at tick 30
+    ASSERT_EQ(ledger.ended().size(), 2u);
+
+    ledger.addEnded(endedAt(20, 20));
+    ledger.addEnded(endedAt(21, 20));
+
+    ASSERT_EQ(ledger.ended().size(), 4u);
+    EXPECT_EQ(ledger.ended()[0].id, 1u);
+    EXPECT_EQ(ledger.ended()[1].id, 20u);
+    EXPECT_EQ(ledger.ended()[2].id, 21u);
+    EXPECT_EQ(ledger.ended()[3].id, 3u);
+    EXPECT_EQ(ledger.ended()[1].end_tick, tickFromNanos(20 * k_physics_tick_ns));
+}
+
+TEST(RoundLedgerTest, AddEndedKeepsTheGivenFields) {
+    RoundLedger ledger;
+    EndedRound r = endedAt(9, 4);
+    r.owner = 2;
+    ledger.addEnded(r);
+    EndedRound const* e = findEnded(ledger, 9);
+    ASSERT_NE(e, nullptr);
+    EXPECT_EQ(e->weapon, r.weapon);
+    EXPECT_POINT_EQ(e->muzzle, r.muzzle);
+    EXPECT_EQ(e->spawn_tick, r.spawn_tick);
+    EXPECT_POINT_EQ(e->end_position, r.end_position);
+    EXPECT_EQ(e->end_tick, r.end_tick);
+    EXPECT_EQ(e->owner, 2u);
+}
+
+TEST(RoundLedgerTest, AddEndedIsListedEvenWhenItsIdIsTracked) {
+    RoundLedger ledger;
+    ledger.observe(worldAt(5, {round(4, at(0, 0, 0), at(1, 0, 0), tickFromNanos(0))}));
+    ledger.addEnded(endedAt(4, 5));
+    EXPECT_EQ(countEnded(ledger, 4), 1u);
+}
+
+TEST(RoundLedgerTest, AnAddedRoundAgesOutByTheRetentionAtTheNextObserve) {
+    RoundLedger ledger;
+    ledger.addEnded(endedAt(5, 0));
+    ledger.observe(worldAt(k_retention_ticks - 1, {}));
+    EXPECT_NE(findEnded(ledger, 5), nullptr) << "one tick short of the retention must stay";
+    ledger.observe(worldAt(k_retention_ticks, {}));
+    EXPECT_EQ(findEnded(ledger, 5), nullptr) << "at the retention age it must be dropped";
+}
+
+TEST(RoundLedgerTest, ResetForgetsAnAddedRound) {
+    RoundLedger ledger;
+    ledger.addEnded(endedAt(5, 3));
+    ASSERT_FALSE(ledger.ended().empty());
+    ledger.reset();
+    EXPECT_TRUE(ledger.ended().empty());
+}
+
 }  // namespace unbound

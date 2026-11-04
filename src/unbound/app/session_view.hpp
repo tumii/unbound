@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/app/round_ledger.hpp"
@@ -106,15 +107,15 @@ class SessionViewBuilder {
     ///   `GameClient::predict`; the host, `GameHost::state()` after each tick; a joining client,
     ///   after each `GameClient::predict`, a world holding the predicted world's own rounds (owner
     ///   == the local agent) plus `RemoteProjectileReconstructor::projectiles()` stepped to that
-    ///   predicted tick. The reconstructor drops a remote round in the `step` call where it hits,
-    ///   so a remote round that spawns and hits within one `step` call, catch-up included, is never
-    ///   observed and stays undrawn on a joiner: a remote fire event arrives about one round trip
-    ///   late and a single `step` catches up over that whole gap, so this covers every remote round
-    ///   whose flight is shorter than that delay, not only a one-tick point-blank pellet; a remote
+    ///   predicted tick. A remote round the reconstructor removes before ever publishing it (its
+    ///   whole flight shorter than the fire event's delay) is never observed; the joiner adds it
+    ///   with `addEndedRounds` from `RemoteProjectileReconstructor::unseenEnded()`. A remote
     ///   round's end point is its last position before the hit, never a predicted overshoot.
     /// \pre As `RoundLedger::observe`: `world.tick` is not earlier than the previous call's since
     ///   the last `resetRounds`.
     void observeRounds(WorldState const& world);
+    /// \brief RoundLedger::addEnded for each of `rounds`, in order.
+    void addEndedRounds(std::span<EndedRound const> rounds);
     /// \brief `RoundLedger::reset` on the builder's ledger (map change, world reset, reconnect)
     ///   and increments `SessionView::round_epoch`. The next `publish` then carries an empty
     ///   `ended_rounds` and the new epoch.

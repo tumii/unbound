@@ -48,6 +48,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
@@ -2772,6 +2773,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             led_explosions.lead(detonation.projectile_id, position, now_ns);
         }
     };
+    // Lists the remote rounds the reconstructor's last step removed unpublished as ended rounds,
+    // so their trails are drawn muzzle to end although no stepped world ever held them.
+    auto const add_unseen_rounds = [&] {
+        std::vector<EndedRound> ended;
+        ended.reserve(remote_reconstructor.unseenEnded().size());
+        for (UnseenRemoteRound const& r : remote_reconstructor.unseenEnded()) {
+            ended.push_back(EndedRound{r.id, r.weapon, r.muzzle, r.spawn_tick, r.end_position,
+                                       r.end_tick, r.owner, r.owner_team});
+        }
+        session_view.addEndedRounds(ended);
+    };
     SoundDiffer local_sound_differ;
     // One edge-detector pass per applied snapshot, fed the snapshot's OWN deployables/tick rather
     // than client->state()'s (which also carries local prediction) -- mines are never locally
@@ -3448,6 +3460,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                           remote_reconstructor.bounces().begin(),
                                           remote_reconstructor.bounces().end());
                     lead_detonations();
+                    add_unseen_rounds();
                     WorldState observed;
                     observed.tick = predicted_world.tick;
                     observed.projectiles = remote_reconstructor.projectiles();
@@ -3518,6 +3531,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             remote_bounces.insert(remote_bounces.end(), remote_reconstructor.bounces().begin(),
                                   remote_reconstructor.bounces().end());
             lead_detonations();
+            add_unseen_rounds();
             led_explosions.prune(nowNs());
         }
         recordDeducedBounces(own_bounces, remote_bounces, event_generation, replay);

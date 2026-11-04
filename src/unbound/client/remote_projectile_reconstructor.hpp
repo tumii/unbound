@@ -8,6 +8,8 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -24,6 +26,22 @@ namespace unbound {
 ///   client frame rate).
 inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
 
+/// \brief A remote round the reconstructor removed without ever publishing it in projectiles().
+struct UnseenRemoteRound {
+    std::uint64_t id = 0;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    /// The k_fire event's position.
+    Vec3Point<ExactLength> muzzle;
+    /// The k_fire event's tick.
+    TickPoint spawn_tick = tickFromNanos(0);
+    /// Its last stepped position (the muzzle when it was never stepped).
+    Vec3Point<ExactLength> end_position;
+    /// The tick of that state (the fire tick when it was never stepped).
+    TickPoint end_tick = tickFromNanos(0);
+    std::uint64_t owner = 0;
+    std::uint8_t owner_team = 0;
+};
+
 /// \brief Reconstructs REMOTE agents' projectiles on the networked client by re-simulating them
 ///   from reliable fire events instead of sampling their positions from 20 Hz snapshots.
 /// \detail Gives full-rate, sub-tick-correct remote projectiles for presentation/effect-timing
@@ -39,11 +57,16 @@ class RemoteProjectileReconstructor {
     ///   GameClient already; so is one whose weapon fires no body, `weapon::projectile(weapon) ==
     ///   k_none`, which only a malformed peer sends -- a projectile's weapon is its identity).
     /// \detail A `k_despawn`/`k_explosion` for a tracked round that is not a beam kind
-    ///   (`isBeamProjectile`) removes it immediately, as before. For a tracked BEAM-kind round
-    ///   that has not yet finished (see `step`), the event does not remove it: it only records
-    ///   that the round has ended server-side, so the next `step` call finishes catching it up to
-    ///   its own end (collision or lifetime) instead of stopping short at whatever tick the event
-    ///   itself carries. `constraint` is forwarded to `stepProjectile`.
+    ///   (`isBeamProjectile`) and that a step() has published removes it immediately. For a tracked
+    ///   BEAM-kind round that has not yet finished (see `step`), the event does not remove it: it
+    ///   only records that the round has ended server-side, so the next `step` call finishes
+    ///   catching it up to its own end (collision or lifetime) instead of stopping short at
+    ///   whatever tick the event itself carries. `constraint` is forwarded to `stepProjectile`.
+    /// \detail For a tracked non-beam round that no step() has published yet (it never appeared in
+    ///   projectiles()), a k_despawn or k_explosion does not remove it: it records the event's
+    ///   tick, and the next step() steps the round on while its stepped tick is below min(event
+    ///   tick, now_tick) and it has not hit a solid or outlived its lifetime, then removes it. A
+    ///   published non-beam round is removed at once, as before.
     /// \detail A `k_attach` event for a tracked round whose weapon sticks
     ///   (`weapon::behavior(weapon) == k_sticky`) and that has not finished makes it `k_attached`
     ///   to the event's `attached_agent` with the event's `attach_offset` and its weapon's
@@ -98,6 +121,11 @@ class RemoteProjectileReconstructor {
     ///   `WorldState::rubber_patches`), forwarded to every `stepProjectile` catch-up call, so a
     ///   reconstructed bouncing round bounces on a patch exactly as `stepProjectile` with those
     ///   patches does; empty (the default) steps as without patches.
+    /// \detail A non-beam round with a despawn/explosion recorded while unpublished (see
+    ///   `ingest`) is stepped while its stepped tick is below min(event tick, `now_tick`), unless
+    ///   it hits a solid or outlives its lifetime first, then removed by this call, even when
+    ///   `now_tick` is still below the event's tick. Every round this call leaves in
+    ///   `projectiles()` counts as published from then on.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
               std::vector<PlayerState> const& agents,
@@ -121,8 +149,17 @@ class RemoteProjectileReconstructor {
     ///   k_explosion/k_despawn) is not a detonation. Empty before the first step(), after reset(),
     ///   and after a step() without one. ingest() does not change it.
     [[nodiscard]] std::vector<ExplosionEvent> const& detonations() const;
-    /// \brief Clears every tracked round, the output, bounces() and detonations(); on
-    ///   rejoin/respawn.
+    /// \brief The rounds removed since the previous step() call (by ingest or by this step) that no
+    ///   step() ever published, in removal order; replaced by every step(). Never a beam kind.
+    ///   Empty before the first step() and after reset().
+    /// \detail Each entry's `id`, `weapon`, `owner` and `owner_team` are the round's spawn's (the
+    ///   `k_fire` event carries no team, so `owner_team` is 0), `muzzle` and `spawn_tick` the
+    ///   `k_fire` event's position and tick, `end_position` and `end_tick` its last stepped state's
+    ///   position and tick (including the step in which it hit a solid or outlived its lifetime),
+    ///   or the muzzle and the fire tick when it was never stepped.
+    [[nodiscard]] std::vector<UnseenRemoteRound> const& unseenEnded() const;
+    /// \brief Clears every tracked round, the output, bounces(), detonations() and unseenEnded();
+    ///   on rejoin/respawn.
     void reset();
 
    private:
@@ -135,6 +172,9 @@ class RemoteProjectileReconstructor {
         TickPoint stepped_to;
         bool despawn_requested = false;
         std::optional<TickPoint> finished_at;
+        Vec3Point<ExactLength> muzzle;
+        bool published = false;
+        std::optional<TickPoint> despawn_tick;
     };
 
     std::uint64_t m_local_agent_id;
@@ -142,6 +182,7 @@ class RemoteProjectileReconstructor {
     std::vector<ProjectileState> m_output;
     std::vector<BounceEvent> m_bounces;
     std::vector<ExplosionEvent> m_detonations;
+    std::vector<UnseenRemoteRound> m_unseen;
 };
 
 }  // namespace unbound

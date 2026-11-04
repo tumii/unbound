@@ -43,6 +43,13 @@ void RoundLedger::observe(WorldState const& world) {
     });
 }
 
+void RoundLedger::addEnded(EndedRound const& round) {
+    auto const at = std::upper_bound(
+        m_ended.begin(), m_ended.end(), round.end_tick,
+        [](TickPoint tick, EndedRound const& listed) { return tick < listed.end_tick; });
+    m_ended.insert(at, round);
+}
+
 void RoundLedger::reset() {
     m_tracked.clear();
     m_ended.clear();
