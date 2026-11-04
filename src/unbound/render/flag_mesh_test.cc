@@ -377,6 +377,7 @@ TEST(DeepFlagMeshTest, RingsGlowAtTheBarQuartersAndTips) {
     EXPECT_TRUE(at_tip[1]);
 }
 
+// ISSUE 26-11-04-02 Flag mesh contract and test leftovers.
 TEST(DeepFlagMeshTest, EachStandoffOverlapsItsPlateSeenAlongZ) {
     EntityMeshData const mesh = buildFlagMesh(Faction::k_deep);
     float const r = poleRadius();
