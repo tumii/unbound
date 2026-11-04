@@ -27,6 +27,7 @@
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
@@ -2457,9 +2458,9 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
 enum class JoinerState { k_alive, k_spawn_held, k_no_body, k_spectating };
 
 /// \brief A server Channel that forwards everything except, while `withhold_full` is set, every
-///   full snapshot (one carrying every section, raw or record delta).
-/// \detail A peer's record deltas are told full or lean by rebuilding them against every snapshot
-///   the host sent that peer, withheld or not, remembered per peer.
+///   part of a full snapshot (one carrying every section).
+/// \detail A peer's snapshot tick is told full or lean by decoding its part 0 against every
+///   complete snapshot the host sent that peer, withheld or not, remembered per peer.
 class FullSnapshotWithholdingChannel final : public Channel {
    public:
     explicit FullSnapshotWithholdingChannel(Channel& inner) : m_inner(inner) {}
@@ -2478,16 +2479,28 @@ class FullSnapshotWithholdingChannel final : public Channel {
     void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
 
    private:
-    static bool isFullSnapshot(SnapshotBaselines& sent, std::vector<std::byte> const& payload) {
-        MessageType const type = messageType(payload);
-        if (type != MessageType::k_snapshot && type != MessageType::k_delta_snapshot) return false;
-        std::optional<ReceivedSnapshot> const decoded = sent.decode(payload);
-        if (!decoded) return false;
-        sent.remember(*decoded);
-        return hasSection(decoded->sections, SnapshotSections::k_projectiles);
+    /// \brief What the host sent one peer: its parts and baselines, and each tick's kind.
+    struct SentSnapshots {
+        SnapshotIntake intake;
+        std::map<std::int64_t, bool> full;
+    };
+
+    static bool isFullSnapshot(SentSnapshots& sent, std::vector<std::byte> const& payload) {
+        if (messageType(payload) != MessageType::k_snapshot_part) return false;
+        SnapshotPartHeader const header = decodeSnapshotPartHeader(payload);
+        sent.intake.add(payload);
+        if (header.index == 0) {
+            std::optional<ReceivedSnapshot> const decoded =
+                sent.intake.takeNewest(header.tick_ns - 1);
+            sent.full[header.tick_ns] =
+                decoded && toNanos(decoded->world.tick) == header.tick_ns &&
+                hasSection(decoded->sections, SnapshotSections::k_projectiles);
+        }
+        (void)sent.intake.rememberComplete();
+        return sent.full[header.tick_ns];
     }
     Channel& m_inner;
-    std::map<PeerId, SnapshotBaselines> m_sent;
+    std::map<PeerId, SentSnapshots> m_sent;
 };
 
 void expectJoinerSeesHostMarker(JoinerState joiner_state) {
