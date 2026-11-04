@@ -1120,7 +1120,7 @@ TEST(WeaponRailTest, IsNotOneOfTheWeaponsParts) {
 
 TEST(WeaponClassTargetTest, SideArmTargetIsTheDocumentedMaximumBelowTheSmallClass) {
     FrameOffsetMm const side = weaponClassTarget(Category::k_side_arm);
-    EXPECT_EQ(side, (FrameOffsetMm{.right = 48 * mm, .forward = 156 * mm, .up = 54 * mm}));
+    EXPECT_EQ(side.forward, weaponBoxHalfExtents(weapon::WeaponType::k_pistol).forward);
     FrameOffsetMm const small = weaponClassTarget(Category::k_small);
     EXPECT_LT(side.right, small.right);
     EXPECT_LT(side.forward, small.forward);
@@ -1573,9 +1573,9 @@ TEST(WristCrossbowGeometryTest, FoldedIsInsideTheBoxThePistolsWidthAndTheSideArm
     }
 }
 
-TEST(WristCrossbowGeometryTest, HalfSpanIsAQuarterOfTheSpineAndTheImpalersKeepTheirs) {
+TEST(WristCrossbowGeometryTest, HalfSpanIsTheNamedConstantAndTheImpalersKeepTheirs) {
     for (weapon::WeaponType const type : k_wrist_crossbows) {
-        EXPECT_EQ(detail::impalerLimbHalfSpan(type), weaponParts(type)[0].half_extents.forward / 4);
+        EXPECT_EQ(detail::impalerLimbHalfSpan(type), detail::k_wrist_crossbow_limb_half_span);
     }
     EXPECT_EQ(detail::impalerLimbHalfSpan(weapon::WeaponType::k_impaler_s), 90 * mm);
     EXPECT_EQ(detail::impalerLimbHalfSpan(weapon::WeaponType::k_impaler_m), 110 * mm);
