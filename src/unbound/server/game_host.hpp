@@ -87,7 +87,8 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence --
 ///     a record delta against the newest snapshot that joiner itself acked (see
 ///     k_full_snapshot_period), the base taken from one ring of the host's recent cadence
-///     snapshots shared by every joiner.
+///     snapshots shared by every joiner. Every connected joiner gets its snapshots, with or
+///     without a body (before its first spawn, dead, spectating, or after changeMap).
 ///   - Chat from a joiner (k_chat): a line with empty text is ignored. Otherwise the joiner's own
 ///     ChatCooldown (world/chat_rate.hpp) judges it with tryChatLine at host time (ticks since
 ///     start x k_physics_tick_ns) and k_chat_server_tolerance_ns. A refused line is neither stored,

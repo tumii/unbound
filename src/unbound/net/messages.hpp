@@ -325,8 +325,8 @@ std::vector<std::byte> encodePong(std::int64_t stamp);
 ///   (sync/record_delta) against the records of the acked snapshot instead of
 ///   the full world.
 /// \detail The delta names its base tick explicitly, so loss/reorder of acks
-///   can never desync the two ends -- worst case the server falls back to full
-///   snapshots.
+///   can never desync the two ends -- worst case the server falls back to raw
+///   k_snapshot datagrams, lean or full on its usual cadence.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 /// \brief A k_delta_snapshot datagram: the type byte, `i64 base_tick_ns`, `u64 actions_received`
 ///   (as encodeSnapshot's, outside the delta body), then `encodeRecordDelta(base records, target
