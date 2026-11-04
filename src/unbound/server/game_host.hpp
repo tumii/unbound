@@ -85,6 +85,9 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
 ///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
+///   - Loadouts on the reliable stream: after a Hello and after a map change, every agent's
+///     loadout as k_agent_loadouts (at most 255 rows each), before the Welcome on a Hello and
+///     after it on a map change.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence,
 ///     per viewer (the joiner's own agent in owner form, every other agent public) --
 ///     a record delta against the newest snapshot that joiner itself acked (see
@@ -730,6 +733,9 @@ class GameHost {
     // Sends each of `lines` as a server chat line (k_server_chat_agent_id, never in the recent
     // chat ring) on `joiner`'s reliable stream, whether or not it has an agent id yet.
     void sendServerLines(Joiner& joiner, std::span<std::string const> lines);
+    // Sends every agent's loadout of the server state on `joiner`'s reliable stream as
+    // k_agent_loadouts (at most 255 rows each, state order); nothing for an empty world.
+    void queueAllLoadouts(Joiner& joiner);
     // Spawn-on-promotion: `agent_id` was just handed a duelist slot (a
     // k_up_next match event this tick) but promoteFromQueue built it no body
     // -- replay its last requested spawn (the ego's own, or the owning
