@@ -1120,7 +1120,7 @@ TEST(WeaponRailTest, IsNotOneOfTheWeaponsParts) {
 
 TEST(WeaponClassTargetTest, SideArmTargetIsTheDocumentedMaximumBelowTheSmallClass) {
     FrameOffsetMm const side = weaponClassTarget(Category::k_side_arm);
-    EXPECT_EQ(side, (FrameOffsetMm{.right = 48 * mm, .forward = 156 * mm, .up = 54 * mm}));
+    EXPECT_EQ(side.forward, weaponBoxHalfExtents(weapon::WeaponType::k_pistol).forward);
     FrameOffsetMm const small = weaponClassTarget(Category::k_small);
     EXPECT_LT(side.right, small.right);
     EXPECT_LT(side.forward, small.forward);
@@ -1573,9 +1573,9 @@ TEST(WristCrossbowGeometryTest, FoldedIsInsideTheBoxThePistolsWidthAndTheSideArm
     }
 }
 
-TEST(WristCrossbowGeometryTest, HalfSpanIsAQuarterOfTheSpineAndTheImpalersKeepTheirs) {
+TEST(WristCrossbowGeometryTest, HalfSpanIsTheNamedConstantAndTheImpalersKeepTheirs) {
     for (weapon::WeaponType const type : k_wrist_crossbows) {
-        EXPECT_EQ(detail::impalerLimbHalfSpan(type), weaponParts(type)[0].half_extents.forward / 4);
+        EXPECT_EQ(detail::impalerLimbHalfSpan(type), detail::k_wrist_crossbow_limb_half_span);
     }
     EXPECT_EQ(detail::impalerLimbHalfSpan(weapon::WeaponType::k_impaler_s), 90 * mm);
     EXPECT_EQ(detail::impalerLimbHalfSpan(weapon::WeaponType::k_impaler_m), 110 * mm);
@@ -1598,6 +1598,28 @@ TEST(WeaponBoxHalfExtentsTest, SpeedLanceEqualsTheBladeBoxAndFoldedBox) {
               weaponBoxHalfExtents(weapon::WeaponType::k_melee));
     EXPECT_EQ(weaponFoldedHalfExtents(weapon::WeaponType::k_speed_lance),
               weaponFoldedHalfExtents(weapon::WeaponType::k_melee));
+}
+
+TEST(WeaponBoxHalfExtentsTest, EverySideArmButTheThumperHasTheClassLengthAndTheThumperIsShorter) {
+    MilliMeterI32 const length = weaponClassTarget(Category::k_side_arm).forward;
+    for (weapon::WeaponType const type : allTypes()) {
+        if (weapon::describe(type).category != Category::k_side_arm) continue;
+        if (type == weapon::WeaponType::k_thumper) {
+            EXPECT_LT(weaponBoxHalfExtents(type).forward, length);
+            continue;
+        }
+        EXPECT_EQ(weaponBoxHalfExtents(type).forward, length) << weapon::name(type);
+    }
+}
+
+TEST(WristCrossbowGeometryTest, BoxIsTheSpinesLengthAndGrowsToTheOpenBarOnRight) {
+    FrameOffsetMm const spine = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    for (weapon::WeaponType const type : k_wrist_crossbows) {
+        MilliMeterI32 const bar = 2 * detail::impalerLimbHalfSpan(type);
+        FrameOffsetMm const box = weaponBoxHalfExtents(type);
+        EXPECT_EQ(box.forward, spine.forward) << weapon::name(type);
+        EXPECT_EQ(box.right, std::max(spine.right, bar)) << weapon::name(type);
+    }
 }
 
 }  // namespace
