@@ -1612,12 +1612,12 @@ TEST(WeaponBoxHalfExtentsTest, EverySideArmButTheThumperHasTheClassLengthAndTheT
     }
 }
 
-TEST(WristCrossbowGeometryTest, BoxIsTheSpineGrownToTheOpenBarOnForwardAndRight) {
+TEST(WristCrossbowGeometryTest, BoxIsTheSpinesLengthAndGrowsToTheOpenBarOnRight) {
     FrameOffsetMm const spine = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
     for (weapon::WeaponType const type : k_wrist_crossbows) {
         MilliMeterI32 const bar = 2 * detail::impalerLimbHalfSpan(type);
         FrameOffsetMm const box = weaponBoxHalfExtents(type);
-        EXPECT_EQ(box.forward, std::max(spine.forward, bar)) << weapon::name(type);
+        EXPECT_EQ(box.forward, spine.forward) << weapon::name(type);
         EXPECT_EQ(box.right, std::max(spine.right, bar)) << weapon::name(type);
     }
 }
