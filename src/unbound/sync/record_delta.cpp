@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -368,6 +369,93 @@ std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRe
             } else {
                 putBody(out, base.sections[s][it->second].bytes, true, r.bytes);
             }
+        }
+    }
+    putBody(out, base.tail, true, target.tail);
+    return out;
+}
+
+void RecordDeltaMemo::clear() {
+    m_entries.clear();
+    m_size = 0;
+}
+
+std::size_t RecordDeltaMemo::size() const { return m_size; }
+
+std::size_t RecordDeltaMemo::KeyHash::operator()(Key const& k) const {
+    std::size_t h = std::hash<std::uint64_t>{}(k.key);
+    auto const mix = [&h](std::uint64_t v) {
+        h ^= std::hash<std::uint64_t>{}(v) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    };
+    mix(k.section);
+    mix(static_cast<std::uint64_t>(k.coding));
+    for (std::optional<SnapshotHead> const& head : {k.base_head, k.target_head}) {
+        mix(head.has_value() ? 1 : 0);
+        if (!head.has_value()) continue;
+        mix(static_cast<std::uint64_t>(head->sections));
+        mix(static_cast<std::uint64_t>(head->tick_ns));
+    }
+    return h;
+}
+
+std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRecords const& target,
+                                         AgentEntryCoding agent_coding, RecordDeltaMemo& memo) {
+    Bytes out;
+    putBody(out, base.head, true, target.head);
+    bool const fields = agent_coding == AgentEntryCoding::k_fields;
+    std::optional<SnapshotHead> const base_head = readSnapshotHead(base.head);
+    std::optional<SnapshotHead> const target_head = readSnapshotHead(target.head);
+    std::optional<std::pair<SnapshotHead, SnapshotHead>> heads;
+    if (fields && base_head.has_value() && target_head.has_value())
+        heads = std::pair{*base_head, *target_head};
+    for (std::size_t s = 0; s < k_record_section_count; ++s) {
+        auto const first = firstByKey(base.sections[s]);
+        appendVarint(out, target.sections[s].size());
+        bool const agent_section = s == k_agent_section;
+        bool const field_section = fields && agent_section;
+        std::optional<BaseLayouts> layouts;
+        if (field_section && heads.has_value())
+            layouts.emplace(base.sections[s], heads->first.sections);
+        for (SnapshotRecord const& r : target.sections[s]) {
+            auto const it = first.find(r.key);
+            SnapshotRecord const* b = it == first.end() ? nullptr : &base.sections[s][it->second];
+            RecordDeltaMemo::Key const key{
+                .section = static_cast<std::uint8_t>(s),
+                .key = r.key,
+                .coding = agent_coding,
+                .base_head = agent_section ? base_head : std::nullopt,
+                .target_head = agent_section ? target_head : std::nullopt,
+            };
+            std::vector<RecordDeltaMemo::Entry>& bucket = memo.m_entries[key];
+            auto const hit = std::ranges::find_if(bucket, [&](RecordDeltaMemo::Entry const& e) {
+                return e.has_base == (b != nullptr) &&
+                       (b == nullptr || std::ranges::equal(e.base, b->bytes)) &&
+                       std::ranges::equal(e.target, r.bytes);
+            });
+            if (hit != bucket.end()) {
+                out.insert(out.end(), hit->encoded.begin(), hit->encoded.end());
+                continue;
+            }
+            Bytes entry;
+            appendVarint(entry, r.key);
+            if (field_section) {
+                std::optional<AgentRecordLayout> const* layout = nullptr;
+                if (b != nullptr && layouts.has_value() && b->bytes != r.bytes)
+                    layout = &layouts->at(it->second);
+                putAgentEntry(entry, b, r.bytes, heads, layout);
+            } else if (b == nullptr) {
+                putBody(entry, {}, false, r.bytes);
+            } else {
+                putBody(entry, b->bytes, true, r.bytes);
+            }
+            out.insert(out.end(), entry.begin(), entry.end());
+            bucket.push_back(RecordDeltaMemo::Entry{
+                .has_base = b != nullptr,
+                .base = b == nullptr ? Bytes{} : b->bytes,
+                .target = r.bytes,
+                .encoded = std::move(entry),
+            });
+            ++memo.m_size;
         }
     }
     putBody(out, base.tail, true, target.tail);

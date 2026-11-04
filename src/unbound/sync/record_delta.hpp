@@ -2,8 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <unordered_map>
 #include <vector>
 
+#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 
 namespace unbound {
@@ -97,6 +100,68 @@ inline constexpr std::int64_t k_max_extrapolated_ticks = 1024;
 [[nodiscard]] std::vector<std::byte> encodeRecordDelta(
     SnapshotRecords const& base, SnapshotRecords const& target,
     AgentEntryCoding agent_coding = AgentEntryCoding::k_bytes);
+
+/// \brief Encoded section entries remembered across encodeRecordDelta calls, so that an entry
+///   seen before is not encoded again. Not thread-safe.
+class RecordDeltaMemo {
+   public:
+    /// \brief Forgets every remembered entry.
+    void clear();
+
+    /// \brief The number of remembered entries: one per distinct entry input (see the
+    ///   memo overload of encodeRecordDelta) seen since construction or the last clear().
+    [[nodiscard]] std::size_t size() const;
+
+   private:
+    friend std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base,
+                                                    SnapshotRecords const& target,
+                                                    AgentEntryCoding agent_coding,
+                                                    RecordDeltaMemo& memo);
+
+    /// \brief The hashed part of an entry input.
+    struct Key {
+        std::uint8_t section = 0;
+        std::uint64_t key = 0;
+        AgentEntryCoding coding = AgentEntryCoding::k_bytes;
+        std::optional<SnapshotHead> base_head;
+        std::optional<SnapshotHead> target_head;
+        bool operator==(Key const&) const = default;
+    };
+
+    /// \brief Hashes every member of a Key.
+    struct KeyHash {
+        /// \brief The hash of `k`.
+        std::size_t operator()(Key const& k) const;
+    };
+
+    /// \brief The compared part of an entry input and its encoded bytes.
+    struct Entry {
+        bool has_base = false;
+        std::vector<std::byte> base;
+        std::vector<std::byte> target;
+        std::vector<std::byte> encoded;
+    };
+
+    std::unordered_map<Key, std::vector<Entry>, KeyHash> m_entries;
+    std::size_t m_size = 0;
+};
+
+/// \brief encodeRecordDelta(base, target, agent_coding), reusing the entries `memo` remembers
+///   and remembering the ones it encodes.
+/// \detail The result equals `encodeRecordDelta(base, target, agent_coding)` byte for byte for
+///   every content of `memo`, including entries remembered from calls with other bases, targets,
+///   heads or codings. A section entry's input is: its section, its record key, `agent_coding`,
+///   the bytes of the first base record with that key in that section (or that there is none),
+///   the target record's bytes, and, in the agent section only, readSnapshotHead(base.head) and
+///   readSnapshotHead(target.head). An entry whose input equals a remembered one reuses its bytes;
+///   any other is encoded and remembered, adding 1 to `memo.size()`. Head and tail bodies and
+///   section counts are not remembered. The memo keeps copies of the record bytes it was given and
+///   grows until clear().
+/// \pre as encodeRecordDelta(base, target, agent_coding).
+[[nodiscard]] std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base,
+                                                       SnapshotRecords const& target,
+                                                       AgentEntryCoding agent_coding,
+                                                       RecordDeltaMemo& memo);
 
 /// \brief Rebuilds the target of encodeRecordDelta(base, target, agent_coding) from `base` and
 ///   the delta: `decodeRecordDelta(b, encodeRecordDelta(b, t, c), c) == t` for both codings and
