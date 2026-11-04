@@ -1,6 +1,6 @@
 # Net series (2026-11-04)
 
-Next: D4, O3
+Next: D5, O3
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
@@ -9,11 +9,12 @@ Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot
 - D1: net-11's probe commit (key lines of both runs) was accepted below the tester's three commits rather than rerun on top; acceptance 5 asks for it in the last commit, its content meets every threshold.
 - D2: net-12's 32-client bar (Budget at most 8.3 %) was missed at 8.6 to 8.8 % and accepted as noise: the baseline is net-9's `--tally` run on an older tree, net-12's own `--tally` run gives 8.4 %, and the no-tally runs came out above it. The 64-client bar (at most 35.7 %) was met at 34.2 %.
 - D3: net-15's coder added a `testing -> net` dependency rule and the test-only `TestSnapshotReceiver` the plan did not name, shared by about 15 retargeted test sites; accepted (testonly, no cycle, graph gate green) and recorded in MAP.
+- D4: net-17 runs without the art critic: the scene viewer steps the world directly and has no `GameClient`, so a remote predicted between snapshots cannot be photographed; its visible checks are P-NET-30.
 
 ## Open points (for the developer)
 
 - O1: `k_fields` doubles the host tick at 64 clients (Budget 35.7 % → 78.7 %, A/B on the same harness) for about 6 % less server out; the plan's rule (run a only) did not fire. Recommendation: plan the host memo of public entries (issue 26-11-04-08) before net-12, and key such rules on the 64-client run too. Answered: the developer chose the memo; net-12 brought the 64-client Budget to 34.2 %.
-- O2: three old worktree branches with unmerged commits and no worktree remain: `worktree-agent-a2aa7e849b5fbe2c9` (15 commits, switch review round 1, 3 weeks old), `worktree-agent-a5221ce7ec4ba9cdf` (4, PLAN-pack-mounts steps 1-2), `worktree-agent-aafe7bf045ed5da98` (2, PLAN-held-arm-reach steps 1-2). Not from this series; left in place since deleting them needs `-D`. Keep or delete?
+- O2: three old worktree branches with unmerged commits and no worktree remain: `worktree-agent-a2aa7e849b5fbe2c9` (15 commits, switch review round 1, 3 weeks old), `worktree-agent-a5221ce7ec4ba9cdf` (4, PLAN-pack-mounts steps 1-2), `worktree-agent-aafe7bf045ed5da98` (2, PLAN-held-arm-reach steps 1-2). Not from this series; left in place since deleting them needs `-D`. Keep or delete? Answered: delete; the three branches are deleted. Eight stale unregistered `agent-*` dirs went too; three dirs under `.claude/worktrees/` and 16 entries under `.git/worktrees/` are sandbox mounts of the running session ("Device or resource busy") and need `git worktree prune` plus `rm -rf` after it ends.
 
 ## Plans
 
@@ -263,3 +264,7 @@ MERGED 58ba3d8, 564 unit + 2 smoke tests.
 - A header sentence the orchestrator dictated in a fix brief ("effects are kept") was false; the tester's closure test caught it. Fix briefs should state behaviour the code has been read to have, not the behaviour wished for.
 - Two lanes with non-isolated testers and reviewers serialise on the session's worktree; with both coders isolated, coder rounds overlapped the other lane's tester and reviewer without trouble.
 - Plan "Current state" lines describing what code clears or resets ("cleared on reconnect or map change") should be checked against the code by the planner: net-15's map-change defect came from such a line.
+
+## Net-16 and net-17
+
+Plans: `PLAN-net-16-replicated-held-controls.md`, then `PLAN-net-17-carried-remote-controls.md` (sequential: net-17 predicts remotes with net-16's `AgentLook::held`). Net-16 is not visible (no critic); net-17 changes how remotes move and look, so it gets pictures or a named gap.
