@@ -2954,16 +2954,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         break;
                     }
-                    case MessageType::k_snapshot:
-                    case MessageType::k_delta_snapshot: {
-                        // A delta whose named baseline is no longer retained (very long stall)
-                        // decodes to nullopt and is skipped.
-                        if (std::optional<ReceivedSnapshot> const received =
-                                snapshot_intake.baselines().decode(datagram)) {
-                            apply_authoritative(*received);
-                        }
-                        break;
-                    }
                     case MessageType::k_snapshot_part:
                         // Held until the end of the batch; a malformed part throws into the
                         // catch below like any other bad datagram.

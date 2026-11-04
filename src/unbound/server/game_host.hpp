@@ -191,7 +191,7 @@ class GameHost {
     ///   joiner (Per viewer, below). Each side's records are the public record set of the host's
     ///   state at that tick, of the kind that joiner was sent then (full or lean), with the owner
     ///   record of the viewer that joiner was sent then swapped in (none when it had no agent or
-    ///   its agent was not in the world). No k_snapshot or k_delta_snapshot is sent on the cadence.
+    ///   its agent was not in the world). No k_snapshot is sent on the cadence.
     ///   Lean and full snapshots follow the same rule.
     /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer |
     ///   k_expiry_ticks (running countdowns as expiry ticks, exact after decoding). The joiner's

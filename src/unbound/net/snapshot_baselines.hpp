@@ -29,7 +29,7 @@ struct ReceivedSnapshot {
 };
 
 /// \brief The client's snapshot decode and delta baselines: the records of the snapshots it
-///   remembered, by tick, and the decode of a raw or delta snapshot datagram or of the parts of
+///   remembered, by tick, and the decode of the parts of
 ///   one snapshot tick.
 /// \detail Holds at most k_capacity ticks; remembering beyond that drops the oldest tick. Not
 ///   thread-safe; one per client session.
@@ -38,23 +38,6 @@ class SnapshotBaselines {
     /// \brief How many snapshots are kept: as many as the host's ring holds.
     static constexpr std::size_t k_capacity = 64;
 
-    /// \brief Decodes a k_snapshot or k_delta_snapshot datagram.
-    /// \detail k_snapshot: `world` and `sections` as `decodeSnapshot`, `actions_received` as
-    ///   `decodeSnapshotActionsReceived`. k_delta_snapshot: nullopt when no baseline is held for
-    ///   its base tick (`decodeDeltaSnapshotBaseTick`); otherwise `world` and `sections` are
-    ///   `deserializeWorldState(joinSnapshotRecords(decodeRecordDelta(baseline, delta,
-    ///   AgentEntryCoding::k_fields)))` and its
-    ///   sections, `actions_received` as `decodeDeltaSnapshotActionsReceived`. Both kinds: `owner`
-    ///   as deserializeWorldState's owner_out for the decoded world bytes. Remembers nothing.
-    ///   The baseline is chosen by the base tick alone; a delta encoded against other records
-    ///   than the ones held for that tick may still decode, so the base tick must name the
-    ///   records the encoder used. `complete` is true.
-    /// \throws std::runtime_error when `datagram` is empty or of another type, its header is cut
-    ///   short, its delta does not decode (decodeRecordDelta with k_fields), or its world bytes do
-    ///   not decode (deserializeWorldState).
-    [[nodiscard]] std::optional<ReceivedSnapshot> decode(
-        std::vector<std::byte> const& datagram) const;
-
     /// \brief Decodes some or all parts of one snapshot tick (k_snapshot_part datagrams, any
     ///   order), which must include part 0.
     /// \detail All parts must agree on tick_ns, base_tick_ns, actions_received and count, and
@@ -62,9 +45,10 @@ class SnapshotBaselines {
     ///   SnapshotRecords{} when the header has none. Each part's delta is decoded as
     ///   `decodeRecordDelta(base records, delta, AgentEntryCoding::k_fields)`; the results are
     ///   joined by `joinRecordParts` in index order; `world`, `sections` and `owner` are as
-    ///   `decode` gives them for `deserializeWorldState(joinSnapshotRecords(joined))`;
-    ///   `actions_received` is the headers'; `complete` is whether all `count` parts are given.
-    ///   Returns nullopt when base_tick_ns names a tick with no baseline held. Remembers nothing.
+    ///   `deserializeWorldState` gives them for
+    ///   `deserializeWorldState(joinSnapshotRecords(joined))`; `actions_received` is the headers';
+    ///   `complete` is whether all `count` parts are given. Returns nullopt when base_tick_ns names
+    ///   a tick with no baseline held. Remembers nothing.
     /// \throws std::runtime_error when `parts` is empty, a datagram's header does not decode
     ///   (decodeSnapshotPartHeader), the headers disagree, an index repeats, part 0 is missing, a
     ///   delta does not decode, a decoded head does not read (readSnapshotHead) or its tick

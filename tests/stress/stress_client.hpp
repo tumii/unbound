@@ -66,13 +66,10 @@ struct StressClientConfig {
 struct StressClientMetrics {
     /// Client loop iterations spent in play (one per 10 ms loop).
     int ticks_played = 0;
-    /// Snapshot messages (k_snapshot_part, and k_snapshot or k_delta_snapshot should a host send
-    /// one) the down conditioner released to the client, counted before decoding: undecodable
-    /// ones count too, applied or not. A snapshot tick sent as several parts counts once per part.
+    /// Snapshot messages (k_snapshot_part) the down conditioner released to the client, counted
+    /// before decoding: undecodable ones count too, applied or not. A snapshot tick sent as
+    /// several parts counts once per part.
     int snapshots_received = 0;
-    /// The share of snapshots_received that were deltas: parts naming a base tick and
-    /// k_delta_snapshot messages.
-    int delta_snapshots_received = 0;
     int events_received = 0;  ///< game events delivered from the current map generation
     /// Bytes the client's socket sent: only messages its up conditioner released, none it dropped.
     std::int64_t bytes_sent = 0;

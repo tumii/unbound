@@ -12,28 +12,19 @@
 
 namespace unbound {
 
-/// \brief How a received snapshot datagram arrived and decoded.
+/// \brief A received snapshot datagram's kind for the tally.
 enum class SnapshotKind : std::uint8_t {
-    k_raw_full,
-    k_raw_lean,
-    k_delta_full,
-    k_delta_lean,
-    k_undecoded,
     /// A k_snapshot_part whose header names a base tick.
     k_part_delta,
     /// A k_snapshot_part against empty records (no base tick).
     k_part_empty_base,
+    /// A k_snapshot_part whose header does not decode.
+    k_undecoded,
 };
-inline constexpr std::size_t k_snapshot_kind_count = 7;
+inline constexpr std::size_t k_snapshot_kind_count = 3;
 
-/// \brief The tally kind of a snapshot datagram: for k_snapshot_part, k_part_delta when
-///   `part_has_base` is true, else k_part_empty_base (`sections` is ignored); for k_snapshot and
-///   k_delta_snapshot, raw or delta by type, full when `(sections & k_full) == k_full`, else
-///   lean, and k_undecoded when `sections` is nullopt (it did not decode). Pure.
-/// \pre type is k_snapshot, k_delta_snapshot or k_snapshot_part; part_has_base has a value
-///   exactly when type is k_snapshot_part.
-[[nodiscard]] SnapshotKind snapshotKind(MessageType type, std::optional<SnapshotSections> sections,
-                                        std::optional<bool> part_has_base = std::nullopt);
+/// \brief k_part_delta when `part_has_base`, else k_part_empty_base. Pure.
+[[nodiscard]] SnapshotKind snapshotKind(bool part_has_base);
 
 /// \brief Messages and bytes counted for one key.
 struct MessageTally {
