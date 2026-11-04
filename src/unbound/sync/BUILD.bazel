@@ -263,6 +263,7 @@ cc_test(
     deps = [
         ":byte_delta",
         ":serialization",
+        ":snapshot_records",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/world",
