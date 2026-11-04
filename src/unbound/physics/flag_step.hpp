@@ -53,6 +53,16 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
                           Vec3Point<ExactLength> pole_base, Vec3<ExactSpeed> velocity,
                           std::uint64_t owner, bool keep_return_timer = false);
 
+/// \brief The flag projectile of flag `flag_index` of `world` as launchFlagProjectile builds it,
+///   from the flag's current state: weapon k_flag_throw, id flagProjectileId(flag_index,
+///   launches), centre `position + (0, 0, r)` (r the k_flag body radius,
+///   weapon::describe(ProjectileType::k_flag).radius rounded to mm) and prev_position the same
+///   point, the flag's velocity, `owner`, owner_team 0, spawn_timestamp `world.tick`, motion
+///   k_free, no countdown. Pure.
+/// \pre flag_index < world.flags.size().
+[[nodiscard]] ProjectileState flagProjectileFromState(WorldState const& world,
+                                                      std::size_t flag_index, std::uint64_t owner);
+
 /// \brief Advances every flag of `*next` by one tick, index `i` in vector order.
 ///   `k_carried`: follows its holder (looked up by id in `next->agents`: `position =
 ///   holder.live.body.position`); a missing holder, or one with `armor <= 0`, drops it through
