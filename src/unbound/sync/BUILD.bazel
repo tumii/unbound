@@ -109,6 +109,47 @@ cc_library(
     deps = [":snapshot_records"],
 )
 
+cc_test(
+    name = "snapshot_records_test",
+    srcs = ["snapshot_records_test.cc"],
+    deps = [
+        ":serialization",
+        ":snapshot_records",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "record_delta_test",
+    srcs = ["record_delta_test.cc"],
+    deps = [
+        ":record_delta",
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "serialization",
     srcs = ["serialization.cpp"],
