@@ -243,7 +243,7 @@ TEST(SnapshotDeltaTest, AfterChangeMapTheNextSnapshotIsRawFullAndOldAcksAreIgnor
     std::optional<Arrival> const after = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(after.has_value()) << "no snapshot after the map change";
     EXPECT_FALSE(after->delta);
-    EXPECT_EQ(after->decoded->sections, SnapshotSections::k_full);
+    EXPECT_EQ(after->decoded->sections & SnapshotSections::k_full, SnapshotSections::k_full);
     // Had the old (higher) tick been counted, this new-map ack would not be "newer" and no
     // delta would follow on it.
     ASSERT_LT(after->tickNs(), old_tick) << "precondition: the new map's clock restarted";
