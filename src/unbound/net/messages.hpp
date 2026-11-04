@@ -348,19 +348,24 @@ struct SnapshotPartHeader {
     std::uint8_t index = 0;
     /// The number of parts of this tick, at least 1.
     std::uint8_t count = 1;
+    /// GameHost's map generation when the part was sent (as in the Welcome).
+    std::uint32_t map_generation = 0;
     bool operator==(SnapshotPartHeader const&) const = default;
 };
 /// \brief Bytes of a k_snapshot_part datagram before its delta.
-inline constexpr std::size_t k_snapshot_part_header_bytes = 28;
+inline constexpr std::size_t k_snapshot_part_header_bytes = 32;
 /// \brief A k_snapshot_part datagram: the type byte, `i64 tick_ns`, `u8 has_base` (0 or 1),
-///   `i64 base_tick_ns` (0 when has_base is 0), `u64 actions_received`, `u8 index`, `u8 count`
-///   (little-endian, k_snapshot_part_header_bytes in all), then `delta` verbatim.
-/// \pre header.count >= 1 and header.index < header.count.
+///   `i64 base_tick_ns` (0 when has_base is 0), `u64 actions_received`, `u8 index`, `u8 count`,
+///   `u32 map_generation` (little-endian, k_snapshot_part_header_bytes in all), then `delta`
+///   verbatim.
+/// \pre header.count >= 1 and header.index < header.count; without a base tick the base field is
+///   written as 0.
 std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
                                           std::vector<std::byte> const& delta);
 /// \brief The header of a k_snapshot_part datagram.
 /// \throws std::runtime_error when the datagram is not k_snapshot_part, is shorter than
-///   k_snapshot_part_header_bytes, has has_base other than 0 or 1, count 0, or index >= count.
+///   k_snapshot_part_header_bytes, has has_base other than 0 or 1, has has_base 0 with a nonzero
+///   base field, count 0, or index >= count.
 [[nodiscard]] SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram);
 /// \brief The delta of a k_snapshot_part datagram: every byte after the header (possibly none).
 /// \throws std::runtime_error as decodeSnapshotPartHeader.

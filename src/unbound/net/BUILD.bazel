@@ -531,6 +531,7 @@ cc_library(
     hdrs = ["snapshot_intake.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":fragment",
         ":messages",
         ":snapshot_baselines",
     ],
