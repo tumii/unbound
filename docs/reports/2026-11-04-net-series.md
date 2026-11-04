@@ -124,3 +124,18 @@ MERGED ae4fdfe, 556 unit + 2 smoke tests.
 ## Series end
 
 Seven plans merged (net-1 … net-7). Stress probe, 32 clients, 15 s, `drop`, server out: about 164 MB at the start of the series, about 25 MB after net-7 (net-5 measured on its own branch before net-7 landed). Every plan was mergeable at first review; extra rounds were Doxygen contract gaps or test-contract gaps only. Running two lanes worked (net-4 beside net-6, then net-7), with `main` merged into each later branch before review.
+
+### PLAN-net-8-compact-input-batches (beside net-9)
+
+`k_inputs` datagrams carry the last 8 stamped controls as a delta batch (`sync/controls_batch`: first control whole, later ones as per-field differences; at most 34 B each). Probe: server in 19,318.5 KB → 3,442.8 KB (17.8%, criterion ≤ 33%). Mergeable at first review, no fix round; two nits (inline comments in the new tests) left as is.
+
+MERGED 9f03da4, 558 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, reliable-stream bullet (input batches).
+- issues: unchanged: none filed, none closed.
+- PLAYTEST: touched: P-NET-27.
+- KEYS: unchanged: no bindings.
+- MAP: touched: sync entry lists `controls_batch.hpp`.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
