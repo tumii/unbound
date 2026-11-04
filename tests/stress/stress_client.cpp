@@ -6,6 +6,7 @@
 #include <exception>
 #include <thread>
 
+#include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/welcome.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -22,8 +23,6 @@ constexpr auto k_hello_interval = std::chrono::milliseconds(500);
 constexpr auto k_spawn_retry_interval = std::chrono::milliseconds(500);
 constexpr auto k_ping_interval = std::chrono::milliseconds(500);
 constexpr double k_pi = 3.14159265358979323846;
-// ISSUE 26-11-04-06 Stress harness with --ping measures idle agents
-constexpr int k_input_lead_ticks = 3;
 // Predicted ticks the client keeps for reconciliation replay (well past the input lead).
 constexpr std::size_t k_input_log_capacity = 256;
 }  // namespace
@@ -52,8 +51,8 @@ StressClient::StressClient(StressClientConfig config)
 PlayerInputState StressClient::buildInput() {
     PlayerInputState in;
     int const ticks_since_sync = m_tick - m_tick_at_sync;
-    in.controls.tick =
-        tickFromNanos(m_server_tick_ns + (ticks_since_sync + k_input_lead_ticks) * k_tick_ns);
+    in.controls.tick = tickFromNanos(
+        m_server_tick_ns + (ticks_since_sync + inputLeadTicks(m_rtt_ewma_ns)) * k_tick_ns);
 
     // Circle-strafe: forward + strafe, yaw rotates at ~1 rev / 5s.
     // Team 1 clockwise, team 2 counter-clockwise.
@@ -547,6 +546,9 @@ void StressClient::processDatagrams() {
                     auto const now = std::chrono::steady_clock::now();
                     double const rtt_ms =
                         std::chrono::duration<double, std::milli>(now - sent).count();
+                    std::int64_t const sample_ns =
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(now - sent).count();
+                    if (sample_ns >= 0) m_rtt_ewma_ns = nextRttEwmaNs(m_rtt_ewma_ns, sample_ns);
                     m_rtt_sum += rtt_ms;
                     ++m_rtt_count;
                     if (rtt_ms > m_metrics.max_rtt_ms) m_metrics.max_rtt_ms = rtt_ms;

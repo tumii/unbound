@@ -189,6 +189,7 @@ class StressClient {
     std::chrono::steady_clock::time_point m_last_ping;
     std::chrono::steady_clock::time_point m_last_spawn_request;
 
+    double m_rtt_ewma_ns = -1.0;
     double m_rtt_sum = 0.0;
     int m_rtt_count = 0;
 
