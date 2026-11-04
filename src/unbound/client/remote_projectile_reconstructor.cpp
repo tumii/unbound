@@ -42,7 +42,13 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 // (render/visuals.hpp's beamMuzzleFromFlight, whose \pre names this convention)
                 // would sit one tick of flight behind the true muzzle at every age >= 1 tick.
                 TickPoint const unstepped_at = tickFromNanos(toNanos(e.tick) - k_physics_tick_ns);
-                m_tracked.push_back(Tracked{ps, unstepped_at, false, std::nullopt});
+                m_tracked.push_back(Tracked{.state = ps,
+                                            .stepped_to = unstepped_at,
+                                            .despawn_requested = false,
+                                            .finished_at = std::nullopt,
+                                            .muzzle = e.position,
+                                            .published = false,
+                                            .despawn_tick = std::nullopt});
                 break;
             }
             case NetEventKind::k_attach: {
@@ -70,6 +76,9 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 if (it == m_tracked.end()) break;
                 if (isBeamProjectile(projectileBody(it->state)) && !it->finished_at.has_value()) {
                     it->despawn_requested = true;
+                } else if (!isBeamProjectile(projectileBody(it->state)) && !it->published) {
+                    it->despawn_requested = true;
+                    it->despawn_tick = e.tick;
                 } else if (!isBeamProjectile(projectileBody(it->state))) {
                     m_tracked.erase(it);
                 }
@@ -89,6 +98,21 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     std::vector<StructurePrimitive> const solids = worldSolids(map, deployables);
     m_bounces.clear();
     m_detonations.clear();
+    m_unseen.clear();
+
+    auto const report_unseen = [&](Tracked const& t) {
+        if (t.published) return;
+        bool const stepped = t.stepped_to >= t.state.spawn.spawn_timestamp;
+        m_unseen.push_back(
+            UnseenRemoteRound{.id = t.state.spawn.id,
+                              .weapon = t.state.spawn.weapon,
+                              .muzzle = t.muzzle,
+                              .spawn_tick = t.state.spawn.spawn_timestamp,
+                              .end_position = stepped ? t.state.live.position : t.muzzle,
+                              .end_tick = stepped ? t.stepped_to : t.state.spawn.spawn_timestamp,
+                              .owner = t.state.spawn.owner,
+                              .owner_team = t.state.spawn.owner_team});
+    };
 
     std::erase_if(m_tracked, [&](Tracked& t) {
         if (t.finished_at.has_value()) {
@@ -96,9 +120,11 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         }
 
         bool const beam = isBeamProjectile(projectileBody(t.state));
+        bool const deferred = !beam && t.despawn_tick.has_value();
+        TickPoint const target = deferred ? std::min(*t.despawn_tick, now_tick) : now_tick;
         int steps = 0;
         while (steps < k_max_catchup_ticks &&
-               (t.stepped_to < now_tick || (beam && t.despawn_requested))) {
+               (t.stepped_to < target || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
             t.state = stepProjectile(t.state, map, next, constraint, solids, rubber_patches);
             if (t.state.scratch.bounced_this_tick) {
@@ -124,10 +150,17 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             bool const ended =
                 t.state.live.should_despawn || isProjectileExpired(t.state, t.stepped_to);
             if (!ended) continue;
-            if (!beam) return true;
+            if (!beam) {
+                report_unseen(t);
+                return true;
+            }
             t.state.live.should_despawn = false;
             t.finished_at = t.stepped_to;
             return false;
+        }
+        if (deferred) {
+            report_unseen(t);
+            return true;
         }
         return false;
     });
@@ -135,7 +168,8 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     // Rebuild output.
     m_output.clear();
     m_output.reserve(m_tracked.size());
-    for (Tracked const& t : m_tracked) {
+    for (Tracked& t : m_tracked) {
+        t.published = true;
         m_output.push_back(t.state);
     }
 }
@@ -150,7 +184,12 @@ std::vector<ExplosionEvent> const& RemoteProjectileReconstructor::detonations() 
     return m_detonations;
 }
 
+std::vector<UnseenRemoteRound> const& RemoteProjectileReconstructor::unseenEnded() const {
+    return m_unseen;
+}
+
 void RemoteProjectileReconstructor::reset() {
+    m_unseen.clear();
     m_tracked.clear();
     m_output.clear();
     m_bounces.clear();
