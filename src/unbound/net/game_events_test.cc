@@ -367,6 +367,35 @@ TEST(GameEventsCodecTest, OnlyFireAndBounceReachTheWorstCaseSize) {
     }
 }
 
+// Typical events (components just inside +-2^20, owner and attached agent 127, id count
+// 2^14 - 1, tick equal to the previous event's): with the documented layout and LEB128, every
+// component takes 3 bytes, the id 2 and the other varints 1 -- fire and bounce at most 24 bytes,
+// explosion, despawn and attach at most 15, a melee swing at most 12.
+TEST(GameEventsCodecTest, TypicalEventsStayWithinTheirPerKindSize) {
+    constexpr std::int64_t k_inside = (std::int64_t{1} << 20) - 1;
+    for (NetEventKind const kind : k_kinds) {
+        for (std::int64_t const sign : {std::int64_t{1}, std::int64_t{-1}}) {
+            NetGameEvent e = fullEvent(kind, false);
+            e.tick = tickFromNanos(0);
+            e.owner = 127;
+            e.projectile_id = (std::uint64_t{127} << 32) | ((std::uint64_t{1} << 14) - 1);
+            e.attached_agent = 127;
+            e.position = Vec3Point<ExactLength>{sign * k_inside * mm, -sign * k_inside * mm,
+                                                sign * k_inside * mm};
+            e.velocity = Vec3<ExactSpeed>{sign * k_inside * (mm / s), -sign * k_inside * (mm / s),
+                                          sign * k_inside * (mm / s)};
+            e.attach_offset = Vec3<ExactLength>{sign * k_inside * mm, -sign * k_inside * mm,
+                                                sign * k_inside * mm};
+            std::size_t const size = encodeGameEvents({e}).size() - k_game_events_header_bytes;
+            std::size_t const limit =
+                (kind == NetEventKind::k_fire || kind == NetEventKind::k_bounce) ? 24U
+                : kind == NetEventKind::k_melee_swing                            ? 12U
+                                                                                 : 15U;
+            EXPECT_LE(size, limit) << static_cast<int>(kind) << " sign " << sign;
+        }
+    }
+}
+
 TEST(GameEventsCodecTest, DecodeRejectsEveryTruncationOfAMixedBatch) {
     std::vector<NetGameEvent> in;
     for (NetEventKind const kind : k_kinds) in.push_back(fullEvent(kind, true));
