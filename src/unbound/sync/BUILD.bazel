@@ -90,6 +90,15 @@ cc_test(
     ],
 )
 
+# Unsigned LEB128 and zigzag-signed varints with hostile-input checks.
+# Dependency-free.
+cc_library(
+    name = "varint",
+    srcs = ["varint.cpp"],
+    hdrs = ["varint.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # A serialized WorldState cut into a head, keyed per-element records and a tail
 # (the unit the record delta works on). Dependency-free.
 cc_library(
