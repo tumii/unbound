@@ -46,7 +46,7 @@ SnapshotRecords sample() {
 void expectPartsSumToDelta(SnapshotRecords const& base, SnapshotRecords const& target) {
     auto const parts = deltaPartBytes(base, target);
     std::size_t const sum = std::accumulate(parts.begin(), parts.end(), std::size_t{0});
-    EXPECT_EQ(sum, encodeRecordDelta(base, target).size());
+    EXPECT_EQ(sum, encodeRecordDelta(base, target, AgentEntryCoding::k_fields).size());
     for (std::size_t s = 0; s < k_record_section_count; ++s) {
         auto const entries = deltaEntryBytes(base, target, static_cast<RecordSection>(s));
         EXPECT_EQ(entries.size(), target.sections[s].size());
