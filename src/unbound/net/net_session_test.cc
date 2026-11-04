@@ -2558,6 +2558,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
             if (messageType(dg) == MessageType::k_welcome) {
                 EXPECT_EQ(decodeWelcomeAgentId(dg), id_a) << "a joiner must keep its own id";
                 welcome_a = true;
+                (void)a_snapshots.receive(dg);
             } else if (std::optional<ReceivedSnapshot> const received = a_snapshots.receive(dg)) {
                 SnapshotSections const sections = received->sections;
                 if (welcome_a && (sections & SnapshotSections::k_full) == SnapshotSections::k_full)
@@ -2568,6 +2569,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
             if (messageType(dg) == MessageType::k_welcome) {
                 EXPECT_EQ(decodeWelcomeAgentId(dg), id_b);
                 welcome_b = true;
+                (void)b_snapshots.receive(dg);
             } else if (std::optional<ReceivedSnapshot> const received = b_snapshots.receive(dg)) {
                 SnapshotSections const sections = received->sections;
                 if (welcome_b && (sections & SnapshotSections::k_full) == SnapshotSections::k_full)
