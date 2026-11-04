@@ -142,9 +142,7 @@ class StressClient {
     void processDatagrams();
     void sendUp(std::vector<std::byte> message);
     void flushUp();
-    void recordSnapshot(std::vector<std::byte> const& datagram, MessageType type,
-                        std::optional<SnapshotSections> sections,
-                        std::optional<bool> part_has_base = std::nullopt);
+    void recordSnapshot(std::vector<std::byte> const& datagram, SnapshotKind snapshot_kind);
     void tallyDelta(std::optional<std::int64_t> base_tick_ns, ReceivedSnapshot const& received);
     void applyReceived(ReceivedSnapshot const& received);
     void applySnapshotParts();
