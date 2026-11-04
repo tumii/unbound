@@ -250,6 +250,7 @@ cc_library(
         "//unbound/state:deployable",
         "//unbound/state:explosion",
         "//unbound/state:flag",
+        "//unbound/state:held_controls",
         "//unbound/state:projectile",
         "//unbound/state:rules",
         "//unbound/state:world",
