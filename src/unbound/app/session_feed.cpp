@@ -362,7 +362,6 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         view->resetRounds();
         m_last_observed_tick.reset();
     } else {
-        // ISSUE 26-09-26-08 Remote thrown flag, trail timing and short-lived remote rounds
         view->observeRounds(world);
         m_last_observed_tick = world.tick;
     }

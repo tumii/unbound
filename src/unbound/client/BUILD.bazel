@@ -57,6 +57,28 @@ cc_test(
     ],
 )
 
+# A remote's flying flag without its projectile in a snapshot is rebuilt and flies on.
+cc_test(
+    name = "remote_thrown_flag_test",
+    srcs = ["remote_thrown_flag_test.cc"],
+    deps = [
+        ":game_client",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:flag",
+        "//unbound/state:controls",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Remotes predicted on the controls their state carries; dash and shield-block stamps.
 cc_test(
     name = "carried_remote_test",

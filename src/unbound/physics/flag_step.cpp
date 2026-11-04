@@ -195,16 +195,22 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
     flag.live.velocity = velocity;
     if (!keep_return_timer) flag.live.return_remaining_ns = next->rules.flag_return_ns;
 
+    next->projectiles.push_back(flagProjectileFromState(*next, flag_index, owner));
+}
+
+ProjectileState flagProjectileFromState(WorldState const& world, std::size_t flag_index,
+                                        std::uint64_t owner) {
+    FlagLive const& flag = world.flags[flag_index].live;
     ProjectileState projectile;
-    projectile.spawn.id = flagProjectileId(flag_index, flag.live.launches);
+    projectile.spawn.id = flagProjectileId(flag_index, flag.launches);
     projectile.spawn.owner = owner;
     projectile.spawn.owner_team = 0;
-    projectile.spawn.spawn_timestamp = next->tick;
-    projectile.live.position = pole_base + flagCentreOffset();
+    projectile.spawn.spawn_timestamp = world.tick;
+    projectile.live.position = flag.position + flagCentreOffset();
     projectile.live.prev_position = projectile.live.position;
-    projectile.live.velocity = velocity;
+    projectile.live.velocity = flag.velocity;
     projectile.spawn.weapon = weapon::WeaponType::k_flag_throw;
-    next->projectiles.push_back(projectile);
+    return projectile;
 }
 
 void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,

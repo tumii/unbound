@@ -650,6 +650,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Over-corrected: A keeps jetting or skiing visibly past the moment A released, for more than about one round trip, then snaps back; a shield hit from B's own rounds flashes twice (accepted rarely when B mispredicted the hit tick).
   - Also judge: A's head, gun and laser turning on B in 20 Hz steps on fast flicks (issue 26-10-29-16). Note whether it is acceptable.
   - Followed agent's minimap heading (unphotographed: the scene viewer has no follow mode): on B, die and while dead follow a bot. Correct: the minimap tick on the followed bot's row points where the bot looks, also while it strafes sideways. Wrong: the tick points along the bot's movement while it strafes.
+- P-NET-31 A remote's thrown flag (two machines, a CTF map): A carries the enemy flag and throws it high while B watches, then again low across a slope. Correct: on B the flag flies a smooth arc from A's hand and lands where A sees it land. Wrong: the flag jumps in steps or hangs at A's hand until it lands. Over-corrected: two flags in flight, or the flag snaps back to A's hand after a snapshot.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body and the round goes live.

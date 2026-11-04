@@ -21,3 +21,18 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * revisit netcode, in detail (understand status quo vs vision)
   * arch pass: do same for session as was done for main
 
+* playtest findings 11-04 (net17)
+  * render issue nvidia: in crater when NOT looking straight a rough gray outline is seen through the black/orange layer; top of mountain has z issues (same for flagstand slice valley)
+  * downhill skiing is BROKEN, steep hills lock sideways!
+  * up/down steering on walls while steering too responsive.
+  * projectiles sometimes keep flying on one machine but not the other
+  * mine was not cleared
+  * duel: initial body does not work (warmup does not kill/get killed and HOST cannot get any points)
+  * duel: no highlights to click (longest midair etc.)
+  * arena: no stats up top and highlights did not work (but was after vote map switch on same map with different mode (edge case? at least that worked without loosing the joiner)
+  * server side map switch did not take client with it (hangs on old map)
+  * flag should get more dampening again (0.2 and 0.1 too low, but cancellation of plane is good)
+  * animation nits:
+    - when reaching for flag sometimes clips head)
+    - hand rotation when grapping/leaving disc launcher while looking down rotates unnaturally (see screenshots screenshot_20261104_233310 (11, 12))
+

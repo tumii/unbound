@@ -1,6 +1,6 @@
 # Net series (2026-11-04)
 
-Next: D8, O3
+Next: D8, O4
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
@@ -18,6 +18,7 @@ Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot
 
 - O1: `k_fields` doubles the host tick at 64 clients (Budget 35.7 % → 78.7 %, A/B on the same harness) for about 6 % less server out; the plan's rule (run a only) did not fire. Recommendation: plan the host memo of public entries (issue 26-11-04-08) before net-12, and key such rules on the 64-client run too. Answered: the developer chose the memo; net-12 brought the 64-client Budget to 34.2 %.
 - O2: three old worktree branches with unmerged commits and no worktree remain: `worktree-agent-a2aa7e849b5fbe2c9` (15 commits, switch review round 1, 3 weeks old), `worktree-agent-a5221ce7ec4ba9cdf` (4, PLAN-pack-mounts steps 1-2), `worktree-agent-aafe7bf045ed5da98` (2, PLAN-held-arm-reach steps 1-2). Not from this series; left in place since deleting them needs `-D`. Keep or delete? Answered: delete; the three branches are deleted. Eight stale unregistered `agent-*` dirs went too; three dirs under `.claude/worktrees/` and 16 entries under `.git/worktrees/` are sandbox mounts of the running session ("Device or resource busy") and need `git worktree prune` plus `rm -rf` after it ends.
+- O3: PLAN-stress-host-profile contradicts structural assertion 15 (no sim-side package, server included, may reach `//unbound/profile`). Answered: park it; the plan is back to draft with the reason, the coder's blocked branch is deleted.
 
 ## Plans
 
@@ -376,3 +377,22 @@ MERGED 099ba59, 568 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-remote-thrown-flag (beside net-21)
+
+`flagProjectileFromState` builds a flying flag's projectile from its state (`launchFlagProjectile` builds through it, kernel hash unchanged); `GameClient::applySnapshot` rebuilds a missing flying-flag projectile before the replay and keeps it on lean and incomplete calls; issue 26-09-26-08 closed. Mergeable at first review, no fix round, no defects; nits: the `advanceFlags` "not found" example now describes only later lean replays, a raw out-pointer on a private helper (matches the house style), the plan's "compare every field" cannot hold for `prev_position` (the test follows the header). No critic: not photographable (no `GameClient` in the scene viewer); checks in P-NET-31.
+
+MERGED 74cba8a, 569 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, first bullet (rebuilt flying-flag projectile).
+- issues: touched: 26-09-26-08 deleted by the coder, no code link dangles (the backlog file `carry-remote-presentation.md` still links it; developer-owned).
+- PLAYTEST: touched: P-NET-31.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+### PLAN-stress-host-profile (parked)
+
+Stopped at step 1: `server:game_host -> profile` fails structural assertion 15; the developer parked the plan (O3). Nothing merged; the blocked branch was deleted.
