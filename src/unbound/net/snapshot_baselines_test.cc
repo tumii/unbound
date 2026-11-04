@@ -42,10 +42,11 @@ std::int64_t tickNs(WorldState const& w) { return toNanos(w.tick); }
 std::vector<std::byte> deltaDatagram(WorldState const& base, SnapshotSections base_sections,
                                      WorldState const& target, SnapshotSections target_sections,
                                      std::uint64_t actions_received) {
-    return encodeDeltaSnapshot(tickNs(base),
-                               encodeRecordDelta(snapshotRecords(base, base_sections),
-                                                 snapshotRecords(target, target_sections)),
-                               actions_received);
+    return encodeDeltaSnapshot(
+        tickNs(base),
+        encodeRecordDelta(snapshotRecords(base, base_sections),
+                          snapshotRecords(target, target_sections), AgentEntryCoding::k_fields),
+        actions_received);
 }
 
 /// \brief Expects `got` to be `want` with `sections` and `actions_received`: same signature and
@@ -232,10 +233,11 @@ std::vector<std::byte> perViewerDelta(WorldState const& w0, Owner owner0, WorldS
                                       Owner owner1, SnapshotSections m,
                                       std::uint64_t actions_received) {
     SnapshotSections const pv = m | SnapshotSections::k_per_viewer;
-    return encodeDeltaSnapshot(tickNs(w0),
-                               encodeRecordDelta(snapshotRecords(w0, pv, nullptr, owner0),
-                                                 snapshotRecords(w1, pv, nullptr, owner1)),
-                               actions_received);
+    return encodeDeltaSnapshot(
+        tickNs(w0),
+        encodeRecordDelta(snapshotRecords(w0, pv, nullptr, owner0),
+                          snapshotRecords(w1, pv, nullptr, owner1), AgentEntryCoding::k_fields),
+        actions_received);
 }
 
 /// \brief Expects `got` to be `viewedBy(want, owner)` with per-viewer `m` and `owner`.
@@ -389,11 +391,11 @@ TEST(SnapshotBaselinesExpiryTicksTest, RememberedRawExpiryTickSnapshotIsTheBaseO
         ASSERT_TRUE(raw.has_value());
         EXPECT_EQ(raw->sections, bits);
         baselines.remember(*raw);
-        std::optional<ReceivedSnapshot> const got = baselines.decode(
-            encodeDeltaSnapshot(tickNs(w0),
-                                encodeRecordDelta(snapshotRecords(w0, bits, nullptr, 2),
-                                                  snapshotRecords(w1, bits, nullptr, 2)),
-                                5));
+        std::optional<ReceivedSnapshot> const got = baselines.decode(encodeDeltaSnapshot(
+            tickNs(w0),
+            encodeRecordDelta(snapshotRecords(w0, bits, nullptr, 2),
+                              snapshotRecords(w1, bits, nullptr, 2), AgentEntryCoding::k_fields),
+            5));
         ASSERT_TRUE(got.has_value());
         EXPECT_EQ(got->sections, bits);
         EXPECT_EQ(got->owner, Owner{2});

@@ -361,8 +361,8 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
             if (messageType(dg) != MessageType::k_delta_snapshot) continue;
             EXPECT_EQ(decodeDeltaSnapshotBaseTick(dg), base_ns);
             std::vector<std::byte> const delta = decodeDeltaSnapshotDelta(dg);
-            std::vector<std::byte> const rebuilt =
-                joinSnapshotRecords(decodeRecordDelta(base_records, delta));
+            std::vector<std::byte> const rebuilt = joinSnapshotRecords(
+                decodeRecordDelta(base_records, delta, AgentEntryCoding::k_fields));
             EXPECT_LT(delta.size(), rebuilt.size()) << "delta did not actually compress";
             WorldState const world = deserializeWorldState(rebuilt);
             EXPECT_EQ(worldSignature(world), worldSignature(host.state()))
