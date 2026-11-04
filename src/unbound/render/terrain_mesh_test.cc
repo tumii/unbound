@@ -907,6 +907,7 @@ TEST(TerrainMeshTest, ClippedTrianglesWindConsistentlyWithStoredNormals) {
 
 // --- Region surface clip: no degenerate slivers -----------------------------
 
+// ISSUE 26-11-04-01 Terrain clip tests disagree on what a degenerate triangle is.
 TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
     GameMap const map = hillyGroundWithRoundShaft();
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
