@@ -1069,5 +1069,188 @@ TEST(RemoteProjectileReconstructor, BouncingRoundOnARubberPatchMatchesStepProjec
     }
 }
 
+// --- Rounds removed before any step() published them: unseenEnded().
+
+constexpr std::uint64_t k_unseen_owner = 2;
+
+TickPoint ticksAfter(TickPoint t, std::int64_t n) {
+    return tickFromNanos(toNanos(t) + n * k_physics_tick_ns);
+}
+
+// An independent stepProjectile reference for `fire`, stepped from its spawn tick through `last`
+// (inclusive) or until it despawns: the last stepped state and its tick.
+struct ReferenceEnd {
+    ProjectileState state;
+    TickPoint tick;
+};
+
+ReferenceEnd referenceRun(NetGameEvent const& fire, GameMap const& map, TickPoint last) {
+    ProjectileState ref;
+    ref.spawn.id = fire.projectile_id;
+    ref.spawn.owner = fire.owner;
+    ref.spawn.weapon = fire.weapon;
+    ref.live.position = fire.position;
+    ref.live.prev_position = fire.position;
+    ref.live.velocity = fire.velocity;
+    ref.spawn.spawn_timestamp = fire.tick;
+    MovementConstraint const constraint;
+    TickPoint t = fire.tick;
+    for (;;) {
+        ref = stepProjectile(ref, map, t, constraint);
+        if (ref.live.should_despawn || t >= last) return {ref, t};
+        t = ticksAfter(t, 1);
+    }
+}
+
+TEST(RemoteProjectileReconstructor, ShortFlightInOneBatchIsListedUnseenNeverPublished) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    NetGameEvent const fire =
+        makeFireEvent(fire_tick, k_unseen_owner, 600, weapon::ProjectileType::k_bullet_light);
+    NetGameEvent explosion = makeExplosionEvent(ticksAfter(fire_tick, 3), 600);
+    explosion.owner = k_unseen_owner;
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire, explosion}, constraint);
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    reconstructor.step(ticksAfter(fire_tick, 20), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+
+    ReferenceEnd const ref = referenceRun(fire, map, ticksAfter(fire_tick, 3));
+    ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
+    UnseenRemoteRound const& u = reconstructor.unseenEnded().front();
+    EXPECT_EQ(u.id, 600u);
+    EXPECT_EQ(u.weapon, fire.weapon);
+    EXPECT_EQ(u.owner, k_unseen_owner);
+    EXPECT_EQ(u.owner_team, 0);
+    EXPECT_QUANTITY_EQ(u.muzzle.x, fire.position.x);
+    EXPECT_QUANTITY_EQ(u.muzzle.y, fire.position.y);
+    EXPECT_QUANTITY_EQ(u.muzzle.z, fire.position.z);
+    EXPECT_EQ(u.spawn_tick, fire_tick);
+    EXPECT_LE(u.end_tick, ticksAfter(fire_tick, 3));
+    EXPECT_EQ(u.end_tick, ref.tick);
+    EXPECT_QUANTITY_EQ(u.end_position.x, ref.state.live.position.x);
+    EXPECT_QUANTITY_EQ(u.end_position.y, ref.state.live.position.y);
+    EXPECT_QUANTITY_EQ(u.end_position.z, ref.state.live.position.z);
+}
+
+TEST(RemoteProjectileReconstructor, RoundEndedBySolidWithinCatchUpIsListedUnseenAtTheHitTick) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    // Fired straight down from 1 m above the flat ground: the ground is the solid it hits.
+    NetGameEvent fire = makeFireEvent(fire_tick, k_unseen_owner, 601);
+    fire.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1'000 * mm};
+    fire.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    TickPoint const now = ticksAfter(fire_tick, 20);
+    reconstructor.step(now, map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+
+    ReferenceEnd const ref = referenceRun(fire, map, now);
+    ASSERT_TRUE(ref.state.live.should_despawn) << "the reference must hit the ground in time";
+    ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
+    UnseenRemoteRound const& u = reconstructor.unseenEnded().front();
+    EXPECT_EQ(u.id, 601u);
+    EXPECT_EQ(u.end_tick, ref.tick);
+    EXPECT_LT(u.end_tick, now);
+    EXPECT_QUANTITY_EQ(u.end_position.z, ref.state.live.position.z);
+}
+
+TEST(RemoteProjectileReconstructor, PublishedRoundIsNeverListedUnseen) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({makeFireEvent(fire_tick, k_unseen_owner, 602)}, constraint);
+    reconstructor.step(ticksAfter(fire_tick, 2), map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+
+    reconstructor.ingest({makeExplosionEvent(ticksAfter(fire_tick, 3), 602)}, constraint);
+    reconstructor.step(ticksAfter(fire_tick, 4), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    EXPECT_TRUE(reconstructor.unseenEnded().empty());
+}
+
+TEST(RemoteProjectileReconstructor, BeamRoundIsNeverListedUnseen) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest(
+        {makeFireEvent(fire_tick, k_unseen_owner, 603, weapon::ProjectileType::k_rail_slug),
+         makeDespawnEvent(ticksAfter(fire_tick, 1), 603)},
+        constraint);
+    for (int i = 20; i <= 200; i += 20) {
+        reconstructor.step(ticksAfter(fire_tick, i), map, constraint, {}, {});
+        EXPECT_TRUE(reconstructor.unseenEnded().empty()) << "step " << i;
+    }
+}
+
+TEST(RemoteProjectileReconstructor, UnseenEndedIsReplacedByEveryStep) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    EXPECT_TRUE(reconstructor.unseenEnded().empty()) << "empty before the first step";
+    reconstructor.ingest({makeFireEvent(fire_tick, k_unseen_owner, 604),
+                          makeDespawnEvent(ticksAfter(fire_tick, 3), 604)},
+                         constraint);
+    reconstructor.step(ticksAfter(fire_tick, 20), map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
+    reconstructor.step(ticksAfter(fire_tick, 21), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.unseenEnded().empty());
+}
+
+TEST(RemoteProjectileReconstructor, ResetEmptiesUnseenEnded) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({makeFireEvent(fire_tick, k_unseen_owner, 605),
+                          makeDespawnEvent(ticksAfter(fire_tick, 3), 605)},
+                         constraint);
+    reconstructor.step(ticksAfter(fire_tick, 20), map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
+    reconstructor.reset();
+    EXPECT_TRUE(reconstructor.unseenEnded().empty());
+}
+
+TEST(RemoteProjectileReconstructor, NeverSteppedUnseenRoundEndsAtItsMuzzleAndFireTick) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    NetGameEvent const fire = makeFireEvent(fire_tick, k_unseen_owner, 606);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire, makeDespawnEvent(ticksAfter(fire_tick, -1), 606)}, constraint);
+    reconstructor.step(ticksAfter(fire_tick, 20), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
+    UnseenRemoteRound const& u = reconstructor.unseenEnded().front();
+    EXPECT_EQ(u.end_tick, u.spawn_tick);
+    EXPECT_EQ(u.spawn_tick, fire_tick);
+    EXPECT_QUANTITY_EQ(u.end_position.x, fire.position.x);
+    EXPECT_QUANTITY_EQ(u.end_position.y, fire.position.y);
+    EXPECT_QUANTITY_EQ(u.end_position.z, fire.position.z);
+}
+
+TEST(RemoteProjectileReconstructor, UnpublishedRoundWithALaterDespawnIsRemovedByAnEarlierStep) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({makeFireEvent(fire_tick, k_unseen_owner, 607),
+                          makeDespawnEvent(ticksAfter(fire_tick, 10), 607)},
+                         constraint);
+    TickPoint const now = ticksAfter(fire_tick, 2);
+    reconstructor.step(now, map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
+    EXPECT_LE(reconstructor.unseenEnded().front().end_tick, now);
+}
+
 }  // namespace
 }  // namespace unbound
