@@ -917,7 +917,6 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
 
 // End to end: three joiners that joined at different ticks (different full/lean phases) share
 // one host pass; each acks every snapshot and every one decodes as its own viewer's world.
-// ISSUE 26-11-04-09 Shared snapshot pass tests that may not exercise mixed phases or the raw rule
 TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwnViewerWorld) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -940,6 +939,7 @@ TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwn
     HostHistory history;
     int received[3] = {};
     int deltas[3] = {};
+    std::map<std::int64_t, std::map<int, bool>> full_by_tick;  // tick -> joiner -> full()
     for (int t = 0; t < 100; ++t) {
         std::vector<std::vector<Arrival>> const got =
             stepAiming(host, link, {&joiners[0], &joiners[1], &joiners[2]}, history, t);
@@ -948,6 +948,7 @@ TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwn
                 ASSERT_TRUE(a.decoded.has_value()) << "joiner " << i << " at t " << t;
                 ++received[i];
                 if (a.delta) ++deltas[i];
+                full_by_tick[a.tickNs()][i] = a.full();
                 EXPECT_TRUE(decodesAsViewedBy(a, history, ids[i]))
                     << "joiner " << i << " tick " << a.tickNs();
                 joiners[i].accept(a);
@@ -958,6 +959,16 @@ TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwn
         EXPECT_GT(received[i], 0) << "joiner " << i;
         EXPECT_GT(deltas[i], 0) << "joiner " << i;
     }
+    // The joiners really are at different phases: at some tick one got a full snapshot and
+    // another a lean one.
+    bool mixed = false;
+    for (auto const& [tick, by_joiner] : full_by_tick) {
+        bool any_full = false;
+        bool any_lean = false;
+        for (auto const& [joiner, full] : by_joiner) (full ? any_full : any_lean) = true;
+        if (any_full && any_lean) mixed = true;
+    }
+    EXPECT_TRUE(mixed) << "no tick where one joiner got a full snapshot and another a lean one";
 }
 
 }  // namespace
