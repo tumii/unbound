@@ -365,13 +365,12 @@ TEST(MercArmourTest, TheMediumAddsUpperArmsThighsTorsoPlatesAndShoulderPlates) {
                                                                 .shoulder_plates = true}));
 }
 
-TEST(MercArmourTest, TheHeavyAddsTheFiveShells) {
+TEST(MercArmourTest, TheHeavyAddsTheFourShells) {
     MercArmour expected = mercArmour(suit::SuitType::k_medium);
     expected.chest_shell = true;
     expected.shoulder_shell = true;
     expected.shin_shell = true;
     expected.boot_shell = true;
-    expected.chin_shell = true;
     EXPECT_EQ(mercArmour(suit::SuitType::k_heavy), expected);
 }
 

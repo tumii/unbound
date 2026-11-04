@@ -381,9 +381,6 @@ constexpr double k_deep_chest_shell_span = 0.9;
 constexpr double k_deep_chest_shell_point_share = -0.85;
 /// \brief The fixed-point steps that solve a chest shell point's cast (converged on the rounding).
 constexpr int k_chest_shell_seat_steps = 6;
-/// \brief The chin plates' rim band (mm): a quieter line than the other shells', so the optics
-///   stay the brightest thing on the head.
-constexpr float k_chin_rim_band_mm = 3.0f;
 /// \brief The most of a shell's shortest grid chord its rim band may take, below
 ///   `buildShellPlate`'s half.
 constexpr double k_shell_rim_chord_share = 0.45;
@@ -1778,83 +1775,6 @@ double bootGrowth(suit::SuitType suit) {
         std::floor(inflation - ((1.0 - (1.0 / std::numbers::sqrt2)) * rounding)));
 }
 
-/// \brief The heavy's chin plates: the lowest row's height above the core chin's lower edge (mm),
-///   the gap between the two plates at their lowest row (mm), how much that gap widens per row up
-///   (mm), and the outer column as a share of the jaw's half width plus the shell's room.
-constexpr double k_chin_plate_bottom_mm = 10.0;
-constexpr double k_mandible_gap_mm = 8.0;
-constexpr double k_mandible_flare_mm = 40.0;
-constexpr double k_mandible_span = 0.8;
-/// \brief The chin plate's grid: rows up the chin, columns out from the centre line.
-constexpr int k_chin_rows = 3;
-constexpr int k_chin_cols = 3;
-
-/// \brief The two chin plates of `suit` in the head bone's frame (rest joint `joint`): per side a
-///   `k_chin_rows` x `k_chin_cols` double-layer grid, rows from `chin_up + k_chin_plate_bottom_mm`
-///   up to `top`, row `i` columns from `(k_mandible_gap_mm + k_mandible_flare_mm i) / 2` to
-///   `k_mandible_span (jaw_half.right + inflation - plate_thickness)` out from the centre line,
-///   each cast from the front onto `outside` and moved `k_plate_seat_gap` along the normal; layers
-///   of `k_chest_shell_layer`, standoffs `k_plate_seat_gap` long, glowing. The right plate first.
-///   Empty when a cast misses.
-EntityMeshData chinPlates(suit::SuitType suit, FrameOffsetMm joint,
-                          std::function<double(std::array<double, 3> const&)> const& outside,
-                          double top) {
-    BodyProportions const& proportions = suitGeometry(suit).body_proportions;
-    double const bottom = mmD(proportions.chin_up) + k_chin_plate_bottom_mm;
-    double const x_out = k_mandible_span * mmD(proportions.jaw_half.right + proportions.inflation -
-                                               armorLayout(suit).plate_thickness);
-    double const gap = mmD(k_plate_seat_gap);
-    double const jr = mmD(joint.right);
-    double const jf = mmD(joint.forward);
-    double const ju = mmD(joint.up);
-    EntityMeshData mesh;
-    for (double const side : {1.0, -1.0}) {
-        ShellPlateShape shape{
-            .rows = k_chin_rows,
-            .cols = k_chin_cols,
-            .thickness = static_cast<float>(mmD(k_chest_shell_layer)),
-            .layer_gap = static_cast<float>(mmD(k_shell_layer_gap)),
-            .inset = k_shell_outer_inset,
-            .standoff = static_cast<float>(gap),
-            .standoff_half =
-                static_cast<float>(k_shell_standoff_half_share * mmD(k_chest_shell_layer)),
-            .tone = MeshTone::k_primary,
-            .standoff_tone = MeshTone::k_undersuit,
-        };
-        for (int i = 0; i < k_chin_rows; ++i) {
-            double const up = bottom + ((top - bottom) * i / (k_chin_rows - 1));
-            double const x_in = (k_mandible_gap_mm + (k_mandible_flare_mm * i)) / 2.0;
-            for (int j = 0; j < k_chin_cols; ++j) {
-                double const right = side * (x_in + ((x_out - x_in) * j / (k_chin_cols - 1)));
-                std::optional<SurfaceHit> const hit = surfaceHit(
-                    outside, {right, mmD(proportions.helmet_forward) + k_cast_distance_mm, up},
-                    {0.0, -1.0, 0.0}, 2.0 * k_cast_distance_mm);
-                if (!hit.has_value()) return {};
-                P3 const normal{hit->normal[0], hit->normal[2], hit->normal[1]};
-                P3 const point{hit->point[0] - jr, hit->point[2] - ju, hit->point[1] - jf};
-                shape.inner.push_back(toFloat3(point + (normal * gap)));
-                shape.normal.push_back(toFloat3(normal));
-            }
-        }
-        appendMesh(mesh, buildShellPlate(glowing(std::move(shape), k_chin_rim_band_mm)));
-    }
-    return mesh;
-}
-
-/// \brief DEEP's chin plates: `chinPlates` cast onto `helmetShellOutsideMm`, unridged, their top
-///   row `k_eye_orb_radius + k_shell_gap` below the lowest optic.
-EntityMeshData chinShell(suit::SuitType suit, FrameOffsetMm joint) {
-    double lowest_optic = std::numeric_limits<double>::infinity();
-    for (EyeOrb const& optic : suitHelmetOptics(suit)) {
-        lowest_optic = std::min(lowest_optic, mmD(optic.center.up));
-    }
-    auto const outside = [suit](std::array<double, 3> const& p) {
-        return helmetShellOutsideMm(suit, p[0], p[1], p[2]);
-    };
-    return chinPlates(suit, joint, outside,
-                      lowest_optic - mmD(k_eye_orb_radius) - mmD(k_shell_gap));
-}
-
 /// \brief The MERC torso plate's column shares across a piece, outermost `k_merc_torso_span`.
 constexpr double k_merc_torso_span = 0.9;
 constexpr std::array<double, 5> k_merc_torso_columns{-k_merc_torso_span, -0.45, 0.0, 0.45,
@@ -1893,8 +1813,6 @@ std::vector<double> evenRows(double top, double bottom, int rows) {
 /// \brief The least slope (rise over run) of a torso facet, so that neighbouring facets differ
 ///   clearly in tone. Engineering.
 constexpr double k_merc_torso_min_slope = 0.14;
-/// \brief How far (mm) a chin plate's skirt reaches into the helmet.
-constexpr double k_merc_chin_root_mm = 10.0;
 /// \brief The samples per side of the grid a torso facet is fitted over.
 constexpr int k_merc_fit_samples = 9;
 
@@ -2225,90 +2143,6 @@ EdgedTubeShape mercTube(P3 const& a, P3 const& axis, double from, double to, dou
                           .thickness = static_cast<float>(t)};
 }
 
-/// \brief The MERC chin plates, placed by the MERC helmet whatever helmet the mesh draws. The right
-///   plate is a slab `2 k_chest_shell_layer` thick on two planes meeting at a ridge down its
-///   middle, rows from `chin_up + k_chin_plate_bottom_mm` up to `k_shell_gap` below the slit and
-///   its stitch marks, columns as `chinPlates`'; at `(x, y)` its depth is `P - a |x - x_m(y)| + b
-///   (y - y_m)`, `b` the helmet front's tilt, `a` at least `k_merc_torso_min_slope` and `t` over
-///   the half width, `P` the lowest keeping `k_plate_seat_gap` over the helmet at 9 x 9 samples, so
-///   no facet of the helmet comes through. `plateSkirt` closes it back into the helmet. The left is
-///   its mirror.
-EntityMeshData mercChinShell(suit::SuitType suit, FrameOffsetMm joint, double t) {
-    render::HelmetStyle const helmet = render::factionStyle(render::Faction::k_merc).mesh.helmet;
-    BodyProportions const& proportions = suitGeometry(suit).body_proportions;
-    auto const outside = [suit, helmet](std::array<double, 3> const& p) {
-        return helmetStyleOutsideMm(suit, helmet, p[0], p[1], p[2]);
-    };
-    double const bottom = mmD(proportions.chin_up) + k_chin_plate_bottom_mm;
-    double const top = mmD(proportions.eye_up) - k_merc_slit_half_height_mm -
-                       k_merc_stitch_height_mm - mmD(k_shell_gap);
-    double const middle_y = (top + bottom) / 2.0;
-    double const x_out = k_mandible_span * mmD(proportions.jaw_half.right + proportions.inflation -
-                                               armorLayout(suit).plate_thickness);
-    double const jf = mmD(joint.forward);
-    double const ju = mmD(joint.up);
-    double const jr = mmD(joint.right);
-    auto const x_in = [&](double y) {
-        double const rows_up = (k_chin_rows - 1.0) * (y - bottom) / (top - bottom);
-        return (k_mandible_gap_mm + (k_mandible_flare_mm * rows_up)) / 2.0;
-    };
-    auto const x_mid = [&](double y) { return (x_in(y) + x_out) / 2.0; };
-    auto const front = [&](double x, double y) {
-        std::optional<SurfaceHit> const hit =
-            surfaceHit(outside, {x + jr, mmD(proportions.helmet_forward) + k_cast_distance_mm, y},
-                       {0.0, -1.0, 0.0}, 2.0 * k_cast_distance_mm);
-        return hit.has_value() ? std::optional<double>(hit->point[1] - jf) : std::nullopt;
-    };
-    std::optional<double> const upper = front(x_mid(top), top);
-    std::optional<double> const lower = front(x_mid(bottom), bottom);
-    if (!upper.has_value() || !lower.has_value()) return {};
-    double const tilt = (*upper - *lower) / (top - bottom);
-    double const slope = std::max(k_merc_torso_min_slope, t / (x_mid(bottom) - x_in(bottom)));
-    auto const fall = [&](double x, double y) {
-        return (slope * std::fabs(x - x_mid(y))) - (tilt * (y - middle_y));
-    };
-    double peak = -std::numeric_limits<double>::infinity();
-    double deepest = std::numeric_limits<double>::infinity();
-    for (int i = 0; i < k_merc_fit_samples; ++i) {
-        double const y = top + ((bottom - top) * i / (k_merc_fit_samples - 1));
-        for (int j = 0; j < k_merc_fit_samples; ++j) {
-            double const x = x_in(y) + ((x_out - x_in(y)) * j / (k_merc_fit_samples - 1));
-            std::optional<double> const z = front(x, y);
-            if (!z.has_value()) continue;
-            peak = std::max(peak, *z + mmD(k_plate_seat_gap) + fall(x, y));
-            deepest = std::min(deepest, *z);
-        }
-    }
-    std::vector<std::optional<SeatedPoint>> points;
-    ShellPlateShape shape{
-        .rows = k_chin_rows,
-        .cols = k_chin_cols,
-        .thickness = static_cast<float>(2.0 * mmD(k_chest_shell_layer)),
-        .layer_gap = 0.0f,
-        .inset = k_shell_outer_inset,
-        .standoff = static_cast<float>(mmD(k_plate_seat_gap)),
-        .standoff_half = static_cast<float>(k_shell_standoff_half_share * mmD(k_chest_shell_layer)),
-        .tone = MeshTone::k_primary,
-        .standoff_tone = MeshTone::k_undersuit,
-        .double_layer = false,
-    };
-    for (double const y : evenRows(top, bottom, k_chin_rows)) {
-        for (int j = 0; j < k_chin_cols; ++j) {
-            double const x = x_in(y) + ((x_out - x_in(y)) * j / (k_chin_cols - 1));
-            P3 const point{x, y - ju, peak - fall(x, y)};
-            points.push_back(SeatedPoint{.point = point, .normal = P3{0.0, 0.0, 1.0}});
-            shape.inner.push_back(toFloat3(point));
-            shape.normal.push_back(toFloat3(P3{0.0, 0.0, 1.0}));
-        }
-    }
-    EntityMeshData right = buildShellPlate(shape);
-    appendMesh(right, plateSkirt(gridRim(points, k_chin_rows, k_chin_cols), P3{0.0, 0.0, 1.0},
-                                 P3{0.0, 0.0, deepest - k_merc_chin_root_mm}));
-    EntityMeshData mesh = right;
-    appendMesh(mesh, mirroredInX(right));
-    return mesh;
-}
-
 /// \brief The MERC armour of `part` (a centre or right-side part of `suit`) in the frame of its
 ///   bone, whose rest joint is `joint` (`buildSuitMeshes`' `k_faceted_plates` clauses).
 EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartContext const& context,
@@ -2407,8 +2241,6 @@ EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartCon
             return bootShellOver(a, boot, k_merc_boot_along, k_merc_boot_across, t, context.layout,
                                  false);
         }
-        case BodyPartKind::k_head:
-            return armour.chin_shell ? mercChinShell(suit, joint, t) : EntityMeshData{};
         default:
             return {};
     }
@@ -2599,11 +2431,6 @@ constexpr double k_dome_boot_centre = 0.7;
 constexpr double k_dome_boot_reach = 0.2;
 constexpr double k_dome_boot_across = 0.5;
 constexpr double k_dome_boot_rise = 0.2;
-/// \brief Chin: half width over `jaw_half.right`, half height over `jaw_half.up`, rise over
-///   `jaw_half.forward`.
-constexpr double k_dome_chin_share_x = 0.8;
-constexpr double k_dome_chin_share_y = 0.45;
-constexpr double k_dome_chin_rise = 0.06;
 
 /// \brief Settling a cast spoke onto the true gap: step (mm), most steps, the `outside` it never
 ///   goes under (mm), and the least gradient length a first-order distance divides by.
@@ -2862,24 +2689,6 @@ DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body
                                                           .floor = lengthP(target - low)});
             });
         }
-        case BodyPartKind::k_head: {
-            BodyProportions const& proportions = suitGeometry(suit).body_proportions;
-            render::HelmetStyle const helmet = render::HelmetStyle::k_twin_domes;
-            BodyOutside const outside = [suit, helmet](std::array<double, 3> const& p) {
-                return helmetStyleOutsideMm(suit, helmet, p[0], p[1], p[2]);
-            };
-            double const half_x = mmD(proportions.jaw_half.right);
-            double const half_up = mmD(proportions.jaw_half.up);
-            double const centre_up = mmD(proportions.chin_up) + half_up - mmD(joint.up);
-            double const front = mmD(proportions.helmet_forward) - mmD(joint.forward);
-            double const rise = k_dome_chin_rise * mmD(proportions.jaw_half.forward);
-            return coreDome(rise, [&](double rho, double theta, double lift) {
-                P3 const origin{
-                    (rho * k_dome_chin_share_x * half_x * std::cos(theta)) - mmD(joint.right),
-                    centre_up + (rho * k_dome_chin_share_y * half_up * std::sin(theta)), front};
-                return castSpoke(outside, joint, origin, P3{0.0, 0.0, 1.0}, lift);
-            });
-        }
         default:
             return {};
     }
@@ -2966,9 +2775,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         }
         if (part.kind == BodyPartKind::k_head) {
             meshes[i].base = buildHelmetStyleMeshes(suit, style.helmet).shell;
-            if (layout.chin_shell && style.helmet == render::HelmetStyle::k_compound_optics) {
-                meshes[i].armor = chinShell(suit, joint);
-            }
         }
         if (style.armour == render::ArmourStyle::k_faceted_plates) {
             meshes[i].armor = mercPartArmour(part, joint, context, suit, meshes[i].base);
