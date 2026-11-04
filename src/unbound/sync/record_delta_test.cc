@@ -371,21 +371,96 @@ TEST(RecordDeltaTest, ASectionCountAboveHalfTheRemainingBytesThrows) {
         std::runtime_error);
 }
 
-Bytes zeroRunRecordsDelta(std::size_t records) {
-    Bytes delta = cat({bytesOf({0}), varint(records)});
-    for (std::size_t i = 0; i < records; ++i) {
-        delta = cat({delta, varint(i), varint(k_max_record_bytes + 1), bytesOf({0xF0}),
-                     varint(k_max_record_bytes - 15)});
-    }
+/// A delta that rebuilds a head of `head_len` zero-run bytes and `records` agent records of
+/// `record_len` zero-run bytes each, against an empty base.
+Bytes zeroRunDelta(std::size_t head_len, std::size_t records, std::size_t record_len) {
+    auto body = [](std::size_t len) {
+        if (len == 0) return bytesOf({1});
+        if (len < 15) return cat({varint(len + 1), bytesOf({static_cast<int>(len << 4)})});
+        return cat({varint(len + 1), bytesOf({0xF0}), varint(len - 15)});
+    };
+    Bytes delta = cat({body(head_len), varint(records)});
+    for (std::size_t i = 0; i < records; ++i) delta = cat({delta, varint(i), body(record_len)});
     return cat({delta, filled(6, 0)});
 }
 
-TEST(RecordDeltaTest, ZeroRunsRebuildingMoreThanTheSnapshotMaximumThrow) {
-    std::size_t const fit = k_max_rebuilt_snapshot_bytes / k_max_record_bytes;
-    SnapshotRecords const at_limit = decodeRecordDelta(SnapshotRecords{}, zeroRunRecordsDelta(fit));
-    EXPECT_EQ(at_limit.sections[0].size(), fit);
-    EXPECT_THROW((void)decodeRecordDelta(SnapshotRecords{}, zeroRunRecordsDelta(fit + 1)),
+// The budget counts head, tail and record bytes plus sizeof(SnapshotRecord) per section record.
+TEST(RecordDeltaTest, ARebuiltTotalAtTheMaximumDecodesAndOneByteMoreThrows) {
+    std::size_t const records = 16;
+    std::size_t const record_len = k_max_rebuilt_snapshot_bytes / records - sizeof(SnapshotRecord);
+    ASSERT_LE(record_len, k_max_record_bytes);
+    ASSERT_EQ(records * (record_len + sizeof(SnapshotRecord)), k_max_rebuilt_snapshot_bytes);
+
+    SnapshotRecords const at_limit =
+        decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(0, records, record_len));
+    ASSERT_EQ(at_limit.sections[0].size(), records);
+    EXPECT_EQ(at_limit.sections[0][0].bytes, Bytes(record_len, std::byte{0}));
+    EXPECT_THROW((void)decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(1, records, record_len)),
                  std::runtime_error);
+    EXPECT_THROW(
+        (void)decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(0, records, record_len + 1)),
+        std::runtime_error);
+}
+
+TEST(RecordDeltaTest, EmptyRecordsAreChargedTheirObjectSize) {
+    // Empty records cost only sizeof(SnapshotRecord) each; one past the budget throws.
+    std::size_t const fit = k_max_rebuilt_snapshot_bytes / sizeof(SnapshotRecord);
+    std::size_t const head = k_max_rebuilt_snapshot_bytes - fit * sizeof(SnapshotRecord);
+    EXPECT_EQ(decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(head, fit, 0)).sections[0].size(),
+              fit);
+    EXPECT_THROW((void)decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(head + 1, fit, 0)),
+                 std::runtime_error);
+    EXPECT_THROW((void)decodeRecordDelta(SnapshotRecords{}, zeroRunDelta(0, fit + 1, 0)),
+                 std::runtime_error);
+}
+
+// ---- Decoding against another base ----
+
+TEST(RecordDeltaTest, ABaseDifferingOnlyInARecordTheTargetLacksStillDecodesTheTarget) {
+    SnapshotRecords const base = handMade();
+    SnapshotRecords target = base;
+    section(target, RecordSection::k_agents)[0].bytes[3] = std::byte{0x01};
+    section(target, RecordSection::k_agents)
+        .erase(section(target, RecordSection::k_agents).begin() + 1);
+    Bytes const delta = encodeRecordDelta(base, target);
+
+    SnapshotRecords other = base;
+    section(other, RecordSection::k_agents)[1].bytes.assign(7, std::byte{0x7E});  // key 3, unused
+    section(other, RecordSection::k_agents).push_back(rec(555, filled(9, 1)));
+    EXPECT_EQ(decodeRecordDelta(other, delta), target);
+}
+
+TEST(RecordDeltaTest, ABaseDifferingOnlyPastTheRebuiltLengthStillDecodesTheTarget) {
+    SnapshotRecords const base = handMade();
+    SnapshotRecords target = base;
+    auto& t0 = section(target, RecordSection::k_agents)[0].bytes;
+    t0.resize(20);
+    t0[2] = std::byte{0x00};
+    target.head.resize(2);
+    Bytes const delta = encodeRecordDelta(base, target);
+
+    SnapshotRecords other = base;
+    auto& o0 = section(other, RecordSection::k_agents)[0].bytes;
+    for (std::size_t i = 20; i < o0.size(); ++i) o0[i] = std::byte{0xC3};
+    o0.push_back(std::byte{0x42});
+    other.head.push_back(std::byte{0x99});
+    other.head[3] = std::byte{0x98};
+    EXPECT_EQ(decodeRecordDelta(other, delta), target);
+}
+
+TEST(RecordDeltaTest, ABaseDifferingInAUsedRecordDoesNotReproduceTheTarget) {
+    SnapshotRecords const base = handMade();
+    SnapshotRecords target = base;
+    section(target, RecordSection::k_agents)[0].bytes[3] = std::byte{0x01};
+    Bytes const delta = encodeRecordDelta(base, target);
+
+    SnapshotRecords other = base;
+    section(other, RecordSection::k_agents)[0].bytes[10] = std::byte{0x5F};
+    try {
+        EXPECT_NE(decodeRecordDelta(other, delta), target);
+    } catch (std::runtime_error const&) {
+        SUCCEED();
+    }
 }
 
 TEST(RecordDeltaTest, ABytePastTheTailThrows) {
@@ -492,6 +567,8 @@ TEST(RecordDeltaTest, ThirtyTwoMovingAgentsFitAQuarterOfTheLeanSnapshot) {
     EXPECT_EQ(decodeRecordDelta(before, delta), after);
     EXPECT_LE(delta.size() * 4, serializeWorldState(w, k_lean).size());
 
+    // other_tick's head (its tick) differs from before's, so the target cannot come back.
+    ASSERT_NE(other_tick.head, before.head);
     try {
         SnapshotRecords const wrong = decodeRecordDelta(other_tick, delta);
         EXPECT_NE(wrong, after);
