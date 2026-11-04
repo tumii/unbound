@@ -25,11 +25,11 @@ Every joiner gets its own agent whole and every other agent in public form. The 
 
 ## Current state
 
-Written against `main` after net-2 and net-3; the names below are those plans' contracts.
+Net-2 has merged (`e7d371f`); the host lines below are cited from `main`. Net-3's names are that plan's contract.
 
-- `GameHost` (`src/unbound/server/game_host.hpp/.cpp`) after net-2:
-  - each cadence tick pushes `{tick_ns, snapshotRecords(state, k_full), snapshotRecords(state, k_agents_only | k_deployables)}` into one ring of at most `k_max_cached_snapshots` (64) entries;
-  - per joiner, `sent` is a deque of `(tick_ns, kind)`;
+- `GameHost` (`src/unbound/server/game_host.hpp/.cpp`):
+  - each cadence tick pushes `CachedSnapshot{tick_ns, full = snapshotRecords(state, k_full), lean = snapshotRecords(state, k_agents_only | k_deployables)}` into `m_snapshot_ring` (at most `k_max_cached_snapshots`, 64, entries), then joins `full_bytes` and `lean_bytes` once and passes them to every joiner's `sendSnapshotTo` (`game_host.cpp:1306-1325`; `CachedSnapshot` and `m_snapshot_ring` at `game_host.hpp:741-748`);
+  - per joiner, `sent` is a `std::deque<std::pair<std::int64_t, bool>>` of (tick, full) (`game_host.hpp:610`), `last_acked_ns` beside it (`:609`); `sendSnapshotTo` at `game_host.cpp:1072`. With per-viewer records the raw bytes differ per joiner, so the join moves into the per-joiner send;
   - an ack counts only for a tick in that joiner's `sent` that is newer than its `last_acked_ns`;
   - a non-first snapshot is a `k_delta_snapshot` against the acked tick's records of the recorded kind when the ring holds that tick and the datagram is shorter, else a raw `k_snapshot` (`joinSnapshotRecords` of the target records);
   - `changeMap` clears the ring and per joiner `last_acked_ns`, `sent`, `snapshots_sent`.
@@ -131,7 +131,7 @@ None.
 
 - [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real. (No new function; the Doxygen paragraph states the rule.)
 - [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
-- [x] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan. (The host's ring, `sent` and ack rule are net-2's contracts, not yet on `main`; `Joiner::agent_id` and its lifetime are cited from today's code.)
+- [x] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan. (The host's ring, `sent` and ack rule are cited from `main` after net-2; net-3's functions are that plan's contract.)
 - [x] Geometric, manoeuvre or search premises carry a probe result; derived data is listed.
 - [x] Playtest and issue IDs are free or exist (P-NET-24 is net-2's, P-NET-25 the next); scene shot times are 10 ms multiples; no "with tests" in coder steps.
 - [x] No new dependency edge violates MAP.md; no include cycle.

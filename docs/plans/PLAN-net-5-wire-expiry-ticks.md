@@ -176,7 +176,7 @@ None.
 
 - [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
 - [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers. (Rates from `physics_world.cpp:1530-1540` and `stepMagazine`; `dt / 2` = 5 ms exactly; the exactness argument in "Rule".)
-- [x] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan. (`k_network_sections` and `SnapshotBaselines` are net-2/net-4 contracts, not yet on `main`.)
+- [x] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan. (`SnapshotBaselines` is on `main`; `k_network_sections` is net-4's contract.)
 - [x] Geometric, manoeuvre or search premises carry a probe result; derived data is listed. (No geometry; the gain is shown by the constant-record relation, and the stress probe is quoted.)
 - [x] Playtest and issue IDs are free or exist (P-NET-24 and 25 are net-2's and net-4's; P-NET-26 next); scene shot times are 10 ms multiples; no "with tests" in coder steps.
 - [x] No new dependency edge violates MAP.md; no include cycle.

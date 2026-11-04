@@ -17,17 +17,20 @@ The planner's ranking of `docs/backlog/` for the next planning sessions. It is n
   - the gtest flag (probed with `bazel aquery`);
   - in the side-arm plan, three readings of the draft, listed at its top. The main one: the 23 cm limit is on the gun body, so a folded wrist crossbow is 26 cm long.
 - The `playtest-findings-11-02.md` UI half, held back in that session, has landed since (`4aa310c`).
-- Session 11-04b (netcode, with the developer): net-3 and net-4 planned; net-2 amended before it started (see "Ready, waiting to run").
+- Session 11-04b (netcode, with the developer): net-3 to net-7 planned; net-2 amended before it started and merged that way; net-5 replaces "facts as events" on the developer's choice.
 
 ## Ready, waiting to run
 
-Every plan of the 11-03/04 list has merged. Strictly in this order, one at a time (each builds on the previous one's contracts):
+Every plan of the 11-03/04 list has merged. Net-1 and net-2 have merged (net-2 with the amended `SnapshotBaselines` API). Two chains, which may run side by side (disjoint files):
 
-1. `PLAN-net-1-record-delta-codec.md` (normal): running.
-2. `PLAN-net-2-delta-every-snapshot.md` (normal). Amended in planning session 11-04b before it started: `SnapshotBaselines` decodes raw and delta snapshots through one `decode` call, and `remember` takes the decoded snapshot; "full" is a bit test, not mask equality. Net-3 and net-4 then need no client edit. P-NET-24.
+- Chain A, one at a time:
 3. `PLAN-net-3-per-viewer-records.md` (normal): owner and public record forms in `sync`, and the owner on the client's baseline. Nothing on the wire.
 4. `PLAN-net-4-per-viewer-snapshots.md` (normal, server only): the host sends them. P-NET-25.
 5. `PLAN-net-5-wire-expiry-ticks.md` (normal): countdowns as expiry ticks on the wire. P-NET-26.
+
+- Chain B, one at a time, the larger saving (suggested first if only one runs):
+6. `PLAN-net-6-varint.md` (`low`): shared varint helper.
+7. `PLAN-net-7-compact-game-events.md` (normal): compact game events; replay format 5.
 
 Net-3's `ownerAgentRecord` was changed before it started to take `(state, sections, agent_id)`, because with net-5 a record depends on the snapshot's tick.
 
@@ -54,13 +57,15 @@ Decided with the developer:
 - Countdowns to deadlines in the sim: later and optional (developer: "deadlines later, wire first"). Measured cost: 17 timer fields, about 70 production and 150 test files, and `//unbound/state:agent` has 497 of 1121 targets as dependents. Net-5 takes its whole wire gain by writing countdowns as expiry ticks in serialization only, so what remains is code clarity.
 
 Series, in this order (the planner put the codec before the event fold: it is the largest cut, and it touches neither the sim nor prediction):
-1. `PLAN-net-1-record-delta-codec.md` **running** (normal): a keyed record XOR run-length delta in `sync`, nothing on the wire.
-2. `PLAN-net-2-delta-every-snapshot.md` **ready** (normal, after 1): every snapshot as a record delta against the acked baseline, with a shared host ring (closes 26-08-04-08). It fixes a defect found while planning: fulls are cached only as fulls, but clients ack mostly leans, so fulls go out raw almost always.
+1. `PLAN-net-1-record-delta-codec.md` **merged** (normal): a keyed record XOR run-length delta in `sync`, nothing on the wire.
+2. `PLAN-net-2-delta-every-snapshot.md` **merged** (normal, after 1): every snapshot as a record delta against the acked baseline, with a shared host ring (closes 26-08-04-08). It fixes a defect found while planning: fulls are cached only as fulls, but clients ack mostly leans, so fulls go out raw almost always.
 3. `PLAN-net-3-per-viewer-records.md` **ready** (normal, after 2): `k_per_viewer`, owner form (whole agent) and public form. The owner-only fields after reading their users: `prev_position`, the two drain accumulators, `look.aim_target`. `projectiles_spawned` stays public (every viewer's heavy ballistic tilt and two-muzzle barrel pick read it), and so does `attach_work_mm_s` (a remote's attach hum). No snapshot version bump: bytes without the bit are unchanged, so replays and the kernel hash stay.
 4. `PLAN-net-4-per-viewer-snapshots.md` **ready** (normal, after 3, server only): the host sends them; the ring keeps one public set per kind plus owner records.
 5. `PLAN-net-5-wire-expiry-ticks.md` **ready** (normal, after 4; sync plus one host constant): running countdowns (20 per agent, 2 per deployable, the flag return) written as their expiry tick under a new bit, so they cost nothing in a delta while running; exact on decode. Replaces "facts as events plus a client fold" (developer, session 11-04b: same bytes saved, no new events, no fold, no sim change, and spectators and the kill-cam keep exact timers).
-6. Transport: independent datagrams (26-10-26-03), projectiles out of snapshots, compact game events (106 B each; about 60 KB/s per client in the probe, estimated by subtracting the snapshot share from the total). To plan. Revisits raw snapshot sizes.
-7. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan.
+6. `PLAN-net-6-varint.md` **ready** (`low`, sync only): the record delta's private LEB128 code becomes `//src/unbound/sync:varint` with zigzag; no behaviour change.
+7. `PLAN-net-7-compact-game-events.md` **ready** (normal, after 6; net plus the replay version): `k_game_events` written with varints and only the fields each kind carries, 12-24 bytes per typical event instead of 106 (about 60 KB/s per client in the probe, estimated by subtraction). Replay format 4 → 5. Host batching unchanged (worst-case 92 bytes per event, 12 per datagram).
+8. The rest of transport: snapshots in independent datagrams (26-10-26-03), projectiles out of snapshots, raw snapshot sizes. To plan after a stress probe on `main` with 2 to 7 merged, so the plan works from measured sizes.
+9. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan.
 
 Dropped by the planner (vetoable): roster slot indices on the wire. After record deltas an unchanged u64 id costs nothing, and the key is a varint of the id; only raw snapshots pay the widths (item 6). Per-viewer was split into 3 and 4 because together they span four modules; split, each stays within two.
 

@@ -57,6 +57,6 @@ MERGED 005a427, 553 unit + 2 smoke tests.
 - PLAYTEST: unchanged: none in the plan.
 - KEYS: unchanged: no bindings.
 - MAP: unchanged: no new header or target outside existing sync and net entries (`per_viewer_test` is a test).
-- plan file: held: the developer has an uncommitted edit to it; delete once they confirm.
+- plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
