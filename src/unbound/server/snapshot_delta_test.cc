@@ -72,6 +72,8 @@ struct Joiner {
 std::vector<Arrival> receiveSnapshots(Joiner& joiner, GameHost const& host) {
     std::vector<Arrival> out;
     for (auto const& [from, dg] : joiner.link->receive()) {
+        if (messageType(dg) == MessageType::k_welcome)
+            joiner.intake.setMapGeneration(decodeWelcomeMapGeneration(dg));
         if (messageType(dg) != MessageType::k_snapshot_part) continue;
         joiner.intake.add(dg);
         SnapshotPartHeader const header = decodeSnapshotPartHeader(dg);
@@ -277,6 +279,100 @@ TEST(SnapshotDeltaTest, AJoinerWithoutABodyStillGetsSnapshots) {
     for (int n = 0; n < 3; ++n) {
         EXPECT_TRUE(nextSnapshot(host, link, joiner).has_value())
             << "snapshot " << n << " after changeMap missing";
+    }
+}
+
+/// \brief The map generations of the k_snapshot_part datagrams `client` receives over `ticks`
+///   host ticks.
+std::vector<std::uint32_t> partGenerations(GameHost& host, LoopbackLink& link, Channel& client,
+                                           int ticks) {
+    std::vector<std::uint32_t> out;
+    for (int t = 0; t < ticks; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) == MessageType::k_snapshot_part)
+                out.push_back(decodeSnapshotPartHeader(dg).map_generation);
+        }
+    }
+    return out;
+}
+
+TEST(SnapshotPartGenerationTest, PartsCarryTheHostsMapGenerationBeforeAndAfterChangeMap) {
+    GameMap const map = makeFlatMap();
+    WorldState const initial = oneAgentWorld();
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    ASSERT_NE(join(host, link, link.client()), k_unspawned_agent_id);
+
+    for (int change = 0; change < 3; ++change) {
+        SCOPED_TRACE(change);
+        if (change > 0) host.changeMap("testbed", makeFlatMap(), initial);
+        std::vector<std::uint32_t> const got =
+            partGenerations(host, link, link.client(), 4 * k_period);
+        ASSERT_FALSE(got.empty());
+        for (std::uint32_t const g : got) EXPECT_EQ(g, host.mapGeneration());
+    }
+}
+
+// Smoke: an old-map part held back across changeMap and delivered after the new Welcome is
+// ignored, and the receiver applies the new map's snapshots.
+TEST(SnapshotPartGenerationSmokeTest, AnOldMapPartAfterTheNewWelcomeIsNeverApplied) {
+    GameMap const map = makeFlatMap();
+    WorldState const initial = oneAgentWorld();
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    Channel& client = link.client();
+    ASSERT_NE(join(host, link, client), k_unspawned_agent_id);
+    TestSnapshotReceiver receiver;
+
+    std::optional<std::vector<std::byte>> held_back;
+    for (int t = 0; t < 40; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) == MessageType::k_snapshot_part) {
+                // Every part's predecessor goes in; the newest stays back.
+                if (held_back) (void)receiver.receive(*held_back);
+                held_back = dg;
+            } else {
+                (void)receiver.receive(dg);
+            }
+        }
+        for (std::int64_t const tick : receiver.takeAcks()) client.send(encodeSnapshotAck(tick));
+    }
+    ASSERT_TRUE(held_back.has_value());
+    std::int64_t const old_tick = decodeSnapshotPartHeader(*held_back).tick_ns;
+
+    host.changeMap("testbed", makeFlatMap(), initial);
+    bool welcomed = false;
+    bool old_delivered = false;
+    std::vector<std::int64_t> applied;
+    for (int t = 0; t < 4 * k_period; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client.receive()) {
+            std::optional<ReceivedSnapshot> const got = receiver.receive(dg);
+            if (got) applied.push_back(toNanos(got->world.tick));
+            if (messageType(dg) == MessageType::k_welcome && !old_delivered) {
+                welcomed = true;
+                old_delivered = true;
+                std::optional<ReceivedSnapshot> const old = receiver.receive(*held_back);
+                EXPECT_FALSE(old.has_value()) << "the old-map part was applied";
+            }
+        }
+        for (std::int64_t const tick : receiver.takeAcks()) client.send(encodeSnapshotAck(tick));
+    }
+    ASSERT_TRUE(welcomed) << "no Welcome after changeMap";
+    ASSERT_FALSE(applied.empty()) << "the new map's snapshots were never applied";
+    for (std::int64_t const tick : applied) {
+        EXPECT_NE(tick, old_tick);
+        EXPECT_LT(tick, old_tick) << "precondition: the new map's clock restarted";
     }
 }
 

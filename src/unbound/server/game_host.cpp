@@ -1131,7 +1131,8 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
                                                   .base_tick_ns = base_tick_ns,
                                                   .actions_received = actions_received,
                                                   .index = static_cast<std::uint8_t>(i),
-                                                  .count = static_cast<std::uint8_t>(parts.size())},
+                                                  .count = static_cast<std::uint8_t>(parts.size()),
+                                                  .map_generation = m_map_generation},
                                parts[i]));
     }
     joiner.sent.push_back(

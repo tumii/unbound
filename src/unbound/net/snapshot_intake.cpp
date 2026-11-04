@@ -5,17 +5,25 @@
 
 namespace unbound {
 
-// ISSUE 26-11-04-11 Snapshot intake holds unbounded part bytes and re-creates forgotten ticks
 void SnapshotIntake::add(std::vector<std::byte> datagram) {
     SnapshotPartHeader const header = decodeSnapshotPartHeader(datagram);
+    if (datagram.size() > k_max_snapshot_part_bytes)
+        throw std::runtime_error("SnapshotIntake::add: part too long");
+    if (header.map_generation != m_map_generation) return;
+    if (m_newest_remembered_ns.has_value() && header.tick_ns <= *m_newest_remembered_ns) return;
     auto const held = m_ticks.find(header.tick_ns);
     if (held != m_ticks.end()) {
-        SnapshotPartHeader const& first = held->second.header;
+        HeldTick& tick = held->second;
+        SnapshotPartHeader const& first = tick.header;
         if (header.count != first.count || header.base_tick_ns != first.base_tick_ns ||
             header.actions_received != first.actions_received) {
             throw std::runtime_error("SnapshotIntake::add: part disagrees with its tick");
         }
-        held->second.parts.try_emplace(header.index, std::move(datagram));
+        if (tick.parts.contains(header.index)) return;
+        if (tick.bytes + datagram.size() > k_max_snapshot_tick_bytes)
+            throw std::runtime_error("SnapshotIntake::add: tick bytes over the bound");
+        tick.bytes += datagram.size();
+        tick.parts.emplace(header.index, std::move(datagram));
         return;
     }
     if (m_ticks.size() >= k_max_ticks) {
@@ -24,6 +32,7 @@ void SnapshotIntake::add(std::vector<std::byte> datagram) {
     }
     HeldTick& added = m_ticks[header.tick_ns];
     added.header = header;
+    added.bytes = datagram.size();
     added.parts.emplace(header.index, std::move(datagram));
 }
 
@@ -62,6 +71,7 @@ std::vector<std::int64_t> SnapshotIntake::rememberComplete() {
         if (decoded.has_value()) {
             m_baselines.remember(*decoded);
             remembered.push_back(it->first);
+            m_newest_remembered_ns = it->first;
         }
         it = m_ticks.erase(it);
     }
@@ -77,9 +87,18 @@ std::vector<std::int64_t> SnapshotIntake::heldTicks() const {
     return ticks;
 }
 
+void SnapshotIntake::setMapGeneration(std::uint32_t generation) {
+    if (generation == m_map_generation) return;
+    clear();
+    m_map_generation = generation;
+}
+
+std::uint32_t SnapshotIntake::mapGeneration() const { return m_map_generation; }
+
 void SnapshotIntake::clear() {
     m_ticks.clear();
     m_baselines.clear();
+    m_newest_remembered_ns.reset();
 }
 
 std::vector<std::vector<std::byte>> SnapshotIntake::partsOf(HeldTick const& held) {

@@ -250,6 +250,152 @@ TEST(SnapshotIntakeTest, ClearForgetsHeldPartsAndBaselines) {
     EXPECT_EQ(intake.baselines().size(), 0U);
 }
 
+/// \brief `parts` re-encoded with header map_generation `generation`.
+Datagrams withGeneration(Datagrams const& parts, std::uint32_t generation) {
+    Datagrams out;
+    for (std::vector<std::byte> const& dg : parts) {
+        SnapshotPartHeader h = decodeSnapshotPartHeader(dg);
+        h.map_generation = generation;
+        out.push_back(encodeSnapshotPart(h, decodeSnapshotPartDelta(dg)));
+    }
+    return out;
+}
+
+/// \brief The whole parts of tinyAt(`tick`) without a base, at map generation `generation`.
+Datagrams tinyParts(int tick, std::uint32_t generation = 0) {
+    return withGeneration(partsOf(nullptr, tinyAt(tick), 1164), generation);
+}
+
+void addAll(SnapshotIntake& intake, Datagrams const& parts) {
+    for (std::vector<std::byte> const& dg : parts) intake.add(dg);
+}
+
+/// \brief A part datagram of `total` bytes (header included) of tick `tick_ns`, part `index` of
+///   255, at generation 0; its delta bytes are filler the intake only holds.
+std::vector<std::byte> partOfSize(std::int64_t tick_ns, std::uint8_t index, std::size_t total) {
+    SnapshotPartHeader const h{.tick_ns = tick_ns, .index = index, .count = 255};
+    std::vector<std::byte> dg =
+        encodeSnapshotPart(h, std::vector<std::byte>(total - k_snapshot_part_header_bytes));
+    EXPECT_EQ(dg.size(), total);
+    return dg;
+}
+
+TEST(SnapshotIntakeGenerationTest, IsZeroUntilSetAndKeptByClear) {
+    SnapshotIntake intake;
+    EXPECT_EQ(intake.mapGeneration(), 0U);
+    intake.setMapGeneration(3);
+    EXPECT_EQ(intake.mapGeneration(), 3U);
+    intake.clear();
+    EXPECT_EQ(intake.mapGeneration(), 3U);
+}
+
+TEST(SnapshotIntakeGenerationTest, APartOfAnotherGenerationIsIgnoredWithoutThrowing) {
+    SnapshotIntake intake;
+    intake.setMapGeneration(3);
+    EXPECT_NO_THROW(addAll(intake, tinyParts(10, 2)));
+    EXPECT_NO_THROW(addAll(intake, tinyParts(11, 4)));
+    EXPECT_EQ(intake.heldTicks(), Ticks{});
+    addAll(intake, tinyParts(12, 3));
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(12))});
+}
+
+TEST(SnapshotIntakeGenerationTest, ANewGenerationForgetsHeldPartsAndBaselines) {
+    SnapshotIntake intake;
+    intake.setMapGeneration(3);
+    addAll(intake, tinyParts(10, 3));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(10))});
+    addAll(intake, tinyParts(12, 3));
+    ASSERT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(12))});
+    ASSERT_EQ(intake.baselines().size(), 1U);
+    intake.setMapGeneration(4);
+    EXPECT_EQ(intake.mapGeneration(), 4U);
+    EXPECT_EQ(intake.heldTicks(), Ticks{});
+    EXPECT_EQ(intake.baselines().size(), 0U);
+}
+
+TEST(SnapshotIntakeGenerationTest, TheSameGenerationAgainChangesNothing) {
+    SnapshotIntake intake;
+    intake.setMapGeneration(4);
+    addAll(intake, tinyParts(10, 4));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(10))});
+    addAll(intake, tinyParts(12, 4));
+    intake.setMapGeneration(4);
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(12))});
+    EXPECT_EQ(intake.baselines().size(), 1U);
+    addAll(intake, tinyParts(10, 4));
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(12))})
+        << "the remembered tick is still remembered";
+}
+
+TEST(SnapshotIntakeGenerationTest, ANewGenerationForgetsTheNewestRememberedTick) {
+    SnapshotIntake intake;
+    intake.setMapGeneration(3);
+    addAll(intake, tinyParts(20, 3));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(20))});
+    intake.setMapGeneration(4);
+    addAll(intake, tinyParts(15, 4));
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(15))});
+}
+
+TEST(SnapshotIntakeStaleTest, PartsAtOrBelowTheNewestRememberedTickAreIgnored) {
+    SnapshotIntake intake;
+    addAll(intake, tinyParts(20));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(20))});
+    EXPECT_NO_THROW(addAll(intake, tinyParts(20)));
+    EXPECT_NO_THROW(addAll(intake, tinyParts(15)));
+    EXPECT_EQ(intake.heldTicks(), Ticks{});
+    EXPECT_EQ(intake.rememberComplete(), Ticks{}) << "a duplicate of the remembered tick re-acked";
+    addAll(intake, tinyParts(25));
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(25))});
+}
+
+TEST(SnapshotIntakeStaleTest, AfterClearARememberedTickIsHeldAgain) {
+    SnapshotIntake intake;
+    addAll(intake, tinyParts(20));
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(20))});
+    intake.clear();
+    addAll(intake, tinyParts(20));
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(tinyAt(20))});
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(tinyAt(20))});
+}
+
+TEST(SnapshotIntakeSizeTest, ADatagramLongerThanThePartBoundThrowsAndIsNotHeld) {
+    SnapshotIntake intake;
+    std::int64_t const tick = tickNs(tinyAt(10));
+    EXPECT_THROW(intake.add(partOfSize(tick, 0, SnapshotIntake::k_max_snapshot_part_bytes + 1)),
+                 std::runtime_error);
+    EXPECT_EQ(intake.heldTicks(), Ticks{});
+    intake.add(partOfSize(tick, 0, SnapshotIntake::k_max_snapshot_part_bytes));
+    EXPECT_EQ(intake.heldTicks(), Ticks{tick}) << "a part of exactly the bound is held";
+}
+
+TEST(SnapshotIntakeSizeTest, ThePartCrossingTheTickBoundThrowsAndPartsUpToItAreHeld) {
+    constexpr std::size_t k_part = SnapshotIntake::k_max_snapshot_part_bytes;
+    constexpr std::size_t k_tick = SnapshotIntake::k_max_snapshot_tick_bytes;
+    constexpr std::size_t k_whole = k_tick / k_part;
+    constexpr std::size_t k_rest = k_tick - k_whole * k_part;
+    static_assert(k_whole + 2 < 255 && k_rest > k_snapshot_part_header_bytes,
+                  "the test fills one 255-part tick with maximal parts and a remainder");
+    SnapshotIntake intake;
+    std::int64_t const tick = tickNs(tinyAt(10));
+    std::uint8_t index = 0;
+    for (std::size_t n = 0; n < k_whole; ++n) {
+        ASSERT_NO_THROW(intake.add(partOfSize(tick, index++, k_part))) << n;
+    }
+    EXPECT_THROW(intake.add(partOfSize(tick, index, k_rest + 1)), std::runtime_error);
+    EXPECT_EQ(intake.heldTicks(), Ticks{tick});
+    // The thrown part counted no bytes: a part filling the tick exactly is still held.
+    EXPECT_NO_THROW(intake.add(partOfSize(tick, index, k_rest)));
+    ++index;
+    EXPECT_THROW(intake.add(partOfSize(tick, index, k_snapshot_part_header_bytes)),
+                 std::runtime_error);
+    EXPECT_EQ(intake.heldTicks(), Ticks{tick});
+    // The bound is per tick: another tick still takes parts.
+    std::int64_t const other = tickNs(tinyAt(11));
+    EXPECT_NO_THROW(intake.add(partOfSize(other, 0, k_part)));
+    EXPECT_EQ(intake.heldTicks(), (Ticks{tick, other}));
+}
+
 // Smoke: three stepped ticks travel as parts, the second with a part held back for a while,
 // through the encoder, the part datagram and the intake.
 TEST(SnapshotIntakeSmokeTest, SteppedTicksTravelAsPartsWithALatePart) {
