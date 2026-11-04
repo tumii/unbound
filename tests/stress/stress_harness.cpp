@@ -155,9 +155,7 @@ int main(int argc, char** argv) {
         cfg.port = args.port;
         cfg.team_id = static_cast<std::uint8_t>((i % 2) + 1);
         cfg.suit = suits[i % 3];
-        cfg.artificial_ping_ms = args.ping_ms;
-        cfg.artificial_jitter_ms = args.jitter_ms;
-        cfg.artificial_loss_pct = args.loss_pct;
+        cfg.link = unbound::LinkConditions{args.ping_ms, args.jitter_ms, args.loss_pct};
         cfg.input_seed = static_cast<std::uint32_t>(i * 1000);
         cfg.player_name = "bot_" + std::to_string(i);
         cfg.client_index = i;
