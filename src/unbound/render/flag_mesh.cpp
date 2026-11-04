@@ -139,8 +139,9 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
     V3 const y{0, 1, 0};
     V3 const z{0, 0, 1};
     float const bend = k_core_flag_bend_radius_mm;
-    float const arm = k_core_flag_arm_radius_mm;
-    float const offset = arm + k_core_flag_split_gap_mm / 2.0f;
+    float const half_width = k_core_flag_arm_half_width_mm;
+    float const half_depth = k_core_flag_arm_half_depth_mm;
+    float const offset = half_width + k_core_flag_split_gap_mm / 2.0f;
     float const pole_top = k_height - bend;
 
     EntityMeshData pole = straightTube(V3{0, 0, 0}, V3{0, pole_top, 0}, x, z, k_radius,
@@ -160,7 +161,8 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
         std::vector<LoftRing> rings;
         auto add_ring = [&](V3 const& center, V3 const& tangent) {
             V3 const across = cross(tangent, z);
-            rings.push_back(ring(center, z, across, arm, 0.0f));
+            rings.push_back(LoftRing{center, addScaled(V3{}, z, half_depth),
+                                     addScaled(V3{}, across, half_width)});
         };
         add_ring(V3{side * offset, pole_top - 40.0f, 0}, y);
         V3 const bend_center{side * (offset + bend), pole_top, 0};
@@ -178,7 +180,10 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
 
         for (int k = 0; k < k_core_flag_arm_stripes; ++k) {
             float const angle = radians(90.0f + 120.0f * static_cast<float>(k));
-            V3 const line{0, k_height + arm * std::sin(angle), arm * std::cos(angle)};
+            float const c = std::cos(angle) / half_depth;
+            float const s = std::sin(angle) / half_width;
+            float const surface = 1.0f / std::sqrt(c * c + s * s);
+            V3 const line{0, k_height + surface * std::sin(angle), surface * std::cos(angle)};
             appendMesh(mesh, straightTube(addScaled(line, x, side * (offset + bend)),
                                           addScaled(line, x, side * (k_width / 2.0f - 20.0f)), y, z,
                                           k_core_flag_stripe_radius_mm, 6, 0.0f, false,
@@ -243,8 +248,8 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
         {{-span, top_out - band}, {0.0f, top_in - band}, {0.0f, top_in}, {-span, top_out}}};
     std::array<std::array<float, 2>, 4> const right{
         {{0.0f, top_in - band}, {span, top_out - band}, {span, top_out}, {0.0f, top_in}}};
-    std::array<std::array<float, 2>, 4> const standoff{{{-15.0f, k_height - 40.0f},
-                                                        {15.0f, k_height - 40.0f},
+    std::array<std::array<float, 2>, 4> const standoff{{{-15.0f, k_height - 100.0f},
+                                                        {15.0f, k_height - 100.0f},
                                                         {15.0f, k_height},
                                                         {-15.0f, k_height}}};
     float const inner = k_radius + k_deep_flag_chevron_standoff_mm;

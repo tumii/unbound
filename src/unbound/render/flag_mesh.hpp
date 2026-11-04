@@ -26,9 +26,16 @@ inline constexpr int k_merc_flag_ball_rings = 8;
 
 /// \brief Radius (mm) of the bend by which each CORE flag arm turns from the pole into the bar.
 inline constexpr float k_core_flag_bend_radius_mm = 60.0f;
-/// \brief Radius (mm) of each of a CORE flag's two arms: half the pole's radius.
-inline constexpr float k_core_flag_arm_radius_mm =
-    static_cast<float>(toMillimetersF64(k_flag_pole_radius_mm)) / 2.0f;
+/// \brief Half-width (mm) of a CORE flag arm's elliptical section in its bend plane (x at the
+///   root, y along the bar): with the split gap it fills the pole's top, |x| from
+///   k_core_flag_split_gap_mm / 2 to k_flag_pole_radius_mm.
+inline constexpr float k_core_flag_arm_half_width_mm =
+    static_cast<float>(toMillimetersF64(k_flag_pole_radius_mm)) / 2.0f - 1.0f;
+/// \brief Half-depth (mm) of a CORE flag arm's elliptical section along z: deeper than the cloth
+///   (k_flag_patch_half_thickness_mm), so the arms stand out of both its faces.
+inline constexpr float k_core_flag_arm_half_depth_mm = 28.0f;
+static_assert(k_core_flag_arm_half_depth_mm >
+              static_cast<float>(toMillimetersF64(k_flag_patch_half_thickness_mm)));
 /// \brief Gap (mm) between a CORE flag's two arms where they leave the pole.
 inline constexpr float k_core_flag_split_gap_mm = 4.0f;
 /// \brief Steps along which a CORE flag arm's quarter-circle bend is sampled.
@@ -67,25 +74,35 @@ inline constexpr float k_deep_flag_chevron_thickness_mm = 12.0f;
 /// \detail By faction (H = k_flag_pole_height_mm, W = k_flag_tbar_width_mm):
 ///   - `k_merc`: hard-edged throughout (every triangle's three vertices carry that triangle's flat
 ///     normal). Tones `k_primary` and `k_emissive` only, no mail bit. The pole and bar are
-///     hexagonal prisms of circumradius k_flag_pole_radius_mm; at mid-pole (y in [H/4, 3H/4]) the
-///     emissive vertices lie within k_merc_flag_edge_mm of the six edge lines at angles 30° + k·60°
-///     around +y (from +x toward +z). A ball of radius k_merc_flag_ball_radius_mm is centred on
+///     hexagonal prisms of circumradius k_flag_pole_radius_mm; every vertex of an emissive
+///     triangle that crosses y = H/2 lies within k_merc_flag_edge_mm of one of the six edge lines
+///     (parallel to +y) at angles 30° + k·60° around +y (from +x toward +z), and each of the six
+///     has such a triangle. A ball of radius k_merc_flag_ball_radius_mm is centred on
 ///     (0, H, 0): some vertex lies at y >= H + 0.9 k_merc_flag_ball_radius_mm.
 ///   - `k_core`: every non-emissive vertex has tone `mailTone(k_primary, MeshAxis::k_pos_y)` and a
 ///     baked skin ring (`bakeSkinRing`: the pole about +y, each arm about +x). The pole ends at
-///     y = H - k_core_flag_bend_radius_mm; two arms of radius k_core_flag_arm_radius_mm leave its
-///     top side by side and bend out into the bar, with a gap between them: no vertex with |x| <
-///     k_core_flag_split_gap_mm / 2 lies above y = H - k_core_flag_bend_radius_mm + 1. At mid-pole
-///     the emissive vertices fall into exactly 6 angular groups around +y centred on 30° + k·60°
-///     (each within 10°); on each arm's straight part (|x| in [W/4 - 50, W/4 + 50]) into exactly 3
-///     groups around the arm's axis centred on 90°, 210° and 330° from +z toward +y.
+///     y = H - k_core_flag_bend_radius_mm; two arms of elliptical section (half-width
+///     k_core_flag_arm_half_width_mm in the bend plane, half-depth k_core_flag_arm_half_depth_mm
+///     along z) leave its top side by side, inside |x| <= k_flag_pole_radius_mm, and bend out into
+///     the bar, with a gap between them: no vertex with |x| < k_core_flag_split_gap_mm / 2 lies
+///     above y = H - k_core_flag_bend_radius_mm + 1. Along the bar (|x| >= W/4) the arms reach
+///     |z| = k_core_flag_arm_half_depth_mm, beyond the cloth's faces. The vertices of the emissive
+///     triangles that cross y = H/2 fall into exactly 6 angular groups around +y centred on
+///     30° + k·60° (each within 10°). On each arm, the vertices of the emissive triangles that
+///     cross |x| = W/4 fall into exactly 3 groups around the bar's centre line (y = H, z = 0)
+///     centred on 90°, 210° and 330° from +z toward +y, each within 13°: the stripes sit on the
+///     elliptical surface at those polar angles.
 ///   - `k_deep`: tones `k_primary` and `k_emissive` only, no mail bit. The pole is a round rod of
-///     radius k_flag_pole_radius_mm to y = H. Emissive rings sit on each bar arm at |x| = W/4 and
-///     at its tip. A chevron plate covers the joint in front and behind: vertices exist with z >=
-///     k_flag_pole_radius_mm + k_deep_flag_chevron_standoff_mm and with z <= -(that), all of them
-///     within |x| <= k_deep_flag_chevron_half_span_mm and H - 150 <= y <= H + 70; every emissive
-///     vertex with |z| > k_flag_pole_radius_mm + k_deep_flag_chevron_standoff_mm / 2 has a normal
-///     whose z points toward the pole (sign(normal.z) == -sign(z)): the plates glow inward.
+///     radius k_flag_pole_radius_mm to y = H. Emissive rings sit on each bar arm: one centred
+///     on |x| = W/4, its vertices within |x| in [W/4 - k_deep_flag_ring_length_mm / 2, W/4 +
+///     k_deep_flag_ring_length_mm / 2], and one at the tip, within |x| in [W/2 -
+///     k_deep_flag_ring_length_mm, W/2]. A standoff block between the pole and each plate overlaps
+///     the plate's outline seen along z. A chevron plate covers the joint in front and behind:
+///     vertices exist with z >= k_flag_pole_radius_mm + k_deep_flag_chevron_standoff_mm and with z
+///     <= -(that), all of them within |x| <= k_deep_flag_chevron_half_span_mm and H - 150 <= y <= H
+///     + 70; every emissive vertex with |z| > k_flag_pole_radius_mm +
+///     k_deep_flag_chevron_standoff_mm / 2 has a normal whose z points toward the pole
+///     (sign(normal.z) == -sign(z)): the plates glow inward.
 ///   Deterministic: the same faction gives the same mesh. Pure.
 /// \pre `faction` is one of the three enumerators.
 [[nodiscard]] EntityMeshData buildFlagMesh(render::Faction faction);
