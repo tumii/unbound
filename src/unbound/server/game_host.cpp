@@ -15,8 +15,9 @@
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/chat_commands.hpp"
-#include "src/unbound/sync/byte_delta.hpp"
+#include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/score_rules.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -27,9 +28,9 @@
 namespace unbound {
 
 namespace {
-// How many cadence snapshots' serialized bytes the host retains PER CLIENT as
-// potential delta baselines. At 20 Hz this is >3s of history -- an ack older
-// than that (a badly stalled client) just falls back to full snapshots.
+// How many cadence snapshots the host's shared ring holds as delta bases, and how many sent
+// ticks it remembers per joiner. At 20 Hz this is >3s of history -- an ack older than that (a
+// badly stalled client) just falls back to raw snapshots.
 constexpr std::size_t k_max_cached_snapshots = 64;
 
 // A direction's unit horizontal component, quantized to SpawnMarkerData/SpawnRequestData's
@@ -554,6 +555,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line});
     }
     m_server.resetWorld(std::move(map), std::move(initial));
+    m_snapshot_ring.clear();
     // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
     // GameConfig::map_path): "maps/<stem>.fpsmap", never the bare catalogue stem this function
     // itself takes.
@@ -563,7 +565,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
         joiner.last_acked_ns.reset();
-        joiner.sent_snapshots.clear();
+        joiner.sent.clear();
         joiner.snapshots_sent = 0;
         // The event backlog restarts with the new world; a batch still in flight from the old
         // map carries the old generation and the joiner drops it.
@@ -706,7 +708,7 @@ void GameHost::onHello(PeerId peer) {
     // reconnect), so its acks restart from scratch and its next snapshots go
     // out full. Everything reset here is that client's alone.
     joiner->last_acked_ns.reset();
-    joiner->sent_snapshots.clear();
+    joiner->sent.clear();
     joiner->pending_events.clear();
     joiner->reliable.reset();
     joiner->snapshots_sent = 0;
@@ -859,10 +861,12 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             m_link->sendTo(peer, encodePong(decodePing(datagram)));
             break;
         case MessageType::k_snapshot_ack: {
-            // The newest tick THIS client confirmed applying -- its delta
-            // baseline from here on (never regress on reorder).
+            // The newest tick THIS client confirmed applying, counted only for a tick it was
+            // sent -- its delta base from here on (never regress on reorder).
             std::int64_t const acked = decodeSnapshotAck(datagram);
-            if (!joiner->last_acked_ns || acked > *joiner->last_acked_ns) {
+            bool const was_sent = std::ranges::any_of(
+                joiner->sent, [acked](auto const& entry) { return entry.first == acked; });
+            if (was_sent && (!joiner->last_acked_ns || acked > *joiner->last_acked_ns)) {
                 joiner->last_acked_ns = acked;
             }
             break;
@@ -1072,43 +1076,36 @@ void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full
     std::uint64_t const actions_received =
         joiner.agent_id ? m_server.highestActionSeq(*joiner.agent_id) : k_every_action_received;
     // Two-tier cadence, counted per client: its first snapshot and every
-    // k_full_snapshot_period-th thereafter is FULL (agents + projectiles +
-    // explosions -- the correction substrate). The others are LEAN (agents
-    // only -- small, no delta needed).
+    // k_full_snapshot_period-th thereafter is FULL (every section -- the correction substrate).
+    // The others are LEAN (agents and deployables).
     bool const is_full =
         (joiner.snapshots_sent == 0) || (joiner.snapshots_sent % k_full_snapshot_period == 0);
     ++joiner.snapshots_sent;
-    if (!is_full) {
-        m_link->sendTo(joiner.peer, encodeSerializedSnapshot(lean_bytes, actions_received));
-        return;
-    }
-    // Delta against THIS client's acked baseline, when it is still cached for
-    // this client AND the delta actually comes out smaller.
-    std::vector<std::byte> const* base = nullptr;
+    CachedSnapshot const& current = m_snapshot_ring.back();
+    SnapshotRecords const& target = is_full ? current.full : current.lean;
+    std::vector<std::byte> raw =
+        encodeSerializedSnapshot(is_full ? full_bytes : lean_bytes, actions_received);
+    // Delta against THIS client's acked tick, when the ring still holds it, with the kind that
+    // client was sent then, and only when the delta datagram comes out shorter.
+    std::vector<std::byte> datagram;
     if (joiner.last_acked_ns) {
-        for (auto const& [tick_ns, bytes] : joiner.sent_snapshots) {
-            if (tick_ns == *joiner.last_acked_ns) {
-                base = &bytes;
-                break;
-            }
+        std::int64_t const base_ns = *joiner.last_acked_ns;
+        auto const sent_entry = std::ranges::find_if(
+            joiner.sent, [base_ns](auto const& entry) { return entry.first == base_ns; });
+        auto const ring_entry = std::ranges::find_if(
+            m_snapshot_ring,
+            [base_ns](CachedSnapshot const& cached) { return cached.tick_ns == base_ns; });
+        if (sent_entry != joiner.sent.end() && ring_entry != m_snapshot_ring.end()) {
+            SnapshotRecords const& base = sent_entry->second ? ring_entry->full : ring_entry->lean;
+            datagram =
+                encodeDeltaSnapshot(base_ns, encodeRecordDelta(base, target), actions_received);
         }
     }
-    bool sent_delta = false;
-    if (base != nullptr) {
-        std::vector<std::byte> const delta = encodeByteDelta(*base, full_bytes);
-        if (delta.size() + 9 < full_bytes.size()) {
-            m_link->sendTo(joiner.peer,
-                           encodeDeltaSnapshot(*joiner.last_acked_ns, delta, actions_received));
-            sent_delta = true;
-        }
-    }
-    if (!sent_delta) {
-        m_link->sendTo(joiner.peer, encodeSerializedSnapshot(full_bytes, actions_received));
-    }
-    // Cache FULL bytes as this client's future delta baselines.
-    joiner.sent_snapshots.emplace_back(toNanos(m_server.state().tick), full_bytes);
-    while (joiner.sent_snapshots.size() > k_max_cached_snapshots) {
-        joiner.sent_snapshots.pop_front();
+    if (datagram.empty() || datagram.size() >= raw.size()) datagram = std::move(raw);
+    m_link->sendTo(joiner.peer, datagram);
+    joiner.sent.emplace_back(current.tick_ns, is_full);
+    while (joiner.sent.size() > k_max_cached_snapshots) {
+        joiner.sent.pop_front();
     }
 }
 
@@ -1307,15 +1304,20 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                                      tick_events.end());
     }
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
-        // Serialized once per tick, then handed to every joiner: the full bytes
-        // are also each client's next delta baseline, and the lean bytes are
-        // identical for everyone (no delta compression on them); each datagram
-        // carries its joiner's own actions-received marker in its header.
+        // Cut into records once per tick and pushed into the shared ring, the delta base of
+        // every joiner that acks this tick; the raw bytes are joined once and handed to every
+        // joiner; each datagram carries its joiner's own actions-received marker in its header.
         // ISSUE 26-10-26-03 Large full snapshots are fragile under packet loss
-        std::vector<std::byte> const full_bytes =
-            serializeWorldState(m_server.state(), SnapshotSections::k_full);
-        std::vector<std::byte> const lean_bytes = serializeWorldState(
-            m_server.state(), SnapshotSections::k_agents_only | SnapshotSections::k_deployables);
+        m_snapshot_ring.push_back(CachedSnapshot{
+            .tick_ns = toNanos(m_server.state().tick),
+            .full = snapshotRecords(m_server.state(), SnapshotSections::k_full),
+            .lean = snapshotRecords(m_server.state(), SnapshotSections::k_agents_only |
+                                                          SnapshotSections::k_deployables)});
+        while (m_snapshot_ring.size() > k_max_cached_snapshots) {
+            m_snapshot_ring.pop_front();
+        }
+        std::vector<std::byte> const full_bytes = joinSnapshotRecords(m_snapshot_ring.back().full);
+        std::vector<std::byte> const lean_bytes = joinSnapshotRecords(m_snapshot_ring.back().lean);
         for (Joiner& joiner : m_joiners) {
             sendSnapshotTo(joiner, full_bytes, lean_bytes);
             // The accumulated game events on the snapshot cadence, through this client's

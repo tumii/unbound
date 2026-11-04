@@ -50,7 +50,7 @@ enum class MessageType : std::uint8_t {
     k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
     k_pong = 7,                  ///< server -> client: the ping's stamp echoed verbatim
     k_snapshot_ack = 8,          ///< client -> server: tick of the last snapshot it applied
-    k_delta_snapshot = 9,        ///< server -> client: byte-delta vs the acked baseline
+    k_delta_snapshot = 9,        ///< server -> client: record delta vs the acked snapshot
     k_player_info = 10,          ///< client -> server: display name + color (join metadata)
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
@@ -321,15 +321,16 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
 std::vector<std::byte> encodePing(std::int64_t stamp);
 std::vector<std::byte> encodePong(std::int64_t stamp);
 /// \brief Snapshot delta compression: the client acks each applied snapshot's
-///   tick; the server may then send later snapshots as a byte-delta
-///   (sync/byte_delta) against the acked baseline's serialized bytes instead of
+///   tick; the server may then send later snapshots as a record delta
+///   (sync/record_delta) against the records of the acked snapshot instead of
 ///   the full world.
 /// \detail The delta names its base tick explicitly, so loss/reorder of acks
-///   can never desync the two ends -- worst case the server falls back to full
-///   snapshots.
+///   can never desync the two ends -- worst case the server falls back to raw
+///   k_snapshot datagrams, lean or full on its usual cadence.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 /// \brief A k_delta_snapshot datagram: the type byte, `i64 base_tick_ns`, `u64 actions_received`
-///   (as encodeSnapshot's, outside the delta body), then the byte-delta.
+///   (as encodeSnapshot's, outside the delta body), then `encodeRecordDelta(base records, target
+///   records)`.
 std::vector<std::byte> encodeDeltaSnapshot(
     std::int64_t base_tick_ns, std::vector<std::byte> const& delta,
     std::uint64_t actions_received = k_every_action_received);

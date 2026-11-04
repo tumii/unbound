@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -25,6 +26,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
@@ -2455,34 +2457,37 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
 enum class JoinerState { k_alive, k_spawn_held, k_no_body, k_spectating };
 
 /// \brief A server Channel that forwards everything except, while `withhold_full` is set, every
-///   full snapshot (a k_snapshot carrying every section, and every k_delta_snapshot, which only
-///   ever carries a full one).
+///   full snapshot (one carrying every section, raw or record delta).
+/// \detail A peer's record deltas are told full or lean by rebuilding them against every snapshot
+///   the host sent that peer, withheld or not, remembered per peer.
 class FullSnapshotWithholdingChannel final : public Channel {
    public:
     explicit FullSnapshotWithholdingChannel(Channel& inner) : m_inner(inner) {}
     bool withhold_full = false;
 
     void sendTo(PeerId peer, std::vector<std::byte> payload) override {
-        if (withhold_full && isFullSnapshot(payload)) return;
+        if (isFullSnapshot(m_sent[peer], payload) && withhold_full) return;
         m_inner.sendTo(peer, std::move(payload));
     }
+    // Forwarded untouched: GameHost::tick() sends each joiner ITS snapshot by sendTo, never by
+    // broadcast.
     void broadcast(std::vector<std::byte> payload) override {
-        if (withhold_full && isFullSnapshot(payload)) return;
         m_inner.broadcast(std::move(payload));
     }
     std::vector<Datagram> receive() override { return m_inner.receive(); }
     void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
 
    private:
-    static bool isFullSnapshot(std::vector<std::byte> const& payload) {
+    static bool isFullSnapshot(SnapshotBaselines& sent, std::vector<std::byte> const& payload) {
         MessageType const type = messageType(payload);
-        if (type == MessageType::k_delta_snapshot) return true;
-        if (type != MessageType::k_snapshot) return false;
-        SnapshotSections sections{};
-        (void)decodeSnapshot(payload, &sections);
-        return hasSection(sections, SnapshotSections::k_projectiles);
+        if (type != MessageType::k_snapshot && type != MessageType::k_delta_snapshot) return false;
+        std::optional<ReceivedSnapshot> const decoded = sent.decode(payload);
+        if (!decoded) return false;
+        sent.remember(*decoded);
+        return hasSection(decoded->sections, SnapshotSections::k_projectiles);
     }
     Channel& m_inner;
+    std::map<PeerId, SnapshotBaselines> m_sent;
 };
 
 void expectJoinerSeesHostMarker(JoinerState joiner_state) {

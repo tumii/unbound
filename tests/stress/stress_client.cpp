@@ -232,7 +232,8 @@ void StressClient::processDatagrams() {
 
     for (std::vector<std::byte> const& datagram : datagrams) {
         try {
-            switch (messageType(datagram)) {
+            MessageType const type = messageType(datagram);
+            switch (type) {
                 case MessageType::k_welcome: {
                     std::uint64_t const id = decodeWelcomeAgentId(datagram);
                     std::uint32_t const generation = decodeWelcomeMapGeneration(datagram);
@@ -305,20 +306,29 @@ void StressClient::processDatagrams() {
                     break;
                 }
 
-                case MessageType::k_snapshot: {
+                case MessageType::k_snapshot:
+                case MessageType::k_delta_snapshot: {
                     ++m_metrics.snapshots_received;
-                    SnapshotSections sections{};
-                    WorldState world = decodeSnapshot(datagram, &sections);
+                    if (type == MessageType::k_delta_snapshot) {
+                        ++m_metrics.delta_snapshots_received;
+                    }
+                    std::optional<ReceivedSnapshot> const received = m_baselines.decode(datagram);
+                    if (!received) break;
+                    WorldState const& world = received->world;
                     std::int64_t const snap_ns = toNanos(world.tick);
                     if (snap_ns > m_server_tick_ns) {
                         m_server_tick_ns = snap_ns;
                         m_tick_at_sync = m_tick;
                         if (m_client && m_client->tick() >= world.tick) {
-                            m_client->applySnapshot(world, sections == SnapshotSections::k_full,
-                                                    decodeSnapshotActionsReceived(datagram));
+                            m_client->applySnapshot(
+                                world,
+                                (received->sections & SnapshotSections::k_full) ==
+                                    SnapshotSections::k_full,
+                                received->actions_received);
                         }
+                        m_baselines.remember(*received);
+                        m_link.send(encodeSnapshotAck(snap_ns));
                     }
-                    m_link.send(encodeSnapshotAck(snap_ns));
 
                     if (m_state == State::k_playing && m_agent_id != k_unspawned_agent_id) {
                         bool found = false;
@@ -338,10 +348,6 @@ void StressClient::processDatagrams() {
                     }
                     break;
                 }
-
-                case MessageType::k_delta_snapshot:
-                    ++m_metrics.delta_snapshots_received;
-                    break;
 
                 case MessageType::k_agent_loadouts:
                     for (AgentLoadoutEntryData const& entry : decodeAgentLoadouts(datagram)) {

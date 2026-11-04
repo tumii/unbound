@@ -19,7 +19,7 @@
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/server_command.hpp"
-#include "src/unbound/sync/byte_delta.hpp"
+#include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -319,7 +319,7 @@ TEST(GameHostTest, EchoesPingAsPong) {
 }
 
 // Snapshot delta compression, end to end at the host: once the client acks a
-// snapshot tick, later cadence snapshots arrive as byte-deltas against that
+// snapshot tick, later cadence snapshots arrive as record deltas against that
 // baseline, reconstruct to EXACTLY the authoritative world, and are smaller
 // than the full snapshot they replace.
 TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
@@ -333,7 +333,7 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
 
     ASSERT_NE(handshake(host, link), k_unspawned_agent_id);
     // Grab the first full cadence snapshot as our baseline and ack it.
-    std::vector<std::byte> base_bytes;
+    SnapshotRecords base_records;
     std::int64_t base_ns = -1;
     for (int t = 0; t < 20 && base_ns < 0; ++t) {
         link.advance();
@@ -341,9 +341,10 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
         host.tick();
         for (auto const& [from, dg] : link.client().receive()) {
             if (messageType(dg) != MessageType::k_snapshot) continue;
-            WorldState const snap = decodeSnapshot(dg);
+            SnapshotSections sections{};
+            WorldState const snap = decodeSnapshot(dg, &sections);
             base_ns = toNanos(snap.tick);
-            base_bytes = serializeWorldState(snap);  // deterministic: server-identical bytes
+            base_records = snapshotRecords(snap, sections);  // deterministic: server-identical
         }
     }
     ASSERT_GT(base_ns, 0) << "no full snapshot arrived to use as a baseline";
@@ -360,7 +361,8 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
             if (messageType(dg) != MessageType::k_delta_snapshot) continue;
             EXPECT_EQ(decodeDeltaSnapshotBaseTick(dg), base_ns);
             std::vector<std::byte> const delta = decodeDeltaSnapshotDelta(dg);
-            std::vector<std::byte> const rebuilt = decodeByteDelta(base_bytes, delta);
+            std::vector<std::byte> const rebuilt =
+                joinSnapshotRecords(decodeRecordDelta(base_records, delta));
             EXPECT_LT(delta.size(), rebuilt.size()) << "delta did not actually compress";
             WorldState const world = deserializeWorldState(rebuilt);
             EXPECT_EQ(worldSignature(world), worldSignature(host.state()))

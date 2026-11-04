@@ -13,6 +13,7 @@
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -103,6 +104,8 @@ class StressClient {
     std::uint32_t m_event_generation = 0;
     // The world tick of the last adopted Welcome with a body (a repeated copy is ignored).
     std::int64_t m_last_welcome_tick_ns = -1;
+    // The snapshot delta baselines this client remembered and acked.
+    SnapshotBaselines m_baselines;
 
     State m_state = State::k_connecting;
     std::uint64_t m_agent_id = k_unspawned_agent_id;

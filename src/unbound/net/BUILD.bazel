@@ -142,6 +142,40 @@ cc_library(
     ],
 )
 
+# The client's snapshot decode and delta baselines: raw and record-delta snapshot datagrams.
+cc_library(
+    name = "snapshot_baselines",
+    srcs = ["snapshot_baselines.cpp"],
+    hdrs = ["snapshot_baselines.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//unbound/common:units",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "snapshot_baselines_test",
+    srcs = ["snapshot_baselines_test.cc"],
+    deps = [
+        ":messages",
+        ":snapshot_baselines",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
