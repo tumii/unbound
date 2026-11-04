@@ -299,3 +299,18 @@ MERGED 5e6b0be, 567 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-19-retire-delta-snapshot (Pair: low, beside net-17)
+
+`k_delta_snapshot` (value 9 retired), its encoders and decoders, `SnapshotBaselines::decode` and the network `k_snapshot` receive case are gone; the stress tally's snapshot kinds are the two part kinds plus undecoded. The tester added three `decodeParts` tests for holes the deleted decode tests left. `main` (net-16) merged into the branch before the tester; reviewer_low mergeable, no fix round; nits: three test titles still say "delta snapshot" (about deltas in general; acceptance grep 1 reads them as hits), a `decodeParts` Doxygen sentence names `deserializeWorldState` twice.
+
+MERGED 3bce9eb, 567 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (network path is parts only).
+- issues: unchanged: none filed, none closed.
+- PLAYTEST: unchanged: no visible change; P-NET-29 covers the link.
+- KEYS: unchanged: no bindings.
+- MAP: touched: net entry (`snapshot_baselines` decodes parts only).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
