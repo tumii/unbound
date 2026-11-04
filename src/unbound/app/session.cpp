@@ -2907,15 +2907,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // A reconnect or a map change restarts the host's clock and acks, so
                         // held parts and baselines are dead; an ordinary respawn keeps them
                         // (they still match the host's acks) and only skips ticks up to the
-                        // Welcome's world.
-                        // ISSUE 26-11-04-12 An old-map snapshot part reordered past the map-change
-                        // Welcome is applied to the new map
+                        // Welcome's world. A map change's new generation makes the intake forget
+                        // and ignore every part of the old map.
+                        if (was_reconnect) snapshot_intake.clear();
                         if (was_reconnect || was_map_change) {
-                            snapshot_intake.clear();
                             last_applied_snapshot_ns = -1;
                         } else {
                             last_applied_snapshot_ns = world_ns;
                         }
+                        snapshot_intake.setMapGeneration(decodeWelcomeMapGeneration(datagram));
                         // Remote-entity state (the reliable stream's
                         // delivered-seq cursor, the reconstructed projectiles,
                         // the snapshot interpolation buffer) is about OTHER
