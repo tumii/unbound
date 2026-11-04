@@ -1,6 +1,6 @@
 # Net series (2026-11-04)
 
-Next: D7, O3
+Next: D8, O3
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
@@ -12,6 +12,7 @@ Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot
 - D4: net-17 runs without the art critic: the scene viewer steps the world directly and has no `GameClient`, so a remote predicted between snapshots cannot be photographed; its visible checks are P-NET-30.
 - D5: net-16 merged with acceptance 5(b) (64-client Budget at most 36.2 %) unmet: an interleaved A/B on `main` before and after the merge, built from the same tree and run back to back, gave base 38.7 % / 39.8 % and net-16 40.3 % / 38.4 % (the 64 clients load the machine themselves); the bar from net-12's tree is not reachable on today's `main`, and net-16 adds nothing measurable. Runs in `generated/net16-ab/`.
 - D6: net-17's plan stamps every snapshot-revealed shield block at the client's present, which re-flashes a block the prediction already showed (P-NET-11's over-correction); round 1 keeps the predicted stamp for a shield block a predicted step already sampled and stamps only unpredicted ones at present.
+- D7: the minimap plan ran without the art critic: its changed path (a followed agent's heading) needs a follow camera the scene viewer lacks; one 1080p ego HUD shot (`generated/sv/minimap/ego/`) checked by the orchestrator showed the ego's heading tick and FOV rays as before; the follow check went to P-NET-30.
 
 ## Open points (for the developer)
 
@@ -345,3 +346,33 @@ MERGED 0147c26, 568 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: the coder's committed `.handover/net-17-report.md` folded and removed on the branch.
+
+### PLAN-minimap-followed-heading (Pair: low, beside net-20 and remote-thrown-flag)
+
+`minimapViewerHeadingYaw` gives the minimap's viewer row the ego's own heading, else the followed agent's replicated view yaw; both backends use it, the 3D FOV rays stay on the ego's own view; issue 26-10-29-18 closed. Mergeable at first review, no fix round, no defects; no critic (D7), the follow case unphotographed.
+
+MERGED d53582e, 568 unit + 2 smoke tests.
+
+- STATUS: unchanged: no STATUS line covers the minimap heading.
+- issues: touched: 26-10-29-18 deleted by the coder, no link dangles.
+- PLAYTEST: touched: P-NET-30 gains the followed-heading check.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: `minimap_layout.hpp` gained a function, no header added or moved.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+### PLAN-net-20-loadouts-on-join (beside remote-thrown-flag)
+
+The host queues every agent's loadout as `k_agent_loadouts` on the joiner's reliable stream after a Hello and after a map change; the session and the stress client cache loadouts and re-apply them to every rebuilt client for agents the Welcome lacks. Mergeable at first review, no defects; one header-only round (the Hello order is "after the unreliable Welcome", a stale `serialization.hpp` sentence) plus the tester's tightened map-change order test and a closure test, not counted against the budget; no reviewer rerun (Doxygen and tests only, diff read by the orchestrator). The plan's three receiver-cache test bullets need a public seam the plan ruled out: filed 26-11-04-15 with the reviewer's reconnect-order hazard for net-21.
+
+MERGED 099ba59, 568 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (loadouts on join and map change, receiver cache).
+- issues: touched: filed low-26-11-04-15 with its code link.
+- PLAYTEST: unchanged: the plan names none (net-21 adds its own).
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.

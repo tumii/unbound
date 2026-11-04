@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <utility>
 
@@ -122,6 +123,15 @@ struct OverviewScreenPoint {
 ///   into screen space through the identical `overviewToScreen` mapping.
 [[nodiscard]] std::pair<double, double> minimapHeadingDirection(
     OverviewAgent const& agent, std::optional<double> viewer_heading_yaw);
+
+/// \brief The heading override for the minimap's viewer row
+/// (HudState::viewer_heading_yaw_override):
+///   `own_heading_yaw` when it has a value (the ego itself is the viewer); otherwise
+///   `yawFromQuantum(*followed_view_yaw)` (world yaw, as minimapHeadingDirection reads it) when
+///   `followed_view_yaw` has a value (the viewer follows an agent: its replicated
+///   AgentLook::view_yaw); otherwise nullopt (the row keeps its velocity heading). Pure.
+[[nodiscard]] std::optional<double> minimapViewerHeadingYaw(
+    std::optional<double> own_heading_yaw, std::optional<std::uint16_t> followed_view_yaw);
 
 /// \brief One edge of the viewer's field of view on the minimap, in screen offsets from the disc
 ///   centre (screen y down).

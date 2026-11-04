@@ -325,15 +325,15 @@ struct HudState {
     ///   `PlayerInputState::view_yaw` and `overview/overview.hpp`'s `OverviewAgent::
     ///   heading_milli_x/y` use), for the minimap's heading tick on the viewer's own row
     ///   (`OverviewAgent::is_viewer`). `nullopt` leaves that tick on the overview's own
-    ///   velocity-derived heading -- always true for a spectator following another agent, since no
-    ///   view yaw for a remote rides the wire. Filled by each backend's `drawFrame` only while the
-    ///   local ego itself is the viewer (has a body and is not following another agent): the 3D
-    ///   backend's mouselook yaw (`FrameScene::look_heading_yaw`), the 2D backend's mouse-aim
-    ///   heading (the yaw of the `weaponAim` frame the ego's held weapon already aims by).
+    ///   velocity-derived heading. Filled by each backend's `drawFrame` through
+    ///   `minimapViewerHeadingYaw`: while the local ego itself is the viewer, the 3D backend's
+    ///   mouselook yaw (`FrameScene::look_heading_yaw`) or the 2D backend's mouse-aim heading (the
+    ///   yaw of the `weaponAim` frame the ego's held weapon already aims by); while following
+    ///   another agent, that agent's replicated view yaw.
     std::optional<double> viewer_heading_yaw_override;
     /// \brief The local viewer's live horizontal field of view in degrees (this frame's FOV glide,
     ///   zoom included), for the minimap's FOV rays on the viewer's own row. Set by the 3D backend
-    ///   only while `viewer_heading_yaw_override` is set AND the camera is the ego's own
+    ///   only while the local ego itself is the viewer AND the camera is the ego's own
     ///   perspective view (not the side view, not the fly camera); `nullopt` otherwise and always
     ///   in the 2D backend -- the minimap then keeps its single heading tick.
     std::optional<double> viewer_fov_deg;

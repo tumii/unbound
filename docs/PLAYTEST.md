@@ -649,6 +649,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Wrong: A sags and snaps upward while jetting; A brakes between snapshots while skiing; the chaingun spin flickers; flashes are missing or cut short.
   - Over-corrected: A keeps jetting or skiing visibly past the moment A released, for more than about one round trip, then snaps back; a shield hit from B's own rounds flashes twice (accepted rarely when B mispredicted the hit tick).
   - Also judge: A's head, gun and laser turning on B in 20 Hz steps on fast flicks (issue 26-10-29-16). Note whether it is acceptable.
+  - Followed agent's minimap heading (unphotographed: the scene viewer has no follow mode): on B, die and while dead follow a bot. Correct: the minimap tick on the followed bot's row points where the bot looks, also while it strafes sideways. Wrong: the tick points along the bot's movement while it strafes.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body and the round goes live.
