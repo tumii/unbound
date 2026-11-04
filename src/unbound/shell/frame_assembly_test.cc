@@ -40,6 +40,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -1181,6 +1183,50 @@ TEST_F(FrameAssemblyTest, ADeadLocalPlayersOwnDeployablesResolveToItsEgoColours)
     EXPECT_TRUE(same(own.team, scene.ego_colors.team) &&
                 same(own.player, scene.ego_colors.player) &&
                 same(own.effect, scene.ego_colors.effect));
+}
+
+// -- the own remembered spawn marker -------------------------------------------------------
+
+// The spawn screen up (not playing), no marker in the view's list, and a remembered spawn.
+class OwnSpawnMarkerTest : public FrameAssemblyTest {
+   protected:
+    OwnSpawnMarkerTest() {
+        m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+        m_view->spawn_markers = std::make_shared<std::vector<SpawnMarkerTag> const>();
+        m_funnel.remembered_spawn = Slice{Vec3d{1500.0, -2500.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+        m_config.player_name = "own-name";
+    }
+};
+
+TEST_F(OwnSpawnMarkerTest, AnUnspawnedJoinedClientDrawsItsRememberedSpawn) {
+    m_session.local_play = false;
+    m_view->local.agent_id = std::nullopt;
+    begin();
+    FrameAssembly const out = assemble();
+    ASSERT_EQ(out.overlays.spawn_markers.size(), 1U);
+    SpawnMarker const& own = out.overlays.spawn_markers.front();
+    EXPECT_DOUBLE_EQ(own.origin.x, 1500.0);
+    EXPECT_DOUBLE_EQ(own.origin.y, -2500.0);
+    EXPECT_EQ(own.name, "own-name");
+    EXPECT_EQ(own.exclusion_radius_mm, 0.0);
+}
+
+TEST_F(OwnSpawnMarkerTest, TheListenHostDrawsNoExtraMarker) {
+    m_session.local_play = false;
+    m_view->local.agent_id = 0;  // "0 is a real id": the listen host's ego
+    begin();
+    EXPECT_TRUE(assemble().overlays.spawn_markers.empty());
+}
+
+TEST_F(OwnSpawnMarkerTest, LocalPlayDrawsItsRememberedSpawn) {
+    m_session.local_play = true;
+    m_view->local.agent_id = 0;
+    begin();
+    FrameAssembly const out = assemble();
+    ASSERT_EQ(out.overlays.spawn_markers.size(), 1U);
+    EXPECT_DOUBLE_EQ(out.overlays.spawn_markers.front().origin.x, 1500.0);
+    EXPECT_EQ(out.overlays.spawn_markers.front().name, "own-name");
+    EXPECT_EQ(out.overlays.spawn_markers.front().exclusion_radius_mm, 0.0);
 }
 
 }  // namespace

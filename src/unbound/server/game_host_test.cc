@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <map>
@@ -615,6 +616,125 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
         }
     }
     EXPECT_TRUE(markers_seen) << "no spawn-markers datagram with both entries arrived";
+}
+
+// Field-wise equality of two marker lists (SpawnMarkerEntryData has no operator==).
+void expectSameMarkers(std::vector<SpawnMarkerEntryData> const& got,
+                       std::vector<SpawnMarkerEntryData> const& want) {
+    ASSERT_EQ(got.size(), want.size());
+    for (std::size_t i = 0; i < got.size(); ++i) {
+        EXPECT_EQ(got[i].agent_id, want[i].agent_id) << "entry " << i;
+        EXPECT_EQ(got[i].team_id, want[i].team_id) << "entry " << i;
+        EXPECT_EQ(got[i].marker.x_mm, want[i].marker.x_mm) << "entry " << i;
+        EXPECT_EQ(got[i].marker.y_mm, want[i].marker.y_mm) << "entry " << i;
+        EXPECT_EQ(got[i].marker.dir_x_milli, want[i].marker.dir_x_milli) << "entry " << i;
+        EXPECT_EQ(got[i].marker.dir_y_milli, want[i].marker.dir_y_milli) << "entry " << i;
+        EXPECT_EQ(got[i].marker.suit, want[i].marker.suit) << "entry " << i;
+    }
+}
+
+// A teamless host on makeFlatMap with three reservations: the host ego's, joiner B's (client 0,
+// spawned, with an agent id) and joiner A's (client 1, a reserve_only request only: a
+// reservation without an agent id).
+class SpawnMarkerIdentityTest : public ::testing::Test {
+   protected:
+    SpawnMarkerIdentityTest()
+        : m_a_link(m_link.addClient()),
+          m_host(
+              m_map, initialWorld(), &m_link.server(),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5) {
+        m_host.setSpawnReservationDistance(0.0);  // keep each request where it was asked
+        m_host.respawnLocal(makeAgent(100.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
+                            /*reserve_only=*/true);
+        m_b_id = handshake(m_host, m_link);
+        m_a_link.send(encodeHello());
+        m_a_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light),
+                                                          -7000, 3000, 0, 1000,
+                                                          /*reserve_only=*/true}));
+        for (int t = 0; t < 10; ++t) step();
+    }
+
+    static WorldState initialWorld() {
+        WorldState initial;
+        initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+        return initial;
+    }
+
+    void step() {
+        m_link.advance();
+        m_host.poll();
+        m_host.tick();
+        (void)m_link.client(0).receive();
+        (void)m_a_link.receive();
+    }
+
+    PeerId peerA() const { return m_link.peerOf(1); }
+    PeerId peerB() const { return m_link.peerOf(0); }
+
+    GameMap const m_map = makeFlatMap();
+    LoopbackLink m_link;
+    Channel& m_a_link;
+    GameHost m_host;
+    std::uint64_t m_b_id = k_unspawned_agent_id;
+};
+
+TEST_F(SpawnMarkerIdentityTest, SpawnMarkersCarryTheHostTheUnspawnedSentinelAndTheRealId) {
+    ASSERT_NE(m_b_id, k_unspawned_agent_id);
+    std::vector<SpawnMarkerEntryData> const all = m_host.spawnMarkers();
+    ASSERT_EQ(all.size(), 3U);
+    auto const count = [&](std::uint64_t id) {
+        return std::count_if(all.begin(), all.end(),
+                             [&](SpawnMarkerEntryData const& m) { return m.agent_id == id; });
+    };
+    EXPECT_EQ(count(k_ego_agent_id), 1);
+    EXPECT_EQ(count(m_b_id), 1);
+    EXPECT_EQ(count(k_unspawned_agent_id), 1);
+    for (SpawnMarkerEntryData const& m : all) {
+        if (m.agent_id == k_unspawned_agent_id) EXPECT_EQ(m.marker.x_mm, -7000);
+    }
+}
+
+TEST_F(SpawnMarkerIdentityTest, AnUnspawnedJoinersOwnListLacksOnlyItsOwnEntry) {
+    std::vector<SpawnMarkerEntryData> expected;
+    for (SpawnMarkerEntryData const& m : m_host.spawnMarkers()) {
+        if (m.agent_id != k_unspawned_agent_id) expected.push_back(m);
+    }
+    ASSERT_EQ(expected.size(), 2U);
+    expectSameMarkers(m_host.spawnMarkersFor(peerA()), expected);
+}
+
+TEST_F(SpawnMarkerIdentityTest, ASpawnedJoinerGetsTheFullList) {
+    expectSameMarkers(m_host.spawnMarkersFor(peerB()), m_host.spawnMarkers());
+}
+
+TEST_F(SpawnMarkerIdentityTest, AnUnknownPeerGetsTheFullList) {
+    expectSameMarkers(m_host.spawnMarkersFor(PeerId::k_none), m_host.spawnMarkers());
+}
+
+TEST_F(SpawnMarkerIdentityTest, AMarkerChangeReachesEachPeerAsItsOwnListAndTheFeedAsTheFull) {
+    m_host.setRecordFeed(true);
+    (void)m_host.takeRecordFeed();
+    m_host.respawnLocal(makeAgent(2500.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
+                        /*reserve_only=*/true);
+    m_link.advance();
+    m_host.poll();
+    m_host.tick();
+    m_link.advance();
+
+    std::optional<std::vector<SpawnMarkerEntryData>> a_got;
+    for (auto const& [from, dg] : m_a_link.receive()) {
+        if (messageType(dg) == MessageType::k_spawn_markers) a_got = decodeSpawnMarkers(dg);
+    }
+    ASSERT_TRUE(a_got.has_value()) << "A got no k_spawn_markers after the change";
+    expectSameMarkers(*a_got, m_host.spawnMarkersFor(peerA()));
+
+    int fed = 0;
+    for (std::vector<std::byte> const& dg : m_host.takeRecordFeed()) {
+        if (messageType(dg) != MessageType::k_spawn_markers) continue;
+        ++fed;
+        expectSameMarkers(decodeSpawnMarkers(dg), m_host.spawnMarkers());
+    }
+    EXPECT_EQ(fed, 1);
 }
 
 // The host broadcasts the scoreboard on its slow cadence: after enough ticks
