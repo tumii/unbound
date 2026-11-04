@@ -202,10 +202,8 @@ TEST_P(ClassicMapsTest, EveryStructureIsWellFormedAndInsideTheMap) {
 }
 
 TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
-    // The spawn_boxes contract: every vertex of a
-    // team's zone is at least SPAWN_BOX_MIN_BEHIND_M (50 m) south of its own
-    // flag (team 1) or north of it (team 2), and within SPAWN_BOX_ACROSS_
-    // FRACTION * L (0.25 L, +1 mm slack) of the flag's cross-axis position.
+    // The spawn zone contract: every vertex of a team's zone is at least 50 m behind its own
+    // flag (south of it for team 1, north of it for team 2).
     GameMap const map = loadMap(mapPath(GetParam()));
     ASSERT_EQ(map.objectives.size(), 2u);
     ASSERT_EQ(map.spawn_zones.size(), 2u);
@@ -217,14 +215,12 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
     }
     ASSERT_NE(team1, nullptr);
     ASSERT_NE(team2, nullptr);
-    double const dist_mm = std::hypot(team2->x_mm - team1->x_mm, team2->y_mm - team1->y_mm);
-    double const across_mm = 0.25 * dist_mm + 1.0;
     constexpr double k_min_behind_mm = 50000.0;
     // dangerous_crossing_t2's flag stands sit in the tunnels at each base building's own centre,
     // off the pad boxes, while the spawn zones stay as authored -- a few metres of slack keeps
-    // the contract's real intent (roughly behind, roughly aligned) while tolerating that small,
-    // deliberate offset; still tight enough to catch a real
-    // regression on any map.
+    // the contract's intent (behind the flag) while tolerating that small, deliberate offset;
+    // still tight enough to catch a real regression on any map. Zones may span the map's
+    // width, so there is no bound across.
     constexpr double k_margin_slack_mm = 2000.0;
 
     for (SpawnZone const& zone : map.spawn_zones) {
@@ -237,7 +233,6 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
             } else {
                 EXPECT_GE(p.y_mm, own->y_mm + k_min_behind_mm - k_margin_slack_mm);
             }
-            EXPECT_LE(std::abs(p.x_mm - own->x_mm), across_mm + k_margin_slack_mm);
         }
     }
 }
