@@ -39,6 +39,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -56,7 +57,6 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/killcam.hpp"
-#include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
@@ -1803,7 +1803,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     // Measure how far the reconcile moved the predicted ego and
                     // hand the delta to the render-side smoother.
                     auto const before = localAgentPositionMm(client->state(), k_ego_agent_id);
-                    bool const full = (sections == SnapshotSections::k_full);
+                    bool const full =
+                        (sections & SnapshotSections::k_full) == SnapshotSections::k_full;
                     client->applySnapshot(snapshot, full, decodeSnapshotActionsReceived(datagram));
                     auto const after = localAgentPositionMm(client->state(), k_ego_agent_id);
                     if (before && after) {
@@ -2719,14 +2720,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     constexpr std::size_t k_input_redundancy = 8;
     std::deque<PlayerControls> input_history;
     CorrectionSmoother smoother;
-    // Baselines for delta snapshots: the canonical serialized bytes of
-    // recently applied snapshots, keyed by tick. The ack we send names which
-    // one the server may delta against; re-serializing the decoded world
-    // reproduces the server's bytes exactly (the serializer is deterministic
-    // and every field round-trips bit-exact), so both ends hold the same
-    // baseline without shipping it twice.
-    std::map<std::int64_t, std::vector<std::byte>> snapshot_baselines;
-    constexpr std::size_t k_max_baselines = 64;
+    // Baselines for delta snapshots: the records of recently applied snapshots, keyed by tick,
+    // cut with each snapshot's own sections. The ack we send names which one the server may
+    // delta against; re-encoding the decoded world reproduces the server's records exactly (the
+    // serializer is deterministic and every field round-trips bit-exact), so both ends hold the
+    // same baseline without shipping it twice.
+    SnapshotBaselines snapshot_baselines;
     // Sounds split by origin: your OWN shots are predicted locally and get an
     // instant k_local fire; everyone else's shots + all explosions arrive on
     // the reliable event stream and get a k_remote confirmation (so your disc
@@ -2762,19 +2761,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // reconstructed from a delta -- through the one shared path: newest-only,
     // feeds the correction smoother, re-anchors the lead target, stores the
     // baseline, and acks the tick.
-    auto const apply_authoritative = [&](WorldState snapshot, SnapshotSections sections,
-                                         std::uint64_t actions_received) {
+    auto const apply_authoritative = [&](ReceivedSnapshot const& received) {
+        WorldState const& snapshot = received.world;
         // A snapshot in flight from before an announced map change, arriving after
         // adopt_session_info dropped `client` and before the fresh k_welcome rebuilds it: there
         // is nothing to apply it to yet.
         if (!client) return;
         std::int64_t const snapshot_ns = toNanos(snapshot.tick);
         if (snapshot_ns <= last_applied_snapshot_ns) return;
-        bool const full = (sections == SnapshotSections::k_full);
+        bool const full =
+            (received.sections & SnapshotSections::k_full) == SnapshotSections::k_full;
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), local_id);
-        client->applySnapshot(snapshot, full, actions_received);
+        client->applySnapshot(snapshot, full, received.actions_received);
         auto const after = localAgentPositionMm(client->state(), local_id);
         if (before && after) {
             smoother.onCorrection(*before, *after);
@@ -2789,10 +2789,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // can't run it away.
         target_ns = std::clamp(target_ns, snapshot_ns + lead_ticks * k_tick_ns,
                                snapshot_ns + k_max_lead_ticks * k_tick_ns);
-        snapshot_baselines[snapshot_ns] = serializeWorldState(snapshot);
-        while (snapshot_baselines.size() > k_max_baselines) {
-            snapshot_baselines.erase(snapshot_baselines.begin());
-        }
+        snapshot_baselines.remember(received);
         link.send(encodeSnapshotAck(snapshot_ns));
     };
     // Server-liveness watchdog: snapshots normally arrive at 20 Hz, so ANY
@@ -2952,25 +2949,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         break;
                     }
-                    case MessageType::k_snapshot: {
-                        SnapshotSections sections{};
-                        apply_authoritative(decodeSnapshot(datagram, &sections), sections,
-                                            decodeSnapshotActionsReceived(datagram));
-                        break;
-                    }
+                    case MessageType::k_snapshot:
                     case MessageType::k_delta_snapshot: {
-                        // Reconstruct against the named acked baseline; if it
-                        // is no longer retained (very long stall), skip -- the
-                        // server keeps sending fulls until acks advance again.
-                        auto const it =
-                            snapshot_baselines.find(decodeDeltaSnapshotBaseTick(datagram));
-                        if (it == snapshot_baselines.end()) break;
-                        SnapshotSections delta_sections{};
-                        apply_authoritative(
-                            deserializeWorldState(
-                                decodeByteDelta(it->second, decodeDeltaSnapshotDelta(datagram)),
-                                &delta_sections),
-                            delta_sections, decodeDeltaSnapshotActionsReceived(datagram));
+                        // A delta whose named baseline is no longer retained (very long stall)
+                        // decodes to nullopt and is skipped -- the server sends raw snapshots
+                        // until acks advance again.
+                        if (std::optional<ReceivedSnapshot> const received =
+                                snapshot_baselines.decode(datagram)) {
+                            apply_authoritative(*received);
+                        }
                         break;
                     }
                     case MessageType::k_roster: {
