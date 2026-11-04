@@ -1,6 +1,7 @@
 #include "src/unbound/client/game_client.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
@@ -997,6 +998,214 @@ TEST(GameClientCarryTest, TheCarryNeverChangesARemotesMotion) {
     EXPECT_QUANTITY_EQ(got->live.body.velocity.z, want->live.body.velocity.z);
     EXPECT_EQ(got->live.vitals.energy, want->live.vitals.energy);
     EXPECT_EQ(worldSignature(client.state()), worldSignature(expected));
+}
+
+// ---- applySnapshot(..., complete = false): a snapshot tick decoded from some of its parts ------
+
+constexpr std::uint64_t k_part_local = 1;
+constexpr std::uint64_t k_part_near = 2;
+constexpr std::uint64_t k_part_far = 3;
+
+/// Local agent 1, remote 2 six metres away, remote 3 sixty metres from both (no contact couples it
+/// to them).
+WorldState threeAgents() {
+    WorldState w;
+    w.agents.push_back(makeAgent(0.0, 0.0, k_part_local));
+    w.agents.push_back(makeAgent(6000.0, 0.0, k_part_near));
+    w.agents.push_back(makeAgent(60'000.0, 0.0, k_part_far));
+    return w;
+}
+
+/// egoInput without firing, so the local agent never hits a remote in prediction or replay.
+PlayerInputState movingInput(int t) {
+    PlayerInputState in = egoInput(t);
+    in.controls.fire_held = false;
+    return in;
+}
+
+/// Everything the wire carries of `agent`: a one-agent world serialized in full.
+std::vector<std::byte> agentWire(PlayerState const& agent) {
+    WorldState w;
+    w.agents.push_back(agent);
+    return serializeWorldState(w);
+}
+
+/// `id` is in `world` and equals `want` field for field (wire fields, look, jet).
+void expectAgentEquals(WorldState const& world, std::uint64_t id, PlayerState const& want) {
+    PlayerState const* got = findAgent(world, id);
+    ASSERT_NE(got, nullptr) << id;
+    EXPECT_TRUE(agentWire(*got) == agentWire(want)) << id;
+    expectCarries(world, id, want);
+}
+
+void dropAgent(WorldState& world, std::uint64_t id) {
+    std::erase_if(world.agents, [id](PlayerState const& a) { return a.spawn.agent_id == id; });
+}
+
+constexpr int k_predicted_ticks = 10;
+constexpr int k_snapshot_ticks = 6;
+
+/// A client of threeAgents() predicted k_predicted_ticks with movingInput, and the authoritative
+/// world of tick k_snapshot_ticks: stepWorld of the same start with the client's logged local
+/// controls and actions and default input for the remotes, remote 2 then nudged so the snapshot
+/// corrects it.
+struct PartialSetup {
+    GameClient client{makeFlatMap(), k_part_local, threeAgents(), 512};
+    WorldState authoritative;
+
+    PartialSetup() {
+        GameMap const map = makeFlatMap();
+        std::vector<PredictedTick> ticks;
+        for (int t = 1; t <= k_predicted_ticks; ++t) {
+            ticks.push_back(client.predict(movingInput(t)));
+        }
+        authoritative = threeAgents();
+        for (int t = 1; t <= k_snapshot_ticks; ++t) {
+            PredictedTick const& tick = ticks[static_cast<std::size_t>(t - 1)];
+            WorldInput wi;
+            wi.agent_inputs = {AgentInput{tick.controls, tick.actions},
+                               AgentInput{PlayerControls{}, std::vector<AgentAction>{}},
+                               AgentInput{PlayerControls{}, std::vector<AgentAction>{}}};
+            authoritative = stepWorld(authoritative, wi, map);
+        }
+        PlayerState& near = agentIn(authoritative, k_part_near);
+        near.live.body.position.y += 700 * mm;
+        near.live.body.velocity.x += 900 * mm / s;
+        near.live.vitals.armor -= 5;
+    }
+};
+
+TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteStaysAsBeforeAndCoveredAgentsReconcile) {
+    PartialSetup partial;
+    PartialSetup complete;
+    WorldState auth = partial.authoritative;
+    dropAgent(auth, k_part_far);
+    PlayerState const far_before = *findAgent(partial.client.state(), k_part_far);
+    AgentPresentation const far_shown = shown(partial.client, k_part_far);
+
+    partial.client.applySnapshot(auth, /*full=*/false, k_every_action_received,
+                                 /*complete=*/false);
+    complete.client.applySnapshot(auth, /*full=*/false);
+
+    WorldState const& got = partial.client.state();
+    ASSERT_EQ(got.agents.size(), 3u);
+    expectAgentEquals(got, k_part_far, far_before);
+    for (std::uint64_t const id : {k_part_local, k_part_near}) {
+        SCOPED_TRACE(id);
+        expectAgentEquals(got, id, *findAgent(complete.client.state(), id));
+    }
+    AgentPresentation const far_after = shown(partial.client, k_part_far);
+    EXPECT_EQ(far_after.last_dash_at, far_shown.last_dash_at);
+    EXPECT_EQ(far_after.last_shield_block, far_shown.last_shield_block);
+}
+
+TEST(GameClientPartialSnapshotTest, AnUncoveredLocalAgentStaysAsBeforeAndARemoteReconciles) {
+    PartialSetup partial;
+    PartialSetup complete;
+    WorldState auth = partial.authoritative;
+    dropAgent(auth, k_part_local);
+    PlayerState const local_before = *findAgent(partial.client.state(), k_part_local);
+    PlayerState const near_before = *findAgent(partial.client.state(), k_part_near);
+
+    partial.client.applySnapshot(auth, /*full=*/false, k_every_action_received,
+                                 /*complete=*/false);
+    complete.client.applySnapshot(auth, /*full=*/false);
+
+    expectAgentEquals(partial.client.state(), k_part_local, local_before);
+    PlayerState const* near = findAgent(partial.client.state(), k_part_near);
+    ASSERT_NE(near, nullptr);
+    EXPECT_FALSE(agentWire(*near) == agentWire(near_before)) << "remote 2 was not corrected";
+    expectAgentEquals(partial.client.state(), k_part_near,
+                      *findAgent(complete.client.state(), k_part_near));
+}
+
+TEST(GameClientPartialSnapshotTest, WithNoTickToReplayUncoveredAgentsStayAsBefore) {
+    GameClient client(makeFlatMap(), k_part_local, threeAgents(), 512);
+    for (int t = 1; t <= 4; ++t) (void)client.predict(movingInput(t));
+    WorldState auth = client.state();
+    ASSERT_EQ(toNanos(auth.tick), toNanos(client.tick()));
+    dropAgent(auth, k_part_far);
+    dropAgent(auth, k_part_local);
+    agentIn(auth, k_part_near).live.vitals.armor -= 5;
+    PlayerState const local_before = *findAgent(client.state(), k_part_local);
+    PlayerState const far_before = *findAgent(client.state(), k_part_far);
+
+    client.applySnapshot(auth, /*full=*/true, k_every_action_received, /*complete=*/false);
+
+    ASSERT_EQ(client.state().agents.size(), 3u);
+    expectAgentEquals(client.state(), k_part_local, local_before);
+    expectAgentEquals(client.state(), k_part_far, far_before);
+    ASSERT_NE(findAgent(client.state(), k_part_near), nullptr);
+    EXPECT_EQ(findAgent(client.state(), k_part_near)->live.vitals.armor,
+              agentIn(auth, k_part_near).live.vitals.armor);
+}
+
+TEST(GameClientPartialSnapshotTest, AnIncompleteFullSnapshotKeepsThePredictedRounds) {
+    for (bool const complete : {false, true}) {
+        SCOPED_TRACE(complete ? "complete" : "incomplete");
+        WorldState initial = threeAgents();
+        initial.projectiles.push_back(droppedGrenade(k_part_local, 200, -40'000.0));
+        GameClient client(makeFlatMap(), k_part_local, initial, 512);
+        WorldState auth = nextSnapshotBase(client);
+        WorldState const before = client.state();
+        ASSERT_EQ(before.projectiles.size(), 1u);
+        dropAgent(auth, k_part_far);
+        auth.projectiles = {droppedGrenade(k_part_near, 300, 40'000.0)};
+        auth.explosions.clear();
+
+        client.applySnapshot(auth, /*full=*/true, k_every_action_received, complete);
+
+        WorldState const& want = complete ? auth : before;
+        ASSERT_EQ(client.state().projectiles.size(), want.projectiles.size());
+        for (std::size_t i = 0; i < want.projectiles.size(); ++i) {
+            ProjectileState const& g = client.state().projectiles[i];
+            ProjectileState const& w = want.projectiles[i];
+            EXPECT_EQ(g.spawn.id, w.spawn.id);
+            EXPECT_QUANTITY_EQ(g.live.position.x, w.live.position.x);
+            EXPECT_QUANTITY_EQ(g.live.position.z, w.live.position.z);
+        }
+        EXPECT_EQ(client.state().explosions.size(), want.explosions.size());
+    }
+}
+
+TEST(GameClientPartialSnapshotTest, LastSnapshotKeepsUncoveredAgentsOfThePreviousOne) {
+    GameClient client(makeFlatMap(), k_part_local, threeAgents(), 512);
+    WorldState first = nextSnapshotBase(client);
+    agentIn(first, k_part_far).live.vitals.armor -= 7;
+    client.applySnapshot(first);
+
+    WorldState second = nextSnapshotBase(client);
+    dropAgent(second, k_part_far);
+    agentIn(second, k_part_near).live.vitals.armor -= 3;
+    client.applySnapshot(second, /*full=*/true, k_every_action_received, /*complete=*/false);
+
+    ASSERT_NE(client.lastSnapshot(), nullptr);
+    WorldState merged = second;
+    merged.agents.push_back(agentIn(first, k_part_far));
+    expectSameAgents(*client.lastSnapshot(), merged);
+    EXPECT_EQ(toNanos(client.lastSnapshot()->tick), toNanos(second.tick));
+
+    WorldState third = nextSnapshotBase(client);
+    dropAgent(third, k_part_far);
+    client.applySnapshot(third);
+    ASSERT_NE(client.lastSnapshot(), nullptr);
+    EXPECT_FALSE(hasAgent(*client.lastSnapshot(), k_part_far));
+    EXPECT_FALSE(hasAgent(client.state(), k_part_far));
+}
+
+TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKeepsItsCarriedLookAcrossAPredict) {
+    WorldState initial = threeAgents();
+    giveLookAndJet(agentIn(initial, k_part_far), k_carried_dir);
+    GameClient client(makeFlatMap(), k_part_local, initial, 512);
+    WorldState auth = nextSnapshotBase(client);
+    PlayerState const far_before = *findAgent(client.state(), k_part_far);
+    dropAgent(auth, k_part_far);
+    giveOtherLookNoJet(agentIn(auth, k_part_near));
+
+    client.applySnapshot(auth, /*full=*/true, k_every_action_received, /*complete=*/false);
+    (void)client.predict(PlayerInputState{});
+
+    expectCarries(client.state(), k_part_far, far_before);
 }
 
 }  // namespace
