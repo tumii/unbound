@@ -10,8 +10,13 @@ namespace unbound {
 /// \brief The longest record, head or tail a record delta carries.
 inline constexpr std::size_t k_max_record_bytes = 65536;
 /// \brief The most bytes one decoded record delta may rebuild: head, tail and every record's
-///   bytes, plus `sizeof(SnapshotRecord)` for every section record.
+///   bytes, plus k_record_object_charge for every section record.
 inline constexpr std::size_t k_max_rebuilt_snapshot_bytes = std::size_t{1} << 20;
+/// \brief The bytes every decoded section record charges against k_max_rebuilt_snapshot_bytes
+///   for its SnapshotRecord object, the same on every platform; at least sizeof(SnapshotRecord),
+///   so the charge bounds the allocation.
+inline constexpr std::size_t k_record_object_charge = 32;
+static_assert(sizeof(SnapshotRecord) <= k_record_object_charge);
 
 /// \brief Encodes `target` as edits against `base`, record by record, each record matched to the
 ///   base record with the same key in the same section.
@@ -37,7 +42,7 @@ inline constexpr std::size_t k_max_rebuilt_snapshot_bytes = std::size_t{1} << 20
 ///   `1 + sum over sections of (varint(count) + sum over records of (varint(key) + 1)) + 1`
 ///   bytes. Deterministic.
 /// \pre head, tail and every record of `target` are at most k_max_record_bytes long, and the
-///   bytes of head, tail and every record plus `sizeof(SnapshotRecord)` per section record total
+///   bytes of head, tail and every record plus k_record_object_charge per section record total
 ///   at most k_max_rebuilt_snapshot_bytes (a larger target writes a delta decodeRecordDelta
 ///   rejects).
 [[nodiscard]] std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base,
@@ -48,15 +53,19 @@ inline constexpr std::size_t k_max_rebuilt_snapshot_bytes = std::size_t{1} << 20
 ///   precondition.
 /// \detail Hostile input is expected: every length and count is checked before anything is
 ///   allocated or copied. Decoding against another base than the encoder's is memory-safe and
-///   either throws or returns some records; it reproduces the target only when the base parts the
-///   delta uses (head and tail, and per target key the first base record with that key, each up
-///   to the rebuilt length) equal the encoder's.
+///   either throws or returns some records. Every rebuilt byte is a byte of pad(base record) or
+///   pad(base record) XOR a literal, so the result equals the encoder's target exactly when, for
+///   every body the delta holds: with marker m >= 1 (length L = m - 1), pad of the base record
+///   this decode uses equals pad of the one the encoder used over the first L bytes; with marker
+///   0 on a section entry, the base record this decode uses (the first with that key) exists and
+///   equals the encoder's in full; with marker 0 on head or tail, the base's head or tail equals
+///   the encoder's in full.
 /// \throws std::runtime_error on a read past the end of `delta`; a varint longer than 10 bytes or
 ///   above UINT64_MAX; marker 0 for a section entry whose key has no record in that section of
 ///   `base`; a record length L above k_max_record_bytes; a token with z = l = 0; a token that runs
 ///   past L; a section count above the remaining byte count / 2; a rebuilt total above
 ///   k_max_rebuilt_snapshot_bytes, counting the bytes of head, tail and every record plus
-///   `sizeof(SnapshotRecord)` per section record, each charged before it is allocated; bytes left
+///   k_record_object_charge per section record, each charged before it is allocated; bytes left
 ///   after the tail.
 [[nodiscard]] SnapshotRecords decodeRecordDelta(SnapshotRecords const& base,
                                                 std::vector<std::byte> const& delta);
