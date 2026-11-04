@@ -295,10 +295,16 @@ struct TeamAssignedData {
 /// Encoders for the message set above -- each builds one complete, tagged
 /// datagram from its payload struct/args, ready for Channel::send/sendTo.
 std::vector<std::byte> encodeHello();
-/// \brief The Welcome: `agent_id` then `world` serialized with `SnapshotSections::k_full |
-///   SnapshotSections::k_loadouts` -- the one snapshot that carries every agent's loadout.
+/// \brief The Welcome: the recipient's id, the map generation and a reduced world.
 /// \detail Layout: the type byte, `u64 agent_id`, `u32 map_generation` (GameHost's count of map
-///   changes: the generation every k_game_events batch for this world carries), then the world.
+///   changes: the generation every k_game_events batch for this world carries), then
+///   `serializeWorldState(reduced, k_loadouts | k_per_viewer | k_expiry_ticks, nullptr,
+///   agent_id)`, where `reduced` is `world` with only the agent whose id is `agent_id` (none when
+///   `world` has no such agent, as for k_unspawned_agent_id), no projectiles, explosions,
+///   deployables or rubber patches, and `world`'s head fields (tick, next_deployable_id, rules)
+///   and flags. So that agent is in owner form with its loadout, and the Welcome is one datagram
+///   for any world with at most 6 flags. Every other agent's loadout reaches the client as
+///   k_agent_loadouts.
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world,
                                      std::uint32_t map_generation = 0);
 /// \brief A k_inputs datagram: the type byte, then encodeControlsBatch(controls), the redundant
@@ -543,6 +549,7 @@ MessageType messageType(std::vector<std::byte> const& datagram);
 /// \detail Each throws std::runtime_error if the datagram's type doesn't match
 ///   or its payload is truncated.
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
+/// \brief The reduced world of a Welcome (see encodeWelcome), decoded by deserializeWorldState.
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 /// \brief The map generation a Welcome names (throws on a wrong type or a cut-short header).
 std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram);

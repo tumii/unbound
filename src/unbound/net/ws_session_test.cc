@@ -87,7 +87,6 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
     ASSERT_EQ(host.clientIds().size(), 1U);
     EXPECT_EQ(host.clientIds().front(), my_id);
     EXPECT_TRUE(hasAgent(client->state(), my_id));
-    EXPECT_TRUE(hasAgent(client->state(), k_ego_agent_id));
 
     // Session: predict + tick-tagged inputs up, snapshots down.
     int snapshots_applied = 0;

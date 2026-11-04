@@ -559,3 +559,12 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# mergeWelcomeWorld: the world a client rebuilds from at a same-session Welcome. Pure.
+cc_library(
+    name = "welcome",
+    srcs = ["welcome.cpp"],
+    hdrs = ["welcome.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/state:world"],
+)

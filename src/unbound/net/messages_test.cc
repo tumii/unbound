@@ -74,8 +74,8 @@ TEST(MessagesTest, ServerFullFollowsTheCountAgainstTheLimit) {
     EXPECT_TRUE(serverFull(info));
 }
 
-// The largest Welcome the game builds (16 agents, each with every rope pivot live, and 128
-// projectiles) fits one fragmented message.
+// A Welcome for a crowded world (16 agents, each with every rope pivot live, and 128
+// projectiles) carries only the recipient's agent and no projectiles.
 TEST(MessagesTest, AFullWelcomeFitsTheMessageBudget) {
     WorldState w = makeWorld();
     w.agents.clear();
@@ -99,8 +99,9 @@ TEST(MessagesTest, AFullWelcomeFitsTheMessageBudget) {
     std::vector<std::byte> const dg = encodeWelcome(1, w);
     EXPECT_LE(dg.size(), k_max_message_bytes);
     WorldState const got = decodeWelcomeWorld(dg);
-    EXPECT_EQ(got.agents.size(), 16U);
-    EXPECT_EQ(got.projectiles.size(), 128U);
+    ASSERT_EQ(got.agents.size(), 1U);
+    EXPECT_EQ(got.agents[0].spawn.agent_id, 1U);
+    EXPECT_TRUE(got.projectiles.empty());
 }
 
 TEST(MessagesTest, HelloTypeRoundTrips) {
@@ -110,17 +111,16 @@ TEST(MessagesTest, HelloTypeRoundTrips) {
 
 TEST(MessagesTest, WelcomeCarriesAgentIdAndWorld) {
     WorldState const world = makeWorld();
-    std::vector<std::byte> const dg = encodeWelcome(42, world);
+    std::vector<std::byte> const dg = encodeWelcome(3, world);
 
     EXPECT_EQ(messageType(dg), MessageType::k_welcome);
-    EXPECT_EQ(decodeWelcomeAgentId(dg), 42U);
+    EXPECT_EQ(decodeWelcomeAgentId(dg), 3U);
 
     WorldState const got = decodeWelcomeWorld(dg);
     EXPECT_EQ(toNanos(got.tick), toNanos(world.tick));
-    ASSERT_EQ(got.agents.size(), world.agents.size());
-    EXPECT_EQ(got.agents[0].spawn.agent_id, 0U);
-    EXPECT_EQ(got.agents[1].spawn.agent_id, 3U);
-    EXPECT_EQ(toMillimeters(got.agents[1].live.body.position.x),
+    ASSERT_EQ(got.agents.size(), 1U);
+    EXPECT_EQ(got.agents[0].spawn.agent_id, 3U);
+    EXPECT_EQ(toMillimeters(got.agents[0].live.body.position.x),
               toMillimeters(world.agents[1].live.body.position.x));
 }
 
