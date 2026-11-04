@@ -105,3 +105,22 @@ MERGED 32d6dfd, 555 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-5-wire-expiry-ticks
+
+A new section bit `k_expiry_ticks` writes the 23 listed countdowns (agent, deployable, flag) as the tick they expire on (0 when idle, non-current slots at half rate), so running countdowns keep records constant; network snapshots carry `k_per_viewer | k_expiry_ticks`. Probe: server out 47,484 KB → 46,425 KB (−2.2%). `main` merged into the branch before review; mergeable at first review, no fix round; the reviewer's pre-existing `deserializeWorldState` contract gaps filed as 26-11-04-05.
+
+MERGED ae4fdfe, 556 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (expiry ticks).
+- issues: touched: filed nit-26-11-04-05 with its code link.
+- PLAYTEST: touched: P-NET-26.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no new module.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+## Series end
+
+Seven plans merged (net-1 … net-7). Stress probe, 32 clients, 15 s, `drop`, server out: about 164 MB at the start of the series, about 25 MB after net-7 (net-5 measured on its own branch before net-7 landed). Every plan was mergeable at first review; extra rounds were Doxygen contract gaps or test-contract gaps only. Running two lanes worked (net-4 beside net-6, then net-7), with `main` merged into each later branch before review.
