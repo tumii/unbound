@@ -19,18 +19,14 @@
 #include "unbound/state/projectile.hpp"
 
 // The k_game_events codec -- round trips of every kind with every
-// payload, and each rejection decodeGameEvents documents, poking its documented byte layout.
+// payload a kind carries, and each rejection decodeGameEvents documents.
 namespace unbound {
 namespace {
 
 using weapon::WeaponType;
 
 constexpr std::size_t k_header = 1 + 4 + 1;
-constexpr std::size_t k_event_bytes = 106;
 constexpr std::size_t k_kind_at = 0;
-constexpr std::size_t k_weapon_at = 1 + 8 + 8 + 8;
-constexpr std::size_t k_position_at = k_weapon_at + 1;
-constexpr std::size_t k_attach_offset_at = k_weapon_at + 1 + 24 + 24 + 8;
 
 NetGameEvent eventOf(NetEventKind kind, std::size_t i) {
     auto const n = static_cast<std::int64_t>(i);
@@ -45,6 +41,29 @@ NetGameEvent eventOf(NetEventKind kind, std::size_t i) {
     e.attached_agent = 77 + i;
     e.attach_offset =
         Vec3<ExactLength>{-k_max_wire_coordinate_mm * mm, 12 * mm, k_max_wire_coordinate_mm * mm};
+    bool const has_weapon = kind != NetEventKind::k_attach && kind != NetEventKind::k_melee_swing;
+    if (!has_weapon) e.weapon = WeaponType::k_none;
+    if (kind == NetEventKind::k_melee_swing) e.projectile_id = 0;
+    if (kind == NetEventKind::k_attach) e.position = Vec3Point<ExactLength>{};
+    if (kind != NetEventKind::k_fire && kind != NetEventKind::k_bounce) e.velocity = {};
+    if (kind != NetEventKind::k_attach) {
+        e.attached_agent = 0;
+        e.attach_offset = {};
+    }
+    return e;
+}
+
+// A fire event whose every varint takes 10 bytes when it follows an event at tick 0 (the encoder
+// writes values verbatim, so it is not decodable): k_max_game_event_wire_bytes.
+NetGameEvent worstCaseFire() {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_fire;
+    e.tick = tickFromNanos(INT64_MIN);
+    e.owner = UINT64_MAX;
+    e.projectile_id = ~(e.owner << 32);
+    e.weapon = WeaponType::k_pistol;
+    e.position = Vec3Point<ExactLength>{INT64_MIN * mm, INT64_MIN * mm, INT64_MIN * mm};
+    e.velocity = Vec3<ExactSpeed>{INT64_MIN * (mm / s), INT64_MIN * (mm / s), INT64_MIN * (mm / s)};
     return e;
 }
 
@@ -94,7 +113,7 @@ TEST(GameEventsCodecTest, OneAndAFullBatchOfEachKindRoundTripEveryField) {
             std::vector<NetGameEvent> in;
             for (std::size_t i = 0; i < n; ++i) in.push_back(eventOf(kind, i));
             std::vector<std::byte> const dg = encodeGameEvents(in);
-            EXPECT_EQ(dg.size(), k_header + n * k_event_bytes);
+            EXPECT_LE(dg.size(), k_header + n * k_max_game_event_wire_bytes);
             std::vector<NetGameEvent> const out = decodeGameEvents(dg);
             ASSERT_EQ(out.size(), n);
             for (std::size_t i = 0; i < n; ++i) expectSameEvent(out[i], in[i]);
@@ -131,43 +150,11 @@ TEST(GameEventsCodecTest, DecodeRejectsAKindPastMeleeSwing) {
 }
 
 TEST(GameEventsCodecTest, DecodeRejectsAWeaponAtOrPastTheWeaponCount) {
-    std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_fire, 3)});
-    dg[k_header + k_weapon_at] = static_cast<std::byte>(toUnderlying(WeaponType::k_count));
+    NetGameEvent e;
+    e.kind = NetEventKind::k_fire;
+    std::vector<std::byte> dg = encodeGameEvents({e});
+    dg[k_header + 1 + 1 + 1 + 1] = static_cast<std::byte>(toUnderlying(WeaponType::k_count));
     EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error);
-}
-
-TEST(GameEventsCodecTest, DecodeRejectsAnAttachOffsetBeyondTheWireBound) {
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-        for (std::int64_t const sign : {std::int64_t{1}, std::int64_t{-1}}) {
-            NetGameEvent e = eventOf(NetEventKind::k_attach, 3);
-            e.attach_offset = Vec3<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-            std::vector<std::byte> dg = encodeGameEvents({e});
-            std::uint64_t const bits =
-                static_cast<std::uint64_t>(sign * (k_max_wire_coordinate_mm + 1));
-            for (std::size_t b = 0; b < 8; ++b) {
-                dg[k_header + k_attach_offset_at + axis * 8 + b] =
-                    static_cast<std::byte>((bits >> (8 * b)) & 0xFF);
-            }
-            EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error)
-                << "axis " << axis << " sign " << sign;
-        }
-    }
-}
-
-TEST(GameEventsCodecTest, DecodeRejectsAPositionBeyondTheWireBound) {
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-        for (std::int64_t const sign : {std::int64_t{1}, std::int64_t{-1}}) {
-            std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_attach, 3)});
-            std::uint64_t const bits =
-                static_cast<std::uint64_t>(sign * (k_max_wire_coordinate_mm + 1));
-            for (std::size_t b = 0; b < 8; ++b) {
-                dg[k_header + k_position_at + axis * 8 + b] =
-                    static_cast<std::byte>((bits >> (8 * b)) & 0xFF);
-            }
-            EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error)
-                << "axis " << axis << " sign " << sign;
-        }
-    }
 }
 
 // position and attach_offset against k_max_wire_coordinate_mm, velocity against
@@ -180,7 +167,10 @@ TEST(GameEventsCodecTest, DecodeBoundsPositionVelocityAndAttachOffsetComponents)
         for (int axis = 0; axis < 3; ++axis) {
             for (std::int64_t const sign : {std::int64_t{1}, std::int64_t{-1}}) {
                 auto const encode_with = [&](std::int64_t v) {
-                    NetGameEvent e = eventOf(NetEventKind::k_attach, 3);
+                    NetGameEvent e =
+                        eventOf(field == Field::k_attach_offset ? NetEventKind::k_attach
+                                                                : NetEventKind::k_fire,
+                                3);
                     e.attach_offset = Vec3<ExactLength>{0 * mm, 0 * mm, 0 * mm};
                     if (field == Field::k_velocity) {
                         (axis == 0   ? e.velocity.x
@@ -207,15 +197,22 @@ TEST(GameEventsCodecTest, DecodeBoundsPositionVelocityAndAttachOffsetComponents)
     }
 }
 
-// A live batch of k_game_events_per_datagram events, in a reliable envelope, is one unfragmented
-// datagram; one more event is not.
+// A live batch of k_game_events_per_datagram worst-case events, in a reliable envelope, is one
+// unfragmented datagram; one more event is not. Ticks alternate INT64_MIN and 0 so every tick
+// difference is INT64_MIN (wrapping), whose zigzag varint takes 10 bytes.
 TEST(GameEventsCodecTest, PerDatagramBatchFitsOneWholeDatagramAndOneMoreDoesNot) {
+    auto const worst = [](std::size_t i) {
+        NetGameEvent e = worstCaseFire();
+        if (i % 2 == 1) e.tick = tickFromNanos(0);
+        return e;
+    };
+    EXPECT_EQ(encodeGameEvents({worst(0)}).size(), k_header + k_max_game_event_wire_bytes);
     std::vector<NetGameEvent> events;
-    for (std::size_t i = 0; i < k_game_events_per_datagram; ++i) {
-        events.push_back(eventOf(NetEventKind::k_fire, i));
-    }
+    for (std::size_t i = 0; i < k_game_events_per_datagram; ++i) events.push_back(worst(i));
+    EXPECT_EQ(encodeGameEvents(events).size(),
+              k_header + k_game_events_per_datagram * k_max_game_event_wire_bytes);
     EXPECT_LE(encodeReliable(1, encodeGameEvents(events)).size(), k_max_whole_payload_bytes);
-    events.push_back(eventOf(NetEventKind::k_fire, k_game_events_per_datagram));
+    events.push_back(worst(k_game_events_per_datagram));
     EXPECT_GT(encodeReliable(1, encodeGameEvents(events)).size(), k_max_whole_payload_bytes);
 }
 
@@ -318,8 +315,8 @@ TEST(ToNetEventsTest, SwingsRoundTripTheCodec) {
 
 TEST(GameEventsCodecTest, TheMeleeSwingWireTagIsFive) {
     EXPECT_EQ(toUnderlying(NetEventKind::k_melee_swing), 5);
-    std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_fire, 3)});
-    dg[k_header + k_kind_at] = std::byte{5};
+    std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_melee_swing, 3)});
+    EXPECT_EQ(dg[k_header + k_kind_at], std::byte{5});
     EXPECT_EQ(decodeGameEvents(dg).at(0).kind, NetEventKind::k_melee_swing);
     dg[k_header + k_kind_at] = std::byte{6};
     EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error);
