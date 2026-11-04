@@ -13,7 +13,7 @@ std::optional<ReceivedSnapshot> SnapshotBaselines::decode(
     MessageType const type = messageType(datagram);
     if (type == MessageType::k_snapshot) {
         ReceivedSnapshot received;
-        received.world = decodeSnapshot(datagram, &received.sections);
+        received.world = decodeSnapshot(datagram, &received.sections, &received.owner);
         received.actions_received = decodeSnapshotActionsReceived(datagram);
         return received;
     }
@@ -25,13 +25,15 @@ std::optional<ReceivedSnapshot> SnapshotBaselines::decode(
     SnapshotRecords const records =
         decodeRecordDelta(baseline->second, decodeDeltaSnapshotDelta(datagram));
     ReceivedSnapshot received;
-    received.world = deserializeWorldState(joinSnapshotRecords(records), &received.sections);
+    received.world = deserializeWorldState(joinSnapshotRecords(records), &received.sections,
+                                           nullptr, &received.owner);
     received.actions_received = decodeDeltaSnapshotActionsReceived(datagram);
     return received;
 }
 
 void SnapshotBaselines::remember(ReceivedSnapshot const& snapshot) {
-    m_baselines[toNanos(snapshot.world.tick)] = snapshotRecords(snapshot.world, snapshot.sections);
+    m_baselines[toNanos(snapshot.world.tick)] =
+        snapshotRecords(snapshot.world, snapshot.sections, nullptr, snapshot.owner);
     while (m_baselines.size() > k_capacity) {
         m_baselines.erase(m_baselines.begin());
     }
