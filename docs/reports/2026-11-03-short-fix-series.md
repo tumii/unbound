@@ -168,3 +168,14 @@ Checklist: STATUS touched (Weapons bullet: side-arm and crossbow lengths and the
 Skatepark's four spawn zones are now 160 m x 200 m corner rectangles with 40 m rounded corners (from the generator), and dangerous_crossing_t2's zones span the map's full width from behind each base to the edge; the classic-maps test keeps only the 50 m behind-the-flag rule. No fix round; reviewer mergeable, no defects.
 MERGED 835b47b, 548 unit + 2 smoke.
 Checklist: STATUS unchanged (no bullet describes these zones); issues unchanged; PLAYTEST touched (P-MAP-34 added); KEYS unchanged; MAP unchanged (map data and a generator); plan deleted; worktree and branch removed; no journals.
+
+### nits-gtest-system-includes
+On Linux, external repositories' include paths are passed as `-isystem`, so googletest's headers no longer raise warnings in our test builds; ran alone (it invalidates the build cache once). No fallback needed; no tester (no interface); reviewer mergeable. Nit: the old warning was not reproduced before the change, only its absence after.
+MERGED 405d500, 548 unit + 2 smoke.
+Checklist: STATUS touched (Toolchain bullet); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
+
+## Points of attention (continuation)
+
+- Plans: three plans shipped numbers the pictures or tests refuted: the CORE flag arms were as thick as the cloth (buried), the DEEP standoff never reached its plate, and the side-arm plan's 13 cm crossbow limbs and fold overhang did not survive the light suit's view ray; flag-physics-2 and sidearm-lengths both expected a kernel-hash change that did not happen (the sim does not read the held muzzle). The laser-hit-dot plan put the cast out of scope while its goal depended on where the cast ends. Two plans claimed the same playtest IDs (O3). The planner's ready check could ask, for every visual number, which other part's dimension it must clear, and could probe the first relation test before marking a geometry plan ready.
+- Testers: when a render function has no recording renderer, the dot, flag and arm checks fall to the critic; headers with vacuous promises ("at mid-pole" over vertices that lie elsewhere) passed the first tester round. The reviewer caught a new test pinning a plan formula over the header's.
+- Tools: the main checkout's Bazel server was killed twice mid-gate by another session building there ("Socket closed"); rerunning alone fixed it. Big scene scripts (`faction_b_heads.sh`, the side-arm set: 880 PNGs) exceed the 10-minute foreground limit; run them in the background. Headless Chromium with injected copies of the info page works as its "scene viewer" (graph, toggles), which also answers "no JS engine" for screenshots. Isolated coders kept working through every worktree switch; only non-isolated agents needed the one-at-a-time rule.

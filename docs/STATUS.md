@@ -6,7 +6,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 
 ## Build, run, test
 
-- Toolchain: C++20, Bazel bzlmod (`.bazelversion`, Bazelisk), clang-21 pinned in `.bazelrc` (clang-22 has an open mp-units regression); other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` is a determinism requirement; never drop it.
+- Toolchain: C++20, Bazel bzlmod (`.bazelversion`, Bazelisk), clang-21 pinned in `.bazelrc` (clang-22 has an open mp-units regression); other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` is a determinism requirement; never drop it. On Linux external repositories' include paths are `-isystem` (`--features=external_include_paths`), so their headers raise no warnings.
 - Windows: clang-cl via execution platform `//:x64_windows_clang` + `--extra_toolchains` (not `--compiler`); the Windows arms (`platform/*_windows.cpp`, `//dist:unbound_windows_zip`) are unproven. `kernel_identity_test` and `//maps/tools:ter_to_source_test` are Linux-only.
 - Hermetic deps in `MODULE.bazel`; SDL3 is CMake-built (`rules_foreign_cc`, X11 + ALSA only; `//third_party/sdl3:sdl3` is a `select` with no default arm). Docker dev image in `tools/docker/`.
 - Shaders: checked-in SPIR-V beside the GLSL in `src/unbound/render/shaders/`; the build never runs `glslc`: after a shader edit run `tools/shaders/recompile.sh` and commit the `.spv` (`--check` names stale ones).
