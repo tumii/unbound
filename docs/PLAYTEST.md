@@ -651,6 +651,9 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Also judge: A's head, gun and laser turning on B in 20 Hz steps on fast flicks (issue 26-10-29-16). Note whether it is acceptable.
   - Followed agent's minimap heading (unphotographed: the scene viewer has no follow mode): on B, die and while dead follow a bot. Correct: the minimap tick on the followed bot's row points where the bot looks, also while it strafes sideways. Wrong: the tick points along the bot's movement while it strafes.
 - P-NET-31 A remote's thrown flag (two machines, a CTF map): A carries the enemy flag and throws it high while B watches, then again low across a slope. Correct: on B the flag flies a smooth arc from A's hand and lands where A sees it land. Wrong: the flag jumps in steps or hangs at A's hand until it lands. Over-corrected: two flags in flight, or the flag snaps back to A's hand after a snapshot.
+- P-NET-32 Minimal Welcome: machine A runs `./play --host` on `drop` with `bots = 8`; machine B joins over Wi-Fi far from the access point (some loss). On B: join, spawn, die and respawn five times; change the map once (`/force map`); then pull B's network for 5 s and restore it (reconnect).
+  - Correct: B's join and every respawn are prompt; on respawn the other players and the deployables stay on screen with no blink; after the map change and after the reconnect the world fills in within a moment; remote players show their correct weapons.
+  - Wrong: remotes blink out on respawn; B stalls on respawn; remotes hold wrong or empty weapons (loadouts missing), especially after the reconnect.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body and the round goes live.
