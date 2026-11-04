@@ -272,6 +272,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
 void GameClient::notePredictedDamage(WorldStepEvents const& events, TickPoint tick) {
     for (PresentationSample const& sample : events.presentation) {
         if (sample.damage_yaw.has_value()) m_predicted_damage.emplace_back(sample.agent_id, tick);
+        if (sample.shield_blocked) m_predicted_shield_blocks.emplace_back(sample.agent_id, tick);
     }
 }
 
@@ -312,7 +313,11 @@ void GameClient::foldAuthoritativeChanges(WorldState const& authoritative,
                 presentation.last_dash_at = present;
             }
             if (!hit) continue;
-            if (now.live.vitals.shield < was.live.vitals.shield &&
+            bool const block_predicted = std::ranges::any_of(
+                m_predicted_shield_blocks, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
+                    return entry.first == id && entry.second == *hit_at;
+                });
+            if (now.live.vitals.shield < was.live.vitals.shield && !block_predicted &&
                 (!presentation.last_shield_block.has_value() ||
                  *presentation.last_shield_block < present)) {
                 presentation.last_shield_block = present;
@@ -331,6 +336,9 @@ void GameClient::foldAuthoritativeChanges(WorldState const& authoritative,
         }
     }
     std::erase_if(m_predicted_damage, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
+        return entry.second <= authoritative.tick;
+    });
+    std::erase_if(m_predicted_shield_blocks, [&](std::pair<std::uint64_t, TickPoint> const& entry) {
         return entry.second <= authoritative.tick;
     });
     m_last_authoritative = authoritative;

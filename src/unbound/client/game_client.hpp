@@ -191,7 +191,10 @@ class GameClient {
     ///     without touching `last_damage`) reads as a dash, a dash and a hit in the same snapshot
     ///     interval give no dash, and a dash while a longer overcharge is still running is missed.
     ///   - shield block: a hit with `now.live.vitals.shield < was`'s sets `last_shield_block =
-    ///     present` when that moves it forward: `last_shield_block` never moves back. Every agent,
+    ///     present` when no predicted or replayed step already sampled that hit's shield block (a
+    ///     `shield_blocked` sample of that agent at the tick `*now.live.vitals.last_damage`, which
+    ///     keeps its predicted stamp), and that moves it forward: `last_shield_block` never moves
+    ///     back. Every agent,
     ///     the local one included.
     ///   - damage yaw: a hit that no predicted or replayed step reported (no sample of that agent
     ///     with a `damage_yaw` at the tick `*now.live.vitals.last_damage`) sets `last_damage_yaw =
@@ -235,7 +238,8 @@ class GameClient {
     // lacks, in their order in `previous` -- see lastSnapshot().
     void keepUncoveredAuthoritative(std::optional<WorldState> const& previous);
 
-    // Records (agent, tick) for every sample of `events` with a damage_yaw at `tick`.
+    // Records (agent, tick) for every sample of `events` with a damage_yaw at `tick`, and
+    // separately for every sample with shield_blocked.
     void notePredictedDamage(WorldStepEvents const& events, TickPoint tick);
 
     GameMap m_map;
@@ -247,6 +251,9 @@ class GameClient {
     // (agent id, tick) of every damage yaw a predicted or replayed step reported after the last
     // adopted snapshot's tick.
     std::vector<std::pair<std::uint64_t, TickPoint>> m_predicted_damage;
+    // (agent id, tick) of every shield block a predicted or replayed step sampled after the last
+    // adopted snapshot's tick.
+    std::vector<std::pair<std::uint64_t, TickPoint>> m_predicted_shield_blocks;
     // Sticky session constraint (nullopt = never overridden: snapshots rule,
     // i.e. today's always-clamped default). See setConstraintOverride.
     std::optional<MovementConstraint> m_constraint_override;
