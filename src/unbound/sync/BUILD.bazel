@@ -273,3 +273,24 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "expiry_ticks_test",
+    srcs = ["expiry_ticks_test.cc"],
+    deps = [
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
