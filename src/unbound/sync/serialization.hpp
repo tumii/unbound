@@ -62,6 +62,8 @@ inline constexpr std::int64_t k_max_wire_speed_mm_s = std::int64_t{1} << 31;
 ///   later changes). `k_presentation` (replay only: the recorder sets it, the network never does):
 ///   a `WorldPresentation` follows the rubber patches (see `serializeWorldState`). `k_per_viewer`
 ///   (network only): each agent record starts with a form byte (see `serializeWorldState`).
+///   `k_expiry_ticks` (network only): running countdowns are written as the tick they expire on
+///   (see `serializeWorldState`).
 enum class SnapshotSections : std::uint8_t {
     k_agents_only = 0,
     k_projectiles = 0b0001,
@@ -74,6 +76,9 @@ enum class SnapshotSections : std::uint8_t {
     /// record as without this bit), 0 = public form (the owner-only fields left out, see
     /// publicAgentView). Only network snapshots set it.
     k_per_viewer = 0b100000,
+    /// Countdowns as expiry ticks: each countdown serializeWorldState lists is written as 0 when
+    /// it is 0, else as the tick (ns) it expires on. Only network snapshots set it.
+    k_expiry_ticks = 0b1000000,
 };
 
 /// Bitwise union of two section masks.
@@ -127,9 +132,23 @@ enum class SnapshotSections : std::uint8_t {
 /// `look.aim_target` (its presence byte and point). A public record is thus 33 bytes shorter than
 /// the owner record of the same agent without an aim target and 57 bytes shorter with one.
 /// Without k_per_viewer, `owner` is ignored and no form byte is written.
+/// With `k_expiry_ticks` in `sections`, with T = toNanos(state.tick), each of these countdowns
+/// is written in its usual i64 field as w = 0 when its value v is 0, else w = T + k * v:
+/// the agent's body.jump_cooldown_remaining, vitals.spawn_hold_remaining_ns,
+/// vitals.overcharge_remaining_ns, every slots.cooldown_remaining[i], every
+/// slots.magazine_reload_remaining[i], arm.cooldown_remaining, arm.refill_remaining_ns,
+/// grapple.remaining_ns, melee.swing_remaining_ns, melee.cooldown_remaining; a deployable's
+/// mine_arm_remaining_ns and fire_cooldown_remaining_ns; a flag's return_remaining_ns. k = 2 for
+/// slots.cooldown_remaining[i] and slots.magazine_reload_remaining[i] with i != slots.current
+/// (the record's own current), k = 1 for every other. Count-up timers (arm.charge_ns,
+/// slots.spin_ns, look.laser_warmup_ns), projectiles and every other field are written as
+/// without the bit. deserializeWorldState reads v = 0 for w = 0, else v = (w - T) / k.
+/// Independent of k_per_viewer (either may be set alone; both apply to public and owner forms).
 /// Equals `joinSnapshotRecords(snapshotRecords(state, sections, presentation, owner))`.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 /// \pre agent ids in `state.agents` are unique.
+/// \pre with k_expiry_ticks: state.tick >= 0, every listed countdown >= 0 and
+///   T + 2 * v <= INT64_MAX (a sim-produced state meets all three).
 std::vector<std::byte> serializeWorldState(WorldState const& state,
                                            SnapshotSections sections = SnapshotSections::k_full,
                                            WorldPresentation const* presentation = nullptr,
@@ -146,9 +165,11 @@ std::vector<std::byte> serializeWorldState(WorldState const& state,
 ///   records when `sections` lacks their bit, whatever `state` holds; agents, flags and rubber
 ///   patches always have theirs. `tail` is the presentation's bytes when `sections` has
 ///   `k_presentation`, else empty. With k_per_viewer an agent record includes its form byte (owner
-///   form for `*owner`).
+///   form for `*owner`). With k_expiry_ticks agent, deployable and flag records hold the listed
+///   countdowns as expiry ticks.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 /// \pre agent ids in `state.agents` are unique.
+/// \pre with k_expiry_ticks: as serializeWorldState.
 [[nodiscard]] SnapshotRecords snapshotRecords(WorldState const& state,
                                               SnapshotSections sections = SnapshotSections::k_full,
                                               WorldPresentation const* presentation = nullptr,
@@ -167,7 +188,8 @@ std::vector<std::byte> serializeWorldState(WorldState const& state,
 
 /// \brief The owner-form record of the agent `agent_id` of `state` in a per-viewer snapshot with
 ///   `sections`: key `agent_id`, bytes the form byte 1 followed by the agent's record as written
-///   without k_per_viewer (its loadout only when `sections` has k_loadouts); nullopt when no agent
+///   without k_per_viewer (its loadout only when `sections` has k_loadouts; its listed countdowns
+///   as expiry ticks of `state.tick` when `sections` has k_expiry_ticks); nullopt when no agent
 ///   of `state` has that id.
 /// \detail Equals the agent's record in `snapshotRecords(state, sections | k_per_viewer, p,
 ///   agent_id)` (any presentation `p`), so a host can serialize the public records once and put
@@ -205,7 +227,9 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// (prev_position = position, drains 0, no aim target). If `owner_out` is non-null, writes the
 /// agent_id of the form-1 agent, or empty when there is none or the data lacks k_per_viewer.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, an agent form byte other than 0/1 or a second form-1 agent record (k_per_viewer), a
+/// count, an agent form byte other than 0/1 or a second form-1 agent record (k_per_viewer),
+/// with k_expiry_ticks a negative tick, a countdown whose written value is non-zero and at most
+/// T, or a half-rate countdown whose written value minus T is odd, a
 /// `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a negative decoded
 /// `AgentLive::vitals.spawn_hold_remaining_ns`, `overcharge_remaining_ns` or
 /// `jump_cooldown_remaining`, an out-of-range team byte (the `checkedTeam` check shared by

@@ -55,7 +55,8 @@ std::string tallyText(std::vector<ReadyTally> const& tally) {
     return text;
 }
 /// \brief The sections bits every network snapshot carries on top of its full or lean kind.
-constexpr SnapshotSections k_network_sections = SnapshotSections::k_per_viewer;
+constexpr SnapshotSections k_network_sections =
+    SnapshotSections::k_per_viewer | SnapshotSections::k_expiry_ticks;
 
 /// \brief The records one joiner is sent from a cadence tick's public set: `public_set` with the
 ///   agent record keyed `*viewer` replaced by the owner record in `owners` with that key;
