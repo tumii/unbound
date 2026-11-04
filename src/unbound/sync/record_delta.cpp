@@ -1,6 +1,7 @@
 #include "src/unbound/sync/record_delta.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -339,6 +340,16 @@ std::optional<std::pair<SnapshotHead, SnapshotHead>> readHeads(Bytes const& base
     return std::pair{*b, *t};
 }
 
+/// \brief The number of bytes appendVarint writes for `v`.
+std::size_t varintSize(std::uint64_t v) {
+    std::size_t n = 1;
+    while (v >= 0x80) {
+        v >>= 7;
+        ++n;
+    }
+    return n;
+}
+
 }  // namespace
 
 std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRecords const& target,
@@ -398,10 +409,10 @@ std::size_t RecordDeltaMemo::KeyHash::operator()(Key const& k) const {
     return h;
 }
 
-std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRecords const& target,
-                                         AgentEntryCoding agent_coding, RecordDeltaMemo& memo) {
-    Bytes out;
-    putBody(out, base.head, true, target.head);
+std::vector<std::vector<std::vector<std::byte>>> RecordDeltaMemo::encodeEntries(
+    SnapshotRecords const& base, SnapshotRecords const& target, AgentEntryCoding agent_coding,
+    RecordDeltaMemo& memo) {
+    std::vector<std::vector<Bytes>> entries(k_record_section_count);
     bool const fields = agent_coding == AgentEntryCoding::k_fields;
     std::optional<SnapshotHead> const base_head = readSnapshotHead(base.head);
     std::optional<SnapshotHead> const target_head = readSnapshotHead(target.head);
@@ -410,30 +421,30 @@ std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRe
         heads = std::pair{*base_head, *target_head};
     for (std::size_t s = 0; s < k_record_section_count; ++s) {
         auto const first = firstByKey(base.sections[s]);
-        appendVarint(out, target.sections[s].size());
         bool const agent_section = s == k_agent_section;
         bool const field_section = fields && agent_section;
         std::optional<BaseLayouts> layouts;
         if (field_section && heads.has_value())
             layouts.emplace(base.sections[s], heads->first.sections);
+        entries[s].reserve(target.sections[s].size());
         for (SnapshotRecord const& r : target.sections[s]) {
             auto const it = first.find(r.key);
             SnapshotRecord const* b = it == first.end() ? nullptr : &base.sections[s][it->second];
-            RecordDeltaMemo::Key const key{
+            Key const key{
                 .section = static_cast<std::uint8_t>(s),
                 .key = r.key,
                 .coding = agent_coding,
                 .base_head = agent_section ? base_head : std::nullopt,
                 .target_head = agent_section ? target_head : std::nullopt,
             };
-            std::vector<RecordDeltaMemo::Entry>& bucket = memo.m_entries[key];
-            auto const hit = std::ranges::find_if(bucket, [&](RecordDeltaMemo::Entry const& e) {
+            std::vector<Entry>& bucket = memo.m_entries[key];
+            auto const hit = std::ranges::find_if(bucket, [&](Entry const& e) {
                 return e.has_base == (b != nullptr) &&
                        (b == nullptr || std::ranges::equal(e.base, b->bytes)) &&
                        std::ranges::equal(e.target, r.bytes);
             });
             if (hit != bucket.end()) {
-                out.insert(out.end(), hit->encoded.begin(), hit->encoded.end());
+                entries[s].push_back(hit->encoded);
                 continue;
             }
             Bytes entry;
@@ -448,8 +459,8 @@ std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRe
             } else {
                 putBody(entry, b->bytes, true, r.bytes);
             }
-            out.insert(out.end(), entry.begin(), entry.end());
-            bucket.push_back(RecordDeltaMemo::Entry{
+            entries[s].push_back(entry);
+            bucket.push_back(Entry{
                 .has_base = b != nullptr,
                 .base = b == nullptr ? Bytes{} : b->bytes,
                 .target = r.bytes,
@@ -458,8 +469,93 @@ std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRe
             ++memo.m_size;
         }
     }
+    return entries;
+}
+
+std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base, SnapshotRecords const& target,
+                                         AgentEntryCoding agent_coding, RecordDeltaMemo& memo) {
+    std::vector<std::vector<Bytes>> const entries =
+        RecordDeltaMemo::encodeEntries(base, target, agent_coding, memo);
+    Bytes out;
+    putBody(out, base.head, true, target.head);
+    for (std::vector<Bytes> const& section : entries) {
+        appendVarint(out, section.size());
+        for (Bytes const& e : section) out.insert(out.end(), e.begin(), e.end());
+    }
     putBody(out, base.tail, true, target.tail);
     return out;
+}
+
+std::vector<std::vector<std::byte>> encodeRecordDeltaParts(SnapshotRecords const& base,
+                                                           SnapshotRecords const& target,
+                                                           AgentEntryCoding agent_coding,
+                                                           RecordDeltaMemo& memo,
+                                                           std::size_t max_part_bytes) {
+    std::vector<std::vector<Bytes>> const entries =
+        RecordDeltaMemo::encodeEntries(base, target, agent_coding, memo);
+    Bytes head_body;
+    putBody(head_body, base.head, true, target.head);
+    Bytes first_tail_body;
+    putBody(first_tail_body, base.tail, true, target.tail);
+    Bytes other_tail_body;
+    putBody(other_tail_body, base.tail, true, Bytes{});
+    struct Part {
+        std::array<std::vector<Bytes const*>, k_record_section_count> sections;
+        std::size_t entry_bytes = 0;
+    };
+    std::vector<Part> parts(1);
+    auto const size_with = [&](std::size_t index, Part const& part, std::size_t extra_section,
+                               std::size_t extra_bytes) {
+        std::size_t n = head_body.size() + part.entry_bytes + extra_bytes +
+                        (index == 0 ? first_tail_body : other_tail_body).size();
+        for (std::size_t s = 0; s < k_record_section_count; ++s)
+            n += varintSize(part.sections[s].size() + (s == extra_section ? 1 : 0));
+        return n;
+    };
+    auto const add = [](Part& part, std::size_t s, Bytes const& e) {
+        part.sections[s].push_back(&e);
+        part.entry_bytes += e.size();
+    };
+    for (RecordSection const frame :
+         {RecordSection::k_deployables, RecordSection::k_flags, RecordSection::k_rubber_patches}) {
+        auto const s = static_cast<std::size_t>(frame);
+        for (Bytes const& e : entries[s]) add(parts[0], s, e);
+    }
+    for (RecordSection const movable :
+         {RecordSection::k_agents, RecordSection::k_projectiles, RecordSection::k_explosions}) {
+        auto const s = static_cast<std::size_t>(movable);
+        for (Bytes const& e : entries[s]) {
+            if (size_with(parts.size() - 1, parts.back(), s, e.size()) > max_part_bytes)
+                parts.emplace_back();
+            add(parts.back(), s, e);
+        }
+    }
+    if (parts.size() > 255) throw std::length_error("encodeRecordDeltaParts: more than 255 parts");
+    std::vector<Bytes> out;
+    out.reserve(parts.size());
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        Bytes bytes = head_body;
+        for (std::vector<Bytes const*> const& section : parts[i].sections) {
+            appendVarint(bytes, section.size());
+            for (Bytes const* e : section) bytes.insert(bytes.end(), e->begin(), e->end());
+        }
+        Bytes const& tail = i == 0 ? first_tail_body : other_tail_body;
+        bytes.insert(bytes.end(), tail.begin(), tail.end());
+        out.push_back(std::move(bytes));
+    }
+    return out;
+}
+
+SnapshotRecords joinRecordParts(std::span<SnapshotRecords const> parts) {
+    if (parts.empty()) return SnapshotRecords{};
+    SnapshotRecords joined;
+    joined.head = parts.front().head;
+    joined.tail = parts.front().tail;
+    for (SnapshotRecords const& part : parts)
+        for (std::size_t s = 0; s < k_record_section_count; ++s)
+            joined.sections[s].insert(joined.sections[s].end(), part.sections[s].begin(),
+                                      part.sections[s].end());
+    return joined;
 }
 
 SnapshotRecords decodeRecordDelta(SnapshotRecords const& base, std::vector<std::byte> const& delta,

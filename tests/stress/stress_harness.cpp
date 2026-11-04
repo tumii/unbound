@@ -85,6 +85,8 @@ char const* messageTypeName(std::size_t type) {
             return "snapshot";
         case MessageType::k_delta_snapshot:
             return "delta_snapshot";
+        case MessageType::k_snapshot_part:
+            return "snapshot_part";
         case MessageType::k_reliable:
             return "reliable";
         case MessageType::k_reliable_ack:

@@ -1,0 +1,279 @@
+#include "src/unbound/net/snapshot_intake.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <stdexcept>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/sync/record_delta.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/world.hpp"
+
+namespace unbound {
+namespace {
+
+using S = SnapshotSections;
+using Datagrams = std::vector<std::vector<std::byte>>;
+
+constexpr S k_lean = S::k_agents_only | S::k_deployables;
+constexpr S k_bits = k_lean | S::k_per_viewer | S::k_expiry_ticks;
+constexpr std::uint64_t k_owner = 2;
+
+std::int64_t tickNs(WorldState const& w) { return toNanos(w.tick); }
+
+SnapshotRecords recordsOf(WorldState const& w) {
+    return snapshotRecords(w, k_bits, nullptr, k_owner);
+}
+
+/// \brief Four agents stepped from tick 0, the worlds at ticks 10, 15 and 20.
+std::map<int, WorldState> steppedFour() {
+    GameMap const map = makeFlatMap();
+    WorldState w;
+    for (std::uint64_t id = 1; id <= 4; ++id) {
+        w.agents.push_back(makeAgent(1500.0 * static_cast<double>(id), 3000.0, id));
+    }
+    std::map<int, WorldState> out;
+    for (int t = 1; t <= 20; ++t) {
+        WorldInput in;
+        for (std::size_t i = 0; i < w.agents.size(); ++i) {
+            in.agent_inputs.push_back(i % 2 == 0 ? egoInput(t) : botInput(t));
+        }
+        w = stepWorld(w, in, map);
+        if (t % 5 == 0) out[t] = w;
+    }
+    return out;
+}
+
+/// \brief `target` as k_snapshot_part datagrams against `base` (none: SnapshotRecords{}).
+Datagrams partsOf(WorldState const* base, WorldState const& target, std::size_t limit) {
+    RecordDeltaMemo memo;
+    std::vector<std::vector<std::byte>> const deltas =
+        encodeRecordDeltaParts(base ? recordsOf(*base) : SnapshotRecords{}, recordsOf(target),
+                               AgentEntryCoding::k_fields, memo, limit);
+    Datagrams out;
+    for (std::size_t i = 0; i < deltas.size(); ++i) {
+        SnapshotPartHeader h;
+        h.tick_ns = tickNs(target);
+        if (base) h.base_tick_ns = tickNs(*base);
+        h.actions_received = 5;
+        h.index = static_cast<std::uint8_t>(i);
+        h.count = static_cast<std::uint8_t>(deltas.size());
+        out.push_back(encodeSnapshotPart(h, deltas[i]));
+    }
+    return out;
+}
+
+/// \brief A one-agent world at test tick `tick`.
+WorldState tinyAt(int tick) {
+    WorldState w;
+    w.tick = tickFromNanos(static_cast<std::int64_t>(tick) * k_test_tick_ns);
+    w.agents.push_back(makeAgent(100.0 + tick, 5000.0, 1));
+    return w;
+}
+
+void expectViewed(std::optional<ReceivedSnapshot> const& got, WorldState const& want,
+                  bool complete) {
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(got->world.tick, want.tick);
+    EXPECT_EQ(got->complete, complete);
+    if (complete) {
+        EXPECT_EQ(serializeWorldState(got->world, k_lean),
+                  serializeWorldState(viewedBy(want, k_owner), k_lean));
+    }
+}
+
+using Ticks = std::vector<std::int64_t>;
+
+// A limit of one byte gives a frame part 0 and one part per agent, so a tick has several parts.
+constexpr std::size_t k_one_per_agent = 1;
+
+TEST(SnapshotIntakeTest, PartsInAnyOrderGivePartialThenCompleteAndAreRememberedOnce) {
+    std::map<int, WorldState> const w = steppedFour();
+    WorldState const& t = w.at(10);
+    Datagrams const parts = partsOf(nullptr, t, k_one_per_agent);
+    ASSERT_GE(parts.size(), 3U);
+    std::vector<std::size_t> const orders[] = {{0, 1, 2, 3, 4}, {3, 0, 4, 2, 1}};
+    for (std::vector<std::size_t> const& order : orders) {
+        ASSERT_EQ(order.size(), parts.size());
+        SnapshotIntake intake;
+        bool seen_zero = false;
+        for (std::size_t n = 0; n < order.size(); ++n) {
+            SCOPED_TRACE(n);
+            intake.add(parts[order[n]]);
+            seen_zero = seen_zero || order[n] == 0;
+            bool const last = n + 1 == order.size();
+            std::optional<ReceivedSnapshot> const got = intake.takeNewest(tickNs(t) - 1);
+            if (seen_zero) {
+                expectViewed(got, t, last);
+            } else {
+                EXPECT_FALSE(got.has_value()) << "no part 0 yet";
+            }
+            EXPECT_FALSE(intake.takeNewest(tickNs(t)).has_value());
+            EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(t)}) << "takeNewest keeps the parts";
+            if (!last) EXPECT_EQ(intake.rememberComplete(), Ticks{});
+        }
+        std::size_t const before = intake.baselines().size();
+        EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(t)});
+        EXPECT_EQ(intake.heldTicks(), Ticks{});
+        EXPECT_EQ(intake.baselines().size(), before + 1);
+    }
+}
+
+TEST(SnapshotIntakeTest, WithoutPartZeroTakeNewestIsNulloptAndKeepsTheTick) {
+    std::map<int, WorldState> const w = steppedFour();
+    Datagrams const parts = partsOf(nullptr, w.at(10), k_one_per_agent);
+    SnapshotIntake intake;
+    for (std::size_t i = 1; i < parts.size(); ++i) intake.add(parts[i]);
+    EXPECT_FALSE(intake.takeNewest(0).has_value());
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(w.at(10))});
+    intake.add(parts[0]);
+    expectViewed(intake.takeNewest(0), w.at(10), true);
+}
+
+TEST(SnapshotIntakeTest, ATickWithAnUnheldBaseIsSkippedAndForgottenOnceComplete) {
+    std::map<int, WorldState> const w = steppedFour();
+    SnapshotIntake intake;
+    for (std::vector<std::byte> const& dg : partsOf(nullptr, w.at(10), 1164)) intake.add(dg);
+    // Tick 15 against tick 5's records, which the intake never received.
+    for (std::vector<std::byte> const& dg : partsOf(&w.at(5), w.at(15), 1164)) intake.add(dg);
+    ASSERT_EQ(intake.heldTicks(), (Ticks{tickNs(w.at(10)), tickNs(w.at(15))}));
+    expectViewed(intake.takeNewest(0), w.at(10), true);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+    EXPECT_EQ(intake.heldTicks(), Ticks{});
+    EXPECT_EQ(intake.baselines().size(), 1U);
+}
+
+TEST(SnapshotIntakeTest, ADuplicatePartChangesNothing) {
+    std::map<int, WorldState> const w = steppedFour();
+    Datagrams const parts = partsOf(nullptr, w.at(10), k_one_per_agent);
+    SnapshotIntake intake;
+    intake.add(parts[0]);
+    intake.add(parts[0]);
+    intake.add(parts[1]);
+    intake.add(parts[1]);
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(w.at(10))});
+    expectViewed(intake.takeNewest(0), w.at(10), false);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{});
+    for (std::size_t i = 2; i < parts.size(); ++i) intake.add(parts[i]);
+    expectViewed(intake.takeNewest(0), w.at(10), true);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+}
+
+TEST(SnapshotIntakeTest, AHeldTickAndIndexThatDisagreesThrowsAndAnAgreeingOneIsIgnored) {
+    std::map<int, WorldState> const w = steppedFour();
+    Datagrams const parts = partsOf(nullptr, w.at(10), k_one_per_agent);
+    ASSERT_GE(parts.size(), 3U);
+    SnapshotIntake intake;
+    intake.add(parts[0]);
+    intake.add(parts[1]);
+    auto changed = [&](auto edit) {
+        SnapshotPartHeader h = decodeSnapshotPartHeader(parts[1]);
+        edit(h);
+        return encodeSnapshotPart(h, decodeSnapshotPartDelta(parts[1]));
+    };
+    EXPECT_THROW(intake.add(changed([](SnapshotPartHeader& h) { ++h.count; })), std::runtime_error);
+    EXPECT_THROW(intake.add(changed([](SnapshotPartHeader& h) { h.base_tick_ns = 1; })),
+                 std::runtime_error);
+    EXPECT_THROW(intake.add(changed([](SnapshotPartHeader& h) { h.actions_received += 1; })),
+                 std::runtime_error);
+    intake.add(parts[1]);  // agreeing duplicate
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(w.at(10))});
+    expectViewed(intake.takeNewest(0), w.at(10), false);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{});
+    for (std::size_t i = 2; i < parts.size(); ++i) intake.add(parts[i]);
+    expectViewed(intake.takeNewest(0), w.at(10), true);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+}
+
+TEST(SnapshotIntakeTest, APartDisagreeingOnCountThrowsAndIsNotHeld) {
+    std::map<int, WorldState> const w = steppedFour();
+    Datagrams const parts = partsOf(nullptr, w.at(10), k_one_per_agent);
+    ASSERT_GE(parts.size(), 3U);
+    SnapshotIntake intake;
+    intake.add(parts[0]);
+    SnapshotPartHeader h = decodeSnapshotPartHeader(parts[1]);
+    ++h.count;
+    EXPECT_THROW(intake.add(encodeSnapshotPart(h, decodeSnapshotPartDelta(parts[1]))),
+                 std::runtime_error);
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(w.at(10))});
+    for (std::size_t i = 2; i < parts.size(); ++i) intake.add(parts[i]);
+    expectViewed(intake.takeNewest(0), w.at(10), false);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{}) << "the rejected part 1 was not held";
+    intake.add(parts[1]);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+}
+
+TEST(SnapshotIntakeTest, BeyondTheTickLimitTheLowestIsEvictedAndAnOlderPartDropped) {
+    SnapshotIntake intake;
+    Ticks held;
+    int const first = 10;
+    int const ticks = static_cast<int>(SnapshotIntake::k_max_ticks);
+    for (int t = first; t < first + ticks; ++t) {
+        for (std::vector<std::byte> const& dg : partsOf(nullptr, tinyAt(t), 1164)) intake.add(dg);
+        held.push_back(tickNs(tinyAt(t)));
+    }
+    ASSERT_EQ(intake.heldTicks(), held);
+
+    for (std::vector<std::byte> const& dg : partsOf(nullptr, tinyAt(first + ticks), 1164)) {
+        intake.add(dg);
+    }
+    held.erase(held.begin());
+    held.push_back(tickNs(tinyAt(first + ticks)));
+    EXPECT_EQ(intake.heldTicks(), held);
+
+    for (std::vector<std::byte> const& dg : partsOf(nullptr, tinyAt(first - 5), 1164)) {
+        intake.add(dg);
+    }
+    EXPECT_EQ(intake.heldTicks(), held) << "a part older than every held tick is dropped";
+}
+
+TEST(SnapshotIntakeTest, ClearForgetsHeldPartsAndBaselines) {
+    std::map<int, WorldState> const w = steppedFour();
+    SnapshotIntake intake;
+    for (std::vector<std::byte> const& dg : partsOf(nullptr, w.at(10), 1164)) intake.add(dg);
+    ASSERT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+    for (std::vector<std::byte> const& dg : partsOf(&w.at(10), w.at(15), 1164)) intake.add(dg);
+    ASSERT_EQ(intake.baselines().size(), 1U);
+    intake.clear();
+    EXPECT_EQ(intake.heldTicks(), Ticks{});
+    EXPECT_EQ(intake.baselines().size(), 0U);
+}
+
+// Smoke: three stepped ticks travel as parts, the second with a part held back for a while,
+// through the encoder, the part datagram and the intake.
+TEST(SnapshotIntakeSmokeTest, SteppedTicksTravelAsPartsWithALatePart) {
+    std::map<int, WorldState> const w = steppedFour();
+    SnapshotIntake intake;
+
+    for (std::vector<std::byte> const& dg : partsOf(nullptr, w.at(10), 300)) intake.add(dg);
+    expectViewed(intake.takeNewest(0), w.at(10), true);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+
+    Datagrams const t15 = partsOf(&w.at(10), w.at(15), k_one_per_agent);
+    ASSERT_GE(t15.size(), 2U);
+    for (std::size_t i = 0; i + 1 < t15.size(); ++i) intake.add(t15[i]);
+    expectViewed(intake.takeNewest(tickNs(w.at(10))), w.at(15), false);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{});
+
+    intake.add(t15.back());
+    expectViewed(intake.takeNewest(tickNs(w.at(10))), w.at(15), true);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(15))});
+
+    for (std::vector<std::byte> const& dg : partsOf(&w.at(15), w.at(20), 300)) intake.add(dg);
+    expectViewed(intake.takeNewest(tickNs(w.at(15))), w.at(20), true);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(20))});
+}
+
+}  // namespace
+}  // namespace unbound
