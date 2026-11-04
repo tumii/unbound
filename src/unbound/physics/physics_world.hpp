@@ -338,9 +338,11 @@ struct AgentStep {
 ///   k_physics_tick_ns)` with `out`'s warm-up still `prev.live.look.laser_warmup_ns`
 ///   (kinematics/wrist_laser.hpp): it grows by the tick, capped at `k_laser_warmup_ns`, on every
 ///   tick `laserWanted(out, now)` holds and is 0 on any other, so `laserShown` is first true on the
-///   10th consecutive wanted tick. Ski field and movement, with `up = skiUp(prev)`, `n =
-///   s0.normal`, `D` = "a direction key held" (this tick's walk direction from move_x/move_f
-///   through the heading/slice rule is nonzero) and `tick` = k_physics_tick:
+///   10th consecutive wanted tick. Held levels: `out.live.look.held = heldOf(input.controls)` for
+///   the input the step used (heldInput's while spawn-held, so all false and thrust 0). Ski field
+///   and movement, with `up = skiUp(prev)`, `n = s0.normal`, `D` = "a direction key held" (this
+///   tick's walk direction from move_x/move_f through the heading/slice rule is nonzero) and `tick`
+///   = k_physics_tick:
 ///   1. Surface: while `controls.ski_held`, `s0 = skiSurface(map, solids, prev feet,
 ///      suitCapsule(prev.spawn.suit_type), up)`; without ski held there is no surface.
 ///   2. Engaged: `effective_skiing = s0.found && !(D && |v_t| < k_ski_min_speed && !lock_wanted)`

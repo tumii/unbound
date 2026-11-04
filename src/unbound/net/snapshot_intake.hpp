@@ -24,6 +24,7 @@ class SnapshotIntake {
     static constexpr std::size_t k_max_snapshot_part_bytes =
         k_max_fragments * k_fragment_chunk_bytes;
     /// \brief The most bytes of part datagrams held for one tick (the record delta's rebuilt cap).
+    /// \todo ISSUE 26-11-04-14 Snapshot tick bound leaves no room for part headers
     static constexpr std::size_t k_max_snapshot_tick_bytes = std::size_t{1} << 20;
 
     /// \brief Holds one k_snapshot_part datagram.
