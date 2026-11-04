@@ -151,6 +151,7 @@ enum class SnapshotSections : std::uint8_t {
 /// other thrust_z is written as 0), bits 11-15 zero. deserializeWorldState throws
 /// std::runtime_error on thrust code 3 or a set bit 11-15.
 /// Equals `joinSnapshotRecords(snapshotRecords(state, sections, presentation, owner))`.
+/// \detail Every multi-byte integer is little-endian.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 /// \pre agent ids in `state.agents` are unique.
 /// \pre with k_expiry_ticks: state.tick >= 0, every listed countdown >= 0 and
@@ -232,39 +233,49 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// With k_per_viewer, a form-0 agent decodes as publicAgentView of what was written
 /// (prev_position = position, drains 0, no aim target). If `owner_out` is non-null, writes the
 /// agent_id of the form-1 agent, or empty when there is none or the data lacks k_per_viewer.
-/// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, a `look.held` u16 with thrust code 3 or a set bit 11-15, an agent form byte other than
-/// 0/1 or a second form-1 agent record (k_per_viewer), with k_expiry_ticks a negative tick, a
-/// countdown whose written value is non-zero and at most T, or a half-rate countdown whose written
-/// value minus T is odd, a `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`,
-/// a negative decoded `AgentLive::vitals.spawn_hold_remaining_ns`, `overcharge_remaining_ns` or
-/// `jump_cooldown_remaining`, an out-of-range team byte (the `checkedTeam` check shared by
-/// `AgentSpawn::team_id`, `DeployableSpawn::team_id` and
-/// `ProjectileSpawn::owner_team`), a `AgentLive::look.aim_target` presence byte other than 0/1,
-/// a `AgentLive::look.laser_mark` presence byte other than 0/1,
-/// a decoded `AgentLive::look.view_pitch` or
-/// `AgentLive::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
-/// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
-/// `DeployableLive::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
-/// `AgentLive::grapple.phase` at/past `k_grapple_phase_count`, a `grapple.target` at/past
-/// `k_grapple_target_kind_count`, a negative `grapple.attach_length_mm` or
-/// `grapple.remaining_ns`, a `grapple.pivot_count` above `k_rope_max_pivots`, a live pivot's
-/// `kind` at/past `k_rope_pivot_kind_count`, `winding` outside {-1, 0, 1} or negative
-/// `wrapped_urad`, a presentation's `previous_slot` at/past
-/// `k_inventory_slot_count`, a `DeployableSpawn::payload` other than
-/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `AgentSpawn::arm_weapon`
-/// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
-/// from a decoded `arm_item` other than `k_flag`, a `ProjectileSpawn::weapon`
-/// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
-/// projectile: `k_none`, melee, the protector), any i64 length component (a point,
-/// an attach offset) beyond `k_max_wire_coordinate_mm`, any i64 velocity component beyond
-/// `k_max_wire_speed_mm_s`, a `ProjectileState` with `weapon ==
-/// k_flag_throw` whose `id` does not have bit 62 set and bit 63 clear (not a `flagProjectileId`,
-/// physics/flag.hpp), a shockwave part's `ShockwaveHits::agent_count` above
-/// `weapon::k_shockwave_max_pushes` or `flag_count` above `k_max_teams`, an
-/// `Explosion::source_weapon` at/past `weapon::WeaponType::k_count` or without a
-/// `weapon::Explosion`, or any read past the end of `bytes` -- the decode path assumes
-/// hostile/corrupt input and never trusts a wire-supplied count, length, or duration.
+/// @throws std::runtime_error on:
+///   - a bad magic/version
+///   - an implausible element count
+///   - a `look.held` u16 with thrust code 3 or a set bit 11-15
+///   - an agent form byte other than 0/1 or a second form-1 agent record (k_per_viewer)
+///   - with k_expiry_ticks: a negative tick, a countdown written non-zero and at most T, or a half-
+///     rate countdown whose written value minus T is odd
+///   - a `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`
+///   - a negative decoded `AgentLive::vitals.spawn_hold_remaining_ns`, `overcharge_remaining_ns` or
+///     `jump_cooldown_remaining`, a negative flag `return_remaining_ns` or a negative
+///     `SessionRules::flag_return_ns`, with a message naming the field
+///   - an out-of-range team byte (the `checkedTeam` check shared by `AgentSpawn::team_id`,
+///     `DeployableSpawn::team_id` and `ProjectileSpawn::owner_team`)
+///   - a `AgentLive::look.aim_target` presence byte other than 0/1
+///   - a `AgentLive::look.laser_mark` presence byte other than 0/1
+///   - a decoded `AgentLive::look.view_pitch` or `AgentLive::melee.swing_pitch` outside
+///     `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]` (both share
+///     `checkedViewPitch`'s range check)
+///   - a decoded `DeployableLive::burst_remaining` above `Protector::burst_shots_after_target_lost`
+///   - a deployable `half_extents` component <= 0 after decoding
+///   - a `AgentLive::grapple.phase` at/past `k_grapple_phase_count`, a `grapple.target` at/past
+///     `k_grapple_target_kind_count`, a negative `grapple.attach_length_mm` or
+///     `grapple.remaining_ns`, a `grapple.pivot_count` above `k_rope_max_pivots`, a live pivot's
+///     `kind` at/past `k_rope_pivot_kind_count`, `winding` outside {-1, 0, 1} or negative
+///     `wrapped_urad`
+///   - a presentation's `previous_slot` at/past `k_inventory_slot_count`
+///   - a `DeployableSpawn::payload` other than `k_explosive`, `k_impulse` or `k_shock`
+///     (`armThrowPayloads()`)
+///   - a `AgentSpawn::arm_weapon` at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or
+///     whose `armItemForWeapon` differs from a decoded `arm_item` other than `k_flag`
+///   - a `ProjectileSpawn::weapon` at/past `weapon::WeaponType::k_count` or whose body is `k_none`
+///     (a weapon that fires no projectile: `k_none`, melee, the protector)
+///   - any i64 length component (a point, an attach offset) beyond `k_max_wire_coordinate_mm`
+///   - any i64 velocity component beyond `k_max_wire_speed_mm_s`
+///   - a `ProjectileState` with `weapon == k_flag_throw` whose `id` does not have bit 62 set and
+///     bit 63 clear (not a `flagProjectileId`, physics/flag.hpp)
+///   - a shockwave part's `ShockwaveHits::agent_count` above `weapon::k_shockwave_max_pushes` or
+///     `flag_count` above `k_max_teams`
+///   - an `Explosion::source_weapon` at/past `weapon::WeaponType::k_count` or without a
+///     `weapon::Explosion`
+///   - any read past the end of `bytes`
+/// The decode path assumes hostile/corrupt input and never trusts a wire-supplied count, length,
+/// or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr,
                                  WorldPresentation* presentation_out = nullptr,

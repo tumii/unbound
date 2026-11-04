@@ -917,7 +917,6 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
 
 // End to end: three joiners that joined at different ticks (different full/lean phases) share
 // one host pass; each acks every snapshot and every one decodes as its own viewer's world.
-// ISSUE 26-11-04-09 Shared snapshot pass tests that may not exercise mixed phases or the raw rule
 TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwnViewerWorld) {
     GameMap const map = makeFlatMap();
     WorldState initial;
