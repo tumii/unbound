@@ -59,12 +59,12 @@ inline constexpr std::int64_t k_max_wire_speed_mm_s = std::int64_t{1} << 31;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
 ///   `AgentLoadout` follows its state. Without it, decoded agents carry a value-initialised
 ///   loadout (`AgentLoadout{}`). `k_full` is projectiles | explosions | deployables and does NOT
-///   include `k_loadouts` (only the Welcome carries loadouts; `k_agent_loadouts` messages carry
-///   later changes). `k_presentation` (replay only: the recorder sets it, the network never does):
-///   a `WorldPresentation` follows the rubber patches (see `serializeWorldState`). `k_per_viewer`
-///   (network only): each agent record starts with a form byte (see `serializeWorldState`).
-///   `k_expiry_ticks` (network only): running countdowns are written as the tick they expire on
-///   (see `serializeWorldState`).
+///   include `k_loadouts` (the Welcome carries loadouts; `k_agent_loadouts` messages carry later
+///   changes and every agent's loadout after a Hello and after a map change). `k_presentation`
+///   (replay only: the recorder sets it, the network never does): a `WorldPresentation` follows the
+///   rubber patches (see `serializeWorldState`). `k_per_viewer` (network only): each agent record
+///   starts with a form byte (see `serializeWorldState`). `k_expiry_ticks` (network only): running
+///   countdowns are written as the tick they expire on (see `serializeWorldState`).
 enum class SnapshotSections : std::uint8_t {
     k_agents_only = 0,
     k_projectiles = 0b0001,
