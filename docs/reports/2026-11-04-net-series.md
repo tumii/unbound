@@ -90,3 +90,18 @@ MERGED a731b05, 554 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-7-compact-game-events (beside net-4, then net-5)
+
+Game events are varints of only the fields each kind carries (zigzag tick difference, owner-folded projectile id), at most 92 bytes instead of 106 fixed, 12 per datagram; replay format 4 → 5. Probe: server out 49,842 KB → 25,007 KB; the reviewer reproduced it (about 22,000 KB) and traced it to about 650 chaingun-driven events per second per client, whose absolute saving matches the plan's estimate while the share is larger because net-2 to net-4 had shrunk snapshots. `main` merged into the branch before review; mergeable at first review; one test-only round closed two test-contract gaps (explosion, despawn and bounce in the stepped smoke; per-kind typical sizes), no reviewer rerun.
+
+MERGED 32d6dfd, 555 unit + 2 smoke tests.
+
+- STATUS: touched: Current versions (replay 5), Netcode and prediction (game events bullet; bandwidth about 50 KB/s per client).
+- issues: unchanged: none.
+- PLAYTEST: touched: P-NET-24 gains the remote-sounds check.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: the net entry already lists `game_events.hpp`.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
