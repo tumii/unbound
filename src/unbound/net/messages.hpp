@@ -91,6 +91,7 @@ enum class MessageType : std::uint8_t {
     k_voice_call = 42,     ///< client -> server: one VoiceCall (reliable)
     k_voice_line = 43,     ///< server -> one recipient: one VoiceDelivery (reliable)
     k_match_summary = 44,  ///< server -> clients: one MatchSummary (reliable)
+    k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
     k_num_messages,        ///< always keep unnumbered at back
 };
 
@@ -335,6 +336,36 @@ std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 std::vector<std::byte> encodeDeltaSnapshot(
     std::int64_t base_tick_ns, std::vector<std::byte> const& delta,
     std::uint64_t actions_received = k_every_action_received);
+/// \brief The fixed header of a k_snapshot_part datagram (after its type byte).
+struct SnapshotPartHeader {
+    /// The snapshot's tick.
+    std::int64_t tick_ns = 0;
+    /// The baseline tick the part's delta is against; empty: against SnapshotRecords{}.
+    std::optional<std::int64_t> base_tick_ns;
+    /// As k_snapshot's actions_received.
+    std::uint64_t actions_received = k_every_action_received;
+    /// This part's index, below `count`.
+    std::uint8_t index = 0;
+    /// The number of parts of this tick, at least 1.
+    std::uint8_t count = 1;
+    bool operator==(SnapshotPartHeader const&) const = default;
+};
+/// \brief Bytes of a k_snapshot_part datagram before its delta.
+inline constexpr std::size_t k_snapshot_part_header_bytes = 28;
+/// \brief A k_snapshot_part datagram: the type byte, `i64 tick_ns`, `u8 has_base` (0 or 1),
+///   `i64 base_tick_ns` (0 when has_base is 0), `u64 actions_received`, `u8 index`, `u8 count`
+///   (little-endian, k_snapshot_part_header_bytes in all), then `delta` verbatim.
+/// \pre header.count >= 1 and header.index < header.count.
+std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
+                                          std::vector<std::byte> const& delta);
+/// \brief The header of a k_snapshot_part datagram.
+/// \throws std::runtime_error when the datagram is not k_snapshot_part, is shorter than
+///   k_snapshot_part_header_bytes, has has_base other than 0 or 1, count 0, or index >= count.
+[[nodiscard]] SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagram);
+/// \brief The delta of a k_snapshot_part datagram: every byte after the header (possibly none).
+/// \throws std::runtime_error as decodeSnapshotPartHeader.
+[[nodiscard]] std::vector<std::byte> decodeSnapshotPartDelta(
+    std::vector<std::byte> const& datagram);
 /// \brief A k_player_info datagram: `identity` without its `agent_id` (the server knows the
 ///   sender) -- r, g, b of `body_color`, r, g, b of `effect_color`, u8 name length, the name
 ///   truncated to `k_max_player_name_bytes`, u64 `uid` little-endian. Alpha is not sent.
