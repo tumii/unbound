@@ -361,3 +361,18 @@ MERGED d53582e, 568 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-20-loadouts-on-join (beside remote-thrown-flag)
+
+The host queues every agent's loadout as `k_agent_loadouts` on the joiner's reliable stream after a Hello and after a map change; the session and the stress client cache loadouts and re-apply them to every rebuilt client for agents the Welcome lacks. Mergeable at first review, no defects; one header-only round (the Hello order is "after the unreliable Welcome", a stale `serialization.hpp` sentence) plus the tester's tightened map-change order test and a closure test, not counted against the budget; no reviewer rerun (Doxygen and tests only, diff read by the orchestrator). The plan's three receiver-cache test bullets need a public seam the plan ruled out: filed 26-11-04-15 with the reviewer's reconnect-order hazard for net-21.
+
+MERGED 099ba59, 568 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (loadouts on join and map change, receiver cache).
+- issues: touched: filed low-26-11-04-15 with its code link.
+- PLAYTEST: unchanged: the plan names none (net-21 adds its own).
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
