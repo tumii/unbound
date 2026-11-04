@@ -37,6 +37,13 @@ class RoundLedger {
     ///   muzzle is the new first observation); its earlier ended entry stays listed until it ages
     ///   out. Rounds that end in the same observation are appended in ascending id order.
     void observe(WorldState const& world);
+    /// \brief Lists `round` as ended without it ever being observed (a remote round the
+    ///   reconstructor removed before publishing it).
+    /// \detail Inserted into ended() keeping ascending end_tick, after every listed round with the
+    ///   same end_tick. The next observe() drops it by the usual retention rule; reset() forgets
+    ///   it. An id already tracked or listed is still added (ids of unseen rounds are never
+    ///   observed).
+    void addEnded(EndedRound const& round);
     /// \brief Forgets everything, tracked and ended (map change, world reset, reconnect).
     void reset();
     /// \brief The ended rounds, oldest end first.
