@@ -1,12 +1,16 @@
 # Net series (2026-11-04)
 
-Next: D1, O1
+Next: D2, O2
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
 ## Decisions (taken without the developer)
 
+- D1: net-11's probe commit (key lines of both runs) was accepted below the tester's three commits rather than rerun on top; acceptance 5 asks for it in the last commit, its content meets every threshold.
+
 ## Open points (for the developer)
+
+- O1: `k_fields` doubles the host tick at 64 clients (Budget 35.7 % → 78.7 %, A/B on the same harness) for about 6 % less server out; the plan's rule (run a only) did not fire. Recommendation: plan the host memo of public entries (issue 26-11-04-08) before net-12, and key such rules on the 64-client run too.
 
 ## Plans
 
@@ -167,5 +171,26 @@ MERGED 47cfee8, 561 unit + 2 smoke tests.
 - KEYS: unchanged: no bindings.
 - MAP: touched: sync entry (`readSnapshotHead`, `agentRecordLayout`, `record_delta` deps and `k_fields`).
 - plan file: deleted.
-- worktree and branch: removal deferred until net-11's probe finishes (no Bazel beside a benchmark).
+- worktree and branch: removed after net-11's probe (no Bazel beside a benchmark).
 - journals: none.
+
+### PLAN-net-11-field-deltas-on-the-wire
+
+Every `k_delta_snapshot` now carries agent entries as field residuals (`k_fields`) on host and client, and the stress tally measures parts and entries with both heads kept. Probe: at 32 clients public entry 36.9 → 32.1 B, lean 1,211 → 1,056 B (multi-datagram 61 % → 6 %); at 64 lean 2,425 → 2,130 B, but host Budget 37.1 % → 78.1 % (O1, filed 26-11-04-08). Mergeable at first review, no fix round; nits: probe commit not last (D1), a `decodeRecordDelta` cross-coding sentence (folded into 26-11-04-07), a Doxygen reflow in `snapshot_baselines.hpp`, the tick-shift tally test could patch the head bytes directly.
+
+MERGED 0b8d720, 561 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (agent entries in `k_fields`, bandwidth and 64-client Budget).
+- issues: touched: filed low-26-11-04-08 with its code link; 26-11-04-07 gains item (c).
+- PLAYTEST: touched: P-NET-28.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved; the `record_delta` deps were recorded with net-10.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none (the coder's untracked probe outputs went with the worktree; key lines are in commit 65c6416, reruns in `generated/net11-probe/`).
+
+## Points of attention (net-10, net-11)
+
+- A plan's escalation rule keyed on the 32-client run missed a doubling at 64; size-and-cost rules should name both runs. An A/B against `main` on the same harness settled the cause in one run.
+- A worktree-isolated session refuses a compound git watcher; inside a worktree rely on the completion notice.
+- The tester judged gates through `tail`, so exit codes were the orchestrator's to check at merge.
