@@ -493,3 +493,28 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "controls_batch_smoke_test",
+    srcs = ["controls_batch_smoke_test.cc"],
+    deps = [
+        ":messages",
+        ":net",
+        ":reliable_stream",
+        "//src/unbound/client:game_client",
+        "//src/unbound/physics:sim",
+        "//src/unbound/server:game_host",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
