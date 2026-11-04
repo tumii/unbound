@@ -1,0 +1,3 @@
+# net-17 fix round 1 report
+
+Fixed in d19fd7c (on 69983ae): a revealed shield block already sampled (shield_blocked, same agent and hit tick) by a predicted or replayed step keeps its predicted stamp; others are stamped at present, forward-only. New private m_predicted_shield_blocks filled in notePredictedDamage, pruned at <= authoritative.tick. Dash stamp and damage-yaw rule unchanged. Doxygen shield-block bullet in presentation(): sets last_shield_block = present when no predicted or replayed step already sampled that hit's shield block (a shield_blocked sample of that agent at the tick *now.live.vitals.last_damage, which keeps its predicted stamp), and that moves it forward. Gates: run_tests 0, unused_deps 0, dependency-graph 0, check_docs_refs 0. No tests touched.
