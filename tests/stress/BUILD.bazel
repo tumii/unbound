@@ -1,21 +1,71 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 cc_library(
+    name = "link_conditioner",
+    srcs = ["link_conditioner.cpp"],
+    hdrs = ["link_conditioner.hpp"],
+    deps = ["//src/unbound/net:fragment"],
+)
+
+cc_library(
+    name = "traffic_tally",
+    srcs = ["traffic_tally.cpp"],
+    hdrs = ["traffic_tally.hpp"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+    ],
+)
+
+cc_library(
     name = "stress_client",
     srcs = ["stress_client.cpp"],
     hdrs = ["stress_client.hpp"],
     deps = [
+        ":link_conditioner",
+        ":traffic_tally",
         "//src/unbound/client:game_client",
         "//src/unbound/net",
+        "//src/unbound/net:fragment",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/physics:types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
         "//src/unbound/world",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/state:agent_identity",
+    ],
+)
+
+cc_test(
+    name = "link_conditioner_test",
+    srcs = ["link_conditioner_test.cc"],
+    deps = [
+        ":link_conditioner",
+        "//src/unbound/net:fragment",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "traffic_tally_test",
+    srcs = ["traffic_tally_test.cc"],
+    deps = [
+        ":traffic_tally",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/sync:varint",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -47,9 +97,11 @@ cc_binary(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":stress_client",
+        ":traffic_tally",
         "//src/unbound/app:session",
         "//src/unbound/config",
         "//src/unbound/net",
+        "//src/unbound/net:fragment",
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",

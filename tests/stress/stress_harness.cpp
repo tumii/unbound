@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -13,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/app/session.hpp"
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/platform/paths.hpp"
@@ -20,6 +23,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/stress_client.hpp"
+#include "tests/stress/traffic_tally.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -43,6 +47,7 @@ struct Args {
     double loss_pct = 0.0;
     std::string report_path;
     bool spectate = false;
+    bool tally = false;
 };
 
 Args parseArgs(int argc, char** argv) {
@@ -66,9 +71,145 @@ Args parseArgs(int argc, char** argv) {
             args.report_path = argv[++i];
         } else if (std::strcmp(argv[i], "--spectate") == 0) {
             args.spectate = true;
+        } else if (std::strcmp(argv[i], "--tally") == 0) {
+            args.tally = true;
         }
     }
     return args;
+}
+
+char const* messageTypeName(std::size_t type) {
+    using unbound::MessageType;
+    switch (static_cast<MessageType>(type)) {
+        case MessageType::k_snapshot:
+            return "snapshot";
+        case MessageType::k_delta_snapshot:
+            return "delta_snapshot";
+        case MessageType::k_reliable:
+            return "reliable";
+        case MessageType::k_reliable_ack:
+            return "reliable_ack";
+        case MessageType::k_pong:
+            return "pong";
+        case MessageType::k_welcome:
+            return "welcome";
+        case MessageType::k_roster:
+            return "roster";
+        case MessageType::k_stats:
+            return "stats";
+        case MessageType::k_session_info:
+            return "session_info";
+        case MessageType::k_hit_confirm:
+            return "hit_confirm";
+        case MessageType::k_spawn_markers:
+            return "spawn_markers";
+        case MessageType::k_match_state:
+            return "match_state";
+        case MessageType::k_sim_rules:
+            return "sim_rules";
+        case MessageType::k_chat_line:
+            return "chat_line";
+        case MessageType::k_match_event:
+            return "match_event";
+        case MessageType::k_join_refused:
+            return "join_refused";
+        case MessageType::k_team_assigned:
+            return "team_assigned";
+        case MessageType::k_agent_loadouts:
+            return "agent_loadouts";
+        case MessageType::k_action_verdicts:
+            return "action_verdicts";
+        case MessageType::k_game_events:
+            return "game_events";
+        case MessageType::k_damage_taken:
+            return "damage_taken";
+        case MessageType::k_voice_line:
+            return "voice_line";
+        case MessageType::k_server_info:
+            return "server_info";
+        default:
+            return "?";
+    }
+}
+
+char const* snapshotKindName(std::size_t kind) {
+    switch (static_cast<unbound::SnapshotKind>(kind)) {
+        case unbound::SnapshotKind::k_raw_full:
+            return "raw_full";
+        case unbound::SnapshotKind::k_raw_lean:
+            return "raw_lean";
+        case unbound::SnapshotKind::k_delta_full:
+            return "delta_full";
+        case unbound::SnapshotKind::k_delta_lean:
+            return "delta_lean";
+        case unbound::SnapshotKind::k_undecoded:
+            return "undecoded";
+    }
+    return "?";
+}
+
+void printTypeTable(char const* title, std::array<unbound::MessageTally, 256> const& table) {
+    std::int64_t total_bytes = 0;
+    std::vector<std::size_t> types;
+    for (std::size_t i = 0; i < table.size(); ++i) {
+        total_bytes += table[i].bytes;
+        if (table[i].messages > 0) types.push_back(i);
+    }
+    std::sort(types.begin(), types.end(),
+              [&table](std::size_t a, std::size_t b) { return table[a].bytes > table[b].bytes; });
+    std::printf("%s\n", title);
+    for (std::size_t type : types) {
+        std::printf("  %zu %s messages=%lld KB=%.1f share=%.1f%%\n", type, messageTypeName(type),
+                    static_cast<long long>(table[type].messages), table[type].bytes / 1024.0,
+                    total_bytes > 0 ? 100.0 * static_cast<double>(table[type].bytes) /
+                                          static_cast<double>(total_bytes)
+                                    : 0.0);
+    }
+}
+
+void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_ms, bool tally) {
+    printTypeTable("Received payload by type (all clients):", all.by_type);
+    printTypeTable("Inside reliable envelopes:", all.inner_by_type);
+    for (std::size_t k = 0; k < unbound::k_snapshot_kind_count; ++k) {
+        std::vector<std::size_t> const& sizes = all.snapshot_sizes[k];
+        if (sizes.empty()) continue;
+        double sum = 0.0;
+        std::size_t multi = 0;
+        std::size_t max = 0;
+        for (std::size_t size : sizes) {
+            sum += static_cast<double>(size);
+            if (size > unbound::k_max_whole_payload_bytes) ++multi;
+            max = std::max(max, size);
+        }
+        double const count = static_cast<double>(sizes.size());
+        std::printf(
+            "Snapshots %s: count=%zu mean=%.0f p50=%zu p95=%zu max=%zu datagrams/snapshot=%.2f "
+            "multi-datagram=%.1f%%\n",
+            snapshotKindName(k), sizes.size(), sum / count,
+            unbound::nearestRankPercentile(sizes, 0.5), unbound::nearestRankPercentile(sizes, 0.95),
+            max, static_cast<double>(all.snapshot_datagrams[k]) / count,
+            100.0 * static_cast<double>(multi) / count);
+    }
+    std::printf("Snapshot gaps: applied=%lld worst max gap=%.1f ms mean max gap=%.1f ms\n",
+                static_cast<long long>(all.snapshots_applied), all.max_snapshot_gap_ms,
+                mean_max_gap_ms);
+    if (!tally) return;
+    auto const& d = all.delta_part_bytes;
+    std::printf(
+        "Delta parts (with --tally): head=%.1f agents=%.1f projectiles=%.1f explosions=%.1f "
+        "deployables=%.1f "
+        "flags=%.1f rubber=%.1f tail=%.1f\n",
+        d[0] / 1024.0, d[1] / 1024.0, d[2] / 1024.0, d[3] / 1024.0, d[4] / 1024.0, d[5] / 1024.0,
+        d[6] / 1024.0, d[7] / 1024.0);
+    std::printf("Agent entries (with --tally): owner mean=%.1f n=%lld  public mean=%.1f n=%lld\n",
+                all.owner_entry_count > 0 ? static_cast<double>(all.owner_entry_bytes) /
+                                                static_cast<double>(all.owner_entry_count)
+                                          : 0.0,
+                static_cast<long long>(all.owner_entry_count),
+                all.public_entry_count > 0 ? static_cast<double>(all.public_entry_bytes) /
+                                                 static_cast<double>(all.public_entry_count)
+                                           : 0.0,
+                static_cast<long long>(all.public_entry_count));
 }
 
 #ifdef __linux__
@@ -155,9 +296,8 @@ int main(int argc, char** argv) {
         cfg.port = args.port;
         cfg.team_id = static_cast<std::uint8_t>((i % 2) + 1);
         cfg.suit = suits[i % 3];
-        cfg.artificial_ping_ms = args.ping_ms;
-        cfg.artificial_jitter_ms = args.jitter_ms;
-        cfg.artificial_loss_pct = args.loss_pct;
+        cfg.link = unbound::LinkConditions{args.ping_ms, args.jitter_ms, args.loss_pct};
+        cfg.tally = args.tally;
         cfg.input_seed = static_cast<std::uint32_t>(i * 1000);
         cfg.player_name = "bot_" + std::to_string(i);
         cfg.client_index = i;
@@ -240,14 +380,26 @@ int main(int argc, char** argv) {
     int total_deaths = 0;
     int total_snaps = 0;
     double worst_rtt = 0.0;
+    unbound::TrafficTally all_traffic;
+    double sum_max_gap_ms = 0.0;
+    int gap_clients = 0;
     for (int i = 0; i < args.num_clients; ++i) {
         auto const& m = clients[i].metrics();
+        all_traffic.merge(m.traffic);
+        if (m.traffic.snapshots_applied > 1) {
+            sum_max_gap_ms += m.traffic.max_snapshot_gap_ms;
+            ++gap_clients;
+        }
         total_deaths += m.deaths;
         total_snaps += m.snapshots_received;
         if (m.max_rtt_ms > worst_rtt) worst_rtt = m.max_rtt_ms;
     }
     std::printf("Clients: %d  Total deaths: %d  Total snapshots: %d  Worst RTT: %.1f ms\n",
                 args.num_clients, total_deaths, total_snaps, worst_rtt);
+    std::printf("Link: ping=%d ms jitter=%d ms loss=%.1f %%\n", args.ping_ms, args.jitter_ms,
+                args.loss_pct);
+    printTrafficSummary(all_traffic, gap_clients > 0 ? sum_max_gap_ms / gap_clients : 0.0,
+                        args.tally);
 
     if (!args.report_path.empty()) {
         std::printf("CSV report: %s\n", args.report_path.c_str());
