@@ -62,6 +62,8 @@ inline constexpr int k_stale_takeover_ticks = 100;
 ///   tick whose count since construction is a multiple of this, so every one of the six goes out at
 ///   least once in any window of this many consecutive ticks (roster and spawn markers also on
 ///   change, sim rules also on a phase flip). A lost datagram heals itself within this bound.
+///   k_spawn_markers goes to each peer as `spawnMarkersFor(peer)`, and to the record feed as
+///   `spawnMarkers()`.
 inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
 /// \brief The private line a refused forfeit (outside warmup) answers with.
@@ -510,9 +512,16 @@ class GameHost {
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request past the
     ///   team-pick check; a request refused for having no team pick records none), the
-    ///   k_spawn_markers payload. Each entry carries the holder's `agent_id` (k_ego_agent_id for
-    ///   the host itself) and current team alongside its marker -- never the marker alone.
+    ///   k_spawn_markers payload of the record feed. Each entry carries the holder's `agent_id`
+    ///   (k_ego_agent_id for the host itself, k_unspawned_agent_id for a joiner without an agent
+    ///   id) and current team alongside its marker -- never the marker alone.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
+
+    /// \brief The k_spawn_markers payload sent to the joiner at `peer`: spawnMarkers() without
+    ///   that joiner's own entry when it has no agent id (it cannot recognise an entry under
+    ///   k_unspawned_agent_id as its own); spawnMarkers() unchanged when it has one, or when no
+    ///   joiner is at `peer`.
+    [[nodiscard]] std::vector<SpawnMarkerEntryData> spawnMarkersFor(PeerId peer) const;
 
     /// \brief Scoreboard rows (per-agent stats) from the underlying GameServer, one per id
     ///   `GameServer::stats()` has an entry for -- what the k_stats broadcast carries.
@@ -553,7 +562,9 @@ class GameHost {
     ///   datagram as the host would broadcast it now, in this order: k_roster, k_spawn_markers,
     ///   k_stats, k_session_info, k_match_state, k_sim_rules. While on, the feed also gets:
     ///   - every datagram `tick()` broadcasts to all peers, whether or not any peer is connected
-    ///     (so each convergent type at least once every k_roster_rebroadcast_ticks ticks);
+    ///     (so each convergent type at least once every k_roster_rebroadcast_ticks ticks), with
+    ///     k_spawn_markers fed as `spawnMarkers()` whenever `tick()` sends the peers their
+    ///     `spawnMarkersFor(peer)`;
     ///   - per `tick()`, each k_agent_loadouts message it builds, one k_match_event per
     ///     `matchEvents()` entry, one k_match_summary per `matchSummaries()` entry, and the tick's
     ///     `toNetEvents(events())` followed by `bounceNetEvents(events().bounces)` as k_game_events
