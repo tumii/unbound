@@ -216,6 +216,191 @@ TEST(GameEventsCodecTest, PerDatagramBatchFitsOneWholeDatagramAndOneMoreDoesNot)
     EXPECT_GT(encodeReliable(1, encodeGameEvents(events)).size(), k_max_whole_payload_bytes);
 }
 
+// ---- the compact per-kind layout ---------------------------------------------------
+
+bool carriesId(NetEventKind k) { return k != NetEventKind::k_melee_swing; }
+bool carriesWeapon(NetEventKind k) {
+    return k != NetEventKind::k_attach && k != NetEventKind::k_melee_swing;
+}
+bool carriesPosition(NetEventKind k) { return k != NetEventKind::k_attach; }
+bool carriesVelocity(NetEventKind k) {
+    return k == NetEventKind::k_fire || k == NetEventKind::k_bounce;
+}
+bool carriesAttach(NetEventKind k) { return k == NetEventKind::k_attach; }
+
+// An event of `kind` with every field non-zero, then the fields `kind` does not carry zeroed when
+// `only_carried` (weapon k_none).
+NetGameEvent fullEvent(NetEventKind kind, bool only_carried) {
+    NetGameEvent e;
+    e.kind = kind;
+    e.tick = tickFromNanos(123'456'789);
+    e.owner = 9;
+    e.projectile_id = (std::uint64_t{9} << 32) | 4;
+    e.weapon = WeaponType::k_shotgun;
+    e.position = Vec3Point<ExactLength>{11 * mm, -22 * mm, 33 * mm};
+    e.velocity = Vec3<ExactSpeed>{-44 * (mm / s), 55 * (mm / s), -66 * (mm / s)};
+    e.attached_agent = 3;
+    e.attach_offset = Vec3<ExactLength>{7 * mm, -8 * mm, 9 * mm};
+    if (!only_carried) return e;
+    if (!carriesId(kind)) e.projectile_id = 0;
+    if (!carriesWeapon(kind)) e.weapon = WeaponType::k_none;
+    if (!carriesPosition(kind)) e.position = Vec3Point<ExactLength>{};
+    if (!carriesVelocity(kind)) e.velocity = {};
+    if (!carriesAttach(kind)) {
+        e.attached_agent = 0;
+        e.attach_offset = {};
+    }
+    return e;
+}
+
+TEST(GameEventsCodecTest, FieldsAKindDoesNotCarryDecodeAsZero) {
+    for (NetEventKind const kind : k_kinds) {
+        std::vector<NetGameEvent> const out =
+            decodeGameEvents(encodeGameEvents({fullEvent(kind, false)}));
+        ASSERT_EQ(out.size(), 1U);
+        expectSameEvent(out[0], fullEvent(kind, true));
+    }
+}
+
+TEST(GameEventsCodecTest, OwnersIdsAndComponentsAtTheirBoundsRoundTripForEveryKind) {
+    constexpr std::int64_t k_c = k_max_wire_coordinate_mm;
+    constexpr std::int64_t k_v = k_max_wire_speed_mm_s;
+    for (NetEventKind const kind : k_kinds) {
+        std::vector<NetGameEvent> in;
+        for (std::uint64_t const owner : {std::uint64_t{0}, std::uint64_t{127}, std::uint64_t{128},
+                                          std::uint64_t{UINT64_MAX}}) {
+            std::vector<std::uint64_t> ids;
+            for (std::uint64_t const n : {std::uint64_t{0}, std::uint64_t{127}, std::uint64_t{128},
+                                          std::uint64_t{0xFFFF'FFFF}}) {
+                ids.push_back((owner << 32) | n);
+            }
+            ids.push_back((std::uint64_t{1} << 62) | 5);  // a flag id
+            ids.push_back(0);
+            for (std::size_t i = 0; i < ids.size(); ++i) {
+                std::int64_t const sign = i % 2 == 0 ? 1 : -1;
+                NetGameEvent e = fullEvent(kind, false);
+                e.owner = owner;
+                e.projectile_id = ids[i];
+                e.position = Vec3Point<ExactLength>{sign * k_c * mm, -sign * k_c * mm, 0 * mm};
+                e.velocity =
+                    Vec3<ExactSpeed>{-sign * k_v * (mm / s), sign * k_v * (mm / s), 1 * (mm / s)};
+                e.attach_offset = Vec3<ExactLength>{sign * k_c * mm, 0 * mm, -sign * k_c * mm};
+                NetGameEvent const want = [&] {
+                    NetGameEvent w = e;
+                    if (!carriesId(kind)) w.projectile_id = 0;
+                    if (!carriesWeapon(kind)) w.weapon = WeaponType::k_none;
+                    if (!carriesPosition(kind)) w.position = Vec3Point<ExactLength>{};
+                    if (!carriesVelocity(kind)) w.velocity = {};
+                    if (!carriesAttach(kind)) {
+                        w.attached_agent = 0;
+                        w.attach_offset = {};
+                    }
+                    return w;
+                }();
+                in.push_back(want);
+            }
+        }
+        std::vector<NetGameEvent> const out = decodeGameEvents(encodeGameEvents(in));
+        ASSERT_EQ(out.size(), in.size());
+        for (std::size_t i = 0; i < in.size(); ++i) {
+            SCOPED_TRACE(testing::Message() << "kind " << static_cast<int>(kind) << " event " << i);
+            expectSameEvent(out[i], in[i]);
+        }
+    }
+}
+
+TEST(GameEventsCodecTest, TicksRisingEqualFallingAndExtremeRoundTrip) {
+    std::vector<std::int64_t> const ticks{0,          10'000'000, 20'000'000, 20'000'000,
+                                          30'000'000, 5'000'000,  INT64_MIN,  INT64_MAX,
+                                          INT64_MIN,  -1,         INT64_MAX,  0};
+    std::vector<NetGameEvent> in;
+    for (std::size_t i = 0; i < ticks.size(); ++i) {
+        NetGameEvent e = fullEvent(k_kinds[i % std::size(k_kinds)], true);
+        e.tick = tickFromNanos(ticks[i]);
+        in.push_back(e);
+    }
+    std::vector<NetGameEvent> const out = decodeGameEvents(encodeGameEvents(in));
+    ASSERT_EQ(out.size(), in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) expectSameEvent(out[i], in[i]);
+}
+
+TEST(GameEventsCodecTest, TheHeaderIsSixBytes) {
+    EXPECT_EQ(k_game_events_header_bytes, 6U);
+    EXPECT_EQ(encodeGameEvents({}).size(), k_game_events_header_bytes);
+    EXPECT_EQ(encodeGameEvents({}, 0xFFFF'FFFFU).size(), k_game_events_header_bytes);
+}
+
+// All-zero events at tick 0: every varint one byte, so each kind's size is its documented field
+// list -- kind, tick, owner, then fire/bounce id, weapon, 3 + 3; explosion/despawn id, weapon, 3;
+// attach id, agent, 3; melee swing 3.
+TEST(GameEventsCodecTest, EachKindWritesOnlyItsDocumentedFields) {
+    auto const size_of = [](NetEventKind kind) {
+        NetGameEvent e;
+        e.kind = kind;
+        return encodeGameEvents({e}).size() - k_game_events_header_bytes;
+    };
+    EXPECT_EQ(size_of(NetEventKind::k_fire), 3U + 1 + 1 + 3 + 3);
+    EXPECT_EQ(size_of(NetEventKind::k_bounce), 3U + 1 + 1 + 3 + 3);
+    EXPECT_EQ(size_of(NetEventKind::k_explosion), 3U + 1 + 1 + 3);
+    EXPECT_EQ(size_of(NetEventKind::k_despawn), 3U + 1 + 1 + 3);
+    EXPECT_EQ(size_of(NetEventKind::k_attach), 3U + 1 + 1 + 3);
+    EXPECT_EQ(size_of(NetEventKind::k_melee_swing), 3U + 3);
+}
+
+// A worst-case event of each kind (every varint 10 bytes): fire and bounce take exactly
+// k_max_game_event_wire_bytes, the others less.
+TEST(GameEventsCodecTest, OnlyFireAndBounceReachTheWorstCaseSize) {
+    for (NetEventKind const kind : k_kinds) {
+        NetGameEvent e = worstCaseFire();
+        e.kind = kind;
+        e.attached_agent = UINT64_MAX;
+        e.attach_offset = Vec3<ExactLength>{INT64_MIN * mm, INT64_MIN * mm, INT64_MIN * mm};
+        NetGameEvent first;  // tick 0, so e's tick difference is INT64_MIN
+        first.kind = NetEventKind::k_melee_swing;
+        std::size_t const first_size = encodeGameEvents({first}).size();
+        std::size_t const size = encodeGameEvents({first, e}).size() - first_size;
+        if (kind == NetEventKind::k_fire || kind == NetEventKind::k_bounce) {
+            EXPECT_EQ(size, k_max_game_event_wire_bytes) << static_cast<int>(kind);
+        } else {
+            EXPECT_LT(size, k_max_game_event_wire_bytes) << static_cast<int>(kind);
+        }
+    }
+}
+
+TEST(GameEventsCodecTest, DecodeRejectsEveryTruncationOfAMixedBatch) {
+    std::vector<NetGameEvent> in;
+    for (NetEventKind const kind : k_kinds) in.push_back(fullEvent(kind, true));
+    std::vector<std::byte> const dg = encodeGameEvents(in);
+    for (std::size_t n = 0; n < dg.size(); ++n) {
+        std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(n));
+        EXPECT_THROW((void)decodeGameEvents(cut), std::runtime_error) << n << " bytes";
+    }
+}
+
+// The owner varint follows the kind byte and the one-byte tick difference of a tick-0 event.
+std::vector<std::byte> withOwnerVarint(std::vector<std::byte> const& varint) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_melee_swing;
+    std::vector<std::byte> dg = encodeGameEvents({e});
+    std::size_t const owner_at = k_header + 2;
+    dg.erase(dg.begin() + static_cast<std::ptrdiff_t>(owner_at),
+             dg.begin() + static_cast<std::ptrdiff_t>(owner_at + 1));
+    dg.insert(dg.begin() + static_cast<std::ptrdiff_t>(owner_at), varint.begin(), varint.end());
+    return dg;
+}
+
+TEST(GameEventsCodecTest, DecodeRejectsAnOwnerVarintLongerThanTenBytesOrAboveUint64Max) {
+    std::vector<std::byte> ten(9, std::byte{0xFF});
+    ten.push_back(std::byte{0x01});
+    EXPECT_EQ(decodeGameEvents(withOwnerVarint(ten)).at(0).owner, UINT64_MAX);
+    std::vector<std::byte> eleven(10, std::byte{0x80});
+    eleven.push_back(std::byte{0x00});
+    EXPECT_THROW((void)decodeGameEvents(withOwnerVarint(eleven)), std::runtime_error);
+    std::vector<std::byte> above(9, std::byte{0xFF});
+    above.push_back(std::byte{0x02});
+    EXPECT_THROW((void)decodeGameEvents(withOwnerVarint(above)), std::runtime_error);
+}
+
 // ---- k_bounce (record-only) -------------------------------------------------------
 
 BounceEvent bounceOf(std::size_t i) {
