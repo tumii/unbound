@@ -99,6 +99,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "varint_test",
+    srcs = ["varint_test.cc"],
+    deps = [
+        ":varint",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A serialized WorldState cut into a head, keyed per-element records and a tail
 # (the unit the record delta works on). Dependency-free.
 cc_library(
