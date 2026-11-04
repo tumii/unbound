@@ -4,9 +4,11 @@
 #include <array>
 #include <bit>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
+#include "src/unbound/sync/controls_batch.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -56,7 +58,7 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
 }
 
 std::vector<std::byte> encodeInputs(std::vector<PlayerControls> const& controls) {
-    return withType(MessageType::k_inputs, serializePlayerControls(controls));
+    return withType(MessageType::k_inputs, encodeControlsBatch(controls));
 }
 
 std::vector<std::byte> encodeSnapshot(WorldState const& world, SnapshotSections sections,
@@ -144,7 +146,7 @@ std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram)
 
 std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_inputs);
-    return deserializePlayerControls(payloadOf(datagram, 1));
+    return decodeControlsBatch(std::span<std::byte const>(datagram).subspan(1));
 }
 
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram, SnapshotSections* sections_out,
