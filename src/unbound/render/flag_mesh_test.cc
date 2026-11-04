@@ -265,28 +265,48 @@ TEST(CoreFlagMeshTest, EachArmStraightPartCarriesThreeStripeGroups) {
     float const quarter = barWidth() / 4.0f;
     for (float side : {1.0f, -1.0f}) {
         float const at = side * quarter;
-        // The arm's axis: the centroid of its tube's surface crossing x = +-W/4.
-        double cy = 0.0;
-        double cz = 0.0;
-        int n = 0;
-        for (EntityVertex const& v : verticesOfTrianglesCrossing(mesh, 0, at, false)) {
-            cy += v.position[1];
-            cz += v.position[2];
-            ++n;
-        }
-        ASSERT_GT(n, 0);
-        auto const axis_y = static_cast<float>(cy / n);
-        auto const axis_z = static_cast<float>(cz / n);
+        float const axis_y = poleHeight();
+        float const axis_z = 0.0f;
         std::vector<float> angles;
         for (EntityVertex const& v : verticesOfTrianglesCrossing(mesh, 0, at, true)) {
             angles.push_back(degreesAround(v.position[2] - axis_z, v.position[1] - axis_y));
         }
         SCOPED_TRACE(side);
-        // The header states no width for the arm groups; a stripe's own section spans a wider
-        // angle on the thin arm, so a group is anything nearer its centre than a quarter of
-        // the 120 degree spacing would allow to be confused with the next.
-        expectAngularGroups(angles, {90.0f, 210.0f, 330.0f}, 30.0f);
+        expectAngularGroups(angles, {90.0f, 210.0f, 330.0f}, 13.0f);
     }
+}
+
+TEST(CoreFlagMeshTest, ArmsLeaveThePoleTopInsideItsRadius) {
+    float const pole_top = poleHeight() - k_core_flag_bend_radius_mm;
+    std::array<bool, 2> root{};
+    for (EntityVertex const& v : buildFlagMesh(Faction::k_core).vertices) {
+        if (isEmissive(v) || std::fabs(v.position[1] - pole_top) > 1.0f) {
+            continue;
+        }
+        EXPECT_LE(std::fabs(v.position[0]), poleRadius() + 0.5f) << "x " << v.position[0];
+        if (std::fabs(v.position[0]) >= k_core_flag_split_gap_mm / 2.0f) {
+            root[v.position[0] > 0.0f ? 0 : 1] = true;
+        }
+    }
+    EXPECT_TRUE(root[0]);
+    EXPECT_TRUE(root[1]);
+}
+
+TEST(CoreFlagMeshTest, ArmsStandOutOfBothClothFacesAlongTheBar) {
+    float const cloth = static_cast<float>(toMillimetersF64(k_flag_patch_half_thickness_mm));
+    float front = 0.0f;
+    float back = 0.0f;
+    for (EntityVertex const& v : buildFlagMesh(Faction::k_core).vertices) {
+        if (isEmissive(v) || std::fabs(v.position[0]) < barWidth() / 4.0f) {
+            continue;
+        }
+        front = std::max(front, v.position[2]);
+        back = std::min(back, v.position[2]);
+    }
+    EXPECT_NEAR(front, k_core_flag_arm_half_depth_mm, 0.5f);
+    EXPECT_NEAR(back, -k_core_flag_arm_half_depth_mm, 0.5f);
+    EXPECT_GT(front, cloth);
+    EXPECT_LT(back, -cloth);
 }
 
 TEST(DeepFlagMeshTest, TonesArePrimaryOrEmissiveWithoutMail) {
@@ -335,23 +355,73 @@ TEST(DeepFlagMeshTest, ThePlatesGlowInward) {
 TEST(DeepFlagMeshTest, RingsGlowAtTheBarQuartersAndTips) {
     float const quarter = barWidth() / 4.0f;
     float const tip = barWidth() / 2.0f;
-    float const near = k_deep_flag_ring_length_mm;
+    float const len = k_deep_flag_ring_length_mm;
     std::array<bool, 2> at_quarter{};
     std::array<bool, 2> at_tip{};
     for (EntityVertex const& v : buildFlagMesh(Faction::k_deep).vertices) {
-        if (!isEmissive(v) ||
-            std::hypot(v.position[1] - poleHeight(), v.position[2]) > 2.0f * poleRadius()) {
+        float const ax = std::fabs(v.position[0]);
+        // Beyond the chevron plates every glowing vertex belongs to a ring.
+        if (!isEmissive(v) || ax <= k_deep_flag_chevron_half_span_mm) {
             continue;
         }
         std::size_t const s = v.position[0] > 0.0f ? 0 : 1;
-        float const ax = std::fabs(v.position[0]);
-        at_quarter[s] = at_quarter[s] || std::fabs(ax - quarter) <= near;
-        at_tip[s] = at_tip[s] || ax >= tip - 2.0f * near;
+        bool const q = ax >= quarter - len / 2.0f && ax <= quarter + len / 2.0f;
+        bool const t = ax >= tip - len && ax <= tip;
+        EXPECT_TRUE(q || t) << "x " << v.position[0];
+        at_quarter[s] = at_quarter[s] || q;
+        at_tip[s] = at_tip[s] || t;
     }
     EXPECT_TRUE(at_quarter[0]);
     EXPECT_TRUE(at_quarter[1]);
     EXPECT_TRUE(at_tip[0]);
     EXPECT_TRUE(at_tip[1]);
+}
+
+TEST(DeepFlagMeshTest, EachStandoffOverlapsItsPlateSeenAlongZ) {
+    EntityMeshData const mesh = buildFlagMesh(Faction::k_deep);
+    float const r = poleRadius();
+    float const plate = r + k_deep_flag_chevron_standoff_mm;
+    using Box = std::array<float, 4>;  // x lo, x hi, y lo, y hi
+    auto grow = [](Box& box, std::array<float, 3> const& p) {
+        box[0] = std::min(box[0], p[0]);
+        box[1] = std::max(box[1], p[0]);
+        box[2] = std::min(box[2], p[1]);
+        box[3] = std::max(box[3], p[1]);
+    };
+    for (float side : {1.0f, -1.0f}) {
+        SCOPED_TRACE(side);
+        Box plate_box{1e9f, -1e9f, 1e9f, -1e9f};
+        Box block_box = plate_box;
+        for (EntityVertex const& v : mesh.vertices) {
+            if (side * v.position[2] >= plate) {
+                grow(plate_box, v.position);
+            }
+        }
+        // The standoff: the faces bridging the pole's surface and the plate's inner face.
+        bool any_block = false;
+        for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+            float lo = 1e9f;
+            float hi = -1e9f;
+            float ax = 0.0f;
+            for (std::size_t k = 0; k < 3; ++k) {
+                auto const& p = mesh.vertices[mesh.indices[t + k]].position;
+                lo = std::min(lo, side * p[2]);
+                hi = std::max(hi, side * p[2]);
+                ax = std::max(ax, std::fabs(p[0]));
+            }
+            if (lo <= r + 1.0f && hi >= plate - 0.5f && ax <= k_deep_flag_chevron_half_span_mm) {
+                any_block = true;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    grow(block_box, mesh.vertices[mesh.indices[t + k]].position);
+                }
+            }
+        }
+        ASSERT_TRUE(any_block);
+        EXPECT_LT(block_box[0], plate_box[1]);
+        EXPECT_GT(block_box[1], plate_box[0]);
+        EXPECT_LT(block_box[2], plate_box[3]);
+        EXPECT_GT(block_box[3], plate_box[2]);
+    }
 }
 
 TEST(FlagSkinPatternTest, OnlyCoreWearsRoughSkin) {
