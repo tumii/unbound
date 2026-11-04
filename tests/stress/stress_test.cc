@@ -382,5 +382,66 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     std::printf("[stress_test] total deaths: %d\n", total_deaths);
 }
 
+// --- Traffic metrics and link conditions ---
+
+// Runs one client with `cfg` against a fresh host for `ticks` host ticks; nullopt without UDP.
+std::optional<StressClientMetrics> runOneClient(StressClientConfig cfg, TestHarness& h, int ticks) {
+    StressClient client(std::move(cfg));
+    std::atomic<bool> stop{false};
+    std::thread t([&] { client.run(stop); });
+    h.tickFor(ticks);
+    stop.store(true);
+    t.join();
+    return client.metrics();
+}
+
+std::int64_t snapshotBytes(TrafficTally const& traffic) {
+    return traffic.by_type[static_cast<std::uint8_t>(MessageType::k_snapshot)].bytes +
+           traffic.by_type[static_cast<std::uint8_t>(MessageType::k_delta_snapshot)].bytes;
+}
+
+TEST(StressClientTraffic, DefaultConditionsTallySnapshots) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    auto const m = runOneClient(h.clientConfig(suit::SuitType::k_medium), h, 300);
+    ASSERT_TRUE(m.has_value());
+    EXPECT_GT(snapshotBytes(m->traffic), 0);
+    EXPECT_GT(m->traffic.snapshots_applied, 0);
+    std::size_t sizes = 0;
+    for (auto const& v : m->traffic.snapshot_sizes) sizes += v.size();
+    EXPECT_EQ(sizes, static_cast<std::size_t>(m->snapshots_received));
+}
+
+TEST(StressClientTraffic, PingRaisesMeasuredRtt) {
+    TestHarness plain;
+    if (!plain.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    auto const fast = runOneClient(plain.clientConfig(suit::SuitType::k_medium), plain, 300);
+
+    TestHarness slow_host;
+    ASSERT_TRUE(slow_host.init(suit::SuitType::k_medium));
+    StressClientConfig cfg = slow_host.clientConfig(suit::SuitType::k_medium);
+    cfg.link.ping_ms = 200;
+    auto const slow = runOneClient(std::move(cfg), slow_host, 300);
+
+    ASSERT_TRUE(fast.has_value() && slow.has_value());
+    EXPECT_LT(fast->avg_rtt_ms, 200.0);
+    EXPECT_GE(slow->avg_rtt_ms, 200.0);
+}
+
+// A client on a lossy, delayed link still joins, plays and receives agent records.
+TEST(StressClientTraffic, LossyLinkStillReceivesAgents) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    StressClientConfig cfg = h.clientConfig(suit::SuitType::k_medium);
+    cfg.link = LinkConditions{.ping_ms = 60, .jitter_ms = 10, .loss_pct = 5.0};
+    cfg.tally = true;
+    auto const m = runOneClient(std::move(cfg), h, 500);
+    ASSERT_TRUE(m.has_value());
+    EXPECT_EQ(h.host->state().agents.size(), 1u) << "client did not spawn";
+    EXPECT_GT(m->ticks_played, 0);
+    EXPECT_GT(m->traffic.snapshots_applied, 0);
+    EXPECT_GT(m->traffic.owner_entry_count, 0) << "no owner agent entry in any delta";
+}
+
 }  // namespace
 }  // namespace unbound
