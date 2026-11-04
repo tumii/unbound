@@ -239,6 +239,7 @@ cc_library(
     deps = [
         ":hud_layout",
         "//src/unbound/overview",
+        "//unbound/common:angle",
         "//unbound/common:suit",
     ],
 )
