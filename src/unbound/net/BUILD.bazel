@@ -517,3 +517,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The client's snapshot-part intake: holds recent ticks' parts, decodes the newest usable one and
+# remembers complete ticks as baselines.
+cc_library(
+    name = "snapshot_intake",
+    srcs = ["snapshot_intake.cpp"],
+    hdrs = ["snapshot_intake.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        ":snapshot_baselines",
+    ],
+)
