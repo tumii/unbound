@@ -672,7 +672,7 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
         if (part.kind == BodyPartKind::k_head) {
             EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_primary),
                       m_layers[i].base.vertices.size());
-            EXPECT_EQ(m_layers[i].armor.vertices.empty(), !armorLayout(GetParam()).chin_shell);
+            EXPECT_TRUE(m_layers[i].armor.vertices.empty());
             EXPECT_EQ(toneCount(m, MeshTone::k_secondary), 0u);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
@@ -2323,7 +2323,7 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
                 EXPECT_EQ(emissive, 0u);
                 break;
             case BodyPartKind::k_head:
-                EXPECT_EQ(emissive, a.chin_shell ? 2u * shellGlowVertices(3, 3) : 0u);
+                EXPECT_EQ(emissive, 0u);
                 break;
             case BodyPartKind::k_foot:
                 EXPECT_EQ(emissive, a.boot_shell ? k_shell_glow_vertices : 0u);
@@ -2602,7 +2602,7 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
         bool const bare_pelvis = kind == BodyPartKind::k_pelvis && layout.pelvis_chevrons == 0 &&
                                  layout.hip_tasset_chevrons == 0;
         bool const bare_thigh = kind == BodyPartKind::k_thigh && layout.thigh_chevrons == 0;
-        bool const bare_head = kind == BodyPartKind::k_head && !layout.chin_shell;
+        bool const bare_head = kind == BodyPartKind::k_head;
         bool const empty = armourAlwaysEmpty(kind) || armourBareLimbOrNeck(kind) || bare_abdomen ||
                            bare_shoulder || bare_foot || bare_upper_arm || bare_pelvis ||
                            bare_thigh || bare_head;
@@ -3602,10 +3602,10 @@ TEST_P(HelmetStyleLayersTest, TheTwinDomesHeadIsTheStylesShellWithNoArmour) {
     EXPECT_EQ(toneCount(layers.base, MeshTone::k_secondary), 0u);
 }
 
-TEST_P(HelmetStyleLayersTest, TheDefaultHeadIsTheCompoundShellWithItsChinPlatesOnChinShellSuits) {
+TEST_P(HelmetStyleLayersTest, TheDefaultHeadIsTheCompoundShellWithoutArmour) {
     SuitPartMeshes const& layers = cachedLayers(GetParam())[head()];
     expectSameMesh(layers.base, buildHelmetShellMesh(GetParam()));
-    EXPECT_EQ(layers.armor.vertices.empty(), !armorLayout(GetParam()).chin_shell);
+    EXPECT_TRUE(layers.armor.vertices.empty());
 }
 
 TEST_P(HelmetStyleLayersTest, TheHelmetStyleChangesNoPartButTheHead) {
@@ -3734,127 +3734,6 @@ void expectGlowingShell(EntityMeshData const& m, std::size_t first, std::size_t 
     for (std::size_t v = first + inner + outer; v < first + inner + outer + 144; ++v) {
         EXPECT_EQ(paletteToneOf(m.vertices[v].tone), MeshTone::k_undersuit) << "standoff " << v;
     }
-}
-
-// --- the helmet's chin plates (suits with `chin_shell`) ---
-
-// One chin plate: a glowing `buildShellPlate` of 3 x 3 points, double layer, with standoffs.
-constexpr std::size_t k_chin_plate_vertices = shellPlateVertices(3, 3);
-constexpr std::size_t k_chin_plate_layer_vertices = k_chin_plate_vertices - 144;
-
-class ChinPlatesTest : public ::testing::TestWithParam<suit::SuitType> {
-   protected:
-    void SetUp() override {
-        if (!armorLayout(GetParam()).chin_shell) GTEST_SKIP() << "no chin shell";
-        std::span<BodyPart const> const body = suitCoreBody(GetParam());
-        std::size_t const head = partIndex(body, BodyPartKind::k_head);
-        ASSERT_LT(head, body.size());
-        m_armor = cachedLayers(GetParam())[head].armor;
-        m_joint = suitSkeleton(GetParam())
-                      .joint[static_cast<std::size_t>(
-                          bodyPartBones(BodyPartKind::k_head, body[head].side).bone)];
-    }
-    double shellOutside(std::size_t v) const {
-        V3 const p = bodyFramePoint(m_armor.vertices[v], m_joint);
-        return helmetShellOutsideMm(GetParam(), p[0], p[1], p[2]);
-    }
-    EntityMeshData m_armor;
-    FrameOffsetMm m_joint{};
-};
-
-INSTANTIATE_TEST_SUITE_P(EverySuit, ChinPlatesTest,
-                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
-                                           suit::SuitType::k_heavy));
-
-TEST(ChinPlatesSuitsTest, SomeShippedSuitHasAChinShell) {
-    bool any = false;
-    for (suit::SuitType const t :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        any = any || armorLayout(t).chin_shell;
-    }
-    EXPECT_TRUE(any);
-}
-
-TEST_P(ChinPlatesTest, TheArmourIsTwoDoubleLayerPlatesOnUndersuitStandoffs) {
-    ASSERT_EQ(m_armor.vertices.size(), 2 * k_chin_plate_vertices);
-    EXPECT_EQ(m_armor.indices.size(), m_armor.vertices.size());
-    for (std::size_t p = 0; p < 2; ++p) {
-        std::size_t const at = p * k_chin_plate_vertices;
-        for (std::size_t v = at + k_chin_plate_layer_vertices; v < at + k_chin_plate_vertices;
-             ++v) {
-            EXPECT_EQ(m_armor.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_undersuit))
-                << p << " " << v;
-        }
-    }
-    expectHardEdged(m_armor);
-}
-
-TEST_P(ChinPlatesTest, TheRightPlateComesFirstAndTheLeftIsItMirroredInX) {
-    ASSERT_EQ(m_armor.vertices.size(), 2 * k_chin_plate_vertices);
-    V3 right_sum{0, 0, 0};
-    V3 left_sum{0, 0, 0};
-    for (std::size_t v = 0; v < k_chin_plate_vertices; ++v) {
-        right_sum = add(right_sum, v3(m_armor.vertices[v].position));
-        left_sum = add(left_sum, v3(m_armor.vertices[k_chin_plate_vertices + v].position));
-    }
-    EXPECT_GT(right_sum[0], 0.0);
-    EXPECT_LT(left_sum[0], 0.0);
-    // Every vertex of one plate has a vertex of the other at its mirror image in x.
-    auto const worst_mirror_gap = [this](std::size_t from, std::size_t into) {
-        double worst = 0.0;
-        for (std::size_t v = 0; v < k_chin_plate_vertices; ++v) {
-            V3 p = v3(m_armor.vertices[from + v].position);
-            p[0] = -p[0];
-            double best = 1e18;
-            for (std::size_t w = 0; w < k_chin_plate_vertices; ++w) {
-                best = std::min(best, dist(p, v3(m_armor.vertices[into + w].position)));
-            }
-            worst = std::max(worst, best);
-        }
-        return worst;
-    };
-    EXPECT_LE(worst_mirror_gap(0, k_chin_plate_vertices), k_tol);
-    EXPECT_LE(worst_mirror_gap(k_chin_plate_vertices, 0), k_tol);
-}
-
-TEST_P(ChinPlatesTest, EachPlatesInnerFaceSitsTheSeatGapOutOnTheHelmetShell) {
-    ASSERT_EQ(m_armor.vertices.size(), 2 * k_chin_plate_vertices);
-    double const gs = mmOf(k_plate_seat_gap);
-    for (std::size_t p = 0; p < 2; ++p) {
-        SCOPED_TRACE(p);
-        std::size_t const at = p * k_chin_plate_vertices;
-        double plate_least = 1e18;
-        for (std::size_t v = at; v < at + k_chin_plate_layer_vertices; ++v) {
-            plate_least = std::min(plate_least, shellOutside(v));
-        }
-        // The cast points sit the gap out, unloosened; the rim's refined points lie on the chords
-        // between them, which sag into the helmet's curve by the amount the glow clause states.
-        std::span<BodyPart const> const body = suitCoreBody(GetParam());
-        V3 const centre = meshLocal(rfu(body[partIndex(body, BodyPartKind::k_head)].a), m_joint);
-        std::vector<V3> const grid =
-            shellInnerGrid(m_armor, at, 5, 5, [&](V3 const& q) { return sub(q, centre); });
-        for (std::size_t r : {0u, 2u, 4u}) {
-            for (std::size_t c : {0u, 2u, 4u}) {
-                V3 const body_p = bodyFramePoint(meshPoint(grid[(r * 5) + c]), m_joint);
-                expectSeatedAt(helmetShellOutsideMm(GetParam(), body_p[0], body_p[1], body_p[2]),
-                               gs, "chin plate cast point");
-            }
-        }
-        EXPECT_LE(plate_least, gs + 0.5);
-        EXPECT_GE(plate_least, gs - 3.6);
-    }
-}
-
-TEST_P(ChinPlatesTest, EveryChinVertexLiesBelowTheLowestOpticByAnOpticRadius) {
-    std::span<EyeOrb const> const optics = suitHelmetOptics(GetParam());
-    ASSERT_FALSE(optics.empty());
-    double lowest = 1e18;
-    for (EyeOrb const& o : optics) lowest = std::min(lowest, rfu(o.center)[2]);
-    double highest = -1e18;
-    for (EntityVertex const& v : m_armor.vertices) {
-        highest = std::max(highest, bodyFramePoint(v, m_joint)[2]);
-    }
-    EXPECT_LE(highest, lowest - mmOf(k_eye_orb_radius));
 }
 
 // --- the arm armour's seats, laps and the pauldron's bound ---
@@ -4948,8 +4827,6 @@ TEST_P(FacetedPlatesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
             case BodyPartKind::k_forearm:
             case BodyPartKind::k_shin:
                 return true;
-            case BodyPartKind::k_head:
-                return m.chin_shell;
             case BodyPartKind::k_foot:
                 return m.boot_shell;
             case BodyPartKind::k_abdomen:
@@ -5036,8 +4913,7 @@ TEST_P(FacetedPlatesTest, OnlyAShellButTheChestShellHasUndersuitStandoffs) {
         BodyPartKind const kind = body()[i].kind;
         bool const shell = (kind == BodyPartKind::k_shoulder_joint && plates().shoulder_shell) ||
                            (kind == BodyPartKind::k_shin && plates().shin_shell) ||
-                           (kind == BodyPartKind::k_foot && plates().boot_shell) ||
-                           (kind == BodyPartKind::k_head && plates().chin_shell);
+                           (kind == BodyPartKind::k_foot && plates().boot_shell);
         EXPECT_EQ(standoffs > 0u, shell);
     }
 }
@@ -5371,28 +5247,6 @@ TEST(FacetedPlatesLadderTest, AHeavierSuitHasAPieceWhereverALighterHasOne) {
     }
 }
 
-TEST_P(FacetedPlatesTest, TheChinPlatesAreTheSameWhateverHelmetIsDrawn) {
-    render::SuitMeshStyle style = k_faceted_style;
-    style.helmet = render::HelmetStyle::k_slit_visor;
-    auto const visor = buildSuitMeshes(GetParam(), style);
-    std::size_t const head = partIndex(body(), BodyPartKind::k_head);
-    expectSameMeshExactly(layers()[head].armor, visor[head].armor);
-}
-
-TEST_P(FacetedPlatesTest, TheChinPlatesSitOutsideTheMercHelmet) {
-    if (!plates().chin_shell) GTEST_SKIP() << "no chin plates";
-    std::size_t const head = partIndex(body(), BodyPartKind::k_head);
-    FrameOffsetMm const joint = jointOf(body()[head]);
-    for (EntityVertex const& v : layers()[head].armor.vertices) {
-        // The skirt's walls and back root into the helmet by design.
-        if (v.tone != k_primary_tone || v.normal[2] < 0.5f) continue;
-        V3 const p = bodyFramePoint(v, joint);
-        EXPECT_GE(
-            helmetStyleOutsideMm(GetParam(), render::HelmetStyle::k_slit_visor, p[0], p[1], p[2]),
-            -0.5);
-    }
-}
-
 TEST_P(FacetedPlatesTest, TwoCallsGiveIdenticalArmour) {
     auto const again = buildSuitMeshes(GetParam(), k_faceted_style);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -5540,24 +5394,6 @@ TEST(MercRidgeTest, TheChestShellsPeakStandsItsStackAboveThePlates) {
     double const layer = static_cast<double>(k_chest_shell_layer.numerical_value_in(mm));
     EXPECT_NEAR(shell - plate,
                 t + static_cast<double>(k_shell_gap.numerical_value_in(mm)) + (2.0 * layer), 0.01);
-}
-
-TEST(MercRidgeTest, TheChinPlatesPeakStandsItsSlabOffTheMercHelmet) {
-    suit::SuitType const suit = suit::SuitType::k_heavy;
-    std::size_t const i = heavyPartIndex(BodyPartKind::k_head);
-    BodyPart const& part = suitCoreBody(suit)[i];
-    FrameOffsetMm const joint =
-        suitSkeleton(suit)
-            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
-    double best = -1e18;
-    for (EntityVertex const& v : cachedFaceted(suit)[i].armor.vertices) {
-        V3 const p = bodyFramePoint(v, joint);
-        best = std::max(
-            best, helmetStyleOutsideMm(suit, render::HelmetStyle::k_slit_visor, p[0], p[1], p[2]));
-    }
-    double const stack = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm)) +
-                         (2.0 * static_cast<double>(k_chest_shell_layer.numerical_value_in(mm)));
-    EXPECT_GE(best, stack - 0.01);
 }
 
 TEST_P(FacetedPlatesTest, TheTorsoPiecesAreFlatFacetsAtLeastTheMinimumSlope) {
@@ -6482,13 +6318,12 @@ TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysThePlainFacetedOne) {
 
 // --- k_grown_muscle: the heavy's dome shells ---
 
-constexpr std::array<BodyPartKind, 5> k_dome_kinds = {
-    BodyPartKind::k_chest, BodyPartKind::k_shoulder_joint, BodyPartKind::k_shin,
-    BodyPartKind::k_foot, BodyPartKind::k_head};
+constexpr std::array<BodyPartKind, 4> k_dome_kinds = {BodyPartKind::k_chest,
+                                                      BodyPartKind::k_shoulder_joint,
+                                                      BodyPartKind::k_shin, BodyPartKind::k_foot};
 
-constexpr std::array<BodyPartKind, 4> k_cast_dome_kinds = {
-    BodyPartKind::k_chest, BodyPartKind::k_shoulder_joint, BodyPartKind::k_shin,
-    BodyPartKind::k_head};
+constexpr std::array<BodyPartKind, 3> k_cast_dome_kinds = {
+    BodyPartKind::k_chest, BodyPartKind::k_shoulder_joint, BodyPartKind::k_shin};
 
 constexpr suit::SuitType k_dome_suit = suit::SuitType::k_heavy;
 
@@ -6570,7 +6405,7 @@ TEST(CoreDomeShellTest, OnlyTheCoreHeavyHasShells) {
     }
 }
 
-TEST(CoreDomeShellTest, TheHeavyHasAShellExactlyOnItsEightDomedParts) {
+TEST(CoreDomeShellTest, TheHeavyHasAShellExactlyOnItsSevenDomedParts) {
     std::span<BodyPart const> const body = suitCoreBody(k_dome_suit);
     int shells = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -6578,7 +6413,7 @@ TEST(CoreDomeShellTest, TheHeavyHasAShellExactlyOnItsEightDomedParts) {
         EXPECT_EQ(!domeLayers()[i].shell.vertices.empty(), wearsDome(body[i].kind));
         if (!domeLayers()[i].shell.vertices.empty()) ++shells;
     }
-    EXPECT_EQ(shells, 8);
+    EXPECT_EQ(shells, 7);
 }
 
 TEST(CoreDomeShellTest, EachShellIsOneClosedOutwardDomeOfTheDocumentedGridAndTones) {
@@ -6765,19 +6600,6 @@ TEST(CoreDomeShellTest, EveryBootShellVertexStaysWithinTheBootBoxAcross) {
     for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
         EXPECT_GE(v.position[0], low - k_tol);
         EXPECT_LE(v.position[0], high + k_tol);
-    }
-}
-
-TEST(CoreDomeShellTest, EveryChinDomeVertexLiesTheGapBelowTheEyeDomes) {
-    double lower_edge = std::numeric_limits<double>::max();
-    for (HelmetDome const& dome : coreHelmetDomes(k_dome_suit)) {
-        lower_edge = std::min(lower_edge, dome.center[2] - dome.radius);
-    }
-    std::size_t const i = domePart(BodyPartKind::k_head);
-    ASSERT_FALSE(domeLayers()[i].shell.vertices.empty());
-    FrameOffsetMm const joint = domeJoint(suitCoreBody(k_dome_suit)[i]);
-    for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
-        EXPECT_LE(bodyFramePoint(v, joint)[2], lower_edge - k_core_dome_gap_mm + k_tol);
     }
 }
 
@@ -7226,16 +7048,6 @@ TEST_P(BuildSuitMeshesTest, TheBootShellGlowsOnItsBodySideAndItsRimOnly) {
     }
 }
 
-TEST_P(BuildSuitMeshesTest, BothChinPlatesGlowOnTheirBodySideAndTheirRimOnly) {
-    if (!armorLayout(GetParam()).chin_shell) GTEST_SKIP() << "no chin shell";
-    EntityMeshData const& m = m_layers[partIndex(body(), BodyPartKind::k_head)].armor;
-    for (std::size_t plate = 0; plate < 2; ++plate) {
-        SCOPED_TRACE(plate);
-        expectGlowingShell(m, plate * shellPlateVertices(3, 3), 3, 3,
-                           [](V3 const&) { return V3{0.0, 0.0, 1.0}; });
-    }
-}
-
 // The rim of one refined inner grid of `rows` x `cols` original points: the widest and narrowest
 // distance from an edge to its refined line, and the shortest chord between original neighbours.
 struct RimMeasure {
@@ -7292,7 +7104,7 @@ RimMeasure expectRimWithinItsCap(EntityMeshData const& m, std::size_t first, std
     return rim;
 }
 
-// A plate that is not the chin's takes the whole band as far as the cap lets it.
+// A shell plate takes the whole band as far as the cap lets it.
 void expectFullRim(EntityMeshData const& m, std::size_t first, std::size_t rows, std::size_t cols,
                    std::function<V3(V3 const&)> const& out) {
     RimMeasure const rim = expectRimWithinItsCap(m, first, rows, cols, out);
@@ -7336,18 +7148,6 @@ TEST_P(BuildSuitMeshesTest, EveryShellsRimHoldsItsChordCap) {
         if (part.kind == BodyPartKind::k_foot && a.boot_shell) {
             expectFullRim(m_layers[p].armor, 0, 4, 5, [](V3 const&) { return V3{0.0, 1.0, 0.0}; });
         }
-    }
-}
-
-TEST_P(ChinPlatesTest, EachPlatesRimIsNarrowerThanTheShellRimAndHoldsItsChordCap) {
-    ASSERT_EQ(m_armor.vertices.size(), 2 * k_chin_plate_vertices);
-    std::span<BodyPart const> const body = suitCoreBody(GetParam());
-    V3 const centre = meshLocal(rfu(body[partIndex(body, BodyPartKind::k_head)].a), m_joint);
-    for (std::size_t p = 0; p < 2; ++p) {
-        SCOPED_TRACE(p);
-        RimMeasure const rim = expectRimWithinItsCap(m_armor, p * k_chin_plate_vertices, 3, 3,
-                                                     [&](V3 const& q) { return sub(q, centre); });
-        EXPECT_LT(rim.widest, static_cast<double>(k_shell_rim_band_mm));
     }
 }
 
