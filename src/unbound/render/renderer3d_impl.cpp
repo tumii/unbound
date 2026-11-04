@@ -654,18 +654,24 @@ class Renderer3d final : public Renderer {
                                                                 static_cast<double>(m_ui.height)))
                 : 0.0f;
         hud_for_layout.slice_view = s.view_mode == ViewMode::k_side;
-        // ISSUE 26-10-29-18 Minimap heading of a followed remote uses its velocity
-        // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override):
-        // the ego's own mouselook yaw, only while the ego itself is the overview's viewer row (has
-        // a body, not following another agent -- a followed remote has no view yaw on the wire, so
-        // it keeps the velocity-derived heading regardless of this override).
-        hud_for_layout.viewer_heading_yaw_override = (playing && s.ego_has_body && !s.follow_active)
-                                                         ? std::optional<double>(s.look_heading_yaw)
-                                                         : std::nullopt;
-        hud_for_layout.viewer_fov_deg = (hud_for_layout.viewer_heading_yaw_override.has_value() &&
-                                         s.view_mode != ViewMode::k_side && !s.fly_active)
-                                            ? std::optional<double>(fov_deg)
-                                            : std::nullopt;
+        // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the
+        // ego's own mouselook yaw while the ego itself is the overview's viewer row (has a body,
+        // not following another agent), else the followed agent's replicated view yaw. The FOV
+        // rays stay on the ego's own view.
+        std::optional<double> const own_heading_yaw =
+            (playing && s.ego_has_body && !s.follow_active)
+                ? std::optional<double>(s.look_heading_yaw)
+                : std::nullopt;
+        std::optional<std::uint16_t> const followed_view_yaw =
+            (playing && s.follow_active)
+                ? std::optional<std::uint16_t>(s.follow_state.live.look.view_yaw)
+                : std::nullopt;
+        hud_for_layout.viewer_heading_yaw_override =
+            render::minimapViewerHeadingYaw(own_heading_yaw, followed_view_yaw);
+        hud_for_layout.viewer_fov_deg =
+            (own_heading_yaw.has_value() && s.view_mode != ViewMode::k_side && !s.fly_active)
+                ? std::optional<double>(fov_deg)
+                : std::nullopt;
         drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
 
         if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
