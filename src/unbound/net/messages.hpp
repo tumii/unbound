@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -519,8 +520,12 @@ std::uint32_t decodeWelcomeMapGeneration(std::vector<std::byte> const& datagram)
 ///   thrust_z outside {-1, 0, 1}, a view_pitch outside the view-pitch range, an aim-target
 ///   presence byte other than 0 (no aim point) or 1 (the point follows)).
 std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_snapshot datagram's world (deserializeWorldState of the bytes after the
+///   type byte and actions_received); `sections_out` and `owner_out` as deserializeWorldState's.
+/// \throws std::runtime_error on a wrong type tag or whatever deserializeWorldState rejects.
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
-                          SnapshotSections* sections_out = nullptr);
+                          SnapshotSections* sections_out = nullptr,
+                          std::optional<std::uint64_t>* owner_out = nullptr);
 /// \brief The actions-received marker of a k_snapshot datagram (throws like decodeSnapshot on a
 ///   wrong type or a cut-short header).
 std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagram);
