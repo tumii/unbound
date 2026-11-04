@@ -240,6 +240,8 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                              complete ? m_last_authoritative : previous_authoritative);
     if (!complete) {
         keepUncoveredAuthoritative(previous_authoritative);
+        // ISSUE 26-11-04-10 Uncovered agents replay from their predicted state on a partial
+        // snapshot tick
         m_world.agents.insert(m_world.agents.end(), uncovered.begin(), uncovered.end());
     }
     TickPoint const first_replayed = authoritative.tick + k_physics_tick_ns * ns;

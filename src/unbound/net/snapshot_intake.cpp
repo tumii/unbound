@@ -5,6 +5,7 @@
 
 namespace unbound {
 
+// ISSUE 26-11-04-11 Snapshot intake holds unbounded part bytes and re-creates forgotten ticks
 void SnapshotIntake::add(std::vector<std::byte> datagram) {
     SnapshotPartHeader const header = decodeSnapshotPartHeader(datagram);
     auto const held = m_ticks.find(header.tick_ns);

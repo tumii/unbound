@@ -210,3 +210,38 @@ MERGED 8c64a62, 561 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none (the coder's untracked probe outputs went with the worktree; key lines are in commit 64a1839).
+
+### PLAN-net-14-partial-snapshot-apply (beside net-13)
+
+`GameClient::applySnapshot` gained `complete`: an incomplete tick reconciles the agents it carries, keeps every other agent (state, carried controls, presentation) as predicted, puts back an uncovered agent the replay killed, and treats rounds as a lean. Two fix rounds within budget: round 1 fixed dropped presentation entries and vanishing killed agents; round 2 narrowed the header after the tester showed an uncovered local agent's replayed shots never land (its predicted state fails `action_gate`'s fresh-id check), so uncovered agents' replay effects are unspecified (filed 26-11-04-10). The reviewer's point that the owner record is not kept in part 0 went to the planner for net-15.
+
+MERGED 0688806, 561 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, new snapshot-parts bullet (partial apply).
+- issues: touched: filed low-26-11-04-10 with its code link.
+- PLAYTEST: unchanged: not reachable until net-15.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+### PLAN-net-13-snapshot-parts-codec (beside net-14)
+
+`sync` gained `encodeRecordDeltaParts`/`joinRecordParts` (parts of at most one datagram, each decodable alone; frame in part 0), `net` gained `k_snapshot_part`, `SnapshotBaselines::decodeParts` with `ReceivedSnapshot::complete`, and `net/snapshot_intake`; nothing is sent as parts yet. Mergeable at first review, no defects; one contract-gap round (`SnapshotIntake::add` checks disagreement before an already-held part), not counted against the budget; `main` (net-14) merged into the branch before that round's tests. Intake bounds and stale parts filed as 26-11-04-11 for net-15.
+
+MERGED 27b0a90, 563 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, new snapshot-parts bullet.
+- issues: touched: filed low-26-11-04-11 with its code link.
+- PLAYTEST: unchanged: nothing sent yet.
+- KEYS: unchanged: no bindings.
+- MAP: touched: net entry (`snapshot_intake.hpp`, parts decode), sync entry (parts).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+## Points of attention (net-12 to net-14)
+
+- A header sentence the orchestrator dictated in a fix brief ("effects are kept") was false; the tester's closure test caught it. Fix briefs should state behaviour the code has been read to have, not the behaviour wished for.
+- Two lanes with non-isolated testers and reviewers serialise on the session's worktree; with both coders isolated, coder rounds overlapped the other lane's tester and reviewer without trouble.
