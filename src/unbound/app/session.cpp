@@ -43,6 +43,7 @@
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/net/welcome.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
@@ -2503,7 +2504,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // Set when a re-Hello is sent while awaiting_map_welcome (the map-change k_session_info/
     // k_welcome pair was lost): GameHost::onHello resets that joiner's reliable-stream sequence
     // unconditionally, so the eventual k_welcome must reset ours too, exactly like a genuine
-    // reconnect -- see that Welcome case's own reliable.reset() comment.
+    // reconnect -- see the receive loop's reliable_restart_pending.
     bool map_wait_hello_sent = false;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
@@ -2838,9 +2839,23 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // which hands back the inner datagrams it completed, in order. The
         // switch below then dispatches reliable and unreliable arrivals alike.
         std::vector<std::vector<std::byte>> datagrams;
+        // While a reconnect's or a map-wait re-Hello's Welcome is outstanding, the host's
+        // reliable stream for us restarted at seq 1 but ours still holds the old delivered mark:
+        // an envelope met now would be dropped as a duplicate and acked cumulatively, so the host
+        // would retire it unseen. Such envelopes are skipped (unacked, so the host resends them),
+        // and the stream is reset at the Welcome itself, before anything after it is unwrapped.
+        bool reliable_restart_pending = connection_lost || map_wait_hello_sent;
         for (auto& [from, raw] : link.receive()) {
             last_server_datagram = std::chrono::steady_clock::now();
             try {
+                if (reliable_restart_pending && !raw.empty()) {
+                    MessageType const raw_type = messageType(raw);
+                    if (raw_type == MessageType::k_reliable) continue;
+                    if (raw_type == MessageType::k_welcome) {
+                        reliable.reset();
+                        reliable_restart_pending = false;
+                    }
+                }
                 reliable.unwrap(std::move(raw), &datagrams);
             } catch (std::exception const&) {
                 // Stray/garbage datagram on an open UDP port: ignore it.
@@ -2873,24 +2888,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         bool const was_reconnect = connection_lost;
                         bool const was_map_change =
                             std::exchange(awaiting_map_welcome, false) || new_generation;
-                        // Consumed unconditionally (never left stale-true) regardless of which
-                        // branch below actually resets `reliable` for it.
-                        bool const had_map_wait_hello = std::exchange(map_wait_hello_sent, false);
+                        // Consumed unconditionally (never left stale-true): the receive loop
+                        // above already reset `reliable` for it.
+                        map_wait_hello_sent = false;
                         if (connection_lost) {
                             std::printf("[net] reconnected\n");
                             connection_lost = false;
                             replay.clearLive();
-                            // Our Hello restarted the host's reliable sequence
-                            // at 1; keeping the delivered mark would reject
-                            // the whole new stream as duplicates.
-                            reliable.reset();
-                        } else if (had_map_wait_hello) {
-                            // The map-change Welcome/SessionInfo pair was lost, so we re-Helloed
-                            // while waiting (see the !client branch below) -- GameHost::onHello
-                            // restarts this joiner's reliable sequence exactly like a genuine
-                            // reconnect's Hello does, so ours must restart too.
-                            reliable.reset();
                         }
+                        // A reconnect's Hello, or a re-Hello while awaiting a map-change Welcome
+                        // (GameHost::onHello restarts this joiner's reliable
+                        // sequence exactly like a reconnect's Hello does), restarted the host's
+                        // reliable sequence at 1: the receive loop above already reset `reliable`
+                        // when it met this Welcome, so envelopes after it are judged afresh.
                         // Set, not raised: a reconnect may meet a restarted host whose map
                         // generation starts over.
                         event_generation = decodeWelcomeMapGeneration(datagram);
@@ -2911,7 +2921,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         reload_map_for(last_announced_map_name);
                         if (client) next_action_seq = client->nextActionSeq();
                         if (was_reconnect || was_map_change) agent_loadouts.clear();
-                        client.emplace(*active_map, local_id, world, k_input_log_capacity,
+                        // The Welcome carries only our own agent and the flags: within the same
+                        // session every other agent, deployable and rubber patch carries over
+                        // from the last snapshot, so nothing blinks out on a respawn.
+                        WorldState const rebuilt =
+                            client && !was_reconnect && !was_map_change
+                                ? mergeWelcomeWorld(world, client->lastSnapshot()
+                                                               ? *client->lastSnapshot()
+                                                               : client->state())
+                                : world;
+                        client.emplace(*active_map, local_id, rebuilt, k_input_log_capacity,
                                        next_action_seq);
                         restore_loadouts(world);
                         session_view.resetRounds();
