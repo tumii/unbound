@@ -185,6 +185,11 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
             }
         }
     }
+    std::map<std::uint64_t, AgentPresentation> uncovered_presentation;
+    for (PlayerState const& agent : uncovered) {
+        auto const it = m_presentation.agents.find(agent.spawn.agent_id);
+        if (it != m_presentation.agents.end()) uncovered_presentation.insert(*it);
+    }
     WorldState prior = std::move(m_world);
     std::vector<ProjectileState> saved_projectiles;
     std::vector<Explosion> saved_explosions;
@@ -265,7 +270,14 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         auto const it = std::ranges::find_if(m_world.agents, [&](PlayerState const& agent) {
             return agent.spawn.agent_id == before.spawn.agent_id;
         });
-        if (it != m_world.agents.end()) *it = before;
+        if (it != m_world.agents.end()) {
+            *it = before;
+        } else {
+            m_world.agents.push_back(before);
+        }
+    }
+    for (auto const& [id, presentation] : uncovered_presentation) {
+        m_presentation.agents[id] = presentation;
     }
     if (!full) {
         m_world.projectiles = std::move(saved_projectiles);
