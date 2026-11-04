@@ -27,6 +27,9 @@ Every plan of the 11-03/04 list has merged. Strictly in this order, one at a tim
 2. `PLAN-net-2-delta-every-snapshot.md` (normal). Amended in planning session 11-04b before it started: `SnapshotBaselines` decodes raw and delta snapshots through one `decode` call, and `remember` takes the decoded snapshot; "full" is a bit test, not mask equality. Net-3 and net-4 then need no client edit. P-NET-24.
 3. `PLAN-net-3-per-viewer-records.md` (normal): owner and public record forms in `sync`, and the owner on the client's baseline. Nothing on the wire.
 4. `PLAN-net-4-per-viewer-snapshots.md` (normal, server only): the host sends them. P-NET-25.
+5. `PLAN-net-5-wire-expiry-ticks.md` (normal): countdowns as expiry ticks on the wire. P-NET-26.
+
+Net-3's `ownerAgentRecord` was changed before it started to take `(state, sections, agent_id)`, because with net-5 a record depends on the snapshot's tick.
 
 ## Ranked (to plan next)
 
@@ -48,14 +51,14 @@ Decided with the developer:
 - Remote aim target leaves the live record (owner record and server recording keep it); the remote laser beam is cast locally from the carried look, and only `laser_mark` travels.
 - Projectile ids already are `agent_id << 32 | projectiles_spawned` (`world_step.cpp`); on the wire they narrow to (owner slot, counter varint).
 
-- Countdowns to deadlines: later, after the wire work (developer: "deadlines later, wire first"). Measured cost: 17 timer fields, about 70 production and 150 test files, and `//unbound/state:agent` has 497 of 1121 targets as dependents. In the per-viewer design it saves almost nothing on the wire.
+- Countdowns to deadlines in the sim: later and optional (developer: "deadlines later, wire first"). Measured cost: 17 timer fields, about 70 production and 150 test files, and `//unbound/state:agent` has 497 of 1121 targets as dependents. Net-5 takes its whole wire gain by writing countdowns as expiry ticks in serialization only, so what remains is code clarity.
 
 Series, in this order (the planner put the codec before the event fold: it is the largest cut, and it touches neither the sim nor prediction):
 1. `PLAN-net-1-record-delta-codec.md` **running** (normal): a keyed record XOR run-length delta in `sync`, nothing on the wire.
 2. `PLAN-net-2-delta-every-snapshot.md` **ready** (normal, after 1): every snapshot as a record delta against the acked baseline, with a shared host ring (closes 26-08-04-08). It fixes a defect found while planning: fulls are cached only as fulls, but clients ack mostly leans, so fulls go out raw almost always.
 3. `PLAN-net-3-per-viewer-records.md` **ready** (normal, after 2): `k_per_viewer`, owner form (whole agent) and public form. The owner-only fields after reading their users: `prev_position`, the two drain accumulators, `look.aim_target`. `projectiles_spawned` stays public (every viewer's heavy ballistic tilt and two-muzzle barrel pick read it), and so does `attach_work_mm_s` (a remote's attach hum). No snapshot version bump: bytes without the bit are unchanged, so replays and the kernel hash stay.
 4. `PLAN-net-4-per-viewer-snapshots.md` **ready** (normal, after 3, server only): the host sends them; the ring keeps one public set per kind plus owner records.
-5. Facts as events plus a client fold for remote timers (spectating, kill-cam); the public form then drops its timers. To plan.
+5. `PLAN-net-5-wire-expiry-ticks.md` **ready** (normal, after 4; sync plus one host constant): running countdowns (20 per agent, 2 per deployable, the flag return) written as their expiry tick under a new bit, so they cost nothing in a delta while running; exact on decode. Replaces "facts as events plus a client fold" (developer, session 11-04b: same bytes saved, no new events, no fold, no sim change, and spectators and the kill-cam keep exact timers).
 6. Transport: independent datagrams (26-10-26-03), projectiles out of snapshots, compact game events (106 B each; about 60 KB/s per client in the probe, estimated by subtracting the snapshot share from the total). To plan. Revisits raw snapshot sizes.
 7. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan.
 

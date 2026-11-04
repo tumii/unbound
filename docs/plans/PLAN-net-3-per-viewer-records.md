@@ -10,7 +10,7 @@ Third plan of the netcode series. It adds the per-viewer record forms in `sync` 
 
 ## Goal
 
-A snapshot can say "this agent is you" and send every other agent without the fields only its owner's own prediction reads. A remote's record gets smaller and its delta cheaper (each moving agent's `prev_position` changes every tick). This is also the mechanism the next plan of the series uses to keep timers off the public record (TARGET: server-authoritative multiplayer with snapshot correction; developer: 32 players now, nothing that blocks 64).
+A snapshot can say "this agent is you" and send every other agent without the fields only its owner's own prediction reads. A remote's record gets smaller and its delta cheaper (each moving agent's `prev_position` changes every tick). (TARGET: server-authoritative multiplayer with snapshot correction; developer: 32 players now, nothing that blocks 64).
 
 ## Scope
 
@@ -22,7 +22,7 @@ A snapshot can say "this agent is you" and send every other agent without the fi
   - `ReceivedSnapshot` gains `owner`; `SnapshotBaselines::decode` fills it and `remember` re-encodes with it, so a client's baseline equals what the host sent.
 - Out:
   - The host sending per-viewer snapshots (net-4).
-  - Any other field leaving the public record. Timers, magazines and cooldowns are the next plan's ("facts as events"). `projectiles_spawned` and `attach_work_mm_s` stay public (see "Field decisions").
+  - Any other field leaving the public record. Timers, magazines and cooldowns stay public; net-5 makes running countdowns free in a delta. `projectiles_spawned` and `attach_work_mm_s` stay public (see "Field decisions").
   - Roster slot indices on the wire: dropped from the series (see "Out of scope / follow-ups").
   - Spectators or a kill-cam getting the followed agent's owner record.
   - Any change to the bytes written without `k_per_viewer`.
@@ -97,13 +97,17 @@ enum class SnapshotSections : std::uint8_t {
 ///   everything else as given. Pure.
 [[nodiscard]] WorldState viewedBy(WorldState state, std::optional<std::uint64_t> owner);
 
-/// \brief The owner-form record of `agent` in a per-viewer snapshot with `sections`: key
-///   `agent.spawn.agent_id`, bytes the form byte 1 followed by the agent's record as written
-///   without k_per_viewer (its loadout only when `sections` has k_loadouts).
+/// \brief The owner-form record of the agent `agent_id` of `state` in a per-viewer snapshot with
+///   `sections`: key `agent_id`, bytes the form byte 1 followed by the agent's record as written
+///   without k_per_viewer (its loadout only when `sections` has k_loadouts); nullopt when no agent
+///   of `state` has that id.
 /// \detail Equals the agent's record in `snapshotRecords(state, sections | k_per_viewer, p,
-///   agent.spawn.agent_id)` for any `state` holding `agent`, so a host can serialize the public
-///   records once and put one owner record in per viewer.
-[[nodiscard]] SnapshotRecord ownerAgentRecord(PlayerState const& agent, SnapshotSections sections);
+///   agent_id)` (any presentation `p`), so a host can serialize the public records once and put
+///   one owner record in per viewer. Takes the whole state, not the agent, because a record may
+///   depend on more than the agent (the snapshot's tick).
+[[nodiscard]] std::optional<SnapshotRecord> ownerAgentRecord(WorldState const& state,
+                                                             SnapshotSections sections,
+                                                             std::uint64_t agent_id);
 ```
 
 `serializeWorldState`'s Doxygen gains a paragraph, and its signature and `snapshotRecords`' gain a last parameter `std::optional<std::uint64_t> owner = std::nullopt`:
@@ -180,7 +184,7 @@ struct ReceivedSnapshot {
 
 - `serializeWorldState(s, m)` without `k_per_viewer` is byte for byte what it was before this plan, whatever `owner` is passed (all existing sync, replay and kernel identity tests pass unchanged; `kernel_identity_test` keeps its hash).
 - For every mask `m` in {`k_full`, `k_agents_only | k_deployables`, `k_full | k_loadouts`} and every `owner` (empty, an agent's id, an id no agent has): `deserializeWorldState(serializeWorldState(s, m | k_per_viewer, nullptr, owner))` re-serialized without `k_per_viewer` equals `serializeWorldState(viewedBy(s, owner), m)`, and its `owner_out` is `owner` when an agent has that id, else empty.
-- `snapshotRecords(s, m | k_per_viewer, nullptr, v)` equals `snapshotRecords(s, m | k_per_viewer)` with the agent record keyed `v` replaced by `ownerAgentRecord(agent v, m)`.
+- `snapshotRecords(s, m | k_per_viewer, nullptr, v)` equals `snapshotRecords(s, m | k_per_viewer)` with the agent record keyed `v` replaced by `*ownerAgentRecord(s, m, v)`; `ownerAgentRecord(s, m, id)` is nullopt for an id no agent has.
 - A public record is shorter than the same agent's owner record by 33 bytes without an aim target and 57 bytes with one ("Format").
 - A 32-agent world stepped 5 ticks with every agent moving, jetting and aiming at a point that moves with it: `encodeRecordDelta` between its per-viewer records with no owner (before, after) is strictly smaller than between its records without `k_per_viewer` (test in `serialization_test.cc` or `record_delta_test.cc`). The commit message of step 1 quotes both sizes.
 - `SnapshotBaselines`: a per-viewer raw snapshot, decoded and remembered, is a base against which a per-viewer delta (owner record included) decodes exactly, and `decode` reports the owner.
@@ -236,7 +240,7 @@ Runs alone or beside any plan that does not edit `src/unbound/sync/` or `src/unb
 
 The series after this plan (order decided in the planning session):
 1. `PLAN-net-4-per-viewer-snapshots.md` (ready after this one): the host sends every joiner a per-viewer snapshot, its own agent in owner form.
-2. Facts as events: applied actions and sim-decided facts broadcast compactly; a client fold rebuilds remote timers for spectating and the kill-cam; then the public form drops the timers. To plan.
+2. `PLAN-net-5-wire-expiry-ticks.md` (ready after net-4): running countdowns written as their expiry tick, so they cost nothing in a delta. It replaces the former "facts as events plus a client fold" item (developer's choice); timers stay in the public form.
 3. Transport: independent datagrams instead of fragments (26-10-26-03), projectiles out of snapshots, compact game events (106 bytes each today). To plan.
 4. Remote extrapolation with carried controls (`carry-remote-presentation.md`). To plan. With it, a remote's drains feed its predicted energy; the snapshot's energy corrects it.
 5. Later: countdowns to deadlines (its own series).
