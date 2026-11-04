@@ -34,7 +34,7 @@ Written against `main` after net-2 and net-3; the names below are those plans' c
   - a non-first snapshot is a `k_delta_snapshot` against the acked tick's records of the recorded kind when the ring holds that tick and the datagram is shorter, else a raw `k_snapshot` (`joinSnapshotRecords` of the target records);
   - `changeMap` clears the ring and per joiner `last_acked_ns`, `sent`, `snapshots_sent`.
 - `Joiner::agent_id` (`game_host.hpp:572`) is empty until the joiner's first spawn and then stays for the session; respawns keep it (`game_host.cpp:808-816`, "first spawn: new id"). The listen host's own player is agent `k_ego_agent_id` (0) and is not a joiner. A dead agent is pruned from `WorldState::agents` until it respawns.
-- After net-3 (`sync/serialization.hpp`): `SnapshotSections::k_per_viewer`; `snapshotRecords(state, sections, presentation, owner)`; `ownerAgentRecord(agent, sections)`, equal to the owner's record in `snapshotRecords(state, sections | k_per_viewer, p, owner)`; `viewedBy(state, owner)`. `SnapshotBaselines::decode` reports `owner`, and `remember` re-encodes with it.
+- After net-3 (`sync/serialization.hpp`): `SnapshotSections::k_per_viewer`; `snapshotRecords(state, sections, presentation, owner)`; `ownerAgentRecord(state, sections, agent_id)` (nullopt when no agent has the id), equal to the owner's record in `snapshotRecords(state, sections | k_per_viewer, p, agent_id)`; `viewedBy(state, owner)`. `SnapshotBaselines::decode` reports `owner`, and `remember` re-encodes with it.
 - Both clients decide "full" by `(sections & k_full) == k_full` (net-2), so the extra bit keeps fulls full.
 - `GameClient` carries a remote's whole look from the newest snapshot (`client/game_client.hpp:140-158`); with public records a remote's carried `aim_target` is empty (net-3 "Field decisions").
 
@@ -42,7 +42,7 @@ Written against `main` after net-2 and net-3; the names below are those plans' c
 
 ### Host rule
 
-- Ring entry per cadence tick: `tick_ns`; `full` = `snapshotRecords(state, k_full | k_per_viewer)`; `lean` = `snapshotRecords(state, k_agents_only | k_deployables | k_per_viewer)` (no owner: every agent public); `owners` = `ownerAgentRecord(agent, k_full)` for every agent of the state whose id is some joiner's `agent_id`. The owner record does not depend on full or lean, because neither has `k_loadouts`.
+- Ring entry per cadence tick: `tick_ns`; `full` = `snapshotRecords(state, k_full | k_per_viewer)`; `lean` = `snapshotRecords(state, k_agents_only | k_deployables | k_per_viewer)` (no owner: every agent public); `owners` = `ownerAgentRecord(state, k_full | k_network_sections, id)` for every joiner `agent_id` it has a value for. The owner record does not depend on full or lean, because neither has `k_loadouts`. Name the mask the ring uses once (one constant or local in `game_host.cpp`, e.g. `k_network_sections = k_per_viewer`) and build the public sets as `k_full | k_network_sections` and `k_agents_only | k_deployables | k_network_sections`, so a later bit (net-5's) is one edit.
 - `sent` entries become `(tick_ns, kind, viewer)`, where `viewer` is the joiner's `agent_id` when the snapshot was sent (empty before its first spawn).
 - Records of (entry, kind, viewer): a copy of the entry's `full` or `lean`; when `viewer` is set and the entry holds an owner record for it, the agent record keyed `viewer` is replaced by that owner record. By net-3's relation this equals `snapshotRecords(state at that tick, kind | k_per_viewer, nullptr, viewer)`.
 - Target: the records of (this tick's entry, this snapshot's kind, the joiner's `agent_id` now). Base: the records of (the acked tick's entry, the kind and viewer `sent` recorded for it). Delta and raw choice as net-2.
@@ -121,7 +121,7 @@ Does not run beside a plan that edits `server/game_host.*`.
 
 ## Out of scope / follow-ups
 
-The series after this plan is listed in `PLAN-net-3-per-viewer-records.md`, "Out of scope / follow-ups": facts as events with a client fold (then the public form drops the timers), transport, remote extrapolation with carried controls, and later countdowns to deadlines. A spectator getting the followed agent's owner record would sit on top of this plan's host rule.
+The series after this plan is listed in `PLAN-net-3-per-viewer-records.md`, "Out of scope / follow-ups": wire expiry ticks for countdowns (net-5), transport, remote extrapolation with carried controls, and an optional sim-wide countdowns-to-deadlines refactor. A spectator getting the followed agent's owner record would sit on top of this plan's host rule.
 
 ## Open questions
 
