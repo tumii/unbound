@@ -198,6 +198,8 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:world",
