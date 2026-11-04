@@ -8439,6 +8439,7 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     return result;
 }
 
+// ISSUE 26-11-03-06 Tests that still break on a retune.
 TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndPushesHarderThanExplosive) {
     GameMap const map = makeFlatTestMap();
 
