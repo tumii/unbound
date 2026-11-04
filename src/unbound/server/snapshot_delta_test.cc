@@ -770,6 +770,7 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
     std::optional<ReceivedSnapshot> last;
     int applied = 0;
     int applied_deltas = 0;
+    bool applied_running_cooldown = false;
     for (int t = 0; t < 400; ++t) {
         PlayerInputState const input = egoInput(t);
         ASSERT_TRUE(input.controls.aim_target.has_value()) << "precondition: the client aims";
@@ -789,6 +790,13 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
             if (last && tick_ns <= toNanos(last->world.tick)) continue;
             bool const full =
                 (got->sections & SnapshotSections::k_full) == SnapshotSections::k_full;
+            EXPECT_TRUE(hasSection(got->sections, SnapshotSections::k_per_viewer));
+            EXPECT_TRUE(hasSection(got->sections, SnapshotSections::k_expiry_ticks));
+            if (PlayerState const* mine = agentById(got->world, my_id)) {
+                for (NanosecondI64 const c : mine->live.slots.cooldown_remaining) {
+                    applied_running_cooldown = applied_running_cooldown || c > 0 * ns;
+                }
+            }
             client.applySnapshot(got->world, full, got->actions_received);
             baselines.remember(*got);
             channel.send(encodeSnapshotAck(tick_ns));
@@ -801,6 +809,8 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
     ASSERT_TRUE(last.has_value());
     EXPECT_GE(2 * applied_deltas, applied) << applied_deltas << " deltas of " << applied;
     EXPECT_EQ(last->owner, std::optional<std::uint64_t>(my_id));
+    EXPECT_TRUE(applied_running_cooldown)
+        << "no applied snapshot had the client's agent with a running slot cooldown";
     Arrival final_arrival;
     final_arrival.decoded = last;
     EXPECT_TRUE(decodesAsViewedBy(final_arrival, history, my_id))
