@@ -268,6 +268,8 @@ std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
     put64(header.actions_received);
     out.push_back(static_cast<std::byte>(header.index));
     out.push_back(static_cast<std::byte>(header.count));
+    for (int i = 0; i < 4; ++i)
+        out.push_back(static_cast<std::byte>((header.map_generation >> (8 * i)) & 0xFFU));
     out.insert(out.end(), delta.begin(), delta.end());
     return out;
 }
@@ -283,10 +285,15 @@ SnapshotPartHeader decodeSnapshotPartHeader(std::vector<std::byte> const& datagr
     if (has_base > 1) throw std::runtime_error("net message: snapshot part has_base not 0 or 1");
     SnapshotPartHeader header;
     header.tick_ns = static_cast<std::int64_t>(u64At(datagram, 1));
-    if (has_base == 1) header.base_tick_ns = static_cast<std::int64_t>(u64At(datagram, 10));
+    std::uint64_t const base = u64At(datagram, 10);
+    if (has_base == 0 && base != 0)
+        throw std::runtime_error("net message: snapshot part without base has a base field");
+    if (has_base == 1) header.base_tick_ns = static_cast<std::int64_t>(base);
     header.actions_received = u64At(datagram, 18);
     header.index = u8_at(26);
     header.count = u8_at(27);
+    for (std::size_t i = 0; i < 4; ++i)
+        header.map_generation |= static_cast<std::uint32_t>(u8_at(28 + i)) << (8 * i);
     if (header.count == 0) throw std::runtime_error("net message: snapshot part count 0");
     if (header.index >= header.count)
         throw std::runtime_error("net message: snapshot part index not below count");

@@ -382,10 +382,11 @@ void StressClient::processDatagrams() {
                     std::uint32_t const generation = decodeWelcomeMapGeneration(datagram);
                     bool const new_generation = generation != m_event_generation;
                     m_event_generation = generation;
-                    // A new map restarts the host's clock and acks: held parts and baselines
-                    // are dead. Any other Welcome keeps them.
+                    // A new map restarts the host's clock and acks: the intake's new generation
+                    // forgets held parts and baselines and ignores old-map parts. Any other
+                    // Welcome keeps them.
+                    m_intake.setMapGeneration(generation);
                     if (new_generation) {
-                        m_intake.clear();
                         m_tally_parts.clear();
                         m_tally_records.clear();
                     }
@@ -491,6 +492,8 @@ void StressClient::processDatagrams() {
                     if (header.index == 0) traffic.parts_per_tick.push_back(header.count);
                     m_intake.add(datagram);
                     if (m_config.tally) {
+                        // ISSUE 26-11-04-13 Old-map part tests that do not isolate the generation
+                        // check
                         std::vector<std::vector<std::byte>>& held = m_tally_parts[header.tick_ns];
                         bool const duplicate = std::ranges::any_of(
                             held, [&header](std::vector<std::byte> const& part) {
