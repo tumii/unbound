@@ -284,6 +284,28 @@ cc_test(
 )
 
 cc_test(
+    name = "snapshot_delta_test",
+    srcs = ["snapshot_delta_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:snapshot_baselines",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "game_host_test",
     srcs = ["game_host_test.cc"],
     deps = [
