@@ -10,6 +10,7 @@
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/state/held_controls.hpp"
 
 // What an agent asks for and does in one tick, as pure data.
 namespace unbound {
@@ -62,6 +63,37 @@ struct PlayerControls {
     /// wire every tick; `step()` copies it into `AgentLook::aim_target`.
     std::optional<Vec3Point<ExactLength>> aim_target;
 };
+
+/// \brief The held levels of `controls`: each HeldControls member copied from the PlayerControls
+///   member of the same name. Pure.
+[[nodiscard]] inline HeldControls heldOf(PlayerControls const& controls) {
+    return HeldControls{.move_left = controls.move_left,
+                        .move_right = controls.move_right,
+                        .move_forward = controls.move_forward,
+                        .move_back = controls.move_back,
+                        .jet_held = controls.jet_held,
+                        .thrust_z = controls.thrust_z,
+                        .ski_held = controls.ski_held,
+                        .attach_held = controls.attach_held,
+                        .fire_held = controls.fire_held,
+                        .melee_held = controls.melee_held};
+}
+
+/// \brief `controls` with every HeldControls member replaced by `held`'s; tick, view, aim target
+///   and laser_held kept. `heldOf(withHeld(c, h)) == h` for every c and h. Pure.
+[[nodiscard]] inline PlayerControls withHeld(PlayerControls controls, HeldControls const& held) {
+    controls.move_left = held.move_left;
+    controls.move_right = held.move_right;
+    controls.move_forward = held.move_forward;
+    controls.move_back = held.move_back;
+    controls.jet_held = held.jet_held;
+    controls.thrust_z = held.thrust_z;
+    controls.ski_held = held.ski_held;
+    controls.attach_held = held.attach_held;
+    controls.fire_held = held.fire_held;
+    controls.melee_held = held.melee_held;
+    return controls;
+}
 
 /// \brief What the local keys asked for this tick: edges, the held throw level and the slot
 ///   selection. Never on the wire -- the sim decides actions from them.
