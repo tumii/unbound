@@ -427,3 +427,18 @@ MERGED 24ba3ff, 570 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-remote-short-rounds (beside spawn-reservation-identity)
+
+The reconstructor steps a round whose despawn or explosion arrives before it was published to that event and lists it in `unseenEnded()`; the joiner adds those as ended rounds (`RoundLedger::addEnded`, `addEndedRounds`) after every step, so short remote rounds draw from their muzzle. Reviewer mergeable; one header round (a dead defaulted `operator==` from the plan's sketch removed, three Doxygen wordings made exact) and the tester's tightened closure, not counted. The deferred-round removal before the event tick is the plan's reading (only visible in a catch-up window, noted in P-NET-33); the pre-existing second-step gap filed as 26-11-05-00. No critic (D8).
+
+MERGED b7a0a97, 570 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, first bullet (unseen remote rounds).
+- issues: touched: filed low-26-11-05-00 with its code link (26-09-26-08 was already closed by remote-thrown-flag).
+- PLAYTEST: touched: P-NET-33 (the plan's P-NET-31, renumbered).
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.

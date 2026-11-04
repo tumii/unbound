@@ -3525,6 +3525,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Advance reconstructed remote projectiles to the client's tick.
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
+            // ISSUE 26-11-05-00 A remote round first published by the loop's second reconstructor
+            // step gets no trail
             remote_reconstructor.step(client->tick(), *active_map, constraint,
                                       render_world.deployables, render_world.agents,
                                       client->state().rubber_patches);

@@ -654,6 +654,10 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 - P-NET-32 Minimal Welcome: machine A runs `./play --host` on `drop` with `bots = 8`; machine B joins over Wi-Fi far from the access point (some loss). On B: join, spawn, die and respawn five times; change the map once (`/force map`); then pull B's network for 5 s and restore it (reconnect).
   - Correct: B's join and every respawn are prompt; on respawn the other players and the deployables stay on screen with no blink; after the map change and after the reconnect the world fills in within a moment; remote players show their correct weapons.
   - Wrong: remotes blink out on respawn; B stalls on respawn; remotes hold wrong or empty weapons (loadouts missing), especially after the reconnect.
+- P-NET-33 Short remote rounds on a joined client (unphotographed: needs a networked join): machine A runs `./play --host` on `drop`; machine B joins over the Internet (60 ms or more round trip). On A, fire the shotgun at a wall 3 m away, then the chaingun at a wall 15 m away, while B watches from the side; repeat right after B joins (catch-up window).
+  - Correct: B sees pellet and tracer trails from A's muzzle to the wall, shortly after the shot.
+  - Wrong: no trails for close shots; trails start mid-air; trails end short of the wall (more than rarely, or outside the first seconds after joining).
+  - Over-corrected: trails that go through the wall, or appear twice.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body and the round goes live.
