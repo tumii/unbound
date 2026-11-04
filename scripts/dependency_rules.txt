@@ -564,6 +564,18 @@ tools/scene_viewer -> kinematics
 # Flag and deployable definitions (FlagPhase, DeployableKind, the flag and mine constants) live in
 # //unbound/game:flag and //unbound/game:deployable; these modules read them from there.
 render:backend_3d -> game
+render:flag_mesh -> game
+
+# Each faction's flag model: built from the loft and plate builders in the suit mesh's vertex and
+# tone convention, drawn by the 3D backend.
+render:flag_mesh -> render:entity_vertex
+render:flag_mesh -> render:faction_style
+render:flag_mesh -> render:glow_tuning
+render:flag_mesh -> render:loft_mesh
+render:flag_mesh -> render:mail_pattern
+render:flag_mesh -> render:plate_mesh
+render:flag_mesh -> render:suit_mesh
+render:backend_3d -> render:flag_mesh
 
 # The arm, held-flag and grapple-rope presentation poses live in //src/unbound/animation; animation
 # reads state, kinematics, //unbound/common and //unbound/game, and these render targets read the
