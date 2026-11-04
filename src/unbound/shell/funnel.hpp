@@ -155,14 +155,14 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
 ///   chooseSavedLoadout at in.now_ns with in.config->auto_close_spawn_screen and
 ///   in.session->tutorial_active.
 ///   Frame order (shell::stepShell): this runs before the frame's events and before this frame's
-///   syncFunnelFromView, so it reads has_body, server_team and local_agent_id as last frame's sync
+///   syncFunnelFromView, so it reads has_body and server_team as last frame's sync
 ///   left them against this frame's view.
 void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState& death,
                              FrameInputs const& in, FunnelContext const& context, RequestState& ids,
                              ShellRequests& requests);
 
-/// \brief The funnel follows the view's local player: its agent id while it has a body, the
-///   funnel's has_body, server_team when the view's team is playable under the funnel's team
+/// \brief The funnel follows the view's local player: the funnel's has_body, server_team when the
+/// view's team is playable under the funnel's team
 ///   count, a pending auto-join's answer (ui::adoptServerTeam), and a changed forced-move count's
 ///   team (ui::adoptForcedTeam). team_panel_open clears when adoptServerTeam returns true or
 ///   adoptForcedTeam changes the funnel. When join_funnel.team ends this call different from how

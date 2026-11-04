@@ -454,9 +454,8 @@ TEST_F(FunnelTest, PressNextToATeammatesMarkerIsRefusedAsReserved) {
 
 TEST_F(FunnelTest, OwnMarkerNeverRefusesTheOwnPick) {
     walkToSpawnStep();
-    m_funnel.local_agent_id = 42;
     m_markers.push_back(SpawnMarkerTag{42, 1, k_in_one, Vec3d{1.0, 0.0, 0.0}});
-    setNoBody();
+    freshView()->local.agent_id = 42;
     command(MapPress{0.0F, 0.0F, Vec3d{k_in_one.x + 500.0, k_in_one.y, 0.0}});
     EXPECT_TRUE(m_funnel.have_live_pick);
     EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_none);
