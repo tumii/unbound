@@ -66,7 +66,9 @@
 // A `k_void`, `k_layer_gap` region (a shaft through a slab) carves a hole in
 // BOTH slab faces it connects -- base_layer's top and base_layer+1's bottom.
 // A cell straddling the region's plan-view boundary is clipped against that
-// boundary rather than dropped or drawn whole: the cell polygon is walked
+// boundary rather than dropped or drawn whole. A cell that one loop edge
+// crosses, with no loop vertex inside the cell, is clipped along that edge.
+// Otherwise the cell polygon is walked
 // corner to corner, and wherever the walk crosses the boundary it detours
 // through the region's OWN tessellated boundary loop (region_wall_mesh.hpp)
 // rather than a straight chord, so the clipped surface's edge and the

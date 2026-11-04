@@ -206,6 +206,8 @@ TerrainVertex edgeLerpVertex(std::array<TerrainVertex, 4> const& corners, double
 // Clips a straddling cell's quad against `clip`'s boundary loop, detouring
 // through the loop's OWN vertices (region_wall_mesh's wall extrudes the same
 // ones) wherever the walk crosses the boundary, instead of a straight chord.
+// A cell with no loop vertex inside, crossed by exactly one loop edge, is
+// clipped along that edge (an empty run between the two crossings).
 // Returns nullopt when the loop's crossing pattern through this cell is not a
 // single simple entry/exit run -- ambiguous at this cell/tessellation size --
 // so the caller can fall back to the coarse whole-cell test.
@@ -252,23 +254,46 @@ std::optional<std::vector<TerrainVertex>> clipCellAgainstLoop(
         std::size_t const run_end = (i + n - 1) % n;
         runs.emplace_back(run_start, run_end);
     }
-    if (runs.size() != 1) return std::nullopt;  // multiple bites through one cell: bail
+    if (runs.size() > 1) return std::nullopt;  // multiple bites through one cell: bail
 
-    auto const [run_start, run_end] = runs[0];
-    std::size_t const prev_idx = (run_start + n - 1) % n;
-    std::size_t const next_idx = (run_end + 1) % n;
+    bool const has_run = runs.size() == 1;
+    std::size_t run_start = 0;
+    std::size_t run_end = 0;
+    XY entry_pt{};
+    XY exit_pt{};
+    if (has_run) {
+        run_start = runs[0].first;
+        run_end = runs[0].second;
+        std::size_t const prev_idx = (run_start + n - 1) % n;
+        std::size_t const next_idx = (run_end + 1) % n;
 
-    BoxClipRange const enter =
-        clipSegmentToBox(loop_xy(prev_idx), loop_xy(run_start), x0, x1, y0, y1);
-    BoxClipRange const exit = clipSegmentToBox(loop_xy(run_end), loop_xy(next_idx), x0, x1, y0, y1);
-    if (!enter.valid || !exit.valid) return std::nullopt;
+        BoxClipRange const enter =
+            clipSegmentToBox(loop_xy(prev_idx), loop_xy(run_start), x0, x1, y0, y1);
+        BoxClipRange const exit =
+            clipSegmentToBox(loop_xy(run_end), loop_xy(next_idx), x0, x1, y0, y1);
+        if (!enter.valid || !exit.valid) return std::nullopt;
 
-    XY const p_prev = loop_xy(prev_idx), p_enter = loop_xy(run_start);
-    XY const p_exit = loop_xy(run_end), p_next = loop_xy(next_idx);
-    XY const entry_pt{p_prev.x + (p_enter.x - p_prev.x) * enter.t0,
-                      p_prev.y + (p_enter.y - p_prev.y) * enter.t0};
-    XY const exit_pt{p_exit.x + (p_next.x - p_exit.x) * exit.t1,
-                     p_exit.y + (p_next.y - p_exit.y) * exit.t1};
+        XY const p_prev = loop_xy(prev_idx), p_enter = loop_xy(run_start);
+        XY const p_exit = loop_xy(run_end), p_next = loop_xy(next_idx);
+        entry_pt = {p_prev.x + (p_enter.x - p_prev.x) * enter.t0,
+                    p_prev.y + (p_enter.y - p_prev.y) * enter.t0};
+        exit_pt = {p_exit.x + (p_next.x - p_exit.x) * exit.t1,
+                   p_exit.y + (p_next.y - p_exit.y) * exit.t1};
+    } else {
+        // No loop vertex in the box: exactly one loop edge through the box's
+        // interior is a straight chord of the true boundary here, so the cell
+        // is clipped along it with an empty block between the two crossings.
+        std::size_t crossing_edges = 0;
+        for (std::size_t k = 0; k < n; ++k) {
+            XY const a = loop_xy(k), b = loop_xy((k + 1) % n);
+            BoxClipRange const r = clipSegmentToBox(a, b, x0, x1, y0, y1);
+            if (!r.valid || !(r.t0 < r.t1)) continue;
+            if (++crossing_edges > 1) return std::nullopt;
+            entry_pt = {a.x + (b.x - a.x) * r.t0, a.y + (b.y - a.y) * r.t0};
+            exit_pt = {a.x + (b.x - a.x) * r.t1, a.y + (b.y - a.y) * r.t1};
+        }
+        if (crossing_edges != 1) return std::nullopt;
+    }
 
     double const s_entry = perimeterParam(entry_pt.x, entry_pt.y, x0, x1, y0, y1);
     double const s_exit = perimeterParam(exit_pt.x, exit_pt.y, x0, x1, y0, y1);
@@ -336,7 +361,7 @@ std::optional<std::vector<TerrainVertex>> clipCellAgainstLoop(
         }
         if (!reversed) {
             out.push_back(edgeLerpVertex(corners, s_entry));
-            for (std::size_t k = run_start;; k = (k + 1) % n) {
+            for (std::size_t k = run_start; has_run; k = (k + 1) % n) {
                 XY const p = loop_xy(k);
                 out.push_back(vertexAt(map, layer_index, p.x, p.y));
                 if (k == run_end) break;
@@ -344,7 +369,7 @@ std::optional<std::vector<TerrainVertex>> clipCellAgainstLoop(
             out.push_back(edgeLerpVertex(corners, s_exit));
         } else {
             out.push_back(edgeLerpVertex(corners, s_exit));
-            for (std::size_t k = run_end;; k = (k + n - 1) % n) {
+            for (std::size_t k = run_end; has_run; k = (k + n - 1) % n) {
                 XY const p = loop_xy(k);
                 out.push_back(vertexAt(map, layer_index, p.x, p.y));
                 if (k == run_start) break;
