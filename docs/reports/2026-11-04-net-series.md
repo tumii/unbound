@@ -154,3 +154,18 @@ MERGED 8a258d3, 560 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none (`.handover/` in the worktree held only the coder's probe outputs).
+
+### PLAN-net-10-agent-field-deltas
+
+`sync` gained `readSnapshotHead`, `agentRecordLayout` and `AgentEntryCoding::k_fields`: agent entries as per-field arithmetic residuals, the position extrapolated from both velocities, at most one byte longer than `k_bytes` by construction; `k_bytes` stays byte-identical and nothing on the wire uses `k_fields` yet. Mergeable at first review, no fix round; the tester's allowlist line went to the coder before review; two test-strength nits filed as 26-11-04-07.
+
+MERGED 47cfee8, 561 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (codec offers `k_fields`).
+- issues: touched: filed low-26-11-04-07 with its code link.
+- PLAYTEST: unchanged: none in the plan.
+- KEYS: unchanged: no bindings.
+- MAP: touched: sync entry (`readSnapshotHead`, `agentRecordLayout`, `record_delta` deps and `k_fields`).
+- plan file: deleted.
+- worktree and branch: removal deferred until net-11's probe finishes (no Bazel beside a benchmark).
+- journals: none.
