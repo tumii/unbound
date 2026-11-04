@@ -291,6 +291,7 @@ cc_test(
         "//src/unbound/client:game_client",
         "//src/unbound/net",
         "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",

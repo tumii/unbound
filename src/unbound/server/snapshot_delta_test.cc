@@ -13,6 +13,7 @@
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -405,6 +406,405 @@ TEST(SnapshotDeltaSmokeTest, LossyLinkStreamsDeltasThatRebuildTheHostWorld) {
     EXPECT_GE(2 * applied_deltas, applied) << applied_deltas << " deltas of " << applied;
     ASSERT_TRUE(host_at.contains(*last_applied_ns));
     EXPECT_EQ(last_applied_sig, host_at[*last_applied_ns]);
+}
+
+// --- Per-viewer snapshots (k_full_snapshot_period, "Per viewer") ------------------------------
+
+/// \brief The host's state after each tick, by tick.
+using HostHistory = std::map<std::int64_t, WorldState>;
+
+/// \brief Moves, jets and aims every tick; never fires, so no projectile depends on the cadence.
+PlayerInputState aimingInput(int t) {
+    PlayerInputState in = egoInput(t);
+    in.controls.fire_held = false;
+    return in;
+}
+
+/// \brief Every joiner and the host's ego send aimingInput(t) stamped with the host's next
+///   tick; then one host tick, recorded in
+///   `history`, and what each joiner received.
+std::vector<std::vector<Arrival>> stepAiming(GameHost& host, LoopbackLink& link,
+                                             std::vector<Joiner*> const& joiners,
+                                             HostHistory& history, int t) {
+    PlayerInputState input = aimingInput(t);
+    input.controls.tick = tickFromNanos(toNanos(host.state().tick) + k_test_tick_ns);
+    for (Joiner* j : joiners) j->link->send(encodeInputs({input.controls}));
+    host.setLocalInput(input);
+    std::vector<std::vector<Arrival>> got = step(host, link, joiners);
+    history[toNanos(host.state().tick)] = host.state();
+    return got;
+}
+
+/// \brief Whether `a`'s world equals viewedBy(host state at its tick, `viewer`), both serialized
+///   without k_per_viewer (every agent field) in the sections it carried.
+bool decodesAsViewedBy(Arrival const& a, HostHistory const& history,
+                       std::optional<std::uint64_t> viewer) {
+    if (!a.decoded) return false;
+    auto const it = history.find(a.tickNs());
+    if (it == history.end()) return false;
+    SnapshotSections const plain = (a.decoded->sections & SnapshotSections::k_full) |
+                                   (a.decoded->sections & SnapshotSections::k_loadouts);
+    return serializeWorldState(a.decoded->world, plain) ==
+           serializeWorldState(viewedBy(it->second, viewer), plain);
+}
+
+/// \brief Whether two optional points are both empty or both hold the same point.
+bool samePoint(std::optional<Vec3Point<ExactLength>> const& a,
+               std::optional<Vec3Point<ExactLength>> const& b) {
+    if (a.has_value() != b.has_value()) return false;
+    return !a || (a->x == b->x && a->y == b->y && a->z == b->z);
+}
+
+PlayerState const* agentById(WorldState const& w, std::uint64_t id) {
+    for (PlayerState const& a : w.agents) {
+        if (a.spawn.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+/// \brief The id of the one agent of `w` that is not the host's ego, if any.
+std::optional<std::uint64_t> nonEgoAgent(WorldState const& w) {
+    for (PlayerState const& a : w.agents) {
+        if (a.spawn.agent_id != k_ego_agent_id) return a.spawn.agent_id;
+    }
+    return std::nullopt;
+}
+
+/// \brief `agent` carries the public fill: prev_position at position, drains 0, no aim target.
+void expectPublicFill(PlayerState const& agent) {
+    EXPECT_TRUE(samePoint(agent.live.body.prev_position, agent.live.body.position))
+        << "agent " << agent.spawn.agent_id;
+    EXPECT_EQ(agent.live.body.ski_lock_drain_millis, 0) << "agent " << agent.spawn.agent_id;
+    EXPECT_EQ(agent.live.body.jet_drain_millis, 0) << "agent " << agent.spawn.agent_id;
+    EXPECT_FALSE(agent.live.look.aim_target.has_value()) << "agent " << agent.spawn.agent_id;
+}
+
+/// \brief The first decodable snapshot within `max` aiming ticks, advancing `t`.
+std::optional<Arrival> firstAiming(GameHost& host, LoopbackLink& link, Joiner& joiner,
+                                   HostHistory& history, int& t, int max) {
+    for (int n = 0; n < max; ++n, ++t) {
+        std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        for (Arrival const& a : got[0]) {
+            if (a.decoded) {
+                ++t;
+                return a;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+TEST(SnapshotPerViewerTest, AJoinerSeesItsOwnAgentInOwnerFormAndEveryOtherInPublicForm) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, oneAgentWorld(), link);
+    GameHost& host = *owned;
+    Joiner joiner{&link.client()};
+    std::uint64_t const id = join(host, link, *joiner.link);
+    ASSERT_NE(id, k_unspawned_agent_id);
+
+    HostHistory history;
+    int checked = 0;
+    int deltas = 0;
+    bool owner_fields_exercised = false;
+    bool other_aimed = false;
+    for (int t = 0; t < 12 * k_period; ++t) {
+        std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        for (Arrival const& a : got[0]) {
+            ASSERT_TRUE(a.decoded.has_value());
+            ++checked;
+            if (a.delta) ++deltas;
+            EXPECT_TRUE(hasSection(a.decoded->sections, SnapshotSections::k_per_viewer));
+            EXPECT_EQ(a.decoded->owner, std::optional<std::uint64_t>(id));
+            EXPECT_TRUE(decodesAsViewedBy(a, history, id)) << "tick " << a.tickNs();
+            WorldState const& truth = history.at(a.tickNs());
+            for (PlayerState const& agent : a.decoded->world.agents) {
+                PlayerState const* real = agentById(truth, agent.spawn.agent_id);
+                ASSERT_NE(real, nullptr);
+                if (agent.spawn.agent_id == id) {
+                    EXPECT_TRUE(
+                        samePoint(agent.live.body.prev_position, real->live.body.prev_position));
+                    EXPECT_EQ(agent.live.body.ski_lock_drain_millis,
+                              real->live.body.ski_lock_drain_millis);
+                    EXPECT_EQ(agent.live.body.jet_drain_millis, real->live.body.jet_drain_millis);
+                    EXPECT_TRUE(samePoint(agent.live.look.aim_target, real->live.look.aim_target));
+                    owner_fields_exercised =
+                        owner_fields_exercised ||
+                        (!samePoint(agent.live.body.prev_position, agent.live.body.position) &&
+                         agent.live.look.aim_target.has_value());
+                } else {
+                    expectPublicFill(agent);
+                    other_aimed = other_aimed || real->live.look.aim_target.has_value();
+                }
+            }
+            joiner.accept(a);
+        }
+    }
+    EXPECT_GT(checked, 0);
+    EXPECT_GT(deltas, 0);
+    EXPECT_TRUE(owner_fields_exercised) << "precondition: the joiner's agent moved and aimed";
+    EXPECT_TRUE(other_aimed) << "precondition: the other agent had an aim target to hide";
+}
+
+TEST(SnapshotPerViewerTest, TwoJoinersEachSeeThemselvesInOwnerFormAndTheOtherInPublicForm) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    Channel& second = link.addClient();
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, oneAgentWorld(), link);
+    GameHost& host = *owned;
+    Joiner a{&link.client()};
+    Joiner b{&second};
+    std::uint64_t const a_id = join(host, link, *a.link);
+    ASSERT_NE(a_id, k_unspawned_agent_id);
+    std::uint64_t const b_id = join(host, link, *b.link);
+    ASSERT_NE(b_id, k_unspawned_agent_id);
+    ASSERT_NE(a_id, b_id);
+    (void)a.link->receive();
+
+    HostHistory history;
+    int seen[2] = {0, 0};
+    for (int t = 0; t < 12 * k_period; ++t) {
+        std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&a, &b}, history, t);
+        for (int side = 0; side < 2; ++side) {
+            std::uint64_t const self = side == 0 ? a_id : b_id;
+            std::uint64_t const other = side == 0 ? b_id : a_id;
+            for (Arrival const& x : got[side]) {
+                ASSERT_TRUE(x.decoded.has_value());
+                ++seen[side];
+                EXPECT_EQ(x.decoded->owner, std::optional<std::uint64_t>(self));
+                EXPECT_TRUE(decodesAsViewedBy(x, history, self)) << "joiner " << self;
+                PlayerState const* seen_other = agentById(x.decoded->world, other);
+                ASSERT_NE(seen_other, nullptr);
+                expectPublicFill(*seen_other);
+                PlayerState const* seen_self = agentById(x.decoded->world, self);
+                ASSERT_NE(seen_self, nullptr);
+                EXPECT_TRUE(seen_self->live.look.aim_target.has_value());
+                EXPECT_TRUE(
+                    samePoint(seen_self->live.look.aim_target,
+                              agentById(history.at(x.tickNs()), self)->live.look.aim_target));
+                (side == 0 ? a : b).accept(x);
+            }
+        }
+    }
+    EXPECT_GT(seen[0], 0);
+    EXPECT_GT(seen[1], 0);
+}
+
+TEST(SnapshotPerViewerTest, AJoinerWithoutAnAgentSeesEveryAgentPublicThenItsOwnOnceSpawned) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, oneAgentWorld(), link);
+    GameHost& host = *owned;
+    Joiner joiner{&link.client()};
+    joiner.link->send(encodeHello());
+
+    HostHistory history;
+    int bodiless = 0;
+    int t = 0;
+    for (; t < 6 * k_period; ++t) {
+        std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        for (Arrival const& a : got[0]) {
+            ASSERT_TRUE(a.decoded.has_value());
+            ++bodiless;
+            EXPECT_FALSE(a.decoded->owner.has_value());
+            EXPECT_TRUE(decodesAsViewedBy(a, history, std::nullopt));
+            for (PlayerState const& agent : a.decoded->world.agents) expectPublicFill(agent);
+            joiner.accept(a);
+        }
+    }
+    ASSERT_GT(bodiless, 0) << "no snapshot before the first spawn";
+    ASSERT_FALSE(nonEgoAgent(host.state()).has_value()) << "precondition: no spawn request yet";
+
+    std::optional<std::uint64_t> id;
+    int owned_arrivals = 0;
+    int owned_deltas = 0;
+    for (int n = 0; n < 300 && owned_deltas < 4; ++t, ++n) {
+        if (!id && n % 10 == 0) {
+            joiner.link->send(encodeSpawnRequest(
+                SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+        }
+        std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        for (Arrival const& a : got[0]) {
+            ASSERT_TRUE(a.decoded.has_value()) << "a snapshot after the spawn failed to decode";
+            if (!id) id = nonEgoAgent(history.at(a.tickNs()));
+            if (a.decoded->owner.has_value()) {
+                ASSERT_TRUE(id.has_value());
+                ++owned_arrivals;
+                if (a.delta) ++owned_deltas;
+                EXPECT_EQ(a.decoded->owner, id);
+                EXPECT_TRUE(decodesAsViewedBy(a, history, id)) << "tick " << a.tickNs();
+            } else {
+                EXPECT_EQ(owned_arrivals, 0) << "owner form lost again after the spawn";
+                EXPECT_TRUE(decodesAsViewedBy(a, history, std::nullopt));
+            }
+            joiner.accept(a);
+        }
+    }
+    ASSERT_TRUE(id.has_value()) << "the spawn request never spawned an agent";
+    EXPECT_GE(owned_deltas, 4) << "too few owner-form deltas after the spawn";
+}
+
+TEST(SnapshotPerViewerTest, DeathAndRespawnBetweenTwoAckedSnapshotsKeepDeltasExact) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, oneAgentWorld(), link);
+    GameHost& host = *owned;
+    Joiner joiner{&link.client()};
+    std::uint64_t const id = join(host, link, *joiner.link);
+    ASSERT_NE(id, k_unspawned_agent_id);
+
+    HostHistory history;
+    int t = 0;
+    std::optional<Arrival> const base = firstAiming(host, link, joiner, history, t, 4 * k_period);
+    ASSERT_TRUE(base.has_value());
+    ASSERT_EQ(base->decoded->owner, std::optional<std::uint64_t>(id));
+    joiner.accept(*base);
+
+    // Death, through the reliable suicide request; no further ack until after the respawn.
+    ReliableStream stream{ReliableStreamConfig{}};
+    stream.send(encodeSuicideRequest());
+    int dead_arrivals = 0;
+    for (int n = 0; n < 60 && dead_arrivals < 2; ++t, ++n) {
+        for (std::vector<std::byte>& dg : stream.drainOutgoing(t)) joiner.link->send(std::move(dg));
+        std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        for (Arrival const& a : got[0]) {
+            ASSERT_TRUE(a.decoded.has_value()) << "a snapshot failed to decode around the death";
+            bool const present = agentById(history.at(a.tickNs()), id) != nullptr;
+            EXPECT_EQ(a.decoded->owner, present ? std::optional<std::uint64_t>(id) : std::nullopt);
+            EXPECT_TRUE(decodesAsViewedBy(a, history, id)) << "tick " << a.tickNs();
+            if (!present) ++dead_arrivals;
+        }
+    }
+    ASSERT_GE(dead_arrivals, 1) << "precondition: the joiner's agent never left the world";
+
+    // Respawn, still on the base acked before the death.
+    std::optional<std::uint64_t> respawned;
+    std::optional<Arrival> second_base;
+    for (int n = 0; n < 200 && !second_base; ++t, ++n) {
+        if (!respawned && n % 10 == 0) {
+            joiner.link->send(encodeSpawnRequest(
+                SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+        }
+        std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        for (Arrival const& a : got[0]) {
+            ASSERT_TRUE(a.decoded.has_value()) << "a snapshot failed to decode around the respawn";
+            if (!respawned) respawned = nonEgoAgent(history.at(a.tickNs()));
+            EXPECT_EQ(a.decoded->owner, respawned);
+            EXPECT_TRUE(decodesAsViewedBy(a, history, respawned)) << "tick " << a.tickNs();
+            if (!second_base && respawned && a.delta && a.base_ns == base->tickNs()) {
+                second_base = a;
+            }
+        }
+    }
+    ASSERT_TRUE(second_base.has_value())
+        << "no owner-form delta on the pre-death base after the respawn";
+    joiner.accept(*second_base);
+
+    std::optional<Arrival> const next = firstAiming(host, link, joiner, history, t, 4 * k_period);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_TRUE(next->delta);
+    EXPECT_EQ(next->base_ns, second_base->tickNs());
+    EXPECT_EQ(next->decoded->owner, respawned);
+    EXPECT_TRUE(decodesAsViewedBy(*next, history, respawned));
+}
+
+TEST(SnapshotPerViewerTest, EightCadenceSnapshotsAfterOneAckAreAllExactDeltasLeanAndFullAlike) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, oneAgentWorld(), link);
+    GameHost& host = *owned;
+    Joiner joiner{&link.client()};
+    std::uint64_t const id = join(host, link, *joiner.link);
+    ASSERT_NE(id, k_unspawned_agent_id);
+
+    HostHistory history;
+    int t = 0;
+    std::optional<Arrival> const base = firstAiming(host, link, joiner, history, t, 4 * k_period);
+    ASSERT_TRUE(base.has_value());
+    joiner.accept(*base);
+
+    int received = 0;
+    bool saw_full = false;
+    bool saw_lean = false;
+    for (int n = 0; n < 20 * k_period && received < 8; ++t, ++n) {
+        std::vector<std::vector<Arrival>> const got = stepAiming(host, link, {&joiner}, history, t);
+        for (Arrival const& a : got[0]) {
+            if (received >= 8) break;
+            ++received;
+            ASSERT_TRUE(a.decoded.has_value()) << "snapshot " << received;
+            EXPECT_TRUE(a.delta) << "snapshot " << received;
+            EXPECT_EQ(a.base_ns, base->tickNs()) << "snapshot " << received;
+            EXPECT_EQ(a.decoded->owner, std::optional<std::uint64_t>(id));
+            EXPECT_TRUE(decodesAsViewedBy(a, history, id)) << "snapshot " << received;
+            (a.full() ? saw_full : saw_lean) = true;
+        }
+    }
+    EXPECT_EQ(received, 8);
+    EXPECT_TRUE(saw_full);
+    EXPECT_TRUE(saw_lean);
+}
+
+// End to end: the lossy-link smoke with an aiming client; what it applies last is the host's
+// world as that client's viewer sees it.
+TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 5000.0, k_ego_agent_id));
+    for (std::uint64_t i = 0; i < 6; ++i) {
+        initial.agents.push_back(
+            makeAgent(-6000.0 + 1500.0 * static_cast<double>(i), 5000.0, 100 + i));
+    }
+    LinkConditions conditions;
+    conditions.drop_probability = 0.05;
+    LoopbackLink link(conditions);
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    Channel& channel = link.client();
+    std::uint64_t const my_id = join(host, link, channel);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+    ASSERT_EQ(host.state().agents.size(), 8U);
+
+    GameClient client(map, my_id, host.state(), 64);
+    SnapshotBaselines baselines;
+    HostHistory history;
+    std::optional<ReceivedSnapshot> last;
+    int applied = 0;
+    int applied_deltas = 0;
+    for (int t = 0; t < 400; ++t) {
+        PlayerInputState const input = egoInput(t);
+        ASSERT_TRUE(input.controls.aim_target.has_value()) << "precondition: the client aims";
+        PredictedTick const predicted = client.predict(input);
+        channel.send(encodeInputs({predicted.controls}));
+        if (!predicted.actions.empty()) channel.send(encodeActions(predicted.actions));
+        link.advance();
+        host.poll();
+        host.tick();
+        history[toNanos(host.state().tick)] = host.state();
+        for (auto const& [from, dg] : channel.receive()) {
+            MessageType const type = messageType(dg);
+            if (type != MessageType::k_snapshot && type != MessageType::k_delta_snapshot) continue;
+            std::optional<ReceivedSnapshot> const got = baselines.decode(dg);
+            if (!got) continue;
+            std::int64_t const tick_ns = toNanos(got->world.tick);
+            if (last && tick_ns <= toNanos(last->world.tick)) continue;
+            bool const full =
+                (got->sections & SnapshotSections::k_full) == SnapshotSections::k_full;
+            client.applySnapshot(got->world, full, got->actions_received);
+            baselines.remember(*got);
+            channel.send(encodeSnapshotAck(tick_ns));
+            last = got;
+            ++applied;
+            if (type == MessageType::k_delta_snapshot) ++applied_deltas;
+        }
+    }
+
+    ASSERT_TRUE(last.has_value());
+    EXPECT_GE(2 * applied_deltas, applied) << applied_deltas << " deltas of " << applied;
+    EXPECT_EQ(last->owner, std::optional<std::uint64_t>(my_id));
+    Arrival final_arrival;
+    final_arrival.decoded = last;
+    EXPECT_TRUE(decodesAsViewedBy(final_arrival, history, my_id))
+        << "the last applied world differs from viewedBy(host state at its tick, " << my_id << ")";
 }
 
 }  // namespace
