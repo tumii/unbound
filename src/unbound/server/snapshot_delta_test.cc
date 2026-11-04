@@ -1,5 +1,5 @@
 // The host's snapshot delta rule (GameHost::k_full_snapshot_period) seen from joiners over a
-// LoopbackLink, each decoding with the client's own SnapshotBaselines.
+// LoopbackLink, each receiving the snapshot parts through its own SnapshotIntake.
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -15,10 +15,12 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/snapshot_receiver.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent.hpp"
@@ -44,9 +46,9 @@ WorldState oneAgentWorld() {
     return initial;
 }
 
-/// \brief One snapshot datagram as a joiner saw it, decoded with its own baselines.
+/// \brief One complete snapshot tick as a joiner saw it, decoded through its own intake.
 struct Arrival {
-    bool delta = false;
+    bool delta = false;         ///< its parts name a base tick
     std::int64_t base_ns = -1;  ///< the named base tick of a delta
     std::optional<ReceivedSnapshot> decoded;
     bool matches_host = false;  ///< the decoded world's signature equals the host's right now
@@ -56,30 +58,31 @@ struct Arrival {
     }
 };
 
-/// \brief A joiner over one client endpoint: decodes every snapshot it receives; remembers and
-///   acks only what the test tells it to.
+/// \brief A joiner over one client endpoint: decodes every snapshot tick it receives whole and
+///   remembers it as a baseline; acks only what the test tells it to.
 struct Joiner {
     Channel* link = nullptr;
-    SnapshotBaselines baselines;
+    SnapshotIntake intake;
 
-    void accept(Arrival const& a) {
-        baselines.remember(*a.decoded);
-        link->send(encodeSnapshotAck(a.tickNs()));
-    }
+    void accept(Arrival const& a) const { link->send(encodeSnapshotAck(a.tickNs())); }
 };
 
-/// \brief Every snapshot datagram waiting for `joiner`, decoded and compared with the host now.
+/// \brief Every snapshot tick completed by the datagrams waiting for `joiner`, decoded and
+///   compared with the host now.
 std::vector<Arrival> receiveSnapshots(Joiner& joiner, GameHost const& host) {
     std::vector<Arrival> out;
     for (auto const& [from, dg] : joiner.link->receive()) {
-        MessageType const type = messageType(dg);
-        if (type != MessageType::k_snapshot && type != MessageType::k_delta_snapshot) continue;
+        if (messageType(dg) != MessageType::k_snapshot_part) continue;
+        joiner.intake.add(dg);
+        SnapshotPartHeader const header = decodeSnapshotPartHeader(dg);
+        std::optional<ReceivedSnapshot> got = joiner.intake.takeNewest(header.tick_ns - 1);
+        if (!got || !got->complete || toNanos(got->world.tick) != header.tick_ns) continue;
+        (void)joiner.intake.rememberComplete();
         Arrival a;
-        a.delta = type == MessageType::k_delta_snapshot;
-        if (a.delta) a.base_ns = decodeDeltaSnapshotBaseTick(dg);
-        a.decoded = joiner.baselines.decode(dg);
-        a.matches_host = a.decoded.has_value() &&
-                         worldSignature(a.decoded->world) == worldSignature(host.state());
+        a.delta = header.base_tick_ns.has_value();
+        a.base_ns = header.base_tick_ns.value_or(-1);
+        a.decoded = std::move(got);
+        a.matches_host = worldSignature(a.decoded->world) == worldSignature(host.state());
         out.push_back(std::move(a));
     }
     return out;
@@ -199,7 +202,6 @@ TEST(SnapshotDeltaTest, AckForATickNeverSentIsIgnored) {
     // No counted ack: a bogus one (a non-cadence tick) leaves every snapshot raw.
     std::optional<Arrival> const first = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(first.has_value());
-    joiner.baselines.remember(*first->decoded);
     joiner.link->send(encodeSnapshotAck(first->tickNs() + k_test_tick_ns));
     for (int n = 0; n < 3; ++n) {
         std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
@@ -330,7 +332,6 @@ TEST(SnapshotDeltaTest, AckOlderThanTheLast64CadenceTicksGivesARawSnapshot) {
 
     std::optional<Arrival> const old = nextSnapshot(host, link, joiner);
     ASSERT_TRUE(old.has_value());
-    joiner.baselines.remember(*old->decoded);
     for (int t = 0; t < 66 * k_period; ++t) (void)step(host, link, {&joiner});
     joiner.link->send(encodeSnapshotAck(old->tickNs()));
     for (int n = 0; n < 2; ++n) {
@@ -361,7 +362,7 @@ TEST(SnapshotDeltaSmokeTest, LossyLinkStreamsDeltasThatRebuildTheHostWorld) {
     ASSERT_EQ(host.state().agents.size(), 8U);
 
     GameClient client(map, my_id, host.state(), 64);
-    SnapshotBaselines baselines;
+    TestSnapshotReceiver receiver;
     std::map<std::int64_t, std::vector<std::int64_t>> host_at;
     std::optional<std::int64_t> last_applied_ns;
     std::vector<std::int64_t> last_applied_sig;
@@ -376,21 +377,21 @@ TEST(SnapshotDeltaSmokeTest, LossyLinkStreamsDeltasThatRebuildTheHostWorld) {
         host.tick();
         host_at[toNanos(host.state().tick)] = worldSignature(host.state());
         for (auto const& [from, dg] : channel.receive()) {
-            MessageType const type = messageType(dg);
-            if (type != MessageType::k_snapshot && type != MessageType::k_delta_snapshot) continue;
-            std::optional<ReceivedSnapshot> const got = baselines.decode(dg);
+            std::optional<ReceivedSnapshot> const got = receiver.receive(dg);
             if (!got) continue;
+            bool const delta = decodeSnapshotPartHeader(dg).base_tick_ns.has_value();
             std::int64_t const tick_ns = toNanos(got->world.tick);
             if (last_applied_ns && tick_ns <= *last_applied_ns) continue;
             bool const full =
                 (got->sections & SnapshotSections::k_full) == SnapshotSections::k_full;
             client.applySnapshot(got->world, full, got->actions_received);
-            baselines.remember(*got);
-            channel.send(encodeSnapshotAck(tick_ns));
+            for (std::int64_t const tick : receiver.takeAcks()) {
+                channel.send(encodeSnapshotAck(tick));
+            }
             last_applied_ns = tick_ns;
             last_applied_sig = worldSignature(got->world);
             applied_at.push_back(t);
-            if (type == MessageType::k_delta_snapshot) ++applied_deltas;
+            if (delta) ++applied_deltas;
         }
     }
 
@@ -765,7 +766,7 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
     ASSERT_EQ(host.state().agents.size(), 8U);
 
     GameClient client(map, my_id, host.state(), 64);
-    SnapshotBaselines baselines;
+    TestSnapshotReceiver receiver;
     HostHistory history;
     std::optional<ReceivedSnapshot> last;
     int applied = 0;
@@ -782,10 +783,9 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
         host.tick();
         history[toNanos(host.state().tick)] = host.state();
         for (auto const& [from, dg] : channel.receive()) {
-            MessageType const type = messageType(dg);
-            if (type != MessageType::k_snapshot && type != MessageType::k_delta_snapshot) continue;
-            std::optional<ReceivedSnapshot> const got = baselines.decode(dg);
+            std::optional<ReceivedSnapshot> const got = receiver.receive(dg);
             if (!got) continue;
+            bool const delta = decodeSnapshotPartHeader(dg).base_tick_ns.has_value();
             std::int64_t const tick_ns = toNanos(got->world.tick);
             if (last && tick_ns <= toNanos(last->world.tick)) continue;
             bool const full =
@@ -798,11 +798,12 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
                 }
             }
             client.applySnapshot(got->world, full, got->actions_received);
-            baselines.remember(*got);
-            channel.send(encodeSnapshotAck(tick_ns));
+            for (std::int64_t const tick : receiver.takeAcks()) {
+                channel.send(encodeSnapshotAck(tick));
+            }
             last = got;
             ++applied;
-            if (type == MessageType::k_delta_snapshot) ++applied_deltas;
+            if (delta) ++applied_deltas;
         }
     }
 
