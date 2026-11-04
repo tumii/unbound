@@ -2673,9 +2673,10 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     EXPECT_EQ(*client_session_map, host.serverInfo().map_name) << "both ends must agree on the map";
 }
 
-// Agent A looks a quarter turn round with a raised pitch and jets forward; joiner B, predicting A
-// on default controls, still reads A's look, jet bit and jet direction from the newest snapshot it
-// applied -- and reads A as not jetting once a snapshot says so.
+// Agent A looks a quarter turn round with a raised pitch and jets forward; joiner B predicts A on
+// the controls A's state carries (its view, laser bit and held levels), so it reads A's look, jet
+// bit and jet direction as the newest snapshot left them -- and reads A as not jetting once a
+// snapshot says A let go.
 TEST(NetSessionTest, AJoinerSeesARemotesLookJetBitAndJetDirectionFromTheNewestSnapshot) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);

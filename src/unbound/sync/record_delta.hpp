@@ -230,8 +230,9 @@ class RecordDeltaMemo {
 ///   k_max_rebuilt_snapshot_bytes before it is allocated); every field but the positions is
 ///   t = (p + unzigzag(z)) mod 2^(8w), with z the w-byte unsigned value of R at the field; the
 ///   positions come last, with T's velocity the one just rebuilt. Marker m >= 2 is a byte body
-///   of L = m - 2. A delta decoded with the other coding than it was encoded with is memory-safe
-///   and either throws or returns some records.
+///   of L = m - 2. A delta decoded with the other coding than it was encoded with is memory-safe;
+///   when at least one of its agent entries has a marker other than 0, it throws or returns
+///   records unequal to the encoder's target.
 [[nodiscard]] SnapshotRecords decodeRecordDelta(
     SnapshotRecords const& base, std::vector<std::byte> const& delta,
     AgentEntryCoding agent_coding = AgentEntryCoding::k_bytes);
