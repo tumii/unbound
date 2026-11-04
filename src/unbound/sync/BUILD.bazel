@@ -90,12 +90,73 @@ cc_test(
     ],
 )
 
+# A serialized WorldState cut into a head, keyed per-element records and a tail
+# (the unit the record delta works on). Dependency-free.
+cc_library(
+    name = "snapshot_records",
+    srcs = ["snapshot_records.cpp"],
+    hdrs = ["snapshot_records.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# Keyed record delta (XOR run-length per record, matched by key) between two
+# SnapshotRecords; the format is documented in the header.
+cc_library(
+    name = "record_delta",
+    srcs = ["record_delta.cpp"],
+    hdrs = ["record_delta.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":snapshot_records"],
+)
+
+cc_test(
+    name = "snapshot_records_test",
+    srcs = ["snapshot_records_test.cc"],
+    deps = [
+        ":serialization",
+        ":snapshot_records",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:deployable",
+        "//unbound/state:explosion",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "record_delta_test",
+    srcs = ["record_delta_test.cc"],
+    deps = [
+        ":record_delta",
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "serialization",
     srcs = ["serialization.cpp"],
     hdrs = ["serialization.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":snapshot_records",
         "//unbound/game:game_mode",
         "//unbound/common:angle",
         "//unbound/common:suit",

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
@@ -113,10 +114,27 @@ enum class SnapshotSections : std::uint8_t {
 /// above), and a deployable's half extents are narrowed to i32 per axis (a value outside i32
 /// wraps; a non-positive decoded one throws), so their width alone keeps them inside
 /// k_max_wire_coordinate_mm.
+/// Equals `joinSnapshotRecords(snapshotRecords(state, sections, presentation))`.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
                                            SnapshotSections sections = SnapshotSections::k_full,
                                            WorldPresentation const* presentation = nullptr);
+
+/// \brief serializeWorldState's bytes cut into keyed records.
+/// \detail For every input, `joinSnapshotRecords(snapshotRecords(state, sections, presentation))`
+///   equals `serializeWorldState(state, sections, presentation)`. `head` is every byte before the
+///   agent count (magic, version, sections, tick, next_deployable_id, flag_return_ns, slice).
+///   Records per section, in the state's vector order, each holding exactly the bytes
+///   serializeWorldState writes for that element: agents keyed by `spawn.agent_id`, projectiles by
+///   `spawn.id`, deployables by `spawn.id`; explosions, flags and rubber patches by their index in
+///   their vector (0, 1, ...). Projectiles, explosions and deployables have no records when
+///   `sections` lacks their bit, whatever `state` holds; agents, flags and rubber patches always
+///   have theirs. `tail` is the presentation's bytes when `sections` has `k_presentation`, else
+///   empty.
+/// \pre `presentation != nullptr` when `sections` has `k_presentation`.
+[[nodiscard]] SnapshotRecords snapshotRecords(WorldState const& state,
+                                              SnapshotSections sections = SnapshotSections::k_full,
+                                              WorldPresentation const* presentation = nullptr);
 std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 
 /// Encodes one agent's input -- the per-connection input message (the
