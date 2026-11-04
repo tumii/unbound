@@ -189,8 +189,9 @@ class GameHost {
     ///   still among the host's last 64 cadence ticks and the delta datagram is shorter than the
     ///   raw k_snapshot datagram of this snapshot; otherwise the raw k_snapshot. Lean and full
     ///   snapshots follow the same rule.
-    /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer. The
-    ///   joiner's own agent (Joiner agent id at send time) is in owner form and every other agent,
+    /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer |
+    ///   k_expiry_ticks (running countdowns as expiry ticks, exact after decoding). The joiner's
+    ///   own agent (Joiner agent id at send time) is in owner form and every other agent,
     ///   the listen host's own included, in public form (serializeWorldState); a joiner without an
     ///   agent, or whose agent is not in the world, gets every agent in public form. So the world a
     ///   joiner decodes for tick T is viewedBy(host state at T, its agent id). A delta's base is
