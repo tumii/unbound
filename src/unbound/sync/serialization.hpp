@@ -39,7 +39,7 @@ namespace unbound {
 ///   `RopePivot{}`. A flag record ends with `plant_normal` as three `i16` (each component times
 ///   `k_attach_normal_scale`, rounded), decoded as `i16 / k_attach_normal_scale` with no range
 ///   check.
-inline constexpr std::uint8_t k_snapshot_format_version = 75;
+inline constexpr std::uint8_t k_snapshot_format_version = 76;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
@@ -145,6 +145,11 @@ enum class SnapshotSections : std::uint8_t {
 /// slots.spin_ns, look.laser_warmup_ns), projectiles and every other field are written as
 /// without the bit. deserializeWorldState reads v = 0 for w = 0, else v = (w - T) / k.
 /// Independent of k_per_viewer (either may be set alone; both apply to public and owner forms).
+/// Every agent record (owner and public form) writes `look.held` right after `laser_on` as one
+/// `u16`: bit 0 move_left, 1 move_right, 2 move_forward, 3 move_back, 4 jet_held, 5 ski_held,
+/// 6 attach_held, 7 fire_held, 8 melee_held, bits 9-10 thrust_z (0 for 0, 1 for +1, 2 for -1; any
+/// other thrust_z is written as 0), bits 11-15 zero. deserializeWorldState throws
+/// std::runtime_error on thrust code 3 or a set bit 11-15.
 /// Equals `joinSnapshotRecords(snapshotRecords(state, sections, presentation, owner))`.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 /// \pre agent ids in `state.agents` are unique.
@@ -228,11 +233,11 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// (prev_position = position, drains 0, no aim target). If `owner_out` is non-null, writes the
 /// agent_id of the form-1 agent, or empty when there is none or the data lacks k_per_viewer.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, an agent form byte other than 0/1 or a second form-1 agent record (k_per_viewer),
-/// with k_expiry_ticks a negative tick, a countdown whose written value is non-zero and at most
-/// T, or a half-rate countdown whose written value minus T is odd, a
-/// `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a negative decoded
-/// `AgentLive::vitals.spawn_hold_remaining_ns`, `overcharge_remaining_ns` or
+/// count, a `look.held` u16 with thrust code 3 or a set bit 11-15, an agent form byte other than
+/// 0/1 or a second form-1 agent record (k_per_viewer), with k_expiry_ticks a negative tick, a
+/// countdown whose written value is non-zero and at most T, or a half-rate countdown whose written
+/// value minus T is odd, a `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`,
+/// a negative decoded `AgentLive::vitals.spawn_hold_remaining_ns`, `overcharge_remaining_ns` or
 /// `jump_cooldown_remaining`, an out-of-range team byte (the `checkedTeam` check shared by
 /// `AgentSpawn::team_id`, `DeployableSpawn::team_id` and
 /// `ProjectileSpawn::owner_team`), a `AgentLive::look.aim_target` presence byte other than 0/1,

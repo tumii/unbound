@@ -121,3 +121,5 @@
 //src/unbound/sync:agent_record_layout_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld builds the sim-made records
 //src/unbound/net:snapshot_intake_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/sync:record_delta_parts_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld steps the test worlds
+//src/unbound/physics:held_look_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim, which also re-exports :types
+//src/unbound/sync:held_wire_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld builds the sim-made records

@@ -14,6 +14,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/state/held_controls.hpp"
 #include "unbound/state/rope.hpp"
 
 // One agent as pure data: its body, vitals, slots, arm, grapple, melee and look.
@@ -64,6 +65,10 @@ struct AgentLook {
     ///   may name an agent killed and pruned later in the same tick; replicated, so every viewer
     ///   and the server read the same mark.
     std::optional<std::uint64_t> laser_mark;
+    /// This tick's held control levels (heldOf of the controls step() applied: all false and
+    ///   thrust 0 while the body is spawn-held), replicated so every viewer can step this agent
+    ///   with what it was holding. Nothing in the sim reads it.
+    HeldControls held;
 };
 
 /// \brief An agent's body in motion: where it is, how it moves, how it touches faces and skis,
