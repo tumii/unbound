@@ -1,10 +1,13 @@
 #include "src/unbound/client/game_client.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <utility>
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -227,6 +230,8 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         // snapshot tick
         m_world.agents.insert(m_world.agents.end(), uncovered.begin(), uncovered.end());
     }
+    std::vector<std::uint64_t> const rebuilt_flags =
+        rebuildMissingFlagProjectiles(&m_world, saved_projectiles);
     TickPoint const first_replayed = authoritative.tick + k_physics_tick_ns * ns;
     for (auto const& [produced_tick, controls] : m_input_log) {
         std::vector<AgentAction> actions;
@@ -264,9 +269,34 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         m_presentation.agents[id] = presentation;
     }
     if (!full) {
+        for (ProjectileState const& projectile : m_world.projectiles) {
+            if (std::ranges::find(rebuilt_flags, projectile.spawn.id) != rebuilt_flags.end()) {
+                saved_projectiles.push_back(projectile);
+            }
+        }
         m_world.projectiles = std::move(saved_projectiles);
         m_world.explosions = std::move(saved_explosions);
     }
+}
+
+std::vector<std::uint64_t> GameClient::rebuildMissingFlagProjectiles(
+    WorldState* world, std::vector<ProjectileState> const& preserved) {
+    std::vector<std::uint64_t> rebuilt;
+    for (std::size_t i = 0; i < world->flags.size(); ++i) {
+        if (world->flags[i].live.phase != FlagPhase::k_flying) continue;
+        ProjectileState const projectile =
+            flagProjectileFromState(*world, i, std::numeric_limits<std::uint64_t>::max());
+        auto const has_id = [&](ProjectileState const& p) {
+            return p.spawn.id == projectile.spawn.id;
+        };
+        if (std::ranges::any_of(world->projectiles, has_id) ||
+            std::ranges::any_of(preserved, has_id)) {
+            continue;
+        }
+        world->projectiles.push_back(projectile);
+        rebuilt.push_back(projectile.spawn.id);
+    }
+    return rebuilt;
 }
 
 void GameClient::notePredictedDamage(WorldStepEvents const& events, TickPoint tick) {
