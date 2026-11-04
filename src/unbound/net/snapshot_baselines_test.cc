@@ -622,6 +622,66 @@ TEST(SnapshotBaselinesPartsTest, ThrowsWhenTheHeaderTickIsNotTheDecodedHeadsTick
     EXPECT_THROW((void)baselines.decodeParts(parts), std::runtime_error);
 }
 
+TEST(SnapshotBaselinesPartsTest, ThrowsWhenAPartHeaderDoesNotDecode) {
+    Datagrams const parts = threeOrMoreParts();
+    SnapshotBaselines const baselines;
+    std::vector<std::byte> cut_header = parts[1];
+    cut_header.resize(4);
+    for (std::vector<std::byte> const& bad :
+         {encodeSnapshotAck(10), std::vector<std::byte>{}, cut_header}) {
+        Datagrams changed = parts;
+        changed[1] = bad;
+        EXPECT_THROW((void)baselines.decodeParts(changed), std::runtime_error);
+    }
+}
+
+TEST(SnapshotBaselinesPartsTest, ThrowsOnACutShortDelta) {
+    WorldState const w0 = worldAt(10, {1, 2});
+    WorldState const w1 = worldAt(15, {1, 2});
+    SnapshotBaselines baselines;
+    baselines.remember({w0, k_lean, 0});
+    Datagrams parts = deltaDatagram(w0, k_lean, w1, k_lean, 0);
+    ASSERT_EQ(parts.size(), 1U);
+    std::vector<std::byte> delta = decodeSnapshotPartDelta(parts[0]);
+    ASSERT_FALSE(delta.empty());
+    delta.pop_back();
+    parts[0] = encodeSnapshotPart(decodeSnapshotPartHeader(parts[0]), delta);
+    EXPECT_THROW((void)baselines.decodeParts(parts), std::runtime_error);
+}
+
+// decodeParts reads every part's delta as k_fields, so parts coded as k_bytes with a changed
+// agent either throw or decode to something other than the target.
+TEST(SnapshotBaselinesPartsTest, ByteCodedPartsWithAChangedAgentDoNotRebuildTheTarget) {
+    SteppedPair const p = steppedPair();
+    SnapshotSections const pv = k_lean | SnapshotSections::k_per_viewer;
+    SnapshotRecords const base = snapshotRecords(p.base, pv);
+    SnapshotRecords const target = snapshotRecords(p.target, pv);
+    ASSERT_NE(base.sections[static_cast<std::size_t>(RecordSection::k_agents)],
+              target.sections[static_cast<std::size_t>(RecordSection::k_agents)]);
+    SnapshotBaselines baselines;
+    baselines.remember({p.base, pv, 0});
+    RecordDeltaMemo memo;
+    std::vector<std::vector<std::byte>> const deltas =
+        encodeRecordDeltaParts(base, target, AgentEntryCoding::k_bytes, memo, std::size_t{1} << 20);
+    Datagrams parts;
+    for (std::size_t i = 0; i < deltas.size(); ++i) {
+        SnapshotPartHeader h;
+        h.tick_ns = tickNs(p.target);
+        h.base_tick_ns = tickNs(p.base);
+        h.index = static_cast<std::uint8_t>(i);
+        h.count = static_cast<std::uint8_t>(deltas.size());
+        parts.push_back(encodeSnapshotPart(h, deltas[i]));
+    }
+    try {
+        std::optional<ReceivedSnapshot> const got = baselines.decodeParts(parts);
+        if (got.has_value()) {
+            EXPECT_NE(serializeWorldState(got->world, pv), serializeWorldState(p.target, pv));
+        }
+    } catch (std::runtime_error const&) {
+        SUCCEED() << "throwing is one of the two allowed outcomes";
+    }
+}
+
 TEST(SnapshotBaselinesPartsTest, RememberingACompleteResultMakesALaterDeltaDecode) {
     SteppedPair const p = steppedSixteen();
     SnapshotBaselines baselines;
