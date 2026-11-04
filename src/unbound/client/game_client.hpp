@@ -118,8 +118,22 @@ class GameClient {
     ///   re-creates), as after a full snapshot. `authoritative` becomes the carry source of
     ///   state() before the first replayed step, and after every replayed step every remote agent
     ///   carries its look, jet bit and jet direction from it (state()).
+    /// \detail `complete` false (a snapshot tick decoded from some but not all of its parts, see
+    ///   ReceivedSnapshot::complete): `full` is treated as false (projectiles and explosions
+    ///   preserved from the prediction as for a lean snapshot). Every agent of state() before the
+    ///   call whose agent_id no agent of `authoritative` has ("uncovered", the local agent
+    ///   included) is appended to the replay's start world in its state before the call, in its
+    ///   order in state(), takes part in every replayed step, and after the replay (or at once when
+    ///   no tick is replayed) is set back to its state before the call. So after the call state()
+    ///   holds every agent of `authoritative` reconciled as for a complete snapshot and every
+    ///   uncovered agent exactly as before the call; no agent disappears. The carried look, jet bit
+    ///   and jet direction of uncovered remotes stay as they were; the authoritative changes
+    ///   (presentation()) are folded for the agents of `authoritative` only. The input and action
+    ///   logs are pruned by `authoritative.tick` as for a complete snapshot. With `complete` true
+    ///   (default) the behaviour is the one described above, unchanged.
     void applySnapshot(WorldState const& authoritative, bool full = true,
-                       std::uint64_t actions_received = k_every_action_received);
+                       std::uint64_t actions_received = k_every_action_received,
+                       bool complete = true);
 
     /// \brief Sticky session-constraint override: SessionRules::constraint is not serialized, so
     ///   every deserialized snapshot reads CLAMPED -- the override must be re-applied before
@@ -159,6 +173,9 @@ class GameClient {
 
     /// \brief The world of the newest applySnapshot call as passed in (before the reconciliation
     ///   replay), or nullptr before the first. Valid until the next applySnapshot.
+    /// \detail After a call with `complete` false, it also holds every agent of the previous
+    ///   lastSnapshot() whose agent_id that call's `authoritative` lacks, after `authoritative`'s
+    ///   agents in their previous order; its tick and every other field are `authoritative`'s.
     [[nodiscard]] WorldState const* lastSnapshot() const;
 
     /// \brief The presentation of `state()`, one entry per agent of `state()` (the local one and
@@ -211,8 +228,9 @@ class GameClient {
     // setMatchOverride.
     void applyMatchOverride();
 
-    // Clears m_carried and fills it from every agent of `source` but the local one -- see state().
-    void rememberCarried(WorldState const& source);
+    // Clears m_carried when `clear` and fills it from every agent of `source` but the local one,
+    // overwriting entries with the same id -- see state().
+    void rememberCarried(WorldState const& source, bool clear);
 
     // Writes the carried look, jet bit and jet direction into every remote m_world agent that
     // m_carried holds; others are untouched -- see state().
@@ -222,9 +240,14 @@ class GameClient {
     // setAgentLoadout.
     void applyLoadouts();
 
-    // Folds the authoritative changes between m_last_authoritative and `authoritative` into
-    // m_presentation -- see presentation().
-    void foldAuthoritativeChanges(WorldState const& authoritative);
+    // Folds the authoritative changes between `previous` and `authoritative` into m_presentation
+    // and sets m_last_authoritative to `authoritative` -- see presentation().
+    void foldAuthoritativeChanges(WorldState const& authoritative,
+                                  std::optional<WorldState> const& previous);
+
+    // Appends to m_last_authoritative every agent of `previous` whose id m_last_authoritative
+    // lacks, in their order in `previous` -- see lastSnapshot().
+    void keepUncoveredAuthoritative(std::optional<WorldState> const& previous);
 
     // Records (agent, tick) for every sample of `events` with a damage_yaw at `tick`.
     void notePredictedDamage(WorldStepEvents const& events, TickPoint tick);
