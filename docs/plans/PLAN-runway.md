@@ -18,25 +18,18 @@ The planner's ranking of `docs/backlog/` for the next planning sessions. It is n
   - in the side-arm plan, three readings of the draft, listed at its top. The main one: the 23 cm limit is on the gun body, so a folded wrist crossbow is 26 cm long.
 - The `playtest-findings-11-02.md` UI half, held back in that session, has landed since (`4aa310c`).
 - Session 11-04b (netcode, with the developer): net-3 to net-7 planned; net-2 amended before it started and merged that way; net-5 replaces "facts as events" on the developer's choice.
+- Session 11-04c (netcode, after net-1 to net-7 merged): probe on `main` `66884b7`, net-8 (input batches) and net-9 (stress metrics) planned; "measure first" before the snapshot cut on the developer's choice.
 
 ## Ready, waiting to run
 
-Every plan of the 11-03/04 list has merged. Net-1 and net-2 have merged (net-2 with the amended `SnapshotBaselines` API). Two chains, which may run side by side (disjoint files):
+Net-1 to net-7 have merged. Two plans with disjoint files, which may run side by side:
 
-- Chain A, one at a time:
-3. `PLAN-net-3-per-viewer-records.md` (normal): owner and public record forms in `sync`, and the owner on the client's baseline. Nothing on the wire.
-4. `PLAN-net-4-per-viewer-snapshots.md` (normal, server only): the host sends them. P-NET-25.
-5. `PLAN-net-5-wire-expiry-ticks.md` (normal): countdowns as expiry ticks on the wire. P-NET-26.
-
-- Chain B, one at a time, the larger saving (suggested first if only one runs):
-6. `PLAN-net-6-varint.md` (`low`): shared varint helper.
-7. `PLAN-net-7-compact-game-events.md` (normal): compact game events; replay format 5.
-
-Net-3's `ownerAgentRecord` was changed before it started to take `(state, sections, agent_id)`, because with net-5 a record depends on the snapshot's tick.
+- `PLAN-net-8-compact-input-batches.md` (normal; `sync` leaf plus `net/messages`): k_inputs as per-control deltas, upload about 40 → about 10 KB/s per client. P-NET-27.
+- `PLAN-net-9-stress-traffic-metrics.md` (`low`, `tests/stress` only): `--ping`/`--jitter`/`--loss` actually applied, and the received traffic split by type, snapshot kind, delta section and agent entry. Its four probe runs (32, 32 with `--tally`, 64 with `--tally`, 16 lossy) are the input to the snapshot-cut plan.
 
 ## Ranked (to plan next)
 
-1. **Netcode review** (in discussion with the developer): `LATER-revisit-event-handling.md`, `carry-remote-presentation.md` and the origin half of `fix-muzzle-and-aim-line.md`, driven by a 32-player wire budget. Probe (planning session 11-04, `stress_harness --clients 32 --duration 15`, map drop): server out about 11.4 MB/s (about 355 KB/s per client), in about 1.35 MB/s (about 42 KB/s per client); a lean snapshot is about 14 KB (about 440 B per agent), sent undeltaed at 20 Hz in about 13 fragments.
+1. **Netcode review** (in discussion with the developer): `LATER-revisit-event-handling.md`, `carry-remote-presentation.md` and the origin half of `fix-muzzle-and-aim-line.md`, driven by a 32-player wire budget. Probe at the start (session 11-04, 32 clients, 15 s, drop): server out about 355 KB/s per client, in about 42 KB/s per client. Probe after net-7 (session 11-04c, `main` `66884b7`): out 21,222.6 KB and in 19,307.6 KB for 32 clients in 15 s, so about 44 KB/s down and 40 KB/s up per client. 16 clients: 22.6 KB/s down, 40 KB/s up. So down per client grows linearly with players, up stays flat.
 2. **`playtest-findings-11-02.md`**: the UI half (SELECT TEAM dim, key-styled loadout numbers) landed in `4aa310c`; the armour half waits for the pack-ridge backlog item named in the 11-02 polish run.
 3. **`clear-arm-ready-paths.md`**: two highs (26-10-20-03, -04), animation and art; decide the clearance rule (hard assert vs. measured graze depth) first.
 4. **`finish-tutorial-for-v0.md`**: blocked on one full developer run (its "Decide first").
@@ -59,13 +52,20 @@ Decided with the developer:
 Series, in this order (the planner put the codec before the event fold: it is the largest cut, and it touches neither the sim nor prediction):
 1. `PLAN-net-1-record-delta-codec.md` **merged** (normal): a keyed record XOR run-length delta in `sync`, nothing on the wire.
 2. `PLAN-net-2-delta-every-snapshot.md` **merged** (normal, after 1): every snapshot as a record delta against the acked baseline, with a shared host ring (closes 26-08-04-08). It fixes a defect found while planning: fulls are cached only as fulls, but clients ack mostly leans, so fulls go out raw almost always.
-3. `PLAN-net-3-per-viewer-records.md` **ready** (normal, after 2): `k_per_viewer`, owner form (whole agent) and public form. The owner-only fields after reading their users: `prev_position`, the two drain accumulators, `look.aim_target`. `projectiles_spawned` stays public (every viewer's heavy ballistic tilt and two-muzzle barrel pick read it), and so does `attach_work_mm_s` (a remote's attach hum). No snapshot version bump: bytes without the bit are unchanged, so replays and the kernel hash stay.
-4. `PLAN-net-4-per-viewer-snapshots.md` **ready** (normal, after 3, server only): the host sends them; the ring keeps one public set per kind plus owner records.
-5. `PLAN-net-5-wire-expiry-ticks.md` **ready** (normal, after 4; sync plus one host constant): running countdowns (20 per agent, 2 per deployable, the flag return) written as their expiry tick under a new bit, so they cost nothing in a delta while running; exact on decode. Replaces "facts as events plus a client fold" (developer, session 11-04b: same bytes saved, no new events, no fold, no sim change, and spectators and the kill-cam keep exact timers).
-6. `PLAN-net-6-varint.md` **ready** (`low`, sync only): the record delta's private LEB128 code becomes `//src/unbound/sync:varint` with zigzag; no behaviour change.
-7. `PLAN-net-7-compact-game-events.md` **ready** (normal, after 6; net plus the replay version): `k_game_events` written with varints and only the fields each kind carries, 12-24 bytes per typical event instead of 106 (about 60 KB/s per client in the probe, estimated by subtraction). Replay format 4 → 5. Host batching unchanged (worst-case 92 bytes per event, 12 per datagram).
-8. The rest of transport: snapshots in independent datagrams (26-10-26-03), projectiles out of snapshots, raw snapshot sizes. To plan after a stress probe on `main` with 2 to 7 merged, so the plan works from measured sizes.
-9. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan.
+3. `PLAN-net-3-per-viewer-records.md` **merged** (normal, after 2): `k_per_viewer`, owner form (whole agent) and public form. The owner-only fields after reading their users: `prev_position`, the two drain accumulators, `look.aim_target`. `projectiles_spawned` stays public (every viewer's heavy ballistic tilt and two-muzzle barrel pick read it), and so does `attach_work_mm_s` (a remote's attach hum). No snapshot version bump: bytes without the bit are unchanged, so replays and the kernel hash stay.
+4. `PLAN-net-4-per-viewer-snapshots.md` **merged** (normal, after 3, server only): the host sends them; the ring keeps one public set per kind plus owner records.
+5. `PLAN-net-5-wire-expiry-ticks.md` **merged** (normal, after 4; sync plus one host constant): running countdowns (20 per agent, 2 per deployable, the flag return) written as their expiry tick under a new bit, so they cost nothing in a delta while running; exact on decode. Replaces "facts as events plus a client fold" (developer, session 11-04b: same bytes saved, no new events, no fold, no sim change, and spectators and the kill-cam keep exact timers).
+6. `PLAN-net-6-varint.md` **merged** (`low`, sync only): the record delta's private LEB128 code becomes `//src/unbound/sync:varint` with zigzag; no behaviour change.
+7. `PLAN-net-7-compact-game-events.md` **merged** (normal, after 6; net plus the replay version): `k_game_events` written with varints and only the fields each kind carries; replay format 4 → 5. Server out 49.8 → 25.0 MB in the probe (about 650 chaingun-driven events per second per client).
+8. `PLAN-net-8-compact-input-batches.md` **ready** (normal): k_inputs as one full control plus per-field differences (the 8-control redundancy stays); about 394 → about 95 bytes per datagram for a real client. No version bump (k_inputs is not recorded; `serializePlayerControls` stays for `k_own_controls`).
+9. `PLAN-net-9-stress-traffic-metrics.md` **ready** (`low`, `tests/stress`): link conditions and the traffic split; the measurement the next item is planned from.
+10. The snapshot cut, planned from net-9's runs. Planner's estimate today, by subtraction: at 32 clients about 30 KB/s of snapshots (about 24 of it agent entries, about 37 B per agent per snapshot; 5-6 KB/s rounds in fulls) and about 14 KB/s of events. At 64, a snapshot of about 3 KB in 3 fragments breaks the "no fragmented snapshot" rule. Candidates, to be ranked by the numbers:
+    - agent entries as arithmetic differences against an extrapolated base (position + velocity·dt; reproducible, so off the wire);
+    - independent snapshot datagrams (26-10-26-03);
+    - rounds out of snapshots (remote rounds only from fire events; a prediction-core design round with the developer).
+
+    A full's base is the joiner's newest acked tick, usually a lean one, so a full's projectile, explosion and deployable sections have no base. That costs nothing for rounds: by Little's law, about 13 in flight at about 300 fired per second means they live about 43 ms, under one snapshot period. It does cost for deployables, which are static. On a deployable-heavy map a per-section full base is a small fix; net-9's delta-part line shows whether it matters.
+11. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan with the developer; may share the extrapolation rule with item 10's first candidate.
 
 Dropped by the planner (vetoable): roster slot indices on the wire. After record deltas an unchanged u64 id costs nothing, and the key is a varint of the id; only raw snapshots pay the widths (item 6). Per-viewer was split into 3 and 4 because together they span four modules; split, each stays within two.
 
