@@ -170,6 +170,32 @@ TEST(SnapshotIntakeTest, ADuplicatePartChangesNothing) {
     EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
 }
 
+TEST(SnapshotIntakeTest, AHeldTickAndIndexThatDisagreesThrowsAndAnAgreeingOneIsIgnored) {
+    std::map<int, WorldState> const w = steppedFour();
+    Datagrams const parts = partsOf(nullptr, w.at(10), k_one_per_agent);
+    ASSERT_GE(parts.size(), 3U);
+    SnapshotIntake intake;
+    intake.add(parts[0]);
+    intake.add(parts[1]);
+    auto changed = [&](auto edit) {
+        SnapshotPartHeader h = decodeSnapshotPartHeader(parts[1]);
+        edit(h);
+        return encodeSnapshotPart(h, decodeSnapshotPartDelta(parts[1]));
+    };
+    EXPECT_THROW(intake.add(changed([](SnapshotPartHeader& h) { ++h.count; })), std::runtime_error);
+    EXPECT_THROW(intake.add(changed([](SnapshotPartHeader& h) { h.base_tick_ns = 1; })),
+                 std::runtime_error);
+    EXPECT_THROW(intake.add(changed([](SnapshotPartHeader& h) { h.actions_received += 1; })),
+                 std::runtime_error);
+    intake.add(parts[1]);  // agreeing duplicate
+    EXPECT_EQ(intake.heldTicks(), Ticks{tickNs(w.at(10))});
+    expectViewed(intake.takeNewest(0), w.at(10), false);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{});
+    for (std::size_t i = 2; i < parts.size(); ++i) intake.add(parts[i]);
+    expectViewed(intake.takeNewest(0), w.at(10), true);
+    EXPECT_EQ(intake.rememberComplete(), Ticks{tickNs(w.at(10))});
+}
+
 TEST(SnapshotIntakeTest, APartDisagreeingOnCountThrowsAndIsNotHeld) {
     std::map<int, WorldState> const w = steppedFour();
     Datagrams const parts = partsOf(nullptr, w.at(10), k_one_per_agent);
