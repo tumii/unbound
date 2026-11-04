@@ -1600,5 +1600,27 @@ TEST(WeaponBoxHalfExtentsTest, SpeedLanceEqualsTheBladeBoxAndFoldedBox) {
               weaponFoldedHalfExtents(weapon::WeaponType::k_melee));
 }
 
+TEST(WeaponBoxHalfExtentsTest, EverySideArmButTheThumperHasTheClassLengthAndTheThumperIsShorter) {
+    MilliMeterI32 const length = weaponClassTarget(Category::k_side_arm).forward;
+    for (weapon::WeaponType const type : allTypes()) {
+        if (weapon::describe(type).category != Category::k_side_arm) continue;
+        if (type == weapon::WeaponType::k_thumper) {
+            EXPECT_LT(weaponBoxHalfExtents(type).forward, length);
+            continue;
+        }
+        EXPECT_EQ(weaponBoxHalfExtents(type).forward, length) << weapon::name(type);
+    }
+}
+
+TEST(WristCrossbowGeometryTest, BoxIsTheSpineGrownToTheOpenBarOnForwardAndRight) {
+    FrameOffsetMm const spine = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    for (weapon::WeaponType const type : k_wrist_crossbows) {
+        MilliMeterI32 const bar = 2 * detail::impalerLimbHalfSpan(type);
+        FrameOffsetMm const box = weaponBoxHalfExtents(type);
+        EXPECT_EQ(box.forward, std::max(spine.forward, bar)) << weapon::name(type);
+        EXPECT_EQ(box.right, std::max(spine.right, bar)) << weapon::name(type);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
