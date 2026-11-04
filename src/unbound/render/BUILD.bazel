@@ -3204,3 +3204,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Each faction's flag mesh against its stated bounds and marks, and the skin and glow mappings.
+cc_test(
+    name = "flag_mesh_test",
+    srcs = ["flag_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":flag_mesh",
+        ":glow_tuning",
+        ":mail_pattern",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
