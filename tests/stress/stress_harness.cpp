@@ -146,6 +146,10 @@ char const* snapshotKindName(std::size_t kind) {
             return "delta_lean";
         case unbound::SnapshotKind::k_undecoded:
             return "undecoded";
+        case unbound::SnapshotKind::k_part_delta:
+            return "part_delta";
+        case unbound::SnapshotKind::k_part_empty_base:
+            return "part_empty_base";
     }
     return "?";
 }
@@ -191,6 +195,17 @@ void printTrafficSummary(unbound::TrafficTally const& all, double mean_max_gap_m
             unbound::nearestRankPercentile(sizes, 0.5), unbound::nearestRankPercentile(sizes, 0.95),
             max, static_cast<double>(all.snapshot_datagrams[k]) / count,
             100.0 * static_cast<double>(multi) / count);
+    }
+    if (!all.parts_per_tick.empty()) {
+        double sum = 0.0;
+        std::size_t max = 0;
+        for (std::size_t const count : all.parts_per_tick) {
+            sum += static_cast<double>(count);
+            max = std::max(max, count);
+        }
+        std::printf("Snapshot parts: ticks=%zu mean=%.2f max=%zu partial_applied=%lld\n",
+                    all.parts_per_tick.size(), sum / static_cast<double>(all.parts_per_tick.size()),
+                    max, static_cast<long long>(all.partial_applied));
     }
     std::printf("Snapshot gaps: applied=%lld worst max gap=%.1f ms mean max gap=%.1f ms\n",
                 static_cast<long long>(all.snapshots_applied), all.max_snapshot_gap_ms,

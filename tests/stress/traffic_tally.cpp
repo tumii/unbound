@@ -21,7 +21,12 @@ SnapshotRecords headOnly(SnapshotRecords const& records) {
 }
 }  // namespace
 
-SnapshotKind snapshotKind(MessageType type, std::optional<SnapshotSections> sections) {
+SnapshotKind snapshotKind(MessageType type, std::optional<SnapshotSections> sections,
+                          std::optional<bool> part_has_base) {
+    if (type == MessageType::k_snapshot_part) {
+        return part_has_base.value_or(false) ? SnapshotKind::k_part_delta
+                                             : SnapshotKind::k_part_empty_base;
+    }
     if (!sections) return SnapshotKind::k_undecoded;
     bool const full = (*sections & SnapshotSections::k_full) == SnapshotSections::k_full;
     if (type == MessageType::k_snapshot) {
@@ -43,6 +48,9 @@ void TrafficTally::merge(TrafficTally const& other) {
         snapshot_datagrams[k] += other.snapshot_datagrams[k];
     }
     snapshots_applied += other.snapshots_applied;
+    parts_per_tick.insert(parts_per_tick.end(), other.parts_per_tick.begin(),
+                          other.parts_per_tick.end());
+    partial_applied += other.partial_applied;
     max_snapshot_gap_ms = std::max(max_snapshot_gap_ms, other.max_snapshot_gap_ms);
     for (std::size_t i = 0; i < delta_part_bytes.size(); ++i) {
         delta_part_bytes[i] += other.delta_part_bytes[i];

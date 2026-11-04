@@ -18,15 +18,22 @@ enum class SnapshotKind : std::uint8_t {
     k_raw_lean,
     k_delta_full,
     k_delta_lean,
-    k_undecoded
+    k_undecoded,
+    /// A k_snapshot_part whose header names a base tick.
+    k_part_delta,
+    /// A k_snapshot_part against empty records (no base tick).
+    k_part_empty_base,
 };
-inline constexpr std::size_t k_snapshot_kind_count = 5;
+inline constexpr std::size_t k_snapshot_kind_count = 7;
 
-/// \brief The kind of a snapshot datagram of type `type` (k_snapshot or k_delta_snapshot) whose
-///   decode gave `sections`, or nullopt when it did not decode: full when
-///   (sections & k_full) == k_full, else lean; k_undecoded for nullopt. Pure.
-/// \pre type is MessageType::k_snapshot or MessageType::k_delta_snapshot.
-[[nodiscard]] SnapshotKind snapshotKind(MessageType type, std::optional<SnapshotSections> sections);
+/// \brief The tally kind of a snapshot datagram: for k_snapshot_part, k_part_delta when
+///   `part_has_base` is true, else k_part_empty_base (`sections` is ignored); for k_snapshot and
+///   k_delta_snapshot, raw or delta by type, full when `(sections & k_full) == k_full`, else
+///   lean, and k_undecoded when `sections` is nullopt (it did not decode). Pure.
+/// \pre type is k_snapshot, k_delta_snapshot or k_snapshot_part; part_has_base has a value
+///   exactly when type is k_snapshot_part.
+[[nodiscard]] SnapshotKind snapshotKind(MessageType type, std::optional<SnapshotSections> sections,
+                                        std::optional<bool> part_has_base = std::nullopt);
 
 /// \brief Messages and bytes counted for one key.
 struct MessageTally {
@@ -44,6 +51,10 @@ struct TrafficTally {
     std::array<std::int64_t, k_snapshot_kind_count> snapshot_datagrams{};
     std::int64_t snapshots_applied = 0;  ///< snapshots newer than the last one applied
     double max_snapshot_gap_ms = 0.0;    ///< longest wall time between two applied snapshots
+    /// The header `count` of every tick whose part 0 arrived, in arrival order.
+    std::vector<std::size_t> parts_per_tick;
+    /// Ticks applied from some but not all of their parts.
+    std::int64_t partial_applied = 0;
     /// Bytes per delta part (head, six sections, tail); --tally only.
     std::array<std::int64_t, k_record_section_count + 2> delta_part_bytes{};
     std::int64_t owner_entry_count = 0;   ///< owner agent entries counted; --tally only
@@ -52,7 +63,8 @@ struct TrafficTally {
     std::int64_t public_entry_bytes = 0;  ///< bytes of the other agent entries; --tally only
 
     /// \brief Adds `other` into this: every count, byte sum and part sum added, size vectors
-    ///   appended, snapshots_applied added, max_snapshot_gap_ms the larger of the two.
+    ///   and parts_per_tick appended, snapshots_applied and partial_applied added,
+    ///   max_snapshot_gap_ms the larger of the two.
     void merge(TrafficTally const& other);
 };
 

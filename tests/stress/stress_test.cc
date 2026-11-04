@@ -396,8 +396,7 @@ std::optional<StressClientMetrics> runOneClient(StressClientConfig cfg, TestHarn
 }
 
 std::int64_t snapshotBytes(TrafficTally const& traffic) {
-    return traffic.by_type[static_cast<std::uint8_t>(MessageType::k_snapshot)].bytes +
-           traffic.by_type[static_cast<std::uint8_t>(MessageType::k_delta_snapshot)].bytes;
+    return traffic.by_type[static_cast<std::uint8_t>(MessageType::k_snapshot_part)].bytes;
 }
 
 TEST(StressClientTraffic, DefaultConditionsTallySnapshots) {
