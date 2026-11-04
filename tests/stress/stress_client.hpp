@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,41 +16,82 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "tests/stress/link_conditioner.hpp"
+#include "tests/stress/traffic_tally.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/controls.hpp"
 
 namespace unbound {
 
+/// \brief What one StressClient connects to, how it plays and which link conditions it runs under.
 struct StressClientConfig {
-    std::string host_address = "127.0.0.1";
-    std::uint16_t port = 7777;
-    std::uint8_t team_id = 1;
-    suit::SuitType suit = suit::SuitType::k_medium;
-    int artificial_ping_ms = 0;
-    int artificial_jitter_ms = 0;
-    double artificial_loss_pct = 0.0;
-    std::uint32_t input_seed = 0;
-    std::string player_name = "stress";
-    int client_index = 0;
-    int duration_ticks = 6000;
-    // The map the host plays: the client predicts its own agent on it (GameClient) to author its
-    // actions. Shared, never copied per client.
+    std::string host_address = "127.0.0.1";          ///< the host's address
+    std::uint16_t port = 7777;                       ///< the host's port
+    std::uint8_t team_id = 1;                        ///< the team the client asks to join
+    suit::SuitType suit = suit::SuitType::k_medium;  ///< the suit of every spawn request
+    /// \brief Artificial link conditions, applied to both directions of the client's link.
+    /// \detail Every message the client receives passes one LinkConditioner and every message it
+    ///   sends passes another, each with these conditions: a message is lost with the probability
+    ///   messageLossProbability gives for its datagram count, else delayed by ping_ms / 2 plus a
+    ///   uniform draw from [0, jitter_ms] ms. The round trip therefore grows by ping_ms plus up to
+    ///   2 * jitter_ms. Messages are released only in the client loop, which runs every 10 ms:
+    ///   received messages are offered to the conditioner when the loop reads the socket and
+    ///   released in the same or a later iteration, sent ones are released at the end of each
+    ///   iteration, so every delay resolves to that period. With all three at 0 a received
+    ///   message is processed in the loop iteration that read it and a sent one leaves at the end
+    ///   of the iteration that queued it. The two directions draw from separate generators seeded
+    ///   from `input_seed`.
+    LinkConditions link;
+    /// \brief Whether the client fills TrafficTally's delta part and agent entry fields.
+    /// \detail Costs client CPU (it re-serializes every remembered snapshot into records). When
+    ///   false, `StressClientMetrics::traffic.delta_part_bytes` and the four
+    ///   `owner_entry_*` / `public_entry_*` fields stay 0; every other traffic field is filled
+    ///   either way.
+    bool tally = false;
+    std::uint32_t input_seed = 0;        ///< seeds the movement phase and both link conditioners
+    std::string player_name = "stress";  ///< the display name sent in the player info
+    int client_index = 0;                ///< spreads the spawn requests around the map
+    int duration_ticks = 6000;           ///< the client stops after this many played ticks
+    /// The map the host plays: the client predicts its own agent on it (GameClient) to author its
+    /// actions. Shared, never copied per client.
     std::shared_ptr<GameMap const> map;
 };
 
+/// \brief What one StressClient measured; read after run() returns.
+/// \detail Written by the client's own thread only; not synchronized.
 struct StressClientMetrics {
+    /// Client loop iterations spent in play (one per 10 ms loop).
     int ticks_played = 0;
+    /// Snapshot and delta snapshot messages the down conditioner released to the client, counted
+    /// before decoding: undecodable ones count too, applied or not.
     int snapshots_received = 0;
-    int delta_snapshots_received = 0;
-    int events_received = 0;
+    int delta_snapshots_received = 0;  ///< the share of snapshots_received that were deltas
+    int events_received = 0;           ///< game events delivered from the current map generation
+    /// Bytes the client's socket sent: only messages its up conditioner released, none it dropped.
     std::int64_t bytes_sent = 0;
+    /// Bytes the client's socket received, counted before the down conditioner can drop or delay.
     std::int64_t bytes_received = 0;
+    /// \brief Mean round trip of the pongs received, in ms; 0 when no pong arrived.
+    /// \detail Measured from the clock reading stored in the ping, taken before the ping enters
+    ///   the up conditioner, to the loop iteration that processes the pong after the down
+    ///   conditioner. It includes the delay of both conditioners, so with link.ping_ms = P it is
+    ///   at least 2 * (P / 2) (integer division: P for even P, P - 1 for odd). Set when run()
+    ///   returns.
     double avg_rtt_ms = 0.0;
-    double max_rtt_ms = 0.0;
+    double max_rtt_ms = 0.0;  ///< the largest single round trip among those avg_rtt_ms averages
+    /// ms from run() start to the first time the client entered play; 0 if it never did.
     double connect_time_ms = 0.0;
-    int deaths = 0;
+    int deaths = 0;  ///< times the client lost its agent and went to respawn
+    /// \brief The client's received traffic, filled by this client alone (merge for a total).
+    /// \detail `traffic.snapshot_sizes` holds one entry per snapshot counted in
+    ///   snapshots_received (decodable or not), so the entry counts over all kinds sum to
+    ///   snapshots_received. `traffic.snapshots_applied` counts the snapshots newer than the last
+    ///   applied one, so it is at most snapshots_received. `traffic.delta_part_bytes` and the
+    ///   owner and public entry fields stay 0 unless StressClientConfig::tally is set.
+    TrafficTally traffic;
 };
 
 // The weapon defaultLoadout(suit) carries in its small inventory slot -- every suit has one, so
@@ -88,9 +130,18 @@ class StressClient {
     void sendHello();
     void sendSpawnRequest();
     void processDatagrams();
+    void sendUp(std::vector<std::byte> message);
+    void flushUp();
+    void recordSnapshot(std::vector<std::byte> const& datagram, MessageType type,
+                        std::optional<SnapshotSections> sections);
+    void tallyDelta(MessageType type, std::vector<std::byte> const& datagram,
+                    ReceivedSnapshot const& received);
 
     StressClientConfig m_config;
     UdpChannel m_link;
+    // Every message m_link receives passes m_down before unwrap; every send passes m_up.
+    LinkConditioner m_down;
+    LinkConditioner m_up;
     // Resent every tick until acked, like the game client's: carries the authored actions.
     ReliableStream m_reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     // This client's own prediction (from its Welcome on), which authors its actions.
@@ -106,6 +157,10 @@ class StressClient {
     std::int64_t m_last_welcome_tick_ns = -1;
     // The snapshot delta baselines this client remembered and acked.
     SnapshotBaselines m_baselines;
+    // With config.tally: the records of every snapshot remembered (the set m_baselines holds), by
+    // tick, the base of the next delta.
+    std::map<std::int64_t, SnapshotRecords> m_tally_records;
+    std::optional<std::chrono::steady_clock::time_point> m_last_applied_at;
 
     State m_state = State::k_connecting;
     std::uint64_t m_agent_id = k_unspawned_agent_id;
