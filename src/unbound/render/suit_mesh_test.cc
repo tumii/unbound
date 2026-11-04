@@ -3619,6 +3619,21 @@ TEST_P(HelmetStyleLayersTest, TheHelmetStyleChangesNoPartButTheHead) {
     }
 }
 
+TEST(HelmetHeadTest, EverySuitInEveryFactionStyleWearsNoHeadArmourOrShell) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::size_t const head = partIndex(suitCoreBody(suit), BodyPartKind::k_head);
+        for (render::FactionStyle const& faction : render::k_faction_styles) {
+            SCOPED_TRACE(static_cast<int>(suit));
+            SCOPED_TRACE(static_cast<int>(faction.mesh.helmet));
+            auto const layers = buildSuitMeshes(suit, faction.mesh);
+            EXPECT_FALSE(layers[head].base.vertices.empty());
+            EXPECT_TRUE(layers[head].armor.vertices.empty());
+            EXPECT_TRUE(layers[head].shell.vertices.empty());
+        }
+    }
+}
+
 // --- reading a shell plate's refined inner grid back ---
 
 EntityVertex meshPoint(V3 const& p) {
