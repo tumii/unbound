@@ -13,12 +13,15 @@
 
 namespace unbound {
 
-/// \brief One snapshot as the client received it: the world, the sections it carried and its
-///   actions-received marker.
+/// \brief One snapshot as the client received it: the world, the sections it carried, its
+///   actions-received marker and, for a per-viewer snapshot, the agent written in owner form.
 struct ReceivedSnapshot {
     WorldState world;
     SnapshotSections sections = SnapshotSections::k_agents_only;
     std::uint64_t actions_received = k_every_action_received;
+    /// The agent_id of the snapshot's form-1 agent (deserializeWorldState's owner_out); empty
+    /// without k_per_viewer or when every agent was public.
+    std::optional<std::uint64_t> owner;
 };
 
 /// \brief The client's snapshot decode and delta baselines: the records of the snapshots it
@@ -35,7 +38,8 @@ class SnapshotBaselines {
     ///   `decodeSnapshotActionsReceived`. k_delta_snapshot: nullopt when no baseline is held for
     ///   its base tick (`decodeDeltaSnapshotBaseTick`); otherwise `world` and `sections` are
     ///   `deserializeWorldState(joinSnapshotRecords(decodeRecordDelta(baseline, delta)))` and its
-    ///   sections, `actions_received` as `decodeDeltaSnapshotActionsReceived`. Remembers nothing.
+    ///   sections, `actions_received` as `decodeDeltaSnapshotActionsReceived`. Both kinds: `owner`
+    ///   as deserializeWorldState's owner_out for the decoded world bytes. Remembers nothing.
     ///   The baseline is chosen by the base tick alone; a delta encoded against other records
     ///   than the ones held for that tick may still decode, so the base tick must name the
     ///   records the encoder used.
@@ -46,8 +50,10 @@ class SnapshotBaselines {
         std::vector<std::byte> const& datagram) const;
 
     /// \brief Remembers `snapshot` as the baseline of its tick:
-    ///   `snapshotRecords(snapshot.world, snapshot.sections)`.
-    /// \detail Replaces a baseline already held for `snapshot.world.tick`; when this makes more
+    ///   `snapshotRecords(snapshot.world, snapshot.sections, nullptr, snapshot.owner)`.
+    /// \detail A public record leaves out exactly the fields its decode fills, so for a decoded
+    ///   snapshot these records equal the ones the host built it from.
+    ///   Replaces a baseline already held for `snapshot.world.tick`; when this makes more
     ///   than k_capacity, the baseline with the lowest tick is dropped. `actions_received` is not
     ///   part of the baseline.
     /// \pre `snapshot.sections` does not have `k_presentation` (the network never sends it).

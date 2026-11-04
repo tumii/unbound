@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -146,9 +147,10 @@ std::vector<PlayerControls> decodeInputs(std::vector<std::byte> const& datagram)
     return deserializePlayerControls(payloadOf(datagram, 1));
 }
 
-WorldState decodeSnapshot(std::vector<std::byte> const& datagram, SnapshotSections* sections_out) {
+WorldState decodeSnapshot(std::vector<std::byte> const& datagram, SnapshotSections* sections_out,
+                          std::optional<std::uint64_t>* owner_out) {
     requireType(datagram, MessageType::k_snapshot);
-    return deserializeWorldState(payloadOf(datagram, 1 + 8), sections_out);
+    return deserializeWorldState(payloadOf(datagram, 1 + 8), sections_out, nullptr, owner_out);
 }
 
 namespace {
