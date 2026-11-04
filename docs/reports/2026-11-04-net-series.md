@@ -139,3 +139,18 @@ MERGED 9f03da4, 558 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-9-stress-traffic-metrics (Pair: low, beside net-8)
+
+The stress harness's `--ping`, `--jitter` and `--loss` now act (a link conditioner on each client's received and sent messages), and its summary splits traffic by type, snapshot kind and size, plus (`--tally`) delta parts and agent entries. `main` (net-8) merged into the branch before the tester; reviewer_low mergeable; one contract-gap round (StressClient Doxygen and client-level tally tests), not counted against the budget. Measurements on `main` after the merge are in `generated/net9-probe/` and went to the planner; latency runs measure idle agents (filed as 26-11-04-06).
+
+MERGED 8a258d3, 560 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (bandwidth split).
+- issues: touched: filed low-26-11-04-06 with its code link.
+- PLAYTEST: unchanged: tooling only.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `tests/stress` line.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none (`.handover/` in the worktree held only the coder's probe outputs).
