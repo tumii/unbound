@@ -75,3 +75,18 @@ MERGED ce93fa9, 554 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-4-per-viewer-snapshots (beside net-6, then net-7)
+
+Every network snapshot carries `k_per_viewer`: the joiner's own agent in owner form, every other agent public; the shared ring holds one public full and lean set per tick plus one owner record per joined agent, and a delta's base is rebuilt as that joiner received it. Probe: server out 49,832 KB → 47,066 KB (−5.5%). `main` was merged into the branch before review (net-6 had landed); mergeable at first review with no defects; one Doxygen-only round (delta-rule sentence, class overview) judged by the orchestrator from the diff, no reviewer or tester rerun.
+
+MERGED a731b05, 554 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (per-viewer forms, bandwidth).
+- issues: unchanged: none.
+- PLAYTEST: unchanged: P-NET-24 covers the real-link check.
+- KEYS: unchanged: no bindings.
+- MAP: touched: sync entry (per-viewer forms), server entry (per-viewer record-delta snapshots).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
