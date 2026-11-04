@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -117,6 +118,18 @@ class RecordDeltaMemo {
                                                     SnapshotRecords const& target,
                                                     AgentEntryCoding agent_coding,
                                                     RecordDeltaMemo& memo);
+    friend std::vector<std::vector<std::byte>> encodeRecordDeltaParts(SnapshotRecords const& base,
+                                                                      SnapshotRecords const& target,
+                                                                      AgentEntryCoding agent_coding,
+                                                                      RecordDeltaMemo& memo,
+                                                                      std::size_t max_part_bytes);
+
+    /// \brief The encoded entries (key varint and body) of every section of `target` against
+    ///   `base`, indexed by RecordSection and in target order, reusing and remembering entries in
+    ///   `memo` as the memo overload of encodeRecordDelta does.
+    static std::vector<std::vector<std::vector<std::byte>>> encodeEntries(
+        SnapshotRecords const& base, SnapshotRecords const& target, AgentEntryCoding agent_coding,
+        RecordDeltaMemo& memo);
 
     /// \brief The hashed part of an entry input.
     struct Key {
@@ -162,6 +175,33 @@ class RecordDeltaMemo {
                                                        SnapshotRecords const& target,
                                                        AgentEntryCoding agent_coding,
                                                        RecordDeltaMemo& memo);
+
+/// \brief `target` as record-delta parts against `base`, each decodable alone, packed to at most
+///   `max_part_bytes` bytes where possible; encoded through `memo` as the memo overload of
+///   encodeRecordDelta does.
+/// \detail Every part P[i] is `encodeRecordDelta(base, S[i], agent_coding, memo)` of a sub-target
+///   S[i] whose head is `target.head`, whose tail is `target.tail` for i == 0 and empty otherwise,
+///   and whose sections hold a run of target entries: S[0] holds every deployable, flag and rubber
+///   patch entry of `target`; then agent entries in target order, then projectile entries, then
+///   explosion entries are placed greedily: each goes into the open part when that part's encoded
+///   size with it is at most `max_part_bytes`, else into a new part, which becomes the open one.
+///   So `joinRecordParts` of the decoded parts in index order equals `target`, and for every i,
+///   `decodeRecordDelta(base, P[i], agent_coding)` is S[i]. Every part with i >= 1 holds at least
+///   one entry. `|P[i]| <= max_part_bytes` for every part, except P[0] when the head, the frame
+///   entries (deployables, flags, rubber patches) and the tail alone exceed it (P[0] then holds no
+///   agent, projectile or explosion entry), and a part holding exactly one entry that alone
+///   exceeds it. Returns at least one part (P[0], possibly with no entries). Deterministic for a
+///   given memo content (the bytes do not depend on it, as for the memo overload).
+/// \pre as encodeRecordDelta(base, target, agent_coding); the result has at most 255 parts
+///   (std::length_error otherwise).
+[[nodiscard]] std::vector<std::vector<std::byte>> encodeRecordDeltaParts(
+    SnapshotRecords const& base, SnapshotRecords const& target, AgentEntryCoding agent_coding,
+    RecordDeltaMemo& memo, std::size_t max_part_bytes);
+
+/// \brief The records of several decoded parts of one snapshot: head and tail of `parts[0]`, each
+///   section the concatenation of that section of every part in the given order. Empty `parts`
+///   gives SnapshotRecords{}. Pure.
+[[nodiscard]] SnapshotRecords joinRecordParts(std::span<SnapshotRecords const> parts);
 
 /// \brief Rebuilds the target of encodeRecordDelta(base, target, agent_coding) from `base` and
 ///   the delta: `decodeRecordDelta(b, encodeRecordDelta(b, t, c), c) == t` for both codings and
