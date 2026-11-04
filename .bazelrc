@@ -4,6 +4,9 @@ build:linux --cxxopt=-std=c++20
 build:linux --host_cxxopt=-std=c++20
 build:linux --copt=-O2
 build:linux --copt=-ffp-contract=off
+# Include paths of external repositories (googletest, mp-units, fmt, SDL3, ImGui) are passed as
+# -isystem, so warnings inside third-party headers are not reported in first-party builds.
+build:linux --features=external_include_paths
 # Reference toolchain: clang-21. clang-22 (the bare "clang" on PATH on an
 # up-to-date Arch/Manjaro box) has a confirmed, currently-open regression
 # breaking mp-units (llvm/llvm-project#175831), so we avoid it. clang21 is
