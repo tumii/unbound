@@ -20,6 +20,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -27,10 +28,14 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/explosion.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rope.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -102,6 +107,119 @@ TEST(MessagesTest, AFullWelcomeFitsTheMessageBudget) {
     ASSERT_EQ(got.agents.size(), 1U);
     EXPECT_EQ(got.agents[0].spawn.agent_id, 1U);
     EXPECT_TRUE(got.projectiles.empty());
+}
+
+// A crowded host world: 64 agents with distinct loadouts, deployables, projectiles, explosions,
+// rubber patches and `flag_count` flags.
+WorldState makeCrowdedWorld(std::size_t flag_count) {
+    WorldState w;
+    w.tick = tickFromNanos(90'000'000);
+    w.next_deployable_id = 41;
+    w.rules.flag_return_ns = k_flag_return_default_ns + 5 * ns;
+    for (std::uint64_t i = 0; i < 64; ++i) {
+        PlayerState p;
+        p.spawn.agent_id = i + 1;
+        p.spawn.team_id = static_cast<std::uint8_t>(1 + (i % 2));
+        p.spawn.suit_type = (i % 3 == 0) ? suit::SuitType::k_heavy : suit::SuitType::k_light;
+        p.spawn.loadout.weapons[0] =
+            (i % 2 == 0) ? weapon::WeaponType::k_chaingun_s : weapon::WeaponType::k_disc_launcher_s;
+        p.live.body.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 1000 * mm, 7 * mm, 5000 * mm};
+        p.live.vitals.armor = static_cast<std::int32_t>(10 + i);
+        p.live.grapple.pivot_count = k_rope_max_pivots;
+        p.live.look.view_yaw = static_cast<std::uint16_t>(100 * i);
+        w.agents.push_back(p);
+    }
+    for (std::uint64_t i = 0; i < 32; ++i) {
+        ProjectileState pr;
+        pr.spawn.id = (std::uint64_t{1} << 32) | i;
+        pr.spawn.owner = 1;
+        pr.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
+        w.projectiles.push_back(pr);
+    }
+    for (std::uint64_t i = 0; i < 8; ++i) {
+        DeployableState d;
+        d.spawn.id = i + 1;
+        d.spawn.owner = i + 1;
+        d.spawn.center =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 500 * mm, 0 * mm, 0 * mm};
+        w.deployables.push_back(d);
+    }
+    w.explosions.push_back(Explosion{});
+    w.rubber_patches.push_back(RubberPatch{});
+    w.rubber_patches.push_back(RubberPatch{});
+    for (std::size_t i = 0; i < flag_count; ++i) {
+        FlagState f;
+        f.spawn.team_id = static_cast<std::uint8_t>(1 + (i % 2));
+        f.spawn.stand =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 3000 * mm, 0 * mm, 100 * mm};
+        f.live.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 3000 * mm, 50 * mm, 100 * mm};
+        f.live.launches = static_cast<std::uint32_t>(i);
+        w.flags.push_back(f);
+    }
+    return w;
+}
+
+// The Welcome's world is the recipient's own agent (loadout included), the flags and the head
+// fields; nothing else of the crowded world.
+TEST(MessagesTest, WelcomeWorldHoldsOnlyTheRecipientTheFlagsAndTheHeadFields) {
+    WorldState const host = makeCrowdedWorld(2);
+    std::uint64_t const recipient = 22;
+    PlayerState const& mine = host.agents[recipient - 1];
+    ASSERT_EQ(mine.spawn.agent_id, recipient);
+
+    WorldState const got = decodeWelcomeWorld(encodeWelcome(recipient, host, 4));
+
+    EXPECT_EQ(toNanos(got.tick), toNanos(host.tick));
+    EXPECT_EQ(got.next_deployable_id, host.next_deployable_id);
+    EXPECT_EQ(got.rules.flag_return_ns, host.rules.flag_return_ns);
+    ASSERT_EQ(got.agents.size(), 1U);
+    PlayerState const& a = got.agents[0];
+    EXPECT_EQ(a.spawn.agent_id, recipient);
+    EXPECT_EQ(a.spawn.team_id, mine.spawn.team_id);
+    EXPECT_EQ(a.spawn.suit_type, mine.spawn.suit_type);
+    EXPECT_EQ(a.spawn.loadout.weapons, mine.spawn.loadout.weapons);
+    EXPECT_EQ(a.spawn.arm_weapon, mine.spawn.arm_weapon);
+    EXPECT_EQ(toMillimeters(a.live.body.position.x), toMillimeters(mine.live.body.position.x));
+    EXPECT_EQ(toMillimeters(a.live.body.position.y), toMillimeters(mine.live.body.position.y));
+    EXPECT_EQ(toMillimeters(a.live.body.position.z), toMillimeters(mine.live.body.position.z));
+    EXPECT_EQ(a.live.vitals.armor, mine.live.vitals.armor);
+    EXPECT_EQ(a.live.grapple.pivot_count, mine.live.grapple.pivot_count);
+    EXPECT_EQ(a.live.look.view_yaw, mine.live.look.view_yaw);
+
+    ASSERT_EQ(got.flags.size(), host.flags.size());
+    for (std::size_t i = 0; i < host.flags.size(); ++i) {
+        EXPECT_EQ(got.flags[i].spawn.team_id, host.flags[i].spawn.team_id);
+        EXPECT_EQ(toMillimeters(got.flags[i].spawn.stand.x),
+                  toMillimeters(host.flags[i].spawn.stand.x));
+        EXPECT_EQ(toMillimeters(got.flags[i].live.position.y),
+                  toMillimeters(host.flags[i].live.position.y));
+        EXPECT_EQ(got.flags[i].live.launches, host.flags[i].live.launches);
+    }
+    EXPECT_TRUE(got.projectiles.empty());
+    EXPECT_TRUE(got.explosions.empty());
+    EXPECT_TRUE(got.deployables.empty());
+    EXPECT_TRUE(got.rubber_patches.empty());
+}
+
+TEST(MessagesTest, UnspawnedWelcomeCarriesNoAgent) {
+    WorldState const host = makeCrowdedWorld(2);
+    std::vector<std::byte> const dg = encodeWelcome(k_unspawned_agent_id, host);
+    EXPECT_EQ(decodeWelcomeAgentId(dg), k_unspawned_agent_id);
+    WorldState const got = decodeWelcomeWorld(dg);
+    EXPECT_TRUE(got.agents.empty());
+    EXPECT_EQ(got.flags.size(), host.flags.size());
+    EXPECT_EQ(toNanos(got.tick), toNanos(host.tick));
+}
+
+// One datagram for a crowded world with up to 6 flags (the documented bound).
+TEST(MessagesTest, WelcomeOfACrowdedWorldIsOneDatagramUpToSixFlags) {
+    for (std::size_t const flags : {std::size_t{0}, std::size_t{2}, std::size_t{6}}) {
+        WorldState const host = makeCrowdedWorld(flags);
+        EXPECT_LE(encodeWelcome(64, host, 1).size(), k_max_whole_payload_bytes)
+            << flags << " flags";
+    }
 }
 
 TEST(MessagesTest, HelloTypeRoundTrips) {
