@@ -349,19 +349,12 @@ TEST(MessagesTest, RejectsEmptyAndWrongType) {
     EXPECT_THROW(decodeWelcomeWorld(hello), std::runtime_error);
 }
 
-TEST(MessagesTest, SnapshotAckAndDeltaSnapshotRoundTrip) {
+TEST(MessagesTest, SnapshotAckRoundTrip) {
     std::vector<std::byte> const ack = encodeSnapshotAck(5'550'000'000LL);
     EXPECT_EQ(messageType(ack), MessageType::k_snapshot_ack);
     EXPECT_EQ(decodeSnapshotAck(ack), 5'550'000'000LL);
 
-    std::vector<std::byte> const delta_bytes{std::byte{0xDE}, std::byte{0xAD}, std::byte{0xBE}};
-    std::vector<std::byte> const msg = encodeDeltaSnapshot(1'230'000'000LL, delta_bytes);
-    EXPECT_EQ(messageType(msg), MessageType::k_delta_snapshot);
-    EXPECT_EQ(decodeDeltaSnapshotBaseTick(msg), 1'230'000'000LL);
-    EXPECT_EQ(decodeDeltaSnapshotDelta(msg), delta_bytes);
-
-    EXPECT_THROW(decodeSnapshotAck(msg), std::runtime_error);
-    EXPECT_THROW(decodeDeltaSnapshotBaseTick(ack), std::runtime_error);
+    EXPECT_THROW(decodeSnapshotAck(encodeHello()), std::runtime_error);
 }
 
 TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
@@ -2183,7 +2176,7 @@ void expectPartRejected(std::vector<std::byte> const& dg) {
 // Offsets from the documented layout: type 0, tick 1..8, has_base 9, base 10..17,
 // actions_received 18..25, index 26, count 27, map_generation 28..31.
 TEST(SnapshotPartTest, RejectsAnotherTypeByte) {
-    expectPartRejected(partWithByte(0, static_cast<int>(MessageType::k_delta_snapshot)));
+    expectPartRejected(partWithByte(0, static_cast<int>(MessageType::k_snapshot)));
 }
 
 TEST(SnapshotPartTest, RejectsADatagramOneByteShortOfTheHeader) {

@@ -66,53 +66,12 @@ void expectPartsSumToDelta(SnapshotRecords const& base, SnapshotRecords const& t
 
 // --- snapshotKind ---
 
-TEST(SnapshotKind, FourDecodedCombinations) {
-    EXPECT_EQ(snapshotKind(MessageType::k_snapshot, SnapshotSections::k_full),
-              SnapshotKind::k_raw_full);
-    EXPECT_EQ(snapshotKind(MessageType::k_snapshot, SnapshotSections::k_projectiles),
-              SnapshotKind::k_raw_lean);
-    EXPECT_EQ(snapshotKind(MessageType::k_delta_snapshot, SnapshotSections::k_full),
-              SnapshotKind::k_delta_full);
-    EXPECT_EQ(snapshotKind(MessageType::k_delta_snapshot, SnapshotSections::k_projectiles),
-              SnapshotKind::k_delta_lean);
-}
-
-TEST(SnapshotKind, ExtraFlagsWithFullStillFull) {
-    SnapshotSections const s = SnapshotSections::k_full | SnapshotSections::k_per_viewer |
-                               SnapshotSections::k_expiry_ticks;
-    EXPECT_EQ(snapshotKind(MessageType::k_snapshot, s), SnapshotKind::k_raw_full);
-    EXPECT_EQ(snapshotKind(MessageType::k_delta_snapshot, s), SnapshotKind::k_delta_full);
-}
-
-TEST(SnapshotKind, ProjectilesAloneIsLean) {
-    EXPECT_EQ(snapshotKind(MessageType::k_delta_snapshot,
-                           SnapshotSections::k_projectiles | SnapshotSections::k_per_viewer),
-              SnapshotKind::k_delta_lean);
-}
-
-TEST(SnapshotKind, UndecodedIsUndecoded) {
-    EXPECT_EQ(snapshotKind(MessageType::k_snapshot, std::nullopt), SnapshotKind::k_undecoded);
-    EXPECT_EQ(snapshotKind(MessageType::k_delta_snapshot, std::nullopt), SnapshotKind::k_undecoded);
-}
-
 TEST(SnapshotKind, PartWithABaseIsPartDelta) {
-    EXPECT_EQ(snapshotKind(MessageType::k_snapshot_part, std::nullopt, true),
-              SnapshotKind::k_part_delta);
+    EXPECT_EQ(snapshotKind(true), SnapshotKind::k_part_delta);
 }
 
 TEST(SnapshotKind, PartWithoutABaseIsPartEmptyBase) {
-    EXPECT_EQ(snapshotKind(MessageType::k_snapshot_part, std::nullopt, false),
-              SnapshotKind::k_part_empty_base);
-}
-
-TEST(SnapshotKind, PartKindIgnoresSections) {
-    for (std::optional<SnapshotSections> const s :
-         {std::optional<SnapshotSections>{}, std::optional{SnapshotSections::k_full},
-          std::optional{SnapshotSections::k_projectiles}}) {
-        EXPECT_EQ(snapshotKind(MessageType::k_snapshot_part, s, true), SnapshotKind::k_part_delta);
-        EXPECT_EQ(snapshotKind(MessageType::k_snapshot_part, s, false),
-                  SnapshotKind::k_part_empty_base);
-    }
+    EXPECT_EQ(snapshotKind(false), SnapshotKind::k_part_empty_base);
 }
 
 // --- TrafficTally::merge ---

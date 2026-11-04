@@ -10,29 +10,6 @@
 
 namespace unbound {
 
-std::optional<ReceivedSnapshot> SnapshotBaselines::decode(
-    std::vector<std::byte> const& datagram) const {
-    MessageType const type = messageType(datagram);
-    if (type == MessageType::k_snapshot) {
-        ReceivedSnapshot received;
-        received.world = decodeSnapshot(datagram, &received.sections, &received.owner);
-        received.actions_received = decodeSnapshotActionsReceived(datagram);
-        return received;
-    }
-    if (type != MessageType::k_delta_snapshot) {
-        throw std::runtime_error("SnapshotBaselines::decode: not a snapshot datagram");
-    }
-    auto const baseline = m_baselines.find(decodeDeltaSnapshotBaseTick(datagram));
-    if (baseline == m_baselines.end()) return std::nullopt;
-    SnapshotRecords const records = decodeRecordDelta(
-        baseline->second, decodeDeltaSnapshotDelta(datagram), AgentEntryCoding::k_fields);
-    ReceivedSnapshot received;
-    received.world = deserializeWorldState(joinSnapshotRecords(records), &received.sections,
-                                           nullptr, &received.owner);
-    received.actions_received = decodeDeltaSnapshotActionsReceived(datagram);
-    return received;
-}
-
 std::optional<ReceivedSnapshot> SnapshotBaselines::decodeParts(
     std::span<std::vector<std::byte> const> parts) const {
     if (parts.empty()) throw std::runtime_error("SnapshotBaselines::decodeParts: no parts");

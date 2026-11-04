@@ -41,14 +41,38 @@ WorldState worldAt(int tick, std::vector<std::uint64_t> const& ids) {
 
 std::int64_t tickNs(WorldState const& w) { return toNanos(w.tick); }
 
-std::vector<std::byte> deltaDatagram(WorldState const& base, SnapshotSections base_sections,
-                                     WorldState const& target, SnapshotSections target_sections,
-                                     std::uint64_t actions_received) {
-    return encodeDeltaSnapshot(
-        tickNs(base),
-        encodeRecordDelta(snapshotRecords(base, base_sections),
-                          snapshotRecords(target, target_sections), AgentEntryCoding::k_fields),
-        actions_received);
+using Owner = std::optional<std::uint64_t>;
+using Datagrams = std::vector<std::vector<std::byte>>;
+
+/// \brief `target` as the k_snapshot_part datagrams of one snapshot against `base` (none: empty
+///   records, no base tick), each side's records taken with its sections and owner.
+Datagrams deltaParts(WorldState const* base, SnapshotSections base_sections, Owner base_owner,
+                     WorldState const& target, SnapshotSections target_sections, Owner target_owner,
+                     std::uint64_t actions_received) {
+    SnapshotRecords const base_records =
+        base ? snapshotRecords(*base, base_sections, nullptr, base_owner) : SnapshotRecords{};
+    RecordDeltaMemo memo;
+    std::vector<std::vector<std::byte>> const deltas = encodeRecordDeltaParts(
+        base_records, snapshotRecords(target, target_sections, nullptr, target_owner),
+        AgentEntryCoding::k_fields, memo, std::size_t{1} << 20);
+    Datagrams out;
+    for (std::size_t i = 0; i < deltas.size(); ++i) {
+        SnapshotPartHeader h;
+        h.tick_ns = tickNs(target);
+        if (base) h.base_tick_ns = tickNs(*base);
+        h.actions_received = actions_received;
+        h.index = static_cast<std::uint8_t>(i);
+        h.count = static_cast<std::uint8_t>(deltas.size());
+        out.push_back(encodeSnapshotPart(h, deltas[i]));
+    }
+    return out;
+}
+
+Datagrams deltaDatagram(WorldState const& base, SnapshotSections base_sections,
+                        WorldState const& target, SnapshotSections target_sections,
+                        std::uint64_t actions_received) {
+    return deltaParts(&base, base_sections, std::nullopt, target, target_sections, std::nullopt,
+                      actions_received);
 }
 
 /// \brief Expects `got` to be `want` with `sections` and `actions_received`: same signature and
@@ -61,20 +85,6 @@ void expectDecodedAs(std::optional<ReceivedSnapshot> const& got, WorldState cons
     EXPECT_EQ(got->sections, sections);
     EXPECT_EQ(got->actions_received, actions_received);
 }
-
-class RawDecodeTest : public ::testing::TestWithParam<SnapshotSections> {};
-
-TEST_P(RawDecodeTest, GivesTheWorldSectionsAndMarkerAndRemembersNothing) {
-    SnapshotSections const sections = GetParam();
-    WorldState const w = worldAt(10, {1, 2});
-    SnapshotBaselines baselines;
-    std::optional<ReceivedSnapshot> const got = baselines.decode(encodeSnapshot(w, sections, 42));
-    expectDecodedAs(got, w, sections, 42);
-    EXPECT_EQ(baselines.size(), 0U);
-}
-
-INSTANTIATE_TEST_SUITE_P(FullAndLean, RawDecodeTest,
-                         ::testing::Values(SnapshotSections::k_full, k_lean));
 
 struct DeltaCase {
     SnapshotSections base_sections;
@@ -93,9 +103,9 @@ TEST_P(DeltaRoundTripTest, RememberedBaseRebuildsTheTarget) {
     baselines.remember({w0, c.base_sections, 3});
     std::size_t const before = baselines.size();
     std::optional<ReceivedSnapshot> const got =
-        baselines.decode(deltaDatagram(w0, c.base_sections, w1, c.target_sections, 77));
+        baselines.decodeParts(deltaDatagram(w0, c.base_sections, w1, c.target_sections, 77));
     expectDecodedAs(got, w1, c.target_sections, 77);
-    EXPECT_EQ(baselines.size(), before) << "decode must remember nothing";
+    EXPECT_EQ(baselines.size(), before) << "decodeParts must remember nothing";
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -107,16 +117,18 @@ INSTANTIATE_TEST_SUITE_P(
         DeltaCase{SnapshotSections::k_full, SnapshotSections::k_full, {1, 2}, {1, 2, 3}},
         DeltaCase{SnapshotSections::k_full, SnapshotSections::k_full, {1, 2, 3}, {1, 3}}));
 
-TEST(SnapshotBaselinesTest, RememberingADecodedRawSnapshotMakesItABase) {
+TEST(SnapshotBaselinesTest, RememberingADecodedSnapshotMakesItABase) {
     WorldState const w0 = worldAt(10, {1, 2});
     WorldState const w1 = worldAt(15, {1, 2});
     SnapshotBaselines baselines;
-    std::optional<ReceivedSnapshot> const raw = baselines.decode(encodeSnapshot(w0, k_lean, 5));
-    ASSERT_TRUE(raw.has_value());
-    baselines.remember(*raw);
+    std::optional<ReceivedSnapshot> const first = baselines.decodeParts(
+        deltaParts(nullptr, k_lean, std::nullopt, w0, k_lean, std::nullopt, 5));
+    ASSERT_TRUE(first.has_value());
+    baselines.remember(*first);
     EXPECT_EQ(baselines.size(), 1U);
-    expectDecodedAs(baselines.decode(deltaDatagram(w0, k_lean, w1, SnapshotSections::k_full, 6)),
-                    w1, SnapshotSections::k_full, 6);
+    expectDecodedAs(
+        baselines.decodeParts(deltaDatagram(w0, k_lean, w1, SnapshotSections::k_full, 6)), w1,
+        SnapshotSections::k_full, 6);
 }
 
 TEST(SnapshotBaselinesTest, DeltaAgainstAnUnknownTickIsNullopt) {
@@ -124,9 +136,9 @@ TEST(SnapshotBaselinesTest, DeltaAgainstAnUnknownTickIsNullopt) {
     WorldState const other = worldAt(11, {1});
     WorldState const w1 = worldAt(15, {1});
     SnapshotBaselines baselines;
-    EXPECT_FALSE(baselines.decode(deltaDatagram(w0, k_lean, w1, k_lean, 1)).has_value());
+    EXPECT_FALSE(baselines.decodeParts(deltaDatagram(w0, k_lean, w1, k_lean, 1)).has_value());
     baselines.remember({other, k_lean, 1});
-    EXPECT_FALSE(baselines.decode(deltaDatagram(w0, k_lean, w1, k_lean, 1)).has_value());
+    EXPECT_FALSE(baselines.decodeParts(deltaDatagram(w0, k_lean, w1, k_lean, 1)).has_value());
 }
 
 TEST(SnapshotBaselinesTest, BeyondCapacityTheLowestTickIsDropped) {
@@ -135,10 +147,11 @@ TEST(SnapshotBaselinesTest, BeyondCapacityTheLowestTickIsDropped) {
     for (int t = 1; t <= count; ++t) baselines.remember({worldAt(t, {1}), k_lean, 0});
     EXPECT_EQ(baselines.size(), SnapshotBaselines::k_capacity);
     WorldState const target = worldAt(count + 5, {1});
-    EXPECT_FALSE(
-        baselines.decode(deltaDatagram(worldAt(1, {1}), k_lean, target, k_lean, 0)).has_value());
-    expectDecodedAs(baselines.decode(deltaDatagram(worldAt(2, {1}), k_lean, target, k_lean, 0)),
-                    target, k_lean, 0);
+    EXPECT_FALSE(baselines.decodeParts(deltaDatagram(worldAt(1, {1}), k_lean, target, k_lean, 0))
+                     .has_value());
+    expectDecodedAs(
+        baselines.decodeParts(deltaDatagram(worldAt(2, {1}), k_lean, target, k_lean, 0)), target,
+        k_lean, 0);
 }
 
 TEST(SnapshotBaselinesTest, RememberingATickAgainReplacesItsBaseline) {
@@ -149,7 +162,7 @@ TEST(SnapshotBaselinesTest, RememberingATickAgainReplacesItsBaseline) {
     baselines.remember({first, SnapshotSections::k_full, 0});
     baselines.remember({second, k_lean, 0});
     EXPECT_EQ(baselines.size(), 1U);
-    expectDecodedAs(baselines.decode(deltaDatagram(second, k_lean, target, k_lean, 0)), target,
+    expectDecodedAs(baselines.decodeParts(deltaDatagram(second, k_lean, target, k_lean, 0)), target,
                     k_lean, 0);
 }
 
@@ -160,48 +173,13 @@ TEST(SnapshotBaselinesTest, ClearForgetsEveryBaseline) {
     EXPECT_EQ(baselines.size(), 0U);
     WorldState const target = worldAt(9, {1});
     for (int t = 1; t <= 3; ++t) {
-        EXPECT_FALSE(baselines.decode(deltaDatagram(worldAt(t, {1}), k_lean, target, k_lean, 0))
-                         .has_value());
+        EXPECT_FALSE(
+            baselines.decodeParts(deltaDatagram(worldAt(t, {1}), k_lean, target, k_lean, 0))
+                .has_value());
     }
 }
 
-TEST(SnapshotBaselinesTest, ThrowsOnADatagramOfAnotherType) {
-    SnapshotBaselines const baselines;
-    EXPECT_THROW((void)baselines.decode(encodeSnapshotAck(10)), std::runtime_error);
-}
-
-TEST(SnapshotBaselinesTest, ThrowsOnAnEmptyDatagram) {
-    SnapshotBaselines const baselines;
-    EXPECT_THROW((void)baselines.decode({}), std::runtime_error);
-}
-
-TEST(SnapshotBaselinesTest, ThrowsOnACutShortDeltaHeader) {
-    SnapshotBaselines const baselines;
-    std::vector<std::byte> dg = encodeDeltaSnapshot(10, {}, 0);
-    dg.resize(4);
-    EXPECT_THROW((void)baselines.decode(dg), std::runtime_error);
-}
-
-TEST(SnapshotBaselinesTest, ThrowsOnACutShortDelta) {
-    WorldState const w0 = worldAt(10, {1, 2});
-    WorldState const w1 = worldAt(15, {1, 2});
-    SnapshotBaselines baselines;
-    baselines.remember({w0, k_lean, 0});
-    std::vector<std::byte> dg = deltaDatagram(w0, k_lean, w1, k_lean, 0);
-    dg.pop_back();
-    EXPECT_THROW((void)baselines.decode(dg), std::runtime_error);
-}
-
-TEST(SnapshotBaselinesTest, ThrowsOnACutShortRawWorld) {
-    SnapshotBaselines const baselines;
-    std::vector<std::byte> dg = encodeSnapshot(worldAt(10, {1, 2}), k_lean, 0);
-    dg.resize(dg.size() - 5);
-    EXPECT_THROW((void)baselines.decode(dg), std::runtime_error);
-}
-
 // --- per-viewer snapshots ---
-
-using Owner = std::optional<std::uint64_t>;
 
 /// \brief worldAt with every agent's owner-only fields set (prev_position behind position,
 ///   drains, an aim target that moves with the agent), so public and owner forms differ.
@@ -224,22 +202,16 @@ WorldState onlyAgent(PlayerState const& a) {
     return w;
 }
 
-std::vector<std::byte> rawPerViewer(WorldState const& w, SnapshotSections m, Owner owner,
-                                    std::uint64_t actions_received) {
-    return encodeSerializedSnapshot(
-        serializeWorldState(w, m | SnapshotSections::k_per_viewer, nullptr, owner),
-        actions_received);
+Datagrams perViewerDelta(WorldState const& w0, Owner owner0, WorldState const& w1, Owner owner1,
+                         SnapshotSections m, std::uint64_t actions_received) {
+    SnapshotSections const pv = m | SnapshotSections::k_per_viewer;
+    return deltaParts(&w0, pv, owner0, w1, pv, owner1, actions_received);
 }
 
-std::vector<std::byte> perViewerDelta(WorldState const& w0, Owner owner0, WorldState const& w1,
-                                      Owner owner1, SnapshotSections m,
-                                      std::uint64_t actions_received) {
-    SnapshotSections const pv = m | SnapshotSections::k_per_viewer;
-    return encodeDeltaSnapshot(
-        tickNs(w0),
-        encodeRecordDelta(snapshotRecords(w0, pv, nullptr, owner0),
-                          snapshotRecords(w1, pv, nullptr, owner1), AgentEntryCoding::k_fields),
-        actions_received);
+/// \brief The snapshot a client would have remembered for `w` as sent to `owner`.
+ReceivedSnapshot perViewerSnapshot(WorldState const& w, SnapshotSections m, Owner owner,
+                                   std::uint64_t actions_received) {
+    return {w, m | SnapshotSections::k_per_viewer, actions_received, owner, true};
 }
 
 /// \brief Expects `got` to be `viewedBy(want, owner)` with per-viewer `m` and `owner`.
@@ -252,24 +224,29 @@ void expectViewedAs(std::optional<ReceivedSnapshot> const& got, WorldState const
     EXPECT_EQ(got->actions_received, actions_received);
 }
 
-TEST(SnapshotBaselinesPerViewerTest, RawDecodeReportsTheOwnerAndTheViewedWorld) {
+TEST(SnapshotBaselinesPerViewerTest, DecodeAgainstEmptyRecordsReportsTheOwnerAndTheViewedWorld) {
     WorldState const w = ownedWorldAt(10, {1, 2, 3});
     SnapshotBaselines const baselines;
-    expectViewedAs(baselines.decode(rawPerViewer(w, k_lean, 2, 4)), w, k_lean, 2, 4);
-    expectViewedAs(baselines.decode(rawPerViewer(w, SnapshotSections::k_full, std::nullopt, 4)), w,
-                   SnapshotSections::k_full, std::nullopt, 4);
+    for (SnapshotSections const m : {k_lean, SnapshotSections::k_full}) {
+        SnapshotSections const pv = m | SnapshotSections::k_per_viewer;
+        expectViewedAs(baselines.decodeParts(deltaParts(nullptr, pv, 2, w, pv, 2, 4)), w, m, 2, 4);
+        expectViewedAs(
+            baselines.decodeParts(deltaParts(nullptr, pv, std::nullopt, w, pv, std::nullopt, 4)), w,
+            m, std::nullopt, 4);
+    }
 }
 
 TEST(SnapshotBaselinesPerViewerTest, NonPerViewerSnapshotsReportNoOwner) {
     WorldState const w0 = worldAt(10, {1, 2});
     WorldState const w1 = worldAt(15, {1, 2});
     SnapshotBaselines baselines;
-    std::optional<ReceivedSnapshot> const raw = baselines.decode(encodeSnapshot(w0, k_lean, 5));
-    ASSERT_TRUE(raw.has_value());
-    EXPECT_EQ(raw->owner, std::nullopt);
-    baselines.remember(*raw);
+    std::optional<ReceivedSnapshot> const first = baselines.decodeParts(
+        deltaParts(nullptr, k_lean, std::nullopt, w0, k_lean, std::nullopt, 5));
+    ASSERT_TRUE(first.has_value());
+    EXPECT_EQ(first->owner, std::nullopt);
+    baselines.remember(*first);
     std::optional<ReceivedSnapshot> const delta =
-        baselines.decode(deltaDatagram(w0, k_lean, w1, k_lean, 6));
+        baselines.decodeParts(deltaDatagram(w0, k_lean, w1, k_lean, 6));
     ASSERT_TRUE(delta.has_value());
     EXPECT_EQ(delta->owner, std::nullopt);
 }
@@ -284,18 +261,15 @@ struct PerViewerDeltaCase {
 
 class PerViewerDeltaTest : public ::testing::TestWithParam<PerViewerDeltaCase> {};
 
-TEST_P(PerViewerDeltaTest, RememberedRawBaseRebuildsTheViewedTarget) {
+TEST_P(PerViewerDeltaTest, RememberedBaseRebuildsTheViewedTarget) {
     PerViewerDeltaCase const& c = GetParam();
     WorldState const w0 = ownedWorldAt(10, c.ids0);
     WorldState const w1 = ownedWorldAt(15, c.ids1);
     SnapshotBaselines baselines;
-    std::optional<ReceivedSnapshot> const raw =
-        baselines.decode(rawPerViewer(w0, k_lean, c.owner0, 1));
-    ASSERT_TRUE(raw.has_value());
-    baselines.remember(*raw);
+    baselines.remember(perViewerSnapshot(w0, k_lean, c.owner0, 1));
     // The owner reported for the target: the requested owner when its agent exists there.
     Owner const want_owner = c.owner1 && hasAgent(w1, *c.owner1) ? c.owner1 : std::nullopt;
-    expectViewedAs(baselines.decode(perViewerDelta(w0, c.owner0, w1, c.owner1, k_lean, 8)), w1,
+    expectViewedAs(baselines.decodeParts(perViewerDelta(w0, c.owner0, w1, c.owner1, k_lean, 8)), w1,
                    k_lean, want_owner, 8);
 }
 
@@ -326,7 +300,7 @@ PlayerState const* agentById(WorldState const& w, std::uint64_t id) {
     return nullptr;
 }
 
-// Smoke: a client decodes a raw per-viewer snapshot for agent 3, remembers it, and rebuilds a
+// Smoke: a client remembers a per-viewer snapshot for agent 3 and rebuilds a
 // stepped world five ticks later from a per-viewer delta, keeping its own owner-only fields.
 TEST(SnapshotBaselinesPerViewerTest, ClientFollowsASteppedSixAgentWorldAsAgentThree) {
     constexpr std::uint64_t k_me = 3;
@@ -342,13 +316,9 @@ TEST(SnapshotBaselinesPerViewerTest, ClientFollowsASteppedSixAgentWorldAsAgentTh
     ASSERT_EQ(second.agents.size(), 6U);
 
     SnapshotBaselines baselines;
-    std::optional<ReceivedSnapshot> const raw =
-        baselines.decode(rawPerViewer(first, k_lean, k_me, 1));
-    ASSERT_TRUE(raw.has_value());
-    EXPECT_EQ(raw->owner, Owner{k_me});
-    baselines.remember(*raw);
+    baselines.remember(perViewerSnapshot(first, k_lean, k_me, 1));
     std::optional<ReceivedSnapshot> const got =
-        baselines.decode(perViewerDelta(first, k_me, second, k_me, k_lean, 2));
+        baselines.decodeParts(perViewerDelta(first, k_me, second, k_me, k_lean, 2));
     ASSERT_TRUE(got.has_value());
     EXPECT_EQ(got->owner, Owner{k_me});
     EXPECT_EQ(serializeWorldState(got->world, k_lean),
@@ -399,12 +369,10 @@ TEST_P(FieldDeltaTest, RememberedBaseRebuildsTheMovedTargetWithItsOwner) {
     ASSERT_NE(serializeWorldState(p.base, c.m), serializeWorldState(p.target, c.m))
         << "agents must have moved";
     SnapshotBaselines baselines;
-    std::optional<ReceivedSnapshot> const raw =
-        baselines.decode(rawPerViewer(p.base, c.m, c.owner, 1));
-    ASSERT_TRUE(raw.has_value());
-    baselines.remember(*raw);
-    expectViewedAs(baselines.decode(perViewerDelta(p.base, c.owner, p.target, c.owner, c.m, 9)),
-                   p.target, c.m, c.owner, 9);
+    baselines.remember(perViewerSnapshot(p.base, c.m, c.owner, 1));
+    expectViewedAs(
+        baselines.decodeParts(perViewerDelta(p.base, c.owner, p.target, c.owner, c.m, 9)), p.target,
+        c.m, c.owner, 9);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -414,27 +382,6 @@ INSTANTIATE_TEST_SUITE_P(
                       FieldDeltaCase{"FullPublic", SnapshotSections::k_full, std::nullopt},
                       FieldDeltaCase{"FullOwner", SnapshotSections::k_full, 3}),
     [](::testing::TestParamInfo<FieldDeltaCase> const& info) { return info.param.name; });
-
-TEST(SnapshotBaselinesFieldDeltaTest, ByteCodedDeltaWithAChangedAgentDoesNotRebuildTheTarget) {
-    SteppedPair const p = steppedPair();
-    SnapshotSections const pv = k_lean | SnapshotSections::k_per_viewer;
-    SnapshotRecords const base = snapshotRecords(p.base, pv);
-    SnapshotRecords const target = snapshotRecords(p.target, pv);
-    ASSERT_NE(base.sections[static_cast<std::size_t>(RecordSection::k_agents)],
-              target.sections[static_cast<std::size_t>(RecordSection::k_agents)]);
-    SnapshotBaselines baselines;
-    baselines.remember({p.base, pv, 0});
-    std::vector<std::byte> const dg = encodeDeltaSnapshot(
-        tickNs(p.base), encodeRecordDelta(base, target, AgentEntryCoding::k_bytes), 0);
-    try {
-        std::optional<ReceivedSnapshot> const got = baselines.decode(dg);
-        if (got.has_value()) {
-            EXPECT_NE(serializeWorldState(got->world, pv), serializeWorldState(p.target, pv));
-        }
-    } catch (std::runtime_error const&) {
-        SUCCEED() << "throwing is one of the two allowed outcomes";
-    }
-}
 
 // --- Expiry ticks (k_expiry_ticks) ---
 
@@ -452,23 +399,16 @@ WorldState expiringWorldAt(int tick, std::vector<std::uint64_t> const& ids) {
     return w;
 }
 
-TEST(SnapshotBaselinesExpiryTicksTest, RememberedRawExpiryTickSnapshotIsTheBaseOfADelta) {
+TEST(SnapshotBaselinesExpiryTicksTest, RememberedExpiryTickSnapshotIsTheBaseOfADelta) {
     SnapshotSections const xt = SnapshotSections::k_expiry_ticks;
     for (SnapshotSections const m : {k_lean, SnapshotSections::k_full}) {
         SnapshotSections const bits = m | SnapshotSections::k_per_viewer | xt;
         WorldState const w0 = expiringWorldAt(10, {1, 2, 3});
         WorldState const w1 = expiringWorldAt(15, {1, 2, 3});
         SnapshotBaselines baselines;
-        std::optional<ReceivedSnapshot> const raw = baselines.decode(
-            encodeSerializedSnapshot(serializeWorldState(w0, bits, nullptr, 2), 4));
-        ASSERT_TRUE(raw.has_value());
-        EXPECT_EQ(raw->sections, bits);
-        baselines.remember(*raw);
-        std::optional<ReceivedSnapshot> const got = baselines.decode(encodeDeltaSnapshot(
-            tickNs(w0),
-            encodeRecordDelta(snapshotRecords(w0, bits, nullptr, 2),
-                              snapshotRecords(w1, bits, nullptr, 2), AgentEntryCoding::k_fields),
-            5));
+        baselines.remember({w0, bits, 4, Owner{2}, true});
+        std::optional<ReceivedSnapshot> const got =
+            baselines.decodeParts(deltaParts(&w0, bits, 2, w1, bits, 2, 5));
         ASSERT_TRUE(got.has_value());
         EXPECT_EQ(got->sections, bits);
         EXPECT_EQ(got->owner, Owner{2});
@@ -481,7 +421,6 @@ TEST(SnapshotBaselinesExpiryTicksTest, RememberedRawExpiryTickSnapshotIsTheBaseO
 constexpr SnapshotSections k_part_bits =
     k_lean | SnapshotSections::k_per_viewer | SnapshotSections::k_expiry_ticks;
 constexpr std::uint64_t k_part_owner = 2;
-using Datagrams = std::vector<std::vector<std::byte>>;
 
 /// \brief Sixteen moving, jetting agents stepped to tick 8 (`base`) and tick 13 (`target`).
 SteppedPair steppedSixteen() {
@@ -693,14 +632,6 @@ TEST(SnapshotBaselinesPartsTest, RememberingACompleteResultMakesALaterDeltaDecod
     baselines.remember(*first);
     EXPECT_EQ(baselines.size(), 1U);
     expectWholePart(baselines.decodeParts(partsOf(&p.base, p.target, 2, k_tight)), p.target, 2);
-    std::vector<std::byte> const delta = encodeDeltaSnapshot(
-        tickNs(p.base),
-        encodeRecordDelta(partRecords(p.base), partRecords(p.target), AgentEntryCoding::k_fields),
-        3);
-    std::optional<ReceivedSnapshot> const got = baselines.decode(delta);
-    ASSERT_TRUE(got.has_value());
-    EXPECT_EQ(serializeWorldState(got->world, k_lean),
-              serializeWorldState(viewedBy(p.target, k_part_owner), k_lean));
 }
 
 }  // namespace

@@ -412,7 +412,6 @@ TEST(StressClientTraffic, DefaultConditionsTallySnapshots) {
     for (auto const& v : m->traffic.snapshot_sizes) sizes += v.size();
     EXPECT_EQ(sizes, static_cast<std::size_t>(m->snapshots_received));
     EXPECT_LE(m->traffic.snapshots_applied, m->snapshots_received);
-    EXPECT_LE(m->delta_snapshots_received, m->snapshots_received);
     EXPECT_GE(m->bytes_received, snapshotBytes(m->traffic));
     EXPECT_GT(m->avg_rtt_ms, 0.0);
     EXPECT_GE(m->max_rtt_ms, m->avg_rtt_ms);
@@ -449,7 +448,8 @@ TEST(StressClientTraffic, TallyFillsPartsAndEntriesWithTwoClients) {
         std::int64_t parts = 0;
         for (std::int64_t const b : m.traffic.delta_part_bytes) parts += b;
         EXPECT_GE(datagrams, m.snapshots_received);
-        EXPECT_GT(m.delta_snapshots_received, 0);
+        EXPECT_GT(
+            m.traffic.snapshot_datagrams[static_cast<std::size_t>(SnapshotKind::k_part_delta)], 0);
         EXPECT_GT(parts, 0);
         EXPECT_GT(m.traffic.owner_entry_count, 0);
         EXPECT_GT(m.traffic.owner_entry_bytes, 0);
@@ -482,11 +482,6 @@ TEST(StressClientTraffic, TwoClientsApplySnapshotPartsAndReceiveNoWholeSnapshots
         EXPECT_GT(tr.snapshots_applied, 0);
         EXPECT_GT(snapshotBytes(tr), 0);
         EXPECT_EQ(tr.by_type[static_cast<std::uint8_t>(MessageType::k_snapshot)].messages, 0);
-        EXPECT_EQ(tr.by_type[static_cast<std::uint8_t>(MessageType::k_delta_snapshot)].messages, 0);
-        for (SnapshotKind const k : {SnapshotKind::k_raw_full, SnapshotKind::k_raw_lean,
-                                     SnapshotKind::k_delta_full, SnapshotKind::k_delta_lean}) {
-            EXPECT_EQ(tr.snapshot_datagrams[static_cast<std::size_t>(k)], 0);
-        }
         EXPECT_FALSE(tr.parts_per_tick.empty());
         for (std::size_t const n : tr.parts_per_tick) EXPECT_GE(n, 1U);
         EXPECT_LE(tr.partial_applied, tr.snapshots_applied);

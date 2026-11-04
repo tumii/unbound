@@ -457,26 +457,6 @@ void StressClient::processDatagrams() {
                     break;
                 }
 
-                case MessageType::k_snapshot:
-                case MessageType::k_delta_snapshot: {
-                    ++m_metrics.snapshots_received;
-                    if (type == MessageType::k_delta_snapshot) {
-                        ++m_metrics.delta_snapshots_received;
-                    }
-                    std::optional<ReceivedSnapshot> received;
-                    try {
-                        received = m_intake.baselines().decode(datagram);
-                    } catch (std::exception const&) {
-                        recordSnapshot(datagram, SnapshotKind::k_undecoded);
-                        break;
-                    }
-                    recordSnapshot(datagram,
-                                   snapshotKind(type, received ? std::optional(received->sections)
-                                                               : std::nullopt));
-                    if (received) applyReceived(*received);
-                    break;
-                }
-
                 case MessageType::k_snapshot_part: {
                     ++m_metrics.snapshots_received;
                     SnapshotPartHeader header;
@@ -487,8 +467,7 @@ void StressClient::processDatagrams() {
                         break;
                     }
                     bool const has_base = header.base_tick_ns.has_value();
-                    if (has_base) ++m_metrics.delta_snapshots_received;
-                    recordSnapshot(datagram, snapshotKind(type, std::nullopt, has_base));
+                    recordSnapshot(datagram, snapshotKind(has_base));
                     if (header.index == 0) traffic.parts_per_tick.push_back(header.count);
                     m_intake.add(datagram);
                     if (m_config.tally) {
