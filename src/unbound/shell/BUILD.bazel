@@ -978,6 +978,8 @@ cc_test(
         "//src/unbound/world:color_palette",
         "//unbound/common:interp",
         "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:vec3",
         "//unbound/game:bot_name",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",

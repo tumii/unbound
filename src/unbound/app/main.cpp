@@ -1318,8 +1318,9 @@ int main(int argc, char** argv) {
         frame.panel_actions = std::exchange(next_panel_actions, unbound::shell::PanelActions{});
         if (map_changed) knowledge_worker.reset();
         phase.emplace("main.knowledge");
-        frame.knowledge = unbound::app::updateLocalKnowledge(knowledge_worker, *view, shared_map,
-                                                             shell.funnel.local_agent_id);
+        frame.knowledge = unbound::app::updateLocalKnowledge(
+            knowledge_worker, *view, shared_map,
+            view->local.agent_id.value_or(unbound::k_ego_agent_id));
 
         // 2. The shell's frame (shell/shell.hpp).
         phase.emplace("main.shell");
