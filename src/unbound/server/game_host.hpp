@@ -84,7 +84,8 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///   - tick(): after the authoritative tick, every action verdict goes to the joiner that owns
 ///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
-///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence --
+///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence,
+///     per viewer (the joiner's own agent in owner form, every other agent public) --
 ///     a record delta against the newest snapshot that joiner itself acked (see
 ///     k_full_snapshot_period), the base taken from one ring of the host's recent cadence
 ///     snapshots shared by every joiner. Every connected joiner gets its snapshots, with or
@@ -181,11 +182,13 @@ class GameHost {
     ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
     ///   Every cadence snapshot but a joiner's first is sent as a k_delta_snapshot naming the
     ///   joiner's newest counted ack as its base tick, its delta `encodeRecordDelta(records of the
-    ///   base, records of this snapshot)` where each side's records are `snapshotRecords` of the
-    ///   host's state at that tick with the sections that joiner was sent then (full or lean),
-    ///   when the base tick is still among the host's last 64 cadence ticks and the delta
-    ///   datagram is shorter than the raw k_snapshot datagram of this snapshot; otherwise the raw
-    ///   k_snapshot. Lean and full snapshots follow the same rule.
+    ///   base, records of this snapshot)` where each side's records are the public record set of
+    ///   the host's state at that tick, of the kind that joiner was sent then (full or lean), with
+    ///   the owner record of the viewer that joiner was sent then swapped in (none when it had no
+    ///   agent or its agent was not in the world; see "Per viewer" below), when the base tick is
+    ///   still among the host's last 64 cadence ticks and the delta datagram is shorter than the
+    ///   raw k_snapshot datagram of this snapshot; otherwise the raw k_snapshot. Lean and full
+    ///   snapshots follow the same rule.
     /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer. The
     ///   joiner's own agent (Joiner agent id at send time) is in owner form and every other agent,
     ///   the listen host's own included, in public form (serializeWorldState); a joiner without an
