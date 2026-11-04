@@ -83,8 +83,6 @@ char const* messageTypeName(std::size_t type) {
     switch (static_cast<MessageType>(type)) {
         case MessageType::k_snapshot:
             return "snapshot";
-        case MessageType::k_delta_snapshot:
-            return "delta_snapshot";
         case MessageType::k_snapshot_part:
             return "snapshot_part";
         case MessageType::k_reliable:
@@ -136,14 +134,6 @@ char const* messageTypeName(std::size_t type) {
 
 char const* snapshotKindName(std::size_t kind) {
     switch (static_cast<unbound::SnapshotKind>(kind)) {
-        case unbound::SnapshotKind::k_raw_full:
-            return "raw_full";
-        case unbound::SnapshotKind::k_raw_lean:
-            return "raw_lean";
-        case unbound::SnapshotKind::k_delta_full:
-            return "delta_full";
-        case unbound::SnapshotKind::k_delta_lean:
-            return "delta_lean";
         case unbound::SnapshotKind::k_undecoded:
             return "undecoded";
         case unbound::SnapshotKind::k_part_delta:

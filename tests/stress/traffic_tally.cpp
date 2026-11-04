@@ -21,18 +21,8 @@ SnapshotRecords headOnly(SnapshotRecords const& records) {
 }
 }  // namespace
 
-SnapshotKind snapshotKind(MessageType type, std::optional<SnapshotSections> sections,
-                          std::optional<bool> part_has_base) {
-    if (type == MessageType::k_snapshot_part) {
-        return part_has_base.value_or(false) ? SnapshotKind::k_part_delta
-                                             : SnapshotKind::k_part_empty_base;
-    }
-    if (!sections) return SnapshotKind::k_undecoded;
-    bool const full = (*sections & SnapshotSections::k_full) == SnapshotSections::k_full;
-    if (type == MessageType::k_snapshot) {
-        return full ? SnapshotKind::k_raw_full : SnapshotKind::k_raw_lean;
-    }
-    return full ? SnapshotKind::k_delta_full : SnapshotKind::k_delta_lean;
+SnapshotKind snapshotKind(bool part_has_base) {
+    return part_has_base ? SnapshotKind::k_part_delta : SnapshotKind::k_part_empty_base;
 }
 
 void TrafficTally::merge(TrafficTally const& other) {

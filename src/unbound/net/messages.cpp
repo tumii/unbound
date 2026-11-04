@@ -218,42 +218,6 @@ std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram) {
     return decodeStamped(datagram, MessageType::k_snapshot_ack);
 }
 
-std::vector<std::byte> encodeDeltaSnapshot(std::int64_t base_tick_ns,
-                                           std::vector<std::byte> const& delta,
-                                           std::uint64_t actions_received) {
-    // Same layout family as Welcome: type byte, the header (the base tick, the actions-received
-    // marker), then the payload (the byte-delta).
-    std::vector<std::byte> payload(16);
-    auto const u = static_cast<std::uint64_t>(base_tick_ns);
-    for (int i = 0; i < 8; ++i) {
-        payload[static_cast<std::size_t>(i)] = static_cast<std::byte>((u >> (8 * i)) & 0xFFU);
-        payload[static_cast<std::size_t>(8 + i)] =
-            static_cast<std::byte>((actions_received >> (8 * i)) & 0xFFU);
-    }
-    payload.insert(payload.end(), delta.begin(), delta.end());
-    return withType(MessageType::k_delta_snapshot, std::move(payload));
-}
-
-std::int64_t decodeDeltaSnapshotBaseTick(std::vector<std::byte> const& datagram) {
-    requireType(datagram, MessageType::k_delta_snapshot);
-    if (datagram.size() < 1 + 8) throw std::runtime_error("net message: truncated delta snapshot");
-    std::uint64_t u = 0;
-    for (int i = 0; i < 8; ++i) {
-        u |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(datagram[1 + i])) << (8 * i);
-    }
-    return static_cast<std::int64_t>(u);
-}
-
-std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& datagram) {
-    requireType(datagram, MessageType::k_delta_snapshot);
-    return payloadOf(datagram, 1 + 8 + 8);
-}
-
-std::uint64_t decodeDeltaSnapshotActionsReceived(std::vector<std::byte> const& datagram) {
-    requireType(datagram, MessageType::k_delta_snapshot);
-    return u64At(datagram, 1 + 8);
-}
-
 std::vector<std::byte> encodeSnapshotPart(SnapshotPartHeader const& header,
                                           std::vector<std::byte> const& delta) {
     std::vector<std::byte> out;
