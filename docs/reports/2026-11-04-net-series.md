@@ -396,3 +396,18 @@ MERGED 74cba8a, 569 unit + 2 smoke tests.
 ### PLAN-stress-host-profile (parked)
 
 Stopped at step 1: `server:game_host -> profile` fails structural assertion 15; the developer parked the plan (O3). Nothing merged; the blocked branch was deleted.
+
+### PLAN-net-21-minimal-welcome
+
+The Welcome carries only the recipient's agent and the flags (about 225 B at 32 clients, 329 B at 64; share 0.1 %); a same-session Welcome merges with the last snapshot (`net/welcome`, `mergeWelcomeWorld`) in the session and the stress client. The binding addendum from 26-11-04-15 (b) was found real and fixed in `session.cpp`: while a reconnect or map-wait re-Hello is pending, reliable envelopes are skipped and the receiver resets at the raw Welcome. Reviewer mergeable after one header line (`mergeWelcomeWorld`'s empty-previous `\detail`); header-only round plus the tester's closure test, not counted; the session and stress-client paths have no public seam and stay untested (26-11-04-15 (c)); nits: a latent same-batch ordering assumption in `CrowdedSessionWelcomesInOneDatagramAndRateLimitsChat`, `AFullWelcomeFitsTheMessageBudget` overlaps a new test.
+
+MERGED cd95edb, 570 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (minimal Welcome, same-session merge, reliable restart).
+- issues: touched: 26-11-04-15 (b) narrowed to the stale-Welcome residual, (c) added for the untested receiver paths.
+- PLAYTEST: touched: P-NET-32 (with a reconnect).
+- KEYS: unchanged: no bindings.
+- MAP: touched: net entry (`welcome.hpp`).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
