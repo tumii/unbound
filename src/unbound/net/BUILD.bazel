@@ -246,6 +246,7 @@ cc_library(
         ":fragment",
         ":messages",
         "//src/unbound/sync:serialization",
+        "//src/unbound/sync:varint",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
