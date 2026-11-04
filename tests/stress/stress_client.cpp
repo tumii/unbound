@@ -6,6 +6,8 @@
 #include <exception>
 #include <thread>
 
+#include "src/unbound/net/fragment.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -34,7 +36,11 @@ int fireCooldownTicks(weapon::WeaponType weapon) {
     return static_cast<int>(std::max<std::int64_t>(1, ticks));
 }
 
-StressClient::StressClient(StressClientConfig config) : m_config(std::move(config)), m_link(0) {
+StressClient::StressClient(StressClientConfig config)
+    : m_config(std::move(config)),
+      m_link(0),
+      m_down(m_config.link, m_config.input_seed),
+      m_up(m_config.link, m_config.input_seed ^ 0x9e3779b9U) {
     m_link.connectTo(m_config.host_address, m_config.port);
     m_weapon = weaponForSuit(m_config.suit);
     m_energy_max = suit::describe(m_config.suit).energy;
@@ -174,14 +180,14 @@ void StressClient::run(std::atomic<bool> const& stop) {
                 }
 
                 if (!m_input_history.empty()) {
-                    m_link.send(encodeInputs(std::vector<PlayerControls>(m_input_history.begin(),
-                                                                         m_input_history.end())));
+                    sendUp(encodeInputs(std::vector<PlayerControls>(m_input_history.begin(),
+                                                                    m_input_history.end())));
                 }
 
                 if (loop_now - m_last_ping >= k_ping_interval) {
-                    m_link.send(encodePing(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                               loop_now.time_since_epoch())
-                                               .count()));
+                    sendUp(encodePing(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                          loop_now.time_since_epoch())
+                                          .count()));
                     m_last_ping = loop_now;
                 }
 
@@ -200,9 +206,10 @@ void StressClient::run(std::atomic<bool> const& stop) {
                 break;
         }
 
-        for (auto const& dg : m_reliable.drainOutgoing(m_tick)) {
-            m_link.send(dg);
+        for (auto& dg : m_reliable.drainOutgoing(m_tick)) {
+            sendUp(std::move(dg));
         }
+        flushUp();
     }
 
     m_metrics.bytes_sent = static_cast<std::int64_t>(m_link.bytesSent());
@@ -210,7 +217,58 @@ void StressClient::run(std::atomic<bool> const& stop) {
     if (m_rtt_count > 0) m_metrics.avg_rtt_ms = m_rtt_sum / m_rtt_count;
 }
 
-void StressClient::sendHello() { m_link.send(encodeHello()); }
+void StressClient::sendUp(std::vector<std::byte> message) {
+    m_up.push(std::chrono::steady_clock::now(), std::move(message));
+}
+
+void StressClient::flushUp() {
+    for (std::vector<std::byte>& message : m_up.release(std::chrono::steady_clock::now())) {
+        m_link.send(std::move(message));
+    }
+}
+
+void StressClient::recordSnapshot(std::vector<std::byte> const& datagram, MessageType type,
+                                  std::optional<SnapshotSections> sections) {
+    auto const kind = static_cast<std::size_t>(snapshotKind(type, sections));
+    TrafficTally& traffic = m_metrics.traffic;
+    traffic.snapshot_sizes[kind].push_back(datagram.size());
+    traffic.snapshot_datagrams[kind] +=
+        static_cast<std::int64_t>(fragmentPayload(datagram, 0).size());
+}
+
+void StressClient::tallyDelta(MessageType type, std::vector<std::byte> const& datagram,
+                              ReceivedSnapshot const& received) {
+    TrafficTally& traffic = m_metrics.traffic;
+    SnapshotRecords target =
+        snapshotRecords(received.world, received.sections, nullptr, received.owner);
+    if (type == MessageType::k_delta_snapshot) {
+        auto const base = m_tally_records.find(decodeDeltaSnapshotBaseTick(datagram));
+        if (base != m_tally_records.end()) {
+            auto const parts = deltaPartBytes(base->second, target);
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                traffic.delta_part_bytes[i] += static_cast<std::int64_t>(parts[i]);
+            }
+            auto const entries = deltaEntryBytes(base->second, target, RecordSection::k_agents);
+            auto const& agents = target.sections[static_cast<std::size_t>(RecordSection::k_agents)];
+            for (std::size_t i = 0; i < entries.size(); ++i) {
+                auto const bytes = static_cast<std::int64_t>(entries[i]);
+                if (received.owner && agents[i].key == *received.owner) {
+                    ++traffic.owner_entry_count;
+                    traffic.owner_entry_bytes += bytes;
+                } else {
+                    ++traffic.public_entry_count;
+                    traffic.public_entry_bytes += bytes;
+                }
+            }
+        }
+    }
+    m_tally_records[toNanos(received.world.tick)] = std::move(target);
+    while (m_tally_records.size() > SnapshotBaselines::k_capacity) {
+        m_tally_records.erase(m_tally_records.begin());
+    }
+}
+
+void StressClient::sendHello() { sendUp(encodeHello()); }
 
 void StressClient::sendSpawnRequest() {
     double const angle =
@@ -218,15 +276,34 @@ void StressClient::sendSpawnRequest() {
     double const radius = 50000.0 + (m_config.client_index % 8) * 10000.0;
     auto const x = static_cast<std::int64_t>(std::cos(angle) * radius);
     auto const y = static_cast<std::int64_t>(std::sin(angle) * radius);
-    m_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(m_config.suit), x, y}));
+    sendUp(encodeSpawnRequest(SpawnRequestData{defaultLoadout(m_config.suit), x, y}));
 }
 
 void StressClient::processDatagrams() {
     std::vector<std::vector<std::byte>> datagrams;
+    auto const received_at = std::chrono::steady_clock::now();
     for (auto& [from, raw] : m_link.receive()) {
+        m_down.push(received_at, std::move(raw));
+    }
+    TrafficTally& traffic = m_metrics.traffic;
+    for (std::vector<std::byte>& raw : m_down.release(received_at)) {
+        if (raw.empty()) continue;
+        auto const first = std::to_integer<std::uint8_t>(raw[0]);
+        ++traffic.by_type[first].messages;
+        traffic.by_type[first].bytes += static_cast<std::int64_t>(raw.size());
+        std::size_t const before = datagrams.size();
         try {
             m_reliable.unwrap(std::move(raw), &datagrams);
         } catch (std::exception const&) {
+        }
+        if (first == static_cast<std::uint8_t>(MessageType::k_reliable)) {
+            for (std::size_t i = before; i < datagrams.size(); ++i) {
+                if (datagrams[i].empty()) continue;
+                auto const inner = std::to_integer<std::uint8_t>(datagrams[i][0]);
+                ++traffic.inner_by_type[inner].messages;
+                traffic.inner_by_type[inner].bytes +=
+                    static_cast<std::int64_t>(datagrams[i].size());
+            }
         }
     }
 
@@ -242,7 +319,7 @@ void StressClient::processDatagrams() {
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
                             m_state = State::k_joining;
-                            m_link.send(encodePlayerInfo(
+                            sendUp(encodePlayerInfo(
                                 AgentIdentity{.name = m_config.player_name,
                                               .body_color = {200, 50, 50, 255},
                                               .effect_color = {255, 100, 50, 255}}));
@@ -250,8 +327,8 @@ void StressClient::processDatagrams() {
                             team_req.kind = TeamRequestKind::k_join_team;
                             team_req.team_id = m_config.team_id;
                             m_reliable.send(encodeTeamRequest(team_req));
-                            for (auto const& dg : m_reliable.drainOutgoing(m_tick)) {
-                                m_link.send(dg);
+                            for (auto& dg : m_reliable.drainOutgoing(m_tick)) {
+                                sendUp(std::move(dg));
                             }
                             m_state = State::k_spawning;
                             sendSpawnRequest();
@@ -312,11 +389,29 @@ void StressClient::processDatagrams() {
                     if (type == MessageType::k_delta_snapshot) {
                         ++m_metrics.delta_snapshots_received;
                     }
-                    std::optional<ReceivedSnapshot> const received = m_baselines.decode(datagram);
+                    std::optional<ReceivedSnapshot> received;
+                    try {
+                        received = m_baselines.decode(datagram);
+                    } catch (std::exception const&) {
+                        recordSnapshot(datagram, type, std::nullopt);
+                        break;
+                    }
+                    recordSnapshot(datagram, type,
+                                   received ? std::optional(received->sections) : std::nullopt);
                     if (!received) break;
                     WorldState const& world = received->world;
                     std::int64_t const snap_ns = toNanos(world.tick);
                     if (snap_ns > m_server_tick_ns) {
+                        auto const applied_at = std::chrono::steady_clock::now();
+                        ++traffic.snapshots_applied;
+                        if (m_last_applied_at) {
+                            double const gap_ms = std::chrono::duration<double, std::milli>(
+                                                      applied_at - *m_last_applied_at)
+                                                      .count();
+                            traffic.max_snapshot_gap_ms =
+                                std::max(traffic.max_snapshot_gap_ms, gap_ms);
+                        }
+                        m_last_applied_at = applied_at;
                         m_server_tick_ns = snap_ns;
                         m_tick_at_sync = m_tick;
                         if (m_client && m_client->tick() >= world.tick) {
@@ -326,8 +421,9 @@ void StressClient::processDatagrams() {
                                     SnapshotSections::k_full,
                                 received->actions_received);
                         }
+                        if (m_config.tally) tallyDelta(type, datagram, *received);
                         m_baselines.remember(*received);
-                        m_link.send(encodeSnapshotAck(snap_ns));
+                        sendUp(encodeSnapshotAck(snap_ns));
                     }
 
                     if (m_state == State::k_playing && m_agent_id != k_unspawned_agent_id) {

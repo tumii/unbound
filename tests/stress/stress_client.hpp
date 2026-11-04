@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,7 +16,10 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "tests/stress/link_conditioner.hpp"
+#include "tests/stress/traffic_tally.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/controls.hpp"
@@ -27,9 +31,10 @@ struct StressClientConfig {
     std::uint16_t port = 7777;
     std::uint8_t team_id = 1;
     suit::SuitType suit = suit::SuitType::k_medium;
-    int artificial_ping_ms = 0;
-    int artificial_jitter_ms = 0;
-    double artificial_loss_pct = 0.0;
+    // Delays and drops applied to every message this client receives and sends.
+    LinkConditions link;
+    // Fills TrafficTally's delta part and agent entry sums (costs client CPU).
+    bool tally = false;
     std::uint32_t input_seed = 0;
     std::string player_name = "stress";
     int client_index = 0;
@@ -50,6 +55,7 @@ struct StressClientMetrics {
     double max_rtt_ms = 0.0;
     double connect_time_ms = 0.0;
     int deaths = 0;
+    TrafficTally traffic;
 };
 
 // The weapon defaultLoadout(suit) carries in its small inventory slot -- every suit has one, so
@@ -88,9 +94,18 @@ class StressClient {
     void sendHello();
     void sendSpawnRequest();
     void processDatagrams();
+    void sendUp(std::vector<std::byte> message);
+    void flushUp();
+    void recordSnapshot(std::vector<std::byte> const& datagram, MessageType type,
+                        std::optional<SnapshotSections> sections);
+    void tallyDelta(MessageType type, std::vector<std::byte> const& datagram,
+                    ReceivedSnapshot const& received);
 
     StressClientConfig m_config;
     UdpChannel m_link;
+    // Every message m_link receives passes m_down before unwrap; every send passes m_up.
+    LinkConditioner m_down;
+    LinkConditioner m_up;
     // Resent every tick until acked, like the game client's: carries the authored actions.
     ReliableStream m_reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     // This client's own prediction (from its Welcome on), which authors its actions.
@@ -106,6 +121,10 @@ class StressClient {
     std::int64_t m_last_welcome_tick_ns = -1;
     // The snapshot delta baselines this client remembered and acked.
     SnapshotBaselines m_baselines;
+    // With config.tally: the records of every snapshot remembered (the set m_baselines holds), by
+    // tick, the base of the next delta.
+    std::map<std::int64_t, SnapshotRecords> m_tally_records;
+    std::optional<std::chrono::steady_clock::time_point> m_last_applied_at;
 
     State m_state = State::k_connecting;
     std::uint64_t m_agent_id = k_unspawned_agent_id;
