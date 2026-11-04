@@ -117,3 +117,4 @@
 //src/unbound/sync:record_delta_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/net:snapshot_baselines_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the per-viewer smoke test
 //src/unbound/sync:per_viewer_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the moving-crowd delta test
+//src/unbound/net:game_events_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test

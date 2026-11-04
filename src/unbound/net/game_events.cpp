@@ -9,6 +9,7 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/varint.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/state/events.hpp"
 
@@ -128,12 +129,8 @@ namespace {
 using Bytes = std::vector<std::byte>;
 
 void putU8(Bytes& b, std::uint8_t v) { b.push_back(std::byte{v}); }
-void putU64(Bytes& b, std::uint64_t v) {
-    for (int i = 0; i < 8; ++i) putU8(b, static_cast<std::uint8_t>((v >> (8 * i)) & 0xFF));
-}
-void putI64(Bytes& b, std::int64_t v) { putU64(b, std::bit_cast<std::uint64_t>(v)); }
 
-/// \brief Little-endian reader over one datagram that throws on a read past its end.
+/// \brief Reader over one datagram that throws on a read past its end or a malformed varint.
 class Reader {
    public:
     Reader(Bytes const& bytes, std::size_t pos) : m_bytes(bytes), m_pos(pos) {}
@@ -143,14 +140,10 @@ class Reader {
         if (m_pos >= m_bytes.size()) throw std::runtime_error("net message: truncated game events");
         return std::to_integer<std::uint8_t>(m_bytes[m_pos++]);
     }
-    /// \brief The next little-endian u64; throws on truncation.
-    std::uint64_t u64() {
-        std::uint64_t v = 0;
-        for (int i = 0; i < 8; ++i) v |= static_cast<std::uint64_t>(u8()) << (8 * i);
-        return v;
-    }
-    /// \brief The next little-endian i64; throws on truncation.
-    std::int64_t i64() { return std::bit_cast<std::int64_t>(u64()); }
+    /// \brief The next unsigned varint; throws as readVarint.
+    std::uint64_t varint() { return readVarint(m_bytes, m_pos); }
+    /// \brief The next zigzag varint; throws as readVarint.
+    std::int64_t zigzagVarint() { return readZigzagVarint(m_bytes, m_pos); }
 
    private:
     Bytes const& m_bytes;
@@ -160,7 +153,7 @@ class Reader {
 /// \brief The next length component (a position or attach-offset axis, mm); throws when its
 ///   magnitude exceeds `k_max_wire_coordinate_mm`.
 std::int64_t checkedLength(Reader& r) {
-    std::int64_t const v = r.i64();
+    std::int64_t const v = r.zigzagVarint();
     if (v > k_max_wire_coordinate_mm || v < -k_max_wire_coordinate_mm) {
         throw std::runtime_error("net message: coordinate out of range");
     }
@@ -170,11 +163,67 @@ std::int64_t checkedLength(Reader& r) {
 /// \brief The next velocity component (mm/s); throws when its magnitude exceeds
 ///   `k_max_wire_speed_mm_s`.
 std::int64_t checkedSpeed(Reader& r) {
-    std::int64_t const v = r.i64();
+    std::int64_t const v = r.zigzagVarint();
     if (v > k_max_wire_speed_mm_s || v < -k_max_wire_speed_mm_s) {
         throw std::runtime_error("net message: velocity out of range");
     }
     return v;
+}
+
+/// \brief The next three checked length components (mm) as a point.
+Vec3Point<ExactLength> readPosition(Reader& r) {
+    std::int64_t const x = checkedLength(r);
+    std::int64_t const y = checkedLength(r);
+    std::int64_t const z = checkedLength(r);
+    return Vec3Point<ExactLength>{exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
+}
+
+/// \brief The next three checked length components (mm) as an offset.
+Vec3<ExactLength> readOffset(Reader& r) {
+    std::int64_t const x = checkedLength(r);
+    std::int64_t const y = checkedLength(r);
+    std::int64_t const z = checkedLength(r);
+    return Vec3<ExactLength>{exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
+}
+
+/// \brief The next three checked velocity components (mm/s).
+Vec3<ExactSpeed> readVelocity(Reader& r) {
+    std::int64_t const x = checkedSpeed(r);
+    std::int64_t const y = checkedSpeed(r);
+    std::int64_t const z = checkedSpeed(r);
+    return Vec3<ExactSpeed>{x * (mm / s), y * (mm / s), z * (mm / s)};
+}
+
+/// \brief The next weapon byte; throws when it is at or past `k_count`.
+weapon::WeaponType readWeapon(Reader& r) {
+    std::uint8_t const weapon = r.u8();
+    if (weapon >= toUnderlying(weapon::WeaponType::k_count)) {
+        throw std::runtime_error("net message: bad weapon");
+    }
+    return static_cast<weapon::WeaponType>(weapon);
+}
+
+/// \brief Appends the three axes of a point as zigzag varints (mm).
+void putPosition(Bytes& out, Vec3Point<ExactLength> const& p) {
+    appendZigzagVarint(out, toMillimeters(p.x));
+    appendZigzagVarint(out, toMillimeters(p.y));
+    appendZigzagVarint(out, toMillimeters(p.z));
+}
+
+/// \brief The projectile id XOR (owner << 32): a round's id becomes its count. Its own inverse.
+std::uint64_t foldedId(std::uint64_t projectile_id, std::uint64_t owner) {
+    return projectile_id ^ (owner << 32);
+}
+
+/// \brief Whether a kind carries a projectile id and a weapon (fire, bounce, explosion, despawn).
+bool carriesWeapon(NetEventKind kind) {
+    return kind == NetEventKind::k_fire || kind == NetEventKind::k_bounce ||
+           kind == NetEventKind::k_explosion || kind == NetEventKind::k_despawn;
+}
+
+/// \brief Whether a kind carries a velocity (fire, bounce).
+bool carriesVelocity(NetEventKind kind) {
+    return kind == NetEventKind::k_fire || kind == NetEventKind::k_bounce;
 }
 
 }  // namespace
@@ -182,27 +231,36 @@ std::int64_t checkedSpeed(Reader& r) {
 std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
                                         std::uint32_t map_generation) {
     Bytes out;
-    out.reserve(k_game_events_header_bytes + events.size() * k_game_event_wire_bytes);
+    out.reserve(k_game_events_header_bytes + events.size() * k_max_game_event_wire_bytes);
     putU8(out, static_cast<std::uint8_t>(MessageType::k_game_events));
     for (int i = 0; i < 4; ++i)
         putU8(out, static_cast<std::uint8_t>((map_generation >> (8 * i)) & 0xFF));
     putU8(out, static_cast<std::uint8_t>(events.size()));
+    std::uint64_t previous_tick = 0;
     for (NetGameEvent const& ev : events) {
         putU8(out, static_cast<std::uint8_t>(ev.kind));
-        putI64(out, toNanos(ev.tick));
-        putU64(out, ev.owner);
-        putU64(out, ev.projectile_id);
-        putU8(out, static_cast<std::uint8_t>(ev.weapon));
-        putI64(out, toMillimeters(ev.position.x));
-        putI64(out, toMillimeters(ev.position.y));
-        putI64(out, toMillimeters(ev.position.z));
-        putI64(out, ev.velocity.x.numerical_value_in(mm / s));
-        putI64(out, ev.velocity.y.numerical_value_in(mm / s));
-        putI64(out, ev.velocity.z.numerical_value_in(mm / s));
-        putU64(out, ev.attached_agent);
-        putI64(out, toMillimeters(ev.attach_offset.x));
-        putI64(out, toMillimeters(ev.attach_offset.y));
-        putI64(out, toMillimeters(ev.attach_offset.z));
+        auto const tick = std::bit_cast<std::uint64_t>(toNanos(ev.tick));
+        appendZigzagVarint(out, std::bit_cast<std::int64_t>(tick - previous_tick));
+        previous_tick = tick;
+        appendVarint(out, ev.owner);
+        if (carriesWeapon(ev.kind)) {
+            appendVarint(out, foldedId(ev.projectile_id, ev.owner));
+            putU8(out, static_cast<std::uint8_t>(ev.weapon));
+            putPosition(out, ev.position);
+            if (carriesVelocity(ev.kind)) {
+                appendZigzagVarint(out, ev.velocity.x.numerical_value_in(mm / s));
+                appendZigzagVarint(out, ev.velocity.y.numerical_value_in(mm / s));
+                appendZigzagVarint(out, ev.velocity.z.numerical_value_in(mm / s));
+            }
+        } else if (ev.kind == NetEventKind::k_attach) {
+            appendVarint(out, foldedId(ev.projectile_id, ev.owner));
+            appendVarint(out, ev.attached_agent);
+            appendZigzagVarint(out, toMillimeters(ev.attach_offset.x));
+            appendZigzagVarint(out, toMillimeters(ev.attach_offset.y));
+            appendZigzagVarint(out, toMillimeters(ev.attach_offset.z));
+        } else {
+            putPosition(out, ev.position);
+        }
     }
     return out;
 }
@@ -215,6 +273,7 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
     std::uint8_t const count = r.u8();
     std::vector<NetGameEvent> out;
     out.reserve(count);
+    std::uint64_t previous_tick = 0;
     for (std::uint8_t i = 0; i < count; ++i) {
         NetGameEvent ev;
         std::uint8_t const kind = r.u8();
@@ -222,29 +281,21 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
             throw std::runtime_error("net message: bad game event kind");
         }
         ev.kind = static_cast<NetEventKind>(kind);
-        ev.tick = tickFromNanos(r.i64());
-        ev.owner = r.u64();
-        ev.projectile_id = r.u64();
-        std::uint8_t const weapon = r.u8();
-        if (weapon >= toUnderlying(weapon::WeaponType::k_count)) {
-            throw std::runtime_error("net message: bad weapon");
+        previous_tick += std::bit_cast<std::uint64_t>(r.zigzagVarint());
+        ev.tick = tickFromNanos(std::bit_cast<std::int64_t>(previous_tick));
+        ev.owner = r.varint();
+        if (carriesWeapon(ev.kind)) {
+            ev.projectile_id = foldedId(r.varint(), ev.owner);
+            ev.weapon = readWeapon(r);
+            ev.position = readPosition(r);
+            if (carriesVelocity(ev.kind)) ev.velocity = readVelocity(r);
+        } else if (ev.kind == NetEventKind::k_attach) {
+            ev.projectile_id = foldedId(r.varint(), ev.owner);
+            ev.attached_agent = r.varint();
+            ev.attach_offset = readOffset(r);
+        } else {
+            ev.position = readPosition(r);
         }
-        ev.weapon = static_cast<weapon::WeaponType>(weapon);
-        std::int64_t const px = checkedLength(r);
-        std::int64_t const py = checkedLength(r);
-        std::int64_t const pz = checkedLength(r);
-        ev.position = Vec3Point<ExactLength>{exactLengthFromMm(px), exactLengthFromMm(py),
-                                             exactLengthFromMm(pz)};
-        std::int64_t const vx = checkedSpeed(r);
-        std::int64_t const vy = checkedSpeed(r);
-        std::int64_t const vz = checkedSpeed(r);
-        ev.velocity = Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
-        ev.attached_agent = r.u64();
-        std::int64_t const ox = checkedLength(r);
-        std::int64_t const oy = checkedLength(r);
-        std::int64_t const oz = checkedLength(r);
-        ev.attach_offset =
-            Vec3<ExactLength>{exactLengthFromMm(ox), exactLengthFromMm(oy), exactLengthFromMm(oz)};
         out.push_back(ev);
     }
     return out;
