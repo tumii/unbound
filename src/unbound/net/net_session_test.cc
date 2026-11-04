@@ -16,6 +16,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/snapshot_receiver.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -1095,6 +1096,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
     std::vector<NetGameEvent> delivered;
     std::int64_t last_applied = -1;
     std::int64_t stream_ticks = 0;
+    TestSnapshotReceiver snapshots;
 
     // Client side: everything goes through its stream (acks owed go back out); game events are
     // collected, snapshots applied.
@@ -1107,8 +1109,8 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
             if (messageType(dg) == MessageType::k_game_events) {
                 std::vector<NetGameEvent> const events = decodeGameEvents(dg);
                 delivered.insert(delivered.end(), events.begin(), events.end());
-            } else if (messageType(dg) == MessageType::k_snapshot) {
-                WorldState const snap = decodeSnapshot(dg);
+            } else if (std::optional<ReceivedSnapshot> const received = snapshots.receive(dg)) {
+                WorldState const& snap = received->world;
                 if (toNanos(snap.tick) > last_applied) {
                     client.applySnapshot(snap);
                     last_applied = toNanos(snap.tick);
@@ -1738,6 +1740,7 @@ TEST(NetSessionTest, AJoinersHeldLaserReachesTheHostAndTheOtherJoinersSnapshot) 
 
     bool host_sees = false;
     bool b_sees = false;
+    TestSnapshotReceiver b_snapshots;
     for (int t = 0; t < 60 && !(host_sees && b_sees); ++t) {
         PlayerControls held;
         held.laser_held = true;
@@ -1749,8 +1752,9 @@ TEST(NetSessionTest, AJoinersHeldLaserReachesTheHostAndTheOtherJoinersSnapshot) 
         host.tick();
         if (laser_of(host.state()) == std::optional<bool>{true}) host_sees = true;
         for (auto const& [from, dg] : second_link.receive()) {
-            if (messageType(dg) != MessageType::k_snapshot) continue;
-            if (laser_of(decodeSnapshot(dg)) == std::optional<bool>{true}) b_sees = true;
+            std::optional<ReceivedSnapshot> const received = b_snapshots.receive(dg);
+            if (!received) continue;
+            if (laser_of(received->world) == std::optional<bool>{true}) b_sees = true;
         }
     }
     EXPECT_TRUE(host_sees) << "the host's world never had the joiner's laser on";
@@ -2545,6 +2549,8 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
     bool welcome_b = false;
     bool full_after_a = false;
     bool full_after_b = false;
+    TestSnapshotReceiver a_snapshots;
+    TestSnapshotReceiver b_snapshots;
     for (int t = 0; t < 40 && !(full_after_a && full_after_b); ++t) {
         link.advance();
         host.tick();
@@ -2552,9 +2558,8 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
             if (messageType(dg) == MessageType::k_welcome) {
                 EXPECT_EQ(decodeWelcomeAgentId(dg), id_a) << "a joiner must keep its own id";
                 welcome_a = true;
-            } else if (messageType(dg) == MessageType::k_snapshot) {
-                SnapshotSections sections{};
-                decodeSnapshot(dg, &sections);
+            } else if (std::optional<ReceivedSnapshot> const received = a_snapshots.receive(dg)) {
+                SnapshotSections const sections = received->sections;
                 if (welcome_a && (sections & SnapshotSections::k_full) == SnapshotSections::k_full)
                     full_after_a = true;
             }
@@ -2563,9 +2568,8 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
             if (messageType(dg) == MessageType::k_welcome) {
                 EXPECT_EQ(decodeWelcomeAgentId(dg), id_b);
                 welcome_b = true;
-            } else if (messageType(dg) == MessageType::k_snapshot) {
-                SnapshotSections sections{};
-                decodeSnapshot(dg, &sections);
+            } else if (std::optional<ReceivedSnapshot> const received = b_snapshots.receive(dg)) {
+                SnapshotSections const sections = received->sections;
                 if (welcome_b && (sections & SnapshotSections::k_full) == SnapshotSections::k_full)
                     full_after_b = true;
             }

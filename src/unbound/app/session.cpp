@@ -40,6 +40,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
+#include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -2720,12 +2721,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     constexpr std::size_t k_input_redundancy = 8;
     std::deque<PlayerControls> input_history;
     CorrectionSmoother smoother;
-    // Baselines for delta snapshots: the records of recently applied snapshots, keyed by tick,
-    // cut with each snapshot's own sections. The ack we send names which one the server may
-    // delta against; re-encoding the decoded world reproduces the server's records exactly (the
-    // serializer is deterministic and every field round-trips bit-exact), so both ends hold the
-    // same baseline without shipping it twice.
-    SnapshotBaselines snapshot_baselines;
+    // The cadence snapshot parts of recent ticks and the delta baselines: the records of every
+    // complete tick, keyed by tick. The ack we send for a complete tick names a base the server
+    // may delta against; re-encoding the decoded world reproduces the server's records exactly
+    // (the serializer is deterministic and every field round-trips bit-exact), so both ends hold
+    // the same baseline without shipping it twice.
+    SnapshotIntake snapshot_intake;
     // Sounds split by origin: your OWN shots are predicted locally and get an
     // instant k_local fire; everyone else's shots + all explosions arrive on
     // the reliable event stream and get a k_remote confirmation (so your disc
@@ -2757,10 +2758,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // predicted, so the just-arrived authoritative values are exactly what a host/local pass would
     // have seen.
     MineSoundEdges mine_sound_edges;
-    // Applies an authoritative world -- decoded from a full snapshot OR
-    // reconstructed from a delta -- through the one shared path: newest-only,
-    // feeds the correction smoother, re-anchors the lead target, stores the
-    // baseline, and acks the tick.
+    // Applies an authoritative world -- whole or from some of its parts -- through the one
+    // shared path: newest-only, feeds the correction smoother, re-anchors the lead target.
+    // Remembering baselines and acking happen at the end of each drained batch.
     auto const apply_authoritative = [&](ReceivedSnapshot const& received) {
         WorldState const& snapshot = received.world;
         // A snapshot in flight from before an announced map change, arriving after
@@ -2774,7 +2774,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), local_id);
-        client->applySnapshot(snapshot, full, received.actions_received);
+        client->applySnapshot(snapshot, full, received.actions_received, received.complete);
         auto const after = localAgentPositionMm(client->state(), local_id);
         if (before && after) {
             smoother.onCorrection(*before, *after);
@@ -2789,8 +2789,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // can't run it away.
         target_ns = std::clamp(target_ns, snapshot_ns + lead_ticks * k_tick_ns,
                                snapshot_ns + k_max_lead_ticks * k_tick_ns);
-        snapshot_baselines.remember(received);
-        link.send(encodeSnapshotAck(snapshot_ns));
     };
     // Server-liveness watchdog: snapshots normally arrive at 20 Hz, so ANY
     // stretch of k_server_timeout with zero datagrams means the host is gone
@@ -2863,10 +2861,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::printf("[net] reconnected\n");
                             connection_lost = false;
                             replay.clearLive();
-                            // Tick-keyed state from before the outage may
-                            // collide with the restarted host's fresh clock.
-                            snapshot_baselines.clear();
-                            last_applied_snapshot_ns = -1;
                             // Our Hello restarted the host's reliable sequence
                             // at 1; keeping the delivered mark would reject
                             // the whole new stream as duplicates.
@@ -2910,7 +2904,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (announced_sim_rules) {
                             client->setMatchOverride(announced_sim_rules->friendly_fire);
                         }
-                        last_applied_snapshot_ns = -1;
+                        // A reconnect or a map change restarts the host's clock and acks, so
+                        // held parts and baselines are dead; an ordinary respawn keeps them
+                        // (they still match the host's acks) and only skips ticks up to the
+                        // Welcome's world.
+                        if (was_reconnect || was_map_change) {
+                            snapshot_intake.clear();
+                            last_applied_snapshot_ns = -1;
+                        } else {
+                            last_applied_snapshot_ns = world_ns;
+                        }
                         // Remote-entity state (the reliable stream's
                         // delivered-seq cursor, the reconstructed projectiles,
                         // the snapshot interpolation buffer) is about OTHER
@@ -2952,14 +2955,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_snapshot:
                     case MessageType::k_delta_snapshot: {
                         // A delta whose named baseline is no longer retained (very long stall)
-                        // decodes to nullopt and is skipped -- the server sends raw snapshots
-                        // until acks advance again.
+                        // decodes to nullopt and is skipped.
                         if (std::optional<ReceivedSnapshot> const received =
-                                snapshot_baselines.decode(datagram)) {
+                                snapshot_intake.baselines().decode(datagram)) {
                             apply_authoritative(*received);
                         }
                         break;
                     }
+                    case MessageType::k_snapshot_part:
+                        // Held until the end of the batch; a malformed part throws into the
+                        // catch below like any other bad datagram.
+                        snapshot_intake.add(datagram);
+                        break;
                     case MessageType::k_roster: {
                         // The host's known names/colors; agents without an
                         // entry are bots (named render-side).
@@ -3165,6 +3172,27 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             } catch (std::exception const&) {
                 // Stray/garbage datagram on an open UDP port: ignore it.
             }
+        }
+
+        // The batch's snapshot parts: apply the newest tick whose part 0 arrived, whole or
+        // partial. An incomplete tick missing our own agent while we have one is treated as a
+        // lost snapshot (a replay from the predicted state would reject our own logged shots):
+        // last_applied_snapshot_ns stays and its parts stay held, so a late part can still
+        // complete it. Then every complete tick is remembered as a baseline and acked.
+        if (std::optional<ReceivedSnapshot> const received =
+                snapshot_intake.takeNewest(last_applied_snapshot_ns)) {
+            auto const holds_local = [&](WorldState const& world) {
+                return std::ranges::any_of(world.agents, [&](PlayerState const& agent) {
+                    return agent.spawn.agent_id == local_id;
+                });
+            };
+            bool const lacks_own_agent =
+                !received->complete && client && local_id != k_unspawned_agent_id &&
+                holds_local(client->state()) && !holds_local(received->world);
+            if (!lacks_own_agent) apply_authoritative(*received);
+        }
+        for (std::int64_t const tick : snapshot_intake.rememberComplete()) {
+            link.send(encodeSnapshotAck(tick));
         }
 
         receive_scope.reset();

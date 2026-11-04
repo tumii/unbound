@@ -228,22 +228,22 @@ void StressClient::flushUp() {
     }
 }
 
-void StressClient::recordSnapshot(std::vector<std::byte> const& datagram, MessageType type,
-                                  std::optional<SnapshotSections> sections) {
-    auto const kind = static_cast<std::size_t>(snapshotKind(type, sections));
+void StressClient::recordSnapshot(std::vector<std::byte> const& datagram,
+                                  SnapshotKind snapshot_kind) {
+    auto const kind = static_cast<std::size_t>(snapshot_kind);
     TrafficTally& traffic = m_metrics.traffic;
     traffic.snapshot_sizes[kind].push_back(datagram.size());
     traffic.snapshot_datagrams[kind] +=
         static_cast<std::int64_t>(fragmentPayload(datagram, 0).size());
 }
 
-void StressClient::tallyDelta(MessageType type, std::vector<std::byte> const& datagram,
+void StressClient::tallyDelta(std::optional<std::int64_t> base_tick_ns,
                               ReceivedSnapshot const& received) {
     TrafficTally& traffic = m_metrics.traffic;
     SnapshotRecords target =
         snapshotRecords(received.world, received.sections, nullptr, received.owner);
-    if (type == MessageType::k_delta_snapshot) {
-        auto const base = m_tally_records.find(decodeDeltaSnapshotBaseTick(datagram));
+    if (base_tick_ns) {
+        auto const base = m_tally_records.find(*base_tick_ns);
         if (base != m_tally_records.end()) {
             auto const parts = deltaPartBytes(base->second, target);
             for (std::size_t i = 0; i < parts.size(); ++i) {
@@ -267,6 +267,71 @@ void StressClient::tallyDelta(MessageType type, std::vector<std::byte> const& da
     while (m_tally_records.size() > SnapshotBaselines::k_capacity) {
         m_tally_records.erase(m_tally_records.begin());
     }
+}
+
+void StressClient::applyReceived(ReceivedSnapshot const& received) {
+    TrafficTally& traffic = m_metrics.traffic;
+    WorldState const& world = received.world;
+    std::int64_t const snap_ns = toNanos(world.tick);
+    if (snap_ns <= m_server_tick_ns) return;
+    auto const applied_at = std::chrono::steady_clock::now();
+    ++traffic.snapshots_applied;
+    if (!received.complete) ++traffic.partial_applied;
+    if (m_last_applied_at) {
+        double const gap_ms =
+            std::chrono::duration<double, std::milli>(applied_at - *m_last_applied_at).count();
+        traffic.max_snapshot_gap_ms = std::max(traffic.max_snapshot_gap_ms, gap_ms);
+    }
+    m_last_applied_at = applied_at;
+    m_server_tick_ns = snap_ns;
+    m_tick_at_sync = m_tick;
+    if (m_client && m_client->tick() >= world.tick) {
+        m_client->applySnapshot(
+            world, (received.sections & SnapshotSections::k_full) == SnapshotSections::k_full,
+            received.actions_received, received.complete);
+    }
+    if (m_state == State::k_playing && m_agent_id != k_unspawned_agent_id) {
+        bool found = false;
+        for (PlayerState const& a : world.agents) {
+            if (a.spawn.agent_id == m_agent_id) {
+                m_energy = a.live.vitals.energy;
+                found = true;
+                break;
+            }
+        }
+        // A partial tick may lack the agent only because its part was lost.
+        if (!found && received.complete) {
+            ++m_metrics.deaths;
+            m_state = State::k_respawning;
+            sendSpawnRequest();
+            m_last_spawn_request = std::chrono::steady_clock::now();
+        }
+    }
+}
+
+void StressClient::applySnapshotParts() {
+    if (std::optional<ReceivedSnapshot> const received = m_intake.takeNewest(m_server_tick_ns)) {
+        applyReceived(*received);
+    }
+    std::vector<std::int64_t> const remembered = m_intake.rememberComplete();
+    for (std::int64_t const tick : remembered) {
+        sendUp(encodeSnapshotAck(tick));
+        if (!m_config.tally) continue;
+        auto const parts = m_tally_parts.find(tick);
+        if (parts == m_tally_parts.end()) continue;
+        try {
+            if (std::optional<ReceivedSnapshot> const decoded =
+                    m_intake.baselines().decodeParts(parts->second)) {
+                tallyDelta(decodeSnapshotPartHeader(parts->second.front()).base_tick_ns, *decoded);
+            }
+        } catch (std::exception const&) {
+        }
+    }
+    if (!m_config.tally) return;
+    std::vector<std::int64_t> const held = m_intake.heldTicks();
+    std::erase_if(m_tally_parts, [&held](auto const& entry) {
+        return !std::ranges::binary_search(held, entry.first);
+    });
 }
 
 void StressClient::sendHello() { sendUp(encodeHello()); }
@@ -317,6 +382,13 @@ void StressClient::processDatagrams() {
                     std::uint32_t const generation = decodeWelcomeMapGeneration(datagram);
                     bool const new_generation = generation != m_event_generation;
                     m_event_generation = generation;
+                    // A new map restarts the host's clock and acks: held parts and baselines
+                    // are dead. Any other Welcome keeps them.
+                    if (new_generation) {
+                        m_intake.clear();
+                        m_tally_parts.clear();
+                        m_tally_records.clear();
+                    }
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
                             m_state = State::k_joining;
@@ -392,56 +464,39 @@ void StressClient::processDatagrams() {
                     }
                     std::optional<ReceivedSnapshot> received;
                     try {
-                        received = m_baselines.decode(datagram);
+                        received = m_intake.baselines().decode(datagram);
                     } catch (std::exception const&) {
-                        recordSnapshot(datagram, type, std::nullopt);
+                        recordSnapshot(datagram, SnapshotKind::k_undecoded);
                         break;
                     }
-                    recordSnapshot(datagram, type,
-                                   received ? std::optional(received->sections) : std::nullopt);
-                    if (!received) break;
-                    WorldState const& world = received->world;
-                    std::int64_t const snap_ns = toNanos(world.tick);
-                    if (snap_ns > m_server_tick_ns) {
-                        auto const applied_at = std::chrono::steady_clock::now();
-                        ++traffic.snapshots_applied;
-                        if (m_last_applied_at) {
-                            double const gap_ms = std::chrono::duration<double, std::milli>(
-                                                      applied_at - *m_last_applied_at)
-                                                      .count();
-                            traffic.max_snapshot_gap_ms =
-                                std::max(traffic.max_snapshot_gap_ms, gap_ms);
-                        }
-                        m_last_applied_at = applied_at;
-                        m_server_tick_ns = snap_ns;
-                        m_tick_at_sync = m_tick;
-                        if (m_client && m_client->tick() >= world.tick) {
-                            m_client->applySnapshot(
-                                world,
-                                (received->sections & SnapshotSections::k_full) ==
-                                    SnapshotSections::k_full,
-                                received->actions_received);
-                        }
-                        if (m_config.tally) tallyDelta(type, datagram, *received);
-                        m_baselines.remember(*received);
-                        sendUp(encodeSnapshotAck(snap_ns));
-                    }
+                    recordSnapshot(datagram,
+                                   snapshotKind(type, received ? std::optional(received->sections)
+                                                               : std::nullopt));
+                    if (received) applyReceived(*received);
+                    break;
+                }
 
-                    if (m_state == State::k_playing && m_agent_id != k_unspawned_agent_id) {
-                        bool found = false;
-                        for (PlayerState const& a : world.agents) {
-                            if (a.spawn.agent_id == m_agent_id) {
-                                m_energy = a.live.vitals.energy;
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (!found) {
-                            ++m_metrics.deaths;
-                            m_state = State::k_respawning;
-                            sendSpawnRequest();
-                            m_last_spawn_request = std::chrono::steady_clock::now();
-                        }
+                case MessageType::k_snapshot_part: {
+                    ++m_metrics.snapshots_received;
+                    SnapshotPartHeader header;
+                    try {
+                        header = decodeSnapshotPartHeader(datagram);
+                    } catch (std::exception const&) {
+                        recordSnapshot(datagram, SnapshotKind::k_undecoded);
+                        break;
+                    }
+                    bool const has_base = header.base_tick_ns.has_value();
+                    if (has_base) ++m_metrics.delta_snapshots_received;
+                    recordSnapshot(datagram, snapshotKind(type, std::nullopt, has_base));
+                    if (header.index == 0) traffic.parts_per_tick.push_back(header.count);
+                    m_intake.add(datagram);
+                    if (m_config.tally) {
+                        std::vector<std::vector<std::byte>>& held = m_tally_parts[header.tick_ns];
+                        bool const duplicate = std::ranges::any_of(
+                            held, [&header](std::vector<std::byte> const& part) {
+                                return decodeSnapshotPartHeader(part).index == header.index;
+                            });
+                        if (!duplicate) held.push_back(datagram);
                     }
                     break;
                 }
@@ -500,6 +555,7 @@ void StressClient::processDatagrams() {
         } catch (std::exception const&) {
         }
     }
+    applySnapshotParts();
 }
 
 }  // namespace unbound
