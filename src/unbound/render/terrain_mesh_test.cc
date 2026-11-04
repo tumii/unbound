@@ -907,6 +907,7 @@ TEST(TerrainMeshTest, ClippedTrianglesWindConsistentlyWithStoredNormals) {
 
 // --- Region surface clip: no degenerate slivers -----------------------------
 
+// ISSUE 26-11-04-01 Terrain clip tests disagree on what a degenerate triangle is.
 TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
     GameMap const map = hillyGroundWithRoundShaft();
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
@@ -931,6 +932,225 @@ TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+// --- Region surface clip: a cell one loop edge crosses with no vertex inside -
+//
+// A polygon void whose vertices lie further apart than a terrain cell leaves most boundary cells
+// with no loop vertex in them; those cells are clipped along the one edge that crosses them.
+
+namespace {
+
+using region_geometry_detail::pointInPolygonClosed;
+using region_geometry_detail::segmentSegmentDistance;
+using region_geometry_detail::Vec2;
+
+constexpr std::uint32_t k_poly_grid_n = 61;  // 60 cells of 4 m
+constexpr double k_poly_cell_mm = 4000.0;
+
+// Flat three-layer map (floor, slab bottom, slab top) with one k_void, k_layer_gap polygon whose
+// vertices are `points`, measured against layer 1 so layers 1 and 2 are the clipped faces.
+GameMap flatMapWithPolygonVoid(std::vector<RegionPoint> const& points) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_poly_grid_n, k_poly_grid_n, k_poly_cell_mm);
+    for (double const z_mm : {0.0, 10000.0, 20000.0}) {
+        map.layers.push_back(map_fixtures_detail::buildLayer(
+            k_poly_grid_n, k_poly_grid_n, k_poly_cell_mm, [z_mm](double, double) { return z_mm; }));
+    }
+    Region shaft;
+    shaft.shape = RegionShape::k_polygon;
+    shaft.sign = RegionSign::k_void;
+    shaft.extent = RegionExtent::k_layer_gap;
+    shaft.base_layer = 1;
+    shaft.first_point = 0;
+    shaft.point_count = static_cast<std::uint32_t>(points.size());
+    map.region_points = points;
+    map.regions.push_back(shaft);
+    buildRegionIndex(&map);
+    return map;
+}
+
+// A square of side `side_mm` centred on (cx, cy), rotated by `angle_rad`, with each side split
+// into `per_side` equal edges (so the vertices are side_mm / per_side apart).
+std::vector<RegionPoint> densifiedSquare(double cx, double cy, double side_mm, double angle_rad,
+                                         int per_side) {
+    double const h = side_mm / 2.0;
+    std::array<Vec2, 4> const corners = {Vec2{-h, -h}, Vec2{h, -h}, Vec2{h, h}, Vec2{-h, h}};
+    double const c = std::cos(angle_rad), s = std::sin(angle_rad);
+    std::vector<RegionPoint> out;
+    for (std::size_t k = 0; k < 4; ++k) {
+        Vec2 const a = corners[k];
+        Vec2 const b = corners[(k + 1) % 4];
+        for (int j = 0; j < per_side; ++j) {
+            double const t = static_cast<double>(j) / per_side;
+            double const x = a.x + (b.x - a.x) * t;
+            double const y = a.y + (b.y - a.y) * t;
+            out.push_back({cx + x * c - y * s, cy + x * s + y * c});
+        }
+    }
+    return out;
+}
+
+double polygonArea(std::vector<RegionPoint> const& poly) {
+    double twice = 0.0;
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        RegionPoint const& a = poly[i];
+        RegionPoint const& b = poly[(i + 1) % poly.size()];
+        twice += a.x_mm * b.y_mm - b.x_mm * a.y_mm;
+    }
+    return std::abs(twice) / 2.0;
+}
+
+// How far `p` lies inside the closed polygon: its distance to the nearest edge when inside, 0 when
+// outside or on the boundary.
+double depthInsidePolygon(Vec2 p, std::vector<RegionPoint> const& poly) {
+    if (!pointInPolygonClosed(p, poly)) return 0.0;
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        Vec2 const a{poly[i].x_mm, poly[i].y_mm};
+        Vec2 const b{poly[(i + 1) % poly.size()].x_mm, poly[(i + 1) % poly.size()].y_mm};
+        best = std::min(best, segmentSegmentDistance(p, p, a, b));
+    }
+    return best;
+}
+
+// The deepest triangle centroid of `layer` inside `poly`, in mm (0 = none inside).
+double deepestCentroidInside(std::vector<TerrainChunk> const& chunks, std::size_t layer,
+                             std::vector<RegionPoint> const& poly) {
+    double deepest = 0.0;
+    for (TerrainChunk const& chunk : chunks) {
+        if (chunk.layer != layer) continue;
+        for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
+            auto const& a = chunk.vertices[chunk.indices[t]].position;
+            auto const& b = chunk.vertices[chunk.indices[t + 1]].position;
+            auto const& c = chunk.vertices[chunk.indices[t + 2]].position;
+            Vec2 const centroid{(static_cast<double>(a[0]) + b[0] + c[0]) / 3.0,
+                                (static_cast<double>(a[1]) + b[1] + c[1]) / 3.0};
+            deepest = std::max(deepest, depthInsidePolygon(centroid, poly));
+        }
+    }
+    return deepest;
+}
+
+double layerAreaXY(std::vector<TerrainChunk> const& chunks, std::size_t layer) {
+    double total = 0.0;
+    for (TerrainChunk const& chunk : chunks) {
+        if (chunk.layer == layer) total += chunkAreaXY(chunk);
+    }
+    return total;
+}
+
+// Smallest 3D triangle area (x2) over `layer`, mm^2. Degenerate means zero area: a chord passing
+// close to a cell corner can leave a sub-mm^2 sliver, which the contract allows.
+double smallestTriangleArea2(std::vector<TerrainChunk> const& chunks, std::size_t layer) {
+    double smallest = std::numeric_limits<double>::infinity();
+    for (TerrainChunk const& chunk : chunks) {
+        if (chunk.layer != layer) continue;
+        for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
+            Vec3f const pa = toVec3f(chunk.vertices[chunk.indices[t]].position);
+            Vec3f const pb = toVec3f(chunk.vertices[chunk.indices[t + 1]].position);
+            Vec3f const pc = toVec3f(chunk.vertices[chunk.indices[t + 2]].position);
+            Vec3f const cr = crossV(sub(pb, pa), sub(pc, pa));
+            smallest = std::min(smallest, std::sqrt(dotV(cr, cr)));
+        }
+    }
+    return smallest;
+}
+
+constexpr double k_centroid_tolerance_mm = 1.0;
+
+std::vector<RegionPoint> rotatedSparseSquare() {
+    // 120 m side, 3 edges per side: vertices 40 m apart over 4 m cells, rotated 30 degrees.
+    return densifiedSquare(0.0, 0.0, 120000.0, M_PI / 6.0, 3);
+}
+
+std::vector<RegionPoint> axisAlignedSparseSquareThroughCellCentres() {
+    // Grid samples sit at -120 m + 4 m * i, so cell centres are at odd multiples of 2 m off
+    // them; -58 m and +62 m are both cell centres.
+    return densifiedSquare(2000.0, 2000.0, 120000.0, 0.0, 3);
+}
+
+}  // namespace
+
+TEST(TerrainMeshTest, RotatedSparsePolygonVoidLeavesNoTriangleInsideItsFootprint) {
+    std::vector<RegionPoint> const poly = rotatedSparseSquare();
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(flatMapWithPolygonVoid(poly), 64);
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        EXPECT_LE(deepestCentroidInside(chunks, layer, poly), k_centroid_tolerance_mm)
+            << "layer " << layer;
+    }
+}
+
+TEST(TerrainMeshTest, RotatedSparsePolygonVoidRemovesExactlyItsOwnArea) {
+    std::vector<RegionPoint> const poly = rotatedSparseSquare();
+    GameMap const map = flatMapWithPolygonVoid(poly);
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
+    double const expected_mm2 = (map.width_m * 1000.0) * (map.depth_m * 1000.0) - polygonArea(poly);
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        EXPECT_NEAR(layerAreaXY(chunks, layer), expected_mm2, expected_mm2 * 0.001)
+            << "layer " << layer;
+    }
+}
+
+TEST(TerrainMeshTest, RotatedSparsePolygonVoidEmitsNoDegenerateTriangles) {
+    std::vector<TerrainChunk> const chunks =
+        buildTerrainChunks(flatMapWithPolygonVoid(rotatedSparseSquare()), 64);
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        EXPECT_GT(smallestTriangleArea2(chunks, layer), 0.0) << "layer " << layer;
+    }
+}
+
+TEST(TerrainMeshTest, AxisAlignedSparsePolygonVoidLeavesNoTriangleInsideItsFootprint) {
+    std::vector<RegionPoint> const poly = axisAlignedSparseSquareThroughCellCentres();
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(flatMapWithPolygonVoid(poly), 64);
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        EXPECT_LE(deepestCentroidInside(chunks, layer, poly), k_centroid_tolerance_mm)
+            << "layer " << layer;
+    }
+}
+
+TEST(TerrainMeshTest, AxisAlignedSparsePolygonVoidRemovesExactlyItsOwnArea) {
+    std::vector<RegionPoint> const poly = axisAlignedSparseSquareThroughCellCentres();
+    GameMap const map = flatMapWithPolygonVoid(poly);
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
+    double const expected_mm2 = (map.width_m * 1000.0) * (map.depth_m * 1000.0) - polygonArea(poly);
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        EXPECT_NEAR(layerAreaXY(chunks, layer), expected_mm2, expected_mm2 * 0.001)
+            << "layer " << layer;
+    }
+}
+
+TEST(TerrainMeshTest, AxisAlignedSparsePolygonVoidEmitsNoDegenerateTriangles) {
+    std::vector<TerrainChunk> const chunks =
+        buildTerrainChunks(flatMapWithPolygonVoid(axisAlignedSparseSquareThroughCellCentres()), 64);
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        EXPECT_GT(smallestTriangleArea2(chunks, layer), 0.0) << "layer " << layer;
+    }
+}
+
+// Smoke: the skatepark canyon, a polygon void with vertices far apart over 4 m cells, leaves no
+// triangle of the two slab faces it carves inside its footprint.
+TEST(TerrainMeshTest, SkateparkCanyonLeavesNoTriangleInsideItsFootprint) {
+    GameMap const map = loadMap("maps/skatepark.fpsmap");
+    std::vector<Region const*> canyons;
+    for (Region const& r : map.regions) {
+        if (r.shape == RegionShape::k_polygon && r.sign == RegionSign::k_void &&
+            r.base_layer == 3) {
+            canyons.push_back(&r);
+        }
+    }
+    ASSERT_EQ(canyons.size(), 1u);
+    Region const& canyon = *canyons.front();
+    ASSERT_EQ(canyon.extent, RegionExtent::k_layer_gap);
+    std::vector<RegionPoint> const poly(
+        map.region_points.begin() + canyon.first_point,
+        map.region_points.begin() + canyon.first_point + canyon.point_count);
+
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map);
+    for (std::size_t const layer : {std::size_t{3}, std::size_t{4}}) {
+        EXPECT_LE(deepestCentroidInside(chunks, layer, poly), k_centroid_tolerance_mm)
+            << "layer " << layer;
+    }
 }
 
 // --- Smoke: a baked classic map's chunks index only real layers -------------

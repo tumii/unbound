@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D21, O4
+Next: D23, O5
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -31,12 +31,16 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - D19: Laser-hit-dot round 2 was Doxygen only (three sentences that claimed more than the code does); I read the diff and ran neither tester nor reviewer again. Its one new claim (`assembleOverlays` copies `frame_part` beams unchanged) is untested.
 - D20: The info page ran no art critic: I photographed the graph with headless Chromium (injected copies of the page with boxes set) and judged it myself; the narrow window and zooming are unphotographed and in P-CFG-34.
 
+- D21: Flag-physics-2 started from an older `main`; I merged `main` into its branch before the review (the reviewer ran the suite on the merged tree). It ran no art critic (physics tuning; P-WPN-54).
+
 ## Open points for the developer
 
 - O1: Arena tie at the kill limit: when two players reach `score_limit` in the same step with equal tallies, the match ends and the summary names the damage-weighted top scorer, who can be one of the tied players or someone below the limit. This is what match-rules-1 specifies; say if a tie should name nobody or go to sudden death instead. Answered: "sudden death"; filed as ISSUE 26-11-03-20 for a plan.
 - O2: `.git/config.lock` (empty, read-only, dated 28 October) is still there; every `git config` write fails ("could not lock config file"), which so far only cost the branch-config cleanup on `git branch -d`. Remove it when no git process runs (your watch item `watch-git-lock-and-worktrees.md`).
 
 - O3: Two ready plans claim the same playtest IDs: `PLAN-flag-physics-2-push-shares` and `PLAN-nits-sidearm-lengths` both name P-WPN-54 (the sidearm plan also P-WPN-55). I gave the laser dot P-WPN-56; the planner should renumber one of the two.
+
+- O4: Nits-sidearm-lengths stopped under its stop rule: with 23 cm side arms and 13 cm crossbow half-limbs, the light suit's open crossbow bar crosses the first-person view ray at pitch -72 to -36 degrees (`look_pitch_view_test`). Answered: "Shorter crossbow limbs"; the coder probes the largest half-limb length that clears.
 
 ## Plans
 
@@ -130,3 +134,23 @@ Checklist: STATUS touched (Wrist laser bullet: preview end on the surface, hit d
 While a grapple charges, the aim help now draws the hook's predicted flight as a thin rope-coloured line ending in the orb (opaque hold, grey ground, none on a miss); the reach shell is gone. No fix round; reviewer and critic mergeable. Taste: the line starts in mid-air beside the head; the near-flat line stair-steps in side views; with the heavy's laser on, both aims meet at the crosshair.
 MERGED ecc2eaa, 547 unit + 2 smoke.
 Checklist: STATUS touched (previews bullet: grapple aim flight); issues touched (26-10-25-11 closed by the coder, no dangling link; 26-09-28-04 loses the reach tint and gains the dim ground orb, both link titles trimmed); PLAYTEST touched (P-WPN-57 added); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
+
+### flag-physics-2-push-shares
+A planted flag now launches when the tick's summed push (blasts aimed at the cloth's centre plus shockwave pushes, at half the flying share) points more than 10° above its plant surface, with the whole push; the threshold, excess share and lift gate are gone. Flying flags take a 0.2 push share, the centre of mass sits at the cloth's centre, and the flag's drag is ten times a grenade's. No fix round; reviewer mergeable with nits (a test name still says "lift", an identity helper, a zero plant normal from a corrupt snapshot would launch any push). Kernel hash re-pinned.
+MERGED 031c4f2, 547 unit + 2 smoke.
+Checklist: STATUS touched (kernel hash; Deployables bullet: planted cone rule and shares); issues touched (26-09-13-07 loses (e); 26-11-03-06 loses (b) and the deleted test, re-linked in `physics_world_test.cc`); PLAYTEST touched (P-WPN-54 added); KEYS unchanged; MAP unchanged (functions inside existing headers); plan deleted; worktree and branch removed; no journals.
+
+### nits-canyon-edge-clip
+Terrain cells that a single region edge crosses, with no region vertex inside, are now clipped along that edge, so the skatepark canyon's ceiling ends cleanly along both rims instead of in cell-sized teeth. No fix round; reviewer and critic mergeable. I shot the critic's two close-ups myself: the orange lip shows only where the wall faces the camera (viewing angle, not a depth tie), so P-REN-65 says so. Nits filed: two tests disagree on the degenerate-triangle threshold.
+MERGED e25f564, 547 unit + 2 smoke.
+Checklist: STATUS touched (Maps bullet: region-edge clipping); issues touched (26-11-04-01 sliver threshold filed and linked in `terrain_mesh_test.cc`); PLAYTEST touched (P-REN-65 added); KEYS unchanged; MAP unchanged (header modified only); plan deleted; worktree and branch removed; no journals.
+
+### flag-faction-models
+Each faction's flag pole and T-bar is now one rigid mesh in its material language (MERC faceted hex prisms with edge strips and a ball, CORE a grown tube splitting into two arms at the top, DEEP a ringed rod with chevron plates), in the team palette. Round 1 fixed a critic blocker: the plan's round 20 mm CORE arms sat wholly inside the 20 mm-thick cloth, so the bar looked detached from the pole; the arms are now elliptical (19 mm across, 28 mm deep, centred at 21 mm so the roots stay inside the pole), and the DEEP standoff (plan: H-40..H) now reaches its plate (H-100..H); both differ from the plan's numbers. Header gaps closed in the same round. Taste: the over-bright cloth flattens every joint at 5-6 m; MERC's pole reads as two white lines against a dark sky.
+MERGED f97592c, 548 unit + 2 smoke.
+Checklist: STATUS touched (Rendering: faction flag meshes); issues touched (26-11-04-02 test leftovers filed and linked in `flag_mesh_test.cc`; 26-09-15-00 stays open, its link kept); PLAYTEST touched (P-REN-63 added); KEYS unchanged; MAP touched (`:backend_3d` lists `flag_mesh`); plan deleted; worktree and branch removed; no journals.
+
+### nits-heavy-faces
+The DEEP and MERC heavies' chin plates and the CORE heavy's chin dome are gone, so every heavy head shows only helmet and eyes, like its medium. No fix round; reviewer and critic mergeable (pixel diff: only the chin area changed). Taste: heavy and medium heads now match from the front; `deep.md`'s chin and lower-face plates wait for a later rebuild. Pre-existing, filed: CORE's eyes unlit and DEEP's chin guard not reading in the head shots.
+MERGED 007430e, 548 unit + 2 smoke.
+Checklist: STATUS unchanged (no bullet named the chin parts); issues touched (26-10-18-13 loses (c); 26-11-04-03 filed and linked in `helmet_style_mesh.hpp`); PLAYTEST touched (P-REN-64 added, P-REN-04's chin-guard clause dropped); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.

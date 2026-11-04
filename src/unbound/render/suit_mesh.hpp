@@ -224,41 +224,40 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   joint sphere lofts, the ankle, jaw and hand stand-ins, the helmet shell, the boot and the pack
 ///   slot's ridge and sockets as stated per kind below. Armour: the plates stated per kind below,
 ///   in that order; empty (no vertices) exactly when the per-kind rule adds nothing: always for
-///   `k_jaw`, `k_neck`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`;
-///   for `k_head` without `A.chin_shell` or with `style.helmet` other than `k_compound_optics`; for
-///   `k_foot` without `A.boot_shell`; for `k_abdomen` with `A.abdomen_chevrons == 0` (the light);
-///   for `k_shoulder_joint` with `A.shoulder_chevrons == 0`; for `k_upper_arm` with
-///   `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with `A.pelvis_chevrons == 0 &&
-///   A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with `A.thigh_chevrons == 0` (the
-///   light). Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every
-///   vertex of the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices) has tone
-///   `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`,
-///   `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model
-///   axis nearest the part's rest direction `b - a` in its bone frame (ties: `y` before `z` before
-///   `x`); a left part's axis is its right twin's mirrored (`k_pos_x` and `k_neg_x` swap). No other
-///   vertex has the mail bit, and none on a suit for which `skinOnSuit` is false, except the
-///   `k_scale_plates` ridge of `k_backpack`, on every suit, as its clause states. Those vertices
-///   carry `bakeSkinRing(undersuit, axis)`'s ring, read from the undersuit alone (a left part: its
-///   right twin's with `sin phi` negated, so the ring still turns positively about the part's
-///   axis). The covered parts of one chain (neck to pelvis; thigh and shin), split into runs of
-///   consecutive parts on one axis, then share one `skin_girth_mm`, their mean, so one cell count.
-///   The arms are not joined: the upper arm and the forearm run along different axes. Within a run,
-///   ordered by the middle of their extents, a part's `skin_t_mm` is affine in its position along
-///   the axis with slope that mean girth over its own. A part's extent is its bake's range of
-///   `skin_t_mm` plus its joint along the axis. The junction of two neighbours is the plane in the
-///   middle of their overlap, half way between the upper part's high end and the lower part's low
-///   end. The first part anchors the run: its low end keeps its body-frame value. Each later part
-///   continues the previous one, so the two `skin_t_mm` agree at the junction plane to float
-///   rounding (0.05 mm) and rows are continuous there, at the rest pose. That is all that holds:
-///   columns line up only approximately, since each part's angle comes from its own outline, and
-///   away from the plane in a telescoping overlap the two parts' rows are off. A run of one part
-///   has `skin_t_mm` equal to its position along the axis plus an offset. A left part's `skin_t_mm`
-///   equals its right twin's. A later mesh takes the faction's skin the same way: a vertex toned
-///   `mailTone(k_undersuit, axis)` with a baked ring, `axis` the signed mesh axis its rows run
-///   along, draws as the faction's pattern (the hex lattice and the rough skin in the undersuit
-///   colour, the plate mail in its shade of the primary), armour draws carrying the pattern
-///   whenever the armour layer is drawn. No base vertex is `k_secondary`; the only `k_emissive`
-///   base vertices are the pans' lips.
+///   `k_jaw`, `k_neck`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`,
+///   and `k_head` (empty for every suit and style); for `k_foot` without `A.boot_shell`; for
+///   `k_abdomen` with `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with
+///   `A.shoulder_chevrons == 0`; for `k_upper_arm` with `A.upper_arm_chevrons == 0` (the light);
+///   for `k_pelvis` with `A.pelvis_chevrons == 0 && A.hip_tasset_chevrons == 0` (the light); for
+///   `k_thigh` with `A.thigh_chevrons == 0` (the light). Skin: with `skinOnSuit(style.skin,
+///   A.scale_mail) && scaleMailCovers(kind)`, every vertex of the part's anatomy undersuit (the
+///   `buildUndersuitPartMesh` vertices) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y`
+///   for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`,
+///   `k_thigh`, `k_shin` the signed model axis nearest the part's rest direction `b - a` in its
+///   bone frame (ties: `y` before `z` before `x`); a left part's axis is its right twin's mirrored
+///   (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which
+///   `skinOnSuit` is false, except the `k_scale_plates` ridge of `k_backpack`, on every suit, as
+///   its clause states. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from the
+///   undersuit alone (a left part: its right twin's with `sin phi` negated, so the ring still turns
+///   positively about the part's axis). The covered parts of one chain (neck to pelvis; thigh and
+///   shin), split into runs of consecutive parts on one axis, then share one `skin_girth_mm`, their
+///   mean, so one cell count. The arms are not joined: the upper arm and the forearm run along
+///   different axes. Within a run, ordered by the middle of their extents, a part's `skin_t_mm` is
+///   affine in its position along the axis with slope that mean girth over its own. A part's extent
+///   is its bake's range of `skin_t_mm` plus its joint along the axis. The junction of two
+///   neighbours is the plane in the middle of their overlap, half way between the upper part's high
+///   end and the lower part's low end. The first part anchors the run: its low end keeps its
+///   body-frame value. Each later part continues the previous one, so the two `skin_t_mm` agree at
+///   the junction plane to float rounding (0.05 mm) and rows are continuous there, at the rest
+///   pose. That is all that holds: columns line up only approximately, since each part's angle
+///   comes from its own outline, and away from the plane in a telescoping overlap the two parts'
+///   rows are off. A run of one part has `skin_t_mm` equal to its position along the axis plus an
+///   offset. A left part's `skin_t_mm` equals its right twin's. A later mesh takes the faction's
+///   skin the same way: a vertex toned `mailTone(k_undersuit, axis)` with a baked ring, `axis` the
+///   signed mesh axis its rows run along, draws as the faction's pattern (the hex lattice and the
+///   rough skin in the undersuit colour, the plate mail in its shade of the primary), armour draws
+///   carrying the pattern whenever the armour layer is drawn. No base vertex is `k_secondary`; the
+///   only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is
@@ -347,36 +346,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet).shell`
 ///     (render/helmet_style_mesh.hpp), its tones as stated there (`k_primary`, the team-colour
 ///     shell; `k_undersuit` on a socket wall); the armour-reach envelope above does not apply.
-///     With any helmet style but `k_compound_optics`: armour empty (a faction's own armour seats
-///     its chin armour with `helmetStyleOutsideMm`) and the base obeys `buildHelmetStyleMeshes`'
-///     clearance clause instead of the envelope. With `k_compound_optics`:
-///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin guard blended in);
-///     armour empty unless `A.chin_shell`, then the two chin plates, right side first, each a
-///     `buildShellPlate` (render/plate_mesh.hpp) of 3 rows x 3 columns, `y_i = y_b + (y_t - y_b) i
-///     / 2`, `y_b = chin_up + k_chin_plate_bottom_mm`, `y_t` the lowest `suitHelmetOptics(suit)`
-///     centre's height `- k_eye_orb_radius - k_shell_gap`; column `j` of row `i` at `x = σ (x_in
-///     + (x_out - x_in) j / 2)`, `x_in = (k_mandible_gap_mm + k_mandible_flare_mm i) / 2` (the
-///     gap between the plates widens upward), `x_out = k_mandible_span (jaw_half.right +
-///     inflation - t)`, `σ` the side's sign; each point cast from `(x, helmet_forward + 1000,
-///     y_i)` along `-forward` by `surfaceHit` onto `helmetShellOutsideMm(suit, ·)` and moved
-///     `g_s` along the normal; `thickness = k_chest_shell_layer`, `layer_gap = k_shell_layer_gap`,
-///     double layer, `inset = k_shell_outer_inset`, `standoff = g_s`, `standoff_half =
-///     k_shell_standoff_half_share k_chest_shell_layer`, tone `k_primary`, standoffs
-///     `k_undersuit`, the shell's glow. Each cast point stands `g_s` off the helmet; the rim's
-///     refined points lie on the chords between cast points, which sag into the helmet's curve, so
-///     every inner-layer vertex lies between `g_s - 3.6 mm` and `g_s + 0.5 mm` off the helmet and
-///     only that sagging body-side face, never an outer face, may dip under it (in
-///     `buildShellPlate`'s order: inner
-///     layer, outer layer, standoffs). Each standoff runs `g_s` along the inner normal from a grid
-///     point `g_s` off the shell, so its axis ends on the shell; its corners end up to about
-///     `standoff_half` plus the shell's curvature inside it (up to about 6.1 mm on the heavy,
-///     inside the opaque shell; `buildShellPlate`'s standoff bound). The left plate is the right
-///     plate mirrored in `x` as a point set (vertex order and winding are not mirrored). Every
-///     armour vertex has
-///     `helmetEnvelopeOutsideMm <= g_s + 2 k_chest_shell_layer + k_shell_layer_gap -
-///     plate_thickness + 0.5` (the plates reach past the envelope by up to
-///     `g_s + 2 k_chest_shell_layer + k_shell_layer_gap - t` on the heavy) and lies below the
-///     lowest optic by at least `k_eye_orb_radius`; no `k_head` vertex is `k_secondary`;
+///     Armour empty for every suit and style. With any helmet style but `k_compound_optics` the
+///     base obeys `buildHelmetStyleMeshes`' clearance clause instead of the envelope. With
+///     `k_compound_optics`: `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin
+///     guard blended in); no `k_head` vertex is `k_secondary`;
 ///   - `k_backpack` (in the chest bone's frame, `chest_joint =
 ///     suitSkeleton(suit).joint[Bone::k_chest]`): base `buildPackRidgeMesh(suit, chest_joint)`
 ///     (render/pack_ridge.hpp, the pack body cut off at the stow floor) with `style.armour ==
@@ -402,10 +375,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_pack_cell_mm` in the body frame. At rest every vertex of either ridge lies at least
 ///     `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)` and from each solid's
 ///     mirror image in `x`, and outside every firable column;
-///   - the shell's glow: the chest, shoulder, shin and boot shells and both chin plates have
+///   - the shell's glow: the chest, shoulder, shin and boot shells have
 ///     `underside_tone = k_ember`, `lip_tone = k_emissive`, `lip_edge_thickness = th - r` with `th`
 ///     the shell's layer thickness and `r` its capped bevel rise (`k_chevron_lip_rise_mm`, at most
-///     `th / 2`), `rim_band_mm` the smaller of `k_shell_rim_band_mm` (3 mm on the chin plates) and
+///     `th / 2`), `rim_band_mm` the smaller of `k_shell_rim_band_mm` and
 ///     0.45 of the shell's shortest grid chord; each plate's vertex count follows
 ///     `buildShellPlate`;
 ///   - torso plates: every torso plate below is a `buildShellPlate` grid (render/plate_mesh.hpp)
@@ -632,7 +605,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
 ///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies with `style.skin`,
-///   `style.helmet` changes only the `k_head` part: its base and whether it has chin plates, and
+///   `style.helmet` changes only the `k_head` part: its base, and
 ///   `style.armour` other than `k_scale_plates` replaces every armour clause above by its block
 ///   below, and `k_grown_muscle` the anatomy bases too.
 ///   Every clause not about armour or anatomy bases (mail tones, mirror rule, vertex budget with
@@ -669,8 +642,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - the bases of one suit's `hasAnatomy` parts together have at most
 ///     `k_core_skin_suit_triangle_max` triangles.
 ///   - `shell` is empty for every part of every style and suit but this style's `k_heavy`; there
-///     it is non-empty exactly for `k_chest`, both `k_shoulder_joint`, both `k_shin`, both `k_foot`
-///     and `k_head`, each one dome (`buildDomeShell`, render/dome_shell_mesh.hpp) of
+///     it is non-empty exactly for `k_chest`, both `k_shoulder_joint`, both `k_shin`, both
+///     `k_foot`, each one dome (`buildDomeShell`, render/dome_shell_mesh.hpp) of
 ///     `k_core_dome_rings` x `k_core_dome_segments`, `k_core_dome_thickness_mm`, every vertex
 ///     `k_emissive`, drawn translucent with `SkinPattern::k_milk_shell`, so a dome is a milky body
 ///     of the palette's player colour. No part has a band. A left part's layers are its right
@@ -697,9 +670,6 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     the ankle joint's centre, every shell vertex within the half width `H.x` of the
 ///     boot's widest section of its centre across, and every inner grid point outside the boot's
 ///     cross-section through its own `z` by at least `g - 0.5 mm` (section, not surface);
-///     chin: spokes along `+z` through `(0.8 jaw_half.right ρ cos θ, j_c + 0.45 jaw_half.up ρ sin
-///     θ)`, `j_c` the core jaw box centre's height, outside `helmetStyleOutsideMm(suit,
-///     k_twin_domes, ·)` whatever `style.helmet` is, `H = 0.06 jaw_half.forward`.
 ///     Every dome stays on one bone's solids: it assumes no surface shared across a joint.
 ///     The heights along the spokes are stretched smooth over the floors: the outer ring stays on
 ///     its floors, every inner point on or above its own, so a dome bridges the grooves between
@@ -710,19 +680,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     and `F <= k_core_dome_rim_standoff_max_mm`. An inner point stands on or above its floor,
 ///     so `D >= lift` is not implied there. Normals are the grid's differences; two neighbouring
 ///     grid
-///     vertices turn at most `k_core_dome_turn_max_deg`. Every chin dome vertex lies at least
-///     `k_core_dome_gap_mm` below the lower edge (centre up minus radius) of `coreHelmetDomes`'
-///     lower dome. At rest the shell's surface, between its vertices too, lies outside every orb
-///     cavity, at least `k_stow_gap - 1 mm` from every stow solid and outside every firable column.
+///     vertices turn at most `k_core_dome_turn_max_deg`. At rest the shell's surface, between its
+///     vertices too, lies outside every orb cavity, at least `k_stow_gap - 1 mm` from every stow
+///     solid and outside every firable column.
 ///   With `style.armour == k_faceted_plates`, `M = mercArmour(suit)`, `e = k_merc_edge_share`,
 ///   every piece named by its flag in `M` (render/merc_armour_mesh.hpp):
 ///   - armour empty exactly for `k_jaw`, `k_neck`, `k_yoke`, `k_backpack` (base as before: the
 ///     pack ridge and the sockets), every joint kind but
-///     `k_shoulder_joint`, `k_hand`; `k_head` without `M.chin_shell` (whatever `style.helmet`);
+///     `k_shoulder_joint`, `k_hand`; `k_head` (whatever `style.helmet`);
 ///     `k_foot` without `M.boot_shell`; `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_thigh` without
 ///     their flags; `k_shoulder_joint` without `M.shoulder_plates`;
 ///   - tones: no armour vertex `k_secondary` or `k_emissive`, none with a mail bit; every armour
-///     vertex `k_primary` but the undersuit-toned standoffs of the shoulder, shin, boot and chin
+///     vertex `k_primary` but the undersuit-toned standoffs of the shoulder, shin and boot
 ///     shells; `k_tone_self_glow_bit` set on exactly the forearm and shin tubes' vertices (not on
 ///     the heavy's shin shell);
 ///   - edged tubes (`buildEdgedTube`, thickness `t`, in the part's bone frame, `a`, `b`, `u` the
@@ -738,7 +707,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `+x` made orthogonal to `u`; thigh from `L / 4` to `L - min(R_b / 2, L / 3)`, radius `r(x) +
 ///     g_s + t`, `edge = unit(0.6, 0, 1)` made orthogonal to `u`, `arc = 0.75`;
 ///   - grid plates: the shin and boot shells' offsets are `mercRidgeOffset`'s, rise `t`, `σ` the
-///     across share from the ridge column; the torso, shoulder and chin plates and the chest and
+///     across share from the ridge column; the torso and shoulder plates and the chest and
 ///     shoulder shells lie on planes instead (below). No plate has a gap, groove or strip;
 ///   - torso plate (`buildShellPlate` single layer, thickness `t`, normals `+z`, ridge column the
 ///     middle one of 5, `x_j = σ_j hx(y)`, heights relative to the part's centre): every grid point
@@ -774,12 +743,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     + j) 0.3 π` from the shin's `edge`, each point at radius `(1
 ///     + e)(r(x_i) + t) + k_shell_gap` plus the rise, normal radial, `standoff = e (r(x_1) + t) +
 ///     k_shell_gap`, layers `t`. Boot shell as the `k_foot` clause, without its glow, with `α_i` in
-///     `{0.35, 0.65, 0.95}`, `σ_j` in `{-0.7, 0, 0.7}`, the rise added along each normal. Chin
-///     plates: per side one slab `2 k_chest_shell_layer` thick on two planes meeting at a ridge
-///     down its middle, rows and columns as the `k_head` clause with `y_t = eye_up -
-///     k_merc_slit_half_height_mm - k_merc_stitch_height_mm - k_shell_gap`, the planes the lowest
-///     keeping `g_s` over `helmetStyleOutsideMm(suit, factionStyle(k_merc).mesh.helmet, ·)` under
-///     the footprint, whatever `style.helmet` draws, closed by a wedge into the helmet. The shin
+///     `{0.35, 0.65, 0.95}`, `σ_j` in `{-0.7, 0, 0.7}`, the rise added along each normal. The shin
 ///     shell's end faces carry radial normals, as a tube's;
 ///   - envelope: every armour vertex in the body frame lies within `mercArmourReachMm(suit, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (forearm and shin: the
