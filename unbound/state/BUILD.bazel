@@ -152,6 +152,19 @@ cc_library(
 )
 
 cc_test(
+    name = "held_controls_test",
+    srcs = ["held_controls_test.cc"],
+    deps = [
+        ":controls",
+        ":held_controls",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "rules_test",
     srcs = ["rules_test.cc"],
     deps = [
