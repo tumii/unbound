@@ -939,5 +939,152 @@ TEST(AgentEntryCodingTest, FourMovingAgentsAreSmallerUnderFieldCoding) {
     EXPECT_LT(fields.size(), encodeRecordDelta(b, t, AgentEntryCoding::k_bytes).size());
 }
 
+// ---- Memo overload ----
+
+/// Encodes with `memo` and expects the memo-less result under the same coding.
+void expectMemoEqual(SnapshotRecords const& base, SnapshotRecords const& target, AgentEntryCoding c,
+                     RecordDeltaMemo& memo) {
+    EXPECT_EQ(encodeRecordDelta(base, target, c, memo), encodeRecordDelta(base, target, c))
+        << static_cast<int>(c);
+}
+
+std::size_t allEntries(SnapshotRecords const& r) {
+    std::size_t n = 0;
+    for (auto const& s : r.sections) n += s.size();
+    return n;
+}
+
+/// `r` with its head replaced by `head_of`'s head.
+SnapshotRecords withHeadOf(SnapshotRecords r, SnapshotRecords const& head_of) {
+    r.head = head_of.head;
+    return r;
+}
+
+/// `r` with one extra flag and one extra deployable record, so non-agent sections are present.
+SnapshotRecords withNonAgents(SnapshotRecords r) {
+    section(r, RecordSection::k_flags).push_back(rec(0, filled(10, 0x66)));
+    section(r, RecordSection::k_deployables).push_back(rec(77, filled(12, 0x55)));
+    return r;
+}
+
+TEST(RecordDeltaMemoTest, AFreshOrClearedMemoIsEmpty) {
+    RecordDeltaMemo memo;
+    EXPECT_EQ(memo.size(), 0u);
+    std::vector<SnapshotRecords> const steps = stepNet(2);
+    (void)encodeRecordDelta(steps[1], steps[2], AgentEntryCoding::k_fields, memo);
+    ASSERT_GT(memo.size(), 0u);
+    memo.clear();
+    EXPECT_EQ(memo.size(), 0u);
+}
+
+TEST(RecordDeltaMemoTest, ASequenceOfCallsOnOneMemoEqualsTheMemoLessCalls) {
+    GameMap const map = makeFlatMap();
+    WorldState w = makeCrowd();
+    std::vector<WorldState> worlds{w};
+    for (int t = 1; t <= 6; ++t) {
+        w = stepWorld(w, crowdInput(t), map);
+        worlds.push_back(w);
+    }
+    auto net = [&](std::size_t tick, std::uint64_t owner) {
+        return snapshotRecords(worlds[tick], k_net, nullptr, owner);
+    };
+    SnapshotRecords const base = net(3, 1);
+    SnapshotRecords const target = net(6, 1);
+
+    RecordDeltaMemo memo;
+    for (AgentEntryCoding c : k_codings) {
+        SCOPED_TRACE(static_cast<int>(c));
+        // The same inputs twice.
+        expectMemoEqual(base, target, c, memo);
+        expectMemoEqual(base, target, c, memo);
+        // The same public records with another viewer's owner record.
+        expectMemoEqual(net(3, 2), net(6, 2), c, memo);
+        expectMemoEqual(base, target, c, memo);
+        // Only the base head's tick changed.
+        SnapshotRecords const retimed = withHeadOf(base, net(2, 1));
+        ASSERT_NE(retimed.head, base.head);
+        expectMemoEqual(retimed, target, c, memo);
+        expectMemoEqual(base, target, c, memo);
+        // Only the target head's sections changed (lean against full).
+        SnapshotRecords const lean_head = withHeadOf(
+            target,
+            snapshotRecords(worlds[6], k_lean | S::k_per_viewer | S::k_expiry_ticks, nullptr, 1));
+        ASSERT_NE(lean_head.head, target.head);
+        expectMemoEqual(base, lean_head, c, memo);
+        expectMemoEqual(base, target, c, memo);
+        // A target key absent from the base.
+        SnapshotRecords added = target;
+        section(added, RecordSection::k_agents).push_back(rec(1000, firstAgent(target)));
+        expectMemoEqual(base, added, c, memo);
+        // A base with two records under one key: the first is the base.
+        SnapshotRecords doubled = base;
+        auto& agents = section(doubled, RecordSection::k_agents);
+        agents.insert(agents.begin(), rec(agents[2].key, agents[5].bytes));
+        expectMemoEqual(doubled, target, c, memo);
+        expectMemoEqual(base, target, c, memo);
+        // Generic records whose heads do not read.
+        SnapshotRecords changed = handMade();
+        section(changed, RecordSection::k_agents)[1].bytes[7] = std::byte{0x01};
+        expectMemoEqual(handMade(), changed, c, memo);
+        expectMemoEqual(handMade(), handMade(), c, memo);
+        expectMemoEqual(SnapshotRecords{}, changed, c, memo);
+    }
+    // The same inputs with k_bytes, then k_fields, on one fresh memo.
+    RecordDeltaMemo fresh;
+    expectMemoEqual(base, target, AgentEntryCoding::k_bytes, fresh);
+    expectMemoEqual(base, target, AgentEntryCoding::k_fields, fresh);
+}
+
+TEST(RecordDeltaMemoTest, OneCallRemembersEachDistinctTargetEntry) {
+    SnapshotRecords const base = handMade();
+    SnapshotRecords target = handMade();
+    section(target, RecordSection::k_agents)[0].bytes[0] = std::byte{0x01};
+    RecordDeltaMemo memo;
+    (void)encodeRecordDelta(base, target, AgentEntryCoding::k_bytes, memo);
+    EXPECT_EQ(memo.size(), allEntries(target));
+}
+
+TEST(RecordDeltaMemoTest, TwoIdenticalTargetEntriesInOneCallAreRememberedOnce) {
+    SnapshotRecords target;
+    section(target, RecordSection::k_flags) = {rec(4, filled(3, 0x31)), rec(4, filled(3, 0x31)),
+                                               rec(5, filled(3, 0x31))};
+    RecordDeltaMemo memo;
+    expectMemoEqual(SnapshotRecords{}, target, AgentEntryCoding::k_bytes, memo);
+    EXPECT_EQ(memo.size(), 2u);
+}
+
+TEST(RecordDeltaMemoTest, RepeatingTheIdenticalCallLeavesTheSizeUnchanged) {
+    std::vector<SnapshotRecords> const steps = stepNet(3);
+    RecordDeltaMemo memo;
+    (void)encodeRecordDelta(steps[1], steps[3], AgentEntryCoding::k_fields, memo);
+    std::size_t const after_one = memo.size();
+    (void)encodeRecordDelta(steps[1], steps[3], AgentEntryCoding::k_fields, memo);
+    EXPECT_EQ(memo.size(), after_one);
+}
+
+TEST(RecordDeltaMemoTest, ACallDifferingInOneAgentRecordAddsOne) {
+    std::vector<SnapshotRecords> const steps = stepNet(3);
+    RecordDeltaMemo memo;
+    (void)encodeRecordDelta(steps[1], steps[3], AgentEntryCoding::k_fields, memo);
+    std::size_t const after_one = memo.size();
+    SnapshotRecords other = steps[3];
+    section(other, RecordSection::k_agents)[4].bytes.back() ^= std::byte{0x01};
+    expectMemoEqual(steps[1], other, AgentEntryCoding::k_fields, memo);
+    EXPECT_EQ(memo.size(), after_one + 1);
+}
+
+TEST(RecordDeltaMemoTest, ACallDifferingOnlyInTheBaseHeadTickAddsOnePerAgentEntry) {
+    std::vector<SnapshotRecords> const steps = stepNet(3);
+    SnapshotRecords const base = withNonAgents(steps[2]);
+    SnapshotRecords const target = withNonAgents(steps[3]);
+    RecordDeltaMemo memo;
+    (void)encodeRecordDelta(base, target, AgentEntryCoding::k_fields, memo);
+    std::size_t const after_one = memo.size();
+    SnapshotRecords const retimed = withHeadOf(base, steps[1]);
+    ASSERT_NE(retimed.head, base.head);
+    expectMemoEqual(retimed, target, AgentEntryCoding::k_fields, memo);
+    EXPECT_EQ(memo.size(), after_one + agentEntries(target));
+}
+
 }  // namespace
 }  // namespace unbound
