@@ -1299,8 +1299,8 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackL
     expectAgentEquals(client.state(), k_part_far, far_before);
 }
 
-// The uncovered local agent's replayed actions act on the covered agents: its rounds hit remote 2
-// in the replay though the snapshot has remote 2 untouched.
+// An uncovered local agent that fires through the replayed ticks ends exactly as before the call
+// (what its shots do during the replay is unspecified), and the covered remote stays.
 TEST(GameClientPartialSnapshotTest, AnUncoveredShootingLocalAgentEndsAsBeforeTheCall) {
     constexpr int k_ticks = 30;
     WorldState const initial = threeAgents();
@@ -1317,6 +1317,30 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredShootingLocalAgentEndsAsBeforeThe
 
     expectAgentEquals(client.state(), k_part_local, local_before);
     EXPECT_NE(findAgent(client.state(), k_part_near), nullptr);
+}
+
+// The logs are pruned by the incomplete snapshot's tick as for a complete one: a later complete
+// snapshot reconciles both clients to the same world.
+TEST(GameClientPartialSnapshotTest, AnIncompleteSnapshotPrunesTheLogsAsACompleteOne) {
+    constexpr int k_ticks = 12;
+    WorldState const initial = threeAgents();
+    GameClient partial(makeFlatMap(), k_part_local, initial, 512);
+    GameClient complete(makeFlatMap(), k_part_local, initial, 512);
+    std::vector<PredictedTick> ticks;
+    for (int t = 1; t <= k_ticks; ++t) {
+        ticks.push_back(partial.predict(movingInput(t)));
+        (void)complete.predict(movingInput(t));
+    }
+    WorldState first = stepLogged(initial, ticks, 4);
+    dropAgent(first, k_part_far);
+    partial.applySnapshot(first, /*full=*/false, k_every_action_received, /*complete=*/false);
+    complete.applySnapshot(first, /*full=*/false);
+
+    WorldState const second = stepLogged(initial, ticks, 8);
+    partial.applySnapshot(second);
+    complete.applySnapshot(second);
+    EXPECT_EQ(worldSignature(partial.state()), worldSignature(complete.state()));
+    EXPECT_EQ(toNanos(partial.tick()), toNanos(complete.tick()));
 }
 
 }  // namespace
