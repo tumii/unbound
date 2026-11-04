@@ -454,12 +454,55 @@ TEST_F(FunnelTest, PressNextToATeammatesMarkerIsRefusedAsReserved) {
 
 TEST_F(FunnelTest, OwnMarkerNeverRefusesTheOwnPick) {
     walkToSpawnStep();
-    m_funnel.local_agent_id = 42;
     m_markers.push_back(SpawnMarkerTag{42, 1, k_in_one, Vec3d{1.0, 0.0, 0.0}});
-    setNoBody();
+    freshView()->local.agent_id = 42;
     command(MapPress{0.0F, 0.0F, Vec3d{k_in_one.x + 500.0, k_in_one.y, 0.0}});
     EXPECT_TRUE(m_funnel.have_live_pick);
     EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_none);
+}
+
+// The listen host's and local play's ego id: "0 is a real id" (LocalPlayerView::agent_id).
+constexpr std::uint64_t k_host_id = 0;
+// net/messages.hpp's k_unspawned_agent_id, the id an unspawned joiner's reservation carries;
+// shell may not depend on net, so the sentinel is restated here.
+constexpr std::uint64_t k_unspawned_id = 0xFFFFFFFFFFFFFFFFULL;
+
+// acceptSpawnPick skips exactly the marker whose agent_id equals the view's local.agent_id, and
+// none while that is empty. The point lies 1 m from a team-1 marker, inside the 3 m reservation.
+class SpawnPickSkipTest : public FunnelTest {
+   protected:
+    bool pickNextTo(std::uint64_t marker_id, std::optional<std::uint64_t> local_id) {
+        walkToSpawnStep();
+        m_markers.push_back(SpawnMarkerTag{marker_id, 1, k_in_one, Vec3d{1.0, 0.0, 0.0}});
+        freshView()->local.agent_id = local_id;
+        return acceptSpawnPick(m_funnel, m_in, m_context,
+                               Vec3d{k_in_one.x + 1000.0, k_in_one.y, 0.0});
+    }
+};
+
+TEST_F(SpawnPickSkipTest, WithoutAnAgentIdTheHostsMarkerRefuses) {
+    EXPECT_FALSE(pickNextTo(k_host_id, std::nullopt));
+    EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_reserved_nearby);
+}
+
+TEST_F(SpawnPickSkipTest, WithoutAnAgentIdAnUnspawnedJoinersMarkerRefuses) {
+    EXPECT_FALSE(pickNextTo(k_unspawned_id, std::nullopt));
+    EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_reserved_nearby);
+}
+
+TEST_F(SpawnPickSkipTest, TheOwnRealIdsMarkerIsSkipped) {
+    EXPECT_TRUE(pickNextTo(5, 5));
+    EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_none);
+}
+
+TEST_F(SpawnPickSkipTest, TheListenHostsOwnMarkerUnderIdZeroIsSkipped) {
+    EXPECT_TRUE(pickNextTo(k_host_id, k_host_id));
+    EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_none);
+}
+
+TEST_F(SpawnPickSkipTest, AnotherAgentsMarkerRefusesAPlayerWithAnId) {
+    EXPECT_FALSE(pickNextTo(k_host_id, 5));
+    EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_reserved_nearby);
 }
 
 TEST_F(FunnelTest, AcceptedPickClearsAnEarlierRefusal) {

@@ -299,7 +299,6 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
 
 void syncFunnelFromView(FunnelState& state, SessionView const& view) {
     LocalPlayerView const& local = view.local;
-    if (local.has_body) state.local_agent_id = local.state.spawn.agent_id;
     state.join_funnel.has_body = local.has_body;
     if (ui::teamPlayable(local.server_team, state.join_funnel.team_count)) {
         state.server_team = local.server_team;
