@@ -99,6 +99,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# Keyed record delta (XOR run-length per record, matched by key) between two
+# SnapshotRecords; the format is documented in the header.
+cc_library(
+    name = "record_delta",
+    srcs = ["record_delta.cpp"],
+    hdrs = ["record_delta.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":snapshot_records"],
+)
+
 cc_library(
     name = "serialization",
     srcs = ["serialization.cpp"],
