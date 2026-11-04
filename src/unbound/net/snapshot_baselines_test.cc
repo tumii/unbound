@@ -1,8 +1,10 @@
 #include "src/unbound/net/snapshot_baselines.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -472,6 +474,233 @@ TEST(SnapshotBaselinesExpiryTicksTest, RememberedRawExpiryTickSnapshotIsTheBaseO
         EXPECT_EQ(got->owner, Owner{2});
         EXPECT_EQ(serializeWorldState(got->world, m), serializeWorldState(viewedBy(w1, 2), m));
     }
+}
+
+// --- Snapshot parts (decodeParts) ---
+
+constexpr SnapshotSections k_part_bits =
+    k_lean | SnapshotSections::k_per_viewer | SnapshotSections::k_expiry_ticks;
+constexpr std::uint64_t k_part_owner = 2;
+using Datagrams = std::vector<std::vector<std::byte>>;
+
+/// \brief Sixteen moving, jetting agents stepped to tick 8 (`base`) and tick 13 (`target`).
+SteppedPair steppedSixteen() {
+    GameMap const map = makeFlatMap();
+    WorldState w;
+    for (std::uint64_t id = 1; id <= 16; ++id) {
+        w.agents.push_back(makeAgent(1500.0 * static_cast<double>(id), 3000.0, id));
+    }
+    for (int t = 1; t <= 8; ++t) w = stepWorld(w, movingJettingAiming(w, t), map);
+    WorldState const base = w;
+    for (int t = 9; t <= 13; ++t) w = stepWorld(w, movingJettingAiming(w, t), map);
+    return {base, w};
+}
+
+SnapshotRecords partRecords(WorldState const& w) {
+    return snapshotRecords(w, k_part_bits, nullptr, k_part_owner);
+}
+
+/// \brief `target` as k_snapshot_part datagrams against `base` (none: SnapshotRecords{}).
+Datagrams partsOf(WorldState const* base, WorldState const& target, std::uint64_t actions,
+                  std::size_t limit) {
+    RecordDeltaMemo memo;
+    std::vector<std::vector<std::byte>> const deltas =
+        encodeRecordDeltaParts(base ? partRecords(*base) : SnapshotRecords{}, partRecords(target),
+                               AgentEntryCoding::k_fields, memo, limit);
+    Datagrams out;
+    for (std::size_t i = 0; i < deltas.size(); ++i) {
+        SnapshotPartHeader h;
+        h.tick_ns = tickNs(target);
+        if (base) h.base_tick_ns = tickNs(*base);
+        h.actions_received = actions;
+        h.index = static_cast<std::uint8_t>(i);
+        h.count = static_cast<std::uint8_t>(deltas.size());
+        out.push_back(encodeSnapshotPart(h, deltas[i]));
+    }
+    return out;
+}
+
+/// \brief `dg` with its header changed by `edit`.
+template <typename Edit>
+std::vector<std::byte> rewrapped(std::vector<std::byte> const& dg, Edit edit) {
+    SnapshotPartHeader h = decodeSnapshotPartHeader(dg);
+    edit(h);
+    return encodeSnapshotPart(h, decodeSnapshotPartDelta(dg));
+}
+
+void expectWholePart(std::optional<ReceivedSnapshot> const& got, WorldState const& want,
+                     std::uint64_t actions) {
+    ASSERT_TRUE(got.has_value());
+    EXPECT_TRUE(got->complete);
+    EXPECT_EQ(got->sections, k_part_bits);
+    EXPECT_EQ(got->owner, Owner{k_part_owner});
+    EXPECT_EQ(got->actions_received, actions);
+    EXPECT_EQ(serializeWorldState(got->world, k_lean),
+              serializeWorldState(viewedBy(want, k_part_owner), k_lean));
+}
+
+/// \brief Baselines holding the complete decode of `w`'s parts against empty records.
+SnapshotBaselines baselinesHolding(WorldState const& w) {
+    SnapshotBaselines baselines;
+    std::optional<ReceivedSnapshot> const got = baselines.decodeParts(partsOf(nullptr, w, 1, 300));
+    EXPECT_TRUE(got.has_value() && got->complete);
+    if (got) baselines.remember(*got);
+    return baselines;
+}
+
+constexpr std::size_t k_tight = 120;  // several parts for sixteen agents against a near base
+
+TEST(SnapshotBaselinesPartsTest, AllPartsAgainstEmptyRecordsDecodeWhole) {
+    SteppedPair const p = steppedSixteen();
+    SnapshotBaselines const baselines;
+    Datagrams const parts = partsOf(nullptr, p.target, 4, 300);
+    ASSERT_GE(parts.size(), 2U);
+    expectWholePart(baselines.decodeParts(parts), p.target, 4);
+    EXPECT_EQ(baselines.size(), 0U) << "decodeParts remembers nothing";
+}
+
+TEST(SnapshotBaselinesPartsTest, AllPartsAgainstARememberedBaseDecodeWhole) {
+    SteppedPair const p = steppedSixteen();
+    SnapshotBaselines const baselines = baselinesHolding(p.base);
+    Datagrams const parts = partsOf(&p.base, p.target, 6, k_tight);
+    ASSERT_GE(parts.size(), 3U);
+    expectWholePart(baselines.decodeParts(parts), p.target, 6);
+    EXPECT_EQ(baselines.size(), 1U) << "decodeParts remembers nothing";
+}
+
+TEST(SnapshotBaselinesPartsTest, ShuffledPartsDecodeTheSame) {
+    SteppedPair const p = steppedSixteen();
+    SnapshotBaselines const baselines = baselinesHolding(p.base);
+    Datagrams parts = partsOf(&p.base, p.target, 6, k_tight);
+    ASSERT_GE(parts.size(), 3U);
+    std::reverse(parts.begin(), parts.end());
+    expectWholePart(baselines.decodeParts(parts), p.target, 6);
+    std::rotate(parts.begin(), parts.begin() + 1, parts.end());
+    expectWholePart(baselines.decodeParts(parts), p.target, 6);
+}
+
+std::vector<std::uint64_t> agentIds(WorldState const& w) {
+    std::vector<std::uint64_t> ids;
+    for (PlayerState const& a : w.agents) ids.push_back(a.spawn.agent_id);
+    return ids;
+}
+
+TEST(SnapshotBaselinesPartsTest, LeavingOutAPartGivesAPartialWorldOfTheRemainingAgents) {
+    SteppedPair const p = steppedSixteen();
+    SnapshotBaselines const baselines = baselinesHolding(p.base);
+    Datagrams const parts = partsOf(&p.base, p.target, 6, k_tight);
+    ASSERT_GE(parts.size(), 3U);
+    std::optional<ReceivedSnapshot> const whole = baselines.decodeParts(parts);
+    ASSERT_TRUE(whole.has_value());
+    // The agents of each part, a run of the whole world's agents in index order.
+    std::vector<std::size_t> agents_in;
+    for (std::vector<std::byte> const& dg : parts) {
+        agents_in.push_back(decodeRecordDelta(partRecords(p.base), decodeSnapshotPartDelta(dg),
+                                              AgentEntryCoding::k_fields)
+                                .sections[static_cast<std::size_t>(RecordSection::k_agents)]
+                                .size());
+    }
+    std::size_t start = agents_in[0];
+    for (std::size_t left_out = 1; left_out < parts.size(); ++left_out) {
+        SCOPED_TRACE(left_out);
+        Datagrams some;
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            if (i != left_out) some.push_back(parts[i]);
+        }
+        std::optional<ReceivedSnapshot> const got = baselines.decodeParts(some);
+        ASSERT_TRUE(got.has_value());
+        EXPECT_FALSE(got->complete);
+        EXPECT_EQ(got->world.tick, whole->world.tick);
+        EXPECT_EQ(got->world.deployables.size(), whole->world.deployables.size());
+        WorldState want = whole->world;
+        auto const first = want.agents.begin() + static_cast<std::ptrdiff_t>(start);
+        want.agents.erase(first, first + static_cast<std::ptrdiff_t>(agents_in[left_out]));
+        ASSERT_EQ(agentIds(got->world), agentIds(want));
+        for (std::size_t a = 0; a < want.agents.size(); ++a) {
+            EXPECT_EQ(serializeWorldState(onlyAgent(got->world.agents[a]), k_lean),
+                      serializeWorldState(onlyAgent(want.agents[a]), k_lean));
+        }
+        start += agents_in[left_out];
+    }
+}
+
+TEST(SnapshotBaselinesPartsTest, AnUnheldBaseTickIsNullopt) {
+    SteppedPair const p = steppedSixteen();
+    SnapshotBaselines const baselines;
+    EXPECT_FALSE(baselines.decodeParts(partsOf(&p.base, p.target, 6, k_tight)).has_value());
+}
+
+TEST(SnapshotBaselinesPartsTest, ThrowsOnNoParts) {
+    SnapshotBaselines const baselines;
+    EXPECT_THROW((void)baselines.decodeParts(std::span<std::vector<std::byte> const>{}),
+                 std::runtime_error);
+}
+
+/// \brief Valid parts of the sixteen-agent target against empty records, at least three.
+Datagrams threeOrMoreParts() {
+    SteppedPair const p = steppedSixteen();
+    Datagrams parts = partsOf(nullptr, p.target, 6, 300);
+    EXPECT_GE(parts.size(), 3U);
+    return parts;
+}
+
+TEST(SnapshotBaselinesPartsTest, ThrowsWithoutPartZero) {
+    Datagrams parts = threeOrMoreParts();
+    parts.erase(parts.begin());
+    SnapshotBaselines const baselines;
+    EXPECT_THROW((void)baselines.decodeParts(parts), std::runtime_error);
+}
+
+TEST(SnapshotBaselinesPartsTest, ThrowsWhenPartsDisagree) {
+    Datagrams const parts = threeOrMoreParts();
+    SnapshotBaselines const baselines;
+    auto expect_throws_with = [&](auto edit) {
+        Datagrams changed = parts;
+        changed[1] = rewrapped(parts[1], edit);
+        EXPECT_THROW((void)baselines.decodeParts(changed), std::runtime_error);
+    };
+    expect_throws_with([](SnapshotPartHeader& h) { ++h.count; });
+    expect_throws_with([](SnapshotPartHeader& h) { h.tick_ns += k_test_tick_ns; });
+    expect_throws_with([](SnapshotPartHeader& h) { h.actions_received += 1; });
+}
+
+TEST(SnapshotBaselinesPartsTest, ThrowsOnARepeatedIndex) {
+    Datagrams parts = threeOrMoreParts();
+    SnapshotBaselines const baselines;
+    Datagrams twice_zero = parts;
+    twice_zero.push_back(parts[0]);
+    EXPECT_THROW((void)baselines.decodeParts(twice_zero), std::runtime_error);
+    parts[2] = parts[1];
+    EXPECT_THROW((void)baselines.decodeParts(parts), std::runtime_error);
+}
+
+TEST(SnapshotBaselinesPartsTest, ThrowsWhenTheHeaderTickIsNotTheDecodedHeadsTick) {
+    Datagrams parts = threeOrMoreParts();
+    for (std::vector<std::byte>& dg : parts) {
+        dg = rewrapped(dg, [](SnapshotPartHeader& h) { h.tick_ns += k_test_tick_ns; });
+    }
+    SnapshotBaselines const baselines;
+    EXPECT_THROW((void)baselines.decodeParts(parts), std::runtime_error);
+}
+
+TEST(SnapshotBaselinesPartsTest, RememberingACompleteResultMakesALaterDeltaDecode) {
+    SteppedPair const p = steppedSixteen();
+    SnapshotBaselines baselines;
+    std::optional<ReceivedSnapshot> const first =
+        baselines.decodeParts(partsOf(nullptr, p.base, 1, 300));
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(first->complete);
+    baselines.remember(*first);
+    EXPECT_EQ(baselines.size(), 1U);
+    expectWholePart(baselines.decodeParts(partsOf(&p.base, p.target, 2, k_tight)), p.target, 2);
+    std::vector<std::byte> const delta = encodeDeltaSnapshot(
+        tickNs(p.base),
+        encodeRecordDelta(partRecords(p.base), partRecords(p.target), AgentEntryCoding::k_fields),
+        3);
+    std::optional<ReceivedSnapshot> const got = baselines.decode(delta);
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(serializeWorldState(got->world, k_lean),
+              serializeWorldState(viewedBy(p.target, k_part_owner), k_lean));
 }
 
 }  // namespace

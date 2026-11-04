@@ -517,3 +517,39 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The client's snapshot-part intake: holds recent ticks' parts, decodes the newest usable one and
+# remembers complete ticks as baselines.
+cc_library(
+    name = "snapshot_intake",
+    srcs = ["snapshot_intake.cpp"],
+    hdrs = ["snapshot_intake.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":messages",
+        ":snapshot_baselines",
+    ],
+)
+
+# SnapshotIntake, and the smoke of stepped ticks travelling as parts.
+cc_test(
+    name = "snapshot_intake_test",
+    srcs = ["snapshot_intake_test.cc"],
+    deps = [
+        ":messages",
+        ":snapshot_baselines",
+        ":snapshot_intake",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
