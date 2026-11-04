@@ -44,6 +44,32 @@ cc_library(
 )
 
 cc_test(
+    name = "link_conditioner_test",
+    srcs = ["link_conditioner_test.cc"],
+    deps = [
+        ":link_conditioner",
+        "//src/unbound/net:fragment",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "traffic_tally_test",
+    srcs = ["traffic_tally_test.cc"],
+    deps = [
+        ":traffic_tally",
+        "//src/unbound/net:messages",
+        "//src/unbound/sync:record_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:snapshot_records",
+        "//src/unbound/sync:varint",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "stress_test",
     srcs = ["stress_test.cc"],
     tags = ["requires-network"],
