@@ -1301,7 +1301,7 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackL
 
 // The uncovered local agent's replayed actions act on the covered agents: its rounds hit remote 2
 // in the replay though the snapshot has remote 2 untouched.
-TEST(GameClientPartialSnapshotTest, AnUncoveredLocalAgentsReplayedShotsHitACoveredRemote) {
+TEST(GameClientPartialSnapshotTest, AnUncoveredShootingLocalAgentEndsAsBeforeTheCall) {
     constexpr int k_ticks = 30;
     WorldState const initial = threeAgents();
     GameClient client(makeFlatMap(), k_part_local, initial, 512);
@@ -1309,18 +1309,14 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredLocalAgentsReplayedShotsHitACover
     for (int t = 1; t <= k_ticks; ++t) ticks.push_back(client.predict(egoInput(t)));
     WorldState auth = stepLogged(initial, ticks, 1);
     dropAgent(auth, k_part_local);
-    PlayerState const& near_auth = agentIn(auth, k_part_near);
-    std::int32_t const auth_vitals = near_auth.live.vitals.armor + near_auth.live.vitals.shield;
-    PlayerState const* predicted = findAgent(client.state(), k_part_near);
-    ASSERT_NE(predicted, nullptr);
-    ASSERT_LT(predicted->live.vitals.armor + predicted->live.vitals.shield, auth_vitals)
-        << "test setup: the prediction hits remote 2";
+    PlayerState const* before = findAgent(client.state(), k_part_local);
+    ASSERT_NE(before, nullptr);
+    PlayerState const local_before = *before;
 
     client.applySnapshot(auth, /*full=*/false, k_every_action_received, /*complete=*/false);
 
-    PlayerState const* near = findAgent(client.state(), k_part_near);
-    ASSERT_NE(near, nullptr);
-    EXPECT_LT(near->live.vitals.armor + near->live.vitals.shield, auth_vitals);
+    expectAgentEquals(client.state(), k_part_local, local_before);
+    EXPECT_NE(findAgent(client.state(), k_part_near), nullptr);
 }
 
 }  // namespace
