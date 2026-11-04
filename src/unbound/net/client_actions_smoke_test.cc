@@ -22,6 +22,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/snapshot_receiver.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -82,15 +83,17 @@ class Joiner {
         }
         for (std::vector<std::byte> const& dg : inner) {
             switch (messageType(dg)) {
-                case MessageType::k_snapshot: {
-                    SnapshotSections sections{};
-                    WorldState const snap = decodeSnapshot(dg, &sections);
+                case MessageType::k_snapshot_part: {
+                    std::optional<ReceivedSnapshot> const received = m_snapshots.receive(dg);
+                    if (!received) break;
+                    WorldState const& snap = received->world;
+                    SnapshotSections const sections = received->sections;
                     if (toNanos(snap.tick) <= m_last_applied_ns) break;
                     m_last_applied_ns = toNanos(snap.tick);
                     bool const full = hasSection(sections, SnapshotSections::k_projectiles);
                     std::vector<std::byte> const before =
                         serializeWorldState(m_client.state(), SnapshotSections::k_full);
-                    m_client.applySnapshot(snap, full, decodeSnapshotActionsReceived(dg));
+                    m_client.applySnapshot(snap, full, received->actions_received);
                     if (check_no_op) {
                         ++no_op_checks;
                         if (serializeWorldState(m_client.state(), SnapshotSections::k_full) !=
@@ -157,6 +160,7 @@ class Joiner {
     ReliableStream m_stream;
     std::int64_t m_now = 0;
     std::int64_t m_last_applied_ns = -1;
+    TestSnapshotReceiver m_snapshots;
     std::deque<PlayerControls> m_recent;
 };
 

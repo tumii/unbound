@@ -13,6 +13,7 @@
 #include "src/unbound/net/websocket_channel.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/snapshot_receiver.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -91,10 +92,12 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
     // Session: predict + tick-tagged inputs up, snapshots down.
     int snapshots_applied = 0;
     std::int64_t last_applied_ns = -1;
+    TestSnapshotReceiver snapshots;
     for (int t = 1; t <= 200; ++t) {
         for (auto const& [from, dg] : client_link->receive()) {
-            if (messageType(dg) != MessageType::k_snapshot) continue;
-            WorldState snap = decodeSnapshot(dg);
+            std::optional<ReceivedSnapshot> const received = snapshots.receive(dg);
+            if (!received) continue;
+            WorldState const& snap = received->world;
             std::int64_t const snap_ns = toNanos(snap.tick);
             if (snap_ns > last_applied_ns) {
                 client->applySnapshot(snap);
@@ -275,7 +278,7 @@ TEST(WsSessionTest, ThreeClientsOverWebSocketsGetDistinctIdsAndOwnStreams) {
         for (std::size_t i = 0; i < client_links.size(); ++i) {
             for (auto const& [from, dg] : client_links[i].receive()) {
                 MessageType const type = messageType(dg);
-                if (type == MessageType::k_snapshot || type == MessageType::k_delta_snapshot) {
+                if (type == MessageType::k_snapshot_part) {
                     ++snapshots[i];
                 }
             }

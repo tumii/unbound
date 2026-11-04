@@ -11,6 +11,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
@@ -73,20 +74,6 @@ SnapshotRecords viewerRecords(SnapshotRecords const& public_set,
     auto const agent = std::ranges::find(agents, *viewer, &SnapshotRecord::key);
     if (agent != agents.end()) *agent = *owner;
     return records;
-}
-
-/// \brief The size of `encodeSerializedSnapshot(joinSnapshotRecords(records), a)` for any `a`,
-///   without building it.
-/// \detail encodeSnapshot's layout is one type byte and a `u64 actions_received` before the
-///   world bytes; joinSnapshotRecords writes `head`, then per section a `u32` count and its
-///   records' bytes, then `tail`.
-std::size_t rawSnapshotSize(SnapshotRecords const& records) {
-    std::size_t size = 1 + 8 + records.head.size() + records.tail.size();
-    for (std::vector<SnapshotRecord> const& section : records.sections) {
-        size += 4;
-        for (SnapshotRecord const& r : section) size += r.bytes.size();
-    }
-    return size;
 }
 
 }  // namespace
@@ -1119,26 +1106,34 @@ void GameHost::sendSnapshotTo(Joiner& joiner, RecordDeltaMemo& memo) {
     CachedSnapshot const& current = m_snapshot_ring.back();
     SnapshotRecords const target =
         viewerRecords(is_full ? current.full : current.lean, current.owners, joiner.agent_id);
-    // Delta against THIS client's acked tick, when the ring still holds it, rebuilt with the kind
-    // and viewer that client was sent then, and only when the delta datagram comes out shorter.
-    std::vector<std::byte> datagram;
+    // Parts against THIS client's acked tick, when the ring still holds it, rebuilt with the kind
+    // and viewer that client was sent then; otherwise against empty records with no base tick.
+    SnapshotRecords base;
+    std::optional<std::int64_t> base_tick_ns;
     if (joiner.last_acked_ns) {
         std::int64_t const base_ns = *joiner.last_acked_ns;
         auto const sent_entry = std::ranges::find(joiner.sent, base_ns, &SentSnapshot::tick_ns);
         auto const ring_entry =
             std::ranges::find(m_snapshot_ring, base_ns, &CachedSnapshot::tick_ns);
         if (sent_entry != joiner.sent.end() && ring_entry != m_snapshot_ring.end()) {
-            SnapshotRecords const base =
-                viewerRecords(sent_entry->full ? ring_entry->full : ring_entry->lean,
-                              ring_entry->owners, sent_entry->viewer);
-            datagram = encodeDeltaSnapshot(
-                base_ns, encodeRecordDelta(base, target, AgentEntryCoding::k_fields, memo),
-                actions_received);
+            base = viewerRecords(sent_entry->full ? ring_entry->full : ring_entry->lean,
+                                 ring_entry->owners, sent_entry->viewer);
+            base_tick_ns = base_ns;
         }
     }
-    if (datagram.empty() || datagram.size() >= rawSnapshotSize(target))
-        datagram = encodeSerializedSnapshot(joinSnapshotRecords(target), actions_received);
-    m_link->sendTo(joiner.peer, datagram);
+    std::vector<std::vector<std::byte>> const parts =
+        encodeRecordDeltaParts(base, target, AgentEntryCoding::k_fields, memo,
+                               k_max_whole_payload_bytes - k_snapshot_part_header_bytes);
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        m_link->sendTo(
+            joiner.peer,
+            encodeSnapshotPart(SnapshotPartHeader{.tick_ns = current.tick_ns,
+                                                  .base_tick_ns = base_tick_ns,
+                                                  .actions_received = actions_received,
+                                                  .index = static_cast<std::uint8_t>(i),
+                                                  .count = static_cast<std::uint8_t>(parts.size())},
+                               parts[i]));
+    }
     joiner.sent.push_back(
         SentSnapshot{.tick_ns = current.tick_ns, .full = is_full, .viewer = joiner.agent_id});
     while (joiner.sent.size() > k_max_cached_snapshots) {
@@ -1343,9 +1338,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
         // Cut into public records once per tick, plus one owner record per joiner agent in the
         // world, and pushed into the shared ring, the delta base of every joiner that acks this
-        // tick; each joiner's records and raw bytes are assembled from it in sendSnapshotTo, and
-        // each datagram carries its joiner's own actions-received marker in its header.
-        // ISSUE 26-10-26-03 Large full snapshots are fragile under packet loss
+        // tick; each joiner's records and parts are assembled from it in sendSnapshotTo, and
+        // each part carries its joiner's own actions-received marker in its header.
         WorldState const& state = m_server.state();
         CachedSnapshot cached{
             .tick_ns = toNanos(state.tick),
