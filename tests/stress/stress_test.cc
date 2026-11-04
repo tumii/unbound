@@ -1,6 +1,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -14,6 +15,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tests/stress/stress_client.hpp"
+#include "tests/stress/traffic_tally.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -453,6 +455,41 @@ TEST(StressClientTraffic, TallyFillsPartsAndEntriesWithTwoClients) {
         EXPECT_GT(m.traffic.owner_entry_bytes, 0);
         EXPECT_GT(m.traffic.public_entry_count, 0);
         EXPECT_GT(m.traffic.public_entry_bytes, 0);
+    }
+}
+
+// Two clients on the default link: snapshots arrive only as parts, every part 0 names a part
+// count, and the clients apply them.
+TEST(StressClientTraffic, TwoClientsApplySnapshotPartsAndReceiveNoWholeSnapshots) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    std::vector<StressClient> clients;
+    for (int i = 0; i < 2; ++i) {
+        StressClientConfig cfg = h.clientConfig(suit::SuitType::k_medium, i);
+        cfg.team_id = static_cast<std::uint8_t>(i + 1);
+        clients.emplace_back(std::move(cfg));
+    }
+    std::atomic<bool> stop{false};
+    std::vector<std::thread> threads;
+    for (auto& c : clients) threads.emplace_back([&c, &stop] { c.run(stop); });
+    h.tickFor(300);
+    stop.store(true);
+    for (auto& t : threads) t.join();
+
+    for (auto const& c : clients) {
+        auto const& m = c.metrics();
+        TrafficTally const& tr = m.traffic;
+        EXPECT_GT(tr.snapshots_applied, 0);
+        EXPECT_GT(snapshotBytes(tr), 0);
+        EXPECT_EQ(tr.by_type[static_cast<std::uint8_t>(MessageType::k_snapshot)].messages, 0);
+        EXPECT_EQ(tr.by_type[static_cast<std::uint8_t>(MessageType::k_delta_snapshot)].messages, 0);
+        for (SnapshotKind const k : {SnapshotKind::k_raw_full, SnapshotKind::k_raw_lean,
+                                     SnapshotKind::k_delta_full, SnapshotKind::k_delta_lean}) {
+            EXPECT_EQ(tr.snapshot_datagrams[static_cast<std::size_t>(k)], 0);
+        }
+        EXPECT_FALSE(tr.parts_per_tick.empty());
+        for (std::size_t const n : tr.parts_per_tick) EXPECT_GE(n, 1U);
+        EXPECT_LE(tr.partial_applied, tr.snapshots_applied);
     }
 }
 
