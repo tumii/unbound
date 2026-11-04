@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/sync/controls_batch.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -142,6 +143,50 @@ TEST(MessagesTest, InputRoundTrips) {
     EXPECT_EQ(got[0].view_pitch, in.view_pitch);
     EXPECT_EQ(toNanos(got[1].tick), toNanos(in2.tick));
     EXPECT_EQ(got[1].jet_held, in2.jet_held);
+}
+
+std::vector<PlayerControls> sampleControls() {
+    PlayerControls a;
+    a.tick = tickFromNanos(70'000'000);
+    a.fire_held = true;
+    a.view_yaw = 65000;
+    a.aim_target = Vec3Point<ExactLength>{1000 * mm, -2000 * mm, 3000 * mm};
+    PlayerControls b = a;
+    b.tick = tickFromNanos(90'000'000);
+    b.thrust_z = 1;
+    b.aim_target.reset();
+    return {a, b};
+}
+
+TEST(MessagesTest, InputsAreTheTypeByteThenTheControlsBatch) {
+    for (std::vector<PlayerControls> const& controls :
+         {std::vector<PlayerControls>{}, sampleControls()}) {
+        std::vector<std::byte> const dg = encodeInputs(controls);
+        ASSERT_FALSE(dg.empty());
+        EXPECT_EQ(messageType(dg), MessageType::k_inputs);
+        std::vector<std::byte> const batch = encodeControlsBatch(controls);
+        EXPECT_EQ(std::vector<std::byte>(dg.begin() + 1, dg.end()), batch);
+    }
+}
+
+TEST(MessagesTest, InputsWithAWrongTypeByteAreRejected) {
+    std::vector<std::byte> dg = encodeInputs(sampleControls());
+    dg[0] = encodeHello()[0];
+    EXPECT_THROW((void)decodeInputs(dg), std::runtime_error);
+}
+
+TEST(MessagesTest, InputsWithAPayloadTheBatchDecoderRejectsAreRejected) {
+    std::vector<std::byte> const good = encodeInputs(sampleControls());
+    std::vector<std::byte> trailing = good;
+    trailing.push_back(std::byte{0});
+    EXPECT_THROW((void)decodeInputs(trailing), std::runtime_error);
+    std::vector<std::byte> cut(good.begin(), good.end() - 1);
+    EXPECT_THROW((void)decodeInputs(cut), std::runtime_error);
+    std::vector<std::byte> version = good;
+    version[1] = std::byte{k_snapshot_format_version + 1};
+    EXPECT_THROW((void)decodeInputs(version), std::runtime_error);
+    std::vector<std::byte> type_only(good.begin(), good.begin() + 1);
+    EXPECT_THROW((void)decodeInputs(type_only), std::runtime_error);
 }
 
 TEST(MessagesTest, SnapshotRoundTrips) {
