@@ -68,29 +68,23 @@ void putI64(Bytes& b, std::int64_t v) { putU64(b, std::bit_cast<std::uint64_t>(v
 void putF64(Bytes& b, double v) { putU64(b, std::bit_cast<std::uint64_t>(v)); }
 void putBool(Bytes& b, bool v) { putU8(b, v ? 1 : 0); }
 
+/// \brief Bounds-checked little-endian cursor over serialized bytes.
+/// \detail With a trace, every u8, u16, u32 and u64 read (and so every signed, f64 and bool read
+///   built on them) appends one WireField {offset, width}.
 class Reader {
    public:
-    explicit Reader(Bytes const& bytes) : m_bytes(bytes) {}
+    /// \brief Reads from `bytes`, which outlive the reader; appends to `trace` when not null.
+    explicit Reader(std::span<std::byte const> bytes, std::vector<WireField>* trace = nullptr)
+        : m_bytes(bytes), m_trace(trace) {}
 
-    std::uint8_t u8() {
-        if (m_pos + 1 > m_bytes.size()) throw std::runtime_error("deserialize: buffer underflow");
-        return std::to_integer<std::uint8_t>(m_bytes[m_pos++]);
-    }
-    std::uint16_t u16() {
-        std::uint16_t v = 0;
-        for (int i = 0; i < 2; ++i) v |= static_cast<std::uint16_t>(u8()) << (8 * i);
-        return v;
-    }
-    std::uint32_t u32() {
-        std::uint32_t v = 0;
-        for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(u8()) << (8 * i);
-        return v;
-    }
-    std::uint64_t u64() {
-        std::uint64_t v = 0;
-        for (int i = 0; i < 8; ++i) v |= static_cast<std::uint64_t>(u8()) << (8 * i);
-        return v;
-    }
+    /// \brief Reads one byte.
+    std::uint8_t u8() { return static_cast<std::uint8_t>(fixed(1)); }
+    /// \brief Reads a little-endian u16.
+    std::uint16_t u16() { return static_cast<std::uint16_t>(fixed(2)); }
+    /// \brief Reads a little-endian u32.
+    std::uint32_t u32() { return static_cast<std::uint32_t>(fixed(4)); }
+    /// \brief Reads a little-endian u64.
+    std::uint64_t u64() { return fixed(8); }
     std::int8_t i8() { return std::bit_cast<std::int8_t>(u8()); }
     std::int16_t i16() { return std::bit_cast<std::int16_t>(u16()); }
     std::int32_t i32() { return std::bit_cast<std::int32_t>(u32()); }
@@ -101,7 +95,21 @@ class Reader {
     std::size_t remaining() const { return m_bytes.size() - m_pos; }
 
    private:
-    Bytes const& m_bytes;
+    /// \brief Reads a `width`-byte little-endian unsigned value as one traced field.
+    /// \throws std::runtime_error past the end.
+    std::uint64_t fixed(std::uint8_t width) {
+        if (width > remaining()) throw std::runtime_error("deserialize: buffer underflow");
+        if (m_trace != nullptr)
+            m_trace->push_back(WireField{static_cast<std::uint32_t>(m_pos), width});
+        std::uint64_t v = 0;
+        for (std::uint8_t i = 0; i < width; ++i)
+            v |= std::uint64_t{std::to_integer<std::uint8_t>(m_bytes[m_pos + i])} << (8 * i);
+        m_pos += width;
+        return v;
+    }
+
+    std::span<std::byte const> m_bytes;
+    std::vector<WireField>* m_trace = nullptr;
     std::size_t m_pos = 0;
 };
 
@@ -1519,6 +1527,41 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
         throw std::runtime_error("deserialize: unsupported version");
     if (!r.boolean()) return freeHeading();
     return clampedTo(getSlice(r));
+}
+
+std::optional<SnapshotHead> readSnapshotHead(std::span<std::byte const> head) {
+    if (head.size() < 14) return std::nullopt;
+    Reader r(head);
+    if (r.u32() != k_world_state_magic) return std::nullopt;
+    if (r.u8() != k_snapshot_format_version) return std::nullopt;
+    SnapshotHead out;
+    out.sections = static_cast<SnapshotSections>(r.u8());
+    out.tick_ns = r.i64();
+    return out;
+}
+
+std::optional<AgentRecordLayout> agentRecordLayout(SnapshotSections sections,
+                                                   std::span<std::byte const> record) {
+    AgentRecordLayout layout;
+    Reader r(record, &layout.fields);
+    bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
+    bool const per_viewer = hasSection(sections, SnapshotSections::k_per_viewer);
+    bool owner_fields = true;
+    try {
+        if (per_viewer) {
+            std::uint8_t const form = r.u8();
+            if (form > 1) return std::nullopt;
+            owner_fields = form == 1;
+        }
+        static_cast<void>(getPlayer(r, with_loadouts, owner_fields));
+    } catch (std::runtime_error const&) {
+        return std::nullopt;
+    }
+    if (r.remaining() != 0) return std::nullopt;
+    layout.position =
+        (per_viewer ? 1 : 0) + 4 + (with_loadouts ? AgentLoadout{}.weapons.size() : 0);
+    layout.velocity = layout.position + (owner_fields ? 6 : 3);
+    return layout;
 }
 
 }  // namespace unbound
