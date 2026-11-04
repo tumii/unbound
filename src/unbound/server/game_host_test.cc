@@ -703,6 +703,51 @@ TEST_F(SpawnMarkerIdentityTest, AnUnspawnedJoinersOwnListLacksOnlyItsOwnEntry) {
     expectSameMarkers(m_host.spawnMarkersFor(peerA()), expected);
 }
 
+// With two unspawned joiners, each one's list drops only its own entry (found by its own reserved
+// position, never by id) and keeps the other's sentinel entry.
+TEST_F(SpawnMarkerIdentityTest, TwoUnspawnedJoinersEachLoseOnlyTheirOwnEntry) {
+    Channel& c_link = m_link.addClient();
+    PeerId const peer_c = m_link.peerOf(2);
+    c_link.send(encodeHello());
+    c_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 6000,
+                                                    -4000, 0, 1000, /*reserve_only=*/true}));
+    for (int t = 0; t < 10; ++t) {
+        step();
+        (void)c_link.receive();
+    }
+    std::vector<SpawnMarkerEntryData> const all = m_host.spawnMarkers();
+    ASSERT_EQ(all.size(), 4U);
+    auto const without_at = [&](std::int64_t x_mm, std::int64_t y_mm) {
+        std::vector<SpawnMarkerEntryData> out;
+        int dropped = 0;
+        for (SpawnMarkerEntryData const& m : all) {
+            if (m.marker.x_mm == x_mm && m.marker.y_mm == y_mm) {
+                ++dropped;
+                continue;
+            }
+            out.push_back(m);
+        }
+        EXPECT_EQ(dropped, 1);
+        return out;
+    };
+    std::vector<SpawnMarkerEntryData> const for_a = m_host.spawnMarkersFor(peerA());
+    expectSameMarkers(for_a, without_at(-7000, 3000));
+    EXPECT_EQ(std::count_if(for_a.begin(), for_a.end(),
+                            [](SpawnMarkerEntryData const& m) {
+                                return m.agent_id == k_unspawned_agent_id && m.marker.x_mm == 6000;
+                            }),
+              1)
+        << "A's list must keep C's sentinel entry";
+    std::vector<SpawnMarkerEntryData> const for_c = m_host.spawnMarkersFor(peer_c);
+    expectSameMarkers(for_c, without_at(6000, -4000));
+    EXPECT_EQ(std::count_if(for_c.begin(), for_c.end(),
+                            [](SpawnMarkerEntryData const& m) {
+                                return m.agent_id == k_unspawned_agent_id && m.marker.x_mm == -7000;
+                            }),
+              1)
+        << "C's list must keep A's sentinel entry";
+}
+
 TEST_F(SpawnMarkerIdentityTest, ASpawnedJoinerGetsTheFullList) {
     expectSameMarkers(m_host.spawnMarkersFor(peerB()), m_host.spawnMarkers());
 }
