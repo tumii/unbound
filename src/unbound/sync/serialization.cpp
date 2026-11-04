@@ -612,14 +612,17 @@ AgentLoadout getLoadout(Reader& r) {
     return loadout;
 }
 
-void putBody(Bytes& b, AgentBody const& body) {
+/// \brief Writes `body`; `prev_position` and both drains only when `owner_fields`.
+void putBody(Bytes& b, AgentBody const& body, bool owner_fields) {
     putPoint(b, body.position);
-    putPoint(b, body.prev_position);
+    if (owner_fields) putPoint(b, body.prev_position);
     putVel(b, body.velocity);
     putBool(b, body.grounded);
     putNormal(b, body.ski_normal);
-    putI32(b, body.ski_lock_drain_millis);
-    putI32(b, body.jet_drain_millis);
+    if (owner_fields) {
+        putI32(b, body.ski_lock_drain_millis);
+        putI32(b, body.jet_drain_millis);
+    }
     putBool(b, body.jetting);
     putNormal(b, body.jet_thrust_dir);
     putBool(b, body.skiing);
@@ -628,15 +631,18 @@ void putBody(Bytes& b, AgentBody const& body) {
     putU16(b, body.attach_work_mm_s);
     putNanos(b, body.jump_cooldown_remaining);
 }
-AgentBody getBody(Reader& r) {
+/// \brief Reads a body; without `owner_fields`, `prev_position` = `position` and both drains 0.
+AgentBody getBody(Reader& r, bool owner_fields) {
     AgentBody body;
     body.position = getPoint(r);
-    body.prev_position = getPoint(r);
+    body.prev_position = owner_fields ? getPoint(r) : body.position;
     body.velocity = getVel(r);
     body.grounded = r.boolean();
     body.ski_normal = getNormal(r);
-    body.ski_lock_drain_millis = r.i32();
-    body.jet_drain_millis = r.i32();
+    if (owner_fields) {
+        body.ski_lock_drain_millis = r.i32();
+        body.jet_drain_millis = r.i32();
+    }
     body.jetting = r.boolean();
     body.jet_thrust_dir = getNormal(r);
     body.skiing = r.boolean();
@@ -771,21 +777,23 @@ AgentMelee getMelee(Reader& r) {
     return melee;
 }
 
-void putLook(Bytes& b, AgentLook const& look) {
+/// \brief Writes `look`; `aim_target` only when `owner_fields`.
+void putLook(Bytes& b, AgentLook const& look, bool owner_fields) {
     putU16(b, look.view_yaw);
     putI16(b, look.view_pitch);
-    putOptionalPoint(b, look.aim_target);
+    if (owner_fields) putOptionalPoint(b, look.aim_target);
     putBool(b, look.laser_on);
     putBool(b, look.large_laser_off);
     putNanos(b, look.laser_warmup_ns);
     putBool(b, look.laser_mark.has_value());
     if (look.laser_mark.has_value()) putU64(b, *look.laser_mark);
 }
-AgentLook getLook(Reader& r) {
+/// \brief Reads a look; without `owner_fields`, no aim target.
+AgentLook getLook(Reader& r, bool owner_fields) {
     AgentLook look;
     look.view_yaw = r.u16();
     look.view_pitch = checkedViewPitch(r, "view_pitch");
-    look.aim_target = getOptionalPoint(r, "aim_target");
+    if (owner_fields) look.aim_target = getOptionalPoint(r, "aim_target");
     look.laser_on = r.boolean();
     look.large_laser_off = r.boolean();
     look.laser_warmup_ns = getNanos(r);
@@ -795,37 +803,51 @@ AgentLook getLook(Reader& r) {
     return look;
 }
 
-/// \brief Writes `p`; its loadout only when `with_loadout` (SnapshotSections::k_loadouts).
-void putPlayer(Bytes& b, PlayerState const& p, bool with_loadout) {
+/// \brief Writes `p`; its loadout only when `with_loadout` (SnapshotSections::k_loadouts); the
+///   owner-only fields only when `owner_fields`.
+void putPlayer(Bytes& b, PlayerState const& p, bool with_loadout, bool owner_fields) {
     putU64(b, p.spawn.agent_id);
     putU64(b, p.live.projectiles_spawned);
     putU8(b, static_cast<std::uint8_t>(p.spawn.suit_type));
     putU8(b, p.spawn.team_id);
     if (with_loadout) putLoadout(b, p.spawn.loadout);
-    putBody(b, p.live.body);
+    putBody(b, p.live.body, owner_fields);
     putVitals(b, p.live.vitals, p.spawn.hold_until_release);
     putSlots(b, p.live.slots);
     putArm(b, p.live.arm, p.spawn.arm_weapon);
     putGrapple(b, p.live.grapple);
     putMelee(b, p.live.melee);
-    putLook(b, p.live.look);
+    putLook(b, p.live.look, owner_fields);
 }
-/// \brief Reads an agent; its loadout only when `with_loadout`, else `AgentLoadout{}`.
-PlayerState getPlayer(Reader& r, bool with_loadout) {
+/// \brief Reads an agent; its loadout only when `with_loadout`, else `AgentLoadout{}`; the
+///   owner-only fields only when `owner_fields`, else as publicAgentView fills them.
+PlayerState getPlayer(Reader& r, bool with_loadout, bool owner_fields) {
     PlayerState p;
     p.spawn.agent_id = r.u64();
     p.live.projectiles_spawned = r.u64();
     p.spawn.suit_type = checkedSuit(r);
     p.spawn.team_id = checkedTeam(r);
     if (with_loadout) p.spawn.loadout = getLoadout(r);
-    p.live.body = getBody(r);
+    p.live.body = getBody(r, owner_fields);
     p.live.vitals = getVitals(r, &p.spawn.hold_until_release);
     p.live.slots = getSlots(r);
     p.live.arm = getArm(r, &p.spawn.arm_weapon);
     p.live.grapple = getGrapple(r);
     p.live.melee = getMelee(r);
-    p.live.look = getLook(r);
+    p.live.look = getLook(r, owner_fields);
     return p;
+}
+
+/// \brief One agent's record in a snapshot with `sections`: with k_per_viewer the form byte (1
+///   when `owner_form`) and the matching form, else the whole agent.
+void putAgentRecord(Bytes& b, PlayerState const& p, SnapshotSections sections, bool owner_form) {
+    bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
+    if (!hasSection(sections, SnapshotSections::k_per_viewer)) {
+        putPlayer(b, p, with_loadouts, true);
+        return;
+    }
+    putU8(b, owner_form ? std::uint8_t{1} : std::uint8_t{0});
+    putPlayer(b, p, with_loadouts, owner_form);
 }
 
 void putShockwaveHits(Bytes& b, ShockwaveHits const& h) {
@@ -1155,8 +1177,36 @@ WorldPresentation getPresentation(Reader& r) {
 
 }  // namespace
 
+PlayerState publicAgentView(PlayerState agent) {
+    agent.live.body.prev_position = agent.live.body.position;
+    agent.live.body.ski_lock_drain_millis = 0;
+    agent.live.body.jet_drain_millis = 0;
+    agent.live.look.aim_target.reset();
+    return agent;
+}
+
+WorldState viewedBy(WorldState state, std::optional<std::uint64_t> owner) {
+    for (PlayerState& a : state.agents) {
+        if (owner != a.spawn.agent_id) a = publicAgentView(std::move(a));
+    }
+    return state;
+}
+
+std::optional<SnapshotRecord> ownerAgentRecord(WorldState const& state, SnapshotSections sections,
+                                               std::uint64_t agent_id) {
+    for (PlayerState const& a : state.agents) {
+        if (a.spawn.agent_id != agent_id) continue;
+        SnapshotRecord r;
+        r.key = agent_id;
+        putAgentRecord(r.bytes, a, sections | SnapshotSections::k_per_viewer, true);
+        return r;
+    }
+    return std::nullopt;
+}
+
 SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sections,
-                                WorldPresentation const* presentation) {
+                                WorldPresentation const* presentation,
+                                std::optional<std::uint64_t> owner) {
     SnapshotRecords records;
     Bytes& head = records.head;
     putU32(head, k_world_state_magic);
@@ -1169,11 +1219,10 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
     auto section = [&records](RecordSection s) -> std::vector<SnapshotRecord>& {
         return records.sections[static_cast<std::size_t>(s)];
     };
-    bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
     for (PlayerState const& a : state.agents) {
         SnapshotRecord& r = section(RecordSection::k_agents).emplace_back();
         r.key = a.spawn.agent_id;
-        putPlayer(r.bytes, a, with_loadouts);
+        putAgentRecord(r.bytes, a, sections, owner == a.spawn.agent_id);
     }
     if (hasSection(sections, SnapshotSections::k_projectiles)) {
         for (ProjectileState const& p : state.projectiles) {
@@ -1215,13 +1264,15 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
 }
 
 std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections,
-                                           WorldPresentation const* presentation) {
-    return joinSnapshotRecords(snapshotRecords(state, sections, presentation));
+                                           WorldPresentation const* presentation,
+                                           std::optional<std::uint64_t> owner) {
+    return joinSnapshotRecords(snapshotRecords(state, sections, presentation, owner));
 }
 
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out,
-                                 WorldPresentation* presentation_out) {
+                                 WorldPresentation* presentation_out,
+                                 std::optional<std::uint64_t>* owner_out) {
     Reader r(bytes);
     if (r.u32() != k_world_state_magic)
         throw std::runtime_error("deserialize: bad WorldState magic");
@@ -1240,9 +1291,21 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     std::uint32_t const agent_count = checkedCount(r);
     state.agents.reserve(agent_count);
     bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
+    bool const per_viewer = hasSection(sections, SnapshotSections::k_per_viewer);
+    std::optional<std::uint64_t> owner;
     for (std::uint32_t i = 0; i < agent_count; ++i) {
-        state.agents.push_back(getPlayer(r, with_loadouts));
+        if (!per_viewer) {
+            state.agents.push_back(getPlayer(r, with_loadouts, true));
+            continue;
+        }
+        std::uint8_t const form = r.u8();
+        if (form > 1) throw std::runtime_error("deserialize: bad agent form");
+        if (form == 1 && owner.has_value())
+            throw std::runtime_error("deserialize: second owner-form agent");
+        state.agents.push_back(getPlayer(r, with_loadouts, form == 1));
+        if (form == 1) owner = state.agents.back().spawn.agent_id;
     }
+    if (owner_out != nullptr) *owner_out = owner;
     std::uint32_t const projectile_count = checkedCount(r);
     state.projectiles.reserve(projectile_count);
     for (std::uint32_t i = 0; i < projectile_count; ++i)
