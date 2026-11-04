@@ -330,3 +330,18 @@ MERGED 1832a48, 567 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-17-carried-remote-controls (beside net-19, net-20, net-test-gaps)
+
+A joined client predicts every remote with the controls its state carries (`withHeld` of the view, laser bit and `look.held`) and no actions; the carried look, jet bit and direction patch is gone; a revealed remote dash and an unpredicted revealed shield block are stamped at the client's present; issues 26-10-17-03, 26-10-17-04, 26-10-29-17 closed. One fix round: the plan's present-stamp re-flashed predicted shield blocks (D6), fixed by tracking predicted shield blocks; the tester added 12 tests (`carried_remote_test.cc` and the predicted-block closure test). No art critic: not photographable (D4), checks in P-NET-30. `main` merged into the branch twice before review.
+
+MERGED 0147c26, 568 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, first bullet (remote prediction rule, flash stamps).
+- issues: touched: three closed by the coder, no code link dangles (the backlog file `carry-remote-presentation.md` still links them; developer-owned); 26-11-04-10 gains the prune-on-partial-tick case.
+- PLAYTEST: touched: P-NET-30 added; P-NET-11 loses its "Known" sentence (both issues closed).
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: the coder's committed `.handover/net-17-report.md` folded and removed on the branch.
