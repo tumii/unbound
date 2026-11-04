@@ -22,6 +22,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/vote.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_catalog.hpp"
@@ -84,7 +85,9 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///     the agent through its reliable stream (k_action_verdicts); a verdict for the host's own
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence --
-///     delta compression is per client, against the baseline that client itself acked.
+///     a record delta against the newest snapshot that joiner itself acked (see
+///     k_full_snapshot_period), the base taken from one ring of the host's recent cadence
+///     snapshots shared by every joiner.
 ///   - Chat from a joiner (k_chat): a line with empty text is ignored. Otherwise the joiner's own
 ///     ChatCooldown (world/chat_rate.hpp) judges it with tryChatLine at host time (ticks since
 ///     start x k_physics_tick_ns) and k_chat_server_tolerance_ns. A refused line is neither stored,
@@ -172,6 +175,16 @@ class GameHost {
 
     /// \brief Two-tier cadence: a joiner's first snapshot and every k_full_snapshot_period-th
     ///   one after it is FULL (every section); the others are LEAN (agents and deployables).
+    /// \detail Delta rule, per joiner: an ack (k_snapshot_ack) counts only when its tick is one of
+    ///   the last 64 cadence snapshots this host sent that joiner since its Hello or the last
+    ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
+    ///   Every cadence snapshot but a joiner's first is sent as a k_delta_snapshot naming the
+    ///   joiner's newest counted ack as its base tick, its delta `encodeRecordDelta(records of the
+    ///   base, records of this snapshot)` where each side's records are `snapshotRecords` of the
+    ///   host's state at that tick with the sections that joiner was sent then (full or lean),
+    ///   when the base tick is still among the host's last 64 cadence ticks and the delta
+    ///   datagram is shorter than the raw k_snapshot datagram of this snapshot; otherwise the raw
+    ///   k_snapshot. Lean and full snapshots follow the same rule.
     static constexpr int k_full_snapshot_period = 4;
 
     /// \brief Server-authoritative (re)spawn or reservation of the host's own ego: places
@@ -311,12 +324,13 @@ class GameHost {
     /// \brief Switches the served session to `map`: resets the server world (see
     ///   GameServer::resetWorld), announces it as "maps/<map_name>.fpsmap" (serverInfo()'s own
     ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
-    ///   reservation, last-requested spawn, snapshot delta baseline (so its next snapshot is a
-    ///   FULL) and pending game events (its reliable stream is kept), plus the host's own local
-    ///   reservation memory, and raises the map generation. Every joiner then receives a fresh
-    ///   k_session_info and a k_welcome carrying its KEPT agent id (or the unspawned sentinel) and
-    ///   the new map generation over the new, bodiless world -- so every screen lands back on the
-    ///   spawn picker with its roster/team assignment intact.
+    ///   reservation, last-requested spawn, sent ticks and acked tick (so its next snapshot is a
+    ///   raw FULL; an ack for an earlier tick is ignored) and pending game events (its reliable
+    ///   stream is kept), plus the host's own local reservation memory, clears the host's snapshot
+    ///   ring, and raises the map generation. Every joiner then receives a fresh k_session_info and
+    ///   a k_welcome carrying its KEPT agent id (or the unspawned sentinel) and the new map
+    ///   generation over the new, bodiless world -- so every screen lands back on the spawn picker
+    ///   with its roster/team assignment intact.
     /// \detail Both go out twice: once as plain datagrams (the fast path) and once through the
     ///   joiner's reliable stream, so every joiner receives the map-change Welcome, even under
     ///   loss. The reliable copy arrives in stream order, after every old-map k_game_events batch
@@ -561,8 +575,7 @@ class GameHost {
     ServerInfoData serverInfo() const;
 
    private:
-    // ISSUE 26-08-04-08 Per-client snapshot baselines are cached per joiner (64 full snapshots e...
-    // Everything the host holds for ONE served client. Its delta baseline,
+    // Everything the host holds for ONE served client. Its acked tick, sent ticks,
     // reliable streams and liveness counter are its own, so one client's
     // stall, ack rate or disconnect cannot disturb another's stream.
     struct Joiner {
@@ -588,14 +601,12 @@ class GameHost {
         // replays on its behalf, since a promotion out of k_spectator_team
         // builds no body of its own.
         std::optional<SpawnRequestData> last_spawn_request;
-        // Snapshot delta compression, per client: it acks each applied
-        // snapshot's tick; on cadence the host sends a byte-delta against that
-        // baseline's cached serialized bytes when (a) the baseline is still in
-        // THIS client's cache and (b) the delta actually comes out smaller --
-        // a full snapshot otherwise. No ack ever arriving simply means fulls
-        // forever, so the mechanism is loss-safe by construction.
+        // Snapshot delta compression, per client (see k_full_snapshot_period): the newest
+        // counted ack, and the tick and kind (true = full) of each of the last
+        // k_max_cached_snapshots cadence snapshots sent to it. No ack ever arriving means raw
+        // snapshots forever, so the mechanism is loss-safe by construction.
         std::optional<std::int64_t> last_acked_ns;
-        std::deque<std::pair<std::int64_t, std::vector<std::byte>>> sent_snapshots;
+        std::deque<std::pair<std::int64_t, bool>> sent;
         // Two-tier cadence bookkeeping: a newly-connected client (0) always
         // gets a FULL first so it has a projectile/explosion baseline.
         int snapshots_sent = 0;
@@ -666,9 +677,12 @@ class GameHost {
     // Admits `peer` (opening a slot, or reusing the one it already holds) and
     // answers its Hello -- or refuses it when the session is full.
     void onHello(PeerId peer);
-    /// \brief Sends one joiner its own snapshot for the current tick: full (delta compressed
-    ///   against ITS acked baseline) or lean, on its own cadence count, each datagram stamped with
-    ///   the joiner's own agent's GameServer::highestActionSeq.
+    /// \brief Sends one joiner its own snapshot for the current tick: full or lean on its own
+    ///   cadence count, as a record delta against ITS acked tick's ring entry or raw (the rule of
+    ///   k_full_snapshot_period), each datagram stamped with the joiner's own agent's
+    ///   GameServer::highestActionSeq, and records the tick and kind in the joiner's `sent`.
+    /// \pre m_snapshot_ring.back() holds the current tick's records; `full_bytes` and
+    ///   `lean_bytes` are joinSnapshotRecords of its full and lean records.
     void sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full_bytes,
                         std::vector<std::byte> const& lean_bytes);
     // Frees a joiner's slot: removes its body, unregisters it from the ladder,
@@ -722,6 +736,15 @@ class GameHost {
     // batch produced before the latest map change it has seen.
     std::uint32_t m_map_generation = 0;
     std::vector<Joiner> m_joiners;
+    // One cadence snapshot's records, full and lean, as every joiner was sent them that tick.
+    struct CachedSnapshot {
+        std::int64_t tick_ns = 0;
+        SnapshotRecords full;
+        SnapshotRecords lean;
+    };
+    // The last k_max_cached_snapshots cadence snapshots, oldest first, shared by every joiner as
+    // delta bases.
+    std::deque<CachedSnapshot> m_snapshot_ring;
     // Agent ids released by a stale-uid takeover or a kick (releaseJoinerByPeer) since the last
     // tick() --
     // drained into that tick's own k_player_left announcements, exactly like the ordinary
