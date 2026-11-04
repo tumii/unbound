@@ -246,6 +246,7 @@ NanosecondI64 getNanos(Reader& r) { return fromNanos(r.i64()); }
 // AgentLive::vitals.spawn_hold_remaining_ns is counted down by step() and never negative on any
 // legitimately produced state -- reject a forged/corrupt negative value here, same spirit as the
 // checked* enum readers above.
+// ISSUE 26-11-04-05 deserializeWorldState contract gaps
 NanosecondI64 checkedNonNegativeNanos(Reader& r) {
     std::int64_t const raw = r.i64();
     if (raw < 0) throw std::runtime_error("deserialize: negative spawn_hold_remaining_ns");
