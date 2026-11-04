@@ -389,6 +389,7 @@ void StressClient::processDatagrams() {
                     if (new_generation) {
                         m_tally_parts.clear();
                         m_tally_records.clear();
+                        m_agent_loadouts.clear();
                     }
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
@@ -433,6 +434,16 @@ void StressClient::processDatagrams() {
                         if (m_client) m_next_action_seq = m_client->nextActionSeq();
                         m_client.emplace(*m_config.map, id, world, k_input_log_capacity,
                                          m_next_action_seq);
+                        for (auto const& [agent_id, loadout] : m_agent_loadouts) {
+                            if (!std::ranges::any_of(world.agents, [&](PlayerState const& a) {
+                                    return a.spawn.agent_id == agent_id;
+                                })) {
+                                m_client->setAgentLoadout(agent_id, loadout);
+                            }
+                        }
+                        for (PlayerState const& a : world.agents) {
+                            m_agent_loadouts[a.spawn.agent_id] = a.spawn.loadout;
+                        }
                         if (m_constraint) m_client->setConstraintOverride(*m_constraint);
                         if (m_sim_rules) {
                             m_client->setMatchOverride(m_sim_rules->friendly_fire);
@@ -485,6 +496,7 @@ void StressClient::processDatagrams() {
 
                 case MessageType::k_agent_loadouts:
                     for (AgentLoadoutEntryData const& entry : decodeAgentLoadouts(datagram)) {
+                        m_agent_loadouts[entry.agent_id] = entry.loadout;
                         if (m_client) m_client->setAgentLoadout(entry.agent_id, entry.loadout);
                     }
                     break;

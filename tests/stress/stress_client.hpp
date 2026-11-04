@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
@@ -153,6 +154,9 @@ class StressClient {
     ReliableStream m_reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     // This client's own prediction (from its Welcome on), which authors its actions.
     std::optional<GameClient> m_client;
+    // Every agent's loadout learned from k_agent_loadouts rows and Welcome worlds, cleared on a new
+    // map generation; put back into every rebuilt m_client for the agents its Welcome lacks.
+    std::unordered_map<std::uint64_t, AgentLoadout> m_agent_loadouts;
     std::uint64_t m_next_action_seq = 1;
     // The host's announced movement mode and match rules (never part of a snapshot), re-armed on
     // every rebuilt client.
