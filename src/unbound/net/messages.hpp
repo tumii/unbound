@@ -45,13 +45,14 @@ enum class MessageType : std::uint8_t {
                     ///< once per connection -- a server-administered map change re-sends it,
                     ///< keeping the id but with the body gone; see GameHost::changeMap)
     /// \todo ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
-    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs
-    k_snapshot = 4,              ///< server -> client: authoritative WorldState
-    k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
-    k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
-    k_pong = 7,                  ///< server -> client: the ping's stamp echoed verbatim
-    k_snapshot_ack = 8,          ///< client -> server: tick of the last snapshot it applied
-    k_delta_snapshot = 9,        ///< server -> client: record delta vs the acked snapshot
+    k_inputs = 3,         ///< client -> server: a redundant batch of recent inputs
+    k_snapshot = 4,       ///< server -> client: authoritative WorldState
+    k_spawn_request = 5,  ///< client -> server: spawn/respawn me here (server owns spawn)
+    k_ping = 6,           ///< client -> server: latency probe (opaque i64 stamp)
+    k_pong = 7,           ///< server -> client: the ping's stamp echoed verbatim
+    k_snapshot_ack = 8,   ///< client -> server: tick of the last snapshot it applied
+    // 9 retired: cadence snapshots travel as k_snapshot_part. Left unnumbered on purpose -- never
+    // renumber a retired value.
     k_player_info = 10,          ///< client -> server: display name + color (join metadata)
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
@@ -330,12 +331,6 @@ std::vector<std::byte> encodePong(std::int64_t stamp);
 ///   can never desync the two ends -- worst case the server falls back to raw
 ///   k_snapshot datagrams, lean or full on its usual cadence.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
-/// \brief A k_delta_snapshot datagram: the type byte, `i64 base_tick_ns`, `u64 actions_received`
-///   (as encodeSnapshot's, outside the delta body), then the delta as given; the game host writes
-///   `encodeRecordDelta(base records, target records, AgentEntryCoding::k_fields)`.
-std::vector<std::byte> encodeDeltaSnapshot(
-    std::int64_t base_tick_ns, std::vector<std::byte> const& delta,
-    std::uint64_t actions_received = k_every_action_received);
 /// \brief The fixed header of a k_snapshot_part datagram (after its type byte).
 struct SnapshotPartHeader {
     /// The snapshot's tick.
@@ -564,9 +559,6 @@ WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
 /// \brief The actions-received marker of a k_snapshot datagram (throws like decodeSnapshot on a
 ///   wrong type or a cut-short header).
 std::uint64_t decodeSnapshotActionsReceived(std::vector<std::byte> const& datagram);
-/// \brief The actions-received marker of a k_delta_snapshot datagram (throws on a wrong type or a
-///   cut-short header).
-std::uint64_t decodeDeltaSnapshotActionsReceived(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_spawn_request datagram (the layout encodeSpawnRequest writes).
 /// \detail Throws std::runtime_error on a wrong type, a datagram shorter than that layout, a suit
 ///   byte >= `toUnderlying(suit::SuitType::k_count)`, a weapon byte >=
@@ -576,8 +568,6 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
 std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram);
-std::int64_t decodeDeltaSnapshotBaseTick(std::vector<std::byte> const& datagram);
-std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& datagram);
 /// \brief The identity a k_player_info datagram carries: `agent_id` 0, both colours with alpha
 ///   255. Throws std::runtime_error on a wrong type byte, a truncated body or a name longer than
 ///   `k_max_player_name_bytes`.

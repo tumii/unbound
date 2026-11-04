@@ -989,7 +989,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_welcome:
         case MessageType::k_snapshot:
         case MessageType::k_pong:
-        case MessageType::k_delta_snapshot:
         case MessageType::k_roster:
         case MessageType::k_server_info_request:
         case MessageType::k_server_info:

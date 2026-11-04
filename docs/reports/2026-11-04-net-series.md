@@ -1,6 +1,6 @@
 # Net series (2026-11-04)
 
-Next: D5, O3
+Next: D6, O3
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
@@ -10,6 +10,7 @@ Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot
 - D2: net-12's 32-client bar (Budget at most 8.3 %) was missed at 8.6 to 8.8 % and accepted as noise: the baseline is net-9's `--tally` run on an older tree, net-12's own `--tally` run gives 8.4 %, and the no-tally runs came out above it. The 64-client bar (at most 35.7 %) was met at 34.2 %.
 - D3: net-15's coder added a `testing -> net` dependency rule and the test-only `TestSnapshotReceiver` the plan did not name, shared by about 15 retargeted test sites; accepted (testonly, no cycle, graph gate green) and recorded in MAP.
 - D4: net-17 runs without the art critic: the scene viewer steps the world directly and has no `GameClient`, so a remote predicted between snapshots cannot be photographed; its visible checks are P-NET-30.
+- D5: net-16 merged with acceptance 5(b) (64-client Budget at most 36.2 %) unmet: an interleaved A/B on `main` before and after the merge, built from the same tree and run back to back, gave base 38.7 % / 39.8 % and net-16 40.3 % / 38.4 % (the 64 clients load the machine themselves); the bar from net-12's tree is not reachable on today's `main`, and net-16 adds nothing measurable. Runs in `generated/net16-ab/`.
 
 ## Open points (for the developer)
 
@@ -280,6 +281,36 @@ MERGED 7f3ac44, 564 unit + 2 smoke tests.
 - PLAYTEST: unchanged: P-NET-29 covers the map-change path.
 - KEYS: unchanged: no bindings.
 - MAP: unchanged: no header added or moved (messages, snapshot_intake, snapshot_receiver changed in place).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+### PLAN-net-16-replicated-held-controls (beside net-18)
+
+Every agent's held control levels (`HeldControls`: moves, jet, thrust, ski, attach, fire, melee) are written by step() into `AgentLook::held` and travel as one u16 in both record forms; snapshot version 76, kernel hash re-pinned (serialization layout). Mergeable at first review, no fix round; the tester's two allowlist lines went to the coder before review; `main` (net-18) merged into the branch before review. Probe: 32-client public entry 33.2 B (bar 35); 64-client Budget missed its bar on `main` as well (D5).
+
+MERGED 5e6b0be, 567 unit + 2 smoke tests.
+
+- STATUS: touched: Current versions (snapshot 76, kernel hash), Netcode and prediction snapshots bullet (`look.held`).
+- issues: unchanged: none filed, none closed.
+- PLAYTEST: unchanged: no visible change (P-NET-30 comes with net-17).
+- KEYS: unchanged: no bindings.
+- MAP: touched: state entry (`held_controls.hpp`, `heldOf`/`withHeld`).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+### PLAN-net-19-retire-delta-snapshot (Pair: low, beside net-17)
+
+`k_delta_snapshot` (value 9 retired), its encoders and decoders, `SnapshotBaselines::decode` and the network `k_snapshot` receive case are gone; the stress tally's snapshot kinds are the two part kinds plus undecoded. The tester added three `decodeParts` tests for holes the deleted decode tests left. `main` (net-16) merged into the branch before the tester; reviewer_low mergeable, no fix round; nits: three test titles still say "delta snapshot" (about deltas in general; acceptance grep 1 reads them as hits), a `decodeParts` Doxygen sentence names `deserializeWorldState` twice.
+
+MERGED 3bce9eb, 567 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (network path is parts only).
+- issues: unchanged: none filed, none closed.
+- PLAYTEST: unchanged: no visible change; P-NET-29 covers the link.
+- KEYS: unchanged: no bindings.
+- MAP: touched: net entry (`snapshot_baselines` decodes parts only).
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
