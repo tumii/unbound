@@ -26,35 +26,71 @@
 
 namespace unbound {
 
+/// \brief What one StressClient connects to, how it plays and which link conditions it runs under.
 struct StressClientConfig {
-    std::string host_address = "127.0.0.1";
-    std::uint16_t port = 7777;
-    std::uint8_t team_id = 1;
-    suit::SuitType suit = suit::SuitType::k_medium;
-    // Delays and drops applied to every message this client receives and sends.
+    std::string host_address = "127.0.0.1";          ///< the host's address
+    std::uint16_t port = 7777;                       ///< the host's port
+    std::uint8_t team_id = 1;                        ///< the team the client asks to join
+    suit::SuitType suit = suit::SuitType::k_medium;  ///< the suit of every spawn request
+    /// \brief Artificial link conditions, applied to both directions of the client's link.
+    /// \detail Every message the client receives passes one LinkConditioner and every message it
+    ///   sends passes another, each with these conditions: a message is lost with the probability
+    ///   messageLossProbability gives for its datagram count, else delayed by ping_ms / 2 plus a
+    ///   uniform draw from [0, jitter_ms] ms. The round trip therefore grows by ping_ms plus up to
+    ///   2 * jitter_ms. Messages are released only in the client loop, which runs every 10 ms:
+    ///   received messages are offered to the conditioner when the loop reads the socket and
+    ///   released in the same or a later iteration, sent ones are released at the end of each
+    ///   iteration, so every delay resolves to that period. With all three at 0 a received
+    ///   message is processed in the loop iteration that read it and a sent one leaves at the end
+    ///   of the iteration that queued it. The two directions draw from separate generators seeded
+    ///   from `input_seed`.
     LinkConditions link;
-    // Fills TrafficTally's delta part and agent entry sums (costs client CPU).
+    /// \brief Whether the client fills TrafficTally's delta part and agent entry fields.
+    /// \detail Costs client CPU (it re-serializes every remembered snapshot into records). When
+    ///   false, `StressClientMetrics::traffic.delta_part_bytes` and the four
+    ///   `owner_entry_*` / `public_entry_*` fields stay 0; every other traffic field is filled
+    ///   either way.
     bool tally = false;
-    std::uint32_t input_seed = 0;
-    std::string player_name = "stress";
-    int client_index = 0;
-    int duration_ticks = 6000;
-    // The map the host plays: the client predicts its own agent on it (GameClient) to author its
-    // actions. Shared, never copied per client.
+    std::uint32_t input_seed = 0;        ///< seeds the movement phase and both link conditioners
+    std::string player_name = "stress";  ///< the display name sent in the player info
+    int client_index = 0;                ///< spreads the spawn requests around the map
+    int duration_ticks = 6000;           ///< the client stops after this many played ticks
+    /// The map the host plays: the client predicts its own agent on it (GameClient) to author its
+    /// actions. Shared, never copied per client.
     std::shared_ptr<GameMap const> map;
 };
 
+/// \brief What one StressClient measured; read after run() returns.
+/// \detail Written by the client's own thread only; not synchronized.
 struct StressClientMetrics {
+    /// Client loop iterations spent in play (one per 10 ms loop).
     int ticks_played = 0;
+    /// Snapshot and delta snapshot messages the down conditioner released to the client, counted
+    /// before decoding: undecodable ones count too, applied or not.
     int snapshots_received = 0;
-    int delta_snapshots_received = 0;
-    int events_received = 0;
+    int delta_snapshots_received = 0;  ///< the share of snapshots_received that were deltas
+    int events_received = 0;           ///< game events delivered from the current map generation
+    /// Bytes the client's socket sent: only messages its up conditioner released, none it dropped.
     std::int64_t bytes_sent = 0;
+    /// Bytes the client's socket received, counted before the down conditioner can drop or delay.
     std::int64_t bytes_received = 0;
+    /// \brief Mean round trip of the pongs received, in ms; 0 when no pong arrived.
+    /// \detail Measured from the clock reading stored in the ping, taken before the ping enters
+    ///   the up conditioner, to the loop iteration that processes the pong after the down
+    ///   conditioner. It includes the delay of both conditioners, so with link.ping_ms = P it is
+    ///   at least 2 * (P / 2) (integer division: P for even P, P - 1 for odd). Set when run()
+    ///   returns.
     double avg_rtt_ms = 0.0;
-    double max_rtt_ms = 0.0;
+    double max_rtt_ms = 0.0;  ///< the largest single round trip among those avg_rtt_ms averages
+    /// ms from run() start to the first time the client entered play; 0 if it never did.
     double connect_time_ms = 0.0;
-    int deaths = 0;
+    int deaths = 0;  ///< times the client lost its agent and went to respawn
+    /// \brief The client's received traffic, filled by this client alone (merge for a total).
+    /// \detail `traffic.snapshot_sizes` holds one entry per snapshot counted in
+    ///   snapshots_received (decodable or not), so the entry counts over all kinds sum to
+    ///   snapshots_received. `traffic.snapshots_applied` counts the snapshots newer than the last
+    ///   applied one, so it is at most snapshots_received. `traffic.delta_part_bytes` and the
+    ///   owner and public entry fields stay 0 unless StressClientConfig::tally is set.
     TrafficTally traffic;
 };
 
