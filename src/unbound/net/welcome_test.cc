@@ -106,12 +106,16 @@ TEST(MergeWelcomeWorldTest, DropsProjectilesAndExplosions) {
     EXPECT_TRUE(got.explosions.empty());
 }
 
-// An empty previous gives the welcome (its agents, head fields and flags) with no projectiles or
-// explosions.
-TEST(MergeWelcomeWorldTest, EmptyPreviousGivesTheWelcomeWithoutProjectilesOrExplosions) {
+// An empty previous gives the welcome's agents, head fields and flags, and none of the welcome's
+// own projectiles, explosions, deployables or rubber patches.
+TEST(MergeWelcomeWorldTest, EmptyPreviousGivesTheWelcomeAgentsHeadAndFlagsOnly) {
     WorldState welcome = makeWelcome();
     welcome.projectiles = {ProjectileState{}};
     welcome.explosions = {Explosion{}};
+    DeployableState d;
+    d.spawn.id = 4;
+    welcome.deployables = {d};
+    welcome.rubber_patches = {RubberPatch{}};
     WorldState const got = mergeWelcomeWorld(welcome, WorldState{});
     EXPECT_EQ(agentIds(got), agentIds(welcome));
     EXPECT_EQ(toMillimeters(got.agents[0].live.body.position.x), 5555);
@@ -120,6 +124,8 @@ TEST(MergeWelcomeWorldTest, EmptyPreviousGivesTheWelcomeWithoutProjectilesOrExpl
     EXPECT_EQ(got.flags.size(), welcome.flags.size());
     EXPECT_TRUE(got.projectiles.empty());
     EXPECT_TRUE(got.explosions.empty());
+    EXPECT_TRUE(got.deployables.empty());
+    EXPECT_TRUE(got.rubber_patches.empty());
 }
 
 }  // namespace
