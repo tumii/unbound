@@ -239,6 +239,7 @@ cc_library(
     deps = [
         ":hud_layout",
         "//src/unbound/overview",
+        "//unbound/common:angle",
         "//unbound/common:suit",
     ],
 )
@@ -250,6 +251,7 @@ cc_test(
         ":hud_layout",
         ":minimap_layout",
         "//src/unbound/overview",
+        "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/kinematics:suit",

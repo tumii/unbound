@@ -19,6 +19,7 @@
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
+#include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/ui_scale.hpp"
@@ -212,12 +213,17 @@ class Renderer2d final : public Renderer {
         hud_for_layout.crosshair_anchor_override =
             render::HudPoint{.x = s.mouse_x / m_ui.scale, .y = s.mouse_y / m_ui.scale};
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the
-        // ego's own mouse-aim yaw (the 2D backend has no mouselook heading), only while the ego
-        // itself is the overview's viewer row -- a followed remote has no aim direction to read and
-        // keeps the velocity-derived heading regardless of this override.
-        hud_for_layout.viewer_heading_yaw_override =
+        // ego's own mouse-aim yaw (the 2D backend has no mouselook heading) while the ego itself
+        // is the overview's viewer row, else the followed agent's replicated view yaw.
+        std::optional<double> const own_heading_yaw =
             ego_aims ? std::optional<double>(std::atan2(ego_aim.frame.y, ego_aim.frame.x))
                      : std::nullopt;
+        std::optional<std::uint16_t> const followed_view_yaw =
+            (playing && s.follow_active)
+                ? std::optional<std::uint16_t>(s.follow_state.live.look.view_yaw)
+                : std::nullopt;
+        hud_for_layout.viewer_heading_yaw_override =
+            render::minimapViewerHeadingYaw(own_heading_yaw, followed_view_yaw);
         // World-anchored marks go into the ImGui background draw list before the HUD layout, so
         // the HUD covers them and every ImGui window covers both.
         if (playing && s.ego_has_body && s.debug_overlay)

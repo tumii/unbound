@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
@@ -152,6 +153,13 @@ OverviewFlagSymbol overviewFlagSymbol(OverviewScreenPoint base, float height_px)
         OverviewScreenPoint{symbol.pole_top.x, symbol.pole_top.y + 0.5f * height_px},
     };
     return symbol;
+}
+
+std::optional<double> minimapViewerHeadingYaw(std::optional<double> own_heading_yaw,
+                                              std::optional<std::uint16_t> followed_view_yaw) {
+    if (own_heading_yaw.has_value()) return own_heading_yaw;
+    if (followed_view_yaw.has_value()) return yawFromQuantum(*followed_view_yaw);
+    return std::nullopt;
 }
 
 }  // namespace unbound::render
