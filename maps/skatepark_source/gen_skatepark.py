@@ -139,8 +139,9 @@ CANYON_HALF_WIDTH_M = 50.0
 
 ENTRANCE_RADIUS_M = 25.0
 
-SPAWN_CENTER = (372.0, 420.0)
-SPAWN_RADIUS_M = 14.0
+SPAWN_SHARE = 0.2
+SPAWN_CORNER_RADIUS_M = 40.0
+SPAWN_ARC_STEP_DEG = 10.0
 
 SKY_SIZE = (256, 128)
 SKY_ZENITH = (0.30, 0.31, 0.33)
@@ -513,6 +514,24 @@ def ccw(points):
     return points if area > 0 else points[::-1]
 
 
+def spawn_zone(sx, sy):
+    """Spawn zone polygon (mm) of the corner quadrant (sx, sy): the rectangle covering SPAWN_SHARE
+    of the half extents on each side of the map corner, every corner rounded with a quarter
+    circle of SPAWN_CORNER_RADIUS_M sampled every SPAWN_ARC_STEP_DEG, both arc ends included."""
+    x1, y1 = HALF_X, HALF_Y
+    x0, y0 = x1 - 2 * SPAWN_SHARE * HALF_X, y1 - 2 * SPAWN_SHARE * HALF_Y
+    r = SPAWN_CORNER_RADIUS_M
+    steps = int(round(90.0 / SPAWN_ARC_STEP_DEG))
+    points = []
+    for (cx, cy), start in (((x1 - r, y1 - r), 0.0), ((x0 + r, y1 - r), 90.0),
+                            ((x0 + r, y0 + r), 180.0), ((x1 - r, y0 + r), 270.0)):
+        for i in range(steps + 1):
+            a = math.radians(start + i * SPAWN_ARC_STEP_DEG)
+            points.append((sx * (cx + r * math.cos(a)), sy * (cy + r * math.sin(a))))
+    return {"shape": "polygon", "points_mm": [[mm(x), mm(y)] for x, y in ccw(points)],
+            "team": 1 if sy < 0 else 2}
+
+
 def densify(a, b, step):
     n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / step)))
     return [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n)]
@@ -751,11 +770,7 @@ def main():
     write_sky(os.path.join(here, "skatepark_sky.png"))
     manifest["skybox"] = {"equirect": "skatepark_sky.png", "face_size": SKY_FACE_SIZE,
                           "yaw_deg": 0.0}
-    manifest["spawn_zones"] = [
-        {"shape": "circle", "center_mm": [mm(sx * SPAWN_CENTER[0]), mm(sy * SPAWN_CENTER[1])],
-         "radius_mm": mm(SPAWN_RADIUS_M), "team": 1 if sy < 0 else 2}
-        for sy in (-1, 1) for sx in (-1, 1)
-    ]
+    manifest["spawn_zones"] = [spawn_zone(sx, sy) for sy in (-1, 1) for sx in (-1, 1)]
     manifest["objectives"] = [
         {"kind": "flag_stand", "team": 1 if sy < 0 else 2,
          "position_mm": [0, mm(sy * TOWER_Y_M), mm(TUNNEL_FLOOR_M)], "ground_relative": False}
