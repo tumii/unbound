@@ -255,10 +255,9 @@ NanosecondI64 getNanos(Reader& r) { return fromNanos(r.i64()); }
 // AgentLive::vitals.spawn_hold_remaining_ns is counted down by step() and never negative on any
 // legitimately produced state -- reject a forged/corrupt negative value here, same spirit as the
 // checked* enum readers above.
-// ISSUE 26-11-04-05 deserializeWorldState contract gaps
-NanosecondI64 checkedNonNegativeNanos(Reader& r) {
+NanosecondI64 checkedNonNegativeNanos(Reader& r, std::string_view field) {
     std::int64_t const raw = r.i64();
-    if (raw < 0) throw std::runtime_error("deserialize: negative spawn_hold_remaining_ns");
+    if (raw < 0) throw std::runtime_error("deserialize: negative " + std::string(field));
     return fromNanos(raw);
 }
 
@@ -659,7 +658,7 @@ AgentBody getBody(Reader& r, bool owner_fields) {
     body.ski_heading = getNormal(r);
     body.ski_locked = r.boolean();
     body.attach_work_mm_s = r.u16();
-    body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
+    body.jump_cooldown_remaining = checkedNonNegativeNanos(r, "jump_cooldown_remaining");
     return body;
 }
 
@@ -678,8 +677,8 @@ AgentVitals getVitals(Reader& r, bool* hold_until_release) {
     vitals.armor = r.i32();
     vitals.shield = r.i32();
     vitals.last_damage = getOptTick(r);
-    vitals.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
-    vitals.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    vitals.spawn_hold_remaining_ns = checkedNonNegativeNanos(r, "spawn_hold_remaining_ns");
+    vitals.overcharge_remaining_ns = checkedNonNegativeNanos(r, "overcharge_remaining_ns");
     std::uint8_t const hold_until_release_raw = r.u8();
     if (hold_until_release_raw > 1) {
         throw std::runtime_error("deserialize: bad hold_until_release");
@@ -1206,7 +1205,7 @@ FlagState getFlag(Reader& r) {
     f.live.position = getPoint(r);
     f.live.velocity = getVel(r);
     f.live.holder = r.u64();
-    f.live.return_remaining_ns = checkedNonNegativeNanos(r);
+    f.live.return_remaining_ns = checkedNonNegativeNanos(r, "return_remaining_ns");
     f.live.launches = r.u32();
     f.live.plant_normal = getNormal(r);
     return f;
@@ -1429,7 +1428,7 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     if (state.next_deployable_id < 1) {
         throw std::runtime_error("deserialize: bad next_deployable_id");
     }
-    state.rules.flag_return_ns = checkedNonNegativeNanos(r);
+    state.rules.flag_return_ns = checkedNonNegativeNanos(r, "flag_return_ns");
     state.rules.slice = getSlice(r);
     std::uint32_t const agent_count = checkedCount(r);
     state.agents.reserve(agent_count);
