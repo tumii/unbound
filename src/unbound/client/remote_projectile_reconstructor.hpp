@@ -40,7 +40,6 @@ struct UnseenRemoteRound {
     TickPoint end_tick = tickFromNanos(0);
     std::uint64_t owner = 0;
     std::uint8_t owner_team = 0;
-    bool operator==(UnseenRemoteRound const&) const = default;
 };
 
 /// \brief Reconstructs REMOTE agents' projectiles on the networked client by re-simulating them
@@ -123,9 +122,10 @@ class RemoteProjectileReconstructor {
     ///   reconstructed bouncing round bounces on a patch exactly as `stepProjectile` with those
     ///   patches does; empty (the default) steps as without patches.
     /// \detail A non-beam round with a despawn/explosion recorded while unpublished (see
-    ///   `ingest`) is removed by this call, stepped no further than that event's tick and
-    ///   `now_tick`, even when `now_tick` is still below the event's tick. Every round this call
-    ///   leaves in `projectiles()` counts as published from then on.
+    ///   `ingest`) is stepped while its stepped tick is below min(event tick, `now_tick`), unless
+    ///   it hits a solid or outlives its lifetime first, then removed by this call, even when
+    ///   `now_tick` is still below the event's tick. Every round this call leaves in
+    ///   `projectiles()` counts as published from then on.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
               std::vector<PlayerState> const& agents,
@@ -155,11 +155,11 @@ class RemoteProjectileReconstructor {
     /// \detail Each entry's `id`, `weapon`, `owner` and `owner_team` are the round's spawn's (the
     ///   `k_fire` event carries no team, so `owner_team` is 0), `muzzle` and `spawn_tick` the
     ///   `k_fire` event's position and tick, `end_position` and `end_tick` its last stepped state's
-    ///   position and tick, or the muzzle and the fire tick when it was never stepped.
+    ///   position and tick (including the step in which it hit a solid or outlived its lifetime),
+    ///   or the muzzle and the fire tick when it was never stepped.
     [[nodiscard]] std::vector<UnseenRemoteRound> const& unseenEnded() const;
     /// \brief Clears every tracked round, the output, bounces(), detonations() and unseenEnded();
-    /// on
-    ///   rejoin/respawn.
+    ///   on rejoin/respawn.
     void reset();
 
    private:
