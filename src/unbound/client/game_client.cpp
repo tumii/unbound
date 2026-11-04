@@ -22,7 +22,7 @@ GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState ini
       m_next_action_seq(first_action_seq) {
     for (PlayerState const& agent : m_world.agents)
         m_loadouts[agent.spawn.agent_id] = agent.spawn.loadout;
-    rememberCarried(m_world);
+    rememberCarried(m_world, true);
 }
 
 void GameClient::setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout) {
@@ -149,8 +149,8 @@ void GameClient::applyMatchOverride() {
     m_world.rules.friendly_fire = m_match_override->friendly_fire;
 }
 
-void GameClient::rememberCarried(WorldState const& source) {
-    m_carried.clear();
+void GameClient::rememberCarried(WorldState const& source, bool clear) {
+    if (clear) m_carried.clear();
     for (PlayerState const& agent : source.agents) {
         if (agent.spawn.agent_id == m_local_agent_id) continue;
         m_carried[agent.spawn.agent_id] =
@@ -173,7 +173,23 @@ void GameClient::applyCarriedRemotes() {
 }
 
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
-                               std::uint64_t actions_received) {
+                               std::uint64_t actions_received, bool complete) {
+    if (!complete) full = false;
+    std::vector<PlayerState> uncovered;
+    if (!complete) {
+        for (PlayerState const& agent : m_world.agents) {
+            if (std::ranges::none_of(authoritative.agents, [&](PlayerState const& covered) {
+                    return covered.spawn.agent_id == agent.spawn.agent_id;
+                })) {
+                uncovered.push_back(agent);
+            }
+        }
+    }
+    std::map<std::uint64_t, AgentPresentation> uncovered_presentation;
+    for (PlayerState const& agent : uncovered) {
+        auto const it = m_presentation.agents.find(agent.spawn.agent_id);
+        if (it != m_presentation.agents.end()) uncovered_presentation.insert(*it);
+    }
     WorldState prior = std::move(m_world);
     std::vector<ProjectileState> saved_projectiles;
     std::vector<Explosion> saved_explosions;
@@ -182,7 +198,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         saved_explosions = std::move(prior.explosions);
     }
     m_world = authoritative;
-    rememberCarried(authoritative);
+    rememberCarried(authoritative, complete);
     applyLoadouts();
     // Re-assert the session's movement mode before replaying: a deserialized
     // snapshot's constraint always reads clamped (deliberately not
@@ -218,7 +234,14 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         in_flight, [](AgentAction const& a, AgentAction const& b) { return a.tick < b.tick; });
     // ISSUE 26-10-17-03 Remote spin direction flickers on a joined client
     m_presentation = foldWorldPresentation(m_presentation, prior, m_world, WorldStepEvents{});
-    foldAuthoritativeChanges(authoritative);
+    std::optional<WorldState> previous_authoritative;
+    if (!complete) previous_authoritative = std::move(m_last_authoritative);
+    foldAuthoritativeChanges(authoritative,
+                             complete ? m_last_authoritative : previous_authoritative);
+    if (!complete) {
+        keepUncoveredAuthoritative(previous_authoritative);
+        m_world.agents.insert(m_world.agents.end(), uncovered.begin(), uncovered.end());
+    }
     TickPoint const first_replayed = authoritative.tick + k_physics_tick_ns * ns;
     for (auto const& [produced_tick, controls] : m_input_log) {
         std::vector<AgentAction> actions;
@@ -243,6 +266,19 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         applyCarriedRemotes();
         notePredictedDamage(events, m_world.tick);
     }
+    for (PlayerState const& before : uncovered) {
+        auto const it = std::ranges::find_if(m_world.agents, [&](PlayerState const& agent) {
+            return agent.spawn.agent_id == before.spawn.agent_id;
+        });
+        if (it != m_world.agents.end()) {
+            *it = before;
+        } else {
+            m_world.agents.push_back(before);
+        }
+    }
+    for (auto const& [id, presentation] : uncovered_presentation) {
+        m_presentation.agents[id] = presentation;
+    }
     if (!full) {
         m_world.projectiles = std::move(saved_projectiles);
         m_world.explosions = std::move(saved_explosions);
@@ -255,14 +291,30 @@ void GameClient::notePredictedDamage(WorldStepEvents const& events, TickPoint ti
     }
 }
 
-void GameClient::foldAuthoritativeChanges(WorldState const& authoritative) {
-    if (m_last_authoritative.has_value()) {
+void GameClient::keepUncoveredAuthoritative(std::optional<WorldState> const& previous) {
+    if (!previous.has_value()) return;
+    std::size_t const covered_count = m_last_authoritative->agents.size();
+    for (PlayerState const& was : previous->agents) {
+        auto const covered_end =
+            m_last_authoritative->agents.begin() + static_cast<std::ptrdiff_t>(covered_count);
+        if (std::none_of(m_last_authoritative->agents.begin(), covered_end,
+                         [&](PlayerState const& covered) {
+                             return covered.spawn.agent_id == was.spawn.agent_id;
+                         })) {
+            m_last_authoritative->agents.push_back(was);
+        }
+    }
+}
+
+void GameClient::foldAuthoritativeChanges(WorldState const& authoritative,
+                                          std::optional<WorldState> const& previous) {
+    if (previous.has_value()) {
         for (PlayerState const& now : authoritative.agents) {
             std::uint64_t const id = now.spawn.agent_id;
             auto const was_it = std::ranges::find_if(
-                m_last_authoritative->agents,
+                previous->agents,
                 [&](PlayerState const& agent) { return agent.spawn.agent_id == id; });
-            if (was_it == m_last_authoritative->agents.end()) continue;
+            if (was_it == previous->agents.end()) continue;
             PlayerState const& was = *was_it;
             AgentPresentation& presentation = m_presentation.agents[id];
             std::optional<TickPoint> const hit_at = now.live.vitals.last_damage;
