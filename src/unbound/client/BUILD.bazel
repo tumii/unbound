@@ -27,6 +27,14 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "input_lead",
+    srcs = ["input_lead.cpp"],
+    hdrs = ["input_lead.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/kinematics:tuning"],
+)
+
 cc_test(
     name = "game_client_test",
     srcs = ["game_client_test.cc"],
