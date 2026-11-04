@@ -22,8 +22,8 @@ std::optional<ReceivedSnapshot> SnapshotBaselines::decode(
     }
     auto const baseline = m_baselines.find(decodeDeltaSnapshotBaseTick(datagram));
     if (baseline == m_baselines.end()) return std::nullopt;
-    SnapshotRecords const records =
-        decodeRecordDelta(baseline->second, decodeDeltaSnapshotDelta(datagram));
+    SnapshotRecords const records = decodeRecordDelta(
+        baseline->second, decodeDeltaSnapshotDelta(datagram), AgentEntryCoding::k_fields);
     ReceivedSnapshot received;
     received.world = deserializeWorldState(joinSnapshotRecords(records), &received.sections,
                                            nullptr, &received.owner);

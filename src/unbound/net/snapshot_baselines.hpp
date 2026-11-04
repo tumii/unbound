@@ -37,15 +37,16 @@ class SnapshotBaselines {
     /// \detail k_snapshot: `world` and `sections` as `decodeSnapshot`, `actions_received` as
     ///   `decodeSnapshotActionsReceived`. k_delta_snapshot: nullopt when no baseline is held for
     ///   its base tick (`decodeDeltaSnapshotBaseTick`); otherwise `world` and `sections` are
-    ///   `deserializeWorldState(joinSnapshotRecords(decodeRecordDelta(baseline, delta)))` and its
+    ///   `deserializeWorldState(joinSnapshotRecords(decodeRecordDelta(baseline, delta,
+    ///   AgentEntryCoding::k_fields)))` and its
     ///   sections, `actions_received` as `decodeDeltaSnapshotActionsReceived`. Both kinds: `owner`
     ///   as deserializeWorldState's owner_out for the decoded world bytes. Remembers nothing.
     ///   The baseline is chosen by the base tick alone; a delta encoded against other records
     ///   than the ones held for that tick may still decode, so the base tick must name the
     ///   records the encoder used.
     /// \throws std::runtime_error when `datagram` is empty or of another type, its header is cut
-    ///   short, its delta does not decode (decodeRecordDelta), or its world bytes do not decode
-    ///   (deserializeWorldState).
+    ///   short, its delta does not decode (decodeRecordDelta with k_fields), or its world bytes do
+    ///   not decode (deserializeWorldState).
     [[nodiscard]] std::optional<ReceivedSnapshot> decode(
         std::vector<std::byte> const& datagram) const;
 

@@ -182,13 +182,13 @@ class GameHost {
     ///   changeMap, and is newer than the joiner's current acked tick; other acks are ignored.
     ///   Every cadence snapshot but a joiner's first is sent as a k_delta_snapshot naming the
     ///   joiner's newest counted ack as its base tick, its delta `encodeRecordDelta(records of the
-    ///   base, records of this snapshot)` where each side's records are the public record set of
-    ///   the host's state at that tick, of the kind that joiner was sent then (full or lean), with
-    ///   the owner record of the viewer that joiner was sent then swapped in (none when it had no
-    ///   agent or its agent was not in the world; see "Per viewer" below), when the base tick is
-    ///   still among the host's last 64 cadence ticks and the delta datagram is shorter than the
-    ///   raw k_snapshot datagram of this snapshot; otherwise the raw k_snapshot. Lean and full
-    ///   snapshots follow the same rule.
+    ///   base, records of this snapshot, AgentEntryCoding::k_fields)` where each side's records are
+    ///   the public record set of the host's state at that tick, of the kind that joiner was sent
+    ///   then (full or lean), with the owner record of the viewer that joiner was sent then swapped
+    ///   in (none when it had no agent or its agent was not in the world; see "Per viewer" below),
+    ///   when the base tick is still among the host's last 64 cadence ticks and the delta datagram
+    ///   is shorter than the raw k_snapshot datagram of this snapshot; otherwise the raw
+    ///   k_snapshot. Lean and full snapshots follow the same rule.
     /// \detail Per viewer: every network snapshot carries SnapshotSections::k_per_viewer |
     ///   k_expiry_ticks (running countdowns as expiry ticks, exact after decoding). The joiner's
     ///   own agent (Joiner agent id at send time) is in owner form and every other agent,
