@@ -125,6 +125,22 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "controls_batch_test",
+    srcs = ["controls_batch_test.cc"],
+    deps = [
+        ":controls_batch",
+        ":serialization",
+        ":varint",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A serialized WorldState cut into a head, keyed per-element records and a tail
 # (the unit the record delta works on). Dependency-free.
 cc_library(
