@@ -56,18 +56,18 @@ struct TrafficTally {
     void merge(TrafficTally const& other);
 };
 
-/// \brief The bytes encodeRecordDelta(base, target) spends on each part: index 0 the head body,
-///   1 + s for RecordSection s (its count varint and its entries), k_record_section_count + 1
-///   the tail body.
-/// \detail The parts sum to encodeRecordDelta(base, target).size(). A part depends only on the
-///   same part of base and target, so changing one section of target changes only its entry.
-///   Pure.
+/// \brief The bytes encodeRecordDelta(base, target, AgentEntryCoding::k_fields) spends on each
+///   part: index 0 the head body, 1 + s for RecordSection s (its count varint and its entries),
+///   k_record_section_count + 1 the tail body.
+/// \detail The parts sum to encodeRecordDelta(base, target, k_fields).size(). A part depends only
+///   on the same part of base and target, except the agent part, which also depends on both
+///   heads (their ticks and sections decide field residuals). Pure.
 /// \pre base and target satisfy encodeRecordDelta's precondition.
 [[nodiscard]] std::array<std::size_t, k_record_section_count + 2> deltaPartBytes(
     SnapshotRecords const& base, SnapshotRecords const& target);
 
-/// \brief The bytes encodeRecordDelta(base, target) spends on each entry of `section`, in
-///   target order: the entry's key varint and its body.
+/// \brief The bytes encodeRecordDelta(base, target, k_fields) spends on each entry of `section`,
+///   in target order: the entry's key varint and its body.
 /// \detail The varint length of the section's record count plus the sum of these equals
 ///   deltaPartBytes(base, target)[1 + section]. An entry equal to the first base record with its
 ///   key costs varint length of the key + 1. Pure.

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <exception>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,12 +16,14 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -361,8 +364,8 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
             if (messageType(dg) != MessageType::k_delta_snapshot) continue;
             EXPECT_EQ(decodeDeltaSnapshotBaseTick(dg), base_ns);
             std::vector<std::byte> const delta = decodeDeltaSnapshotDelta(dg);
-            std::vector<std::byte> const rebuilt =
-                joinSnapshotRecords(decodeRecordDelta(base_records, delta));
+            std::vector<std::byte> const rebuilt = joinSnapshotRecords(
+                decodeRecordDelta(base_records, delta, AgentEntryCoding::k_fields));
             EXPECT_LT(delta.size(), rebuilt.size()) << "delta did not actually compress";
             WorldState const world = deserializeWorldState(rebuilt);
             EXPECT_EQ(worldSignature(world), worldSignature(host.state()))
@@ -371,6 +374,68 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
         }
     }
     EXPECT_TRUE(delta_seen) << "host never switched to delta snapshots after the ack";
+}
+
+// Smoke: field-residual deltas on the wire. Three falling, landing agents and one joiner that
+// decodes every snapshot through SnapshotBaselines, remembers and acks it: each decodes to the
+// host's world as that joiner views it, deltas arrive, and they are smaller than the same deltas
+// with byte-coded agent entries.
+TEST(GameHostTest, FieldDeltasDecodeToTheViewedWorldAndBeatByteCodedDeltas) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id), makeAgent(4000.0, 5000.0, 40),
+                      makeAgent(8000.0, 5000.0, 41)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    std::uint64_t const me = handshake(host, link);
+    ASSERT_NE(me, k_unspawned_agent_id);
+
+    SnapshotBaselines baselines;
+    std::map<std::int64_t, ReceivedSnapshot> remembered;
+    int snapshots = 0;
+    int deltas = 0;
+    std::size_t field_bytes = 0;
+    std::size_t byte_coded_bytes = 0;
+    for (int t = 0; t < 100; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : link.client().receive()) {
+            MessageType const type = messageType(dg);
+            if (type != MessageType::k_snapshot && type != MessageType::k_delta_snapshot) continue;
+            std::optional<ReceivedSnapshot> const got = baselines.decode(dg);
+            ASSERT_TRUE(got.has_value()) << "a delta named a tick the client never acked";
+            ++snapshots;
+            SnapshotSections const s = got->sections;
+            EXPECT_EQ(got->owner, std::optional<std::uint64_t>{me});
+            EXPECT_EQ(serializeWorldState(got->world, s, nullptr, got->owner),
+                      serializeWorldState(viewedBy(host.state(), me), s, nullptr, me))
+                << "tick " << t;
+            if (type == MessageType::k_delta_snapshot) {
+                ++deltas;
+                auto const base = remembered.find(decodeDeltaSnapshotBaseTick(dg));
+                ASSERT_NE(base, remembered.end());
+                ReceivedSnapshot const& b = base->second;
+                std::vector<std::byte> const byte_coded = encodeDeltaSnapshot(
+                    decodeDeltaSnapshotBaseTick(dg),
+                    encodeRecordDelta(snapshotRecords(b.world, b.sections, nullptr, b.owner),
+                                      snapshotRecords(got->world, s, nullptr, got->owner),
+                                      AgentEntryCoding::k_bytes),
+                    got->actions_received);
+                field_bytes += dg.size();
+                byte_coded_bytes += byte_coded.size();
+            }
+            baselines.remember(*got);
+            std::int64_t const tick_ns = toNanos(got->world.tick);
+            remembered.insert_or_assign(tick_ns, *got);
+            link.client().send(encodeSnapshotAck(tick_ns));
+        }
+    }
+    EXPECT_GT(snapshots, 0);
+    EXPECT_GT(deltas, 0) << "no k_delta_snapshot arrived";
+    EXPECT_LT(field_bytes, byte_coded_bytes);
 }
 
 // Client liveness: a joiner that goes silent past the timeout loses its body
