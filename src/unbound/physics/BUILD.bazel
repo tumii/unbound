@@ -1483,6 +1483,24 @@ cc_test(
     ],
 )
 
+# stepWorld: look.held is heldOf the controls the step used.
+cc_test(
+    name = "held_look_test",
+    srcs = ["held_look_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:held_controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "laser_mark_test",
     srcs = ["laser_mark_test.cc"],
