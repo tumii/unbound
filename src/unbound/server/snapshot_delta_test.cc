@@ -817,5 +817,49 @@ TEST(SnapshotPerViewerSmokeTest, LossyLinkAppliesTheHostWorldAsItsViewerSeesIt) 
         << "the last applied world differs from viewedBy(host state at its tick, " << my_id << ")";
 }
 
+// End to end: three joiners that joined at different ticks (different full/lean phases) share
+// one host pass; each acks every snapshot and every one decodes as its own viewer's world.
+TEST(SnapshotPerViewerSmokeTest, ThreeJoinersAtDifferentPhasesEachDecodeTheirOwnViewerWorld) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id), makeAgent(2000.0, 5000.0, 100),
+                      makeAgent(-2000.0, 5000.0, 101)};
+    LoopbackLink link;
+    Channel& second = link.addClient();
+    Channel& third = link.addClient();
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    Joiner joiners[3] = {Joiner{&link.client()}, Joiner{&second}, Joiner{&third}};
+    std::uint64_t ids[3] = {};
+    for (int i = 0; i < 3; ++i) {
+        ids[i] = join(host, link, *joiners[i].link);
+        ASSERT_NE(ids[i], k_unspawned_agent_id) << "joiner " << i;
+        for (int n = 0; n <= i; ++n) (void)step(host, link, {});  // shift the next join's phase
+    }
+    for (Joiner& j : joiners) (void)j.link->receive();
+
+    HostHistory history;
+    int received[3] = {};
+    int deltas[3] = {};
+    for (int t = 0; t < 100; ++t) {
+        std::vector<std::vector<Arrival>> const got =
+            stepAiming(host, link, {&joiners[0], &joiners[1], &joiners[2]}, history, t);
+        for (int i = 0; i < 3; ++i) {
+            for (Arrival const& a : got[static_cast<std::size_t>(i)]) {
+                ASSERT_TRUE(a.decoded.has_value()) << "joiner " << i << " at t " << t;
+                ++received[i];
+                if (a.delta) ++deltas[i];
+                EXPECT_TRUE(decodesAsViewedBy(a, history, ids[i]))
+                    << "joiner " << i << " tick " << a.tickNs();
+                joiners[i].accept(a);
+            }
+        }
+    }
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_GT(received[i], 0) << "joiner " << i;
+        EXPECT_GT(deltas[i], 0) << "joiner " << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
