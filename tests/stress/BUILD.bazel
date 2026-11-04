@@ -1,6 +1,13 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 cc_library(
+    name = "link_conditioner",
+    srcs = ["link_conditioner.cpp"],
+    hdrs = ["link_conditioner.hpp"],
+    deps = ["//src/unbound/net:fragment"],
+)
+
+cc_library(
     name = "stress_client",
     srcs = ["stress_client.cpp"],
     hdrs = ["stress_client.hpp"],
