@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -150,6 +151,50 @@ TEST(MessagesTest, SnapshotRoundTrips) {
     WorldState const got = decodeSnapshot(dg);
     EXPECT_EQ(got.agents.size(), world.agents.size());
     EXPECT_EQ(toNanos(got.tick), toNanos(world.tick));
+}
+
+/// \brief Three agents with owner-only fields set (prev_position away from position, drains, an
+///   aim target), so the per-viewer forms differ.
+WorldState perViewerWorld() {
+    WorldState w;
+    w.tick = tickFromNanos(250'000'000);
+    for (std::uint64_t id = 1; id <= 3; ++id) {
+        PlayerState p;
+        p.spawn.agent_id = id;
+        p.live.body.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(id) * 1000 * mm, 0 * mm, 4000 * mm};
+        p.live.body.prev_position = Vec3Point<ExactLength>{
+            static_cast<std::int64_t>(id) * 1000 * mm - 30 * mm, 0 * mm, 3990 * mm};
+        p.live.body.ski_lock_drain_millis = 200;
+        p.live.body.jet_drain_millis = 500;
+        p.live.look.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+        w.agents.push_back(p);
+    }
+    return w;
+}
+
+TEST(MessagesTest, PerViewerSnapshotDecodesAsTheViewedWorldWithItsOwner) {
+    WorldState const s = perViewerWorld();
+    for (SnapshotSections const m :
+         {SnapshotSections::k_full,
+          SnapshotSections::k_agents_only | SnapshotSections::k_deployables}) {
+        SnapshotSections const pv = m | SnapshotSections::k_per_viewer;
+        std::vector<std::byte> const dg =
+            encodeSerializedSnapshot(serializeWorldState(s, pv, nullptr, 2), 9);
+        SnapshotSections sections = SnapshotSections::k_agents_only;
+        std::optional<std::uint64_t> owner;
+        WorldState const got = decodeSnapshot(dg, &sections, &owner);
+        EXPECT_EQ(sections, pv);
+        EXPECT_EQ(owner, std::optional<std::uint64_t>{2});
+        EXPECT_EQ(serializeWorldState(got, m), serializeWorldState(viewedBy(s, 2), m));
+    }
+}
+
+TEST(MessagesTest, SnapshotWithoutPerViewerReportsNoOwner) {
+    WorldState const s = perViewerWorld();
+    std::optional<std::uint64_t> owner = 2;
+    (void)decodeSnapshot(encodeSnapshot(s, SnapshotSections::k_full), nullptr, &owner);
+    EXPECT_EQ(owner, std::nullopt);
 }
 
 TEST(MessagesTest, SpawnRequestRoundTrips) {

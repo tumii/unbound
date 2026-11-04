@@ -8,11 +8,15 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -190,6 +194,171 @@ TEST(SnapshotBaselinesTest, ThrowsOnACutShortRawWorld) {
     std::vector<std::byte> dg = encodeSnapshot(worldAt(10, {1, 2}), k_lean, 0);
     dg.resize(dg.size() - 5);
     EXPECT_THROW((void)baselines.decode(dg), std::runtime_error);
+}
+
+// --- per-viewer snapshots ---
+
+using Owner = std::optional<std::uint64_t>;
+
+/// \brief worldAt with every agent's owner-only fields set (prev_position behind position,
+///   drains, an aim target that moves with the agent), so public and owner forms differ.
+WorldState ownedWorldAt(int tick, std::vector<std::uint64_t> const& ids) {
+    WorldState w = worldAt(tick, ids);
+    for (PlayerState& a : w.agents) {
+        a.live.body.prev_position = Vec3Point<ExactLength>{
+            a.live.body.position.x - 20 * mm, a.live.body.position.y, a.live.body.position.z};
+        a.live.body.ski_lock_drain_millis = 100 + tick;
+        a.live.body.jet_drain_millis = 400 + tick;
+        a.live.look.aim_target = Vec3Point<ExactLength>{
+            a.live.body.position.x + 5000 * mm, a.live.body.position.y, a.live.body.position.z};
+    }
+    return w;
+}
+
+WorldState onlyAgent(PlayerState const& a) {
+    WorldState w;
+    w.agents.push_back(a);
+    return w;
+}
+
+std::vector<std::byte> rawPerViewer(WorldState const& w, SnapshotSections m, Owner owner,
+                                    std::uint64_t actions_received) {
+    return encodeSerializedSnapshot(
+        serializeWorldState(w, m | SnapshotSections::k_per_viewer, nullptr, owner),
+        actions_received);
+}
+
+std::vector<std::byte> perViewerDelta(WorldState const& w0, Owner owner0, WorldState const& w1,
+                                      Owner owner1, SnapshotSections m,
+                                      std::uint64_t actions_received) {
+    SnapshotSections const pv = m | SnapshotSections::k_per_viewer;
+    return encodeDeltaSnapshot(tickNs(w0),
+                               encodeRecordDelta(snapshotRecords(w0, pv, nullptr, owner0),
+                                                 snapshotRecords(w1, pv, nullptr, owner1)),
+                               actions_received);
+}
+
+/// \brief Expects `got` to be `viewedBy(want, owner)` with per-viewer `m` and `owner`.
+void expectViewedAs(std::optional<ReceivedSnapshot> const& got, WorldState const& want,
+                    SnapshotSections m, Owner owner, std::uint64_t actions_received) {
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(serializeWorldState(got->world, m), serializeWorldState(viewedBy(want, owner), m));
+    EXPECT_EQ(got->sections, m | SnapshotSections::k_per_viewer);
+    EXPECT_EQ(got->owner, owner);
+    EXPECT_EQ(got->actions_received, actions_received);
+}
+
+TEST(SnapshotBaselinesPerViewerTest, RawDecodeReportsTheOwnerAndTheViewedWorld) {
+    WorldState const w = ownedWorldAt(10, {1, 2, 3});
+    SnapshotBaselines const baselines;
+    expectViewedAs(baselines.decode(rawPerViewer(w, k_lean, 2, 4)), w, k_lean, 2, 4);
+    expectViewedAs(baselines.decode(rawPerViewer(w, SnapshotSections::k_full, std::nullopt, 4)), w,
+                   SnapshotSections::k_full, std::nullopt, 4);
+}
+
+TEST(SnapshotBaselinesPerViewerTest, NonPerViewerSnapshotsReportNoOwner) {
+    WorldState const w0 = worldAt(10, {1, 2});
+    WorldState const w1 = worldAt(15, {1, 2});
+    SnapshotBaselines baselines;
+    std::optional<ReceivedSnapshot> const raw = baselines.decode(encodeSnapshot(w0, k_lean, 5));
+    ASSERT_TRUE(raw.has_value());
+    EXPECT_EQ(raw->owner, std::nullopt);
+    baselines.remember(*raw);
+    std::optional<ReceivedSnapshot> const delta =
+        baselines.decode(deltaDatagram(w0, k_lean, w1, k_lean, 6));
+    ASSERT_TRUE(delta.has_value());
+    EXPECT_EQ(delta->owner, std::nullopt);
+}
+
+struct PerViewerDeltaCase {
+    char const* name;
+    Owner owner0;
+    Owner owner1;
+    std::vector<std::uint64_t> ids0;
+    std::vector<std::uint64_t> ids1;
+};
+
+class PerViewerDeltaTest : public ::testing::TestWithParam<PerViewerDeltaCase> {};
+
+TEST_P(PerViewerDeltaTest, RememberedRawBaseRebuildsTheViewedTarget) {
+    PerViewerDeltaCase const& c = GetParam();
+    WorldState const w0 = ownedWorldAt(10, c.ids0);
+    WorldState const w1 = ownedWorldAt(15, c.ids1);
+    SnapshotBaselines baselines;
+    std::optional<ReceivedSnapshot> const raw =
+        baselines.decode(rawPerViewer(w0, k_lean, c.owner0, 1));
+    ASSERT_TRUE(raw.has_value());
+    baselines.remember(*raw);
+    // The owner reported for the target: the requested owner when its agent exists there.
+    Owner const want_owner = c.owner1 && hasAgent(w1, *c.owner1) ? c.owner1 : std::nullopt;
+    expectViewedAs(baselines.decode(perViewerDelta(w0, c.owner0, w1, c.owner1, k_lean, 8)), w1,
+                   k_lean, want_owner, 8);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Classes, PerViewerDeltaTest,
+    ::testing::Values(PerViewerDeltaCase{"SameOwner", 2, 2, {1, 2, 3}, {1, 2, 3}},
+                      PerViewerDeltaCase{"FirstSpawn", std::nullopt, 2, {1, 3}, {1, 2, 3}},
+                      PerViewerDeltaCase{"Death", 2, 2, {1, 2, 3}, {1, 3}}),
+    [](::testing::TestParamInfo<PerViewerDeltaCase> const& info) { return info.param.name; });
+
+WorldInput movingJettingAiming(WorldState const& w, int t) {
+    WorldInput in;
+    for (PlayerState const& a : w.agents) {
+        PlayerInputState pi = botInput(t);
+        pi.controls.jet_held = true;
+        pi.controls.aim_target =
+            Vec3Point<ExactLength>{a.live.body.position.x + 5000 * mm, a.live.body.position.y,
+                                   a.live.body.position.z + 800 * mm};
+        in.agent_inputs.push_back(pi);
+    }
+    return in;
+}
+
+PlayerState const* agentById(WorldState const& w, std::uint64_t id) {
+    for (PlayerState const& a : w.agents) {
+        if (a.spawn.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+// Smoke: a client decodes a raw per-viewer snapshot for agent 3, remembers it, and rebuilds a
+// stepped world five ticks later from a per-viewer delta, keeping its own owner-only fields.
+TEST(SnapshotBaselinesPerViewerTest, ClientFollowsASteppedSixAgentWorldAsAgentThree) {
+    constexpr std::uint64_t k_me = 3;
+    GameMap const map = makeFlatMap();
+    WorldState w;
+    for (std::uint64_t id = 1; id <= 6; ++id) {
+        w.agents.push_back(makeAgent(1500.0 * static_cast<double>(id), 3000.0, id));
+    }
+    for (int t = 1; t <= 3; ++t) w = stepWorld(w, movingJettingAiming(w, t), map);
+    WorldState const first = w;
+    for (int t = 4; t <= 8; ++t) w = stepWorld(w, movingJettingAiming(w, t), map);
+    WorldState const second = w;
+    ASSERT_EQ(second.agents.size(), 6U);
+
+    SnapshotBaselines baselines;
+    std::optional<ReceivedSnapshot> const raw =
+        baselines.decode(rawPerViewer(first, k_lean, k_me, 1));
+    ASSERT_TRUE(raw.has_value());
+    EXPECT_EQ(raw->owner, Owner{k_me});
+    baselines.remember(*raw);
+    std::optional<ReceivedSnapshot> const got =
+        baselines.decode(perViewerDelta(first, k_me, second, k_me, k_lean, 2));
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(got->owner, Owner{k_me});
+    EXPECT_EQ(serializeWorldState(got->world, k_lean),
+              serializeWorldState(viewedBy(second, k_me), k_lean));
+
+    PlayerState const* mine = agentById(got->world, k_me);
+    PlayerState const* truth = agentById(second, k_me);
+    ASSERT_NE(mine, nullptr);
+    ASSERT_NE(truth, nullptr);
+    ASSERT_TRUE(truth->live.look.aim_target.has_value());
+    EXPECT_TRUE(mine->live.look.aim_target.has_value());
+    EXPECT_EQ(serializeWorldState(onlyAgent(*mine), k_lean),
+              serializeWorldState(onlyAgent(*truth), k_lean))
+        << "agent 3 keeps prev_position, drains and aim target";
 }
 
 }  // namespace
