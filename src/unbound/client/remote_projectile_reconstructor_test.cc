@@ -1249,7 +1249,7 @@ TEST(RemoteProjectileReconstructor, UnpublishedRoundWithALaterDespawnIsRemovedBy
     reconstructor.step(now, map, constraint, {}, {});
     EXPECT_TRUE(reconstructor.projectiles().empty());
     ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
-    EXPECT_LE(reconstructor.unseenEnded().front().end_tick, now);
+    EXPECT_EQ(reconstructor.unseenEnded().front().end_tick, now);
 }
 
 }  // namespace
