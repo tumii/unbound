@@ -241,8 +241,22 @@ std::vector<SpawnMarkerEntryData> GameHost::spawnMarkers() const {
         if (!joiner.spawn_marker) continue;
         std::uint8_t const team =
             joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
-        entries.push_back(
-            SpawnMarkerEntryData{joiner.agent_id.value_or(0), team, *joiner.spawn_marker});
+        entries.push_back(SpawnMarkerEntryData{joiner.agent_id.value_or(k_unspawned_agent_id), team,
+                                               *joiner.spawn_marker});
+    }
+    return entries;
+}
+
+std::vector<SpawnMarkerEntryData> GameHost::spawnMarkersFor(PeerId peer) const {
+    std::vector<SpawnMarkerEntryData> entries = spawnMarkers();
+    std::size_t index = m_local_spawn_marker ? 1 : 0;
+    for (Joiner const& joiner : m_joiners) {
+        if (!joiner.spawn_marker) continue;
+        if (joiner.peer == peer && !joiner.agent_id) {
+            entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(index));
+            break;
+        }
+        ++index;
     }
     return entries;
 }
@@ -1403,9 +1417,13 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         m_roster_dirty = false;
     }
     // Spawn markers on the same policy as the roster: on change immediately,
-    // plus the slow re-broadcast so a lost datagram heals.
+    // plus the slow re-broadcast so a lost datagram heals. The feed gets the
+    // full list; each joiner its own view of it.
     if (m_spawn_markers_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
-        broadcastAndFeed(encodeSpawnMarkers(spawnMarkers()));
+        feedRecord(encodeSpawnMarkers(spawnMarkers()));
+        for (Joiner const& joiner : m_joiners) {
+            m_link->sendTo(joiner.peer, encodeSpawnMarkers(spawnMarkersFor(joiner.peer)));
+        }
         m_spawn_markers_dirty = false;
     }
     // Stats scoreboard: broadcast on the same slow cadence (they change every
