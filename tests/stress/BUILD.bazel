@@ -71,9 +71,11 @@ cc_binary(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":stress_client",
+        ":traffic_tally",
         "//src/unbound/app:session",
         "//src/unbound/config",
         "//src/unbound/net",
+        "//src/unbound/net:fragment",
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
