@@ -312,6 +312,7 @@ inline constexpr MilliMeterI32 k_wrist_crossbow_hinge_standoff = 4 * mm;
 
 /// \brief A wrist crossbow half-limb's half span: each half-limb spans 88 mm from hinge to tip
 ///   (developer).
+/// \todo ISSUE 26-11-04-04 Side-arm look leftovers after the 23 cm side arms
 inline constexpr MilliMeterI32 k_wrist_crossbow_limb_half_span = 44 * mm;
 
 /// \brief A crossbow half-limb's half span: `k_wrist_crossbow_limb_half_span` for one bar,

@@ -1,6 +1,6 @@
 # Run log: short fix series (2026-11-03)
 
-Next: D23, O5
+Next: D23, O6
 
 Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-respawn, then match-rules-2-spawn-gate-and-flags; continued with decisions-closeout alone, then sim-rule-fixes beside oob-query-token, then the flag-events chain (1-origin; 2-wording beside 3-catch; 4a-longest-pass-stat; 4b-longest-pass-award), then beam-screen-edge, laser-hit-dot, grapple-aim-flight and info-page-graph-marks-and-suit-toggles.
 
@@ -41,6 +41,8 @@ Plans, in run order: wrist-laser-reload beside match-rules-1-scores-and-local-re
 - O3: Two ready plans claim the same playtest IDs: `PLAN-flag-physics-2-push-shares` and `PLAN-nits-sidearm-lengths` both name P-WPN-54 (the sidearm plan also P-WPN-55). I gave the laser dot P-WPN-56; the planner should renumber one of the two.
 
 - O4: Nits-sidearm-lengths stopped under its stop rule: with 23 cm side arms and 13 cm crossbow half-limbs, the light suit's open crossbow bar crosses the first-person view ray at pitch -72 to -36 degrees (`look_pitch_view_test`). Answered: "Shorter crossbow limbs"; the coder probes the largest half-limb length that clears.
+
+- O5: Nits-sidearm-lengths: at the longest passing half span (44 mm, half-limbs 88 mm) the light suit's open crossbow bar still reaches the crosshair at pitch -36 and -72 (clears the test by ~2 px; main had 39 mm). Answered: "Keep 44 mm"; filed as 26-11-04-04 (a).
 
 ## Plans
 
@@ -154,3 +156,8 @@ Checklist: STATUS touched (Rendering: faction flag meshes); issues touched (26-1
 The DEEP and MERC heavies' chin plates and the CORE heavy's chin dome are gone, so every heavy head shows only helmet and eyes, like its medium. No fix round; reviewer and critic mergeable (pixel diff: only the chin area changed). Taste: heavy and medium heads now match from the front; `deep.md`'s chin and lower-face plates wait for a later rebuild. Pre-existing, filed: CORE's eyes unlit and DEEP's chin guard not reading in the head shots.
 MERGED 007430e, 548 unit + 2 smoke.
 Checklist: STATUS unchanged (no bullet named the chin parts); issues touched (26-10-18-13 loses (c); 26-11-04-03 filed and linked in `helmet_style_mesh.hpp`); PLAYTEST touched (P-REN-64 added, P-REN-04's chin-guard clause dropped); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
+
+### nits-sidearm-lengths
+Side arms (pistol, shotgun, ball launcher, both wrist crossbows) are 23 cm long, and the wrist crossbow's half-limbs 88 mm hinge to tip (open bar 17.6 cm). The plan's 13 cm half-limbs failed `look_pitch_view_test` (the light suit's open bar in the view ray); on your word (O4, O5) the coder took the longest half span that passes. Its stop-rule probe and reading held: no fold overhang, hold rows unchanged with heavy residuals relisted, kernel hash unchanged (the sim spawn does not read the held muzzle). One must-fix in a new test (it pinned the plan's superseded box formula), fixed by the tester. Critic: side arms read well in hand, holstered and drawing; leftovers filed.
+MERGED e9f7a26, 548 unit + 2 smoke.
+Checklist: STATUS touched (Weapons bullet: side-arm and crossbow lengths and their cap); issues touched (26-11-04-04 side-arm look leftovers filed and linked at `k_wrist_crossbow_limb_half_span`); PLAYTEST touched (P-WPN-55 added); KEYS unchanged; MAP unchanged (constant inside an existing header); plan deleted; worktree and branch removed; no journals.
