@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/sync/snapshot_records.hpp"
@@ -59,7 +60,8 @@ inline constexpr std::int64_t k_max_wire_speed_mm_s = std::int64_t{1} << 31;
 ///   loadout (`AgentLoadout{}`). `k_full` is projectiles | explosions | deployables and does NOT
 ///   include `k_loadouts` (only the Welcome carries loadouts; `k_agent_loadouts` messages carry
 ///   later changes). `k_presentation` (replay only: the recorder sets it, the network never does):
-///   a `WorldPresentation` follows the rubber patches (see `serializeWorldState`).
+///   a `WorldPresentation` follows the rubber patches (see `serializeWorldState`). `k_per_viewer`
+///   (network only): each agent record starts with a form byte (see `serializeWorldState`).
 enum class SnapshotSections : std::uint8_t {
     k_agents_only = 0,
     k_projectiles = 0b0001,
@@ -68,6 +70,10 @@ enum class SnapshotSections : std::uint8_t {
     k_full = 0b0111,
     k_loadouts = 0b1000,
     k_presentation = 0b10000,
+    /// Per-viewer agent records: each agent record starts with a u8 form; 1 = owner form (the
+    /// record as without this bit), 0 = public form (the owner-only fields left out, see
+    /// publicAgentView). Only network snapshots set it.
+    k_per_viewer = 0b100000,
 };
 
 /// Bitwise union of two section masks.
@@ -114,27 +120,63 @@ enum class SnapshotSections : std::uint8_t {
 /// above), and a deployable's half extents are narrowed to i32 per axis (a value outside i32
 /// wraps; a non-positive decoded one throws), so their width alone keeps them inside
 /// k_max_wire_coordinate_mm.
-/// Equals `joinSnapshotRecords(snapshotRecords(state, sections, presentation))`.
+/// With `k_per_viewer` in `sections`, each agent record starts with `u8 form`: 1 for the agent
+/// whose agent_id equals `*owner`, followed by the record as without k_per_viewer; 0 for every
+/// other agent (every agent when `owner` is empty or names none), followed by the same fields in
+/// the same order minus `prev_position`, `ski_lock_drain_millis`, `jet_drain_millis` and
+/// `look.aim_target` (its presence byte and point). A public record is thus 33 bytes shorter than
+/// the owner record of the same agent without an aim target and 57 bytes shorter with one.
+/// Without k_per_viewer, `owner` is ignored and no form byte is written.
+/// Equals `joinSnapshotRecords(snapshotRecords(state, sections, presentation, owner))`.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
+/// \pre agent ids in `state.agents` are unique.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
                                            SnapshotSections sections = SnapshotSections::k_full,
-                                           WorldPresentation const* presentation = nullptr);
+                                           WorldPresentation const* presentation = nullptr,
+                                           std::optional<std::uint64_t> owner = std::nullopt);
 
 /// \brief serializeWorldState's bytes cut into keyed records.
-/// \detail For every input, `joinSnapshotRecords(snapshotRecords(state, sections, presentation))`
-///   equals `serializeWorldState(state, sections, presentation)`. `head` is every byte before the
-///   agent count (magic, version, sections, tick, next_deployable_id, flag_return_ns, slice).
-///   Records per section, in the state's vector order, each holding exactly the bytes
-///   serializeWorldState writes for that element: agents keyed by `spawn.agent_id`, projectiles by
-///   `spawn.id`, deployables by `spawn.id`; explosions, flags and rubber patches by their index in
-///   their vector (0, 1, ...). Projectiles, explosions and deployables have no records when
-///   `sections` lacks their bit, whatever `state` holds; agents, flags and rubber patches always
-///   have theirs. `tail` is the presentation's bytes when `sections` has `k_presentation`, else
-///   empty.
+/// \detail For every input, `joinSnapshotRecords(snapshotRecords(state, sections, presentation,
+///   owner))` equals `serializeWorldState(state, sections, presentation, owner)`. `head` is every
+///   byte before the agent count (magic, version, sections, tick, next_deployable_id,
+///   flag_return_ns, slice). Records per section, in the state's vector order, each holding exactly
+///   the bytes serializeWorldState writes for that element: agents keyed by `spawn.agent_id`,
+///   projectiles by `spawn.id`, deployables by `spawn.id`; explosions, flags and rubber patches by
+///   their index in their vector (0, 1, ...). Projectiles, explosions and deployables have no
+///   records when `sections` lacks their bit, whatever `state` holds; agents, flags and rubber
+///   patches always have theirs. `tail` is the presentation's bytes when `sections` has
+///   `k_presentation`, else empty. With k_per_viewer an agent record includes its form byte (owner
+///   form for `*owner`).
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
+/// \pre agent ids in `state.agents` are unique.
 [[nodiscard]] SnapshotRecords snapshotRecords(WorldState const& state,
                                               SnapshotSections sections = SnapshotSections::k_full,
-                                              WorldPresentation const* presentation = nullptr);
+                                              WorldPresentation const* presentation = nullptr,
+                                              std::optional<std::uint64_t> owner = std::nullopt);
+
+/// \brief `agent` as a viewer other than its owner receives it in a per-viewer snapshot: every
+///   field as given except the owner-only ones, which only the owner's own prediction reads:
+///   `live.body.prev_position` = `live.body.position`, `live.body.ski_lock_drain_millis` = 0,
+///   `live.body.jet_drain_millis` = 0, `live.look.aim_target` empty. Pure.
+[[nodiscard]] PlayerState publicAgentView(PlayerState agent);
+
+/// \brief `state` as a per-viewer snapshot for `owner` carries it: every agent whose `agent_id`
+///   differs from `*owner` (every agent when `owner` is empty) replaced by its publicAgentView;
+///   everything else as given. Pure.
+[[nodiscard]] WorldState viewedBy(WorldState state, std::optional<std::uint64_t> owner);
+
+/// \brief The owner-form record of the agent `agent_id` of `state` in a per-viewer snapshot with
+///   `sections`: key `agent_id`, bytes the form byte 1 followed by the agent's record as written
+///   without k_per_viewer (its loadout only when `sections` has k_loadouts); nullopt when no agent
+///   of `state` has that id.
+/// \detail Equals the agent's record in `snapshotRecords(state, sections | k_per_viewer, p,
+///   agent_id)` (any presentation `p`), so a host can serialize the public records once and put
+///   one owner record in per viewer. Takes the whole state, not the agent, so the contract does
+///   not depend on which state fields a record reads.
+/// \pre agent ids in `state.agents` are unique.
+[[nodiscard]] std::optional<SnapshotRecord> ownerAgentRecord(WorldState const& state,
+                                                             SnapshotSections sections,
+                                                             std::uint64_t agent_id);
 std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 
 /// Encodes one agent's input -- the per-connection input message (the
@@ -159,11 +201,14 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// bitmask that was present in the serialized data. If `presentation_out` is non-null, writes the
 /// decoded `WorldPresentation` when the data has `k_presentation`, an empty one otherwise; without
 /// `presentation_out` a carried presentation is decoded (and range-checked) and dropped.
+/// With k_per_viewer, a form-0 agent decodes as publicAgentView of what was written
+/// (prev_position = position, drains 0, no aim target). If `owner_out` is non-null, writes the
+/// agent_id of the form-1 agent, or empty when there is none or the data lacks k_per_viewer.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, a `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a
-/// negative decoded `AgentLive::vitals.spawn_hold_remaining_ns`,
-/// `overcharge_remaining_ns` or `jump_cooldown_remaining`, an
-/// out-of-range team byte (the `checkedTeam` check shared by
+/// count, an agent form byte other than 0/1 or a second form-1 agent record (k_per_viewer), a
+/// `AgentSpawn::suit_type` byte >= `toUnderlying(suit::SuitType::k_count)`, a negative decoded
+/// `AgentLive::vitals.spawn_hold_remaining_ns`, `overcharge_remaining_ns` or
+/// `jump_cooldown_remaining`, an out-of-range team byte (the `checkedTeam` check shared by
 /// `AgentSpawn::team_id`, `DeployableSpawn::team_id` and
 /// `ProjectileSpawn::owner_team`), a `AgentLive::look.aim_target` presence byte other than 0/1,
 /// a `AgentLive::look.laser_mark` presence byte other than 0/1,
@@ -192,7 +237,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// hostile/corrupt input and never trusts a wire-supplied count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr,
-                                 WorldPresentation* presentation_out = nullptr);
+                                 WorldPresentation* presentation_out = nullptr,
+                                 std::optional<std::uint64_t>* owner_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version, a truncated buffer, an implausible count, an
 ///   agent input whose decisions tag is neither 0 (intents) nor 1 (action list), a controls
 ///   aim-target presence byte other than 0/1, a present
