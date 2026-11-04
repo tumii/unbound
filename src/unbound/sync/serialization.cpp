@@ -1155,48 +1155,68 @@ WorldPresentation getPresentation(Reader& r) {
 
 }  // namespace
 
-std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections,
-                                           WorldPresentation const* presentation) {
-    Bytes b;
-    b.reserve(96 + state.agents.size() * 200 + state.projectiles.size() * 112 +
-              state.explosions.size() * 48);
-    putU32(b, k_world_state_magic);
-    putU8(b, k_snapshot_format_version);
-    putU8(b, static_cast<std::uint8_t>(sections));
-    putTick(b, state.tick);
-    putU64(b, state.next_deployable_id);
-    putNanos(b, state.rules.flag_return_ns);
-    putSlice(b, state.rules.slice);
-    putU32(b, static_cast<std::uint32_t>(state.agents.size()));
+SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sections,
+                                WorldPresentation const* presentation) {
+    SnapshotRecords records;
+    Bytes& head = records.head;
+    putU32(head, k_world_state_magic);
+    putU8(head, k_snapshot_format_version);
+    putU8(head, static_cast<std::uint8_t>(sections));
+    putTick(head, state.tick);
+    putU64(head, state.next_deployable_id);
+    putNanos(head, state.rules.flag_return_ns);
+    putSlice(head, state.rules.slice);
+    auto section = [&records](RecordSection s) -> std::vector<SnapshotRecord>& {
+        return records.sections[static_cast<std::size_t>(s)];
+    };
     bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
-    for (PlayerState const& a : state.agents) putPlayer(b, a, with_loadouts);
+    for (PlayerState const& a : state.agents) {
+        SnapshotRecord& r = section(RecordSection::k_agents).emplace_back();
+        r.key = a.spawn.agent_id;
+        putPlayer(r.bytes, a, with_loadouts);
+    }
     if (hasSection(sections, SnapshotSections::k_projectiles)) {
-        putU32(b, static_cast<std::uint32_t>(state.projectiles.size()));
-        for (ProjectileState const& p : state.projectiles) putProjectile(b, p);
-    } else {
-        putU32(b, 0);
+        for (ProjectileState const& p : state.projectiles) {
+            SnapshotRecord& r = section(RecordSection::k_projectiles).emplace_back();
+            r.key = p.spawn.id;
+            putProjectile(r.bytes, p);
+        }
     }
     if (hasSection(sections, SnapshotSections::k_explosions)) {
-        putU32(b, static_cast<std::uint32_t>(state.explosions.size()));
-        for (Explosion const& e : state.explosions) putExplosion(b, e);
-    } else {
-        putU32(b, 0);
+        for (std::size_t i = 0; i < state.explosions.size(); ++i) {
+            SnapshotRecord& r = section(RecordSection::k_explosions).emplace_back();
+            r.key = i;
+            putExplosion(r.bytes, state.explosions[i]);
+        }
     }
     if (hasSection(sections, SnapshotSections::k_deployables)) {
-        putU32(b, static_cast<std::uint32_t>(state.deployables.size()));
-        for (DeployableState const& d : state.deployables) putDeployable(b, d);
-    } else {
-        putU32(b, 0);
+        for (DeployableState const& d : state.deployables) {
+            SnapshotRecord& r = section(RecordSection::k_deployables).emplace_back();
+            r.key = d.spawn.id;
+            putDeployable(r.bytes, d);
+        }
     }
     // Flags ride EVERY snapshot, lean or full alike -- not gated by any SnapshotSections bit,
     // since a carried flag moves every tick and a joined client must see it without asking for
     // the heavier sections.
-    putU32(b, static_cast<std::uint32_t>(state.flags.size()));
-    for (FlagState const& f : state.flags) putFlag(b, f);
-    putU32(b, static_cast<std::uint32_t>(state.rubber_patches.size()));
-    for (RubberPatch const& patch : state.rubber_patches) putRubberPatch(b, patch);
-    if (hasSection(sections, SnapshotSections::k_presentation)) putPresentation(b, *presentation);
-    return b;
+    for (std::size_t i = 0; i < state.flags.size(); ++i) {
+        SnapshotRecord& r = section(RecordSection::k_flags).emplace_back();
+        r.key = i;
+        putFlag(r.bytes, state.flags[i]);
+    }
+    for (std::size_t i = 0; i < state.rubber_patches.size(); ++i) {
+        SnapshotRecord& r = section(RecordSection::k_rubber_patches).emplace_back();
+        r.key = i;
+        putRubberPatch(r.bytes, state.rubber_patches[i]);
+    }
+    if (hasSection(sections, SnapshotSections::k_presentation))
+        putPresentation(records.tail, *presentation);
+    return records;
+}
+
+std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections,
+                                           WorldPresentation const* presentation) {
+    return joinSnapshotRecords(snapshotRecords(state, sections, presentation));
 }
 
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
