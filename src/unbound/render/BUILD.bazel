@@ -1449,6 +1449,25 @@ cc_test(
     ],
 )
 
+# Each faction's flag model (buildFlagMesh) and the skin and glow it is drawn with. Pure.
+cc_library(
+    name = "flag_mesh",
+    srcs = ["flag_mesh.cpp"],
+    hdrs = ["flag_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":glow_tuning",
+        ":loft_mesh",
+        ":mail_pattern",
+        ":plate_mesh",
+        ":suit_mesh",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+    ],
+)
+
 # The loft builders (LoftRing, buildLoft, buildFacetedLoft), kept out of suit_mesh so the thruster
 # mounts can use them without a cycle.
 cc_library(
@@ -2047,6 +2066,7 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":faction_style",
+        ":flag_mesh",
         ":fov",
         ":glow",
         ":glow_tuning",
@@ -3183,6 +3203,23 @@ cc_test(
     srcs = ["present_mode_test.cc"],
     deps = [
         ":present_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Each faction's flag mesh against its stated bounds and marks, and the skin and glow mappings.
+cc_test(
+    name = "flag_mesh_test",
+    srcs = ["flag_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":flag_mesh",
+        ":glow_tuning",
+        ":mail_pattern",
+        "//unbound/common:units",
+        "//unbound/game:flag",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
