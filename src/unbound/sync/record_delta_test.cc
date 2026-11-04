@@ -821,6 +821,7 @@ TEST(AgentEntryCodingTest, OutsideThePredictionWindowTheMovedAgentCostsMore) {
     }
 }
 
+// ISSUE 26-11-04-07 Field-residual coding tests that may not exercise what they name
 TEST(AgentEntryCodingTest, FieldResidualsWrapAroundTheFieldWidth) {
     PlayerState a = movingAgent(k_pos0);
     a.live.slots.magazine_rounds[0] = 255;
