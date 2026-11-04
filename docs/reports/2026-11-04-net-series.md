@@ -84,7 +84,7 @@ MERGED a731b05, 554 unit + 2 smoke tests.
 
 - STATUS: touched: Netcode and prediction, snapshots bullet (per-viewer forms, bandwidth).
 - issues: unchanged: none.
-- PLAYTEST: unchanged: P-NET-24 covers the real-link check.
+- PLAYTEST: touched: P-NET-25 (added after the docs commit; first missed).
 - KEYS: unchanged: no bindings.
 - MAP: touched: sync entry (per-viewer forms), server entry (per-viewer record-delta snapshots).
 - plan file: deleted.
