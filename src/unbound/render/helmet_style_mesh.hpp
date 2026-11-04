@@ -22,8 +22,8 @@ inline constexpr double k_core_chin_taper_share = 0.6;
 ///   width (`helmet_half.right + inflation - plate_thickness`), on the head's side, as in the
 ///   concept art. Engineering (tuned in playtest).
 inline constexpr double k_core_dome_right_share = 0.85;
-/// \brief A `k_twin_domes` dome's radius as a share of `helmet_half.right`; the chin dome's gap
-///   below the lower eye caps it. Engineering (tuned in playtest).
+/// \brief A `k_twin_domes` dome's radius as a share of `helmet_half.right`.
+///   Engineering (tuned in playtest).
 inline constexpr double k_core_dome_radius_share = 0.48;
 /// \brief How far a dome stands out of the unsocketed shell, as a share of its radius. Engineering
 ///   (tuned in playtest).
