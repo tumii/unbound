@@ -208,6 +208,25 @@ cc_test(
     ],
 )
 
+# encodeRecordDeltaParts and joinRecordParts.
+cc_test(
+    name = "record_delta_parts_test",
+    srcs = ["record_delta_parts_test.cc"],
+    deps = [
+        ":record_delta",
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "serialization",
     srcs = ["serialization.cpp"],
