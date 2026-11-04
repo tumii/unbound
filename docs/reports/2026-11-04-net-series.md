@@ -24,3 +24,24 @@ MERGED cabb4be, 550 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-2-delta-every-snapshot
+
+Every non-first cadence snapshot, lean or full, goes out as a record delta against the joiner's newest acked tick from one shared host ring of 64 (raw when no usable base or not shorter); clients decode through `net/snapshot_baselines`; issue 26-08-04-08 closed. Stress probe (32 clients, 15 s, `drop`): server out 163,920 KB → 50,053 KB (0.31×). Reviewer found no defects; one gap-closing round (bodiless joiners still get snapshots, stale ack Doxygen, BUILD order) plus tightened tests; no reviewer rerun after it (Doxygen and BUILD only, diff read by the orchestrator).
+
+MERGED e7d371f, 552 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet.
+- issues: touched: 26-08-04-08 deleted by the coder; no code link dangles (only plans mention it).
+- PLAYTEST: touched: P-NET-24.
+- KEYS: unchanged: no bindings.
+- MAP: touched: net entry lists `snapshot_baselines.hpp`.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+## Points of attention
+
+- The net-2 probe command's `--map maps/drop.fpsmap` does not load from a worktree root; `bazel-bin/maps/drop.fpsmap` does. Later net plans that cite the probe should use that path.
+- Both plans' reviewers rated them mergeable at first pass; every extra round was a Doxygen contract gap the tester's closure tests or the reviewer found. Header-only rounds were cheap (one to two minutes each).
+- `.claude/worktrees/` holds about 90 stale `agent-*` directories that are not registered worktrees (sandbox mount leftovers); they are worth a manual cleanup.
