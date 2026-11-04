@@ -361,5 +361,45 @@ TEST(SnapshotBaselinesPerViewerTest, ClientFollowsASteppedSixAgentWorldAsAgentTh
         << "agent 3 keeps prev_position, drains and aim target";
 }
 
+// --- Expiry ticks (k_expiry_ticks) ---
+
+/// \brief ownedWorldAt with running countdowns that expire on the same ticks whatever `tick`:
+///   a jump cooldown and the current slot's cooldown at full rate, slot 1's at half rate.
+WorldState expiringWorldAt(int tick, std::vector<std::uint64_t> const& ids) {
+    WorldState w = ownedWorldAt(tick, ids);
+    std::int64_t const left = (40 - tick) * k_test_tick_ns;
+    for (PlayerState& a : w.agents) {
+        a.live.slots.current = 0;
+        a.live.body.jump_cooldown_remaining = left * ns;
+        a.live.slots.cooldown_remaining[0] = left * ns;
+        a.live.slots.cooldown_remaining[1] = (left / 2) * ns;
+    }
+    return w;
+}
+
+TEST(SnapshotBaselinesExpiryTicksTest, RememberedRawExpiryTickSnapshotIsTheBaseOfADelta) {
+    SnapshotSections const xt = SnapshotSections::k_expiry_ticks;
+    for (SnapshotSections const m : {k_lean, SnapshotSections::k_full}) {
+        SnapshotSections const bits = m | SnapshotSections::k_per_viewer | xt;
+        WorldState const w0 = expiringWorldAt(10, {1, 2, 3});
+        WorldState const w1 = expiringWorldAt(15, {1, 2, 3});
+        SnapshotBaselines baselines;
+        std::optional<ReceivedSnapshot> const raw = baselines.decode(
+            encodeSerializedSnapshot(serializeWorldState(w0, bits, nullptr, 2), 4));
+        ASSERT_TRUE(raw.has_value());
+        EXPECT_EQ(raw->sections, bits);
+        baselines.remember(*raw);
+        std::optional<ReceivedSnapshot> const got = baselines.decode(
+            encodeDeltaSnapshot(tickNs(w0),
+                                encodeRecordDelta(snapshotRecords(w0, bits, nullptr, 2),
+                                                  snapshotRecords(w1, bits, nullptr, 2)),
+                                5));
+        ASSERT_TRUE(got.has_value());
+        EXPECT_EQ(got->sections, bits);
+        EXPECT_EQ(got->owner, Owner{2});
+        EXPECT_EQ(serializeWorldState(got->world, m), serializeWorldState(viewedBy(w1, 2), m));
+    }
+}
+
 }  // namespace
 }  // namespace unbound
