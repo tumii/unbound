@@ -100,7 +100,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - The HUD is data: `hud_element_1..64`, grammar in `render/hud_layout.hpp`; the shipped layout is `configs/default.hud.cfg` (`defaultHudLines()` is only the schema seed); hot-reloaded. `configs/default.hud.cfg` is overlap-free at every logical viewport from 1280x720.
 - UI scale: `render/ui_scale.hpp`. Crosshairs: `configs/<name>.crosshair.cfg`, most specific group wins.
 - Enemy information (`visibility/knowledge.hpp`, client-local worker) decides what is drawn of enemies; teammates, spectators and replays see all.
-- Join funnel (`ui/join_flow.hpp`): team -> loadout -> spawn; `canRequestSpawn` is the one gate; the spawn screen's panel column is `ui/funnel_panels.hpp`.
+- Join funnel (`ui/join_flow.hpp`): team -> loadout -> spawn; `canRequestSpawn` is the one gate; the spawn screen's panel column is `ui/funnel_panels.hpp`. Spawn reservations: the host lists a joiner without a body under `k_unspawned_agent_id` (drawn as grey "player") and sends each joiner `spawnMarkersFor` its peer (its own unspawned entry left out; the record feed gets the full list); a pick is refused next to any marker but the view's own real agent id, and a joiner without an id draws its own remembered pick.
 - Menus: in-game config menu (`app/config_menu.*`, schema-driven; some fields live-apply, the rest restart); voice menu `ui/voice_menu.hpp`. Frame pacing: `render/present_mode.hpp`, `shell/frame_pacing.hpp`.
 
 ### Audio
