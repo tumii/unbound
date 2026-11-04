@@ -2908,6 +2908,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // held parts and baselines are dead; an ordinary respawn keeps them
                         // (they still match the host's acks) and only skips ticks up to the
                         // Welcome's world.
+                        // ISSUE 26-11-04-12 An old-map snapshot part reordered past the map-change
+                        // Welcome is applied to the new map
                         if (was_reconnect || was_map_change) {
                             snapshot_intake.clear();
                             last_applied_snapshot_ns = -1;
