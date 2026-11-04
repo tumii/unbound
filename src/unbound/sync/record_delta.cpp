@@ -59,12 +59,12 @@ void putBody(Bytes& out, std::span<std::byte const> base, bool has_base,
     }
 }
 
-/// \brief The first record per key of one base section.
-std::unordered_map<std::uint64_t, SnapshotRecord const*> firstByKey(
+/// \brief The index of the first record per key of one base section.
+std::unordered_map<std::uint64_t, std::size_t> firstByKey(
     std::vector<SnapshotRecord> const& section) {
-    std::unordered_map<std::uint64_t, SnapshotRecord const*> first;
+    std::unordered_map<std::uint64_t, std::size_t> first;
     first.reserve(section.size());
-    for (SnapshotRecord const& r : section) first.try_emplace(r.key, &r);
+    for (std::size_t i = 0; i < section.size(); ++i) first.try_emplace(section[i].key, i);
     return first;
 }
 
@@ -132,6 +132,15 @@ class DeltaReader {
         return out;
     }
 
+    /// \brief Counts `n` rebuilt bytes (record bytes or record objects) against
+    /// k_max_rebuilt_snapshot_bytes.
+    /// \throws std::runtime_error when the running total would exceed it.
+    void countRebuilt(std::size_t n) {
+        if (n > k_max_rebuilt_snapshot_bytes - m_rebuilt)
+            throw std::runtime_error("record delta: rebuilt snapshot too large");
+        m_rebuilt += n;
+    }
+
    private:
     /// \brief Reads a nibble extension and returns 15 plus it.
     /// \throws std::runtime_error when the extension alone exceeds `left` (so the sum cannot
@@ -140,14 +149,6 @@ class DeltaReader {
         std::uint64_t const ext = varint();
         if (ext > left) throw std::runtime_error("record delta: token past record end");
         return k_nibble_ext + ext;
-    }
-
-    /// \brief Counts `n` rebuilt bytes against k_max_rebuilt_snapshot_bytes.
-    /// \throws std::runtime_error when the running total would exceed it.
-    void countRebuilt(std::size_t n) {
-        if (n > k_max_rebuilt_snapshot_bytes - m_rebuilt)
-            throw std::runtime_error("record delta: rebuilt snapshot too large");
-        m_rebuilt += n;
     }
 
     std::vector<std::byte> const& m_delta;
@@ -170,7 +171,7 @@ std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base,
             if (it == first.end())
                 putBody(out, {}, false, r.bytes);
             else
-                putBody(out, it->second->bytes, true, r.bytes);
+                putBody(out, base.sections[s][it->second].bytes, true, r.bytes);
         }
     }
     putBody(out, base.tail, true, target.tail);
@@ -187,6 +188,7 @@ SnapshotRecords decodeRecordDelta(SnapshotRecords const& base,
         std::uint64_t const count = r.varint();
         if (count > r.remaining() / 2) throw std::runtime_error("record delta: section count");
         auto& section = out.sections[s];
+        r.countRebuilt(static_cast<std::size_t>(count) * sizeof(SnapshotRecord));
         section.reserve(static_cast<std::size_t>(count));
         for (std::uint64_t i = 0; i < count; ++i) {
             SnapshotRecord& rec = section.emplace_back();
@@ -195,7 +197,7 @@ SnapshotRecords decodeRecordDelta(SnapshotRecords const& base,
             if (it == first.end())
                 rec.bytes = r.body({}, false);
             else
-                rec.bytes = r.body(it->second->bytes, true);
+                rec.bytes = r.body(base.sections[s][it->second].bytes, true);
         }
     }
     out.tail = r.body(base.tail, true);
