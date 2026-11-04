@@ -1,6 +1,6 @@
 # Net series (2026-11-04)
 
-Next: D8, O4
+Next: D9, O4
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
@@ -13,6 +13,7 @@ Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot
 - D5: net-16 merged with acceptance 5(b) (64-client Budget at most 36.2 %) unmet: an interleaved A/B on `main` before and after the merge, built from the same tree and run back to back, gave base 38.7 % / 39.8 % and net-16 40.3 % / 38.4 % (the 64 clients load the machine themselves); the bar from net-12's tree is not reachable on today's `main`, and net-16 adds nothing measurable. Runs in `generated/net16-ab/`.
 - D6: net-17's plan stamps every snapshot-revealed shield block at the client's present, which re-flashes a block the prediction already showed (P-NET-11's over-correction); round 1 keeps the predicted stamp for a shield block a predicted step already sampled and stamps only unpredicted ones at present.
 - D7: the minimap plan ran without the art critic: its changed path (a followed agent's heading) needs a follow camera the scene viewer lacks; one 1080p ego HUD shot (`generated/sv/minimap/ego/`) checked by the orchestrator showed the ego's heading tick and FOV rays as before; the follow check went to P-NET-30.
+- D8: spawn-reservation-identity and remote-short-rounds ran without the art critic: both visible changes need a networked join (a joiner's spawn screen; remote rounds shorter than the event delay), which the scene viewer cannot stage; checks in P-FUNNEL-15 and P-NET-33.
 
 ## Open points (for the developer)
 
@@ -408,6 +409,21 @@ MERGED cd95edb, 570 unit + 2 smoke tests.
 - PLAYTEST: touched: P-NET-32 (with a reconnect).
 - KEYS: unchanged: no bindings.
 - MAP: touched: net entry (`welcome.hpp`).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
+
+### PLAN-spawn-reservation-identity (beside remote-short-rounds)
+
+Unspawned joiners' reservations carry `k_unspawned_agent_id`, each joiner gets `spawnMarkersFor` its peer, the spawn-pick check skips only the view's own real id and an id-less joiner draws its remembered pick; `FunnelState::local_agent_id` removed (a reader in `app/main.cpp` the plan missed now uses the view's id); issue 26-10-18-00 closed. Mergeable at first review, no defects; the tester added the reviewer's two-unspawned-joiners case before merge (not a fix round); nits: `spawnMarkersFor` removes by list position (guarded by that test), a `funnel.hpp` Doxygen indent. No critic (D8).
+
+MERGED 24ba3ff, 570 unit + 2 smoke tests.
+
+- STATUS: touched: Menus and funnel, join funnel bullet (reservation identities).
+- issues: touched: 26-10-18-00 deleted by the coder, no link dangles; 26-10-17-16 (g) loses the removed `local_agent_id` clause.
+- PLAYTEST: touched: P-FUNNEL-15.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.

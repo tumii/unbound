@@ -75,11 +75,6 @@ struct FunnelState {
     /// SpawnPickRefusal::k_outside_zone; cleared by an accepted map press, by leaveSpawnPicks and
     /// by endFunnelFrame while app_mode is k_playing. Drives the spawn veil.
     std::optional<std::int64_t> spawn_veil_at_ns;
-    /// This client's own agent id as last seen with a body: its own spawn reservation never
-    /// refuses its pick.
-    /// \todo ISSUE 26-10-18-00 The funnel's local agent id is 0 on a remote client that has not
-    /// spawned
-    std::uint64_t local_agent_id = k_ego_agent_id;
     /// The spawn screen re-picks the next spawn for a live body (opened by M): a confirm there
     /// only reserves, the body is untouched.
     bool map_edit_mode = false;
@@ -144,8 +139,8 @@ struct FunnelAppEffects {
 
 /// \brief The client's half of the spawn-refusal rule for `point` (render mm): sets
 ///   spawn_pick_refused to spawnPickRefusal against pickingTeam, the view's zone owners and every
-///   spawn marker of the view except the local agent's own, at sessionReservationDistanceMm;
-///   returns whether it is k_none.
+///   spawn marker of the view except one whose agent_id equals `in.view->local.agent_id` (none is
+///   skipped while that is empty), at sessionReservationDistanceMm; returns whether it is k_none.
 /// \pre `in.view`, `in.config`, `in.session` and `context.map` are non-null.
 [[nodiscard]] bool acceptSpawnPick(FunnelState& state, FrameInputs const& in,
                                    FunnelContext const& context, Vec3d const& point);
