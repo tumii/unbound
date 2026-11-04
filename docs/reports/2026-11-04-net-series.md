@@ -13,6 +13,7 @@ Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot
 ## Open points (for the developer)
 
 - O1: `k_fields` doubles the host tick at 64 clients (Budget 35.7 % → 78.7 %, A/B on the same harness) for about 6 % less server out; the plan's rule (run a only) did not fire. Recommendation: plan the host memo of public entries (issue 26-11-04-08) before net-12, and key such rules on the 64-client run too. Answered: the developer chose the memo; net-12 brought the 64-client Budget to 34.2 %.
+- O2: three old worktree branches with unmerged commits and no worktree remain: `worktree-agent-a2aa7e849b5fbe2c9` (15 commits, switch review round 1, 3 weeks old), `worktree-agent-a5221ce7ec4ba9cdf` (4, PLAN-pack-mounts steps 1-2), `worktree-agent-aafe7bf045ed5da98` (2, PLAN-held-arm-reach steps 1-2). Not from this series; left in place since deleting them needs `-D`. Keep or delete?
 
 ## Plans
 
