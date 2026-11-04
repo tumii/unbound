@@ -45,3 +45,18 @@ MERGED e7d371f, 552 unit + 2 smoke tests.
 - The net-2 probe command's `--map maps/drop.fpsmap` does not load from a worktree root; `bazel-bin/maps/drop.fpsmap` does. Later net plans that cite the probe should use that path.
 - Both plans' reviewers rated them mergeable at first pass; every extra round was a Doxygen contract gap the tester's closure tests or the reviewer found. Header-only rounds were cheap (one to two minutes each).
 - `.claude/worktrees/` holds about 90 stale `agent-*` directories that are not registered worktrees (sandbox mount leftovers); they are worth a manual cleanup.
+
+### PLAN-net-3-per-viewer-records
+
+A new section bit `k_per_viewer` gives each agent record a form byte: the owner's record whole, everyone else's without `prev_position`, the two drains and `aim_target`; `publicAgentView`, `viewedBy`, `ownerAgentRecord`, owner in and out through serialization, `decodeSnapshot` and `SnapshotBaselines`. Nothing sends it yet (net-4); bytes without the bit are unchanged, version 75, kernel hash kept. 32-agent delta 1391 → 1007 bytes with no owner. Mergeable at first review, no fix round; nits: a raw-pointer test helper, the crowd test in a new `per_viewer_test.cc` rather than the plan's named files, and the plan's death-case line should read "owner empty".
+
+MERGED 005a427, 553 unit + 2 smoke tests.
+
+- STATUS: unchanged: nothing on the wire changes until net-4, which updates the snapshots bullet.
+- issues: unchanged: none filed or closed.
+- PLAYTEST: unchanged: none in the plan.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no new header or target outside existing sync and net entries (`per_viewer_test` is a test).
+- plan file: held: the developer has an uncommitted edit to it; delete once they confirm.
+- worktree and branch: removed.
+- journals: none.
