@@ -160,6 +160,11 @@ struct SceneOverlays {
     /// ui::k_spawn_veil_max_alpha, when spawn_veil_at_ns is set. Else 0.
     float spawn_zone_veil = 0.0F;
     std::vector<std::uint8_t> spawn_zone_effective_teams;
+    /// One marker per entry of the view's spawn_markers (roster colours and name by agent id, else
+    /// grey "player"; an exclusion ring when on the picking team's side), plus the local player's
+    /// own funnel.remembered_spawn (config colours and name, no ring) while not playing, when
+    /// session->local_play or the view's local.agent_id is empty (an unspawned joined client, whose
+    /// own reservation the host leaves out of its list).
     std::vector<SpawnMarker> spawn_markers;
     std::vector<CourseMarker> course_markers;
     std::vector<CourseProp> course_props;

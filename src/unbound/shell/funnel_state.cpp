@@ -39,7 +39,7 @@ bool acceptSpawnPick(FunnelState& state, FrameInputs const& in, FunnelContext co
     std::vector<SpawnPoint> reservations;
     reservations.reserve(view.spawn_markers->size());
     for (SpawnMarkerTag const& m : *view.spawn_markers) {
-        if (m.agent_id == state.local_agent_id) continue;
+        if (view.local.agent_id && m.agent_id == *view.local.agent_id) continue;
         reservations.push_back(SpawnPoint{m.origin.x, m.origin.y, m.team_id});
     }
     std::vector<std::uint8_t> const zone_owners = view.match.zone_owners;
