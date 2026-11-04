@@ -228,10 +228,9 @@ void StressClient::flushUp() {
     }
 }
 
-void StressClient::recordSnapshot(std::vector<std::byte> const& datagram, MessageType type,
-                                  std::optional<SnapshotSections> sections,
-                                  std::optional<bool> part_has_base) {
-    auto const kind = static_cast<std::size_t>(snapshotKind(type, sections, part_has_base));
+void StressClient::recordSnapshot(std::vector<std::byte> const& datagram,
+                                  SnapshotKind snapshot_kind) {
+    auto const kind = static_cast<std::size_t>(snapshot_kind);
     TrafficTally& traffic = m_metrics.traffic;
     traffic.snapshot_sizes[kind].push_back(datagram.size());
     traffic.snapshot_datagrams[kind] +=
@@ -383,6 +382,13 @@ void StressClient::processDatagrams() {
                     std::uint32_t const generation = decodeWelcomeMapGeneration(datagram);
                     bool const new_generation = generation != m_event_generation;
                     m_event_generation = generation;
+                    // A new map restarts the host's clock and acks: held parts and baselines
+                    // are dead. Any other Welcome keeps them.
+                    if (new_generation) {
+                        m_intake.clear();
+                        m_tally_parts.clear();
+                        m_tally_records.clear();
+                    }
                     if (id == k_unspawned_agent_id) {
                         if (m_state == State::k_connecting) {
                             m_state = State::k_joining;
@@ -460,11 +466,12 @@ void StressClient::processDatagrams() {
                     try {
                         received = m_intake.baselines().decode(datagram);
                     } catch (std::exception const&) {
-                        recordSnapshot(datagram, type, std::nullopt);
+                        recordSnapshot(datagram, SnapshotKind::k_undecoded);
                         break;
                     }
-                    recordSnapshot(datagram, type,
-                                   received ? std::optional(received->sections) : std::nullopt);
+                    recordSnapshot(datagram,
+                                   snapshotKind(type, received ? std::optional(received->sections)
+                                                               : std::nullopt));
                     if (received) applyReceived(*received);
                     break;
                 }
@@ -475,15 +482,22 @@ void StressClient::processDatagrams() {
                     try {
                         header = decodeSnapshotPartHeader(datagram);
                     } catch (std::exception const&) {
-                        recordSnapshot(datagram, type, std::nullopt, false);
+                        recordSnapshot(datagram, SnapshotKind::k_undecoded);
                         break;
                     }
                     bool const has_base = header.base_tick_ns.has_value();
                     if (has_base) ++m_metrics.delta_snapshots_received;
-                    recordSnapshot(datagram, type, std::nullopt, has_base);
+                    recordSnapshot(datagram, snapshotKind(type, std::nullopt, has_base));
                     if (header.index == 0) traffic.parts_per_tick.push_back(header.count);
                     m_intake.add(datagram);
-                    if (m_config.tally) m_tally_parts[header.tick_ns].push_back(datagram);
+                    if (m_config.tally) {
+                        std::vector<std::vector<std::byte>>& held = m_tally_parts[header.tick_ns];
+                        bool const duplicate = std::ranges::any_of(
+                            held, [&header](std::vector<std::byte> const& part) {
+                                return decodeSnapshotPartHeader(part).index == header.index;
+                            });
+                        if (!duplicate) held.push_back(datagram);
+                    }
                     break;
                 }
 
