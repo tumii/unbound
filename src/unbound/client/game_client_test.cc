@@ -790,6 +790,36 @@ TEST(GameClientPresentationTest, APredictedHitKeepsItsStepsYawOverTheVelocityLos
     EXPECT_EQ(shown(client, k_remote).last_damage_yaw, *predicted);
 }
 
+// A shield block the client's own prediction sampled keeps its predicted stamp when the snapshot
+// revealing that hit arrives later (lagging, so present is past the hit).
+TEST(GameClientPresentationTest, APredictedShieldBlockKeepsItsStampWhenTheSnapshotRevealsIt) {
+    WorldState initial = twoAgents();
+    initial.agents[1].live.vitals.shield = 100;
+    for (ProjectileState const& p : roundsAt(initial.agents[1], 0, 100)) {
+        initial.projectiles.push_back(p);
+    }
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    WorldState baseline = nextSnapshotBase(client);
+    ASSERT_FALSE(agentIn(baseline, k_remote).live.vitals.last_damage)
+        << "test setup: the hit comes after the baseline";
+    client.applySnapshot(baseline);
+    std::optional<TickPoint> predicted;
+    WorldState snap;
+    for (int t = 0; t < 20 && !predicted; ++t) {
+        snap = nextSnapshotBase(client);
+        if (agentIn(snap, k_remote).live.vitals.last_damage.has_value()) {
+            predicted = shown(client, k_remote).last_shield_block;
+        }
+    }
+    ASSERT_TRUE(predicted.has_value()) << "test setup: a predicted step blocks with the shield";
+    ASSERT_LT(agentIn(snap, k_remote).live.vitals.shield, 100) << "test setup";
+    for (int t = 0; t < 4; ++t) (void)client.predict(PlayerInputState{});
+    TickPoint const present = client.tick();
+    ASSERT_NE(toNanos(present), toNanos(*predicted)) << "test setup: the snapshot lags";
+    client.applySnapshot(snap);
+    EXPECT_EQ(shown(client, k_remote).last_shield_block, predicted);
+}
+
 // ---- shared agent helpers ---------------------------------------------------------------------
 
 constexpr std::uint64_t k_local = 0;

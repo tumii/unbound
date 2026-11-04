@@ -169,7 +169,8 @@ TEST(ClientActionsTest, AnAppliedLateShotIsReplayedAtItsAppliedTick) {
     client.applySnapshot(w0);
 
     // Independently: from w0, the local agent applies each tick's other actions in time and the
-    // shot late at applied_at; the remote gets default controls and no actions.
+    // shot late at applied_at; the remote gets the controls its state carries and no actions --
+    // here default controls, since it never turned its view or held a key.
     WorldState expected = w0;
     for (PredictedTick const& t : ticks) {
         std::vector<AgentAction> actions;
