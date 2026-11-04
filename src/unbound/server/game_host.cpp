@@ -1118,6 +1118,7 @@ void GameHost::sendSnapshotTo(Joiner& joiner) {
             SnapshotRecords const base =
                 viewerRecords(sent_entry->full ? ring_entry->full : ring_entry->lean,
                               ring_entry->owners, sent_entry->viewer);
+            // ISSUE 26-11-04-08 Field-residual delta encoder doubles the host tick at 64 clients
             datagram = encodeDeltaSnapshot(
                 base_ns, encodeRecordDelta(base, target, AgentEntryCoding::k_fields),
                 actions_received);
