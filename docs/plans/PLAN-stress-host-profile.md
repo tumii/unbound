@@ -1,6 +1,6 @@
 # PLAN-stress-host-profile: where the host's tick goes, measured in the stress harness
 
-Status: ready
+Status: draft (parked by the developer: the design has `server:game_host` depend on `//unbound/profile`, which structural assertion 15 in `scripts/check_structural_deps.sh` forbids for every sim-side package, `//src/unbound/server/...` included; a revision needs another seam, e.g. a scope hook the harness fills, or the developer's word to narrow the assertion)
 Pair: low
 Backlog source: the netcode review in `PLAN-runway.md`. Developer, session 11-04e: the host must also run on a cheap machine (recorded, not blocking). Session 11-04h: "then the stress harness" profile, before any further cost plan.
 Concept sources: none (measurement tooling).

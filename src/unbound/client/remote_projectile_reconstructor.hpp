@@ -28,7 +28,6 @@ inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
 ///   from reliable fire events instead of sampling their positions from 20 Hz snapshots.
 /// \detail Gives full-rate, sub-tick-correct remote projectiles for presentation/effect-timing
 ///   ONLY -- damage/death stay server-authoritative.
-/// \todo ISSUE 26-09-26-08 Remote thrown flag, trail timing and short-lived remote rounds
 class RemoteProjectileReconstructor {
    public:
     /// \brief Creates a reconstructor with no tracked rounds that ignores the shots of

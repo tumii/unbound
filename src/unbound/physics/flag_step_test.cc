@@ -3610,5 +3610,128 @@ TEST(ResolveFlagTouchesCatchTest, AnOverchargedAgentTakesNothing) {
     EXPECT_TRUE(events.flags.empty());
 }
 
+// --- flagProjectileFromState ---
+
+// Every field of two flag projectiles the flag helpers set, compared one by one.
+void expectSameFlagProjectile(ProjectileState const& actual, ProjectileState const& expected) {
+    EXPECT_EQ(actual.spawn.id, expected.spawn.id);
+    EXPECT_EQ(actual.spawn.owner, expected.spawn.owner);
+    EXPECT_EQ(actual.spawn.owner_team, expected.spawn.owner_team);
+    EXPECT_EQ(actual.spawn.spawn_timestamp, expected.spawn.spawn_timestamp);
+    EXPECT_EQ(actual.spawn.weapon, expected.spawn.weapon);
+    EXPECT_QUANTITY_EQ(actual.live.position.x, expected.live.position.x);
+    EXPECT_QUANTITY_EQ(actual.live.position.y, expected.live.position.y);
+    EXPECT_QUANTITY_EQ(actual.live.position.z, expected.live.position.z);
+    EXPECT_QUANTITY_EQ(actual.live.prev_position.x, expected.live.prev_position.x);
+    EXPECT_QUANTITY_EQ(actual.live.prev_position.y, expected.live.prev_position.y);
+    EXPECT_QUANTITY_EQ(actual.live.prev_position.z, expected.live.prev_position.z);
+    EXPECT_QUANTITY_EQ(actual.live.velocity.x, expected.live.velocity.x);
+    EXPECT_QUANTITY_EQ(actual.live.velocity.y, expected.live.velocity.y);
+    EXPECT_QUANTITY_EQ(actual.live.velocity.z, expected.live.velocity.z);
+    EXPECT_EQ(actual.live.should_despawn, expected.live.should_despawn);
+    EXPECT_EQ(actual.live.motion, expected.live.motion);
+    EXPECT_QUANTITY_EQ(actual.live.armed_remaining_ns, expected.live.armed_remaining_ns);
+    EXPECT_EQ(actual.live.attached_agent, expected.live.attached_agent);
+    EXPECT_EQ(actual.live.left_map_at, expected.live.left_map_at);
+    EXPECT_EQ(actual.live.shockwave_hits, expected.live.shockwave_hits);
+}
+
+ProjectileState const* flagProjectileOf(WorldState const& world, std::size_t flag_index) {
+    std::uint64_t const id = flagProjectileId(flag_index, world.flags[flag_index].live.launches);
+    for (ProjectileState const& p : world.projectiles) {
+        if (p.spawn.id == id) return &p;
+    }
+    return nullptr;
+}
+
+// Right after launchFlagProjectile the helper rebuilds the very projectile it appended, every
+// field, from the flag state the launch left behind.
+TEST(FlagProjectileFromStateTest, RebuildsTheProjectileLaunchFlagProjectileAppended) {
+    WorldState world;
+    world.tick = tickFromNanos(37 * k_dt.numerical_value_in(ns));
+    world.flags = {homeFlag(1, 0.0, 0.0, 0.0), homeFlag(2, 9000.0, 0.0, 0.0)};
+    launchFlagProjectile(&world, 1, pointAt(1200.0, -300.0, 4000.0),
+                         Vec3<ExactSpeed>{1500 * mm / s, -700 * mm / s, 2500 * mm / s}, 2);
+    ProjectileState const* launched = flagProjectileOf(world, 1);
+    ASSERT_NE(launched, nullptr);
+
+    expectSameFlagProjectile(flagProjectileFromState(world, 1, 2), *launched);
+}
+
+// The centre sits straight above the flag's position by the k_flag body radius rounded to mm; id,
+// weapon, velocity, owner, team and timestamp come from the flag, the argument and the world.
+TEST(FlagProjectileFromStateTest, CentreIsTheFlagPositionRaisedByTheRoundedBodyRadius) {
+    WorldState world;
+    world.tick = tickFromNanos(12 * k_dt.numerical_value_in(ns));
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.live.phase = FlagPhase::k_flying;
+    flag.live.launches = 3;
+    flag.live.position = pointAt(500.0, 700.0, 2000.0);
+    flag.live.velocity = Vec3<ExactSpeed>{100 * mm / s, 0 * mm / s, -50 * mm / s};
+    world.flags = {flag};
+
+    ProjectileState const p = flagProjectileFromState(world, 0, 77);
+    ExactLength const r = exactLengthFromMm(std::llround(
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm)));
+    EXPECT_QUANTITY_EQ(p.live.position.x, flag.live.position.x);
+    EXPECT_QUANTITY_EQ(p.live.position.y, flag.live.position.y);
+    EXPECT_QUANTITY_EQ(p.live.position.z, flag.live.position.z + r);
+    EXPECT_QUANTITY_EQ(p.live.prev_position.x, p.live.position.x);
+    EXPECT_QUANTITY_EQ(p.live.prev_position.y, p.live.position.y);
+    EXPECT_QUANTITY_EQ(p.live.prev_position.z, p.live.position.z);
+    EXPECT_QUANTITY_EQ(p.live.velocity.x, flag.live.velocity.x);
+    EXPECT_QUANTITY_EQ(p.live.velocity.y, flag.live.velocity.y);
+    EXPECT_QUANTITY_EQ(p.live.velocity.z, flag.live.velocity.z);
+    EXPECT_EQ(p.spawn.id, flagProjectileId(0, 3));
+    EXPECT_EQ(p.spawn.weapon, weapon::WeaponType::k_flag_throw);
+    EXPECT_EQ(p.spawn.owner, 77u);
+    EXPECT_EQ(p.spawn.owner_team, 0u);
+    EXPECT_EQ(p.spawn.spawn_timestamp, world.tick);
+    EXPECT_EQ(p.live.motion, ProjectileMotion::k_free);
+}
+
+// A throw through stepWorld: the flag projectile the launch tick leaves in the world matches what
+// the helper builds from the flag the same tick leaves (advanceFlags mirrors the projectile into
+// the flag), with the thrower as owner and the launch tick as timestamp. prev_position is the one
+// field not compared: a throw takes its first kernel step on its launch tick
+// (launchFlagProjectile's \detail), so the stored prev_position is the launch point while the
+// helper's is the current centre.
+TEST(FlagProjectileFromStateTest, AServerThrowLeavesTheProjectileTheHelperBuildsFromTheFlag) {
+    GameMap const map = flatFloor();
+    WorldState world;
+    PlayerState thrower = agentAt(1, 0.0, 0.0, 0.0);
+    thrower.live.arm.item = ArmItem::k_flag;
+    thrower.live.arm.items_ready = 1;
+    world.agents = {thrower};
+    FlagState carried = homeFlag(2, 0.0, 0.0, 0.0);
+    carried.live.phase = FlagPhase::k_carried;
+    carried.live.holder = 1;
+    world.flags = {carried, homeFlag(1, 5000.0, 5000.0, 0.0)};
+
+    WorldInput input;
+    PlayerInputState held;
+    held.intents.throw_held = true;
+    held.controls.aim_target = pointAt(3000.0, 0.0, 3000.0);
+    input.agent_inputs = {held};
+    for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);
+    PlayerInputState released = held;
+    released.intents.throw_held = false;
+    input.agent_inputs = {released};
+
+    bool thrown = false;
+    for (int t = 0; t < 200 && !thrown; ++t) {
+        world = stepWorld(world, input, map);
+        thrown = world.flags[0].live.phase == FlagPhase::k_flying;
+    }
+    ASSERT_TRUE(thrown) << "test setup: the throw never left the carrier";
+
+    ProjectileState const* stored = flagProjectileOf(world, 0);
+    ASSERT_NE(stored, nullptr);
+    ProjectileState expected = flagProjectileFromState(world, 0, 1);
+    expected.live.prev_position = stored->live.prev_position;
+    expectSameFlagProjectile(*stored, expected);
+    EXPECT_EQ(stored->spawn.spawn_timestamp, world.tick) << "launched on this tick";
+}
+
 }  // namespace
 }  // namespace unbound
