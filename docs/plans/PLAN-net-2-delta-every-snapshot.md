@@ -15,9 +15,9 @@ Every snapshot after a joiner's first, lean or full, goes out as a record delta 
 ## Scope
 
 - In:
-  - `SnapshotBaselines` (new, `net`): the client's baseline store and delta rebuild, used by the joining client's session and by the stress client.
+  - `SnapshotBaselines` (new, `net`): the client's one decode path for raw and delta snapshots and its baseline store, used by the joining client's session and by the stress client. Both kinds go through `decode`, and `remember` takes what `decode` returned, so a later plan can add fields to the decoded snapshot (net-3: which agent was written in owner form) without touching either client.
   - `GameHost`: a shared ring of the last 64 cadence snapshots' records (lean and full per tick); per joiner only the ticks and kinds it was sent; an ack counts only for a tick that joiner was sent; every non-first cadence snapshot is a `k_delta_snapshot` against the joiner's newest acked tick when that tick is still held and the delta datagram is smaller, else a raw `k_snapshot`.
-  - The joining client (`app/session.cpp`) and the stress client (`tests/stress/stress_client.cpp`) rebuild deltas through `SnapshotBaselines` and ack every snapshot they apply.
+  - The joining client (`app/session.cpp`) and the stress client (`tests/stress/stress_client.cpp`) decode raw and delta snapshots through `SnapshotBaselines::decode`, and remember and ack every snapshot they apply.
   - `net/messages.hpp`: the delta datagram's Doxygen names the record delta.
   - Closes issue 26-08-04-08 (per-joiner baseline caches).
 - Out:
@@ -65,9 +65,10 @@ Every snapshot after a joiner's first, lean or full, goes out as a record delta 
 
 ### Client rule
 
-- `SnapshotBaselines::remember(world, sections)` after each applied snapshot (raw or rebuilt), with that snapshot's own decoded sections: the client's records for a tick then equal the host's records for the same tick and kind, because decoding and re-encoding is exact (the round-trip the existing `session.cpp:2722-2727` comment relies on). The ack follows as today.
-- `k_delta_snapshot`: `rebuild(datagram)`; `nullopt` skips the datagram as today; the result goes through the same `apply_authoritative` path as a raw snapshot.
+- `k_snapshot` and `k_delta_snapshot` both go through `SnapshotBaselines::decode(datagram)`; `nullopt` (a delta whose base is not held) skips the datagram as today; a value goes through one `apply_authoritative(ReceivedSnapshot const&)` path.
+- `apply_authoritative`, after applying (not for a snapshot it skips as older than the last applied), calls `remember(received)` and then acks as today. `remember` stores `snapshotRecords(world, sections)` with the snapshot's own decoded sections: the client's records for a tick then equal the host's records for the same tick and kind, because decoding and re-encoding is exact (the round-trip the existing `session.cpp:2722-2727` comment relies on).
 - A map change calls `clear()`.
+- "Full" is decided by bits, not by mask equality: `(sections & SnapshotSections::k_full) == SnapshotSections::k_full` in `apply_authoritative` (`session.cpp:2773`), in the local simulated-ping path (`session.cpp:1806`) and in the stress client (`stress_client.cpp:317`), which today compare `sections == SnapshotSections::k_full`. Same result for every mask sent today; plan net-4 adds a section bit to every network snapshot, and an equality test would then read every full as lean.
 
 ### Public API sketch
 
@@ -82,28 +83,32 @@ struct ReceivedSnapshot {
     std::uint64_t actions_received = k_every_action_received;
 };
 
-/// \brief The client's delta baselines: the records of the snapshots it applied, by tick, and the
-///   rebuild of a k_delta_snapshot against the one it names.
+/// \brief The client's snapshot decode and delta baselines: the records of the snapshots it
+///   remembered, by tick, and the decode of a raw or delta snapshot datagram.
 /// \detail Holds at most k_capacity ticks; remembering beyond that drops the oldest tick. Not
 ///   thread-safe; one per client session.
 class SnapshotBaselines {
    public:
-    /// \brief How many applied snapshots are kept: as many as the host's ring holds.
+    /// \brief How many snapshots are kept: as many as the host's ring holds.
     static constexpr std::size_t k_capacity = 64;
 
-    /// \brief Remembers `world` as the baseline of its tick: `snapshotRecords(world, sections)`.
-    /// \detail Replaces a baseline already held for `world.tick`; when this makes more than
-    ///   k_capacity, the baseline with the lowest tick is dropped.
-    /// \pre `sections` does not have `k_presentation` (the network never sends it).
-    void remember(WorldState const& world, SnapshotSections sections);
+    /// \brief Decodes a k_snapshot or k_delta_snapshot datagram.
+    /// \detail k_snapshot: `world` and `sections` as `decodeSnapshot`, `actions_received` as
+    ///   `decodeSnapshotActionsReceived`. k_delta_snapshot: nullopt when no baseline is held for
+    ///   its base tick (`decodeDeltaSnapshotBaseTick`); otherwise `world` and `sections` are
+    ///   `deserializeWorldState(joinSnapshotRecords(decodeRecordDelta(baseline, delta)))` and its
+    ///   sections, `actions_received` as `decodeDeltaSnapshotActionsReceived`. Remembers nothing.
+    /// \throws std::runtime_error when `datagram` is of another type, its delta does not decode
+    ///   (decodeRecordDelta), or its world bytes do not decode (deserializeWorldState).
+    [[nodiscard]] std::optional<ReceivedSnapshot> decode(std::vector<std::byte> const& datagram) const;
 
-    /// \brief Rebuilds a k_delta_snapshot datagram against the baseline its base tick names.
-    /// \detail nullopt when no baseline is held for that tick. Otherwise `world` and `sections`
-    ///   are `deserializeWorldState(joinSnapshotRecords(decodeRecordDelta(baseline, delta)))` and
-    ///   its sections, `actions_received` the datagram's. Does not remember the result.
-    /// \throws std::runtime_error when `datagram` is not a k_delta_snapshot, its delta does not
-    ///   decode (decodeRecordDelta), or the rebuilt bytes do not decode (deserializeWorldState).
-    [[nodiscard]] std::optional<ReceivedSnapshot> rebuild(std::vector<std::byte> const& datagram) const;
+    /// \brief Remembers `snapshot` as the baseline of its tick:
+    ///   `snapshotRecords(snapshot.world, snapshot.sections)`.
+    /// \detail Replaces a baseline already held for `snapshot.world.tick`; when this makes more
+    ///   than k_capacity, the baseline with the lowest tick is dropped. `actions_received` is not
+    ///   part of the baseline.
+    /// \pre `snapshot.sections` does not have `k_presentation` (the network never sends it).
+    void remember(ReceivedSnapshot const& snapshot);
 
     /// \brief Forgets every baseline.
     void clear();
@@ -164,25 +169,28 @@ static constexpr int k_full_snapshot_period = 4;
 - An ack older than the host's last 64 cadence ticks gives a raw `k_snapshot`.
 - `GameHost` holds no per-joiner snapshot bytes (read in `game_host.hpp`: the `Joiner` struct has no `sent_snapshots`), and issue 26-08-04-08 is deleted with its link.
 - The joining client applies rebuilt deltas through the same path as raw snapshots and acks them (end-to-end test over `LoopbackLink`, see the smoke scenario).
+- No `sections == SnapshotSections::k_full` comparison is left in `session.cpp` or `stress_client.cpp` (`grep`); "full" is the bit test of the client rule.
 - Stress probe: `bazel-bin/tests/stress/stress_harness --clients 32 --duration 15 --map maps/drop.fpsmap`, run once on `main` before the change and once after, on the same machine: server out per client after is at most half of before. Both summary lines are quoted in the commit message of the last step.
 - `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check` and `scripts/dependency-graph.sh --check` pass.
 
 ## Test contract
 
-`SnapshotBaselines` (built with `GameHost`-free worlds, `makeAgent`, `serializeWorldState`, `snapshotRecords`, `encodeRecordDelta`, `encodeDeltaSnapshot`):
-- Round trip: `remember(w0, m0)`, then a datagram `encodeDeltaSnapshot(tick of w0, encodeRecordDelta(snapshotRecords(w0, m0), snapshotRecords(w1, m1)), a)`; `rebuild` gives `w1` (compared by `worldSignature` and by re-serialization), `m1` and `a`. Classes: full base and full target; lean base and full target; full base and lean target; an agent added; an agent removed.
+`SnapshotBaselines` (built with `GameHost`-free worlds, `makeAgent`, `serializeWorldState`, `snapshotRecords`, `encodeRecordDelta`, `encodeSnapshot`, `encodeDeltaSnapshot`):
+- Raw: `decode(encodeSnapshot(w, m, a))` gives `w` (compared by `worldSignature` and by re-serialization), `m` and `a`, for `m` full and lean; it remembers nothing (`size()` unchanged).
+- Round trip: `remember({w0, m0, a0})`, then a datagram `encodeDeltaSnapshot(tick of w0, encodeRecordDelta(snapshotRecords(w0, m0), snapshotRecords(w1, m1)), a)`; `decode` gives `w1`, `m1` and `a`. Classes: full base and full target; lean base and full target; full base and lean target; an agent added; an agent removed.
+- Remembering a decoded raw snapshot: `remember(*decode(raw datagram of w0))`, then a delta against tick of w0 decodes exactly.
 - Unknown base tick: `nullopt`.
-- Capacity: after remembering ticks 1..65, tick 1 gives `nullopt`, tick 2 rebuilds; `size()` is 64.
-- Same tick remembered twice: the second replaces the first (a delta encoded against the second rebuilds exactly).
-- `clear()`: `size()` 0, every rebuild `nullopt`.
-- Throws: a `k_snapshot` datagram; a delta datagram whose delta is cut short.
+- Capacity: after remembering ticks 1..65, a delta against tick 1 gives `nullopt`, against tick 2 decodes; `size()` is 64.
+- Same tick remembered twice: the second replaces the first (a delta encoded against the second decodes exactly).
+- `clear()`: `size()` 0, every delta `nullopt`.
+- Throws: a datagram of another type (e.g. `encodeSnapshotAck`); a delta datagram whose delta is cut short; a raw datagram whose world bytes are cut short.
 - Undefined, do not test: `remember` with `k_presentation`.
 
 `GameHost` (through `LoopbackLink`, as the existing `game_host_test.cc` cases):
 - Each acceptance case above that names `GameHost`, with `snapshot_period_ticks` small enough to see several cadence ticks in a short loop.
 - Lean and full alike: a run of 8 cadence snapshots after one ack, with the client acking each rebuilt one, sees only `k_delta_snapshot` datagrams, each naming the previous snapshot's tick, each rebuilding to the host's state.
 
-Smoke (end to end): a `GameHost` (`snapshot_period_ticks = 5`) with 8 agents and a test client over a `LoopbackLink` with `drop_probability = 0.05`, 400 ticks with movement inputs. The test client: a raw `k_snapshot` is decoded (`decodeSnapshot`), a `k_delta_snapshot` rebuilt (`SnapshotBaselines::rebuild`, skipped on `nullopt`); either is applied to a `GameClient` when newer than the last applied, then remembered and acked (`encodeSnapshotAck`). Expected: the client applies snapshots throughout (at least one per 20 ticks after the first second), at least half of the applied ones arrived as `k_delta_snapshot`, and the last applied world equals the host's state at its tick.
+Smoke (end to end): a `GameHost` (`snapshot_period_ticks = 5`) with 8 agents and a test client over a `LoopbackLink` with `drop_probability = 0.05`, 400 ticks with movement inputs. The test client decodes every `k_snapshot` and `k_delta_snapshot` with `SnapshotBaselines::decode` (skipping `nullopt`); a decoded snapshot is applied to a `GameClient` when newer than the last applied, then remembered and acked (`encodeSnapshotAck`). Expected: the client applies snapshots throughout (at least one per 20 ticks after the first second), at least half of the applied ones arrived as `k_delta_snapshot`, and the last applied world equals the host's state at its tick.
 
 Do not test: exact delta sizes, the ring's internal layout, which ring entry is evicted beyond what the acceptance cases show, the stress probe's numbers (the commit message carries them).
 
