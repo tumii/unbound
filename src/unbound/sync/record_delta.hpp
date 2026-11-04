@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "src/unbound/sync/snapshot_records.hpp"
@@ -17,6 +18,22 @@ inline constexpr std::size_t k_max_rebuilt_snapshot_bytes = std::size_t{1} << 20
 ///   so the charge bounds the allocation.
 inline constexpr std::size_t k_record_object_charge = 32;
 static_assert(sizeof(SnapshotRecord) <= k_record_object_charge);
+
+/// \brief How encodeRecordDelta and decodeRecordDelta write the entries of the agent section
+///   (RecordSection::k_agents). The head, the tail and every other section are written the same
+///   way under both.
+enum class AgentEntryCoding : std::uint8_t {
+    /// Agent entries as every other section's: marker 0, or marker m >= 1 with L = m - 1 bytes
+    /// by tokens.
+    k_bytes,
+    /// Agent entries: marker 0 as k_bytes; marker 1 a field body; marker m >= 2 L = m - 2 bytes
+    /// by tokens (a byte body).
+    k_fields,
+};
+
+/// \brief The most whole ticks between a base and a target head over which k_fields
+///   extrapolates an agent's position.
+inline constexpr std::int64_t k_max_extrapolated_ticks = 1024;
 
 /// \brief Encodes `target` as edits against `base`, record by record, each record matched to the
 ///   base record with the same key in the same section.
@@ -44,13 +61,46 @@ static_assert(sizeof(SnapshotRecord) <= k_record_object_charge);
 /// \pre head, tail and every record of `target` are at most k_max_record_bytes long, and the
 ///   bytes of head, tail and every record plus k_record_object_charge per section record total
 ///   at most k_max_rebuilt_snapshot_bytes (a larger target writes a delta decodeRecordDelta
-///   rejects).
-[[nodiscard]] std::vector<std::byte> encodeRecordDelta(SnapshotRecords const& base,
-                                                       SnapshotRecords const& target);
+///   rejects). The same precondition holds for both codings.
+/// \detail The format above is the k_bytes format. With `agent_coding` == k_fields, each agent
+///   entry with target record T is written as:
+///   - when its key has a base record B (the first with that key in the base's agent section)
+///     and T equals B: marker 0;
+///   - else when the entry is eligible (below) and the field body's length (1 for marker 1 plus
+///     its tokens) is at most the byte body's length (varint(L + 2) plus the tokens k_bytes
+///     writes against B, L = |T|): marker 1 followed by the field body;
+///   - else the byte body: varint(L + 2) followed by the tokens k_bytes writes (against B, or
+///     against empty when the key has no base record).
+///   Eligible: B exists, readSnapshotHead(base.head) and readSnapshotHead(target.head) both have
+///   a value, and agentRecordLayout(base head's sections, B) and agentRecordLayout(target head's
+///   sections, T) both have a value with equal `fields`.
+///   Field body := tokens (the grammar and canonical form above) of the residual image R against
+///   an empty base, until exactly |B| bytes exist. R has |B| bytes; for every field f of B's
+///   layout (offset o, width w bytes): t = the unsigned little-endian value of T's bytes
+///   [o, o + w), p = the prediction of f, d = (t - p) mod 2^(8w) read as a w-byte two's
+///   complement value, and R's bytes [o, o + w) = zigzag(d) (varint.hpp; below 2^(8w))
+///   little-endian. A field equal to its prediction is w zero bytes of R.
+///   Prediction: B's value of the field, except for the three position fields
+///   (layout.position + a, a = 0, 1, 2): p = (B.pos_a + q_a) mod 2^64 with
+///   q_a = ((k - 1) * B.vel_a + (k + 1) * T.vel_a) / (2 * (1e9 / k_physics_tick_ns)), divided
+///   truncating toward zero, where pos_a and vel_a are the signed i64 values of the position and
+///   velocity fields (layout.velocity + a) and k = (target tick_ns - base tick_ns) /
+///   k_physics_tick_ns from the two heads. q_a = 0 unless the target tick is after the base tick,
+///   their difference is a whole multiple of k_physics_tick_ns, k <= k_max_extrapolated_ticks,
+///   and |B.vel_a| and |T.vel_a| are both at most k_max_wire_speed_mm_s. (q is the travel of a
+///   body whose velocity changes linearly from B's to T's over k velocity-then-position ticks.)
+///   Consequences: an entry costs at most one byte more than under k_bytes, so
+///   `encodeRecordDelta(b, t, k_fields).size() <= encodeRecordDelta(b, t, k_bytes).size()` plus
+///   the number of agent entries of t; when a head does not read, every agent entry is marker 0
+///   or a byte body. A record equal to its base costs its key varint plus one byte under both
+///   codings, so the identical-records formula above holds for both. Deterministic.
+[[nodiscard]] std::vector<std::byte> encodeRecordDelta(
+    SnapshotRecords const& base, SnapshotRecords const& target,
+    AgentEntryCoding agent_coding = AgentEntryCoding::k_bytes);
 
-/// \brief Rebuilds the target of encodeRecordDelta(base, target) from `base` and the delta:
-///   `decodeRecordDelta(b, encodeRecordDelta(b, t)) == t` for every b and t within the encoder's
-///   precondition.
+/// \brief Rebuilds the target of encodeRecordDelta(base, target, agent_coding) from `base` and
+///   the delta: `decodeRecordDelta(b, encodeRecordDelta(b, t, c), c) == t` for both codings and
+///   every b and t within the encoder's precondition.
 /// \detail Hostile input is expected: every length and count is checked before anything is
 ///   allocated or copied. Decoding against another base than the encoder's is memory-safe and
 ///   either throws or returns some records. Every rebuilt byte is a byte of pad(base record) or
@@ -66,8 +116,19 @@ static_assert(sizeof(SnapshotRecord) <= k_record_object_charge);
 ///   past L; a section count above the remaining byte count / 2; a rebuilt total above
 ///   k_max_rebuilt_snapshot_bytes, counting the bytes of head, tail and every record plus
 ///   k_record_object_charge per section record, each charged before it is allocated; bytes left
-///   after the tail.
-[[nodiscard]] SnapshotRecords decodeRecordDelta(SnapshotRecords const& base,
-                                                std::vector<std::byte> const& delta);
+///   after the tail. With k_fields also on an agent entry's marker 1 when its key has no base
+///   record, either head does not read, or the base record has no layout.
+/// \detail The paragraphs above describe k_bytes. With k_fields, an agent entry's marker 1 needs
+///   the base record B (first with the key), readSnapshotHead of base.head and of the already
+///   decoded target head, and agentRecordLayout(base head's sections, B); R is rebuilt by tokens
+///   against an empty base until |B| bytes exist (|B| charged against
+///   k_max_rebuilt_snapshot_bytes before it is allocated); every field but the positions is
+///   t = (p + unzigzag(z)) mod 2^(8w), with z the w-byte unsigned value of R at the field; the
+///   positions come last, with T's velocity the one just rebuilt. Marker m >= 2 is a byte body
+///   of L = m - 2. A delta decoded with the other coding than it was encoded with is memory-safe
+///   and either throws or returns some records.
+[[nodiscard]] SnapshotRecords decodeRecordDelta(
+    SnapshotRecords const& base, std::vector<std::byte> const& delta,
+    AgentEntryCoding agent_coding = AgentEntryCoding::k_bytes);
 
 }  // namespace unbound
