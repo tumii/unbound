@@ -1208,5 +1208,120 @@ TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKeepsItsCarriedLookAcrossAP
     expectCarries(client.state(), k_part_far, far_before);
 }
 
+/// `initial` stepped `snapshot_ticks` times with the logged local controls and actions of `ticks`
+/// for agent 0 of `initial` and default input for every other agent -- the server's world.
+WorldState stepLogged(WorldState world, std::vector<PredictedTick> const& ticks,
+                      int snapshot_ticks) {
+    GameMap const map = makeFlatMap();
+    for (int t = 1; t <= snapshot_ticks; ++t) {
+        PredictedTick const& tick = ticks[static_cast<std::size_t>(t - 1)];
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput{tick.controls, tick.actions});
+        while (wi.agent_inputs.size() < world.agents.size()) {
+            wi.agent_inputs.push_back(AgentInput{PlayerControls{}, std::vector<AgentAction>{}});
+        }
+        world = stepWorld(world, wi, map);
+    }
+    return world;
+}
+
+void expectSamePresentation(AgentPresentation const& got, AgentPresentation const& want) {
+    EXPECT_EQ(got.last_dash_at, want.last_dash_at);
+    EXPECT_EQ(got.last_shield_block, want.last_shield_block);
+    EXPECT_EQ(got.last_damage_yaw, want.last_damage_yaw);
+    EXPECT_EQ(got.previous_slot, want.previous_slot);
+    EXPECT_EQ(got.spin_rising, want.spin_rising);
+    EXPECT_EQ(got.ski_preparing, want.ski_preparing);
+    EXPECT_EQ(got.ski_lock_assisting, want.ski_lock_assisting);
+    EXPECT_EQ(got.structure_supported, want.structure_supported);
+    EXPECT_EQ(got.ski_axis.x, want.ski_axis.x);
+    EXPECT_EQ(got.ski_axis.y, want.ski_axis.y);
+    EXPECT_EQ(got.ski_axis.z, want.ski_axis.z);
+}
+
+TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKeepsItsPresentationEntry) {
+    for (int const replayed : {0, 3}) {
+        SCOPED_TRACE(replayed);
+        GameClient client(makeFlatMap(), k_part_local, threeAgents(), 512);
+        WorldState const baseline = nextSnapshotBase(client);
+        client.applySnapshot(baseline);
+        WorldState dash = nextSnapshotBase(client);
+        agentIn(dash, k_part_far).live.vitals.overcharge_remaining_ns =
+            findAgent(baseline, k_part_far)->live.vitals.overcharge_remaining_ns + 500'000'000 * ns;
+        client.applySnapshot(dash);
+        ASSERT_EQ(shown(client, k_part_far).last_dash_at, dash.tick) << "test setup";
+
+        WorldState auth = nextSnapshotBase(client);
+        for (int t = 0; t < replayed; ++t) (void)client.predict(PlayerInputState{});
+        dropAgent(auth, k_part_far);
+        ASSERT_EQ(client.presentation().agents.count(k_part_far), 1u);
+        AgentPresentation const before = shown(client, k_part_far);
+
+        client.applySnapshot(auth, /*full=*/true, k_every_action_received, /*complete=*/false);
+
+        ASSERT_EQ(client.presentation().agents.count(k_part_far), 1u);
+        expectSamePresentation(shown(client, k_part_far), before);
+    }
+}
+
+// Remote 3 is shieldless with 1 armor; the snapshot (which lacks it) carries rounds of remote 2
+// fired at it, so the replay kills it -- a complete twin snapshot holding remote 3 shows the kill.
+TEST(GameClientPartialSnapshotTest, AnUncoveredRemoteKilledInTheReplayIsPutBackLast) {
+    WorldState initial = threeAgents();
+    PlayerState& fragile = agentIn(initial, k_part_far);
+    fragile.live.vitals.shield = 0;
+    fragile.live.vitals.armor = 1;
+    GameClient client(makeFlatMap(), k_part_local, initial, 512);
+    GameClient twin(makeFlatMap(), k_part_local, initial, 512);
+    WorldState auth = nextSnapshotBase(client);
+    (void)twin.predict(PlayerInputState{});
+    for (int t = 0; t < 6; ++t) {
+        (void)client.predict(PlayerInputState{});
+        (void)twin.predict(PlayerInputState{});
+    }
+    PlayerState const far_before = *findAgent(client.state(), k_part_far);
+    std::size_t const count_before = client.state().agents.size();
+    for (ProjectileState const& p : roundsAt(far_before, k_part_near, 500)) {
+        auth.projectiles.push_back(p);
+    }
+
+    WorldState with_far = auth;
+    agentIn(with_far, k_part_far) = far_before;
+    twin.applySnapshot(with_far, /*full=*/true);
+    ASSERT_EQ(findAgent(twin.state(), k_part_far), nullptr)
+        << "test setup: the snapshot's rounds kill remote 3 in the replay";
+
+    dropAgent(auth, k_part_far);
+    client.applySnapshot(auth, /*full=*/true, k_every_action_received, /*complete=*/false);
+
+    ASSERT_EQ(client.state().agents.size(), count_before);
+    EXPECT_EQ(client.state().agents.back().spawn.agent_id, k_part_far);
+    expectAgentEquals(client.state(), k_part_far, far_before);
+}
+
+// The uncovered local agent's replayed actions act on the covered agents: its rounds hit remote 2
+// in the replay though the snapshot has remote 2 untouched.
+TEST(GameClientPartialSnapshotTest, AnUncoveredLocalAgentsReplayedShotsHitACoveredRemote) {
+    constexpr int k_ticks = 30;
+    WorldState const initial = threeAgents();
+    GameClient client(makeFlatMap(), k_part_local, initial, 512);
+    std::vector<PredictedTick> ticks;
+    for (int t = 1; t <= k_ticks; ++t) ticks.push_back(client.predict(egoInput(t)));
+    WorldState auth = stepLogged(initial, ticks, 1);
+    dropAgent(auth, k_part_local);
+    PlayerState const& near_auth = agentIn(auth, k_part_near);
+    std::int32_t const auth_vitals = near_auth.live.vitals.armor + near_auth.live.vitals.shield;
+    PlayerState const* predicted = findAgent(client.state(), k_part_near);
+    ASSERT_NE(predicted, nullptr);
+    ASSERT_LT(predicted->live.vitals.armor + predicted->live.vitals.shield, auth_vitals)
+        << "test setup: the prediction hits remote 2";
+
+    client.applySnapshot(auth, /*full=*/false, k_every_action_received, /*complete=*/false);
+
+    PlayerState const* near = findAgent(client.state(), k_part_near);
+    ASSERT_NE(near, nullptr);
+    EXPECT_LT(near->live.vitals.armor + near->live.vitals.shield, auth_vitals);
+}
+
 }  // namespace
 }  // namespace unbound
