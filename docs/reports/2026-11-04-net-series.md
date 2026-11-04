@@ -60,3 +60,18 @@ MERGED 005a427, 553 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-net-6-varint (Pair: low, beside net-4)
+
+New `sync/varint` (unsigned LEB128 and zigzag varints, append and read); the record delta writes and reads through it, its bytes unchanged. Only the error text of a bad varint changed ("varint: ..."). Mergeable at first review, no fix round, no findings beyond a nit for the planner.
+
+MERGED ce93fa9, 554 unit + 2 smoke tests.
+
+- STATUS: unchanged: no behaviour change.
+- issues: unchanged: none.
+- PLAYTEST: unchanged: none.
+- KEYS: unchanged: no bindings.
+- MAP: touched: sync entry lists `varint.hpp`.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
