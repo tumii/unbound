@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "src/unbound/net/fragment.hpp"
+#include "src/unbound/net/welcome.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -432,7 +433,16 @@ void StressClient::processDatagrams() {
                         }
                         m_server_tick_ns = toNanos(world.tick);
                         if (m_client) m_next_action_seq = m_client->nextActionSeq();
-                        m_client.emplace(*m_config.map, id, world, k_input_log_capacity,
+                        // The Welcome carries only the own agent and the flags: within the same
+                        // map every other agent, deployable and rubber patch carries over from
+                        // the last snapshot.
+                        WorldState const rebuilt =
+                            m_client && !new_generation
+                                ? mergeWelcomeWorld(world, m_client->lastSnapshot()
+                                                               ? *m_client->lastSnapshot()
+                                                               : m_client->state())
+                                : world;
+                        m_client.emplace(*m_config.map, id, rebuilt, k_input_log_capacity,
                                          m_next_action_seq);
                         for (auto const& [agent_id, loadout] : m_agent_loadouts) {
                             if (!std::ranges::any_of(world.agents, [&](PlayerState const& a) {

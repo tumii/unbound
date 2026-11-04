@@ -34,6 +34,7 @@ cc_library(
         "//src/unbound/net:reliable_stream",
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/net:snapshot_intake",
+        "//src/unbound/net:welcome",
         "//src/unbound/physics:types",
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:snapshot_records",
