@@ -5363,5 +5363,134 @@ TEST(GameHostLivesTest, AnIdlessJoinerPickingATeamOutOfLivesIsRefusedAndOneWithL
     }
 }
 
+// ---------------------------------------------------------------------------
+// Every agent's loadout on the reliable stream after a Hello and after a map change.
+// ---------------------------------------------------------------------------
+
+// What one client saw over its reliable stream: every k_agent_loadouts row by agent id (a later row
+// for an id overwrites an earlier one), the row count of each message, and whether a Welcome had
+// been seen before the first loadout message.
+struct LoadoutsSeen {
+    std::map<std::uint64_t, AgentLoadout> rows;
+    std::vector<std::size_t> message_sizes;
+    bool welcome_before_first_loadouts = false;
+};
+
+// Runs `ticks` host ticks, unwrapping everything the client receives through `reliable` (acks go
+// back out) and collecting the loadout rows in arrival order.
+LoadoutsSeen collectLoadouts(GameHost& host, LoopbackLink& link, ReliableStream& reliable,
+                             std::int64_t& reliable_ticks, int ticks) {
+    LoadoutsSeen seen;
+    bool welcome_seen = false;
+    for (int t = 0; t < ticks; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) reliable.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte>& out : reliable.drainOutgoing(++reliable_ticks)) {
+            link.client().send(std::move(out));
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_welcome) welcome_seen = true;
+            if (messageType(dg) != MessageType::k_agent_loadouts) continue;
+            if (seen.message_sizes.empty()) seen.welcome_before_first_loadouts = welcome_seen;
+            std::vector<AgentLoadoutEntryData> const rows = decodeAgentLoadouts(dg);
+            seen.message_sizes.push_back(rows.size());
+            for (AgentLoadoutEntryData const& row : rows) seen.rows[row.agent_id] = row.loadout;
+        }
+    }
+    return seen;
+}
+
+// An agent at a spread position whose small slot holds `weapon`.
+PlayerState agentWithWeapon(std::uint64_t id, weapon::WeaponType weapon) {
+    PlayerState agent = makeAgent(static_cast<double>(id) * 3.0, 5000.0, id);
+    agent.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = weapon;
+    return agent;
+}
+
+// The ego and two bots, each with a different small-slot weapon.
+WorldState egoAndTwoBotsOfDistinctLoadouts() {
+    WorldState world;
+    world.agents = {agentWithWeapon(k_ego_agent_id, weapon::WeaponType::k_chaingun_s),
+                    agentWithWeapon(11, weapon::WeaponType::k_disc_launcher_s),
+                    agentWithWeapon(12, weapon::WeaponType::k_pistol)};
+    return world;
+}
+
+// Every agent of `world` has a row in `rows` equal to its spawn loadout, and no row names an agent
+// the world lacks.
+void expectRowsMatchWorld(std::map<std::uint64_t, AgentLoadout> const& rows,
+                          WorldState const& world) {
+    EXPECT_EQ(rows.size(), world.agents.size());
+    for (PlayerState const& agent : world.agents) {
+        auto const it = rows.find(agent.spawn.agent_id);
+        ASSERT_NE(it, rows.end()) << "no loadout row for agent " << agent.spawn.agent_id;
+        EXPECT_EQ(it->second.weapons, agent.spawn.loadout.weapons)
+            << "agent " << agent.spawn.agent_id;
+    }
+}
+
+TEST(GameHostLoadoutsOnJoin, HelloDeliversEveryAgentsLoadoutOnTheReliableStream) {
+    WorldState const initial = egoAndTwoBotsOfDistinctLoadouts();
+    LoopbackLink link;
+    GameHost host(
+        makeFlatMap(), initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ReliableStream reliable;
+    std::int64_t reliable_ticks = 0;
+    link.client().send(encodeHello());
+
+    // No spawn request: the joiner gets no body, so the world's agents stay the initial ones.
+    LoadoutsSeen const seen = collectLoadouts(host, link, reliable, reliable_ticks, 30);
+    ASSERT_FALSE(seen.message_sizes.empty()) << "no k_agent_loadouts after the Hello";
+    expectRowsMatchWorld(seen.rows, host.state());
+}
+
+TEST(GameHostLoadoutsOnJoin, MapChangeDeliversEveryAgentsLoadoutAfterTheWelcome) {
+    WorldState const initial = egoAndTwoBotsOfDistinctLoadouts();
+    LoopbackLink link;
+    GameHost host(
+        makeFlatMap(), initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ReliableStream reliable;
+    std::int64_t reliable_ticks = 0;
+    link.client().send(encodeHello());
+    ASSERT_FALSE(collectLoadouts(host, link, reliable, reliable_ticks, 30).message_sizes.empty());
+
+    WorldState next = egoAndTwoBotsOfDistinctLoadouts();
+    next.agents[1].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_shotgun;
+    host.changeMap("testbed", makeFlatMap(), next);
+    WorldState const after_change = host.state();
+
+    LoadoutsSeen const seen = collectLoadouts(host, link, reliable, reliable_ticks, 30);
+    ASSERT_FALSE(seen.message_sizes.empty()) << "no k_agent_loadouts after changeMap";
+    EXPECT_TRUE(seen.welcome_before_first_loadouts)
+        << "the map change's loadouts must follow its Welcome";
+    expectRowsMatchWorld(seen.rows, after_change);
+}
+
+TEST(GameHostLoadoutsOnJoin, ManyAgentsSplitIntoMessagesOfAtMost255Rows) {
+    WorldState initial;
+    for (std::uint64_t id = 0; id < 300; ++id) {
+        initial.agents.push_back(agentWithWeapon(
+            id, id % 2 == 0 ? weapon::WeaponType::k_chaingun_s : weapon::WeaponType::k_shotgun));
+    }
+    LoopbackLink link;
+    GameHost host(
+        makeFlatMap(), initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ReliableStream reliable;
+    std::int64_t reliable_ticks = 0;
+    link.client().send(encodeHello());
+
+    LoadoutsSeen const seen = collectLoadouts(host, link, reliable, reliable_ticks, 30);
+    ASSERT_FALSE(seen.message_sizes.empty()) << "no k_agent_loadouts after the Hello";
+    for (std::size_t const size : seen.message_sizes) EXPECT_LE(size, 255u);
+    expectRowsMatchWorld(seen.rows, host.state());
+}
+
 }  // namespace
 }  // namespace unbound
