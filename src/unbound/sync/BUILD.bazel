@@ -372,3 +372,21 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# look.held on the wire: round trips, its place after laser_on, rejects.
+cc_test(
+    name = "held_wire_test",
+    srcs = ["held_wire_test.cc"],
+    deps = [
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/state:agent",
+        "//unbound/state:held_controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
