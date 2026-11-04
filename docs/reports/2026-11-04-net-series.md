@@ -268,3 +268,18 @@ MERGED 58ba3d8, 564 unit + 2 smoke tests.
 ## Net-16 and net-17
 
 Plans: `PLAN-net-16-replicated-held-controls.md`, then `PLAN-net-17-carried-remote-controls.md` (sequential: net-17 predicts remotes with net-16's `AgentLook::held`). Net-16 is not visible (no critic); net-17 changes how remotes move and look, so it gets pictures or a named gap.
+
+### PLAN-net-18-part-generation-and-intake-bounds (beside net-16)
+
+Part headers carry the host's map generation (32 bytes); every Welcome sets the intake's generation, which ignores other generations and ticks at or below the newest remembered one and throws past a per-part and a per-tick byte bound; issues 26-11-04-11 and 26-11-04-12 closed. Mergeable at first review, no fix round, no tester defects or gaps; the plan's smoke does not isolate the generation check (filed 26-11-04-13, the unit test covers it), the tick bound has no header allowance (nit 26-11-04-14, for the planner).
+
+MERGED 7f3ac44, 564 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, snapshots bullet (map generation, intake bounds and stale rule, Welcome sets the generation).
+- issues: touched: 26-11-04-11 and 26-11-04-12 deleted by the coder, no link dangles; filed low-26-11-04-13 and nit-26-11-04-14 with code links; 26-09-04-02 (b) names two more files the tidy hook cannot find mp-units for.
+- PLAYTEST: unchanged: P-NET-29 covers the map-change path.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added or moved (messages, snapshot_intake, snapshot_receiver changed in place).
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none.
