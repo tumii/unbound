@@ -4,57 +4,88 @@ Status: runway (never run: no coder, tester or reviewer works from this file)
 
 The planner's ranking of `docs/backlog/` for the next planning sessions. It is named `PLAN-` only because that is the one path the planner may write; the planner rewrites it when a draft is planned, lands or changes.
 
-The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 and 8 were never made ready). Nothing else touches `rules/match.*`, `server/game_host.cpp` or `app/session.cpp` right now.
+## Run report (planning session 11-03/04, the last part unattended)
 
-## Ranked
+- `improve-the-flags.md` is planned with the developer as three ready plans (below). `PLAN-flag-faction-models.md` was committed in `37f07c4` before its CORE geometry fix. The fixed version is in the working tree: the two T-arms are now thinner, with a real 4 mm gap; before, they crossed at the top centre and the plan's gap test could not pass. **Commit the working tree before that plan runs.**
+- `some-additional-nits.md` ("do the nits first", developer) is split by area into five plans, all **ready**. Decisions taken with the developer:
+  - skatepark zones 160 x 200 m with a 40 m corner radius;
+  - the classic-maps across bound dropped;
+  - heavy chin parts deleted (code and tests), MERC stitches kept;
+  - side arms an own plan, pair normal, "let the orchestrator do it, mark ready and brief it".
+- Decided by the planner while unattended (vetoable):
+  - the canyon defect's root cause and fix (probed with two scene-viewer shots);
+  - the gtest flag (probed with `bazel aquery`);
+  - in the side-arm plan, three readings of the draft, listed at its top. The main one: the 23 cm limit is on the gun body, so a folded wrist crossbow is 26 cm long.
+- The `playtest-findings-11-02.md` UI half, held back in that session, has landed since (`4aa310c`).
+- Session 11-04b (netcode, with the developer): net-3 and net-4 planned; net-2 amended before it started (see "Ready, waiting to run").
 
-1. **`fix-match-rules-and-lives.md`**, split in two by the developer:
-   - Part 1: **merged** (f4076e6).
-   - Part 2 `PLAN-match-rules-2-spawn-gate-and-flags.md`: **running** (short fix series). Decided:
-     - A team at 0 lives in live gives no body to anyone, first spawns included; a team switch onto a team with lives stays allowed.
-     - Nobody gets a body before a team pick in a mode with teams (roam and arena keep team 0, their only team). A joiner without one is refused "pick a team first". The host's bodiless start stays at the session and is documented and tested, not moved into the `GameHost` constructor (26-10-29-03). The tutorial's `setAgentWeapons` is accepted.
-     - Flag carriers must lose the flag item when go-live's `ResetFlags` sends flags home (26-10-28-13; `GameServer`'s `ResetFlags` sets `m_world.flags` only).
-     - The nits 26-10-28-14 and 26-10-29-08.
-2. **Out-of-band terrain reply amplification** (26-10-26-01), carved out of `ship-v0-and-packaging.md`: `PLAN-oob-query-token.md` **ready**.
-   - Queries carry the Hello's address-bound token; an unverified one gets only the 9-byte challenge.
-   - The panel resends until answered, and `/overview`'s budget is 400 ms.
-   - Pair normal (a wire behaviour change).
-   - Independent of the match-rules plans (one comment line in `session.cpp`), so it can run beside part 1.
-3. **`open-decisions-review.md`**: **reviewed** with the developer; verdicts in the section below. `PLAN-decisions-closeout.md` (**ready**, `Pair: low`) removes the code links of the issues closed outright. Developer: it merges right after match-rules-2 lands, alone, because it invalidates most of the build cache once. Plans A–E below are still to write.
-4. **`playtest-findings-11-02.md`, UI half** (SELECT TEAM dim 60 %, loadout numbers in a key-styled column of their own): quick, likely `low`. The armour bullets wait for the pack-ridge backlog item named in the 11-02 polish run (O6).
+## Ready, waiting to run
 
-## Open-decisions review: verdicts (developer, planning session)
+Every plan of the 11-03/04 list has merged. Strictly in this order, one at a time (each builds on the previous one's contracts):
 
-### Closed outright (links removed by `PLAN-decisions-closeout.md`, which deletes the files)
+1. `PLAN-net-1-record-delta-codec.md` (normal): running.
+2. `PLAN-net-2-delta-every-snapshot.md` (normal). Amended in planning session 11-04b before it started: `SnapshotBaselines` decodes raw and delta snapshots through one `decode` call, and `remember` takes the decoded snapshot; "full" is a bit test, not mask equality. Net-3 and net-4 then need no client edit. P-NET-24.
+3. `PLAN-net-3-per-viewer-records.md` (normal): owner and public record forms in `sync`, and the owner on the client's baseline. Nothing on the wire.
+4. `PLAN-net-4-per-viewer-snapshots.md` (normal, server only): the host sends them. P-NET-25.
 
-- 26-07-19-06 (c) protector turn rate: keep 720 deg/s and 1440 deg/s².
-- 26-09-28-21 `MatchStateData::mode_changes`: approved.
-- 26-09-19-10 loadout hint placement: leave it where it is.
-- 26-10-06-01 anatomy proportions, 26-10-21-14 helmet optics: superseded by the armour notes in `playtest-findings-11-02.md`.
-- 26-09-19-04 idle railgun tip: the tip above the helmet is accepted; the texts that call it wrong are corrected.
+## Ranked (to plan next)
 
-### For the orchestrator, on the developer's word
+1. **Netcode review** (in discussion with the developer): `LATER-revisit-event-handling.md`, `carry-remote-presentation.md` and the origin half of `fix-muzzle-and-aim-line.md`, driven by a 32-player wire budget. Probe (planning session 11-04, `stress_harness --clients 32 --duration 15`, map drop): server out about 11.4 MB/s (about 355 KB/s per client), in about 1.35 MB/s (about 42 KB/s per client); a lean snapshot is about 14 KB (about 440 B per agent), sent undeltaed at 20 Hz in about 13 fragments.
+2. **`playtest-findings-11-02.md`**: the UI half (SELECT TEAM dim, key-styled loadout numbers) landed in `4aa310c`; the armour half waits for the pack-ridge backlog item named in the 11-02 polish run.
+3. **`clear-arm-ready-paths.md`**: two highs (26-10-20-03, -04), animation and art; decide the clearance rule (hard assert vs. measured graze depth) first.
+4. **`finish-tutorial-for-v0.md`**: blocked on one full developer run (its "Decide first").
+5. **`ship-v0-and-packaging.md`**: re-derive the open rows now that the match-rules and query-token plans have landed; Linux tarball (`dist/` has only the Windows zip) and Windows verification (P-WIN-05) remain.
 
+## Netcode review: state of the discussion (session 11-04)
+
+Decided with the developer:
+- Target: 32 players for playtests now; nothing in the design may block 64 (no fragmentation of a snapshot; agents on the wire as a roster slot index, not the u64 id).
+- Every client still gets every agent (Tribes visibility; enemy knowledge stays client-local). The fix is the size of each record, not their count.
+- A remote is extrapolated to the present, as close to the truth as possible (its carried controls, not neutral input).
+- Whatever a client can rebuild by integer rules from reliable events and ticks stays off the wire; whatever it derives from the double physics is a prediction and needs a correction path (a snapshot field or a terminating event). This replaces "bit-identity is not required" as the working sentence.
+- Armour and shield travel exactly (u16), never as a percent byte.
+- Field classes: public every snapshot (field-wise delta), public by event fold, reliable on change, owner only (needed only to replay the owner's own prediction bit-exactly).
+- Remote aim target leaves the live record (owner record and server recording keep it); the remote laser beam is cast locally from the carried look, and only `laser_mark` travels.
+- Projectile ids already are `agent_id << 32 | projectiles_spawned` (`world_step.cpp`); on the wire they narrow to (owner slot, counter varint).
+
+- Countdowns to deadlines: later, after the wire work (developer: "deadlines later, wire first"). Measured cost: 17 timer fields, about 70 production and 150 test files, and `//unbound/state:agent` has 497 of 1121 targets as dependents. In the per-viewer design it saves almost nothing on the wire.
+
+Series, in this order (the planner put the codec before the event fold: it is the largest cut, and it touches neither the sim nor prediction):
+1. `PLAN-net-1-record-delta-codec.md` **running** (normal): a keyed record XOR run-length delta in `sync`, nothing on the wire.
+2. `PLAN-net-2-delta-every-snapshot.md` **ready** (normal, after 1): every snapshot as a record delta against the acked baseline, with a shared host ring (closes 26-08-04-08). It fixes a defect found while planning: fulls are cached only as fulls, but clients ack mostly leans, so fulls go out raw almost always.
+3. `PLAN-net-3-per-viewer-records.md` **ready** (normal, after 2): `k_per_viewer`, owner form (whole agent) and public form. The owner-only fields after reading their users: `prev_position`, the two drain accumulators, `look.aim_target`. `projectiles_spawned` stays public (every viewer's heavy ballistic tilt and two-muzzle barrel pick read it), and so does `attach_work_mm_s` (a remote's attach hum). No snapshot version bump: bytes without the bit are unchanged, so replays and the kernel hash stay.
+4. `PLAN-net-4-per-viewer-snapshots.md` **ready** (normal, after 3, server only): the host sends them; the ring keeps one public set per kind plus owner records.
+5. Facts as events plus a client fold for remote timers (spectating, kill-cam); the public form then drops its timers. To plan.
+6. Transport: independent datagrams (26-10-26-03), projectiles out of snapshots, compact game events (106 B each; about 60 KB/s per client in the probe, estimated by subtracting the snapshot share from the total). To plan. Revisits raw snapshot sizes.
+7. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan.
+
+Dropped by the planner (vetoable): roster slot indices on the wire. After record deltas an unchanged u64 id costs nothing, and the key is a varint of the id; only raw snapshots pay the widths (item 6). Per-viewer was split into 3 and 4 because together they span four modules; split, each stays within two.
+
+The muzzle origin stays with `fix-muzzle-and-aim-line.md`.
+
+### Deviation draft for the developer: `guidance/deviation-netcode-exact-sim.md`
+
+`guidance/` is human-owned; the planner drafts, the developer adds the file. It pins the doctrine row of `unbound - netcode.csv` (the info page build checks the pin). Text as of today's code; the netcode series rewrites the Code line as it lands.
+
+```markdown
+# The server runs the exact simulation, not a Bayes filter
+
+CSV: `unbound - netcode.csv` — "updates a bayes-filter-based algorithm on the server"
+Code: the server steps the same deterministic fixed-point `stepWorld` every client runs, and its state is the truth. Clients send their stamped controls every tick and their discrete actions (fire with its launch basis, slot switch, reload, melee, arm, grapple, dash, jump) as reliable, client-authored messages that the server applies at their own tick or late within `k_action_late_window_ticks`. The doctrine's sanity check ("last state + dt gives reachable next state") is the action gate: an authored origin must lie within `k_action_origin_tolerance_mm` of the server's own. Clients predict, reconcile to server snapshots (a no-op when the prediction was right) and smooth the ego's correction so nothing warps. Where: `src/unbound/physics/action_gate.hpp`, `unbound/state/controls.hpp`, `src/unbound/server/game_host.hpp`, `src/unbound/client/game_client.hpp`
+Why: an exact simulation gives one answer that every machine can replay (replays, kill-cam, reconciliation), and because the sim rounds its state to the wire grid every tick, a snapshot transfers the server's state exactly; a probabilistic filter gives none of that and makes hit detection depend on tuned uncertainties. The doctrine's other rows stand: frequent small updates plus occasional correction, the client's local estimate fed by its own input and server data, and no warping.
+Confirmed by the developer: 
+```
+
+## Still open from the open-decisions review
+
+For the orchestrator, on the developer's word (not yet done on `main`):
 - Delete `docs/issues/low-26-10-01-02-suit-look-taste-decisions.md` (no code link; superseded by the 11-02 armour notes).
-- Rewrite `docs/issues/low-26-09-07-18-weapon-rule-decisions.md`: drop (b), whose verdict is "keep". The refill is sequential: one item per period from the tick the pouch first goes short, never restarted by a throw, so the first new grenade takes the same time after a spam as after a single throw (`unbound/state/agent.hpp` `refill_remaining_ns`). (c) and (d) go to plan A.
-- `docs/issues/low-26-09-20-21-flag-interaction-decisions.md`: deleted by `PLAN-flag-events-2-wording.md`; no rewrite needed. (b) is decided:
-  - protectors never shoot flags;
-  - the unearth point stays the flag's centre of mass;
-  - the containment backstop keeps its current behaviour (not planting).
-- `docs/issues/low-26-10-01-09-impact-armor-cost-decisions.md`: absorbed by the developer's collision-tuning draft (text below). Delete it, with its link in `src/unbound/physics/impact_damage.hpp`, when that draft's plan lands.
-- `docs/issues/low-26-09-06-02-classic-map-orientation-check.md`: parked by the developer; stays open.
-- Guidance:
-  - Delete `guidance/deviation-boom-blaster-push-only.md` (the developer's explicit wish).
-  - Rename `guidance/deviation-dash-energy.md` to `guidance/under-playtest-dash-energy.md`.
-  - `guidance/deviation-mortar-fuse.md` stays a deviation.
-  - The wrist crossbow needs no row in the weapons CSV; no open issue claims otherwise (searched).
-- The server-address display problem (`playtest-findings-10-28.md`) is dropped: Connect works. Nothing to file.
-- `docs/issues/low-26-10-01-07-ski-lock-behaviour.md` has no part (a) any more (only b–f, all fixes), so the review had nothing to decide there.
+- Delete `guidance/deviation-boom-blaster-push-only.md`; rename `guidance/deviation-dash-energy.md` to `guidance/under-playtest-dash-energy.md`.
+- STATUS "Current versions" names kernel hash `0x8edffd26f269c035`; `kernel_identity_test.cc` pins `0x9742bf7e1e1533fe`.
 
-### For the developer by hand
-
-- `configs/tester2.server.cfg` line 17 `shockwave_damage_percent = 0`: the key was removed from the game. The `configs/tester*` files are gitignored personal configs, so no plan can reach them: delete the line. `tester.server.cfg` no longer has it.
-- Move this collision-tuning draft into `docs/backlog/` (agents do not write there):
+For the developer by hand:
+- `configs/tester2.server.cfg` line 17 `shockwave_damage_percent = 0` (removed key; gitignored file).
+- Move the collision-tuning draft into `docs/backlog/`. It absorbs 26-10-01-09; delete that issue and its link in `physics/impact_damage.hpp` when its plan lands. The text:
 
   ```markdown
   # Collision tuning: player/player, player/ground, dash
@@ -72,47 +103,12 @@ The commands series has landed (plans 1, 2, 4, 5, 6, 7, 9 merged and closed; 3 a
   - Does a dash into a wall cost armour at all, and does the dash overcharge stay?
   ```
 
-### Plans to write (planner), from the verdicts
-
-- A. **Sim rule fixes**: `PLAN-sim-rule-fixes.md` **ready** (after the closeout). Kernel hash changes. Developer: no owner handling for mines; the placer must clear 4.8 m within the 3 s arming, friend and foe. Items:
-  - a throw committed when overcharge starts refunds its item and clears the cooldown (26-09-07-18 d);
-  - the mine placer: accepted as is, documented in `stepMine` (26-09-07-18 c);
-  - a round in flight counts for the team it was fired with, for both the damage gate and the midair mark (26-10-07-00).
-- B. **Bots and flag wording**, revised with the developer:
-  - Bots: "the names are the mark" ("bot_light", "bot_medium", "bot_heavy"); 26-07-09-01 closes through `PLAN-decisions-closeout.md`.
-  - The flag pair: not a same-tick event. A shocked carrier's flag drops in place and the 1 s overcharge blocks the re-grab, so it reads as two lines about a second apart. The developer's request instead: "a field pickup shall not read grab, but 'picked up'; if the flag did not hit the ground it should read 'caught' the flag, if a flag is thrown, not dropped, let it say 'threw'; record longest (hang time) pass (thrown and caught) for highlight stats."
-  - `PLAN-flag-events-1-origin.md` **ready** (after match-rules-2). `FlagEvent::origin` (stand, ground, timer) becomes `detail` on the flag match events. It also fixes agent id 0 (the host's ego) being read as "nobody": the host's drops, throws and returns are now announced and credited.
-  - `PLAN-flag-events-2-wording.md` **ready**, `low`, after part 1: grabbed, picked up, threw, returned. It deletes 26-09-20-21, so the orchestrator need not rewrite that issue.
-  - Part 3 `PLAN-flag-events-3-catch.md` **ready** (after part 1, best after part 2). A flying flag is caught by an enemy ("caught") or intercepted by its own team ("intercepted", a mid-air return; developer). The launcher has a 250 ms grace (planner). Physics only, kernel hash changes. Parts 1 and 2 now carry the k_air origin and the two words.
-  - Part 4, **the longest-pass highlight**: a throw by A caught in the air by a teammate of A or by A itself (developer: "as 1", then "Self pass may also be longest pass"). Hang time runs from the throw tick to the catch tick, and the pass is credited to the thrower (planner).
-    - `PLAN-flag-events-4a-longest-pass-stat.md` **ready** (rules and state; after part 1).
-    - `PLAN-flag-events-4b-longest-pass-award.md` **ready** (after 4a): the CTF award "Longest pass" and the summary wire. It bumps the replay format version to 4. Five packages, forced by one enum; see its containment note.
-  - Series order: part 1 -> part 2 -> part 3; 4a after part 1 (may run beside 2 and 3) -> 4b after 4a.
-- C. **Aim and beam visuals**: three **ready** plans, run in this order:
-  - `PLAN-beam-screen-edge.md`;
-  - `PLAN-laser-hit-dot.md`;
-  - `PLAN-grapple-aim-flight.md`. Developer: the dropped sphere is the reach shell, and the orb stays.
-
-  The items:
-  - without a drawn wrist the marker beam enters from the lower-left screen edge (26-10-24-06);
-  - the wrist laser draws a small dot where it hits a surface, not at 750 m in the sky (26-10-30-04);
-  - the grapple aim help draws the hook's predicted flight and drops its sphere (developer: "like 2 and drop the sphere", 26-10-25-11).
-- D. **Info page**: `PLAN-info-page-graph-marks-and-suit-toggles.md` **ready**, `low`, independent of every other plan.
-  - A graphed weapon whose colour and column repeat an earlier one's gets `o` marks; today that is the shotgun beside the pistol (26-10-31-00). A third repeat fails the build.
-  - Light, Medium and Heavy checkboxes show or hide each suit's dashed line and its time-to-kill verticals (developer's request).
-- E. **Bend faceting**: `PLAN-bend-arc-length-steps.md` **ready**, `low`, independent of every other plan. Each bend takes the fewest steps whose outer arc length is at most the cross-section's chord, at most 256 (26-10-11-12). Example: pipe_park's U corner goes from 12 to 139 steps. A new scene, `bend_a_facets.sh`, shoots it before and after at 10, 20 and 40 m.
-
-## After those, in order
-
-5. **`LATER-revisit-event-handling.md` with `fix-muzzle-and-aim-line.md`**: the muzzle draft's first decision (fix the moving-shooter origin now or with shooter-authored shots) is that session's question. One interactive session for both.
-6. **`carry-remote-presentation.md`**: gates v0 through P-NET-18 to -22; its decision (carry authoritative remote presentation, wire cost) belongs with item 5's wire and event decisions.
-7. **`clear-arm-ready-paths.md`**: two highs (26-10-20-03, -04), animation and art; decide the clearance rule (hard assert vs. measured graze depth) first.
-8. **`finish-tutorial-for-v0.md`**: blocked on one full developer run (its "Decide first").
-9. **`ship-v0-and-packaging.md`**: re-derive the open rows after items 1 and 2 land; Linux tarball (`dist/` has only the Windows zip) and Windows verification (P-WIN-05) remain.
-
 ## Not now
 
 - `MUCH-LATER-proximity-voice-chat.md`, `REDO-BROKEN--add-gamemode-slice-wars.md`, `ZZZ-housekeeping.md`: not asked for now.
 - `watch-git-lock-and-worktrees.md`: a watch item, not work.
 - `FIX-verify-map-editor-js.md`: low issues only.
-- `commands-and-voting.md`: plans 3 and 8 of the series are not ready; the developer decides whether they come before item 1.
+- `commands-and-voting.md`: plans 3 and 8 of the series are not ready; the developer decides whether they come next.
+- Fully planned and landed; the developer may delete these drafts:
+  - `fix-match-rules-and-lives.md`, `open-decisions-review.md`, `playtest-findings-10-28.md`;
+  - `improve-the-flags.md` and `some-additional-nits.md` once their plans merge.
