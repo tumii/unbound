@@ -3,12 +3,15 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
+#include <numbers>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -300,6 +303,54 @@ TEST(MinimapHeadingDirectionTest, LeftTurnSweepsCounterClockwiseOnceMappedToScre
         EXPECT_GT(visual_angle, last_visual_angle) << "yaw=" << yaw;
         last_visual_angle = visual_angle;
     }
+}
+
+// -- minimapViewerHeadingYaw -------------------------------------------------------
+
+TEST(MinimapViewerHeadingYawTest, OwnHeadingWinsOverAFollowedViewYaw) {
+    std::optional<double> const yaw =
+        minimapViewerHeadingYaw(0.7, std::optional<std::uint16_t>(16384));
+    ASSERT_TRUE(yaw.has_value());
+    EXPECT_DOUBLE_EQ(*yaw, 0.7);
+}
+
+TEST(MinimapViewerHeadingYawTest, OnlyOwnHeadingReturnsIt) {
+    std::optional<double> const yaw = minimapViewerHeadingYaw(-1.2, std::nullopt);
+    ASSERT_TRUE(yaw.has_value());
+    EXPECT_DOUBLE_EQ(*yaw, -1.2);
+}
+
+TEST(MinimapViewerHeadingYawTest, OnlyFollowedViewYawReturnsItsWorldYaw) {
+    std::uint16_t const quantum = 12345;
+    std::optional<double> const yaw = minimapViewerHeadingYaw(std::nullopt, quantum);
+    ASSERT_TRUE(yaw.has_value());
+    EXPECT_DOUBLE_EQ(*yaw, yawFromQuantum(quantum));
+}
+
+TEST(MinimapViewerHeadingYawTest, NeitherSetLeavesTheVelocityHeading) {
+    EXPECT_FALSE(minimapViewerHeadingYaw(std::nullopt, std::nullopt).has_value());
+}
+
+TEST(MinimapViewerHeadingYawTest, FollowedQuantumBoundariesMapToZeroQuarterTurnAndJustBelowFull) {
+    std::optional<double> const zero = minimapViewerHeadingYaw(std::nullopt, std::uint16_t{0});
+    std::optional<double> const quarter =
+        minimapViewerHeadingYaw(std::nullopt, std::uint16_t{16384});
+    std::optional<double> const top = minimapViewerHeadingYaw(std::nullopt, std::uint16_t{65535});
+    ASSERT_TRUE(zero.has_value());
+    ASSERT_TRUE(quarter.has_value());
+    ASSERT_TRUE(top.has_value());
+    EXPECT_DOUBLE_EQ(*zero, 0.0);
+    EXPECT_NEAR(*quarter, std::numbers::pi / 2.0, 1e-9);
+    EXPECT_LT(*top, 2.0 * std::numbers::pi);
+    EXPECT_GT(*top, 2.0 * std::numbers::pi - 1e-3);  // within one quantum (2 pi / 65536)
+}
+
+TEST(MinimapViewerHeadingYawTest, FollowedQuarterTurnTicksTowardWorldPlusY) {
+    OverviewAgent const agent = makeOverviewAgent(/*heading_milli_x=*/1000);  // velocity along +x
+    std::pair<double, double> const direction =
+        minimapHeadingDirection(agent, minimapViewerHeadingYaw(std::nullopt, std::uint16_t{16384}));
+    EXPECT_NEAR(direction.first, 0.0, 1e-9);
+    EXPECT_NEAR(direction.second, 1.0, 1e-9);
 }
 
 // -- overviewSuitGlyph -----------------------------------------------------------
