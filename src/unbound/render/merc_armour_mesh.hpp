@@ -26,7 +26,6 @@ struct MercArmour {
     bool shoulder_shell = false;
     bool shin_shell = false;
     bool boot_shell = false;
-    bool chin_shell = false;
     friend constexpr bool operator==(MercArmour const&, MercArmour const&) = default;
 };
 
@@ -52,12 +51,11 @@ inline constexpr std::array<MercArmour, 3> k_merc_armour{
                .chest_shell = true,
                .shoulder_shell = true,
                .shin_shell = true,
-               .boot_shell = true,
-               .chin_shell = true},
+               .boot_shell = true},
 };
 
 /// \brief `suit`'s MERC plate set: light forearms, shins, chest plate; medium adds upper arms,
-///   thighs, abdomen and pelvis plates and shoulder plates; heavy adds the five shells. Every flag
+///   thighs, abdomen and pelvis plates and shoulder plates; heavy adds the four shells. Every flag
 ///   of a lighter suit is set on every heavier suit (static_asserted). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] constexpr MercArmour mercArmour(suit::SuitType suit) {
@@ -77,8 +75,7 @@ inline constexpr std::array<MercArmour, 3> k_merc_armour{
            has(heavier.chest_shell, lighter.chest_shell) &&
            has(heavier.shoulder_shell, lighter.shoulder_shell) &&
            has(heavier.shin_shell, lighter.shin_shell) &&
-           has(heavier.boot_shell, lighter.boot_shell) &&
-           has(heavier.chin_shell, lighter.chin_shell);
+           has(heavier.boot_shell, lighter.boot_shell);
 }
 static_assert(mercArmourExtends(k_merc_armour[1], k_merc_armour[0]));
 static_assert(mercArmourExtends(k_merc_armour[2], k_merc_armour[1]));

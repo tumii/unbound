@@ -123,20 +123,21 @@ inline constexpr MilliMeterI32 k_boom_blaster_half_thickness = 40 * mm;
     }
 }
 
-/// \brief The class target envelope (half extents) of `category`: side arm (48, 156, 54), small
+/// \brief The class target envelope (half extents) of `category`: side arm (48, 115, 54), small
 ///   (80, 200, 80), medium (100, 250, 95), large (130, 300, 120) as (right, forward, up); zero
 ///   for every other category. Strictly increasing on every axis from side arm to large.
 /// \detail The lengths are per-class median lengths rounded to 10 mm; the cross-sections an
-///   engineering choice. The side arm is 6/5 of (40, 130, 45) on every axis. It is a maximum:
-///   every gun's length is its class's `forward` except the thumper's (shorter, see
-///   `weaponBoxHalfExtents`), and its cross-section is what its bore and
-///   grip need (`weaponBoxHalfExtents`), which stays within the class's `right`/`up` unless the
-///   bore itself is wider, except the grenade launchers s/m/l, whose sections are their own
+///   engineering choice, except the side arm's length, which is 23 cm (developer); its
+///   cross-section is 6/5 of (40, 45). It is a maximum: every gun's length is its class's `forward`
+///   except the thumper's (shorter, see `weaponBoxHalfExtents`), and its cross-section is what its
+///   bore and grip need (`weaponBoxHalfExtents`), which stays within the class's `right`/`up`
+///   unless the bore itself is wider, except the grenade launchers s/m/l, whose sections are their
+///   own
 ///   (`k_grenade_launcher_half_section`, 50 / 60 / 70 mm, within their classes).
 [[nodiscard]] constexpr FrameOffsetMm weaponClassTarget(weapon::WeaponCategoryType category) {
     switch (category) {
         case weapon::WeaponCategoryType::k_side_arm:
-            return {.right = 48 * mm, .forward = 156 * mm, .up = 54 * mm};
+            return {.right = 48 * mm, .forward = 115 * mm, .up = 54 * mm};
         case weapon::WeaponCategoryType::k_small:
             return {.right = 80 * mm, .forward = 200 * mm, .up = 80 * mm};
         case weapon::WeaponCategoryType::k_medium:
@@ -309,12 +310,17 @@ inline constexpr MilliMeterI32 k_wrist_crossbow_limb_half_thickness = 5 * mm;
 /// \brief How far the wrist crossbow's hinge sits outside the spine's top face.
 inline constexpr MilliMeterI32 k_wrist_crossbow_hinge_standoff = 4 * mm;
 
-/// \brief A crossbow half-limb's half span: `spine.forward / 4` for one bar (half the gun's
-///   length, end to end), s/m/l 90/110/130 mm; 0 for a non-crossbow.
+/// \brief A wrist crossbow half-limb's half span: each half-limb spans 88 mm from hinge to tip
+///   (developer).
+/// \todo ISSUE 26-11-04-04 Side-arm look leftovers after the 23 cm side arms
+inline constexpr MilliMeterI32 k_wrist_crossbow_limb_half_span = 44 * mm;
+
+/// \brief A crossbow half-limb's half span: `k_wrist_crossbow_limb_half_span` for one bar,
+///   s/m/l 90/110/130 mm; 0 for a non-crossbow.
 [[nodiscard]] constexpr MilliMeterI32 impalerLimbHalfSpan(weapon::WeaponType type) {
     switch (crossbowLimbCount(type)) {
         case 1:
-            return classRuleHalfExtents(weapon::WeaponType::k_pistol).forward / 4;
+            return k_wrist_crossbow_limb_half_span;
         case 2:
             return 90 * mm;
         case 4:
@@ -355,7 +361,7 @@ inline namespace modelling {
 ///   length) and per cross axis the larger of `weaponBoreHalfExtents(type)` and the grip floor,
 ///   `k_weapon_side_arm_grip_min_half_section` for a side arm and `k_weapon_grip_min_half_section`
 ///   for small, medium and large (just big enough for the round with its walls and for a valid
-///   grip). So pistol (24, 156, 24), shotgun (36, 156, 24), ball launcher (24, 156, 24) (its bore
+///   grip). So pistol (24, 115, 24), shotgun (36, 115, 24), ball launcher (24, 115, 24) (its bore
 ///   is its muzzle, the grip floor). The class target is a maximum: the cross-section stays within
 ///   `weaponClassTarget(c)` wherever the bore does; the wider bores set their own (the mortar,
 ///   chaingun L and the disc and shuriken launchers' width). So a disc or shuriken launcher is a
@@ -723,7 +729,7 @@ inline namespace modelling {
 ///   - mortar, thumper, grenade launcher s/m/l: 1 `k_rounded_box` filling the envelope,
 ///     `corner_radius = roundedCornerRadius(E)` (mortar 50, thumper 15, grenade launchers
 ///     15 / 20 / 20 mm);
-///   - ball launcher: 1 `k_cylinder` filling the envelope (24, 156, 24); its muzzle is the front
+///   - ball launcher: 1 `k_cylinder` filling the envelope (24, 115, 24); its muzzle is the front
 ///     face centre;
 ///   - wrist crossbow / ex-tip wrist crossbow (shared by both): 1 spine box at offset 0 with the
 ///     pistol's half extents, then 2 half-limbs of one bar at roll 0 with `spins == false`, `folds
