@@ -133,7 +133,7 @@ class DeltaReader {
     }
 
     /// \brief Counts `n` rebuilt bytes (record bytes or record objects) against
-    /// k_max_rebuilt_snapshot_bytes.
+    ///   k_max_rebuilt_snapshot_bytes.
     /// \throws std::runtime_error when the running total would exceed it.
     void countRebuilt(std::size_t n) {
         if (n > k_max_rebuilt_snapshot_bytes - m_rebuilt)
@@ -188,7 +188,7 @@ SnapshotRecords decodeRecordDelta(SnapshotRecords const& base,
         std::uint64_t const count = r.varint();
         if (count > r.remaining() / 2) throw std::runtime_error("record delta: section count");
         auto& section = out.sections[s];
-        r.countRebuilt(static_cast<std::size_t>(count) * sizeof(SnapshotRecord));
+        r.countRebuilt(static_cast<std::size_t>(count) * k_record_object_charge);
         section.reserve(static_cast<std::size_t>(count));
         for (std::uint64_t i = 0; i < count; ++i) {
             SnapshotRecord& rec = section.emplace_back();
