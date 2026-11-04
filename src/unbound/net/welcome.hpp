@@ -8,7 +8,9 @@ namespace unbound {
 ///   (tick, head fields, flags and its agents), plus every agent of `previous` whose agent_id no
 ///   agent of `welcome` has (appended in `previous`'s order), and `previous`'s deployables and
 ///   rubber patches; no projectiles or explosions. Pure.
-/// \detail An empty `previous` gives `welcome` with its projectiles and explosions dropped.
+/// \detail An empty `previous` gives `welcome`'s agents, head fields and flags, with no
+/// projectiles,
+///   explosions, deployables or rubber patches.
 [[nodiscard]] WorldState mergeWelcomeWorld(WorldState welcome, WorldState const& previous);
 
 }  // namespace unbound
