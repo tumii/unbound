@@ -128,11 +128,11 @@ class GameClient {
     ///   holds every agent of `authoritative` reconciled as for a complete snapshot and every
     ///   uncovered agent exactly as before the call, its presentation() entry included; no
     ///   agent disappears, also none the replay kills (it is put back after the other agents of
-    ///   state()). This is an approximation: uncovered agents take part in the replay from their
-    ///   state before the call (the predicted tick, not the snapshot tick), so their effects on the
-    ///   agents of `authoritative` and on the world (pushes, hits, pulls, kills, actions of an
-    ///   uncovered local agent) are kept in the result, while they themselves end exactly as before
-    ///   the call. The carried look, jet bit
+    ///   state()). Uncovered agents are stepped in the replay from their state before the call
+    ///   (the predicted tick, not the snapshot tick), so what they do to the agents of
+    ///   `authoritative` and to the world during the replay is an approximation this contract
+    ///   does not specify (for example, an uncovered local agent's logged actions may have no
+    ///   effect); they themselves end exactly as before the call. The carried look, jet bit
     ///   and jet direction of uncovered remotes stay as they were; the authoritative changes
     ///   (presentation()) are folded for the agents of `authoritative` only. The input and action
     ///   logs are pruned by `authoritative.tick` as for a complete snapshot. With `complete` true
