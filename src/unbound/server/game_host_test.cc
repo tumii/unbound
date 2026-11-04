@@ -319,7 +319,7 @@ TEST(GameHostTest, EchoesPingAsPong) {
 }
 
 // Snapshot delta compression, end to end at the host: once the client acks a
-// snapshot tick, later cadence snapshots arrive as byte-deltas against that
+// snapshot tick, later cadence snapshots arrive as record deltas against that
 // baseline, reconstruct to EXACTLY the authoritative world, and are smaller
 // than the full snapshot they replace.
 TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
