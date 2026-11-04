@@ -118,3 +118,4 @@
 //src/unbound/net:snapshot_baselines_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the per-viewer smoke test
 //src/unbound/sync:per_viewer_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the moving-crowd delta test
 //src/unbound/net:game_events_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
+//src/unbound/sync:agent_record_layout_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld builds the sim-made records
