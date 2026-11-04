@@ -21,6 +21,7 @@ constexpr auto k_hello_interval = std::chrono::milliseconds(500);
 constexpr auto k_spawn_retry_interval = std::chrono::milliseconds(500);
 constexpr auto k_ping_interval = std::chrono::milliseconds(500);
 constexpr double k_pi = 3.14159265358979323846;
+// ISSUE 26-11-04-06 Stress harness with --ping measures idle agents
 constexpr int k_input_lead_ticks = 3;
 // Predicted ticks the client keeps for reconciliation replay (well past the input lead).
 constexpr std::size_t k_input_log_capacity = 256;
