@@ -2469,9 +2469,9 @@ class FullSnapshotWithholdingChannel final : public Channel {
         if (isFullSnapshot(m_sent[peer], payload) && withhold_full) return;
         m_inner.sendTo(peer, std::move(payload));
     }
+    // Forwarded untouched: GameHost::tick() sends each joiner ITS snapshot by sendTo, never by
+    // broadcast.
     void broadcast(std::vector<std::byte> payload) override {
-        SnapshotBaselines unrelated;
-        if (isFullSnapshot(unrelated, payload) && withhold_full) return;
         m_inner.broadcast(std::move(payload));
     }
     std::vector<Datagram> receive() override { return m_inner.receive(); }

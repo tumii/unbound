@@ -244,10 +244,36 @@ TEST(SnapshotDeltaTest, AfterChangeMapTheNextSnapshotIsRawFullAndOldAcksAreIgnor
     ASSERT_TRUE(after.has_value()) << "no snapshot after the map change";
     EXPECT_FALSE(after->delta);
     EXPECT_EQ(after->decoded->sections, SnapshotSections::k_full);
+    // Had the old (higher) tick been counted, this new-map ack would not be "newer" and no
+    // delta would follow on it.
+    ASSERT_LT(after->tickNs(), old_tick) << "precondition: the new map's clock restarted";
+    joiner.accept(*after);
+    std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_TRUE(next->delta) << "an ack from before changeMap was counted";
+    EXPECT_EQ(next->base_ns, after->tickNs());
+    EXPECT_TRUE(next->matches_host);
+}
+
+TEST(SnapshotDeltaTest, AJoinerWithoutABodyStillGetsSnapshots) {
+    GameMap const map = makeFlatMap();
+    WorldState const initial = oneAgentWorld();
+    LoopbackLink link;
+    std::unique_ptr<GameHost> const owned = makeDeltaHost(map, initial, link);
+    GameHost& host = *owned;
+    Joiner joiner{&link.client()};
+
+    // Before its first spawn: Hello only, no spawn request.
+    joiner.link->send(encodeHello());
+    std::optional<Arrival> const before_spawn = nextSnapshot(host, link, joiner);
+    ASSERT_TRUE(before_spawn.has_value()) << "no snapshot before the first spawn";
+
+    // After changeMap, its body is gone and it has not asked for a new one.
+    ASSERT_NE(join(host, link, *joiner.link), k_unspawned_agent_id);
+    host.changeMap("testbed", makeFlatMap(), initial);
     for (int n = 0; n < 3; ++n) {
-        std::optional<Arrival> const next = nextSnapshot(host, link, joiner);
-        ASSERT_TRUE(next.has_value());
-        EXPECT_FALSE(next->delta) << "an ack from before changeMap was counted";
+        EXPECT_TRUE(nextSnapshot(host, link, joiner).has_value())
+            << "snapshot " << n << " after changeMap missing";
     }
 }
 
