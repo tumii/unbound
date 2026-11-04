@@ -83,6 +83,7 @@ cc_test(
     tags = ["requires-network"],
     deps = [
         ":stress_client",
+        ":traffic_tally",
         "//src/unbound/app:session",
         "//src/unbound/net",
         "//src/unbound/net:messages",
