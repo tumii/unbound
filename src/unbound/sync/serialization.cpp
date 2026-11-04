@@ -838,9 +838,10 @@ PlayerState getPlayer(Reader& r, bool with_loadout, bool owner_fields) {
     return p;
 }
 
-/// \brief One agent's record in a snapshot with `sections`: with k_per_viewer the form byte (1
-///   when `owner_form`) and the matching form, else the whole agent.
-void putAgentRecord(Bytes& b, PlayerState const& p, SnapshotSections sections, bool owner_form) {
+/// \brief One agent's record in a snapshot with `sections`, countdowns as held: with k_per_viewer
+///   the form byte (1 when `owner_form`) and the matching form, else the whole agent.
+void putAgentRecordForm(Bytes& b, PlayerState const& p, SnapshotSections sections,
+                        bool owner_form) {
     bool const with_loadouts = hasSection(sections, SnapshotSections::k_loadouts);
     if (!hasSection(sections, SnapshotSections::k_per_viewer)) {
         putPlayer(b, p, with_loadouts, true);
@@ -848,6 +849,96 @@ void putAgentRecord(Bytes& b, PlayerState const& p, SnapshotSections sections, b
     }
     putU8(b, owner_form ? std::uint8_t{1} : std::uint8_t{0});
     putPlayer(b, p, with_loadouts, owner_form);
+}
+
+/// \brief A countdown `v` as its expiry tick: 0 when `v` is 0, else `tick_ns + k * v`.
+/// \pre tick_ns >= 0, v >= 0, tick_ns + k * v <= INT64_MAX.
+NanosecondI64 toExpiry(NanosecondI64 v, std::int64_t tick_ns, std::int64_t k) {
+    std::int64_t const raw = toNanos(v);
+    return fromNanos(raw == 0 ? 0 : tick_ns + k * raw);
+}
+
+/// \brief The countdown an expiry tick `w` stands for: 0 when `w` is 0, else `(w - tick_ns) / k`.
+/// \pre tick_ns >= 0.
+/// \throws std::runtime_error when `w` is non-zero and at most `tick_ns`, or `w - tick_ns` is not
+///   a multiple of `k`.
+NanosecondI64 fromExpiry(NanosecondI64 w, std::int64_t tick_ns, std::int64_t k) {
+    std::int64_t const raw = toNanos(w);
+    if (raw == 0) return fromNanos(0);
+    if (raw <= tick_ns)
+        throw std::runtime_error("deserialize: expiry tick not after snapshot tick");
+    std::int64_t const span = raw - tick_ns;
+    if (span % k != 0) throw std::runtime_error("deserialize: odd half-rate expiry tick");
+    return fromNanos(span / k);
+}
+
+/// \brief Applies `convert(field, k)` to every countdown of `p` that k_expiry_ticks lists, with
+///   k = 2 for the slot countdowns of every slot other than `p`'s current one, else 1.
+template <typename Convert>
+void forEachAgentCountdown(PlayerState& p, Convert convert) {
+    AgentLive& live = p.live;
+    convert(live.body.jump_cooldown_remaining, 1);
+    convert(live.vitals.spawn_hold_remaining_ns, 1);
+    convert(live.vitals.overcharge_remaining_ns, 1);
+    for (std::size_t i = 0; i < live.slots.cooldown_remaining.size(); ++i) {
+        std::int64_t const k = i == live.slots.current ? 1 : 2;
+        convert(live.slots.cooldown_remaining[i], k);
+        convert(live.slots.magazine_reload_remaining[i], k);
+    }
+    convert(live.arm.cooldown_remaining, 1);
+    convert(live.arm.refill_remaining_ns, 1);
+    convert(live.grapple.remaining_ns, 1);
+    convert(live.melee.swing_remaining_ns, 1);
+    convert(live.melee.cooldown_remaining, 1);
+}
+
+/// \brief `p` with every listed countdown replaced by its expiry tick (see toExpiry).
+PlayerState agentWithExpiryTicks(PlayerState p, std::int64_t tick_ns) {
+    forEachAgentCountdown(
+        p, [tick_ns](NanosecondI64& v, std::int64_t k) { v = toExpiry(v, tick_ns, k); });
+    return p;
+}
+
+/// \brief Turns every listed countdown of a decoded `p` back from its expiry tick (see
+///   fromExpiry; throws as it does).
+void agentFromExpiryTicks(PlayerState& p, std::int64_t tick_ns) {
+    forEachAgentCountdown(
+        p, [tick_ns](NanosecondI64& w, std::int64_t k) { w = fromExpiry(w, tick_ns, k); });
+}
+
+/// \brief `d` with its mine arm and fire cooldown countdowns as expiry ticks (k = 1).
+DeployableState deployableWithExpiryTicks(DeployableState d, std::int64_t tick_ns) {
+    d.live.mine_arm_remaining_ns = toExpiry(d.live.mine_arm_remaining_ns, tick_ns, 1);
+    d.live.fire_cooldown_remaining_ns = toExpiry(d.live.fire_cooldown_remaining_ns, tick_ns, 1);
+    return d;
+}
+
+/// \brief Turns a decoded `d`'s two countdowns back from expiry ticks (throws as fromExpiry).
+void deployableFromExpiryTicks(DeployableState& d, std::int64_t tick_ns) {
+    d.live.mine_arm_remaining_ns = fromExpiry(d.live.mine_arm_remaining_ns, tick_ns, 1);
+    d.live.fire_cooldown_remaining_ns = fromExpiry(d.live.fire_cooldown_remaining_ns, tick_ns, 1);
+}
+
+/// \brief `f` with its return countdown as an expiry tick (k = 1).
+FlagState flagWithExpiryTicks(FlagState f, std::int64_t tick_ns) {
+    f.live.return_remaining_ns = toExpiry(f.live.return_remaining_ns, tick_ns, 1);
+    return f;
+}
+
+/// \brief Turns a decoded `f`'s return countdown back from its expiry tick (throws as fromExpiry).
+void flagFromExpiryTicks(FlagState& f, std::int64_t tick_ns) {
+    f.live.return_remaining_ns = fromExpiry(f.live.return_remaining_ns, tick_ns, 1);
+}
+
+/// \brief putAgentRecordForm of `p`, with its listed countdowns as expiry ticks relative to
+///   `tick_ns` when `sections` has k_expiry_ticks.
+void putAgentRecord(Bytes& b, PlayerState const& p, SnapshotSections sections, bool owner_form,
+                    std::int64_t tick_ns) {
+    if (!hasSection(sections, SnapshotSections::k_expiry_ticks)) {
+        putAgentRecordForm(b, p, sections, owner_form);
+        return;
+    }
+    putAgentRecordForm(b, agentWithExpiryTicks(p, tick_ns), sections, owner_form);
 }
 
 void putShockwaveHits(Bytes& b, ShockwaveHits const& h) {
@@ -1198,7 +1289,8 @@ std::optional<SnapshotRecord> ownerAgentRecord(WorldState const& state, Snapshot
         if (a.spawn.agent_id != agent_id) continue;
         SnapshotRecord r;
         r.key = agent_id;
-        putAgentRecord(r.bytes, a, sections | SnapshotSections::k_per_viewer, true);
+        putAgentRecord(r.bytes, a, sections | SnapshotSections::k_per_viewer, true,
+                       toNanos(state.tick));
         return r;
     }
     return std::nullopt;
@@ -1213,6 +1305,8 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
     putU8(head, k_snapshot_format_version);
     putU8(head, static_cast<std::uint8_t>(sections));
     putTick(head, state.tick);
+    std::int64_t const tick_ns = toNanos(state.tick);
+    bool const expiry_ticks = hasSection(sections, SnapshotSections::k_expiry_ticks);
     putU64(head, state.next_deployable_id);
     putNanos(head, state.rules.flag_return_ns);
     putSlice(head, state.rules.slice);
@@ -1222,7 +1316,7 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
     for (PlayerState const& a : state.agents) {
         SnapshotRecord& r = section(RecordSection::k_agents).emplace_back();
         r.key = a.spawn.agent_id;
-        putAgentRecord(r.bytes, a, sections, owner == a.spawn.agent_id);
+        putAgentRecord(r.bytes, a, sections, owner == a.spawn.agent_id, tick_ns);
     }
     if (hasSection(sections, SnapshotSections::k_projectiles)) {
         for (ProjectileState const& p : state.projectiles) {
@@ -1242,7 +1336,7 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
         for (DeployableState const& d : state.deployables) {
             SnapshotRecord& r = section(RecordSection::k_deployables).emplace_back();
             r.key = d.spawn.id;
-            putDeployable(r.bytes, d);
+            putDeployable(r.bytes, expiry_ticks ? deployableWithExpiryTicks(d, tick_ns) : d);
         }
     }
     // Flags ride EVERY snapshot, lean or full alike -- not gated by any SnapshotSections bit,
@@ -1251,7 +1345,8 @@ SnapshotRecords snapshotRecords(WorldState const& state, SnapshotSections sectio
     for (std::size_t i = 0; i < state.flags.size(); ++i) {
         SnapshotRecord& r = section(RecordSection::k_flags).emplace_back();
         r.key = i;
-        putFlag(r.bytes, state.flags[i]);
+        FlagState const& f = state.flags[i];
+        putFlag(r.bytes, expiry_ticks ? flagWithExpiryTicks(f, tick_ns) : f);
     }
     for (std::size_t i = 0; i < state.rubber_patches.size(); ++i) {
         SnapshotRecord& r = section(RecordSection::k_rubber_patches).emplace_back();
@@ -1282,6 +1377,10 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     if (sections_out) *sections_out = sections;
     WorldState state;
     state.tick = getTick(r);
+    std::int64_t const tick_ns = toNanos(state.tick);
+    bool const expiry_ticks = hasSection(sections, SnapshotSections::k_expiry_ticks);
+    if (expiry_ticks && tick_ns < 0)
+        throw std::runtime_error("deserialize: negative tick with expiry ticks");
     state.next_deployable_id = r.u64();
     if (state.next_deployable_id < 1) {
         throw std::runtime_error("deserialize: bad next_deployable_id");
@@ -1296,6 +1395,7 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     for (std::uint32_t i = 0; i < agent_count; ++i) {
         if (!per_viewer) {
             state.agents.push_back(getPlayer(r, with_loadouts, true));
+            if (expiry_ticks) agentFromExpiryTicks(state.agents.back(), tick_ns);
             continue;
         }
         std::uint8_t const form = r.u8();
@@ -1303,6 +1403,7 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
         if (form == 1 && owner.has_value())
             throw std::runtime_error("deserialize: second owner-form agent");
         state.agents.push_back(getPlayer(r, with_loadouts, form == 1));
+        if (expiry_ticks) agentFromExpiryTicks(state.agents.back(), tick_ns);
         if (form == 1) owner = state.agents.back().spawn.agent_id;
     }
     if (owner_out != nullptr) *owner_out = owner;
@@ -1317,10 +1418,14 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     state.deployables.reserve(deployable_count);
     for (std::uint32_t i = 0; i < deployable_count; ++i) {
         state.deployables.push_back(getDeployable(r));
+        if (expiry_ticks) deployableFromExpiryTicks(state.deployables.back(), tick_ns);
     }
     std::uint32_t const flag_count = checkedCount(r);
     state.flags.reserve(flag_count);
-    for (std::uint32_t i = 0; i < flag_count; ++i) state.flags.push_back(getFlag(r));
+    for (std::uint32_t i = 0; i < flag_count; ++i) {
+        state.flags.push_back(getFlag(r));
+        if (expiry_ticks) flagFromExpiryTicks(state.flags.back(), tick_ns);
+    }
     std::uint32_t const rubber_patch_count = checkedCount(r);
     state.rubber_patches.reserve(rubber_patch_count);
     for (std::uint32_t i = 0; i < rubber_patch_count; ++i) {
