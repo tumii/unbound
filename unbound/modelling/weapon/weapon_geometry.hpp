@@ -310,9 +310,9 @@ inline constexpr MilliMeterI32 k_wrist_crossbow_limb_half_thickness = 5 * mm;
 /// \brief How far the wrist crossbow's hinge sits outside the spine's top face.
 inline constexpr MilliMeterI32 k_wrist_crossbow_hinge_standoff = 4 * mm;
 
-/// \brief A wrist crossbow half-limb's half span: each half-limb spans 130 mm from hinge to tip
+/// \brief A wrist crossbow half-limb's half span: each half-limb spans 88 mm from hinge to tip
 ///   (developer).
-inline constexpr MilliMeterI32 k_wrist_crossbow_limb_half_span = 65 * mm;
+inline constexpr MilliMeterI32 k_wrist_crossbow_limb_half_span = 44 * mm;
 
 /// \brief A crossbow half-limb's half span: `k_wrist_crossbow_limb_half_span` for one bar,
 ///   s/m/l 90/110/130 mm; 0 for a non-crossbow.
