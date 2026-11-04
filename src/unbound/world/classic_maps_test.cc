@@ -218,9 +218,9 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
     constexpr double k_min_behind_mm = 50000.0;
     // dangerous_crossing_t2's flag stands sit in the tunnels at each base building's own centre,
     // off the pad boxes, while the spawn zones stay as authored -- a few metres of slack keeps
-    // the contract's real intent (roughly behind, roughly aligned) while tolerating that small,
-    // deliberate offset; still tight enough to catch a real
-    // regression on any map.
+    // the contract's intent (behind the flag) while tolerating that small, deliberate offset;
+    // still tight enough to catch a real regression on any map. Zones may span the map's
+    // width, so there is no bound across.
     constexpr double k_margin_slack_mm = 2000.0;
 
     for (SpawnZone const& zone : map.spawn_zones) {
