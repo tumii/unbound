@@ -319,6 +319,7 @@ TEST(SnapshotPartGenerationTest, PartsCarryTheHostsMapGenerationBeforeAndAfterCh
 
 // Smoke: an old-map part held back across changeMap and delivered after the new Welcome is
 // ignored, and the receiver applies the new map's snapshots.
+// ISSUE 26-11-04-13 Old-map part tests that do not isolate the generation check
 TEST(SnapshotPartGenerationSmokeTest, AnOldMapPartAfterTheNewWelcomeIsNeverApplied) {
     GameMap const map = makeFlatMap();
     WorldState const initial = oneAgentWorld();
