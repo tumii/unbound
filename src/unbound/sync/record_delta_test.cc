@@ -1,9 +1,12 @@
 #include "src/unbound/sync/record_delta.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -821,7 +824,6 @@ TEST(AgentEntryCodingTest, OutsideThePredictionWindowTheMovedAgentCostsMore) {
     }
 }
 
-// ISSUE 26-11-04-07 Field-residual coding tests that may not exercise what they name
 TEST(AgentEntryCodingTest, FieldResidualsWrapAroundTheFieldWidth) {
     PlayerState a = movingAgent(k_pos0);
     a.live.slots.magazine_rounds[0] = 255;
@@ -835,6 +837,171 @@ TEST(AgentEntryCodingTest, FieldResidualsWrapAroundTheFieldWidth) {
     ASSERT_TRUE(agentRecordLayout(S::k_agents_only, firstAgent(target)).has_value());
     expectRoundTripBoth(base, target);
     expectRoundTripBoth(target, base);
+}
+
+/// Agent 1 at `pos` (mm) with velocity `vel` (mm/s) and prev_position k_pos0.
+PlayerState agentAt(std::int64_t const (&pos)[3], std::int64_t const (&vel)[3]) {
+    PlayerState a = movingAgent(pos);
+    a.live.body.velocity = Vec3<ExactSpeed>{vel[0] * mm / s, vel[1] * mm / s, vel[2] * mm / s};
+    return a;
+}
+
+/// The unsigned little-endian value of `f` in `r`.
+std::uint64_t unsignedAt(Bytes const& r, WireField f) {
+    std::uint64_t v = 0;
+    for (std::size_t i = 0; i < f.width; ++i) {
+        v |= static_cast<std::uint64_t>(std::to_integer<std::uint8_t>(r.at(f.offset + i)))
+             << (8 * i);
+    }
+    return v;
+}
+
+/// The w-byte two's complement value `v` (low 8w bits) sign-extended to 64 bits.
+std::int64_t signExtended(std::uint64_t v, std::size_t w) {
+    if (w == 8) return static_cast<std::int64_t>(v);
+    std::uint64_t const sign = std::uint64_t{1} << (8 * w - 1);
+    std::uint64_t const low = v & ((sign << 1) - 1);
+    return static_cast<std::int64_t>((low ^ sign) - sign);
+}
+
+/// The k_fields residual image R of the first agent of `target` against the first agent of
+/// `base` (one-agent k_agents_only records), computed from the header's prediction rule.
+Bytes residualImage(SnapshotRecords const& base, SnapshotRecords const& target) {
+    Bytes const& b = firstAgent(base);
+    Bytes const& t = firstAgent(target);
+    std::optional<AgentRecordLayout> const layout = agentRecordLayout(S::k_agents_only, b);
+    std::optional<SnapshotHead> const bh = readSnapshotHead(base.head);
+    std::optional<SnapshotHead> const th = readSnapshotHead(target.head);
+    EXPECT_TRUE(layout.has_value() && bh.has_value() && th.has_value());
+    if (!layout || !bh || !th) return {};
+    EXPECT_EQ(agentRecordLayout(S::k_agents_only, t), layout);
+    std::int64_t const dt = th->tick_ns - bh->tick_ns;
+    std::int64_t const k = dt / k_physics_tick_ns;
+    bool const extrapolates =
+        dt > 0 && dt % k_physics_tick_ns == 0 && k <= k_max_extrapolated_ticks;
+    Bytes r(b.size());
+    for (std::size_t i = 0; i < layout->fields.size(); ++i) {
+        WireField const f = layout->fields[i];
+        std::uint64_t p = unsignedAt(b, f);
+        if (i >= layout->position && i < layout->position + 3) {
+            std::size_t const axis = i - layout->position;
+            WireField const vf = layout->fields[layout->velocity + axis];
+            std::int64_t const bv = static_cast<std::int64_t>(unsignedAt(b, vf));
+            std::int64_t const tv = static_cast<std::int64_t>(unsignedAt(t, vf));
+            if (extrapolates && std::abs(bv) <= k_max_wire_speed_mm_s &&
+                std::abs(tv) <= k_max_wire_speed_mm_s) {
+                p +=
+                    static_cast<std::uint64_t>(((k - 1) * bv + (k + 1) * tv) / (2 * k_ticks_per_s));
+            }
+        }
+        std::int64_t const d = signExtended(unsignedAt(t, f) - p, f.width);
+        std::uint64_t const zz =
+            (static_cast<std::uint64_t>(d) << 1) ^ static_cast<std::uint64_t>(d >> 63);
+        for (std::size_t j = 0; j < f.width; ++j) {
+            r[f.offset + j] = static_cast<std::byte>((zz >> (8 * j)) & 0xFF);
+        }
+    }
+    return r;
+}
+
+/// The bytes of the canonical tokens writing `r` against an empty base (the header's grammar).
+std::size_t canonicalTokenBytes(Bytes const& r) {
+    std::size_t n = 0;
+    std::size_t i = 0;
+    while (i < r.size()) {
+        std::size_t z = 0;
+        while (i < r.size() && r[i] == std::byte{0}) ++z, ++i;
+        std::size_t l = 0;
+        while (i < r.size() && r[i] != std::byte{0}) ++l, ++i;
+        n += 1 + (z >= 15 ? varint(z - 15).size() : 0) + (l >= 15 ? varint(l - 15).size() : 0) + l;
+    }
+    return n;
+}
+
+/// The k_fields cost of the agent entry of `target` beyond varint(key) + 1 marker byte: measured
+/// against the same delta whose target agent equals `base`'s (marker 0) at the target's tick.
+std::size_t entryExtraOver(SnapshotRecords const& base, PlayerState const& base_agent,
+                           SnapshotRecords const& target, std::int64_t tick_ns) {
+    SnapshotRecords const unchanged = recordsOf(base_agent, tick_ns);
+    EXPECT_EQ(firstAgent(unchanged), firstAgent(base));
+    return encodeRecordDelta(base, target, AgentEntryCoding::k_fields).size() -
+           encodeRecordDelta(base, unchanged, AgentEntryCoding::k_fields).size();
+}
+
+TEST(AgentEntryCodingTest, WrappedFieldsOfAMovingAgentCostTheirZigzagResidualTokens) {
+    constexpr std::int64_t k_k = 3;
+    PlayerState a = movingAgent(k_pos0);
+    a.live.slots.magazine_rounds[0] = 255;
+    a.live.body.ski_normal.x = -32768.0 / k_attach_normal_scale;
+    std::int64_t pos[3];
+    for (std::size_t i = 0; i < 3; ++i) {
+        ASSERT_EQ(k_vel[i] * k_k % k_ticks_per_s, 0);
+        pos[i] = k_pos0[i] + k_vel[i] * k_k / k_ticks_per_s;
+    }
+    PlayerState b = movingAgent(pos);
+    b.live.slots.magazine_rounds[0] = 0;
+    b.live.body.ski_normal.x = 32767.0 / k_attach_normal_scale;
+    std::int64_t const tick = k_t0 + k_k * k_physics_tick_ns;
+    SnapshotRecords const base = recordsOf(a, k_t0);
+    SnapshotRecords const target = recordsOf(b, tick);
+
+    // The residual is zero except one u8 field holding zigzag(+1) = 2 and one 16-bit field holding
+    // zigzag(-1) = 1, each in its field's low byte.
+    Bytes const r = residualImage(base, target);
+    std::optional<AgentRecordLayout> const layout =
+        agentRecordLayout(S::k_agents_only, firstAgent(base));
+    ASSERT_TRUE(layout.has_value());
+    ASSERT_EQ(r.size(), firstAgent(base).size());
+    std::vector<std::pair<std::size_t, std::uint64_t>> nonzero;  // (width, value)
+    for (WireField const f : layout->fields) {
+        if (std::uint64_t const v = unsignedAt(r, f); v != 0) nonzero.emplace_back(f.width, v);
+    }
+    std::vector<std::pair<std::size_t, std::uint64_t>> const expected{{1, 2}, {2, 1}};
+    std::ranges::sort(nonzero);
+    EXPECT_EQ(nonzero, expected);
+
+    EXPECT_EQ(entryExtraOver(base, a, target, tick), canonicalTokenBytes(r));
+    expectRoundTripBoth(base, target);
+}
+
+TEST(AgentEntryCodingTest, AVelocityChangingLinearlyLeavesOnlyTheVelocityResidual) {
+    constexpr std::int64_t k_k = 5;
+    constexpr std::int64_t k_v_base[3] = {1200, -600, 0};  // mm/s, multiples of 200
+    constexpr std::int64_t k_v_target[3] = {1800, 400, -1000};
+    auto travelled = [&](std::int64_t w_base, std::int64_t w_target, std::int64_t (&out)[3]) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            std::int64_t const num = w_base * k_v_base[i] + w_target * k_v_target[i];
+            EXPECT_EQ(num % (2 * k_ticks_per_s), 0);
+            out[i] = k_pos0[i] + num / (2 * k_ticks_per_s);
+        }
+    };
+    std::int64_t linear[3];
+    travelled(k_k - 1, k_k + 1, linear);
+    std::int64_t swapped[3];
+    travelled(k_k + 1, k_k - 1, swapped);
+    PlayerState const a = agentAt(k_pos0, k_v_base);
+    std::int64_t const tick = k_t0 + k_k * k_physics_tick_ns;
+    SnapshotRecords const base = recordsOf(a, k_t0);
+    SnapshotRecords const target = recordsOf(agentAt(linear, k_v_target), tick);
+    SnapshotRecords const other = recordsOf(agentAt(swapped, k_v_target), tick);
+    ASSERT_GE(firstAgent(base).size(), 15u);
+
+    // The positions are predicted exactly: the residual is zero except the three velocity fields
+    // (a velocity's prediction is the base's value), and the entry costs that residual's tokens.
+    Bytes const r = residualImage(base, target);
+    std::optional<AgentRecordLayout> const layout =
+        agentRecordLayout(S::k_agents_only, firstAgent(base));
+    ASSERT_TRUE(layout.has_value());
+    ASSERT_EQ(r.size(), firstAgent(base).size());
+    for (std::size_t i = 0; i < layout->fields.size(); ++i) {
+        bool const is_velocity = i >= layout->velocity && i < layout->velocity + 3;
+        EXPECT_EQ(unsignedAt(r, layout->fields[i]) != 0, is_velocity) << "field " << i;
+    }
+    std::size_t const extra = entryExtraOver(base, a, target, tick);
+    EXPECT_EQ(extra, canonicalTokenBytes(r));
+    EXPECT_GT(entryExtraOver(base, a, other, tick), extra);
+    expectRoundTripBoth(base, target);
+    expectRoundTripBoth(base, other);
 }
 
 // ---- k_fields decoder rejects ----
@@ -912,6 +1079,43 @@ TEST(AgentEntryCodingTest, DecodingWithTheOtherCodingThrowsOnlyRuntimeError) {
             (void)decodeRecordDelta(steps[1], delta, dec);
         } catch (std::runtime_error const&) {
             SUCCEED();
+        }
+    }
+}
+
+// A delta with at least one non-zero agent marker, decoded with the other coding, throws or
+// gives records unequal to the target: field bodies (a moving agent), byte bodies (generic
+// records whose heads do not read) and stepped network records, each encoded both ways.
+TEST(AgentEntryCodingTest, AChangedAgentDecodedWithTheOtherCodingThrowsOrDiffers) {
+    std::int64_t moved[3];
+    for (std::size_t i = 0; i < 3; ++i) moved[i] = k_pos0[i] + k_vel[i] / k_ticks_per_s;
+    SnapshotRecords const moving_base = recordsOf(movingAgent(k_pos0), k_t0);
+    SnapshotRecords const moving_target = recordsOf(movingAgent(moved), k_t0 + k_physics_tick_ns);
+    SnapshotRecords const generic_base = handMade();
+    SnapshotRecords generic_target = handMade();
+    section(generic_target, RecordSection::k_agents)[1].bytes[7] = std::byte{0x01};
+    std::vector<SnapshotRecords> const steps = stepNet(5);
+
+    struct Pair {
+        char const* name;
+        SnapshotRecords const& base;
+        SnapshotRecords const& target;
+    };
+    for (Pair const& p : {Pair{"moving agent", moving_base, moving_target},
+                          Pair{"generic records", generic_base, generic_target},
+                          Pair{"stepped network", steps[1], steps[5]}}) {
+        ASSERT_NE(p.base.sections[0], p.target.sections[0]) << p.name;
+        for (AgentEntryCoding enc : k_codings) {
+            AgentEntryCoding const dec = enc == AgentEntryCoding::k_bytes
+                                             ? AgentEntryCoding::k_fields
+                                             : AgentEntryCoding::k_bytes;
+            Bytes const delta = encodeRecordDelta(p.base, p.target, enc);
+            try {
+                EXPECT_NE(decodeRecordDelta(p.base, delta, dec), p.target)
+                    << p.name << " encoded with " << static_cast<int>(enc);
+            } catch (std::runtime_error const&) {
+                SUCCEED();
+            }
         }
     }
 }
