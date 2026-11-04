@@ -2555,7 +2555,8 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
             } else if (messageType(dg) == MessageType::k_snapshot) {
                 SnapshotSections sections{};
                 decodeSnapshot(dg, &sections);
-                if (welcome_a && sections == SnapshotSections::k_full) full_after_a = true;
+                if (welcome_a && (sections & SnapshotSections::k_full) == SnapshotSections::k_full)
+                    full_after_a = true;
             }
         }
         for (auto const& [from, dg] : second_link.receive()) {
@@ -2565,7 +2566,8 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
             } else if (messageType(dg) == MessageType::k_snapshot) {
                 SnapshotSections sections{};
                 decodeSnapshot(dg, &sections);
-                if (welcome_b && sections == SnapshotSections::k_full) full_after_b = true;
+                if (welcome_b && (sections & SnapshotSections::k_full) == SnapshotSections::k_full)
+                    full_after_b = true;
             }
         }
     }

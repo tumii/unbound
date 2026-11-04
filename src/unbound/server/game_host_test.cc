@@ -2432,7 +2432,8 @@ void pumpClient(TestClient& client) {
                 SnapshotSections sections{};
                 WorldState const snap = decodeSnapshot(dg, &sections);
                 ++client.snapshots;
-                if (sections == SnapshotSections::k_full) client.last_full_ns = toNanos(snap.tick);
+                if ((sections & SnapshotSections::k_full) == SnapshotSections::k_full)
+                    client.last_full_ns = toNanos(snap.tick);
                 break;
             }
             case MessageType::k_delta_snapshot:

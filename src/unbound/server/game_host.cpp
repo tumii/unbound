@@ -54,6 +54,26 @@ std::string tallyText(std::vector<ReadyTally> const& tally) {
     }
     return text;
 }
+/// \brief The sections bits every network snapshot carries on top of its full or lean kind.
+constexpr SnapshotSections k_network_sections = SnapshotSections::k_per_viewer;
+
+/// \brief The records one joiner is sent from a cadence tick's public set: `public_set` with the
+///   agent record keyed `*viewer` replaced by the owner record in `owners` with that key;
+///   `public_set` unchanged when `viewer` is empty or `owners` holds no record for it.
+SnapshotRecords viewerRecords(SnapshotRecords const& public_set,
+                              std::vector<SnapshotRecord> const& owners,
+                              std::optional<std::uint64_t> viewer) {
+    SnapshotRecords records = public_set;
+    if (!viewer) return records;
+    auto const owner = std::ranges::find(owners, *viewer, &SnapshotRecord::key);
+    if (owner == owners.end()) return records;
+    std::vector<SnapshotRecord>& agents =
+        records.sections[static_cast<std::size_t>(RecordSection::k_agents)];
+    auto const agent = std::ranges::find(agents, *viewer, &SnapshotRecord::key);
+    if (agent != agents.end()) *agent = *owner;
+    return records;
+}
+
 }  // namespace
 
 std::vector<SpawnPoint> GameHost::reservationsExcept(
@@ -865,7 +885,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // sent -- its delta base from here on (never regress on reorder).
             std::int64_t const acked = decodeSnapshotAck(datagram);
             bool const was_sent = std::ranges::any_of(
-                joiner->sent, [acked](auto const& entry) { return entry.first == acked; });
+                joiner->sent, [acked](auto const& entry) { return entry.tick_ns == acked; });
             if (was_sent && (!joiner->last_acked_ns || acked > *joiner->last_acked_ns)) {
                 joiner->last_acked_ns = acked;
             }
@@ -1069,8 +1089,7 @@ void GameHost::releaseJoinerByPeer(PeerId peer) {
     }
 }
 
-void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full_bytes,
-                              std::vector<std::byte> const& lean_bytes) {
+void GameHost::sendSnapshotTo(Joiner& joiner) {
     // What this joiner's own agent had authored and the server had taken when it produced this
     // state (read after tick(), so every queueActions of the polls before it counts).
     std::uint64_t const actions_received =
@@ -1082,28 +1101,30 @@ void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full
         (joiner.snapshots_sent == 0) || (joiner.snapshots_sent % k_full_snapshot_period == 0);
     ++joiner.snapshots_sent;
     CachedSnapshot const& current = m_snapshot_ring.back();
-    SnapshotRecords const& target = is_full ? current.full : current.lean;
+    SnapshotRecords const target =
+        viewerRecords(is_full ? current.full : current.lean, current.owners, joiner.agent_id);
     std::vector<std::byte> raw =
-        encodeSerializedSnapshot(is_full ? full_bytes : lean_bytes, actions_received);
-    // Delta against THIS client's acked tick, when the ring still holds it, with the kind that
-    // client was sent then, and only when the delta datagram comes out shorter.
+        encodeSerializedSnapshot(joinSnapshotRecords(target), actions_received);
+    // Delta against THIS client's acked tick, when the ring still holds it, rebuilt with the kind
+    // and viewer that client was sent then, and only when the delta datagram comes out shorter.
     std::vector<std::byte> datagram;
     if (joiner.last_acked_ns) {
         std::int64_t const base_ns = *joiner.last_acked_ns;
-        auto const sent_entry = std::ranges::find_if(
-            joiner.sent, [base_ns](auto const& entry) { return entry.first == base_ns; });
-        auto const ring_entry = std::ranges::find_if(
-            m_snapshot_ring,
-            [base_ns](CachedSnapshot const& cached) { return cached.tick_ns == base_ns; });
+        auto const sent_entry = std::ranges::find(joiner.sent, base_ns, &SentSnapshot::tick_ns);
+        auto const ring_entry =
+            std::ranges::find(m_snapshot_ring, base_ns, &CachedSnapshot::tick_ns);
         if (sent_entry != joiner.sent.end() && ring_entry != m_snapshot_ring.end()) {
-            SnapshotRecords const& base = sent_entry->second ? ring_entry->full : ring_entry->lean;
+            SnapshotRecords const base =
+                viewerRecords(sent_entry->full ? ring_entry->full : ring_entry->lean,
+                              ring_entry->owners, sent_entry->viewer);
             datagram =
                 encodeDeltaSnapshot(base_ns, encodeRecordDelta(base, target), actions_received);
         }
     }
     if (datagram.empty() || datagram.size() >= raw.size()) datagram = std::move(raw);
     m_link->sendTo(joiner.peer, datagram);
-    joiner.sent.emplace_back(current.tick_ns, is_full);
+    joiner.sent.push_back(
+        SentSnapshot{.tick_ns = current.tick_ns, .full = is_full, .viewer = joiner.agent_id});
     while (joiner.sent.size() > k_max_cached_snapshots) {
         joiner.sent.pop_front();
     }
@@ -1304,22 +1325,31 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                                      tick_events.end());
     }
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
-        // Cut into records once per tick and pushed into the shared ring, the delta base of
-        // every joiner that acks this tick; the raw bytes are joined once and handed to every
-        // joiner; each datagram carries its joiner's own actions-received marker in its header.
+        // Cut into public records once per tick, plus one owner record per joiner agent in the
+        // world, and pushed into the shared ring, the delta base of every joiner that acks this
+        // tick; each joiner's records and raw bytes are assembled from it in sendSnapshotTo, and
+        // each datagram carries its joiner's own actions-received marker in its header.
         // ISSUE 26-10-26-03 Large full snapshots are fragile under packet loss
-        m_snapshot_ring.push_back(CachedSnapshot{
-            .tick_ns = toNanos(m_server.state().tick),
-            .full = snapshotRecords(m_server.state(), SnapshotSections::k_full),
-            .lean = snapshotRecords(m_server.state(), SnapshotSections::k_agents_only |
-                                                          SnapshotSections::k_deployables)});
+        WorldState const& state = m_server.state();
+        CachedSnapshot cached{
+            .tick_ns = toNanos(state.tick),
+            .full = snapshotRecords(state, SnapshotSections::k_full | k_network_sections),
+            .lean =
+                snapshotRecords(state, SnapshotSections::k_agents_only |
+                                           SnapshotSections::k_deployables | k_network_sections)};
+        for (Joiner const& joiner : m_joiners) {
+            if (!joiner.agent_id) continue;
+            if (std::optional<SnapshotRecord> owner = ownerAgentRecord(
+                    state, SnapshotSections::k_full | k_network_sections, *joiner.agent_id)) {
+                cached.owners.push_back(std::move(*owner));
+            }
+        }
+        m_snapshot_ring.push_back(std::move(cached));
         while (m_snapshot_ring.size() > k_max_cached_snapshots) {
             m_snapshot_ring.pop_front();
         }
-        std::vector<std::byte> const full_bytes = joinSnapshotRecords(m_snapshot_ring.back().full);
-        std::vector<std::byte> const lean_bytes = joinSnapshotRecords(m_snapshot_ring.back().lean);
         for (Joiner& joiner : m_joiners) {
-            sendSnapshotTo(joiner, full_bytes, lean_bytes);
+            sendSnapshotTo(joiner);
             // The accumulated game events on the snapshot cadence, through this client's
             // reliable stream, in batches that each fit one unfragmented datagram. NOT gated on
             // agent_id: a bodiless spectator's backlog is fed above just like anyone else's.
