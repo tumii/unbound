@@ -8,12 +8,14 @@
 #include <numbers>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <variant>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
+#include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
@@ -3424,6 +3426,96 @@ TEST(SerializationTest, MeleeHeldAndFireHeldRoundTripIndependentlyInPlayerContro
     for (std::size_t i = 0; i < original.size(); ++i) {
         EXPECT_EQ(restored[i].fire_held, original[i].fire_held) << i;
         EXPECT_EQ(restored[i].melee_held, original[i].melee_held) << i;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Contract checks located through the records, not through fixed offsets.
+// ---------------------------------------------------------------------------
+
+/// The serialized `world` (one deployable, full sections) with the bytes of half-extent axis
+/// `axis` of its deployable record set to `fill`; the axis's bytes are those that differ between
+/// +500 mm and -500 mm on that axis.
+std::vector<std::byte> withHalfExtentBytes(WorldState world, int axis, std::byte fill) {
+    auto component = [axis](DeployableState& d) -> ExactLength& {
+        return axis == 0 ? d.spawn.half_extents.x
+                         : (axis == 1 ? d.spawn.half_extents.y : d.spawn.half_extents.z);
+    };
+    auto records_with = [&](ExactLength v) {
+        component(world.deployables.at(0)) = v;
+        return snapshotRecords(world, SnapshotSections::k_full);
+    };
+    SnapshotRecords const plus = records_with(500 * mm);
+    SnapshotRecords const minus = records_with(-500 * mm);
+    auto const d = static_cast<std::size_t>(RecordSection::k_deployables);
+    std::vector<std::byte> const& a = plus.sections[d].at(0).bytes;
+    std::vector<std::byte> const& b = minus.sections[d].at(0).bytes;
+    EXPECT_EQ(a.size(), b.size());
+    SnapshotRecords patched = plus;
+    std::size_t changed = 0;
+    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
+        if (a[i] != b[i]) {
+            patched.sections[d][0].bytes[i] = fill;
+            ++changed;
+        }
+    }
+    EXPECT_GT(changed, 0u) << "axis " << axis;
+    // Unpatched, the record decodes.
+    EXPECT_EQ(deserializeWorldState(joinSnapshotRecords(plus)).deployables.size(), 1u);
+    return joinSnapshotRecords(patched);
+}
+
+// A half-extent component patched on the wire to 0 (all zero bytes) or to -1 (all 0xFF bytes,
+// two's complement little-endian) throws, on every axis.
+TEST(SerializationTest, AWireHalfExtentPatchedToZeroOrMinusOneThrows) {
+    WorldState world = makeVariedWorld();
+    world.deployables = {makeDeployableAlpha()};
+    for (int axis = 0; axis < 3; ++axis) {
+        EXPECT_THROW((void)deserializeWorldState(withHalfExtentBytes(world, axis, std::byte{0x00})),
+                     std::runtime_error)
+            << "axis " << axis << " = 0";
+        EXPECT_THROW((void)deserializeWorldState(withHalfExtentBytes(world, axis, std::byte{0xFF})),
+                     std::runtime_error)
+            << "axis " << axis << " = -1";
+    }
+}
+
+/// The message deserializeWorldState throws for `bytes`, or empty when it does not throw.
+std::string rejectMessage(std::vector<std::byte> const& bytes) {
+    try {
+        (void)deserializeWorldState(bytes);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return {};
+}
+
+TEST(SerializationTest, ANegativeCountdownRejectNamesItsField) {
+    struct Case {
+        char const* field;
+        void (*corrupt)(WorldState&);
+    };
+    Case const cases[] = {
+        {"jump_cooldown_remaining",
+         [](WorldState& w) { w.agents.at(0).live.body.jump_cooldown_remaining = -1 * ns; }},
+        {"flag_return_ns", [](WorldState& w) { w.rules.flag_return_ns = -1 * ns; }},
+        {"spawn_hold_remaining_ns",
+         [](WorldState& w) { w.agents.at(0).live.vitals.spawn_hold_remaining_ns = -1 * ns; }},
+        {"overcharge_remaining_ns",
+         [](WorldState& w) { w.agents.at(0).live.vitals.overcharge_remaining_ns = -1 * ns; }},
+        {"return_remaining_ns",
+         [](WorldState& w) {
+             FlagState flag = makeFlagGamma();
+             flag.live.return_remaining_ns = -1 * ns;
+             w.flags = {flag};
+         }},
+    };
+    for (Case const& c : cases) {
+        WorldState world = makeVariedWorld();
+        c.corrupt(world);
+        std::string const message = rejectMessage(serializeWorldState(world));
+        ASSERT_FALSE(message.empty()) << c.field << " did not throw";
+        EXPECT_NE(message.find(c.field), std::string::npos) << c.field << ": " << message;
     }
 }
 
