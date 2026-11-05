@@ -460,3 +460,13 @@ MERGED 9a71d5f, 571 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none (probe outputs were untracked in the worktree's `.handover/`).
+
+## Points of attention (net-16 to net-21 and the side plans)
+
+- Two lanes at a time worked for eleven plans with one tester or reviewer at a time; `main` was merged into each later branch before its tester, and no merge conflicted. Testers and reviewers serialise on the session's worktree; coders are best spawned whenever the session is back on `main` between those runs.
+- Several plans asked for tests their scope could not reach (stress client and session paths with no public seam: net-20, net-21; a "wall 1 m away" on the flat map; "compare every field" for a type without `operator==`). Planners should check each test-contract bullet against a public header the plan keeps.
+- Plans with a visible change on a joined client (net-17, remote-thrown-flag, minimap follow, spawn reservations, short remote rounds) could not be photographed: the scene viewer has no `GameClient`, follow camera or networked join. Five plans went to playtest only (D4, D7, D8); a scene-viewer mode that stages a predicted remote would close that gap.
+- A plan's present-stamp rule (net-17) and a plan's lead rule (stress-input-lead) were both literally wrong in a way only a test or a careful reviewer exposed; the reviewer's code-reading of the second found a likely high-severity session defect (O4). Plans that restate a timing rule should name the condition it must satisfy, not only the formula.
+- A plan that adds a dependency should be checked against `scripts/check_structural_deps.sh`, not only `dependency_rules.txt` (stress-host-profile, parked).
+- Coders committed `.handover` reports twice when the brief said "write the report to `.handover/...`"; briefs that add "do not commit it" stopped it.
+- Machine load from parallel agents makes stress probes unreliable; an A/B against `main` built from the same tree, run back to back, settled the one disputed bar (D5).
