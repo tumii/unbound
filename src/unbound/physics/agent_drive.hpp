@@ -159,7 +159,9 @@ struct JumpTake {
 ///   body jets); a press while the cooldown runs is ignored, not queued. A commit resets the
 ///   cooldown to `k_jump_min_interval`; otherwise it is the decayed value (also airborne or held).
 ///   An apply-mode step (any non-null list, an empty one included) performs no decided jump,
-///   even with `jump_pressed`, but starts from that same cooldown: each late jump (tick order) is
+///   even with `jump_pressed`, yet its cooldown starts at `k_jump_min_interval` when the decided
+///   rising edge holds (`grounded`, `jump_pressed`, `jumpGate` open on the decayed cooldown) and
+///   at the decayed cooldown otherwise; then each late jump (tick order) is
 ///   admitted when not `held` and raises the cooldown to `max(current, k_jump_min_interval - lag)`;
 ///   the in-time jump is admitted when not `held` and `jumpGate(grounded, current)`, and resets it
 ///   to `k_jump_min_interval`. The cooldown closes the ski + direction + jump-spam speed exploit
@@ -167,6 +169,8 @@ struct JumpTake {
 ///   into horizontal speed that only drag takes back, so a body re-jumping the instant it
 ///   regrounds would compound it (see kinematics/suit.hpp's `k_jump_min_interval`). Not pure:
 ///   takes and admits on `authored`.
+/// \todo ISSUE 26-11-05-06 In an applied step, a pressed jump sets the jump cooldown even when no
+///   jump is admitted
 [[nodiscard]] JumpTake takeJumps(PlayerState const& prev, PlayerInputState const& input,
                                  TickPoint now, bool held, bool grounded,
                                  std::array<std::int8_t, 3> const& thrust,
