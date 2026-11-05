@@ -51,7 +51,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":client_frame_work",
-        "//src/unbound/app:live_profile",
+        "//src/unbound/session:live_profile",
         "//src/unbound/session:step_timing_scopes",
         "//src/unbound/config",
         "//src/unbound/physics:types",

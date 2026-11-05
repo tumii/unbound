@@ -4,7 +4,7 @@
 #include <memory>
 #include <optional>
 
-#include "src/unbound/app/live_profile.hpp"
+#include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/sync/background_worker.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/map_data.hpp"
