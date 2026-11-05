@@ -850,10 +850,10 @@ TEST(SkiLockSteeredLineTest, NoSteerReturnsTheLevelLineExactly) {
     }
 }
 
-TEST(SkiLockSteeredLineTest, TiltsByTheSteerTimesTheFullAngle) {
+TEST(SkiLockSteeredLineTest, TiltsByTheSteerTimesTheFullAngleFromTheMinimumSpeed) {
+    Vec3<Speed> const along{0.0 * mm / s, Speed{k_ski_min_speed}, 0.0 * mm / s};
     for (double steer : {1.0, -1.0, 0.5, -0.5}) {
-        Vec3<double> const line =
-            skiLockSteeredLine(k_line, faceNormal(0.0), k_up, steer, Vec3<Speed>{});
+        Vec3<double> const line = skiLockSteeredLine(k_line, faceNormal(0.0), k_up, steer, along);
         EXPECT_NEAR(angleBetween(line, k_line), std::abs(steer) * k_ski_lock_steer_angle, 1e-9)
             << steer;
     }
@@ -873,16 +873,18 @@ TEST(SkiLockSteeredLineTest, IsAUnitLineInTheFaceAheadOfLevelOnEveryLockFace) {
     }
 }
 
-TEST(SkiLockSteeredLineTest, PositiveSteerRisesAtRestAndAlongTheLine) {
+TEST(SkiLockSteeredLineTest, PositiveSteerIsLevelAtRestAndRisesAlongTheLine) {
     Vec3<Speed> const along{0.0 * mm / s, 12.0 * m / s, 0.0 * mm / s};
     Vec3<double> const n = faceNormal(0.0);
+    EXPECT_NEAR(angleBetween(skiLockSteeredLine(k_line, n, k_up, 1.0, Vec3<Speed>{}), k_line), 0.0,
+                1e-9);
+    EXPECT_GT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, along), k_up), 0.0);
     for (Vec3<Speed> const& velocity : {Vec3<Speed>{}, along}) {
-        EXPECT_GT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, velocity), k_up), 0.0);
         EXPECT_LT(dot(skiLockSteeredLine(k_line, n, k_up, -1.0, velocity), k_up), 0.0);
     }
 }
 
-TEST(SkiLockSteeredLineTest, TheTiltMirrorsFromTheMinimumSpeedBackward) {
+TEST(SkiLockSteeredLineTest, TheClimbRisesAlongBackwardTravelAndTheDescentMirrorsFromTheGate) {
     Vec3<double> const n = faceNormal(0.0);
     Speed const gate{k_ski_min_speed};
     Vec3<Speed> const at{0.0 * mm / s, -gate, 0.0 * mm / s};
@@ -892,7 +894,9 @@ TEST(SkiLockSteeredLineTest, TheTiltMirrorsFromTheMinimumSpeedBackward) {
     EXPECT_LT(dot(line_at, k_up), 0.0);
     EXPECT_GT(dot(line_at, k_line), 0.0);
     EXPECT_LT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, faster), k_up), 0.0);
-    EXPECT_GT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, slower), k_up), 0.0);
+    EXPECT_LT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, slower), k_up), 0.0);
+    EXPECT_GT(dot(skiLockSteeredLine(k_line, n, k_up, -1.0, at), k_up), 0.0);
+    EXPECT_LT(dot(skiLockSteeredLine(k_line, n, k_up, -1.0, slower), k_up), 0.0);
 }
 
 TEST(SkiLockBoardClearanceTest, IsPure) {
