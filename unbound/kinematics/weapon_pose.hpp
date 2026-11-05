@@ -344,10 +344,9 @@ namespace detail {
 ///   view yaw), where `wrap` switches arcs (a heading jump of up to `2 * w * 180 deg`). Neither
 ///   first person (target on the view ray) nor third person looking down in front of the body
 ///   produces such a target; a caller that passes no clamp in a clamped world sees the
-///   discontinuity behind the slice direction; the sim and the renderers pass the world's plane.
-///   For a target on the view
-///   ray the target azimuth is the view yaw, so the band changes nothing but the elevation cap.
-///   Rounds still fly at `target` (`roundDirection`).
+///   discontinuity behind the slice direction; the sim passes the world's plane; renderers pass
+///   none. For a target on the view ray the target azimuth is the view yaw, so the band changes
+///   nothing but the elevation cap. Rounds still fly at `target` (`roundDirection`).
 [[nodiscard]] inline WeaponAim weaponAim(PlayerState const& state, Vec3<Length> const& target,
                                          Vec3<double> const& view_dir,
                                          std::optional<Slice> const& clamp = std::nullopt) {

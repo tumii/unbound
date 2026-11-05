@@ -17,12 +17,12 @@
 // (grappleMaxLength/ropeImpulse/updateRopePivots) are pure and independently testable.
 //
 // Two owner ends: the rope's geometry (wrapping, flight range, cuts, drawing) starts at the
-// launcher muzzle, `grappleMuzzlePoint(owner, weaponAimOf(owner).frame)`, which moves with the
-// view. The band (its attach length, the length ropeImpulse sees and the owner's pull direction)
-// is measured from the owner's capsule centre (`position + (0,0,suit height/2)`) through the same
-// stored pivots, which does not turn with the view: a view flick never changes the band's length
-// or pull, only a change of pivots does.
-// ISSUE 26-10-25-08 The band length still moves with the view through pivots
+// launcher muzzle, `grappleMuzzlePoint(owner, weaponAimOf(owner, clamp).frame)` with `clamp` =
+// `effectiveConstraint(world).plane`, which moves with the view. The band (its attach length, the
+// length ropeImpulse sees and the owner's pull direction) is measured from the owner's capsule
+// centre (`position + (0,0,suit height/2)`) through the same stored pivots, which does not turn
+// with the view: a view flick never changes the band's length or pull, only a change of pivots
+// does. ISSUE 26-10-25-08 The band length still moves with the view through pivots
 namespace unbound {
 
 struct GameMap;
@@ -141,9 +141,10 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 /// \pre `owner_index < world->agents.size()`; that agent's `grapple.phase == k_flying`; `solids`
 ///   is `worldSolids(map, world->deployables)`.
 /// \detail With g = the owner's grapple and the owner end the rope's owner end, the launcher
-///   muzzle `grappleMuzzlePoint(owner, weaponAimOf(owner).frame)` (kinematics/weapon_pose.hpp,
-///   the point the hook launches from and both renderers draw the rope from):
-///   (1) `g.remaining_ns == 0`: retract (`phase k_retracting`, `remaining_ns =
+///   muzzle `grappleMuzzlePoint(owner, weaponAimOf(owner,
+///   effectiveConstraint(*world).plane).frame)` (kinematics/weapon_pose.hpp, the point the hook
+///   launches from and both renderers draw the rope from): (1) `g.remaining_ns == 0`: retract
+///   (`phase k_retracting`, `remaining_ns =
 ///       Grapple::retract`, `hook_velocity` zero, pivots cleared, anchor kept) -> `k_retracting`.
 ///   (2) `stepHookFlight(g.anchor, g.hook_velocity, map, solids, world->agents, owner id,
 ///       world->flags)`:
