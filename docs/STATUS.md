@@ -38,7 +38,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 ### Movement
 - Input is commands: `PlayerInputState` and `PlayerControls` (`state/controls.hpp`); edges and the dash window live in `input/keymap.hpp` `KeyMapper`, not in `step()`.
 - Jet with ground effect, dash, jump, air drag and overcharge: rules and numbers in the physics headers and the suit rows (MAP). A fresh jet press needs a minimum of energy; a running burn drains to 0. An overcharge that cancels a committed throw mid-swing refunds the item and clears the arm cooldown (`armThrowRefunded`); a round's direct-hit gates use its own `owner_team`, not the firer's current team.
-- Ski field (`physics/ski_field.hpp`): hover over the nearest surface, edge modes by held keys. Wall lock on steep faces: the side keys steer the line up or down the face; structure and region locks need board clearance.
+- Ski field (`physics/ski_field.hpp`): hover over the nearest surface, edge modes by held keys. Wall lock on steep faces (`physics/ski_step.hpp` holds the per-tick ski rules): ski + forward, opened only while the view looks within 60 degrees of the face's level line, then held whatever the view does; plain ski is omni ski and skis straight down steep hills. The side keys steer the line up or down the face; structure and region locks need board clearance.
 - Grapple (physics `grapple*`, kinematics `rope`): hook, elastic band, rope wrapping edges; damaging rounds and blasts cut it.
 - Flag carry adds the flag's mass share to the carrier's velocity change. Spawn hold pins a fresh body (`spawn_hold_remaining_ns`) until release.
 
