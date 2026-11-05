@@ -56,19 +56,20 @@ bool spawns(ActionKind kind) {
 /// \brief The server's plausibility judgement of the in-time spawning `action` against the
 ///   stepped `author` (see stepAuthored): its origin and shooter velocity; nullopt = plausible.
 std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAction const& action,
-                                             GameMap const& map) {
+                                             GameMap const& map,
+                                             std::optional<Slice> const& clamp) {
     PlayerState viewer = author;
     viewer.live.look.view_yaw = action.basis.yaw;
     viewer.live.look.view_pitch = action.basis.pitch;
     Vec3Point<ExactLength> const aim = action.basis.aim_target;
     LaunchBasis server;
     if (action.kind == ActionKind::k_fire) {
-        server =
-            tickStartLaunchBasis(viewer, fireLaunchBasis(viewer, aim, action.first_projectile_id));
+        server = tickStartLaunchBasis(
+            viewer, fireLaunchBasis(viewer, aim, action.first_projectile_id, clamp));
     } else if (action.kind == ActionKind::k_grapple_cast) {
-        server = grappleLaunchBasis(viewer, aim);
+        server = grappleLaunchBasis(viewer, aim, clamp);
     } else if (author.live.arm.item == ArmItem::k_flag) {
-        server = tickStartLaunchBasis(viewer, flagThrowLaunchBasis(viewer, aim));
+        server = tickStartLaunchBasis(viewer, flagThrowLaunchBasis(viewer, aim, clamp));
     } else if (armPlaces(author.live.arm.item, author.spawn.arm_weapon)) {
         DeployableKind const kind =
             author.live.arm.item == ArmItem::k_protector_turret ? DeployableKind::k_protector_turret
@@ -76,7 +77,7 @@ std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAct
                                                                 : DeployableKind::k_mine;
         server = placementLaunchBasis(viewer, aim, action.basis.yaw, map, kind);
     } else {
-        server = tickStartLaunchBasis(viewer, throwLaunchBasis(viewer, aim));
+        server = tickStartLaunchBasis(viewer, throwLaunchBasis(viewer, aim, clamp));
     }
     double const origin_offset_mm =
         differenceNorm(toMillimeters(action.basis.origin.x), toMillimeters(action.basis.origin.y),
@@ -141,7 +142,8 @@ AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
         std::optional<RejectedAction> refused;
         for (AgentAction const* action : spawning) {
             std::optional<ActionRejectReason> reason;
-            if (action->tick == now) reason = judgeBasis(result.state, *action, map);
+            if (action->tick == now)
+                reason = judgeBasis(result.state, *action, map, constraint.plane);
             std::size_t const rounds = roundsSpawnedBy(result.state, *action);
             if (!reason.has_value() && rounds > 0 &&
                 !ownsFreshIds(*action, prev.spawn.agent_id, running)) {
@@ -228,8 +230,10 @@ bool armThrowRefunded(PlayerState const& prev, NanosecondI64 next_cooldown) {
            next_cooldown > 0 * ns && isOvercharged(prev);
 }
 
-LaunchBasis flagThrowLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
-    WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
+LaunchBasis flagThrowLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
+                                 std::optional<Slice> const& clamp) {
+    WeaponAim const aim =
+        weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author), clamp);
     return viewBasis(author, throwOrigin(author, aim.frame), aim_target);
 }
 
@@ -238,8 +242,10 @@ LaunchBasis tickStartLaunchBasis(PlayerState const& author, LaunchBasis basis) {
     return basis;
 }
 
-LaunchBasis grappleLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
-    WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
+LaunchBasis grappleLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
+                               std::optional<Slice> const& clamp) {
+    WeaponAim const aim =
+        weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author), clamp);
     return viewBasis(author, grappleMuzzlePoint(author, aim.frame), aim_target);
 }
 

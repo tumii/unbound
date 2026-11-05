@@ -10,6 +10,7 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 
@@ -21,7 +22,8 @@ std::optional<GrappleAimPreview> previewGrappleAim(
     if (ego.live.arm.item != ArmItem::k_grapple || ego.live.arm.charge_ns <= 0 * ns)
         return std::nullopt;
     MilliMeterF64 const range = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range;
-    LaunchBasis const basis = grappleLaunchBasis(ego, effectiveAimTarget(ego, held_aim_target));
+    LaunchBasis const basis = grappleLaunchBasis(ego, effectiveAimTarget(ego, held_aim_target),
+                                                 effectiveConstraint(world).plane);
     std::vector<StructurePrimitive> const solids = worldSolids(map, world.deployables);
     std::int64_t const max_steps =
         toNanos(weapon::describe(weapon::WeaponType::k_grapple).lifetime) / k_physics_tick_ns;

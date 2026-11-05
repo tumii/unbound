@@ -1866,6 +1866,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:arm",
+        "//unbound/kinematics:constraint",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",

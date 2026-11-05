@@ -25,6 +25,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -206,6 +207,7 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
         // (v) One tick with the trigger pulled spawns the round at the side-arm firing point,
         // outside every drawn part but the holding arm.
         WorldState world;
+        world.rules.constraint = freeHeading();
         world.agents.push_back(state);
         PlayerInputState in;
         in.controls.view_yaw = state.live.look.view_yaw;
