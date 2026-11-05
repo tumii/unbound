@@ -1542,13 +1542,14 @@ TEST(SkiLockSteerStepTest, LookingAtTheWallTheSideKeysDoNotTiltTheLine) {
     for (suit::SuitType suit : k_suits) {
         PlayerInputState in = skiAttach(k_yaw_px);
         in.controls.move_left = true;
+        PlayerState start = ridingWall(suit, 10'000.0);
+        start.live.body.ski_locked = true;
         Stepper stepper{map};
-        stepper.run(ridingWall(suit, 10'000.0), k_one_second / 2, in,
-                    [&](int t, PlayerState const& now) {
-                        ASSERT_TRUE(now.live.body.ski_locked) << suit::name(suit) << " tick " << t;
-                        EXPECT_NEAR(now.live.body.ski_heading.z, 0.0, k_quantum_angle)
-                            << suit::name(suit) << " tick " << t;
-                    });
+        stepper.run(start, k_one_second / 2, in, [&](int t, PlayerState const& now) {
+            ASSERT_TRUE(now.live.body.ski_locked) << suit::name(suit) << " tick " << t;
+            EXPECT_NEAR(now.live.body.ski_heading.z, 0.0, k_quantum_angle)
+                << suit::name(suit) << " tick " << t;
+        });
     }
 }
 

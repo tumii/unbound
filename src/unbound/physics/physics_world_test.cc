@@ -5091,7 +5091,8 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     PlayerState const dashed = step(at_rest, dash_input, k_step_now, map).state;
     EXPECT_GT(dashed.live.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9);
 
-    // ski_held + attach_held, heading into a steep wall: the ski field locks onto it.
+    // ski_held + attach_held, heading into a steep wall while looking along it: the ski field
+    // locks onto it.
     GameMap const wall_map = makeWallMap();
     PlayerState approaching = freshAgent();
     approaching.spawn.suit_type = suit::SuitType::k_light;
@@ -5101,6 +5102,7 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     PlayerInputState attach_input;
     attach_input.controls.ski_held = true;
     attach_input.controls.attach_held = true;
+    attach_input.controls.view_yaw = 16384;
     for (int i = 0; i < 40 && !approaching.live.body.ski_locked; ++i) {
         approaching = step(approaching, attach_input, k_step_now, wall_map, freeHeading()).state;
     }
