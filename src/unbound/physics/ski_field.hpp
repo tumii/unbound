@@ -160,6 +160,25 @@ struct SkiSurface {
                                        Vec3<double> const& view_forward,
                                        Vec3<double> const& heading, bool reverse);
 
+/// \brief The least `|cos|` between the view's horizontal direction and a lock face's level line
+///   for the view to open a lock (60 degrees, engineering choice: the lock band's and the re-arm
+///   face limit's 60 degrees).
+inline constexpr double k_ski_lock_entry_view_cos = 0.5;
+
+/// \brief Whether the view opens a lock on the face with outward normal `normal`: it looks along
+///   the face, not into it, away from it, or straight down or up it.
+/// \pre `isSkiLockFace(normal, up)`; `up` unit; `view_forward` a horizontal unit vector.
+/// \detail With `line = normalized(cross(up, normal))` (`skiLockLine`'s level line), true iff
+///   `|dot(view_forward, line)| >= k_ski_lock_entry_view_cos`, i.e. the view's yaw is within 60
+///   degrees of the line, either way along it. Symmetric in the line's sign: `view_forward` and
+///   its reflection across the face's horizontal out direction give the same result. A view along
+///   the face's horizontal out direction `o` (`(normal.x, normal.y, 0)` normalized: straight down a
+///   sloped face, away from a wall) or along `-o` (up the face, into the wall) gives 0 and is
+///   false. Depends only on the plan direction of `normal`, not on the face's steepness: two lock
+///   faces with the same `o` give the same result for every view. Pure.
+[[nodiscard]] bool skiLockViewOpens(Vec3<double> const& normal, Vec3<double> const& up,
+                                    Vec3<double> const& view_forward);
+
 /// \brief The angle a fully steered lock line makes with the level line, radians (45 degrees,
 ///   engineering choice). Below 90 degrees because `skiLockAssist` needs a heading with a level
 ///   part.
