@@ -162,7 +162,9 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///     replayed request (spawnPromoted) and respawnLocal run the same check with the promoted
 ///     id or k_ego_agent_id. The request a promotion replays is the entrant's latest
 ///     SpawnRequest as received, reserve_only or not (the joiner's last_spawn_request, the
-///     ego's last respawnLocal), recorded whether that request was refused or not.
+///     ego's last respawnLocal), recorded whether that request was refused or not. A promotion
+///     that gives a joiner's agent a body sends that joiner one plain k_welcome, as a
+///     k_spawn_request does.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
@@ -458,6 +460,18 @@ class GameHost {
     ///   that DamageTakenData as one k_damage_taken, both over its reliable stream, with pool_after
     ///   = its agent's post-tick shield + armor (0 when its agent is not in state(), i.e. severity
     ///   1); no other joiner gets them and neither ever reaches the record feed.
+    /// \detail Go-live respawn: on the tick whose server step moves the match from
+    ///   MatchPhase::k_warmup to k_live (never in roam, which has no warmup), after the k_up_next
+    ///   promotions and before the tick's game events and snapshots, every agent with a body is
+    ///   given a fresh one, in world order: the spawn factory's body for its current body's suit
+    ///   and weapons (Loadout{suit_type, loadout.weapons}) at selectSpawn(map, its team, zone
+    ///   owners, hint, reservationsExcept(it), reservation distance, constraint plane), hint = the
+    ///   ego's last respawnLocal request, a joiner's last k_spawn_request, else its body's current
+    ///   x/y (bots). The agent keeps its id and team; the body has the factory's spawn hold and
+    ///   hold_until_release false. Its spawn marker becomes that point (bots have none). A joiner's
+    ///   agent is sent one plain k_welcome (its id, the state after its reset, the current map
+    ///   generation). An agent whose spawn spawnRefusalFor refuses keeps its body and is sent
+    ///   nothing. Agents without a body stay without one.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -753,9 +767,14 @@ class GameHost {
     // -- replay its last requested spawn (the ego's own, or the owning
     // joiner's) through the same selectSpawn placement a fresh SpawnRequest
     // gets. A no-op if `agent_id` names neither the ego nor a known joiner.
+    // A joiner's agent that gets a body is sent one plain k_welcome (its id, the
+    // state after the reset, the current map generation).
     // Refused by GameServer::spawnRefusalFor (its team and the request's suit): the marker is
     // still recorded, no body is built and the entrant gets spawnRefusalLine privately.
     void spawnPromoted(std::uint64_t agent_id);
+    // Go-live respawn (see tick()): every agent with a body gets a fresh spawn-factory body at a
+    // re-selected spawn point; a joiner's agent is sent a k_welcome.
+    void respawnForLive();
     // Players occupying a slot right now: the local ego (listen-server only)
     // plus every connected joiner.
     [[nodiscard]] int occupiedSlots() const;
