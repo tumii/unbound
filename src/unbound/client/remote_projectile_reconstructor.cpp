@@ -6,6 +6,7 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -147,6 +148,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             }
             t.stepped_to = next;
             ++steps;
+            if (!t.settled_at.has_value() && settledHoverMine(t.state)) t.settled_at = next;
             bool const ended =
                 t.state.live.should_despawn || isProjectileExpired(t.state, t.stepped_to);
             if (!ended) continue;
@@ -158,7 +160,8 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
             t.finished_at = t.stepped_to;
             return false;
         }
-        if (deferred) {
+        if (deferred || (t.settled_at.has_value() &&
+                         now_tick - *t.settled_at >= k_remote_settled_mine_linger)) {
             report_unseen(t);
             return true;
         }
