@@ -102,7 +102,7 @@ cc_test(
 )
 
 # Rising-edge detector over mine deployables: mine_armed/mine_alert ->
-# MineSoundCue, so session.cpp's producers can push one beep/double-beep per rise instead of
+# MineSoundCue, so the session threads' producers (session_sounds.hpp's pushMineSoundCues) can push one beep/double-beep per rise instead of
 # replaying one every tick the state holds. Pure leaf (no SDL), unit-tested.
 cc_library(
     name = "mine_sound_edges",
@@ -1225,5 +1225,86 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "//src/unbound/rules:spawn_state",
+    ],
+)
+
+cc_test(
+    name = "live_spooling_smoke_test",
+    srcs = ["live_spooling_smoke_test.cc"],
+    deps = [
+        "//src/unbound/session:session_view",
+        "//src/unbound/session:session_feed",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/shell:playback_command",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "killcam_smoke_test",
+    srcs = ["killcam_smoke_test.cc"],
+    deps = [
+        "//src/unbound/session:session_view",
+        "//src/unbound/shell:killcam",
+        "//src/unbound/session:session_feed",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:bodiless_kind",
+        "//unbound/game:match_event",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "highlight_smoke_test",
+    srcs = ["highlight_smoke_test.cc"],
+    deps = [
+        "//src/unbound/session:session_view",
+        "//src/unbound/session:session_feed",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/shell:killcam",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

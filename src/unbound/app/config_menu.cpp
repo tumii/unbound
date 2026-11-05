@@ -125,7 +125,7 @@ constexpr float k_label_column_px = 220.0f;
 // binding_resolve.hpp the moment one changes) and the mouse sensitivity pair
 // is read per frame at the mouselook site; player identity (name/color/
 // effect_color) publishes to the running session live too (main.cpp's
-// identity_buffer -- see IdentityRequest in session.hpp). This is a per-DOMAIN
+// identity_buffer -- see IdentityRequest in shell/session_datums.hpp). This is a per-DOMAIN
 // summary for the section header -- true only when EVERY field in it applies
 // live; `game`, `graphics` and `server` are mixed (see fieldAppliesLive above), so their
 // headers still read "(restart to apply)" and their live fields are annotated individually.

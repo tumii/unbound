@@ -10,10 +10,10 @@
 #include "unbound/state/deployable.hpp"
 
 // A rising-edge detector over mine deployables: turns a mine's own
-// authoritative `mine_armed`/`mine_alert` flags into the two sound cues session.cpp's producers
-// push, without ever re-playing them for a state that merely holds. Pure leaf (no SDL, no audio
-// device) so it works identically whether fed from the host/local authoritative world each tick
-// or from a joined client's own applied snapshots.
+// authoritative `mine_armed`/`mine_alert` flags into the two sound cues the session threads'
+// producers (session_sounds.hpp's pushMineSoundCues) push, without ever re-playing them for a state
+// that merely holds. Pure leaf (no SDL, no audio device) so it works identically whether fed from
+// the host/local authoritative world each tick or from a joined client's own applied snapshots.
 namespace unbound {
 
 /// \brief Which beep a mine just earned.

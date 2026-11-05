@@ -574,8 +574,8 @@ TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
     }
 }
 
-// Remote shots are not re-inserted over and over: app/session.cpp does not rebuild the event
-// receiver (and RemoteProjectileReconstructor) on an ordinary respawn's Welcome, only on a
+// Remote shots are not re-inserted over and over: session/client_session.cpp does not rebuild the
+// event receiver (and RemoteProjectileReconstructor) on an ordinary respawn's Welcome, only on a
 // reconnect. An ordinary respawn also sends a fresh Welcome (same agent
 // id, server/game_host.cpp's k_spawn_request case), and the host's reliable
 // stream for that joiner is keyed by a seq counter that only resets on Hello
@@ -794,11 +794,11 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
 }
 
 // Test contract: the joining client's own ConnectProgress,
-// published on SessionView::connect, must say "not yet" while its retry-Hello loop (session.hpp's
-// runClientThread, 500ms cadence) is answered by nobody, and "yes" once a real host appears on
-// the very same port -- the data the connecting box's checklist keys off. Drives a REAL
-// runClientThread against a bound-but-unpolled UdpChannel first (no GameHost ever reads it, so no
-// Welcome can arrive), then a real GameHost on that same socket.
+// published on SessionView::connect, must say "not yet" while its retry-Hello loop
+// (session/client_session.hpp's runClientThread, 500ms cadence) is answered by nobody, and "yes"
+// once a real host appears on the very same port -- the data the connecting box's checklist keys
+// off. Drives a REAL runClientThread against a bound-but-unpolled UdpChannel first (no GameHost
+// ever reads it, so no Welcome can arrive), then a real GameHost on that same socket.
 TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     std::optional<UdpChannel> host_link;
     try {

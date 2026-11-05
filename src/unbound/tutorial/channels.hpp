@@ -4,8 +4,8 @@
 #include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/tutorial/director.hpp"
 
-// The channels the local physics thread (app/session.hpp's runPhysicsThread) reads a tutorial run
-// through: the director it calls between ticks and the shell's app-state buffer.
+// The channels the local physics thread (session/local_session.hpp's runPhysicsThread) reads a
+// tutorial run through: the director it calls between ticks and the shell's app-state buffer.
 namespace unbound::tutorial {
 
 /// \brief The two channels the local physics thread needs when a tutorial runs: null

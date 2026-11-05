@@ -1827,7 +1827,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     }
 
     // B joins with the SAME uid and name -- the realistic reconnect: identity announced before
-    // the first spawn request (app/session.cpp's own join order).
+    // the first spawn request (session/client_session.cpp's own join order).
     Channel& b_link = link.addClient();
     b_link.send(encodeHello());
     link.advance();
@@ -2084,7 +2084,8 @@ enum class RestartTiming : std::uint8_t {
 
 // The order in which the restarted client announces its identity and its first spawn.
 enum class IdentityOrder : std::uint8_t {
-    k_identity_first,  // C1: k_player_info before the first k_spawn_request (app/session.cpp)
+    k_identity_first,  // C1: k_player_info before the first k_spawn_request
+                       // (session/client_session.cpp)
     k_spawn_first,     // C2: first spawn, then k_player_info
 };
 
@@ -2269,8 +2270,8 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
         drain_new_client(&new_id);
     }
     ASSERT_NE(new_id, k_unspawned_agent_id);
-    // Every adopted Welcome re-announces the identity (app/session.cpp); in the spawn-first order
-    // this is the first announcement.
+    // Every adopted Welcome re-announces the identity (session/client_session.cpp); in the
+    // spawn-first order this is the first announcement.
     new_link->send(encodePlayerInfo(identity));
     if (cell.timing == RestartTiming::k_before_takeover) {
         ASSERT_LT(silent_ticks, k_stale_takeover_ticks)
@@ -2350,9 +2351,9 @@ void tickKeepingAlive(GameHost& host, LoopbackLink& link, std::vector<Channel*> 
     host.tick();
 }
 
-// Drives `client` through the real client's join order (app/session.cpp): Hello, the funnel's
-// team pick when `team` is set, its identity, then its first spawn at (`x_mm`, 0). Returns the id
-// the spawned Welcome carried, k_unspawned_agent_id when none arrived.
+// Drives `client` through the real client's join order (session/client_session.cpp): Hello, the
+// funnel's team pick when `team` is set, its identity, then its first spawn at (`x_mm`, 0). Returns
+// the id the spawned Welcome carried, k_unspawned_agent_id when none arrived.
 std::uint64_t joinInRealOrder(GameHost& host, LoopbackLink& link, Channel& client,
                               AgentIdentity const& identity, std::optional<std::uint8_t> team,
                               std::int64_t x_mm, std::vector<Channel*> const& keep_alive,
