@@ -124,7 +124,9 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   `aimBasis`, it never falls back to a world axis. `up = cross(right, aim_dir)`; orthonormal.
 ///   The only discontinuity is the short-vector fallback, reachable only when the aim's horizontal
 ///   part points against `heading`'s right side (`cross(aim_dir, world_up)` anti-parallel to `h`)
-///   at `s = s0 / 2`.
+///   at `s = s0 / 2`. Its two callers (`throwOrigin`, with the aim's own horizontal as heading,
+///   and `speedLanceAxis`, with forward on the view-yaw heading) only pass aims whose horizontal
+///   part points along `heading`, so the short-vector fallback is never reached from them.
 inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& heading) {
     if (std::abs(aim_dir.z) <= k_weapon_pose_near_vertical_dot) return aimBasis(aim_dir);
     Vec3<double> const world_up{0.0, 0.0, 1.0};
@@ -266,30 +268,54 @@ namespace detail {
     return wrapped;
 }
 
-/// \brief The steep-band aim frame (see `weaponAim`) for the eye-to-target offset `d` (mm),
-///   its elevation `elevation` and the view yaw `view_yaw_rad`.
+/// \brief The yaw (radians) the steep aim band blends a target's heading toward, for the
+///   eye-to-target offset `d` (mm): `view_yaw_rad` without a clamp; with a clamp plane of
+///   direction yaw `a_s = atan2(clamp->direction.y, clamp->direction.x)`, `a_s` when
+///   `d.x * clamp->direction.x + d.y * clamp->direction.y >= 0` and `a_s + pi` otherwise,
+///   wrapped into (-pi, pi]: the slice end on the target's side.
+/// \pre With a clamp, `clamp->direction` has a non-zero horizontal part (`Slice` keeps it a
+///   unit horizontal vector). Its length and `z` do not matter.
+/// \detail A `d` with zero horizontal part (target straight above or below) gives `a_s`. The
+///   result jumps by pi where the dot product changes sign: the target crossing the vertical
+///   plane through the eye perpendicular to the slice. `clamp->origin` is not read. Pure.
+[[nodiscard]] inline double steepBlendYaw(Vec3<double> const& d, double view_yaw_rad,
+                                          std::optional<Slice> const& clamp) {
+    if (!clamp) return view_yaw_rad;
+    double const slice_yaw = std::atan2(clamp->direction.y, clamp->direction.x);
+    if (d.x * clamp->direction.x + d.y * clamp->direction.y >= 0.0) return slice_yaw;
+    return wrapAngle(slice_yaw + std::numbers::pi);
+}
+
+/// \brief The steep-band aim frame (see `weaponAim`) for the eye-to-target offset `d` (mm), its
+///   elevation `elevation` and the yaw `toward_yaw_rad` the heading blends toward.
 /// \pre `d` is non-zero and `|elevation| > k_aim_frame_blend_start` (the domain `weaponAim` calls
-///   it on).
-/// \detail With `a_t` the azimuth of `d.xy` (`view_yaw_rad` when `|d.xy| < 1e-9 mm`), the
-///   azimuth is `a_t + w * wrap(view_yaw_rad - a_t)` with `w = smoothstep(clamp((|elevation| - 75
-///   deg) / 10 deg, 0, 1))`; the elevation is clamped to `+/-k_aim_frame_max_elevation`.
+///   it on); `elevation` is `atan2(d.z, |d.xy|)`.
+/// \detail With `a_t` the azimuth of `d.xy` (`toward_yaw_rad` when `|d.xy| < 1e-9 mm`) and `w =
+///   smoothstep(clamp((|elevation| - 75 deg) / 10 deg, 0, 1))` (`smoothstep(x) = 3x^2 - 2x^3`):
+///   azimuth `a_t + w * wrap(toward_yaw_rad - a_t)` (`wrap` into (-pi, pi]), elevation
+///   `clamp(elevation, -k_aim_frame_max_elevation, k_aim_frame_max_elevation)`, as
+///   `aimDirFromYawPitch`. Unit. At `|elevation| >= 85 deg` the azimuth is `toward_yaw_rad` up to
+///   rounding. When `toward_yaw_rad` equals `a_t` (mod 2 pi) the azimuth is `a_t` at every
+///   elevation. Continuous in `d` except where `wrap` switches arcs (`a_t` exactly opposite
+///   `toward_yaw_rad`). Pure.
 [[nodiscard]] inline Vec3<double> steepAimFrame(Vec3<double> const& d, double elevation,
-                                                double view_yaw_rad) {
+                                                double toward_yaw_rad) {
     double const horizontal = std::hypot(d.x, d.y);
-    double const target_azimuth = horizontal < 1e-9 ? view_yaw_rad : std::atan2(d.y, d.x);
+    double const target_azimuth = horizontal < 1e-9 ? toward_yaw_rad : std::atan2(d.y, d.x);
     double const x = std::clamp((std::abs(elevation) - k_aim_frame_blend_start) /
                                     (k_aim_frame_blend_end - k_aim_frame_blend_start),
                                 0.0, 1.0);
     double const weight = x * x * (3.0 - 2.0 * x);
-    double const azimuth = target_azimuth + weight * wrapAngle(view_yaw_rad - target_azimuth);
+    double const azimuth = target_azimuth + weight * wrapAngle(toward_yaw_rad - target_azimuth);
     return aimDirFromYawPitch(
         azimuth, std::clamp(elevation, -k_aim_frame_max_elevation, k_aim_frame_max_elevation));
 }
 
 }  // namespace detail
 
-/// \brief The aim of `state` toward `target` with view direction `view_dir`.
-/// \pre `view_dir` is a unit vector.
+/// \brief The aim of `state` toward `target` with view direction `view_dir`, under the clamp
+///   plane `clamp` of the world it acts in (none: a free-heading world).
+/// \pre `view_dir` is a unit vector; with a clamp, as `detail::steepBlendYaw`.
 /// \detail `target` is stored as given. With `d = target - eyePoint(state)` and its elevation
 ///   `e = atan2(d.z, |d.xy|)`:
 ///   - `|d| <= k_degenerate_aim_from_spawn_mm`: `frame = view_dir` exactly.
@@ -297,26 +323,34 @@ namespace detail {
 ///     previous rule; it does not depend on `view_dir`, and on the view yaw and pitch only through
 ///     the eye `eyePoint(state)` (at a level look not at all; third person: the mount follows the
 ///     target direction, not the camera).
-///   - steeper: with `a_t` the azimuth of `d.xy` (the view yaw when `|d.xy| < 1e-9 mm`), `a_v =
-///     yawFromQuantum(state.live.look.view_yaw)` and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg
+///   - steeper: `frame = detail::steepAimFrame(d, e, detail::steepBlendYaw(d, a_v, clamp))` with
+///     `a_v = yawFromQuantum(state.live.look.view_yaw)`. Without a clamp this is bit-identical to
+///     the rule before the clamp existed: with `a_t` the azimuth of `d.xy` (the view yaw when
+///     `|d.xy| < 1e-9 mm`) and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg
 ///     - 75 deg), 0, 1))` (`smoothstep(x) = 3x^2 - 2x^3`), the azimuth is `a_t + w * wrap(a_v -
 ///     a_t)` (the shorter arc, `wrap` into (-pi, pi]) and `frame = aimDirFromYawPitch(azimuth,
 ///     clamp(e, -k_aim_frame_max_elevation, +k_aim_frame_max_elevation))`. So from 85 deg on the
 ///     heading is the view yaw up to floating-point rounding: a target straight below or above
 ///     gives heading = `a_v`, elevation -/+89 deg, and `detail::headingBasis(frame)` never takes
-///     its fallback.
+///     its fallback. With a clamp, for a target whose `d.xy` is parallel or anti-parallel to the
+///     clamp direction (every target in a clamped world, where bodies and aim points lie in the
+///     plane), the frame's azimuth is the azimuth of `d.xy` and its heading lies in the plane at
+///     every elevation. The facing flips between the two slice ends where the target crosses
+///     straight above or below the eye (see `detail::steepBlendYaw`).
 ///   `view_dir` is read only in the degenerate case (the view yaw comes from `state`). `frame` is
 ///   always unit and unchanged when the body and the target are translated by the same vector.
 ///   It is continuous in `target` everywhere (including across 75 and 85 deg of elevation) except
 ///   for steep targets (`|e| > 75 deg`) whose azimuth is exactly `a_v + pi` (directly behind the
 ///   view yaw), where `wrap` switches arcs (a heading jump of up to `2 * w * 180 deg`). Neither
 ///   first person (target on the view ray) nor third person looking down in front of the body
-///   produces such a target; side view, whose view yaw is always the slice direction, does when
-///   the cursor is steeply up or down on the side behind that direction. For a target on the view
+///   produces such a target; a caller that passes no clamp in a clamped world sees the
+///   discontinuity behind the slice direction; the sim and the renderers pass the world's plane.
+///   For a target on the view
 ///   ray the target azimuth is the view yaw, so the band changes nothing but the elevation cap.
 ///   Rounds still fly at `target` (`roundDirection`).
 [[nodiscard]] inline WeaponAim weaponAim(PlayerState const& state, Vec3<Length> const& target,
-                                         Vec3<double> const& view_dir) {
+                                         Vec3<double> const& view_dir,
+                                         std::optional<Slice> const& clamp = std::nullopt) {
     Vec3<Length> const eye_to_target = target - eyePoint(state);
     if (magnitude(eye_to_target) <= k_degenerate_aim_from_spawn_mm) {
         return WeaponAim{view_dir, target};
@@ -328,25 +362,29 @@ namespace detail {
     if (std::abs(elevation) <= k_aim_frame_blend_start) {
         return WeaponAim{normalized(eye_to_target), target};
     }
-    return WeaponAim{detail::steepAimFrame(d, elevation, yawFromQuantum(state.live.look.view_yaw)),
+    return WeaponAim{detail::steepAimFrame(
+                         d, elevation,
+                         detail::steepBlendYaw(d, yawFromQuantum(state.live.look.view_yaw), clamp)),
                      target};
 }
 
 /// \brief `weaponAim(state, toLength(effectiveAimTarget(state, state.live.look.aim_target)),
-///   aimDirFromViewAngles(state))` -- the aim every viewer poses a remote agent with.
-[[nodiscard]] inline WeaponAim weaponAimOf(PlayerState const& state) {
+///   aimDirFromViewAngles(state), clamp)`: the aim every viewer poses an agent with.
+[[nodiscard]] inline WeaponAim weaponAimOf(PlayerState const& state,
+                                           std::optional<Slice> const& clamp = std::nullopt) {
     return weaponAim(state, toLength(effectiveAimTarget(state, state.live.look.aim_target)),
-                     aimDirFromViewAngles(state));
+                     aimDirFromViewAngles(state), clamp);
 }
 
 /// \brief The aim of `state` toward `target` under the look `(heading_yaw_rad, view_pitch_rad)`
 ///   instead of the tick's: `weaponAim(s, target, aimDirFromYawPitch(heading_yaw_rad,
-///   view_pitch_rad))`, where `s` is `state` with `look.view_yaw = yawToQuantum(heading_yaw_rad)`,
-///   `look.view_pitch = pitchToQuantum(view_pitch_rad)` (so `weaponAim` measures from the eye of
-///   the given look, `eyePoint(s)`) and every other field as given. Presentation only: the 3D
-///   renderer poses the own body in first and third person with it, from the frame's mouselook
-///   angles and a crosshair point picked on the frame's own camera ray; the simulation never calls
-///   it (it aims with `weaponAim` of the tick's state toward the controls' `aim_target`). Pure.
+///   view_pitch_rad), clamp)`, where `s` is `state` with `look.view_yaw =
+///   yawToQuantum(heading_yaw_rad)`, `look.view_pitch = pitchToQuantum(view_pitch_rad)` (so
+///   `weaponAim` measures from the eye of the given look, `eyePoint(s)`) and every other field as
+///   given. Presentation only: the 3D renderer poses the own body in first and third person with
+///   it, from the frame's mouselook angles and a crosshair point picked on the frame's own camera
+///   ray; the simulation never calls it (it aims with `weaponAim` of the tick's state toward the
+///   controls' `aim_target`). Pure.
 /// \pre `heading_yaw_rad` finite; `|view_pitch_rad| <= pi/2`.
 /// \detail `state.look` is never read (`view_pitch` and `aim_target` play no part), so two states
 ///   that differ only in `look` give the same result. With `v = aimDirFromYawPitch(heading_yaw_rad,
@@ -360,13 +398,15 @@ namespace detail {
 ///   far the sub-tick blend has moved the body; only `D` (the distance to what the crosshair is on)
 ///   and the look angles move it. Translating `state.live.body.position` and `target` by the same
 ///   vector leaves `frame` unchanged (up to floating-point rounding) and moves `target` by that
-///   vector, as for `weaponAim`.
+///   vector, as for `weaponAim`. The 2e-3 rad promise for a target on the view ray holds for
+///   `clamp` none, and for a clamp whose direction is parallel or anti-parallel to the heading.
 /// \todo ISSUE 26-09-29-07 Renderer aim wiring has no unit seam; weaponAimForLook placement
 [[nodiscard]] inline WeaponAim weaponAimForLook(PlayerState state, Vec3<Length> const& target,
-                                                double heading_yaw_rad, double view_pitch_rad) {
+                                                double heading_yaw_rad, double view_pitch_rad,
+                                                std::optional<Slice> const& clamp = std::nullopt) {
     state.live.look.view_yaw = yawToQuantum(heading_yaw_rad);
     state.live.look.view_pitch = pitchToQuantum(view_pitch_rad);
-    return weaponAim(state, target, aimDirFromYawPitch(heading_yaw_rad, view_pitch_rad));
+    return weaponAim(state, target, aimDirFromYawPitch(heading_yaw_rad, view_pitch_rad), clamp);
 }
 
 /// \brief The direction a round leaving `spawn` flies for `aim` (before any pellet pattern).
@@ -518,7 +558,11 @@ namespace detail {
 ///   vertical through the pivot (the feet); it depends on the aim only through `aim_frame`'s
 ///   heading and elevation (never on the view or the target). The barrel never reaches vertical
 ///   (every row keeps `|barrel.up| <= sin 89 degrees`), so the basis' `right` is horizontal at
-///   every aim and turns continuously with the pitch: no roll flip at any aim. Pure.
+///   every aim and turns continuously with the pitch: no roll flip at any aim. With `b` the hold
+///   row's barrel and `(R, F, U)` the hold frame's right, forward and up, `basis.right =
+///   normalize(b.y * R - b.x * F)`: horizontal at every aim, at the angle `atan2(b.x, b.y)` from
+///   the hold frame's right (which turns with the aim heading), however close to vertical the
+///   barrel is (`|b.z| < 1`). Pure.
 /// \pre `aim_frame` unit; `state.spawn.suit_type` valid; `cls != HoldClass::k_count`.
 [[nodiscard]] inline HeldGun heldGunMuzzleAnchor(PlayerState const& state,
                                                  Vec3<double> const& aim_frame,
