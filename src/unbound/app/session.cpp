@@ -22,7 +22,6 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/app/host_port_mapping.hpp"
 #include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/local_death.hpp"
 #include "src/unbound/app/local_respawn.hpp"
@@ -55,10 +54,12 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/host_port_mapping.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_sounds.hpp"
+#include "src/unbound/session/session_tuning.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
@@ -103,8 +104,6 @@ static_assert(k_tick_ns == k_physics_tick_ns);
 // net_session_test). Genuinely mispredicted corrections are eased out
 // render-side by the CorrectionSmoother below.
 constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
-constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
-static_assert(toNanos(app::k_killcam_round_end_slack_ns) == 1'000'000'000 / k_snapshot_hz);
 
 // Safety margin below the real 10ms (100Hz) tick period: warn once this
 // much of the budget is used, so there's still headroom for scheduling
