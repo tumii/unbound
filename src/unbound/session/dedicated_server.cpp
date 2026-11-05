@@ -1,0 +1,161 @@
+#include "src/unbound/session/dedicated_server.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdio>
+#include <optional>
+#include <random>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/overview/overview.hpp"
+#include "src/unbound/platform/paths.hpp"
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/host_commands.hpp"
+#include "src/unbound/session/host_port_mapping.hpp"
+#include "src/unbound/session/session_replay.hpp"
+#include "src/unbound/session/session_tuning.hpp"
+#include "src/unbound/session/session_world.hpp"
+#include "src/unbound/shell/spawn_hold.hpp"
+#include "src/unbound/world/map_catalog.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/world.hpp"
+
+namespace unbound {
+
+void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
+                        MovementConstraint session_constraint, ModeRules mode_rules,
+                        std::int32_t ctf_overtime_min, double respawn_delay_s,
+                        double spawn_reservation_distance_m, int bots, int bot_team,
+                        bool upnp_enabled) {
+    NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
+    UdpChannel link(port);
+    link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    link.setLogNewPeers(true);
+    printHostingBanner(port);
+    app::HostPortMapping const port_mapping(upnp_enabled, port);
+    std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
+                serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
+                serve_settings.max_players,
+                session_constraint.clamped() ? "clamped (y0)" : "unclamped");
+
+    // The PURE server world: no ego -- just the bots, so a joiner has
+    // something on the field. The session constraint (announced to joiners)
+    // decides whether that world clamps to the shared slice or runs free.
+    std::mt19937 bot_rng(0xB0715EEDu);
+    WorldState world;
+    world.rules.slice = Slice{};
+    world.rules.constraint = session_constraint;
+    std::vector<BotEntry> bot_roster =
+        seedBotRoster(bots, requestedBotTeam(bot_team), k_ego_agent_id + 1);
+    for (PlayerState const& bot :
+         spawnBots(*map, world.rules.slice, session_constraint, bot_rng,
+                   resolvedRoster(bot_roster, mode_rules.team_count), spawn_hold)) {
+        world.agents.push_back(bot);
+    }
+
+    constexpr std::size_t k_history_capacity = 256;
+    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
+    // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
+    // spawn_factory (below) and every future spawnBots call on this thread must place bodies
+    // against the CURRENT map too -- see runHostThread's identical active_map/owned_map pair.
+    std::optional<GameMap> owned_map;
+    GameMap const* active_map = map;
+    auto spawn_factory = [&active_map, respawn_delay_s](Loadout const& loadout, double x,
+                                                        double y) {
+        return makeSpawnState(*active_map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
+    };
+    GameHost host(*map, std::move(world), &link, spawn_factory, k_history_capacity,
+                  k_snapshot_period_ticks);
+    host.setModeRules(mode_rules);  // the served match's rules, before the first tick
+    host.setRespawnDelay(respawn_delay_s);
+    host.setSpawnReservationDistance(spawn_reservation_distance_m);
+    host.setSliceViewAllowed(serve_settings.slice_view_allowed);
+    host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
+                             serve_settings.max_players, /*local_player_is_playing=*/false);
+    host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
+    host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
+    std::string map_stem = stemOfMapPath(serve_settings.map_name);
+    ModeRules const configured_rules = mode_rules;
+    replay::Settings replay_settings = serve_settings.replay;
+    replay_settings.ring = false;
+    replay::RecordingSession replay(replay::Role::k_server, replay_settings);
+    host.setRecordFeed(true);
+    if (replay_settings.record_on_start) {
+        std::printf("[serve] recording replays to %s (%s)\n",
+                    replay_settings.directory.string().c_str(),
+                    std::string(replay::fidelityName(replay_settings.fidelity)).c_str());
+    }
+    beginReplayMap(replay, map_stem, "serve");
+    host.setRecordingStatus(replay.status().recording, replay_settings.fidelity);
+    HostCommandTarget command_target{host,
+                                     bot_roster,
+                                     owned_map,
+                                     active_map,
+                                     map_stem,
+                                     mode_rules,
+                                     configured_rules,
+                                     ctf_overtime_min,
+                                     session_constraint,
+                                     bot_rng,
+                                     spawn_hold,
+                                     "serve",
+                                     replay,
+                                     replay_settings.fidelity};
+    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
+                           [&host] { return encodeServerInfo(host.serverInfo()); });
+    // The minimap watch queries (browser panel, out-of-band like server info above): the terrain
+    // shading never changes mid-map, so it is built and pre-encoded ONCE here, never per query;
+    // the overview itself reads the host's live authoritative world on every query.
+    OverviewTerrain const overview_terrain =
+        buildOverviewTerrain(*map, k_overview_terrain_cells, k_overview_terrain_cells);
+    std::vector<std::byte> const overview_terrain_bytes = encodeOverviewTerrain(overview_terrain);
+    link.setQueryResponder(
+        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, map] {
+            return encodeOverview(buildOverviewFrame(host.state(), *map, std::nullopt));
+        });
+    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
+                           [&overview_terrain_bytes] { return overview_terrain_bytes; });
+
+    std::vector<std::uint64_t> served_ids;
+    auto next_tick = std::chrono::steady_clock::now();
+    while (true) {
+        host.poll();
+        host.tick();
+        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
+                          host.presentation());
+        for (PendingCommand const& pending : host.takePendingCommands()) {
+            (void)executeHostCommand(command_target, pending);
+        }
+        std::vector<std::uint64_t> const ids = host.clientIds();
+        if (ids != served_ids) {
+            for (std::uint64_t const id : ids) {
+                if (std::find(served_ids.begin(), served_ids.end(), id) == served_ids.end()) {
+                    std::printf("[serve] player joined (agent %llu) -- %zu playing\n",
+                                static_cast<unsigned long long>(id), ids.size());
+                }
+            }
+            for (std::uint64_t const id : served_ids) {
+                if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+                    std::printf("[serve] player left (agent %llu) -- %zu playing\n",
+                                static_cast<unsigned long long>(id), ids.size());
+                }
+            }
+            served_ids = ids;
+        }
+        next_tick += std::chrono::nanoseconds(k_physics_tick_ns);
+        std::this_thread::sleep_until(next_tick);
+    }
+}
+
+}  // namespace unbound
