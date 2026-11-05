@@ -15,7 +15,7 @@ inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;
 
 /// \brief A round that existed in the simulation and is gone, as the render side needs it to
 ///   draw its whole path: where it left, where it ended, and when.
-/// \detail Filled by `app/round_ledger.hpp`'s `RoundLedger`; consumed by both renderers through
+/// \detail Filled by `session/round_ledger.hpp`'s `RoundLedger`; consumed by both renderers through
 ///   `FrameScene::ended_rounds` and `render/visuals.hpp`'s `mergeEndedRound`.
 struct EndedRound {
     std::uint64_t id = 0;
