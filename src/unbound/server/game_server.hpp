@@ -204,6 +204,14 @@ class GameServer {
     ///   (its LifeRecord: damagers, spotters, carried flag), because the fold ends a life only when
     ///   the agent is absent from a step's `after`; a reset that gives a dead agent a body starts a
     ///   new life.
+    /// \detail Round ids stay unique per agent across its bodies: the stored body's
+    ///   `live.projectiles_spawned` is the largest of `state`'s own value, the value of the body it
+    ///   replaces (if any), and one past the low half (`id & 0xFFFFFFFF`) of every round any
+    ///   earlier body of `agent_id` spawned since the last resetWorld (every FireEvent of every
+    ///   tick()) and every `projectiles_spawned` such a body held after a tick(). So the next round
+    ///   the new body spawns has an id no earlier round of `agent_id` had in this world. resetWorld
+    ///   forgets it; removeAgent forgets the agent's part. An id the server never stepped keeps
+    ///   `state`'s value.
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
@@ -846,6 +854,8 @@ class GameServer {
         TickPoint at = tickFromNanos(0);
     };
     std::unordered_map<std::uint64_t, PouchRecord> m_pouches;
+    // agent id -> the lowest round-id low half no earlier body of that id has used; see resetAgent.
+    std::map<std::uint64_t, std::uint64_t> m_round_counters;
     void applyTeam(PlayerState& state) const;
     /// \brief Takes `agent_id`'s body out of the world with its buffered inputs and pending slot
     ///   grant; presence, stats row, name, team and uid association stay as they are.
