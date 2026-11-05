@@ -52,6 +52,7 @@ cc_library(
     hdrs = ["session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/session:session_sounds",
         "//src/unbound/session:session_feed",
         ":live_profile",
         ":step_timing_scopes",
@@ -138,6 +139,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//src/unbound/session:session_sounds",
         "//src/unbound/shell:session_datums",
         "//unbound/common:angle",
         ":session",
