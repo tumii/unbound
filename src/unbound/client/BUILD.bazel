@@ -192,6 +192,7 @@ cc_test(
         "//src/unbound/world",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/kinematics:projectile",
         "//unbound/kinematics:tuning",
         "//unbound/state:rubber_patch",
         "//unbound/state:rules",
