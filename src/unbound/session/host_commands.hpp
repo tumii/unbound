@@ -65,16 +65,19 @@ struct HostCommandOutcome {
 ///       ctf_overtime_min)` and `host.setModeRules(mode_rules)`, before the rebuild. Then
 ///       rebuild. With a mode, `host.resetTeamsForNewMode()` follows and `mode_changed` is
 ///       set (also when the mode equals the running one). `world_rebuilt` is set; "[<log_tag>]
-///       map changed to <stem>" is printed; then `beginReplayMap(replay, stem, log_tag)`.
+///       map changed to <stem>" is printed; then `restartReplayMap(replay, stem, log_tag)` (a
+///       new map recording even when the stem is the current one).
 ///     - When the load throws a std::exception (a stem with no map file, an unreadable or
 ///       malformed file): "[<log_tag>] map '<stem>' failed to load: <what>" is printed and the
 ///       private line "failed to load <stem>" goes to the sender. Nothing in the target changes, no
 ///       flag is set. A std::exception thrown later in the success path (by the rebuild) takes the
 ///       same report, with `owned_map`, `active_map`, `map_stem` (and with a mode, `mode_rules`)
 ///       already changed and no flag set.
-///   - RestartCommand: rebuild; `world_rebuilt`.
+///   - RestartCommand: rebuild; then `restartReplayMap(replay, map_stem, log_tag)`;
+///     `world_rebuilt`.
 ///   - SetModeCommand{kind}: `mode_rules` and `setModeRules` as above, rebuild,
-///     `resetTeamsForNewMode()`; `world_rebuilt` and `mode_changed`.
+///     `resetTeamsForNewMode()`, then `restartReplayMap(replay, map_stem, log_tag)`;
+///     `world_rebuilt` and `mode_changed`.
 ///   - SpawnBotsCommand: add bots for `withinBotCap(newBotEntries(command), roster.size())`.
 ///     When that cut any entry, the private line `botLimitLine(<roster size before>)` goes to
 ///     the sender (at the cap with a count of at least 1: nothing is added and the line is sent;
