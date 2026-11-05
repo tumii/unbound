@@ -777,8 +777,7 @@ cc_test(
     ],
 )
 
-# A thread's profile install guard and its rate-limited live summary, shared by the session
-# thread mains and main.cpp.
+# A thread's profile install guard and its rate-limited live summary, shared by the session thread mains, main.cpp, the replay thread, the overlay and knowledge workers and the bench.
 cc_library(
     name = "live_profile",
     srcs = ["live_profile.cpp"],

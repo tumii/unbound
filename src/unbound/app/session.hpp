@@ -1,38 +1,18 @@
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <stop_token>
 #include <string>
-#include <vector>
 
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/messages.hpp"
-#include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
-#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/recording_session.hpp"
-#include "src/unbound/session/hosting.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
-#include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
-#include "src/unbound/ui/bodiless_kind.hpp"
-#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "unbound/common/types.hpp"
-#include "unbound/common/units.hpp"
-#include "unbound/common/vec3.hpp"
-#include "unbound/game/game_mode.hpp"
-#include "unbound/game/match_event.hpp"
-#include "unbound/game/match_phase.hpp"
 #include "unbound/profile/thread_profile.hpp"
-#include "unbound/state/agent.hpp"
-#include "unbound/state/agent_identity.hpp"
-#include "unbound/state/controls.hpp"
-#include "unbound/state/events.hpp"
-#include "unbound/state/rules.hpp"
-#include "unbound/state/world.hpp"
 
 namespace unbound {
 
