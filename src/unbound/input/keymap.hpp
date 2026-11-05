@@ -88,6 +88,7 @@ enum class AttachMode : std::uint8_t {
 /// \brief Player preferences the mapper applies; filled by the app from GameConfig's input domain.
 struct KeymapSettings {
     bool jet_down_enabled = true;
+    /// The ski key (`k_ski` or `k_ski_down`) engages attach while `k_move_forward` is held.
     bool attach_with_ski = true;
     bool attach_with_direction = false;
     /// The shipped default (`configs/default.input.cfg`).
@@ -147,30 +148,30 @@ struct MouseLookAngles {
 ///   deferred -- `m_last_jet_rise` still advances to `now` exactly as it would otherwise, so the
 ///   ordinary double-tap window rule (a later press outside the window behaves as a fresh first
 ///   tap) is unaffected once the flag is not held. Attach engages by `k_attach`, by
-///   `k_ski`/`k_ski_down` when `attach_with_ski`, or by a movement direction (rotated by `view`'s
-///   yaw) into `ego.facing_face_normal` when `attach_with_direction`; `attach_mode` selects between
-///   reporting that engage level directly (`k_hold`) or toggling on its rising edge and clearing
-///   itself the frame the ego stops being attached (`k_toggle`).
-///   Re-arm block (both modes): set by a lost lock or a jump while attached; it stores the face
-///   normal of that frame (or, with none, the last one seen). While set, `attach_held` is false.
-///   It lifts on the first frame where `ego.facing_face_normal` is empty (or has no horizontal
-///   part), its horizontal part has `dot(n_h, stored) < k_rearm_face_min_cos`, or the engage level
-///   rises; the lift is judged before the frame's set, so a rising engage both lifts and engages.
-///   In `k_hold`, `attach_held = engage && !block`; in `k_toggle`, setting the block clears the
-///   toggle, and the toggle edge that lifts the block also toggles. `reset()` clears toggle and
-///   block. `melee_pressed` is the rising edge of `k_melee_attack`, independent of
-///   `fire_pressed`/`select_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
-///   also treats a `fire_pressed` edge as a melee request when the melee slot is equipped, so this
-///   is the ADDITIONAL always-ready key, not the only way to swing). `controls.melee_held` is the
-///   level of `k_melee_attack` this frame (true on every frame the key is down, including the
-///   frame of its rising edge), independent of `fire_held`. `reload_pressed` is the rising
-///   edge of `k_reload`, independent of every other action. `intents.select_slot`
-///   is an EDGE: set only on the tick a slot-select key, the arm weapon-select or a cycle key
-///   resolves, empty on every other tick, including while such a key stays held. It follows
-///   `k_weapon_slot_1..4`'s rising edge via `nthWeaponSlot(ego.weapons, n)` (n = 1..4) -- no
-///   selection when that returns nullopt (no n-th occupied non-melee, non-arm slot) --
-///   `k_weapon_slot_melee`'s rising edge selecting 0 unconditionally (the melee slot is never
-///   empty), `k_weapon_next`/`k_weapon_prev` cycling (against `ego.current_slot`) to the
+///   `k_ski`/`k_ski_down` together with a held `k_move_forward` when `attach_with_ski` (the
+///   forward key's level, whatever `k_move_back` does), or by a movement direction (rotated by
+///   `view`'s yaw) into `ego.facing_face_normal` when `attach_with_direction`; `attach_mode`
+///   selects between reporting that engage level directly (`k_hold`) or toggling on its rising edge
+///   and clearing itself the frame the ego stops being attached (`k_toggle`). Re-arm block (both
+///   modes): set by a lost lock or a jump while attached; it stores the face normal of that frame
+///   (or, with none, the last one seen). While set, `attach_held` is false. It lifts on the first
+///   frame where `ego.facing_face_normal` is empty (or has no horizontal part), its horizontal part
+///   has `dot(n_h, stored) < k_rearm_face_min_cos`, or the engage level rises; the lift is judged
+///   before the frame's set, so a rising engage both lifts and engages. In `k_hold`, `attach_held =
+///   engage && !block`; in `k_toggle`, setting the block clears the toggle, and the toggle edge
+///   that lifts the block also toggles. `reset()` clears toggle and block. `melee_pressed` is the
+///   rising edge of `k_melee_attack`, independent of `fire_pressed`/`select_slot` -- the direct-use
+///   melee shortcut (physics_world.hpp's step() also treats a `fire_pressed` edge as a melee
+///   request when the melee slot is equipped, so this is the ADDITIONAL always-ready key, not the
+///   only way to swing). `controls.melee_held` is the level of `k_melee_attack` this frame (true on
+///   every frame the key is down, including the frame of its rising edge), independent of
+///   `fire_held`. `reload_pressed` is the rising edge of `k_reload`, independent of every other
+///   action. `intents.select_slot` is an EDGE: set only on the tick a slot-select key, the arm
+///   weapon-select or a cycle key resolves, empty on every other tick, including while such a key
+///   stays held. It follows `k_weapon_slot_1..4`'s rising edge via `nthWeaponSlot(ego.weapons, n)`
+///   (n = 1..4) -- no selection when that returns nullopt (no n-th occupied non-melee, non-arm
+///   slot) -- `k_weapon_slot_melee`'s rising edge selecting 0 unconditionally (the melee slot is
+///   never empty), `k_weapon_next`/`k_weapon_prev` cycling (against `ego.current_slot`) to the
 ///   next/previous slot `ego.weapons` has occupied (wrapping, skipping empty slots -- this can
 ///   land on the arm slot too, when it holds a weapon), `k_weapon_last` recalling the slot
 ///   equipped just before the most recent change to `ego.current_slot`. With
