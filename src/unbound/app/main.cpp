@@ -90,6 +90,8 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
+#include "src/unbound/session/dedicated_server.hpp"
+#include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/sound_feed.hpp"

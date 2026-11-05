@@ -1,0 +1,502 @@
+#include "src/unbound/session/host_commands.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <optional>
+#include <random>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/peer.hpp"
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/server_command.hpp"
+#include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
+
+namespace unbound {
+namespace {
+
+/// A server Channel with no peers: every datagram is dropped, nothing ever arrives.
+class NullChannel final : public Channel {
+   public:
+    void sendTo(PeerId /*peer*/, std::vector<std::byte> /*payload*/) override {}
+    void broadcast(std::vector<std::byte> /*payload*/) override {}
+    std::vector<Datagram> receive() override { return {}; }
+    void disconnect(PeerId /*peer*/) override {}
+};
+
+/// A catalogue stem baked into //maps:all_fpsmaps.
+constexpr char const* k_catalogue_stem = "cave";
+
+std::filesystem::path freshReplayDir() {
+    char const* tmp = std::getenv("TEST_TMPDIR");
+    std::filesystem::path base = tmp != nullptr ? tmp : std::filesystem::temp_directory_path();
+    static int counter = 0;
+    std::filesystem::path dir = base / ("host_commands_replays_" + std::to_string(counter++));
+    std::filesystem::remove_all(dir);
+    return dir;
+}
+
+replay::Settings replaySettings() {
+    replay::Settings settings;
+    settings.directory = freshReplayDir();
+    return settings;
+}
+
+class HostCommandsTest : public ::testing::Test {
+   protected:
+    HostCommandsTest()
+        : m_host(
+              m_flat_map, WorldState{}, &m_link,
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5),
+          m_recording(replay::Role::k_server, replaySettings()) {
+        m_host.setModeRules(m_mode_rules);
+        m_recording.beginMap("flat", 0);
+    }
+
+    HostCommandOutcome run(ServerCommand command) {
+        return executeHostCommand(m_target, PendingCommand{k_ego_agent_id, std::move(command)});
+    }
+
+    /// Adds `count` bots on `team` through the executor itself, so every id is minted by the host.
+    void addBots(int count, std::uint8_t team = 1) {
+        while (count > 0) {
+            int const chunk = std::min(count, k_max_bot_spawn_per_command);
+            (void)run(SpawnBotsCommand{.team = team, .count = chunk, .suit = std::nullopt});
+            count -= chunk;
+        }
+    }
+
+    std::vector<std::string> localLines() {
+        std::vector<std::string> out;
+        for (ChatLine const& line : m_host.takeLocalChat()) out.push_back(line.text);
+        return out;
+    }
+
+    static bool contains(std::vector<std::string> const& lines, std::string const& text) {
+        return std::find(lines.begin(), lines.end(), text) != lines.end();
+    }
+
+    static bool startsWith(std::vector<std::string> const& lines, std::string const& prefix) {
+        return std::any_of(lines.begin(), lines.end(),
+                           [&](std::string const& l) { return l.rfind(prefix, 0) == 0; });
+    }
+
+    static void expectNoFlags(HostCommandOutcome const& o) {
+        EXPECT_FALSE(o.world_rebuilt);
+        EXPECT_FALSE(o.mode_changed);
+        EXPECT_FALSE(o.ego_forced);
+        EXPECT_FALSE(o.ego_spectated);
+    }
+
+    std::vector<std::uint64_t> rosterIds() const {
+        std::vector<std::uint64_t> ids;
+        for (BotEntry const& e : m_roster) ids.push_back(e.agent_id);
+        return ids;
+    }
+
+    /// Every roster entry has a body in the host's world, and the world holds no other body.
+    void expectOneBodyPerRosterEntry() const {
+        EXPECT_EQ(m_host.state().agents.size(), m_roster.size());
+        for (BotEntry const& e : m_roster)
+            EXPECT_TRUE(hasAgent(m_host.state(), e.agent_id)) << e.agent_id;
+    }
+
+    GameMap const m_flat_map = makeFlatMap();
+    NullChannel m_link;
+    GameHost m_host;
+    std::vector<BotEntry> m_roster;
+    std::optional<GameMap> m_owned_map;
+    GameMap const* m_active_map = &m_flat_map;
+    std::string m_map_stem = "flat";
+    ModeRules const m_configured_rules = rulesFor(ModeKind::k_tdm);
+    ModeRules m_mode_rules = m_configured_rules;
+    MovementConstraint m_constraint{};
+    std::mt19937 m_bot_rng{7};
+    replay::RecordingSession m_recording;
+    HostCommandTarget m_target{
+        .host = m_host,
+        .roster = m_roster,
+        .owned_map = m_owned_map,
+        .active_map = m_active_map,
+        .map_stem = m_map_stem,
+        .mode_rules = m_mode_rules,
+        .configured_rules = m_configured_rules,
+        .ctf_overtime_min = 7,
+        .constraint = m_constraint,
+        .bot_rng = m_bot_rng,
+        .spawn_hold = NanosecondI64{},
+        .log_tag = "test",
+        .replay = m_recording,
+        .replay_fidelity = replay::Fidelity::k_low,
+    };
+};
+
+// --- ChangeMapCommand ---------------------------------------------------------------------
+
+TEST_F(HostCommandsTest, ChangeMapWithoutModeRebuildsOnTheLoadedMap) {
+    addBots(3);
+    ModeRules const before = m_mode_rules;
+    HostCommandOutcome const o = run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
+    EXPECT_FALSE(o.ego_forced);
+    EXPECT_EQ(m_map_stem, k_catalogue_stem);
+    ASSERT_TRUE(m_owned_map.has_value());
+    EXPECT_EQ(m_active_map, &*m_owned_map);
+    EXPECT_EQ(m_mode_rules, before);
+    EXPECT_EQ(m_roster.size(), 3U);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, ChangeMapWithADifferentModeAppliesTheCommandedRules) {
+    addBots(2);
+    HostCommandOutcome const o =
+        run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = ModeKind::k_roam});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_mode_rules, rulesForCommandedMode(ModeKind::k_roam, m_configured_rules, 7));
+    EXPECT_EQ(m_host.match().rules.kind, ModeKind::k_roam);
+    EXPECT_EQ(m_map_stem, k_catalogue_stem);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, ChangeMapWithTheRunningModeStillReportsAModeChange) {
+    HostCommandOutcome const o =
+        run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = ModeKind::k_tdm});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_mode_rules, rulesForCommandedMode(ModeKind::k_tdm, m_configured_rules, 7));
+}
+
+TEST_F(HostCommandsTest, ChangeMapToAnUnknownStemChangesNothingAndTellsTheSender) {
+    addBots(2);
+    (void)localLines();
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules_before = m_mode_rules;
+    HostCommandOutcome const o =
+        run(ChangeMapCommand{.stem = "no_such_map_anywhere", .mode = ModeKind::k_roam});
+    expectNoFlags(o);
+    EXPECT_EQ(m_map_stem, "flat");
+    EXPECT_EQ(m_active_map, &m_flat_map);
+    EXPECT_FALSE(m_owned_map.has_value());
+    EXPECT_EQ(m_mode_rules, rules_before);
+    EXPECT_EQ(rosterIds(), ids);
+    EXPECT_TRUE(contains(localLines(), "failed to load no_such_map_anywhere"));
+}
+
+// --- RestartCommand / SetModeCommand ------------------------------------------------------
+
+TEST_F(HostCommandsTest, RestartRebuildsOnTheSameMapOnly) {
+    addBots(2);
+    ModeRules const before = m_mode_rules;
+    HostCommandOutcome const o = run(RestartCommand{});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
+    EXPECT_FALSE(o.ego_forced);
+    EXPECT_FALSE(o.ego_spectated);
+    EXPECT_EQ(m_map_stem, "flat");
+    EXPECT_EQ(m_active_map, &m_flat_map);
+    EXPECT_EQ(m_mode_rules, before);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, SetModeRebuildsWithTheCommandedRules) {
+    addBots(2);
+    HostCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_roam});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_mode_rules, rulesForCommandedMode(ModeKind::k_roam, m_configured_rules, 7));
+    EXPECT_EQ(m_host.match().rules.kind, ModeKind::k_roam);
+    EXPECT_EQ(m_map_stem, "flat");
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, SetModeKeepsEveryBotsRequestedTeam) {
+    addBots(2, 2);
+    (void)run(SetModeCommand{.kind = ModeKind::k_roam});
+    for (BotEntry const& e : m_roster) EXPECT_EQ(e.team, 2);
+}
+
+// --- SpawnBotsCommand ---------------------------------------------------------------------
+
+TEST_F(HostCommandsTest, SpawnBotsWithRoomAddsEveryBotWithALiveBody) {
+    HostCommandOutcome const o =
+        run(SpawnBotsCommand{.team = 1, .count = 3, .suit = suit::SuitType::k_heavy});
+    expectNoFlags(o);
+    ASSERT_EQ(m_roster.size(), 3U);
+    for (BotEntry const& e : m_roster) {
+        EXPECT_NE(e.agent_id, 0U);
+        EXPECT_EQ(e.team, 1);
+        EXPECT_EQ(e.suit, suit::SuitType::k_heavy);
+        EXPECT_TRUE(hasAgent(m_host.state(), e.agent_id));
+    }
+    std::vector<std::uint64_t> ids = rosterIds();
+    std::sort(ids.begin(), ids.end());
+    EXPECT_EQ(std::adjacent_find(ids.begin(), ids.end()), ids.end());
+}
+
+TEST_F(HostCommandsTest, SpawnBotsOneOverTheCapStopsAtTheCapAndTellsTheSender) {
+    addBots(static_cast<int>(k_max_bots) - 1);
+    ASSERT_EQ(m_roster.size(), k_max_bots - 1);
+    (void)localLines();
+    (void)run(SpawnBotsCommand{.team = 1, .count = 2, .suit = std::nullopt});
+    EXPECT_EQ(m_roster.size(), k_max_bots);
+    EXPECT_TRUE(contains(localLines(), botLimitLine(k_max_bots - 1)));
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, SpawnBotsAtTheCapAddsNothingAndStillTellsTheSender) {
+    addBots(static_cast<int>(k_max_bots));
+    ASSERT_EQ(m_roster.size(), k_max_bots);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    (void)localLines();
+    HostCommandOutcome const o = run(SpawnBotsCommand{.team = 1, .count = 1, .suit = std::nullopt});
+    expectNoFlags(o);
+    EXPECT_EQ(rosterIds(), ids);
+    EXPECT_EQ(m_host.state().agents.size(), k_max_bots);
+    EXPECT_TRUE(contains(localLines(), botLimitLine(k_max_bots)));
+}
+
+TEST_F(HostCommandsTest, SpawnBotsWithRoomSendsNoLimitLine) {
+    (void)localLines();
+    (void)run(SpawnBotsCommand{.team = 1, .count = 2, .suit = std::nullopt});
+    EXPECT_FALSE(contains(localLines(), botLimitLine(0)));
+}
+
+// --- KickCommand --------------------------------------------------------------------------
+
+TEST_F(HostCommandsTest, KickOfARosterBotRemovesItsEntryAndBody) {
+    addBots(3);
+    std::uint64_t const victim = m_roster[1].agent_id;
+    HostCommandOutcome const o = run(KickCommand{.agent_id = victim});
+    expectNoFlags(o);
+    EXPECT_EQ(m_roster.size(), 2U);
+    for (BotEntry const& e : m_roster) EXPECT_NE(e.agent_id, victim);
+    EXPECT_FALSE(hasAgent(m_host.state(), victim));
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, KickOfAnIdThatIsNoAgentChangesNothing) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    HostCommandOutcome const o = run(KickCommand{.agent_id = 987'654'321});
+    expectNoFlags(o);
+    EXPECT_EQ(rosterIds(), ids);
+    expectOneBodyPerRosterEntry();
+}
+
+// --- MoveTeamCommand / SpectateCommand ----------------------------------------------------
+
+TEST_F(HostCommandsTest, MoveTeamOfARosterBotReplacesItOnTheNewTeam) {
+    (void)run(SpawnBotsCommand{.team = 1, .count = 1, .suit = suit::SuitType::k_light});
+    (void)run(SpawnBotsCommand{.team = 1, .count = 1, .suit = suit::SuitType::k_medium});
+    ASSERT_EQ(m_roster.size(), 2U);
+    std::uint64_t const moved = m_roster[1].agent_id;
+    std::uint64_t const kept = m_roster[0].agent_id;
+
+    HostCommandOutcome const o = run(MoveTeamCommand{.agent_id = moved, .team = 2});
+    expectNoFlags(o);
+    EXPECT_EQ(m_roster.size(), 2U);
+    EXPECT_FALSE(hasAgent(m_host.state(), moved));
+    for (BotEntry const& e : m_roster) EXPECT_NE(e.agent_id, moved);
+    auto const on_new_team = std::find_if(m_roster.begin(), m_roster.end(),
+                                          [](BotEntry const& e) { return e.team == 2; });
+    ASSERT_NE(on_new_team, m_roster.end());
+    EXPECT_EQ(std::count_if(m_roster.begin(), m_roster.end(),
+                            [](BotEntry const& e) { return e.team == 2; }),
+              1);
+    EXPECT_EQ(on_new_team->suit, suit::SuitType::k_medium);
+    EXPECT_NE(on_new_team->agent_id, 0U);
+    EXPECT_TRUE(hasAgent(m_host.state(), on_new_team->agent_id));
+    EXPECT_TRUE(hasAgent(m_host.state(), kept));
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, SpectateOfAnIdThatIsNoAgentForcesNothing) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    HostCommandOutcome const o = run(SpectateCommand{.agent_id = 987'654'321});
+    expectNoFlags(o);
+    EXPECT_EQ(rosterIds(), ids);
+}
+
+TEST_F(HostCommandsTest, MoveTeamOfAnIdThatIsNoAgentForcesNothing) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    HostCommandOutcome const o = run(MoveTeamCommand{.agent_id = 987'654'321, .team = 2});
+    expectNoFlags(o);
+    EXPECT_EQ(rosterIds(), ids);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, SpectateOfARosterBotLeavesTheRosterUntouched) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    HostCommandOutcome const o = run(SpectateCommand{.agent_id = ids[0]});
+    expectNoFlags(o);
+    EXPECT_EQ(rosterIds(), ids);
+}
+
+// --- RecordCommand ------------------------------------------------------------------------
+
+TEST_F(HostCommandsTest, RecordStartStartsRecordingAndTellsTheSender) {
+    (void)localLines();
+    HostCommandOutcome const o = run(RecordCommand{.action = RecordCommand::Action::k_start,
+                                                   .fidelity = replay::Fidelity::k_high});
+    expectNoFlags(o);
+    EXPECT_EQ(m_recording.status().recording, std::optional{replay::Fidelity::k_high});
+    EXPECT_TRUE(startsWith(localLines(), "recording to "));
+}
+
+TEST_F(HostCommandsTest, RecordStopAfterStartStopsAndReportsTheSave) {
+    (void)run(RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = std::nullopt});
+    ASSERT_TRUE(m_recording.status().recording.has_value());
+    (void)localLines();
+    HostCommandOutcome const o =
+        run(RecordCommand{.action = RecordCommand::Action::k_stop, .fidelity = std::nullopt});
+    expectNoFlags(o);
+    EXPECT_FALSE(m_recording.status().recording.has_value());
+    EXPECT_TRUE(startsWith(localLines(), "saved "));
+}
+
+TEST_F(HostCommandsTest, RecordStopWhenIdleChangesNothingAndSendsNoLine) {
+    (void)localLines();
+    HostCommandOutcome const o =
+        run(RecordCommand{.action = RecordCommand::Action::k_stop, .fidelity = std::nullopt});
+    expectNoFlags(o);
+    EXPECT_FALSE(m_recording.status().recording.has_value());
+    EXPECT_TRUE(localLines().empty());
+}
+
+// --- CallVoteCommand / CastVoteCommand ----------------------------------------------------
+
+TEST_F(HostCommandsTest, VoteCommandsDoNothing) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules_before = m_mode_rules;
+    HostCommandOutcome const call = run(CallVoteCommand{
+        .caller = k_ego_agent_id, .proposal = KickCommand{.agent_id = ids[0]}, .question = "q"});
+    expectNoFlags(call);
+    HostCommandOutcome const cast = run(CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true});
+    expectNoFlags(cast);
+    EXPECT_EQ(rosterIds(), ids);
+    EXPECT_EQ(m_map_stem, "flat");
+    EXPECT_EQ(m_active_map, &m_flat_map);
+    EXPECT_FALSE(m_owned_map.has_value());
+    EXPECT_EQ(m_mode_rules, rules_before);
+    EXPECT_FALSE(m_host.voteRunning());
+    expectOneBodyPerRosterEntry();
+}
+
+// --- Ego moves on a listen host, replay map roll, empty spawn ----------------------------
+
+TEST_F(HostCommandsTest, SpectateOfTheListenHostEgoForcesAndSpectatesIt) {
+    m_host.configureServerInfo("test", "flat", 8, true);
+    HostCommandOutcome const o = run(SpectateCommand{.agent_id = k_ego_agent_id});
+    EXPECT_TRUE(o.ego_forced);
+    EXPECT_TRUE(o.ego_spectated);
+    EXPECT_FALSE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
+}
+
+TEST_F(HostCommandsTest, MoveTeamOfTheListenHostEgoForcesItWithoutSpectating) {
+    m_host.configureServerInfo("test", "flat", 8, true);
+    addBots(1);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    HostCommandOutcome const o = run(MoveTeamCommand{.agent_id = k_ego_agent_id, .team = 2});
+    EXPECT_TRUE(o.ego_forced);
+    EXPECT_FALSE(o.ego_spectated);
+    EXPECT_FALSE(o.world_rebuilt);
+    EXPECT_EQ(rosterIds(), ids);
+}
+
+TEST_F(HostCommandsTest, ChangeMapRollsTheRecordingOntoTheNewStem) {
+    (void)run(RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = std::nullopt});
+    (void)run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = std::nullopt});
+    (void)localLines();
+    (void)run(RecordCommand{.action = RecordCommand::Action::k_stop, .fidelity = std::nullopt});
+    std::vector<std::string> const lines = localLines();
+    ASSERT_TRUE(startsWith(lines, "saved "));
+    EXPECT_TRUE(std::any_of(lines.begin(), lines.end(), [](std::string const& l) {
+        return l.rfind("saved ", 0) == 0 && l.find("-cave-") != std::string::npos;
+    }));
+}
+
+TEST_F(HostCommandsTest, SpawnBotsWithANonPositiveCountAtTheCapAddsNothingAndSendsNoLine) {
+    addBots(static_cast<int>(k_max_bots));
+    std::vector<std::uint64_t> const ids = rosterIds();
+    (void)localLines();
+    for (int const count : {0, -1}) {
+        HostCommandOutcome const o =
+            run(SpawnBotsCommand{.team = 1, .count = count, .suit = std::nullopt});
+        expectNoFlags(o);
+        EXPECT_EQ(rosterIds(), ids);
+        EXPECT_TRUE(localLines().empty()) << count;
+    }
+}
+
+TEST_F(HostCommandsTest, SpawnBotsWithANonPositiveCountWithRoomAddsNothing) {
+    (void)localLines();
+    (void)run(SpawnBotsCommand{.team = 1, .count = 0, .suit = std::nullopt});
+    EXPECT_TRUE(m_roster.empty());
+    EXPECT_TRUE(m_host.state().agents.empty());
+    EXPECT_TRUE(localLines().empty());
+}
+
+// --- The facts refresh --------------------------------------------------------------------
+
+TEST_F(HostCommandsTest, EveryCommandRefreshesTheBotCountTheChatParserSees) {
+    addBots(static_cast<int>(k_max_bots) - 2);
+    // The roster grows outside the executor; only the next command's refresh tells the host.
+    m_roster.push_back(
+        BotEntry{.agent_id = 987'654'000, .team = 1, .suit = suit::SuitType::k_light});
+    (void)run(CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true});
+    (void)localLines();
+    m_host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
+    EXPECT_TRUE(contains(localLines(), botLimitLine(k_max_bots - 1)));
+}
+
+TEST_F(HostCommandsTest, RecordStartRefreshesTheRecordingStatusTheChatParserSees) {
+    (void)run(RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = std::nullopt});
+    (void)localLines();
+    m_host.postLocalChat(ChatScope::k_all, "/record");
+    EXPECT_TRUE(startsWith(localLines(), "recording ("));
+}
+
+TEST_F(HostCommandsTest, RecordStopRefreshesTheRecordingStatusTheChatParserSees) {
+    (void)run(RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = std::nullopt});
+    (void)run(RecordCommand{.action = RecordCommand::Action::k_stop, .fidelity = std::nullopt});
+    (void)localLines();
+    m_host.postLocalChat(ChatScope::k_all, "/record");
+    EXPECT_TRUE(contains(localLines(), "not recording"));
+}
+
+TEST_F(HostCommandsTest, AFailedMapLoadStillRefreshesTheFacts) {
+    addBots(static_cast<int>(k_max_bots) - 1);
+    (void)run(ChangeMapCommand{.stem = "no_such_map_anywhere", .mode = std::nullopt});
+    (void)localLines();
+    m_host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
+    EXPECT_TRUE(contains(localLines(), botLimitLine(k_max_bots - 1)));
+}
+
+}  // namespace
+}  // namespace unbound

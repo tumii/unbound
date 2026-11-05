@@ -1,0 +1,107 @@
+#pragma once
+
+// The server-command executor of the GameHost-backed sessions (dedicated server, listen host).
+
+#include <cstdint>
+#include <optional>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/server_command.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/state/rules.hpp"
+
+namespace unbound {
+
+/// \brief Everything a GameHost-backed session thread owns that a server command may read or
+///   change. Every reference member outlives the call; `active_map` points at `*owned_map` or at
+///   the map the thread was started on.
+struct HostCommandTarget {
+    GameHost& host;
+    std::vector<BotEntry>& roster;         ///< the session's bot roster, requested teams
+    std::optional<GameMap>& owned_map;     ///< the copy a `/map` loaded, if any
+    GameMap const*& active_map;            ///< the map bodies are placed on
+    std::string& map_stem;                 ///< the active map's catalogue stem
+    ModeRules& mode_rules;                 ///< the running rules
+    ModeRules const& configured_rules;     ///< the rules the session was started with
+    std::int32_t ctf_overtime_min;         ///< GameConfig::ctf_overtime_min
+    MovementConstraint const& constraint;  ///< the session clamp bots are placed under
+    std::mt19937& bot_rng;                 ///< the rng every bot placement draws from
+    NanosecondI64 spawn_hold;              ///< every new bot's spawn hold
+    char const* log_tag;                   ///< console prefix, e.g. "serve" or "net"
+    replay::RecordingSession& replay;      ///< the session's recording
+    replay::Fidelity replay_fidelity;      ///< the configured fidelity, reported in the status
+};
+
+/// \brief What executing one command did that the calling thread must react to.
+struct HostCommandOutcome {
+    bool world_rebuilt = false;  ///< the world was replaced (map, restart, mode)
+    bool mode_changed = false;   ///< the mode rules changed and teams were reset
+    bool ego_forced = false;     ///< k_ego_agent_id was moved by a /spec or /team
+    bool ego_spectated = false;  ///< that move was to spectators
+};
+
+/// \brief Executes one drained command against a GameHost session, then refreshes
+///   `host.setCommandSessionFacts(roster.size(), mapHostsSliceWars(*active_map))` and
+///   `host.setRecordingStatus(replay.status().recording, replay_fidelity)`.
+/// \pre target.active_map is non-null; target.log_tag is a non-null, NUL-terminated string.
+/// \detail The refresh runs after every command, whichever branch ran or failed. "The sender" is
+///   `pending.from_agent`; a private line goes to it through `host.deliverPrivateChat`. By
+///   command; "rebuild" means `host.changeMap(map_stem, *active_map, botsOnlyWorld(*active_map,
+///   constraint, bot_rng, resolvedRoster(roster, mode_rules.team_count), spawn_hold))`, and "add
+///   bots" means placing the entries with spawnBots(*active_map, Slice{}, constraint, bot_rng,
+///   entries, spawn_hold, occupiedBy(host.state())) on their entries' teams as given (not
+///   resolved against mode_rules.team_count), then `host.addBot` for each body, the minted id
+///   written to its entry, and the entry appended to `roster`; an empty entry list adds nothing.
+///   - ChangeMapCommand{stem, mode}: loads `resolveRuntimePath(mapPathForStem(stem))`.
+///     - On success: `owned_map` holds it, `active_map` points at it, and `map_stem = stem`.
+///       With a mode, `mode_rules = rulesForCommandedMode(*mode, configured_rules,
+///       ctf_overtime_min)` and `host.setModeRules(mode_rules)`, before the rebuild. Then
+///       rebuild. With a mode, `host.resetTeamsForNewMode()` follows and `mode_changed` is
+///       set (also when the mode equals the running one). `world_rebuilt` is set; "[<log_tag>]
+///       map changed to <stem>" is printed; then `beginReplayMap(replay, stem, log_tag)`.
+///     - When the load throws a std::exception (a stem with no map file, an unreadable or
+///       malformed file): "[<log_tag>] map '<stem>' failed to load: <what>" is printed and the
+///       private line "failed to load <stem>" goes to the sender. Nothing in the target changes, no
+///       flag is set. A std::exception thrown later in the success path (by the rebuild) takes the
+///       same report, with `owned_map`, `active_map`, `map_stem` (and with a mode, `mode_rules`)
+///       already changed and no flag set.
+///   - RestartCommand: rebuild; `world_rebuilt`.
+///   - SetModeCommand{kind}: `mode_rules` and `setModeRules` as above, rebuild,
+///     `resetTeamsForNewMode()`; `world_rebuilt` and `mode_changed`.
+///   - SpawnBotsCommand: add bots for `withinBotCap(newBotEntries(command), roster.size())`.
+///     When that cut any entry, the private line `botLimitLine(<roster size before>)` goes to
+///     the sender (at the cap with a count of at least 1: nothing is added and the line is sent;
+///     with a count <= 0 there are no entries, nothing is cut and no line is sent).
+///   - KickCommand{agent_id}: `host.kickAgent(agent_id)`. When it returns true, the agent's
+///     roster entry (if any) is erased; when it returns false (no such agent), nothing changes.
+///   - SpectateCommand{agent_id}: `ego_forced = ego_spectated = host.forceSpectate(agent_id) &&
+///     agent_id == k_ego_agent_id`; the roster is untouched.
+///   - MoveTeamCommand{agent_id, team}:
+///     - for an id without a roster entry (the ego, a joined player, or no agent at all),
+///       `ego_forced = host.forceTeam(agent_id, team) && agent_id == k_ego_agent_id`; the roster
+///       is untouched;
+///     - for a roster bot, its entry is erased, `host.kickAgent(agent_id)` runs (its result
+///       ignored), and one bot of the same suit is added with requested team `team` under a
+///       newly minted id; the roster size is unchanged and no flag is set.
+///   - RecordCommand{action, fidelity}:
+///     - k_start gives "recording to <name>" (`replay.start(fidelity, nowUnixSeconds())`), or
+///       "recording failed: <what>" when that throws a std::exception;
+///     - k_stop gives "saved <name>" when `replay.stop()` returned a name, else (nothing was
+///       recording) no line.
+///     A line is printed as "[<log_tag>] <line>" and sent privately (chat-sanitized) to the
+///     sender.
+///   - ForfeitCommand: `host.requestForfeit(agent_id)` (result ignored). ReadyCommand:
+///     `host.toggleReady(agent_id)`. ForceReadyCommand: `host.forceReady(agent_id)`. No flag is
+///     set.
+///   - CallVoteCommand, CastVoteCommand: nothing (GameHost runs votes before queuing what they
+///     decide); no flag is set.
+HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand const& pending);
+
+}  // namespace unbound
