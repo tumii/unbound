@@ -74,7 +74,7 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     }
                     outcome.world_rebuilt = true;
                     std::printf("[%s] map changed to %s\n", target.log_tag, command.stem.c_str());
-                    beginReplayMap(target.replay, command.stem, target.log_tag);
+                    restartReplayMap(target.replay, command.stem, target.log_tag);
                 } catch (std::exception const& e) {
                     std::printf("[%s] map '%s' failed to load: %s\n", target.log_tag,
                                 command.stem.c_str(), e.what());
@@ -83,6 +83,7 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                 }
             } else if constexpr (std::is_same_v<Command, RestartCommand>) {
                 rebuildOnActiveMap(target);
+                restartReplayMap(target.replay, target.map_stem, target.log_tag);
                 outcome.world_rebuilt = true;
             } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
                 target.mode_rules = rulesForCommandedMode(command.kind, target.configured_rules,
@@ -90,6 +91,7 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                 target.host.setModeRules(target.mode_rules);
                 rebuildOnActiveMap(target);
                 target.host.resetTeamsForNewMode();
+                restartReplayMap(target.replay, target.map_stem, target.log_tag);
                 outcome.world_rebuilt = true;
                 outcome.mode_changed = true;
             } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {

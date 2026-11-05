@@ -5,7 +5,6 @@
 #include <chrono>
 #include <cstdint>
 #include <optional>
-#include <utility>
 
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/replay/recording_session.hpp"
@@ -21,6 +20,14 @@
 #include "unbound/common/units.hpp"
 
 namespace unbound {
+
+/// \brief The live reader's first world tick as read: the RecordingSession::liveClears() value
+///   and the reader's start it was read at, and the tick of the world there.
+struct FirstTick {
+    std::uint64_t clears = 0;
+    NanosecondI64 start{};
+    TickPoint tick{};
+};
 
 /// \brief A live thread's spooling: the live/spooled state, the publisher
 ///   and the builder of the spooled view, the last playback command acted on, the wall clock of
@@ -46,8 +53,9 @@ struct LiveSpool {
     bool highlight = false;
     /// How many highlights ended on their own this session (`HighlightView::ends`).
     std::uint32_t highlight_ends = 0;
-    /// The live reader's start and the tick of its world there, refreshed when the start moves.
-    std::optional<std::pair<NanosecondI64, TickPoint>> first_tick;
+    /// The live reader's start, the tick of its world there and the liveClears() value it was read
+    /// at; re-read when the start or the clears count changes.
+    std::optional<FirstTick> first_tick;
     std::chrono::steady_clock::time_point last_wall = std::chrono::steady_clock::now();
     LiveSoundGate gate;
     /// The tape epoch of the live sounds and scene: the thread's start, then the steady_clock ns
@@ -100,7 +108,7 @@ struct LiveSpool {
 ///   `HighlightView::ends`, never `KillCamView::ends`. While a highlight runs the KillCamView stays
 ///   inactive and the HighlightView is {true, agent, ends}; otherwise {false, 0, ends}. Both views
 ///   carry `rewind_first_tick`: the tick of the reader's world at its start (decoded once per
-///   start), nullopt without a reader or when that world fails to decode.
+///   start and live clear), nullopt without a reader or when that world fails to decode.
 /// \todo ISSUE 26-09-30-37 Spooling untested paths and unmeasured tick cost
 /// \pre spool, live_view, session_view_buffer, sound_queue and scene_queue are non-null; commands
 /// and killcam_requests may be null.
