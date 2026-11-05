@@ -17,7 +17,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --map flat \
     --hud default --match \
     --suit light --ego-team 1 \
-    --agent "suit=light,team=2,x=0,y=4000,weapons=melee;chaingun_s" \
+    --agent "suit=light,team=2,x=0,y=4000,weapons=sword;chaingun_s" \
     --do "0:look:90,0@0,1:aim_at:0@0,1:switch:1@0,1:fire@500" \
     --camera first \
     --size 1280x720 \

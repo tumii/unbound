@@ -318,7 +318,7 @@ HoldCase holdCase(suit::SuitType suit, HoldClass cls, weapon::WeaponType weapon,
     if (cls == HoldClass::k_arm) {
         SlotWeapons weapons{};
         weapons.fill(weapon::WeaponType::k_none);
-        weapons[toUnderlying(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+        weapons[toUnderlying(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
         weapons[toUnderlying(InventorySlot::k_arm)] = weapon;
         c.state.spawn.loadout.weapons = weapons;
         c.state.spawn.arm_weapon = weapon;

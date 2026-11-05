@@ -20,11 +20,11 @@ looks="look:0,-89@200,look:0,-45@600,look:0,0@1000,look:0,45@1400,look:0,89@1800
 at="550,950,1350,1750,2150"
 for suit in light medium heavy; do
     if [[ "$suit" == light ]]; then
-        weapons="melee,pistol,grenade_launcher_s,none,none,none"
+        weapons="sword,pistol,grenade_launcher_s,none,none,none"
         largest=grenade_launcher_s
         largest_slot=2
     else
-        weapons="melee,pistol,chaingun_s,chaingun_m,none,none"
+        weapons="sword,pistol,chaingun_s,chaingun_m,none,none"
         largest=chaingun_m
         largest_slot=3
     fi

@@ -13,7 +13,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/level" \
     --suit medium \
     --arm-item weapon \
-    --weapons melee,pistol,chaingun_s,none,none,railgun \
+    --weapons sword,pistol,chaingun_s,none,none,railgun \
     --camera side \
     --size 1280x720 \
     --do switch:5@100 \
@@ -23,7 +23,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/down" \
     --suit medium \
     --arm-item weapon \
-    --weapons melee,pistol,chaingun_s,none,none,railgun \
+    --weapons sword,pistol,chaingun_s,none,none,railgun \
     --camera side \
     --size 1280x720 \
     --do "look:0,-45@0,switch:5@100" \
@@ -33,7 +33,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/up" \
     --suit medium \
     --arm-item weapon \
-    --weapons melee,pistol,chaingun_s,none,none,railgun \
+    --weapons sword,pistol,chaingun_s,none,none,railgun \
     --camera side \
     --size 1280x720 \
     --do "look:0,45@0,switch:5@100" \

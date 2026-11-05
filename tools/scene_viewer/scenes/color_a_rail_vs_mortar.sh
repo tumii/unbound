@@ -22,7 +22,7 @@ for cs in "side 1280x720 8000 200,800,1900" "back 1920x1080 8000 200,800,1900" \
     "$V" \
         --out "$out/$1" \
         --suit heavy \
-        --weapons melee,pistol,chaingun_s,disc_launcher_m,mortar,railgun \
+        --weapons sword,pistol,chaingun_s,disc_launcher_m,mortar,railgun \
         --arm-item weapon \
         --camera "$1" \
         --distance "$3" \

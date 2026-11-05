@@ -2413,7 +2413,7 @@ TEST(GameServerTest, ResetAgentFloorsThePouchAtZeroWithMoreLiveMarkersThanCapaci
 // --- setAgentWeapons (the tutorial's weapon grants) -----------------
 
 std::array<weapon::WeaponType, k_inventory_slot_count> const k_valid_light_loadout = {
-    weapon::WeaponType::k_melee,      weapon::WeaponType::k_ball_launcher,
+    weapon::WeaponType::k_sword,      weapon::WeaponType::k_ball_launcher,
     weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,       weapon::WeaponType::k_none};
 
@@ -2463,7 +2463,7 @@ TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
     std::uint64_t const id = server.addAgent(initial);
 
     std::array<weapon::WeaponType, k_inventory_slot_count> const impaler_loadout = {
-        weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol, weapon::WeaponType::k_impaler_s,
+        weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol, weapon::WeaponType::k_impaler_s,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
     EXPECT_TRUE(server.setAgentWeapons(id, impaler_loadout, /*current_slot=*/1));
 
@@ -2522,7 +2522,7 @@ TEST(SetAgentWeaponsTest, ALoadoutThatFailsValidateLoadoutIsRejectedAndChangesNo
 
     // A medium-category weapon does not fit the light suit's small slot.
     std::array<weapon::WeaponType, k_inventory_slot_count> const invalid_for_light = {
-        weapon::WeaponType::k_melee, weapon::WeaponType::k_none,
+        weapon::WeaponType::k_sword, weapon::WeaponType::k_none,
         weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none,
         weapon::WeaponType::k_none};
     EXPECT_FALSE(server.setAgentWeapons(id, invalid_for_light, /*current_slot=*/0));
@@ -2876,7 +2876,7 @@ TEST(SetAgentArmTest, AnEntryTheSuitsLoadoutRejectsIsRejected) {
 
 // A heavy set: melee, pistol, light disc, medium chaingun, mortar, shock grenades in the arm.
 std::array<weapon::WeaponType, k_inventory_slot_count> const k_heavy_suit_set = {
-    weapon::WeaponType::k_melee,           weapon::WeaponType::k_pistol,
+    weapon::WeaponType::k_sword,           weapon::WeaponType::k_pistol,
     weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_chaingun_m,
     weapon::WeaponType::k_mortar,          weapon::WeaponType::k_grenade_bouncy_shock};
 
@@ -5789,7 +5789,7 @@ TEST(GameServerTest, ALightWithAnExTipWristCrossbowSwitchesFiresOnceAndReloads) 
     constexpr std::size_t k_slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     GameServer server(makeFlatMap(), Slice{}, 512);
     Loadout loadout{suit::SuitType::k_light, {}};
-    std::array<char const*, 3> const tokens = {"melee", "wrist_crossbow_ex", "disc_launcher_s"};
+    std::array<char const*, 3> const tokens = {"sword", "wrist_crossbow_ex", "disc_launcher_s"};
     for (std::size_t i = 0; i < tokens.size(); ++i) {
         std::optional<weapon::WeaponType> const parsed = weapon::weaponFromName(tokens[i]);
         ASSERT_TRUE(parsed.has_value()) << tokens[i];

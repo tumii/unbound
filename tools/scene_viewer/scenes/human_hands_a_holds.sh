@@ -18,7 +18,7 @@ for size in 1280x720 1920x1080; do
             bazel-bin/tools/scene_viewer/scene_viewer \
                 --out "$out/$size/$camera/slot$slot" \
                 --suit medium \
-                --weapons melee,pistol,chaingun_s,chaingun_m,none,none \
+                --weapons sword,pistol,chaingun_s,chaingun_m,none,none \
                 --camera "$camera" \
                 --size "$size" \
                 --do "switch:$slot@0" \

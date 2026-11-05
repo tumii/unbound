@@ -188,7 +188,7 @@ OwnerInput onFirstTick(PlayerInputState first) {
 
 SlotWeapons mediumShotgunLoadout() {
     SlotWeapons w{};
-    w[idx(InventorySlot::k_melee)] = WeaponType::k_melee;
+    w[idx(InventorySlot::k_melee)] = WeaponType::k_sword;
     w[idx(InventorySlot::k_weapon_1)] = WeaponType::k_shotgun;
     w[idx(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
     w[idx(InventorySlot::k_weapon_3)] = WeaponType::k_chaingun_m;

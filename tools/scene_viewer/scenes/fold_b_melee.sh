@@ -28,7 +28,7 @@ for model in body mesh; do
     for suit in light medium heavy; do
         for camera in side front; do
             "$V" --out "$out/$model/$suit/$camera" --suit "$suit" --suit-model "$model" \
-                --weapons melee,pistol --camera "$camera" --do "switch:0@0,fire@300" --at "$at" \
+                --weapons sword,pistol --camera "$camera" --do "switch:0@0,fire@300" --at "$at" \
                 --size 1280x720 "$@"
         done
     done

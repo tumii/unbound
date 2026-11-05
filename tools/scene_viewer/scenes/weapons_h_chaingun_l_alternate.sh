@@ -18,7 +18,7 @@ out="${1:-/tmp/unbound_sv/weapons_h_chaingun_l_alternate}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
-    --weapons melee,pistol,chaingun_s,chaingun_m,chaingun_l \
+    --weapons sword,pistol,chaingun_s,chaingun_m,chaingun_l \
     --camera top \
     --distance 2500 \
     --size 1280x720 \

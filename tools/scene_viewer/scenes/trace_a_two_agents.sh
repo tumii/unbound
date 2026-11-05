@@ -16,7 +16,7 @@ cd "$(git rev-parse --show-toplevel)"
 args=(
     --map flat
     --agent "suit=medium,team=2,x=6000"
-    --suit light --ego-team 1 --weapons "melee,pistol,chaingun_s"
+    --suit light --ego-team 1 --weapons "sword,pistol,chaingun_s"
     --do "0:aim_at:1@0,0:switch:2@0,0:fire_hold:800@50"
     --until 1500
 )

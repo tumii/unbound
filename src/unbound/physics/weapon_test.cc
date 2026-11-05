@@ -90,7 +90,7 @@ TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
 
 TEST(WeaponTableTest, EveryRowButNoneAndTheMeleeSlotWeaponsHasAtLeastOnePellet) {
     for (weapon::WeaponDescription const& spec : weapon::k_weapons) {
-        if (spec.type == weapon::WeaponType::k_none || spec.type == weapon::WeaponType::k_melee ||
+        if (spec.type == weapon::WeaponType::k_none || spec.type == weapon::WeaponType::k_sword ||
             spec.type == weapon::WeaponType::k_shock_baton ||
             spec.type == weapon::WeaponType::k_speed_lance ||
             spec.type == weapon::WeaponType::k_grapple ||
@@ -107,7 +107,7 @@ TEST(WeaponTableTest, EveryRowButNoneAndTheMeleeSlotWeaponsHasAtLeastOnePellet) 
 // comment) that this row never spawns a projectile at all -- resolveMeleeHits
 // and melee_table.hpp own the melee slot's actual effect instead.
 TEST(WeaponTableTest, MeleeRowHasZeroPelletsMarkingItAsNonSpawning) {
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_melee).firing.pellets, 0);
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_sword).firing.pellets, 0);
 }
 
 TEST(WeaponTableTest, ShotgunFiresOnePelletPerPatternRow) {

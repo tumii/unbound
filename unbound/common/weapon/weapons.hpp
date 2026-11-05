@@ -34,11 +34,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 0 * ns,
          .firing = {.pellets = 0}},
         {//
-         .type = WeaponType::k_melee,
-         .name = "melee",
-         // ISSUE 26-11-03-07 The blade's display name is the slot's name
-         .display_name = "Melee",
-         .family = "melee",
+         .type = WeaponType::k_sword,
+         .name = "sword",
+         .display_name = "Sword",
+         .family = "sword",
          .category = WeaponCategoryType::k_melee,
          .projectile = ProjectileType::k_none,
          .behavior = ImpactBehavior::k_none,
@@ -823,7 +822,9 @@ static_assert(k_default_arm_throw != WeaponType::k_none);
 
 /// @brief The weapon whose \ref WeaponDescription::name is \p name, if any
 /// @details exact, case-sensitive match; "none" names \ref WeaponType::k_none (it is a row);
-///          a family name ("disc_launcher"), a display name ("Pistol") or "" names nothing
+///          "sword" names k_sword and "shock_baton" k_shock_baton, while the retired tokens
+///          "melee" and "shock_lance" name nothing; a family name ("disc_launcher"), a display name
+///          ("Pistol") or "" names nothing
 [[nodiscard]] constexpr std::optional<WeaponType> weaponFromName(std::string_view name) {
     for (WeaponDescription const& d : k_weapons) {
         if (d.name == name) {

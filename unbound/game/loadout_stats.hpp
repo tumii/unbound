@@ -142,7 +142,7 @@ struct LoadoutStats {
     std::vector<CapacityPipRow> capacity_rows;
     /// Indexed by `InventorySlot`, same as `Loadout::weapons`. `nullopt` for a slot whose weapon
     /// never spawns a projectile (`weapon::describe(w).firing.pellets == 0`): an empty (`k_none`)
-    /// slot, and the melee slot's own fixed `k_melee` occupant -- `weaponStats`' own precondition
+    /// slot, and the melee slot's own fixed `k_sword` occupant -- `weaponStats`' own precondition
     /// needs `pellets > 0`. Every other slot (including `k_arm` when it holds a firing weapon) is
     /// `weaponStats(loadout.weapons[i])`.
     std::array<std::optional<WeaponStats>, k_inventory_slot_count> weapons;
@@ -185,7 +185,7 @@ struct LoadoutStats {
 ///   `nominalShotImpulse(t)` in kg·m/s. Pure.
 /// \pre `t` is a valid `weapon::WeaponType` (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`) whose
-///   `weapon::describe(t).firing.pellets > 0` (every row but `k_melee`/`k_none`).
+///   `weapon::describe(t).firing.pellets > 0` (every row but `k_sword`/`k_none`).
 [[nodiscard]] WeaponStats weaponStats(weapon::WeaponType t);
 
 /// \brief The fixed warning shown when the loadout's arm cannot carry or return the flag.

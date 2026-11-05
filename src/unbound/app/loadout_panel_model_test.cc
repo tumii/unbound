@@ -143,7 +143,7 @@ TEST(LoadoutPanelModelTest, BladeMeleeCardShowsMeleeStatLinesWithoutName) {
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
     WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
     ASSERT_NE(card, nullptr);
-    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_melee);
+    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_sword);
     ASSERT_FALSE(expected.empty());
     expected.erase(expected.begin());
     EXPECT_EQ(cardTexts(*card), expected);

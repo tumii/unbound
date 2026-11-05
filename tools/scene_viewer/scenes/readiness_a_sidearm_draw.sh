@@ -14,7 +14,7 @@ out="${1:-/tmp/unbound_sv/readiness_a_sidearm_draw}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit medium \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,none,none \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,none,none \
     --camera side \
     --size 1280x720 \
     --do "switch:2@0,switch:1@300" \

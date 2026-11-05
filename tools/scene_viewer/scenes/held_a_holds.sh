@@ -31,13 +31,13 @@ for suit in light medium heavy; do
         for pitch in -89 -45 0 45 89; do
             for camera in side front; do
                 "$V" --out "$out/$suit/$gun/pitch$pitch/$camera" --suit "$suit" \
-                    --suit-model body --weapons "melee,$gun" --camera "$camera" \
+                    --suit-model body --weapons "sword,$gun" --camera "$camera" \
                     --do "switch:1@0,look:0,$pitch@0" --at 300 --size 1280x720 "$@"
             done
         done
         for camera in side front; do
             "$V" --out "$out/$suit/$gun/pitch0_laser/$camera" --suit "$suit" \
-                --suit-model body --weapons "melee,$gun" --camera "$camera" --laser \
+                --suit-model body --weapons "sword,$gun" --camera "$camera" --laser \
                 --do "switch:1@0,look:0,0@0" --at 300 --size 1280x720 "$@"
         done
     done

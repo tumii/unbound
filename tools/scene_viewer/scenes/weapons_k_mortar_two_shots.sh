@@ -16,7 +16,7 @@ out="${1:-/tmp/unbound_sv/weapons_k_mortar_two_shots}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,mortar \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,mortar \
     --camera side \
     --distance 8000 \
     --size 1280x720 \

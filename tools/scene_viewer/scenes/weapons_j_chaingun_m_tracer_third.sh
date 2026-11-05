@@ -13,7 +13,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
     --map flat \
-    --weapons melee,pistol,chaingun_s,chaingun_m,chaingun_l \
+    --weapons sword,pistol,chaingun_s,chaingun_m,chaingun_l \
     --camera third \
     --size 1280x720 \
     --do "look:0,12@0,switch:3@0,fire_hold:1000@100" \

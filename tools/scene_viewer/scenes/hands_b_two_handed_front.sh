@@ -12,7 +12,7 @@ out="${1:-/tmp/unbound_sv/hands_b_two_handed_front}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit medium \
-    --weapons melee,pistol,chaingun_s,chaingun_m,none,none \
+    --weapons sword,pistol,chaingun_s,chaingun_m,none,none \
     --camera front \
     --size 1280x720 \
     --do "switch:3@0" \

@@ -251,15 +251,15 @@ namespace steps_detail {
 
 /// \brief The melee-only inventory of the movement lessons.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w0 = {
-    weapon::WeaponType::k_melee, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
+    weapon::WeaponType::k_sword, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,  weapon::WeaponType::k_none, weapon::WeaponType::k_none};
 /// \brief Melee and the pistol.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w1 = {
-    weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,
+    weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,  weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
 /// \brief Melee, the pistol and the light disc launcher.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w2 = {
-    weapon::WeaponType::k_melee,
+    weapon::WeaponType::k_sword,
     weapon::WeaponType::k_pistol,
     weapon::WeaponType::k_disc_launcher_s,
     weapon::WeaponType::k_none,
@@ -267,7 +267,7 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w2 = {
     weapon::WeaponType::k_none};
 /// \brief k_w2 with rubber impact grenades in the arm.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w3 = {
-    weapon::WeaponType::k_melee,
+    weapon::WeaponType::k_sword,
     weapon::WeaponType::k_pistol,
     weapon::WeaponType::k_disc_launcher_s,
     weapon::WeaponType::k_none,
@@ -275,7 +275,7 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w3 = {
     weapon::WeaponType::k_grenade_impact_rubber};
 /// \brief k_w2 with the grappling hook in the arm.
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w4 = {
-    weapon::WeaponType::k_melee,
+    weapon::WeaponType::k_sword,
     weapon::WeaponType::k_pistol,
     weapon::WeaponType::k_disc_launcher_s,
     weapon::WeaponType::k_none,
@@ -758,8 +758,8 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 
 /// \brief The ego's inventory while `phase` is active, step(phase).weapons (the same set in
 ///   whichever suit the ego wears).
-/// \detail k_name..k_melee: {melee, none...}; k_fire..k_shielded: {melee, pistol, none...} (the
-///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {melee, pistol, disc_launcher_s, none...}
+/// \detail k_name..k_melee: {sword, none...}; k_fire..k_shielded: {sword, pistol, none...} (the
+///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {sword, pistol, disc_launcher_s, none...}
 ///   (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
 ///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots
 ///   and k_loadout: the same with k_grapple in the arm; k_tunnel, k_volcano, k_grab and k_capture:

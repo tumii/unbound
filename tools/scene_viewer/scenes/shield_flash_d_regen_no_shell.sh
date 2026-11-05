@@ -19,7 +19,7 @@ for cam in front side; do
         --map flat \
         --hud default --match \
         --suit light --ego-team 1 \
-        --agent "suit=light,team=2,x=-3000,y=3000,weapons=melee;chaingun_s" \
+        --agent "suit=light,team=2,x=-3000,y=3000,weapons=sword;chaingun_s" \
         --do "1:aim_at:0@0,1:switch:1@0,1:fire@500" \
         --camera "$cam" \
         --distance 3000 \

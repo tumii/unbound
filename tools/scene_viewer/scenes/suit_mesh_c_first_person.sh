@@ -22,9 +22,9 @@ shift || true
 for model in mesh body; do
     for suit in light medium heavy; do
         if [[ "$suit" == light ]]; then
-            weapons="melee,pistol,chaingun_s,none,none,none"
+            weapons="sword,pistol,chaingun_s,none,none,none"
         else
-            weapons="melee,pistol,chaingun_s,chaingun_m,none,none"
+            weapons="sword,pistol,chaingun_s,chaingun_m,none,none"
         fi
         for size in 1280x720 1920x1080; do
             base="$out/${model}_${suit}_${size}"

@@ -1092,10 +1092,10 @@ TEST(CrosshairCandidatesTest, MostSpecificFirstIncludingKindOnlyWhenTheWeaponFir
     EXPECT_EQ(crosshairCandidates(weapon::WeaponType::k_pistol),
               (std::vector<std::string>{"weapon:pistol", "family:pistol", "kind:bullet_light",
                                         "default"}));
-    // Melee fires no projectile (weapon::describe(k_melee).firing.pellets == 0): no kind:
+    // Melee fires no projectile (weapon::describe(k_sword).firing.pellets == 0): no kind:
     // candidate.
-    EXPECT_EQ(crosshairCandidates(weapon::WeaponType::k_melee),
-              (std::vector<std::string>{"weapon:melee", "family:melee", "default"}));
+    EXPECT_EQ(crosshairCandidates(weapon::WeaponType::k_sword),
+              (std::vector<std::string>{"weapon:sword", "family:sword", "default"}));
     EXPECT_EQ(crosshairCandidates(weapon::WeaponType::k_none),
               (std::vector<std::string>{"default"}));
     EXPECT_EQ(crosshairCandidates(std::nullopt), (std::vector<std::string>{"default"}));

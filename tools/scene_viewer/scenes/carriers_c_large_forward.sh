@@ -12,7 +12,7 @@ out="${1:-/tmp/unbound_sv/carriers_c_large_forward}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
-    --weapons melee,shotgun,chaingun_s,disc_launcher_m,mortar,none \
+    --weapons sword,shotgun,chaingun_s,disc_launcher_m,mortar,none \
     --camera front \
     --size 1280x720 \
     --do "switch:4@0" \

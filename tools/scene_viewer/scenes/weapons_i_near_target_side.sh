@@ -16,7 +16,7 @@ out="${1:-/tmp/unbound_sv/weapons_i_near_target_side}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit medium \
-    --weapons melee,pistol,chaingun_m \
+    --weapons sword,pistol,chaingun_m \
     --camera side \
     --distance 3000 \
     --size 1280x720 \

@@ -27,11 +27,11 @@ TEST(BuildMeleeTrailTest, RestIsEmpty) {
 }
 
 TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladePose) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_light;
     state.live.melee.cooldown_remaining =
-        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+        meleeCooldown(weapon::WeaponType::k_sword) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
     ASSERT_FALSE(slabs.empty());
@@ -67,7 +67,7 @@ TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladeP
 // yaw) and decrease monotonically from the oldest slab down toward the newest, which sits exactly
 // at the current blade yaw.
 TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurrentBladeYaw) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_light;
@@ -76,7 +76,7 @@ TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurren
         std::llround(static_cast<double>(toNanos(spec.swing)) *
                      (k_melee_grab_end + (1.0 - k_melee_grab_end) / 2));
     state.live.melee.cooldown_remaining =
-        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{arc_half_ns * ns};
+        meleeCooldown(weapon::WeaponType::k_sword) - NanosecondI64{arc_half_ns * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
     ASSERT_FALSE(slabs.empty());
@@ -95,13 +95,13 @@ TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurren
 }
 
 TEST(BuildMeleeTrailTest, EmptyOnceElapsedReachesSwingPlusWindow) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_light;
     NanosecondI64 const elapsed =
         spec.swing + NanosecondI64{static_cast<std::int64_t>(k_melee_trail_window_ns) * ns};
-    ASSERT_LT(toNanos(elapsed), toNanos(meleeCooldown(weapon::WeaponType::k_melee)));
-    state.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - elapsed;
+    ASSERT_LT(toNanos(elapsed), toNanos(meleeCooldown(weapon::WeaponType::k_sword)));
+    state.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_sword) - elapsed;
 
     EXPECT_TRUE(buildMeleeTrail(state).empty());
 }
@@ -110,13 +110,13 @@ PlayerState swingingAt(std::int64_t elapsed_ns) {
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_medium;
     state.live.melee.cooldown_remaining =
-        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{elapsed_ns * ns};
+        meleeCooldown(weapon::WeaponType::k_sword) - NanosecondI64{elapsed_ns * ns};
     return state;
 }
 
 // No trail while the left hand still grabs the grip off its rail (arc progress 0).
 TEST(BuildMeleeTrailTest, IsEmptyDuringTheGrab) {
-    std::int64_t const swing = toNanos(meleeOf(weapon::WeaponType::k_melee).swing);
+    std::int64_t const swing = toNanos(meleeOf(weapon::WeaponType::k_sword).swing);
     for (double const g : {0.0, 0.3, 0.7, 1.0}) {
         PlayerState const state =
             swingingAt(std::llround(static_cast<double>(swing) * k_melee_grab_end * g));
@@ -134,7 +134,7 @@ TEST(BuildMeleeTrailTest, IsEmptyDuringTheGrab) {
 // Over the arc the newest slab is fresh (full alpha), the slabs stay at most N and ordered by age;
 // over the cooldown tail the trail only fades.
 TEST(BuildMeleeTrailTest, TheNewestSlabIsFreshThroughTheArcAndTheTrailFadesOverTheTail) {
-    std::int64_t const swing = toNanos(meleeOf(weapon::WeaponType::k_melee).swing);
+    std::int64_t const swing = toNanos(meleeOf(weapon::WeaponType::k_sword).swing);
     std::int64_t const arc_start = std::llround(static_cast<double>(swing) * k_melee_grab_end);
     for (std::int64_t e = arc_start + 1'000'000; e < swing; e += 5'000'000) {
         std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(swingingAt(e));
@@ -148,7 +148,7 @@ TEST(BuildMeleeTrailTest, TheNewestSlabIsFreshThroughTheArcAndTheTrailFadesOverT
     float previous_total = 1e9f;
     float previous_newest = 1e9f;
     std::int64_t const tail_end =
-        std::min<std::int64_t>(toNanos(meleeCooldown(weapon::WeaponType::k_melee)) - 1,
+        std::min<std::int64_t>(toNanos(meleeCooldown(weapon::WeaponType::k_sword)) - 1,
                                swing + static_cast<std::int64_t>(k_melee_trail_window_ns));
     for (std::int64_t e = swing; e <= tail_end; e += 2'000'000) {
         std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(swingingAt(e));

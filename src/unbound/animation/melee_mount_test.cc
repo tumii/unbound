@@ -44,7 +44,7 @@ constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 constexpr MilliMeterF64 k_tol = 1e-6 * mm;
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
-constexpr std::array<weapon::WeaponType, 2> k_melee_weapons = {weapon::WeaponType::k_melee,
+constexpr std::array<weapon::WeaponType, 2> k_melee_weapons = {weapon::WeaponType::k_sword,
                                                                weapon::WeaponType::k_shock_baton};
 constexpr std::array<double, 5> k_pitches_deg = {-89.0, -45.0, 0.0, 45.0, 89.0};
 
@@ -324,7 +324,7 @@ TEST(MeleeStowBoundsTest, AreOrderedInsideThePutBack) {
 // --- meleeGripInHandBox ---
 
 TEST(MeleeGripInHandBoxTest, LiesOnThePalmsInnerFaceAcrossTheHandAndMovesWithIt) {
-    PlayerState const s = meleeState(suit::SuitType::k_medium, weapon::WeaponType::k_melee,
+    PlayerState const s = meleeState(suit::SuitType::k_medium, weapon::WeaponType::k_sword,
                                      InventorySlot::k_weapon_2);
     HumanArmPose const left = humanArmPoses(s, along(s, aimAt(0.0, 0.0)), k_now).left;
     for (suit::SuitType const suit : k_suits) {
@@ -551,9 +551,9 @@ TEST(HumanArmPosesMeleeTest, ThePutBackReturnsToTheHoldsJointsAndEndsOnTheHoldAr
 TEST(HumanArmPosesMeleeTest, TheLeftHandOnlyOpensInTheGrabAndThePutBack) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const base =
-            meleeState(suit, weapon::WeaponType::k_melee, InventorySlot::k_weapon_2);
+            meleeState(suit, weapon::WeaponType::k_sword, InventorySlot::k_weapon_2);
         WeaponAim const aim = along(base, aimAt(0.0, 0.0));
-        std::int64_t const swing = toNanos(meleeOf(weapon::WeaponType::k_melee).swing);
+        std::int64_t const swing = toNanos(meleeOf(weapon::WeaponType::k_sword).swing);
         std::int64_t const end = swing + toNanos(k_melee_stow_duration);
         for (std::int64_t e = 0; e <= end + 5'000'000; e += 1'000'000) {
             PlayerState const s = atElapsed(base, e);
@@ -573,7 +573,7 @@ TEST(HumanArmPosesMeleeTest, TheLeftHandOnlyOpensInTheGrabAndThePutBack) {
 // The right arm never depends on the melee state.
 TEST(HumanArmPosesMeleeTest, TheRightArmNeverDependsOnTheMeleeState) {
     for (suit::SuitType const suit : k_suits) {
-        for (HoldCase const& c : holdCases(suit, weapon::WeaponType::k_melee)) {
+        for (HoldCase const& c : holdCases(suit, weapon::WeaponType::k_sword)) {
             WeaponAim const aim = along(c.state, aimAt(-20.0, 15.0));
             HumanArmPose const rest =
                 humanArmPoses(atRest(c.state), aim, k_now, {}, settled(c.state)).right;
@@ -595,7 +595,7 @@ TEST(HumanArmPosesMeleeTest, TheRightArmNeverDependsOnTheMeleeState) {
 // settledHoldArms' bit for bit (a finished put-back with cooldown left included).
 TEST(HumanArmPosesMeleeTest, AreTheSettledHoldArmsWheneverNoMeleeRuleApplies) {
     for (suit::SuitType const suit : k_suits) {
-        for (HoldCase const& c : holdCases(suit, weapon::WeaponType::k_melee)) {
+        for (HoldCase const& c : holdCases(suit, weapon::WeaponType::k_sword)) {
             for (double const pitch : k_pitches_deg) {
                 for (PlayerState const& s : {atRest(c.state), atStow(c.state, 1.0)}) {
                     SCOPED_TRACE(std::string(suit::name(suit)) + " " + c.what + " pitch " +

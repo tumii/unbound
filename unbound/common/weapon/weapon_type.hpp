@@ -9,7 +9,7 @@ namespace weapon {
 /// @brief Every weapon; one enumerator per fixed combination of projectile, behavior and payload
 enum class WeaponType : U8 {
     k_none = 0,
-    k_melee,
+    k_sword,
     k_shock_baton,
     k_speed_lance,
     k_pistol,

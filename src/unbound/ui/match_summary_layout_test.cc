@@ -163,10 +163,10 @@ TEST(MatchSummaryLayoutTest, RoleCellNamesEachRole) {
 // ---- accuracyRanking ----
 
 MatchStatsRow withWeapons(int n) {
-    // Weapons k_melee + i, accuracy strictly decreasing with i.
+    // Weapons k_sword + i, accuracy strictly decreasing with i.
     MatchStatsRow row;
     for (int i = 0; i < n; ++i) {
-        auto const w = static_cast<WeaponType>(static_cast<int>(WeaponType::k_melee) + i);
+        auto const w = static_cast<WeaponType>(static_cast<int>(WeaponType::k_sword) + i);
         row.accuracy[w] = WeaponAccuracy{.fired = 100, .hit = 90 - (i * 10)};
     }
     return row;

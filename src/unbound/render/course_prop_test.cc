@@ -77,7 +77,7 @@ TEST(CoursePropEnvelopeTest, CentreIsThePropsCentre) {
 TEST(CoursePropEnvelopeTest, HalfExtentsAreTheWeaponsHeldOnesTimesTheScale) {
     for (weapon::WeaponType const w :
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_mortar, weapon::WeaponType::k_grapple,
-          weapon::WeaponType::k_railgun, weapon::WeaponType::k_melee}) {
+          weapon::WeaponType::k_railgun, weapon::WeaponType::k_sword}) {
         CourseProp prop = pistolProp();
         prop.weapon = w;
         Vec3<Length> const held = detail::heldGunHalfExtents(w);
@@ -123,7 +123,7 @@ TEST(CoursePropFigureTest, TheTurretsArePlacedFigures) {
 }
 
 TEST(CoursePropFigureTest, GunsMeleeRailgunAndGrappleAreGunFigures) {
-    for (W const w : {W::k_pistol, W::k_chaingun_s, W::k_mortar, W::k_melee, W::k_shock_baton,
+    for (W const w : {W::k_pistol, W::k_chaingun_s, W::k_mortar, W::k_sword, W::k_shock_baton,
                       W::k_railgun, W::k_grapple}) {
         EXPECT_EQ(coursePropFigure(weaponProp(w)), CoursePropFigure::k_gun) << weapon::name(w);
     }

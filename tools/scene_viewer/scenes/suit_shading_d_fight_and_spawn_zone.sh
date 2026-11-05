@@ -28,8 +28,8 @@ for model in mesh body; do
             --out "$out/fight_${model}_${size}" \
             --suit heavy \
             --ego-team 1 \
-            --weapons "melee,shotgun,chaingun_s,disc_launcher_m,mortar,none" \
-            --agent "suit=light,team=2,x=8000,yaw=180,weapons=melee;pistol;chaingun_s;none;none;none" \
+            --weapons "sword,shotgun,chaingun_s,disc_launcher_m,mortar,none" \
+            --agent "suit=light,team=2,x=8000,yaw=180,weapons=sword;pistol;chaingun_s;none;none;none" \
             --do "0:aim_at:1@0,0:switch:3@0,0:fire_hold:100@600,1:aim_at:0@0,1:switch:2@0,1:fire_hold:1300@300" \
             --camera side \
             --distance 12000 \

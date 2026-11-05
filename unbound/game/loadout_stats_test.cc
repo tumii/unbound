@@ -428,9 +428,9 @@ TEST(WeaponStatsDpsTest, HitsToKillAndRefillStayZeroOnEveryOtherRow) {
 // -- meleeStatLines ------------------------------------------------------------------------------
 
 TEST(MeleeStatLinesTest, BladeGivesNamePerHitAndKnockbackOnly) {
-    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_melee);
+    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_sword);
     ASSERT_EQ(lines.size(), 3u);
-    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_melee).display_name);
+    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_sword).display_name);
     EXPECT_TRUE(lines[1].starts_with("per hit ")) << lines[1];
     EXPECT_TRUE(lines[2].starts_with("knockback ")) << lines[2];
 }
@@ -471,7 +471,7 @@ TEST(MeleeStatLinesTest, SpeedLanceNamesItsBaseAndTheOneShotSpeedsPerSuit) {
 // The knockback line is the rounded impulse for the blade, the shock baton and the speed lance.
 TEST(MeleeStatLinesTest, KnockbackLineIsTheRoundedImpulseForEveryMeleeWeapon) {
     for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_baton,
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
           weapon::WeaponType::k_speed_lance}) {
         std::string const n = std::to_string(std::llround(meleeOf(t).hit_impulse.numerical_value_in(
             mp_units::si::newton * mp_units::si::second)));
@@ -780,7 +780,7 @@ TEST(WeaponStatsKnockbackTest, KnockbackIsNominalShotImpulseForEveryFiringRow) {
 
 TEST(MeleeStatLinesTest, PerHitAndKnockbackLinesReadTheSimFunctions) {
     for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_baton}) {
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton}) {
         std::vector<std::string> const lines = meleeStatLines(t);
         ASSERT_GE(lines.size(), 3u);
         EXPECT_EQ(lines[1], "per hit " + std::to_string(meleeHitArmorDamage(t)) + " (armor)");

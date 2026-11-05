@@ -87,7 +87,7 @@ TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
     for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(Phase::k_fire); ++i) {
         Phase const p = static_cast<Phase>(i);
         std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
-        EXPECT_EQ(weapons[0], weapon::WeaponType::k_melee) << +i;
+        EXPECT_EQ(weapons[0], weapon::WeaponType::k_sword) << +i;
         for (std::size_t s = 1; s < weapons.size(); ++s) {
             EXPECT_EQ(weapons[s], weapon::WeaponType::k_none) << +i << " slot " << s;
         }
@@ -99,7 +99,7 @@ TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
 TEST(WeaponsForPhaseTest, PistolFromFireThroughShieldedSelectsSidearmSlot) {
     for (Phase const p : {Phase::k_fire, Phase::k_shoot_box, Phase::k_shielded}) {
         std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
-        EXPECT_EQ(weapons[0], weapon::WeaponType::k_melee) << static_cast<int>(p);
+        EXPECT_EQ(weapons[0], weapon::WeaponType::k_sword) << static_cast<int>(p);
         EXPECT_EQ(weapons[1], weapon::WeaponType::k_pistol) << static_cast<int>(p);
         EXPECT_EQ(weapons[2], weapon::WeaponType::k_none) << static_cast<int>(p);
         EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, weapons}))
@@ -281,7 +281,7 @@ TEST(TutorialTeamsTest, EgoAndBossPlayForDistinctTeamsInsideTheTutorialsTeamCoun
 
 constexpr double k_block_half_mm = 100.0;
 
-double meleeRangeMm() { return meleeOf(weapon::WeaponType::k_melee).range.numerical_value_in(mm); }
+double meleeRangeMm() { return meleeOf(weapon::WeaponType::k_sword).range.numerical_value_in(mm); }
 
 // The capsule centre of a light suit whose feet are at the origin.
 double capsuleCentreZMm() {
@@ -312,7 +312,7 @@ DeployableState blockAlong(double dx, double dy, double dz, double gap_mm) {
 }
 
 bool reaches(MeleeSwingEvent const& swing, DeployableState const& block) {
-    return meleeReachesBlock(swing, suit::SuitType::k_light, weapon::WeaponType::k_melee, block);
+    return meleeReachesBlock(swing, suit::SuitType::k_light, weapon::WeaponType::k_sword, block);
 }
 
 TEST(MeleeReachesBlockTest, ABlockStraightAheadWithinRangeIsReached) {
@@ -329,7 +329,7 @@ TEST(MeleeReachesBlockTest, ABlockBehindTheSwingIsNotReached) {
 }
 
 TEST(MeleeReachesBlockTest, ABlockBesideTheSwingOutsideItsArcIsNotReached) {
-    ASSERT_GT(meleeOf(weapon::WeaponType::k_melee).half_angle_cos, 0.0)
+    ASSERT_GT(meleeOf(weapon::WeaponType::k_sword).half_angle_cos, 0.0)
         << "test premise: the arc is narrower than a half circle";
     EXPECT_FALSE(reaches(swingFacing(0.0, 0.0), blockAlong(0, 1, 0, meleeRangeMm() / 2.0)));
 }
@@ -1276,7 +1276,7 @@ constexpr std::array<suit::SuitType, 3> k_suits_lmh = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
 // Melee and a pistol in hand: valid on every suit.
-constexpr Set k_base_set = {W::k_melee, W::k_pistol, W::k_none, W::k_none, W::k_none, W::k_none};
+constexpr Set k_base_set = {W::k_sword, W::k_pistol, W::k_none, W::k_none, W::k_none, W::k_none};
 constexpr std::uint8_t k_base_slot = 1;
 
 Booth weaponBooth(W w) { return Booth{.kind = BoothKind::k_weapon, .weapon = w}; }
@@ -1477,7 +1477,7 @@ void expectSideArmBoothFills(suit::SuitType s, Set const& held, InventorySlot sl
 }
 
 TEST(BoothEquipTest, ASideArmBoothReplacesASideArmInPositionOne) {
-    constexpr Set k_held = {W::k_melee, W::k_pistol, W::k_chaingun_s,
+    constexpr Set k_held = {W::k_sword, W::k_pistol, W::k_chaingun_s,
                             W::k_none,  W::k_none,   W::k_none};
     for (suit::SuitType const s : k_suits_lmh) {
         expectSideArmBoothFills(s, k_held, InventorySlot::k_weapon_1);
@@ -1485,7 +1485,7 @@ TEST(BoothEquipTest, ASideArmBoothReplacesASideArmInPositionOne) {
 }
 
 TEST(BoothEquipTest, ASideArmBoothReplacesASideArmInPositionTwoBehindASmallGun) {
-    constexpr Set k_held = {W::k_melee, W::k_chaingun_s, W::k_pistol,
+    constexpr Set k_held = {W::k_sword, W::k_chaingun_s, W::k_pistol,
                             W::k_none,  W::k_none,       W::k_none};
     for (suit::SuitType const s : k_suits_lmh) {
         expectSideArmBoothFills(s, k_held, InventorySlot::k_weapon_2);
@@ -1493,18 +1493,18 @@ TEST(BoothEquipTest, ASideArmBoothReplacesASideArmInPositionTwoBehindASmallGun) 
 }
 
 TEST(BoothEquipTest, ASideArmBoothFindsTheSideArmInTheHigherPositions) {
-    constexpr Set k_in_three = {W::k_melee,  W::k_chaingun_s, W::k_none,
+    constexpr Set k_in_three = {W::k_sword,  W::k_chaingun_s, W::k_none,
                                 W::k_pistol, W::k_none,       W::k_none};
-    constexpr Set k_in_four = {W::k_melee, W::k_chaingun_s, W::k_none,
+    constexpr Set k_in_four = {W::k_sword, W::k_chaingun_s, W::k_none,
                                W::k_none,  W::k_pistol,     W::k_none};
     expectSideArmBoothFills(suit::SuitType::k_medium, k_in_three, InventorySlot::k_weapon_3);
     expectSideArmBoothFills(suit::SuitType::k_heavy, k_in_four, InventorySlot::k_weapon_4);
 }
 
 TEST(BoothEquipTest, ASideArmBoothWithNoSideArmHeldFillsPositionOne) {
-    constexpr Set k_empty_one = {W::k_melee, W::k_none, W::k_chaingun_s,
+    constexpr Set k_empty_one = {W::k_sword, W::k_none, W::k_chaingun_s,
                                  W::k_none,  W::k_none, W::k_none};
-    constexpr Set k_small_in_one = {W::k_melee, W::k_chaingun_s, W::k_none,
+    constexpr Set k_small_in_one = {W::k_sword, W::k_chaingun_s, W::k_none,
                                     W::k_none,  W::k_none,       W::k_none};
     for (suit::SuitType const s : k_suits_lmh) {
         expectSideArmBoothFills(s, k_empty_one, InventorySlot::k_weapon_1);
@@ -1515,7 +1515,7 @@ TEST(BoothEquipTest, ASideArmBoothWithNoSideArmHeldFillsPositionOne) {
 // A small booth keeps its own position even when the side arm sits there: two small guns need the
 // suit that carries them, and that suit loses the side arm.
 TEST(BoothEquipTest, ASmallBoothOverASideArmInPositionTwoFollowsTheCapacityRule) {
-    constexpr Set k_held = {W::k_melee, W::k_chaingun_s, W::k_pistol,
+    constexpr Set k_held = {W::k_sword, W::k_chaingun_s, W::k_pistol,
                             W::k_none,  W::k_none,       W::k_none};
     constexpr std::uint8_t k_slot = 1;
     BoothResult const light =
@@ -1534,7 +1534,7 @@ TEST(BoothEquipTest, ASmallBoothOverASideArmInPositionTwoFollowsTheCapacityRule)
 }
 
 TEST(BoothEquipTest, MediumAndLargeBoothsKeepTheirPositionsWithASideArmInPositionTwo) {
-    constexpr Set k_held = {W::k_melee, W::k_chaingun_s, W::k_pistol,
+    constexpr Set k_held = {W::k_sword, W::k_chaingun_s, W::k_pistol,
                             W::k_none,  W::k_none,       W::k_none};
     suit::SuitType const heavy = suit::SuitType::k_heavy;
     BoothResult const medium = boothEquip(weaponBooth(W::k_chaingun_m), heavy, k_held, 1);
@@ -1594,7 +1594,7 @@ TEST(BoothPopupTest, TheSameWeaponInItsSlotBoothRaisesNothing) {
 }
 
 TEST(BoothPopupTest, TheMeleeBladeAndEveryArmourRaiseNothing) {
-    EXPECT_EQ(boothPopup(weaponBooth(W::k_melee)), std::nullopt);
+    EXPECT_EQ(boothPopup(weaponBooth(W::k_sword)), std::nullopt);
     for (suit::SuitType const s : k_suits_lmh) {
         EXPECT_EQ(boothPopup(suitBooth(s)), std::nullopt) << +toUnderlying(s);
     }
@@ -1630,7 +1630,7 @@ TEST(BoothPopupTest, EveryBoothFollowsTheDocumentedRule) {
 }
 
 // A heavy set every suit can keep a prefix of: pistol, light disc, medium chaingun, mortar.
-constexpr Set k_heavy_set = {W::k_melee,      W::k_pistol, W::k_disc_launcher_s,
+constexpr Set k_heavy_set = {W::k_sword,      W::k_pistol, W::k_disc_launcher_s,
                              W::k_chaingun_m, W::k_mortar, W::k_grenade_bouncy_shock};
 
 TEST(SuitSwapWeaponsTest, HeavyToMediumEmptiesPositionFourAndKeepsTheRest) {

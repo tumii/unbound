@@ -507,7 +507,7 @@ TEST(ArmReadyViaTest, RidesOnTheChestUnderAMotion) {
 // `s` with `w` on `side`: the arm slot (+1; the grapple as the arm item) or the first numbered
 // slot the large carrier takes (-1; a medium gun fills the slot before it). Returns that slot.
 InventorySlot equip(PlayerState& s, WeaponType w, double side) {
-    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_sword;
     if (side > 0.0) {
         if (w == WeaponType::k_grapple) {
             s.live.arm.item = ArmItem::k_grapple;

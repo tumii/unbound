@@ -2274,7 +2274,7 @@ TEST(WeaponSwitchTest, SwitchesToDesiredSlotWhenOccupied) {
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
-    ASSERT_EQ(currentWeapon(state), weapon::WeaponType::k_melee);  // the default (slot 0)
+    ASSERT_EQ(currentWeapon(state), weapon::WeaponType::k_sword);  // the default (slot 0)
 
     PlayerInputState input;
     input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
@@ -2295,7 +2295,7 @@ TEST(WeaponSwitchTest, IgnoresDesiredSlotThatIsEmpty) {
     input.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     state = step(state, input, k_step_now, map).state;
 
-    EXPECT_EQ(currentWeapon(state), weapon::WeaponType::k_melee);  // unchanged
+    EXPECT_EQ(currentWeapon(state), weapon::WeaponType::k_sword);  // unchanged
     EXPECT_EQ(state.live.slots.current, 0);
 }
 
@@ -6194,10 +6194,10 @@ TEST(ResolveMeleeHitsTest, SpeedLanceIsNeverResolvedByTheSwingPass) {
 TEST(ResolveMeleeHitsTest, ABladeSwingRemovesItsDemandLessTheReductionAndTouchesNoShield) {
     for (suit::SuitType const s : k_every_suit) {
         std::int32_t const removed = reducedArmorDamage(
-            meleePushDamage(meleeOf(weapon::WeaponType::k_melee)), reductionOf(s));
+            meleePushDamage(meleeOf(weapon::WeaponType::k_sword)), reductionOf(s));
         ASSERT_GT(removed, 0) << suit::name(s);
         SwingResult const got =
-            swingAt(weapon::WeaponType::k_melee, s, suit::describe(s).energy, 100'000);
+            swingAt(weapon::WeaponType::k_sword, s, suit::describe(s).energy, 100'000);
         EXPECT_EQ(got.target.live.vitals.armor, 100'000 - removed) << suit::name(s);
         EXPECT_EQ(got.target.live.vitals.shield, 100) << suit::name(s);
         ASSERT_EQ(got.events.size(), 1U) << suit::name(s);
@@ -6263,7 +6263,7 @@ TEST(ResolveMeleeHitsTest, LandedHitReportsSourceYawTowardTheAttacker) {
 }
 
 TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDamageEvent) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     std::vector<PlayerState> agents = {
         meleeAttackerAt(1, 0.0, 0),
         meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
@@ -6287,7 +6287,7 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
 // velocity is the swing's own knockback vector -- the same one applied to the target.
 TEST(ResolveMeleeHitsTest,
      DamageEventCarriesTheAttackersPositionOffsetTowardTheTargetAndTheKnockback) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     PlayerState const attacker = meleeAttackerAt(1, 0.0, 0);
     std::vector<PlayerState> agents = {
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
@@ -6374,7 +6374,7 @@ TEST(ResolveMeleeHitsTest, TargetBehindTheAttackerIsNotHit) {
 }
 
 TEST(ResolveMeleeHitsTest, TargetInsideTheHalfAngleIsHitJustOutsideItIsNot) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const half_angle_rad = std::acos(spec.half_angle_cos);
     double const offset_rad = 10.0 * std::numbers::pi / 180.0;
     ASSERT_GT(half_angle_rad, offset_rad)
@@ -6399,7 +6399,7 @@ TEST(ResolveMeleeHitsTest, TargetInsideTheHalfAngleIsHitJustOutsideItIsNot) {
 }
 
 TEST(ResolveMeleeHitsTest, TargetPastRangePlusItsOwnRadiusIsNotHit) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const boundary_mm =
         spec.range.numerical_value_in(mm) +
         suit::describe(suit::SuitType::k_light).radius.numerical_value_in(mm) + 1.0;
@@ -6698,7 +6698,7 @@ Vec3Point<ExactLength> pointFromOrigin(Vec3<double> const& direction, double dis
 // exactly on the latched aim ray, well within reach, so only the arc/thickness tests (not reach)
 // could gate it.
 TEST(ResolveMeleeHitsTest, PitchedUpSwingHitsATargetAlongTheLatchedAimDirection) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const pitch = std::numbers::pi / 3.0;  // 60 degrees up
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
@@ -6715,7 +6715,7 @@ TEST(ResolveMeleeHitsTest, PitchedUpSwingHitsATargetAlongTheLatchedAimDirection)
 // out that the tilted plane's thickness test (not the arc, see the arc check below) is what must
 // fail it.
 TEST(ResolveMeleeHitsTest, PitchedUpSwingMissesALevelTargetAtTheSameHorizontalHeading) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const pitch = std::numbers::pi / 3.0;  // 60 degrees up
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
     double const distance_mm = spec.range.numerical_value_in(mm) * 0.8;
@@ -6733,7 +6733,7 @@ TEST(ResolveMeleeHitsTest, PitchedUpSwingMissesALevelTargetAtTheSameHorizontalHe
 // Acceptance criteria: "Looking level: the hovering target is not hit" -- the SAME point the
 // up-look test above lands a hit on, now attacked from a level (pitch 0) swing.
 TEST(ResolveMeleeHitsTest, LevelSwingMissesTheTargetThatAnUpLookWouldHaveHit) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const pitch = std::numbers::pi / 3.0;
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
     double const distance_mm = spec.range.numerical_value_in(mm) * 0.75;
@@ -6750,7 +6750,7 @@ TEST(ResolveMeleeHitsTest, LevelSwingMissesTheTargetThatAnUpLookWouldHaveHit) {
 // Mirrors the up-look case with a downward pitch (Design: "a downward-pitched swing knocks the
 // target down as well as back").
 TEST(ResolveMeleeHitsTest, PitchedDownSwingHitsATargetAlongTheLatchedAimDirection) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const pitch = -std::numbers::pi / 3.0;  // 60 degrees down
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
@@ -6769,7 +6769,7 @@ TEST(ResolveMeleeHitsTest, PitchedDownSwingHitsATargetAlongTheLatchedAimDirectio
 // now tested at the vertical extreme meleeSwingDirection's contract calls out
 // separately ("pitch +/-pi/2 stays finite and unit").
 TEST(ResolveMeleeHitsTest, TargetDirectlyOverheadIsHitOnlyByAStraightUpPitchedSwing) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const distance_mm = spec.range.numerical_value_in(mm) * 0.9;
     Vec3Point<ExactLength> const overhead{0 * mm, 0 * mm,
                                           static_cast<Millimeters>(distance_mm) * mm};
@@ -6798,7 +6798,7 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyOverheadIsHitOnlyByAStraightUpPitchedSw
 // reach test would (wrongly) still land the "just outside" case here, since its horizontal
 // component alone is far short of range.
 TEST(ResolveMeleeHitsTest, ReachIsAFull3DDistanceAlongTheTiltedAimDirection) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const pitch = std::numbers::pi / 3.0;
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
@@ -6821,7 +6821,7 @@ TEST(ResolveMeleeHitsTest, ReachIsAFull3DDistanceAlongTheTiltedAimDirection) {
 // meleeSwingDirection itself (the swing frame's own parametrization) at the half-angle +/- a
 // margin lands exactly in-plane (v.n == 0), isolating the arc test from thickness.
 TEST(ResolveMeleeHitsTest, ArcBoundaryHoldsInTheTiltedSwingPlane) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const half_angle_rad = std::acos(spec.half_angle_cos);
     double const offset_rad = 10.0 * std::numbers::pi / 180.0;
     ASSERT_GT(half_angle_rad, offset_rad)
@@ -6877,7 +6877,7 @@ TEST(ResolveMeleeHitsTest, ThicknessBoundaryHoldsAlongTheSwingNormalAndCountsAsI
 // direction, not just its horizontal component -- including a vertical component with the same
 // sign as the pitch.
 TEST(ResolveMeleeHitsTest, KnockbackFollowsTheLatched3DSwingDirection) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const yaw = 0.2;
     double const pitch = std::numbers::pi / 4.0;
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, yaw, pitch);
@@ -6909,7 +6909,7 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
 
     PlayerInputState input;
     input.intents.melee_pressed = true;
@@ -6920,7 +6920,7 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
 
     EXPECT_TRUE(next_step.output.melee_committed);
     EXPECT_EQ(next.live.melee.swing_remaining_ns, spec.swing);
-    EXPECT_EQ(next.live.melee.cooldown_remaining, meleeCooldown(weapon::WeaponType::k_melee));
+    EXPECT_EQ(next.live.melee.cooldown_remaining, meleeCooldown(weapon::WeaponType::k_sword));
     EXPECT_EQ(next.live.melee.swing_yaw, 12345);
 }
 
@@ -6935,7 +6935,7 @@ TEST(StepMeleeTest, SpeedLanceCommitsDeployedWithItsOwnCooldownAndNoSwing) {
         input.intents.melee_pressed = true;
         return step(state, input, k_step_now, map);
     };
-    AgentStep const blade = commit(weapon::WeaponType::k_melee);
+    AgentStep const blade = commit(weapon::WeaponType::k_sword);
     AgentStep const lance = commit(weapon::WeaponType::k_speed_lance);
     ASSERT_TRUE(blade.output.melee_committed);
     EXPECT_TRUE(lance.output.melee_committed);
@@ -7688,7 +7688,7 @@ bool levelSwingHits(suit::SuitType attacker_suit, suit::SuitType target_suit, st
 
 TEST(ResolveMeleeHitsTest,
      AtPitchZeroTheThicknessBoundIsHalfTheTargetsHeightPlusTheAttackersRadius) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const reach_base = spec.range.numerical_value_in(mm);
     constexpr std::int64_t k_dx = 100;
     for (suit::SuitType const a : k_melee_suits) {
@@ -7720,7 +7720,7 @@ TEST(ResolveMeleeHitsTest,
 }
 
 TEST(ResolveMeleeHitsTest, AtPitchZeroTheReachBoundIsTheRangePlusTheTargetsRadiusIn3D) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     for (suit::SuitType const a : k_melee_suits) {
         for (suit::SuitType const t : k_melee_suits) {
             double const reach = spec.range.numerical_value_in(mm) + radiusOf(t);
@@ -7748,7 +7748,7 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     PlayerState target = freshAgent();
     target.spawn.agent_id = 2;
     target.live.body.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
-    target.live.vitals.armor = meleePushDamage(meleeOf(weapon::WeaponType::k_melee)) -
+    target.live.vitals.armor = meleePushDamage(meleeOf(weapon::WeaponType::k_sword)) -
                                suit::describe(target.spawn.suit_type).armor_damage_reduction;
     world.agents = {attacker, target};
 

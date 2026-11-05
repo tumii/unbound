@@ -208,7 +208,7 @@ TEST(CountsForAccuracyTest, EveryRoundFiringGunCountsWhateverItsPayload) {
 
 TEST(CountsForAccuracyTest, NonDamagingPlacedAndRoundlessWeaponsDoNotCount) {
     for (WeaponType const w :
-         {WeaponType::k_melee, WeaponType::k_grenade_impact_rubber,
+         {WeaponType::k_sword, WeaponType::k_grenade_impact_rubber,
           WeaponType::k_grenade_sticky_rubber, WeaponType::k_boom_blaster, WeaponType::k_grapple,
           WeaponType::k_flag_throw, WeaponType::k_marker, WeaponType::k_protector,
           WeaponType::k_mine_explosive, WeaponType::k_ground_mine_shock}) {

@@ -2781,7 +2781,7 @@ TEST(TutorialMapGalleryTest, TheGroundThrowablesFormAGridByPayloadAndChassisUnde
         << "the north row south of the medium floor's edge";
 
     double const bouncy_y = boxCentre(weaponBoothZone(grid[0][4])).y_mm;
-    MapZone const& melee = weaponBoothZone(W::k_melee);
+    MapZone const& melee = weaponBoothZone(W::k_sword);
     MapZone const& baton = weaponBoothZone(W::k_shock_baton);
     EXPECT_LT(boxCentre(melee).y_mm, bouncy_y);
     EXPECT_LT(boxCentre(baton).y_mm, bouncy_y);

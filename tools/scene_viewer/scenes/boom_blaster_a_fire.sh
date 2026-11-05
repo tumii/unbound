@@ -25,8 +25,8 @@ out="${1:-generated/sv/boom-blaster}"
 shift || true
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
-blaster="melee,chaingun_s,disc_launcher_m,pistol,boom_blaster,railgun"
-mortar="melee,chaingun_s,disc_launcher_m,pistol,mortar,railgun"
+blaster="sword,chaingun_s,disc_launcher_m,pistol,boom_blaster,railgun"
+mortar="sword,chaingun_s,disc_launcher_m,pistol,mortar,railgun"
 
 for model in body mesh; do
     for camera in side front back; do
@@ -49,5 +49,5 @@ done
     --look-at 1500,0,1200 --do "switch:4@0,fire@600" --at 600,640,680,720,800,900 \
     --size 1280x720 "$@"
 "$V" --map flat --out "$out/fire/target_eye" --suit light --suit-model mesh --camera first \
-    --agent "suit=heavy,x=3000,yaw=180,weapons=melee;chaingun_s;disc_launcher_m;pistol;boom_blaster;railgun" \
+    --agent "suit=heavy,x=3000,yaw=180,weapons=sword;chaingun_s;disc_launcher_m;pistol;boom_blaster;railgun" \
     --do "1:aim_at:0@0,1:switch:4@0,1:fire@600" --at 600,620,640,660,700,800 --size 1280x720 "$@"

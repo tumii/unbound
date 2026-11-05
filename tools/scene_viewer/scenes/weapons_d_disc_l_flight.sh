@@ -13,7 +13,7 @@ out="${1:-/tmp/unbound_sv/weapons_d_disc_l_flight}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
-    --weapons melee,pistol,disc_launcher_s,disc_launcher_m,disc_launcher_l \
+    --weapons sword,pistol,disc_launcher_s,disc_launcher_m,disc_launcher_l \
     --camera top \
     --distance 3000 \
     --size 1280x720 \

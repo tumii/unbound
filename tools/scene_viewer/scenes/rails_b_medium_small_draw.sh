@@ -13,7 +13,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit medium \
     --arm-item weapon \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,none,disc_launcher_s \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,none,disc_launcher_s \
     --camera third \
     --do "switch:5@0" \
     --at 0,250,500,700 \

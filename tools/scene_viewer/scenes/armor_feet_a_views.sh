@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The mesh-mode boots and foot orbs, each suit, 1280x720, mesh mode. Output:
-# <out>/<suit>/<view>/ standing bare (`--weapons melee,none,none,none,none,none`) with views "heel"
+# <out>/<suit>/<view>/ standing bare (`--weapons sword,none,none,none,none,none`) with views "heel"
 # (body-frame camera behind, right and above the right heel), "side" (to the right of the right
 # foot) and "front" (in front of the feet); then <out>/<suit>_jet/<camera>/ jetting straight down
 # with the "back" and "side" cameras 3 m away.
@@ -28,7 +28,7 @@ for suit in light medium heavy; do
     for view in "${views[@]}"; do
         IFS=: read -r name camera_at look_at <<<"$view"
         "$V" --out "$out/$suit/$name" --suit "$suit" --suit-model mesh \
-            --weapons "melee,none,none,none,none,none" --camera free --camera-frame body \
+            --weapons "sword,none,none,none,none,none" --camera free --camera-frame body \
             --camera-at "$camera_at" --look-at "$look_at" --at 100 --size 1280x720 "$@"
     done
     for camera in back side; do
