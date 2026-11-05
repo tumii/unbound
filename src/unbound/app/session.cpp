@@ -11,15 +11,12 @@
 #include <exception>
 #include <map>
 #include <optional>
-#include <random>
 #include <string>
 #include <thread>
-#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
@@ -27,7 +24,6 @@
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/net/game_events.hpp"
-#include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
@@ -44,7 +40,6 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/bot_roster.hpp"
-#include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
@@ -55,8 +50,6 @@
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/local_death.hpp"
-#include "src/unbound/session/local_respawn.hpp"
-#include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/request_cursor.hpp"
 #include "src/unbound/session/session_agent.hpp"
 #include "src/unbound/session/session_feed.hpp"
@@ -70,15 +63,10 @@
 #include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/sync/serialization.hpp"
-#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/ui/join_flow.hpp"
-#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
-#include "src/unbound/world/score_rules.hpp"
-#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
-#include "unbound/game/arm.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
