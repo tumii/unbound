@@ -228,6 +228,10 @@ struct WorldStepTiming {
 ///   `events_out->deployable_damage` receives one `DeployableDamageEvent` per direct hit with
 ///   `removed > 0`. An exploding round's blast damages the deployable separately, with its own
 ///   events.
+///   The movement constraint of the whole step is `effectiveConstraint(prev)`; under the default
+///   clamped constraint rounds and bodies are projected onto the slice, so an off-axis
+///   `aim_target` takes effect only under free heading (see `MovementConstraint` in
+///   unbound/state/rules.hpp and `stepProjectile`).
 /// \todo ISSUE 26-09-03-04 Complete stepMine, stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
