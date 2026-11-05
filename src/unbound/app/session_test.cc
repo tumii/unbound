@@ -33,7 +33,6 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
-#include "src/unbound/session/session_sounds.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/tutorial/course.hpp"
@@ -62,10 +61,6 @@
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
-// The look-ahead sound lead's one pure part: step a copy of the authoritative
-// world forward, collect the explosions it predicts, dedup by projectile id.
-// The session-thread wiring around it (scheduling at play_at_ns, pruning) is
-// glue.
 namespace unbound {
 namespace {
 
@@ -124,160 +119,6 @@ GameMap makeFlatMap() {
     layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
     map.layers.push_back(layer);
     return map;
-}
-
-// A disc a hair above the ground, driven straight down: stepProjectile clamps
-// it to the surface next tick and despawns it (non-bouncing), spawning its
-// explosion -- so the look-ahead sees a detonation one tick out.
-WorldState worldWithImminentDisc(std::uint64_t disc_id) {
-    WorldState world;
-    world.tick = tickFromNanos(0);
-    world.rules.slice = Slice{};
-    ProjectileState disc;
-    disc.spawn.id = disc_id;
-    disc.spawn.owner = 7;
-    disc.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
-    disc.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 200 * mm};
-    disc.live.prev_position = disc.live.position;
-    disc.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
-    world.projectiles.push_back(disc);
-    return world;
-}
-
-TEST(LookAheadExplosionsTest, EmptyWhenNothingIsAloft) {
-    GameMap const map = makeFlatMap();
-    WorldState world;
-    world.tick = tickFromNanos(0);
-    std::unordered_set<std::uint64_t> scheduled;
-    EXPECT_TRUE(lookAheadExplosions(world, WorldInput{}, map, 3, &scheduled).empty());
-    EXPECT_TRUE(scheduled.empty());
-}
-
-TEST(LookAheadExplosionsTest, PredictsAnImminentDetonationTaggedWithItsIdAndOffset) {
-    GameMap const map = makeFlatMap();
-    WorldState const world = worldWithImminentDisc(12345);
-    std::unordered_set<std::uint64_t> scheduled;
-
-    std::vector<PredictedExplosion> const predicted =
-        lookAheadExplosions(world, WorldInput{}, map, 3, &scheduled);
-
-    ASSERT_EQ(predicted.size(), 1u);
-    EXPECT_EQ(predicted[0].projectile_id, 12345u);
-    EXPECT_EQ(predicted[0].ticks_ahead, 1);    // ground impact on the first look-ahead step
-    EXPECT_TRUE(scheduled.count(12345u) > 0);  // recorded in the dedup set
-}
-
-TEST(LookAheadExplosionsTest, AlreadyScheduledIdIsNotReported) {
-    GameMap const map = makeFlatMap();
-    WorldState const world = worldWithImminentDisc(12345);
-    std::unordered_set<std::uint64_t> scheduled = {12345u};  // as if a prior tick scheduled it
-
-    EXPECT_TRUE(lookAheadExplosions(world, WorldInput{}, map, 3, &scheduled).empty());
-}
-
-TEST(LookAheadExplosionsTest, DoesNotMutateTheCallersWorld) {
-    GameMap const map = makeFlatMap();
-    WorldState world = worldWithImminentDisc(12345);
-    std::unordered_set<std::uint64_t> scheduled;
-
-    lookAheadExplosions(world, WorldInput{}, map, 3, &scheduled);
-
-    // The look-ahead runs on a copy; the caller's world is untouched.
-    ASSERT_EQ(world.projectiles.size(), 1u);
-    EXPECT_EQ(world.projectiles[0].live.position.z, 200 * mm);
-    EXPECT_FALSE(world.projectiles[0].live.should_despawn);
-}
-
-// heldInputForEgo's own doc contract: the entry whose AgentSpawn::agent_id matches ego_agent_id
-// carries ego_input, matched BY ID -- here the ego sits at index 1, not the vector's front, so a
-// by-position implementation would misapply the input.
-TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition) {
-    std::vector<PlayerState> agents(3);
-    agents[0].spawn.agent_id = 5;
-    agents[0].live.slots.current = 2;
-    agents[1].spawn.agent_id = 0;  // the ego, deliberately not at index 0
-    agents[2].spawn.agent_id = 9;
-    agents[2].live.slots.current = 4;
-
-    PlayerInputState ego_input;
-    ego_input.controls.fire_held = true;
-    ego_input.intents.select_slot = 3;
-    ego_input.controls.view_yaw = 1234;
-
-    WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input);
-
-    ASSERT_EQ(result.agent_inputs.size(), 3u);
-    EXPECT_TRUE(result.agent_inputs[1].controls.fire_held);
-    EXPECT_EQ(std::get<PlayerIntents>(result.agent_inputs[1].decisions).select_slot, 3);
-    EXPECT_EQ(result.agent_inputs[1].controls.view_yaw, 1234);
-
-    // Every other agent gets a no-op input: no command and no slot selection, so it never
-    // switches.
-    EXPECT_FALSE(result.agent_inputs[0].controls.fire_held);
-    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[0].decisions).select_slot.has_value());
-    EXPECT_EQ(result.agent_inputs[0].controls.view_yaw, 0);
-    EXPECT_FALSE(result.agent_inputs[2].controls.fire_held);
-    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[2].decisions).select_slot.has_value());
-    EXPECT_EQ(result.agent_inputs[2].controls.view_yaw, 0);
-}
-
-TEST(HeldInputForEgoTest, ResultSizeAlwaysEqualsTheAgentSpanSize) {
-    PlayerInputState const ego_input;
-
-    EXPECT_EQ(heldInputForEgo({}, /*ego_agent_id=*/0, ego_input).agent_inputs.size(), 0u);
-
-    std::vector<PlayerState> agents(5);
-    for (std::size_t i = 0; i < agents.size(); ++i) agents[i].spawn.agent_id = i + 100;
-    EXPECT_EQ(heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input).agent_inputs.size(), 5u);
-}
-
-TEST(HeldInputForEgoTest, NoMatchingAgentIdYieldsAllDefaultInputs) {
-    std::vector<PlayerState> agents(3);
-    agents[0].spawn.agent_id = 1;
-    agents[1].spawn.agent_id = 2;
-    agents[2].spawn.agent_id = 3;
-
-    PlayerInputState ego_input;
-    ego_input.controls.fire_held = true;
-    ego_input.intents.select_slot = 7;
-
-    WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/99, ego_input);
-
-    ASSERT_EQ(result.agent_inputs.size(), 3u);
-    for (std::size_t i = 0; i < result.agent_inputs.size(); ++i) {
-        EXPECT_FALSE(result.agent_inputs[i].controls.fire_held) << "index " << i;
-        EXPECT_FALSE(
-            std::get<PlayerIntents>(result.agent_inputs[i].decisions).select_slot.has_value())
-            << "index " << i;
-    }
-}
-
-TEST(IsLocalConfirmedHitTest, TrueWhenTheLocalAgentDamagedSomeoneElse) {
-    EXPECT_TRUE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/0, /*target_agent=*/3, 10}, 0));
-}
-
-TEST(IsLocalConfirmedHitTest, FalseWhenTheDamageSourceIsSomeoneElse) {
-    EXPECT_FALSE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/3, /*target_agent=*/0, 10}, 0));
-}
-
-TEST(IsLocalConfirmedHitTest, FalseForSelfDamage) {
-    // A disc jump catching its own blast: source_owner == target_agent.
-    EXPECT_FALSE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/0, /*target_agent=*/0, 5}, 0));
-}
-
-// A landing shock hit that forces a flag drop on an
-// empty-energy target emits a real (non-self, non-sentinel) DamageEvent with amount == 0 --
-// isLocalConfirmedHit's own doc requires amount > 0, so this must still confirm no hit even though
-// source_owner != target_agent (the local agent's own shot did land on someone else, just for 0
-// hitpoints).
-TEST(IsLocalConfirmedHitTest, FalseForAZeroAmountHitOnSomeoneElse) {
-    DamageEvent event;
-    event.source_owner = 0;
-    event.target_agent = 3;
-    event.amount = 0;
-    EXPECT_FALSE(isLocalConfirmedHit(event, /*local_agent_id=*/0))
-        << "a zero-amount event (e.g. a shock hit forcing a drop on an empty-energy target) "
-           "confirms no hit";
 }
 
 // spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
