@@ -249,6 +249,7 @@ html.embedded .wordmark { display:none; }
   <nav class="tabs">
     <a href="#gameplay" data-page="gameplay">gameplay</a>
     <a href="#equipment" data-page="equipment">equipment</a>
+    <a href="#stats" data-page="stats">stats</a>
     <a href="#engine" data-page="engine">engine</a>
     <a href="#visuals" data-page="visuals">visuals</a>
     <a href="#story" data-page="story">story</a>
@@ -406,8 +407,8 @@ html.embedded .wordmark { display:none; }
 <!-- ================================================================ equipment -->
 <section class="page" id="page-equipment">
   <h2>Equipment</h2>
-  <p class="lead">Three suits and what they carry. Every number on this tab is printed from the
-    game's own tables when the page is built.</p>
+  <p class="lead">Three suits and what they carry. Their numbers are on the
+    <a href="#stats">stats</a> tab, printed from the game's own tables when the page is built.</p>
 
   <section class="topic" id="equipment-stats">
     <h3>Stats</h3>
@@ -449,8 +450,6 @@ html.embedded .wordmark { display:none; }
           reload the weapons you are not holding.</p>
       </article>
     </div>
-    <h4 class="group">The suits side by side</h4>
-    <!--__SUIT_TABLE__-->
   </section>
 
   <section class="topic" id="equipment-suits">
@@ -500,7 +499,20 @@ html.embedded .wordmark { display:none; }
     <!--__GRENADE_NOTE__-->
     <h4 class="group" id="equipment-deployables">Deployables</h4>
     <!--__WEAPONS_DEPLOYABLE__-->
-    <h4 class="group" id="equipment-damage">Damage over time</h4>
+  </section>
+</section>
+
+<!-- ================================================================ stats -->
+<section class="page" id="page-stats">
+  <h2>Stats</h2>
+  <p class="lead">The numbers behind the equipment, printed from the game's own tables when the
+    page is built.</p>
+  <section class="topic" id="stats-suits">
+    <h3>The suits side by side</h3>
+    <!--__SUIT_TABLE__-->
+  </section>
+  <section class="topic" id="stats-damage">
+    <h3>Damage over time</h3>
     <p class="dim">Cumulative damage of the checked weapons against a suit at rest, from the first
       pull of the trigger, with the shortest flight the weapon allows; a mortar reads at arming
       range. The dashed lines are the light, medium and
@@ -530,7 +542,9 @@ html.embedded .wordmark { display:none; }
       </div>
     </div>
     <script type="application/json" id="weapon-graph-data"><!--__WEAPON_GRAPH_DATA__--></script>
-    <h4 class="group" id="equipment-weapon-table">All weapons</h4>
+  </section>
+  <section class="topic" id="stats-weapon-table">
+    <h3>All weapons</h3>
     <p class="dim">DpS: damage per second of a long burst of direct hits, reloads included. TTK L /
       M / H: time from pulling the trigger until a light, medium or heavy suit with full shield and
       armor dies, with the shortest flight the weapon allows and every shot a direct hit; a mortar
@@ -780,7 +794,7 @@ html.embedded .wordmark { display:none; }
 
 <script>
 (function () {
-  var pages = ['home', 'gameplay', 'equipment', 'engine', 'visuals', 'story', 'design', 'blog'];
+  var pages = ['home', 'gameplay', 'equipment', 'stats', 'engine', 'visuals', 'story', 'design', 'blog'];
   var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
                 'September', 'October', 'November', 'December'];
   document.querySelectorAll('h3.month').forEach(function (h) {

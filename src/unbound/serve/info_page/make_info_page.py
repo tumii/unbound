@@ -431,7 +431,7 @@ def grenade_note(weapons):
              if thrown else '')
     cooldown = f'one every {number(rows[0]["cooldown_s"])}&nbsp;s' if rows else ''
     return (f'<p class="dim">Every grenade is {speed}{cooldown}; the payload rows of the '
-            f'<a href="#equipment/weapon-table">weapon table</a> give their numbers.</p>')
+            f'<a href="#stats/weapon-table">weapon table</a> give their numbers.</p>')
 
 
 SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}
