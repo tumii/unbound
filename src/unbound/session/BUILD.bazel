@@ -1057,3 +1057,52 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The replay thread main, playing one decoded file into a SessionView.
+cc_library(
+    name = "replay_thread",
+    srcs = ["replay_thread.cpp"],
+    hdrs = ["replay_thread.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session_view",
+        ":live_profile",
+        ":session_feed",
+        "//unbound/profile:thread_profile",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/replay:playback",
+        "//src/unbound/shell:playback_command",
+        "//src/unbound/sync",
+        "//unbound/kinematics:tuning",
+    ],
+)
+
+cc_test(
+    name = "replay_thread_smoke_test",
+    size = "medium",
+    srcs = ["replay_thread_smoke_test.cc"],
+    deps = [
+        ":session_view",
+        ":replay_thread",
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/sync",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
