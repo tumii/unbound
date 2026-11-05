@@ -1,7 +1,7 @@
 # Receiver loadout cache untestable, and reconnect loadouts may meet a stale reliable mark
 
 Area: net
-Where: `tests/stress/stress_client.hpp` (`m_agent_loadouts`), `tests/stress/stress_client.cpp` and `src/unbound/app/session.cpp` (the same cache rule copied in both, `restore_loadouts`), the session's reconnect reset of the reliable receiver in the Welcome case
+Where: `tests/stress/stress_client.hpp` (`m_agent_loadouts`), `tests/stress/stress_client.cpp` and `src/unbound/session/client_session.cpp` (the same cache rule copied in both, `restore_loadouts`), the session's reconnect reset of the reliable receiver in the Welcome case
 
 Done when each item holds.
 

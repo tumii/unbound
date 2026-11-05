@@ -1,7 +1,7 @@
 # Time-scale keys in text fields and time-scale nits
 
 Area: config/front-end
-Where: src/unbound/shell/routing.cpp time keys; runPhysicsThread time_scale_buffer (src/unbound/app/session.hpp); time_scale_test; time_scale comments
+Where: src/unbound/shell/routing.cpp time keys; runPhysicsThread time_scale_buffer (src/unbound/session/local_session.hpp); time_scale_test; time_scale comments
 
 Fix the dev time-scale keys and tidy the time-scale code; done when each item below is resolved.
 
