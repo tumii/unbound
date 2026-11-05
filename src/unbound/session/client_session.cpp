@@ -155,10 +155,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     replay::RecordingSession replay(replay::Role::k_client, std::move(replay_settings));
     LiveSpool spool;
     std::optional<std::string> replay_map_name;
+    bool replay_map_begun_since_welcome = false;
     RequestCursor replay_cursor;
     auto const begin_replay_map = [&](std::string const& map_name) {
         if (map_name.empty() || replay_map_name == map_name) return;
         replay_map_name = map_name;
+        replay_map_begun_since_welcome = true;
         beginReplayMap(replay, stemOfMapPath(map_name), "replay");
     };
     // Announced to the host right after connecting and re-sent alongside every
@@ -314,6 +316,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     session_view.resetRounds();
                     session_view.clearMatchSummaries();
                     joiner_link.map_generation = decodeWelcomeMapGeneration(datagram);
+                    replay_map_begun_since_welcome = false;
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
                         client->setMatchOverride(announced_sim_rules->friendly_fire);
@@ -595,6 +598,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             std::printf("[net] reconnected\n");
                             replay.clearLive();
                         }
+                        if (was_map_change && !replay_map_begun_since_welcome && replay_map_name) {
+                            restartReplayMap(replay, stemOfMapPath(*replay_map_name), "replay");
+                        }
+                        replay_map_begun_since_welcome = false;
                         // A reconnect's Hello, or a re-Hello while awaiting a map-change Welcome
                         // (GameHost::onHello restarts this joiner's reliable
                         // sequence exactly like a reconnect's Hello does), restarted the host's

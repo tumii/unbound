@@ -87,8 +87,11 @@ namespace unbound {
 ///   shots, the explosion feed) goes to `clientWorld` just before it is published, so an
 ///   iteration without a client (awaiting a map Welcome) records no world. A k_session_info whose
 ///   map_name differs from the last one begins a map (`beginMap(stemOfMapPath(map_name))`; the
-///   first announced map begins the first). Each new `replay_buffer` request (nullable, as for
-///   runHostThread, session/host_session.hpp) acts as on the host, its line printed as
+///   first announced map begins the first); an adopted map-change Welcome (a new map generation)
+///   under an unchanged map name restarts the recording (`RecordingSession::restartMap`): a new
+///   file when recording, an empty ring and live buffer. Each new `replay_buffer` request
+///   (nullable, as for runHostThread, session/host_session.hpp) acts as on the host, its line
+///   printed as
 ///   "[replay] <line>" ("[replay] no map announced yet" before any map).
 ///   `SessionView::replay_status` is published every iteration that publishes a world. After
 ///   the remote reconstructor's last step of the iteration, the iteration's own predicted
