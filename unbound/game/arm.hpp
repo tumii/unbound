@@ -20,8 +20,8 @@ inline namespace game {
 ///   launch.
 inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
 
-/// \brief Time to refill one missing grenade in the pouch, sequential -- see step()'s own
-///   per-tick refill rule (physics_world.cpp): n missing grenades take n * this.
+/// \brief Time to refill one missing grenade in the pouch, sequential -- see refillPouch's
+///   per-tick refill rule (physics/arm_step.hpp): n missing grenades take n * this.
 inline constexpr NanosecondI64 k_grenade_reload_ns = 10'000'000'000 * ns;  // 10s
 
 /// \brief Refill time of one railgun pouch shot (`ArmItem::k_weapon`).
@@ -234,9 +234,9 @@ struct ArmPouch {
 ///   added, even 1 ns short of the finish); `dead_for == left` gives `{n + 1, r}` (or `{cap, 0}`
 ///   when `n + 1 == cap`). A running `left` longer than `r` (a refill carried over from an item
 ///   with a longer reload) still has to finish first. `r <= 0` (an item without reload) gives
-///   `{cap, 0}`. Unlike `step()`, which spends one tick starting each refill before the countdown
-///   begins, no tick is spent starting a refill here, so a dead refill of an item completes about
-///   one tick sooner than the same refill live. Pure, integer arithmetic on ns.
+///   `{cap, 0}`. Unlike `refillPouch`, which spends one tick starting each refill before the
+///   countdown begins, no tick is spent starting a refill here, so a dead refill of an item
+///   completes about one tick sooner than the same refill live. Pure, integer arithmetic on ns.
 /// \pre `dead_for >= 0`; `suit` valid.
 [[nodiscard]] constexpr ArmPouch carriedArmPouch(ArmPouch last, NanosecondI64 dead_for,
                                                  suit::SuitType suit, ArmItem new_item) {
