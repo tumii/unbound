@@ -125,6 +125,18 @@ struct SkiSurface {
 [[nodiscard]] Vec3<double> stepSkiHeading(Vec3<double> const& heading, Vec3<double> const& command,
                                           Vec3<double> const& normal);
 
+/// \brief As `stepSkiHeading`, with `gain` and `max_rate` in place of `k_ski_heading_gain` and
+///   `k_ski_heading_max_rate`.
+/// \pre As `stepSkiHeading`; `gain > 0`; `max_rate > 0`.
+/// \detail Turns `heading` toward `command` about `normal` by `clamp(gain * D, -max_rate,
+///   +max_rate) * k_physics_tick`; every property of `stepSkiHeading` holds with these rates
+///   (unit result in the plane, at most `max_rate * k_physics_tick` from the projected heading,
+///   no overshoot, the D = +-pi tie-break). `stepSkiHeading(h, c, n)` returns exactly
+///   `stepSkiHeadingAt(h, c, n, k_ski_heading_gain, k_ski_heading_max_rate)` (bit for bit). Pure.
+[[nodiscard]] Vec3<double> stepSkiHeadingAt(Vec3<double> const& heading,
+                                            Vec3<double> const& command, Vec3<double> const& normal,
+                                            PerSecondF64 gain, PerSecondF64 max_rate);
+
 /// \brief The across-heading friction cap at tangential speed `speed`:
 ///   `k_ski_edge_base * (1 + 2 * speed / k_ski_edge_speed_ref)` (g/2 at rest, 1 g at 10 m/s).
 /// \pre `speed >= 0`. Pure.
