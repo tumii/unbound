@@ -836,6 +836,7 @@ tools/bench -> render:api
 tools/bench -> render:debris
 tools/bench -> render:debris_worker
 tools/bench -> replay
+tools/bench -> session
 tools/bench -> shell
 tools/bench -> state
 tools/bench -> sync

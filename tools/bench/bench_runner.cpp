@@ -5,8 +5,8 @@
 #include <utility>
 
 #include "src/unbound/app/live_profile.hpp"
-#include "src/unbound/app/step_timing_scopes.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/session/step_timing_scopes.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "tools/bench/client_frame_work.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
