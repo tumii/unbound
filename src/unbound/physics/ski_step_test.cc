@@ -1,3 +1,5 @@
+#include "src/unbound/physics/ski_step.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -1849,6 +1851,390 @@ TEST(SkiLockSteerStepTest, TheAwayKeyOntoAStructureFloorEndsTheLockAsTheNearestS
         EXPECT_TRUE(body.live.body.skiing) << suit::name(suit);
         EXPECT_GT(body.live.body.ski_normal.z, k_ski_lock_max_up_cos) << suit::name(suit);
         EXPECT_GE(zMm(body), k_step_top_mm) << suit::name(suit);
+    }
+}
+
+// --- rule 4: a lock opens only while the view looks along the face ---
+// Every lock face below faces -x (out direction o = -x), so its level line runs along +-y.
+
+constexpr std::uint16_t k_yaw_ny = 49152;  // view along -y
+constexpr double k_yaw_quantum_rad = 2.0 * std::numbers::pi / 65536.0;
+
+// Whole view_yaw quanta from the level line still inside the entry gate; one more is outside.
+int gateQuantaInside() {
+    return static_cast<int>(std::floor(std::acos(k_ski_lock_entry_view_cos) / k_yaw_quantum_rad));
+}
+
+struct EntryView {
+    std::string name;
+    std::uint16_t yaw;
+    bool opens;
+};
+
+std::vector<EntryView> entryViews() {
+    int const in = gateQuantaInside();
+    int const out = in + 1;
+    auto yaw = [](int q) { return static_cast<std::uint16_t>(q & 0xFFFF); };
+    std::vector<EntryView> views = {{"along +y", k_yaw_py, true},
+                                    {"along -y", k_yaw_ny, true},
+                                    {"out of the face (-x)", k_yaw_nx, false},
+                                    {"into the face (+x)", k_yaw_px, false}};
+    for (int line : {int{k_yaw_py}, int{k_yaw_ny}}) {
+        for (int sign : {-1, 1}) {
+            std::string const at = std::to_string(line) + (sign > 0 ? "+" : "-");
+            views.push_back({at + "inside", yaw(line + sign * in), true});
+            views.push_back({at + "outside", yaw(line + sign * out), false});
+        }
+    }
+    return views;
+}
+
+Vec3<double> viewForwardOf(std::uint16_t yaw) {
+    double const a = static_cast<double>(yaw) * k_yaw_quantum_rad;
+    return Vec3<double>{std::cos(a), std::sin(a), 0.0};
+}
+
+struct LockFaceCase {
+    char const* name;
+    GameMap map;
+    std::function<PlayerState(suit::SuitType)> start;
+};
+
+std::vector<LockFaceCase> lockFaceCases() {
+    GameMap terrain = steepTerrainFace(70.0);
+    GameMap pipe = terrainHalfPipe();
+    GameMap const wall = flatWithWall();
+    auto on_terrain = [m = terrain](suit::SuitType suit) {
+        return bodyAt(suit, 0.0, 0.0, feetAtTheLayerMm(m, suit, 0.0));
+    };
+    auto on_pipe = [m = pipe](suit::SuitType suit) {
+        return bodyAt(suit, 5000.0, 0.0, feetAtTheLayerMm(m, suit, 5000.0));
+    };
+    auto on_wall = [](suit::SuitType suit) {
+        return besideWallAt(suit, minHeightMm(suit) + 300.0);
+    };
+    return {{"70-degree terrain", std::move(terrain), on_terrain},
+            {"terrain half pipe", std::move(pipe), on_pipe},
+            {"structure wall", wall, on_wall}};
+}
+
+TEST(SkiLockEntryTest, TheGateQuantaStraddleTheEntryCosine) {
+    double const gate = std::acos(k_ski_lock_entry_view_cos);
+    EXPECT_LT(gateQuantaInside() * k_yaw_quantum_rad, gate);
+    EXPECT_GT((gateQuantaInside() + 1) * k_yaw_quantum_rad, gate);
+}
+
+TEST(SkiLockEntryTest, AnUnlockedBodyLocksOnTheFirstTickOnlyWhileTheViewLooksAlongTheFace) {
+    for (LockFaceCase const& face : lockFaceCases()) {
+        for (suit::SuitType suit : k_suits) {
+            PlayerState const start = face.start(suit);
+            ASSERT_FALSE(start.live.body.ski_locked);
+            ASSERT_TRUE(isSkiLockFace(surfaceOf(start, face.map).normal, skiUp(start)))
+                << face.name << " " << suit::name(suit);
+            for (EntryView const& view : entryViews()) {
+                Stepper stepper{face.map};
+                EXPECT_EQ(stepper.once(start, skiAttach(view.yaw)).state.live.body.ski_locked,
+                          view.opens)
+                    << face.name << " " << suit::name(suit) << " " << view.name;
+            }
+        }
+    }
+}
+
+TEST(SkiLockEntryTest, SkiTickStartLocksOnlyWhileTheViewLooksAlongTheFace) {
+    for (LockFaceCase const& face : lockFaceCases()) {
+        for (suit::SuitType suit : k_suits) {
+            PlayerState const start = face.start(suit);
+            for (EntryView const& view : entryViews()) {
+                SkiDirections directions;
+                directions.view_forward = viewForwardOf(view.yaw);
+                SkiStart const s = skiTickStart(start, skiAttach(view.yaw), directions,
+                                                freeHeading(), face.map, face.map.structures);
+                EXPECT_TRUE(s.engaged) << face.name << " " << suit::name(suit) << " " << view.name;
+                EXPECT_EQ(s.lock, view.opens)
+                    << face.name << " " << suit::name(suit) << " " << view.name;
+            }
+        }
+    }
+}
+
+TEST(SkiLockEntryTest, ViewPitchDoesNotChangeTheEntry) {
+    auto const pitch80 = static_cast<std::int16_t>(std::lround(80.0 / 360.0 * 65536.0));
+    for (LockFaceCase const& face : lockFaceCases()) {
+        for (suit::SuitType suit : k_suits) {
+            PlayerState const start = face.start(suit);
+            for (EntryView const& view : entryViews()) {
+                Stepper level{face.map};
+                bool const at_zero =
+                    level.once(start, skiAttach(view.yaw)).state.live.body.ski_locked;
+                for (std::int16_t pitch : {pitch80, static_cast<std::int16_t>(-pitch80)}) {
+                    PlayerInputState in = skiAttach(view.yaw);
+                    in.controls.view_pitch = pitch;
+                    Stepper stepper{face.map};
+                    EXPECT_EQ(stepper.once(start, in).state.live.body.ski_locked, at_zero)
+                        << face.name << " " << suit::name(suit) << " " << view.name << " pitch "
+                        << pitch;
+                }
+            }
+        }
+    }
+}
+
+TEST(SkiLockEntryTest, AHeldLockKeepsForEveryViewAndEndsWhenAttachIsReleased) {
+    for (LockFaceCase const& face : lockFaceCases()) {
+        for (suit::SuitType suit : k_suits) {
+            Stepper stepper{face.map};
+            PlayerState const locked = stepper.once(face.start(suit), skiAttach(k_yaw_py)).state;
+            ASSERT_TRUE(locked.live.body.ski_locked) << face.name << " " << suit::name(suit);
+            for (EntryView const& view : entryViews()) {
+                Stepper keep{face.map};
+                EXPECT_TRUE(keep.once(locked, skiAttach(view.yaw)).state.live.body.ski_locked)
+                    << face.name << " " << suit::name(suit) << " " << view.name;
+                Stepper release{face.map};
+                EXPECT_FALSE(release.once(locked, ski(view.yaw)).state.live.body.ski_locked)
+                    << face.name << " " << suit::name(suit) << " " << view.name;
+            }
+        }
+    }
+}
+
+TEST(SkiLockEntryTest, AHeldLockLatchesForASecondWhileTheViewTurnsOutInAndBack) {
+    for (LockFaceCase const& face : lockFaceCases()) {
+        for (suit::SuitType suit : k_suits) {
+            Stepper stepper{face.map};
+            PlayerState body = stepper.once(face.start(suit), skiAttach(k_yaw_py)).state;
+            ASSERT_TRUE(body.live.body.ski_locked) << face.name << " " << suit::name(suit);
+            for (int t = 0; t < k_one_second; ++t) {
+                std::uint16_t const yaw = t < 30 ? k_yaw_nx : t < 60 ? k_yaw_px : k_yaw_py;
+                body = stepper.once(body, skiAttach(yaw)).state;
+                ASSERT_TRUE(body.live.body.ski_locked)
+                    << face.name << " " << suit::name(suit) << " tick " << t;
+            }
+        }
+    }
+}
+
+TEST(SkiLockEntryTest, LookingDownTheFaceTheBodySkisTheFallLine) {
+    GameMap const map = steepTerrainFace(70.0);
+    Vec3<double> const n{-std::sin(70.0 * k_deg), 0.0, std::cos(70.0 * k_deg)};
+    for (suit::SuitType suit : k_suits) {
+        PlayerState const start = bodyAt(suit, 0.0, 0.0, feetAtTheLayerMm(map, suit, 0.0));
+        Stepper stepper{map};
+        PlayerState const end =
+            stepper.run(start, k_one_second, skiAttach(k_yaw_nx), [&](int t, PlayerState const& s) {
+                ASSERT_FALSE(s.live.body.ski_locked) << suit::name(suit) << " tick " << t;
+            });
+        Vec3<double> const v = velocityMms(end);
+        Vec3<double> const tangential = v - n * dot(v, n);
+        EXPECT_GT(magnitude(tangential), 0.0) << suit::name(suit);
+        EXPECT_LE(std::abs(v.y), 0.1 * magnitude(tangential)) << suit::name(suit);
+        EXPECT_LT(zMm(end), zMm(start)) << suit::name(suit);
+    }
+}
+
+TEST(SkiLockEntryTest, AClampedSessionNeverLocksForAnyView) {
+    for (LockFaceCase const& face : lockFaceCases()) {
+        for (suit::SuitType suit : k_suits) {
+            for (EntryView const& view : entryViews()) {
+                Stepper stepper{face.map, MovementConstraint{}};
+                EXPECT_FALSE(
+                    stepper.once(face.start(suit), skiAttach(view.yaw)).state.live.body.ski_locked)
+                    << face.name << " " << suit::name(suit) << " " << view.name;
+            }
+        }
+    }
+}
+
+// --- the extracted ski rules ---
+
+TEST(SkiBearingShareTest, FullAtAndBelowTheLayerNoneAtAndAboveTheRampLinearBetween) {
+    Length const layer = k_ski_layer;
+    Length const ramp = k_ski_layer_ramp;
+    EXPECT_EQ(skiBearingShare(layer), 1.0);
+    EXPECT_EQ(skiBearingShare(layer / 2.0), 1.0);
+    EXPECT_EQ(skiBearingShare(0.0 * mm), 1.0);
+    EXPECT_EQ(skiBearingShare(layer + ramp), 0.0);
+    EXPECT_EQ(skiBearingShare(layer + 2.0 * ramp), 0.0);
+    for (double f : {0.1, 0.5, 0.9}) {
+        double const share = skiBearingShare(layer + f * ramp);
+        EXPECT_GT(share, 0.0) << f;
+        EXPECT_LT(share, 1.0) << f;
+        EXPECT_NEAR(share, 1.0 - f, 1e-9) << f;
+    }
+    double last = 1.0;
+    for (int i = 0; i <= 200; ++i) {
+        double const share = skiBearingShare(layer + ramp * (i / 100.0 - 0.5));
+        EXPECT_LE(share, last) << i;
+        last = share;
+    }
+}
+
+// A start locked on the -x facing wall, its heading the +y level line.
+SkiStart lockedOnWall() {
+    SkiStart s;
+    s.surface.found = true;
+    s.surface.kind = SkiSurfaceKind::k_structure;
+    s.surface.normal = k_wall_normal;
+    s.surface.distance = k_ski_layer;
+    s.engaged = true;
+    s.lock = true;
+    s.bears = true;
+    s.heading = Vec3<double>{0.0, 1.0, 0.0};
+    s.steered = true;
+    return s;
+}
+Vec3<Speed> speedMmsVec(double x, double y, double z) {
+    return Vec3<Speed>{x * mm / s, y * mm / s, z * mm / s};
+}
+
+TEST(SkiHoldTest, WithoutACommandTheVelocityIsUnchangedAndEveryNumberZero) {
+    SkiStart start = lockedOnWall();
+    start.steered = false;
+    Vec3<Speed> const v = speedMmsVec(0.0, 5000.0, -2000.0);
+    for (suit::SuitType suit : k_suits) {
+        SkiHold const held = skiHold(start, v, suit, false, suit::describe(suit).energy);
+        EXPECT_QUANTITY_EQ(held.velocity.x, v.x) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(held.velocity.y, v.y) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(held.velocity.z, v.z) << suit::name(suit);
+        EXPECT_EQ(held.edge_change_mm_s, 0.0) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(held.assist_applied, Speed{}) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(held.assist_wanted, Speed{}) << suit::name(suit);
+    }
+}
+
+TEST(SkiHoldTest, JettingRunsNoAssist) {
+    Vec3<Speed> const v = speedMmsVec(0.0, 5000.0, -2000.0);
+    for (suit::SuitType suit : k_suits) {
+        SkiHold const held = skiHold(lockedOnWall(), v, suit, true, suit::describe(suit).energy);
+        EXPECT_QUANTITY_EQ(held.assist_applied, Speed{}) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(held.assist_wanted, Speed{}) << suit::name(suit);
+    }
+}
+
+TEST(SkiHoldTest, AnEmptyPoolOnADriftingLockAppliesNothingButStillWantsTheAssist) {
+    Vec3<Speed> const v = speedMmsVec(0.0, 5000.0, -2000.0);
+    for (suit::SuitType suit : k_suits) {
+        SkiHold const held = skiHold(lockedOnWall(), v, suit, false, 0);
+        EXPECT_QUANTITY_EQ(held.assist_applied, Speed{}) << suit::name(suit);
+        EXPECT_GT(held.assist_wanted, Speed{}) << suit::name(suit);
+    }
+}
+
+TEST(SkiLockJumpTest, WithoutALockDirectionAndVelocityAreUnchanged) {
+    SkiStart start = lockedOnWall();
+    start.lock = false;
+    Vec3<double> const into{0.6, 0.0, 0.8};
+    Vec3<Speed> const toward = speedMmsVec(3000.0, 1000.0, 500.0);
+    SkiJumpStart const j = skiLockJump(start, into, toward);
+    EXPECT_EQ(j.direction.x, into.x);
+    EXPECT_EQ(j.direction.y, into.y);
+    EXPECT_EQ(j.direction.z, into.z);
+    EXPECT_QUANTITY_EQ(j.velocity.x, toward.x);
+    EXPECT_QUANTITY_EQ(j.velocity.y, toward.y);
+    EXPECT_QUANTITY_EQ(j.velocity.z, toward.z);
+}
+
+TEST(SkiLockJumpTest, ALockDropsTheDirectionPartIntoTheFaceAndKeepsOneAwayOrAlong) {
+    Vec3<double> const o{-1.0, 0.0, 0.0};
+    SkiJumpStart const into = skiLockJump(lockedOnWall(), Vec3<double>{0.6, 0.0, 0.8}, {});
+    EXPECT_NEAR(dot(into.direction, o), 0.0, 1e-9);
+    EXPECT_GT(into.direction.z, 0.0);
+    for (Vec3<double> const kept : {Vec3<double>{-0.6, 0.0, 0.8}, Vec3<double>{0.0, 0.6, 0.8}}) {
+        SkiJumpStart const j = skiLockJump(lockedOnWall(), kept, {});
+        EXPECT_NEAR(j.direction.x, kept.x, 1e-12);
+        EXPECT_NEAR(j.direction.y, kept.y, 1e-12);
+        EXPECT_NEAR(j.direction.z, kept.z, 1e-12);
+    }
+}
+
+TEST(SkiLockJumpTest, ALockDropsTheVelocityTowardTheFaceAndKeepsOneAway) {
+    Vec3<double> const up{0.0, 0.0, 1.0};
+    SkiJumpStart const toward = skiLockJump(lockedOnWall(), up, speedMmsVec(3000.0, 1000.0, 500.0));
+    EXPECT_QUANTITY_NEAR(toward.velocity.x, 0.0 * mm / s, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(toward.velocity.y, 1000.0 * mm / s, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(toward.velocity.z, 500.0 * mm / s, 1e-6 * mm / s);
+    Vec3<Speed> const away_v = speedMmsVec(-3000.0, 1000.0, 500.0);
+    SkiJumpStart const away = skiLockJump(lockedOnWall(), up, away_v);
+    EXPECT_QUANTITY_EQ(away.velocity.x, away_v.x);
+    EXPECT_QUANTITY_EQ(away.velocity.y, away_v.y);
+    EXPECT_QUANTITY_EQ(away.velocity.z, away_v.z);
+}
+
+TEST(SkiLiftToLockLineTest, NoLockOrATerrainLockLeavesTheMotionUnchanged) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState const low = besideWallAt(suit, 0.8 * minHeightMm(suit));
+        SkiMotion const motion{feetOf(low), speedMmsVec(0.0, 1000.0, -800.0)};
+        SkiStart unlocked = lockedOnWall();
+        unlocked.lock = false;
+        SkiStart terrain = lockedOnWall();
+        terrain.surface.kind = SkiSurfaceKind::k_terrain;
+        for (SkiStart const& start : {unlocked, terrain}) {
+            SkiMotion const out = skiLiftToLockLine(start, map, radiusOf(suit), motion);
+            EXPECT_QUANTITY_EQ(out.feet.z, motion.feet.z) << suit::name(suit);
+            EXPECT_QUANTITY_EQ(out.feet.x, motion.feet.x) << suit::name(suit);
+            EXPECT_QUANTITY_EQ(out.velocity.z, motion.velocity.z) << suit::name(suit);
+        }
+    }
+}
+
+TEST(SkiLiftToLockLineTest, AStructureLockBelowTheLineRisesOntoItAndStopsFalling) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState const low = besideWallAt(suit, 0.8 * minHeightMm(suit));
+        ASSERT_LT(clearanceOnMm(low, map, k_wall_normal), 0.0) << suit::name(suit);
+        for (double vz : {-800.0, 800.0}) {
+            SkiMotion const motion{feetOf(low), speedMmsVec(0.0, 1000.0, vz)};
+            SkiMotion const out = skiLiftToLockLine(lockedOnWall(), map, radiusOf(suit), motion);
+            EXPECT_QUANTITY_NEAR(
+                skiLockBoardClearance(map, out.feet, k_wall_normal, radiusOf(suit)), 0.0 * mm,
+                1.0 * mm)
+                << suit::name(suit);
+            EXPECT_GT(out.feet.z, motion.feet.z) << suit::name(suit);
+            EXPECT_QUANTITY_EQ(out.feet.x, motion.feet.x) << suit::name(suit);
+            if (vz < 0.0) {
+                EXPECT_QUANTITY_EQ(out.velocity.z, Speed{}) << suit::name(suit);
+            } else {
+                EXPECT_QUANTITY_EQ(out.velocity.z, motion.velocity.z) << suit::name(suit);
+            }
+        }
+    }
+}
+
+TEST(SkiTickEndTest, SkiNotHeldFindsNothingAndSetsNoFlag) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState const body = besideWallAt(suit, minHeightMm(suit) + 300.0);
+        PlayerInputState in = skiAttach(k_yaw_py);
+        in.controls.ski_held = false;
+        SkiEnd const end = skiTickEnd(lockedOnWall(), in, false, suit, map, map.structures,
+                                      feetOf(body), speedMmsVec(1000.0, 0.0, 0.0));
+        EXPECT_FALSE(end.surface.found) << suit::name(suit);
+        EXPECT_FALSE(end.skiing) << suit::name(suit);
+        EXPECT_FALSE(end.locked) << suit::name(suit);
+        EXPECT_FALSE(end.bears) << suit::name(suit);
+        EXPECT_FALSE(end.preparing) << suit::name(suit);
+    }
+}
+
+TEST(SkiTickEndTest, TheLockEndsOnAJumpOnAReleasedAttachOrOffALockFace) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Vec3<Length> const at_wall = feetOf(besideWallAt(suit, minHeightMm(suit) + 300.0));
+        Vec3<Length> const on_floor = feetOf(bodyAt(suit, -20'000.0, 0.0, layerMm()));
+        Vec3<Speed> const v = speedMmsVec(0.0, 1000.0, 0.0);
+        SkiStart const start = lockedOnWall();
+        PlayerInputState const held = skiAttach(k_yaw_py);
+        EXPECT_TRUE(skiTickEnd(start, held, false, suit, map, map.structures, at_wall, v).locked)
+            << suit::name(suit);
+        EXPECT_FALSE(skiTickEnd(start, held, true, suit, map, map.structures, at_wall, v).locked)
+            << suit::name(suit);
+        EXPECT_FALSE(
+            skiTickEnd(start, ski(k_yaw_py), false, suit, map, map.structures, at_wall, v).locked)
+            << suit::name(suit);
+        SkiEnd const floor = skiTickEnd(start, held, false, suit, map, map.structures, on_floor, v);
+        ASSERT_TRUE(floor.surface.found) << suit::name(suit);
+        EXPECT_FALSE(floor.locked) << suit::name(suit);
     }
 }
 

@@ -904,5 +904,93 @@ TEST(SkiLockBoardClearanceTest, IsPure) {
                        skiLockBoardClearance(map, feet, n, r));
 }
 
+// --- skiLockViewOpens ---
+
+// The outward normal of a face `steep_deg` from level whose horizontal out direction is at plan
+// angle `out_deg` from +x.
+Vec3<double> faceNormalAt(double steep_deg, double out_deg) {
+    double const s = std::sin(steep_deg * k_deg);
+    return Vec3<double>{s * std::cos(out_deg * k_deg), s * std::sin(out_deg * k_deg),
+                        std::cos(steep_deg * k_deg)};
+}
+Vec3<double> planView(double rad) { return Vec3<double>{std::cos(rad), std::sin(rad), 0.0}; }
+// The plan angle of the level line `cross(up, n)` for out direction `out_deg`: o turned +90.
+double levelLineRad(double out_deg) { return (out_deg + 90.0) * k_deg; }
+double entryGateRad() { return std::acos(k_ski_lock_entry_view_cos); }
+
+TEST(SkiLockViewOpensTest, AViewAlongTheLevelLineEitherWayOpens) {
+    for (double out : {180.0, 90.0}) {
+        Vec3<double> const n = faceNormalAt(75.0, out);
+        ASSERT_TRUE(isSkiLockFace(n, k_up));
+        EXPECT_TRUE(skiLockViewOpens(n, k_up, planView(levelLineRad(out)))) << out;
+        EXPECT_TRUE(skiLockViewOpens(n, k_up, planView(levelLineRad(out) + std::numbers::pi)))
+            << out;
+    }
+}
+
+TEST(SkiLockViewOpensTest, AViewOutOfOrIntoTheFaceDoesNotOpen) {
+    for (double out : {180.0, 90.0}) {
+        Vec3<double> const n = faceNormalAt(75.0, out);
+        EXPECT_FALSE(skiLockViewOpens(n, k_up, planView(out * k_deg))) << "out " << out;
+        EXPECT_FALSE(skiLockViewOpens(n, k_up, planView(out * k_deg + std::numbers::pi)))
+            << "in " << out;
+    }
+}
+
+TEST(SkiLockViewOpensTest, TheResultDoesNotDependOnTheFacesSteepness) {
+    for (double out : {180.0, 90.0}) {
+        for (int i = 0; i < 72; ++i) {
+            Vec3<double> const view = planView(i * 5.0 * k_deg + 0.01);
+            bool const plumb = skiLockViewOpens(faceNormalAt(90.0, out), k_up, view);
+            for (double steep : {60.5, 75.0}) {
+                ASSERT_TRUE(isSkiLockFace(faceNormalAt(steep, out), k_up)) << steep;
+                EXPECT_EQ(skiLockViewOpens(faceNormalAt(steep, out), k_up, view), plumb)
+                    << "out " << out << " steep " << steep << " view step " << i;
+            }
+        }
+    }
+}
+
+TEST(SkiLockViewOpensTest, TheRuleTurnsWithTheFacesPlanDirection) {
+    // A face facing -x and one facing +y: the same view offset from each face's own line gives
+    // the same result.
+    for (int i = 0; i < 72; ++i) {
+        double const offset = i * 5.0 * k_deg + 0.01;
+        EXPECT_EQ(
+            skiLockViewOpens(faceNormalAt(75.0, 180.0), k_up,
+                             planView(levelLineRad(180.0) + offset)),
+            skiLockViewOpens(faceNormalAt(75.0, 90.0), k_up, planView(levelLineRad(90.0) + offset)))
+            << "offset step " << i;
+    }
+}
+
+TEST(SkiLockViewOpensTest, TheGateLiesAtTheEntryCosineOnEverySideOfTheLine) {
+    constexpr double k_eps = 1e-6;
+    for (double out : {180.0, 90.0}) {
+        Vec3<double> const n = faceNormalAt(75.0, out);
+        for (double base : {levelLineRad(out), levelLineRad(out) + std::numbers::pi}) {
+            for (double sign : {-1.0, 1.0}) {
+                EXPECT_TRUE(
+                    skiLockViewOpens(n, k_up, planView(base + sign * (entryGateRad() - k_eps))))
+                    << out << " " << base << " " << sign;
+                EXPECT_FALSE(
+                    skiLockViewOpens(n, k_up, planView(base + sign * (entryGateRad() + k_eps))))
+                    << out << " " << base << " " << sign;
+            }
+        }
+    }
+}
+
+TEST(SkiLockViewOpensTest, AViewAndItsReflectionAcrossTheOutDirectionAgree) {
+    Vec3<double> const n = faceNormalAt(75.0, 180.0);
+    for (int i = 0; i < 72; ++i) {
+        double const a = i * 5.0 * k_deg + 0.01;
+        // Reflection across o = -x maps plan angle pi + a to pi - a.
+        EXPECT_EQ(skiLockViewOpens(n, k_up, planView(std::numbers::pi + a)),
+                  skiLockViewOpens(n, k_up, planView(std::numbers::pi - a)))
+            << "step " << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
