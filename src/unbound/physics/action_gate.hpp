@@ -113,6 +113,26 @@ struct FireGateInputs {
 [[nodiscard]] LaunchBasis flagThrowLaunchBasis(PlayerState const& author,
                                                Vec3Point<ExactLength> aim_target);
 
+/// \brief `basis` moved to the start of the tick `author` was just stepped through: `origin`
+///   becomes `basis.origin + (author.live.body.prev_position - author.live.body.position)`,
+///   exact in whole mm; `aim_target`, `shooter_velocity`, `yaw` and `pitch` are returned as given.
+/// \pre `author` is the state step() produced this tick, so `author.live.body.prev_position` is
+///   the position it started the tick at (step() sets it; a hand-built state must set it too).
+///   The formula is applied to every state; no input is undefined.
+/// \detail Reads only `author.live.body.position` and `author.live.body.prev_position`. A still
+///   author (`prev_position == position`) gets `basis` back unchanged. The pose points the launch
+///   bases start from (`fireLaunchBasis`' muzzle, `throwLaunchBasis`' and `flagThrowLaunchBasis`'
+///   throw origin) belong to the post-step pose and translate with the body. Every renderer draws
+///   an agent at `lerp(prev_position, position, f)` with the tick's look and its aim point moved
+///   by the same offset (shell/frame_scene.hpp `buildFrameScene`). So at `f = 0` the drawn point is
+///   the post-step point plus `prev_position - position`, which is this origin within the 1 mm
+///   rounding of the pose point. A spawn takes its first `stepProjectile` in the tick it is
+///   created, so a round launched from this origin has its `prev_position`, at the tick it first
+///   appears, on the point drawn at `f = 0`. The decide path (`stepWorld`), the server judge
+///   (`stepAuthored`, `checkAuthoredActions`) and `ballisticLaunch` launch fires, projectile throws
+///   and flag throws from this. Grapple casts and placements do not. Pure.
+[[nodiscard]] LaunchBasis tickStartLaunchBasis(PlayerState const& author, LaunchBasis basis);
+
 /// \brief The basis a grapple cast of `author` leaves from: `origin` = `grappleMuzzlePoint(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
 ///   author's velocity, `yaw`/`pitch` the author's view.
