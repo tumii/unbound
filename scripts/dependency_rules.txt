@@ -491,9 +491,11 @@ session -> kinematics
 session -> net
 session -> physics
 session -> profile
+session -> rules
 session -> render:api
 session -> render:ended_round
 session -> replay
+session -> server
 session -> shell
 session -> state
 session -> sync

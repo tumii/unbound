@@ -54,6 +54,9 @@ cc_library(
     deps = [
         "//src/unbound/session:session_sounds",
         "//src/unbound/session:session_feed",
+        "//src/unbound/session:command_rules",
+        "//src/unbound/session:session_replay",
+        "//src/unbound/session:session_world",
         ":live_profile",
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
@@ -93,7 +96,6 @@ cc_library(
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
         "//src/unbound/server:server_command",
-        "//src/unbound/rules:slice_wars",
         "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/shell:playback_command",
