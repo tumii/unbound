@@ -10,6 +10,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/session:session_sounds",
+        "//src/unbound/session:correction_smoother",
+        "//src/unbound/session:session_agent",
         "//src/unbound/session:session_feed",
         "//src/unbound/session:command_rules",
         "//src/unbound/session:session_replay",

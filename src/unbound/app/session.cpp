@@ -49,6 +49,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/correction_smoother.hpp"
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/host_port_mapping.hpp"
 #include "src/unbound/session/hosting.hpp"
@@ -57,6 +58,7 @@
 #include "src/unbound/session/local_respawn.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/request_cursor.hpp"
+#include "src/unbound/session/session_agent.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_sounds.hpp"
@@ -118,69 +120,6 @@ constexpr std::int64_t k_tick_budget_warn_us =
 // Rate-limits the warning print itself -- a sustained overrun should
 // still be visible, just not flooding stderr once per tick (100/s).
 constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
-
-// The local agent's render position in the given world, or nullopt if it has
-// no body there (unspawned/dead) -- used to measure how far a snapshot
-// correction moved the predicted ego.
-std::optional<Vec3i> localAgentPositionMm(WorldState const& world, std::uint64_t id) {
-    for (PlayerState const& agent : world.agents) {
-        if (agent.spawn.agent_id == id) return toRenderVec3i(agent.live.body.position);
-    }
-    return std::nullopt;
-}
-
-// Render-side smoothing of prediction corrections ("slerp on the render edge",
-// the 2D linear stand-in). When applySnapshot moves the predicted ego -- a
-// genuine misprediction; with tick-tagged inputs a correct prediction
-// reconciles as a no-op -- the render keeps showing the pre-correction
-// position and decays the difference exponentially, so the fix lands over
-// ~100ms instead of as a visible snap. The sim state is NEVER touched: this is
-// an offset added to the published (rendered) ego position only, so it can't
-// desync anything.
-class CorrectionSmoother {
-   public:
-    // Feed the ego's render position captured before/after a reconcile.
-    void onCorrection(Vec3i const& before_mm, Vec3i const& after_mm) {
-        double const dx = static_cast<double>(before_mm.x - after_mm.x) + m_x;
-        double const dy = static_cast<double>(before_mm.y - after_mm.y) + m_y;
-        double const dz = static_cast<double>(before_mm.z - after_mm.z) + m_z;
-        // A huge jump is a teleport (respawn/rejoin correction), not a
-        // misprediction -- snap rather than sliding the ego across the map.
-        if (dx * dx + dy * dy + dz * dz > k_snap_mm * k_snap_mm) {
-            reset();
-            return;
-        }
-        m_x = dx;
-        m_y = dy;
-        m_z = dz;
-    }
-
-    // Once per published tick: shrink the remaining offset.
-    void decay() {
-        m_x *= k_decay_per_tick;
-        m_y *= k_decay_per_tick;
-        m_z *= k_decay_per_tick;
-        if (m_x * m_x + m_y * m_y + m_z * m_z < 1.0) reset();  // < 1mm: done
-    }
-
-    void reset() { m_x = m_y = m_z = 0.0; }
-
-    Vec3i offsetMm() const {
-        return Vec3i{static_cast<Millimeters>(std::llround(m_x)),
-                     static_cast<Millimeters>(std::llround(m_y)),
-                     static_cast<Millimeters>(std::llround(m_z))};
-    }
-
-   private:
-    // 0.85/tick at 100 Hz ~= 60ms half-life: fast enough to stay honest to the
-    // authoritative state, slow enough that a few-cm correction reads as a
-    // nudge, not a pop.
-    static constexpr double k_decay_per_tick = 0.85;
-    static constexpr double k_snap_mm = 2000.0;  // 2m: treat as teleport
-    double m_x = 0.0;
-    double m_y = 0.0;
-    double m_z = 0.0;
-};
 
 /// \brief The connecting box's refusal for a k_join_refused reason.
 ConnectRefusal connectRefusalFor(JoinRefusalReason reason) {
@@ -500,42 +439,6 @@ SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
     request.reserve_only = respawn.reserve_only;
     request.hold_until_release = respawn.hold_until_release;
     return request;
-}
-
-bool worldHasAgent(WorldState const& world, std::uint64_t agent_id) {
-    return std::any_of(world.agents.begin(), world.agents.end(),
-                       [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
-}
-
-// The spawn decision the ladder's promotion leaves to the client (app/
-// duel_spawn.hpp), from the state each session path already holds.
-// `has_confirmed_spawn` is whether the join funnel has EVER produced a real
-// spawn this session (see DuelSpawnState) -- the caller passes whether it
-// holds an actual funnel-confirmed spawn to replay, not just any default.
-ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t local_team,
-                                  bool has_body, bool has_confirmed_spawn) {
-    return ui::DuelSpawnState{rulesFor(state.mode).life == LifeKind::k_round_based,
-                              local_team,
-                              has_body,
-                              state.phase,
-                              state.round_index,
-                              has_confirmed_spawn};
-}
-
-/// \brief An opaque identity colour from 0-255 int channels (each cast to a byte).
-static Color identityColor(int red, int green, int blue) {
-    return Color{static_cast<std::uint8_t>(red), static_cast<std::uint8_t>(green),
-                 static_cast<std::uint8_t>(blue), 255};
-}
-
-/// \brief `identity` (int 0-255 channels) as the `AgentIdentity` of `agent_id`: name, both
-///   colours (each channel cast to a byte, alpha 255) and uid. Shared by every site that hands an
-///   identity to GameHost::setLocalIdentity, encodePlayerInfo or the roster.
-static AgentIdentity toAgentIdentity(PlayerIdentity const& identity, std::uint64_t agent_id) {
-    return AgentIdentity{agent_id, identity.name,
-                         identityColor(identity.color_r, identity.color_g, identity.color_b),
-                         identityColor(identity.effect_r, identity.effect_g, identity.effect_b),
-                         identity.uid};
 }
 
 // Render-side scoreboard rows from the authoritative server's stats map. Every

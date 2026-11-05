@@ -714,3 +714,35 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Render-side easing of a predicted ego's snapshot corrections, and the ego's render position it measures.
+cc_library(
+    name = "correction_smoother",
+    srcs = ["correction_smoother.cpp"],
+    hdrs = ["correction_smoother.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+    ],
+)
+
+# What every session thread main reads about its local agent: body present, promotion-spawn state, identity.
+cc_library(
+    name = "session_agent",
+    srcs = ["session_agent.cpp"],
+    hdrs = ["session_agent.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/ui:duel_spawn",
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:world",
+    ],
+)
