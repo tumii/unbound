@@ -4525,11 +4525,13 @@ TEST(GameHostTest, CtfCaptureSmokeEveryJoinerReceivesTheMapSummary) {
     Channel& second_link = link.addClient();
     Channel& third_link = link.addClient();
     auto host_ptr = std::make_shared<GameHost const*>(nullptr);
+    auto joining = std::make_shared<bool>(false);
     GameHost host(
         map, initial, &link.server(),
-        [host_ptr](Loadout const&, double, double) {
-            // The first joiner's body between the stands (only the ego is present yet); any later
-            // one far off.
+        [host_ptr, joining](Loadout const&, double, double) {
+            // The ego's go-live respawn where its initial body stood; the first joiner's body
+            // between the stands (only the ego is present yet); any later one far off.
+            if (!*joining) return makeAgent(0.0, 60000.0, 0);
             bool const first = *host_ptr != nullptr && (*host_ptr)->state().agents.size() <= 1;
             double const y = first ? 0.0 : 90000.0;
             PlayerState p = makeAgent(1000.0, 0.0, 0);
@@ -4549,6 +4551,7 @@ TEST(GameHostTest, CtfCaptureSmokeEveryJoinerReceivesTheMapSummary) {
     host.forceReady(k_ego_agent_id);
     for (int t = 0; t < 400 && host.matchState().phase != MatchPhase::k_live; ++t) host.tick();
     ASSERT_EQ(host.matchState().phase, MatchPhase::k_live) << "setup: live before anyone joins";
+    *joining = true;
 
     TestClient a{&link.client()};
     TestClient b{&second_link};
