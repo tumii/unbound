@@ -41,7 +41,10 @@ TEST(JoinerLinkTest, FreshLinkAdoptsAFirstWelcomeAsFirstRealId) {
     expectLinkEq(link, JoinerLink{0, 0, k_id, false, false, false});
 }
 
-TEST(JoinerLinkTest, FreshLinkGenerationZeroIsStaleBelowMinusOneAndAdoptedAtZero) {
+TEST(JoinerLinkTest, FreshLinkGenerationZeroIsStaleAtMostMinusOneAndAdoptedAtZero) {
+    JoinerLink at_minus_one;
+    EXPECT_FALSE(adoptWelcome(at_minus_one, {k_id, 0, -1}).has_value());
+    expectLinkEq(at_minus_one, JoinerLink{});
     JoinerLink below;
     EXPECT_FALSE(adoptWelcome(below, {k_id, 0, -2}).has_value());
     expectLinkEq(below, JoinerLink{});
