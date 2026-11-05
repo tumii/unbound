@@ -1136,6 +1136,7 @@ cc_library(
         ":live_profile",
         "//unbound/profile:thread_profile",
         ":host_commands",
+        ":joiner_link",
         ":live_spool",
         ":request_cursor",
         ":session_tuning",
