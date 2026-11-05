@@ -445,6 +445,26 @@ TEST(TakeArmTest, LateThrowReleasesAlsoOnAHeldBodyButNeverForTheGrappleOrOvercha
     EXPECT_FALSE(run(over, PlayerInputState{}, &late).arm.releases);
 }
 
+TEST(TakeArmTest, LateThrowForAnAlreadyRefundedTickIsAdmittedOnceOverchargeHasEnded) {
+    // The throw's own tick was a refund tick: the item came back and the cooldown was cleared.
+    PlayerState refunded = onThrowCrossing();
+    refunded.live.vitals.overcharge_remaining_ns = 5 * k_tick;
+    ArmRun const refund = run(refunded, PlayerInputState{});
+    ASSERT_TRUE(refund.arm.throw_refunded);
+
+    // Two ticks later overcharge has ended and the late throw for that tick arrives.
+    PlayerState prev = agent();
+    prev.live.arm.items_ready = refund.arm.items_ready;
+    prev.live.arm.cooldown_remaining = refund.arm.cooldown;
+    prev.live.arm.charge_ns = refund.arm.charge;
+    ASSERT_FALSE(isOvercharged(prev));
+    std::vector<AgentAction> const late{
+        actionAt(ActionKind::k_arm_throw, k_now_ns - 2 * k_physics_tick_ns)};
+    ArmRun const r = run(prev, PlayerInputState{}, &late);
+    EXPECT_TRUE(r.arm.releases);
+    EXPECT_FALSE(r.arm.throw_refunded);
+}
+
 // --- carriedGrapple ---
 
 Vec3Point<ExactLength> pointMm(std::int64_t x, std::int64_t y, std::int64_t z) {
