@@ -20,7 +20,7 @@ for suit in light medium heavy; do
             bazel-bin/tools/scene_viewer/scene_viewer \
                 --out "$out/${suit}_${camera}_${size}" \
                 --suit "$suit" \
-                --weapons melee,none,none,none,none,none \
+                --weapons sword,none,none,none,none,none \
                 --camera "$camera" \
                 --distance 1500 \
                 --size "$size" \

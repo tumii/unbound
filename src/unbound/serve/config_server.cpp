@@ -359,7 +359,7 @@ std::string loadoutTablesJson() {
         auto const type = static_cast<weapon::WeaponType>(i);
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
         // the shock baton) has none, so this list excludes the whole
-        // category the same way it already excluded `k_melee`, plus an arm throwable
+        // category the same way it already excluded `k_sword`, plus an arm throwable
         // (`weapon::isArmThrowable`)/`k_none`. The melee-category rows get their own
         // "melee_weapons" list below instead.
         if (weapon::describe(type).category == weapon::WeaponCategoryType::k_melee ||

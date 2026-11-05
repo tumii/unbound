@@ -331,13 +331,13 @@ struct CourseMap {
 [[nodiscard]] std::vector<std::uint8_t> pickableZoneOwners(
     GameMap const& map, std::span<std::size_t const> pickable_spawn_zones);
 
-/// \brief The boss's loadout: heavy, {melee, shotgun, grenade_launcher_s, disc_launcher_m,
+/// \brief The boss's loadout: heavy, {sword, shotgun, grenade_launcher_s, disc_launcher_m,
 ///   mortar} (the draft's "mortar, medium disc, light grenade, shotgun"), arm grenade
 ///   {k_sticky, k_impulse} (the behind-the-player branch alternates sticky kinetic grenades with
 ///   the shotgun). Satisfies validateLoadout.
 [[nodiscard]] constexpr Loadout bossLoadout() {
     return Loadout{suit::SuitType::k_heavy,
-                   {weapon::WeaponType::k_melee, weapon::WeaponType::k_shotgun,
+                   {weapon::WeaponType::k_sword, weapon::WeaponType::k_shotgun,
                     weapon::WeaponType::k_grenade_launcher_s, weapon::WeaponType::k_disc_launcher_m,
                     weapon::WeaponType::k_mortar, weapon::WeaponType::k_grenade_sticky_impulse}};
 }

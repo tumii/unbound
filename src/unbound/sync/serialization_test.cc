@@ -151,7 +151,7 @@ PlayerState makeAgentAlpha() {
     // A full heavy loadout, equipped on its large slot -- exercises every slot and a mixed
     // (non-uniform) cooldown array.
     p.spawn.loadout.weapons = {
-        weapon::WeaponType::k_melee,      weapon::WeaponType::k_shotgun,
+        weapon::WeaponType::k_sword,      weapon::WeaponType::k_shotgun,
         weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
         weapon::WeaponType::k_mortar,     weapon::WeaponType::k_none};
     p.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);

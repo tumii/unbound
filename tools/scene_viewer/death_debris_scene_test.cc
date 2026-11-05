@@ -33,7 +33,7 @@ TEST(DeathDebrisSceneTest, ShotOnlyFramesGainTheVictimsPiecesAfterItLeavesAndHol
     std::variant<unbound::tools::SceneScript, std::string> const parsed =
         unbound::tools::parseSceneArgs(
             {"--out", "/tmp/s", "--agent", "suit=light,team=2,x=5000", "--suit", "heavy",
-             "--ego-team", "1", "--weapons", "melee,shotgun,chaingun_s,disc_launcher_m,mortar,none",
+             "--ego-team", "1", "--weapons", "sword,shotgun,chaingun_s,disc_launcher_m,mortar,none",
              "--do",
              "0:aim_at:1@0,0:switch:3@0,0:fire_hold:100@600,0:aim_at:1@2400,0:fire_hold:100@2500,"
              "0:aim_at:1@4400,0:fire_hold:100@4500,0:aim_at:1@6400,0:fire_hold:100@6500"});

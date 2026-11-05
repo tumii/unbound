@@ -90,7 +90,7 @@ TEST(WeaponOptionsForSlotTest, EverySuitOffersNoSecondSideArmAndNoSideArmOnTheAr
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         Loadout row{s, {}};
         row.weapons.fill(weapon::WeaponType::k_none);
-        row.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+        row.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
         row.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
             weapon::WeaponType::k_pistol;
         EXPECT_EQ(side_arms_in(weaponOptionsForSlot(row, InventorySlot::k_weapon_1)), all_side_arms)
@@ -134,7 +134,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             std::vector<weapon::WeaponType> const options =
                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
-            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_melee),
+            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_sword),
                       options.end());
             EXPECT_EQ(std::find(options.begin(), options.end(), weapon::k_default_arm_throw),
                       options.end());
@@ -143,7 +143,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
 }
 
 // weaponOptionsForSlot's own doc comment: "excluding every melee-category
-// row -- k_melee/k_shock_baton today" -- the second melee-category row is excluded from every
+// row -- k_sword/k_shock_baton today" -- the second melee-category row is excluded from every
 // numbered position's own combo exactly like the blade already is above.
 TEST(WeaponOptionsForSlotTest, NeverListsTheShockBatonEither) {
     for (suit::SuitType const suit :
@@ -163,7 +163,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsTheShockBatonEither) {
 // is exhausted), even though sidearm-category options (a distinct class) stay unaffected.
 TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecondMediumElsewhere) {
     Loadout loadout{suit::SuitType::k_medium};
-    loadout.weapons = {weapon::WeaponType::k_melee, weapon::WeaponType::k_disc_launcher_m,
+    loadout.weapons = {weapon::WeaponType::k_sword, weapon::WeaponType::k_disc_launcher_m,
                        weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
                        weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
     auto const has_a_medium = [](std::vector<weapon::WeaponType> const& options) {
@@ -187,13 +187,13 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
 
 // meleeOptionsForLoadout's own doc comment: "every weapon::k_weapons row that
 // weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order,
-// today k_melee, k_shock_baton, k_speed_lance".
+// today k_sword, k_shock_baton, k_speed_lance".
 TEST(MeleeOptionsForLoadoutTest, ListsTheMeleeRowsInTableOrderWithNoNoneEntry) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::vector<weapon::WeaponType> const options =
             meleeOptionsForLoadout(defaultLoadout(suit));
-        std::vector<weapon::WeaponType> const expected = {weapon::WeaponType::k_melee,
+        std::vector<weapon::WeaponType> const expected = {weapon::WeaponType::k_sword,
                                                           weapon::WeaponType::k_shock_baton,
                                                           weapon::WeaponType::k_speed_lance};
         EXPECT_EQ(options, expected) << suit::displayName(suit);

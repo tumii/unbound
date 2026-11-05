@@ -79,7 +79,7 @@ PlayerState carrierState(suit::SuitType suit,
         state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] =
             count > 0 ? w : weapon::WeaponType::k_none;
     };
-    put(InventorySlot::k_melee, weapon::WeaponType::k_melee, 1);
+    put(InventorySlot::k_melee, weapon::WeaponType::k_sword, 1);
     put(InventorySlot::k_weapon_1, side_arm, capacity.sidearm);
     put(InventorySlot::k_weapon_2, firstOfCategory(weapon::WeaponCategoryType::k_small),
         capacity.small);
@@ -232,7 +232,7 @@ TEST(ForearmBoneTest, IsThePosedSkeletonsForearmBitForBitOnHoldsSwitchesAndTheMe
         ASSERT_TRUE(tubeSlotOf(tube.state, InventorySlot::k_weapon_2).has_value());
         cases.emplace_back("tube switch", tube);
         Posed grab = settledOn(suit, InventorySlot::k_weapon_2);
-        weapon::WeaponType const blade = weapon::WeaponType::k_melee;
+        weapon::WeaponType const blade = weapon::WeaponType::k_sword;
         std::int64_t const into = std::llround(static_cast<double>(toNanos(meleeOf(blade).swing)) *
                                                k_melee_grab_end * 0.6);
         grab.state.live.melee.cooldown_remaining = meleeCooldown(blade) - into * ns;
@@ -280,8 +280,8 @@ TEST(ForearmBoneTest, DoesNotDependOnTheHandAxes) {
                            sidearmPivot(suit, weapon::WeaponType::k_pistol, after));
             }
             if (side == BodySide::k_left) {
-                expectSameBox(meleeRestBox(suit, weapon::WeaponType::k_melee, before),
-                              meleeRestBox(suit, weapon::WeaponType::k_melee, after));
+                expectSameBox(meleeRestBox(suit, weapon::WeaponType::k_sword, before),
+                              meleeRestBox(suit, weapon::WeaponType::k_sword, after));
             }
         }
     }

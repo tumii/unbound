@@ -755,11 +755,11 @@ TEST(ParseSceneArgsTest, NoWeaponsFlagLeavesWeaponsAtNullopt) {
 // loadout.hpp's capacityHolds) so the set stays a valid loadout for the default (light) suit.
 TEST(ParseSceneArgsTest, WeaponsSetsTheGivenSlotsAndFillsTheRestWithNone) {
     std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--weapons", "melee,pistol,chaingun_s"});
+        parseSceneArgs({"--out", "/tmp/s", "--weapons", "sword,pistol,chaingun_s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     auto const& weapons = std::get<SceneScript>(result).weapons;
     ASSERT_TRUE(weapons.has_value());
-    EXPECT_EQ((*weapons)[0], WeaponType::k_melee);
+    EXPECT_EQ((*weapons)[0], WeaponType::k_sword);
     EXPECT_EQ((*weapons)[1], WeaponType::k_pistol);
     EXPECT_EQ((*weapons)[2], WeaponType::k_chaingun_s);
     EXPECT_EQ((*weapons)[3], WeaponType::k_none);
@@ -781,14 +781,14 @@ TEST(ParseSceneArgsTest, MoreThanTheInventorySlotCountWeaponsIsAnError) {
 // regardless of suit.
 TEST(ParseSceneArgsTest, WeaponsThatDoNotFitTheSuitIsAnError) {
     std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--suit", "light", "--weapons", "melee,pistol,mortar"});
+        parseSceneArgs({"--out", "/tmp/s", "--suit", "light", "--weapons", "sword,pistol,mortar"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("do not fit"), std::string::npos);
 }
 
 TEST(ParseSceneArgsTest, UnknownWeaponTokenNamesTheToken) {
     std::variant<SceneScript, std::string> const result =
-        parseSceneArgs({"--out", "/tmp/s", "--weapons", "melee,ray_gun"});
+        parseSceneArgs({"--out", "/tmp/s", "--weapons", "sword,ray_gun"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("ray_gun"), std::string::npos);
 }
@@ -827,7 +827,7 @@ TEST(ParseSceneArgsTest, UnknownArmItemIsAnError) {
 TEST(ParseSceneArgsTest, ArmItemWeaponWithRailgunInTheArmSlotParses) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--arm-item", "weapon", "--weapons",
-                        "melee,pistol,none,none,none,railgun"});
+                        "sword,pistol,none,none,none,railgun"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     auto const& weapons = std::get<SceneScript>(result).weapons;
     ASSERT_TRUE(weapons.has_value());
@@ -1123,7 +1123,7 @@ TEST(InputForTickTest, LatestActionWinsIndependentOfScriptOrder) {
 // always understood.
 TEST(ParseSceneArgsTest, NoAgentFlagLeavesOneAgentMirroringTopLevelFlags) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs(
-        {"--out", "/tmp/s", "--suit", "medium", "--weapons", "melee,pistol,chaingun_s,chaingun_m",
+        {"--out", "/tmp/s", "--suit", "medium", "--weapons", "sword,pistol,chaingun_s,chaingun_m",
          "--arm-item", "grapple", "--ego-team", "2"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     SceneScript const& script = std::get<SceneScript>(result);
@@ -1160,7 +1160,7 @@ TEST(ParseSceneArgsTest, TwoAgentFlagsAppendTwoAgentsInOrderWithPerKeyDefaults) 
 TEST(ParseSceneArgsTest, EveryAgentKeyRoundTrips) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs(
         {"--out", "/tmp/s", "--agent",
-         "suit=heavy,loadout=0,weapons=melee;pistol;chaingun_s;disc_launcher_m;mortar,"
+         "suit=heavy,loadout=0,weapons=sword;pistol;chaingun_s;disc_launcher_m;mortar,"
          "arm=protector,grenade=sticky:impulse,x=1500,y=-500,z=250,team=3,yaw=45,flag=2"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     SceneScript const& script = std::get<SceneScript>(result);

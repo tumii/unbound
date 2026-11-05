@@ -698,7 +698,7 @@ TEST(FirstDivergingTickTest, AgreesForATwoAgentDamageSceneOver150Ticks) {
     script.agents[0].suit = unbound::suit::SuitType::k_light;
     script.agents[0].team = 1;
     script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
-        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_chaingun_s,
+        WeaponType::k_sword, WeaponType::k_pistol, WeaponType::k_chaingun_s,
         WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     script.agents[1].suit = unbound::suit::SuitType::k_medium;
     script.agents[1].team = 2;
@@ -925,7 +925,7 @@ TEST(BuildSceneSetupTest, EachStructureReachesTheMapInOrderAfterTheBox) {
 TEST(ResolveLoadoutTest, WeaponsSetOnAgentZeroAfterParsingReachTheLoadout) {
     SceneScript script = parsedScript({"--suit", "light"});
     script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
-        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_chaingun_s,
+        WeaponType::k_sword, WeaponType::k_pistol, WeaponType::k_chaingun_s,
         WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     Loadout const loadout = unbound::tools::resolveLoadout(script, GameConfig{});
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
@@ -938,7 +938,7 @@ TEST(ResolveLoadoutTest, TheTopLevelFieldsAreNotRead) {
     SceneScript script = parsedScript({"--suit", "light"});
     Loadout const before = unbound::tools::resolveLoadout(script, GameConfig{});
     script.weapons = std::array<WeaponType, k_inventory_slot_count>{
-        WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none,
+        WeaponType::k_sword, WeaponType::k_none, WeaponType::k_none,
         WeaponType::k_none,  WeaponType::k_none, WeaponType::k_none};
     script.grenade =
         unbound::weapon::armThrowWeapon(ImpactBehavior::k_sticky, PayloadType::k_impulse);

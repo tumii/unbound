@@ -794,7 +794,7 @@ TEST(KeyMapperWeaponsTest, SlotPressWithNoNthOccupiedNonMeleeSlotIsANoOp) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
     // A light-style loadout: only sidearm (index 1) and small (index 2) occupied.
-    ego.weapons = {weapon::WeaponType::k_melee,
+    ego.weapons = {weapon::WeaponType::k_sword,
                    weapon::WeaponType::k_pistol,
                    weapon::WeaponType::k_disc_launcher_s,
                    weapon::WeaponType::k_none,
@@ -813,7 +813,7 @@ TEST(KeyMapperWeaponsTest, SlotPressWithNoNthOccupiedNonMeleeSlotIsANoOp) {
 TEST(KeyMapperWeaponsTest, SlotPressOnALoadoutWithAGapSkipsTheEmptySlot) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.weapons = {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
+    ego.weapons = {weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol,
                    weapon::WeaponType::k_none,  weapon::WeaponType::k_disc_launcher_m,
                    weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
     ego.current_slot = 0;
@@ -837,7 +837,7 @@ TEST(KeyMapperWeaponsTest, HoldingASlotKeyAcrossTwoFramesSelectsOnlyOnTheFirst) 
     PlayerInputState const first = mapAt(mapper, held, ego, KeymapSettings{}, 0);
     EXPECT_EQ(first.intents.select_slot, 2);
 
-    ego.weapons = {weapon::WeaponType::k_melee,  weapon::WeaponType::k_none,
+    ego.weapons = {weapon::WeaponType::k_sword,  weapon::WeaponType::k_none,
                    weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,
                    weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
     PlayerInputState const second = mapAt(mapper, held, ego, KeymapSettings{}, 10);
@@ -953,7 +953,7 @@ TEST(KeyMapperArmWeaponTest, WeaponArmItemWithAnEmptyArmSlotBehavesLikeTheUtilit
 TEST(KeyMapperWeaponsTest, WeaponNextSkipsEmptySlots) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.weapons = {weapon::WeaponType::k_melee,
+    ego.weapons = {weapon::WeaponType::k_sword,
                    weapon::WeaponType::k_pistol,
                    weapon::WeaponType::k_disc_launcher_s,
                    weapon::WeaponType::k_none,
@@ -980,7 +980,7 @@ TEST(KeyMapperWeaponsTest, WeaponNextSkipsEmptySlots) {
 TEST(KeyMapperWeaponsTest, WeaponPrevWrapsBackwardSkippingEmptySlots) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.weapons = {weapon::WeaponType::k_melee,
+    ego.weapons = {weapon::WeaponType::k_sword,
                    weapon::WeaponType::k_pistol,
                    weapon::WeaponType::k_disc_launcher_s,
                    weapon::WeaponType::k_none,

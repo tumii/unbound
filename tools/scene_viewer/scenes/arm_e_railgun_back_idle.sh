@@ -15,7 +15,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit light \
     --arm-item weapon \
-    --weapons melee,pistol,none,none,none,railgun \
+    --weapons sword,pistol,none,none,none,railgun \
     --camera back \
     --distance 3000 \
     --size 1280x720 \

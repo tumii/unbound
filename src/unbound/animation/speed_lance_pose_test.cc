@@ -123,7 +123,7 @@ TEST(SpeedLanceOut, TrueOnlyForTheDeployedLance) {
 }
 
 TEST(SpeedLanceOut, FalseForSwungMeleeWeaponsWhateverDeployedSays) {
-    for (WeaponType w : {WeaponType::k_melee, WeaponType::k_shock_baton}) {
+    for (WeaponType w : {WeaponType::k_sword, WeaponType::k_shock_baton}) {
         PlayerState state = agent(suit::SuitType::k_light, w, false);
         state.live.melee.deployed = true;
         EXPECT_FALSE(speedLanceOut(state));
@@ -135,7 +135,7 @@ TEST(SpeedLanceOut, FalseForSwungMeleeWeaponsWhateverDeployedSays) {
 // `w`'s cooldown values: full, inside the blade's swing window, past it into the stow, zero.
 std::array<NanosecondI64, 4> cooldownSamples(WeaponType w) {
     NanosecondI64 const full = meleeCooldown(w);
-    NanosecondI64 const swing = meleeOf(WeaponType::k_melee).swing;
+    NanosecondI64 const swing = meleeOf(WeaponType::k_sword).swing;
     return {full, full - swing / 2, full - swing - k_melee_stow_duration / 2, 0 * ns};
 }
 
@@ -152,7 +152,7 @@ TEST(MeleeProgress, NulloptForTheSpeedLanceAtEveryCooldown) {
 }
 
 TEST(MeleeProgress, SwungWeaponsStillReportSwingAndStow) {
-    for (WeaponType w : {WeaponType::k_melee, WeaponType::k_shock_baton}) {
+    for (WeaponType w : {WeaponType::k_sword, WeaponType::k_shock_baton}) {
         PlayerState state = agent(suit::SuitType::k_medium, w, false);
         NanosecondI64 const full = meleeCooldown(w);
         NanosecondI64 const swing = meleeOf(w).swing;
@@ -178,7 +178,7 @@ TEST(WeaponBoxPosesLance, MeleeEntryEmptyWhileOut) {
 
 TEST(WeaponBoxPosesLance, RetractedLanceRestsLikeTheBlade) {
     PlayerState const lance = agent(suit::SuitType::k_light, WeaponType::k_speed_lance, false);
-    PlayerState const blade = agent(suit::SuitType::k_light, WeaponType::k_melee, false);
+    PlayerState const blade = agent(suit::SuitType::k_light, WeaponType::k_sword, false);
     auto const poses = weaponBoxPoses(lance, aimOf(lance), k_now);
     std::optional<WeaponBoxPose> const blade_melee = meleeEntry(blade);
     ASSERT_TRUE(poses[k_melee_slot].has_value());
@@ -202,7 +202,7 @@ TEST(WeaponBoxPosesLance, CurrentGunRestsWhileOut) {
 TEST(SpeedLancePose, NulloptUnlessOut) {
     EXPECT_FALSE(speedLancePose(agent(suit::SuitType::k_light, WeaponType::k_speed_lance, false))
                      .has_value());
-    PlayerState blade = agent(suit::SuitType::k_light, WeaponType::k_melee, false);
+    PlayerState blade = agent(suit::SuitType::k_light, WeaponType::k_sword, false);
     blade.live.melee.deployed = true;
     EXPECT_FALSE(speedLancePose(blade).has_value());
 }

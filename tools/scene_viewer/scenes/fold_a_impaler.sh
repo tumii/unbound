@@ -18,7 +18,7 @@ out="${1:-/tmp/unbound_sv/fold_a_impaler}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit medium \
-    --weapons melee,pistol,impaler_s,impaler_m,none,none \
+    --weapons sword,pistol,impaler_s,impaler_m,none,none \
     --camera side \
     --size 1280x720 \
     --do "switch:2@100,fire@400,fire@450,fire@500,fire@550" \

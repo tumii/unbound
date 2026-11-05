@@ -50,13 +50,13 @@ shoot() {
     done
 }
 
-shoot draw_melee "melee,pistol" "switch:0@0,switch:1@300" "$draw_at" "side front" "$@"
-shoot draw_small "melee,pistol,chaingun_s" "switch:2@0,switch:1@300" "$draw_at" \
+shoot draw_melee "sword,pistol" "switch:0@0,switch:1@300" "$draw_at" "side front" "$@"
+shoot draw_small "sword,pistol,chaingun_s" "switch:2@0,switch:1@300" "$draw_at" \
     "side front first" "$@"
-shoot put_away "melee,pistol" "switch:1@0,switch:0@300" "$put_away_at" "side front" "$@"
-shoot rest_small "melee,pistol,chaingun_s" "switch:2@0" "300" "side front first" "$@"
-shoot rest_melee "melee,pistol" "switch:0@0" "300" "side front" "$@"
-shoot draw_up75 "melee,pistol" "switch:0@0,look:0,75@0,switch:1@300" "$draw_at" "side front" "$@"
-shoot draw_down75 "melee,pistol" "switch:0@0,look:0,-75@0,switch:1@300" "$draw_at" "side front" \
+shoot put_away "sword,pistol" "switch:1@0,switch:0@300" "$put_away_at" "side front" "$@"
+shoot rest_small "sword,pistol,chaingun_s" "switch:2@0" "300" "side front first" "$@"
+shoot rest_melee "sword,pistol" "switch:0@0" "300" "side front" "$@"
+shoot draw_up75 "sword,pistol" "switch:0@0,look:0,75@0,switch:1@300" "$draw_at" "side front" "$@"
+shoot draw_down75 "sword,pistol" "switch:0@0,look:0,-75@0,switch:1@300" "$draw_at" "side front" \
     "$@"
-shoot rest_impaler "melee,pistol,impaler_s" "switch:2@0" "300" "side front first" "$@"
+shoot rest_impaler "sword,pistol,impaler_s" "switch:2@0" "300" "side front first" "$@"

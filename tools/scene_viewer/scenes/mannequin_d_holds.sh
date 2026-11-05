@@ -17,11 +17,11 @@ out="${1:-/tmp/unbound_sv/mannequin/mannequin_d_holds}"
 shift || true
 for suit in light medium heavy; do
     if [[ "$suit" == light ]]; then
-        weapons="melee,pistol,grenade_launcher_s,none,none,none"
+        weapons="sword,pistol,grenade_launcher_s,none,none,none"
         largest=grenade_launcher_s
         largest_slot=2
     else
-        weapons="melee,pistol,chaingun_s,chaingun_m,none,none"
+        weapons="sword,pistol,chaingun_s,chaingun_m,none,none"
         largest=chaingun_m
         largest_slot=3
     fi

@@ -26,25 +26,25 @@ size=1280x720
 for camera in side first; do
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$camera/shotgun" \
-        --suit medium --weapons melee,shotgun,chaingun_s,chaingun_m,none,none --laser \
+        --suit medium --weapons sword,shotgun,chaingun_s,chaingun_m,none,none --laser \
         --camera "$camera" --size "$size" \
         --do "switch:1@0,fire@300" \
         --at 290,750,1400
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$camera/pistol" \
-        --suit medium --weapons melee,pistol,chaingun_s,chaingun_m,none,none --laser \
+        --suit medium --weapons sword,pistol,chaingun_s,chaingun_m,none,none --laser \
         --camera "$camera" --size "$size" \
         --do "switch:1@0,fire@300,reload@350" \
         --at 290,850,1600
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$camera/switch" \
-        --suit medium --weapons melee,pistol,chaingun_s,chaingun_m,none,none --laser \
+        --suit medium --weapons sword,pistol,chaingun_s,chaingun_m,none,none --laser \
         --camera "$camera" --size "$size" \
         --do "switch:2@0,switch:3@400" \
         --at 390,480,700
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$camera/melee" \
-        --suit medium --weapons melee,pistol,chaingun_s,chaingun_m,none,none --laser \
+        --suit medium --weapons sword,pistol,chaingun_s,chaingun_m,none,none --laser \
         --camera "$camera" --size "$size" \
         --do "switch:2@0,melee@300" \
         --at 290,400,700

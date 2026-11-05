@@ -287,7 +287,7 @@ struct Drawn {
 
 Drawn drawnState(suit::SuitType suit, WeaponType w, double side, double pitch, bool settled_draw) {
     PlayerState s = armLayoutState(suit, pitch);
-    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_sword;
     InventorySlot slot = InventorySlot::k_arm;
     if (side > 0.0) {
         if (w == WeaponType::k_grapple) {

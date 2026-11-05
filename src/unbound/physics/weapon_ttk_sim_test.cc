@@ -80,7 +80,7 @@ std::optional<std::pair<Loadout, InventorySlot>> heavyLoadoutWith(WeaponType w) 
     Loadout loadout;
     loadout.suit = suit::SuitType::k_heavy;
     loadout.weapons.fill(WeaponType::k_none);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_sword;
     for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                      InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
         if (!weaponFitsLoadout(loadout, slot, w)) continue;
@@ -396,7 +396,7 @@ TEST(WeaponTtkSimTest, MeleeKillsEverySuitOnTheModelledTickWithTheShieldUntouche
     Loadout loadout;
     loadout.suit = suit::SuitType::k_heavy;
     loadout.weapons.fill(WeaponType::k_none);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_sword;
     for (suit::SuitDescription const& suit : suit::k_suits) {
         SCOPED_TRACE(std::string(suit.name));
         PlayerState const shooter = makeAgent(k_shooter, suit::SuitType::k_heavy, loadout,
@@ -432,7 +432,7 @@ TEST(WeaponTtkSimTest, MeleeKillsEverySuitOnTheModelledTickWithTheShieldUntouche
             victim->live.body = target.live.body;
         }
         ASSERT_TRUE(kill.has_value());
-        EXPECT_EQ(*kill, timeToKill(WeaponType::k_melee, suit.type)->numerical_value_in(ns) /
+        EXPECT_EQ(*kill, timeToKill(WeaponType::k_sword, suit.type)->numerical_value_in(ns) /
                              k_physics_tick_ns);
     }
 }

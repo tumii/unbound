@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The mesh-mode pack ridge, each suit standing, 1280x720, mesh mode. Output:
-# <out>/<suit>/<loadout>/<view>/ with loadout "bare" (`--weapons melee,none,none,none,none,none`,
+# <out>/<suit>/<loadout>/<view>/ with loadout "bare" (`--weapons sword,none,none,none,none,none`,
 # nothing stowed) and "default" (the suit's default loadout), views "back" (body-frame camera
 # 2.5 m behind at 1.3 m), "side" (2.5 m to the right, level with the back) and "three_quarter"
 # (behind, right and above).
@@ -32,7 +32,7 @@ views=(
 for suit in light medium heavy; do
     for loadout in bare default; do
         weapons=()
-        if [[ "$loadout" == bare ]]; then weapons=(--weapons "melee,none,none,none,none,none"); fi
+        if [[ "$loadout" == bare ]]; then weapons=(--weapons "sword,none,none,none,none,none"); fi
         for view in "${views[@]}"; do
             IFS=: read -r name camera_at look_at <<<"$view"
             "$V" --out "$out/$suit/$loadout/$name" --suit "$suit" --suit-model mesh \

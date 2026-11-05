@@ -1793,7 +1793,7 @@ TEST(MeleeRailDrawTest, IsTheRailOnTheDrawnLeftForearm) {
     for (suit::SuitType const suit : k_mesh_suits) {
         PlayerState state = meshAgent(suit);
         for (weapon::WeaponType const w :
-             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_baton}) {
+             {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton}) {
             state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = w;
             for (InventorySlot const current :
                  {InventorySlot::k_melee, InventorySlot::k_weapon_1}) {
@@ -1859,7 +1859,7 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
     state.live.look.laser_on = false;
     state.spawn.loadout.weapons = {};
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_melee;
+        weapon::WeaponType::k_sword;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weapon::WeaponType::k_pistol;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -1928,9 +1928,9 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
     PlayerState rest_state = state;
     rest_state.live.melee.cooldown_remaining = 0 * ns;
     HumanArmPose const hold = humanArmPoses(rest_state, aim, t0, motion, presentation).left;
-    NanosecondI64 const cooldown = meleeCooldown(weapon::WeaponType::k_melee);
+    NanosecondI64 const cooldown = meleeCooldown(weapon::WeaponType::k_sword);
     std::int64_t const end =
-        toNanos(meleeOf(weapon::WeaponType::k_melee).swing) + toNanos(k_melee_stow_duration);
+        toNanos(meleeOf(weapon::WeaponType::k_sword).swing) + toNanos(k_melee_stow_duration);
     std::vector<std::string> phases;
     for (std::int64_t e = 0; e <= end + 5'000'000; e += 1'000'000) {
         PlayerState s = state;
@@ -1940,14 +1940,14 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
             weaponBoxPoses(s, aim, t0, motion, presentation)[melee];
         ASSERT_TRUE(box.has_value());
         HumanArmPose const left = humanArmPoses(s, aim, t0, motion, presentation).left;
-        WeaponBoxPose const rest = meleeRestBox(suit, weapon::WeaponType::k_melee,
+        WeaponBoxPose const rest = meleeRestBox(suit, weapon::WeaponType::k_sword,
                                                 posedSkeleton(s, aim, t0, motion, presentation)
                                                     .bones[toUnderlying(Bone::k_left_forearm)]);
         std::optional<double> const q = meleeSwingProgress(s);
         std::string phase = "between";
         if (sameBox(rest, *box)) {
             phase = "rest";
-        } else if (sameBox(meleeGripInHandBox(suit, weapon::WeaponType::k_melee, left), *box)) {
+        } else if (sameBox(meleeGripInHandBox(suit, weapon::WeaponType::k_sword, left), *box)) {
             phase = "grip";
         } else if (q.has_value() && *q < 1.0 && *q >= k_melee_grab_end &&
                    sameBox(meleeBladePose(s, meleeArcProgress(*q)), *box)) {

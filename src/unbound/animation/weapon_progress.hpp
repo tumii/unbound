@@ -99,11 +99,11 @@ inline constexpr double k_melee_grab_end = 1.0 / 10.0;
 
 /// \brief How long the left hand takes to put the grip back after the swing: 50 ms, inside every
 ///   melee weapon's cooldown tail (`meleeCooldown(w) - meleeOf(w).swing >= k_melee_stow_duration`
-///   for `k_melee`, `k_shock_baton` and `k_speed_lance`, static_asserted).
+///   for `k_sword`, `k_shock_baton` and `k_speed_lance`, static_asserted).
 inline constexpr NanosecondI64 k_melee_stow_duration = 50'000'000 * ns;
 
-static_assert(meleeCooldown(weapon::WeaponType::k_melee) -
-                          meleeOf(weapon::WeaponType::k_melee).swing >=
+static_assert(meleeCooldown(weapon::WeaponType::k_sword) -
+                          meleeOf(weapon::WeaponType::k_sword).swing >=
                       k_melee_stow_duration &&
                   meleeCooldown(weapon::WeaponType::k_shock_baton) -
                           meleeOf(weapon::WeaponType::k_shock_baton).swing >=

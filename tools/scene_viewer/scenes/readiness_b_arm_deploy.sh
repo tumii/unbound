@@ -14,7 +14,7 @@ out="${1:-/tmp/unbound_sv/readiness_b_arm_deploy}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit medium \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,none,railgun \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,none,railgun \
     --arm-item weapon \
     --camera side \
     --size 1280x720 \

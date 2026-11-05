@@ -81,7 +81,7 @@ TEST(SpeedLanceOneShotSpeedTest, IsTheReferenceSpeedForTheReferenceSuit) {
 TEST(HoldsToDeployTest, OnlyTheSpeedLanceIsHeldOut) {
     static_assert(holdsToDeploy(weapon::WeaponType::k_speed_lance));
     EXPECT_TRUE(holdsToDeploy(weapon::WeaponType::k_speed_lance));
-    EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_melee));
+    EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_sword));
     EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_shock_baton));
     EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_none));
     EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_pistol));

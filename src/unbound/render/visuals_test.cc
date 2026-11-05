@@ -75,7 +75,7 @@ TEST(ColorForProjectileTest, EveryWeaponIsItsWeaponHueMadeOpaque) {
 }
 
 TEST(WeaponColorTest, MeleeIsWhite) {
-    SDL_FColor const c = weaponColor(weapon::WeaponType::k_melee);
+    SDL_FColor const c = weaponColor(weapon::WeaponType::k_sword);
     EXPECT_EQ(c.r, 1.0f);
     EXPECT_EQ(c.g, 1.0f);
     EXPECT_EQ(c.b, 1.0f);

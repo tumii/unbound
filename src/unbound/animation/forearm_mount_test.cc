@@ -33,7 +33,7 @@ constexpr std::array<weapon::WeaponType, 6> k_side_arms = {
     weapon::WeaponType::k_pistol,         weapon::WeaponType::k_shotgun,
     weapon::WeaponType::k_thumper,        weapon::WeaponType::k_ball_launcher,
     weapon::WeaponType::k_wrist_crossbow, weapon::WeaponType::k_wrist_crossbow_ex};
-constexpr std::array<weapon::WeaponType, 2> k_melee_weapons = {weapon::WeaponType::k_melee,
+constexpr std::array<weapon::WeaponType, 2> k_melee_weapons = {weapon::WeaponType::k_sword,
                                                                weapon::WeaponType::k_shock_baton};
 constexpr MilliMeterF64 k_tol = 1e-6 * mm;
 

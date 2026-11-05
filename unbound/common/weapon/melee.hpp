@@ -22,7 +22,7 @@ struct Melee {
     I32 energy_cost = 0;  ///< paid per committed swing, 0 is free
 };
 
-/// @brief The blade's swing (`k_melee`): 2.5 m reach, a 120 degree arc, 200 kg*m/s push, a
+/// @brief The blade's swing (`k_sword`): 2.5 m reach, a 120 degree arc, 200 kg*m/s push, a
 ///        250 ms swing, free. The speed lance carries the same numbers.
 inline constexpr Melee k_blade_melee{.range = 2500.0 * mm,
                                      .half_angle_cos = 0.5,
@@ -37,7 +37,7 @@ inline constexpr std::array k_melee_extensions =
     std::to_array<ExtensionEntry<WeaponType, Melee>>(  //
         {
             {//
-             .key = WeaponType::k_melee,
+             .key = WeaponType::k_sword,
              .value = k_blade_melee},
             {//
              .key = WeaponType::k_shock_baton,

@@ -24,7 +24,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --hud default \
     --suit medium \
-    --weapons melee,pistol,impaler_s,impaler_m \
+    --weapons sword,pistol,impaler_s,impaler_m \
     --camera first \
     --size 1280x720 \
     --do "switch:3@0,fire_hold:500@50,switch:2@700,fire@850,switch:1@900,fire@1050,fire@1200,fire@1350" \

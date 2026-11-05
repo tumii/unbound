@@ -10,8 +10,8 @@ namespace unbound {
 namespace {
 
 TEST(MeleeTest, BladeIsNotShockDealsArmorDamageAndCostsNoEnergy) {
-    weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_melee);
-    EXPECT_FALSE(meleeIsShock(weapon::WeaponType::k_melee));
+    weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_sword);
+    EXPECT_FALSE(meleeIsShock(weapon::WeaponType::k_sword));
     EXPECT_GT(blade.hit_impulse, 0.0 * kg * mm / s);
     EXPECT_EQ(blade.energy_cost, 0);
 }
@@ -25,26 +25,26 @@ TEST(MeleeTest, ShockBatonIsShockPushesAndCostsEnergy) {
 
 TEST(MeleeTest, ShockBatonPushesLessThanTheBlade) {
     EXPECT_LT(meleeOf(weapon::WeaponType::k_shock_baton).hit_impulse,
-              meleeOf(weapon::WeaponType::k_melee).hit_impulse);
+              meleeOf(weapon::WeaponType::k_sword).hit_impulse);
 }
 
 TEST(MeleeTest, EverySwingTakesTimeAndHasACooldown) {
     for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_baton}) {
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton}) {
         EXPECT_GT(meleeOf(t).swing, 0 * ns);
         EXPECT_GT(meleeCooldown(t), meleeOf(t).swing);
     }
 }
 
 TEST(MeleeTest, AWeaponWithoutMeleeNumbersSwingsAsTheBlade) {
-    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_none), weapon::WeaponType::k_melee);
-    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_pistol), weapon::WeaponType::k_melee);
+    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_none), weapon::WeaponType::k_sword);
+    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_pistol), weapon::WeaponType::k_sword);
     EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_shock_baton), weapon::WeaponType::k_shock_baton);
 }
 
 // The speed lance swings with the blade's numbers: same Melee, same cooldown, not a shock hit.
 TEST(MeleeTest, SpeedLanceSwingsExactlyAsTheBlade) {
-    weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_sword);
     weapon::Melee const& lance = meleeOf(weapon::WeaponType::k_speed_lance);
     EXPECT_EQ(lance.range, blade.range);
     EXPECT_EQ(lance.half_angle_cos, blade.half_angle_cos);
@@ -52,7 +52,7 @@ TEST(MeleeTest, SpeedLanceSwingsExactlyAsTheBlade) {
     EXPECT_EQ(lance.swing, blade.swing);
     EXPECT_EQ(lance.energy_cost, blade.energy_cost);
     EXPECT_EQ(meleeCooldown(weapon::WeaponType::k_speed_lance),
-              meleeCooldown(weapon::WeaponType::k_melee));
+              meleeCooldown(weapon::WeaponType::k_sword));
     EXPECT_FALSE(meleeIsShock(weapon::WeaponType::k_speed_lance));
 }
 

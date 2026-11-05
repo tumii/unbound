@@ -378,7 +378,7 @@ inline namespace modelling {
 ///   never longer than the pistol (static_asserted). Impalers and ex-tip impalers (one envelope per
 ///   size): `forward` the class length, `right == up` the smallest integer mm bounding every
 ///   crossbow half-limb at every roll around a spine of that rule (see `weaponParts`), never below
-///   the spine. `k_railgun` (60, 400, 60): 80 cm long. `k_melee`, `k_shock_baton`, `k_speed_lance`
+///   the spine. `k_railgun` (60, 400, 60): 80 cm long. `k_sword`, `k_shock_baton`, `k_speed_lance`
 ///   (15, 350, 50). Zero on every axis for `k_none` and every other `k_arm`-category weapon
 ///   (throwables, grapple, protector, marker never occupy a drawn slot box). Strictly positive on
 ///   every axis for every other weapon. Within each s/m/l family (chaingun, disc launcher, shuriken
@@ -391,7 +391,7 @@ inline namespace modelling {
 /// \todo ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 [[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
     switch (type) {
-        case weapon::WeaponType::k_melee:
+        case weapon::WeaponType::k_sword:
         case weapon::WeaponType::k_shock_baton:
         case weapon::WeaponType::k_speed_lance:
             return {.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
@@ -818,7 +818,7 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_ext
 ///   whose square is `>= (r + t)^2 + w^2` for every folding part (`r = |offset.up|`, `t =
 ///   half_extents.up`, `w = half_extents.forward`). So every part of the impaler, the spine
 ///   included and every half-limb fully folded (`weaponPartPoses` at `fold = 1`) at every roll,
-///   lies inside this envelope. `k_melee`, `k_shock_baton` and `k_speed_lance`:
+///   lies inside this envelope. `k_sword`, `k_shock_baton` and `k_speed_lance`:
 ///   `k_melee_grip_half_extents` (the grip alone; the blade is drawn only in the swing). The wrist
 ///   crossbows: `(max(spine.right, w), spine.forward, max(spine.up, r + t))` with `w` the limb's
 ///   half width: the folded bar at its one roll; its `right` never exceeds the pistol's
@@ -826,7 +826,7 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_ext
 ///   `weaponBoxHalfExtents(type)` on any axis.
 [[nodiscard]] constexpr FrameOffsetMm weaponFoldedHalfExtents(weapon::WeaponType type) {
     switch (type) {
-        case weapon::WeaponType::k_melee:
+        case weapon::WeaponType::k_sword:
         case weapon::WeaponType::k_shock_baton:
         case weapon::WeaponType::k_speed_lance:
             return k_melee_grip_half_extents;
