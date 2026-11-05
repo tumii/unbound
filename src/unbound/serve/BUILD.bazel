@@ -68,15 +68,16 @@ genrule(
     tools = ["//tools/info_stats"],
 )
 
-# The info page (GET /info, and standalone as info.html): gameplay, equipment (from
-# :info_stats_json), engine, visuals, story, the original design sheets with their accepted
-# deviations marked, developer blog. --strict fails the build when a deviation note pins no sheet
-# row.
+# The WebP pictures the info page embeds as data: URIs, one marker each by file stem.
 filegroup(
     name = "info_page_pictures",
     srcs = glob(["info_page/pictures/*.webp"]),
 )
 
+# The info page (GET /info, and standalone as info.html): home (the logo's shield mark), gameplay,
+# equipment, stats (from :info_stats_json), engine, visuals, story, a 2013 original (the design
+# sheets with their accepted deviations marked), about, developer blog, plus :info_page_pictures.
+# --strict fails the build when a deviation note pins no sheet row.
 genrule(
     name = "info_page",
     srcs = [
