@@ -328,7 +328,7 @@ TEST(ApplyMatchActionTest, SetModeRulesClearsProgressButKeepsTeamsLadderAndParit
     EXPECT_FALSE(m.sudden_death_spent);
     EXPECT_EQ(m.overtime_start_tick, MatchState{}.overtime_start_tick);
     EXPECT_FALSE(m.match_over);
-    EXPECT_EQ(m.match_winner, 0u);
+    EXPECT_EQ(m.match_winner, std::nullopt);
     EXPECT_TRUE(m.pending_events.empty());
     EXPECT_EQ(m.teams, prev.teams);
     EXPECT_EQ(m.queue, prev.queue);
@@ -1326,7 +1326,7 @@ TEST(StepMatchTest, AFinishedMatchReturnsToWarmupWithTheLadderRotated) {
     EXPECT_EQ(out.next.queue, (std::vector<std::uint64_t>{1, 3, 2}));
     EXPECT_EQ(out.next.team_scores, (std::array<std::int64_t, k_max_teams + 1>{}));
     EXPECT_FALSE(out.next.match_over);
-    EXPECT_EQ(out.next.match_winner, 0u);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
     EXPECT_EQ(out.next.round_index, 0u);
     EXPECT_TRUE(hasEdit(out.edits, RefillPouches{}));
 }
@@ -1637,7 +1637,7 @@ TEST(StepMatchTest, AnIntermissionWithTooFewEntrantsAbandonsTheMatchIntoWarmup) 
     TickPoint const due = atNs(toNanos(r.now) + duelRules().intermission_s * k_second_ns);
     MatchStep const out = step(left, {}, r.map, worldAt(due, {body(1, 1)}));
     EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
-    EXPECT_EQ(out.next.match_winner, 0u);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
     EXPECT_FALSE(out.next.match_over);
     EXPECT_EQ(out.next.round_index, 0u);
     EXPECT_EQ(out.next.team_scores, (std::array<std::int64_t, k_max_teams + 1>{}));
@@ -2225,7 +2225,7 @@ TEST(StepMatchTest, TheIntermissionAfterAMapEndResetsTheMap) {
     EXPECT_TRUE(out.next.match_wins.empty());
     EXPECT_FALSE(out.next.map_over);
     EXPECT_FALSE(out.next.map_deciding);
-    EXPECT_EQ(out.next.map_winner, 0u);
+    EXPECT_EQ(out.next.map_winner, std::nullopt);
 }
 
 TEST(StepMatchTest, ZeroMatchLimitAndZeroMapClockRunNoMapLevel) {
@@ -2306,7 +2306,7 @@ TEST(MapVerdictTest, NoWinsGoesToTheLadderFrontOrPlaysOutBetweenTheTwoDuelists) 
 TEST(MapVerdictTest, NoCandidatesHasNoWinner) {
     MapVerdict const v = mapVerdict(ladderWithWins({}, {}));
     EXPECT_FALSE(v.play_out);
-    EXPECT_EQ(v.winner, 0u);
+    EXPECT_EQ(v.winner, std::nullopt);
 }
 
 // ============================================================================

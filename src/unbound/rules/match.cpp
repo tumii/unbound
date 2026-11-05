@@ -101,7 +101,7 @@ class MatchCall {
     void setBodyTeam(std::uint64_t agent_id, std::uint8_t team_id);
     void enterPhase(MatchPhase phase);
     void promoteFromQueue();
-    void rotateQueue(std::uint64_t winner);
+    void rotateQueue(std::optional<std::uint64_t> winner);
     void beginRound();
     [[nodiscard]] std::vector<CarriedFlag> carriedFlags() const;
     [[nodiscard]] OvertimeKind currentOvertimeVerdict(bool sudden_death_spent) const;
@@ -113,11 +113,11 @@ class MatchCall {
     [[nodiscard]] std::optional<std::uint8_t> livesRemainingTeam() const;
     void endContinuousMatch(std::optional<std::uint8_t> winner_override = std::nullopt,
                             std::uint64_t subject = 0);
-    void finishRound(std::uint64_t winner, std::uint8_t winner_team);
+    void finishRound(std::optional<std::uint64_t> winner, std::uint8_t winner_team);
     void endRoundIfDecided();
     [[nodiscard]] bool mapLevel() const;
-    void endMap(std::uint64_t winner);
-    void recordMatchEnd(std::uint64_t winner);
+    void endMap(std::optional<std::uint64_t> winner);
+    void recordMatchEnd(std::optional<std::uint64_t> winner);
     [[nodiscard]] bool advanceMapClock();
     void resetMap();
     void goLive();
@@ -198,7 +198,7 @@ void MatchCall::setModeRules(ModeRules const& rules) {
     m.ready_forced = false;
     m.countdown_left = 0;
     m.match_over = false;
-    m.match_winner = 0;
+    m.match_winner.reset();
     resetMap();
     m.overtime = OvertimeKind::k_none;
     m.sudden_death_spent = false;
@@ -317,10 +317,10 @@ void MatchCall::promoteFromQueue() {
     }
 }
 
-void MatchCall::rotateQueue(std::uint64_t winner) {
+void MatchCall::rotateQueue(std::optional<std::uint64_t> winner) {
     std::vector<std::uint64_t>& queue = match().queue;
     for (std::uint64_t const id : duelists()) {
-        if (id == winner) continue;
+        if (winner && id == *winner) continue;
         std::erase(queue, id);
         queue.push_back(id);
     }
@@ -482,25 +482,26 @@ void MatchCall::endRoundIfDecided() {
         m.rules.time_limit_s > 0 && phaseTicks() >= secondsToTicks(m.rules.time_limit_s);
     if (survivors.size() > 1 && !time_reached) return;
 
-    std::uint64_t const winner = survivors.size() == 1 ? survivors.front() : 0;
-    std::uint8_t const winner_team = winner != 0 ? teamOf(m, winner) : 0;
+    std::optional<std::uint64_t> const winner =
+        survivors.size() == 1 ? std::optional{survivors.front()} : std::nullopt;
+    std::uint8_t const winner_team = winner ? teamOf(m, *winner) : 0;
     finishRound(winner, winner_team);
 }
 
-void MatchCall::finishRound(std::uint64_t winner, std::uint8_t winner_team) {
+void MatchCall::finishRound(std::optional<std::uint64_t> winner, std::uint8_t winner_team) {
     MatchState& m = match();
     if (winner_team != 0 && winner_team < m.team_scores.size()) m.team_scores[winner_team] += 1;
     ++m.round_index;
-    m_out.events.push_back(
-        MatchEventData{MatchEventKind::k_round_end, m.round_index, winner, 0, winner_team});
+    m_out.events.push_back(MatchEventData{MatchEventKind::k_round_end, m.round_index,
+                                          winner.value_or(0), 0, winner_team});
     bool const set_won =
         winner_team != 0 && m.rules.score_limit > 0 &&
         m.team_scores[winner_team] >= static_cast<std::int64_t>(m.rules.score_limit);
     if (set_won) {
         m.match_over = true;
         m.match_winner = winner;
-        m_out.events.push_back(
-            MatchEventData{MatchEventKind::k_match_end, m.round_index, winner, 0, winner_team});
+        m_out.events.push_back(MatchEventData{MatchEventKind::k_match_end, m.round_index,
+                                              winner.value_or(0), 0, winner_team});
     }
     enterPhase(MatchPhase::k_intermission);
     m.eliminated.clear();
@@ -519,11 +520,11 @@ bool MatchCall::mapLevel() const {
     return roundBasedNow() && (rules.match_limit > 0 || rules.map_time_limit_s > 0);
 }
 
-void MatchCall::recordMatchEnd(std::uint64_t winner) {
+void MatchCall::recordMatchEnd(std::optional<std::uint64_t> winner) {
     if (!mapLevel()) return;
     MatchState& m = match();
     ++m.matches_played;
-    if (winner != 0) ++m.match_wins[winner];
+    if (winner) ++m.match_wins[*winner];
     bool const limit_reached = m.rules.match_limit > 0 && m.matches_played >= m.rules.match_limit;
     if (!m.map_deciding && !limit_reached) return;
     MapVerdict const verdict = mapVerdict(m);
@@ -534,7 +535,7 @@ void MatchCall::recordMatchEnd(std::uint64_t winner) {
     endMap(verdict.winner);
 }
 
-void MatchCall::endMap(std::uint64_t winner) {
+void MatchCall::endMap(std::optional<std::uint64_t> winner) {
     MatchState& m = match();
     m.map_over = true;
     m.map_deciding = false;
@@ -542,9 +543,12 @@ void MatchCall::endMap(std::uint64_t winner) {
     m.match_over = true;
     m.match_winner = winner;
     if (m.phase != MatchPhase::k_intermission) enterPhase(MatchPhase::k_intermission);
-    auto const wins = m.match_wins.find(winner);
-    MatchEventData event{MatchEventKind::k_map_end, m.round_index, winner, 0, teamOf(m, winner)};
-    event.value = wins != m.match_wins.end() ? static_cast<std::int32_t>(wins->second) : 0;
+    MatchEventData event{MatchEventKind::k_map_end, m.round_index, winner.value_or(0), 0,
+                         winner ? teamOf(m, *winner) : std::uint8_t{0}};
+    if (winner) {
+        auto const wins = m.match_wins.find(*winner);
+        event.value = wins != m.match_wins.end() ? static_cast<std::int32_t>(wins->second) : 0;
+    }
     m_out.events.push_back(event);
 }
 
@@ -562,7 +566,7 @@ bool MatchCall::advanceMapClock() {
         return false;
     }
     if (m.phase == MatchPhase::k_live) {
-        finishRound(0, 0);
+        finishRound(std::nullopt, 0);
     } else {
         enterPhase(MatchPhase::k_intermission);
     }
@@ -577,7 +581,7 @@ void MatchCall::resetMap() {
     m.match_wins.clear();
     m.map_over = false;
     m.map_deciding = false;
-    m.map_winner = 0;
+    m.map_winner.reset();
 }
 
 bool MatchCall::goLiveGatesHold() const {
@@ -779,7 +783,7 @@ void MatchCall::advanceClock() {
                     if (duelistsPresent()) beginRound();
                     break;
                 }
-                m.match_winner = 0;
+                m.match_winner.reset();
             }
             enterPhase(MatchPhase::k_warmup);
             m.ready.clear();
@@ -789,7 +793,7 @@ void MatchCall::advanceClock() {
             m.agent_kills.clear();
             if (roundBasedNow()) {
                 rotateQueue(m.match_winner);
-                m.match_winner = 0;
+                m.match_winner.reset();
                 m.match_over = false;
                 m.round_index = 0;
             }
@@ -983,7 +987,7 @@ MapVerdict mapVerdict(MatchState const& match) {
         return static_cast<std::size_t>(std::ranges::find(match.queue, id) - match.queue.begin());
     };
     if (std::ranges::all_of(leaders, [&](std::uint64_t id) { return ladder_index(id) < slots; })) {
-        return MapVerdict{true, 0};
+        return MapVerdict{true, std::nullopt};
     }
     std::uint64_t const winner =
         *std::ranges::min_element(leaders, [&](std::uint64_t a, std::uint64_t b) {
