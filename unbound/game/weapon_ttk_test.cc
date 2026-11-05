@@ -77,7 +77,7 @@ TEST(WeaponTtk, SlotDamageRowsAreTheSlotCategoriesWithoutBallLauncherAndBoomBlas
 
 TEST(WeaponTtk, NonSlotRowsAreNotSlotDamageRows) {
     for (WeaponType t :
-         {WeaponType::k_none, WeaponType::k_melee, WeaponType::k_shock_lance, WeaponType::k_railgun,
+         {WeaponType::k_none, WeaponType::k_melee, WeaponType::k_shock_baton, WeaponType::k_railgun,
           WeaponType::k_ball_launcher, WeaponType::k_boom_blaster, WeaponType::k_grapple,
           WeaponType::k_protector, WeaponType::k_marker, WeaponType::k_grenade_impact_explosive,
           WeaponType::k_grenade_sticky_shock, WeaponType::k_mine_rubber,
@@ -408,7 +408,7 @@ TEST(WeaponTtk, MeleeHitsToKillCountsArmorOnly) {
     }
 }
 
-TEST(WeaponTtk, HitsToKillIsZeroForShockLanceAndUnmodelledRows) {
+TEST(WeaponTtk, HitsToKillIsZeroForShockBatonAndUnmodelledRows) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         if (isModelled(w.type) || w.type == WeaponType::k_melee) continue;
         for (suit::SuitDescription const& s : suit::k_suits) {
@@ -441,9 +441,9 @@ TEST(WeaponTtk, TimeToKillExistsExactlyForSlotRowsAndMeleeThatCanKill) {
     }
 }
 
-TEST(WeaponTtk, ShockLanceAndRailgunHaveNoTimeOnAnySuit) {
+TEST(WeaponTtk, ShockBatonAndRailgunHaveNoTimeOnAnySuit) {
     for (suit::SuitDescription const& s : suit::k_suits) {
-        EXPECT_FALSE(timeToKill(WeaponType::k_shock_lance, s.type).has_value()) << s.name;
+        EXPECT_FALSE(timeToKill(WeaponType::k_shock_baton, s.type).has_value()) << s.name;
         EXPECT_FALSE(timeToKill(WeaponType::k_railgun, s.type).has_value()) << s.name;
     }
 }

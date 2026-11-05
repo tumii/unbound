@@ -123,7 +123,7 @@ TEST(SpeedLanceOut, TrueOnlyForTheDeployedLance) {
 }
 
 TEST(SpeedLanceOut, FalseForSwungMeleeWeaponsWhateverDeployedSays) {
-    for (WeaponType w : {WeaponType::k_melee, WeaponType::k_shock_lance}) {
+    for (WeaponType w : {WeaponType::k_melee, WeaponType::k_shock_baton}) {
         PlayerState state = agent(suit::SuitType::k_light, w, false);
         state.live.melee.deployed = true;
         EXPECT_FALSE(speedLanceOut(state));
@@ -152,7 +152,7 @@ TEST(MeleeProgress, NulloptForTheSpeedLanceAtEveryCooldown) {
 }
 
 TEST(MeleeProgress, SwungWeaponsStillReportSwingAndStow) {
-    for (WeaponType w : {WeaponType::k_melee, WeaponType::k_shock_lance}) {
+    for (WeaponType w : {WeaponType::k_melee, WeaponType::k_shock_baton}) {
         PlayerState state = agent(suit::SuitType::k_medium, w, false);
         NanosecondI64 const full = meleeCooldown(w);
         NanosecondI64 const swing = meleeOf(w).swing;

@@ -12,7 +12,7 @@ inline namespace common {
 // extension of every melee-category weapon); this header only adds the melee slot's rules on top.
 
 /// \brief The weapon whose melee numbers a melee slot holding `t` swings with: `t` itself when it
-///   has a `weapon::Melee` extension (the blade, the shock lance), the blade for anything else.
+///   has a `weapon::Melee` extension (the blade, the shock baton), the blade for anything else.
 [[nodiscard]] constexpr weapon::WeaponType meleeWeapon(weapon::WeaponType t) {
     return hasExtension<weapon::Melee>(t) ? t : weapon::WeaponType::k_melee;
 }

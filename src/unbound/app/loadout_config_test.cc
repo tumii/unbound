@@ -136,10 +136,10 @@ TEST(InstallLoadoutChoicesTest,
 
 // installLoadoutChoices' own \detail -- "melee choices are every
 // weapon::k_weapons row whose own catalogue category IS melee, in table order (today: melee,
-// shock_lance, speed_lance) -- no none entry, the melee slot may never sit empty".
+// shock_baton, speed_lance) -- no none entry, the melee slot may never sit empty".
 TEST(InstallLoadoutChoicesTest, MeleeChoicesAreTheMeleeRowsInTableOrderWithNoNoneEntry) {
     installLoadoutChoices();
-    std::vector<std::string_view> const expected = {"melee", "shock_lance", "speed_lance"};
+    std::vector<std::string_view> const expected = {"melee", "shock_baton", "speed_lance"};
     EXPECT_EQ(choicesFor("loadout_1_melee"), expected);
     EXPECT_EQ(choicesFor("loadout_9_melee"), expected);
 }
@@ -234,13 +234,13 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
 
 // loadoutFromConfig's own \detail -- the melee field's token maps through
 // weapon::name the same way the four hand-slot fields do.
-TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenShockLance) {
+TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenShockBaton) {
     GameConfig config;
     config.loadout_1_suit = "light";
-    config.loadout_1_melee = "shock_lance";
+    config.loadout_1_melee = "shock_baton";
     Loadout const loadout = loadoutFromConfig(config, 1);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              weapon::WeaponType::k_shock_lance);
+              weapon::WeaponType::k_shock_baton);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -356,19 +356,19 @@ TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlo
 
 // The melee field round-trips through loadoutToConfig/loadoutFromConfig
 // the same way the four hand-slot weapon fields do -- per loadoutToConfig's own doc comment.
-TEST(LoadoutToConfigTest, RoundTripsTheShockLanceMeleeField) {
+TEST(LoadoutToConfigTest, RoundTripsTheShockBatonMeleeField) {
     GameConfig config;
     Loadout original = defaultLoadout(suit::SuitType::k_light);
     original.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     ASSERT_TRUE(validateLoadout(original));
 
     loadoutToConfig(config, 3, "Lance", original);
-    EXPECT_EQ(config.loadout_3_melee, "shock_lance");
+    EXPECT_EQ(config.loadout_3_melee, "shock_baton");
 
     Loadout const round = loadoutFromConfig(config, 3);
     EXPECT_EQ(round.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              weapon::WeaponType::k_shock_lance);
+              weapon::WeaponType::k_shock_baton);
 }
 
 TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
@@ -473,7 +473,7 @@ TEST(LoadoutTokensTest, ASampleOfValidLoadoutsRoundTrips) {
         setArmItem(l, ArmItem::k_weapon);
         l.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
         l.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-            weapon::WeaponType::k_shock_lance;
+            weapon::WeaponType::k_shock_baton;
         samples.push_back(l);
     }
     {
@@ -552,7 +552,7 @@ TEST(LoadoutFromTokensTest, AnIllFittingWeaponIsSanitized) {
 TEST(LoadoutFromTokensTest, EqualsLoadoutFromConfigOfTheSameFields) {
     LoadoutTokens t;
     t.suit = "heavy";
-    t.melee = "shock_lance";
+    t.melee = "shock_baton";
     t.weapon_1 = "shotgun";
     t.weapon_2 = "frobnicator";
     t.weapon_3 = "disc_launcher_m";

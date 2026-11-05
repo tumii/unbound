@@ -230,7 +230,7 @@ struct BoothResult {
 
 /// \brief The teaching popup applying `booth` raises, or nullopt.
 /// \detail k_boom_blaster for a k_weapon booth of weapon::WeaponType::k_boom_blaster;
-///   k_shock_payload for k_shock_lance and for a weapon with weapon::isArmThrowable and payload
+///   k_shock_payload for k_shock_baton and for a weapon with weapon::isArmThrowable and payload
 ///   k_shock; k_impulse_payload for an arm throwable with payload k_impulse; k_protector
 ///   for k_protector; k_marker for k_marker; k_arm_weapons for a booth whose weapon goes into the
 ///   arm (boothEquip's slot k_arm) with armItemForWeapon ArmItem::k_weapon or ArmItem::k_grapple

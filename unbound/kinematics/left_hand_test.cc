@@ -84,7 +84,7 @@ NanosecondI64 drawOf(PlayerState const& p) {
 
 TEST(SpeedLanceOutTest, TrueOnlyForADeployedSpeedLance) {
     for (WeaponType const melee :
-         {WeaponType::k_speed_lance, WeaponType::k_melee, WeaponType::k_shock_lance}) {
+         {WeaponType::k_speed_lance, WeaponType::k_melee, WeaponType::k_shock_baton}) {
         for (bool const deployed : {false, true}) {
             PlayerState p = agentOf(suit::SuitType::k_heavy, melee);
             p.live.melee.deployed = deployed;

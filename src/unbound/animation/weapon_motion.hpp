@@ -589,7 +589,7 @@ struct WeaponPartPoses {
 ///   k_melee_pivot_below_eye_mm)`, the half angle of `meleeOf(w).half_angle_cos`; left end at 0,
 ///   right end at 1); `rear = meleeHandPoint(state, arc_progress)`; `forward = unit(tip - rear)`;
 ///   `center = (tip + rear)/2`; `half_extents = (x, y, |tip - rear|/2)` with x/y from
-///   `weaponBoxHalfExtents` of the melee slot's occupant (the shock lance
+///   `weaponBoxHalfExtents` of the melee slot's occupant (the shock baton
 ///   and the speed lance share the blade's own box); `up` = `meleeSwingNormal(swing_yaw,
 ///   swing_pitch)` minus its `forward` component, normalised (if shorter than 1e-6:
 ///   `detail::aimBasis(forward).up`); `right = cross(forward, up)`. The tip is on the sim's

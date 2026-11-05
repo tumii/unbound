@@ -22,7 +22,7 @@ inline namespace common {
 
 /// \brief The colour that means "shock / overcharge" everywhere a shock effect is drawn: a
 ///   grenade/mine carrying the shock payload, the shock blast flash, the overcharged-suit
-///   indicator and its HUD pulse and ring, the shock lance. Equal to `payloadHue(k_shock)`, never
+///   indicator and its HUD pulse and ring, the shock baton. Equal to `payloadHue(k_shock)`, never
 ///   a second literal.
 inline constexpr Color k_shock_hue = payloadHue(weapon::PayloadType::k_shock);
 

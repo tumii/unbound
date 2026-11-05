@@ -3357,7 +3357,7 @@ TEST(TutorialDirectorPopupTest, ARaisedButUndismissedKindIsNotQueuedTwice) {
     if (HasFatalFailure()) return;
     stepOntoBooth(h, weaponBooth(W::k_marker));
     if (HasFatalFailure()) return;
-    stepOntoBooth(h, weaponBooth(W::k_shock_lance));
+    stepOntoBooth(h, weaponBooth(W::k_shock_baton));
     if (HasFatalFailure()) return;
     ASSERT_EQ(popupKind(h), PK::k_shock_payload);
     dismissPopup(h, PK::k_shock_payload);

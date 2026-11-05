@@ -128,9 +128,9 @@ TEST(TakeMeleeTest, PressOnCooldownIsRefusedAndAtItsEndCommits) {
 }
 
 TEST(TakeMeleeTest, ShortOfEnergyIsRefusedAndACommitPaysTheCost) {
-    std::int32_t const cost = meleeOf(WeaponType::k_shock_lance).energy_cost;
+    std::int32_t const cost = meleeOf(WeaponType::k_shock_baton).energy_cost;
     ASSERT_GT(cost, 0);
-    PlayerState prev = withMelee(WeaponType::k_shock_lance);
+    PlayerState prev = withMelee(WeaponType::k_shock_baton);
     prev.live.vitals.energy = cost - 1;
     MeleeRun const poor = run(prev, meleePress());
     EXPECT_FALSE(poor.tick.commits);
@@ -184,8 +184,8 @@ TEST(TakeMeleeTest, LateSwingIsBackDatedAndNotGatedOnTheCooldown) {
 }
 
 TEST(TakeMeleeTest, LateSwingCountsItsEnergy) {
-    std::int32_t const cost = meleeOf(WeaponType::k_shock_lance).energy_cost;
-    PlayerState prev = withMelee(WeaponType::k_shock_lance);
+    std::int32_t const cost = meleeOf(WeaponType::k_shock_baton).energy_cost;
+    PlayerState prev = withMelee(WeaponType::k_shock_baton);
     prev.live.vitals.energy = cost;
     std::vector<AgentAction> const swing{swingAt(k_now_ns - k_physics_tick_ns, 0, 0)};
     MeleeRun const r = run(prev, PlayerInputState{}, &swing);

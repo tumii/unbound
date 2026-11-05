@@ -136,7 +136,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// \brief Whether the rating rule holds `t`'s `nominalDps` to
 /// `targetDps(weapon::describe(t).category,
 ///   weapon::describe(t).firing.profile, weapon::describe(t).payload)` within `k_rating_tolerance`.
-///   False for `k_melee` (no projectile), `k_shock_lance` (the melee
+///   False for `k_melee` (no projectile), `k_shock_baton` (the melee
 ///   slot's second occupant, no projectile either), `k_speed_lance` (the melee slot's third
 ///   occupant, no projectile either), `k_ball_launcher` (the tutorial's teaching
 ///   weapon), `k_railgun` (a pouch-limited arm weapon, its own one-shot tier), `k_mortar`
@@ -153,7 +153,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 [[nodiscard]] constexpr bool ratingApplies(weapon::WeaponType t) {
     switch (t) {
         case weapon::WeaponType::k_melee:
-        case weapon::WeaponType::k_shock_lance:
+        case weapon::WeaponType::k_shock_baton:
         case weapon::WeaponType::k_speed_lance:
         case weapon::WeaponType::k_ball_launcher:
         case weapon::WeaponType::k_railgun:

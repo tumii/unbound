@@ -101,7 +101,7 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
         case ui::TutorialPopupKind::k_shock_payload:
             title = "SHOCK";
             body =
-                "Shock weapons -- the shock lance, shock grenades and shock mines -- overcharge "
+                "Shock weapons -- the shock baton, shock grenades and shock mines -- overcharge "
                 "whoever they hit for {S} s: no energy regeneration and no arm, and the hit costs "
                 "them {P} % of their energy as armour. An overcharged flag carrier drops the flag "
                 "where they are, without a push.";

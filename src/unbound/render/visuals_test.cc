@@ -93,9 +93,9 @@ TEST(WeaponColorTest, AWeaponIsTheColourOfTheRoundsItFires) {
     }
 }
 
-TEST(WeaponColorTest, ShockLanceIsTheSharedShockHue) {
+TEST(WeaponColorTest, ShockBatonIsTheSharedShockHue) {
     EXPECT_TRUE(
-        sameColor(weaponColor(weapon::WeaponType::k_shock_lance), opaqueSdlColor(k_shock_hue)));
+        sameColor(weaponColor(weapon::WeaponType::k_shock_baton), opaqueSdlColor(k_shock_hue)));
 }
 
 TEST(ColorForProjectileTest, ExplosiveRoundsKeepTheirBodysOwnColour) {

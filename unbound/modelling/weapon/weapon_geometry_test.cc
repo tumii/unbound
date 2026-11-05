@@ -89,9 +89,9 @@ TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) 
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_none), zero);
 }
 
-TEST(WeaponBoxHalfExtentsTest, ShockLanceSharesTheBladesOwnBox) {
+TEST(WeaponBoxHalfExtentsTest, ShockBatonSharesTheBladesOwnBox) {
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_melee),
-              weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance));
+              weaponBoxHalfExtents(weapon::WeaponType::k_shock_baton));
 }
 
 TEST(WeaponBoxHalfExtentsTest, FamiliesGrowLongerAndNeverNarrowerSToMToL) {
@@ -611,7 +611,7 @@ TEST(WeaponFoldedHalfExtentsTest, EqualsTheBoxForEveryNonImpalerNonMeleeWeapon) 
     for (std::size_t i = 0; i < k_type_count; ++i) {
         weapon::WeaponType const type = typeAt(i);
         if (isImpaler(type) || type == weapon::WeaponType::k_melee ||
-            type == weapon::WeaponType::k_shock_lance ||
+            type == weapon::WeaponType::k_shock_baton ||
             type == weapon::WeaponType::k_speed_lance) {
             continue;
         }
@@ -621,7 +621,7 @@ TEST(WeaponFoldedHalfExtentsTest, EqualsTheBoxForEveryNonImpalerNonMeleeWeapon) 
 
 TEST(WeaponFoldedHalfExtentsTest, MeleeWeaponsAreStrappedAtTheFoldedLength) {
     for (weapon::WeaponType const type :
-         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_baton}) {
         EXPECT_EQ(weaponFoldedHalfExtents(type).forward * 2, k_melee_folded_length)
             << weapon::name(type);
     }
@@ -967,7 +967,7 @@ TEST(WeaponBoxHalfExtentsTest, RailgunAndMeleeKeepTheirDocumentedBoxes) {
     FrameOffsetMm const blade{.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_railgun), railgun);
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_melee), blade);
-    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance), blade);
+    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_shock_baton), blade);
 }
 
 TEST(WeaponTriggerBoxTest, EngagedExactlyForHandHeldGunsOnHandHeldCarriers) {
