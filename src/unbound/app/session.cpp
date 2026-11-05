@@ -2698,22 +2698,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::optional<SpawnRequestData> last_spawn_request;
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t last_welcome_ns = toNanos(client->state().tick);
-    // ISSUE 26-11-05-01 A joined client's inputs land late above about 50 ms round trip
-    // Client lead over the server, in ticks: an input tagged for tick T must be
-    // on the server BEFORE it produces T, so the client predicts ahead by the
-    // one-way latency + a jitter margin. ADAPTIVE: a lightweight ping/pong
-    // measures the effective RTT (transport + the host's ~one tick of polling)
-    // every ~500ms, EWMA-smoothed, and the lead follows ceil(rtt/2) + margin --
-    // a fixed lead either wastes latency (too big) or drops inputs as late
-    // (too small). Resynced against every snapshot below, which also bounds
-    // clock drift between the two machines.
+    // The predicted tick, and so every input's stamp, leads the newest applied
+    // snapshot's tick by stampTicksAfterSnapshot(smoothed round trip)
+    // (client/input_lead.hpp): the snapshot is half a round trip old on arrival
+    // and the input needs the other half to reach the host before it produces
+    // its tick. Floored at each applied snapshot and set at each Welcome;
+    // bounded above by k_max_lead_ticks (or the stamp, when larger) against a
+    // stall or clock drift.
     constexpr std::int64_t k_max_lead_ticks = 30;    // runaway clamp (stall/drift)
     constexpr int k_max_predict_steps_per_loop = 4;  // catch-up burst bound
     constexpr std::int64_t k_ping_interval_ns = 500'000'000;
-    std::int64_t lead_ticks = k_initial_lead_ticks;
+    std::int64_t stamp_ticks = stampTicksAfterSnapshot(-1.0);
     double rtt_ewma_ns = -1.0;
     auto last_ping_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
-    std::int64_t target_ns = toNanos(client->tick()) + lead_ticks * k_tick_ns;
+    std::int64_t target_ns = toNanos(client->tick()) + stamp_ticks * k_tick_ns;
     // Projectiles are REMOTE entities: rendered from the authoritative
     // snapshots, not from the predicted world. The client predicts ~RTT ahead,
     // so stepping the host's projectiles forward through that window
@@ -2814,11 +2812,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         last_applied_snapshot_ns = snapshot_ns;
         pushMineSoundCues(mine_sound_edges.update(snapshot.deployables, snapshot.tick),
                           SoundOrigin::k_remote, nowNs(), spool.live_epoch_ns, spool.liveSounds());
-        // Lead resync: keep the predicted tick `lead_ticks` ahead of the
-        // freshest authoritative tick, clamped so a stall or clock drift
+        // Lead resync: keep the predicted tick at least `stamp_ticks` ahead of
+        // the freshest authoritative tick, clamped so a stall or clock drift
         // can't run it away.
-        target_ns = std::clamp(target_ns, snapshot_ns + lead_ticks * k_tick_ns,
-                               snapshot_ns + k_max_lead_ticks * k_tick_ns);
+        target_ns = std::clamp(target_ns, snapshot_ns + stamp_ticks * k_tick_ns,
+                               snapshot_ns + std::max(stamp_ticks, k_max_lead_ticks) * k_tick_ns);
     };
     // Server-liveness watchdog: snapshots normally arrive at 20 Hz, so ANY
     // stretch of k_server_timeout with zero datagrams means the host is gone
@@ -2996,7 +2994,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         local_sound_differ.reset();
                         input_history.clear();
                         smoother.reset();  // a (re)spawn is a teleport, not a correction
-                        target_ns = world_ns + lead_ticks * k_tick_ns;
+                        target_ns = world_ns + stamp_ticks * k_tick_ns;
                         link.send(player_info_msg);  // (re)announce our identity
                         if (local_id != k_unspawned_agent_id) {
                             std::printf("[net] spawned as agent %llu\n",
@@ -3139,7 +3137,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         std::int64_t const sample_ns = now_epoch_ns - decodePong(datagram);
                         if (sample_ns >= 0) {
                             rtt_ewma_ns = nextRttEwmaNs(rtt_ewma_ns, sample_ns);
-                            lead_ticks = inputLeadTicks(rtt_ewma_ns);
+                            stamp_ticks = stampTicksAfterSnapshot(rtt_ewma_ns);
                             session_view.setPing(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
                         }
                         break;
