@@ -1188,7 +1188,6 @@ cc_test(
     ],
     deps = [
         "//src/unbound/shell:session_datums",
-        "//src/unbound/shell:spawn_hold",
         "//unbound/common:angle",
         ":client_session",
         "//src/unbound/client:game_client",
