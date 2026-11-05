@@ -33,8 +33,8 @@
 #include "unbound/state/rules.hpp"
 
 // The datums the session threads and the render thread exchange: the requests the shell sends to a
-// session thread, and the SessionView every session thread publishes. Pure data; the threads that
-// fill and read them (app/session.hpp, app/session_view.hpp) are not needed to name them.
+// session thread, and the SessionView every session thread publishes. Pure data; the session
+// threads that fill them and the render thread that reads them are not needed to name them.
 namespace unbound {
 
 /// \brief Sent from the main thread to the physics thread to reset its state and reorient
