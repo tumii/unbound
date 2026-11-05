@@ -52,6 +52,7 @@ cc_library(
     hdrs = ["session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/session:session_sounds",
         "//src/unbound/session:session_feed",
         ":live_profile",
         ":step_timing_scopes",
@@ -117,7 +118,6 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/game:arm",
         "//unbound/game:match_phase",
-        "//unbound/kinematics:projectile",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",

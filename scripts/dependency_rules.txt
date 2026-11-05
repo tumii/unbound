@@ -489,6 +489,7 @@ session -> audio
 session -> game
 session -> kinematics
 session -> net
+session -> physics
 session -> profile
 session -> render:api
 session -> render:ended_round
