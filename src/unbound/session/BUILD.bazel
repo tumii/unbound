@@ -472,3 +472,14 @@ cc_library(
         "//unbound/common:units",
     ],
 )
+
+cc_library(
+    name = "hosting",
+    srcs = ["hosting.cpp"],
+    hdrs = ["hosting.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/platform:socket",
+        "//src/unbound/replay:recording_session",
+    ],
+)

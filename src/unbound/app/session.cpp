@@ -55,6 +55,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/host_port_mapping.hpp"
+#include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_replay.hpp"
@@ -503,23 +504,6 @@ PlayerScore tutorScoreRow() {
 }
 
 namespace {
-/// \brief Prints the one-line "[net] hosting on udp/<port>; LAN addresses: a, b" banner
-///  , for both host paths (--host and --serve).
-/// \detail "none found" when platform::localIpv4Addresses() is empty (a sandbox, or an
-///   unreachable OS query) -- the port still listens, this is diagnostic only.
-void printHostingBanner(std::uint16_t port) {
-    std::vector<std::string> const addresses = platform::localIpv4Addresses();
-    std::string lan_text = "none found";
-    if (!addresses.empty()) {
-        lan_text.clear();
-        for (std::size_t i = 0; i < addresses.size(); ++i) {
-            if (i != 0) lan_text += ", ";
-            lan_text += addresses[i];
-        }
-    }
-    std::printf("[net] hosting on udp/%u; LAN addresses: %s\n", port, lan_text.c_str());
-}
-
 /// \brief Everything a GameHost-backed session thread (dedicated or listen host) owns that a
 ///   server command may read or change.
 struct HostCommandTarget {

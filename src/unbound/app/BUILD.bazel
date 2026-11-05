@@ -62,6 +62,7 @@ cc_library(
         "//unbound/profile:thread_profile",
         "//src/unbound/world:team_palette",
         "//src/unbound/session:host_port_mapping",
+        "//src/unbound/session:hosting",
         "//src/unbound/session:session_tuning",
         "//src/unbound/shell:killcam",
         "//src/unbound/shell:spawn_hold",

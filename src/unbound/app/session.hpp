@@ -11,6 +11,7 @@
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/session/hosting.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
@@ -57,20 +58,6 @@ namespace unbound {
 // toRenderVec3i (the render/trail boundary crossing helper) lives in
 // common/vec3.hpp, alongside common/units.hpp's other typed->untyped crossings --
 // render/suit_render.cpp needs it too, and render must never depend on app.
-
-/// \brief What a serving session advertises to server browsers (the Play tab's query;
-///   answered out-of-band at the transport, see UdpChannel::setQueryResponder).
-struct ServeSettings {
-    std::string server_name;
-    std::string map_name;
-    int max_players = 8;
-    /// Whether joiners may use the 2D slice view (false for `server_clamp = "no_slice"`);
-    /// handed to GameHost::setSliceViewAllowed and the listen host's own SessionInfo.
-    bool slice_view_allowed = true;
-    /// The served session's replay recording: auto-record, fidelity, ring
-    /// (ignored by runDedicatedServer, which has no ring) and the replays directory.
-    replay::Settings replay;
-};
 
 /// \brief The dedicated headless server -- the `--serve` runnable and the config panel's
 ///   Serve tab: the PURE authoritative side (no ego, no window; bots + joiners served over
