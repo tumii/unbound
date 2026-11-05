@@ -136,6 +136,7 @@ struct RebuildMatch {
     SoundSceneQueue scene_queue;
 };
 
+// ISSUE 26-11-05-12 The rebuild-recording smoke passes without the fix it guards
 TEST(RebuildRecordingSmokeTest, AHighlightOfTheRebuiltWorldStartsAndItsAwardIsReplayable) {
     RebuildMatch match;
     (void)match.run(SpawnBotsCommand{.team = 1, .count = 1, .suit = std::nullopt});

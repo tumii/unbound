@@ -1,4 +1,4 @@
-Next: D3, O2
+Next: D4, O2
 
 # Playtest findings 11-04 series
 
@@ -8,6 +8,7 @@ Plans: PLAN-unique-round-ids, PLAN-settled-mine-linger (lane A, in that order); 
 
 - D1: All five plans run in the order above, two lanes at once; settled-mine-linger waits for unique-round-ids as its Sequencing asks.
 - D2: No art critic in this series: none of the five plans changes render, HUD, menus, maps, models or effects.
+- D3: Rebuild-restarts-recording merged with a smoke that does not tell the rebuilt buffer from the mixed one (issue 26-11-05-12); the host_commands and client tests guard the regression.
 
 ## Open points (O)
 
@@ -35,4 +36,14 @@ The joiner's reconstructor drops a settled hover mine 1 s after it settled when 
 MERGED 367e8c3, 602 unit + 2 smoke.
 Checklist: touched STATUS (remote rounds bullet); unchanged issues (none opened or closed); touched PLAYTEST (P-NET-36); unchanged KEYS (no bindings); unchanged MAP (headers changed in place); plan deleted; worktree and branch removed; no journals.
 
+### PLAN-rebuild-restarts-recording
+Every same-map world rebuild (restart, mode change, change to the current map) restarts the recording and the live buffer on the host, and a joiner's same-name map-change Welcome does the same, so highlights and rewind never mix two worlds. Reviewer: must-fix was a missing test of the client half; one contract round (client_session.hpp Doxygen restated, two client tests, smoke lengthened) closed it and did not count against the budget. The smoke still passes without the fix (issue 26-11-05-12, nit).
+MERGED a64a5cb, 603 unit + 2 smoke.
+Checklist: touched STATUS (replay bullet); touched issues (26-11-05-12 filed, link in the smoke test); touched PLAYTEST (P-HUD-35); unchanged KEYS (no bindings); touched MAP (recording_session, session_replay); plan deleted; worktree and branch removed; no journals.
+
 ## Points of attention
+
+- Plans' test contracts left out cases their acceptance criteria name (the joiner half of rebuild-restarts-recording); the reviewer caught it, but the planner's ready checklist could cross-check criteria against the contract.
+- Two plan smokes named subjects the code cannot provide (the ego after a bodiless rebuild, a second joiner on one LoopbackLink); testers substituted equivalents. Smoke text in plans should be checked against the harness.
+- Agent smokes are rarely shown to fail without the fix (the tester cannot revert `.cpp` files); a smoke written to discriminate still did not. A plan could name the discriminating condition explicitly.
+- Testers serialize behind each other because only one non-isolated agent runs at a time; with five small plans, the tester/reviewer queue, not the coders, set the pace.
