@@ -29,7 +29,7 @@ inline constexpr int k_max_ui_scale_percent = 200;
 // player_name / player_color / effect_color are join-time METADATA (never
 // 100 Hz sim state): announced at join and broadcast via the host's roster,
 // so every screen shows the same names/colors. A config-menu edit re-announces
-// it live, mid-session (main.cpp's identity_buffer -> session.hpp's
+// it live, mid-session (main.cpp's identity_buffer -> shell/session_datums.hpp's
 // IdentityRequest) -- no restart or reconnect needed. Custom loadouts will
 // join this struct the same way.
 struct GameConfig {
@@ -909,7 +909,7 @@ std::string configSchemaJson();
 GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
 
 /// \brief `GameConfig::player_uid`'s on-disk hex text -> the 64-bit value the wire carries
-///   (unbound/state/agent_identity.hpp `AgentIdentity::uid`, app/session.hpp
+///   (unbound/state/agent_identity.hpp `AgentIdentity::uid`, shell/session_datums.hpp
 ///   `PlayerIdentity::uid`).
 /// \detail Empty or not valid hex (e.g. a hand-edited config) yields 0 -- "no stable identity" --
 ///   never a thrown error: a bad config value must not block a join.

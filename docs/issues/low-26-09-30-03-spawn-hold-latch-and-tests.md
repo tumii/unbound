@@ -1,7 +1,7 @@
 # Spawn-hold latch in menus and kill-cam test gaps
 
 Area: hud/ui
-Where: spawn-hold release latch in src/unbound/app (main.cpp / session.cpp); killcam_smoke_test; config menu test
+Where: spawn-hold release latch in src/unbound/app/main.cpp and the session thread mains; killcam_smoke_test; config menu test
 
 One unit of work: spawn-hold latch in menus and kill-cam test gaps. Done when every item below is fixed or explicitly decided, and tests cover the changed behaviour where practical.
 

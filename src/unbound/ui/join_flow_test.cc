@@ -248,7 +248,7 @@ TEST(JoinFlowTest, TheMapKeyPreservesOnlyWhenThereIsABodyToPreserve) {
 // The spectator camera set belongs to a deliberate watch alone. A funnel step
 // still owed is bodiless too, but must land on the map screen instead --
 // this is a distinct fact from is_spectator
-// (see session.hpp's LocalPlayerView / ui/bodiless_kind.hpp).
+// (see shell/session_datums.hpp's LocalPlayerView / ui/bodiless_kind.hpp).
 TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
     EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_watching));
     EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_owed));

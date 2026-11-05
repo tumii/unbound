@@ -1119,8 +1119,8 @@ TEST(TutorialCourseSimTest, WithoutTheFirstGroupWalkingRightStopsAtTheSecondBloc
 // -- Finding 6 add-on: bossLoadout()'s grenade spec actually reaches a thrown projectile --------
 // (tutorial/boss.hpp's bossInput only decides WHEN to throw -- world_step.cpp's arm-launch
 // path is what reads AgentSpawn::arm_weapon, so this is the integration check that the sticky/
-// kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.spawn.arm_weapon =
-// armWeapon(loadout)) through to the spawned ProjectileState.)
+// kinetic throwable bossLoadout() carries survives spawn (rules/spawn_state.cpp's
+// state.spawn.arm_weapon = armWeapon(loadout)) through to the spawned ProjectileState.)
 TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjectile) {
     WorldState world;
     PlayerState boss = makeEgo(0.0, 20000.0);

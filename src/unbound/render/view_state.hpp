@@ -77,7 +77,7 @@ struct PlaybackView {
 };
 
 // The client's measured round-trip time to the server, published by the
-// session thread's ping/pong probe (see session.cpp) for the HUD readout.
+// session thread's ping/pong probe (see session/client_session.cpp) for the HUD readout.
 // available=false means "no sample yet" or "not networked" -- distinct
 // from an honest 0ms sample -- so the HUD can show "local" instead.
 struct NetworkPing {

@@ -201,8 +201,8 @@ cc_test(
 
 # Smoke test: a full server+client session over a LATENCY-BEARING
 # LoopbackLink, driving the real game-event wire (net:game_events over net:reliable_stream) into the
-# reconstructor exactly like app/session.cpp's client thread -- needs server:game_server (a real
-# GameServer to fire from) on top of the unit test's own deps.
+# reconstructor exactly like session/client_session.cpp's client thread -- needs
+# server:game_server (a real GameServer to fire from) on top of the unit test's own deps.
 cc_test(
     name = "remote_projectile_reconstructor_smoke_test",
     srcs = ["remote_projectile_reconstructor_smoke_test.cc"],

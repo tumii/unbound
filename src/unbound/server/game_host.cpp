@@ -863,7 +863,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 PlayerState spawn = m_spawn_factory(request.loadout, point.x_mm, point.y_mm);
                 if (!joiner->agent_id) {
                     // The identity (and its uid, if any) usually arrives before the
-                    // first spawn request -- see app/session.cpp's join order --
+                    // first spawn request -- see session/client_session.cpp's join order --
                     // but a uid learned later still attaches via k_player_info below.
                     std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
                     stale_uid_twin = staleUidTwin(peer, uid);
