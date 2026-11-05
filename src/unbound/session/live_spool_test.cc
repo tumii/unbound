@@ -274,5 +274,32 @@ TEST(PublishLiveOrSpooledTest, AReleaseWhileNoKillCamRunsChangesNothing) {
     EXPECT_FALSE(rig.spool.state.clock.has_value());
 }
 
+// A live clear whose refill starts where the old buffer started still re-reads the first tick.
+TEST(PublishLiveOrSpooledTest, ALiveClearWithAnUnchangedStartRereadsTheRewindFirstTick) {
+    Rig rig(/*live_buffer=*/true);
+    rig.play();
+    rig.step();
+    ASSERT_NE(rig.replay.liveReader(), nullptr);
+    NanosecondI64 const old_start = rig.replay.liveReader()->start();
+    TickPoint const old_first = rig.replay.liveReader()->worldAt(old_start).tick;
+    ASSERT_EQ(rig.published().rewind_first_tick, std::optional<TickPoint>(old_first));
+
+    rig.replay.clearLive();
+    TickPoint const new_first = old_first + NanosecondI64{1'000'000'000 * ns};
+    for (std::int64_t n = 0; n < 40; ++n) {
+        WorldState w = worldAt(n);
+        w.tick = new_first + NanosecondI64{n * 1'000'000 * ns};
+        rig.replay.serverTick(w, nullptr, {});
+    }
+    ASSERT_NE(rig.replay.liveReader(), nullptr);
+    EXPECT_QUANTITY_EQ(old_start, rig.replay.liveReader()->start())
+        << "the case needs a refill that starts where the old buffer did";
+    ASSERT_EQ(rig.replay.liveReader()->worldAt(old_start).tick, new_first);
+
+    rig.step();
+
+    EXPECT_EQ(rig.published().rewind_first_tick, std::optional<TickPoint>(new_first));
+}
+
 }  // namespace
 }  // namespace unbound
