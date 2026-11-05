@@ -537,6 +537,53 @@ cc_test(
     ],
 )
 
+# resetAgent keeps an agent's round ids unique across its bodies.
+cc_test(
+    name = "round_ids_test",
+    srcs = ["round_ids_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: a joiner's rounds before and after a respawn carry different ids and both end.
+cc_test(
+    name = "round_ids_smoke_test",
+    srcs = ["round_ids_smoke_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/client:remote_projectile_reconstructor",
+        "//src/unbound/net",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "snapshot_parts_test",
     srcs = ["snapshot_parts_test.cc"],
