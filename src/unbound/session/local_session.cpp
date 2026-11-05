@@ -6,12 +6,10 @@
 #include <cstddef>
 #include <cstdio>
 #include <deque>
-#include <exception>
 #include <map>
 #include <optional>
 #include <string>
 #include <thread>
-#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -30,6 +28,7 @@
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/correction_smoother.hpp"
 #include "src/unbound/session/live_profile.hpp"
+#include "src/unbound/session/local_commands.hpp"
 #include "src/unbound/session/local_death.hpp"
 #include "src/unbound/session/local_respawn.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
@@ -50,7 +49,6 @@
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/score_rules.hpp"
-#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -313,11 +311,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, std::move(text)},
                         nowNs(), &chat_ring, &session_view);
     };
-    auto const rebuild_local_world = [&] {
-        server.resetWorld(
-            *active_map,
-            botsOnlyWorld(*active_map, session_constraint, bot_rng,
-                          resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold));
+    auto const refresh_after_rebuild = [&] {
         session_view.resetRounds();
         session_view.clearMatchSummaries();
         scheduled_explosions.clear();
@@ -330,94 +324,24 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             SessionInfo{!session_constraint.clamped(), respawn_delay_s, 0.0, loaded_map_name},
             mode_rules.team_count);
     };
-    auto const add_local_bots = [&](std::vector<BotEntry> entries) {
-        std::vector<PlayerState> const bodies =
-            spawnBots(*active_map, Slice{}, session_constraint, bot_rng, entries, bot_spawn_hold,
-                      occupiedBy(server.state()));
-        for (std::size_t i = 0; i < bodies.size(); ++i) {
-            entries[i].agent_id = server.addAgent(bodies[i]);
-            if (entries[i].team != 0) (void)server.assignTeam(entries[i].agent_id, entries[i].team);
-            bot_roster.push_back(entries[i]);
-        }
-    };
-    auto const force_local_move = [&](std::string line) {
-        session_team = server.teamOf(k_ego_agent_id);
-        session_view.setForcedTeamMoves(++forced_team_moves);
-        local_server_line(std::move(line));
-    };
+    LocalCommandTarget command_target{server,           bot_roster,       owned_map,
+                                      active_map,       loaded_map_name,  mode_rules,
+                                      configured_rules, ctf_overtime_min, session_constraint,
+                                      bot_rng,          bot_spawn_hold};
     auto const execute_local_command = [&](ServerCommand const& server_command) {
-        std::visit(
-            [&](auto const& command) {
-                using Command = std::decay_t<decltype(command)>;
-                if constexpr (std::is_same_v<Command, ChangeMapCommand>) {
-                    try {
-                        GameMap new_map =
-                            loadMap(platform::resolveRuntimePath(mapPathForStem(command.stem)));
-                        owned_map = std::move(new_map);
-                        active_map = &*owned_map;
-                        loaded_map_name = mapPathForStem(command.stem);
-                        // ISSUE 26-11-03-14 Local executor's vote paths have no test
-                        if (command.mode) {
-                            mode_rules = rulesForCommandedMode(*command.mode, configured_rules,
-                                                               ctf_overtime_min);
-                            server.setModeRules(mode_rules);
-                            server.assignSpectator(k_ego_agent_id);
-                            session_team = k_spectator_team;
-                            watching_by_choice = false;
-                            session_view.setModeChanges(++mode_changes);
-                        }
-                        rebuild_local_world();
-                        std::printf("[session] map changed to %s\n", command.stem.c_str());
-                    } catch (std::exception const& e) {
-                        local_server_line("failed to load " + command.stem + ": " + e.what());
-                    }
-                } else if constexpr (std::is_same_v<Command, RestartCommand>) {
-                    rebuild_local_world();
-                } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                    mode_rules =
-                        rulesForCommandedMode(command.kind, configured_rules, ctf_overtime_min);
-                    server.setModeRules(mode_rules);
-                    server.assignSpectator(k_ego_agent_id);
-                    session_team = k_spectator_team;
-                    watching_by_choice = false;
-                    session_view.setModeChanges(++mode_changes);
-                    rebuild_local_world();
-                } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
-                    bool truncated = false;
-                    std::size_t const present = bot_roster.size();
-                    add_local_bots(withinBotCap(newBotEntries(command), present, &truncated));
-                    if (truncated) local_server_line(botLimitLine(present));
-                } else if constexpr (std::is_same_v<Command, KickCommand>) {
-                    auto const entry = rosterEntry(&bot_roster, command.agent_id);
-                    if (command.agent_id != k_ego_agent_id && entry != bot_roster.end()) {
-                        server.removeAgent(command.agent_id);
-                        bot_roster.erase(entry);
-                    }
-                } else if constexpr (std::is_same_v<Command, SpectateCommand>) {
-                    if (command.agent_id == k_ego_agent_id) {
-                        server.assignSpectator(k_ego_agent_id);
-                        watching_by_choice = true;
-                        force_local_move("you were moved to spectators");
-                    }
-                } else if constexpr (std::is_same_v<Command, MoveTeamCommand>) {
-                    auto const entry = rosterEntry(&bot_roster, command.agent_id);
-                    if (entry != bot_roster.end()) {
-                        suit::SuitType const suit = entry->suit;
-                        bot_roster.erase(entry);
-                        server.removeAgent(command.agent_id);
-                        add_local_bots({BotEntry{0, command.team, suit}});
-                    } else if (command.agent_id == k_ego_agent_id &&
-                               server.assignTeam(k_ego_agent_id, command.team)) {
-                        watching_by_choice = false;
-                        force_local_move("you were moved to " + teamDisplayName(command.team));
-                    }
-                } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
-                    if (!server.forfeit(command.agent_id)) {
-                        local_server_line(std::string(k_forfeit_refused_line));
-                    }
-                }
-            },
-            server_command);
+        LocalCommandOutcome const outcome = executeLocalCommand(command_target, server_command);
+        if (outcome.mode_changed) {
+            session_team = k_spectator_team;
+            watching_by_choice = false;
+            session_view.setModeChanges(++mode_changes);
+        }
+        if (outcome.world_rebuilt) refresh_after_rebuild();
+        if (outcome.ego_forced) {
+            watching_by_choice = outcome.ego_watching;
+            session_team = server.teamOf(k_ego_agent_id);
+            session_view.setForcedTeamMoves(++forced_team_moves);
+        }
+        for (std::string const& line : outcome.lines) local_server_line(line);
     };
 
     auto next_tick = std::chrono::steady_clock::now();
@@ -553,33 +477,14 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             if (auto* line = std::get_if<ChatLine>(&result)) {
                 publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             } else if (auto* reply = std::get_if<CommandReply>(&result)) {
-                if (reply->command && std::holds_alternative<RecordCommand>(*reply->command)) {
-                    reply->lines = {"local play does not record"};
-                    reply->command.reset();
-                } else if (reply->command &&
-                           (std::holds_alternative<ReadyCommand>(*reply->command) ||
-                            std::holds_alternative<ForceReadyCommand>(*reply->command))) {
-                    reply->lines = {"local play starts without ready"};
-                    reply->command.reset();
-                } else if (auto* call = reply->command
-                                            ? std::get_if<CallVoteCommand>(&*reply->command)
-                                            : nullptr) {
-                    reply->lines = {"vote passed: " + call->question};
-                    reply->command =
-                        std::visit([](auto const& proposal) -> ServerCommand { return proposal; },
-                                   call->proposal);
-                } else if (reply->command &&
-                           std::holds_alternative<CastVoteCommand>(*reply->command)) {
-                    reply->lines = {"no vote is running"};
-                    reply->command.reset();
-                }
-                for (std::string const& text : reply->lines) {
+                CommandReply local_reply = localCommandReply(std::move(*reply));
+                for (std::string const& text : local_reply.lines) {
                     publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, text},
                                     nowNs(), &chat_ring, &session_view);
                 }
-                if (reply->command) {
+                if (local_reply.command) {
                     pending_commands.push_back(
-                        PendingCommand{k_ego_agent_id, std::move(*reply->command)});
+                        PendingCommand{k_ego_agent_id, std::move(*local_reply.command)});
                 }
             }
         }
