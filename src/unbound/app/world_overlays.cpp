@@ -88,7 +88,8 @@ std::vector<OverlayBeamGeometry> buildAgentBeams(WorldOverlayInputs const& input
             castMarkerLaser(world, *inputs.map, agent.spawn.agent_id, eyePoint(agent),
                             aimDirFromViewAngles(agent), k_marker_laser_range_mm);
         beams.push_back(OverlayBeamGeometry{
-            toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick, BodyMotion{},
+            toRenderMm(wristLaserPoint(agent, weaponAimOf(agent, inputs.constraint.plane),
+                                       world.tick, BodyMotion{},
                                        presentationIn(inputs, agent.spawn.agent_id))),
             toRenderMm(hit.end), agent.spawn.agent_id, agent.spawn.team_id, hit.hit});
     }
