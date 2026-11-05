@@ -1168,6 +1168,8 @@ cc_binary(
         ":replay_thread",
         ":screenshot_writer",
         ":session",
+        "//src/unbound/session:dedicated_server",
+        "//src/unbound/session:hosting",
         "//src/unbound/session:session_feed",
         ":shell_panels",
         "//src/unbound/session:sound_feed",
@@ -1267,7 +1269,8 @@ cc_binary(
     deps = [
         ":cli_args",
         "//src/unbound/config:loadout_config",
-        ":session",
+        "//src/unbound/session:dedicated_server",
+        "//src/unbound/session:hosting",
         "//src/unbound/shell:view_policy",
         "//src/unbound/config",
         "//src/unbound/physics:types",

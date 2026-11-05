@@ -489,6 +489,8 @@ session -> audio
 session -> game
 session -> kinematics
 session -> net
+# The dedicated server answers the minimap watch queries.
+session -> overview
 session -> physics
 # hosting prints the LAN addresses; host_commands and dedicated_server resolve runtime map paths.
 session -> platform

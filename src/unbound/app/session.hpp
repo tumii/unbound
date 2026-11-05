@@ -42,9 +42,9 @@ namespace unbound {
 // tiny types they exchange with the render thread. main.cpp keeps only the
 // app shell (SDL/ImGui window, input sampling, the render loop); everything
 // here is SDL-free, so a session can eventually be driven headlessly. Session
-// tuning constants (k_simulated_ping_ms, k_snapshot_hz, client lead, ...) live
-// at the top of session.cpp; folding them into GameConfig is tracked in
-// ISSUE 26-07-03-00.
+// tuning constants (k_simulated_ping_ms, client lead, ...) live at the top of
+// session.cpp and k_snapshot_hz in session/session_tuning.hpp; folding them into
+// GameConfig is tracked in ISSUE 26-07-03-00.
 
 /// \brief The k_spawn_request a joining client sends for `respawn`: `loadout = respawn.loadout`,
 ///   `x_mm` = the initial state's body x (rounded to mm, as toMillimeters), `y_mm` = 0 when
@@ -58,56 +58,6 @@ namespace unbound {
 // toRenderVec3i (the render/trail boundary crossing helper) lives in
 // common/vec3.hpp, alongside common/units.hpp's other typed->untyped crossings --
 // render/suit_render.cpp needs it too, and render must never depend on app.
-
-/// \brief The dedicated headless server -- the `--serve` runnable and the config panel's
-///   Serve tab: the PURE authoritative side (no ego, no window; bots + joiners served over
-///   UDP -- the first step toward full client/server separation).
-/// \detail `session_constraint` is the served session's clamp (default free heading),
-///   applied to the world and announced to joiners. `respawn_delay_s`
-///   (GameConfig::respawn_delay_s) and `spawn_reservation_distance_m`
-///   (GameConfig::spawn_reservation_distance_m) are captured once, like `mode_rules`, and
-///   announced the same way (k_session_info) so every joiner's respawn countdown/picker
-///   refusal matches. `bots`/`bot_team` (GameConfig::bots/bot_team) are plumbed to spawnBots,
-///   with bot_team resolved against mode_rules.team_count here (spawnBots itself is dumb about
-///   modes) -- NOT a ModeRules option; they seed the session's bot roster
-///   (seedBotRoster(bots, bot_team clamped to [0, k_max_teams], k_ego_agent_id + 1)); every
-///   rebuild places each entry on resolveBotTeam(its requested team, the running team_count),
-///   and the roster keeps the requested team. Drains
-///   `GameHost::takePendingCommands()` every loop and executes each command (run by
-///   any joiner): `/map` loads the resolved map, composes a fresh bots-only world from the
-///   roster and calls `GameHost::changeMap`, which re-Welcomes every joiner bodiless on it (a
-///   load failure is logged, answered privately to the sender and changes nothing); `/restart`
-///   and `/mode` rebuild on the active map the same way (`/mode` first applies rulesFor(kind)
-///   keeping the configured friendly_fire and flag_return_s, with `ctf_overtime_min`
-///   (GameConfig::ctf_overtime_min) as overtime_min when the new mode is ctf, and finishes with
-///   `GameHost::resetTeamsForNewMode`); `/bot spawn` places and adds bots (GameHost::addBot) and
-///   appends them to the roster, but never past k_max_bots: when the roster fills up first, only
-///   the bots that fit are added and the sender privately gets "bot limit is 32 (<n> present)"
-///   with n the roster size before the command; `/kick`, `/spec` and `/team` go through
-///   `GameHost::kickAgent`/`forceSpectate`/`forceTeam` (a bot's `/team` is a kick plus one
-///   same-suit bot on the new team). `GameHost::setCommandSessionFacts` is refreshed after every
-///   roster or map change. `map`'s own copy is used only to build the FIRST world -- from then on
-///   this thread reads its own freshly loaded copy for spawn placement. Blocks forever; terminate
-///   the process to stop. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right
-///   after `port` is bound; since this function only returns by
-///   process termination, that mapping is released on a clean stop but not on a kill/Ctrl-C
-///   (there is no signal handler on this path today) -- it then simply expires with its lease.
-///   Replay recording: a server-role replay::RecordingSession over
-///   `serve_settings.replay` with `ring` forced off. GameHost::setRecordFeed(true) runs before the
-///   first tick; `beginMap(<stem of serve_settings.map_name>)` runs before the loop (so
-///   `record_on_start` opens the first file, and "[serve] recording replays to <dir> (<fidelity>)"
-///   is logged at start-up) and again after every `/map` that loaded; after every tick,
-///   `serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed())`. `/restart` and
-///   `/mode` keep the file. A RecordCommand starts recording ("recording to <name>", or
-///   "recording failed: <what>") or stops it ("saved <name>"; nothing when idle), answered
-///   privately to its sender and logged as "[serve] <line>". GameHost::setRecordingStatus is set
-///   at start and after every executed command. A file that cannot be created is logged as
-///   "[serve] recording failed: <what>" and leaves recording off.
-void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
-                        MovementConstraint session_constraint, ModeRules mode_rules,
-                        std::int32_t ctf_overtime_min, double respawn_delay_s,
-                        double spawn_reservation_distance_m, int bots, int bot_team,
-                        bool upnp_enabled);
 
 /// \brief Local single-player (with the simulated-ping client path, see session.cpp):
 ///   hosts the authoritative GameServer in-process and renders either it (ping 0) or a
@@ -146,7 +96,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   call places, `/restart` and `/mode` rebuild the bots-only world on the active map through
 ///   GameServer::resetWorld (`/mode` also applies rulesFor(kind) with the configured
 ///   friendly_fire/flag_return_s, overtime_min = `ctf_overtime_min` for ctf, and moves the ego to
-///   spectators), `/bot spawn` adds bots (capped at k_max_bots as runDedicatedServer describes),
+///   spectators), `/bot spawn` adds bots (capped at k_max_bots as runDedicatedServer
+///   (session/dedicated_server.hpp) describes),
 ///   `/kick` removes a bot, `/spec` and `/team` move the ego (a forced move: a private "you were
 ///   moved ..." line and `forced_team_moves` incremented) or replace a bot with a same-suit bot on
 ///   the new team. Local play does not record replays: a `/record` line that runChatCommand
@@ -229,24 +180,23 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   again on every `/map` command this session's chat accepts, alongside
 ///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
 ///   Every server command executes here exactly as runDedicatedServer
-///   describes, over the same roster; a forced `/spec` or `/team` of the host's own ego
-///   increments `LocalPlayerView::forced_team_moves`, and `/mode` republishes the new team_count.
-///   `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is bound:
-///   window close (`stop_token` requested) releases the mapping
-///   before this function returns.
-///   Replay recording as runDedicatedServer describes (log tag "net"), over
-///   `serve_settings.replay` including its ring, with k_ego_agent_id as the recorded viewer. Each
-///   new `replay_buffer` request (nullable: `nullptr` means no replay keys; request_id 0 and
-///   repeats are ignored) toggles recording (stop when recording, else start at the configured
-///   fidelity) or saves the ring, the result line ("recording to <name>", "saved <name>",
-///   "recording failed: <what>", or the ring's own refusal such as "replay ring is off") going to
-///   the host's own chat and the console. `SessionView::replay_status` is published every tick.
-///   Live spooling: with `live_buffer` in the replay settings the recording
-///   session keeps the whole map as a k_low live buffer. Every iteration that publishes ends by
-///   stepping a live/spooled state (`nextSpoolState` over the live reader's start, the buffer's
-///   head `liveHead()` and the wall time since the previous step) with the newest
-///   `playback_commands` entry (nullable: `nullptr` means no playback keys; request_id 0 and
-///   repeats are no command), "watching" being the published local view's own bodiless
+///   (session/dedicated_server.hpp) describes, over the same roster; a forced `/spec` or `/team` of
+///   the host's own ego increments `LocalPlayerView::forced_team_moves`, and `/mode` republishes
+///   the new team_count. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after
+///   `port` is bound: window close (`stop_token` requested) releases the mapping before this
+///   function returns. Replay recording as runDedicatedServer (session/dedicated_server.hpp)
+///   describes (log tag "net"), over `serve_settings.replay` including its ring, with
+///   k_ego_agent_id as the recorded viewer. Each new `replay_buffer` request (nullable: `nullptr`
+///   means no replay keys; request_id 0 and repeats are ignored) toggles recording (stop when
+///   recording, else start at the configured fidelity) or saves the ring, the result line
+///   ("recording to <name>", "saved <name>", "recording failed: <what>", or the ring's own refusal
+///   such as "replay ring is off") going to the host's own chat and the console.
+///   `SessionView::replay_status` is published every tick. Live spooling: with `live_buffer` in the
+///   replay settings the recording session keeps the whole map as a k_low live buffer. Every
+///   iteration that publishes ends by stepping a live/spooled state (`nextSpoolState` over the live
+///   reader's start, the buffer's head `liveHead()` and the wall time since the previous step) with
+///   the newest `playback_commands` entry (nullable: `nullptr` means no playback keys; request_id 0
+///   and repeats are no command), "watching" being the published local view's own bodiless
 ///   k_watching. Live: the live view is published as before, with an active PlaybackView
 ///   `{live, at_live, start = reader start, end = position = head, 100 %, not paused}` while
 ///   watching with a buffer, inactive otherwise. Spooled: the live reception, simulation and
