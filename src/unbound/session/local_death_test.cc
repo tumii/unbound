@@ -1,4 +1,4 @@
-#include "src/unbound/app/local_death.hpp"
+#include "src/unbound/session/local_death.hpp"
 
 #include <gtest/gtest.h>
 
