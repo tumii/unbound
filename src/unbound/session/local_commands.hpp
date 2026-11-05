@@ -1,0 +1,103 @@
+#pragma once
+
+// Local play's server commands: the executor over the in-process GameServer, and the local
+// answers to commands local play does not run.
+
+#include <cstdint>
+#include <optional>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/chat_commands.hpp"
+#include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/server_command.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/state/rules.hpp"
+
+namespace unbound {
+
+/// \brief Everything of local play's thread that a server command may read or change. Every
+///   reference member outlives the call; `active_map` points at `*owned_map` or at the map the
+///   thread was started on.
+struct LocalCommandTarget {
+    GameServer& server;
+    std::vector<BotEntry>& roster;         ///< the session's bot roster, requested teams
+    std::optional<GameMap>& owned_map;     ///< the copy a `/map` loaded, if any
+    GameMap const*& active_map;            ///< the map bodies are placed on
+    std::string& loaded_map_name;          ///< the active map's catalogue path (SessionInfo)
+    ModeRules& mode_rules;                 ///< the running rules
+    ModeRules const& configured_rules;     ///< the rules the session was started with
+    std::int32_t ctf_overtime_min;         ///< GameConfig::ctf_overtime_min
+    MovementConstraint const& constraint;  ///< the session clamp bots are placed under
+    std::mt19937& bot_rng;                 ///< the session's bot placement generator
+    NanosecondI64 spawn_hold;              ///< every new bot's spawn hold
+};
+
+/// \brief What one local command did that the thread must react to, applied in field order.
+struct LocalCommandOutcome {
+    bool mode_changed = false;       ///< the mode rules changed and the ego was made a spectator
+    bool world_rebuilt = false;      ///< `server.resetWorld` ran with a bots-only world
+    bool ego_forced = false;         ///< `/spec` or `/team` moved k_ego_agent_id
+    bool ego_watching = false;       ///< with ego_forced: the ego now watches by choice
+    std::vector<std::string> lines;  ///< server lines for the chat overlay, in order
+};
+
+/// \brief Executes one command against local play's in-process server.
+/// \pre target.active_map is non-null.
+/// \detail "Rebuild" means `server.resetWorld(*active_map, botsOnlyWorld(*active_map,
+///   constraint, bot_rng, resolvedRoster(roster, mode_rules.team_count), spawn_hold))` and
+///   `world_rebuilt`. "Mode" means `mode_rules = rulesForCommandedMode(kind, configured_rules,
+///   ctf_overtime_min)`, `server.setModeRules(mode_rules)`, `server.assignSpectator(
+///   k_ego_agent_id)` and `mode_changed`. "Add bots" means placing `entries` with
+///   spawnBots(*active_map, Slice{}, constraint, bot_rng, entries, spawn_hold,
+///   occupiedBy(server.state())), then for each placed body `server.addAgent`,
+///   `server.assignTeam(id, team)` when the entry's team is not 0 (its result ignored), and
+///   appending the entry with its new id to `roster`; entries spawnBots placed no body for are
+///   dropped.
+///   - ChangeMapCommand{stem, mode}: loads `resolveRuntimePath(mapPathForStem(stem))`.
+///     - On success: `owned_map` holds it, `active_map` points at it, `loaded_map_name =
+///       mapPathForStem(stem)`. With a mode (also one equal to the running mode), the mode
+///       steps. Then rebuild, and "[session] map changed to <stem>" is printed to stdout. No
+///       lines.
+///     - On a load failure (any std::exception): only the line "failed to load <stem>: <what>";
+///       nothing else changes.
+///   - RestartCommand: rebuild.
+///   - SetModeCommand{kind}: the mode steps, then rebuild.
+///   - SpawnBotsCommand: add bots for `withinBotCap(newBotEntries(command), roster.size())`. When
+///     any entry was cut, the line `botLimitLine(<roster size before>)`.
+///   - KickCommand{agent_id}: for an id with a roster entry that is not k_ego_agent_id,
+///     `server.removeAgent(agent_id)` and the entry is erased; otherwise nothing.
+///   - SpectateCommand{agent_id}: for k_ego_agent_id, `server.assignSpectator`, and `ego_forced`
+///     with `ego_watching` true and the line "you were moved to spectators"; for any other id
+///     nothing.
+///   - MoveTeamCommand{agent_id, team}:
+///     - for a roster bot, its entry is erased, `server.removeAgent(agent_id)` runs, and one bot
+///       of the same suit is added on `team` (under a new id, at the roster's end);
+///     - for k_ego_agent_id, when `server.assignTeam(k_ego_agent_id, team)` returns true,
+///       `ego_forced` with `ego_watching` false and the line "you were moved to " +
+///       teamDisplayName(team);
+///     - otherwise (a refused assignTeam, an id that is neither) nothing.
+///   - ForfeitCommand{agent_id}: when `server.forfeit(agent_id)` returns false, the line
+///     k_forfeit_refused_line; when it returns true, nothing more.
+///   - Every other command (record, ready, force ready, call vote, cast vote): nothing.
+///     localCommandReply keeps them from being queued.
+[[nodiscard]] LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target,
+                                                      ServerCommand const& command);
+
+/// \brief `reply` as local play answers it. Local play has no recording, no ready check and no
+///   other voter:
+///   - RecordCommand: lines {"local play does not record"}, no command.
+///   - ReadyCommand or ForceReadyCommand: lines {"local play starts without ready"}, no
+///     command.
+///   - CallVoteCommand: lines {"vote passed: " + question}, and the command becomes the vote's
+///     proposal (the same ChangeMap, Kick, Spectate or MoveTeam command).
+///   - CastVoteCommand: lines {"no vote is running"}, no command.
+///   - Any other command, or none: `reply` unchanged.
+///   In the four rewritten cases the reply's previous lines are replaced, not kept. Pure.
+[[nodiscard]] CommandReply localCommandReply(CommandReply reply);
+
+}  // namespace unbound
