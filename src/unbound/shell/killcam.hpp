@@ -53,7 +53,7 @@ inline constexpr NanosecondI64 k_killcam_shot_search_ns = 10'000'000'000 * ns;
 /// \brief How long after the death the fatal round's end event may enter the buffer: one
 ///   game-event batch period. A host sends its joiners the game events on the snapshot cadence
 ///   (20 Hz) but the kill as soon as it happens, so a joiner records the round's end up to one
-///   snapshot period after the kill; app/session.cpp asserts it equals that period.
+///   snapshot period after the kill; session/session_tuning.hpp asserts it equals that period.
 inline constexpr NanosecondI64 k_killcam_round_end_slack_ns = 50'000'000 * ns;
 
 /// \brief The playback speed, in percent, of an un-interacted kill-cam at recording time

@@ -3,7 +3,8 @@
 #include <cstdint>
 
 // A playback key press, as plain data: the replay thread (replay_thread.hpp)
-// and the live client and host threads (session.hpp) read it.
+// and the live client and host threads (session/client_session.hpp, session/host_session.hpp) read
+// it.
 namespace unbound {
 
 /// \brief Left/Right jump by this much recording time.
