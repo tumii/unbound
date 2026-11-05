@@ -1,7 +1,7 @@
 # Move session tuning constants into GameConfig
 
 Area: config/front-end
-Where: src/unbound/session/local_session.cpp (k_simulated_ping_ms; `k_client_lead_ticks` in the local session loop), session/session_tuning.hpp (k_snapshot_hz), src/unbound/app/session.cpp (the host and client constants), interp delay, correction-smoother knobs (session/correction_smoother.hpp)
+Where: src/unbound/session/local_session.cpp (k_simulated_ping_ms; `k_client_lead_ticks` in the local session loop), session/session_tuning.hpp (k_snapshot_hz), src/unbound/app/session.cpp (the client constants), interp delay, correction-smoother knobs (session/correction_smoother.hpp)
 
 Move the compile-time session tuning constants into `GameConfig`; done when they are configurable at run time (one issue reported twice, details unioned).
 
