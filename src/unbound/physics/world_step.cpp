@@ -73,13 +73,6 @@ std::int64_t steadyNs() {
 
 AgentInput const k_default_input{};
 
-/// \brief Whether `p` is a hover mine that has settled (its conversion into a mine deployable is
-///   due this tick).
-bool settledMine(ProjectileState const& p) {
-    return projectileBehavior(p) == weapon::ImpactBehavior::k_hover &&
-           p.live.motion == ProjectileMotion::k_hover;
-}
-
 /// \todo ISSUE 26-10-19-13 Late-action back-dating
 /// \brief Advances `round`, spawned late at its authored tick `from`, through every tick from
 ///   `from` up to but not including `to` (each step with that tick as its clock, against `solids`,
@@ -108,7 +101,7 @@ std::optional<ProjectileState> catchUpLateRound(ProjectileState round, TickPoint
                                                 .to = round.live.position,
                                                 .bounces = round.live.shockwave_hits.bounces});
         }
-        if (round.live.should_despawn || settledMine(round)) break;
+        if (round.live.should_despawn || settledHoverMine(round)) break;
     }
     sweeps_out.insert(sweeps_out.end(), sweeps.begin(), sweeps.end());
     return round;
@@ -497,7 +490,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
 
     for (ProjectileState& projectile : next.projectiles) {
-        if (projectile.live.should_despawn || settledMine(projectile)) continue;
+        if (projectile.live.should_despawn || settledHoverMine(projectile)) continue;
         Vec3<ExactSpeed> const v0 = projectile.live.velocity;
         projectile =
             stepProjectile(projectile, map, next.tick, constraint, solids, next.rubber_patches);
@@ -537,7 +530,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // no k_hover projectile is left standing past this point. Vector order, so minted ids ascend
     // in that same order.
     for (ProjectileState const& p : next.projectiles) {
-        if (!settledMine(p)) continue;
+        if (!settledHoverMine(p)) continue;
         if (events_out != nullptr) {
             events_out->despawns.push_back(DespawnEvent{next.tick, p.spawn.owner, p.spawn.id,
                                                         p.spawn.weapon, p.live.position});
@@ -545,7 +538,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.deployables.push_back(mineFromProjectile(p, next.next_deployable_id));
         ++next.next_deployable_id;
     }
-    std::erase_if(next.projectiles, settledMine);
+    std::erase_if(next.projectiles, settledHoverMine);
 
     std::int64_t const collisions_start_ns = steadyNs();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
