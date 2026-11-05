@@ -37,10 +37,11 @@
 #include "unbound/structure/structure_primitive.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
-// through the same beforeTick/server.tick()/afterTick sequence app/session.hpp's runPhysicsThread
-// uses. The ego is teleported (GameServer::resetAgent) into target zones, the jump and ski rules
-// use real input, and event-gated phases are driven by synthetic WorldStepEvents fed to afterTick
-// (only the event's presence matters to the director), except where a test says otherwise.
+// through the same beforeTick/server.tick()/afterTick sequence session/local_session.hpp's
+// runPhysicsThread uses. The ego is teleported (GameServer::resetAgent) into target zones, the jump
+// and ski rules use real input, and event-gated phases are driven by synthetic WorldStepEvents fed
+// to afterTick (only the event's presence matters to the director), except where a test says
+// otherwise.
 namespace unbound::tutorial {
 namespace {
 

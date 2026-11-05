@@ -13,8 +13,8 @@
 namespace unbound::app {
 
 // Modes, selected by argv:
-//   unbound-client               -> local single-player (with session.cpp's simulated ping)
-//   unbound-client --host        -> listen-server: play locally AND serve joiners
+//   unbound-client               -> local single-player (with session/local_session.cpp's simulated
+//   ping) unbound-client --host        -> listen-server: play locally AND serve joiners
 //   unbound-client --connect IP  -> join a host at IP (default port from the config)
 //   unbound-client --serve       -> dedicated headless server (no window, no local player)
 //   unbound-client --configure   -> browser config panel first; its start action decides

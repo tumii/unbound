@@ -22,9 +22,9 @@
 // Smoke test: the whole production pipeline for a remote railgun shot --
 // GameServer fires it, k_game_events over a reliable stream carries it across a LATENCY-BEARING
 // LoopbackLink exactly like a real session, and RemoteProjectileReconstructor -- fed only the
-// decoded events, the same way app/session.cpp's client thread feeds it -- must still surface a
-// k_rail_slug round at some point despite the delay. A remote railgun shot must show a beam
-// on a joined client.
+// decoded events, the same way session/client_session.cpp's client thread feeds it -- must still
+// surface a k_rail_slug round at some point despite the delay. A remote railgun shot must show a
+// beam on a joined client.
 namespace unbound {
 namespace {
 
@@ -59,7 +59,7 @@ TEST(RemoteProjectileReconstructorSmoke,
         link.advance();
 
         // Client side: unwrap the reliable stream and drain delivered event batches straight into
-        // the reconstructor -- exactly what app/session.cpp's client thread does with a
+        // the reconstructor -- exactly what session/client_session.cpp's client thread does with a
         // k_game_events datagram; the stream owes the acks.
         std::vector<std::vector<std::byte>> inner;
         for (auto& [from, dg] : link.client().receive())

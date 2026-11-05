@@ -3,9 +3,9 @@
 #include <cstdint>
 
 // Plain data, deliberately apart from the funnel algorithm that acts on it
-// (join_flow.hpp) and the session code that produces it (session.cpp), so
-// either can name it without pulling in the other. A body makes the value
-// moot -- every producer publishes k_owed then, and no consumer reads it.
+// (join_flow.hpp) and the session code that produces it (the thread mains in
+// //src/unbound/session), so either can name it without pulling in the other. A body makes the
+// value moot -- every producer publishes k_owed then, and no consumer reads it.
 namespace unbound::ui {
 
 /// The two reasons a session can be bodiless once LocalPlayerView::has_body is

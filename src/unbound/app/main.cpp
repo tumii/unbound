@@ -150,8 +150,8 @@
 // The concrete 2D (SDL_Renderer) / 3D (SDL_GPU) backend is a build-time choice
 // (see //src/unbound/render:backend); the shell never touches SDL_Renderer,
 // SDL_GPU, the cameras, the trails or the pick math -- the backend owns all of
-// that behind the Renderer seam. app/session.{hpp,cpp} holds the per-net-role
-// simulation threads; all three feed the same snapshot buffers, so this file is
+// that behind the Renderer seam. //src/unbound/session holds the per-net-role
+// simulation threads; all of them feed the same snapshot buffers, so this file is
 // identical for every mode.
 
 using namespace unbound::app;
@@ -798,7 +798,7 @@ int main(int argc, char** argv) {
     unbound::SnapshotBuffer<unbound::RespawnRequest> respawn_buffer;
     // Live identity update channel: the config menu publishes here on a
     // player_name/player_color/effect_color edit so the running session picks
-    // it up with no restart (see IdentityRequest in session.hpp).
+    // it up with no restart (see IdentityRequest in shell/session_datums.hpp).
     unbound::SnapshotBuffer<unbound::IdentityRequest> identity_buffer;
     // Movement-mode switch channel: the view toggle's sim-side half. Local play
     // and the listen-host both read it at their loop top and own their clamp; a
@@ -807,31 +807,31 @@ int main(int argc, char** argv) {
     unbound::SnapshotBuffer<unbound::ConstraintRequest> constraint_buffer;
     // Team-pick channel: the map/spawn screen publishes here; every session
     // path routes it to the authoritative server (see TeamRequest in
-    // session.hpp), which validates it against the mode's team count.
+    // shell/session_datums.hpp), which validates it against the mode's team count.
     unbound::SnapshotBuffer<unbound::TeamRequest> team_buffer;
     // Suicide channel (bind_respawn's "die and re-pick"): the kill is always the
     // authoritative server's, never a local body removal -- see SuicideRequest.
     unbound::SnapshotBuffer<unbound::SuicideRequest> suicide_buffer;
-    // Chat request channel (session.hpp's ChatRequest): the overlay publishes what the player
-    // typed; the session thread republishes the whole recent-lines ring (SessionView::chat) the
-    // server delivered back.
+    // Chat request channel (shell/session_datums.hpp's ChatRequest): the overlay publishes what the
+    // player typed; the session thread republishes the whole recent-lines ring (SessionView::chat)
+    // the server delivered back.
     unbound::SnapshotBuffer<unbound::ChatRequest> chat_buffer;
     // Voice request channel (session_datums.hpp's VoiceRequest): the voice menu's calls; the
     // session thread routes them through the server and shows and plays what comes back.
     unbound::SnapshotBuffer<unbound::VoiceRequest> voice_buffer;
-    // Replay key channel (session.hpp's ReplayRequest): F9/F10 presses for the host and client
-    // threads, which own the recording; local play has no reader.
+    // Replay key channel (shell/session_datums.hpp's ReplayRequest): F9/F10 presses for the host
+    // and client threads, which own the recording; local play has no reader.
     unbound::SnapshotBuffer<unbound::ReplayRequest> replay_buffer;
     unbound::SnapshotBuffer<unbound::app::TimeScale> time_scale_buffer;
     // Playback key channel (playback_command.hpp's PlaybackCommand): the speed and jump keys while
     // a replay plays, read by the replay thread, or while a live spectator watches with a rewind
     // buffer, read by the host or client thread.
     unbound::SnapshotBuffer<unbound::PlaybackCommand> playback_command_buffer;
-    // SPAWN NOW channel (session.hpp's SpawnReleaseRequest): releases the local
+    // SPAWN NOW channel (shell/session_datums.hpp's SpawnReleaseRequest): releases the local
     // body's hold-until-release through whichever session thread owns it.
     unbound::SnapshotBuffer<unbound::SpawnReleaseRequest> spawn_release_buffer;
-    // Kill-cam input channel (session.hpp's KillCamRequest): the camera/look/HUD interactions and
-    // the skip the host or client thread cannot see as playback commands.
+    // Kill-cam input channel (shell/session_datums.hpp's KillCamRequest): the camera/look/HUD
+    // interactions and the skip the host or client thread cannot see as playback commands.
     unbound::SnapshotBuffer<unbound::KillCamRequest> killcam_request_buffer;
     // Sounds are "rendered" on their own thread (like visuals): the session
     // threads push SoundEvents, this thread plays them. Started here, stopped
@@ -1514,8 +1514,8 @@ int main(int argc, char** argv) {
         // server delivered, fading out with age, plus the input field while it is open. Every
         // string here is player-authored, so it only ever reaches ImGui as TEXT.
         {
-            // Ages on the session's own steady_clock epoch (session.cpp's nowNs(), the convention
-            // `received_at_ns` is stamped in), never `now_ns`.
+            // Ages on the session's own steady_clock epoch (session/session_feed.hpp's nowNs(), the
+            // convention `received_at_ns` is stamped in), never `now_ns`.
             std::vector<unbound::ui::ChatOverlayLine> const chat_lines =
                 unbound::ui::chatOverlayLinesFrom(
                     *view->chat, roster, *view->stats, labels.chat_own_team, frame.epoch_now_ns,
@@ -1763,9 +1763,10 @@ int main(int argc, char** argv) {
             kind_volumes_buffer.publish(kind_volumes_of(config));
         }
 
-        // The match HUD view: every number is the server's own (session.cpp's MatchViewState);
-        // the app resolves the team colours and the banners from render/visuals.hpp (SDL), so it
-        // fills this part of the shell's frame in itself.
+        // The match HUD view: every number is the server's own (render/session_types.hpp's
+        // MatchViewState, from session/session_feed.hpp's makeMatchView); the app resolves the team
+        // colours and the banners from render/visuals.hpp (SDL), so it fills this part of the
+        // shell's frame in itself.
         auto const name_for = [&](std::uint64_t id) -> std::string {
             return unbound::shell::displayName(shell.assembly, roster, bots, id);
         };
