@@ -25,7 +25,7 @@ namespace unbound {
 ///   hosts the authoritative GameServer in-process and renders either it (ping 0) or a
 ///   predicting GameClient reconciling over a LoopbackLink.
 /// \detail `constraint_buffer` is the movement-mode switch channel (ConstraintRequest,
-/// shell/session_datums.hpp)
+///   shell/session_datums.hpp)
 ///   -- local play only; the host/client threads don't have one. The hit-marker seam
 ///   (HitConfirmation) and the ping/timing/roster/stats/chat/match/session-info values are
 ///   `SessionViewBuilder` fields, published together on
