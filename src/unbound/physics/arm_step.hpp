@@ -101,14 +101,18 @@ struct ArmStep {
 ///   - Throw release: `throw_refunded = armThrowRefunded(prev, tick.cooldown)`. Deciding:
 ///     `releases = armThrowGate(prev, tick.cooldown)` (the throw swing's crossing; never for the
 ///     grapple, never when `overcharged`). Applied: every late `k_arm_throw` is admitted when
-///     `item != k_grapple && !overcharged` and sets `releases`, also on a held body and also on a
-///     refund tick; the in-time one is admitted on `armThrowGate`; an empty list releases nothing.
+///     `item != k_grapple && !overcharged` and sets `releases`; that gate does not check that a
+///     release is pending, so a late throw is admitted on a held body and for a tick whose throw
+///     was already refunded, once overcharge has ended; the in-time one is admitted on
+///     `armThrowGate`; an empty list releases nothing.
 ///   - Output: `charge` is 0 on a cut tick, else `tick.charge`; `cooldown` is 0 on a refund tick,
 ///     else `max(tick.cooldown, weapon::describe(k_grapple).cooldown - cut_lag)` on a cut tick,
 ///     else `tick.cooldown`; `items_ready` is the running pouch count, plus the refunded item on a
 ///     refund tick, capped at `pouch.full_capacity`.
 ///   Takes and admits on `authored`.
 /// \todo ISSUE 26-11-03-22 overcharge refund leftovers (late throw after a refund)
+/// \todo ISSUE 26-11-05-08 A late arm commit is gated on this tick's refilled pouch, an in-time
+///   commit on the previous count
 [[nodiscard]] ArmStep takeArm(PlayerState const& prev, PlayerInputState const& input, bool held,
                               bool overcharged, bool melee_locks_weapons, PouchTick const& pouch,
                               AuthoredActions& authored);
