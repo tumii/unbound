@@ -56,25 +56,11 @@ h2 + .lead { margin-top:0; }
 .shot.small { aspect-ratio:5 / 1; }
 
 /* landing */
-.hero { display:grid; grid-template-columns:minmax(160px, 260px) 1fr; gap:2.5em; align-items:center;
-        padding:1em 0 2.5em; }
-.hero .logo svg { width:100%; height:auto; display:block; }
-.hero h1 { font-size:2.2em; margin:0 0 0.3em; }
-.hero p { font-size:1.1em; max-width:58ch; }
-.tldr { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:1em;
-        margin:0 0 2.5em; }
+.home-mark { width:260px; margin:3em auto 0; }
+.home-mark svg { display:block; width:100%; height:auto; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:1em 1.2em; }
 .card h3 { margin:0 0 0.4em; font-size:1.05em; color:var(--accent); font-family:var(--mono); }
 .card p { margin:0; color:#c6c6d6; }
-.facts { display:flex; flex-wrap:wrap; gap:2.5em; padding:1.2em 0; border-top:1px solid var(--line);
-         border-bottom:1px solid var(--line); margin-bottom:2em; }
-.facts div { font-family:var(--mono); }
-.facts strong { display:block; font-size:1.6em; color:var(--text); }
-.facts span { color:var(--dim); font-size:0.85em; }
-.goto { display:flex; gap:0.8em; flex-wrap:wrap; }
-.goto a { font-family:var(--mono); text-decoration:none; border:1px solid var(--line);
-          padding:0.6em 1em; border-radius:4px; background:var(--panel); }
-.goto a:hover { border-color:var(--accent); }
 
 /* topic pages: gameplay, equipment, engine, visuals */
 .topic { margin:0 0 2.8em; scroll-margin-top:4.5em; }
@@ -232,8 +218,6 @@ footer { max-width:1100px; margin:0 auto; padding:2em 16px; color:var(--dim); fo
   header.top { position:static; }
   nav.tabs { flex-basis:100%; }
   nav.tabs .push { margin-left:0; }
-  .hero { grid-template-columns:1fr; gap:1em; }
-  .hero .logo { max-width:180px; }
   .design-layout { grid-template-columns:minmax(0, 1fr); }
   .design-toc { position:static; flex-direction:row; flex-wrap:wrap; max-height:none; }
   .design-toc a.sub { padding-left:0.5em; }
@@ -261,34 +245,7 @@ html.embedded .wordmark { display:none; }
 <main>
 
 <!-- ================================================================ home -->
-<section class="page" id="page-home">
-  <div class="hero">
-    <div class="logo"><!--__LOGO_SVG__--></div>
-    <div>
-      <h1>A jetpack shooter with nothing holding you down.</h1>
-      <p><strong>Unbound</strong> is a fast, skill-first shooter in the lineage of
-        <em>Starsiege: Tribes</em>. Ski down slopes, burn your jets over the ridge, grab the flag
-        at 300&nbsp;km/h and lead your shots, because every round is a projectile that inherits
-        your speed.</p>
-      <p class="dim">It is a playable prototype: a 2D slice view and a 3D view on one shared
-        simulation, local, hosted or dedicated servers, a browser-based configure panel.</p>
-    </div>
-  </div>
-
-  <div class="facts">
-    <div><strong>100 Hz</strong><span>fixed-point simulation</span></div>
-    <div><strong>3</strong><span>suits: light, medium, heavy</span></div>
-    <div><strong><!--__SHEET_COUNT__--></strong><span>original design sheets</span></div>
-    <div><strong><!--__MILESTONE_COUNT__--></strong><span>milestones so far</span></div>
-  </div>
-
-  <div class="goto">
-    <a href="#gameplay">how it plays &rarr;</a>
-    <a href="#equipment">suits and weapons &rarr;</a>
-    <a href="#design">the original design &rarr;</a>
-    <a href="#blog">how it got here &rarr;</a>
-  </div>
-</section>
+<section class="page" id="page-home"><div class="home-mark"><!--__LOGO_MARK_SVG__--></div></section>
 
 <!-- ================================================================ gameplay -->
 <section class="page" id="page-gameplay">
