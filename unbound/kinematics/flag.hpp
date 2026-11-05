@@ -38,8 +38,8 @@ namespace unbound {
 ///   suit's own velocity change this tick with gravity's own `g * dt` removed whenever the caller's
 ///   `accel` actually carried gravity at full, uncancelled strength that tick -- the caller passes
 ///   the full change, unmodified, whenever gravity was instead already cancelled or partly
-///   cancelled by a ground/attach reaction or an outright jetting cancel (physics/physics_world.hpp
-///   step()'s own doc names exactly which states those are). Zero `velocity` and zero
+///   cancelled by a ground/attach reaction or an outright jetting cancel (physics/agent_drive.hpp
+///   `flagCarryLoad`'s doc names exactly which states those are). Zero `velocity` and zero
 ///   `dv_non_gravity` give zero. The result always opposes `dv_non_gravity` and `velocity`; its
 ///   magnitude never exceeds `|dv_non_gravity| + c |v|^2 dt`. Pure.
 [[nodiscard]] inline Vec3<Speed> flagCarryVelocityCorrection(KilogramF64 suit_mass,

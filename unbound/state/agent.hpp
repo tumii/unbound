@@ -94,12 +94,13 @@ struct AgentBody {
     std::int32_t ski_lock_drain_millis = 0;
     /// Fixed-point remainder of the flat per-tick jet drain, same scale as
     /// `ski_lock_drain_millis` but its own accumulator, so the pool reaches exactly 0 -- the zero
-    /// the initiate/continue split in physics_world.hpp's `step()` relies on.
+    /// the initiate/continue split of `jetEngaged` (physics/agent_drive.hpp) relies on.
     std::int32_t jet_drain_millis = 0;
     /// Whether this tick's step() actually applied jet thrust -- doubles as the "was jetting last
-    /// tick" bit `step()`'s initiate/continue split reads: a tick that CONTINUES an already-firing
-    /// burn only needs `energy > 0`, while a tick that would INITIATE a fresh one needs a full
-    /// `k_jet_initiate_ms` worth of energy at the suit's own drain rate (physics_world.hpp).
+    /// tick" bit `jetEngaged`'s initiate/continue split reads: a tick that CONTINUES an
+    /// already-firing burn only needs `energy > 0`, while a tick that would INITIATE a fresh one
+    /// needs a full `k_jet_initiate_ms` worth of energy at the suit's own drain rate
+    /// (physics/agent_drive.hpp).
     bool jetting = false;
     /// The unit direction of this tick's jet thrust (the way it pushes the body), on the
     ///   k_attach_normal_scale grid, or zero when `jetting` is false. step() writes
