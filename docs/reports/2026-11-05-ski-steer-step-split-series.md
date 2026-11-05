@@ -1,6 +1,6 @@
 # Ski steer and step-split series (2026-11-05)
 
-Next: D18, O5
+Next: D21, O5
 
 Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `PLAN-step-split-5-action-ledger.md` (sequential: every plan edits `physics/` sim files the next one needs). Added on the developer's word mid-run: the session-split series from `PLAN-session-split-0-package.md`, with `PLAN-session-input-lead.md` before its plan 1, run as a second lane beside the step-split lane (files in `app/`, `session/`, `client/`, `tools/`, `tests/stress`, `scripts/`, disjoint from `physics/`). None changes what a player sees (the drawn board follows the stored heading on its own); no art critic.
 
@@ -28,6 +28,10 @@ Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `P
 - D16: `main` gained one docs-and-guidance commit (`158307b`) while session-split-5 ran; the branch was merged without first merging `main` into it, since no code moved, and the suite ran on the merged tree.
 
 - D17: session-split-6's test contract asked for no tests (pure renames, headers R100, the four test targets moved unchanged), so no tester ran; the reviewer checked the moves and the gates.
+
+- D18: session-split-7b and -8 ran in parallel (the plans allowed it; the only shared file was `session/BUILD.bazel`). 7b merged first; `main` was merged into the plan-8 branch, the suite run there (598 + 2; the session package and `app:session_test` also uncached), and plan 8 was reviewed on that combined tree.
+- D19: 7b's round 1 only deleted an unreachable Doxygen sentence ("entries spawnBots placed no body for are dropped"); the orchestrator read the diff, no claim was added, so neither tester nor reviewer reran. Issue 26-11-03-14 was closed on landing (its local half is now tested), as the plan gave that to the orchestrator.
+- D20: plan 8's reviewer finding on `app/session.hpp`'s stale file comment ("the three per-net-role simulation thread mains") was deferred to plan 9, which deletes the file; passed to the planner.
 
 ## Open points (for the developer)
 
@@ -130,11 +134,23 @@ Local play's `runPhysicsThread` (718 lines, checked by hash) and `tutorScoreRow`
 MERGED da1d9c7, 595 unit + 2 smoke tests.
 Checklist: STATUS unchanged (names no moved path); issues touched (Where lines of 26-07-03-00, 26-08-04-07, 26-10-21-06, 26-10-25-14, 26-11-03-14, 26-11-03-18); PLAYTEST, KEYS unchanged; MAP touched (three headers under `session`, app Session bullet, the tutorial and session dependency lines); plan deleted; worktree and branch removed; journals: none.
 
+### PLAN-session-split-7b-local-commands
+
+Local play's server-command executor and its chat answers to `/record`, `/ready`, `/vote` and ballots became the tested functions `executeLocalCommand` and `localCommandReply` (`session:local_commands`); the thread applies their outcome. One header-only round (D19); reviewer nit: the view refresh after a map change now runs outside the load's try (low confidence, likely unobservable).
+MERGED 40dd024, 596 unit + 2 smoke tests.
+Checklist: STATUS unchanged (no behaviour change); issues touched (26-11-03-14 closed, 26-11-05-10 names `local_commands.cpp`); PLAYTEST unchanged (P-MOD-48 stays as the end-to-end vote check); KEYS unchanged; MAP touched (`local_commands.hpp`); plan deleted; worktree and branch removed; journals: none.
+
+### PLAN-session-split-8-host
+
+The listen host's `runHostThread` moved into `session:host_session` and the live spool into `session:live_spool`; `app/session.cpp` now holds only the joining client. The tester moved the three listen-host regressions and added `live_spool_test` (nine cases of `publishLiveOrSpooled`). One round, mergeable as is (D18, D20; nits: "(IdentityRequest above)" in `host_session.hpp`, a Doxygen indent in `local_session.hpp`, the plan's "scene queue gets nothing" line was wrong against `SpoolPublisher::publish`).
+MERGED 15240ed, 598 unit + 2 smoke tests.
+Checklist: STATUS unchanged (names no moved path); issues touched (26-09-30-37 (a) narrowed, 26-11-03-18 and 26-07-03-00 paths); PLAYTEST, KEYS unchanged; MAP touched (`host_session.hpp`, `live_spool.hpp`, app Session bullet); plan deleted; worktree and branch removed; journals: none.
+
 ## Points of attention
 
 - Plans: pure-move plans with a test contract on new headers turn every Doxygen sentence into a test. Three of the step-split plans needed a header-only round because a sentence was cleaner than the moved code (applied steps, empty authored lists, value sources). Briefing the coder with that lesson from plan 3 on cut the rounds to Doxygen gaps the reviewer found, with no code change. A planner line asking each move plan to list the applied/empty-list/held cases per function would save the round.
 - Plans: acceptance greps should match whole identifiers (`\blead_ticks\b`); one matched kept constants and could never pass as written.
 - Agent files: a tester amended its own commit once; the tester file should say "never amend" as the coder contract does. Agents also capture `$?` after `| tail`; the briefs' "judge by exit code" is not enough on its own.
 - Tools: Bazel on the main checkout dies while another session builds there; post-merge suites ran in a worktree holding the merged tree. `collision_performance_test` fails under two parallel coders' load (10 to 14 ms; 4.6 ms quiet), issue 26-09-19-08 (a); smoke stays red whenever the machine is busy.
-- Session lane: plans 0 to 7 merged; plans 8 and 9 are with the planner.
+- Session lane: plans 0 to 8 and 7b merged; plan 9 (client) is with the planner.
 - Tools: in a worktree session the isolation guard refuses any background command that reads git (even a ref file by path), so the branch-head watcher only works from `main`. A `cd` into a docs subdirectory leaves a `.claude/.cc-writes` stub there that the docs gate flags.
