@@ -60,7 +60,12 @@ struct PlayerControls {
     std::int16_t view_pitch = 0;
     /// The world point under the crosshair or cursor (mm), or nullopt when the producer has none
     /// (bots, default input): the agent then aims along its view (`effectiveAimTarget`). On the
-    /// wire every tick; `step()` copies it into `AgentLook::aim_target`.
+    /// wire every tick; `step()` copies it into `AgentLook::aim_target`. Fires, throws and casts
+    /// launch toward it, with one exception: a shot from the large carrier with a gravity round
+    /// while `ballisticAimApplies` holds (the wrist laser warm, the large laser on, free heading)
+    /// flies onto the laser mark the view ray ends on (`ballisticAimTarget`,
+    /// physics/ballistic_aim.hpp). So a producer whose view does not look at its aim point (a bot,
+    /// a script) reaches the aim point with that weapon only while the laser is cold or off.
     std::optional<Vec3Point<ExactLength>> aim_target;
 };
 
@@ -157,7 +162,8 @@ enum class ActionKind : std::uint8_t {
 inline constexpr std::size_t k_action_kind_count = 11;
 
 /// \brief The geometry a spawn left from, as its author saw it: the spawn point (`origin`: a
-///   muzzle, the throw origin, a placement centre or the grapple muzzle), the aim point, the
+///   muzzle or the throw origin as drawn at the start of the spawn tick (`tickStartLaunchBasis`,
+///   physics/action_gate.hpp), a placement centre or the grapple muzzle), the aim point, the
 ///   author's velocity at spawn (inherited by a launched round) and the author's view at spawn
 ///   (`yaw`/`pitch`: a placement's yaw, a melee swing's wedge, the degenerate-aim fallback).
 struct LaunchBasis {
