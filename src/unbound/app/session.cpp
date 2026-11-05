@@ -56,6 +56,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
+#include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_replay.hpp"
@@ -520,53 +521,6 @@ void printHostingBanner(std::uint16_t port) {
         }
     }
     std::printf("[net] hosting on udp/%u; LAN addresses: %s\n", port, lan_text.c_str());
-}
-
-/// \brief Whether `map` passes the slice-wars layout rule (what `/mode slice_wars` needs).
-bool mapHostsSliceWars(GameMap const& map) { return !sliceWarsLayoutError(map).has_value(); }
-
-/// \brief The roster entries a `/bot spawn` adds, ids still unset: its suit for every entry, or
-///   rotatedBotSuit(i) when it named none.
-std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command) {
-    std::vector<BotEntry> entries;
-    for (int index = 0; index < command.count; ++index) {
-        entries.push_back(
-            BotEntry{0, command.team,
-                     command.suit.value_or(rotatedBotSuit(static_cast<std::size_t>(index)))});
-    }
-    return entries;
-}
-
-/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire and
-///   flag_return_s kept, and overtime_min = ctf_overtime_min (GameConfig) when kind is k_ctf.
-ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
-                                std::int32_t ctf_overtime_min) {
-    ModeRules rules = rulesFor(kind);
-    rules.friendly_fire = configured.friendly_fire;
-    rules.flag_return_s = configured.flag_return_s;
-    if (kind == ModeKind::k_ctf) rules.overtime_min = ctf_overtime_min;
-    return rules;
-}
-
-/// \brief The cap refusal line runChatCommand also uses, for a spawn cut short on execution.
-std::string botLimitLine(std::size_t present) {
-    return "bot limit is " + std::to_string(k_max_bots) + " (" + std::to_string(present) +
-           " present)";
-}
-
-/// \brief `entries` cut to what still fits under k_max_bots beside `present` bots; true in
-///   `*truncated` when any were dropped.
-std::vector<BotEntry> withinBotCap(std::vector<BotEntry> entries, std::size_t present,
-                                   bool* truncated) {
-    std::size_t const room = present >= k_max_bots ? 0 : k_max_bots - present;
-    *truncated = entries.size() > room;
-    if (*truncated) entries.resize(room);
-    return entries;
-}
-
-/// \brief The roster entry for `agent_id`, or end().
-std::vector<BotEntry>::iterator rosterEntry(std::vector<BotEntry>* roster, std::uint64_t agent_id) {
-    return std::ranges::find(*roster, agent_id, &BotEntry::agent_id);
 }
 
 /// \brief Everything a GameHost-backed session thread (dedicated or listen host) owns that a

@@ -54,6 +54,7 @@ cc_library(
     deps = [
         "//src/unbound/session:session_sounds",
         "//src/unbound/session:session_feed",
+        "//src/unbound/session:command_rules",
         "//src/unbound/session:session_replay",
         "//src/unbound/session:session_world",
         ":live_profile",
