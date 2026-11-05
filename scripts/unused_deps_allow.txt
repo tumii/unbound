@@ -5,6 +5,7 @@
 //src/unbound/app:arm_ready_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/app:look_pitch_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/app:held_arm_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
+//src/unbound/app:chaingun_barrel_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:hold_fire_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:boom_blaster_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:weapon_ttk_sim_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test

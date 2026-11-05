@@ -296,22 +296,26 @@ struct WeaponPartPoses {
 
 /// \brief Barrel spin angle in radians for the weapon in `slot`, in [0, 2*pi).
 /// \detail 0 unless the weapon `w` is a chaingun (`chaingunBarrelCount(w) > 0`), `slot` is
-///   `state.live.slots.current` and `state.live.slots.spin_ns > 0`. Then, with `S =
-///   weaponSpinup(w)`, `s = spin_ns`, `period = chaingunBarrelCount(w) *
-///   toNanos(weapon::describe(w).cooldown)` (one barrel step per shot at full spin) and `omega =
-///   2*pi / period`:
-///   - `s >= S` and `presentation.spin_rising`: `2*pi * ((toNanos(now) mod period) / period)`
-///     (full spin);
+///   `state.live.slots.current` and `state.live.slots.spin_ns > 0`. Then, with `n =
+///   chaingunBarrelCount(w)`, `S = weaponSpinup(w)`, `s = spin_ns`, `C =
+///   toNanos(weapon::describe(w).cooldown)` and `omega = 2*pi / (n * C)`:
+///   - `s >= S` and `presentation.spin_rising` (full spin): `(2*pi / n) * clamp((C - r) / C, 0,
+///     1)` with `r = toNanos(state.live.slots.cooldown_remaining[slot])`. A state whose
+///     cooldown is `C` (the tick a shot is fired: step() sets the slot's cooldown to the
+///     weapon's cooldown on a shot) gives 0, so a drawn barrel lies on every muzzle of
+///     `weaponMuzzles(w)`. The ring then turns one barrel step as the cooldown runs out, and
+///     rests at `2*pi / n` (again a barrel on every muzzle) while it is 0. `now` is not read in
+///     this branch.
 ///   - `spin_rising`, `s < S`: `omega * s^2 / (2 S)` reduced mod 2*pi (accelerating from rest);
 ///   - not `spin_rising`: `-omega * s^2 / (2 S)` reduced mod 2*pi into [0, 2*pi) (decelerating
 ///     to rest, still turning the same way).
-///   So the angle is 0 at `s = 0` on both branches (continuous with rest); while rising, the angle
-///   advanced per tick grows with `s`, while falling it shrinks. The phase may jump on the tick
-///   full spin is reached and on the tick the fire level drops (one frame). Pure.
+///   The angle is 0 at `s = 0` on both lower branches. The phase may jump on the tick full spin
+///   is reached and on the tick the fire level drops (one frame). Because barrels are identical,
+///   the ring drawn at `a` and at `a + 2*pi / n` look the same. Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state,
                                               AgentPresentation const& presentation,
-                                              InventorySlot slot, TickPoint now) {
+                                              InventorySlot slot, TickPoint /*now*/) {
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
@@ -324,9 +328,13 @@ struct WeaponPartPoses {
     std::int64_t const spinup_ns = toNanos(weaponSpinup(weapon));
     std::int64_t const spin_ns = toNanos(state.live.slots.spin_ns);
     if (presentation.spin_rising && spin_ns >= spinup_ns) {
-        std::int64_t const t_ns = toNanos(now);
-        std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
-        return k_full_turn * (static_cast<double>(wrapped) / static_cast<double>(period_ns));
+        std::int64_t const cooldown_ns = toNanos(weapon::describe(weapon).cooldown);
+        std::int64_t const remaining_ns =
+            toNanos(state.live.slots.cooldown_remaining[static_cast<std::size_t>(slot)]);
+        double const elapsed = std::clamp(
+            static_cast<double>(cooldown_ns - remaining_ns) / static_cast<double>(cooldown_ns), 0.0,
+            1.0);
+        return (k_full_turn / static_cast<double>(barrels)) * elapsed;
     }
     double const omega = k_full_turn / static_cast<double>(period_ns);
     double const s = static_cast<double>(spin_ns);

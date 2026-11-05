@@ -1129,7 +1129,6 @@ struct WeaponMuzzleSet {
 };
 
 /// \brief `type`'s muzzle set as documented at `weaponMuzzles`.
-/// \todo ISSUE 26-10-18-14 Chaingun rounds spawn between barrels
 [[nodiscard]] constexpr WeaponMuzzleSet weaponMuzzleSet(weapon::WeaponType type) {
     MilliMeterI32 const forward = -weaponMuzzleInset(type);
     switch (type) {
@@ -1237,7 +1236,8 @@ inline namespace modelling {
 ///   model), and strictly inside the model: for a chaingun `-forward < 2 * ` its barrels'
 ///   `half_extents.forward`; otherwise `-forward < 2 * weaponBoxHalfExtents(type).forward`.
 ///   `forward == 0` for `k_none` and the zero-envelope arm items. Every size is at most
-///   `k_weapon_muzzle_max`.
+///   `k_weapon_muzzle_max`. The drawn chaingun ring has a barrel on each of these at every shot
+///   (animation `chaingunSpinAngle`).
 [[nodiscard]] constexpr std::span<FrameOffsetMm const> weaponMuzzles(weapon::WeaponType type) {
     detail::WeaponMuzzleSet const& set =
         detail::k_weapon_muzzle_sets[static_cast<std::size_t>(type)];

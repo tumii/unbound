@@ -2068,6 +2068,33 @@ cc_test(
 # The weapon presentation (animation's weapon box poses, render's melee trail) of a world decoded
 # from a snapshot by sync:serialization, the wire codec under test. Lives in app because the codec
 # depends on physics, which render may not reach.
+# Smoke scenario through stepWorld: a held chaingun's drawn ring has a barrel on the muzzle of
+# every round it fires.
+cc_test(
+    name = "chaingun_barrel_smoke_test",
+    srcs = ["chaingun_barrel_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:weapon",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "weapon_presentation_snapshot_test",
     srcs = ["weapon_presentation_snapshot_test.cc"],
