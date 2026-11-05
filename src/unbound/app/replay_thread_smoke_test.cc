@@ -15,7 +15,6 @@
 #include <vector>
 
 #include "src/unbound/app/replay_thread.hpp"
-#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
@@ -27,6 +26,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/session/session_view.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
