@@ -5,13 +5,13 @@
 #include <initializer_list>
 #include <optional>
 
-#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/shell/ego_context.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"

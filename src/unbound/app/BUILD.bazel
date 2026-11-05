@@ -1427,7 +1427,7 @@ cc_test(
     srcs = ["ski_board_smoke_test.cc"],
     deps = [
         "//src/unbound/shell:ego_context",
-        ":session",
+        "//src/unbound/shell:session_datums",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/input:keymap",
@@ -1462,7 +1462,7 @@ cc_test(
     srcs = ["ski_lock_smoke_test.cc"],
     deps = [
         "//src/unbound/shell:ego_context",
-        ":session",
+        "//src/unbound/shell:session_datums",
         "//src/unbound/input:keymap",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -1487,7 +1487,7 @@ cc_test(
     srcs = ["ski_lock_steer_smoke_test.cc"],
     deps = [
         "//src/unbound/shell:ego_context",
-        ":session",
+        "//src/unbound/shell:session_datums",
         "//src/unbound/input:keymap",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -1512,7 +1512,7 @@ cc_test(
     name = "ski_lock_intent_smoke_test",
     srcs = ["ski_lock_intent_smoke_test.cc"],
     deps = [
-        ":session",
+        "//src/unbound/shell:session_datums",
         "//src/unbound/input:keymap",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
