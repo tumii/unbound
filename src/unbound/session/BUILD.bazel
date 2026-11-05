@@ -442,6 +442,8 @@ cc_test(
     ],
 )
 
+# The host's UPnP port-forward thread: owns the
+# request/renew/release lifetime over net:port_mapping, off the sim/net threads.
 cc_library(
     name = "host_port_mapping",
     srcs = ["host_port_mapping.cpp"],
