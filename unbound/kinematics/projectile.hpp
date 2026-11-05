@@ -45,6 +45,17 @@ inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} *
     return weapon::behavior(p.spawn.weapon);
 }
 
+/// \brief Whether `p` is a hover mine round that has settled: its behaviour (`projectileBehavior`)
+///   is `weapon::ImpactBehavior::k_hover` and its motion is `ProjectileMotion::k_hover`. stepWorld
+///   converts such a round into a mine deployable on the tick it settles; a client reconstructing
+///   remote rounds reads the same rule. A hover-behaviour round in flight, and a non-hover round in
+///   any motion, give false.
+/// \pre as `projectileBody` (violated: asserts in debug, returns false in release).
+[[nodiscard]] constexpr bool settledHoverMine(ProjectileState const& p) {
+    return projectileBehavior(p) == weapon::ImpactBehavior::k_hover &&
+           p.live.motion == ProjectileMotion::k_hover;
+}
+
 /// \brief What `p`'s hit does: `weapon::payload(p.spawn.weapon)`.
 /// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
 [[nodiscard]] constexpr weapon::PayloadType projectilePayload(ProjectileState const& p) {
