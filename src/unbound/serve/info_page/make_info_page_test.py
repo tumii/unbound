@@ -398,7 +398,8 @@ class GeneratorFailureTest(unittest.TestCase):
             (root / 'page.html').write_text('')
             (root / 'timeline.json').write_text('[]')
             (root / 'logo.hpp').write_text('k_logo_svg = R"SVG(a)SVG"\n'
-                                           'k_logo_word_svg = R"SVG(b)SVG"\n')
+                                           'k_logo_word_svg = R"SVG(b)SVG"\n'
+                                           'k_logo_mark_svg = R"SVG(c)SVG"\n')
             (root / 'stats.json').write_text(json.dumps(stats([w])))
             argv = ['--template', str(root / 'page.html'),
                     '--timeline', str(root / 'timeline.json'),

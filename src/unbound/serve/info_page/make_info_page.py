@@ -286,7 +286,6 @@ def render_design(sheet_paths, deviation_paths, strict):
     return {
         'DESIGN_TOC': '\n'.join(toc),
         'DESIGN_SHEETS': '\n'.join(sections),
-        'SHEET_COUNT': str(len(order)),
     }
 
 
@@ -876,7 +875,7 @@ def render_timeline(entries):
                    f'<div class="entry"><h4>{esc(entry["title"])}</h4>{tags}{body}</div></li>')
     if current_month is not None:
         out.append('</ol>')
-    return {'TIMELINE': '\n'.join(out), 'MILESTONE_COUNT': str(len(entries))}
+    return {'TIMELINE': '\n'.join(out)}
 
 
 def md_inline_html(text):
@@ -979,7 +978,7 @@ def build(args):
     stats = json.loads(pathlib.Path(args.stats).read_text(encoding='utf-8'))
     sheets = [p for p in args.design if p.endswith('.csv')]
     notes = [p for p in args.design if pathlib.Path(p).name.startswith('deviation-')]
-    values = {'LOGO_SVG': logo_svg(args.logo_hpp, 'k_logo_svg'),
+    values = {'LOGO_MARK_SVG': logo_svg(args.logo_hpp, 'k_logo_mark_svg'),
               'LOGO_WORD_SVG': logo_svg(args.logo_hpp, 'k_logo_word_svg')}
     stats = page_stats(stats)
     check_graph_data(stats)
