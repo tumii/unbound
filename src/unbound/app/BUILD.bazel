@@ -1185,8 +1185,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":offscreen_renderer",
-        ":session",
         "//src/unbound/world",
+        "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:suit_model",

@@ -20,7 +20,6 @@
 #include "src/unbound/app/offscreen_renderer.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
-#include "src/unbound/app/session.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/loadout_config.hpp"
