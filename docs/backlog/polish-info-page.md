@@ -19,3 +19,4 @@
   -> for pure hosting, just do the same as the game's page and put the logo there.
 * right of original design, put an "about" tab
   - add the following text:
+   -- to be added in a follow up, but add two chapters: "about the game" and "about the author" with a few lorem ipsum paragraphs each.
