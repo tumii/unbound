@@ -52,7 +52,7 @@ cc_library(
     deps = [
         ":client_frame_work",
         "//src/unbound/app:live_profile",
-        "//src/unbound/app:step_timing_scopes",
+        "//src/unbound/session:step_timing_scopes",
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "//src/unbound/replay:codec",
@@ -104,7 +104,7 @@ cc_test(
     deps = [
         ":bench_args",
         ":bench_runner",
-        "//src/unbound/app:step_timing_scopes",
+        "//src/unbound/session:step_timing_scopes",
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "//src/unbound/replay:codec",
