@@ -76,7 +76,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - `Channel` is peer-addressed (`UdpChannel`, `WebSocketChannel`, `LoopbackLink`); `UdpChannel` is Hello-gated with a cookie challenge and fragments above 1200 bytes. Out-of-band queries (`sendQuery`, the browser panel's server info, overview and terrain) carry the same address-bound token: an unknown sender gets the 9-byte challenge first, so a panel query takes two round trips (ISSUE 26-11-03-21).
 - `GameHost` keeps a `Joiner` per client; one client's drop resets only its state; never special-case joiner 0. Only `GameHost::releaseJoiner` calls `removeAgent`; team changes and spectating use `removeBody` (row kept).
 - Identity (`AgentIdentity`, `player_uid`) rides `k_player_info`/`k_roster`, never snapshots; unauthenticated.
-- Session threads (`app/session.hpp`, replay thread) publish one `SnapshotBuffer<SessionView>`; `LocalPlayerView::world_tick` drives the render clock (a bodiless view's state is default-constructed).
+- Session threads (`session/local_session.hpp`, `host_session.hpp`, `client_session.hpp`, `replay_thread.hpp`) publish one `SnapshotBuffer<SessionView>`; `LocalPlayerView::world_tick` drives the render clock (a bodiless view's state is default-constructed).
 
 ### Server, admission, commands
 - `GameServer` is pure: roster, stats, modes, ladder, chat. Spawns go through `selectSpawn` (`spawn_select.hpp`); the client refuses out-of-zone picks with `spawnPickAllowed`.

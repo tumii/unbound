@@ -1,7 +1,7 @@
 # Fix spawnSurfaceHeight for upper ledges and partial arcs
 
 Area: maps/world
-Where: world/map_data.cpp:spawnSurfaceHeight, app/session.cpp:makeSpawnState; src/unbound/world/map_data.cpp:spawnSurfaceHeight
+Where: world/map_data.cpp:spawnSurfaceHeight, rules/spawn_state.hpp:makeSpawnState; src/unbound/world/map_data.cpp:spawnSurfaceHeight
 
 Make `spawnSurfaceHeight` return the right surface for upper ledges and partial arcs; done when each item below is resolved and tested.
 
