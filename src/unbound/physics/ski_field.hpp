@@ -191,10 +191,10 @@ inline constexpr double k_ski_lock_entry_view_cos = 0.5;
 [[nodiscard]] bool skiLockViewOpens(Vec3<double> const& normal, Vec3<double> const& up,
                                     Vec3<double> const& view_forward);
 
-/// \brief The angle a fully steered lock line makes with the level line, radians (45 degrees,
-///   engineering choice). Below 90 degrees because `skiLockAssist` needs a heading with a level
-///   part.
-inline constexpr double k_ski_lock_steer_angle = std::numbers::pi / 4.0;
+/// \brief The angle a fully steered lock line makes with the level line, radians (30 degrees,
+///   engineering choice, tuned by playtest). Below 90 degrees because `skiLockAssist` needs a
+///   heading with a level part.
+inline constexpr double k_ski_lock_steer_angle = std::numbers::pi / 6.0;
 
 /// \brief How far the held side key steers a lock: 1 straight into the face, -1 straight out of
 ///   it, 0 along it or with no key.
@@ -210,15 +210,22 @@ inline constexpr double k_ski_lock_steer_angle = std::numbers::pi / 4.0;
 /// \brief The lock line `level` tilted up or down the face by `steer`.
 /// \pre `isSkiLockFace(normal, up)`; `normal`, `up`, `level` unit; `level` perpendicular to
 ///   `normal` and to `up` (a `skiLockLine` result); `-1 <= steer <= 1`.
-/// \detail `steer == 0` returns `level` unchanged (bit for bit). Otherwise, with `m` the in-face
-///   up direction (`up` minus its `normal` part, normalized) and `e = steer *
-///   k_ski_lock_steer_angle`, the result is `level * cos(e) + m * sin(e)`, except that the `m`
-///   term is negated when `dot(velocity, level) <= -k_ski_min_speed`. So positive steer rises
-///   along the direction of travel whichever way along `level` the body moves at that speed or
-///   faster, and rises along `level` below it (a slow body's travel may cross zero, and a tilt
-///   following it would flip every tick).
-///   The result is a unit vector perpendicular to `normal`; its angle to `level` is
-///   `|steer| * k_ski_lock_steer_angle`; its dot with `level` is positive. Pure.
+/// \detail `steer == 0` returns `level` unchanged (bit for bit). With `m` the in-face up direction
+///   (`up` minus its `normal` part, normalized) and `u = dot(velocity, level)`:
+///   - Climb, `steer > 0`: `s = clamp(u / k_ski_min_speed, -1, 1)`, `t = steer *
+///     k_ski_lock_steer_angle * s`, result `level * cos(t) + m * sin(t)`. The line rises along the
+///     travel: along `level` when `u > 0`, along `-level` when `u < 0`; by the full `steer *
+///     k_ski_lock_steer_angle` from `|u| >= k_ski_min_speed`, by the share `|u| / k_ski_min_speed`
+///     of it below, and not at all at rest (`u == 0` returns a line equal to `level`). The result
+///     is continuous in `velocity`, so no velocity flips it: a climb that slows ends on the level
+///     line, and a stopped rider holding the key rides a level lock.
+///   - Descent, `steer < 0`: `e = steer * k_ski_lock_steer_angle`, result `level * cos(e) + m *
+///     sin(e)`, with the `m` term negated when `u <= -k_ski_min_speed`: it falls along the travel
+///     at that speed or faster backward, along `level` below it (a descent speeds up the travel it
+///     follows, so it never swings).
+///   The result is a unit vector perpendicular to `normal` with a positive dot with `level`; its
+///   angle to `level` is `|t|` when climbing and `|steer| * k_ski_lock_steer_angle` when
+///   descending. Pure.
 [[nodiscard]] Vec3<double> skiLockSteeredLine(Vec3<double> const& level, Vec3<double> const& normal,
                                               Vec3<double> const& up, double steer,
                                               Vec3<Speed> const& velocity);

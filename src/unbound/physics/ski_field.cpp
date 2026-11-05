@@ -192,10 +192,15 @@ Vec3<double> skiLockSteeredLine(Vec3<double> const& level, Vec3<double> const& n
                                 Vec3<double> const& up, double steer, Vec3<Speed> const& velocity) {
     if (steer == 0.0) return level;
     Vec3<double> const face_up = normalized(up - normal * dot(up, normal));
+    Speed const along = dot(velocity, level);
+    if (steer > 0.0) {
+        double const share =
+            std::clamp((along / k_ski_min_speed).numerical_value_in(mp_units::one), -1.0, 1.0);
+        double const tilt = steer * k_ski_lock_steer_angle * share;
+        return level * std::cos(tilt) + face_up * std::sin(tilt);
+    }
     double const angle = steer * k_ski_lock_steer_angle;
-    // ISSUE 26-10-31-06 A stopped lock rider holding a side key swings around this gate.
-    double const rise =
-        dot(velocity, level) <= -k_ski_min_speed ? -std::sin(angle) : std::sin(angle);
+    double const rise = along <= -k_ski_min_speed ? -std::sin(angle) : std::sin(angle);
     return level * std::cos(angle) + face_up * rise;
 }
 
