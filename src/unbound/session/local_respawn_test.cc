@@ -1,4 +1,4 @@
-#include "src/unbound/app/local_respawn.hpp"
+#include "src/unbound/session/local_respawn.hpp"
 
 #include <gtest/gtest.h>
 
