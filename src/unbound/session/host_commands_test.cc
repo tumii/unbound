@@ -15,6 +15,7 @@
 
 #include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/peer.hpp"
+#include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/bot_roster.hpp"
@@ -30,6 +31,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -63,11 +65,11 @@ replay::Settings replaySettings() {
 
 class HostCommandsTest : public ::testing::Test {
    protected:
-    HostCommandsTest()
+    explicit HostCommandsTest(replay::Settings settings = replaySettings())
         : m_host(
               m_flat_map, WorldState{}, &m_link,
               [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5),
-          m_recording(replay::Role::k_server, replaySettings()) {
+          m_recording(replay::Role::k_server, std::move(settings)) {
         m_host.setModeRules(m_mode_rules);
         m_recording.beginMap("flat", 0);
     }
@@ -234,6 +236,78 @@ TEST_F(HostCommandsTest, SetModeKeepsEveryBotsRequestedTeam) {
     addBots(2, 2);
     (void)run(SetModeCommand{.kind = ModeKind::k_roam});
     for (BotEntry const& e : m_roster) EXPECT_EQ(e.team, 2);
+}
+
+// --- the recording restarts with every rebuild ---------------------------------------------
+
+replay::Settings liveReplaySettings() {
+    replay::Settings settings = replaySettings();
+    settings.live_buffer = true;
+    return settings;
+}
+
+/// The fixture with the live buffer on, fed the host's world on every tick.
+class HostCommandsLiveTest : public HostCommandsTest {
+   protected:
+    HostCommandsLiveTest() : HostCommandsTest(liveReplaySettings()) {}
+
+    void tickAndRecord(int count) {
+        for (int i = 0; i < count; ++i) {
+            m_host.tick();
+            m_recording.serverTick(m_host.state(), nullptr, {});
+        }
+    }
+
+    /// Runs `command` on a fed buffer: the live buffer is emptied (one more clear, no reader),
+    /// then refills from the rebuilt world, whose first world tick lies between the rebuilt
+    /// world's initial tick and the host's current one.
+    void expectTheBufferRestarts(ServerCommand command) {
+        tickAndRecord(5);
+        ASSERT_NE(m_recording.liveReader(), nullptr);
+        std::uint64_t const clears = m_recording.liveClears();
+
+        HostCommandOutcome const o = run(std::move(command));
+
+        ASSERT_TRUE(o.world_rebuilt);
+        EXPECT_EQ(m_recording.liveClears(), clears + 1);
+        EXPECT_EQ(m_recording.liveReader(), nullptr);
+        TickPoint const rebuilt = m_host.state().tick;
+        tickAndRecord(3);
+        replay::ReplayReader* reader = m_recording.liveReader();
+        ASSERT_NE(reader, nullptr);
+        TickPoint const first = reader->worldAt(reader->start()).tick;
+        EXPECT_GE(first, rebuilt);
+        EXPECT_LE(first, m_host.state().tick);
+    }
+};
+
+TEST_F(HostCommandsLiveTest, RestartRestartsTheLiveBuffer) {
+    addBots(1);
+    expectTheBufferRestarts(RestartCommand{});
+}
+
+TEST_F(HostCommandsLiveTest, SetModeRestartsTheLiveBuffer) {
+    addBots(1);
+    expectTheBufferRestarts(SetModeCommand{.kind = ModeKind::k_roam});
+}
+
+TEST_F(HostCommandsLiveTest, ChangeMapToTheCurrentStemRestartsTheLiveBuffer) {
+    ASSERT_TRUE(run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}}).world_rebuilt);
+    ASSERT_EQ(m_map_stem, k_catalogue_stem);
+    expectTheBufferRestarts(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+}
+
+TEST_F(HostCommandsLiveTest, AFailedMapLoadLeavesTheLiveBufferAlone) {
+    tickAndRecord(5);
+    ASSERT_NE(m_recording.liveReader(), nullptr);
+    std::uint64_t const clears = m_recording.liveClears();
+    NanosecondI64 const head = m_recording.liveHead();
+
+    (void)run(ChangeMapCommand{.stem = "no_such_map_anywhere", .mode = {}});
+
+    EXPECT_EQ(m_recording.liveClears(), clears);
+    EXPECT_NE(m_recording.liveReader(), nullptr);
+    EXPECT_QUANTITY_EQ(head, m_recording.liveHead());
 }
 
 // --- SpawnBotsCommand ---------------------------------------------------------------------
