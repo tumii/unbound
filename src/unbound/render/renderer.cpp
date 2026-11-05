@@ -1223,7 +1223,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<FlagPresentation> const& flag_presentation, Slice const& slice,
                     bool ego_has_body, PlayerState const& ego, WeaponAim const& ego_aim,
                     std::vector<RenderAgent> const& agents, TickPoint now,
-                    ColorPalette const& palette) {
+                    ColorPalette const& palette, std::optional<Slice> const& aim_clamp) {
     for (MapObjective const& stand : flag_stands) {
         StructurePrimitive disc;
         disc.center_x_mm = stand.x_mm;
@@ -1250,7 +1250,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
             PlayerState const* holder = findFlagHolder(ego_has_body, ego, agents, flag.live.holder);
             if (holder == nullptr) continue;
             Vec3<double> const aim_frame =
-                holder == &ego ? ego_aim.frame : weaponAimOf(*holder).frame;
+                holder == &ego ? ego_aim.frame : weaponAimOf(*holder, aim_clamp).frame;
             FlagPresentation const held_presentation = flag_index < flag_presentation.size()
                                                            ? flag_presentation[flag_index]
                                                            : FlagPresentation{};

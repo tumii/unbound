@@ -330,6 +330,7 @@ void endHudDrags(AssemblyState& state);
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`
 ///   and `reload` as this frame left them; spectator_hud_active is the value beginAssemblyFrame
 ///   took from last frame's death state.
+/// \detail `scene.aim_clamp` is `view.constraint.plane`.
 /// \pre in.view, in.config and in.session are non-null; context.map, context.overview_terrain,
 ///   context.overview_structures and context.flag_stands are non-null.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,

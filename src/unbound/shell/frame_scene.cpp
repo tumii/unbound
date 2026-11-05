@@ -38,6 +38,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
     scene.snapshot_arrival_ns = input.snapshot_arrival_ns;
     scene.tick_wall_ns = input.tick_wall_ns;
     scene.slice = input.slice;
+    scene.aim_clamp = input.aim_clamp;
     scene.app_mode = input.app_mode;
     scene.view_mode = input.view_mode;
     scene.fly_active = input.fly_active;
