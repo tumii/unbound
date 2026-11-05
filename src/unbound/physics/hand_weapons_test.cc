@@ -12,6 +12,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -226,9 +227,35 @@ TEST(DecaySlotCooldownsTest, ASwitchRaisesTheEquippedSlotToTheSwitchDuration) {
     AuthoredActions authored(nullptr, k_now, k_id);
     SlotsTick s = takeSlotSwitch(prev, in, k_now, authored);
     decaySlotCooldowns(prev, k_now, &s);
-    EXPECT_GE(s.cooldowns[k_auto_slot],
-              slotSwitchDuration(k_suit, prev.spawn.loadout.weapons,
-                                 static_cast<InventorySlot>(k_auto_slot)));
+    EXPECT_QUANTITY_EQ(s.cooldowns[k_auto_slot],
+                       slotSwitchDuration(k_suit, prev.spawn.loadout.weapons,
+                                          static_cast<InventorySlot>(k_auto_slot)));
+}
+
+TEST(DecaySlotCooldownsTest, ASwitchKeepsALargerRecoveredCooldown) {
+    PlayerState prev = equipped(0);
+    NanosecondI64 const duration = slotSwitchDuration(k_suit, prev.spawn.loadout.weapons,
+                                                      static_cast<InventorySlot>(k_auto_slot));
+    prev.live.slots.cooldown_remaining[k_auto_slot] = duration + 10 * k_tick;
+    PlayerInputState in;
+    in.intents.select_slot = k_auto_slot;
+    AuthoredActions authored(nullptr, k_now, k_id);
+    SlotsTick s = takeSlotSwitch(prev, in, k_now, authored);
+    decaySlotCooldowns(prev, k_now, &s);
+    EXPECT_QUANTITY_EQ(s.cooldowns[k_auto_slot], duration + 9 * k_tick);
+}
+
+TEST(DecaySlotCooldownsTest, ALateSwitchGatesForTheRemainderOfItsDuration) {
+    PlayerState const prev = equipped(0);
+    NanosecondI64 const duration = slotSwitchDuration(k_suit, prev.spawn.loadout.weapons,
+                                                      static_cast<InventorySlot>(k_auto_slot));
+    ASSERT_GT(duration, 2 * k_tick);
+    std::vector<AgentAction> const actions{
+        action(ActionKind::k_slot_switch, k_now_ns - 2 * k_physics_tick_ns, k_auto_slot, 1)};
+    AuthoredActions authored(&actions, k_now, k_id);
+    SlotsTick s = takeSlotSwitch(prev, PlayerInputState{}, k_now, authored);
+    decaySlotCooldowns(prev, k_now, &s);
+    EXPECT_QUANTITY_EQ(s.cooldowns[k_auto_slot], duration - 2 * k_tick);
 }
 
 TEST(DecaySlotCooldownsTest, ALateSwitchOlderThanItsDurationDoesNotGate) {
@@ -355,6 +382,20 @@ TEST(TakeMagazinesTest, InTimeReloadStartsAFullReloadUnlessHeld) {
     EXPECT_QUANTITY_EQ(held.slots.magazines[k_pistol_slot].reload_remaining, 0 * ns);
 }
 
+TEST(TakeMagazinesTest, InTimeReloadOfANonCurrentSlotIsRefused) {
+    PlayerState prev = equipped(0);
+    prev.live.slots.magazine_rounds[k_pistol_slot] = 1;
+    std::vector<AgentAction> const actions{
+        action(ActionKind::k_reload, k_now_ns, k_pistol_slot, 1)};
+    AuthoredActions authored(&actions, k_now, k_id);
+    SlotsTick s = takeSlotSwitch(prev, PlayerInputState{}, k_now, authored);
+    decaySlotCooldowns(prev, k_now, &s);
+    takeMagazines(prev, PlayerInputState{}, false, authored, &s);
+    EXPECT_TRUE(authored.performed().empty());
+    EXPECT_EQ(s.magazines[k_pistol_slot].rounds, 1);
+    EXPECT_FALSE(s.manual_reload_started);
+}
+
 TEST(TakeMagazinesTest, LateReloadBackDatedPastTheFullReloadCompletesAndRefills) {
     PlayerState prev = equipped(k_pistol_slot);
     prev.live.slots.magazine_rounds[k_pistol_slot] = 1;
@@ -384,6 +425,8 @@ TEST(TakeMagazinesTest, LateReloadIsLessTheLagAndRefusedWhenHeld) {
 
 TEST(TakeFireTest, SemiAutomaticFiresOnThePressEdgeOnly) {
     ASSERT_FALSE(weapon::describe(WeaponType::k_pistol).firing.automatic);
+    ASSERT_TRUE(weaponSpinup(WeaponType::k_pistol) == 0 * ns);
+    ASSERT_EQ(weapon::fireEnergyCost(WeaponType::k_pistol), 0);
     PlayerState const prev = equipped(k_pistol_slot);
     PlayerInputState held_only;
     held_only.controls.fire_held = true;
@@ -393,11 +436,13 @@ TEST(TakeFireTest, SemiAutomaticFiresOnThePressEdgeOnly) {
     EXPECT_EQ(r.fire.fired_weapon, WeaponType::k_pistol);
     EXPECT_EQ(r.fire.magazine_rounds[k_pistol_slot], magazineRounds(WeaponType::k_pistol) - 1);
     EXPECT_QUANTITY_EQ(r.slots.cooldowns[k_pistol_slot],
-                       weapon::describe(WeaponType::k_pistol).cooldown);
+                       firingPropertiesForWeapon(WeaponType::k_pistol).fire_cooldown);
 }
 
 TEST(TakeFireTest, AutomaticFiresWhileHeld) {
     ASSERT_TRUE(weapon::describe(WeaponType::k_impaler_s).firing.automatic);
+    ASSERT_TRUE(weaponSpinup(WeaponType::k_impaler_s) == 0 * ns);
+    ASSERT_EQ(weapon::fireEnergyCost(WeaponType::k_impaler_s), 0);
     PlayerState const prev = equipped(k_auto_slot);
     PlayerInputState held_only;
     held_only.controls.fire_held = true;
@@ -441,6 +486,7 @@ TEST(TakeFireTest, SpinBelowSpinupRefusesAndTheFirstRoundLeavesOnTheSpinupTick) 
 }
 
 TEST(TakeFireTest, SpinDecaysWithoutFireAndRestartsOnASwitch) {
+    ASSERT_GE(weaponSpinup(WeaponType::k_chaingun_s), 6 * k_tick);
     PlayerState prev = equipped(k_chaingun_slot);
     prev.live.slots.spin_ns = 5 * k_tick;
     EXPECT_QUANTITY_EQ(runHand(prev, PlayerInputState{}, nullptr).fire.spin, 4 * k_tick);
@@ -519,7 +565,7 @@ TEST(TakeFireTest, LateFireSkipsMeleeLockCooldownAndOverchargeButNotHeld) {
     EXPECT_EQ(r.fire.fired_weapon, WeaponType::k_pistol);
     EXPECT_EQ(r.fire.magazine_rounds[k_pistol_slot], magazineRounds(WeaponType::k_pistol) - 1);
     EXPECT_GE(r.slots.cooldowns[k_pistol_slot],
-              weapon::describe(WeaponType::k_pistol).cooldown - 2 * k_tick);
+              firingPropertiesForWeapon(WeaponType::k_pistol).fire_cooldown - 2 * k_tick);
 
     HandRun const held = runHand(prev, PlayerInputState{}, &fire, /*held=*/true);
     EXPECT_EQ(held.fire.fired_weapon, WeaponType::k_none);
@@ -532,6 +578,7 @@ TEST(TakeFireTest, LateFireOfAnEmptyMagazineOrANonProjectileWeaponIsRefused) {
         action(ActionKind::k_fire, k_now_ns - k_physics_tick_ns, k_pistol_slot, 1)};
     EXPECT_EQ(runHand(prev, PlayerInputState{}, &empty).fire.fired_weapon, WeaponType::k_none);
 
+    ASSERT_EQ(weapon::projectile(WeaponType::k_melee), weapon::ProjectileType::k_none);
     std::vector<AgentAction> const blade{
         action(ActionKind::k_fire, k_now_ns - k_physics_tick_ns, 0, 1)};
     EXPECT_EQ(runHand(equipped(k_pistol_slot), PlayerInputState{}, &blade).fire.fired_weapon,
