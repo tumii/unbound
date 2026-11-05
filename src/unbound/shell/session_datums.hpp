@@ -232,7 +232,7 @@ struct PlayerIdentity {
     int effect_g = 0;
     int effect_b = 0;
     // GameConfig::player_uid, parsed to its 64-bit value (0 = absent/
-    // unparseable -- see toAgentIdentity in session.cpp). Lets the server's
+    // unparseable -- see toAgentIdentity in session/session_agent.hpp). Lets the server's
     // stats accumulator re-attach a reconnect to its existing row.
     std::uint64_t uid = 0;
 };
