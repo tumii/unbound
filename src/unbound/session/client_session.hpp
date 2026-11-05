@@ -16,12 +16,9 @@
 
 namespace unbound {
 
-// The session layer: the three per-net-role simulation thread mains, plus the
-// tiny types they exchange with the render thread. main.cpp keeps only the
-// app shell (SDL/ImGui window, input sampling, the render loop); everything
-// here is SDL-free, so a session can eventually be driven headlessly. Session
-// tuning constants (k_simulated_ping_ms in session/local_session.cpp, the client lead at the
-// top of session.cpp, k_snapshot_hz in session/session_tuning.hpp); folding them into
+// The joining client's session thread: the k_spawn_request it sends for a pick, and its thread
+// main. Session tuning constants (k_simulated_ping_ms in session/local_session.cpp, the client lead
+// below in client_session.cpp, k_snapshot_hz in session/session_tuning.hpp); folding them into
 // GameConfig is tracked in ISSUE 26-07-03-00.
 
 /// \brief The k_spawn_request a joining client sends for `respawn`: `loadout = respawn.loadout`,
@@ -32,10 +29,6 @@ namespace unbound {
 ///   grapple, protector, weapon), so the server's `armWeapon(loadout)` is the player's choice;
 ///   `initial_state`'s own (possibly cleared) arm slot is never read. Pure.
 [[nodiscard]] SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped);
-
-// toRenderVec3i (the render/trail boundary crossing helper) lives in
-// common/vec3.hpp, alongside common/units.hpp's other typed->untyped crossings --
-// render/suit_render.cpp needs it too, and render must never depend on app.
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
@@ -53,10 +46,11 @@ namespace unbound {
 ///   sample has arrived and the predicted tick has caught up (at most 4 predicted steps per
 ///   iteration).
 ///   `identity_buffer` is the live
-///   name/color update channel (IdentityRequest above): a change re-sends k_player_info to the
-///   host, which re-broadcasts the roster. `SessionView::team_count` is the mode's team_count as
-///   the server announces it (k_match_state) -- a pure client has no ModeRules of its own, so
-///   this is what the team picker must offer from instead of guessing off local config.
+///   name/color update channel (IdentityRequest, shell/session_datums.hpp): a change re-sends
+///   k_player_info to the host, which re-broadcasts the roster. `SessionView::team_count` is the
+///   mode's team_count as the server announces it (k_match_state) -- a pure client has no
+///   ModeRules of its own, so this is what the team picker must offer from instead of guessing
+///   off local config.
 ///   Each new `RespawnRequest` (a request_id not seen before) is sent to the
 ///   host as the k_spawn_request `spawnRequestFor(respawn, clamped)` with `clamped` = no
 ///   session constraint announced yet, or the announced one is clamped: the loadout, arm slot
@@ -94,10 +88,11 @@ namespace unbound {
 ///   iteration without a client (awaiting a map Welcome) records no world. A k_session_info whose
 ///   map_name differs from the last one begins a map (`beginMap(stemOfMapPath(map_name))`; the
 ///   first announced map begins the first). Each new `replay_buffer` request (nullable, as for
-///   runHostThread) acts as on the host, its line printed as "[replay] <line>" ("[replay] no map
-///   announced yet" before any map). `SessionView::replay_status` is published every iteration
-///   that publishes a world. After the remote reconstructor's last step of the iteration, the
-///   iteration's own predicted bounces (`PredictedTick::bounces`, in predict order) then the
+///   runHostThread, session/host_session.hpp) acts as on the host, its line printed as
+///   "[replay] <line>" ("[replay] no map announced yet" before any map).
+///   `SessionView::replay_status` is published every iteration that publishes a world. After
+///   the remote reconstructor's last step of the iteration, the iteration's own predicted
+///   bounces (`PredictedTick::bounces`, in predict order) then the
 ///   `RemoteProjectileReconstructor::bounces()` of every `step` call of the iteration (in step
 ///   order) go to `clientMessage` as record-only k_bounce k_game_events datagrams
 ///   (`bounceNetEvents`, at most k_max_game_events_per_message each, stamped with the adopted map

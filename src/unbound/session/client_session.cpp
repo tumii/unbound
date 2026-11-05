@@ -1,4 +1,4 @@
-#include "src/unbound/app/session.hpp"
+#include "src/unbound/session/client_session.hpp"
 
 #include <algorithm>
 #include <array>
@@ -87,8 +87,7 @@ namespace {
 // ---- Session tuning (hand-edited between sessions; folding these into
 // GameConfig is tracked in ISSUE 26-07-03-00) ----
 
-constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
-static_assert(k_tick_ns == k_physics_tick_ns);
+constexpr std::int64_t k_tick_ns = k_physics_tick_ns;
 
 /// \brief The connecting box's refusal for a k_join_refused reason.
 ConnectRefusal connectRefusalFor(JoinRefusalReason reason) {
