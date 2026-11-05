@@ -25,4 +25,9 @@ On a hosted game, going live from warmup respawns every body in its spawn hold a
 MERGED 9515992, 601 unit + 2 smoke.
 Checklist: touched STATUS (match flow bullet); touched issues (26-11-05-11 filed, code link in game_host.cpp); touched PLAYTEST (P-MOD-56 added, P-MOD-01 and P-MOD-13 reworded); unchanged KEYS (no bindings); unchanged MAP (game_host.hpp changed in place only); plan deleted; worktree and branch removed; no journals.
 
+### PLAN-ego-round-winner
+Round, set and map winners are optional in the match state, so the listen host's ego wins duel rounds, sets and maps; the wire and display part stays in issue 26-11-03-23. reviewer_low: mergeable, two nits (the smoke pins team scores 1 and 0 from the rules header; two new test deps). No fix round; main merged into the branch first, suite green.
+MERGED 73e6618, 601 unit + 2 smoke.
+Checklist: touched STATUS (match flow bullet); touched issues (26-11-03-23 narrowed to wire and display); touched PLAYTEST (P-MOD-55); unchanged KEYS (no bindings); unchanged MAP (match headers changed in place, no module moved); plan deleted; worktree and branch removed; no journals.
+
 ## Points of attention
