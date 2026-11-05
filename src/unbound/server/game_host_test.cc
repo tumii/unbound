@@ -2648,8 +2648,9 @@ struct TestClient {
     std::vector<std::int64_t> delta_bases;  // base tick of every snapshot against a base
     std::vector<ChatLine> chat;
     std::vector<MatchEventData> match_events;
-    std::optional<MatchStateData> match_state;  // newest k_match_state broadcast
-    std::vector<MatchSummary> summaries;        // every k_match_summary received
+    std::optional<MatchStateData> match_state;     // newest k_match_state broadcast
+    std::vector<MatchSummary> summaries;           // every k_match_summary received
+    std::vector<std::vector<std::byte>> welcomes;  // every k_welcome received, raw
 };
 
 // Drains everything the host sent this client and pushes its reliable acks
@@ -2686,6 +2687,9 @@ void pumpClient(TestClient& client) {
                 break;
             case MessageType::k_match_summary:
                 client.summaries.push_back(decodeMatchSummary(dg));
+                break;
+            case MessageType::k_welcome:
+                client.welcomes.push_back(dg);
                 break;
             default:
                 break;
@@ -4525,11 +4529,13 @@ TEST(GameHostTest, CtfCaptureSmokeEveryJoinerReceivesTheMapSummary) {
     Channel& second_link = link.addClient();
     Channel& third_link = link.addClient();
     auto host_ptr = std::make_shared<GameHost const*>(nullptr);
+    auto joining = std::make_shared<bool>(false);
     GameHost host(
         map, initial, &link.server(),
-        [host_ptr](Loadout const&, double, double) {
-            // The first joiner's body between the stands (only the ego is present yet); any later
-            // one far off.
+        [host_ptr, joining](Loadout const&, double, double) {
+            // The ego's go-live respawn where its initial body stood; the first joiner's body
+            // between the stands (only the ego is present yet); any later one far off.
+            if (!*joining) return makeAgent(0.0, 60000.0, 0);
             bool const first = *host_ptr != nullptr && (*host_ptr)->state().agents.size() <= 1;
             double const y = first ? 0.0 : 90000.0;
             PlayerState p = makeAgent(1000.0, 0.0, 0);
@@ -4549,6 +4555,7 @@ TEST(GameHostTest, CtfCaptureSmokeEveryJoinerReceivesTheMapSummary) {
     host.forceReady(k_ego_agent_id);
     for (int t = 0; t < 400 && host.matchState().phase != MatchPhase::k_live; ++t) host.tick();
     ASSERT_EQ(host.matchState().phase, MatchPhase::k_live) << "setup: live before anyone joins";
+    *joining = true;
 
     TestClient a{&link.client()};
     TestClient b{&second_link};
@@ -5697,6 +5704,406 @@ TEST(GameHostLoadoutsOnJoin, ManyAgentsSplitIntoMessagesOfAtMost255Rows) {
     ASSERT_FALSE(seen.message_sizes.empty()) << "no k_agent_loadouts after the Hello";
     for (std::size_t const size : seen.message_sizes) EXPECT_LE(size, 255u);
     expectRowsMatchWorld(seen.rows, host.state());
+}
+
+// ============================================================================
+// Go-live respawn: the warmup -> live edge gives every body a fresh one
+// ============================================================================
+
+// A hold no other path stamps: a body carrying exactly this was built by the factory this tick
+// (the sim counts it down every tick after).
+constexpr NanosecondI64 k_go_live_hold = 300'000'000 * ns;
+
+// The go-live factory: suit and weapons from the loadout, at the given column on the floor, with
+// the recognisable hold.
+GameHost::SpawnFactory goLiveFactory() {
+    return [](Loadout const& loadout, double x, double y) {
+        PlayerState p = makeAgent(x, 0.0, 0, loadout.suit);
+        p.spawn.loadout.weapons = loadout.weapons;
+        p.live.body.position.y = exactLengthFromMm(std::llround(y));
+        p.live.body.prev_position = p.live.body.position;
+        p.live.vitals.spawn_hold_remaining_ns = k_go_live_hold;
+        return p;
+    };
+}
+
+// flatFloor with one unlinked spawn zone per team: team 1 around (-5000, 0), team 2 around
+// (5000, 0); the origin lies in neither.
+GameMap twoSpawnZoneMap() {
+    GameMap map = flatFloor();
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        SpawnZone zone;
+        zone.footprint.shape = RegionShape::k_circle;
+        zone.footprint.center_x_mm = team == 1 ? -5000.0 : 5000.0;
+        zone.footprint.center_y_mm = 0.0;
+        zone.footprint.radius_mm = 1500.0;
+        zone.team_id = team;
+        map.spawn_zones.push_back(zone);
+    }
+    return map;
+}
+
+bool insideTeamSpawnZone(GameMap const& map, PlayerState const& agent, std::uint8_t team) {
+    double const x = static_cast<double>(toMillimeters(agent.live.body.position.x));
+    double const y = static_cast<double>(toMillimeters(agent.live.body.position.y));
+    for (SpawnZone const& z : map.spawn_zones) {
+        if (!zoneServesTeam(z, team)) continue;
+        double const dx = x - z.footprint.center_x_mm;
+        double const dy = y - z.footprint.center_y_mm;
+        if (std::sqrt(dx * dx + dy * dy) <= z.footprint.radius_mm) return true;
+    }
+    return false;
+}
+
+bool freshFromFactory(PlayerState const& agent) {
+    return agent.live.vitals.spawn_hold_remaining_ns == k_go_live_hold;
+}
+
+std::vector<std::uint64_t> welcomeIds(TestClient const& client) {
+    std::vector<std::uint64_t> ids;
+    for (std::vector<std::byte> const& dg : client.welcomes)
+        ids.push_back(decodeWelcomeAgentId(dg));
+    return ids;
+}
+
+// What one go-live run observed: the world on the tick before the edge, the edge tick and the
+// live ticks after it, and every client's welcomes on the edge tick and after it.
+struct GoLiveObserved {
+    bool reached_live = false;
+    WorldState before_edge;  // after the last warmup tick
+    WorldState at_edge;      // after the tick that went live
+    std::vector<WorldState> after_edge;
+    std::vector<std::vector<std::uint64_t>> welcomes_at_edge;     // per client
+    std::vector<std::vector<std::uint64_t>> welcomes_after_edge;  // per client
+};
+
+// One tick with every client sending a keep-alive input and pumped; welcomes of earlier ticks
+// are dropped first.
+void goLiveTick(GameHost& host, LoopbackLink& link, std::vector<TestClient*> const& clients) {
+    for (TestClient* c : clients) {
+        c->welcomes.clear();
+        c->link->send(encodeInputs({PlayerControls{}}));
+    }
+    tickHost(host, link, clients);
+}
+
+// Ticks `host` until a tick moves the match from warmup to live, then `live_ticks` more.
+GoLiveObserved runToGoLive(GameHost& host, LoopbackLink& link,
+                           std::vector<TestClient*> const& clients, int live_ticks = 30) {
+    GoLiveObserved seen;
+    for (int t = 0; t < 3000; ++t) {
+        seen.before_edge = host.state();
+        goLiveTick(host, link, clients);
+        if (host.match().phase == MatchPhase::k_live) {
+            seen.reached_live = true;
+            break;
+        }
+    }
+    if (!seen.reached_live) return seen;
+    seen.at_edge = host.state();
+    for (TestClient* c : clients) seen.welcomes_at_edge.push_back(welcomeIds(*c));
+    seen.welcomes_after_edge.resize(clients.size());
+    for (int t = 0; t < live_ticks; ++t) {
+        goLiveTick(host, link, clients);
+        seen.after_edge.push_back(host.state());
+        for (std::size_t i = 0; i < clients.size(); ++i) {
+            for (std::uint64_t id : welcomeIds(*clients[i]))
+                seen.welcomes_after_edge[i].push_back(id);
+        }
+    }
+    return seen;
+}
+
+// A mode on two spawn zones: the ego (team 1 where the mode has teams, with a recorded respawnLocal
+// inside its zone), a joiner (team 2, last request inside its zone), a team-2 bot standing at the
+// origin (outside every zone) and a bodiless watcher.
+struct ContinuousGoLive {
+    GameMap map = twoSpawnZoneMap();
+    LoopbackLink link;
+    Channel& watcher_link = link.addClient();
+    GameHost host;
+    TestClient joiner{&link.client()};
+    TestClient watcher{&watcher_link};
+    std::uint64_t bot_id = 0;
+    static constexpr std::int64_t k_ego_x = -5000;
+    static constexpr std::int64_t k_ego_y = 300;
+    static constexpr std::int64_t k_joiner_x = 5000;
+    static constexpr std::int64_t k_joiner_y = 400;
+
+    explicit ContinuousGoLive(ModeKind mode)
+        : host(
+              map,
+              [] {
+                  WorldState w;
+                  w.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
+                  return w;
+              }(),
+              &link.server(), goLiveFactory(), 256, 5) {
+        ModeRules rules = rulesFor(mode);
+        rules.warmup_s = 1;
+        rules.time_limit_s = 0;
+        host.setModeRules(rules);
+        bool const teams = rules.team_count > 0;  // roam: everyone on team 0
+        if (teams) EXPECT_TRUE(host.requestLocalTeam(1));
+        host.respawnLocal(
+            goLiveFactory()(defaultLoadout(suit::SuitType::k_medium), static_cast<double>(k_ego_x),
+                            static_cast<double>(k_ego_y)),
+            Vec3d{1.0, 0.0, 0.0}, false);
+        PlayerState bot = makeAgent(0.0, 0.0, 0, suit::SuitType::k_medium);
+        bot.spawn.team_id = teams ? 2 : 0;
+        bot_id = host.addBot(bot);
+
+        watcher_link.send(encodeHello());
+        joiner.agent_id = teams
+                              ? handshakeWithTeamPick(host, link, *joiner.link, joiner.stream, 2,
+                                                      suit::SuitType::k_medium)
+                              : handshakeOn(host, link, *joiner.link, nullptr,
+                                            suit::SuitType::k_medium, std::nullopt, &joiner.stream);
+        // The joiner's last request: a point inside its team's zone, nobody of its team near.
+        joiner.link->send(encodeSpawnRequest(
+            SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), k_joiner_x, k_joiner_y}));
+        for (int t = 0; t < 5; ++t) goLiveTick(host, link, {&joiner, &watcher});
+    }
+};
+
+void expectGoLiveRespawnInContinuousMode(ModeKind mode) {
+    ContinuousGoLive rig(mode);
+    ASSERT_NE(rig.joiner.agent_id, k_unspawned_agent_id);
+    ASSERT_EQ(rig.host.match().phase, MatchPhase::k_warmup) << "setup";
+    std::uint64_t const ids[] = {k_ego_agent_id, rig.joiner.agent_id, rig.bot_id};
+    for (std::uint64_t id : ids) ASSERT_TRUE(hasAgent(rig.host.state(), id)) << "setup " << id;
+    std::size_t const bodies_before = rig.host.state().agents.size();
+    std::map<std::uint64_t, std::uint8_t> const teams_before(rig.host.match().teams.begin(),
+                                                             rig.host.match().teams.end());
+    rig.host.forceReady(k_ego_agent_id);
+
+    GoLiveObserved const seen = runToGoLive(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+    ASSERT_TRUE(seen.reached_live) << "setup: the forced-ready warmup never went live";
+
+    for (std::uint64_t id : ids) {
+        PlayerState const* before = agentIn(seen.before_edge, id);
+        PlayerState const* at = agentIn(seen.at_edge, id);
+        ASSERT_NE(before, nullptr) << id;
+        ASSERT_NE(at, nullptr) << "a bodied agent lost its body at go-live: " << id;
+        EXPECT_FALSE(freshFromFactory(*before)) << "replaced before the edge: " << id;
+        EXPECT_TRUE(freshFromFactory(*at)) << "not given a fresh factory body at the edge: " << id;
+        EXPECT_FALSE(at->spawn.hold_until_release) << id;
+        EXPECT_EQ(rig.host.match().teams.at(id), teams_before.at(id)) << id;
+        for (WorldState const& w : seen.after_edge) {
+            PlayerState const* later = agentIn(w, id);
+            ASSERT_NE(later, nullptr) << id;
+            EXPECT_FALSE(freshFromFactory(*later)) << "replaced again on a live tick: " << id;
+        }
+    }
+    EXPECT_EQ(seen.at_edge.agents.size(), bodies_before) << "the bodiless watcher got a body";
+
+    // Welcomes: the joiner exactly one with its id at the edge; the watcher none; none after.
+    EXPECT_EQ(seen.welcomes_at_edge[0], std::vector<std::uint64_t>{rig.joiner.agent_id});
+    EXPECT_TRUE(seen.welcomes_at_edge[1].empty());
+    EXPECT_TRUE(seen.welcomes_after_edge[0].empty());
+    EXPECT_TRUE(seen.welcomes_after_edge[1].empty());
+
+    // Placement: the joiner and the ego at their own last requests, the bot inside its zone.
+    PlayerState const* joiner = agentIn(seen.at_edge, rig.joiner.agent_id);
+    EXPECT_EQ(toMillimeters(joiner->live.body.position.x), ContinuousGoLive::k_joiner_x);
+    EXPECT_EQ(toMillimeters(joiner->live.body.position.y), ContinuousGoLive::k_joiner_y);
+    PlayerState const* ego = agentIn(seen.at_edge, k_ego_agent_id);
+    EXPECT_EQ(toMillimeters(ego->live.body.position.x), ContinuousGoLive::k_ego_x);
+    EXPECT_EQ(toMillimeters(ego->live.body.position.y), ContinuousGoLive::k_ego_y);
+    PlayerState const* bot = agentIn(seen.at_edge, rig.bot_id);
+    EXPECT_TRUE(insideTeamSpawnZone(rig.map, *bot, 2))
+        << "the bot was not placed in a zone of its team";
+    bool marker_seen = false;
+    for (SpawnMarkerEntryData const& m : rig.host.spawnMarkers()) {
+        if (m.agent_id != rig.joiner.agent_id) continue;
+        marker_seen = true;
+        EXPECT_EQ(m.marker.x_mm, ContinuousGoLive::k_joiner_x);
+        EXPECT_EQ(m.marker.y_mm, ContinuousGoLive::k_joiner_y);
+    }
+    EXPECT_TRUE(marker_seen);
+}
+
+TEST(GameHostGoLiveTest, TdmGoLiveGivesEveryBodyAFreshOneAtItsSpawnAndWelcomesTheJoinerOnce) {
+    expectGoLiveRespawnInContinuousMode(ModeKind::k_tdm);
+}
+
+// Roam has no warmup, so nothing ever triggers the go-live respawn.
+TEST(GameHostGoLiveTest, RoamNeverReplacesABody) {
+    ContinuousGoLive rig(ModeKind::k_roam);
+    ASSERT_NE(rig.joiner.agent_id, k_unspawned_agent_id);
+    for (int t = 0; t < 600; ++t) {
+        goLiveTick(rig.host, rig.link, {&rig.joiner, &rig.watcher});
+        ASSERT_NE(rig.host.match().phase, MatchPhase::k_warmup);
+        for (PlayerState const& agent : rig.host.state().agents) {
+            ASSERT_FALSE(freshFromFactory(agent))
+                << "tick " << t << " agent " << agent.spawn.agent_id;
+        }
+        ASSERT_TRUE(rig.joiner.welcomes.empty()) << "tick " << t;
+        ASSERT_TRUE(rig.watcher.welcomes.empty()) << "tick " << t;
+    }
+}
+
+// The ego and joiner A on the ladder of a host whose factory stamps the go-live hold; C behind.
+struct DuelGoLive {
+    GameMap map = makeFlatMap();
+    LoopbackLink link;
+    Channel& c_link = link.addClient();
+    GameHost host;
+    TestClient a{&link.client()};
+    TestClient c{&c_link};
+
+    explicit DuelGoLive(std::int32_t warmup_s)
+        : host(
+              map,
+              [] {
+                  WorldState w;
+                  w.agents = {makeAgent(0.0, 0.0, k_ego_agent_id, suit::SuitType::k_medium)};
+                  return w;
+              }(),
+              &link.server(), goLiveFactory(), 256, 5) {
+        host.setModeRules(hostDuelRules(warmup_s));
+        a.agent_id =
+            handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_medium, 2, &a.stream);
+        c.agent_id =
+            handshakeOn(host, link, *c.link, nullptr, suit::SuitType::k_medium, 2, &c.stream);
+        for (int t = 0; t < 5; ++t) goLiveTick(host, link, {&a, &c});
+    }
+};
+
+TEST(GameHostGoLiveTest, DuelGoLiveRespawnsBothDuelistsAndLeavesTheLadderEntrantBodiless) {
+    DuelGoLive d(1);
+    ASSERT_NE(d.a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.a.agent_id)) << "setup: A holds the second slot";
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits on the ladder";
+    d.host.forceReady(k_ego_agent_id);
+
+    GoLiveObserved const seen = runToGoLive(d.host, d.link, {&d.a, &d.c});
+    ASSERT_TRUE(seen.reached_live) << "setup: the forced-ready duel warmup never went live";
+    for (std::uint64_t id : {k_ego_agent_id, d.a.agent_id}) {
+        PlayerState const* before = agentIn(seen.before_edge, id);
+        PlayerState const* at = agentIn(seen.at_edge, id);
+        ASSERT_NE(before, nullptr) << id;
+        ASSERT_NE(at, nullptr) << id;
+        EXPECT_FALSE(freshFromFactory(*before)) << "replaced before the edge: " << id;
+        EXPECT_TRUE(freshFromFactory(*at)) << "not given a fresh factory body at the edge: " << id;
+        EXPECT_FALSE(at->spawn.hold_until_release) << id;
+        for (WorldState const& w : seen.after_edge) {
+            if (PlayerState const* later = agentIn(w, id)) {
+                EXPECT_FALSE(freshFromFactory(*later)) << "replaced again on a live tick: " << id;
+            }
+        }
+    }
+    EXPECT_EQ(agentIn(seen.at_edge, d.c.agent_id), nullptr) << "the ladder entrant got a body";
+    EXPECT_EQ(seen.welcomes_at_edge[0], std::vector<std::uint64_t>{d.a.agent_id});
+    EXPECT_TRUE(seen.welcomes_at_edge[1].empty()) << "the ladder entrant was welcomed";
+    EXPECT_TRUE(seen.welcomes_after_edge[0].empty());
+    EXPECT_TRUE(seen.welcomes_after_edge[1].empty());
+}
+
+// A queued duel joiner that already sent a spawn request is promoted when duelist A forfeits; the
+// tick that promotes it also sends it the Welcome whose world holds its new body.
+TEST(GameHostGoLiveTest, APromotedDuelJoinerIsWelcomedWithItsBodyOnThePromotingTick) {
+    DuelGoLive d(600);
+    ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits on the ladder";
+    ASSERT_FALSE(hasAgent(d.host.state(), d.c.agent_id)) << "setup: C is bodiless while queued";
+
+    sendTeamRequest(d.a, TeamRequestKind::k_spectate, 0);
+    bool promoted = false;
+    for (int t = 0; t < 50 && !promoted; ++t) {
+        goLiveTick(d.host, d.link, {&d.a, &d.c});
+        promoted = isDuelistIn(d.host.match(), d.c.agent_id);
+    }
+    ASSERT_TRUE(promoted) << "setup: A's forfeit never promoted C";
+    ASSERT_TRUE(hasAgent(d.host.state(), d.c.agent_id)) << "setup: the promotion built no body";
+    ASSERT_EQ(welcomeIds(d.c), std::vector<std::uint64_t>{d.c.agent_id})
+        << "the promoting tick must send C exactly one Welcome with its id";
+    EXPECT_TRUE(hasAgent(decodeWelcomeWorld(d.c.welcomes[0]), d.c.agent_id));
+}
+
+// Smoke: a dedicated-server duel (no ego body), two joiners promoted and spawned in warmup, forced
+// ready into live. Each joiner is welcomed at go-live; A's own fire actions, aimed at B, damage B
+// only once B's hold has run out, and B's death ends the round for A's team.
+TEST(GameHostSmokeTest, DuelGoLiveWelcomesBothJoinersAndAJoinersFireEndsTheRound) {
+    GameMap const map = flatFloor();
+    LoopbackLink link;
+    Channel& b_link = link.addClient();
+    GameHost host(
+        map, WorldState{}, &link.server(),
+        [](Loadout const& loadout, double x, double y) {
+            PlayerState p = goLiveFactory()(loadout, x, y);
+            p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+                weapon::WeaponType::k_chaingun_s;
+            return p;
+        },
+        256, 5);
+    host.setModeRules(hostDuelRules(1));
+    TestClient a{&link.client()};
+    TestClient b{&b_link};
+    a.agent_id = handshakeWithTeamPick(host, link, *a.link, a.stream, 1, suit::SuitType::k_medium);
+    b.agent_id = handshakeWithTeamPick(host, link, *b.link, b.stream, 2, suit::SuitType::k_medium);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(b.agent_id, k_unspawned_agent_id);
+    // Apart on the floor, so the go-live respawn keeps them apart.
+    a.link->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), -3000, 0}));
+    b.link->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_medium), 3000, 0}));
+    for (int t = 0; t < 5; ++t) goLiveTick(host, link, {&a, &b});
+    ASSERT_EQ(host.match().phase, MatchPhase::k_warmup) << "setup";
+    ASSERT_TRUE(hasAgent(host.state(), a.agent_id)) << "setup: A spawned in warmup";
+    ASSERT_TRUE(hasAgent(host.state(), b.agent_id)) << "setup: B spawned in warmup";
+    host.forceReady(a.agent_id);
+
+    GoLiveObserved const seen = runToGoLive(host, link, {&a, &b}, 0);
+    ASSERT_TRUE(seen.reached_live) << "the forced-ready duel never went live";
+    EXPECT_EQ(seen.welcomes_at_edge[0], std::vector<std::uint64_t>{a.agent_id});
+    EXPECT_EQ(seen.welcomes_at_edge[1], std::vector<std::uint64_t>{b.agent_id});
+
+    // A fires the chaingun at B every tick from go-live on, as its client predicts it.
+    PlayerState const* b_body = agentIn(host.state(), b.agent_id);
+    ASSERT_NE(b_body, nullptr);
+    ASSERT_GT(b_body->live.vitals.spawn_hold_remaining_ns, 0 * ns) << "setup: B starts held";
+    std::int32_t pool = b_body->live.vitals.armor + b_body->live.vitals.shield;
+    bool damaged = false;
+    bool round_over = false;
+    for (int t = 0; t < 3000 && !round_over; ++t) {
+        b_body = agentIn(host.state(), b.agent_id);
+        if (b_body == nullptr) break;
+        PlayerInputState in;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.controls.fire_held = true;
+        in.intents.fire_pressed = true;
+        in.controls.aim_target = b_body->live.body.position;
+        GameClient client(map, a.agent_id, host.state(), 64);
+        sendPredicted(client, in, *a.link);
+        b.link->send(encodeInputs({PlayerControls{}}));
+        tickHost(host, link, {&a, &b});
+
+        if (PlayerState const* now = agentIn(host.state(), b.agent_id)) {
+            std::int32_t const now_pool = now->live.vitals.armor + now->live.vitals.shield;
+            if (now_pool < pool && !damaged) {
+                damaged = true;
+                EXPECT_EQ(now->live.vitals.spawn_hold_remaining_ns, 0 * ns)
+                    << "B took damage while its spawn hold was still running";
+            }
+            pool = now_pool;
+        } else {
+            damaged = true;  // killed outright within one tick
+        }
+        for (MatchEventData const& e : a.match_events) {
+            if (e.kind == MatchEventKind::k_round_end) round_over = true;
+        }
+    }
+    for (int t = 0; t < 20; ++t) tickHost(host, link, {&a, &b});  // reliable catch-up
+    EXPECT_TRUE(damaged) << "A's fire never damaged B";
+    auto const round_end =
+        std::find_if(a.match_events.begin(), a.match_events.end(),
+                     [](MatchEventData const& e) { return e.kind == MatchEventKind::k_round_end; });
+    ASSERT_NE(round_end, a.match_events.end()) << "B's death never ended the round";
+    EXPECT_EQ(round_end->winner_team, 1) << "the round must go to the shooter's team";
+    EXPECT_EQ(round_end->subject_agent, a.agent_id);
 }
 
 }  // namespace

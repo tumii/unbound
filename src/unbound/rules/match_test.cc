@@ -328,7 +328,7 @@ TEST(ApplyMatchActionTest, SetModeRulesClearsProgressButKeepsTeamsLadderAndParit
     EXPECT_FALSE(m.sudden_death_spent);
     EXPECT_EQ(m.overtime_start_tick, MatchState{}.overtime_start_tick);
     EXPECT_FALSE(m.match_over);
-    EXPECT_EQ(m.match_winner, 0u);
+    EXPECT_EQ(m.match_winner, std::nullopt);
     EXPECT_TRUE(m.pending_events.empty());
     EXPECT_EQ(m.teams, prev.teams);
     EXPECT_EQ(m.queue, prev.queue);
@@ -1326,7 +1326,7 @@ TEST(StepMatchTest, AFinishedMatchReturnsToWarmupWithTheLadderRotated) {
     EXPECT_EQ(out.next.queue, (std::vector<std::uint64_t>{1, 3, 2}));
     EXPECT_EQ(out.next.team_scores, (std::array<std::int64_t, k_max_teams + 1>{}));
     EXPECT_FALSE(out.next.match_over);
-    EXPECT_EQ(out.next.match_winner, 0u);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
     EXPECT_EQ(out.next.round_index, 0u);
     EXPECT_TRUE(hasEdit(out.edits, RefillPouches{}));
 }
@@ -1637,7 +1637,7 @@ TEST(StepMatchTest, AnIntermissionWithTooFewEntrantsAbandonsTheMatchIntoWarmup) 
     TickPoint const due = atNs(toNanos(r.now) + duelRules().intermission_s * k_second_ns);
     MatchStep const out = step(left, {}, r.map, worldAt(due, {body(1, 1)}));
     EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
-    EXPECT_EQ(out.next.match_winner, 0u);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
     EXPECT_FALSE(out.next.match_over);
     EXPECT_EQ(out.next.round_index, 0u);
     EXPECT_EQ(out.next.team_scores, (std::array<std::int64_t, k_max_teams + 1>{}));
@@ -2225,7 +2225,7 @@ TEST(StepMatchTest, TheIntermissionAfterAMapEndResetsTheMap) {
     EXPECT_TRUE(out.next.match_wins.empty());
     EXPECT_FALSE(out.next.map_over);
     EXPECT_FALSE(out.next.map_deciding);
-    EXPECT_EQ(out.next.map_winner, 0u);
+    EXPECT_EQ(out.next.map_winner, std::nullopt);
 }
 
 TEST(StepMatchTest, ZeroMatchLimitAndZeroMapClockRunNoMapLevel) {
@@ -2306,7 +2306,7 @@ TEST(MapVerdictTest, NoWinsGoesToTheLadderFrontOrPlaysOutBetweenTheTwoDuelists) 
 TEST(MapVerdictTest, NoCandidatesHasNoWinner) {
     MapVerdict const v = mapVerdict(ladderWithWins({}, {}));
     EXPECT_FALSE(v.play_out);
-    EXPECT_EQ(v.winner, 0u);
+    EXPECT_EQ(v.winner, std::nullopt);
 }
 
 // ============================================================================
@@ -3040,6 +3040,181 @@ TEST(StepMatchTest, ALaterRoundGoingLiveFromIntermissionDoesNotResetFlags) {
     MatchStep const out = step(ended.next, {}, r.map, worldAt(due, {body(1, 1), body(2, 2)}));
     ASSERT_EQ(out.next.phase, MatchPhase::k_live);
     EXPECT_FALSE(hasEdit(out.edits, ResetFlags{}));
+}
+
+// ============================================================================
+// stepMatch and mapVerdict: agent 0 (the ego) is an agent like any other
+// ============================================================================
+
+TEST(StepMatchEgoTest, AnAgentZeroSurvivorWinsTheRoundLikeANonZeroSurvivor) {
+    LiveRound ego(duelRules(), {k_ego_agent_id, 1});
+    LiveRound other(duelRules(), {5, 1});
+    MatchStep const a = ego.advance(deaths({DeathEvent{.killer = k_ego_agent_id, .victim = 1}}));
+    MatchStep const b = other.advance(deaths({DeathEvent{.killer = 5, .victim = 1}}));
+    std::optional<MatchEventData> const ea = firstOf(a.events, MatchEventKind::k_round_end);
+    std::optional<MatchEventData> const eb = firstOf(b.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(ea.has_value());
+    ASSERT_TRUE(eb.has_value());
+    std::uint8_t const team = teamOf(ego.match, k_ego_agent_id);
+    EXPECT_NE(team, 0);
+    EXPECT_EQ(ea->winner_team, team);
+    EXPECT_EQ(a.next.team_scores[team], ego.match.team_scores[team] + 1);
+    EXPECT_EQ(eb->winner_team, teamOf(other.match, 5));
+    EXPECT_EQ(ea->winner_team, eb->winner_team) << "same ladder slot, same team";
+    EXPECT_EQ(a.next.team_scores, b.next.team_scores);
+}
+
+TEST(StepMatchEgoTest, ANonZeroSurvivorOverAnEliminatedAgentZeroWinsTheRound) {
+    LiveRound r(duelRules(), {k_ego_agent_id, 1});
+    MatchStep const out = r.advance(deaths({DeathEvent{.killer = 1, .victim = k_ego_agent_id}}));
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    std::uint8_t const team = teamOf(r.match, 1);
+    EXPECT_EQ(end->winner_team, team);
+    EXPECT_EQ(out.next.team_scores[team], r.match.team_scores[team] + 1);
+    EXPECT_EQ(out.next.team_scores[teamOf(r.match, k_ego_agent_id)],
+              r.match.team_scores[teamOf(r.match, k_ego_agent_id)]);
+}
+
+TEST(StepMatchEgoTest, BothDuelistsEliminatedInOneStepIsADrawWithNoWinner) {
+    LiveRound r(duelRules(), {k_ego_agent_id, 1});
+    MatchStep const out = r.advance(deaths({DeathEvent{.killer = 1, .victim = k_ego_agent_id},
+                                            DeathEvent{.killer = k_ego_agent_id, .victim = 1}}));
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->winner_team, 0);
+    EXPECT_EQ(out.next.team_scores, r.match.team_scores);
+    EXPECT_FALSE(out.next.match_over);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
+}
+
+TEST(StepMatchEgoTest, ARoundTimeLimitWithAgentZeroAndAnotherAliveIsADraw) {
+    ModeRules rules = duelRules();
+    rules.time_limit_s = 1;
+    LiveRound r(rules, {k_ego_agent_id, 1});
+    r.now = atNs(toNanos(r.match.round_start_tick) + k_second_ns - k_physics_tick_ns);
+    MatchStep const out = r.advance();
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->winner_team, 0);
+    EXPECT_EQ(out.next.team_scores, r.match.team_scores);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
+}
+
+TEST(StepMatchEgoTest, AgentZeroReachingTheScoreLimitWinsTheSetOnlyAtTheLimit) {
+    ModeRules rules = duelRules();
+    rules.score_limit = 2;
+    LiveRound r(rules, {k_ego_agent_id, 1});
+    std::uint8_t const team = teamOf(r.match, k_ego_agent_id);
+    MatchStep const below = winRound(r, k_ego_agent_id, 1);
+    ASSERT_EQ(below.next.team_scores[team], 1);
+    EXPECT_FALSE(below.next.match_over) << "one below the limit";
+    EXPECT_EQ(below.next.match_winner, std::nullopt);
+    EXPECT_FALSE(firstOf(below.events, MatchEventKind::k_match_end).has_value());
+
+    TickPoint const due = atNs(toNanos(r.now) + rules.intermission_s * k_second_ns);
+    r.now = due;
+    r.match = step(r.match, {}, r.map, r.world()).next;
+    ASSERT_EQ(r.match.phase, MatchPhase::k_live);
+    MatchStep const at = winRound(r, k_ego_agent_id, 1);
+    EXPECT_EQ(at.next.team_scores[team], 2);
+    EXPECT_TRUE(at.next.match_over);
+    ASSERT_TRUE(at.next.match_winner.has_value());
+    EXPECT_EQ(*at.next.match_winner, k_ego_agent_id);
+    std::optional<MatchEventData> const end = firstOf(at.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->winner_team, team);
+}
+
+TEST(StepMatchEgoTest, AgentZeroWinningTheSetStaysAtTheLadderFront) {
+    ModeRules rules = duelRules();
+    rules.score_limit = 1;
+    LiveRound r(rules, {k_ego_agent_id, 1, 2});
+    winRound(r, k_ego_agent_id, 1);
+    ASSERT_TRUE(r.match.match_over);
+    r.now = atNs(toNanos(r.now) + rules.intermission_s * k_second_ns);
+    MatchStep const out = step(r.match, {}, r.map, r.world());
+    ASSERT_EQ(out.next.phase, MatchPhase::k_warmup);
+    ASSERT_EQ(out.next.queue.size(), 3u);
+    EXPECT_EQ(out.next.queue.front(), k_ego_agent_id);
+    EXPECT_EQ(out.next.queue.back(), 1u) << "the beaten duelist goes behind every other entrant";
+}
+
+TEST(StepMatchEgoTest, AnAbandonedMatchHasNoWinnerAndRotatesEveryDuelist) {
+    ModeRules rules = duelRules();
+    rules.team_count = 3;
+    LiveRound r(rules, {k_ego_agent_id, 1, 2});
+    MatchStep const ended = winRound(r, k_ego_agent_id, 1);  // two of three left: the round goes on
+    ASSERT_EQ(ended.next.phase, MatchPhase::k_live);
+    MatchStep const round_end = winRound(r, k_ego_agent_id, 2);
+    ASSERT_EQ(round_end.next.phase, MatchPhase::k_intermission);
+    ASSERT_FALSE(round_end.next.match_over);
+    MatchState const left = act(r.match, LeaveQueue{2}, r.map, r.world()).next;
+    TickPoint const due = atNs(toNanos(r.now) + rules.intermission_s * k_second_ns);
+    MatchStep const out = step(left, {}, r.map, worldAt(due, r.bodies));
+    EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_FALSE(out.next.match_over);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
+    EXPECT_EQ(out.next.queue, (std::vector<std::uint64_t>{k_ego_agent_id, 1}))
+        << "every duelist rotates to the back in ladder order";
+}
+
+TEST(StepMatchEgoTest, AgentZeroWinningTheMapIsAnEngagedWinnerWithItsTeam) {
+    LiveRound r(duelMapRules(1, 0), {k_ego_agent_id, 1});
+    std::uint8_t const team = teamOf(r.match, k_ego_agent_id);
+    MatchStep const out = winRound(r, k_ego_agent_id, 1);
+    EXPECT_EQ(out.next.match_wins.count(k_ego_agent_id), 1u);
+    EXPECT_EQ(out.next.match_wins.at(k_ego_agent_id), 1u);
+    EXPECT_TRUE(out.next.map_over);
+    ASSERT_TRUE(out.next.map_winner.has_value());
+    EXPECT_EQ(*out.next.map_winner, k_ego_agent_id);
+    ASSERT_TRUE(out.next.match_winner.has_value());
+    EXPECT_EQ(*out.next.match_winner, k_ego_agent_id);
+    std::optional<MatchEventData> const e = firstOf(out.events, MatchEventKind::k_map_end);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(e->winner_team, team);
+    EXPECT_EQ(e->value, 1);
+}
+
+TEST(StepMatchEgoTest, AgentZeroSetWinsCountTowardTheMapBeforeItEnds) {
+    LiveRound r(duelMapRules(3, 0), {k_ego_agent_id, 1});
+    MatchStep const out = winRound(r, k_ego_agent_id, 1);
+    EXPECT_FALSE(out.next.map_over);
+    EXPECT_EQ(out.next.matches_played, 1u);
+    EXPECT_EQ(out.next.match_wins.at(k_ego_agent_id), 1u);
+}
+
+TEST(StepMatchEgoTest, ADecidedMapClockWithNoCandidatesEndsTheMapWithoutAWinner) {
+    GameMap const map = flatFloor();
+    MatchState const empty =
+        roundBasedWithLadder(duelMapRules(0, 6), {}, map, worldAt(atSeconds(0)));
+    MatchStep const out = step(empty, {}, map, worldAt(atSeconds(6)));
+    EXPECT_TRUE(out.next.map_over);
+    EXPECT_EQ(out.next.map_winner, std::nullopt);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
+    std::optional<MatchEventData> const e = firstOf(out.events, MatchEventKind::k_map_end);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(e->winner_team, 0);
+}
+
+TEST(MapVerdictTest, AgentZeroAsTheSoleLeaderWins) {
+    MapVerdict const v = mapVerdict(ladderWithWins({1, 2, k_ego_agent_id}, {{0, 2}, {1, 1}}));
+    EXPECT_FALSE(v.play_out);
+    ASSERT_TRUE(v.winner.has_value());
+    EXPECT_EQ(*v.winner, k_ego_agent_id);
+}
+
+TEST(MapVerdictTest, AgentZeroAtTheLadderFrontWinsATieWithAWaitingEntrant) {
+    MapVerdict const v = mapVerdict(ladderWithWins({k_ego_agent_id, 1, 2}, {}));
+    EXPECT_FALSE(v.play_out);
+    ASSERT_TRUE(v.winner.has_value());
+    EXPECT_EQ(*v.winner, k_ego_agent_id);
+}
+
+TEST(MapVerdictTest, TiedDuelistsIncludingAgentZeroPlayOutWithNoWinner) {
+    MapVerdict const v = mapVerdict(ladderWithWins({k_ego_agent_id, 1}, {{0, 1}, {1, 1}}));
+    EXPECT_TRUE(v.play_out);
+    EXPECT_EQ(v.winner, std::nullopt);
 }
 
 }  // namespace
