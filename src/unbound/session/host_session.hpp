@@ -18,6 +18,8 @@
 
 namespace unbound {
 
+// The listen host's session thread: plays the local ego on a GameHost and serves joiners over UDP.
+
 /// \brief Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners over
 ///   UDP; renders the authoritative world directly (zero self-latency).
 /// \detail `constraint_buffer` is the live movement-mode switch (the host owns its clamp,
@@ -27,7 +29,7 @@ namespace unbound {
 ///   reads GameConfig::respawn_delay_s directly (app/main.cpp), same as local play.
 ///   The hit-marker seam (HitConfirmation) is a `SessionViewBuilder` field, published on
 ///   `session_view_buffer` like everything else this thread publishes. `identity_buffer` is the
-///   live name/color update channel (IdentityRequest above): re-applied via
+///   live name/color update channel (IdentityRequest, shell/session_datums.hpp): re-applied via
 ///   GameHost::setLocalIdentity, which re-broadcasts the roster to the joiner. Every
 ///   `RespawnRequest` updates the host's own promotion-replay memory (what a later duel
 ///   promotion respawns the ego at), `reserve_only` included -- matching

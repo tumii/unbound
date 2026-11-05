@@ -1,4 +1,4 @@
-#include "src/unbound/app/session.hpp"
+#include "src/unbound/session/client_session.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -34,7 +34,6 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/shell/session_datums.hpp"
-#include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -117,23 +116,6 @@ GameMap makeFlatMap() {
     layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
     map.layers.push_back(layer);
     return map;
-}
-
-// spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
-// non-positive delay. 0.0049 is deliberately not a tick multiple: the rounding to nanoseconds
-// happens here, never a floor to the nearest 10ms tick (that floor is step()'s job, not this
-// function's).
-TEST(SpawnHoldFromDelayTest, ZeroAndNegativeYieldZero) {
-    EXPECT_EQ(spawnHoldFromDelay(0.0), 0 * ns);
-    EXPECT_EQ(spawnHoldFromDelay(-1.0), 0 * ns);
-}
-
-TEST(SpawnHoldFromDelayTest, OneSecondIsOneBillionNanoseconds) {
-    EXPECT_EQ(spawnHoldFromDelay(1.0), 1'000'000'000 * ns);
-}
-
-TEST(SpawnHoldFromDelayTest, SubTickDelayRoundsToTheNanosecondNotTheTick) {
-    EXPECT_EQ(spawnHoldFromDelay(0.0049), 4'900'000 * ns);
 }
 
 // THE join-funnel-bypass regression net: drives the REAL session
