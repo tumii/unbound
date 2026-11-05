@@ -232,6 +232,11 @@ LaunchBasis flagThrowLaunchBasis(PlayerState const& author, Vec3Point<ExactLengt
     return viewBasis(author, throwOrigin(author, aim.frame), aim_target);
 }
 
+LaunchBasis tickStartLaunchBasis(PlayerState const& author, LaunchBasis basis) {
+    basis.origin = basis.origin + (author.live.body.prev_position - author.live.body.position);
+    return basis;
+}
+
 LaunchBasis grappleLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
     WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
     return viewBasis(author, grappleMuzzlePoint(author, aim.frame), aim_target);
