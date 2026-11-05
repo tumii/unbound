@@ -1007,6 +1007,7 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/session:host_session",
         "//src/unbound/session:local_session",
         "//src/unbound/session:session_view",
         "//src/unbound/render:imgui_ui_scale",
