@@ -124,11 +124,17 @@ Checklist: STATUS unchanged (no behaviour change); issues unchanged (none touche
 MERGED 69b4a66, 592 unit + 2 smoke tests.
 Checklist: STATUS touched (two paths: `session/local_respawn.hpp`, `session/local_death.hpp`, and the kill-cam's `shell/killcam.hpp`); issues touched (26-11-03-18 path); PLAYTEST, KEYS unchanged; MAP touched (four headers under `session`, app Session and Profiling bullets, the profile dependency line, the bench line); plan deleted; worktree and branch removed; journals: none.
 
+### PLAN-session-split-7-local
+
+Local play's `runPhysicsThread` (718 lines, checked by hash) and `tutorScoreRow` moved into `session:local_session`, with the shared helpers in `session:correction_smoother` and `session:session_agent`; the tester moved eight local-play suites out of `app/session_test.cc` unchanged and added contract tests for both leaves. One round, mergeable as is (nits for plans 8 and 9: "runPhysicsThread ... above" comments in `session.cpp`, "(ConstraintRequest above)" in the moved Doxygen, possibly unused includes in `session.hpp`, a smoother test guard that needs `k_decay_per_tick` >= 0.5).
+MERGED da1d9c7, 595 unit + 2 smoke tests.
+Checklist: STATUS unchanged (names no moved path); issues touched (Where lines of 26-07-03-00, 26-08-04-07, 26-10-21-06, 26-10-25-14, 26-11-03-14, 26-11-03-18); PLAYTEST, KEYS unchanged; MAP touched (three headers under `session`, app Session bullet, the tutorial and session dependency lines); plan deleted; worktree and branch removed; journals: none.
+
 ## Points of attention
 
 - Plans: pure-move plans with a test contract on new headers turn every Doxygen sentence into a test. Three of the step-split plans needed a header-only round because a sentence was cleaner than the moved code (applied steps, empty authored lists, value sources). Briefing the coder with that lesson from plan 3 on cut the rounds to Doxygen gaps the reviewer found, with no code change. A planner line asking each move plan to list the applied/empty-list/held cases per function would save the round.
 - Plans: acceptance greps should match whole identifiers (`\blead_ticks\b`); one matched kept constants and could never pass as written.
 - Agent files: a tester amended its own commit once; the tester file should say "never amend" as the coder contract does. Agents also capture `$?` after `| tail`; the briefs' "judge by exit code" is not enough on its own.
 - Tools: Bazel on the main checkout dies while another session builds there; post-merge suites ran in a worktree holding the merged tree. `collision_performance_test` fails under two parallel coders' load (10 to 14 ms; 4.6 ms quiet), issue 26-09-19-08 (a); smoke stays red whenever the machine is busy.
-- Session lane: plans 0 to 5 merged; plans 6 to 9 are with the planner.
+- Session lane: plans 0 to 7 merged; plans 8 and 9 are with the planner.
 - Tools: in a worktree session the isolation guard refuses any background command that reads git (even a ref file by path), so the branch-head watcher only works from `main`. A `cd` into a docs subdirectory leaves a `.claude/.cc-writes` stub there that the docs gate flags.
