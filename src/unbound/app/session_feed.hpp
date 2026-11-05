@@ -9,13 +9,13 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
+#include "src/unbound/session/session_view.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/vec3.hpp"

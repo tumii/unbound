@@ -1,0 +1,102 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The session threads' code: what the per-role simulation threads build, run and publish.
+# SDL- and ImGui-free and below app (scripts/check_structural_deps.sh assertion 20).
+
+# Every round seen across the stepped worlds, and the ones that ended: the
+# thread mains feed it through SessionViewBuilder::observeRounds; pure, SDL-free.
+cc_library(
+    name = "round_ledger",
+    srcs = ["round_ledger.cpp"],
+    hdrs = ["round_ledger.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:ended_round",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:projectile",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "round_ledger_test",
+    srcs = ["round_ledger_test.cc"],
+    deps = [
+        ":round_ledger",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "session_view",
+    srcs = ["session_view.cpp"],
+    hdrs = ["session_view.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":round_ledger",
+        "//src/unbound/net:messages",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:status",
+        "//src/unbound/shell:connect_progress",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:tutorial_view",
+        "//unbound/common:playback_speed",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:constraint",
+        "//unbound/kinematics:tuning",
+        "//unbound/profile:data",
+        "//unbound/state:agent_identity",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:debug",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "session_view_test",
+    srcs = ["session_view_test.cc"],
+    deps = [
+        ":session_view",
+        "//src/unbound/net:messages",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/shell:death_cause",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:constraint",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

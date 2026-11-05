@@ -1,5 +1,6 @@
 # Allowlist for scripts/unused_deps.py --check: one `//target -> //dep  # reason` per line.
 # Every line says why the dep stays although no file of the target includes its headers.
+//src/unbound/app:model_shot -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim
 //src/unbound/app:joint_limits_scenarios_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/app:arm_layout_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/app:arm_ready_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
@@ -23,9 +24,8 @@
 //src/unbound/shell:mouselook_pitch_test -> //src/unbound/render:api  # used without include: ViewMode at src/unbound/shell/mouselook_pitch_test.cc:11
 //src/unbound/app:preview_overlays_test -> //src/unbound/render:api  # used without include: TrajectoryTube at src/unbound/app/preview_overlays_test.cc:73
 //src/unbound/app:preview_overlays_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/app/preview_overlays_test.cc:54
-//src/unbound/app:round_ledger_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/session:round_ledger_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/app:server_main -> //src/unbound/physics:types  # used without include: MovementConstraint at src/unbound/app/server_main.cpp:82
-//src/unbound/app:session_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/app/session_test.cc:510
 //src/unbound/app:sound_feed_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/tutorial:boss_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/client:client_actions_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/client_actions_test.cc:120
