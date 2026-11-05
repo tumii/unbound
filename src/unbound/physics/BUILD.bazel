@@ -69,6 +69,7 @@ cc_library(
     name = "sim",
     srcs = [
         "action_gate.cpp",
+        "body_contacts.cpp",
         "ballistic_aim.cpp",
         "collision.cpp",
         "deployable_step.cpp",
@@ -93,6 +94,7 @@ cc_library(
     ],
     hdrs = [
         "action_gate.hpp",
+        "body_contacts.hpp",
         "ballistic_aim.hpp",
         "deployable_step.hpp",
         "flag_hit_volume.hpp",
@@ -1413,6 +1415,28 @@ cc_test(
         "//unbound/game:rubber_patch",
         "//unbound/kinematics:rubber_patch",
         "//unbound/kinematics:tuning",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "body_contacts_test",
+    srcs = ["body_contacts_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:rubber_patch",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
