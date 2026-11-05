@@ -70,6 +70,7 @@ cc_library(
     srcs = [
         "action_gate.cpp",
         "agent_drive.cpp",
+        "arm_step.cpp",
         "authored_actions.cpp",
         "body_contacts.cpp",
         "ballistic_aim.cpp",
@@ -93,12 +94,14 @@ cc_library(
         "ski_step.cpp",
         "speed_lance.cpp",
         "surface_contact.cpp",
+        "vitals_step.cpp",
         "volume_contact.cpp",
         "world_step.cpp",
     ],
     hdrs = [
         "action_gate.hpp",
         "agent_drive.hpp",
+        "arm_step.hpp",
         "authored_actions.hpp",
         "body_contacts.hpp",
         "ballistic_aim.hpp",
@@ -114,6 +117,7 @@ cc_library(
         "ski_field.hpp",
         "ski_step.hpp",
         "speed_lance.hpp",
+        "vitals_step.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
