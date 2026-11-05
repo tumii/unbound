@@ -125,14 +125,16 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
     std::optional<TickPoint> rewind_first_tick;
     if (reader != nullptr && reader->hasWorld()) {
         NanosecondI64 const start = reader->start();
-        if (!spool->first_tick || spool->first_tick->first != start) {
+        std::uint64_t const clears = replay.liveClears();
+        if (!spool->first_tick || spool->first_tick->start != start ||
+            spool->first_tick->clears != clears) {
             try {
-                spool->first_tick = std::pair{start, reader->worldAt(start).tick};
+                spool->first_tick = FirstTick{clears, start, reader->worldAt(start).tick};
             } catch (std::exception const&) {
                 spool->first_tick.reset();
             }
         }
-        if (spool->first_tick) rewind_first_tick = spool->first_tick->second;
+        if (spool->first_tick) rewind_first_tick = spool->first_tick->tick;
     } else {
         spool->first_tick.reset();
     }
