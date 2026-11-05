@@ -74,7 +74,9 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
         settings.attach_with_direction && ego.facing_face_normal.has_value() &&
         (-(ego.facing_face_normal->x) * move_world_x - (ego.facing_face_normal->y) * move_world_y >
          0.0);
-    bool const engage = attach_key || (settings.attach_with_ski && ski) || facing_engage;
+    bool const engage = attach_key ||
+                        (settings.attach_with_ski && ski && out.controls.move_forward) ||
+                        facing_engage;
     std::optional<FaceDir> const face = horizontalFaceDir(ego);
     bool const lock_lost = !ego.attached && m_prev_attached;
     bool const jump_off = out.intents.jump_pressed && ego.attached;
