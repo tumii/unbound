@@ -1429,5 +1429,95 @@ TEST(PreviewOverlayCacheTest, OtherAgentsLasersAndTurretsNeverReachTheCacheOutpu
     EXPECT_TRUE(out.beam.has_value());
 }
 
+// --- wrist beam starts in a clamped world ---
+
+// The clamp plane every agent of these scenes stands in: through the origin along +x.
+Slice const k_plane{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+
+// `agent` (in k_plane, looking along +x) aims at a point in the plane behind it, about 80 deg
+// above its eye: the steep band where a clamp changes the aim frame.
+void aimSteeplyBehind(PlayerState* agent) {
+    Vec3Point<ExactLength> const p = agent->live.body.position;
+    agent->live.look.aim_target = Vec3Point<ExactLength>{p.x - 1000 * mm, p.y, p.z + 7000 * mm};
+}
+
+Vec3d wristMm(PlayerState const& agent, std::optional<Slice> const& clamp, TickPoint tick) {
+    Vec3<Length> const w = wristLaserPoint(agent, weaponAimOf(agent, clamp), tick);
+    return Vec3d{w.x.numerical_value_in(mm), w.y.numerical_value_in(mm),
+                 w.z.numerical_value_in(mm)};
+}
+
+void expectStartAt(Vec3d const& expected, Vec3d const& actual) {
+    EXPECT_NEAR(expected.x, actual.x, k_tol_mm);
+    EXPECT_NEAR(expected.y, actual.y, k_tol_mm);
+    EXPECT_NEAR(expected.z, actual.z, k_tol_mm);
+}
+
+// The clamped and the free start of `agent` differ, so a start test can tell them apart.
+void expectClampMatters(PlayerState const& agent, TickPoint tick) {
+    Vec3d const clamped = wristMm(agent, k_plane, tick);
+    Vec3d const free = wristMm(agent, std::nullopt, tick);
+    ASSERT_GT(std::hypot(clamped.x - free.x, clamped.y - free.y, clamped.z - free.z), 1.0);
+}
+
+TEST(BuildPreviewOverlaysTest, AClampedAgentBeamStartsAtTheWristOfTheClampedAim) {
+    LaserScene scene;
+    aimSteeplyBehind(&scene.world.agents[2]);
+    PlayerState const& agent = scene.world.agents[2];
+    expectClampMatters(agent, scene.world.tick);
+    PreviewOverlayInputs in = scene.inputs();
+    in.constraint = clampedTo(k_plane);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
+    ASSERT_EQ(out.agent_beams.size(), 2u);
+    expectStartAt(wristMm(agent, k_plane, scene.world.tick), out.agent_beams[0].start_mm);
+}
+
+TEST(BuildPreviewOverlaysTest, AFreeHeadingAgentBeamStartsAtTheWristOfTheUnclampedAim) {
+    LaserScene scene;
+    aimSteeplyBehind(&scene.world.agents[2]);
+    PlayerState const& agent = scene.world.agents[2];
+    expectClampMatters(agent, scene.world.tick);
+    PreviewOverlays const out = buildPreviewOverlays(scene.inputs(), egoColorScene(), k_palette);
+    ASSERT_EQ(out.agent_beams.size(), 2u);
+    expectStartAt(wristMm(agent, std::nullopt, scene.world.tick), out.agent_beams[0].start_mm);
+}
+
+TEST(BuildPreviewOverlaysTest, AClampedEgoBeamStartsAtTheWristOfTheClampedAim) {
+    Scene scene;
+    setLaser(&scene.world.agents[0], true);
+    aimSteeplyBehind(&scene.world.agents[0]);
+    PlayerState const& ego = scene.world.agents[0];
+    expectClampMatters(ego, scene.world.tick);
+    PreviewOverlayInputs in = scene.inputs();
+    in.constraint = clampedTo(k_plane);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
+    ASSERT_TRUE(out.beam.has_value());
+    expectStartAt(wristMm(ego, k_plane, scene.world.tick), out.beam->start_mm);
+
+    in.constraint = freeHeading();
+    PreviewOverlays const free = buildPreviewOverlays(in, egoColorScene(), k_palette);
+    ASSERT_TRUE(free.beam.has_value());
+    expectStartAt(wristMm(ego, std::nullopt, scene.world.tick), free.beam->start_mm);
+}
+
+TEST(PreviewOverlayCacheTest, AClampedOwnBeamStartsAtTheWristOfTheClampedAim) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    setLaser(&f.ego, true);
+    aimSteeplyBehind(&f.ego);
+    expectClampMatters(f.ego, f.tick);
+    f.constraint = clampedTo(k_plane);
+    PreviewOverlayCache cache;
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
+    ASSERT_TRUE(out.beam.has_value());
+    expectStartAt(wristMm(f.ego, k_plane, f.tick), out.beam->start_mm);
+
+    f.constraint = freeHeading();
+    PreviewOverlayCache free_cache;
+    PreviewOverlays const& free = free_cache.update(f, egoColorScene(), k_palette);
+    ASSERT_TRUE(free.beam.has_value());
+    expectStartAt(wristMm(f.ego, std::nullopt, f.tick), free.beam->start_mm);
+}
+
 }  // namespace
 }  // namespace unbound::app

@@ -8,6 +8,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/app/agent_path_cache.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
@@ -698,6 +699,37 @@ TEST(AssembleOverlaysTest, PartsOfAWorldAssembleToBuildPreviewOverlaysWorldOverl
     ASSERT_EQ(out.agent_beams.size(), preview.agent_beams.size());
     expectRgb(preview.agent_beams[0].color, out.agent_beams[0].color);
     EXPECT_EQ(preview.agent_beams[0].wrist_agent, out.agent_beams[0].wrist_agent);
+}
+
+// --- agent beam starts in a clamped world ---
+
+// An agent in the clamp plane aiming at a point in the plane behind it at about 80 deg: the
+// parts' beam start follows `buildPreviewOverlays`, the wrist of `weaponAimOf(agent, plane)`.
+TEST(BuildWorldOverlayPartsTest, AClampedAgentBeamStartsAtTheWristOfTheClampedAim) {
+    Slice const plane{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    World w;
+    PlayerState& agent = w.world.agents[2];
+    agent.live.look.aim_target =
+        Vec3Point<ExactLength>{agent.live.body.position.x - 1000 * mm, agent.live.body.position.y,
+                               agent.live.body.position.z + 7000 * mm};
+    auto wrist = [&](std::optional<Slice> const& clamp) {
+        Vec3<Length> const p = wristLaserPoint(agent, weaponAimOf(agent, clamp), w.world.tick);
+        return Vec3d{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
+                     p.z.numerical_value_in(mm)};
+    };
+    Vec3d const clamped = wrist(plane);
+    Vec3d const free = wrist(std::nullopt);
+    ASSERT_GT(std::hypot(clamped.x - free.x, clamped.y - free.y, clamped.z - free.z), 1.0);
+
+    WorldOverlayInputs in = w.inputs();
+    in.constraint = clampedTo(plane);
+    WorldOverlayParts const parts = buildWorldOverlayParts(in);
+    ASSERT_EQ(parts.agent_beams.size(), 1u);
+    expectNear(clamped, parts.agent_beams[0].start_mm);
+
+    WorldOverlayParts const free_parts = buildWorldOverlayParts(w.inputs());
+    ASSERT_EQ(free_parts.agent_beams.size(), 1u);
+    expectNear(free, free_parts.agent_beams[0].start_mm);
 }
 
 }  // namespace

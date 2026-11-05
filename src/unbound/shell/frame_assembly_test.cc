@@ -46,6 +46,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/rules.hpp"
 
 // frame_assembly.hpp's Doxygen: the fps window, the snapshot arrival stamp, the bot suit memory,
 // the layout choice, the spectator HUD pointer and its drags, the sub-tick advance, displayName,
@@ -1183,6 +1184,29 @@ TEST_F(FrameAssemblyTest, ADeadLocalPlayersOwnDeployablesResolveToItsEgoColours)
     EXPECT_TRUE(same(own.team, scene.ego_colors.team) &&
                 same(own.player, scene.ego_colors.player) &&
                 same(own.effect, scene.ego_colors.effect));
+}
+
+// -- scene.aim_clamp ------------------------------------------------------------------------
+
+// assembleFrame's \detail: `scene.aim_clamp` is `view.constraint.plane`.
+TEST_F(FrameAssemblyTest, AClampedViewGivesTheSceneItsPlaneAsTheAimClamp) {
+    Slice const plane{Vec3d{1500.0, -2500.0, 300.0}, Vec3d{0.8, 0.6, 0.0}};
+    m_view->constraint = clampedTo(plane);
+    begin();
+    FrameAssembly const out = assemble();
+    ASSERT_TRUE(out.scene.aim_clamp.has_value());
+    EXPECT_DOUBLE_EQ(out.scene.aim_clamp->origin.x, plane.origin.x);
+    EXPECT_DOUBLE_EQ(out.scene.aim_clamp->origin.y, plane.origin.y);
+    EXPECT_DOUBLE_EQ(out.scene.aim_clamp->origin.z, plane.origin.z);
+    EXPECT_DOUBLE_EQ(out.scene.aim_clamp->direction.x, plane.direction.x);
+    EXPECT_DOUBLE_EQ(out.scene.aim_clamp->direction.y, plane.direction.y);
+    EXPECT_DOUBLE_EQ(out.scene.aim_clamp->direction.z, plane.direction.z);
+}
+
+TEST_F(FrameAssemblyTest, AFreeHeadingViewGivesTheSceneNoAimClamp) {
+    m_view->constraint = freeHeading();
+    begin();
+    EXPECT_FALSE(assemble().scene.aim_clamp.has_value());
 }
 
 // -- the own remembered spawn marker -------------------------------------------------------

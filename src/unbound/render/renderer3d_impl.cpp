@@ -783,7 +783,7 @@ class Renderer3d final : public Renderer {
             suits.push_back(render::DebrisSuit{
                 .state = agent.state,
                 .presentation = agent.presentation,
-                .aim = withBallisticTilt(s, agent.state, weaponAimOf(agent.state)),
+                .aim = withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp)),
                 .motion = motionOf(agent.state.spawn.agent_id),
                 .body_color = agent.colors.player,
                 .armor_color = agent.colors.team,
@@ -856,21 +856,21 @@ class Renderer3d final : public Renderer {
     ///   `s.ego_aim_point`, else `m_last_aim` (`aimWorldPosition`'s cursor point, the point
     ///   `PlayerControls::aim_target` is built from), rounded to whole mm, with the view angles'
     ///   direction (their slice-direction placeholder). First and third person:
-    ///   `weaponAimForLook(s.ego, roundedAimPoint(p), s.look_heading_yaw, s.look_view_pitch)` with
-    ///   `p` = `s.ego_aim_point`, else `m_ego_look_aim` -- the crosshair point picked on this
-    ///   frame's camera, which sits at this frame's blended eye, so the drawn gun and arms stay
-    ///   still relative to the camera. `m_last_aim` would lag one frame behind the eye and the
-    ///   look. The first- and third-person aim then goes through `withBallisticTilt`.
+    ///   `weaponAimForLook(s.ego, roundedAimPoint(p), s.look_heading_yaw, s.look_view_pitch,
+    ///   s.aim_clamp)` with `p` = `s.ego_aim_point`, else `m_ego_look_aim` -- the crosshair point
+    ///   picked on this frame's camera, which sits at this frame's blended eye, so the drawn gun
+    ///   and arms stay still relative to the camera. `m_last_aim` would lag one frame behind the
+    ///   eye and the look. The first- and third-person aim then goes through `withBallisticTilt`.
     /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
     [[nodiscard]] WeaponAim egoAim(FrameScene const& s) const {
         if (s.view_mode == ViewMode::k_side) {
             return weaponAim(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_last_aim)),
-                             aimDirFromViewAngles(s.ego));
+                             aimDirFromViewAngles(s.ego), s.aim_clamp);
         }
         return withBallisticTilt(
             s, s.ego,
             weaponAimForLook(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_ego_look_aim)),
-                             s.look_heading_yaw, s.look_view_pitch));
+                             s.look_heading_yaw, s.look_view_pitch, s.aim_clamp));
     }
 
     /// \brief `aim` with its `target` replaced by the `aim_point_mm` of `agent`'s entry in
@@ -916,11 +916,11 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The aim `agent` is drawn with: `egoAim(s)` when it is the ego with a body,
-    ///   `weaponAimOf(agent)` (its replicated look) for every other agent, tilted by
+    ///   `weaponAimOf(agent, s.aim_clamp)` (its replicated look) for every other agent, tilted by
     ///   `withBallisticTilt`.
     [[nodiscard]] WeaponAim agentAim(FrameScene const& s, PlayerState const& agent) const {
         if (s.ego_has_body && agent.spawn.agent_id == s.ego.spawn.agent_id) return egoAim(s);
-        return withBallisticTilt(s, agent, weaponAimOf(agent));
+        return withBallisticTilt(s, agent, weaponAimOf(agent, s.aim_clamp));
     }
 
     // The camera sits inside this agent's head: a spectator following it in
@@ -1570,7 +1570,7 @@ class Renderer3d final : public Renderer {
                 SDL_FColor const effect = toFColor(agent.colors.effect);
                 SDL_FColor const armor = toFColor(agent.colors.team);
                 WeaponAim const remote_aim =
-                    withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
+                    withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp));
                 BodyMotion const motion = motionOf(agent.state.spawn.agent_id);
                 beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, agent.state, agent.presentation, remote_aim,
