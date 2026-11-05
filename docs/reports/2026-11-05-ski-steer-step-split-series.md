@@ -146,11 +146,18 @@ The listen host's `runHostThread` moved into `session:host_session` and the live
 MERGED 15240ed, 598 unit + 2 smoke tests.
 Checklist: STATUS unchanged (names no moved path); issues touched (26-09-30-37 (a) narrowed, 26-11-03-18 and 26-07-03-00 paths); PLAYTEST, KEYS unchanged; MAP touched (`host_session.hpp`, `live_spool.hpp`, app Session bullet); plan deleted; worktree and branch removed; journals: none.
 
+### PLAN-session-split-9-client
+
+The joining client's `runClientThread` and `spawnRequestFor` moved into `session:client_session`, the replay thread into `session:replay_thread`; `app:session` and its test are deleted, so no thread main is left in `app`. The tester moved one `spawnHoldFromDelay` case next to `spawn_hold` and dropped two duplicates. One round, mergeable as is (nits: the plan's "the client lead below in client_session.cpp" wording in the header; the moved test's group comment shortened).
+MERGED d5cbbc0, 598 unit + 2 smoke tests.
+Checklist: STATUS touched (the session-threads bullet names the four headers); issues touched (13 Where or body paths still naming `app/session.*` from earlier plans of the series now follow the code); PLAYTEST, KEYS unchanged; MAP touched (`client_session.hpp`, `replay_thread.hpp`; app has no session files); plan deleted; worktree and branch removed; journals: none.
+
 ## Points of attention
 
 - Plans: pure-move plans with a test contract on new headers turn every Doxygen sentence into a test. Three of the step-split plans needed a header-only round because a sentence was cleaner than the moved code (applied steps, empty authored lists, value sources). Briefing the coder with that lesson from plan 3 on cut the rounds to Doxygen gaps the reviewer found, with no code change. A planner line asking each move plan to list the applied/empty-list/held cases per function would save the round.
 - Plans: acceptance greps should match whole identifiers (`\blead_ticks\b`); one matched kept constants and could never pass as written.
 - Agent files: a tester amended its own commit once; the tester file should say "never amend" as the coder contract does. Agents also capture `$?` after `| tail`; the briefs' "judge by exit code" is not enough on its own.
 - Tools: Bazel on the main checkout dies while another session builds there; post-merge suites ran in a worktree holding the merged tree. `collision_performance_test` fails under two parallel coders' load (10 to 14 ms; 4.6 ms quiet), issue 26-09-19-08 (a); smoke stays red whenever the machine is busy.
-- Session lane: plans 0 to 8 and 7b merged; plan 9 (client) is with the planner.
+- Session lane: plans 0 to 9 and 7b merged; plan 9b (the `main.cpp` comments and follow-ups) is with the planner. `PLAN-session-split-0-package.md` is deleted with the series' last plan.
+- Docs: several issue files kept naming `app/session.cpp` after earlier session-split merges moved the code (the checklist only checked the plan's own Docs list); the post-plan-9 sweep caught 13. A `grep -rn 'app/session' docs/issues` after each move merge would have caught them as they went stale.
 - Tools: in a worktree session the isolation guard refuses any background command that reads git (even a ref file by path), so the branch-head watcher only works from `main`. A `cd` into a docs subdirectory leaves a `.claude/.cc-writes` stub there that the docs gate flags.
