@@ -182,18 +182,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // The seq the next authored action gets, carried into every rebuilt client so seqs never
     // repeat within the session (a stale verdict must never name a fresh action).
     std::uint64_t next_action_seq = 1;
-    // The map generation of the world the last adopted Welcome carried: a k_game_events batch of
-    // any other generation belongs to another world (one the host has since changed away from,
-    // still being resent by the reliable stream) and is dropped.
-    // Set by adopt_session_info when an announced map change drops an already-built `client`;
-    // consumed by the next k_welcome, which then bypasses the ordinary staleness guard (the
-    // fresh world's tick starts back near zero, like a genuine reconnect) and resets the reliable
-    // stream and rebuilds the reconstructor/explosion-feed in lockstep with the host's own
-    // GameHost::changeMap (a fresh reliable stream and event backlog per joiner).
-    // Set when a re-Hello is sent while awaiting_map_welcome (the map-change k_session_info/
-    // k_welcome pair was lost): GameHost::onHello resets that joiner's reliable-stream sequence
-    // unconditionally, so the eventual k_welcome must reset ours too, exactly like a genuine
-    // reconnect -- see the receive loop's reliable_restart_pending.
+    // map_generation: the map generation of the world the last adopted Welcome carried: a
+    // k_game_events batch of any other generation belongs to another world (one the host has
+    // since changed away from, still being resent by the reliable stream) and is dropped.
+    // awaiting_map_welcome: set by adopt_session_info when an announced map change drops an
+    // already-built `client`; consumed by the next k_welcome, which then bypasses the ordinary
+    // staleness guard (the fresh world's tick starts back near zero, like a genuine reconnect) and
+    // resets the reliable stream and rebuilds the reconstructor/explosion-feed in lockstep with the
+    // host's own GameHost::changeMap (a fresh reliable stream and event backlog per joiner).
+    // map_wait_hello_sent: set when a re-Hello is sent while awaiting_map_welcome (the map-change
+    // k_session_info/ k_welcome pair was lost): GameHost::onHello resets that joiner's
+    // reliable-stream sequence unconditionally, so the eventual k_welcome must reset ours too,
+    // exactly like a genuine reconnect -- see the receive loop's reliable_restart_pending.
     JoinerLink joiner_link;
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
@@ -586,9 +586,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         if (!adoption) break;
                         bool const was_reconnect = adoption->was_reconnect;
                         bool const was_map_change = adoption->was_map_change;
-                        // True on the Welcome that hands us our first real body (the very first
-                        // Welcome of all -- the unspawned sentinel -- is consumed by the pre-loop
-                        // handshake above, never reaching this case).
+                        // True on every Welcome that changes the local id from the unspawned
+                        // sentinel to a real id: the first spawn, a respawn after death, or the
+                        // first body after a map change's reset (the very first Welcome of all is
+                        // consumed by the pre-loop handshake above, never reaching this case).
                         bool const first_real_id = adoption->first_real_id;
                         if (was_reconnect) {
                             std::printf("[net] reconnected\n");
@@ -827,7 +828,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // reconstruction + remote sounds, through the reliable stream (which
                         // acks them).
                         // A batch of another world than the adopted Welcome's is stale: dropped.
-                        if (decodeGameEventsMapGeneration(datagram) != joiner_link.map_generation)
+                        if (!acceptsGameEvents(joiner_link,
+                                               decodeGameEventsMapGeneration(datagram)))
                             break;
                         std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                         MovementConstraint const constraint =

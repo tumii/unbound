@@ -61,7 +61,7 @@ struct WelcomeAdoption {
 ///   A declared outage or a pending map Welcome accepts any tick, since a restarted host's or a
 ///   new map's clock starts near zero. So does a new generation. An unspawned-id Welcome is
 ///   decided by the same rule. On a fresh link (`JoinerLink{}`, `last_welcome_ns` -1) a Welcome
-///   of generation 0 is stale only when its tick is below -1. Pure.
+///   of generation 0 is stale only when its tick is at most -1. Pure.
 [[nodiscard]] std::optional<WelcomeAdoption> adoptWelcome(JoinerLink& link,
                                                           WelcomeFacts const& welcome);
 
