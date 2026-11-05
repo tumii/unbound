@@ -43,21 +43,16 @@ cc_library(
     ],
 )
 
-# The session layer's thread mains (local / host / joining client, the dedicated server) and
-# session_feed (the view helpers the thread mains and the replay thread share). SDL-free, so a
-# session can be driven headlessly. SessionViewBuilder is //src/unbound/session:session_view.
+# The session layer's thread mains (local / host / joining client, the dedicated server).
+# SDL-free, so a session can be driven headlessly. Their view, feed and sound helpers are in
+# //src/unbound/session.
 cc_library(
     name = "session",
-    srcs = [
-        "session.cpp",
-        "session_feed.cpp",
-    ],
-    hdrs = [
-        "session.hpp",
-        "session_feed.hpp",
-    ],
+    srcs = ["session.cpp"],
+    hdrs = ["session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/session:session_feed",
         ":live_profile",
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
@@ -72,7 +67,6 @@ cc_library(
         "//src/unbound/session:sound_feed",
         "//src/unbound/tutorial:channels",
         "//src/unbound/session:voice_feed",
-        "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/client:game_client",
         "//src/unbound/client:input_lead",
@@ -92,7 +86,6 @@ cc_library(
         "//src/unbound/platform:socket",
         "//src/unbound/render:api",
         "//src/unbound/replay:format",
-        "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:chat_commands",
@@ -118,12 +111,10 @@ cc_library(
         "//unbound/game:match_event",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:score_rules",
-        "//unbound/common:playback_speed",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
-        "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:match_phase",
         "//unbound/kinematics:projectile",
@@ -135,38 +126,6 @@ cc_library(
         "//unbound/state:rules",
         "//unbound/state:world",
         "//src/unbound/rules:spawn_state",
-    ],
-)
-
-cc_test(
-    name = "session_feed_test",
-    srcs = ["session_feed_test.cc"],
-    deps = [
-        "//src/unbound/session:session_view",
-        "//unbound/state:match_stats",
-        "//src/unbound/shell:killcam",
-        ":session",
-        "//src/unbound/audio:sound_queue",
-        "//src/unbound/net:game_events",
-        "//src/unbound/net:messages",
-        "//src/unbound/replay:format",
-        "//src/unbound/replay:playback",
-        "//src/unbound/shell:playback_command",
-        "//src/unbound/sync",
-        "//src/unbound/sync:serialization",
-        "//src/unbound/testing:net_test_util",
-        "//src/unbound/world:chat",
-        "//unbound/game:match_event",
-        "//unbound/common:playback_speed",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:tuning",
-        "//unbound/state:agent_identity",
-        "//unbound/state:projectile",
-        "//unbound/state:rules",
-        "//unbound/state:world",
-        "//unbound/test_support:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
     ],
 )
 
@@ -290,7 +249,7 @@ cc_library(
     deps = [
         "//src/unbound/session:session_view",
         ":live_profile",
-        ":session",
+        "//src/unbound/session:session_feed",
         "//unbound/profile:thread_profile",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/replay:playback",
@@ -305,7 +264,7 @@ cc_test(
     srcs = ["live_spooling_smoke_test.cc"],
     deps = [
         "//src/unbound/session:session_view",
-        ":session",
+        "//src/unbound/session:session_feed",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/replay:format",
@@ -331,7 +290,7 @@ cc_test(
     deps = [
         "//src/unbound/session:session_view",
         "//src/unbound/shell:killcam",
-        ":session",
+        "//src/unbound/session:session_feed",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/net:game_events",
@@ -362,7 +321,7 @@ cc_test(
     srcs = ["highlight_smoke_test.cc"],
     deps = [
         "//src/unbound/session:session_view",
-        ":session",
+        "//src/unbound/session:session_feed",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/replay:format",
@@ -1225,6 +1184,7 @@ cc_binary(
         ":replay_thread",
         ":screenshot_writer",
         ":session",
+        "//src/unbound/session:session_feed",
         ":shell_panels",
         "//src/unbound/session:sound_feed",
         ":voice_samples",

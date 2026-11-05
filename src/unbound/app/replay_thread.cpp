@@ -6,8 +6,8 @@
 #include <thread>
 
 #include "src/unbound/app/live_profile.hpp"
-#include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
+#include "src/unbound/session/session_feed.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
