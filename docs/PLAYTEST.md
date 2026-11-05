@@ -11,13 +11,13 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
 - P-MOV-03 Modes at ~20 m/s flat: forward = on rails (bumps do not deflect); forward+side = arc, little speed lost; side = braking slide (turns less, loses most). Wrong: forward turns like the side modes. Flick the view 180 deg holding forward: dish and path swing round over ~1.5 s.
 - P-MOV-04 Pipes: half-pipe and pipe run go up and around on momentum, no sticking, no curve damage, not held back going over the top.
 - P-MOV-05 Wall-run (each as light and heavy, default keys, `attach_mode = hold`):
-  - Hold ski beside each of the six walls: it locks and runs level; slow drains energy, fast (over ~10 m/s) barely; empty pool slides you down; arrow shows when near and while locked.
+  - Hold ski and W beside each of the six walls, looking along it: it locks and runs level; slow drains energy, fast (over ~10 m/s) barely; empty pool slides you down; arrow shows when near and while locked.
   - Riding along a wall, hold the side key toward it: you climb diagonally, losing speed. Hold the key away: you descend, gaining speed. Release: the line eases level and you stay at the new height. Wrong: no change in height, or the lock drops. Over: a snap to the new angle, or a climb that costs no speed.
   - Stop on a wall and hold the toward key: you slide back and down, you do not climb. Over: climbing from a standstill. Keep holding it: issue 26-10-31-06, you swing about every 2 s; judge how bad it feels.
   - Ride low on a wall and hold the away key at the lock line: you brake along the bottom. Judge whether this feels right or should stop braking.
   - Lock forms only once the 45 deg board's low edge clears the floor. A rising terrain floor raises the lock line without a snap. A structure floor rising under the wall ends the lock onto that floor (`tools/scene_viewer/scenes/ski_board_c_rising_wall.sh`). Terrain half-pipe and structure pipe lock from the floor.
   - Jump while locked leaves perpendicular to the opposite wall (1.4 s cooldown ok for rhythm?). A jump with the toward key held leaves slightly upward: judge.
-  - Edge cases: S press and view swing while locked at rest: no slide (Wrong: 1 to 2 m down over about 1.5 s). Pool empty while locked: slide, cannot jet out; wall at ground level: arrow only within ~10 cm.
+  - Edge cases: W+S and view swing while locked at rest: no slide (Wrong: 1 to 2 m down over about 1.5 s). Pool empty while locked: slide, cannot jet out; wall at ground level: arrow only within ~10 cm.
   - `attach_mode = hold` and `toggle` both work.
 - P-MOV-06 NW speed park: top speed by ramp end (does the big ramp's speed uptake feel right?); attach to each wall angle and both pipe runs from a run (outside, top-of-pipe, rotating-gap 270 deg segments). Shipped compiled rolling-hills `.fpsmap` (from PNG source) skis the same.
 - P-MOV-07 Landing: light, ski a long slope over 200 km/h, jet up, land shallow on a down-slope: speed kept, armor loss a sliver (wrong: a chunk). Fly up 150 m, fall without jets: crater or nearly (Over: survive). Heavy loses the same armor share for the same landing.
@@ -38,7 +38,12 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
 - P-MOV-16 Open slope, heavy: ski down a long hill on the skatepark's upper floor. Correct: speed keeps building well past running pace (36 km/h) on a 10° slope. Wrong: it stalls near running pace.
 - P-MOV-17 Heavy flight: heavy on flat ground, dash then jet forward until empty. Correct: it carries speed like a light glide (every suit now shares one level jet top speed). Judge whether heavy flight is too fast for its role (tuning, not a defect).
 - P-MOV-18 Landing cost: drop light and heavy from the same skatepark tower roof onto the upper floor, ski released, no jets. Expected: both land harder than before; the heavy lands faster and loses a larger share of its armor than the light. Judge whether that is acceptable (a fix would be its own plan).
-- P-MOV-19 Hold-ski attach, fresh config dir (`rm -rf "$TMPDIR/ub-keys"; ./play --config-dir "$TMPDIR/ub-keys"`, wizard Keys "Advanced", skip the tutorial, local skatepark, 3D first person): holding Space beside a steep wall in reach locks on without a side key; releasing Space or Shift (jump) lets go. Wrong: you need the side key toward the wall. Over-corrected: skiing through the half pipe or a corridor with Space held snaps you onto every steep side wall so often that a straight run is impossible; report it, it is the cost of the hold mode.
+- P-MOV-21 Steep hill ski (`./play --host`, map `skatepark`, 3D first person, `speed_unit kmh`, default keys, light then heavy): jet to the corner hill's plateau at about x 320 m, y 424 m (z 300 m; the hill centred at (+350 m, +440 m)), face west (-x).
+  - Hold Space only, no keys, and drop over the west flank (steeper than 60 degrees from x 284 m down to 226 m): you ski straight down the face and run out at its foot (x about 216 m, z about 100 m), gaining speed. Wrong: you swing north or south and hang on the face, or you slow on it.
+  - Repeat looking north (along the face) without W: still straight down, no clamp.
+  - From the foot, ski up the flank at speed holding Space only, view anywhere: you ride up and fall back, never clamped. Over: you climb higher than your speed allows.
+  - On the flank, hold Space + W looking north along it: you lock and ride level. Now look down the face and up at the plateau with W still held: the lock holds. Release W: you drop off the lock and ski down. Wrong: the lock drops when you look away, or it does not form while looking along.
+  - Skiing through the half pipe or a corridor with Space held and no W never snaps onto a side wall; with W and the view along a wall it locks.
 - P-MOV-20 Pipe steering (`./play --host`, map `skatepark`, 3D first person, `speed_unit kmh`, light then heavy): ride the half pipe at y = 200 m at the wall's height, then steer.
   - Away key: you come down the wall, leave the lock near 60 deg and ski the floor. Toward key: you ride back up and lock again.
   - Toward key at the rim: you leave over the rim on your momentum, onto the deck or back into the pipe.
@@ -49,7 +54,7 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
 Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 
 - P-MOV-13 Wall attach (`./play`, skatepark or the tutorial after leg A, 3D first person; the default `hold` with `attach_with_ski = true`):
-  - Fly at a wall with ski already held: you lock on contact (Wrong: nothing until you re-press ski).
+  - Fly at a wall with ski and W held, looking along it: you lock on contact (Wrong: nothing until you re-press). Looking straight at the wall: no lock until you turn along it.
   - Run along a wall, look along it, hold ski + W: you lock and ride (Wrong: no lock; Over: you lock onto walls you are moving away from).
   - On the lock, jump: you leave the wall and fly free (Wrong: a pull back onto the wall, or an instant re-lock on the same wall). Try it at a low frame rate too: the jump must never fail to leave.
   - Tutorial leg A: chain the three walls left-right-left holding ski and forward, jumping between them.

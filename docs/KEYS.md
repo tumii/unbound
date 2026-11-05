@@ -28,9 +28,9 @@ Two mechanisms exist:
 | Melee attack (locks fire and throw for the swing; holds the speed lance out while held) | `bind_melee` | E, Mouse X2 |
 | Reload (magazine weapons, held magazine not full) | `bind_reload` | R |
 | Jump (elemental; repeat limited by `k_jump_min_interval`, a press during the wait is dropped) | `bind_jump` | unbound |
-| Ski (elemental; with `attach_mode = hold` and `attach_with_ski` it also holds the attach) | `bind_ski` | Space |
+| Ski (elemental; with `attach_mode = hold` and `attach_with_ski`, ski with forward held also holds the attach; ski alone never attaches) | `bind_ski` | Space |
 | Jet up / down (elemental; each thrusts only while the jet is held) | `bind_up`, `bind_down` | unbound / Left Ctrl |
-| Attach (elemental; in the default `hold` mode, hold ski (with `attach_with_ski`) or this key near a face of 60 degrees or more within reach; releasing or a jump lets go. With `attach_with_ski = false, attach_with_direction = true` the direction into the face both holds the lock and climbs, so the away key lets go. After a jump the same wall does not catch you again) | `bind_attach` | unbound |
+| Attach (elemental; in the default `hold` mode, hold ski and forward (with `attach_with_ski`) or this key near a face of 60 degrees or more within reach, looking along it; once locked the view is free; releasing forward, ski or a jump lets go. With `attach_with_ski = false, attach_with_direction = true` the direction into the face both holds the lock and climbs, so the away key lets go. After a jump the same wall does not catch you again) | `bind_attach` | unbound |
 | View cycle: first person, each enabled third-person port (graphics `third_1..3_enabled`), first person. A following spectator cycles the same | `bind_toggle_view` | C |
 | Straight to first person / third-person port 1, 2, 3 (works on a disabled port) | `bind_view_first`, `bind_view_third_1` .. `_3` | unbound |
 | Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | unbound |

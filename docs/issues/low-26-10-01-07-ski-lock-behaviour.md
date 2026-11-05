@@ -1,7 +1,7 @@
 # Ski lock behaviour: heading slide, jump-off, edge cases
 
 Area: movement
-Where: ski lock heading in src/unbound/physics/physics_world.cpp; jump boost and hover in src/unbound/physics (`k_ski_min_speed`); applySkiEdge; skiLockBoardClearance; step 11b, skiLockBoardClearance, k_void regions
+Where: ski lock heading in `skiTickStart` (src/unbound/physics/ski_step.cpp); jump boost and hover in src/unbound/physics (`k_ski_min_speed`); applySkiEdge; skiLockBoardClearance; step 11b, skiLockBoardClearance, k_void regions
 
 Ski-lock physics items; done when each is fixed or decided, with tests.
 - [ ] (b) Hover chatters near k_ski_min_speed: hover may chatter around 8 m/s when a direction is held near `k_ski_min_speed`. Done when smoothed, with a test.
