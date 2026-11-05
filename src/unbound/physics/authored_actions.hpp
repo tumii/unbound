@@ -55,6 +55,47 @@ class AuthoredActions {
     /// \brief The performed actions, in admission order.
     [[nodiscard]] std::vector<AgentAction> const& performed() const;
 
+    /// \brief Works through every late action of `kind`: in `takeLate(kind)`'s order, each is
+    ///   admitted when `gate(action)` holds (else refused with `k_gate_closed`) and, when admitted,
+    ///   passed to `apply(action)` before the next action's gate is read.
+    /// \detail Returns the number admitted. For a deciding step (`!applying()`) it calls neither
+    ///   functor and returns 0. `gate` takes `AgentAction const&` and returns bool; `apply` takes
+    ///   `AgentAction const&`. In-time actions and other kinds stay untaken.
+    template <typename Gate, typename Apply>
+    int forLate(ActionKind kind, Gate&& gate, Apply&& apply) {
+        int admitted = 0;
+        for (AgentAction const* action : takeLate(kind)) {
+            if (!admit(action, gate(*action))) continue;
+            apply(*action);
+            ++admitted;
+        }
+        return admitted;
+    }
+
+    /// \brief Takes the first in-time action of `kind`; when there is one, admits it when
+    ///   `gate(action)` holds (else refuses it with `k_gate_closed`) and, when admitted, calls
+    ///   `apply(action)`.
+    /// \detail Returns whether it was admitted: false when there is no in-time action of `kind`
+    ///   (nothing recorded, no functor called) and always for a deciding step. A second in-time
+    ///   action of `kind` stays untaken.
+    template <typename Gate, typename Apply>
+    bool forInTime(ActionKind kind, Gate&& gate, Apply&& apply) {
+        AgentAction const* const action = takeInTime(kind);
+        if (!admit(action, action != nullptr && gate(*action))) return false;
+        apply(*action);
+        return true;
+    }
+
+    /// \brief `forLate(kind, late_gate, late_apply)`, then `forInTime(kind, in_time_gate,
+    ///   in_time_apply)`; returns the number admitted (late plus in-time). The in-time gate reads
+    ///   the effects of every admitted late action.
+    template <typename LateGate, typename LateApply, typename InTimeGate, typename InTimeApply>
+    int forKind(ActionKind kind, LateGate&& late_gate, LateApply&& late_apply,
+                InTimeGate&& in_time_gate, InTimeApply&& in_time_apply) {
+        int const late_admitted = forLate(kind, late_gate, late_apply);
+        return late_admitted + (forInTime(kind, in_time_gate, in_time_apply) ? 1 : 0);
+    }
+
     /// \brief Refuses every action never taken (a second in-time action of a kind, a release of
     ///   the wrong arm item) with `k_gate_closed`, then returns every refusal: admission refusals
     ///   first, in order, then the untaken in list order.
