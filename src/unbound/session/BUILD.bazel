@@ -505,6 +505,34 @@ cc_library(
     ],
 )
 
+# runHostThread end to end on a flat map: the join-funnel-bypass regressions on the host's own ego.
+cc_test(
+    name = "host_session_test",
+    srcs = ["host_session_test.cc"],
+    deps = [
+        ":host_session",
+        ":hosting",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:constraint",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The host's UPnP port-forward thread: owns the
 # request/renew/release lifetime over net:port_mapping, off the sim/net threads.
 cc_library(
