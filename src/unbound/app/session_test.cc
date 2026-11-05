@@ -35,6 +35,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/session/host_session.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
