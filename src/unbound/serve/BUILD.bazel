@@ -140,6 +140,24 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# The generated page against the generator's "Page shape" contract: tabs, pages, home mark, stats
+# tab, labels, badges, concept art, and no trace of a hidden weapon.
+py_test(
+    name = "info_page_shape_test",
+    srcs = [
+        "info_page/info_page_shape_test.py",
+        "info_page/make_info_page.py",
+    ],
+    data = [
+        "logo_svg.hpp",
+        ":info.html",
+        ":info_stats.json",
+    ],
+    legacy_create_init = False,
+    main = "info_page/info_page_shape_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # The configure page (GET /), embedded verbatim as k_config_page_html.
 genrule(
     name = "config_page",
