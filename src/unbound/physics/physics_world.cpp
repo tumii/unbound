@@ -16,7 +16,9 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/hand_weapons.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
+#include "src/unbound/physics/melee_step.hpp"
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/rubber_patch.hpp"
 #include "src/unbound/physics/ski_field.hpp"
@@ -747,296 +749,16 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(k_shield_max_hitpoints));
     std::int32_t const new_shield = static_cast<std::int32_t>(new_shield_hp);
 
-    // Weapon switching: applied on the tick it is requested -- there's no "next respawn" commit
-    // point the way suit changes have, since swapping weapons mid-air is fine -- but the new slot
-    // may not fire until the switch gate below has elapsed. Validated only against the inventory
-    // itself (a slot holding k_none can't be switched to); the inventory's contents were already
-    // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
-    // step() need not re-check suit fit every tick.
-    // Swap bookkeeping: a genuine slot change stamps its tick as the start of the swap animation
-    // and of the switch gate; otherwise the stamp carries. Applied switches chain: each is gated
-    // against the slot the previous one left.
-    std::uint8_t new_current_slot = prev.live.slots.current;
-    std::optional<TickPoint> new_switched_at = prev.live.slots.switched_at;
-    bool slot_switch_performed = false;
-    if (authored.applying()) {
-        PlayerState switching = prev;
-        auto const perform_switch = [&](AgentAction const& action) {
-            slot_switch_performed = true;
-            switching.live.slots.current = action.slot;
-            new_switched_at = action.tick;
-        };
-        for (AgentAction const* late_switch : authored.takeLate(ActionKind::k_slot_switch)) {
-            if (authored.admit(late_switch, slotSwitchGate(switching, late_switch->slot))) {
-                perform_switch(*late_switch);
-            }
-        }
-        AgentAction const* const in_time_switch = authored.takeInTime(ActionKind::k_slot_switch);
-        if (authored.admit(in_time_switch, in_time_switch != nullptr &&
-                                               slotSwitchGate(switching, in_time_switch->slot))) {
-            perform_switch(*in_time_switch);
-        }
-        new_current_slot = switching.live.slots.current;
-    } else if (input.intents.select_slot.has_value() &&
-               slotSwitchGate(prev, *input.intents.select_slot)) {
-        new_current_slot = *input.intents.select_slot;
-        new_switched_at = now;
-        slot_switch_performed = true;
-    }
-    bool const slot_switch_triggered = new_current_slot != prev.live.slots.current;
+    SlotsTick slots = takeSlotSwitch(prev, input, now, authored);
 
     NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
 
-    // Melee: E ("always ready"), or fire_pressed with the melee slot equipped, commits a fixed
-    // swing independent of current_slot/slot_cooldown_remaining -- resolveMeleeHits
-    // (world_step.cpp) resolves its arc against the other agents on the tick it commits. The blade
-    // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.live.vitals.energy >=
-    // melee_spec.energy_cost` is trivially true); the shock lance does --
-    // a press with less energy currently banked than `energy_cost` is ignored outright (no swing,
-    // no cooldown), same as an arm press during cooldown. While the swing is out (including the
-    // commit tick) it locks the hand weapon's fire rule and the arm's launch below. A
-    // hold-to-deploy weapon starts no swing; it stays out while the deploy level holds and locks
-    // the same way.
-    weapon::WeaponType const melee_weapon =
-        prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    weapon::Melee const& melee_spec = meleeOf(melee_weapon);
-    bool const melee_holds_to_deploy = holdsToDeploy(melee_weapon);
-    NanosecondI64 const melee_swing_length =
-        melee_holds_to_deploy ? NanosecondI64{} : melee_spec.swing;
-    NanosecondI64 const decayed_melee_cooldown =
-        std::max<NanosecondI64>(0 * ns, prev.live.melee.cooldown_remaining - tick_dt);
-    NanosecondI64 const decayed_melee_swing =
-        std::max<NanosecondI64>(0 * ns, prev.live.melee.swing_remaining_ns - tick_dt);
-    bool const melee_wants_to_swing =
-        input.intents.melee_pressed ||
-        (input.intents.fire_pressed &&
-         new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
-    NanosecondI64 new_melee_swing = decayed_melee_swing;
-    NanosecondI64 new_melee_cooldown = decayed_melee_cooldown;
-    std::uint16_t new_melee_swing_yaw = prev.live.melee.swing_yaw;
-    std::int16_t new_melee_swing_pitch = prev.live.melee.swing_pitch;
-    int swings = 0;
-    if (authored.applying()) {
-        for (AgentAction const* late_swing : authored.takeLate(ActionKind::k_melee_swing)) {
-            if (authored.admit(late_swing, !held && prev.live.vitals.energy - late_energy_spent >=
-                                                        melee_spec.energy_cost)) {
-                late_energy_spent += melee_spec.energy_cost;
-                NanosecondI64 const lag = authored.lagOf(late_swing);
-                new_melee_swing =
-                    std::max<NanosecondI64>(new_melee_swing, melee_swing_length - lag);
-                new_melee_cooldown =
-                    std::max<NanosecondI64>(new_melee_cooldown, meleeCooldown(melee_weapon) - lag);
-                new_melee_swing_yaw = late_swing->basis.yaw;
-                new_melee_swing_pitch = late_swing->basis.pitch;
-                ++swings;
-            }
-        }
-        AgentAction const* const in_time_swing = authored.takeInTime(ActionKind::k_melee_swing);
-        if (authored.admit(in_time_swing, in_time_swing != nullptr && !held &&
-                                              meleeGate(withEnergy(prev, prev.live.vitals.energy -
-                                                                             late_energy_spent),
-                                                        new_melee_cooldown))) {
-            new_melee_swing = melee_swing_length;
-            new_melee_cooldown = meleeCooldown(melee_weapon);
-            new_melee_swing_yaw = in_time_swing->basis.yaw;
-            new_melee_swing_pitch = in_time_swing->basis.pitch;
-            ++swings;
-        }
-    } else if (melee_wants_to_swing && meleeGate(prev, decayed_melee_cooldown)) {
-        new_melee_swing = melee_swing_length;
-        new_melee_cooldown = meleeCooldown(melee_weapon);
-        new_melee_swing_yaw = input.controls.view_yaw;
-        new_melee_swing_pitch = input.controls.view_pitch;
-        swings = 1;
-    }
-    bool const melee_commits = swings > 0;
-    bool const melee_deploy_level =
-        input.controls.melee_held ||
-        (input.controls.fire_held &&
-         new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
-    bool const new_melee_deployed =
-        melee_holds_to_deploy &&
-        (melee_commits || (prev.live.melee.deployed && melee_deploy_level));
-    bool const melee_locks_other_weapons = new_melee_swing > 0 * ns || new_melee_deployed;
-    // The wielder pays `energy_cost` once per committed swing, hit or
-    // miss (0 for the blade, a no-op) -- applied on top of this same tick's regen/drain, clamped
-    // back into range the same way every other energy change on this tick already is.
-    for (int swing = 0; swing < swings && melee_spec.energy_cost > 0; ++swing) {
-        new_energy = std::clamp(new_energy - melee_spec.energy_cost, 0, suit_row.energy);
-    }
-
-    // Passive reload: every slot's cooldown decays this tick -- the equipped one at full speed,
-    // every other at half speed -- regardless of whether anything fires. Tick-driven (dt_seconds,
-    // not wall-clock), so recovery is identical at any render frame rate; harmless to keep
-    // decaying an empty slot's entry, simpler than special-casing.
-    std::array<NanosecondI64, k_inventory_slot_count> new_cooldowns =
-        prev.live.slots.cooldown_remaining;
-    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        double const reload_rate = i == new_current_slot ? 1.0 : 0.5;
-        NanosecondI64 const recovered =
-            static_cast<std::int64_t>(dt_seconds * 1e9 * reload_rate) * ns;
-        new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered);
-    }
-    if (slot_switch_performed) {
-        NanosecondI64 const switch_elapsed = now - *new_switched_at;
-        NanosecondI64 const switch_remaining = std::max<NanosecondI64>(
-            0 * ns, slotSwitchDuration(prev.spawn.suit_type, prev.spawn.loadout.weapons,
-                                       static_cast<InventorySlot>(new_current_slot)) -
-                        switch_elapsed);
-        new_cooldowns[new_current_slot] =
-            std::max<NanosecondI64>(new_cooldowns[new_current_slot], switch_remaining);
-    }
-
-    // Magazine rule: every slot's magazine timer decays and, where the start rule
-    // fires, a fresh reload begins -- computed from `prev`'s own rounds/timer BEFORE this tick's
-    // fire decision, so a reload that starts this tick already blocks a fire this tick (rule 2's
-    // `can_fire` folds straight into the fire gate below) and a fire that empties the magazine
-    // starts its reload on the NEXT tick (rule 2a sees `rounds == 0` then, not this one). A row
-    // whose weapon isn't a magazine weapon (`magazineRounds(spec.type) == 0`) always ticks to `{0,
-    // 0, true}`, so it never touches the fire gate.
-    bool const reload_pressed = !authored.applying() && input.intents.reload_pressed;
-    std::array<MagazineTick, k_inventory_slot_count> magazine_ticks{};
-    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        magazine_ticks[i] = stepMagazine(
-            weapon::describe(prev.spawn.loadout.weapons[i]), prev.live.slots.magazine_rounds[i],
-            prev.live.slots.magazine_reload_remaining[i], i == new_current_slot,
-            i == new_current_slot && i != prev.live.slots.current, reload_pressed, tick_dt);
-    }
-    bool const manual_reload_started =
-        reload_pressed &&
-        magazine_ticks[new_current_slot].reload_remaining !=
-            stepMagazine(weapon::describe(prev.spawn.loadout.weapons[new_current_slot]),
-                         prev.live.slots.magazine_rounds[new_current_slot],
-                         prev.live.slots.magazine_reload_remaining[new_current_slot], true,
-                         new_current_slot != prev.live.slots.current, false, tick_dt)
-                .reload_remaining;
-    if (authored.applying()) {
-        auto const reload_startable = [&](std::uint8_t slot) {
-            weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
-            MagazineTick const& magazine = magazine_ticks[slot];
-            return magazineRounds(weapon) > 0 && magazine.reload_remaining == 0 * ns &&
-                   magazine.rounds < magazineRounds(weapon);
-        };
-        for (AgentAction const* late_reload : authored.takeLate(ActionKind::k_reload)) {
-            std::uint8_t const slot = late_reload->slot;
-            if (!authored.admit(late_reload, !held && reload_startable(slot))) continue;
-            weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
-            MagazineTick& reloading = magazine_ticks[slot];
-            NanosecondI64 const remaining = magazineReload(weapon) - authored.lagOf(late_reload);
-            if (remaining <= 0 * ns) {
-                reloading.rounds = magazineRounds(weapon);
-                reloading.reload_remaining = 0 * ns;
-            } else {
-                reloading.reload_remaining = remaining;
-            }
-            reloading.can_fire = reloading.rounds > 0 && reloading.reload_remaining == 0 * ns;
-        }
-        AgentAction const* const in_time_reload = authored.takeInTime(ActionKind::k_reload);
-        if (authored.admit(in_time_reload, in_time_reload != nullptr && !held &&
-                                               in_time_reload->slot == new_current_slot &&
-                                               reload_startable(new_current_slot))) {
-            MagazineTick& reloading = magazine_ticks[new_current_slot];
-            reloading.reload_remaining =
-                magazineReload(prev.spawn.loadout.weapons[new_current_slot]);
-            reloading.can_fire = false;
-        }
-    }
-
-    // Fire decision: the equipped slot's own catalogue row says whether it's full-auto (fires
-    // every tick fire_held is true, cooldown permitting) or semi-auto (only fires on fire_held's
-    // rising edge, mirroring the jump/jet rising-edge pattern above -- holding the mouse down on a
-    // single-shot weapon doesn't auto-repeat). Resets that slot's own cooldown entry immediately
-    // so the next tick's decay starts from a full cooldown, not zero. Locked out entirely while a
-    // melee swing is out -- a fire_pressed spent committing (or arriving during) that swing is
-    // lost, not queued, same as firing on cooldown. The railgun
-    // (`InventorySlot::k_arm` equipped with `weapon::WeaponType::k_railgun`, only reachable when
-    // `arm_item == ArmItem::k_weapon`, validateLoadout's own invariant) additionally needs
-    // `prev.live.arm.items_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
-    // (`new_items_ready` isn't computed until the refill block below runs). A
-    // magazine weapon additionally needs `magazine_ticks[new_current_slot].can_fire` (rounds > 0
-    // and no reload running, computed above from `prev`'s own values) -- `{0, 0, true}` for every
-    // non-magazine row leaves this a no-op for them. While overcharged the
-    // arm-slot weapon (the railgun, InventorySlot::k_arm) never fires -- refused like an
-    // empty-cooldown press, so `new_cooldowns[k_arm]` is left untouched below, exactly as any
-    // other refused press already leaves it.
-    weapon::WeaponType const new_current_weapon = prev.spawn.loadout.weapons[new_current_slot];
-    int railgun_rounds_spent = 0;
-    weapon::WeaponType fired_weapon = weapon::WeaponType::k_none;
-    for (AgentAction const* late_fire : authored.takeLate(ActionKind::k_fire)) {
-        std::uint8_t const slot = late_fire->slot;
-        weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
-        bool const has_round = magazineRounds(weapon) == 0 || magazine_ticks[slot].rounds > 0;
-        bool const has_ammo = weapon != weapon::WeaponType::k_railgun ||
-                              prev.live.arm.items_ready > railgun_rounds_spent;
-        bool const fires_rounds = weapon::projectile(weapon) != weapon::ProjectileType::k_none;
-        std::int32_t const energy_cost = weapon::fireEnergyCost(weapon);
-        bool const has_energy = prev.live.vitals.energy - late_energy_spent >= energy_cost;
-        if (!authored.admit(late_fire,
-                            !held && fires_rounds && has_round && has_ammo && has_energy))
-            continue;
-        late_energy_spent += energy_cost;
-        new_energy = std::clamp(new_energy - energy_cost, 0, suit_row.energy);
-        new_cooldowns[slot] = std::max<NanosecondI64>(
-            new_cooldowns[slot],
-            firingPropertiesForWeapon(weapon).fire_cooldown - authored.lagOf(late_fire));
-        if (magazineRounds(weapon) > 0) {
-            MagazineTick& magazine = magazine_ticks[slot];
-            --magazine.rounds;
-            magazine.can_fire = magazine.rounds > 0 && magazine.reload_remaining == 0 * ns;
-        }
-        if (weapon == weapon::WeaponType::k_railgun) ++railgun_rounds_spent;
-        fired_weapon = weapon;
-    }
-    bool const fire_rising_edge = input.intents.fire_pressed;
-    bool const is_automatic_weapon = weapon::describe(new_current_weapon).firing.automatic;
-    bool const railgun_has_ammo = new_current_weapon != weapon::WeaponType::k_railgun ||
-                                  prev.live.arm.items_ready > railgun_rounds_spent;
-    bool const arm_slot_overcharge_blocked =
-        overcharged && new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_arm);
-    FireGateInputs fire_gate;
-    fire_gate.melee_locks_weapons = melee_locks_other_weapons;
-    fire_gate.arm_slot_overcharge_blocked = arm_slot_overcharge_blocked;
-    fire_gate.slot_cooldown = new_cooldowns[new_current_slot];
-    fire_gate.railgun_has_ammo = railgun_has_ammo;
-    fire_gate.magazine_can_fire = magazine_ticks[new_current_slot].can_fire;
-    NanosecondI64 const spinup = weaponSpinup(new_current_weapon);
-    NanosecondI64 new_spin = 0 * ns;
-    bool new_spin_rising = false;
-    if (spinup > 0 * ns) {
-        NanosecondI64 const spin_base =
-            slot_switch_triggered ? NanosecondI64{0 * ns} : prev.live.slots.spin_ns;
-        new_spin_rising = input.controls.fire_held && !held;
-        new_spin = new_spin_rising ? std::min<NanosecondI64>(spin_base + tick_dt, spinup)
-                                   : std::max<NanosecondI64>(spin_base - tick_dt, 0 * ns);
-    }
-    fire_gate.spun_up = new_spin >= spinup;
-    fire_gate.energy_covers =
-        prev.live.vitals.energy - late_energy_spent >= weapon::fireEnergyCost(new_current_weapon);
-    AgentAction const* const in_time_fire = authored.takeInTime(ActionKind::k_fire);
-    bool const fire_requested =
-        authored.applying()
-            ? authored.admit(in_time_fire, in_time_fire != nullptr && !held &&
-                                               in_time_fire->slot == new_current_slot &&
-                                               fireGate(fire_gate))
-            : (is_automatic_weapon ? input.controls.fire_held : fire_rising_edge) &&
-                  fireGate(fire_gate);
-    if (fire_requested) {
-        new_cooldowns[new_current_slot] =
-            firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
-        fired_weapon = new_current_weapon;
-        if (new_current_weapon == weapon::WeaponType::k_railgun) ++railgun_rounds_spent;
-        new_energy =
-            std::clamp(new_energy - weapon::fireEnergyCost(new_current_weapon), 0, suit_row.energy);
-    }
-    std::array<std::uint8_t, k_inventory_slot_count> new_magazine_rounds{};
-    std::array<NanosecondI64, k_inventory_slot_count> new_magazine_reload_remaining{};
-    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        new_magazine_rounds[i] = magazine_ticks[i].rounds;
-        new_magazine_reload_remaining[i] = magazine_ticks[i].reload_remaining;
-    }
-    if (fire_requested && magazineRounds(new_current_weapon) > 0) {
-        --new_magazine_rounds[new_current_slot];
-    }
+    MeleeTick const melee =
+        takeMelee(prev, input, held, slots.current, authored, &late_energy_spent, &new_energy);
+    decaySlotCooldowns(prev, now, &slots);
+    takeMagazines(prev, input, held, authored, &slots);
+    FireTick const fire = takeFire(prev, input, held, overcharged, melee.locks_weapons, &slots,
+                                   authored, &late_energy_spent, &new_energy);
 
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
     // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.live.arm.item)
@@ -1074,13 +796,13 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     } else {
         new_refill_remaining = 0 * ns;
     }
-    for (int round = 0; round < railgun_rounds_spent && new_items_ready > 0; ++round) {
+    for (int round = 0; round < fire.railgun_rounds_spent && new_items_ready > 0; ++round) {
         --new_items_ready;
     }
 
     // The arm: an independent second launcher -- spins up on a throw_held press and launches on
     // release once fully charged, per stepArm, so a hand weapon fired via the block above never
-    // pauses while the arm charges/throws. `release_locked` is melee_locks_other_weapons: while a
+    // pauses while the arm charges/throws. `release_locked` is melee.locks_weapons: while a
     // melee swing is out, the charge keeps counting but cannot release, so a release mid-swing
     // launches on the first tick after instead (E never
     // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
@@ -1162,7 +884,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const arm_held =
         !grapple_cut && !overcharged && throw_key_held && armUsesThrowKey(prev.live.arm.item);
     ArmTick const arm_tick =
-        stepArm(arm_charge_input, arm_cooldown_input, arm_held, melee_locks_other_weapons,
+        stepArm(arm_charge_input, arm_cooldown_input, arm_held, melee.locks_weapons,
                 arm_items_input, arm_spinup_ns, arm_reload_ns, tick_dt);
     bool const arm_committed = arm_charge_input == 0 * ns && arm_tick.charge > 0 * ns;
     bool const in_time_launch = arm_tick.launch;
@@ -1268,12 +990,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                        : std::uint16_t{0};
     out.live.body.jump_cooldown_remaining = jump_take.cooldown;
     out.spawn.loadout.weapons = prev.spawn.loadout.weapons;
-    out.live.slots.current = new_current_slot;
-    out.live.slots.switched_at = new_switched_at;
-    out.live.slots.cooldown_remaining = new_cooldowns;
-    out.live.slots.magazine_rounds = new_magazine_rounds;
-    out.live.slots.magazine_reload_remaining = new_magazine_reload_remaining;
-    out.live.slots.spin_ns = new_spin;
+    out.live.slots.current = slots.current;
+    out.live.slots.switched_at = slots.switched_at;
+    out.live.slots.cooldown_remaining = slots.cooldowns;
+    out.live.slots.magazine_rounds = fire.magazine_rounds;
+    out.live.slots.magazine_reload_remaining = fire.magazine_reload_remaining;
+    out.live.slots.spin_ns = fire.spin;
     out.live.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
     out.live.arm.cooldown_remaining =
         throw_refunded ? fromNanos(0)
@@ -1307,11 +1029,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.live.grapple = AgentGrapple{};
         out.live.grapple.anchor = prev.live.grapple.anchor;
     }
-    out.live.melee.swing_remaining_ns = new_melee_swing;
-    out.live.melee.cooldown_remaining = new_melee_cooldown;
-    out.live.melee.swing_yaw = new_melee_swing_yaw;
-    out.live.melee.swing_pitch = new_melee_swing_pitch;
-    out.live.melee.deployed = new_melee_deployed;
+    out.live.melee.swing_remaining_ns = melee.swing;
+    out.live.melee.cooldown_remaining = melee.cooldown;
+    out.live.melee.swing_yaw = melee.swing_yaw;
+    out.live.melee.swing_pitch = melee.swing_pitch;
+    out.live.melee.deployed = melee.deployed;
     out.live.look.view_yaw = input.controls.view_yaw;
     out.live.look.view_pitch = input.controls.view_pitch;
     out.live.look.aim_target = input.controls.aim_target;
@@ -1385,15 +1107,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         };
         if (dash_triggered) record(ActionKind::k_dash).thrust = keys.thrust;
         if (jump_rising_edge) record(ActionKind::k_jump).thrust = keys.thrust;
-        if (slot_switch_triggered) record(ActionKind::k_slot_switch).slot = new_current_slot;
-        if (melee_commits) {
+        if (slots.switch_triggered) record(ActionKind::k_slot_switch).slot = slots.current;
+        if (melee.commits) {
             AgentAction& swing = record(ActionKind::k_melee_swing);
             swing.basis.origin = out.live.body.position;
-            swing.basis.yaw = new_melee_swing_yaw;
-            swing.basis.pitch = new_melee_swing_pitch;
+            swing.basis.yaw = melee.swing_yaw;
+            swing.basis.pitch = melee.swing_pitch;
         }
-        if (manual_reload_started) record(ActionKind::k_reload).slot = new_current_slot;
-        if (fire_requested) record(ActionKind::k_fire).slot = new_current_slot;
+        if (slots.manual_reload_started) record(ActionKind::k_reload).slot = slots.current;
+        if (fire.requested) record(ActionKind::k_fire).slot = slots.current;
         if (grapple_out && input.intents.throw_held) record(ActionKind::k_grapple_cut);
         if (arm_committed) record(ActionKind::k_arm_commit);
         if (arm_tick.launch) {
@@ -1401,11 +1123,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         }
         if (arm_releases_this_tick) record(ActionKind::k_arm_throw);
     }
-    output.fire_requested = fired_weapon != weapon::WeaponType::k_none;
-    output.fired_weapon = fired_weapon;
+    output.fire_requested = fire.fired_weapon != weapon::WeaponType::k_none;
+    output.fired_weapon = fire.fired_weapon;
     output.throw_released = arm_releases_this_tick;
     output.grapple_launched = arm_launches_grapple;
-    output.melee_committed = melee_commits;
+    output.melee_committed = melee.commits;
     output.impact_hitpoints =
         held ? 0 : landingHitpoints(suit_row.armor, contacts.removed_speed_squared);
     return AgentStep{std::move(out), output, debug, presentation};
