@@ -82,13 +82,14 @@ LaserPart buildLaserPart(PreviewOverlayInputs const& inputs, FrameScene const& s
     MarkerLaserHit const hit =
         castMarkerLaser(world, *inputs.map, inputs.ego.spawn.agent_id, eyePoint(inputs.ego),
                         aim_dir, k_marker_laser_range_mm);
-    part.beam = MarkerBeam{
-        toRenderMm(wristLaserPoint(inputs.ego, weaponAimOf(inputs.ego), world.tick, BodyMotion{},
-                                   presentationIn(inputs, inputs.ego.spawn.agent_id))),
-        toRenderMm(hit.end),
-        RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g, scene.ego_colors.player.b,
-                    1.0f},
-        inputs.ego.spawn.agent_id, hit.hit};
+    part.beam =
+        MarkerBeam{toRenderMm(wristLaserPoint(
+                       inputs.ego, weaponAimOf(inputs.ego, inputs.constraint.plane), world.tick,
+                       BodyMotion{}, presentationIn(inputs, inputs.ego.spawn.agent_id))),
+                   toRenderMm(hit.end),
+                   RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g,
+                               scene.ego_colors.player.b, 1.0f},
+                   inputs.ego.spawn.agent_id, hit.hit};
     if (!hit.agent_id.has_value()) return part;
     for (PlayerState const& agent : world.agents) {
         if (agent.spawn.agent_id != *hit.agent_id) continue;
@@ -119,13 +120,14 @@ LiveBeam buildLiveBeam(PreviewOverlayInputs const& inputs, FrameScene const& sce
         world, *inputs.map, inputs.ego.spawn.agent_id, eyePointForLook(inputs.ego, yaw, pitch),
         aimDirFromYawPitch(yaw, pitch), k_marker_laser_range_mm);
     LiveBeam out;
-    out.beam = MarkerBeam{
-        toRenderMm(wristLaserPoint(inputs.ego, weaponAimOf(inputs.ego), world.tick, BodyMotion{},
-                                   presentationIn(inputs, inputs.ego.spawn.agent_id))),
-        toRenderMm(hit.end),
-        RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g, scene.ego_colors.player.b,
-                    1.0f},
-        inputs.ego.spawn.agent_id, hit.hit};
+    out.beam =
+        MarkerBeam{toRenderMm(wristLaserPoint(
+                       inputs.ego, weaponAimOf(inputs.ego, inputs.constraint.plane), world.tick,
+                       BodyMotion{}, presentationIn(inputs, inputs.ego.spawn.agent_id))),
+                   toRenderMm(hit.end),
+                   RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g,
+                               scene.ego_colors.player.b, 1.0f},
+                   inputs.ego.spawn.agent_id, hit.hit};
     if (hit.agent_id.has_value() &&
         std::ranges::any_of(world.agents, [&hit](PlayerState const& agent) {
             return agent.spawn.agent_id == *hit.agent_id;
@@ -195,7 +197,8 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs, FrameScene const&
         RenderColor const color =
             sceneAgentColors(scene, palette, agent.spawn.agent_id, agent.spawn.team_id).player;
         part.agent_beams.push_back(MarkerBeam{
-            toRenderMm(wristLaserPoint(agent, weaponAimOf(agent), world.tick, BodyMotion{},
+            toRenderMm(wristLaserPoint(agent, weaponAimOf(agent, inputs.constraint.plane),
+                                       world.tick, BodyMotion{},
                                        presentationIn(inputs, agent.spawn.agent_id))),
             toRenderMm(hit.end), RenderColor{color.r, color.g, color.b, 1.0f}, agent.spawn.agent_id,
             hit.hit});
