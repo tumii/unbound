@@ -1,6 +1,6 @@
 # Ski steer and step-split series (2026-11-05)
 
-Next: D21, O5
+Next: D24, O6
 
 Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `PLAN-step-split-5-action-ledger.md` (sequential: every plan edits `physics/` sim files the next one needs). Added on the developer's word mid-run: the session-split series from `PLAN-session-split-0-package.md`, with `PLAN-session-input-lead.md` before its plan 1, run as a second lane beside the step-split lane (files in `app/`, `session/`, `client/`, `tools/`, `tests/stress`, `scripts/`, disjoint from `physics/`). None changes what a player sees (the drawn board follows the stored heading on its own); no art critic.
 
@@ -33,6 +33,10 @@ Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `P
 - D19: 7b's round 1 only deleted an unreachable Doxygen sentence ("entries spawnBots placed no body for are dropped"); the orchestrator read the diff, no claim was added, so neither tester nor reviewer reran. Issue 26-11-03-14 was closed on landing (its local half is now tested), as the plan gave that to the orchestrator.
 - D20: plan 8's reviewer finding on `app/session.hpp`'s stale file comment ("the three per-net-role simulation thread mains") was deferred to plan 9, which deletes the file; passed to the planner.
 
+- D21: on "Go 10", session-split-9b (ready, its plan allowing it) ran in parallel with plan 10; disjoint except `session/BUILD.bazel`. 9b merged first; `main` was merged into plan 10's branch before its tester ran.
+- D22: 9b's test contract was "none" (comments, paths, three smoke-test renames), so no tester ran; `reviewer_low` checked the diff was comment-only.
+- D23: plan 10's round 1 changed one code line (the `k_game_events` case now calls `acceptsGameEvents`, equal to the inline compare it replaces, which the coder's rename script had left in) plus comments and the corrected fresh-link sentence; the orchestrator read the diff instead of rerunning the reviewer; the tester re-pinned the tick −1 case.
+
 ## Open points (for the developer)
 
 - O1: `bazel clean --expunge` of the first removed worktree (ski-lock-steer-feel) was refused by the auto-mode classifier outside the sandbox; its output base under `~/.cache/bazel/_bazel_benjamin/` may remain. Later worktrees were expunged inside the sandbox without trouble.
@@ -41,6 +45,8 @@ Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `P
 
 - O3: (cleaned by the developer) `.git/config.lock` (0 bytes, read-only, dated 07:05) makes `git branch -d` warn "could not lock config file"; the branch was still deleted. `.claude/worktrees/` holds 15 leftover directories (three empty mount points, twelve with three entries each) that `git worktree list` no longer knows; the sandbox keeps them busy. Remove both by hand when no session runs.
 - O4: (closed) session-split-5 was committed and run on the developer's word.
+
+- O5: `PLAN-runway.md` (your uncommitted edits) still lists the session-split series as running; it is closed (plans 0 to 10, 7b and 9b merged, `PLAN-session-split-0-package.md` deleted). Plan 10's accepted change: the stress client no longer counts a duplicated death Welcome twice (harness deaths 31 to 20 in one 60 s run each).
 
 ## Plans
 
@@ -152,12 +158,25 @@ The joining client's `runClientThread` and `spawnRequestFor` moved into `session
 MERGED d5cbbc0, 598 unit + 2 smoke tests.
 Checklist: STATUS touched (the session-threads bullet names the four headers); issues touched (13 Where or body paths still naming `app/session.*` from earlier plans of the series now follow the code); PLAYTEST, KEYS unchanged; MAP touched (`client_session.hpp`, `replay_thread.hpp`; app has no session files); plan deleted; worktree and branch removed; journals: none.
 
+### PLAN-session-split-9b-comments
+
+Every comment and path that still named `app/session.*` or a bare `session.cpp` now names its file in the session package; the `live_spooling`, `killcam` and `highlight` smoke tests moved to `session`. One round, mergeable as is (nit: one new BUILD comment line over 100 columns).
+MERGED a1e1838, 598 unit + 2 smoke tests.
+Checklist: STATUS unchanged; issues touched (26-10-01-17, 26-09-30-03 paths); PLAYTEST, KEYS unchanged; MAP touched (the three smoke tests under `session`); plan deleted; worktree and branch removed; journals: none.
+
+### PLAN-session-split-10-joiner-link
+
+The joining client's Welcome staleness, reconnect, map-change and first-body rule and its game-event generation filter became `JoinerLink`, `adoptWelcome` and `acceptsGameEvents` (`session:joiner_link`, 14 tests); `client_session` and the stress client both use it, so the stress client now drops duplicate and reordered Welcomes as the game does. One round: the `k_game_events` call the coder's rename had lost, and a fresh-link Doxygen sentence that contradicted the rule (D23). This closes the session-split series.
+MERGED 1b1cbb2, 599 unit + 2 smoke tests.
+Checklist: STATUS unchanged (the joining client's behaviour is unchanged; the stress client is a test harness); issues touched (26-09-26-11 closed); PLAYTEST unchanged (the P-NET reconnect and map-change steps remain the end-to-end check); KEYS unchanged; MAP touched (`joiner_link.hpp`, the `tests/stress` line); plans deleted (10 and the series' `PLAN-session-split-0-package.md`); worktree and branch removed; journals: none.
+
 ## Points of attention
 
 - Plans: pure-move plans with a test contract on new headers turn every Doxygen sentence into a test. Three of the step-split plans needed a header-only round because a sentence was cleaner than the moved code (applied steps, empty authored lists, value sources). Briefing the coder with that lesson from plan 3 on cut the rounds to Doxygen gaps the reviewer found, with no code change. A planner line asking each move plan to list the applied/empty-list/held cases per function would save the round.
 - Plans: acceptance greps should match whole identifiers (`\blead_ticks\b`); one matched kept constants and could never pass as written.
 - Agent files: a tester amended its own commit once; the tester file should say "never amend" as the coder contract does. Agents also capture `$?` after `| tail`; the briefs' "judge by exit code" is not enough on its own.
 - Tools: Bazel on the main checkout dies while another session builds there; post-merge suites ran in a worktree holding the merged tree. `collision_performance_test` fails under two parallel coders' load (10 to 14 ms; 4.6 ms quiet), issue 26-09-19-08 (a); smoke stays red whenever the machine is busy.
-- Session lane: plans 0 to 9 and 7b merged; plan 9b (the `main.cpp` comments and follow-ups) is with the planner. `PLAN-session-split-0-package.md` is deleted with the series' last plan.
+- Session lane: closed. Plans 0 to 10, 7b and 9b merged; no thread main is left in `app`, and every session thread main, its leaves and their tests live in `//src/unbound/session`.
+- Agents: a coder's bulk-rename script silently reverted one planned call (`acceptsGameEvents`) and its report claimed the criterion met; only the reviewer's grep caught it. Briefs for rename-heavy plans should ask the coder to rerun each acceptance grep after the last commit and paste its output.
 - Docs: several issue files kept naming `app/session.cpp` after earlier session-split merges moved the code (the checklist only checked the plan's own Docs list); the post-plan-9 sweep caught 13. A `grep -rn 'app/session' docs/issues` after each move merge would have caught them as they went stale.
 - Tools: in a worktree session the isolation guard refuses any background command that reads git (even a ref file by path), so the branch-head watcher only works from `main`. A `cd` into a docs subdirectory leaves a `.claude/.cc-writes` stub there that the docs gate flags.
