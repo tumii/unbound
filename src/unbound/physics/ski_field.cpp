@@ -124,6 +124,12 @@ Acceleration skiLayerAccel(Length distance, Speed normal_speed) {
 
 Vec3<double> stepSkiHeading(Vec3<double> const& heading, Vec3<double> const& command,
                             Vec3<double> const& normal) {
+    return stepSkiHeadingAt(heading, command, normal, k_ski_heading_gain, k_ski_heading_max_rate);
+}
+
+Vec3<double> stepSkiHeadingAt(Vec3<double> const& heading, Vec3<double> const& command,
+                              Vec3<double> const& normal, PerSecondF64 gain,
+                              PerSecondF64 max_rate) {
     Vec3<double> const current = normalized(inPlane(heading, normal));
     Vec3<double> const target_raw = inPlane(command, normal);
     if (dot(target_raw, target_raw) < 1e-18) return current;
@@ -134,10 +140,8 @@ Vec3<double> stepSkiHeading(Vec3<double> const& heading, Vec3<double> const& com
     double const offset = std::abs(sin_offset) < 1e-12 && cos_offset < 0.0
                               ? std::numbers::pi
                               : std::atan2(sin_offset, cos_offset);
-    double const max_step =
-        (k_ski_heading_max_rate * k_physics_tick).numerical_value_in(mp_units::one);
-    double const gained_step =
-        (k_ski_heading_gain * k_physics_tick).numerical_value_in(mp_units::one) * offset;
+    double const max_step = (max_rate * k_physics_tick).numerical_value_in(mp_units::one);
+    double const gained_step = (gain * k_physics_tick).numerical_value_in(mp_units::one) * offset;
     double const limited = std::clamp(gained_step, -max_step, max_step);
     double const turn = std::abs(limited) > std::abs(offset) ? offset : limited;
     return normalized(current * std::cos(turn) + cross(normal, current) * std::sin(turn));

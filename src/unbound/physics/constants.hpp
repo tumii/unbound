@@ -68,6 +68,14 @@ inline constexpr PerSecondF64 k_ski_heading_gain = 3.0 / s;
 /// \brief The absolute limit on the ski heading's turn rate, rad/s (seed).
 inline constexpr PerSecondF64 k_ski_heading_max_rate = 2.0 / s;
 
+/// \brief How fast a lock's heading chases a side key's tilted line, per radian of offset: half
+///   the ski heading's gain (engineering choice, tuned by playtest).
+inline constexpr PerSecondF64 k_ski_lock_tilt_gain = k_ski_heading_gain / 2.0;
+
+/// \brief The limit on a lock heading's turn rate while a side key tilts it, rad/s: half the ski
+///   heading's (engineering choice, tuned by playtest).
+inline constexpr PerSecondF64 k_ski_lock_tilt_max_rate = k_ski_heading_max_rate / 2.0;
+
 /// \brief The across-heading ski friction cap at rest: `skiEdgeCap(0)` (seed, g/2).
 inline constexpr Acceleration k_ski_edge_base = k_gravity / 2.0;
 
