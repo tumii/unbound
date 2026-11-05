@@ -78,14 +78,13 @@ struct SkiStart {
 ///      asks for room for the leaned board when the lock would form: the feet at least
 ///      `skiLockMinHeight` above the layer-0 terrain under the board's outer, low edge. A terrain
 ///      lock face is exempt: it is itself the ground the board rides, so a terrain half pipe is
-///      not affected. A lock that already holds is not re-tested; `skiLiftToLockLine` keeps it
-///      above that height instead. With no side key steering it, a lock holds its height once
-///      upward momentum is spent and while the assist of `skiHold` is funded. A climbing lock
-///      ends at a half pipe's rim, or in a bore that runs on past its equator before the face
-///      itself overhangs (`skiTickEnd`), and the body goes on with its momentum. On the tick a
-///      lock ends at either edge of the lock band, this rule takes no more speed than one tick of
-///      `skiEdgeCap` at that speed plus one tick of gravity, air drag and contact resolution
-///      aside.
+///      not affected. `skiLiftToLockLine` keeps a held lock above that height. With no side key
+///      steering it, a lock holds its height once upward momentum is spent and while the assist of
+///      `skiHold` is funded. A climbing lock ends at a half pipe's rim, or in a bore that runs on
+///      past its equator before the face itself overhangs (`skiTickEnd`), and the body goes on with
+///      its momentum. On the tick a lock ends at either edge of the lock band, this rule takes no
+///      more speed than one tick of `skiEdgeCap` at that speed plus one tick of gravity, air drag
+///      and contact resolution aside.
 ///   5. Heading `h` (only while `engaged`; otherwise `h = prev.live.body.ski_heading`):
 ///      - Clamped: `h` = `slice.direction` signed by `directions.side`, else by the sign of `v_t`
 ///        along it while `|v_t| > k_zero_velocity_threshold`, else by the sign of
@@ -169,8 +168,9 @@ struct SkiJumpStart {
 /// \detail While `start.lock`, with `n = start.surface.normal` and `o` the face's horizontal out
 ///   direction (`(n.x, n.y, 0)` normalized): a `direction` part into the face (`dot(direction, o)
 ///   < 0`) is removed, and a velocity component toward the face (`dot(velocity, n) < 0`) is
-///   removed; parts along or away from the face are kept. Without a lock both are returned
-///   unchanged. Pure.
+///   removed; parts along or away from the face are kept. `direction` is not renormalized and may
+///   become zero (a direction straight into the face); `jumpImpulse` normalizes it and treats
+///   zero as no direction. Without a lock both are returned unchanged. Pure.
 [[nodiscard]] SkiJumpStart skiLockJump(SkiStart const& start, Vec3<double> const& direction,
                                        Vec3<Speed> const& velocity);
 

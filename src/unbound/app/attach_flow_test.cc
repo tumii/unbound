@@ -228,7 +228,7 @@ constexpr InputAction k_jump = InputAction::k_jump;
 
 // -- Criteria 1-3: ski held before reach ------------------------------------------
 
-TEST(AttachFlowHoldTest, SkiAndTheTowardKeyHeldBeforeReachLockEverySuit) {
+TEST(AttachFlowHoldTest, SkiForwardAndTheTowardKeyHeldBeforeReachLockEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         Flow f = flowFor(suit, holdSki(), k_along_wall_yaw);
         EXPECT_TRUE(locksWithinWindow(&f, levelsOf({k_ski, k_fwd, k_left}), 1)) << suit::name(suit);
