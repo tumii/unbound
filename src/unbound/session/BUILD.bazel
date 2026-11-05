@@ -42,3 +42,31 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "session_view",
+    srcs = ["session_view.cpp"],
+    hdrs = ["session_view.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":round_ledger",
+        "//src/unbound/net:messages",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:status",
+        "//src/unbound/shell:connect_progress",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:tutorial_view",
+        "//unbound/common:playback_speed",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:constraint",
+        "//unbound/kinematics:tuning",
+        "//unbound/profile:data",
+        "//unbound/state:agent_identity",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:debug",
+        "//unbound/state:world",
+    ],
+)

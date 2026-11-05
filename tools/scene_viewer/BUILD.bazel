@@ -273,6 +273,7 @@ cc_binary(
         "//src/unbound/app:offscreen_renderer",
         "//src/unbound/app:preview_overlays",
         "//src/unbound/session:round_ledger",
+        "//src/unbound/session:session_view",
         "//src/unbound/app:screenshot_writer",
         "//src/unbound/app:session",
         "//src/unbound/app:shell_panels",

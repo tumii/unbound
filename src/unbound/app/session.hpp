@@ -115,7 +115,7 @@ std::vector<PredictedExplosion> lookAheadExplosions(
 ///   `ego_agent_id` carries `ego_input` and every other agent gets a default (no-op) input (its
 ///   `select_slot` is empty, so it never switches).
 /// \detail Matches by id, never by position (see `SessionViewBuilder::setWorld`'s own doc,
-///   app/session_view.hpp, for the same rule over the published view) --
+///   session/session_view.hpp, for the same rule over the published view) --
 ///   `produceAuthoritativeSounds`'s look-ahead copy needs the ego's real fire/aim/slot applied to
 ///   the EGO's own body even when a bot or a joiner sits ahead of it in `agents` (a bot death
 ///   pruning an earlier index, a joiner appended after construction), not to whichever agent

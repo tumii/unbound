@@ -16,7 +16,6 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
@@ -33,6 +32,7 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/session/session_view.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/chat.hpp"

@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "src/unbound/app/session_feed.hpp"
-#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
@@ -19,6 +18,7 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/session/session_view.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
