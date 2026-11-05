@@ -61,7 +61,10 @@ cc_library(
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
         "//src/unbound/world:team_palette",
-        ":host_port_mapping",
+        "//src/unbound/session:host_commands",
+        "//src/unbound/session:host_port_mapping",
+        "//src/unbound/session:hosting",
+        "//src/unbound/session:session_tuning",
         "//src/unbound/shell:killcam",
         "//src/unbound/shell:spawn_hold",
         ":local_death",
@@ -87,7 +90,6 @@ cc_library(
         "//src/unbound/tutorial:course",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
-        "//src/unbound/platform:socket",
         "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
@@ -632,29 +634,6 @@ cc_test(
     ],
 )
 
-# The host's UPnP port-forward thread: owns the
-# request/renew/release lifetime over net:port_mapping, off the sim/net threads.
-cc_library(
-    name = "host_port_mapping",
-    srcs = ["host_port_mapping.cpp"],
-    hdrs = ["host_port_mapping.hpp"],
-    visibility = ["//visibility:public"],
-    deps = ["//src/unbound/net:port_mapping"],
-)
-
-# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network) -- the true path
-# is exercised end to end by session_test.cc's host/dedicated-server threads and by
-# playtest, not repeated here.
-cc_test(
-    name = "host_port_mapping_test",
-    srcs = ["host_port_mapping_test.cc"],
-    deps = [
-        ":host_port_mapping",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
 # dedicated server reads its port and config selection off the same parse the
 # client does.
@@ -1186,6 +1165,8 @@ cc_binary(
         ":replay_thread",
         ":screenshot_writer",
         ":session",
+        "//src/unbound/session:dedicated_server",
+        "//src/unbound/session:hosting",
         "//src/unbound/session:session_feed",
         ":shell_panels",
         "//src/unbound/session:sound_feed",
@@ -1285,7 +1266,8 @@ cc_binary(
     deps = [
         ":cli_args",
         "//src/unbound/config:loadout_config",
-        ":session",
+        "//src/unbound/session:dedicated_server",
+        "//src/unbound/session:hosting",
         "//src/unbound/shell:view_policy",
         "//src/unbound/config",
         "//src/unbound/physics:types",

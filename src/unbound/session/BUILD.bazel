@@ -441,3 +441,132 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The host's UPnP port-forward thread: owns the
+# request/renew/release lifetime over net:port_mapping, off the sim/net threads.
+cc_library(
+    name = "host_port_mapping",
+    srcs = ["host_port_mapping.cpp"],
+    hdrs = ["host_port_mapping.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/net:port_mapping"],
+)
+
+# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network) -- the true path
+# is exercised end to end by session_test.cc's host/dedicated-server threads and by
+# playtest, not repeated here.
+cc_test(
+    name = "host_port_mapping_test",
+    srcs = ["host_port_mapping_test.cc"],
+    deps = [
+        ":host_port_mapping",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "session_tuning",
+    hdrs = ["session_tuning.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/shell:killcam",
+        "//unbound/common:units",
+    ],
+)
+
+cc_library(
+    name = "hosting",
+    srcs = ["hosting.cpp"],
+    hdrs = ["hosting.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/platform:socket",
+        "//src/unbound/replay:recording_session",
+    ],
+)
+
+cc_library(
+    name = "host_commands",
+    srcs = ["host_commands.cpp"],
+    hdrs = ["host_commands.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":command_rules",
+        ":session_feed",
+        ":session_replay",
+        ":session_world",
+        "//src/unbound/platform:paths",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:server_command",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
+cc_library(
+    name = "dedicated_server",
+    srcs = ["dedicated_server.cpp"],
+    hdrs = ["dedicated_server.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":command_rules",
+        ":host_commands",
+        ":host_port_mapping",
+        ":hosting",
+        ":session_replay",
+        ":session_tuning",
+        ":session_world",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/overview",
+        "//src/unbound/platform:paths",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:game_host",
+        "//src/unbound/shell:spawn_hold",
+        "//src/unbound/world",
+        "//src/unbound/world:map_catalog",
+        "//src/unbound/world:overview_terrain",
+        "//unbound/game:game_mode",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
+# executeHostCommand per command against a real GameHost on a flat map; `/map` loads a baked stem.
+cc_test(
+    name = "host_commands_test",
+    srcs = ["host_commands_test.cc"],
+    data = ["//maps:all_fpsmaps"],
+    deps = [
+        ":command_rules",
+        ":host_commands",
+        "//src/unbound/net",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:server_command",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

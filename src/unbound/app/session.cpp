@@ -22,7 +22,6 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/app/host_port_mapping.hpp"
 #include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/local_death.hpp"
 #include "src/unbound/app/local_respawn.hpp"
@@ -42,7 +41,6 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
-#include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -55,10 +53,14 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/host_commands.hpp"
+#include "src/unbound/session/host_port_mapping.hpp"
+#include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_sounds.hpp"
+#include "src/unbound/session/session_tuning.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
@@ -103,8 +105,6 @@ static_assert(k_tick_ns == k_physics_tick_ns);
 // net_session_test). Genuinely mispredicted corrections are eased out
 // render-side by the CorrectionSmoother below.
 constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
-constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
-static_assert(toNanos(app::k_killcam_round_end_slack_ns) == 1'000'000'000 / k_snapshot_hz);
 
 // Safety margin below the real 10ms (100Hz) tick period: warn once this
 // much of the budget is used, so there's still headroom for scheduling
@@ -503,302 +503,6 @@ PlayerScore tutorScoreRow() {
     return PlayerScore{.agent_id = tutorial::k_tutor_agent_id, .team_id = k_spectator_team};
 }
 
-namespace {
-/// \brief Prints the one-line "[net] hosting on udp/<port>; LAN addresses: a, b" banner
-///  , for both host paths (--host and --serve).
-/// \detail "none found" when platform::localIpv4Addresses() is empty (a sandbox, or an
-///   unreachable OS query) -- the port still listens, this is diagnostic only.
-void printHostingBanner(std::uint16_t port) {
-    std::vector<std::string> const addresses = platform::localIpv4Addresses();
-    std::string lan_text = "none found";
-    if (!addresses.empty()) {
-        lan_text.clear();
-        for (std::size_t i = 0; i < addresses.size(); ++i) {
-            if (i != 0) lan_text += ", ";
-            lan_text += addresses[i];
-        }
-    }
-    std::printf("[net] hosting on udp/%u; LAN addresses: %s\n", port, lan_text.c_str());
-}
-
-/// \brief Everything a GameHost-backed session thread (dedicated or listen host) owns that a
-///   server command may read or change.
-struct HostCommandTarget {
-    GameHost& host;
-    std::vector<BotEntry>& roster;
-    std::optional<GameMap>& owned_map;
-    GameMap const*& active_map;
-    std::string& map_stem;
-    ModeRules& mode_rules;
-    ModeRules const& configured_rules;
-    std::int32_t ctf_overtime_min;
-    MovementConstraint const& constraint;
-    std::mt19937& bot_rng;
-    NanosecondI64 spawn_hold;
-    char const* log_tag;
-    replay::RecordingSession& replay;
-    replay::Fidelity replay_fidelity;
-};
-
-/// \brief What executing one command did that the calling thread must react to.
-struct HostCommandOutcome {
-    bool world_rebuilt = false;
-    bool mode_changed = false;
-    bool ego_forced = false;
-    bool ego_spectated = false;
-};
-
-/// \brief Places `entries` against the host's current world and adds each as a bot, writing the
-///   minted ids back and appending them to the roster.
-void addRosterBots(HostCommandTarget& target, std::vector<BotEntry> entries) {
-    std::vector<SpawnPoint> const occupied = occupiedBy(target.host.state());
-    std::vector<PlayerState> const bodies =
-        spawnBots(*target.active_map, Slice{}, target.constraint, target.bot_rng, entries,
-                  target.spawn_hold, occupied);
-    for (std::size_t i = 0; i < bodies.size(); ++i) {
-        entries[i].agent_id = target.host.addBot(bodies[i]);
-        target.roster.push_back(entries[i]);
-    }
-}
-
-/// \brief Rebuilds the bots-only world on the active map and restarts the match on it.
-void rebuildOnActiveMap(HostCommandTarget& target) {
-    target.host.changeMap(target.map_stem, *target.active_map,
-                          botsOnlyWorld(*target.active_map, target.constraint, target.bot_rng,
-                                        resolvedRoster(target.roster, target.mode_rules.team_count),
-                                        target.spawn_hold));
-}
-
-/// \brief Executes one drained command against a GameHost session, then
-///   refreshes GameHost::setCommandSessionFacts.
-HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand const& pending) {
-    HostCommandOutcome outcome;
-    std::visit(
-        [&](auto const& command) {
-            using Command = std::decay_t<decltype(command)>;
-            if constexpr (std::is_same_v<Command, ChangeMapCommand>) {
-                try {
-                    GameMap new_map =
-                        loadMap(platform::resolveRuntimePath(mapPathForStem(command.stem)));
-                    target.owned_map = std::move(new_map);
-                    target.active_map = &*target.owned_map;
-                    target.map_stem = command.stem;
-                    // ISSUE 26-11-03-14 Session executors' vote paths have no test
-                    if (command.mode) {
-                        target.mode_rules = rulesForCommandedMode(
-                            *command.mode, target.configured_rules, target.ctf_overtime_min);
-                        target.host.setModeRules(target.mode_rules);
-                    }
-                    rebuildOnActiveMap(target);
-                    if (command.mode) {
-                        target.host.resetTeamsForNewMode();
-                        outcome.mode_changed = true;
-                    }
-                    outcome.world_rebuilt = true;
-                    std::printf("[%s] map changed to %s\n", target.log_tag, command.stem.c_str());
-                    beginReplayMap(target.replay, command.stem, target.log_tag);
-                } catch (std::exception const& e) {
-                    std::printf("[%s] map '%s' failed to load: %s\n", target.log_tag,
-                                command.stem.c_str(), e.what());
-                    std::array<std::string, 1> const line{"failed to load " + command.stem};
-                    target.host.deliverPrivateChat(pending.from_agent, line);
-                }
-            } else if constexpr (std::is_same_v<Command, RestartCommand>) {
-                rebuildOnActiveMap(target);
-                outcome.world_rebuilt = true;
-            } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                target.mode_rules = rulesForCommandedMode(command.kind, target.configured_rules,
-                                                          target.ctf_overtime_min);
-                target.host.setModeRules(target.mode_rules);
-                rebuildOnActiveMap(target);
-                target.host.resetTeamsForNewMode();
-                outcome.world_rebuilt = true;
-                outcome.mode_changed = true;
-            } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
-                bool truncated = false;
-                std::size_t const present = target.roster.size();
-                addRosterBots(target, withinBotCap(newBotEntries(command), present, &truncated));
-                if (truncated) {
-                    std::array<std::string, 1> const line{botLimitLine(present)};
-                    target.host.deliverPrivateChat(pending.from_agent, line);
-                }
-            } else if constexpr (std::is_same_v<Command, KickCommand>) {
-                if (target.host.kickAgent(command.agent_id)) {
-                    auto const entry = rosterEntry(&target.roster, command.agent_id);
-                    if (entry != target.roster.end()) target.roster.erase(entry);
-                }
-            } else if constexpr (std::is_same_v<Command, SpectateCommand>) {
-                outcome.ego_forced = target.host.forceSpectate(command.agent_id) &&
-                                     command.agent_id == k_ego_agent_id;
-                outcome.ego_spectated = outcome.ego_forced;
-            } else if constexpr (std::is_same_v<Command, MoveTeamCommand>) {
-                auto const entry = rosterEntry(&target.roster, command.agent_id);
-                if (entry == target.roster.end()) {
-                    outcome.ego_forced = target.host.forceTeam(command.agent_id, command.team) &&
-                                         command.agent_id == k_ego_agent_id;
-                } else {
-                    suit::SuitType const suit = entry->suit;
-                    target.roster.erase(entry);
-                    (void)target.host.kickAgent(command.agent_id);
-                    addRosterBots(target, {BotEntry{0, command.team, suit}});
-                }
-            } else if constexpr (std::is_same_v<Command, RecordCommand>) {
-                std::string line;
-                if (command.action == RecordCommand::Action::k_start) {
-                    try {
-                        line = "recording to " +
-                               target.replay.start(command.fidelity, nowUnixSeconds());
-                    } catch (std::exception const& e) {
-                        line = std::string("recording failed: ") + e.what();
-                    }
-                } else if (std::optional<std::string> const saved = target.replay.stop()) {
-                    line = "saved " + *saved;
-                }
-                if (!line.empty()) {
-                    std::printf("[%s] %s\n", target.log_tag, line.c_str());
-                    std::array<std::string, 1> const lines{sanitizeChatText(line)};
-                    target.host.deliverPrivateChat(pending.from_agent, lines);
-                }
-            } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
-                std::ignore = target.host.requestForfeit(command.agent_id);
-            } else if constexpr (std::is_same_v<Command, ReadyCommand>) {
-                target.host.toggleReady(command.agent_id);
-            } else if constexpr (std::is_same_v<Command, ForceReadyCommand>) {
-                target.host.forceReady(command.agent_id);
-            }
-        },
-        pending.command);
-    target.host.setCommandSessionFacts(target.roster.size(), mapHostsSliceWars(*target.active_map));
-    target.host.setRecordingStatus(target.replay.status().recording, target.replay_fidelity);
-    return outcome;
-}
-}  // namespace
-
-void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
-                        MovementConstraint session_constraint, ModeRules mode_rules,
-                        std::int32_t ctf_overtime_min, double respawn_delay_s,
-                        double spawn_reservation_distance_m, int bots, int bot_team,
-                        bool upnp_enabled) {
-    NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
-    UdpChannel link(port);
-    link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
-    link.setLogNewPeers(true);
-    printHostingBanner(port);
-    app::HostPortMapping const port_mapping(upnp_enabled, port);
-    std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
-                serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
-                serve_settings.max_players,
-                session_constraint.clamped() ? "clamped (y0)" : "unclamped");
-
-    // The PURE server world: no ego -- just the bots, so a joiner has
-    // something on the field. The session constraint (announced to joiners)
-    // decides whether that world clamps to the shared slice or runs free.
-    std::mt19937 bot_rng(0xB0715EEDu);
-    WorldState world;
-    world.rules.slice = Slice{};
-    world.rules.constraint = session_constraint;
-    std::vector<BotEntry> bot_roster =
-        seedBotRoster(bots, requestedBotTeam(bot_team), k_ego_agent_id + 1);
-    for (PlayerState const& bot :
-         spawnBots(*map, world.rules.slice, session_constraint, bot_rng,
-                   resolvedRoster(bot_roster, mode_rules.team_count), spawn_hold)) {
-        world.agents.push_back(bot);
-    }
-
-    constexpr std::size_t k_history_capacity = 256;
-    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
-    // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
-    // spawn_factory (below) and every future spawnBots call on this thread must place bodies
-    // against the CURRENT map too -- see runHostThread's identical active_map/owned_map pair.
-    std::optional<GameMap> owned_map;
-    GameMap const* active_map = map;
-    auto spawn_factory = [&active_map, respawn_delay_s](Loadout const& loadout, double x,
-                                                        double y) {
-        return makeSpawnState(*active_map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
-    };
-    GameHost host(*map, std::move(world), &link, spawn_factory, k_history_capacity,
-                  k_snapshot_period_ticks);
-    host.setModeRules(mode_rules);  // the served match's rules, before the first tick
-    host.setRespawnDelay(respawn_delay_s);
-    host.setSpawnReservationDistance(spawn_reservation_distance_m);
-    host.setSliceViewAllowed(serve_settings.slice_view_allowed);
-    host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
-                             serve_settings.max_players, /*local_player_is_playing=*/false);
-    host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
-    host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
-    std::string map_stem = stemOfMapPath(serve_settings.map_name);
-    ModeRules const configured_rules = mode_rules;
-    replay::Settings replay_settings = serve_settings.replay;
-    replay_settings.ring = false;
-    replay::RecordingSession replay(replay::Role::k_server, replay_settings);
-    host.setRecordFeed(true);
-    if (replay_settings.record_on_start) {
-        std::printf("[serve] recording replays to %s (%s)\n",
-                    replay_settings.directory.string().c_str(),
-                    std::string(replay::fidelityName(replay_settings.fidelity)).c_str());
-    }
-    beginReplayMap(replay, map_stem, "serve");
-    host.setRecordingStatus(replay.status().recording, replay_settings.fidelity);
-    HostCommandTarget command_target{host,
-                                     bot_roster,
-                                     owned_map,
-                                     active_map,
-                                     map_stem,
-                                     mode_rules,
-                                     configured_rules,
-                                     ctf_overtime_min,
-                                     session_constraint,
-                                     bot_rng,
-                                     spawn_hold,
-                                     "serve",
-                                     replay,
-                                     replay_settings.fidelity};
-    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
-                           [&host] { return encodeServerInfo(host.serverInfo()); });
-    // The minimap watch queries (browser panel, out-of-band like server info above): the terrain
-    // shading never changes mid-map, so it is built and pre-encoded ONCE here, never per query;
-    // the overview itself reads the host's live authoritative world on every query.
-    OverviewTerrain const overview_terrain =
-        buildOverviewTerrain(*map, k_overview_terrain_cells, k_overview_terrain_cells);
-    std::vector<std::byte> const overview_terrain_bytes = encodeOverviewTerrain(overview_terrain);
-    link.setQueryResponder(
-        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, map] {
-            return encodeOverview(buildOverviewFrame(host.state(), *map, std::nullopt));
-        });
-    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
-                           [&overview_terrain_bytes] { return overview_terrain_bytes; });
-
-    std::vector<std::uint64_t> served_ids;
-    auto next_tick = std::chrono::steady_clock::now();
-    while (true) {
-        host.poll();
-        host.tick();
-        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
-                          host.presentation());
-        for (PendingCommand const& pending : host.takePendingCommands()) {
-            (void)executeHostCommand(command_target, pending);
-        }
-        std::vector<std::uint64_t> const ids = host.clientIds();
-        if (ids != served_ids) {
-            for (std::uint64_t const id : ids) {
-                if (std::find(served_ids.begin(), served_ids.end(), id) == served_ids.end()) {
-                    std::printf("[serve] player joined (agent %llu) -- %zu playing\n",
-                                static_cast<unsigned long long>(id), ids.size());
-                }
-            }
-            for (std::uint64_t const id : served_ids) {
-                if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
-                    std::printf("[serve] player left (agent %llu) -- %zu playing\n",
-                                static_cast<unsigned long long>(id), ids.size());
-                }
-            }
-            served_ids = ids;
-        }
-        next_tick += std::chrono::nanoseconds(k_tick_ns);
-        std::this_thread::sleep_until(next_tick);
-    }
-}
-
 SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
     SpawnRequestData request;
     request.loadout = respawn.loadout;
@@ -1094,6 +798,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         owned_map = std::move(new_map);
                         active_map = &*owned_map;
                         loaded_map_name = mapPathForStem(command.stem);
+                        // ISSUE 26-11-03-14 Session executors' vote paths have no test
                         if (command.mode) {
                             mode_rules = rulesForCommandedMode(*command.mode, configured_rules,
                                                                ctf_overtime_min);
