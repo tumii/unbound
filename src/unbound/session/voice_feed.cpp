@@ -1,8 +1,8 @@
-#include "src/unbound/app/voice_feed.hpp"
+#include "src/unbound/session/voice_feed.hpp"
 
 #include <algorithm>
 
-#include "src/unbound/app/sound_feed.hpp"
+#include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 
 namespace unbound {

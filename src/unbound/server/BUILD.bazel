@@ -388,7 +388,7 @@ cc_test(
     srcs = ["midair_smoke_test.cc"],
     deps = [
         ":game_server",
-        "//src/unbound/app:sound_feed",
+        "//src/unbound/session:sound_feed",
         "//src/unbound/audio:sound_types",
         "//src/unbound/render:speed_unit",
         "//src/unbound/testing:map_fixtures",

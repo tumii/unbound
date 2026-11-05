@@ -1,31 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# The pure event/world -> sound mapping the session threads and the replay publisher share
-# (scene, one-shots per path, the hurt/hit/flag cues). No queue, no clock.
-cc_library(
-    name = "sound_feed",
-    srcs = ["sound_feed.cpp"],
-    hdrs = ["sound_feed.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/audio:sound",
-        "//src/unbound/audio:sound_types",
-        "//src/unbound/net:game_events",
-        "//src/unbound/net:messages",
-        "//src/unbound/replay:playback",
-        "//unbound/game:match_event",
-        "//unbound/common:types",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
-        "//unbound/state:agent",
-        "//unbound/state:events",
-        "//unbound/state:projectile",
-        "//unbound/state:world",
-    ],
-)
-
 # Local play's ego respawn in place through the spawn gate, selectSpawn and resetAgent.
 cc_library(
     name = "local_respawn",
@@ -69,24 +43,6 @@ cc_library(
     ],
 )
 
-cc_test(
-    name = "sound_feed_test",
-    srcs = ["sound_feed_test.cc"],
-    deps = [
-        ":sound_feed",
-        "//src/unbound/audio:sound",
-        "//src/unbound/net:game_events",
-        "//src/unbound/net:messages",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:net_test_util",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # The session layer's thread mains (local / host / joining client, the dedicated server) and
 # session_feed (the view helpers the thread mains and the replay thread share). SDL-free, so a
 # session can be driven headlessly. SessionViewBuilder is //src/unbound/session:session_view.
@@ -113,9 +69,9 @@ cc_library(
         ":local_respawn",
         "//src/unbound/session:mine_sound_edges",
         "//src/unbound/session:session_view",
-        ":sound_feed",
+        "//src/unbound/session:sound_feed",
         "//src/unbound/tutorial:channels",
-        ":voice_feed",
+        "//src/unbound/session:voice_feed",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/client:game_client",
@@ -1270,7 +1226,7 @@ cc_binary(
         ":screenshot_writer",
         ":session",
         ":shell_panels",
-        ":sound_feed",
+        "//src/unbound/session:sound_feed",
         ":voice_samples",
         ":tutorial_front",
         "//src/unbound/tutorial:course",
@@ -2188,45 +2144,11 @@ cc_library(
     ],
 )
 
-# A delivered voice line as its receiver's chat line and one-shot sound.
-cc_library(
-    name = "voice_feed",
-    srcs = ["voice_feed.cpp"],
-    hdrs = ["voice_feed.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":sound_feed",
-        "//src/unbound/audio:sound_types",
-        "//src/unbound/ui:voice_menu",
-        "//src/unbound/world:chat",
-        "//unbound/game:voice_line",
-        "//unbound/state:agent",
-    ],
-)
-
 cc_test(
     name = "voice_samples_test",
     srcs = ["voice_samples_test.cc"],
     deps = [
         ":voice_samples",
-        "//unbound/game:voice_line",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# voiceChatLine / voiceLineSound, and the receiving end of the VGS smoke scenario.
-cc_test(
-    name = "voice_feed_test",
-    srcs = ["voice_feed_test.cc"],
-    deps = [
-        ":sound_feed",
-        ":voice_feed",
-        "//src/unbound/audio:sound",
-        "//src/unbound/testing:net_test_util",
-        "//src/unbound/ui:voice_menu",
-        "//src/unbound/world:chat",
-        "//unbound/common:units",
         "//unbound/game:voice_line",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

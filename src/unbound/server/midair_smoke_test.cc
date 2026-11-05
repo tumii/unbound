@@ -14,10 +14,10 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/event_log.hpp"
 #include "unbound/common/suit/suits.hpp"
