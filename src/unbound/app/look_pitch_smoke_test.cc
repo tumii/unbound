@@ -207,6 +207,7 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
         // (v) One tick with the trigger pulled spawns the round at the side-arm firing point,
         // outside every drawn part but the holding arm.
         WorldState world;
+        world.rules.constraint = freeHeading();
         world.agents.push_back(state);
         PlayerInputState in;
         in.controls.view_yaw = state.live.look.view_yaw;
@@ -227,7 +228,7 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
         ASSERT_NE(author, nullptr);
         ASSERT_EQ(author->live.look.view_pitch, state.live.look.view_pitch);
         ASSERT_FALSE(events.fires.empty());
-        WeaponAim const fired_aim = weaponAimOf(*author, effectiveConstraint(next).plane);
+        WeaponAim const fired_aim = weaponAimOf(*author);
         Vec3<Length> const expected =
             heldGunMuzzleAnchor(*author, fired_aim.frame,
                                 author->spawn.loadout.weapons[author->live.slots.current],
