@@ -89,6 +89,7 @@ Vec3<Length> agentCenter(PlayerState const& agent) {
            Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.spawn.suit_type).height * 0.5};
 }
 
+// ISSUE 26-11-05-04 the owner end has no public seam, so its plane-aware formula is untested
 /// \brief The rope's owner end: the grapple launcher's muzzle, `grappleMuzzlePoint(owner,
 ///   weaponAimOf(owner, clamp).frame)` with `clamp` the plane of the owner's world -- where the
 ///   hook launches from and where both renderers draw the rope from. Wrapping, flight and cuts
