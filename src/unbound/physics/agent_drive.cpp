@@ -134,23 +134,24 @@ std::vector<AgentAction> takeDashes(PlayerState const& prev, PlayerInputState co
     suit::SuitDescription const& suit_row = suit::describe(prev.spawn.suit_type);
     std::vector<AgentAction> dashes;
     if (authored.applying()) {
-        for (AgentAction const* late_dash : authored.takeLate(ActionKind::k_dash)) {
-            bool const direction =
-                late_dash->thrust[0] != 0 || late_dash->thrust[1] != 0 || late_dash->thrust[2] != 0;
-            if (authored.admit(late_dash, !held && direction &&
-                                              prev.live.vitals.energy - *late_energy_spent >=
-                                                  suit_row.dash_energy_cost)) {
+        authored.forKind(
+            ActionKind::k_dash,
+            [&](AgentAction const& late_dash) {
+                bool const direction = late_dash.thrust[0] != 0 || late_dash.thrust[1] != 0 ||
+                                       late_dash.thrust[2] != 0;
+                return !held && direction &&
+                       prev.live.vitals.energy - *late_energy_spent >= suit_row.dash_energy_cost;
+            },
+            [&](AgentAction const& late_dash) {
                 *late_energy_spent += suit_row.dash_energy_cost;
-                dashes.push_back(*late_dash);
-            }
-        }
-        AgentAction const* const in_time_dash = authored.takeInTime(ActionKind::k_dash);
-        if (authored.admit(in_time_dash, in_time_dash != nullptr && !held &&
-                                             dashGate(withEnergy(prev, prev.live.vitals.energy -
-                                                                           *late_energy_spent),
-                                                      in_time_dash->thrust))) {
-            dashes.push_back(*in_time_dash);
-        }
+                dashes.push_back(late_dash);
+            },
+            [&](AgentAction const& in_time_dash) {
+                return !held &&
+                       dashGate(withEnergy(prev, prev.live.vitals.energy - *late_energy_spent),
+                                in_time_dash.thrust);
+            },
+            [&](AgentAction const& in_time_dash) { dashes.push_back(in_time_dash); });
     } else if (input.intents.dash_pressed && dashGate(prev, thrust)) {
         AgentAction decided_dash;
         decided_dash.kind = ActionKind::k_dash;
@@ -172,19 +173,18 @@ JumpTake takeJumps(PlayerState const& prev, PlayerInputState const& input, TickP
     NanosecondI64 new_jump_cooldown =
         jump_rising_edge ? k_jump_min_interval : decayed_jump_cooldown;
     if (authored.applying()) {
-        for (AgentAction const* late_jump : authored.takeLate(ActionKind::k_jump)) {
-            if (authored.admit(late_jump, !held)) {
+        authored.forKind(
+            ActionKind::k_jump, [&](AgentAction const&) { return !held; },
+            [&](AgentAction const& late_jump) {
                 new_jump_cooldown = std::max<NanosecondI64>(
-                    new_jump_cooldown, k_jump_min_interval - authored.lagOf(late_jump));
-                jumps.push_back(*late_jump);
-            }
-        }
-        AgentAction const* const in_time_jump = authored.takeInTime(ActionKind::k_jump);
-        if (authored.admit(in_time_jump, in_time_jump != nullptr && !held &&
-                                             jumpGate(grounded, new_jump_cooldown))) {
-            new_jump_cooldown = k_jump_min_interval;
-            jumps.push_back(*in_time_jump);
-        }
+                    new_jump_cooldown, k_jump_min_interval - authored.lagOf(&late_jump));
+                jumps.push_back(late_jump);
+            },
+            [&](AgentAction const&) { return !held && jumpGate(grounded, new_jump_cooldown); },
+            [&](AgentAction const& in_time_jump) {
+                new_jump_cooldown = k_jump_min_interval;
+                jumps.push_back(in_time_jump);
+            });
         jump_rising_edge = !jumps.empty();
     } else if (jump_rising_edge) {
         AgentAction decided_jump;

@@ -25,16 +25,16 @@ SlotsTick takeSlotSwitch(PlayerState const& prev, PlayerInputState const& input,
             switching.live.slots.current = action.slot;
             slots.switched_at = action.tick;
         };
-        for (AgentAction const* late_switch : authored.takeLate(ActionKind::k_slot_switch)) {
-            if (authored.admit(late_switch, slotSwitchGate(switching, late_switch->slot))) {
-                perform_switch(*late_switch);
-            }
-        }
-        AgentAction const* const in_time_switch = authored.takeInTime(ActionKind::k_slot_switch);
-        if (authored.admit(in_time_switch, in_time_switch != nullptr &&
-                                               slotSwitchGate(switching, in_time_switch->slot))) {
-            perform_switch(*in_time_switch);
-        }
+        authored.forKind(
+            ActionKind::k_slot_switch,
+            [&](AgentAction const& late_switch) {
+                return slotSwitchGate(switching, late_switch.slot);
+            },
+            perform_switch,
+            [&](AgentAction const& in_time_switch) {
+                return slotSwitchGate(switching, in_time_switch.slot);
+            },
+            perform_switch);
         slots.current = switching.live.slots.current;
     } else if (input.intents.select_slot.has_value() &&
                slotSwitchGate(prev, *input.intents.select_slot)) {
@@ -94,29 +94,35 @@ void takeMagazines(PlayerState const& prev, PlayerInputState const& input, bool 
             return magazineRounds(weapon) > 0 && magazine.reload_remaining == 0 * ns &&
                    magazine.rounds < magazineRounds(weapon);
         };
-        for (AgentAction const* late_reload : authored.takeLate(ActionKind::k_reload)) {
-            std::uint8_t const slot = late_reload->slot;
-            if (!authored.admit(late_reload, !held && reload_startable(slot))) continue;
-            weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
-            MagazineTick& reloading = magazine_ticks[slot];
-            NanosecondI64 const remaining = magazineReload(weapon) - authored.lagOf(late_reload);
-            if (remaining <= 0 * ns) {
-                reloading.rounds = magazineRounds(weapon);
-                reloading.reload_remaining = 0 * ns;
-            } else {
-                reloading.reload_remaining = remaining;
-            }
-            reloading.can_fire = reloading.rounds > 0 && reloading.reload_remaining == 0 * ns;
-        }
-        AgentAction const* const in_time_reload = authored.takeInTime(ActionKind::k_reload);
-        if (authored.admit(in_time_reload, in_time_reload != nullptr && !held &&
-                                               in_time_reload->slot == new_current_slot &&
-                                               reload_startable(new_current_slot))) {
-            MagazineTick& reloading = magazine_ticks[new_current_slot];
-            reloading.reload_remaining =
-                magazineReload(prev.spawn.loadout.weapons[new_current_slot]);
-            reloading.can_fire = false;
-        }
+        authored.forKind(
+            ActionKind::k_reload,
+            [&](AgentAction const& late_reload) {
+                return !held && reload_startable(late_reload.slot);
+            },
+            [&](AgentAction const& late_reload) {
+                std::uint8_t const slot = late_reload.slot;
+                weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
+                MagazineTick& reloading = magazine_ticks[slot];
+                NanosecondI64 const remaining =
+                    magazineReload(weapon) - authored.lagOf(&late_reload);
+                if (remaining <= 0 * ns) {
+                    reloading.rounds = magazineRounds(weapon);
+                    reloading.reload_remaining = 0 * ns;
+                } else {
+                    reloading.reload_remaining = remaining;
+                }
+                reloading.can_fire = reloading.rounds > 0 && reloading.reload_remaining == 0 * ns;
+            },
+            [&](AgentAction const& in_time_reload) {
+                return !held && in_time_reload.slot == new_current_slot &&
+                       reload_startable(new_current_slot);
+            },
+            [&](AgentAction const&) {
+                MagazineTick& reloading = magazine_ticks[new_current_slot];
+                reloading.reload_remaining =
+                    magazineReload(prev.spawn.loadout.weapons[new_current_slot]);
+                reloading.can_fire = false;
+            });
     }
 }
 
@@ -132,31 +138,36 @@ FireTick takeFire(PlayerState const& prev, PlayerInputState const& input, bool h
     weapon::WeaponType const new_current_weapon = prev.spawn.loadout.weapons[new_current_slot];
     int railgun_rounds_spent = 0;
     weapon::WeaponType fired_weapon = weapon::WeaponType::k_none;
-    for (AgentAction const* late_fire : authored.takeLate(ActionKind::k_fire)) {
-        std::uint8_t const slot = late_fire->slot;
-        weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
-        bool const has_round = magazineRounds(weapon) == 0 || magazine_ticks[slot].rounds > 0;
-        bool const has_ammo = weapon != weapon::WeaponType::k_railgun ||
-                              prev.live.arm.items_ready > railgun_rounds_spent;
-        bool const fires_rounds = weapon::projectile(weapon) != weapon::ProjectileType::k_none;
-        std::int32_t const energy_cost = weapon::fireEnergyCost(weapon);
-        bool const has_energy = prev.live.vitals.energy - *late_energy_spent >= energy_cost;
-        if (!authored.admit(late_fire,
-                            !held && fires_rounds && has_round && has_ammo && has_energy))
-            continue;
-        *late_energy_spent += energy_cost;
-        *energy = std::clamp(*energy - energy_cost, 0, suit_row.energy);
-        new_cooldowns[slot] = std::max<NanosecondI64>(
-            new_cooldowns[slot],
-            firingPropertiesForWeapon(weapon).fire_cooldown - authored.lagOf(late_fire));
-        if (magazineRounds(weapon) > 0) {
-            MagazineTick& magazine = magazine_ticks[slot];
-            --magazine.rounds;
-            magazine.can_fire = magazine.rounds > 0 && magazine.reload_remaining == 0 * ns;
-        }
-        if (weapon == weapon::WeaponType::k_railgun) ++railgun_rounds_spent;
-        fired_weapon = weapon;
-    }
+    authored.forLate(
+        ActionKind::k_fire,
+        [&](AgentAction const& late_fire) {
+            std::uint8_t const slot = late_fire.slot;
+            weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
+            bool const has_round = magazineRounds(weapon) == 0 || magazine_ticks[slot].rounds > 0;
+            bool const has_ammo = weapon != weapon::WeaponType::k_railgun ||
+                                  prev.live.arm.items_ready > railgun_rounds_spent;
+            bool const fires_rounds = weapon::projectile(weapon) != weapon::ProjectileType::k_none;
+            bool const has_energy =
+                prev.live.vitals.energy - *late_energy_spent >= weapon::fireEnergyCost(weapon);
+            return !held && fires_rounds && has_round && has_ammo && has_energy;
+        },
+        [&](AgentAction const& late_fire) {
+            std::uint8_t const slot = late_fire.slot;
+            weapon::WeaponType const weapon = prev.spawn.loadout.weapons[slot];
+            std::int32_t const energy_cost = weapon::fireEnergyCost(weapon);
+            *late_energy_spent += energy_cost;
+            *energy = std::clamp(*energy - energy_cost, 0, suit_row.energy);
+            new_cooldowns[slot] = std::max<NanosecondI64>(
+                new_cooldowns[slot],
+                firingPropertiesForWeapon(weapon).fire_cooldown - authored.lagOf(&late_fire));
+            if (magazineRounds(weapon) > 0) {
+                MagazineTick& magazine = magazine_ticks[slot];
+                --magazine.rounds;
+                magazine.can_fire = magazine.rounds > 0 && magazine.reload_remaining == 0 * ns;
+            }
+            if (weapon == weapon::WeaponType::k_railgun) ++railgun_rounds_spent;
+            fired_weapon = weapon;
+        });
     bool const fire_rising_edge = input.intents.fire_pressed;
     bool const is_automatic_weapon = weapon::describe(new_current_weapon).firing.automatic;
     bool const railgun_has_ammo = new_current_weapon != weapon::WeaponType::k_railgun ||
@@ -182,12 +193,14 @@ FireTick takeFire(PlayerState const& prev, PlayerInputState const& input, bool h
     fire_gate.spun_up = new_spin >= spinup;
     fire_gate.energy_covers =
         prev.live.vitals.energy - *late_energy_spent >= weapon::fireEnergyCost(new_current_weapon);
-    AgentAction const* const in_time_fire = authored.takeInTime(ActionKind::k_fire);
     bool const fire_requested =
         authored.applying()
-            ? authored.admit(in_time_fire, in_time_fire != nullptr && !held &&
-                                               in_time_fire->slot == new_current_slot &&
-                                               fireGate(fire_gate))
+            ? authored.forInTime(
+                  ActionKind::k_fire,
+                  [&](AgentAction const& in_time_fire) {
+                      return !held && in_time_fire.slot == new_current_slot && fireGate(fire_gate);
+                  },
+                  [](AgentAction const&) {})
             : (is_automatic_weapon ? input.controls.fire_held : fire_rising_edge) &&
                   fireGate(fire_gate);
     if (fire_requested) {
