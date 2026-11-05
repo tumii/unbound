@@ -558,6 +558,8 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-HUD-32 Match summary, duel (`game_mode duel`, `score_limit 1`, `match_limit 2`): after each set two cards "SET n", winner starred; after the second set "MAP OVER", one table, awards.
 - P-HUD-33 Match summary without a buffer: local `./play` (bots, tdm `score_limit 3`) and a joiner with `spectator_rewind_buffer` off: the screen shows, awards are never clickable (tooltip "replay not available"). `./play --replay` of a recorded TDM match: the summary appears passively near the end, N focuses it, awards not clickable.
 - P-HUD-34 Match summary for a spectator: a third client joins and stays spectating (F8); the same screen opens at the match end, N works, and highlights play from its own buffer.
+- P-HUD-35 Highlights after a rebuild (`./play --host` + `./play --connect <ip>`, `game_mode = duel`, `score_limit = 1`; 1280x720 and 1920x1080): play one set and confirm an award highlight plays on both machines. Then `/force mode tdm` and `/force mode duel` (or `/vote drop arena` on drop), play a set (an arena match to its limit): on both machines the awards with a moment are clickable and replay the right moment. Also after `/force restart`.
+  - Wrong: an award not clickable, or a highlight showing the world from before the rebuild.
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 

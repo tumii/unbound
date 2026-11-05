@@ -84,7 +84,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - K requests suicide; after a death the sim holds the respawn until a reliable `k_spawn_release`. Local play respawns only the ego, in place (`session/local_respawn.hpp` `respawnLocalEgo`: `selectSpawn`, the spawn gate, `GameServer::resetAgent`); the match, its clock and lives go on, and dead bots stay down as on the host (ISSUE 26-11-03-18). A team at 0 lives in live gets no body, first spawns included (`rules/spawn_gate.hpp`); a switch onto a team with lives is allowed. In a mode with teams nobody gets a body before a team pick: `GameHost` answers a joiner's spawn request without one with "pick a team first" and an id-less Welcome; the host starts bodiless at the session (`spectateLocal`).
 
 ### Replay, spectating, kill-cam
-- Recording and playback in `replay/` (`ReplayReader`, `interpolateWorld`, `PlaybackClock`); files under `replays/`. Live spooling keeps the match in memory for watchers.
+- Recording and playback in `replay/` (`ReplayReader`, `interpolateWorld`, `PlaybackClock`); files under `replays/`. Live spooling keeps the match in memory for watchers. Every world rebuild on the same map (`/force restart`, `/force mode`, a map change to the current map) restarts the recording and the live buffer (`RecordingSession::restartMap`, `restartReplayMap`), on the host and on a joiner whose map-change Welcome keeps the map name, so highlights and the rewind never mix two worlds; `liveClears` makes `publishLiveOrSpooled` re-read the buffer's first tick after every clear.
 - Spectator cameras: `ui/spectator_camera.hpp`; debug spectate (F5, 3D): `shell/debug_spectate.hpp`. Kill-cam: `shell/killcam.hpp`, `session/local_death.hpp`.
 
 ### Rendering 2D
