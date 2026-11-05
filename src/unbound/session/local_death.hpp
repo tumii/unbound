@@ -10,7 +10,7 @@
 
 // The session threads' rules for the local player's deaths --
 // counting them with their cause, remembering a pending suicide request, and the kill-cam a death
-// should start. Pure, SDL-free; the three thread mains in app/session.cpp each own one tracker.
+// should start. Pure, SDL-free; each session thread main owns one tracker.
 namespace unbound {
 namespace app {
 

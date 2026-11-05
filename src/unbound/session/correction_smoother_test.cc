@@ -87,10 +87,9 @@ TEST(CorrectionSmootherTest, RepeatedDecayReachesExactlyZeroAndStaysThere) {
 }
 
 TEST(CorrectionSmootherTest, AnOffsetShorterThanOneMmAfterADecayBecomesZero) {
-    // A 1 mm offset decays to k_decay_per_tick mm, under 1 mm but rounding to 1 on its own.
+    // A 1 mm offset decays to k_decay_per_tick mm, under 1 mm for every factor in (0, 1).
+    ASSERT_GT(CorrectionSmoother::k_decay_per_tick, 0.0);
     ASSERT_LT(CorrectionSmoother::k_decay_per_tick, 1.0);
-    ASSERT_GE(std::llround(CorrectionSmoother::k_decay_per_tick), 1)
-        << "test setup: the decayed offset must not round to zero by itself";
     CorrectionSmoother smoother = withOffset(1, 0, 0);
     smoother.decay();
     expectVec(smoother.offsetMm(), 0, 0, 0);

@@ -70,7 +70,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     PlayerIdentity const identity;
 
     {
-        // k_simulated_ping_ms is currently 60 (session.cpp), so this exercises
+        // k_simulated_ping_ms (session/local_session.cpp) is nonzero, so this exercises
         // the client-predicted "simulated-ping local" path -- the only local
         // behavior actually compiled in today (see the report accompanying
         // this test for why "local, zero latency" is not separately
