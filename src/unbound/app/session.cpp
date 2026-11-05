@@ -34,6 +34,7 @@
 #include "src/unbound/app/step_timing_scopes.hpp"
 #include "src/unbound/app/voice_feed.hpp"
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/net/game_events.hpp"
@@ -2705,10 +2706,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // a fixed lead either wastes latency (too big) or drops inputs as late
     // (too small). Resynced against every snapshot below, which also bounds
     // clock drift between the two machines.
-    constexpr std::int64_t k_initial_lead_ticks = 6;  // until the first pong lands
-    constexpr std::int64_t k_lead_margin_ticks = 2;   // jitter margin over rtt/2
-    constexpr std::int64_t k_min_lead_ticks = 2;
-    constexpr std::int64_t k_lead_cap_ticks = 20;    // 200ms one-way: something is wrong
     constexpr std::int64_t k_max_lead_ticks = 30;    // runaway clamp (stall/drift)
     constexpr int k_max_predict_steps_per_loop = 4;  // catch-up burst bound
     constexpr std::int64_t k_ping_interval_ns = 500'000'000;
@@ -3140,15 +3137,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 .count();
                         std::int64_t const sample_ns = now_epoch_ns - decodePong(datagram);
                         if (sample_ns >= 0) {
-                            rtt_ewma_ns =
-                                rtt_ewma_ns < 0.0
-                                    ? static_cast<double>(sample_ns)
-                                    : rtt_ewma_ns * 0.875 + static_cast<double>(sample_ns) * 0.125;
-                            std::int64_t const half_rtt_ticks =
-                                (static_cast<std::int64_t>(rtt_ewma_ns) / 2 + k_tick_ns - 1) /
-                                k_tick_ns;
-                            lead_ticks = std::clamp(half_rtt_ticks + k_lead_margin_ticks,
-                                                    k_min_lead_ticks, k_lead_cap_ticks);
+                            rtt_ewma_ns = nextRttEwmaNs(rtt_ewma_ns, sample_ns);
+                            lead_ticks = inputLeadTicks(rtt_ewma_ns);
                             session_view.setPing(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
                         }
                         break;

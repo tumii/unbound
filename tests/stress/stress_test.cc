@@ -532,5 +532,56 @@ TEST(StressClientTraffic, LossyLinkStillReceivesAgents) {
     EXPECT_GT(m->traffic.owner_entry_count, 0) << "no owner agent entry in any delta";
 }
 
+// Two clients behind 100 ms of round trip lead their inputs far enough that the server applies
+// them: after warm-up each agent moves more than 1 m within 300 ticks.
+TEST(StressClientTraffic, DelayedLinkInputsArriveInTimeAndAgentsMove) {
+    TestHarness h;
+    if (!h.init(suit::SuitType::k_medium)) GTEST_SKIP() << "no loopback UDP";
+    std::vector<StressClient> clients;
+    for (int i = 0; i < 2; ++i) {
+        StressClientConfig cfg = h.clientConfig(suit::SuitType::k_medium, i);
+        cfg.team_id = static_cast<std::uint8_t>(i + 1);
+        cfg.link = LinkConditions{.ping_ms = 100};
+        clients.emplace_back(std::move(cfg));
+    }
+    std::atomic<bool> stop{false};
+    std::vector<std::thread> threads;
+    for (auto& c : clients) threads.emplace_back([&c, &stop] { c.run(stop); });
+    h.tickFor(300);  // connect, spawn, first pongs
+    ASSERT_EQ(h.host->state().agents.size(), 2u) << "clients did not spawn";
+
+    struct Track {
+        std::uint64_t id;
+        double x0, y0, max_mm = 0.0;
+    };
+    std::vector<Track> tracks;
+    for (PlayerState const& a : h.host->state().agents) {
+        tracks.push_back({a.spawn.agent_id,
+                          static_cast<double>(a.live.body.position.x.numerical_value_in(mm)),
+                          static_cast<double>(a.live.body.position.y.numerical_value_in(mm))});
+    }
+    auto next = std::chrono::steady_clock::now();
+    for (int i = 0; i < 300; ++i) {
+        h.tick();
+        for (Track& t : tracks) {
+            if (PlayerState const* a = h.findAgent(t.id)) {
+                double const dx =
+                    static_cast<double>(a->live.body.position.x.numerical_value_in(mm)) - t.x0;
+                double const dy =
+                    static_cast<double>(a->live.body.position.y.numerical_value_in(mm)) - t.y0;
+                t.max_mm = std::max(t.max_mm, std::hypot(dx, dy));
+            }
+        }
+        next += std::chrono::nanoseconds(k_tick_ns);
+        std::this_thread::sleep_until(next);
+    }
+    stop.store(true);
+    for (auto& t : threads) t.join();
+
+    for (Track const& t : tracks) {
+        EXPECT_GT(t.max_mm, 1000.0) << "agent " << t.id << " barely moved: inputs arrived late";
+    }
+}
+
 }  // namespace
 }  // namespace unbound
