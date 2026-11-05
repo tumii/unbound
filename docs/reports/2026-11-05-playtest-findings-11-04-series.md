@@ -30,4 +30,9 @@ Round, set and map winners are optional in the match state, so the listen host's
 MERGED 73e6618, 601 unit + 2 smoke.
 Checklist: touched STATUS (match flow bullet); touched issues (26-11-03-23 narrowed to wire and display); touched PLAYTEST (P-MOD-55); unchanged KEYS (no bindings); unchanged MAP (match headers changed in place, no module moved); plan deleted; worktree and branch removed; no journals.
 
+### PLAN-settled-mine-linger
+The joiner's reconstructor drops a settled hover mine 1 s after it settled when no despawn arrives, with the settle rule shared with the server as `settledHoverMine`; kernel hash unchanged. reviewer_low: mergeable, one nit (a settled round keeps being stepped on the client up to the linger, pre-existing); the smoke stands in a spectator reconstructor for the plan's second joiner. No fix round; main merged into the branch first, suite green.
+MERGED 367e8c3, 602 unit + 2 smoke.
+Checklist: touched STATUS (remote rounds bullet); unchanged issues (none opened or closed); touched PLAYTEST (P-NET-36); unchanged KEYS (no bindings); unchanged MAP (headers changed in place); plan deleted; worktree and branch removed; no journals.
+
 ## Points of attention

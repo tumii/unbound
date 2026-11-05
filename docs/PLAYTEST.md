@@ -689,6 +689,8 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Over-corrected: A's agent visibly overshoots each of A's turns by a long way and snaps back on every turn, which means remotes are extrapolated much further than half a round trip.
 - P-NET-35 Remote rounds and mines across respawns (dedicated server on machine B, `./play --serve`, B's client and A's client joined, A on another machine; `game_mode = tdm`, `respawn_delay_s = 1`, A with a disc launcher and mines): A fires discs at walls and at B, throws mines, presses K and respawns at once, and repeats for a few minutes. On B's screen every A round ends where A sees it end, and every A mine that A sees blow up or vanish is gone for B too. On B, spool back (rewind) over the same span: identical.
   - Wrong: an A round flying on through a wall or past B on B's view only; a hovering mine on B's screen that A does not see. If it still happens, note weapon, time and both views; the remaining cause is then not round-id reuse.
+- P-NET-36 Remote mine settle (same setup as P-NET-35: dedicated server on B with B's client, A remote; `game_mode = tdm`, A with mines): A throws mines onto open ground and onto slopes. On B the thrown mine flies, settles and stays as the placed mine without blinking out, and blows up or vanishes when A sees it do so.
+  - Wrong: a mine on B's screen that A does not have, lasting more than a second; a mine that blinks off for a moment after it lands.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.
