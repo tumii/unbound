@@ -1,4 +1,0 @@
-- shots shall be user-authorative (user states when and where the shot started, so the trajectory on server shall be pixel perfect the one from the user)
-- some more things could be events (weapon switch, dash) => those are also user-authoritive, they happen when the user has them locally => this should make the state leaner again.
-- when planning this, iterate the ego state data struct with the user and see if he detects some more design smells that crept into the current state
-- also iterate what datums are events, which ones need to be acknowledged etc. -> this planning session will be interactive.
