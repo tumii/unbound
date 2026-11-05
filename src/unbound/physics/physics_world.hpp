@@ -140,11 +140,8 @@ struct AgentStep {
 ///   energy are spent per action, a late commit's charge is `one tick + lag` (what the in-time
 ///   commit's charge would be at `now`), the stamps
 ///   (`switched_at`) are the latest performed tick, the melee wedge the latest
-///   performed swing's, and every dash and jump impulse is applied at `now`, in performed order;
-///   each dash adds `dashImpulse(suit, up)` along its `dash_dir`: the unit vector of (the
-///   horizontal walk direction its move_x/move_f give through the heading/slice rule, its
-///   thrust_z), projected onto the ground plane and renormalised when grounded, with `up` the z
-///   component of that final unit vector (after the projection). Late actions are ordered by tick
+///   performed swing's, and every dash and jump impulse is applied at `now`, in performed order
+///   (`applyJumps`, `applyDashes` in agent_drive.hpp). Late actions are ordered by tick
 ///   only within one kind (or the arm's commit/release sequence): across kinds step()'s evaluation
 ///   order rules, so a late fire at T1 and a late reload at T2 > T1 are judged reload first, a late
 ///   cast and a later late cut cut first. Every refused action lands in `AgentStepOutput::rejected`
@@ -165,36 +162,11 @@ struct AgentStep {
 ///   playable 2D slice be reoriented to any angle while staying internally consistent. Defaults to
 ///   the original line: through the origin, along x. UNCLAMPED (free heading) instead drives
 ///   movement from the input's quantized view_yaw and skips the slice projection -- see step()'s
-///   body. Jetting is a hard on/off gate, not a proportional one: every jetting branch gets full
-///   thrust or none. A directed jet (a walk direction or a `thrust_z` held) accelerates by the unit
-///   vector of (walk direction, `thrust_z`) times `thrustAccel(prev.spawn.suit_type)`
-///   (kinematics/suit.hpp) times the ground-effect gain (kinematics/jet_ground_effect.hpp); a hover
-///   (no walk direction, `thrust_z` 0) instead cancels gravity exactly. Every jetting tick drains
-///   `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain across
-///   ticks). The gate itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already
-///   running (`prev.live.body.jetting`, state.hpp) only needs `energy > 0` to continue, down to
-///   exactly 0; a fresh press (`!prev.live.body.jetting`) instead needs at least
-///   `k_energy_drain_per_second * (k_jet_initiate_ms / 1000)` banked -- enough for
-///   `k_jet_initiate_ms` (kinematics/tuning.hpp) of full-rate drain, so the spin-up feels the same
-///   length across armors. Without the split, a held jet at an empty pool would re-fire at full
-///   thrust the instant one regen tick nudged the pool back above 0, delivering full thrust at a
-///   partial duty cycle indefinitely instead of the intended one tank's worth of burn. Jump
-///   (`grounded`, `grounded` as in the ski field's step 3 below, whether or not the body is jetting
-///   this tick) commits on
-///   `input.jump_pressed` AND `prev.live.body.jump_cooldown_remaining` (decayed by this tick's `dt`
-///   first) at or below 0 -- a press while the cooldown is still running is silently ignored, not
-///   queued, the same shape as the melee gate below. A jump and a jet on the same tick both apply:
-///   the jet's thrust acceleration, then the jump impulse. A commit adds
-///   `jumpImpulse(prev.spawn.suit_type, new_v, normal0, walk_direction)` (movement.hpp; `normal0`
-///   the ski surface's `s0.normal` while `effective_skiing`, else the bearing ground's or walkable
-///   structure top's normal, +z without one; on a tick whose `lock` (step 4 below) holds,
-///   `skiLockJump` (ski_step.hpp) first takes the direction and the velocity off the face) to
-///   this tick's
-///   velocity and resets the cooldown to
-///   `k_jump_min_interval` (kinematics/suit.hpp); every other tick it only decays toward 0
-///   (including airborne or held). The cooldown closes the ski+direction+jump-spam speed exploit
-///   the directional top-up alone leaves open -- see physics_world.cpp's own jump-impulse comment
-///   and suit.hpp's `k_jump_min_interval`. Melee commits on `input.melee_pressed` OR
+///   body. Jet: `jetEngaged` and `jetThrust` (agent_drive.hpp); every jetting tick drains
+///   `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain
+///   across ticks). Jump: `takeJumps`, `applyJumps` (`grounded` as in the ski field's step 3
+///   below, whether or not the body is jetting this tick). Dash: `takeDashes`, `applyDashes`. Melee
+///   commits on `input.melee_pressed` OR
 ///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved `current_slot
 ///   == InventorySlot::k_melee`) while the previous swing's own cooldown
 ///   (`prev.live.melee.cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
@@ -266,30 +238,23 @@ struct AgentStep {
 ///   from `prev`'s own values BEFORE the fire decision, which additionally requires the equipped
 ///   slot's `can_fire`; a fire that spends the last round starts that slot's reload only on the
 ///   FOLLOWING tick, never the one that just fired. The magazine tick receives `swapped_in = (slot
-///   == new_current_slot && slot != prev.live.slots.current)`. While `prev.live.arm.item ==
-///   ArmItem::k_flag`, `flagCarryVelocityCorrection` (kinematics/flag.hpp) is added to the new
-///   velocity right after the dash impulse, before position integration -- passed `prev`'s own
-///   velocity and this tick's own `dv_non_gravity`, which is the full `new_v - prev_v` minus `(1 -
-///   b) * k_gravity * k_physics_tick` of gravity's own contribution, where `b` is the bearing share
-///   of step 6 below (1 on a walking surface, the layer fade while skiing, 0 airborne or jetting)
-///   and `b` counts as 1 under a hover (gravity cancelled outright). So jetting with a direction
-///   held (the first ticks of a jet-off the ground) still gets the full `g * k_physics_tick`
-///   subtracted although `grounded` reads true. Every overcharge gate below reads
-///   `isOvercharged(prev)`, so a tick is wholly overcharged or not -- an agent overcharged at the
-///   START of this tick regenerates no energy this tick (the regen line is skipped, jet/ski-lock
-///   drain unaffected) and its arm is inert for the whole tick: `arm_held` is forced false (no
-///   fresh charge commits), any charge already in progress is fed a charge of 0 into stepArm
-///   instead of `prev.live.arm.charge_ns` (cancelled outright, not paused -- it never resumes once
-///   overcharge ends, a genuinely fresh charge must be committed), a flying or attached grapple is
-///   cut unconditionally (as `grapple_cut` already does for an explicit `throw_held` press), an
-///   arm-slot (`InventorySlot::k_arm`) weapon fire is refused like an empty-cooldown press
-///   (cooldown untouched, no `FireEvent`), and `AgentStepOutput::throw_released` is forced false
-///   even on the one tick a PRE-overcharge commit would otherwise have released its throw; on that
-///   tick (armThrowRefunded(prev, this tick's arm cooldown)) the cancelled throw is refunded:
-///   `arm.items_ready` = min(this tick's count + 1, armCapacity(suit, item)) and
-///   `arm.cooldown_remaining` = 0, so no projectile, deployable or flag throw spawns, the item is
-///   back in the pouch and the arm can commit a fresh charge as soon as overcharge ends. A
-///   cancelled grapple cast or flag throw is never refunded. Flag
+///   == new_current_slot && slot != prev.live.slots.current)`. Carried flag: `flagCarryLoad`
+///   (agent_drive.hpp), after the dash impulse and before position integration. Every overcharge
+///   gate below reads `isOvercharged(prev)`, so a tick is wholly overcharged or not -- an agent
+///   overcharged at the START of this tick regenerates no energy this tick (the regen line is
+///   skipped, jet/ski-lock drain unaffected) and its arm is inert for the whole tick: `arm_held` is
+///   forced false (no fresh charge commits), any charge already in progress is fed a charge of 0
+///   into stepArm instead of `prev.live.arm.charge_ns` (cancelled outright, not paused -- it never
+///   resumes once overcharge ends, a genuinely fresh charge must be committed), a flying or
+///   attached grapple is cut unconditionally (as `grapple_cut` already does for an explicit
+///   `throw_held` press), an arm-slot (`InventorySlot::k_arm`) weapon fire is refused like an
+///   empty-cooldown press (cooldown untouched, no `FireEvent`), and
+///   `AgentStepOutput::throw_released` is forced false even on the one tick a PRE-overcharge commit
+///   would otherwise have released its throw; on that tick (armThrowRefunded(prev, this tick's arm
+///   cooldown)) the cancelled throw is refunded: `arm.items_ready` = min(this tick's count + 1,
+///   armCapacity(suit, item)) and `arm.cooldown_remaining` = 0, so no projectile, deployable or
+///   flag throw spawns, the item is back in the pouch and the arm can commit a fresh charge as soon
+///   as overcharge ends. A cancelled grapple cast or flag throw is never refunded. Flag
 ///   grab/return/capture (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop of a
 ///   carried flag (`dropFlagsOfOverchargedCarriers`) are not gated here: stepWorld runs them after
 ///   every agent's step() and reads `isOvercharged` on that post-step state, so they act from the
@@ -410,7 +375,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   `rubber_patches` is forwarded to `resolveBodyContacts`.
 /// \pre `prev.spawn.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument
 ///   form.
-/// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
                std::uint8_t live_owned_placed_count = 0,

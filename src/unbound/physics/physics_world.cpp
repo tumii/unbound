@@ -9,6 +9,8 @@
 #include <variant>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/agent_drive.hpp"
+#include "src/unbound/physics/authored_actions.hpp"
 #include "src/unbound/physics/body_contacts.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -20,7 +22,6 @@
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/ski_step.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
-#include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -35,7 +36,6 @@
 #include "unbound/game/speed_lance.hpp"
 #include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
-#include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/volume.hpp"
@@ -504,112 +504,6 @@ MagazineTick stepMagazine(weapon::WeaponDescription const& spec, std::uint8_t ro
     return {next_rounds, next_reload, can_fire};
 }
 
-namespace {
-
-/// \brief `state` with its vitals' energy replaced by `energy` -- the running state an in-time
-///   gate reads after this tick's late actions have spent energy.
-PlayerState withEnergy(PlayerState state, std::int32_t energy) {
-    state.live.vitals.energy = energy;
-    return state;
-}
-
-/// \brief One apply-mode step's authored action list: hands step() each kind's late actions (in
-///   tick order) and its first in-time action, in step()'s own evaluation order, records the ones
-///   step() performs, in that order, and the ones it refuses. Inert (`applying()` false) for a
-///   deciding step.
-class AuthoredActions {
-   public:
-    AuthoredActions(std::vector<AgentAction> const* actions, TickPoint now, std::uint64_t agent_id)
-        : m_actions(actions),
-          m_now(now),
-          m_agent_id(agent_id),
-          m_taken(actions != nullptr ? actions->size() : 0, false) {}
-
-    /// \brief Whether this step applies an authored list.
-    [[nodiscard]] bool applying() const { return m_actions != nullptr; }
-
-    /// \brief Every untaken late action whose kind is `kind` or `other_kind`, now taken, ordered
-    ///   by tick (list order among equal ticks); empty for a deciding step.
-    std::vector<AgentAction const*> takeLate(ActionKind kind, ActionKind other_kind) {
-        std::vector<AgentAction const*> late_actions;
-        if (m_actions == nullptr) return late_actions;
-        for (std::size_t i = 0; i < m_actions->size(); ++i) {
-            AgentAction const& action = (*m_actions)[i];
-            if (m_taken[i] || !late(action)) continue;
-            if (action.kind != kind && action.kind != other_kind) continue;
-            m_taken[i] = true;
-            late_actions.push_back(&action);
-        }
-        std::ranges::stable_sort(late_actions, [](AgentAction const* a, AgentAction const* b) {
-            return a->tick < b->tick;
-        });
-        return late_actions;
-    }
-
-    /// \brief `takeLate(kind, kind)`.
-    std::vector<AgentAction const*> takeLate(ActionKind kind) { return takeLate(kind, kind); }
-
-    /// \brief The first untaken in-time action of `kind`, now taken; nullptr when there is none
-    ///   (always, for a deciding step).
-    AgentAction const* takeInTime(ActionKind kind) {
-        if (m_actions == nullptr) return nullptr;
-        for (std::size_t i = 0; i < m_actions->size(); ++i) {
-            AgentAction const& action = (*m_actions)[i];
-            if (m_taken[i] || action.kind != kind || late(action)) continue;
-            m_taken[i] = true;
-            return &action;
-        }
-        return nullptr;
-    }
-
-    /// \brief Whether `action` is late: authored for a tick before the one being produced.
-    [[nodiscard]] bool late(AgentAction const& action) const { return action.tick < m_now; }
-
-    /// \brief How long ago `action`'s tick lies (0 for nullptr or an in-time action).
-    [[nodiscard]] NanosecondI64 lagOf(AgentAction const* action) const {
-        return action != nullptr ? NanosecondI64{m_now - action->tick} : fromNanos(0);
-    }
-
-    /// \brief Records `action` as performed when `passes`, else refuses it `k_gate_closed`;
-    ///   returns `passes` (false for nullptr, which records nothing).
-    bool admit(AgentAction const* action, bool passes) {
-        if (action == nullptr) return false;
-        if (passes) {
-            m_performed.push_back(*action);
-        } else {
-            m_rejected.push_back(
-                RejectedAction{m_agent_id, action->seq, ActionRejectReason::k_gate_closed});
-        }
-        return passes;
-    }
-
-    /// \brief The performed actions, in the order they were admitted.
-    [[nodiscard]] std::vector<AgentAction> const& performed() const { return m_performed; }
-
-    /// \brief Refuses every action never taken (a second in-time action of a kind, a release of
-    ///   the wrong arm item) `k_gate_closed`, then returns every refusal.
-    std::vector<RejectedAction> refuseRest() {
-        if (m_actions != nullptr) {
-            for (std::size_t i = 0; i < m_actions->size(); ++i) {
-                if (m_taken[i]) continue;
-                m_rejected.push_back(RejectedAction{m_agent_id, (*m_actions)[i].seq,
-                                                    ActionRejectReason::k_gate_closed});
-            }
-        }
-        return m_rejected;
-    }
-
-   private:
-    std::vector<AgentAction> const* m_actions;
-    TickPoint m_now;
-    std::uint64_t m_agent_id;
-    std::vector<bool> m_taken;
-    std::vector<AgentAction> m_performed;
-    std::vector<RejectedAction> m_rejected;
-};
-
-}  // namespace
-
 PlayerInputState heldInput(PlayerInputState const& input) {
     PlayerInputState held;
     held.controls.tick = input.controls.tick;
@@ -661,84 +555,24 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // classification and the push-out sweeps below. position is at the feet; the
     // axis centre is half a body up.
     Capsule const volume = suitCapsule(prev.spawn.suit_type);
-    Length const cap_radius = volume.radiusMm();
-    Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
 
     Vec3<Length> const start_feet = toLengthVec(prev.live.body.position);
 
-    // The stand surface is the top of the solid interval bearing the body --
-    // on a region-free one-layer map that is the terrain, unchanged.
-    VolumeContact const contact0 = classifyVolumeContact(
-        map, FootprintDisc{prev.live.body.position.x, prev.live.body.position.y, cap_radius},
-        prev.live.body.position.z);
-    Vec3<double> normal0 = contact0.ground ? contact0.ground->normal : Vec3<double>{0.0, 0.0, 1.0};
-    double const ground0_height_mm =
-        contact0.ground ? contact0.ground->height_mm.numerical_value_in(mm) : 0.0;
-
-    // Initiate/continue split (physics_world.hpp's step() doc, state.hpp's `jetting` field): a
-    // burn already running (prev.live.body.jetting) only needs a nonempty pool to continue, but a
-    // FRESH press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
-    // k_energy_drain_per_second, never a separate literal, so the spin-up feels the same length
-    // across armors.
-    double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
-    bool const jetting = input.controls.jet_held &&
-                         (prev.live.body.jetting ? prev.live.vitals.energy > 0
-                                                 : static_cast<double>(prev.live.vitals.energy) >=
-                                                       jet_initiate_threshold);
-    bool walk_grounded = contact0.ground.has_value() &&
-                         static_cast<double>(prev.live.body.position.z.numerical_value_in(mm)) <=
-                             ground0_height_mm + k_ground_epsilon_mm;
+    MoveKeys const keys = moveKeys(input.controls, constraint);
+    StartSupport const support = startSupport(prev, map, solids, volume);
+    Vec3<double> normal0 = support.normal;
+    bool const walk_grounded = support.walk_grounded;
+    bool const jetting = jetEngaged(prev, input.controls.jet_held);
 
     Vec3<Speed> const prev_v{prev.live.body.velocity};
 
-    FaceSupport const face0 = classifyFaceSupport(start_feet, volume, solids);
-    if (face0.supported && (!walk_grounded || face0.height_mm >= ground0_height_mm)) {
-        normal0 = face0.normal;
-        walk_grounded = true;
-    }
-
-    double dir_x = 0.0;
-    if (input.controls.move_left && !input.controls.move_right) dir_x = -1.0;
-    if (input.controls.move_right && !input.controls.move_left) dir_x = 1.0;
-    double const dir_z = static_cast<double>(input.controls.thrust_z);
-    double dir_f = 0.0;
-    if (input.controls.move_forward && !input.controls.move_back) dir_f = 1.0;
-    if (input.controls.move_back && !input.controls.move_forward) dir_f = -1.0;
-
-    // The horizontal accel direction ("walk direction") depends on the session
-    // movement constraint (see MovementConstraint).
-    //
-    //  * CLAMPED: "left/right" runs along slice.direction (not always world x),
-    //    so the playable slice can be reoriented; move_forward/move_back and
-    //    view_yaw are ignored -- the heading IS the slice direction.
-    //
-    //  * UNCLAMPED (free heading): the horizontal heading comes from the input's
-    //    quantized view_yaw. Forward/back (W/S) accelerate along (cos h, sin h);
-    //    strafe (A/D) is that heading rotated to ego's left/right. view_pitch is
-    //    NOT consumed -- pitch is aim/camera only, it never tilts thrust (jets
-    //    are the vertical channel). Momentum is left world-space: only this
-    //    accel direction follows the heading, the velocity is never rotated.
-    // The same rule turns a dash's or a jump's own authored (move_x, move_f) into its direction
-    // (walkDirectionFor below), so an applied impulse points exactly where a decided one would.
-    Vec3<double> slice_dir{};
-    if (constraint.clamped()) {
-        Slice const& slice = constraint.slice();
-        slice_dir = Vec3<double>{slice.direction.x, slice.direction.y, slice.direction.z};
-    }
-    double const view_heading = yawFromQuantum(input.controls.view_yaw);
-    Vec3<double> const view_forward{std::cos(view_heading), std::sin(view_heading), 0.0};
-    auto const walk_direction_for = [&](double move_x, double move_f) -> Vec3<double> {
-        if (constraint.clamped()) return slice_dir * move_x;
-        Vec3<double> const right_dir{view_forward.y, -view_forward.x, 0.0};
-        return view_forward * move_f + right_dir * move_x;
-    };
-    Vec3<double> const walk_direction = walk_direction_for(dir_x, dir_f);
-    bool const walk_direction_engaged = dot(walk_direction, walk_direction) > 1e-9;
+    Vec3<double> const walk_direction = keys.walk;
 
     bool const ski_held = input.controls.ski_held;
     SkiStart const ski = skiTickStart(
         prev, input,
-        SkiDirections{view_forward, walk_direction, walk_direction_for(dir_x, 0.0), dir_x},
+        SkiDirections{keys.view_forward, keys.walk,
+                      walkDirectionFor(constraint, keys.view_forward, keys.x, 0.0), keys.x},
         constraint, map, solids);
     bool const effective_skiing = ski.engaged;
     bool const grounded = walk_grounded || ski.bears;
@@ -746,39 +580,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     Vec3<double> const ski_heading = ski.heading;
     bool const ski_steered = ski.steered;
 
-    // Dash: a direction held plus a jet double-tap within the window is an instant impulse in
-    // that direction -- the mapper (input/keymap.hpp) already turned the double-tap into this
-    // tick's dash_pressed edge, so step() only checks a direction is held and energy covers it.
-    std::array<std::int8_t, 3> const thrust{static_cast<std::int8_t>(dir_x),
-                                            static_cast<std::int8_t>(dir_f),
-                                            static_cast<std::int8_t>(dir_z)};
-    std::vector<AgentAction> dashes;
     std::int32_t late_energy_spent = 0;
-    if (authored.applying()) {
-        for (AgentAction const* late_dash : authored.takeLate(ActionKind::k_dash)) {
-            bool const direction =
-                late_dash->thrust[0] != 0 || late_dash->thrust[1] != 0 || late_dash->thrust[2] != 0;
-            if (authored.admit(late_dash, !held && direction &&
-                                              prev.live.vitals.energy - late_energy_spent >=
-                                                  suit_row.dash_energy_cost)) {
-                late_energy_spent += suit_row.dash_energy_cost;
-                dashes.push_back(*late_dash);
-            }
-        }
-        AgentAction const* const in_time_dash = authored.takeInTime(ActionKind::k_dash);
-        if (authored.admit(in_time_dash, in_time_dash != nullptr && !held &&
-                                             dashGate(withEnergy(prev, prev.live.vitals.energy -
-                                                                           late_energy_spent),
-                                                      in_time_dash->thrust))) {
-            dashes.push_back(*in_time_dash);
-        }
-    } else if (input.intents.dash_pressed && dashGate(prev, thrust)) {
-        AgentAction decided_dash;
-        decided_dash.kind = ActionKind::k_dash;
-        decided_dash.tick = now;
-        decided_dash.thrust = thrust;
-        dashes.push_back(decided_dash);
-    }
+    std::vector<AgentAction> const dashes =
+        takeDashes(prev, input, now, held, keys.thrust, authored, &late_energy_spent);
     bool const dash_triggered = !dashes.empty();
 
     // Overcharge gate: read once, from `prev`, so this whole tick is
@@ -786,69 +590,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // freeze regen, deaden the arm, and refuse arm-slot weapon fire.
     bool const overcharged = isOvercharged(prev);
 
-    Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
-    double const gravity_bearing = jetting
-                                       ? 0.0
-                                       : (effective_skiing ? skiBearingShare(ski.surface.distance)
-                                                           : (walk_grounded ? 1.0 : 0.0));
-    Vec3<Acceleration> const gravity_accel_for_mode =
-        gravity_accel - normal0 * (dot(gravity_accel, normal0) * gravity_bearing);
-    Vec3<Acceleration> thrust_accel{};
+    double const gravity_bearing = gravityBearing(jetting, ski, walk_grounded);
+    Vec3<Acceleration> const gravity_accel_for_mode = bearingGravity(normal0, gravity_bearing);
     Vec3<Acceleration> movement_accel{};
-    bool jump_rising_edge = false;
-    // Decayed once, up front, so both the gate below and the new stored value (near the end of
-    // this function) read the identical decayed figure rather than re-deriving it twice.
-    NanosecondI64 const decayed_jump_cooldown = std::max<NanosecondI64>(
-        0 * ns, prev.live.body.jump_cooldown_remaining - k_physics_tick_ns * ns);
-    // -1 unless the thrust-vectoring branch below runs a clearance cast (the ground effect's
-    // debug readout, see kinematics/jet_ground_effect.hpp).
-    double jet_clearance_mm = -1.0;
-
-    jump_rising_edge =
-        grounded && input.intents.jump_pressed && jumpGate(grounded, decayed_jump_cooldown);
     Vec3<Acceleration> accel = gravity_accel_for_mode;
-    bool const jet_hovers = !walk_direction_engaged && dir_z == 0.0;
-    // ISSUE 26-09-03-03 Jet blast knockback
+    JetThrust const jet = jetting ? jetThrust(prev, keys, map, volume) : JetThrust{};
     if (jetting) {
-        if (jet_hovers) {
-            thrust_accel =
-                Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
-            accel = accel + thrust_accel;
-        } else {
-            // Thrust vectoring: direction keys (left/right + up/down,
-            // while jetting) set the thrust direction directly. The ground effect
-            // (kinematics/jet_ground_effect.hpp) casts from the capsule's surface, opposite the
-            // thrust direction, for how close the exhaust is to a solid surface, and scales the
-            // thrust accordingly -- lift-off's weakest moment gets a kick that fades by
-            // k_jet_ground_effect_range_mm. Energy drain is untouched (below, driven by
-            // `jetting` alone).
-            Vec3<double> const dir =
-                normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
-            Vec3<double> const cast_dir = -dir;
-            Vec3<Length> const capsule_center =
-                toLengthVec(prev.live.body.position) + center_offset;
-            double const capsule_radius_mm = cap_radius.numerical_value_in(mm);
-            double const segment_length_mm = volume.segmentLengthMm().numerical_value_in(mm);
-            double const cast_surface_offset_mm =
-                capsule_radius_mm + segment_length_mm * 0.5 * std::abs(cast_dir.z);
-            Vec3<double> const capsule_center_mm{capsule_center.x.numerical_value_in(mm),
-                                                 capsule_center.y.numerical_value_in(mm),
-                                                 capsule_center.z.numerical_value_in(mm)};
-            Vec3<double> const cast_start_mm =
-                capsule_center_mm + cast_dir * cast_surface_offset_mm;
-            ClearanceHit const clearance =
-                clearanceAlong(map, cast_start_mm, cast_dir, k_jet_ground_effect_range_mm,
-                               k_jet_clearance_step_mm, k_jet_clearance_probe_mm);
-            double const ground_effect_gain =
-                clearance.hit ? jetGroundEffectGain(clearance.distance_mm) : 1.0;
-            jet_clearance_mm = clearance.hit ? clearance.distance_mm : -1.0;
-            thrust_accel = dir * thrustAccel(prev.spawn.suit_type) * ground_effect_gain;
-            accel = accel + thrust_accel;
-        }
+        accel = accel + jet.accel;
     } else if (grounded) {
-        // A press while the cooldown is still running is
-        // ignored outright (not queued/buffered), the same shape as the melee/arm cooldown gates
-        // elsewhere in this function.
         if (!effective_skiing) {
             movement_accel =
                 groundModeAccel(prev.spawn.suit_type, prev_v, normal0, walk_direction, ski_held) +
@@ -887,77 +636,18 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     Speed const lock_assist_wanted = ski_hold.assist_wanted;
     Acceleration const lock_thrust = thrustAccel(prev.spawn.suit_type);
 
-    // jumpImpulse reads `new_v` (the velocity the impulse is about to land on) so its directional
-    // component tops the body up to k_run_top_speed along walk_direction rather than adding on
-    // top of it every time -- an unconditional add on every rising edge would let ski + direction +
-    // jump-spam mint unbounded forward speed. That
-    // alone leaves a second, independent source open: the ground-landing impact resolution
-    // (resolveLandingVelocity, below) redirects some of a fall's own energy into extra horizontal
-    // speed on every landing, and while skiing at speed that gain isn't taken back by ski friction
-    // (deliberately near-zero) or leg drive (zero once already past k_run_top_speed) -- only air
-    // drag does, over however long the body is exposed to it. A body that re-jumps the instant it
-    // regrounds is airborne again before drag can catch up, so the gain
-    // compounds across repeated hops -- so jump_rising_edge above additionally requires the
-    // cooldown at/below 0, and a trigger restarts it at k_jump_min_interval, so consecutive hops
-    // take longer and spend more of that longer cycle under drag (see suit.hpp's own doc).
-    std::vector<AgentAction> jumps;
-    NanosecondI64 new_jump_cooldown =
-        jump_rising_edge ? k_jump_min_interval : decayed_jump_cooldown;
-    if (authored.applying()) {
-        for (AgentAction const* late_jump : authored.takeLate(ActionKind::k_jump)) {
-            if (authored.admit(late_jump, !held)) {
-                new_jump_cooldown = std::max<NanosecondI64>(
-                    new_jump_cooldown, k_jump_min_interval - authored.lagOf(late_jump));
-                jumps.push_back(*late_jump);
-            }
-        }
-        AgentAction const* const in_time_jump = authored.takeInTime(ActionKind::k_jump);
-        if (authored.admit(in_time_jump, in_time_jump != nullptr && !held &&
-                                             jumpGate(grounded, new_jump_cooldown))) {
-            new_jump_cooldown = k_jump_min_interval;
-            jumps.push_back(*in_time_jump);
-        }
-        jump_rising_edge = !jumps.empty();
-    } else if (jump_rising_edge) {
-        AgentAction decided_jump;
-        decided_jump.kind = ActionKind::k_jump;
-        decided_jump.tick = now;
-        decided_jump.thrust = thrust;
-        jumps.push_back(decided_jump);
-    }
-    for (AgentAction const& jump : jumps) {
-        SkiJumpStart const jump_start =
-            skiLockJump(ski, walk_direction_for(jump.thrust[0], jump.thrust[1]), new_v);
-        new_v = jump_start.velocity;
-        new_v = new_v + jumpImpulse(prev.spawn.suit_type, new_v, normal0, jump_start.direction);
-    }
-    for (AgentAction const& dash : dashes) {
-        Vec3<double> const dash_walk = walk_direction_for(dash.thrust[0], dash.thrust[1]);
-        Vec3<double> const world_dir =
-            normalized(Vec3<double>{dash_walk.x, dash_walk.y, static_cast<double>(dash.thrust[2])});
-        Vec3<double> const dash_dir =
-            grounded ? normalized(world_dir - normal0 * dot(world_dir, normal0)) : world_dir;
-        new_v = new_v + dash_dir * dashImpulse(prev.spawn.suit_type, dash_dir.z);
-    }
+    JumpTake const jump_take = takeJumps(prev, input, now, held, grounded, keys.thrust, authored);
+    bool const jump_rising_edge = jump_take.rising_edge;
+    new_v = applyJumps(jump_take.jumps, ski, normal0, constraint, keys.view_forward,
+                       prev.spawn.suit_type, new_v);
+    new_v = applyDashes(dashes, grounded, normal0, constraint, keys.view_forward,
+                        prev.spawn.suit_type, new_v);
+    double const gravity_carried = jetting && jet.hovers ? 0.0 : 1.0 - gravity_bearing;
+    new_v = flagCarryLoad(prev, prev_v, new_v, gravity_carried);
 
-    // Carried-flag load: the flag's own inertia and air drag act on its
-    // carrier as one external correction, after every other velocity contribution this tick
-    // (thrust/run/ski/jump/dash) and before position integration. Gravity's own contribution to
-    // `new_v - prev_v` must never be shared (it accelerates both masses alike), so it is excluded
-    // from `dv_non_gravity` by the share `accel` carried: none under a hover, `1 -
-    // gravity_bearing` otherwise.
-    if (prev.live.arm.item == ArmItem::k_flag) {
-        Vec3<Speed> const dv = new_v - prev_v;
-        Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
-        // ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
-        double const gravity_carried = jetting && jet_hovers ? 0.0 : 1.0 - gravity_bearing;
-        Vec3<Speed> const dv_non_gravity = dv - gravity_dv * gravity_carried;
-        NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
-        new_v = new_v + flagCarryVelocityCorrection(suit_row.mass, prev_v, dv_non_gravity, tick_dt);
-    }
-
-    BodyContacts const contacts = resolveBodyContacts(start_feet, new_v, volume, contact0.face, now,
-                                                      map, constraint, solids, rubber_patches);
+    BodyContacts const contacts =
+        resolveBodyContacts(start_feet, new_v, volume, support.contact.face, now, map, constraint,
+                            solids, rubber_patches);
     Vec3<Length> new_pos = contacts.feet;
     new_v = contacts.velocity;
 
@@ -1561,11 +1251,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.body.ski_lock_drain_millis = new_ski_lock_millis;
     out.live.body.jet_drain_millis = new_jet_drain_millis;
     out.live.body.jetting = jetting;
-    out.live.body.jet_thrust_dir = jetting ? toStoredNormal(normalized(Vec3<double>{
-                                                 thrust_accel.x.numerical_value_in(mm / (s * s)),
-                                                 thrust_accel.y.numerical_value_in(mm / (s * s)),
-                                                 thrust_accel.z.numerical_value_in(mm / (s * s))}))
-                                           : Vec3<double>{};
+    out.live.body.jet_thrust_dir =
+        jetting
+            ? toStoredNormal(normalized(Vec3<double>{jet.accel.x.numerical_value_in(mm / (s * s)),
+                                                     jet.accel.y.numerical_value_in(mm / (s * s)),
+                                                     jet.accel.z.numerical_value_in(mm / (s * s))}))
+            : Vec3<double>{};
     out.live.body.skiing = skiing_out;
     out.live.body.ski_heading = toStoredNormal(ski_heading);
     out.live.body.ski_locked = ski_locked_out;
@@ -1575,7 +1266,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         ski_locked_out ? static_cast<std::uint16_t>(std::min<long long>(
                              65'535, std::llround(edge_dv_mm_s + layer_dv_mm_s + impact_dv_mm_s)))
                        : std::uint16_t{0};
-    out.live.body.jump_cooldown_remaining = new_jump_cooldown;
+    out.live.body.jump_cooldown_remaining = jump_take.cooldown;
     out.spawn.loadout.weapons = prev.spawn.loadout.weapons;
     out.live.slots.current = new_current_slot;
     out.live.slots.switched_at = new_switched_at;
@@ -1634,13 +1325,13 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     debug.movement_accel = toVec3d(movement_accel);
     debug.air_drag_accel = toVec3d(air_drag_accel);
-    debug.thrust_accel = toVec3d(thrust_accel);
+    debug.thrust_accel = toVec3d(jet.accel);
     debug.net_accel = toVec3d(accel);
     debug.ground_normal = toVec3d(normal0);
     debug.ground_height_mm = contacts.end_contact.ground
                                  ? contacts.end_contact.ground->height_mm.numerical_value_in(mm)
                                  : 0.0;
-    debug.jet_clearance_mm = jet_clearance_mm;
+    debug.jet_clearance_mm = jet.clearance_mm;
 
     if (held) {
         // The materialising shell never actually moves: undo whatever this tick's (input-starved)
@@ -1670,7 +1361,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     PresentationSample presentation;
     presentation.agent_id = prev.spawn.agent_id;
     if (held) {
-        presentation.structure_supported = face0.supported;
+        presentation.structure_supported = support.face.supported;
     } else {
         presentation.ski_axis =
             skiing_out && ski_steered ? toStoredNormal(ski_heading) : Vec3<double>{};
@@ -1692,8 +1383,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             output.actions.push_back(action);
             return output.actions.back();
         };
-        if (dash_triggered) record(ActionKind::k_dash).thrust = thrust;
-        if (jump_rising_edge) record(ActionKind::k_jump).thrust = thrust;
+        if (dash_triggered) record(ActionKind::k_dash).thrust = keys.thrust;
+        if (jump_rising_edge) record(ActionKind::k_jump).thrust = keys.thrust;
         if (slot_switch_triggered) record(ActionKind::k_slot_switch).slot = new_current_slot;
         if (melee_commits) {
             AgentAction& swing = record(ActionKind::k_melee_swing);

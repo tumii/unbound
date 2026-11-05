@@ -69,6 +69,8 @@ cc_library(
     name = "sim",
     srcs = [
         "action_gate.cpp",
+        "agent_drive.cpp",
+        "authored_actions.cpp",
         "body_contacts.cpp",
         "ballistic_aim.cpp",
         "collision.cpp",
@@ -94,6 +96,8 @@ cc_library(
     ],
     hdrs = [
         "action_gate.hpp",
+        "agent_drive.hpp",
+        "authored_actions.hpp",
         "body_contacts.hpp",
         "ballistic_aim.hpp",
         "deployable_step.hpp",
@@ -1140,6 +1144,47 @@ cc_test(
         "//unbound/state:events",
         "//unbound/state:rubber_patch",
         "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# authored_actions.hpp's ledger and withEnergy, from the header.
+cc_test(
+    name = "authored_actions_ledger_test",
+    srcs = ["authored_actions_ledger_test.cc"],
+    deps = [
+        ":sim",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# agent_drive.hpp's drive phase functions, from the header.
+cc_test(
+    name = "agent_drive_test",
+    srcs = ["agent_drive_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm_item",
+        "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
