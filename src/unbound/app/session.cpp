@@ -74,7 +74,6 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/match_phase.hpp"
-#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
