@@ -97,9 +97,9 @@ struct PreviewOverlays {
 ///   start tick, constraint, solids, ticks and sampling.
 ///   Tubes (1) and (2) use `scene.ego_colors.effect`'s RGB with alpha k_trajectory_tube_alpha, and
 ///   every tube has its radius and centres converted to mm doubles. `beam` is set exactly when L
-///   and ego_has_body: from wristLaserPoint(ego, weaponAimOf(ego), world->tick, {}, its
-///   presentation) to the cast's `end` (mm doubles), in `scene.ego_colors.player`'s RGB at alpha 1,
-///   `wrist_agent = ego.spawn.agent_id` (the renderer moves the start to the drawn wrist,
+///   and ego_has_body: from wristLaserPoint(ego, weaponAimOf(ego, constraint.plane), world->tick,
+///   {}, its presentation) to the cast's `end` (mm doubles), in `scene.ego_colors.player`'s RGB at
+///   alpha 1, `wrist_agent = ego.spawn.agent_id` (the renderer moves the start to the drawn wrist,
 ///   `render::wristAnchoredBeam`), `hit` = the cast's `hit`. `lasered_agent` is the cast's agent id
 ///   when tube (2) exists, else empty. With L false or no body: no beam, no second tube,
 ///   lasered_agent empty. A lasered agent equal to path_subject's id still gets its own tube.
@@ -116,8 +116,8 @@ struct PreviewOverlays {
 ///   markerBeamColor(d, scene, palette); for every viewer, with or without a body. `agent_beams`:
 ///   one per agent of world->agents with laserShown(agent), in world->agents order, skipping the
 ///   ego (the agent with ego.spawn.agent_id) when ego_has_body (a bodiless viewer skips none), from
-///   wristLaserPoint(agent, weaponAimOf(agent), world->tick, {}, its presentation) to
-///   castMarkerLaser(*world, *map, agent.spawn.agent_id, eyePoint(agent),
+///   wristLaserPoint(agent, weaponAimOf(agent, constraint.plane), world->tick, {}, its
+///   presentation) to castMarkerLaser(*world, *map, agent.spawn.agent_id, eyePoint(agent),
 ///   aimDirFromViewAngles(agent), k_marker_laser_range_mm).end (mm doubles), in
 ///   `sceneAgentColors(scene, palette, agent.spawn.agent_id, agent.spawn.team_id).player`'s RGB at
 ///   alpha 1, `wrist_agent = agent.spawn.agent_id`, `hit` = that cast's `hit`;
@@ -186,12 +186,12 @@ struct PreviewFrame {
 ///     pitchFromQuantum(frame.held.view_pitch)`, the hit is `castMarkerLaser(previewWorld(frame),
 ///     *frame.map, ego id, eyePointForLook(frame.ego, yaw, pitch), aimDirFromYawPitch(yaw,
 ///     pitch), k_marker_laser_range_mm)`. The beam goes from `wristLaserPoint(frame.ego,
-///     weaponAimOf(frame.ego), frame.tick, {}, its presentation)` to the hit's `end` (mm
-///     doubles), in `scene.ego_colors.player`'s RGB at alpha 1, with `wrist_agent` = ego id
-///     and `hit` = the hit's `hit`. `lasered_agent` = the hit's agent when it names an agent of the
-///     world, else empty. With the beam hidden (below the warm-up, laser off, or no body): no beam,
-///     `lasered_agent` empty, whatever the held look. `laserCasts()` counts the casts (one per call
-///     with the beam shown).
+///     weaponAimOf(frame.ego, frame.constraint.plane), frame.tick, {}, its presentation)` to the
+///     hit's `end` (mm doubles), in `scene.ego_colors.player`'s RGB at alpha 1, with `wrist_agent`
+///     = ego id and `hit` = the hit's `hit`. `lasered_agent` = the hit's agent when it names an
+///     agent of the world, else empty. With the beam hidden (below the warm-up, laser off, or no
+///     body): no beam, `lasered_agent` empty, whatever the held look. `laserCasts()` counts the
+///     casts (one per call with the beam shown).
 ///   - `grapple_aim`: as `buildPreviewOverlays` computes it, every call (shown iff ego_has_body
 ///     and the ego charges a grapple).
 ///   - `turret_beams` and `agent_beams` are empty, and `tubes` holds at most the own path.
