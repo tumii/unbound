@@ -43,6 +43,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/session/correction_smoother.hpp"
 #include "src/unbound/session/host_commands.hpp"
+#include "src/unbound/session/joiner_link.hpp"
 #include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/live_spool.hpp"
 #include "src/unbound/session/local_death.hpp"
@@ -132,7 +133,6 @@ SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
 // unspawned (before the first spawn, or after death) the local id is the
 // unspawned sentinel, so publishWorld reports "no body" and the app shows the
 // bird's-eye picker.
-// ISSUE 26-09-26-11 Client generation-drop and duplicate-Welcome logic untestable
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -182,11 +182,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // The seq the next authored action gets, carried into every rebuilt client so seqs never
     // repeat within the session (a stale verdict must never name a fresh action).
     std::uint64_t next_action_seq = 1;
-    // The map generation of the world the last adopted Welcome carried: a k_game_events batch of
-    // any other generation belongs to another world (one the host has since changed away from,
-    // still being resent by the reliable stream) and is dropped.
-    std::uint32_t event_generation = 0;
-    std::uint64_t local_id = k_unspawned_agent_id;
+    // map_generation: the map generation of the world the last adopted Welcome carried: a
+    // k_game_events batch of any other generation belongs to another world (one the host has
+    // since changed away from, still being resent by the reliable stream) and is dropped.
+    // awaiting_map_welcome: set by adopt_session_info when an announced map change drops an
+    // already-built `client`; consumed by the next k_welcome, which then bypasses the ordinary
+    // staleness guard (the fresh world's tick starts back near zero, like a genuine reconnect) and
+    // resets the reliable stream and rebuilds the reconstructor/explosion-feed in lockstep with the
+    // host's own GameHost::changeMap (a fresh reliable stream and event backlog per joiner).
+    // map_wait_hello_sent: set when a re-Hello is sent while awaiting_map_welcome (the map-change
+    // k_session_info/ k_welcome pair was lost): GameHost::onHello resets that joiner's
+    // reliable-stream sequence unconditionally, so the eventual k_welcome must reset ours too,
+    // exactly like a genuine reconnect -- see the receive loop's reliable_restart_pending.
+    JoinerLink joiner_link;
     // The server may announce a different map than the one the caller loaded;
     // if so, reload it here and use the reloaded copy for the GameClient.
     std::optional<GameMap> reloaded_map;
@@ -200,17 +208,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
     std::optional<std::uint32_t> mode_changes_baseline;
-    // Set by adopt_session_info when an announced map change drops an already-built `client`;
-    // consumed by the next k_welcome, which then bypasses the ordinary staleness guard (the
-    // fresh world's tick starts back near zero, like a genuine reconnect) and resets the reliable
-    // stream and rebuilds the reconstructor/explosion-feed in lockstep with the host's own
-    // GameHost::changeMap (a fresh reliable stream and event backlog per joiner).
-    bool awaiting_map_welcome = false;
-    // Set when a re-Hello is sent while awaiting_map_welcome (the map-change k_session_info/
-    // k_welcome pair was lost): GameHost::onHello resets that joiner's reliable-stream sequence
-    // unconditionally, so the eventual k_welcome must reset ours too, exactly like a genuine
-    // reconnect -- see the receive loop's reliable_restart_pending.
-    bool map_wait_hello_sent = false;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
     // client after every (re)build and reconcile -- otherwise a deserialized
@@ -262,8 +259,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             client.reset();
             session_view.resetRounds();
             session_view.clearMatchSummaries();
-            local_id = k_unspawned_agent_id;
-            awaiting_map_welcome = true;
+            joiner_link.local_id = k_unspawned_agent_id;
+            joiner_link.awaiting_map_welcome = true;
             session_view.setWorld(WorldState{}, k_unspawned_agent_id, Vec3i{},
                                   ui::BodilessKind::k_owed, session_team);
             session_view.setPresentation(WorldPresentation{});
@@ -308,15 +305,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             try {
                 replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
-                    local_id = decodeWelcomeAgentId(datagram);
-                    setClientReplayViewer(replay, local_id);
+                    joiner_link.local_id = decodeWelcomeAgentId(datagram);
+                    setClientReplayViewer(replay, joiner_link.local_id);
                     WorldState world = decodeWelcomeWorld(datagram);
-                    client.emplace(*active_map, local_id, world, k_input_log_capacity,
+                    client.emplace(*active_map, joiner_link.local_id, world, k_input_log_capacity,
                                    next_action_seq);
                     restore_loadouts(world);
                     session_view.resetRounds();
                     session_view.clearMatchSummaries();
-                    event_generation = decodeWelcomeMapGeneration(datagram);
+                    joiner_link.map_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
                         client->setMatchOverride(announced_sim_rules->friendly_fire);
@@ -364,7 +361,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     if (!client) return;  // stop requested while waiting
     link.send(player_info_msg);
     std::printf("[net] connected -- choose a spawn\n");
-    session_view.setWorld(client->state(), local_id, Vec3i{}, ui::BodilessKind::k_owed,
+    session_view.setWorld(client->state(), joiner_link.local_id, Vec3i{}, ui::BodilessKind::k_owed,
                           k_spectator_team);
     session_view.setPresentation(client->presentation());
     session_view.publish(session_view_buffer);
@@ -400,7 +397,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // identical field for why this must not default to a placeholder.
     std::optional<SpawnRequestData> last_spawn_request;
     std::int64_t last_applied_snapshot_ns = -1;
-    std::int64_t last_welcome_ns = toNanos(client->state().tick);
+    joiner_link.last_welcome_ns = toNanos(client->state().tick);
     // The predicted tick, and so every input's stamp, leads the newest applied
     // snapshot's tick by stampTicksAfterSnapshot(smoothed round trip)
     // (client/input_lead.hpp): the snapshot is half a round trip old on arrival
@@ -429,7 +426,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // costs one tick, not a round trip.
     ReliableStream reliable{ReliableStreamConfig{.resend_interval_ticks = 1}};
     std::int64_t reliable_now_ticks = 0;
-    RemoteProjectileReconstructor remote_reconstructor(local_id);
+    RemoteProjectileReconstructor remote_reconstructor(joiner_link.local_id);
     // Remote explosions render from the reliable event stream at full rate
     // (see client/remote_explosion_feed.hpp), not sampled from snapshots.
     RemoteExplosionFeed remote_explosions;
@@ -504,9 +501,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             (received.sections & SnapshotSections::k_full) == SnapshotSections::k_full;
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
-        auto const before = localAgentPositionMm(client->state(), local_id);
+        auto const before = localAgentPositionMm(client->state(), joiner_link.local_id);
         client->applySnapshot(snapshot, full, received.actions_received, received.complete);
-        auto const after = localAgentPositionMm(client->state(), local_id);
+        auto const after = localAgentPositionMm(client->state(), joiner_link.local_id);
         if (before && after) {
             smoother.onCorrection(*before, *after);
         } else {
@@ -529,7 +526,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // get the unspawned sentinel and go through the picker again).
     constexpr auto k_server_timeout = std::chrono::seconds(3);
     constexpr auto k_reconnect_hello_interval = std::chrono::seconds(1);
-    bool connection_lost = false;
     auto last_server_datagram = std::chrono::steady_clock::now();
     auto last_reconnect_hello = last_server_datagram;
     std::vector<PlayerControls> own_controls;
@@ -555,7 +551,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // an envelope met now would be dropped as a duplicate and acked cumulatively, so the host
         // would retire it unseen. Such envelopes are skipped (unacked, so the host resends them),
         // and the stream is reset at the Welcome itself, before anything after it is unwrapped.
-        bool reliable_restart_pending = connection_lost || map_wait_hello_sent;
+        bool reliable_restart_pending =
+            joiner_link.connection_lost || joiner_link.map_wait_hello_sent;
         for (auto& [from, raw] : link.receive()) {
             last_server_datagram = std::chrono::steady_clock::now();
             try {
@@ -577,34 +574,25 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 replay.clientMessage(datagram);
                 switch (messageType(datagram)) {
                     case MessageType::k_welcome: {
-                        // (Re)spawn confirmed: adopt our (possibly new) id + world
-                        // -- but only a Welcome NEWER than the last adopted one.
-                        // UDP duplicates/reorders; re-adopting a stale Welcome
-                        // mid-session would reset prediction to an old world.
-                        // EXCEPT after a declared outage: a RESTARTED host's
-                        // clock begins near zero again, so the staleness guard
-                        // (and every tick-keyed cache) must not compare across
-                        // the outage.
-                        // A server-administered map change is the same kind
-                        // of clock reset as a restart: the fresh world's tick starts back near
-                        // zero, so the staleness guard must not compare across it either.
+                        // (Re)spawn confirmed: adopt our (possibly new) id + world.
+                        // Staleness, reconnect and map change: adoptWelcome
+                        // (session/joiner_link.hpp).
                         WorldState world = decodeWelcomeWorld(datagram);
                         std::int64_t const world_ns = toNanos(world.tick);
-                        bool const new_generation =
-                            decodeWelcomeMapGeneration(datagram) != event_generation;
-                        if (!connection_lost && !awaiting_map_welcome && !new_generation &&
-                            world_ns <= last_welcome_ns) {
-                            break;
-                        }
-                        bool const was_reconnect = connection_lost;
-                        bool const was_map_change =
-                            std::exchange(awaiting_map_welcome, false) || new_generation;
-                        // Consumed unconditionally (never left stale-true): the receive loop
-                        // above already reset `reliable` for it.
-                        map_wait_hello_sent = false;
-                        if (connection_lost) {
+                        std::optional<WelcomeAdoption> const adoption = adoptWelcome(
+                            joiner_link,
+                            WelcomeFacts{decodeWelcomeAgentId(datagram),
+                                         decodeWelcomeMapGeneration(datagram), world_ns});
+                        if (!adoption) break;
+                        bool const was_reconnect = adoption->was_reconnect;
+                        bool const was_map_change = adoption->was_map_change;
+                        // True on every Welcome that changes the local id from the unspawned
+                        // sentinel to a real id: the first spawn, a respawn after death, or the
+                        // first body after a map change's reset (the very first Welcome of all is
+                        // consumed by the pre-loop handshake above, never reaching this case).
+                        bool const first_real_id = adoption->first_real_id;
+                        if (was_reconnect) {
                             std::printf("[net] reconnected\n");
-                            connection_lost = false;
                             replay.clearLive();
                         }
                         // A reconnect's Hello, or a re-Hello while awaiting a map-change Welcome
@@ -612,19 +600,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // sequence exactly like a reconnect's Hello does), restarted the host's
                         // reliable sequence at 1: the receive loop above already reset `reliable`
                         // when it met this Welcome, so envelopes after it are judged afresh.
-                        // Set, not raised: a reconnect may meet a restarted host whose map
-                        // generation starts over.
-                        event_generation = decodeWelcomeMapGeneration(datagram);
-                        last_welcome_ns = world_ns;
-                        std::uint64_t const new_local_id = decodeWelcomeAgentId(datagram);
-                        // True exactly once per session: the Welcome that hands
-                        // us our first real body (the very first Welcome of all
-                        // -- the unspawned sentinel -- is consumed by the
-                        // pre-loop handshake above, never reaching this case).
-                        bool const first_real_id = local_id == k_unspawned_agent_id &&
-                                                   new_local_id != k_unspawned_agent_id;
-                        local_id = new_local_id;
-                        setClientReplayViewer(replay, new_local_id);
+                        setClientReplayViewer(replay, joiner_link.local_id);
                         // Ordinarily adopt_session_info already reloaded active_map (SessionInfo
                         // and this Welcome are sent the same host tick, in that order); this is
                         // the defensive fallback for the rare reorder where the Welcome is
@@ -641,8 +617,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                                ? *client->lastSnapshot()
                                                                : client->state())
                                 : world;
-                        client.emplace(*active_map, local_id, rebuilt, k_input_log_capacity,
-                                       next_action_seq);
+                        client.emplace(*active_map, joiner_link.local_id, rebuilt,
+                                       k_input_log_capacity, next_action_seq);
                         restore_loadouts(world);
                         session_view.resetRounds();
                         session_view.clearMatchSummaries();
@@ -684,7 +660,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // reconstructor, necessary to start filtering OUR shots under the new id)
                         // to also rebuild them the one time we learn our first real agent id.
                         if (was_reconnect || first_real_id || was_map_change) {
-                            remote_reconstructor = RemoteProjectileReconstructor{local_id};
+                            remote_reconstructor =
+                                RemoteProjectileReconstructor{joiner_link.local_id};
                             led_explosions.clear();
                             kill_positions.clear();
                             remote_explosions.reset();
@@ -699,9 +676,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         smoother.reset();  // a (re)spawn is a teleport, not a correction
                         target_ns = world_ns + stamp_ticks * k_tick_ns;
                         link.send(player_info_msg);  // (re)announce our identity
-                        if (local_id != k_unspawned_agent_id) {
+                        if (joiner_link.local_id != k_unspawned_agent_id) {
                             std::printf("[net] spawned as agent %llu\n",
-                                        static_cast<unsigned long long>(local_id));
+                                        static_cast<unsigned long long>(joiner_link.local_id));
                         }
                         break;
                     }
@@ -730,7 +707,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Authoritative scoreboard rows from the host.
                         std::vector<PlayerScore> scores;
                         for (ScoreEntryData const& e : decodeStats(datagram)) {
-                            if (e.agent_id == local_id) session_team = e.team_id;
+                            if (e.agent_id == joiner_link.local_id) session_team = e.team_id;
                             scores.push_back(toPlayerScore(e));
                         }
                         session_view.setStats(std::move(scores));
@@ -779,17 +756,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                            .play_at_ns = nowNs(),
                                            .tape_epoch_ns = spool.live_epoch_ns});
                         }
-                        for (SoundEvent const& kill_event :
-                             killSoundEvents(event,
-                                             local_id != k_unspawned_agent_id
-                                                 ? std::optional<std::uint64_t>{local_id}
-                                                 : std::nullopt,
-                                             kill_positions, nowNs(), spool.live_epoch_ns)) {
+                        for (SoundEvent const& kill_event : killSoundEvents(
+                                 event,
+                                 joiner_link.local_id != k_unspawned_agent_id
+                                     ? std::optional<std::uint64_t>{joiner_link.local_id}
+                                     : std::nullopt,
+                                 kill_positions, nowNs(), spool.live_epoch_ns)) {
                             spool.liveSounds()->push(kill_event);
                         }
                         std::optional<app::DeathCause> const cause =
-                            local_id != k_unspawned_agent_id ? local_death.observe(event, local_id)
-                                                             : std::nullopt;
+                            joiner_link.local_id != k_unspawned_agent_id
+                                ? local_death.observe(event, joiner_link.local_id)
+                                : std::nullopt;
                         if (cause) {
                             if (std::optional<app::PendingKillCam> pending = app::pendingKillCamFor(
                                     *cause, event, kill_cam,
@@ -850,14 +828,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // reconstruction + remote sounds, through the reliable stream (which
                         // acks them).
                         // A batch of another world than the adopted Welcome's is stale: dropped.
-                        if (decodeGameEventsMapGeneration(datagram) != event_generation) break;
+                        if (!acceptsGameEvents(joiner_link,
+                                               decodeGameEventsMapGeneration(datagram)))
+                            break;
                         std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                         MovementConstraint const constraint =
                             announced_constraint.value_or(MovementConstraint{});
                         remote_reconstructor.ingest(delivered, constraint);
                         remote_explosions.ingest(delivered);
                         for (SoundEvent const& event : liveNetEventSounds(
-                                 delivered, local_id,
+                                 delivered, joiner_link.local_id,
                                  client ? client->state().agents : std::vector<PlayerState>{},
                                  nowNs(), spool.live_epoch_ns, &led_explosions)) {
                             spool.liveSounds()->push(event);
@@ -920,11 +900,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 snapshot_intake.takeNewest(last_applied_snapshot_ns)) {
             auto const holds_local = [&](WorldState const& world) {
                 return std::ranges::any_of(world.agents, [&](PlayerState const& agent) {
-                    return agent.spawn.agent_id == local_id;
+                    return agent.spawn.agent_id == joiner_link.local_id;
                 });
             };
             bool const lacks_own_agent =
-                !received->complete && client && local_id != k_unspawned_agent_id &&
+                !received->complete && client && joiner_link.local_id != k_unspawned_agent_id &&
                 holds_local(client->state()) && !holds_local(received->world);
             if (!lacks_own_agent) apply_authoritative(*received);
         }
@@ -959,12 +939,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // known peer with a fresh k_session_info + k_welcome for its KEPT id (never a new one),
         // so this recovers without a full reconnect.
         if (!client) {
-            if (awaiting_map_welcome) {
+            if (joiner_link.awaiting_map_welcome) {
                 auto const now = std::chrono::steady_clock::now();
                 if (now - last_hello >= std::chrono::milliseconds(500)) {
                     link.send(encodeHello());
                     last_hello = now;
-                    map_wait_hello_sent = true;
+                    joiner_link.map_wait_hello_sent = true;
                 }
             }
             frame_scope.reset();
@@ -975,8 +955,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Liveness: declare the host lost after a silent stretch no healthy
         // session ever shows (snapshots alone arrive every 50ms).
         auto const loop_now = std::chrono::steady_clock::now();
-        if (!connection_lost && loop_now - last_server_datagram >= k_server_timeout) {
-            connection_lost = true;
+        if (!joiner_link.connection_lost && loop_now - last_server_datagram >= k_server_timeout) {
+            joiner_link.connection_lost = true;
             std::printf("[net] connection to %s:%u lost -- retrying...\n", host_address.c_str(),
                         port);
         }
@@ -986,7 +966,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         own_bounces.clear();
         remote_bounces.clear();
         bool release_requested = false;
-        if (connection_lost) {
+        if (joiner_link.connection_lost) {
             // Outage mode: freeze (no prediction, no input/ping traffic -- and
             // the respawn buffer is deliberately NOT consumed, so a picker
             // click made during the outage fires right after reconnecting).
@@ -1026,8 +1006,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // until we ask. One request per promotion (with a slow retry, since
             // a spawn request is unreliable).
             if (announced_match_state) {
-                bool const has_body =
-                    local_id != k_unspawned_agent_id && worldHasAgent(client->state(), local_id);
+                bool const has_body = joiner_link.local_id != k_unspawned_agent_id &&
+                                      worldHasAgent(client->state(), joiner_link.local_id);
                 if (spawn_intent.poll(duelSpawnState(*announced_match_state, session_team, has_body,
                                                      last_spawn_request.has_value()),
                                       nowNs())) {
@@ -1133,7 +1113,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     observed.tick = predicted_world.tick;
                     observed.projectiles = remote_reconstructor.projectiles();
                     for (ProjectileState const& p : predicted_world.projectiles) {
-                        if (p.spawn.owner == local_id) observed.projectiles.push_back(p);
+                        if (p.spawn.owner == joiner_link.local_id)
+                            observed.projectiles.push_back(p);
                     }
                     session_view.observeRounds(observed);
                 }
@@ -1179,7 +1160,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         WorldState render_world = client->state();
         std::vector<ProjectileState> own_shots;
         for (ProjectileState const& p : render_world.projectiles) {
-            if (p.spawn.owner == local_id) own_shots.push_back(p);
+            if (p.spawn.owner == joiner_link.local_id) own_shots.push_back(p);
         }
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.
@@ -1204,7 +1185,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             add_unseen_rounds();
             led_explosions.prune(nowNs());
         }
-        recordDeducedBounces(own_bounces, remote_bounces, event_generation, replay);
+        recordDeducedBounces(own_bounces, remote_bounces, joiner_link.map_generation, replay);
         for (SoundEvent const& event :
              bounceSoundEvents(own_bounces, SoundOrigin::k_local, nowNs(), spool.live_epoch_ns)) {
             spool.liveSounds()->push(event);
@@ -1224,8 +1205,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         smoother.decay();
         replay.clientWorld(render_world, client->presentation());
         session_view.setReplayStatus(replay.status());
-        session_view.setWorld(render_world, local_id, smoother.offsetMm(), current_bodiless_kind(),
-                              session_team);
+        session_view.setWorld(render_world, joiner_link.local_id, smoother.offsetMm(),
+                              current_bodiless_kind(), session_team);
         session_view.setPresentation(client->presentation());
         local_death.observeBody(session_view.current().local.has_body);
         session_view.setLocalDeath(local_death.view);
@@ -1236,13 +1217,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             session_view.setMatch(makeMatchView(
                 *announced_match_state,
                 last_applied_snapshot_ns >= 0 ? last_applied_snapshot_ns : toNanos(client->tick()),
-                local_id, session_team, match_event_ring));
+                joiner_link.local_id, session_team, match_event_ring));
         }
         // Continuous loops for every audible agent: the ego predicted, the remotes' loop inputs
         // from the newest applied snapshot (prediction runs them with empty controls) at their
         // rendered position.
         SoundScene live_scene = collectSoundScene(
-            withSnapshotLoopFields(render_world, client->lastSnapshot(), local_id),
+            withSnapshotLoopFields(render_world, client->lastSnapshot(), joiner_link.local_id),
             TapeState{1.0, spool.live_epoch_ns}, nowNs());
         observeAgentPositions(render_world.agents, &kill_positions);
 

@@ -18,6 +18,7 @@
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/session/joiner_link.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/link_conditioner.hpp"
@@ -109,7 +110,6 @@ weapon::WeaponType weaponForSuit(suit::SuitType suit);
 // Read from weapon_table.hpp's own catalogue -- never a duplicated number.
 int fireCooldownTicks(weapon::WeaponType weapon);
 
-// ISSUE 26-09-26-11 Client generation-drop and duplicate-Welcome logic untestable
 class StressClient {
    public:
     explicit StressClient(StressClientConfig config);
@@ -166,10 +166,9 @@ class StressClient {
     // every rebuilt client.
     std::optional<MovementConstraint> m_constraint;
     std::optional<SimRulesData> m_sim_rules;
-    // The map generation the last Welcome carried; a k_game_events batch of another is dropped.
-    std::uint32_t m_event_generation = 0;
-    // The world tick of the last adopted Welcome with a body (a repeated copy is ignored).
-    std::int64_t m_last_welcome_tick_ns = -1;
+    // The agent id, map generation and world tick of the last adopted Welcome: a stale Welcome
+    // and a k_game_events batch of another generation are dropped.
+    JoinerLink m_joiner_link;
     // The held snapshot parts and the delta baselines this client remembered and acked.
     SnapshotIntake m_intake;
     // With config.tally: the part datagrams of every held tick, by tick, decoded once acked.
@@ -180,7 +179,6 @@ class StressClient {
     std::optional<std::chrono::steady_clock::time_point> m_last_applied_at;
 
     State m_state = State::k_connecting;
-    std::uint64_t m_agent_id = k_unspawned_agent_id;
     int m_tick = 0;
     std::int64_t m_server_tick_ns = 0;
     std::deque<PlayerControls> m_input_history;
