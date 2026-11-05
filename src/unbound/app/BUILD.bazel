@@ -22,6 +22,7 @@ cc_library(
         "//src/unbound/session:host_commands",
         "//src/unbound/session:host_port_mapping",
         "//src/unbound/session:hosting",
+        "//src/unbound/session:live_spool",
         "//src/unbound/session:request_cursor",
         "//src/unbound/session:session_tuning",
         "//src/unbound/shell:killcam",
