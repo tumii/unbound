@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
@@ -351,6 +352,82 @@ TEST(StepSkiHeadingTest, ExactlyOppositeTurnsPositiveAboutTheNormal) {
     Vec3<double> const down{0.0, 0.0, -1.0};
     Vec3<double> const flipped = stepSkiHeading(heading, -heading, down);
     EXPECT_GT(dot(cross(heading, flipped), down), 0.0);
+}
+
+// --- stepSkiHeadingAt ---
+
+double lockTiltStep() {
+    return (k_ski_lock_tilt_max_rate * k_physics_tick).numerical_value_in(mp_units::one);
+}
+
+TEST(StepSkiHeadingAtTest, AtTheSkiRatesEqualsStepSkiHeadingBitForBit) {
+    Vec3<double> const tilted_normal = normalized(Vec3<double>{0.3, -0.2, 1.0});
+    for (Vec3<double> const& normal : {k_up, tilted_normal}) {
+        for (double offset = -180.0; offset <= 180.0; offset += 7.5) {
+            for (double const nudge : {0.0, 0.01, -0.01}) {
+                Vec3<double> const heading = yawDir(10.0);
+                Vec3<double> const command = yawDir(10.0 + offset + nudge);
+                Vec3<double> const a = stepSkiHeading(heading, command, normal);
+                Vec3<double> const b = stepSkiHeadingAt(heading, command, normal,
+                                                        k_ski_heading_gain, k_ski_heading_max_rate);
+                EXPECT_EQ(a.x, b.x) << offset << " " << nudge;
+                EXPECT_EQ(a.y, b.y) << offset << " " << nudge;
+                EXPECT_EQ(a.z, b.z) << offset << " " << nudge;
+            }
+        }
+        Vec3<double> const heading = yawDir(0.0);
+        Vec3<double> const a = stepSkiHeading(heading, -heading, normal);
+        Vec3<double> const b =
+            stepSkiHeadingAt(heading, -heading, normal, k_ski_heading_gain, k_ski_heading_max_rate);
+        EXPECT_EQ(a.x, b.x);
+        EXPECT_EQ(a.y, b.y);
+        EXPECT_EQ(a.z, b.z);
+    }
+}
+
+TEST(StepSkiHeadingAtTest, AtTheLockTiltRatesEveryTurnIsUnitInThePlaneAndWithinTheLockLimit) {
+    Vec3<double> const tilted_normal = normalized(Vec3<double>{0.3, -0.2, 1.0});
+    for (Vec3<double> const& normal : {k_up, tilted_normal}) {
+        for (double offset = -180.0; offset <= 180.0; offset += 7.5) {
+            Vec3<double> const heading = yawDir(10.0);
+            Vec3<double> const command = yawDir(10.0 + offset);
+            Vec3<double> const out = stepSkiHeadingAt(
+                heading, command, normal, k_ski_lock_tilt_gain, k_ski_lock_tilt_max_rate);
+            Vec3<double> const projected_in = normalized(heading - normal * dot(heading, normal));
+            EXPECT_NEAR(magnitude(out), 1.0, 1e-9) << offset;
+            EXPECT_NEAR(dot(out, normal), 0.0, 1e-9) << offset;
+            EXPECT_LE(angleBetween(out, projected_in), lockTiltStep() + 1e-9) << offset;
+        }
+    }
+}
+
+TEST(StepSkiHeadingAtTest, AtTheLockTiltRatesNeverOvershootsAndTurnsTowardTheCommand) {
+    for (double const offset : {0.001, 0.01, 0.5, 45.0, 179.0, -0.001, -0.01, -45.0, -179.0}) {
+        Vec3<double> const heading = yawDir(0.0);
+        Vec3<double> const command = yawDir(offset);
+        Vec3<double> const out = stepSkiHeadingAt(heading, command, k_up, k_ski_lock_tilt_gain,
+                                                  k_ski_lock_tilt_max_rate);
+        double const before = std::abs(offset) * k_deg;
+        EXPECT_LE(angleBetween(out, command), before + 1e-12) << offset;
+        EXPECT_LE(angleBetween(out, heading), before + 1e-12) << offset;
+        EXPECT_GE(cross(heading, out).z * offset, 0.0) << offset;
+    }
+}
+
+TEST(StepSkiHeadingAtTest, AtTheLockTiltRatesACommandEqualToTheHeadingReturnsTheHeading) {
+    Vec3<double> const heading = yawDir(33.0);
+    Vec3<double> const out =
+        stepSkiHeadingAt(heading, heading, k_up, k_ski_lock_tilt_gain, k_ski_lock_tilt_max_rate);
+    EXPECT_NEAR(out.x, heading.x, 1e-12);
+    EXPECT_NEAR(out.y, heading.y, 1e-12);
+    EXPECT_NEAR(out.z, heading.z, 1e-12);
+}
+
+TEST(StepSkiHeadingAtTest, AtTheLockTiltRatesExactlyOppositeTurnsPositiveAboutTheNormal) {
+    Vec3<double> const heading = yawDir(0.0);
+    Vec3<double> const out =
+        stepSkiHeadingAt(heading, -heading, k_up, k_ski_lock_tilt_gain, k_ski_lock_tilt_max_rate);
+    EXPECT_GT(cross(heading, out).z, 0.0);
 }
 
 // --- skiEdgeCap ---
@@ -897,6 +974,154 @@ TEST(SkiLockSteeredLineTest, TheClimbRisesAlongBackwardTravelAndTheDescentMirror
     EXPECT_LT(dot(skiLockSteeredLine(k_line, n, k_up, 1.0, slower), k_up), 0.0);
     EXPECT_GT(dot(skiLockSteeredLine(k_line, n, k_up, -1.0, at), k_up), 0.0);
     EXPECT_LT(dot(skiLockSteeredLine(k_line, n, k_up, -1.0, slower), k_up), 0.0);
+}
+
+// The plumb lock face, the 60.5-degree one and one overhanging just inside the slack.
+std::vector<double> lockFaceTilts() {
+    return {0.0, 29.5, -std::asin(k_ski_overhang_slack / 2.0) / k_deg};
+}
+Vec3<Speed> alongLine(Speed u) { return Vec3<Speed>{0.0 * mm / s, u, 0.0 * mm / s}; }
+// The angle of `line` to `k_line`, positive when it rises along `k_line`, negative when it falls.
+double signedTilt(Vec3<double> const& line) {
+    double const a = angleBetween(line, k_line);
+    return dot(line, k_up) < 0.0 ? -a : a;
+}
+void expectOnTheFaceAheadOfLevel(Vec3<double> const& line, Vec3<double> const& n,
+                                 std::string const& what) {
+    EXPECT_NEAR(magnitude(line), 1.0, 1e-9) << what;
+    EXPECT_NEAR(dot(line, n), 0.0, 1e-9) << what;
+    EXPECT_GT(dot(line, k_line), 0.0) << what;
+}
+std::string label(double tilt, Speed u, double steer) {
+    return std::to_string(tilt) + " u " + std::to_string(u.numerical_value_in(mm / s)) + " steer " +
+           std::to_string(steer);
+}
+
+TEST(SkiLockSteeredLineTest, AClimbAtRestEqualsTheLevelLineOnEveryLockFace) {
+    for (double tilt : lockFaceTilts()) {
+        Vec3<double> const n = faceNormal(tilt);
+        for (double steer : {1.0, 0.5, 0.01}) {
+            Vec3<double> const line = skiLockSteeredLine(k_line, n, k_up, steer, Vec3<Speed>{});
+            std::string const what = label(tilt, 0.0 * mm / s, steer);
+            EXPECT_NEAR(angleBetween(line, k_line), 0.0, 1e-9) << what;
+            expectOnTheFaceAheadOfLevel(line, n, what);
+        }
+    }
+}
+
+TEST(SkiLockSteeredLineTest, ASlowClimbRisesAlongTheTravelByTheShareOfTheFullAngle) {
+    Speed const gate{k_ski_min_speed};
+    for (double tilt : lockFaceTilts()) {
+        Vec3<double> const n = faceNormal(tilt);
+        for (double share : {0.1, 0.5, 0.9}) {
+            for (double steer : {1.0, 0.5}) {
+                double const expected = steer * k_ski_lock_steer_angle * share;
+                for (double sign : {1.0, -1.0}) {
+                    Speed const u = sign * share * gate;
+                    std::string const what = label(tilt, u, steer);
+                    Vec3<double> const line =
+                        skiLockSteeredLine(k_line, n, k_up, steer, alongLine(u));
+                    EXPECT_NEAR(angleBetween(line, k_line), expected, 1e-9) << what;
+                    // Rises along the travel: up along `level` forward, up along `-level` back.
+                    EXPECT_GT(sign * dot(line, k_up), 0.0) << what;
+                    expectOnTheFaceAheadOfLevel(line, n, what);
+                }
+            }
+        }
+    }
+}
+
+TEST(SkiLockSteeredLineTest, AClimbAtOrBeyondTheMinimumSpeedTakesTheFullAngleAlongTheTravel) {
+    Speed const gate{k_ski_min_speed};
+    for (double tilt : lockFaceTilts()) {
+        Vec3<double> const n = faceNormal(tilt);
+        for (double times : {1.0, 2.0, 10.0}) {
+            for (double steer : {1.0, 0.5}) {
+                for (double sign : {1.0, -1.0}) {
+                    Speed const u = sign * times * gate;
+                    std::string const what = label(tilt, u, steer);
+                    Vec3<double> const line =
+                        skiLockSteeredLine(k_line, n, k_up, steer, alongLine(u));
+                    EXPECT_NEAR(angleBetween(line, k_line), steer * k_ski_lock_steer_angle, 1e-9)
+                        << what;
+                    EXPECT_GT(sign * dot(line, k_up), 0.0) << what;
+                    expectOnTheFaceAheadOfLevel(line, n, what);
+                }
+            }
+        }
+    }
+}
+
+TEST(SkiLockSteeredLineTest, TheFullSteerAngleIsThirtyDegrees) {
+    EXPECT_NEAR(k_ski_lock_steer_angle, std::numbers::pi / 6.0, 1e-15);
+    Speed const gate{k_ski_min_speed};
+    for (double steer : {1.0, -1.0}) {
+        Vec3<double> const line =
+            skiLockSteeredLine(k_line, faceNormal(0.0), k_up, steer, alongLine(gate));
+        EXPECT_NEAR(angleBetween(line, k_line), k_ski_lock_steer_angle, 1e-9) << steer;
+    }
+}
+
+TEST(SkiLockSteeredLineTest, TheClimbIsContinuousAcrossTheGatesAndRest) {
+    Speed const gate{k_ski_min_speed};
+    Speed const eps = 0.001 * mm / s;
+    for (double tilt : lockFaceTilts()) {
+        Vec3<double> const n = faceNormal(tilt);
+        for (Speed const at : {gate, -gate, Speed{0.0 * mm / s}}) {
+            double const mid = signedTilt(skiLockSteeredLine(k_line, n, k_up, 1.0, alongLine(at)));
+            for (Speed const off : {eps, -eps}) {
+                double const near =
+                    signedTilt(skiLockSteeredLine(k_line, n, k_up, 1.0, alongLine(at + off)));
+                EXPECT_NEAR(near, mid, 1e-6) << label(tilt, at + off, 1.0);
+            }
+        }
+    }
+}
+
+TEST(SkiLockSteeredLineTest, TheClimbsSignedTiltIsMonotoneInTheSpeedAlongTheLine) {
+    double const gate_mms = Speed{k_ski_min_speed}.numerical_value_in(mm / s);
+    constexpr int k_steps = 2000;
+    for (double tilt : lockFaceTilts()) {
+        Vec3<double> const n = faceNormal(tilt);
+        for (double steer : {1.0, 0.3}) {
+            double last = -std::numbers::pi;
+            for (int i = 0; i <= k_steps; ++i) {
+                Speed const u = (-2.0 * gate_mms + 4.0 * gate_mms * i / k_steps) * mm / s;
+                Vec3<double> const line = skiLockSteeredLine(k_line, n, k_up, steer, alongLine(u));
+                double const now = signedTilt(line);
+                std::string const what = label(tilt, u, steer);
+                EXPECT_GE(now, last - 1e-12) << what;
+                expectOnTheFaceAheadOfLevel(line, n, what);
+                last = now;
+            }
+        }
+    }
+}
+
+TEST(SkiLockSteeredLineTest, ADescentFallsAlongTheLineBelowTheGateAndMirrorsAtAndBeyondIt) {
+    Speed const gate{k_ski_min_speed};
+    Speed const eps = 0.001 * mm / s;
+    for (double tilt : lockFaceTilts()) {
+        Vec3<double> const n = faceNormal(tilt);
+        for (double steer : {-1.0, -0.5}) {
+            double const full = -steer * k_ski_lock_steer_angle;
+            for (Speed const u :
+                 {2.0 * gate, gate, Speed{0.0 * mm / s}, -0.5 * gate, -(gate - eps)}) {
+                Vec3<double> const line = skiLockSteeredLine(k_line, n, k_up, steer, alongLine(u));
+                std::string const what = label(tilt, u, steer);
+                EXPECT_LT(dot(line, k_up), 0.0) << what;
+                EXPECT_NEAR(angleBetween(line, k_line), full, 1e-9) << what;
+                expectOnTheFaceAheadOfLevel(line, n, what);
+            }
+            for (Speed const u : {-gate, -(gate + eps), -2.0 * gate}) {
+                Vec3<double> const line = skiLockSteeredLine(k_line, n, k_up, steer, alongLine(u));
+                std::string const what = label(tilt, u, steer);
+                EXPECT_GT(dot(line, k_up), 0.0) << what;  // falls along -level
+                EXPECT_NEAR(angleBetween(line, k_line), full, 1e-9) << what;
+                expectOnTheFaceAheadOfLevel(line, n, what);
+            }
+        }
+    }
 }
 
 TEST(SkiLockBoardClearanceTest, IsPure) {
