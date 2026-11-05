@@ -113,8 +113,9 @@ cc_test(
 )
 
 # The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
-# and scene_trace (a plain-text state trace, no GPU). Testonly; never linked into a shipped binary. Never links a render backend, SDL or net
-# directly; render:api is only its SDL-free camera and look-at data.
+# and scene_trace (a plain-text state trace, no GPU). Testonly; never linked into a shipped binary.
+# Never links a render backend, SDL or net directly; render:api is only its SDL-free camera and
+# look-at data.
 cc_library(
     name = "scene_runner",
     srcs = ["scene_runner.cpp"],
@@ -127,6 +128,7 @@ cc_library(
         "//src/unbound/shell:spawn_hold",
         "//src/unbound/config",
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/render:api",
         "//src/unbound/testing:net_test_util",

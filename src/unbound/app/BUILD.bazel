@@ -223,7 +223,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
-        "//src/unbound/session:session_view",
+        "//src/unbound/shell:session_datums",
         "//unbound/common:angle",
         ":session",
         "//src/unbound/client:game_client",
@@ -240,7 +240,6 @@ cc_test(
         "//src/unbound/rules:spawn_select",
         "//src/unbound/sync:serialization",
         "//src/unbound/tutorial:course",
-        "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world",
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
