@@ -35,6 +35,7 @@ void SoundDiffer::emit(std::vector<ProjectileState> const& projectiles,
         }
     }
     for (Explosion const& e : explosions) {
+        // ISSUE 26-11-05-09 SoundDiffer's explosion key ignores y and z
         std::int64_t const key = toNanos(e.spawn_timestamp) * 31 + toMillimeters(e.position.x);
         if (m_seen_explosions.insert(key).second) {
             queue->push(SoundEvent{.kind = SoundKind::k_explosion,
