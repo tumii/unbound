@@ -14,7 +14,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/match_stats.hpp"
 
-// The session/render seam's own small data leaves: what the session layer (app/session.hpp)
+// The session/render seam's own small data leaves: what the session layer (//src/unbound/session)
 // publishes about the roster, the match, chat and spawn markers, expressed with no dependency on
 // `app` so `ui` may name these types too (`ui` -> `render:api`, never `app`), so
 // `ui/session_derivations.hpp` can take them as plain parameters. SDL-free, like the rest of
@@ -50,7 +50,8 @@ struct PlayerScore {
 };
 
 /// \brief One chat line delivered to this client, published to the render thread's overlay.
-/// \detail `received_at_ns` follows nowNs()'s steady_clock convention (session.cpp) and is
+/// \detail `received_at_ns` follows nowNs()'s steady_clock convention (session/session_feed.hpp)
+/// and is
 ///   what the overlay fades the line out by. The session publishes the whole recent ring on
 ///   every change, so a latest-wins buffer carries it without a queue.
 struct ChatLineTag {
@@ -62,7 +63,8 @@ struct ChatLineTag {
 
 /// \brief One match announcement delivered to this client, published to the render thread's
 ///   banner overlay.
-/// \detail `received_at_ns` follows nowNs()'s steady_clock convention (session.cpp) and is
+/// \detail `received_at_ns` follows nowNs()'s steady_clock convention (session/session_feed.hpp)
+/// and is
 ///   what the banner fades out by, exactly like a ChatLineTag.
 struct MatchEventTag {
     MatchEventData event;
@@ -147,7 +149,8 @@ struct SpawnMarkerTag {
 /// \brief The local player's last CONFIRMED hit -- their own shot damaged another agent,
 ///   per a tick's WorldStepEvents.damage -- published by the authoritative session paths
 ///   (local play, listen host) for the render thread's hit-marker overlay.
-/// \detail `hit_at_ns` follows nowNs()'s steady_clock convention (session.cpp); `available`
+/// \detail `hit_at_ns` follows nowNs()'s steady_clock convention (session/session_feed.hpp);
+/// `available`
 ///   distinguishes "never yet" from an honest 0ns sample, same as NetworkPing. A networked
 ///   CLIENT has no per-hit damage events (not sent over the wire) so this buffer never
 ///   publishes there.
