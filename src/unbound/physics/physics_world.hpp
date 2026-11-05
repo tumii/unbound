@@ -188,10 +188,8 @@ struct AgentStep {
 ///   `jumpImpulse(prev.spawn.suit_type, new_v, normal0, walk_direction)` (movement.hpp; `normal0`
 ///   the ski surface's `s0.normal` while `effective_skiing`, else the bearing ground's or walkable
 ///   structure top's normal, +z without one; on a tick whose `lock` (step 4 below) holds,
-///   `walk_direction` loses any component into the face's horizontal normal, so it stays
-///   horizontal and a jump off a lock with the key toward the face held pushes off
-///   perpendicular only; on such a tick the velocity's component into the face, along `-normal0`,
-///   is dropped before the impulse is added, so the jump always leaves the face) to this tick's
+///   `skiLockJump` (ski_step.hpp) first takes the direction and the velocity off the face) to
+///   this tick's
 ///   velocity and resets the cooldown to
 ///   `k_jump_min_interval` (kinematics/suit.hpp); every other tick it only decays toward 0
 ///   (including airborne or held). The cooldown closes the ski+direction+jump-spam speed exploit
