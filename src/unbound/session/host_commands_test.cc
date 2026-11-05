@@ -318,12 +318,12 @@ TEST_F(HostCommandsTest, MoveTeamOfARosterBotReplacesItOnTheNewTeam) {
     EXPECT_EQ(m_roster.size(), 2U);
     EXPECT_FALSE(hasAgent(m_host.state(), moved));
     for (BotEntry const& e : m_roster) EXPECT_NE(e.agent_id, moved);
-    auto const on_new_team =
-        std::find_if(m_roster.begin(), m_roster.end(), [](BotEntry const& e) { return e.team == 2; });
+    auto const on_new_team = std::find_if(m_roster.begin(), m_roster.end(),
+                                          [](BotEntry const& e) { return e.team == 2; });
     ASSERT_NE(on_new_team, m_roster.end());
-    EXPECT_EQ(
-        std::count_if(m_roster.begin(), m_roster.end(), [](BotEntry const& e) { return e.team == 2; }),
-        1);
+    EXPECT_EQ(std::count_if(m_roster.begin(), m_roster.end(),
+                            [](BotEntry const& e) { return e.team == 2; }),
+              1);
     EXPECT_EQ(on_new_team->suit, suit::SuitType::k_medium);
     EXPECT_NE(on_new_team->agent_id, 0U);
     EXPECT_TRUE(hasAgent(m_host.state(), on_new_team->agent_id));
@@ -407,11 +407,68 @@ TEST_F(HostCommandsTest, VoteCommandsDoNothing) {
     expectOneBodyPerRosterEntry();
 }
 
+// --- Ego moves on a listen host, replay map roll, empty spawn ----------------------------
+
+TEST_F(HostCommandsTest, SpectateOfTheListenHostEgoForcesAndSpectatesIt) {
+    m_host.configureServerInfo("test", "flat", 8, true);
+    HostCommandOutcome const o = run(SpectateCommand{.agent_id = k_ego_agent_id});
+    EXPECT_TRUE(o.ego_forced);
+    EXPECT_TRUE(o.ego_spectated);
+    EXPECT_FALSE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
+}
+
+TEST_F(HostCommandsTest, MoveTeamOfTheListenHostEgoForcesItWithoutSpectating) {
+    m_host.configureServerInfo("test", "flat", 8, true);
+    addBots(1);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    HostCommandOutcome const o = run(MoveTeamCommand{.agent_id = k_ego_agent_id, .team = 2});
+    EXPECT_TRUE(o.ego_forced);
+    EXPECT_FALSE(o.ego_spectated);
+    EXPECT_FALSE(o.world_rebuilt);
+    EXPECT_EQ(rosterIds(), ids);
+}
+
+TEST_F(HostCommandsTest, ChangeMapRollsTheRecordingOntoTheNewStem) {
+    (void)run(RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = std::nullopt});
+    (void)run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = std::nullopt});
+    (void)localLines();
+    (void)run(RecordCommand{.action = RecordCommand::Action::k_stop, .fidelity = std::nullopt});
+    std::vector<std::string> const lines = localLines();
+    ASSERT_TRUE(startsWith(lines, "saved "));
+    EXPECT_TRUE(std::any_of(lines.begin(), lines.end(), [](std::string const& l) {
+        return l.rfind("saved ", 0) == 0 && l.find("-cave-") != std::string::npos;
+    }));
+}
+
+TEST_F(HostCommandsTest, SpawnBotsWithANonPositiveCountAtTheCapAddsNothingAndSendsNoLine) {
+    addBots(static_cast<int>(k_max_bots));
+    std::vector<std::uint64_t> const ids = rosterIds();
+    (void)localLines();
+    for (int const count : {0, -1}) {
+        HostCommandOutcome const o =
+            run(SpawnBotsCommand{.team = 1, .count = count, .suit = std::nullopt});
+        expectNoFlags(o);
+        EXPECT_EQ(rosterIds(), ids);
+        EXPECT_TRUE(localLines().empty()) << count;
+    }
+}
+
+TEST_F(HostCommandsTest, SpawnBotsWithANonPositiveCountWithRoomAddsNothing) {
+    (void)localLines();
+    (void)run(SpawnBotsCommand{.team = 1, .count = 0, .suit = std::nullopt});
+    EXPECT_TRUE(m_roster.empty());
+    EXPECT_TRUE(m_host.state().agents.empty());
+    EXPECT_TRUE(localLines().empty());
+}
+
 // --- The facts refresh --------------------------------------------------------------------
 
 TEST_F(HostCommandsTest, EveryCommandRefreshesTheBotCountTheChatParserSees) {
-    addBots(static_cast<int>(k_max_bots) - 1);
-    // A command that does not touch the roster still refreshes the count.
+    addBots(static_cast<int>(k_max_bots) - 2);
+    // The roster grows outside the executor; only the next command's refresh tells the host.
+    m_roster.push_back(
+        BotEntry{.agent_id = 987'654'000, .team = 1, .suit = suit::SuitType::k_light});
     (void)run(CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true});
     (void)localLines();
     m_host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
