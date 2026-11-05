@@ -984,6 +984,7 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
+        "//unbound/state:rules",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

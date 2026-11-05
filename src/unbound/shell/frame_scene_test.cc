@@ -3,8 +3,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <utility>
@@ -93,6 +95,40 @@ TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
     EXPECT_EQ(scene.follow_first_person, input.follow_first_person);
     EXPECT_FLOAT_EQ(scene.mouse_x, input.mouse_x);
     EXPECT_FLOAT_EQ(scene.mouse_y, input.mouse_y);
+}
+
+// aim_clamp is copied through like the other camera fields (buildFrameScene's \brief,
+// FrameSceneInput::aim_clamp), whatever the blend fractions.
+TEST(BuildFrameSceneTest, AnAimClampIsCopiedThroughWhateverTheBlendFractions) {
+    Slice plane;
+    plane.origin = Vec3d{1500.0, -2500.0, 300.0};
+    plane.direction =
+        Vec3d{std::cos(std::numbers::pi / 6.0), std::sin(std::numbers::pi / 6.0), 0.0};
+    for (double const frac : {0.0, 0.37, 1.0}) {
+        FrameSceneInput input;
+        input.aim_clamp = plane;
+        input.agent_frac = frac;
+        input.pose_frac = 1.0 - frac;
+
+        FrameScene const scene = buildFrameScene(input, ColorPalette{});
+
+        ASSERT_TRUE(scene.aim_clamp.has_value()) << "frac " << frac;
+        EXPECT_EQ(scene.aim_clamp->origin.x, plane.origin.x);
+        EXPECT_EQ(scene.aim_clamp->origin.y, plane.origin.y);
+        EXPECT_EQ(scene.aim_clamp->origin.z, plane.origin.z);
+        EXPECT_EQ(scene.aim_clamp->direction.x, plane.direction.x);
+        EXPECT_EQ(scene.aim_clamp->direction.y, plane.direction.y);
+        EXPECT_EQ(scene.aim_clamp->direction.z, plane.direction.z);
+    }
+}
+
+TEST(BuildFrameSceneTest, NoAimClampGivesNone) {
+    for (double const frac : {0.0, 0.5, 1.0}) {
+        FrameSceneInput input;
+        input.agent_frac = frac;
+        input.pose_frac = frac;
+        EXPECT_FALSE(buildFrameScene(input, ColorPalette{}).aim_clamp.has_value()) << frac;
+    }
 }
 
 // fov_target_deg/fov_transition_ms are copied straight through
