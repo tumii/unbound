@@ -96,6 +96,7 @@ cc_test(
         "//src/unbound/shell:session_datums",
         "//unbound/common:angle",
         ":session",
+        "//src/unbound/session:host_session",
         "//src/unbound/client:game_client",
         "//src/unbound/client:remote_explosion_feed",
         "//src/unbound/client:remote_projectile_reconstructor",
@@ -1020,6 +1021,7 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/session:host_session",
         "//src/unbound/session:local_session",
         "//src/unbound/session:session_view",
         "//src/unbound/render:imgui_ui_scale",

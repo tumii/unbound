@@ -90,6 +90,7 @@
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/session/dedicated_server.hpp"
+#include "src/unbound/session/host_session.hpp"
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/local_session.hpp"
