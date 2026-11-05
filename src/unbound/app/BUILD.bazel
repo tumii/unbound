@@ -61,6 +61,7 @@ cc_library(
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
         "//src/unbound/world:team_palette",
+        "//src/unbound/session:host_commands",
         "//src/unbound/session:host_port_mapping",
         "//src/unbound/session:hosting",
         "//src/unbound/session:session_tuning",

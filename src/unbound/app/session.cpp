@@ -54,6 +54,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/host_port_mapping.hpp"
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
@@ -503,160 +504,6 @@ PlayerScore tutorScoreRow() {
     return PlayerScore{.agent_id = tutorial::k_tutor_agent_id, .team_id = k_spectator_team};
 }
 
-namespace {
-/// \brief Everything a GameHost-backed session thread (dedicated or listen host) owns that a
-///   server command may read or change.
-struct HostCommandTarget {
-    GameHost& host;
-    std::vector<BotEntry>& roster;
-    std::optional<GameMap>& owned_map;
-    GameMap const*& active_map;
-    std::string& map_stem;
-    ModeRules& mode_rules;
-    ModeRules const& configured_rules;
-    std::int32_t ctf_overtime_min;
-    MovementConstraint const& constraint;
-    std::mt19937& bot_rng;
-    NanosecondI64 spawn_hold;
-    char const* log_tag;
-    replay::RecordingSession& replay;
-    replay::Fidelity replay_fidelity;
-};
-
-/// \brief What executing one command did that the calling thread must react to.
-struct HostCommandOutcome {
-    bool world_rebuilt = false;
-    bool mode_changed = false;
-    bool ego_forced = false;
-    bool ego_spectated = false;
-};
-
-/// \brief Places `entries` against the host's current world and adds each as a bot, writing the
-///   minted ids back and appending them to the roster.
-void addRosterBots(HostCommandTarget& target, std::vector<BotEntry> entries) {
-    std::vector<SpawnPoint> const occupied = occupiedBy(target.host.state());
-    std::vector<PlayerState> const bodies =
-        spawnBots(*target.active_map, Slice{}, target.constraint, target.bot_rng, entries,
-                  target.spawn_hold, occupied);
-    for (std::size_t i = 0; i < bodies.size(); ++i) {
-        entries[i].agent_id = target.host.addBot(bodies[i]);
-        target.roster.push_back(entries[i]);
-    }
-}
-
-/// \brief Rebuilds the bots-only world on the active map and restarts the match on it.
-void rebuildOnActiveMap(HostCommandTarget& target) {
-    target.host.changeMap(target.map_stem, *target.active_map,
-                          botsOnlyWorld(*target.active_map, target.constraint, target.bot_rng,
-                                        resolvedRoster(target.roster, target.mode_rules.team_count),
-                                        target.spawn_hold));
-}
-
-/// \brief Executes one drained command against a GameHost session, then
-///   refreshes GameHost::setCommandSessionFacts.
-HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand const& pending) {
-    HostCommandOutcome outcome;
-    std::visit(
-        [&](auto const& command) {
-            using Command = std::decay_t<decltype(command)>;
-            if constexpr (std::is_same_v<Command, ChangeMapCommand>) {
-                try {
-                    GameMap new_map =
-                        loadMap(platform::resolveRuntimePath(mapPathForStem(command.stem)));
-                    target.owned_map = std::move(new_map);
-                    target.active_map = &*target.owned_map;
-                    target.map_stem = command.stem;
-                    // ISSUE 26-11-03-14 Session executors' vote paths have no test
-                    if (command.mode) {
-                        target.mode_rules = rulesForCommandedMode(
-                            *command.mode, target.configured_rules, target.ctf_overtime_min);
-                        target.host.setModeRules(target.mode_rules);
-                    }
-                    rebuildOnActiveMap(target);
-                    if (command.mode) {
-                        target.host.resetTeamsForNewMode();
-                        outcome.mode_changed = true;
-                    }
-                    outcome.world_rebuilt = true;
-                    std::printf("[%s] map changed to %s\n", target.log_tag, command.stem.c_str());
-                    beginReplayMap(target.replay, command.stem, target.log_tag);
-                } catch (std::exception const& e) {
-                    std::printf("[%s] map '%s' failed to load: %s\n", target.log_tag,
-                                command.stem.c_str(), e.what());
-                    std::array<std::string, 1> const line{"failed to load " + command.stem};
-                    target.host.deliverPrivateChat(pending.from_agent, line);
-                }
-            } else if constexpr (std::is_same_v<Command, RestartCommand>) {
-                rebuildOnActiveMap(target);
-                outcome.world_rebuilt = true;
-            } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                target.mode_rules = rulesForCommandedMode(command.kind, target.configured_rules,
-                                                          target.ctf_overtime_min);
-                target.host.setModeRules(target.mode_rules);
-                rebuildOnActiveMap(target);
-                target.host.resetTeamsForNewMode();
-                outcome.world_rebuilt = true;
-                outcome.mode_changed = true;
-            } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
-                bool truncated = false;
-                std::size_t const present = target.roster.size();
-                addRosterBots(target, withinBotCap(newBotEntries(command), present, &truncated));
-                if (truncated) {
-                    std::array<std::string, 1> const line{botLimitLine(present)};
-                    target.host.deliverPrivateChat(pending.from_agent, line);
-                }
-            } else if constexpr (std::is_same_v<Command, KickCommand>) {
-                if (target.host.kickAgent(command.agent_id)) {
-                    auto const entry = rosterEntry(&target.roster, command.agent_id);
-                    if (entry != target.roster.end()) target.roster.erase(entry);
-                }
-            } else if constexpr (std::is_same_v<Command, SpectateCommand>) {
-                outcome.ego_forced = target.host.forceSpectate(command.agent_id) &&
-                                     command.agent_id == k_ego_agent_id;
-                outcome.ego_spectated = outcome.ego_forced;
-            } else if constexpr (std::is_same_v<Command, MoveTeamCommand>) {
-                auto const entry = rosterEntry(&target.roster, command.agent_id);
-                if (entry == target.roster.end()) {
-                    outcome.ego_forced = target.host.forceTeam(command.agent_id, command.team) &&
-                                         command.agent_id == k_ego_agent_id;
-                } else {
-                    suit::SuitType const suit = entry->suit;
-                    target.roster.erase(entry);
-                    (void)target.host.kickAgent(command.agent_id);
-                    addRosterBots(target, {BotEntry{0, command.team, suit}});
-                }
-            } else if constexpr (std::is_same_v<Command, RecordCommand>) {
-                std::string line;
-                if (command.action == RecordCommand::Action::k_start) {
-                    try {
-                        line = "recording to " +
-                               target.replay.start(command.fidelity, nowUnixSeconds());
-                    } catch (std::exception const& e) {
-                        line = std::string("recording failed: ") + e.what();
-                    }
-                } else if (std::optional<std::string> const saved = target.replay.stop()) {
-                    line = "saved " + *saved;
-                }
-                if (!line.empty()) {
-                    std::printf("[%s] %s\n", target.log_tag, line.c_str());
-                    std::array<std::string, 1> const lines{sanitizeChatText(line)};
-                    target.host.deliverPrivateChat(pending.from_agent, lines);
-                }
-            } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
-                std::ignore = target.host.requestForfeit(command.agent_id);
-            } else if constexpr (std::is_same_v<Command, ReadyCommand>) {
-                target.host.toggleReady(command.agent_id);
-            } else if constexpr (std::is_same_v<Command, ForceReadyCommand>) {
-                target.host.forceReady(command.agent_id);
-            }
-        },
-        pending.command);
-    target.host.setCommandSessionFacts(target.roster.size(), mapHostsSliceWars(*target.active_map));
-    target.host.setRecordingStatus(target.replay.status().recording, target.replay_fidelity);
-    return outcome;
-}
-}  // namespace
-
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         std::int32_t ctf_overtime_min, double respawn_delay_s,
@@ -1077,6 +924,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         owned_map = std::move(new_map);
                         active_map = &*owned_map;
                         loaded_map_name = mapPathForStem(command.stem);
+                        // ISSUE 26-11-03-14 Session executors' vote paths have no test
                         if (command.mode) {
                             mode_rules = rulesForCommandedMode(*command.mode, configured_rules,
                                                                ctf_overtime_min);

@@ -1,0 +1,152 @@
+#include "src/unbound/session/host_commands.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdio>
+#include <exception>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/platform/paths.hpp"
+#include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/session_replay.hpp"
+#include "src/unbound/session/session_world.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/state/world.hpp"
+
+namespace unbound {
+
+namespace {
+
+/// \brief Places `entries` against the host's current world and adds each as a bot, writing the
+///   minted ids back and appending them to the roster.
+void addRosterBots(HostCommandTarget& target, std::vector<BotEntry> entries) {
+    std::vector<SpawnPoint> const occupied = occupiedBy(target.host.state());
+    std::vector<PlayerState> const bodies =
+        spawnBots(*target.active_map, Slice{}, target.constraint, target.bot_rng, entries,
+                  target.spawn_hold, occupied);
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+        entries[i].agent_id = target.host.addBot(bodies[i]);
+        target.roster.push_back(entries[i]);
+    }
+}
+
+/// \brief Rebuilds the bots-only world on the active map and restarts the match on it.
+void rebuildOnActiveMap(HostCommandTarget& target) {
+    target.host.changeMap(target.map_stem, *target.active_map,
+                          botsOnlyWorld(*target.active_map, target.constraint, target.bot_rng,
+                                        resolvedRoster(target.roster, target.mode_rules.team_count),
+                                        target.spawn_hold));
+}
+
+}  // namespace
+
+HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand const& pending) {
+    HostCommandOutcome outcome;
+    std::visit(
+        [&](auto const& command) {
+            using Command = std::decay_t<decltype(command)>;
+            if constexpr (std::is_same_v<Command, ChangeMapCommand>) {
+                try {
+                    GameMap new_map =
+                        loadMap(platform::resolveRuntimePath(mapPathForStem(command.stem)));
+                    target.owned_map = std::move(new_map);
+                    target.active_map = &*target.owned_map;
+                    target.map_stem = command.stem;
+                    if (command.mode) {
+                        target.mode_rules = rulesForCommandedMode(
+                            *command.mode, target.configured_rules, target.ctf_overtime_min);
+                        target.host.setModeRules(target.mode_rules);
+                    }
+                    rebuildOnActiveMap(target);
+                    if (command.mode) {
+                        target.host.resetTeamsForNewMode();
+                        outcome.mode_changed = true;
+                    }
+                    outcome.world_rebuilt = true;
+                    std::printf("[%s] map changed to %s\n", target.log_tag, command.stem.c_str());
+                    beginReplayMap(target.replay, command.stem, target.log_tag);
+                } catch (std::exception const& e) {
+                    std::printf("[%s] map '%s' failed to load: %s\n", target.log_tag,
+                                command.stem.c_str(), e.what());
+                    std::array<std::string, 1> const line{"failed to load " + command.stem};
+                    target.host.deliverPrivateChat(pending.from_agent, line);
+                }
+            } else if constexpr (std::is_same_v<Command, RestartCommand>) {
+                rebuildOnActiveMap(target);
+                outcome.world_rebuilt = true;
+            } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
+                target.mode_rules = rulesForCommandedMode(command.kind, target.configured_rules,
+                                                          target.ctf_overtime_min);
+                target.host.setModeRules(target.mode_rules);
+                rebuildOnActiveMap(target);
+                target.host.resetTeamsForNewMode();
+                outcome.world_rebuilt = true;
+                outcome.mode_changed = true;
+            } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
+                bool truncated = false;
+                std::size_t const present = target.roster.size();
+                addRosterBots(target, withinBotCap(newBotEntries(command), present, &truncated));
+                if (truncated) {
+                    std::array<std::string, 1> const line{botLimitLine(present)};
+                    target.host.deliverPrivateChat(pending.from_agent, line);
+                }
+            } else if constexpr (std::is_same_v<Command, KickCommand>) {
+                if (target.host.kickAgent(command.agent_id)) {
+                    auto const entry = rosterEntry(&target.roster, command.agent_id);
+                    if (entry != target.roster.end()) target.roster.erase(entry);
+                }
+            } else if constexpr (std::is_same_v<Command, SpectateCommand>) {
+                outcome.ego_forced = target.host.forceSpectate(command.agent_id) &&
+                                     command.agent_id == k_ego_agent_id;
+                outcome.ego_spectated = outcome.ego_forced;
+            } else if constexpr (std::is_same_v<Command, MoveTeamCommand>) {
+                auto const entry = rosterEntry(&target.roster, command.agent_id);
+                if (entry == target.roster.end()) {
+                    outcome.ego_forced = target.host.forceTeam(command.agent_id, command.team) &&
+                                         command.agent_id == k_ego_agent_id;
+                } else {
+                    suit::SuitType const suit = entry->suit;
+                    target.roster.erase(entry);
+                    (void)target.host.kickAgent(command.agent_id);
+                    addRosterBots(target, {BotEntry{0, command.team, suit}});
+                }
+            } else if constexpr (std::is_same_v<Command, RecordCommand>) {
+                std::string line;
+                if (command.action == RecordCommand::Action::k_start) {
+                    try {
+                        line = "recording to " +
+                               target.replay.start(command.fidelity, nowUnixSeconds());
+                    } catch (std::exception const& e) {
+                        line = std::string("recording failed: ") + e.what();
+                    }
+                } else if (std::optional<std::string> const saved = target.replay.stop()) {
+                    line = "saved " + *saved;
+                }
+                if (!line.empty()) {
+                    std::printf("[%s] %s\n", target.log_tag, line.c_str());
+                    std::array<std::string, 1> const lines{sanitizeChatText(line)};
+                    target.host.deliverPrivateChat(pending.from_agent, lines);
+                }
+            } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
+                std::ignore = target.host.requestForfeit(command.agent_id);
+            } else if constexpr (std::is_same_v<Command, ReadyCommand>) {
+                target.host.toggleReady(command.agent_id);
+            } else if constexpr (std::is_same_v<Command, ForceReadyCommand>) {
+                target.host.forceReady(command.agent_id);
+            }
+        },
+        pending.command);
+    target.host.setCommandSessionFacts(target.roster.size(), mapHostsSliceWars(*target.active_map));
+    target.host.setRecordingStatus(target.replay.status().recording, target.replay_fidelity);
+    return outcome;
+}
+
+}  // namespace unbound

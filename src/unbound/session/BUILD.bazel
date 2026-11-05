@@ -483,3 +483,28 @@ cc_library(
         "//src/unbound/replay:recording_session",
     ],
 )
+
+cc_library(
+    name = "host_commands",
+    srcs = ["host_commands.cpp"],
+    hdrs = ["host_commands.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":command_rules",
+        ":session_feed",
+        ":session_replay",
+        ":session_world",
+        "//src/unbound/platform:paths",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:server_command",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
