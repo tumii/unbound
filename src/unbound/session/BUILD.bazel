@@ -1319,3 +1319,14 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "joiner_link_test",
+    srcs = ["joiner_link_test.cc"],
+    deps = [
+        ":joiner_link",
+        "//src/unbound/net:messages",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
