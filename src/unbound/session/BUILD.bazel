@@ -352,6 +352,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "session_replay_test",
+    srcs = ["session_replay_test.cc"],
+    deps = [
+        ":session_replay",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/replay:status",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The bodies and worlds a session builds from its bot roster: placement, the ego's first world, the bots-only rebuild shape, and the map stem.
 cc_library(
     name = "session_world",
@@ -373,6 +388,28 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "session_world_test",
+    srcs = ["session_world_test.cc"],
+    deps = [
+        ":session_world",
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # What both server-command executors (local play, GameHost sessions) share: the /mode rules, /bot spawn entries and cap, roster lookup and the slice-wars map fact.
 cc_library(
     name = "command_rules",
@@ -385,5 +422,22 @@ cc_library(
         "//src/unbound/server:server_command",
         "//src/unbound/world",
         "//unbound/game:game_mode",
+    ],
+)
+
+cc_test(
+    name = "command_rules_test",
+    srcs = ["command_rules_test.cc"],
+    deps = [
+        ":command_rules",
+        "//src/unbound/rules:slice_wars",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:server_command",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

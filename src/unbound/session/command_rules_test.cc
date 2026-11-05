@@ -1,0 +1,263 @@
+#include "src/unbound/session/command_rules.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/rules/slice_wars.hpp"
+#include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/server_command.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
+
+namespace unbound {
+namespace {
+
+// -- newBotEntries -------------------------------------------------------------
+
+TEST(NewBotEntriesTest, CountEntriesOnTheCommandsTeamWithUnsetIds) {
+    SpawnBotsCommand const command{.team = 2, .count = 4, .suit = suit::SuitType::k_heavy};
+
+    std::vector<BotEntry> const entries = newBotEntries(command);
+
+    ASSERT_EQ(entries.size(), 4u);
+    for (BotEntry const& entry : entries) {
+        EXPECT_EQ(entry.team, 2);
+        EXPECT_EQ(entry.agent_id, 0u);
+    }
+}
+
+TEST(NewBotEntriesTest, ANamedSuitIsOnEveryEntry) {
+    SpawnBotsCommand const command{.team = 1, .count = 5, .suit = suit::SuitType::k_medium};
+
+    std::vector<BotEntry> const entries = newBotEntries(command);
+
+    ASSERT_EQ(entries.size(), 5u);
+    for (BotEntry const& entry : entries) EXPECT_EQ(entry.suit, suit::SuitType::k_medium);
+}
+
+TEST(NewBotEntriesTest, WithoutASuitEntryIRotates) {
+    SpawnBotsCommand const command{.team = 0, .count = 5, .suit = std::nullopt};
+
+    std::vector<BotEntry> const entries = newBotEntries(command);
+
+    ASSERT_EQ(entries.size(), 5u);
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        EXPECT_EQ(entries[i].suit, rotatedBotSuit(i)) << "entry " << i;
+    }
+}
+
+TEST(NewBotEntriesTest, ACountOfZeroOrLessGivesNone) {
+    EXPECT_TRUE(newBotEntries(SpawnBotsCommand{.team = 1, .count = 0}).empty());
+    EXPECT_TRUE(newBotEntries(SpawnBotsCommand{.team = 1, .count = -3}).empty());
+}
+
+// -- rulesForCommandedMode -----------------------------------------------------
+
+// Configured values chosen to differ from every preset's, so a kept field is visible.
+ModeRules configuredRules() {
+    ModeRules configured = rulesFor(ModeKind::k_roam);
+    configured.friendly_fire = !configured.friendly_fire;
+    configured.flag_return_s = configured.flag_return_s + 17;
+    configured.overtime_min = 99;
+    configured.score_limit = 12345;
+    return configured;
+}
+
+TEST(RulesForCommandedModeTest, EveryModeIsItsPresetWithTheConfiguredFriendlyFireAndFlagReturn) {
+    ModeRules const configured = configuredRules();
+    std::int32_t const ctf_overtime_min = 7;
+    for (ModeKind const kind : k_all_mode_kinds) {
+        ModeRules expected = rulesFor(kind);
+        expected.friendly_fire = configured.friendly_fire;
+        expected.flag_return_s = configured.flag_return_s;
+        if (kind == ModeKind::k_ctf) expected.overtime_min = ctf_overtime_min;
+
+        ModeRules const got = rulesForCommandedMode(kind, configured, ctf_overtime_min);
+
+        EXPECT_EQ(got, expected) << modeName(kind);
+    }
+}
+
+TEST(RulesForCommandedModeTest, OvertimeIsTheCtfSettingOnlyForCtf) {
+    ModeRules const configured = configuredRules();
+    std::int32_t const ctf_overtime_min = 7;
+    for (ModeKind const kind : k_all_mode_kinds) {
+        ModeRules const got = rulesForCommandedMode(kind, configured, ctf_overtime_min);
+        if (kind == ModeKind::k_ctf) {
+            EXPECT_EQ(got.overtime_min, ctf_overtime_min);
+        } else {
+            EXPECT_EQ(got.overtime_min, rulesFor(kind).overtime_min) << modeName(kind);
+        }
+    }
+}
+
+// -- botLimitLine --------------------------------------------------------------
+
+TEST(BotLimitLineTest, NamesTheCapAndThePresentCountInTheDocumentedFormat) {
+    std::size_t const present = 3;
+    EXPECT_EQ(botLimitLine(present), "bot limit is " + std::to_string(k_max_bots) + " (" +
+                                         std::to_string(present) + " present)");
+}
+
+// -- withinBotCap --------------------------------------------------------------
+
+std::vector<BotEntry> entriesWithIds(std::size_t count) {
+    std::vector<BotEntry> entries;
+    for (std::size_t i = 0; i < count; ++i) {
+        entries.push_back(BotEntry{.agent_id = 100 + i, .team = 1, .suit = rotatedBotSuit(i)});
+    }
+    return entries;
+}
+
+TEST(WithinBotCapTest, EntriesThatFitAreAllKept) {
+    std::size_t const present = k_max_bots - 3;
+    bool truncated = true;
+
+    std::vector<BotEntry> const kept = withinBotCap(entriesWithIds(3), present, &truncated);
+
+    ASSERT_EQ(kept.size(), 3u);
+    for (std::size_t i = 0; i < kept.size(); ++i) EXPECT_EQ(kept[i].agent_id, 100 + i);
+    EXPECT_FALSE(truncated);
+}
+
+TEST(WithinBotCapTest, OneOverKeepsWhatFitsAndReportsTruncation) {
+    std::size_t const present = k_max_bots - 3;
+    bool truncated = false;
+
+    std::vector<BotEntry> const kept = withinBotCap(entriesWithIds(4), present, &truncated);
+
+    ASSERT_EQ(kept.size(), k_max_bots - present);
+    for (std::size_t i = 0; i < kept.size(); ++i) EXPECT_EQ(kept[i].agent_id, 100 + i);
+    EXPECT_TRUE(truncated);
+}
+
+TEST(WithinBotCapTest, AFullRosterKeepsNone) {
+    bool truncated = false;
+    EXPECT_TRUE(withinBotCap(entriesWithIds(2), k_max_bots, &truncated).empty());
+    EXPECT_TRUE(truncated);
+}
+
+TEST(WithinBotCapTest, AnOverFullRosterKeepsNone) {
+    bool truncated = false;
+    EXPECT_TRUE(withinBotCap(entriesWithIds(2), k_max_bots + 1, &truncated).empty());
+    EXPECT_TRUE(truncated);
+}
+
+TEST(WithinBotCapTest, EmptyEntriesGiveNoneAndNoTruncation) {
+    bool truncated = true;
+    EXPECT_TRUE(withinBotCap({}, 0, &truncated).empty());
+    EXPECT_FALSE(truncated);
+
+    truncated = true;
+    EXPECT_TRUE(withinBotCap({}, k_max_bots, &truncated).empty());
+    EXPECT_FALSE(truncated);
+}
+
+// -- rosterEntry ---------------------------------------------------------------
+
+TEST(RosterEntryTest, FindsTheEntryWithThatId) {
+    std::vector<BotEntry> roster = {BotEntry{.agent_id = 4, .team = 1},
+                                    BotEntry{.agent_id = 9, .team = 2}};
+
+    auto const it = rosterEntry(&roster, 9);
+
+    ASSERT_NE(it, roster.end());
+    EXPECT_EQ(it, roster.begin() + 1);
+}
+
+TEST(RosterEntryTest, AnAbsentIdGivesEnd) {
+    std::vector<BotEntry> roster = {BotEntry{.agent_id = 4, .team = 1}};
+    EXPECT_EQ(rosterEntry(&roster, 5), roster.end());
+}
+
+TEST(RosterEntryTest, AnEmptyRosterGivesEnd) {
+    std::vector<BotEntry> roster;
+    EXPECT_EQ(rosterEntry(&roster, 0), roster.end());
+}
+
+TEST(RosterEntryTest, WithDuplicateIdsTheFirstIsFound) {
+    std::vector<BotEntry> roster = {BotEntry{.agent_id = 1, .team = 0},
+                                    BotEntry{.agent_id = 7, .team = 1},
+                                    BotEntry{.agent_id = 7, .team = 2}};
+
+    auto const it = rosterEntry(&roster, 7);
+
+    EXPECT_EQ(it, roster.begin() + 1);
+}
+
+// -- mapHostsSliceWars ---------------------------------------------------------
+
+// A minimal 3-slice slice-wars-legal map on flatFloor(), the shape rules/slice_wars_test.cc's
+// sliceWarsValidMap builds: three capture zones in a row, a flag stand per team inside the end
+// zones, and one linked spawn zone per team in every zone.
+GameMap sliceWarsValidMap() {
+    GameMap map = flatFloor();
+    double const rows_mm[3] = {-6000.0, 0.0, 6000.0};
+    for (std::size_t i = 0; i < 3; ++i) {
+        MapZone zone;
+        zone.kind = MapZoneKind::k_capture;
+        zone.footprint.shape = RegionShape::k_circle;
+        zone.footprint.center_x_mm = 0.0;
+        zone.footprint.center_y_mm = rows_mm[i];
+        zone.footprint.radius_mm = 2500.0;
+        zone.name = "zone" + std::to_string(i);
+        map.zones.push_back(zone);
+
+        SpawnZone team1;
+        team1.footprint.shape = RegionShape::k_circle;
+        team1.footprint.center_x_mm = -1500.0;
+        team1.footprint.center_y_mm = rows_mm[i];
+        team1.footprint.radius_mm = 400.0;
+        team1.team_id = 1;
+        team1.zone_index = static_cast<std::int32_t>(i);
+        map.spawn_zones.push_back(team1);
+
+        SpawnZone team2 = team1;
+        team2.footprint.center_x_mm = 1500.0;
+        team2.team_id = 2;
+        map.spawn_zones.push_back(team2);
+    }
+
+    MapObjective stand1;
+    stand1.kind = ObjectiveKind::k_flag_stand;
+    stand1.team_id = 1;
+    stand1.x_mm = 0.0;
+    stand1.y_mm = rows_mm[0];
+    stand1.z_mm = 0.0;
+    map.objectives.push_back(stand1);
+
+    MapObjective stand2 = stand1;
+    stand2.team_id = 2;
+    stand2.y_mm = rows_mm[2];
+    map.objectives.push_back(stand2);
+
+    return map;
+}
+
+TEST(MapHostsSliceWarsTest, AValidLayoutHostsIt) {
+    GameMap const map = sliceWarsValidMap();
+    ASSERT_FALSE(sliceWarsLayoutError(map).has_value()) << "fixture must pass the layout rule";
+    EXPECT_TRUE(mapHostsSliceWars(map));
+    EXPECT_EQ(mapHostsSliceWars(map), !sliceWarsLayoutError(map).has_value());
+}
+
+TEST(MapHostsSliceWarsTest, AMapFailingTheLayoutRuleDoesNot) {
+    GameMap map = sliceWarsValidMap();
+    map.objectives.pop_back();  // no team 2 stand
+    ASSERT_TRUE(sliceWarsLayoutError(map).has_value()) << "fixture must fail the layout rule";
+    EXPECT_FALSE(mapHostsSliceWars(map));
+    EXPECT_EQ(mapHostsSliceWars(map), !sliceWarsLayoutError(map).has_value());
+}
+
+TEST(MapHostsSliceWarsTest, AFlatMapWithNoZonesDoesNot) {
+    EXPECT_FALSE(mapHostsSliceWars(flatFloor()));
+}
+
+}  // namespace
+}  // namespace unbound
