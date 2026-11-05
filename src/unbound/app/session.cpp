@@ -1682,7 +1682,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     replay::RecordingSession replay(replay::Role::k_client, std::move(replay_settings));
     LiveSpool spool;
     std::optional<std::string> replay_map_name;
-    std::uint64_t last_replay_request_id = 0;
+    RequestCursor replay_cursor;
     auto const begin_replay_map = [&](std::string const& map_name) {
         if (map_name.empty() || replay_map_name == map_name) return;
         replay_map_name = map_name;
@@ -1896,11 +1896,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     session_view.setPresentation(client->presentation());
     session_view.publish(session_view_buffer);
 
-    std::uint64_t last_processed_request_id = 0;
-    std::uint64_t last_identity_request_id = 0;
-    std::uint64_t last_team_request_id = 0;
-    std::uint64_t last_suicide_request_id = 0;
-    std::uint64_t last_spawn_release_request_id = 0;
+    RequestCursor respawn_cursor;
+    RequestCursor identity_cursor;
+    RequestCursor team_cursor;
+    RequestCursor suicide_cursor;
+    RequestCursor spawn_release_cursor;
     app::LocalDeathTracker local_death;
     // session_team is declared above (with adopt_session_info, which also needs it).
     // Whether the last team pick WE sent was a spectate request, mirrored the
@@ -1912,8 +1912,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         return session_team == k_spectator_team && watching_by_choice ? ui::BodilessKind::k_watching
                                                                       : ui::BodilessKind::k_owed;
     };
-    std::uint64_t last_chat_request_id = 0;
-    std::uint64_t last_voice_request_id = 0;
+    RequestCursor chat_cursor;
+    RequestCursor voice_cursor;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
     // The server's latest k_match_state, kept sticky: the HUD, the ladder and
@@ -2468,17 +2468,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
 
         // Replay keys (F9 toggle, F10 ring save): reported on the console.
-        if (replay_buffer != nullptr) {
-            ReplayRequest const replay_request = replay_buffer->read();
-            if (replay_request.request_id != 0 &&
-                replay_request.request_id != last_replay_request_id) {
-                last_replay_request_id = replay_request.request_id;
-                if (replay_map_name) {
-                    std::printf("[replay] %s\n",
-                                runReplayRequest(replay, replay_request.kind).c_str());
-                } else {
-                    std::printf("[replay] no map announced yet\n");
-                }
+        if (std::optional<ReplayRequest> const replay_request = replay_cursor.take(replay_buffer)) {
+            if (replay_map_name) {
+                std::printf("[replay] %s\n",
+                            runReplayRequest(replay, replay_request->kind).c_str());
+            } else {
+                std::printf("[replay] no map announced yet\n");
             }
         }
 
@@ -2545,11 +2540,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // GameHost::respawnLocal's own m_local_last_spawn_request and a joiner's
             // Joiner::last_spawn_request (game_host.cpp's k_spawn_request handler), both
             // themselves unconditional.
-            RespawnRequest const respawn = respawn_buffer->read();
-            if (respawn.request_id != last_processed_request_id) {
-                last_processed_request_id = respawn.request_id;
+            if (std::optional<RespawnRequest> const respawn = respawn_cursor.take(respawn_buffer)) {
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
-                SpawnRequestData const request = spawnRequestFor(respawn, clamped);
+                SpawnRequestData const request = spawnRequestFor(*respawn, clamped);
                 last_spawn_request = request;  // what a promotion respawns us at
                 last_spawn_request->hold_until_release = false;
                 link.send(encodeSpawnRequest(request));
@@ -2573,17 +2566,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // sub-stream (a dropped datagram would silently leave the player on
             // the wrong team). The server validates it; the accepted assignment
             // comes back on the next snapshot as AgentSpawn::team_id.
-            TeamRequest const team_request = team_buffer->read();
-            if (team_request.request_id != 0 && team_request.request_id != last_team_request_id) {
-                last_team_request_id = team_request.request_id;
+            if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
                 watching_by_choice =
-                    team_request.spectate && !ui::isLocalDuelist(session_view.current().match);
+                    team_request->spectate && !ui::isLocalDuelist(session_view.current().match);
                 TeamRequestData data;
-                data.kind = team_request.spectate    ? TeamRequestKind::k_spectate
-                            : team_request.auto_pick ? TeamRequestKind::k_auto_team
-                                                     : TeamRequestKind::k_join_team;
+                data.kind = team_request->spectate    ? TeamRequestKind::k_spectate
+                            : team_request->auto_pick ? TeamRequestKind::k_auto_team
+                                                      : TeamRequestKind::k_join_team;
                 data.team_id =
-                    team_request.spectate || team_request.auto_pick ? 0 : team_request.team_id;
+                    team_request->spectate || team_request->auto_pick ? 0 : team_request->team_id;
                 reliable.send(encodeTeamRequest(data));
             }
 
@@ -2591,53 +2582,38 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // leave the player alive with the picker open), so it rides the
             // reliable sub-stream too. The server owns the kill; the death
             // reaches us as the next snapshot's missing body.
-            SuicideRequest const suicide_request = suicide_buffer->read();
-            if (suicide_request.request_id != 0 &&
-                suicide_request.request_id != last_suicide_request_id) {
-                last_suicide_request_id = suicide_request.request_id;
+            if (std::optional<SuicideRequest> const suicide_request =
+                    suicide_cursor.take(suicide_buffer)) {
                 reliable.send(encodeSuicideRequest());
                 local_death.ego_suicide_requested = true;
             }
 
             // SPAWN NOW: a one-shot like the suicide, so it rides the reliable
             // sub-stream too; a running kill-cam ends on this iteration's publish.
-            if (spawn_release_buffer != nullptr) {
-                SpawnReleaseRequest const release = spawn_release_buffer->read();
-                if (release.request_id != 0 &&
-                    release.request_id != last_spawn_release_request_id) {
-                    last_spawn_release_request_id = release.request_id;
-                    reliable.send(encodeSpawnRelease());
-                    release_requested = true;
-                }
+            if (std::optional<SpawnReleaseRequest> const release =
+                    spawn_release_cursor.take(spawn_release_buffer)) {
+                reliable.send(encodeSpawnRelease());
+                release_requested = true;
             }
 
             // Chat: a one-shot like the team pick, so it rides the reliable
             // sub-stream too. The server sanitizes/validates it and sends back
             // the k_chat_line -- nothing is shown locally until it does.
-            ChatRequest const chat_request = chat_buffer->read();
-            if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
-                last_chat_request_id = chat_request.request_id;
-                reliable.send(encodeChat(ChatMessage{chat_request.scope, chat_request.text}));
+            if (std::optional<ChatRequest> const chat_request = chat_cursor.take(chat_buffer)) {
+                reliable.send(encodeChat(ChatMessage{chat_request->scope, chat_request->text}));
             }
 
-            if (voice_buffer != nullptr) {
-                VoiceRequest const voice_request = voice_buffer->read();
-                if (voice_request.request_id != 0 &&
-                    voice_request.request_id != last_voice_request_id) {
-                    last_voice_request_id = voice_request.request_id;
-                    reliable.send(encodeVoiceCall(voice_request.call));
-                }
+            if (std::optional<VoiceRequest> const voice_request = voice_cursor.take(voice_buffer)) {
+                reliable.send(encodeVoiceCall(voice_request->call));
             }
 
             // Live identity edit (config menu): re-announce it to the host,
             // which rebroadcasts the roster -- same message as the initial
             // announce, just re-sent outside the join handshake.
-            IdentityRequest const identity_request = identity_buffer->read();
-            if (identity_request.request_id != 0 &&
-                identity_request.request_id != last_identity_request_id) {
-                last_identity_request_id = identity_request.request_id;
+            if (std::optional<IdentityRequest> const identity_request =
+                    identity_cursor.take(identity_buffer)) {
                 player_info_msg =
-                    encodePlayerInfo(toAgentIdentity(identity_request.identity, k_ego_agent_id));
+                    encodePlayerInfo(toAgentIdentity(identity_request->identity, k_ego_agent_id));
                 link.send(player_info_msg);
             }
 
