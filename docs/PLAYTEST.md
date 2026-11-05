@@ -687,6 +687,8 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Correct: B's own agent answers every key at once with no snap-back. Shots leave from where B's agent is. Weapon switches and dashes happen when pressed. A's agent moves smoothly, with occasional small corrections when A turns sharply.
   - Wrong: B's agent ignores keys for a moment, then snaps (rubber-banding). Jumps or dashes come late or not at all. Shots are refused or appear from a stale position.
   - Over-corrected: A's agent visibly overshoots each of A's turns by a long way and snaps back on every turn, which means remotes are extrapolated much further than half a round trip.
+- P-NET-35 Remote rounds and mines across respawns (dedicated server on machine B, `./play --serve`, B's client and A's client joined, A on another machine; `game_mode = tdm`, `respawn_delay_s = 1`, A with a disc launcher and mines): A fires discs at walls and at B, throws mines, presses K and respawns at once, and repeats for a few minutes. On B's screen every A round ends where A sees it end, and every A mine that A sees blow up or vanish is gone for B too. On B, spool back (rewind) over the same span: identical.
+  - Wrong: an A round flying on through a wall or past B on B's view only; a hovering mine on B's screen that A does not see. If it still happens, note weapon, time and both views; the remaining cause is then not round-id reuse.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body and the round goes live.
