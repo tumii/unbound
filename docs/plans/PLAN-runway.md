@@ -4,113 +4,120 @@ Status: runway (never run: no coder, tester or reviewer works from this file)
 
 The planner's ranking of `docs/backlog/` for the next planning sessions. It is named `PLAN-` only because that is the one path the planner may write; the planner rewrites it when a draft is planned, lands or changes.
 
-## Run report (planning session 11-03/04, the last part unattended)
+## Run report
 
-- `improve-the-flags.md` is planned with the developer as three ready plans (below). `PLAN-flag-faction-models.md` was committed in `37f07c4` before its CORE geometry fix. The fixed version is in the working tree: the two T-arms are now thinner, with a real 4 mm gap; before, they crossed at the top centre and the plan's gap test could not pass. **Commit the working tree before that plan runs.**
-- `some-additional-nits.md` ("do the nits first", developer) is split by area into five plans, all **ready**. Decisions taken with the developer:
-  - skatepark zones 160 x 200 m with a 40 m corner radius;
-  - the classic-maps across bound dropped;
-  - heavy chin parts deleted (code and tests), MERC stitches kept;
-  - side arms an own plan, pair normal, "let the orchestrator do it, mark ready and brief it".
-- Decided by the planner while unattended (vetoable):
-  - the canyon defect's root cause and fix (probed with two scene-viewer shots);
-  - the gtest flag (probed with `bazel aquery`);
-  - in the side-arm plan, three readings of the draft, listed at its top. The main one: the 23 cm limit is on the gun body, so a folded wrist crossbow is 26 cm long.
-- The `playtest-findings-11-02.md` UI half, held back in that session, has landed since (`4aa310c`).
-- Session 11-04b (netcode, with the developer): net-3 to net-7 planned; net-2 amended before it started and merged that way; net-5 replaces "facts as events" on the developer's choice.
-- Session 11-04c (netcode, after net-1 to net-7 merged): probe on `main` `66884b7`, net-8 (input batches) and net-9 (stress metrics) planned; "measure first" before the snapshot cut on the developer's choice.
-- Session 11-04d (netcode, after net-8 and net-9 merged at `d02d470`): from net-9's split the developer chose "delta, then parts" for the snapshot cut; net-10 (field-residual codec, `sync`) and net-11 (on the wire, probe) planned.
-- Session 11-04e (after net-10 and net-11 merged at `e81998a`): the host Budget at 64 doubled. The planner reran without `--tally` (70.4 %), so the clients' tallying is not the cause. The developer chose "keep `k_fields`, add a host memo"; net-12 planned.
+- **Session 11-05 (with the developer): `fix-muzzle-and-aim-line.md` planned as four plans.**
+  - Part 1, `PLAN-muzzle-origin.md`, **merged** (`895d995`; kernel hash now `0x4178274220f46938`).
+    - Fires, projectile throws and flag throws launch from the tick-start pose (`tickStartLaunchBasis`).
+    - 26-10-31-04 (rounds converge on a 10 m scene aim point) and 26-10-28-07 (the heavy's ballistic aim follows the laser mark) are closed as explained.
+    - Its plan file still carries uncommitted follow-up edits naming the three plans below.
+  - Developer decisions:
+    - fix the moving origin now, not with shooter-authored shots;
+    - include throws and flag throws;
+    - document 26-10-28-07 rather than change the ballistic aim;
+    - in a clamped world the steep aim band follows the slice end on the cursor's side, so the facing flips at the vertical;
+    - chaingun barrels anchored to the slot cooldown, accepting a 20 Hz re-phase of remote rings on a joined client (judged in P-WPN-59).
+- **Session 11-04 (netcode, several parts):**
+  - the net series was planned and run from net-1 to net-21;
+  - the developer's choices were "delta, then parts" for the snapshot cut and "keep `k_fields`, add a host memo";
+  - Welcome: "not no world at all", a reduced world plus merge.
+- **Session 11-03/04:** `improve-the-flags.md` and `some-additional-nits.md` planned and landed.
 
 ## Ready, waiting to run
 
-Net-1 to net-11 have merged.
+Every net plan (net-1 to net-21), `PLAN-minimap-followed-heading`, `PLAN-remote-short-rounds`, `PLAN-remote-thrown-flag`, `PLAN-spawn-reservation-identity`, `PLAN-net-test-gaps`, `PLAN-stress-input-lead` and `PLAN-muzzle-origin` have merged (`main` `895d995`).
 
-Net-1 to net-12 have merged (`main` `c55bc94`). Snapshot parts, three plans:
-- `PLAN-net-13-snapshot-parts-codec.md` (normal; sync and net, nothing sent): `encodeRecordDeltaParts`/`joinRecordParts`, `k_snapshot_part` (45), `SnapshotBaselines::decodeParts`, `SnapshotIntake`.
-- `PLAN-net-14-partial-snapshot-apply.md` (normal; `client/game_client` only): `applySnapshot(…, complete)`; uncovered agents keep their prediction, rounds as a lean.
-- `PLAN-net-15-snapshot-parts-on-the-wire.md` (normal; server, app, tests/stress; after 13 and 14): the host sends parts (empty base for joins), the session and stress client apply via the intake and ack complete ticks; six probe runs including `--loss 5` at 32 and 64. Closes 26-10-26-03. P-NET-29.
+Queued:
 
-Net-13 and net-14 may run side by side (disjoint files).
+- `PLAN-side-view-aim-sim.md` (normal; kinematics, physics, one preview line). Its prerequisite `PLAN-muzzle-origin` has merged.
+  - `weaponAim`, `weaponAimOf` and `weaponAimForLook` take an optional clamp plane (`detail::steepBlendYaw`); the launch bases, `spawnFromBasis` and the grapple rope end pass the world's plane. `weapon_pose.hpp` (334 dependents) changes alone in step 1.
+  - Closes 26-09-29-20.
+  - The plan's line numbers are from `60cbfb8`; muzzle-origin moved some in `world_step.cpp`, `action_gate.*` and `projectile.cpp`.
+- `PLAN-side-view-aim-draw.md` (`low`; render, shell, two app files; after the sim plan): `FrameScene::aim_clamp`, passed at the 8 render and 4 overlay aim calls. Closes 26-09-29-19. P-ARM-45.
+- `PLAN-chaingun-barrel-phase.md` (`low`; animation, one doc line in modelling): the ring's full-spin phase follows the slot cooldown. Closes 26-10-18-14. P-WPN-59 (P-WPN-58 is muzzle-origin's moving-muzzle step). Disjoint from both side-view plans, so it may run beside them.
+- **Session split** (ZZZ-housekeeping "arch pass: do same for session as was done for main"). `PLAN-session-split-0-package.md` is kept, after merging, for its Series section.
+  - `app:session` is down to 6 dependents.
+  - The plans run one after another, because each edits `session.cpp`. They are disjoint from the step-split series.
+  - Plans 1 and 3 were each cut in two, so the series runs 0 to 9:
+    - 1: the feed files;
+    - 2: the sound helpers of `session.cpp`;
+    - 3: the world, command-rule and replay leaves;
+    - 4: the host executor and the dedicated server (`executeHostCommand`, `runDedicatedServer`, `ServeSettings`, `printHostingBanner`, `host_port_mapping`, `k_snapshot_hz`);
+    - 5: request intake;
+    - 6: local, which takes the local command executor, a lambda over the thread's locals;
+    - 7: host;
+    - 8: client move;
+    - 9: client receive.
+  - Planning order:
+    - Merged: plan 0, the 26-11-05-01 fix (smoke: on-time 0/200 before, 200/200 after) and plan 1.
+    - Ready:
+      - plan 2 (`PLAN-session-split-2-sounds.md`, against bd27cd2);
+      - plan 3 (`PLAN-session-split-3-world-replay.md`, after plan 2);
+      - plan 4 (`PLAN-session-split-4-host-commands.md`, after plan 3). Plan 4 makes `executeHostCommand` testable, which covers the host half of 26-11-03-14; that issue's code link moves to the local executor, which plan 6 takes.
+    - Merged since: plans 2, 3 and 4 (`main` f7a546b; `server_main` off `app:session`).
+    - Ready: plan 5 (`PLAN-session-split-5-request-intake.md`, Pair low; `RequestCursor` replaces 27 "new id?" checks and 25 last-id locals).
+    - After plan 5 merges: plans 6 to 9, which move code that plan 5 changes.
+  - Developer, 11-05: new package rather than more `app` targets; pure moves, then state plus step for the client receive (plan 8); fix 26-11-05-01 before plan 1.
+
+Parked:
+
+- `PLAN-stress-host-profile.md` (draft, held back by the developer). It injects `//unbound/profile` into `server:game_host`, which structural assertion 15 forbids. A revision needs another seam (a scope hook the harness fills) or the developer's word to narrow the assertion. The next host-cost cut waits on it.
 
 ## Ranked (to plan next)
 
-1. **Netcode review** (in discussion with the developer): `LATER-revisit-event-handling.md`, `carry-remote-presentation.md` and the origin half of `fix-muzzle-and-aim-line.md`, driven by a 32-player wire budget. Probe at the start (session 11-04, 32 clients, 15 s, drop): server out about 355 KB/s per client, in about 42 KB/s per client. Probe after net-7 (session 11-04c, `main` `66884b7`): out 21,222.6 KB and in 19,307.6 KB for 32 clients in 15 s, so about 44 KB/s down and 40 KB/s up per client. 16 clients: 22.6 KB/s down, 40 KB/s up. So down per client grows linearly with players, up stays flat.
-2. **`playtest-findings-11-02.md`**: the UI half (SELECT TEAM dim, key-styled loadout numbers) landed in `4aa310c`; the armour half waits for the pack-ridge backlog item named in the 11-02 polish run.
-3. **`clear-arm-ready-paths.md`**: two highs (26-10-20-03, -04), animation and art; decide the clearance rule (hard assert vs. measured graze depth) first.
-4. **`finish-tutorial-for-v0.md`**: blocked on one full developer run (its "Decide first").
-5. **`ship-v0-and-packaging.md`**: re-derive the open rows now that the match-rules and query-token plans have landed; Linux tarball (`dist/` has only the Windows zip) and Windows verification (P-WIN-05) remain.
+1. **`playtest-findings-11-04.md`** (new; noted on net-17): about 20 findings across movement, rendering, rules, flag, dash, animation and melee naming. Its own PRIO1: "downhill skiing is BROKEN, steep hills lock sideways". Plan in areas, ski first; several items need a "decide first" with the developer:
+   - after warmup, respawn everyone in their spawn-hold capsule;
+   - flag damping;
+   - impulse-grenade flag drop;
+   - light and medium dash strength;
+   - melee renames and the 1.5 m reach.
 
-## Netcode review: state of the discussion (session 11-04)
+   Check each item against the issues first: the map-switch hang and the mine desync may already be filed.
+2. (planned: `PLAN-session-input-lead.md`, queued above)
+3. **Netcode review leftovers:**
+   - `LATER-revisit-event-handling.md` (shooter-authored shots, more events, ego datum review; interactive, see its text). The muzzle origin it waited on has landed; the origin is shared by client and judge via `tickStartLaunchBasis`.
+   - The host-cost cut once `PLAN-stress-host-profile` is unparked.
+4. **`clear-arm-ready-paths.md`**: two highs (26-10-20-03, -04), animation and art; decide the clearance rule (hard assert vs. measured graze depth) first.
+5. **`finish-tutorial-for-v0.md`**: blocked on one full developer run (its "Decide first").
+6. **`ship-v0-and-packaging.md`**: re-derive the open rows; Linux tarball (`dist/` has only the Windows zip) and Windows verification (P-WIN-05) remain.
+
+## Netcode review: decisions and measurements (kept for the next netcode plans)
 
 Decided with the developer:
-- Target: 32 players for playtests now; nothing in the design may block 64 (no fragmentation of a snapshot; agents on the wire as a roster slot index, not the u64 id).
-- Every client still gets every agent (Tribes visibility; enemy knowledge stays client-local). The fix is the size of each record, not their count.
-- A remote is extrapolated to the present, as close to the truth as possible (its carried controls, not neutral input).
-- Whatever a client can rebuild by integer rules from reliable events and ticks stays off the wire; whatever it derives from the double physics is a prediction and needs a correction path (a snapshot field or a terminating event). This replaces "bit-identity is not required" as the working sentence.
-- Armour and shield travel exactly (u16), never as a percent byte.
-- Field classes: public every snapshot (field-wise delta), public by event fold, reliable on change, owner only (needed only to replay the owner's own prediction bit-exactly).
-- Remote aim target leaves the live record (owner record and server recording keep it); the remote laser beam is cast locally from the carried look, and only `laser_mark` travels.
-- Projectile ids already are `agent_id << 32 | projectiles_spawned` (`world_step.cpp`); on the wire they narrow to (owner slot, counter varint).
 
-- Host cost (developer, session 11-04e): the host must also run on a cheap machine. The dev machine (16 cores) is strong, so host Budget bars will have to come down. During playtests the dev machine may be the host while also running the game (listen host). Every netcode plan states a host-cost bar for both the 32- and the 64-client run. Reference machines, recorded only and not blocking progress: a Pi-class ARM board was the original target, and a cheap web host (a small VPS) is the realistic one. Planner's conversion, unmeasured: per core the VPS is about 2x and a Pi 5 about 3 to 4x slower than the dev machine, so 64 clients would need about 25 % (VPS) or 15 % (Pi) Budget on the dev machine. An aarch64 build is unverified. Plans keep "no worse than before" bars and record the measured Budget against these marks.
-- Countdowns to deadlines in the sim: later and optional (developer: "deadlines later, wire first"). Measured cost: 17 timer fields, about 70 production and 150 test files, and `//unbound/state:agent` has 497 of 1121 targets as dependents. Net-5 takes its whole wire gain by writing countdowns as expiry ticks in serialization only, so what remains is code clarity.
+- **Scale.** 32 players for playtests now; nothing in the design may block 64 (no fragmented snapshot). Every client still gets every agent (Tribes visibility; enemy knowledge stays client-local).
+- **Remotes.** A remote is extrapolated to the present with its carried controls (net-16, net-17).
+- **What travels.**
+  - Whatever a client can rebuild by integer rules from reliable events and ticks stays off the wire. Whatever it derives from the double physics is a prediction and needs a correction path.
+  - Armour and shield travel exactly (u16).
+  - Field classes: public every snapshot (field-wise delta), public by event fold, reliable on change, owner only.
+  - Remote aim target is owner-only; only `laser_mark` travels.
+- **Host cost** (session 11-04e). The host must also run on a cheap machine, possibly as a listen host on the dev machine during playtests. Every netcode plan states a host-cost bar for the 32- and the 64-client run.
+  - Reference marks (recorded, not blocking; planner's unmeasured conversion): about 25 % Budget at 64 on the dev machine for a small VPS, about 15 % for a Pi-class board. An aarch64 build is unverified.
+- **Countdowns to deadlines in the sim:** later and optional ("deadlines later, wire first"); net-5 took the wire gain with expiry ticks.
 
-Series, in this order (the planner put the codec before the event fold: it is the largest cut, and it touches neither the sim nor prediction):
-1. `PLAN-net-1-record-delta-codec.md` **merged** (normal): a keyed record XOR run-length delta in `sync`, nothing on the wire.
-2. `PLAN-net-2-delta-every-snapshot.md` **merged** (normal, after 1): every snapshot as a record delta against the acked baseline, with a shared host ring (closes 26-08-04-08). It fixes a defect found while planning: fulls are cached only as fulls, but clients ack mostly leans, so fulls go out raw almost always.
-3. `PLAN-net-3-per-viewer-records.md` **merged** (normal, after 2): `k_per_viewer`, owner form (whole agent) and public form. The owner-only fields after reading their users: `prev_position`, the two drain accumulators, `look.aim_target`. `projectiles_spawned` stays public (every viewer's heavy ballistic tilt and two-muzzle barrel pick read it), and so does `attach_work_mm_s` (a remote's attach hum). No snapshot version bump: bytes without the bit are unchanged, so replays and the kernel hash stay.
-4. `PLAN-net-4-per-viewer-snapshots.md` **merged** (normal, after 3, server only): the host sends them; the ring keeps one public set per kind plus owner records.
-5. `PLAN-net-5-wire-expiry-ticks.md` **merged** (normal, after 4; sync plus one host constant): running countdowns (20 per agent, 2 per deployable, the flag return) written as their expiry tick under a new bit, so they cost nothing in a delta while running; exact on decode. Replaces "facts as events plus a client fold" (developer, session 11-04b: same bytes saved, no new events, no fold, no sim change, and spectators and the kill-cam keep exact timers).
-6. `PLAN-net-6-varint.md` **merged** (`low`, sync only): the record delta's private LEB128 code becomes `//src/unbound/sync:varint` with zigzag; no behaviour change.
-7. `PLAN-net-7-compact-game-events.md` **merged** (normal, after 6; net plus the replay version): `k_game_events` written with varints and only the fields each kind carries; replay format 4 → 5. Server out 49.8 → 25.0 MB in the probe (about 650 chaingun-driven events per second per client).
-8. `PLAN-net-8-compact-input-batches.md` **merged** (`9f03da4`): k_inputs as a delta batch; server in 19.3 → 3.4 MB at 32 clients in 15 s.
-9. `PLAN-net-9-stress-traffic-metrics.md` **merged** (`8a258d3`).
-   - Split at 32 clients: delta snapshots 64 % and reliable 27 % of what clients receive; agent records about 80 % of delta bytes (public entry 36.9 B, owner 46.2 B); lean 1,211 B (61 % in two datagrams); full 2,396 B.
-   - At 64 clients: lean 2,425 B, full 4,876 B, every snapshot multi-datagram, Budget 37.1 %.
-   - Under 5 % loss at 32: 20 raw fulls of about 10.8 KB (9.4 datagrams); worst gap 201 ms against 55 ms lossless.
-   - Ping runs are unusable until 26-11-04-06.
-10. `PLAN-net-10-agent-field-deltas.md` **merged** (`47cfee8`): `k_fields` in the record delta (field residuals, predicted position).
-11. `PLAN-net-11-field-deltas-on-the-wire.md` **merged** (`0b8d720`).
-    - Public entry 36.9 → 32.1 B (13 %, below the planner's 25 to 30 B estimate); server out −6 %.
-    - At 32: lean 1,211 → 1,056 B, multi-datagram 61 % → 6 %.
-    - At 64: lean 2,425 → 2,130 B, but host Budget 35.7 % → 78.7 % with `--tally`, 70.4 % without (planner's rerun on `e81998a`). Cause: per joiner, every changed agent entry is decoded twice and encoded twice, about 4.3 µs each (26-11-04-08).
-    - Lesson for plans: a cost bar must name the 64-client run, not only the 32-client one.
-12. `PLAN-net-12-shared-delta-entries.md` **merged** (`8c64a62`): one content-keyed `RecordDeltaMemo` per snapshot pass, and the raw snapshot built only when sent. Probe (`64a1839`, no `--tally`):
+Measurements:
 
-    | Clients | Budget | Avg tick | Server out | delta_full | delta_lean |
-    |---|---|---|---|---|---|
-    | 64 | 34.2 % (net-11 70.4 %; `--tally` 40.9 %) | 3.42 ms | 82.2 MB | 4,597 B | 2,095 B (2.04 datagrams, 100 % multi-datagram) |
-    | 32 | 8.8 % (bar 8.3 % from an older `--tally` run, accepted as noise) | — | — | 2,347 B (97 % multi) | 1,056 B (6.9 % multi) |
+- Before the series (32 clients, 15 s, `drop`): about 355 KB/s out and 42 KB/s in per client.
+- After net-15 (`c74104c`):
 
-    Against the cheap-host marks (about 25 % VPS, 15 % Pi at 64), 64 clients still needs about a 1.4x cut for a small web host.
+  | Clients | Budget | Parts per tick | Applied at `--loss 5` |
+  |---|---|---|---|
+  | 32 | 8.7 % | 1.41 | 94.9 % |
+  | 64 | 34.8 % | 2.71 (max 8) | 94.8 %, 7.4 % of ticks partial |
 
-    Open nits:
-    - the memo overload duplicates the per-entry dispatch;
-    - `game_host.hpp` includes `record_delta.hpp` for a private parameter;
-    - issues 26-11-04-07 and 26-11-04-09.
-
-    Plan-writing lesson: write probe criteria as "a commit message on the branch", not "the last commit", since the tester commits after the probe.
-13. to 15. Snapshot parts, **ready** as net-13 (codec and intake), net-14 (partial apply) and net-15 (wire switch and probe). Decided with the developer (session 11-04f): a lost part leaves its agents as predicted; a snapshot without a usable base is a delta against empty records. Decided by the planner:
-    - part 0 carries the frame (deployables, flags, rubber, tail), so a tick is used only with part 0;
-    - acks only for complete ticks;
-    - any missing part makes the tick's rounds a lean;
-    - the intake holds 8 ticks.
-
-    After net-15, a low-pair cleanup retires `k_delta_snapshot`. The original item text follows:
-    - each part at most `k_max_whole_payload_bytes` and decodable alone, the client filling a lost part's agents from its newest state;
-    - makes "no fragmented snapshot" hold at any count and closes 26-10-26-03.
-
-    A full's projectile section has no base (its base is usually a lean) and costs about 2.1 KB per full at 64. Most of those rounds are new (Little's law: they live about 43 ms, under one snapshot period), so a per-section base would not help. Parts carry them, or rounds leave snapshots in a design round with the developer.
-16. Remote extrapolation with carried controls (absorbs `carry-remote-presentation.md`). To plan with the developer; it may share net-10's position predictor.
-
-Dropped by the planner (vetoable): roster slot indices on the wire. After record deltas an unchanged u64 id costs nothing, and the key is a varint of the id; only raw snapshots pay the widths (item 6). Per-viewer was split into 3 and 4 because together they span four modules; split, each stays within two.
-
-The muzzle origin stays with `fix-muzzle-and-aim-line.md`.
+  The worst gap under loss is about 200 ms. STATUS "Netcode" has the current per-client bandwidth (about 41 KB/s out at 32).
+- Cheap host: 32 clients fits both marks; 64 needs about 1.4x (VPS) or 2.3x (Pi) less. Where the 64-client tick goes is unmeasured until the host profile runs.
+- Deferred by the planner:
+  - owner-first part packing (negligible at 32, about 90 % instead of 95 % applied at 64 under 5 % loss);
+  - roster slot indices on the wire (an unchanged u64 id costs nothing in a record delta).
+- Plan-writing lessons:
+  - a cost bar names the 64-client run;
+  - write probe criteria as "a commit message on the branch", not "the last commit".
 
 ### Deviation draft for the developer: `guidance/deviation-netcode-exact-sim.md`
 
-`guidance/` is human-owned; the planner drafts, the developer adds the file. It pins the doctrine row of `unbound - netcode.csv` (the info page build checks the pin). Text as of today's code; the netcode series rewrites the Code line as it lands.
+`guidance/` is human-owned; the planner drafts, the developer adds the file. It pins the doctrine row of `unbound - netcode.csv` (the info page build checks the pin).
 
 ```markdown
 # The server runs the exact simulation, not a Bayes filter
@@ -124,13 +131,15 @@ Confirmed by the developer:
 ## Still open from the open-decisions review
 
 For the orchestrator, on the developer's word (not yet done on `main`):
+
 - Delete `docs/issues/low-26-10-01-02-suit-look-taste-decisions.md` (no code link; superseded by the 11-02 armour notes).
 - Delete `guidance/deviation-boom-blaster-push-only.md`; rename `guidance/deviation-dash-energy.md` to `guidance/under-playtest-dash-energy.md`.
-- STATUS "Current versions" names kernel hash `0x8edffd26f269c035`; `kernel_identity_test.cc` pins `0x9742bf7e1e1533fe`.
+- STATUS "Current versions" names kernel hash `0x719ebbdc10effc3b`; `kernel_identity_test.cc` pins `0x4178274220f46938` since muzzle-origin.
 
 For the developer by hand:
+
 - `configs/tester2.server.cfg` line 17 `shockwave_damage_percent = 0` (removed key; gitignored file).
-- Move the collision-tuning draft into `docs/backlog/`. It absorbs 26-10-01-09; delete that issue and its link in `physics/impact_damage.hpp` when its plan lands. The text:
+- Move the collision-tuning draft into `docs/backlog/`. It absorbs 26-10-01-09; delete that issue and its link in `physics/impact_damage.hpp` when its plan lands. `playtest-findings-11-04.md`'s dash item ("dash for light/med too weak") belongs with it. The text:
 
   ```markdown
   # Collision tuning: player/player, player/ground, dash
@@ -153,7 +162,6 @@ For the developer by hand:
 - `MUCH-LATER-proximity-voice-chat.md`, `REDO-BROKEN--add-gamemode-slice-wars.md`, `ZZZ-housekeeping.md`: not asked for now.
 - `watch-git-lock-and-worktrees.md`: a watch item, not work.
 - `FIX-verify-map-editor-js.md`: low issues only.
-- `commands-and-voting.md`: plans 3 and 8 of the series are not ready; the developer decides whether they come next.
-- Fully planned and landed; the developer may delete these drafts:
-  - `fix-match-rules-and-lives.md`, `open-decisions-review.md`, `playtest-findings-10-28.md`;
-  - `improve-the-flags.md` and `some-additional-nits.md` once their plans merge.
+- Fully planned; the developer may delete these drafts:
+  - `fix-muzzle-and-aim-line.md` once the side-view and chaingun plans merge;
+  - `fix-match-rules-and-lives.md`, `open-decisions-review.md`, `playtest-findings-10-28.md`, `improve-the-flags.md`, `some-additional-nits.md`, `commands-and-voting.md` and `carry-remote-presentation.md`, if still present.
