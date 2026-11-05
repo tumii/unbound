@@ -173,6 +173,12 @@ Vec3<double> skiLockLine(Vec3<double> const& normal, Vec3<double> const& up,
     return dot(line, heading) >= 0.0 ? line : -line;
 }
 
+bool skiLockViewOpens(Vec3<double> const& normal, Vec3<double> const& up,
+                      Vec3<double> const& view_forward) {
+    Vec3<double> const line = normalized(cross(up, normal));
+    return std::abs(dot(view_forward, line)) >= k_ski_lock_entry_view_cos;
+}
+
 double skiLockSteer(Vec3<double> const& normal, Vec3<double> const& side_walk) {
     Vec3<double> const out = normalized(Vec3<double>{normal.x, normal.y, 0.0});
     return std::clamp(-dot(side_walk, out), -1.0, 1.0);

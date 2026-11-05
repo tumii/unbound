@@ -461,8 +461,9 @@ struct GameConfig {
     // jetting) thrusts downward; off leaves ski/attach engagement itself
     // untouched.
     bool jet_down_enabled = true;
-    // The ski action (bind_ski, or bind_ski_down) also engages attachment,
-    // so a single key skis and grabs together.
+    // The ski action (bind_ski, or bind_ski_down) with forward held also
+    // engages attachment, so ski and forward ride a wall; ski alone never
+    // attaches.
     bool attach_with_ski = true;
     // A held movement direction into a nearby face engages attachment with
     // no key at all.

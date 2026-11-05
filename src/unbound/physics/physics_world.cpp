@@ -17,6 +17,7 @@
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/rubber_patch.hpp"
 #include "src/unbound/physics/ski_field.hpp"
+#include "src/unbound/physics/ski_step.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -663,7 +664,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
 
     Vec3<Length> const start_feet = toLengthVec(prev.live.body.position);
-    Vec3<double> const up = skiUp(prev);
 
     // The stand surface is the top of the solid interval bearing the body --
     // on a region-free one-layer map that is the terrain, unchanged.
@@ -735,71 +735,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const walk_direction_engaged = dot(walk_direction, walk_direction) > 1e-9;
 
     bool const ski_held = input.controls.ski_held;
-    SkiSurface const ski0 =
-        ski_held ? skiSurface(map, solids, start_feet, volume, up) : SkiSurface{};
-    Vec3<Speed> const ski_tangential0 = prev_v - ski0.normal * dot(prev_v, ski0.normal);
-    Speed const ski_tangential_speed0 = magnitude(ski_tangential0);
-    bool const attach_held =
-        input.controls.attach_held || (prev.live.body.ski_locked && input.intents.jump_pressed);
-    bool const lock_wanted =
-        !constraint.clamped() && attach_held && ski0.found && isSkiLockFace(ski0.normal, up) &&
-        (prev.live.body.ski_locked || ski0.kind == SkiSurfaceKind::k_terrain ||
-         skiLockBoardClearance(map, start_feet, ski0.normal, volume.radiusMm()) >= Length{});
-    bool const effective_skiing =
-        ski0.found &&
-        !(walk_direction_engaged && ski_tangential_speed0 < k_ski_min_speed && !lock_wanted);
-    bool const grounded =
-        walk_grounded || (effective_skiing && ski0.distance <= k_ski_layer + k_ski_layer_ramp);
-    bool const lock = lock_wanted && effective_skiing;
-    if (effective_skiing) normal0 = ski0.normal;
-
-    Vec3<double> ski_heading = prev.live.body.ski_heading;
-    bool ski_steered = false;
-    double lock_steer = 0.0;
-    if (effective_skiing) {
-        bool const moving = ski_tangential_speed0 > k_zero_velocity_threshold;
-        Vec3<double> const velocity_heading = normalized(ski_tangential0);
-        Vec3<double> const kept_heading = normalized(
-            prev.live.body.ski_heading - normal0 * dot(prev.live.body.ski_heading, normal0));
-        if (constraint.clamped()) {
-            double along_sign = dot(prev.live.body.ski_heading, slice_dir) < 0.0 ? -1.0 : 1.0;
-            Speed const slice_speed = dot(ski_tangential0, slice_dir);
-            if (moving && slice_speed != 0.0 * mm / s) {
-                along_sign = slice_speed < 0.0 * mm / s ? -1.0 : 1.0;
-            }
-            if (dir_x != 0.0) along_sign = dir_x;
-            Vec3<double> const along = slice_dir * along_sign;
-            ski_heading = normalized(along - normal0 * dot(along, normal0));
-            ski_steered = walk_direction_engaged;
-        } else {
-            Vec3<double> const walk_on_surface =
-                walk_direction - normal0 * dot(walk_direction, normal0);
-            bool const walk_commands = dot(walk_on_surface, walk_on_surface) > 1e-9;
-            bool const commanded = lock || walk_commands;
-            Vec3<double> const base_heading =
-                (!prev.live.body.skiing || !commanded) && moving ? velocity_heading : kept_heading;
-            std::optional<Vec3<double>> command;
-            bool lock_flip = false;
-            if (lock) {
-                Vec3<double> const level =
-                    skiLockLine(normal0, up, view_forward, base_heading, input.controls.move_back);
-                lock_steer = skiLockSteer(normal0, walk_direction_for(dir_x, 0.0));
-                command = skiLockSteeredLine(level, normal0, up, lock_steer, prev_v);
-                lock_flip = prev.live.body.ski_locked && dot(base_heading, level) < 0.0;
-            } else if (walk_commands) {
-                command = normalized(walk_on_surface);
-            }
-            if (command.has_value()) {
-                ski_heading = !lock_flip && dot(base_heading, base_heading) > 0.5
-                                  ? stepSkiHeading(base_heading, *command, normal0)
-                                  : *command;
-            } else {
-                ski_heading = base_heading;
-            }
-            ski_steered = command.has_value();
-        }
-        ski_steered = ski_steered && dot(ski_heading, ski_heading) > 0.5;
-    }
+    SkiStart const ski = skiTickStart(
+        prev, input,
+        SkiDirections{view_forward, walk_direction, walk_direction_for(dir_x, 0.0), dir_x},
+        constraint, map, solids);
+    bool const effective_skiing = ski.engaged;
+    bool const grounded = walk_grounded || ski.bears;
+    if (effective_skiing) normal0 = ski.surface.normal;
+    Vec3<double> const ski_heading = ski.heading;
+    bool const ski_steered = ski.steered;
 
     // Dash: a direction held plus a jet double-tap within the window is an instant impulse in
     // that direction -- the mapper (input/keymap.hpp) already turned the double-tap into this
@@ -842,12 +786,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const overcharged = isOvercharged(prev);
 
     Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
-    double const ski_bearing =
-        std::clamp(((k_ski_layer + k_ski_layer_ramp - ski0.distance) / k_ski_layer_ramp)
-                       .numerical_value_in(mp_units::one),
-                   0.0, 1.0);
-    double const gravity_bearing =
-        jetting ? 0.0 : (effective_skiing ? ski_bearing : (walk_grounded ? 1.0 : 0.0));
+    double const gravity_bearing = jetting
+                                       ? 0.0
+                                       : (effective_skiing ? skiBearingShare(ski.surface.distance)
+                                                           : (walk_grounded ? 1.0 : 0.0));
     Vec3<Acceleration> const gravity_accel_for_mode =
         gravity_accel - normal0 * (dot(gravity_accel, normal0) * gravity_bearing);
     Vec3<Acceleration> thrust_accel{};
@@ -913,11 +855,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         }
     }
     if (effective_skiing) {
-        movement_accel = normal0 * skiLayerAccel(ski0.distance, dot(prev_v, normal0));
-        if (!ski_steered) {
-            movement_accel =
-                movement_accel + skiOmnidirectionalAccel(prev.spawn.suit_type, prev_v, normal0);
-        }
+        movement_accel = skiMovementAccel(ski, prev.spawn.suit_type, prev_v);
     }
     accel = accel + movement_accel;
 
@@ -937,29 +875,16 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         double const z = v.z.numerical_value_in(mm / s);
         return std::sqrt(x * x + y * y + z * z);
     };
-    double edge_dv_mm_s = 0.0;
-    if (ski_steered) {
-        Vec3<Speed> const before_edge = new_v;
-        new_v = applySkiEdge(new_v, normal0, ski_heading, up, lock && lock_steer >= 0.0);
-        edge_dv_mm_s = magnitude_mm_s(new_v - before_edge);
-    }
     double const layer_dv_mm_s =
         effective_skiing ? magnitude_mm_s(movement_accel * k_physics_tick) : 0.0;
 
-    Speed lock_assist_applied = 0.0 * mm / s;
-    Speed lock_assist_wanted = 0.0 * mm / s;
+    SkiHold const ski_hold =
+        skiHold(ski, new_v, prev.spawn.suit_type, jetting, prev.live.vitals.energy);
+    new_v = ski_hold.velocity;
+    double const edge_dv_mm_s = ski_hold.edge_change_mm_s;
+    Speed const lock_assist_applied = ski_hold.assist_applied;
+    Speed const lock_assist_wanted = ski_hold.assist_wanted;
     Acceleration const lock_thrust = thrustAccel(prev.spawn.suit_type);
-    if (lock && ski_steered && !jetting) {
-        double const full_tick_cost = k_energy_drain_per_second * dt_seconds;
-        double const funded =
-            std::min(1.0, static_cast<double>(prev.live.vitals.energy) / full_tick_cost);
-        lock_assist_wanted =
-            skiLockAssist(new_v, normal0, ski_heading, up, lock_thrust, 1.0).applied;
-        SkiLockAssist const assist =
-            skiLockAssist(new_v, normal0, ski_heading, up, lock_thrust, funded);
-        new_v = assist.velocity;
-        lock_assist_applied = assist.applied;
-    }
 
     // jumpImpulse reads `new_v` (the velocity the impulse is about to land on) so its directional
     // component tops the body up to k_run_top_speed along walk_direction rather than adding on
@@ -1000,13 +925,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         jumps.push_back(decided_jump);
     }
     for (AgentAction const& jump : jumps) {
-        Vec3<double> jump_direction = walk_direction_for(jump.thrust[0], jump.thrust[1]);
-        Vec3<double> const face_h = normalized(Vec3<double>{normal0.x, normal0.y, 0.0});
-        double const into_face = dot(jump_direction, face_h);
-        if (lock && into_face < 0.0) jump_direction = jump_direction - face_h * into_face;
-        Speed const toward_face = dot(new_v, normal0);
-        if (lock && toward_face < 0.0 * mm / s) new_v = new_v - normal0 * toward_face;
-        new_v = new_v + jumpImpulse(prev.spawn.suit_type, new_v, normal0, jump_direction);
+        SkiJumpStart const jump_start =
+            skiLockJump(ski, walk_direction_for(jump.thrust[0], jump.thrust[1]), new_v);
+        new_v = jump_start.velocity;
+        new_v = new_v + jumpImpulse(prev.spawn.suit_type, new_v, normal0, jump_start.direction);
     }
     for (AgentAction const& dash : dashes) {
         Vec3<double> const dash_walk = walk_direction_for(dash.thrust[0], dash.thrust[1]);
@@ -1303,14 +1225,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // unclamped -- free heading has no line to hold the player to.
     if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
 
-    if (lock && ski0.kind != SkiSurfaceKind::k_terrain) {
-        Length const board_clearance =
-            skiLockBoardClearance(map, new_pos, normal0, volume.radiusMm());
-        if (board_clearance < Length{}) {
-            new_pos.z = new_pos.z - board_clearance;
-            if (new_v.z < Speed{}) new_v.z = Speed{};
-        }
-    }
+    SkiMotion const lifted =
+        skiLiftToLockLine(ski, map, volume.radiusMm(), SkiMotion{new_pos, new_v});
+    new_pos = lifted.feet;
+    new_v = lifted.velocity;
 
     // Hard-zero near-stationary velocity so floating-point residue can't
     // linger indefinitely.
@@ -1323,16 +1241,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         new_pos.z.numerical_value_in(mm) <=
             contact1.ground->height_mm.numerical_value_in(mm) + k_ground_epsilon_mm;
     bool const structure_supported_out = classifyFaceSupport(new_pos, volume, solids).supported;
-    SkiSurface const ski1 = ski_held ? skiSurface(map, solids, new_pos, volume, up) : SkiSurface{};
-    bool const skiing_out = effective_skiing && ski1.found;
-    bool const ski_locked_out = lock && !jump_rising_edge && ski1.found &&
-                                isSkiLockFace(ski1.normal, up) && input.controls.attach_held;
-    bool ski_preparing_out = false;
-    if (ski_held && !skiing_out) {
-        SkiSurface const ahead =
-            skiSurfaceWithin(map, solids, new_pos, volume, up, k_ski_prepare_range);
-        ski_preparing_out = ahead.found && dot(new_v, ahead.normal) < 0.0 * mm / s;
-    }
+    SkiEnd const ski_end =
+        skiTickEnd(ski, input, jump_rising_edge, prev.spawn.suit_type, map, solids, new_pos, new_v);
+    bool const skiing_out = ski_end.skiing;
+    bool const ski_locked_out = ski_end.locked;
+    bool const ski_preparing_out = ski_end.preparing;
 
     std::int32_t new_energy = prev.live.vitals.energy;
     std::int32_t new_ski_lock_millis = prev.live.body.ski_lock_drain_millis;
@@ -1906,9 +1819,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                                        // move this forward
     out.spawn.suit_type = prev.spawn.suit_type;
     out.spawn.team_id = prev.spawn.team_id;  // server-owned; the physics never changes it
-    out.live.body.grounded = on_ground_out || structure_supported_out ||
-                             (skiing_out && ski1.distance <= k_ski_layer + k_ski_layer_ramp);
-    out.live.body.ski_normal = skiing_out ? toStoredNormal(ski1.normal) : Vec3<double>{};
+    out.live.body.grounded = on_ground_out || structure_supported_out || ski_end.bears;
+    out.live.body.ski_normal = skiing_out ? toStoredNormal(ski_end.surface.normal) : Vec3<double>{};
     out.live.body.ski_lock_drain_millis = new_ski_lock_millis;
     out.live.body.jet_drain_millis = new_jet_drain_millis;
     out.live.body.jetting = jetting;
