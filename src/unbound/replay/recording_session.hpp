@@ -81,6 +81,16 @@ class RecordingSession {
     /// \throws std::runtime_error when a file it opens cannot be created; wanted is then false.
     void beginMap(std::string const& map_stem, std::int64_t now_unix_s);
 
+    /// \brief Begins `map_stem` anew, the same stem included: a world rebuilt on the same map
+    ///   (restart, mode change) is a new map recording.
+    /// \detail Before any map has begun it is exactly beginMap. After one, it ends the current map
+    ///   as beginMap's change of stem does (the open file is closed, not counted as a save; the
+    ///   ring is cleared; the live buffer is cleared as clearLive, so liveReader() is nullptr until
+    ///   the next world key), sets the stem and its start stamp (`now_unix_s`, the live reader's
+    ///   header), and opens a new file when recording is wanted.
+    /// \throws std::runtime_error when the file it opens cannot be created; wanted is then false.
+    void restartMap(std::string const& map_stem, std::int64_t now_unix_s);
+
     /// \brief Starts recording at `fidelity` (settings.fidelity when unset) and returns the new
     ///   file's name; while already recording, returns the open file's name and changes nothing.
     /// \pre beginMap was called.
@@ -144,6 +154,10 @@ class RecordingSession {
     ///   buffer at recording time 0; in the client role it has already begun its first tick, like
     ///   a fresh ring recorder) and no live reader. Nothing when `settings.live_buffer` is off.
     void clearLive();
+    /// \brief How many times the live buffer was emptied since construction: each clearLive call,
+    ///   including the ones beginMap (on a change of stem) and restartMap (after the first map)
+    ///   make. Always 0 when `settings.live_buffer` is off.
+    [[nodiscard]] std::uint64_t liveClears() const;
 
    private:
     struct OpenFile {
@@ -184,6 +198,7 @@ class RecordingSession {
     std::optional<Recorder> m_live_recorder;
     std::vector<Record> m_live_pending;
     std::optional<ReplayReader> m_live_reader;
+    std::uint64_t m_live_clears = 0;
     std::uint32_t m_saves = 0;
     std::string m_last_saved;
 };
