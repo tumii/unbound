@@ -745,6 +745,25 @@ cc_test(
 )
 
 cc_test(
+    name = "side_view_aim_test",
+    srcs = ["side_view_aim_test.cc"],
+    deps = [
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:hold_table",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "weapon_aim_test",
     srcs = ["weapon_aim_test.cc"],
     deps = [
