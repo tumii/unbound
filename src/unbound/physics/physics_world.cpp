@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/authored_actions.hpp"
 #include "src/unbound/physics/body_contacts.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -503,112 +504,6 @@ MagazineTick stepMagazine(weapon::WeaponDescription const& spec, std::uint8_t ro
     bool const can_fire = next_rounds > 0 && next_reload == 0 * ns;
     return {next_rounds, next_reload, can_fire};
 }
-
-namespace {
-
-/// \brief `state` with its vitals' energy replaced by `energy` -- the running state an in-time
-///   gate reads after this tick's late actions have spent energy.
-PlayerState withEnergy(PlayerState state, std::int32_t energy) {
-    state.live.vitals.energy = energy;
-    return state;
-}
-
-/// \brief One apply-mode step's authored action list: hands step() each kind's late actions (in
-///   tick order) and its first in-time action, in step()'s own evaluation order, records the ones
-///   step() performs, in that order, and the ones it refuses. Inert (`applying()` false) for a
-///   deciding step.
-class AuthoredActions {
-   public:
-    AuthoredActions(std::vector<AgentAction> const* actions, TickPoint now, std::uint64_t agent_id)
-        : m_actions(actions),
-          m_now(now),
-          m_agent_id(agent_id),
-          m_taken(actions != nullptr ? actions->size() : 0, false) {}
-
-    /// \brief Whether this step applies an authored list.
-    [[nodiscard]] bool applying() const { return m_actions != nullptr; }
-
-    /// \brief Every untaken late action whose kind is `kind` or `other_kind`, now taken, ordered
-    ///   by tick (list order among equal ticks); empty for a deciding step.
-    std::vector<AgentAction const*> takeLate(ActionKind kind, ActionKind other_kind) {
-        std::vector<AgentAction const*> late_actions;
-        if (m_actions == nullptr) return late_actions;
-        for (std::size_t i = 0; i < m_actions->size(); ++i) {
-            AgentAction const& action = (*m_actions)[i];
-            if (m_taken[i] || !late(action)) continue;
-            if (action.kind != kind && action.kind != other_kind) continue;
-            m_taken[i] = true;
-            late_actions.push_back(&action);
-        }
-        std::ranges::stable_sort(late_actions, [](AgentAction const* a, AgentAction const* b) {
-            return a->tick < b->tick;
-        });
-        return late_actions;
-    }
-
-    /// \brief `takeLate(kind, kind)`.
-    std::vector<AgentAction const*> takeLate(ActionKind kind) { return takeLate(kind, kind); }
-
-    /// \brief The first untaken in-time action of `kind`, now taken; nullptr when there is none
-    ///   (always, for a deciding step).
-    AgentAction const* takeInTime(ActionKind kind) {
-        if (m_actions == nullptr) return nullptr;
-        for (std::size_t i = 0; i < m_actions->size(); ++i) {
-            AgentAction const& action = (*m_actions)[i];
-            if (m_taken[i] || action.kind != kind || late(action)) continue;
-            m_taken[i] = true;
-            return &action;
-        }
-        return nullptr;
-    }
-
-    /// \brief Whether `action` is late: authored for a tick before the one being produced.
-    [[nodiscard]] bool late(AgentAction const& action) const { return action.tick < m_now; }
-
-    /// \brief How long ago `action`'s tick lies (0 for nullptr or an in-time action).
-    [[nodiscard]] NanosecondI64 lagOf(AgentAction const* action) const {
-        return action != nullptr ? NanosecondI64{m_now - action->tick} : fromNanos(0);
-    }
-
-    /// \brief Records `action` as performed when `passes`, else refuses it `k_gate_closed`;
-    ///   returns `passes` (false for nullptr, which records nothing).
-    bool admit(AgentAction const* action, bool passes) {
-        if (action == nullptr) return false;
-        if (passes) {
-            m_performed.push_back(*action);
-        } else {
-            m_rejected.push_back(
-                RejectedAction{m_agent_id, action->seq, ActionRejectReason::k_gate_closed});
-        }
-        return passes;
-    }
-
-    /// \brief The performed actions, in the order they were admitted.
-    [[nodiscard]] std::vector<AgentAction> const& performed() const { return m_performed; }
-
-    /// \brief Refuses every action never taken (a second in-time action of a kind, a release of
-    ///   the wrong arm item) `k_gate_closed`, then returns every refusal.
-    std::vector<RejectedAction> refuseRest() {
-        if (m_actions != nullptr) {
-            for (std::size_t i = 0; i < m_actions->size(); ++i) {
-                if (m_taken[i]) continue;
-                m_rejected.push_back(RejectedAction{m_agent_id, (*m_actions)[i].seq,
-                                                    ActionRejectReason::k_gate_closed});
-            }
-        }
-        return m_rejected;
-    }
-
-   private:
-    std::vector<AgentAction> const* m_actions;
-    TickPoint m_now;
-    std::uint64_t m_agent_id;
-    std::vector<bool> m_taken;
-    std::vector<AgentAction> m_performed;
-    std::vector<RejectedAction> m_rejected;
-};
-
-}  // namespace
 
 PlayerInputState heldInput(PlayerInputState const& input) {
     PlayerInputState held;
