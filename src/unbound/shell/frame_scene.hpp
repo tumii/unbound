@@ -45,6 +45,9 @@ struct FrameSceneInput {
     std::int64_t tick_wall_ns = k_physics_tick_ns;
 
     Slice slice;
+    /// The plane of the movement constraint the drawn world steps under, `nullopt` in a
+    /// free-heading world; copied to `FrameScene::aim_clamp`.
+    std::optional<Slice> aim_clamp;
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
     /// Whether `camera_override` is set (see `FrameScene::fly_active`); the caller sets both.
@@ -135,7 +138,8 @@ struct FrameSceneInput {
     double pose_frac = 0.0;
 };
 
-/// \brief Builds the world-facing part of a `FrameScene` from `input`: timing and camera fields
+/// \brief Builds the world-facing part of a `FrameScene` from `input`: timing, camera and
+/// `aim_clamp` fields
 ///   copied straight through, the ego/follow-target/bots sub-tick blended by `input.agent_frac`,
 ///   and each bot resolved to a `RenderAgent` against `input.roster`. Every `FrameScene` field this
 ///   function does not list on `FrameSceneInput` is left default-constructed, except `pose_ns`:

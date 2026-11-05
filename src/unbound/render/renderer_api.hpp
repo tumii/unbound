@@ -286,6 +286,12 @@ struct FrameScene {
     std::int64_t pose_ns = 0;
 
     Slice slice;
+    /// The plane of the movement constraint the drawn world steps under
+    /// (`SessionView::constraint.plane`), `nullopt` in a free-heading world. Every aim the
+    /// renderers pose (`weaponAim`, `weaponAimOf`, `weaponAimForLook`) takes it, so steep aims in
+    /// a clamped world stay in the slice exactly as the simulation poses them. Not the drawn
+    /// slice: `slice` is set in every session.
+    std::optional<Slice> aim_clamp;
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
     /// How every suit body draws this frame (`graphics` config `suit_model`, applied live).
