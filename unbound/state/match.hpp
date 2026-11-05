@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <vector>
 
 #include "unbound/common/units.hpp"
@@ -39,13 +40,17 @@ struct MatchState {
     std::size_t auto_join_parity = 0;             ///< chooseAutoTeam's full-tie cursor
     std::vector<std::uint64_t> queue;             ///< the ladder, front first (humans only)
     std::vector<std::uint64_t> eliminated;        ///< out of the current round
-    bool match_over = false;         ///< the current intermission ends the match, not the round
-    std::uint64_t match_winner = 0;  ///< stays at the ladder's front when it rotates
+    bool match_over = false;  ///< the current intermission ends the match, not the round
+    /// The agent that won the match the current intermission ends, kept at the ladder's front when
+    /// it rotates; nullopt when nobody won (a draw, an abandoned match, no match decided yet).
+    /// Agent 0 (k_ego_agent_id) is a valid winner.
+    std::optional<std::uint64_t> match_winner;
     TickPoint map_start_tick = tickFromNanos(0);        ///< the tick the current map began
     std::uint32_t matches_played = 0;                   ///< matches (duel sets) finished this map
     std::map<std::uint64_t, std::uint32_t> match_wins;  ///< agent id -> matches won this map
     bool map_over = false;                              ///< the current intermission ends the map
-    std::uint64_t map_winner = 0;                       ///< the agent that won the map just ended
+    /// The agent that won the map just ended; nullopt when nobody did. Agent 0 is a valid winner.
+    std::optional<std::uint64_t> map_winner;
     bool map_deciding = false;                   ///< mapVerdict asked to play the current set out
     std::vector<std::uint8_t> zone_owners;       ///< one per map zone, map order
     bool slice_wars_active = false;              ///< k_slice_wars on a valid layout

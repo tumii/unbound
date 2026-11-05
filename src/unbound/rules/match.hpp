@@ -390,16 +390,18 @@ struct ReadyTally {
 
 /// \brief The verdict on a map: decided with a winner, or play the current set out.
 struct MapVerdict {
-    bool play_out = false;     ///< the tied leaders are all current duelists
-    std::uint64_t winner = 0;  ///< meaningful when !play_out (0 = nobody: no candidates)
+    bool play_out = false;                ///< the tied leaders are all current duelists
+    std::optional<std::uint64_t> winner;  ///< nullopt for a play-out and when there are no
+                                          ///< candidates; agent 0 is a valid winner
 };
 
 /// \brief Who wins the map now.
 /// \detail Candidates: every agent in `match_wins` plus every ladder entrant (0 wins when
 ///   absent). Leaders: the candidates with the most wins. One leader -> it wins. Several, all
-///   among the first team_count ladder entries (the current duelists) -> play_out. Otherwise
-///   the leader with the lowest ladder index wins; leaders not on the ladder rank after every
-///   entrant, lower agent id first. No candidates -> winner 0. Pure.
+///   among the first team_count ladder entries (the current duelists) -> play_out, no winner.
+///   Otherwise the leader with the lowest ladder index wins; leaders not on the ladder rank after
+///   every entrant, lower agent id first. No candidates -> no winner (nullopt). Agent 0 is an agent
+///   like any other. Pure.
 [[nodiscard]] MapVerdict mapVerdict(MatchState const& match);
 
 }  // namespace unbound
