@@ -131,25 +131,25 @@ struct WorldStepTiming {
 ///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
 ///   in its action, aimed at `effectiveAimTarget(post-step agent, controls.aim_target)`: a
 ///   `k_fire` takes `first_projectile_id = (agent_id << 32) | projectiles_spawned` and then
-///   `fireLaunchBasis` of the post-step agent toward it with that id (so the barrel of a two-muzzle
-///   weapon follows the spawn count), and spawns `pellets` rounds with `spawnFromBasis`
-///   (FireEvent tick = the action's tick); a projectile `k_arm_throw` takes `throwLaunchBasis` and
-///   the next id; a flag `k_arm_throw` takes `flagThrowLaunchBasis` (no projectile id: the flag
-///   round's id is `flagProjectileId`); a placement `k_arm_throw` takes `placementLaunchBasis` with
-///   the agent's view yaw (centre = `basis.origin`, yaw = `basis.yaw`) -- on the decide and the
-///   apply path alike, a placement whose `basis.origin` is `placementBlocked` (replaced_owner =
-///   the placer for a protector, else empty; physics/deployable_step.hpp) against this tick's
-///   deployables places nothing, destroys nothing (not even the placer's own protector), and
-///   refunds one arm pouch slot: the placer's `arm.items_ready` becomes `min(items_ready + 1,
-///   armCapacity(suit, arm.item))`; the `k_arm_throw` action still lands in
-///   `events_out->actions` (the server re-decides it), and the arm cooldown and
-///   `refill_remaining_ns` stay as the charge commit set them; an unblocked protector placement
-///   first destroys the placer's live protector, then appends the new one; a `k_grapple_cast` takes
-///   `grappleLaunchBasis` and launches a flying hook from `basis.origin` with
-///   `hookLaunchVelocity` (physics/grapple.hpp); a late cast's hook is caught up to the produced
-///   tick by one `advanceGrappleHook` per tick of lateness. After a
-///   spawn `projectiles_spawned = low32(first_projectile_id) + rounds spawned`.
-///   A deciding agent's `k_fire` is launched toward `ballisticAimTarget(...)` of its aim point
+///   `tickStartLaunchBasis(agent, fireLaunchBasis(post-step agent, ...))` toward it with that id
+///   (so the barrel of a two-muzzle weapon follows the spawn count), and spawns `pellets` rounds
+///   with `spawnFromBasis` (FireEvent tick = the action's tick); a projectile `k_arm_throw` takes
+///   `tickStartLaunchBasis` of `throwLaunchBasis` and the next id; a flag `k_arm_throw` takes
+///   `tickStartLaunchBasis` of `flagThrowLaunchBasis` (no projectile id: the flag round's id is
+///   `flagProjectileId`); a placement `k_arm_throw` takes `placementLaunchBasis` with the agent's
+///   view yaw (centre = `basis.origin`, yaw = `basis.yaw`) -- on the decide and the apply path
+///   alike, a placement whose `basis.origin` is `placementBlocked` (replaced_owner = the placer for
+///   a protector, else empty; physics/deployable_step.hpp) against this tick's deployables places
+///   nothing, destroys nothing (not even the placer's own protector), and refunds one arm pouch
+///   slot: the placer's `arm.items_ready` becomes `min(items_ready + 1, armCapacity(suit,
+///   arm.item))`; the `k_arm_throw` action still lands in `events_out->actions` (the server
+///   re-decides it), and the arm cooldown and `refill_remaining_ns` stay as the charge commit set
+///   them; an unblocked protector placement first destroys the placer's live protector, then
+///   appends the new one; a `k_grapple_cast` takes `grappleLaunchBasis` and launches a flying hook
+///   from `basis.origin` with `hookLaunchVelocity` (physics/grapple.hpp); a late cast's hook is
+///   caught up to the produced tick by one `advanceGrappleHook` per tick of lateness. After a spawn
+///   `projectiles_spawned = low32(first_projectile_id) + rounds spawned`. A deciding agent's
+///   `k_fire` is launched toward `ballisticAimTarget(...)` of its aim point
 ///   (physics/ballistic_aim.hpp); an authored `k_fire` keeps its own basis.
 ///   `events_out->actions` receives every performed action (bases and ids filled), per agent in
 ///   agent order.

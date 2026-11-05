@@ -63,11 +63,12 @@ std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAct
     Vec3Point<ExactLength> const aim = action.basis.aim_target;
     LaunchBasis server;
     if (action.kind == ActionKind::k_fire) {
-        server = fireLaunchBasis(viewer, aim, action.first_projectile_id);
+        server =
+            tickStartLaunchBasis(viewer, fireLaunchBasis(viewer, aim, action.first_projectile_id));
     } else if (action.kind == ActionKind::k_grapple_cast) {
         server = grappleLaunchBasis(viewer, aim);
     } else if (author.live.arm.item == ArmItem::k_flag) {
-        server = flagThrowLaunchBasis(viewer, aim);
+        server = tickStartLaunchBasis(viewer, flagThrowLaunchBasis(viewer, aim));
     } else if (armPlaces(author.live.arm.item, author.spawn.arm_weapon)) {
         DeployableKind const kind =
             author.live.arm.item == ArmItem::k_protector_turret ? DeployableKind::k_protector_turret
@@ -75,7 +76,7 @@ std::optional<ActionRejectReason> judgeBasis(PlayerState const& author, AgentAct
                                                                 : DeployableKind::k_mine;
         server = placementLaunchBasis(viewer, aim, action.basis.yaw, map, kind);
     } else {
-        server = throwLaunchBasis(viewer, aim);
+        server = tickStartLaunchBasis(viewer, throwLaunchBasis(viewer, aim));
     }
     double const origin_offset_mm =
         differenceNorm(toMillimeters(action.basis.origin.x), toMillimeters(action.basis.origin.y),

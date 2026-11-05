@@ -744,8 +744,9 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 /// \pre `state.spawn.suit_type` valid (see suit::describe); pellet_index <
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
 ///   The returned state's `spawn_timestamp` is `spawn_tick`.
+/// \detail The origin is `state`'s own pose point; `tickStartLaunchBasis` is not applied
+///   (stepWorld applies it).
 /// \todo ISSUE 26-07-18-01 Weapon trajectory prediction overlay (hold a button)
-/// \todo ISSUE 26-09-03-22 Fired projectile does not start at the muzzle while moving
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
                                      TickPoint spawn_tick, std::size_t pellet_index = 0);
 
@@ -761,7 +762,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   rounded to whole mm/s per axis (the bound in `spawnFromBasis`'s `\detail`) -- the
 ///   arm never touches the hand weapon's own firing properties. `owner`/`owner_team` are
 ///   `state.spawn.agent_id`/`state.spawn.team_id`, `id` is `first_projectile_id`, and `weapon` is
-///   `state.spawn.arm_weapon`, whose row decides the direct-hit and splash yield.
+///   `state.spawn.arm_weapon`, whose row decides the direct-hit and splash yield. The origin is
+///   `state`'s own pose point; `tickStartLaunchBasis` is not applied (stepWorld applies it).
 /// \pre `weapon::projectile(state.spawn.arm_weapon) != weapon::ProjectileType::k_none` (the
 ///   returned projectile's helpers assert on a body-less weapon; `AgentSpawn::arm_weapon`'s legal
 ///   set guarantees it whenever `arm_item == k_grenade`); `state.spawn.suit_type` valid (see
