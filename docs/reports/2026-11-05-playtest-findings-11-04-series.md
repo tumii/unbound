@@ -12,7 +12,7 @@ Plans: PLAN-unique-round-ids, PLAN-settled-mine-linger (lane A, in that order); 
 
 ## Open points (O)
 
-- O1: Issue 26-11-05-11: decide whether go-live clears warmup deployables (then the pouch is full) or keeps them and the trimmed pouch.
+- O1: Issue 26-11-05-11: answered by the developer: go-live clears everything warmup produced (deployables, scores, stats); the issue now carries that decision for a plan.
 
 ## Plans
 

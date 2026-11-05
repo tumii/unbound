@@ -774,7 +774,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 
 - P-MOD-56 Go-live respawn (two machines; first `./play --host` + `./play --connect <ip>`, then `./play --serve` on one machine with two `./play --connect`; `game_mode = duel`, `warmup_s = 5`, `respawn_delay_s = 3`, then again with `game_mode = tdm`, `bots = 2`):
   - In warmup, shoot each other: damage lands and a kill kills (dedicated included).
-  - Type `/ready` on both: after 3, 2, 1, everyone (bots too) stands in a fresh spawn orb at their pick for about 3 s with full health and shield, then plays on. The first kill of the live round scores, on both hosts. A player who laid mines in warmup keeps them and starts short by that many (issue 26-11-05-11).
+  - Type `/ready` on both: after 3, 2, 1, everyone (bots too) stands in a fresh spawn orb at their pick for about 3 s with full health and shield, then plays on. The first kill of the live round scores, on both hosts. Known and expected until issue 26-11-05-11 lands: warmup mines stay into live and their owner starts short by that many.
   - Wrong: a body keeps its warmup damage or position into live; a player stays bodiless; a body that cannot hit or be hit in live; a joiner's view jumps without the respawn feel (camera correction slide instead of a cut).
   - Over-corrected: a respawn at a later round start or mid-live.
 

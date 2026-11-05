@@ -217,7 +217,7 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     }
 }
 
-// ISSUE 26-11-05-11 A mine-layer's go-live pouch is trimmed by its live warmup deployables
+// ISSUE 26-11-05-11 Going live from warmup does not clear what warmup left behind
 void GameHost::respawnForLive() {
     std::vector<std::uint64_t> ids;
     ids.reserve(m_server.state().agents.size());
