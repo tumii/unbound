@@ -645,16 +645,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // here, and the app's join funnel (team -> loadout -> spawn) is what builds
     // the first body. Nothing else may.
     server.assignSpectator(k_ego_agent_id);
-    std::uint64_t last_processed_request_id = 0;
+    RequestCursor respawn_cursor;
     // The session's current movement mode, driven by the constraint_buffer
     // channel below and re-pointed by each accepted respawn. Starts clamped to
     // the initial slice until the app requests otherwise.
     MovementConstraint session_constraint = clampedTo(initial_slice);
-    std::uint64_t last_constraint_request_id = 0;
-    std::uint64_t last_identity_request_id = 0;
-    std::uint64_t last_team_request_id = 0;
-    std::uint64_t last_suicide_request_id = 0;
-    std::uint64_t last_spawn_release_request_id = 0;
+    RequestCursor constraint_cursor;
+    RequestCursor identity_cursor;
+    RequestCursor team_cursor;
+    RequestCursor suicide_cursor;
+    RequestCursor spawn_release_cursor;
     app::LocalDeathTracker local_death;
     // The ego's accepted team, mirrored from the server: the session's own
     // read of the choice (and the spectator sentinel) between ticks. Starts
@@ -670,8 +670,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         return session_team == k_spectator_team && watching_by_choice ? ui::BodilessKind::k_watching
                                                                       : ui::BodilessKind::k_owed;
     };
-    std::uint64_t last_chat_request_id = 0;
-    std::uint64_t last_voice_request_id = 0;
+    RequestCursor chat_cursor;
+    RequestCursor voice_cursor;
     std::vector<PendingCommand> pending_commands;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -887,36 +887,33 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             continue;
         }
         loops_silenced_for_pause = false;
-        RespawnRequest const respawn = respawn_buffer->read();
         // A spectator has no body: swallow the request before it reaches
         // respawnLocalEgo, whose precondition excludes a spectator. A reserve_only
         // request (the M-while-alive re-pick) is swallowed the same way: local
         // play has nobody else to reserve against and no reservation state of
         // its own to update, so it is a no-op here by construction.
         // A tutorial's world must survive: its requests are spawn picks for the tutor.
-        if (respawn.request_id != last_processed_request_id && tutorial.director != nullptr) {
-            last_processed_request_id = respawn.request_id;
-            tutorial.director->notePick(
-                static_cast<double>(toMillimeters(respawn.initial_state.live.body.position.x)),
-                static_cast<double>(toMillimeters(respawn.initial_state.live.body.position.y)),
-                respawn.loadout);
-        } else if (respawn.request_id != last_processed_request_id &&
-                   (session_team == k_spectator_team || respawn.reserve_only)) {
-            last_processed_request_id = respawn.request_id;
-        } else if (respawn.request_id != last_processed_request_id) {
-            last_processed_request_id = respawn.request_id;
-            last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
-            // ISSUE 26-11-03-18 bots never respawn: only the ego's request is served here.
-            // Clamped re-points at the freshly picked slice, unclamped stays
-            // unclamped so a third-person player respawns still free-heading.
-            MovementConstraint const constraint =
-                session_constraint.clamped() ? clampedTo(respawn.slice) : freeHeading();
-            if (std::optional<SpawnRefusal> const refusal =
-                    app::respawnLocalEgo(server, respawn, constraint, bot_spawn_hold)) {
-                local_server_line(spawnRefusalLine(*refusal));
+        if (std::optional<RespawnRequest> const respawn = respawn_cursor.take(respawn_buffer)) {
+            if (tutorial.director != nullptr) {
+                tutorial.director->notePick(
+                    static_cast<double>(toMillimeters(respawn->initial_state.live.body.position.x)),
+                    static_cast<double>(toMillimeters(respawn->initial_state.live.body.position.y)),
+                    respawn->loadout);
+            } else if (session_team == k_spectator_team || respawn->reserve_only) {
             } else {
-                session_constraint = constraint;
-                if (k_networked) client->setConstraintOverride(session_constraint);
+                last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
+                // ISSUE 26-11-03-18 bots never respawn: only the ego's request is served here.
+                // Clamped re-points at the freshly picked slice, unclamped stays
+                // unclamped so a third-person player respawns still free-heading.
+                MovementConstraint const constraint =
+                    session_constraint.clamped() ? clampedTo(respawn->slice) : freeHeading();
+                if (std::optional<SpawnRefusal> const refusal =
+                        app::respawnLocalEgo(server, *respawn, constraint, bot_spawn_hold)) {
+                    local_server_line(spawnRefusalLine(*refusal));
+                } else {
+                    session_constraint = constraint;
+                    if (k_networked) client->setConstraintOverride(session_constraint);
+                }
             }
         }
 
@@ -924,10 +921,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // at the loop top -- between ticks, never mid-step -- exactly like the
         // respawn request above. Latest-wins: intermediate flips inside one
         // physics period collapse to the final one.
-        ConstraintRequest const constraint_request = constraint_buffer->read();
-        if (constraint_request.request_id != last_constraint_request_id) {
-            last_constraint_request_id = constraint_request.request_id;
-            session_constraint = constraint_request.constraint;
+        if (std::optional<ConstraintRequest> const constraint_request =
+                constraint_cursor.take(constraint_buffer)) {
+            session_constraint = constraint_request->constraint;
             server.setConstraint(session_constraint);
             if (k_networked) client->setConstraintOverride(session_constraint);
         }
@@ -935,21 +931,19 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // Team pick, applied between ticks like the constraint above: local
         // play is its own authority, so the GameServer validates and applies it
         // directly. A predicted client picks it up from the next snapshot.
-        TeamRequest const team_request = team_buffer->read();
-        if (team_request.request_id != 0 && team_request.request_id != last_team_request_id) {
-            last_team_request_id = team_request.request_id;
-            bool const forfeiting = team_request.spectate && server.isDuelist(k_ego_agent_id);
-            if (!forfeiting) watching_by_choice = team_request.spectate;
+        if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
+            bool const forfeiting = team_request->spectate && server.isDuelist(k_ego_agent_id);
+            if (!forfeiting) watching_by_choice = team_request->spectate;
             if (forfeiting) {
                 if (!server.forfeit(k_ego_agent_id)) {
                     local_server_line(std::string(k_forfeit_refused_line));
                 }
-            } else if (team_request.spectate) {
+            } else if (team_request->spectate) {
                 server.assignSpectator(k_ego_agent_id);
-            } else if (team_request.auto_pick) {
+            } else if (team_request->auto_pick) {
                 (void)server.assignAutoTeam(k_ego_agent_id);
             } else {
-                (void)server.assignTeam(k_ego_agent_id, team_request.team_id);
+                (void)server.assignTeam(k_ego_agent_id, team_request->team_id);
             }
             session_team = server.teamOf(k_ego_agent_id);
         }
@@ -957,21 +951,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // Suicide ("die and re-pick"): local play is its own authority, so the
         // kill goes straight into the GameServer and lands on the next tick
         // through the ordinary death path.
-        SuicideRequest const suicide_request = suicide_buffer->read();
-        if (suicide_request.request_id != 0 &&
-            suicide_request.request_id != last_suicide_request_id) {
-            last_suicide_request_id = suicide_request.request_id;
+        if (std::optional<SuicideRequest> const suicide_request =
+                suicide_cursor.take(suicide_buffer)) {
             if (server.killAgent(k_ego_agent_id)) local_death.ego_suicide_requested = true;
         }
 
         // SPAWN NOW: local play is its own authority, so the release goes straight
         // into the GameServer, between ticks.
-        if (spawn_release_buffer != nullptr) {
-            SpawnReleaseRequest const release = spawn_release_buffer->read();
-            if (release.request_id != 0 && release.request_id != last_spawn_release_request_id) {
-                last_spawn_release_request_id = release.request_id;
-                (void)server.releaseSpawnHold(k_ego_agent_id);
-            }
+        if (std::optional<SpawnReleaseRequest> const release =
+                spawn_release_cursor.take(spawn_release_buffer)) {
+            (void)server.releaseSpawnHold(k_ego_agent_id);
         }
 
         // Chat / server commands: local play is its own server, so a plain line takes the same
@@ -979,9 +968,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // always a recipient of its own line); a line `isChatCommand` accepts is a command (server/
         // chat_commands.hpp), answered privately -- which, for local play, is simply "shown to
         // the overlay" too, since the ego is the only viewer there is to keep private from.
-        ChatRequest const chat_request = chat_buffer->read();
-        if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
-            last_chat_request_id = chat_request.request_id;
+        if (std::optional<ChatRequest> const chat_request = chat_cursor.take(chat_buffer)) {
             std::vector<CommandPlayer> const players = localCommandPlayers(server);
             CommandContext const context{map_catalog.listed,
                                          map_catalog.all,
@@ -991,7 +978,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                          bot_roster.size(),
                                          mapHostsSliceWars(*active_map)};
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
-                server, k_ego_agent_id, chat_request.scope, chat_request.text, context);
+                server, k_ego_agent_id, chat_request->scope, chat_request->text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {
                 publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             } else if (auto* reply = std::get_if<CommandReply>(&result)) {
@@ -1026,25 +1013,20 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             }
         }
 
-        if (voice_buffer != nullptr) {
-            VoiceRequest const voice_request = voice_buffer->read();
-            if (voice_request.request_id != 0 &&
-                voice_request.request_id != last_voice_request_id) {
-                last_voice_request_id = voice_request.request_id;
-                // ISSUE 26-10-25-14 Local-play voice delivery in the physics thread has no test
-                // seam
-                GameServer::VoiceAdmission const admission =
-                    server.admitVoiceCall(k_ego_agent_id, voice_request.call);
-                if (admission.kind == GameServer::VoiceAdmissionKind::k_said) {
-                    VoiceDelivery const delivery{k_ego_agent_id, voice_request.call};
-                    publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring, &session_view);
-                    sound_queue->push(
-                        voiceLineSound(delivery, server.state().agents, nowNs(), sound_epoch_ns));
-                } else if (admission.kind == GameServer::VoiceAdmissionKind::k_rate_limited) {
-                    publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
-                                             GameServer::voiceBlockedLine(admission.wait_ns)},
-                                    nowNs(), &chat_ring, &session_view);
-                }
+        if (std::optional<VoiceRequest> const voice_request = voice_cursor.take(voice_buffer)) {
+            // ISSUE 26-10-25-14 Local-play voice delivery in the physics thread has no test
+            // seam
+            GameServer::VoiceAdmission const admission =
+                server.admitVoiceCall(k_ego_agent_id, voice_request->call);
+            if (admission.kind == GameServer::VoiceAdmissionKind::k_said) {
+                VoiceDelivery const delivery{k_ego_agent_id, voice_request->call};
+                publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring, &session_view);
+                sound_queue->push(
+                    voiceLineSound(delivery, server.state().agents, nowNs(), sound_epoch_ns));
+            } else if (admission.kind == GameServer::VoiceAdmissionKind::k_rate_limited) {
+                publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
+                                         GameServer::voiceBlockedLine(admission.wait_ns)},
+                                nowNs(), &chat_ring, &session_view);
             }
         }
 
@@ -1054,11 +1036,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 
         // Live identity edit (config menu): re-publish the roster tag so the
         // scoreboard/nameplates pick up the new name/color with no restart.
-        IdentityRequest const identity_request = identity_buffer->read();
-        if (identity_request.request_id != 0 &&
-            identity_request.request_id != last_identity_request_id) {
-            last_identity_request_id = identity_request.request_id;
-            local_identity = identity_request.identity;
+        if (std::optional<IdentityRequest> const identity_request =
+                identity_cursor.take(identity_buffer)) {
+            local_identity = identity_request->identity;
             publish_local_tag();
         }
 
