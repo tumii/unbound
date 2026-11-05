@@ -2,9 +2,9 @@
 # The melee slot's second weapon -- same range/arc/swing/cooldown as the blade, but drawn in
 # unbound/common/weapon/projectile_palette.hpp's k_shock_hue cyan (render/visuals.hpp's
 # meleeBladeColor) instead of the blade's white, both for the blade box itself and the swing's own
-# fading trail slabs. Ego (light, team 1) equips the shock lance in its melee slot (`--weapons
-# shock_lance`); agent 1 (light, team 2, a valid melee target -- damageLands needs a different team)
-# stands 1500mm ahead, inside the lance's own 2500mm range (unbound/common/weapon/melee_table.hpp).
+# fading trail slabs. Ego (light, team 1) equips the shock baton in its melee slot (`--weapons
+# shock_baton`); agent 1 (light, team 2, a valid melee target -- damageLands needs a different team)
+# stands 1500mm ahead, inside the baton's own 2500mm range (unbound/common/weapon/melee_table.hpp).
 # The ego aims
 # at agent 1 the whole scene (`aim_at:1@0`, so the swing plane and blade both orient toward it) and
 # commits a swing at 100ms (`fire@100`, current_slot 0 is the melee slot already, same as
@@ -20,12 +20,12 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/shock_lance_a}"
+out="${1:-/tmp/unbound_sv/shock_baton_a}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --map flat \
     --suit light --ego-team 1 \
-    --weapons shock_lance \
+    --weapons shock_baton \
     --agent "suit=light,team=2,x=1500,y=0" \
     --do "aim_at:1@0,fire@100" \
     --camera side \

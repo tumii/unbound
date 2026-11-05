@@ -194,7 +194,7 @@ std::optional<ui::TutorialPopupKind> boothPopup(Booth const& booth) {
     if (booth.kind == BoothKind::k_weapon && w == weapon::WeaponType::k_boom_blaster) {
         return ui::TutorialPopupKind::k_boom_blaster;
     }
-    if (w == weapon::WeaponType::k_shock_lance) return ui::TutorialPopupKind::k_shock_payload;
+    if (w == weapon::WeaponType::k_shock_baton) return ui::TutorialPopupKind::k_shock_payload;
     if (weapon::isArmThrowable(w)) {
         if (weapon::payload(w) == weapon::PayloadType::k_shock) {
             return ui::TutorialPopupKind::k_shock_payload;

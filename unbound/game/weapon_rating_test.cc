@@ -195,7 +195,7 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
     std::array<weapon::WeaponType, 11> const exempt = {
         weapon::WeaponType::k_melee,
-        weapon::WeaponType::k_shock_lance,
+        weapon::WeaponType::k_shock_baton,
         weapon::WeaponType::k_speed_lance,
         weapon::WeaponType::k_ball_launcher,
         weapon::WeaponType::k_railgun,

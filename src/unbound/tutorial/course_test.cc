@@ -1552,10 +1552,10 @@ TEST(BoothEquipTest, MediumAndLargeBoothsKeepTheirPositionsWithASideArmInPositio
 
 using PK = ui::TutorialPopupKind;
 
-TEST(BoothPopupTest, ShockThrowablesAndTheShockLanceRaiseTheShockPopup) {
+TEST(BoothPopupTest, ShockThrowablesAndTheShockBatonRaiseTheShockPopup) {
     for (W const w :
          {W::k_grenade_impact_shock, W::k_grenade_bouncy_shock, W::k_grenade_sticky_shock,
-          W::k_mine_shock, W::k_ground_mine_shock, W::k_shock_lance}) {
+          W::k_mine_shock, W::k_ground_mine_shock, W::k_shock_baton}) {
         EXPECT_EQ(boothPopup(weaponBooth(w)), PK::k_shock_payload) << weapon::name(w);
     }
 }
@@ -1612,7 +1612,7 @@ TEST(BoothPopupTest, EveryBoothFollowsTheDocumentedRule) {
             ArmItem const item = armItemForWeapon(w);
             if (b.kind == BoothKind::k_weapon && w == W::k_boom_blaster) {
                 expected = PK::k_boom_blaster;
-            } else if (w == W::k_shock_lance ||
+            } else if (w == W::k_shock_baton ||
                        (throwable && weapon::payload(w) == weapon::PayloadType::k_shock)) {
                 expected = PK::k_shock_payload;
             } else if (throwable && weapon::payload(w) == weapon::PayloadType::k_impulse) {

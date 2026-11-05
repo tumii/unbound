@@ -143,15 +143,15 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
 }
 
 // weaponOptionsForSlot's own doc comment: "excluding every melee-category
-// row -- k_melee/k_shock_lance today" -- the second melee-category row is excluded from every
+// row -- k_melee/k_shock_baton today" -- the second melee-category row is excluded from every
 // numbered position's own combo exactly like the blade already is above.
-TEST(WeaponOptionsForSlotTest, NeverListsTheShockLanceEither) {
+TEST(WeaponOptionsForSlotTest, NeverListsTheShockBatonEither) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             std::vector<weapon::WeaponType> const options =
                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
-            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_shock_lance),
+            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_shock_baton),
                       options.end());
         }
     }
@@ -187,14 +187,14 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
 
 // meleeOptionsForLoadout's own doc comment: "every weapon::k_weapons row that
 // weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order,
-// today k_melee, k_shock_lance, k_speed_lance".
+// today k_melee, k_shock_baton, k_speed_lance".
 TEST(MeleeOptionsForLoadoutTest, ListsTheMeleeRowsInTableOrderWithNoNoneEntry) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::vector<weapon::WeaponType> const options =
             meleeOptionsForLoadout(defaultLoadout(suit));
         std::vector<weapon::WeaponType> const expected = {weapon::WeaponType::k_melee,
-                                                          weapon::WeaponType::k_shock_lance,
+                                                          weapon::WeaponType::k_shock_baton,
                                                           weapon::WeaponType::k_speed_lance};
         EXPECT_EQ(options, expected) << suit::displayName(suit);
     }

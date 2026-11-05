@@ -122,7 +122,7 @@ struct DirectHit {
 ///   count of shots when armor reaches 0. With a reduction of 0 that is the smallest n >= 1 with
 ///   `n * shotHitpoints(t) >= killHitpoints(suit)`. For `k_melee`: the smallest n >= 1 with
 ///   `n * reducedArmorDamage(meleeHitArmorDamage(k_melee), reduction) >= armor` (melee bypasses the
-///   shield). 0 for every other row, `k_shock_lance` included (its shock term depends on the
+///   shield). 0 for every other row, `k_shock_baton` included (its shock term depends on the
 ///   target's energy) and `k_speed_lance` included (the lance row's hit damage is not counted as
 ///   a fixed per-hit amount), and when no instance of `t` exceeds the reduction. Pure.
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.
@@ -144,7 +144,7 @@ struct DirectHit {
 ///   that plus `ceil(blast_delay / tick) * tick`, which is no general bound (ISSUE 26-11-03-00).
 ///   For `k_melee`:
 ///   `(hitsToKill(k_melee, suit) - 1) * ceil(meleeCooldown(k_melee) / tick) * tick`, the first
-///   swing landing on tick 0 and the shield ignored. Empty for `k_shock_lance`, `k_speed_lance` (no
+///   swing landing on tick 0 and the shield ignored. Empty for `k_shock_baton`, `k_speed_lance` (no
 ///   fixed per-hit amount, as in `hitsToKill`) and `k_railgun`. Shield regeneration never enters:
 ///   for every slot row the longest gap between two consecutive damage events is below
 ///   `k_shield_regen_delay` (the leaf test checks it). Pure.

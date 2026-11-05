@@ -1793,7 +1793,7 @@ TEST(MeleeRailDrawTest, IsTheRailOnTheDrawnLeftForearm) {
     for (suit::SuitType const suit : k_mesh_suits) {
         PlayerState state = meshAgent(suit);
         for (weapon::WeaponType const w :
-             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_baton}) {
             state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = w;
             for (InventorySlot const current :
                  {InventorySlot::k_melee, InventorySlot::k_weapon_1}) {

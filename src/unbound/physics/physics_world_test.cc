@@ -6206,7 +6206,7 @@ TEST(ResolveMeleeHitsTest, ABladeSwingRemovesItsDemandLessTheReductionAndTouches
 }
 
 TEST(ResolveMeleeHitsTest, AShockSwingPaysTheReductionOnceOnShockAndPushTogether) {
-    weapon::WeaponType const w = weapon::WeaponType::k_shock_lance;
+    weapon::WeaponType const w = weapon::WeaponType::k_shock_baton;
     for (suit::SuitType const s : k_every_suit) {
         std::int32_t const energy = suit::describe(s).energy;
         std::int32_t const shock = shockHitpoints(energy, 1.0);
@@ -6333,18 +6333,18 @@ TEST(ResolveMeleeHitsTest,
                          Speed{heavy.live.body.velocity.x}, 2.0 * mm / s);
 }
 
-// The lance adds its shock term on top of its own push damage, so it removes more armor than the
+// The baton adds its shock term on top of its own push damage, so it removes more armor than the
 // shock term alone.
-TEST(ResolveMeleeHitsTest, LanceArmorLossExceedsItsShockTermAlone) {
+TEST(ResolveMeleeHitsTest, BatonArmorLossExceedsItsShockTermAlone) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     std::int32_t const energy = target.live.vitals.energy;
     std::vector<PlayerState> agents = {attacker, target};
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), nullptr, false);
     ASSERT_GT(agents[1].live.vitals.overcharge_remaining_ns, 0 * ns)
-        << "setup: the lance must land";
+        << "setup: the baton must land";
     EXPECT_GT(500 - agents[1].live.vitals.armor, shockHitpoints(energy, 1.0));
 }
 
@@ -6503,10 +6503,10 @@ TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
 }
 
 // ---------------------------------------------------------------------------
-// resolveMeleeHits' shock branch (spec.shock) -- the lance adds
+// resolveMeleeHits' shock branch (spec.shock) -- the baton adds
 // shockHitpoints(target.live.vitals.energy, 1.0) to its own push damage, overcharges the target
 // even at zero damage, never touches the target's own energy pool or shield, never forces a flag
-// drop, and knocks back at the lance row's own (documented-lower) knockback. Every target below is
+// drop, and knocks back at the baton row's own (documented-lower) knockback. Every target below is
 // the default Light suit (armor 500, energy 1000, same as meleeTargetAt/meleeAttackerAt elsewhere
 // in this file).
 // ---------------------------------------------------------------------------
@@ -6515,7 +6515,7 @@ TEST(ResolveMeleeHitsTest,
      ShockHitOnFullEnergyTargetRemovesShockHitpointsOverchargesAndLeavesEnergyUnchanged) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     std::int32_t const starting_energy = target.live.vitals.energy;
     ASSERT_GT(starting_energy, 0) << "test setup: the default (full light) energy pool";
@@ -6528,13 +6528,13 @@ TEST(ResolveMeleeHitsTest,
 
     std::int32_t const expected_damage =
         shockHitpoints(starting_energy, 1.0) +
-        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance)) -
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_baton)) -
         suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
     ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
         << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].live.vitals.armor, 500 - expected_damage);
     EXPECT_EQ(agents[1].live.vitals.energy, starting_energy)
-        << "the shock lance never reduces the TARGET's own energy pool -- the overcharge is the "
+        << "the shock baton never reduces the TARGET's own energy pool -- the overcharge is the "
            "denial";
     EXPECT_EQ(agents[1].live.vitals.overcharge_remaining_ns, k_overcharge_ns);
     ASSERT_EQ(dmg.size(), 1u);
@@ -6546,7 +6546,7 @@ TEST(ResolveMeleeHitsTest,
 TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsOnlyItsPushDamageAndStillOvercharges) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     target.live.vitals.energy = 0;
     std::vector<PlayerState> agents = {attacker, target};
@@ -6554,11 +6554,11 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsOnlyItsPushDamageAndSt
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    std::int32_t const push_damage = meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+    std::int32_t const push_damage = meleePushDamage(meleeOf(weapon::WeaponType::k_shock_baton));
     EXPECT_EQ(
         agents[1].live.vitals.armor,
         500 - (push_damage - suit::describe(agents[1].spawn.suit_type).armor_damage_reduction))
-        << "shockHitpoints(0, 1.0) is 0 -- only the lance's own push damage is removed";
+        << "shockHitpoints(0, 1.0) is 0 -- only the baton's own push damage is removed";
     EXPECT_EQ(agents[1].live.vitals.overcharge_remaining_ns, k_overcharge_ns)
         << "a zero-energy target is still grounded (overcharged) by a landed swing";
     EXPECT_EQ(dmg.size(), push_damage > 0 ? 1u : 0u);
@@ -6569,7 +6569,7 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsOnlyItsPushDamageAndSt
 TEST(ResolveMeleeHitsTest, ShockHitNeverLowersAnAlreadyLongerOvercharge) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     NanosecondI64 const longer = k_overcharge_ns + 500'000'000 * ns;
     target.live.vitals.overcharge_remaining_ns = longer;
@@ -6584,7 +6584,7 @@ TEST(ResolveMeleeHitsTest, ShockHitNeverLowersAnAlreadyLongerOvercharge) {
 TEST(ResolveMeleeHitsTest, ShockHitIgnoresShieldExactlyLikeTheBlade) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     target.live.vitals.shield = 300;
     std::vector<PlayerState> agents = {attacker, target};
@@ -6596,14 +6596,14 @@ TEST(ResolveMeleeHitsTest, ShockHitIgnoresShieldExactlyLikeTheBlade) {
     EXPECT_LT(agents[1].live.vitals.armor, 500);
 }
 
-// The shock lance's hit still goes through applyArmorDamage (see
+// The shock baton's hit still goes through applyArmorDamage (see
 // resolveMeleeHits' own \detail: "ignores t's shield either way, the melee slot's own defining
 // rule"), so it never reports DamageEvent::shield_blocked either, even though a shock hit deals
 // real damage and shield is present to absorb it.
 TEST(ResolveMeleeHitsTest, ShockHitNeverReportsShieldBlockedEvenWithShieldPresent) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     target.live.vitals.shield = 300;
     std::vector<PlayerState> agents = {attacker, target};
@@ -6620,7 +6620,7 @@ TEST(ResolveMeleeHitsTest, ShockHitNeverReportsShieldBlockedEvenWithShieldPresen
 TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     attacker.spawn.team_id = 1;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     target.spawn.team_id = 1;
@@ -6641,14 +6641,14 @@ TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
     EXPECT_LT(on_agents[1].live.vitals.armor, 500);
 }
 
-// k_melee_extensions's own doc: the lance's knockback is half the blade's --
+// k_melee_extensions's own doc: the baton's knockback is half the blade's --
 // melee_table_test.cc pins that relation directly on the table; this pins that the value actually
 // APPLIED by resolveMeleeHits is that same row's own knockback.
 TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
-    weapon::Melee const& lance = meleeOf(weapon::WeaponType::k_shock_lance);
+    weapon::Melee const& baton = meleeOf(weapon::WeaponType::k_shock_baton);
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     std::vector<PlayerState> agents = {
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
 
@@ -6656,7 +6656,7 @@ TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
     ASSERT_FALSE(dmg.empty()) << "test setup: the swing must actually land";
-    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(lance, agents[1]), agents[1].live.body.velocity.x,
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(baton, agents[1]), agents[1].live.body.velocity.x,
                          1.0 * mm / s);
 }
 
@@ -7208,11 +7208,11 @@ TEST(StepMeleeTest,
 
 namespace {
 
-PlayerState shockLanceState() {
+PlayerState shockBatonState() {
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     return state;
 }
 
@@ -7223,10 +7223,10 @@ PlayerState shockLanceState() {
 // can have moved it.
 TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheCost) {
     GameMap const map = makeFlatTestMap();
-    PlayerState state = shockLanceState();
+    PlayerState state = shockBatonState();
     state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
-    ASSERT_GT(spec.energy_cost, 0) << "test setup: the lance must actually cost energy";
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_baton);
+    ASSERT_GT(spec.energy_cost, 0) << "test setup: the baton must actually cost energy";
 
     PlayerInputState input;
     input.intents.melee_pressed = true;
@@ -7236,7 +7236,7 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
 
     EXPECT_TRUE(next_step.output.melee_committed);
     EXPECT_EQ(next.live.melee.swing_remaining_ns, spec.swing);
-    EXPECT_EQ(next.live.melee.cooldown_remaining, meleeCooldown(weapon::WeaponType::k_shock_lance));
+    EXPECT_EQ(next.live.melee.cooldown_remaining, meleeCooldown(weapon::WeaponType::k_shock_baton));
     EXPECT_EQ(next.live.vitals.energy,
               suit::describe(suit::SuitType::k_light).energy - spec.energy_cost);
 }
@@ -7249,8 +7249,8 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
 // cost.
 TEST(StepMeleeTest, MeleePressedWithExactlyTheCostBankedCommitsAndEmptiesThePool) {
     GameMap const map = makeFlatTestMap();
-    PlayerState state = shockLanceState();
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
+    PlayerState state = shockBatonState();
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_baton);
     state.live.vitals.energy = spec.energy_cost;
     state.live.vitals.overcharge_remaining_ns = k_overcharge_ns;
 
@@ -7268,8 +7268,8 @@ TEST(StepMeleeTest, MeleePressedWithExactlyTheCostBankedCommitsAndEmptiesThePool
 
 TEST(StepMeleeTest, MeleePressedWithLessThanTheCostBankedNeitherCommitsNorStartsACooldown) {
     GameMap const map = makeFlatTestMap();
-    PlayerState state = shockLanceState();
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
+    PlayerState state = shockBatonState();
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_baton);
     ASSERT_GT(spec.energy_cost, 0);
     state.live.vitals.energy = spec.energy_cost - 1;
 
@@ -7288,9 +7288,9 @@ TEST(StepMeleeTest, MeleePressedWithLessThanTheCostBankedNeitherCommitsNorStarts
 // resolveMeleeHits runs afterward and never writes to the attacker's own PlayerState at all.
 TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLaterMisses) {
     GameMap const map = makeFlatTestMap();
-    PlayerState state = shockLanceState();
+    PlayerState state = shockBatonState();
     state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_baton);
 
     PlayerInputState input;
     input.intents.melee_pressed = true;
@@ -7315,11 +7315,11 @@ TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLate
 // End-to-end smoke test: the same entry points the app uses -- step()
 // commits the swing and pays its cost, then resolveMeleeHits lands the hit and overcharges the
 // target.
-TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOverchargingHit) {
+TEST(StepMeleeTest, ShockBatonEndToEndSwingCommitsPaysCostAndLandsAnOverchargingHit) {
     GameMap const map = makeFlatTestMap();
-    PlayerState state = shockLanceState();
+    PlayerState state = shockBatonState();
     state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_lance);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_shock_baton);
 
     PlayerInputState input;
     input.intents.melee_pressed = true;
@@ -7339,7 +7339,7 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
 
     std::int32_t const expected_damage =
         shockHitpoints(starting_energy, 1.0) +
-        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance)) -
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_baton)) -
         suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
     ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
         << "test setup: a full light's energy must yield a positive hit";

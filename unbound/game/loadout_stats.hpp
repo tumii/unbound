@@ -199,7 +199,7 @@ inline constexpr std::string_view k_arm_flag_warning =
 ///   "Energy cost <meleeOf(t).energy_cost>" and "Hit: <percent> % of target energy, overcharge
 ///   <seconds> s" with `<percent>` = `k_shock_damage_percent_of_energy` and `<seconds>` =
 ///   `k_overcharge_ns` in seconds (both `unbound/game/shock.hpp`). So the blade gives 3 lines
-///   and the shock lance 5; every number is read off those functions and
+///   and the shock baton 5; every number is read off those functions and
 ///   constants, never a literal. A hold-to-deploy weapon (`holdsToDeploy(t)`, the speed lance)
 ///   gives instead: the display name, "per hit <b> + speed² (armor)" with `<b>` =
 ///   `k_speed_lance_base_hitpoints` ("²" spelled U+00B2), the knockback line as above, and

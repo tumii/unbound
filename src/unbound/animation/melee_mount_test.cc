@@ -45,7 +45,7 @@ constexpr MilliMeterF64 k_tol = 1e-6 * mm;
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 constexpr std::array<weapon::WeaponType, 2> k_melee_weapons = {weapon::WeaponType::k_melee,
-                                                               weapon::WeaponType::k_shock_lance};
+                                                               weapon::WeaponType::k_shock_baton};
 constexpr std::array<double, 5> k_pitches_deg = {-89.0, -45.0, 0.0, 45.0, 89.0};
 
 Vec3<double> aimAt(double yaw_deg, double pitch_deg) {

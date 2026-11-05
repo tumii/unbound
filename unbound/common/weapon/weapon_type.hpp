@@ -10,7 +10,7 @@ namespace weapon {
 enum class WeaponType : U8 {
     k_none = 0,
     k_melee,
-    k_shock_lance,
+    k_shock_baton,
     k_speed_lance,
     k_pistol,
     k_shotgun,

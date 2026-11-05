@@ -68,7 +68,7 @@ class WeaponTableTest(unittest.TestCase):
 
     def test_each_row_without_numbers_says_why(self):
         for title, reason in ((weapon_display('boom_blaster'), 'knockback only'),
-                              (weapon_display('shock_lance'), 'target energy'),
+                              (weapon_display('shock_baton'), 'target energy'),
                               (weapon_display('railgun'), 'the pouch decides'),
                               ('Rubber payload', 'no damage or push')):
             self.assertIn(reason, notes_of(title), title)

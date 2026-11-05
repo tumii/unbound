@@ -238,9 +238,9 @@ struct ModelRenderResult {
 //                                 \u-escaped). "weapons" never lists a melee-category token
 //                                 (`weaponStats`'s own \pre requires `pellets > 0`, which no
 //                                 melee-category row has) -- the melee slot's own choices (today
-//                                 "melee"/"shock_lance"/"speed_lance") live in "melee_weapons"
+//                                 "melee"/"shock_baton"/"speed_lance") live in "melee_weapons"
 //                                 instead. Each "melee_weapons" entry's "shock" is whether that
-//                                 row's `weapon::Melee::shock` is set (the shock lance, not the
+//                                 row's `weapon::Melee::shock` is set (the shock baton, not the
 //                                 default blade); "energy_cost" is that row's own
 //                                 `weapon::Melee::energy_cost` (0 for the blade);
 //                                 "shock_damage_percent" and "overcharge_s" are

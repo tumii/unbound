@@ -91,7 +91,7 @@ TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
 TEST(WeaponTableTest, EveryRowButNoneAndTheMeleeSlotWeaponsHasAtLeastOnePellet) {
     for (weapon::WeaponDescription const& spec : weapon::k_weapons) {
         if (spec.type == weapon::WeaponType::k_none || spec.type == weapon::WeaponType::k_melee ||
-            spec.type == weapon::WeaponType::k_shock_lance ||
+            spec.type == weapon::WeaponType::k_shock_baton ||
             spec.type == weapon::WeaponType::k_speed_lance ||
             spec.type == weapon::WeaponType::k_grapple ||
             spec.type == weapon::WeaponType::k_protector ||

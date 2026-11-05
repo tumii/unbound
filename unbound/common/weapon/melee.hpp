@@ -31,7 +31,7 @@ inline constexpr Melee k_blade_melee{.range = 2500.0 * mm,
                                      .energy_cost = 0};
 
 /// @brief \ref Melee of every melee weapon
-/// @details the shock lance's hit_impulse is half the blade's, following the shock payload's half
+/// @details the shock baton's hit_impulse is half the blade's, following the shock payload's half
 ///          push; the speed lance's entry is `k_blade_melee` itself
 inline constexpr std::array k_melee_extensions =
     std::to_array<ExtensionEntry<WeaponType, Melee>>(  //
@@ -40,7 +40,7 @@ inline constexpr std::array k_melee_extensions =
              .key = WeaponType::k_melee,
              .value = k_blade_melee},
             {//
-             .key = WeaponType::k_shock_lance,
+             .key = WeaponType::k_shock_baton,
              .value = {.range = 2500.0 * mm,
                        .half_angle_cos = 0.5,
                        .hit_impulse = 100.0 * kg * m / s,

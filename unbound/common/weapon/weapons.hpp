@@ -48,10 +48,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .firing = {.pellets = 0}},
         {//
          // knockback is the blade's at the shock payload's push (50%)
-         .type = WeaponType::k_shock_lance,
-         .name = "shock_lance",
-         .display_name = "Shock Lance",
-         .family = "shock_lance",
+         .type = WeaponType::k_shock_baton,
+         .name = "shock_baton",
+         .display_name = "Shock Baton",
+         .family = "shock_baton",
          .category = WeaponCategoryType::k_melee,
          .projectile = ProjectileType::k_none,
          .behavior = ImpactBehavior::k_none,
@@ -775,7 +775,7 @@ static_assert(detail::everyHitImpulseRowLaunchesRounds(),
 /// @details the only place the rule is read; no weapon list. False for every weapon firing
 ///          \ref ProjectileType::k_bullet_light (pistol, shotgun, chaingun s/m/l) or
 ///          \ref ProjectileType::k_rail_slug (railgun), and for every weapon whose body is k_none,
-///          k_grapple_hook, k_flag or k_shockwave (melee, shock lance, protector, marker, grapple,
+///          k_grapple_hook, k_flag or k_shockwave (melee, shock baton, protector, marker, grapple,
 ///          flag throw, boom blaster);
 ///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade,
 ///          k_launcher_grenade, k_mine or k_mortar_shell (disc and shuriken launchers, impalers
