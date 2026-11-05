@@ -1,6 +1,7 @@
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -11,9 +12,12 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/impact_behavior.hpp"
+#include "unbound/common/weapon/payload_type.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
@@ -1250,6 +1254,196 @@ TEST(RemoteProjectileReconstructor, UnpublishedRoundWithALaterDespawnIsRemovedBy
     EXPECT_TRUE(reconstructor.projectiles().empty());
     ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
     EXPECT_EQ(reconstructor.unseenEnded().front().end_tick, now);
+}
+
+// --- A settled hover mine without a despawn: k_remote_settled_mine_linger.
+
+// A remote hover mine thrown down and forward onto the flat ground from 1.5 m.
+NetGameEvent makeMineThrow(TickPoint tick, std::uint64_t projectile_id) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_fire;
+    e.tick = tick;
+    e.owner = k_remote_id;
+    e.projectile_id = projectile_id;
+    e.weapon = weapon::WeaponType::k_mine_explosive;
+    e.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1'500 * mm};
+    e.velocity = Vec3<ExactSpeed>{1'000 * mm / s, 0 * mm / s, -3'000 * mm / s};
+    return e;
+}
+
+constexpr int k_settle_search_ticks = 300;
+
+// Steps `reconstructor` (which has ingested `fire`) one tick at a time from the fire tick until
+// the published round is settledHoverMine; that step's now_tick, or nullopt.
+std::optional<TickPoint> stepUntilSettled(RemoteProjectileReconstructor& reconstructor,
+                                          NetGameEvent const& fire, GameMap const& map) {
+    MovementConstraint const constraint;
+    for (int i = 0; i <= k_settle_search_ticks; ++i) {
+        TickPoint const now = ticksAfter(fire.tick, i);
+        reconstructor.step(now, map, constraint, {}, {});
+        if (reconstructor.projectiles().size() != 1u) return std::nullopt;
+        if (settledHoverMine(reconstructor.projectiles()[0])) return now;
+    }
+    return std::nullopt;
+}
+
+TickPoint plusLinger(TickPoint t, std::int64_t extra_ns = 0) {
+    return tickFromNanos(toNanos(t) + toNanos(k_remote_settled_mine_linger) + extra_ns);
+}
+
+TEST(RemoteSettledMine, AThrownHoverMineSettlesOnTheGround) {
+    GameMap const map = makeFlatMap();
+    NetGameEvent const fire = makeMineThrow(tickFromNanos(100 * k_physics_tick_ns), 700);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, MovementConstraint{});
+    std::optional<TickPoint> const settled = stepUntilSettled(reconstructor, fire, map);
+    ASSERT_TRUE(settled.has_value()) << "test setup: the mine must settle while published";
+    EXPECT_GT(*settled, fire.tick);
+}
+
+TEST(RemoteSettledMine, StaysOneTickShortOfTheLingerAndIsGoneAtIt) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeMineThrow(tickFromNanos(100 * k_physics_tick_ns), 701);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    std::optional<TickPoint> const settled = stepUntilSettled(reconstructor, fire, map);
+    ASSERT_TRUE(settled.has_value());
+
+    reconstructor.step(plusLinger(*settled, -k_physics_tick_ns), map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "one tick short of the linger";
+    EXPECT_TRUE(settledHoverMine(reconstructor.projectiles()[0])) << "kept at its settled state";
+    EXPECT_EQ(reconstructor.projectiles()[0].spawn.id, 701u);
+
+    reconstructor.step(plusLinger(*settled), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty()) << "now_tick - t == linger removes it";
+    EXPECT_TRUE(reconstructor.detonations().empty()) << "the linger is not a detonation";
+    EXPECT_TRUE(reconstructor.unseenEnded().empty()) << "it was published";
+}
+
+TEST(RemoteSettledMine, IsGoneByAStepFarPastTheLinger) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeMineThrow(tickFromNanos(100 * k_physics_tick_ns), 702);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    std::optional<TickPoint> const settled = stepUntilSettled(reconstructor, fire, map);
+    ASSERT_TRUE(settled.has_value());
+
+    reconstructor.step(plusLinger(*settled, 7 * k_physics_tick_ns), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    EXPECT_TRUE(reconstructor.detonations().empty());
+}
+
+TEST(RemoteSettledMine, ADespawnAfterPublishingRemovesItAtTheNextStep) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeMineThrow(tickFromNanos(100 * k_physics_tick_ns), 703);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    std::optional<TickPoint> const settled = stepUntilSettled(reconstructor, fire, map);
+    ASSERT_TRUE(settled.has_value());
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+
+    reconstructor.ingest({makeDespawnEvent(*settled, 703)}, constraint);
+    reconstructor.step(ticksAfter(*settled, 1), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty()) << "well before the linger";
+    EXPECT_TRUE(reconstructor.unseenEnded().empty());
+}
+
+TEST(RemoteSettledMine, AnExplosionAfterPublishingRemovesItAtTheNextStep) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeMineThrow(tickFromNanos(100 * k_physics_tick_ns), 704);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    std::optional<TickPoint> const settled = stepUntilSettled(reconstructor, fire, map);
+    ASSERT_TRUE(settled.has_value());
+
+    reconstructor.ingest({makeExplosionEvent(*settled, 704)}, constraint);
+    reconstructor.step(ticksAfter(*settled, 1), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+}
+
+TEST(RemoteSettledMine, SettledAndLingeredOutBeforePublishingIsListedUnseen) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeMineThrow(tickFromNanos(100 * k_physics_tick_ns), 705);
+
+    // The settle tick, from a reconstructor that publishes every tick.
+    RemoteProjectileReconstructor probe(k_local_id);
+    probe.ingest({fire}, constraint);
+    std::optional<TickPoint> const settled = stepUntilSettled(probe, fire, map);
+    ASSERT_TRUE(settled.has_value());
+
+    // One late step catches the unpublished round up through its settle and its whole linger.
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(plusLinger(*settled), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    EXPECT_TRUE(reconstructor.detonations().empty());
+    ASSERT_EQ(reconstructor.unseenEnded().size(), 1u);
+    UnseenRemoteRound const& u = reconstructor.unseenEnded().front();
+    EXPECT_EQ(u.id, 705u);
+    EXPECT_EQ(u.weapon, fire.weapon);
+    EXPECT_EQ(u.owner, fire.owner);
+    EXPECT_EQ(u.spawn_tick, fire.tick);
+    EXPECT_GE(u.end_tick, *settled);
+}
+
+TEST(RemoteSettledMine, AnUnpublishedRoundOneTickShortOfTheLingerIsPublished) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeMineThrow(tickFromNanos(100 * k_physics_tick_ns), 706);
+    RemoteProjectileReconstructor probe(k_local_id);
+    probe.ingest({fire}, constraint);
+    std::optional<TickPoint> const settled = stepUntilSettled(probe, fire, map);
+    ASSERT_TRUE(settled.has_value());
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(plusLinger(*settled, -k_physics_tick_ns), map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_TRUE(settledHoverMine(reconstructor.projectiles()[0]));
+    EXPECT_TRUE(reconstructor.unseenEnded().empty());
+}
+
+// Non-mine rounds keep their own end: present on every step before the tick stepProjectile ends
+// them (a solid, a fuse or the lifetime), gone from that step on, with no linger.
+TEST(RemoteSettledMine, NonMineRoundsEndWhereStepProjectileEndsThem) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    std::uint64_t id = 720;
+    for (weapon::WeaponType const w : {weapon::WeaponType::k_grenade_bouncy_explosive,
+                                       weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky,
+                                                              weapon::PayloadType::k_explosive),
+                                       weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact,
+                                                              weapon::PayloadType::k_explosive)}) {
+        NetGameEvent fire = makeMineThrow(tickFromNanos(100 * k_physics_tick_ns), id++);
+        fire.weapon = w;
+        ProjectileState ref;
+        ref.spawn.id = fire.projectile_id;
+        ref.spawn.owner = fire.owner;
+        ref.spawn.weapon = fire.weapon;
+        ref.live.position = fire.position;
+        ref.live.prev_position = fire.position;
+        ref.live.velocity = fire.velocity;
+        ref.spawn.spawn_timestamp = fire.tick;
+
+        RemoteProjectileReconstructor reconstructor(k_local_id);
+        reconstructor.ingest({fire}, constraint);
+        bool ended = false;
+        for (int i = 0; i <= 1'000 && !ended; ++i) {
+            TickPoint const now = ticksAfter(fire.tick, i);
+            ref = stepProjectile(ref, map, now, constraint);
+            ended = ref.live.should_despawn || isProjectileExpired(ref, now);
+            reconstructor.step(now, map, constraint, {}, {});
+            ASSERT_EQ(reconstructor.projectiles().size(), ended ? 0u : 1u)
+                << static_cast<int>(w) << " tick " << i;
+            if (!ended) EXPECT_FALSE(settledHoverMine(reconstructor.projectiles()[0]));
+        }
+        EXPECT_TRUE(ended) << static_cast<int>(w) << ": the reference never ended";
+    }
 }
 
 }  // namespace

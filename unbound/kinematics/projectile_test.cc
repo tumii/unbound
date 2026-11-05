@@ -4,6 +4,12 @@
 
 #include <cstddef>
 
+#include "unbound/common/weapon/impact_behavior.hpp"
+#include "unbound/common/weapon/payload_type.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/state/projectile.hpp"
+
 namespace unbound {
 namespace {
 
@@ -45,6 +51,45 @@ TEST(ProjectileIdentityTest, DefaultSpawnWeaponSatisfiesThePrecondition) {
     ProjectileState const p;
     EXPECT_NE(p.spawn.weapon, weapon::WeaponType::k_none);
     EXPECT_EQ(projectileBody(p), weapon::projectile(weapon::WeaponType::k_ball_launcher));
+}
+
+ProjectileState roundOf(weapon::WeaponType w, ProjectileMotion motion) {
+    ProjectileState p;
+    p.spawn.weapon = w;
+    p.live.motion = motion;
+    return p;
+}
+
+constexpr weapon::WeaponType k_hover_mine =
+    weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
+constexpr weapon::WeaponType k_sticky_round =
+    weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_explosive);
+
+TEST(SettledHoverMineTest, AHoverRoundHoveringIsSettled) {
+    ASSERT_NE(k_hover_mine, weapon::WeaponType::k_none);
+    EXPECT_TRUE(settledHoverMine(roundOf(k_hover_mine, ProjectileMotion::k_hover)));
+}
+
+TEST(SettledHoverMineTest, AHoverRoundInFlightIsNotSettled) {
+    EXPECT_FALSE(settledHoverMine(roundOf(k_hover_mine, ProjectileMotion::k_free)));
+}
+
+TEST(SettledHoverMineTest, ANonHoverRoundIsNeverSettledInAnyMotion) {
+    ASSERT_NE(k_sticky_round, weapon::WeaponType::k_none);
+    for (ProjectileMotion const m : {ProjectileMotion::k_free, ProjectileMotion::k_stuck,
+                                     ProjectileMotion::k_hover, ProjectileMotion::k_attached}) {
+        EXPECT_FALSE(settledHoverMine(roundOf(k_sticky_round, m))) << static_cast<int>(m);
+    }
+}
+
+TEST(SettledHoverMineTest, EveryWeaponFollowsItsBehaviourAndMotion) {
+    for (std::size_t i = 1; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (weapon::projectile(w) == weapon::ProjectileType::k_none) continue;
+        bool const hover = weapon::behavior(w) == weapon::ImpactBehavior::k_hover;
+        EXPECT_EQ(settledHoverMine(roundOf(w, ProjectileMotion::k_hover)), hover) << i;
+        EXPECT_FALSE(settledHoverMine(roundOf(w, ProjectileMotion::k_free))) << i;
+    }
 }
 
 }  // namespace

@@ -586,6 +586,38 @@ cc_test(
     ],
 )
 
+# Smoke test: a joiner's thrown hover mine leaves a spectator's reconstructor at its despawn, or
+# after the settled-mine linger when that despawn is withheld.
+cc_test(
+    name = "settled_mine_linger_smoke_test",
+    srcs = ["settled_mine_linger_smoke_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/client:game_client",
+        "//src/unbound/client:remote_projectile_reconstructor",
+        "//src/unbound/net",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:projectile",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:controls",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "snapshot_parts_test",
     srcs = ["snapshot_parts_test.cc"],
