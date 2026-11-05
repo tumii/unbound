@@ -290,10 +290,10 @@ void StressClient::applyReceived(ReceivedSnapshot const& received) {
             world, (received.sections & SnapshotSections::k_full) == SnapshotSections::k_full,
             received.actions_received, received.complete);
     }
-    if (m_state == State::k_playing && m_agent_id != k_unspawned_agent_id) {
+    if (m_state == State::k_playing && m_joiner_link.local_id != k_unspawned_agent_id) {
         bool found = false;
         for (PlayerState const& a : world.agents) {
-            if (a.spawn.agent_id == m_agent_id) {
+            if (a.spawn.agent_id == m_joiner_link.local_id) {
                 m_energy = a.live.vitals.energy;
                 found = true;
                 break;
@@ -379,14 +379,16 @@ void StressClient::processDatagrams() {
             switch (type) {
                 case MessageType::k_welcome: {
                     std::uint64_t const id = decodeWelcomeAgentId(datagram);
-                    std::uint32_t const generation = decodeWelcomeMapGeneration(datagram);
-                    bool const new_generation = generation != m_event_generation;
-                    m_event_generation = generation;
+                    WorldState world = decodeWelcomeWorld(datagram);
+                    std::optional<WelcomeAdoption> const adoption = adoptWelcome(
+                        m_joiner_link, WelcomeFacts{id, decodeWelcomeMapGeneration(datagram),
+                                                    toNanos(world.tick)});
+                    if (!adoption) break;
                     // A new map restarts the host's clock and acks: the intake's new generation
                     // forgets held parts and baselines and ignores old-map parts. Any other
                     // Welcome keeps them.
-                    m_intake.setMapGeneration(generation);
-                    if (new_generation) {
+                    m_intake.setMapGeneration(m_joiner_link.map_generation);
+                    if (adoption->was_map_change) {
                         m_tally_parts.clear();
                         m_tally_records.clear();
                         m_agent_loadouts.clear();
@@ -415,15 +417,6 @@ void StressClient::processDatagrams() {
                             m_last_spawn_request = std::chrono::steady_clock::now();
                         }
                     } else {
-                        WorldState world = decodeWelcomeWorld(datagram);
-                        // The map-change Welcome arrives twice (plain and reliable): the second,
-                        // identical copy is not a new world.
-                        if (m_client && id == m_agent_id && !new_generation &&
-                            toNanos(world.tick) == m_last_welcome_tick_ns) {
-                            break;
-                        }
-                        m_last_welcome_tick_ns = toNanos(world.tick);
-                        m_agent_id = id;
                         for (PlayerState const& a : world.agents) {
                             if (a.spawn.agent_id == id) {
                                 m_weapon = a.spawn.loadout.weapons[static_cast<std::size_t>(
@@ -436,7 +429,7 @@ void StressClient::processDatagrams() {
                         // map every other agent, deployable and rubber patch carries over from
                         // the last snapshot.
                         WorldState const rebuilt =
-                            m_client && !new_generation
+                            m_client && adoption->keepsWorld()
                                 ? mergeWelcomeWorld(world, m_client->lastSnapshot()
                                                                ? *m_client->lastSnapshot()
                                                                : m_client->state())
@@ -528,11 +521,11 @@ void StressClient::processDatagrams() {
 
                 case MessageType::k_game_events: {
                     std::uint32_t const generation = decodeGameEventsMapGeneration(datagram);
-                    if (generation != m_event_generation) break;
+                    if (!acceptsGameEvents(m_joiner_link, generation)) break;
                     std::vector<NetGameEvent> const delivered = decodeGameEvents(datagram);
                     m_metrics.events_received += static_cast<int>(delivered.size());
                     for (NetGameEvent const& e : delivered) {
-                        if (e.kind == NetEventKind::k_fire && e.owner == m_agent_id) {
+                        if (e.kind == NetEventKind::k_fire && e.owner == m_joiner_link.local_id) {
                             m_last_fire_ack_tick = m_tick;
                         }
                     }
