@@ -372,3 +372,18 @@ cc_library(
         "//unbound/state:world",
     ],
 )
+
+# What both server-command executors (local play, GameHost sessions) share: the /mode rules, /bot spawn entries and cap, roster lookup and the slice-wars map fact.
+cc_library(
+    name = "command_rules",
+    srcs = ["command_rules.cpp"],
+    hdrs = ["command_rules.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/rules:slice_wars",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:server_command",
+        "//src/unbound/world",
+        "//unbound/game:game_mode",
+    ],
+)
