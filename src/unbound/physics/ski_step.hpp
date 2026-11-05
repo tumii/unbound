@@ -98,8 +98,10 @@ struct SkiStart {
 ///        none. `base` is the direction of `v_t` when `|v_t| > k_zero_velocity_threshold` and
 ///        either `!prev.live.body.skiing` (the first engaged tick) or there is no command;
 ///        otherwise `prev.live.body.ski_heading` projected onto the plane and normalized (zero
-///        when that projection is zero). With a command, `h = stepSkiHeading(base, command, n)`,
-///        or `h = command` when `base` is zero, or when `lock`, `prev.live.body.ski_locked` and
+///        when that projection is zero). With a command, `h = stepSkiHeadingAt(base, command, n,
+///        k_ski_lock_tilt_gain, k_ski_lock_tilt_max_rate)` while `lock` and `lock_steer != 0` (a
+///        side key tilts the lock), `h = stepSkiHeading(base, command, n)` otherwise, or
+///        `h = command` when `base` is zero, or when `lock`, `prev.live.body.ski_locked` and
 ///        `dot(base, level) < 0` (a reversed lock line applies in one tick: the edge and the
 ///        assist do not read its sign, so the body never swings through the face's vertical).
 ///        Without a command, `h = base`. With the side key released `h` returns to the level

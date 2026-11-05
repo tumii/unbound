@@ -1710,6 +1710,117 @@ TEST(SkiLockSteerStepTest, SwingingTheViewAcrossTheGateReversesTheLineInOneTickW
     }
 }
 
+// flatWithWall with the wall raised to 80 m, for a long stop high on it.
+GameMap flatWithTallWall() {
+    GameMap map = bigFlat();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = k_wall_face_x_mm + 1000.0;
+    wall.center_z_mm = 40'000.0;
+    wall.half_x_mm = 1000.0;
+    wall.half_y_mm = 40'000.0;
+    wall.half_z_mm = 40'000.0;
+    map.structures.push_back(wall);
+    return map;
+}
+
+TEST(SkiLockSteerStepTest, AStoppedRiderHoldingTheTowardKeyNeverSwingsUp) {
+    GameMap const map = flatWithTallWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState const start =
+            bodyAt(suit, k_wall_face_x_mm - radiusMm(suit) - layerMm(), 0.0, 60'000.0);
+        Stepper stepper{map};
+        PlayerInputState const in = steered(skiAttach(k_yaw_py), true);
+        PlayerState const at_one = stepper.run(start, k_one_second, in);
+        ASSERT_TRUE(at_one.live.body.ski_locked) << suit::name(suit);
+        PlayerState const end =
+            stepper.run(at_one, 14 * k_one_second, in, [&](int t, PlayerState const& now) {
+                EXPECT_LE(velocityMms(now).z, 0.0)
+                    << suit::name(suit) << " tick " << k_one_second + t;
+            });
+        EXPECT_LE(zMm(end), zMm(at_one)) << suit::name(suit);
+    }
+}
+
+TEST(SkiLockSteerStepTest, ASlowBackwardRiderWithTheTowardKeyRisesAlongItsTravel) {
+    GameMap const map = flatWithWall();
+    double const slow_mms = Speed{k_ski_min_speed}.numerical_value_in(mm / s) / 2.0;
+    for (suit::SuitType suit : k_suits) {
+        // View along +y (the level line), travelling slowly along -y.
+        PlayerState const start = bodyAt(suit, k_wall_face_x_mm - radiusMm(suit) - layerMm(), 0.0,
+                                         10'000.0, 0.0, -slow_mms / 1000.0, 0.0);
+        Stepper a{map};
+        Stepper b{map};
+        PlayerState const twin = a.run(start, k_one_second / 2, skiAttach(k_yaw_py));
+        bool rose_backward = false;
+        PlayerState const end =
+            b.run(start, k_one_second / 2, steered(skiAttach(k_yaw_py), true),
+                  [&](int, PlayerState const& now) {
+                      if (now.live.body.ski_locked && now.live.body.ski_heading.y > 0.0 &&
+                          now.live.body.ski_heading.z < -k_quantum_angle) {
+                          rose_backward = true;
+                      }
+                  });
+        ASSERT_TRUE(twin.live.body.ski_locked) << suit::name(suit);
+        ASSERT_TRUE(end.live.body.ski_locked) << suit::name(suit);
+        ASSERT_LT(velocityMms(end).y, 0.0) << suit::name(suit);
+        EXPECT_TRUE(rose_backward) << suit::name(suit);
+        EXPECT_GT(zMm(end), zMm(twin)) << suit::name(suit);
+    }
+}
+
+// Whether `a` and `b` sit on the same side of the level line along +y.
+bool sameLineSign(Vec3<double> const& a, Vec3<double> const& b) { return a.y * b.y > 0.0; }
+
+TEST(SkiLockSteerStepTest, AHeldSideKeyTurnsTheLockedHeadingAtMostTheLockTiltRatePerTick) {
+    GameMap const map = flatWithWall();
+    double const tilt_step =
+        (k_ski_lock_tilt_max_rate * k_physics_tick).numerical_value_in(mp_units::one);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState body = stepper.run(ridingWall(suit, 10'000.0), 10, skiAttach(k_yaw_py));
+        ASSERT_TRUE(body.live.body.ski_locked) << suit::name(suit);
+        int checked = 0;
+        for (bool toward : {true, false, true}) {
+            for (int t = 0; t < k_one_second / 2; ++t) {
+                PlayerState const next =
+                    stepper.once(body, steered(skiAttach(k_yaw_py), toward)).state;
+                if (body.live.body.ski_locked && body.live.body.skiing &&
+                    next.live.body.ski_locked &&
+                    sameLineSign(body.live.body.ski_heading, next.live.body.ski_heading)) {
+                    EXPECT_LE(angleBetween(next.live.body.ski_heading, body.live.body.ski_heading),
+                              tilt_step + k_quantum_angle)
+                        << suit::name(suit) << " toward " << toward << " tick " << t;
+                    ++checked;
+                }
+                body = next;
+            }
+        }
+        EXPECT_GT(checked, k_one_second) << suit::name(suit);
+    }
+}
+
+TEST(SkiLockSteerStepTest, ReleasingTheSideKeyEasesFasterThanTheLockTiltRate) {
+    GameMap const map = flatWithWall();
+    double const tilt_step =
+        (k_ski_lock_tilt_max_rate * k_physics_tick).numerical_value_in(mp_units::one);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState body =
+            stepper.run(ridingWall(suit, 5000.0), k_one_second, steered(skiAttach(k_yaw_py), true));
+        ASSERT_TRUE(body.live.body.ski_locked) << suit::name(suit);
+        double largest = 0.0;
+        for (int t = 0; t < 10; ++t) {
+            PlayerState const next = stepper.once(body, skiAttach(k_yaw_py)).state;
+            ASSERT_TRUE(next.live.body.ski_locked) << suit::name(suit);
+            largest = std::max(
+                largest, angleBetween(next.live.body.ski_heading, body.live.body.ski_heading));
+            body = next;
+        }
+        EXPECT_GT(largest, tilt_step + k_quantum_angle) << suit::name(suit);
+    }
+}
+
 TEST(SkiLockSteerStepTest, TheFirstLockedTickStaysRateLimited) {
     GameMap const map = flatWithWall();
     double const max_turn =
