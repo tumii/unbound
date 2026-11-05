@@ -232,6 +232,7 @@ cc_test(
 cc_test(
     name = "config_server_test",
     srcs = ["config_server_test.cc"],
+    data = [":info.html"],
     tags = ["requires-network"],
     deps = [
         ":first_start",
