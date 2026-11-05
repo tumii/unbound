@@ -57,8 +57,9 @@ struct SlotsTick {
 /// \pre `slots` from `takeSlotSwitch` of this tick. Pure apart from writing `*slots`.
 /// \detail Recovery: slot `i` loses `static_cast<std::int64_t>(dt * 1e9 * r)` ns, `dt` the tick in
 ///   seconds and `r` 1.0 for `slots->current`, 0.5 otherwise, floored at 0; empty slots decay too.
-///   Weapon switch gate: when `slots->switch_performed`, the current slot's cooldown is at least
-///   `max(0, slotSwitchDuration(prev.spawn.suit_type, prev.spawn.loadout.weapons, current) - (now
+///   Weapon switch gate: when `slots->switch_performed`, the current slot's cooldown is exactly
+///   the larger of its cooldown after recovery and the remainder `max(0,
+///   slotSwitchDuration(prev.spawn.suit_type, prev.spawn.loadout.weapons, current) - (now
 ///   - switched_at))`, as documented on `AgentSlots::cooldown_remaining`. With the equipped slot
 ///   recovering one tick per tick, a switch stamped at tick T admits no local or in-time authored
 ///   fire of that slot before the first tick at or after `T + slotSwitchDuration(...)` (the short
@@ -119,7 +120,8 @@ struct FireTick {
 ///   not checked against the melee lock, overcharge, the slot cooldown (so not switch-gated) or
 ///   the spin-up. An admitted one adds the cost to `*late_energy_spent`, pays it out of
 ///   `*energy` (re-clamped to `[0, suit energy]`), raises `slots->cooldowns[s]` to at least
-///   `fire_cooldown - lag`, spends one round of a magazine weapon (recomputing `can_fire`),
+///   `firingPropertiesForWeapon(w).fire_cooldown - lag` (kinematics/weapon.hpp), spends one
+///   round of a magazine weapon (recomputing `can_fire`),
 ///   counts a railgun round and sets `fired_weapon`.
 ///   Spin-up: with `S = weaponSpinup(w)` of the current slot's weapon, `spin` is 0 when `S == 0`;
 ///   otherwise it starts from 0 on a tick with `slots->switch_triggered`, else from
@@ -135,11 +137,13 @@ struct FireTick {
 ///   `input.intents.fire_pressed`) and the gate; `held` is read only by the spin (a held body's
 ///   `heldInput` carries no fire). Applied step: the first in-time `k_fire` is admitted when
 ///   `!held`, its slot is `current` and the gate passes; no press edge or automatic rule is
-///   read. A requested fire sets the current slot's cooldown to `fire_cooldown`, sets
+///   read. A requested fire sets the current slot's cooldown to
+///   `firingPropertiesForWeapon(w).fire_cooldown`, sets
 ///   `fired_weapon`, counts a railgun round and pays `fireEnergyCost` once (not per pellet) out
 ///   of `*energy`, re-clamped to `[0, suit energy]`; `*late_energy_spent` is not changed by it.
 ///   `magazine_rounds`/`magazine_reload_remaining` are `slots->magazines` with one round less in
 ///   the current slot when it fired and has a magazine.
+/// \todo ISSUE 26-11-05-07 The hand fire gate does not refuse the melee slot's weapon
 [[nodiscard]] FireTick takeFire(PlayerState const& prev, PlayerInputState const& input, bool held,
                                 bool overcharged, bool melee_locks_weapons, SlotsTick* slots,
                                 AuthoredActions& authored, std::int32_t* late_energy_spent,
