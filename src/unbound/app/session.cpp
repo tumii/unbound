@@ -218,7 +218,7 @@ struct LiveSpool {
     SpoolState state;
     SpoolPublisher publisher;
     SessionViewBuilder view;
-    std::uint64_t last_request_id = 0;
+    RequestCursor playback_cursor;
     /// The kill of the local player waiting to start a kill-cam on the next publish, if any
     /// (`app::pendingKillCamFor`).
     std::optional<app::PendingKillCam> pending_killcam;
@@ -227,8 +227,8 @@ struct LiveSpool {
     app::DeathCause cause = app::DeathCause::k_killed;
     /// How many kill-cams ended on their own this session (`KillCamView::ends`).
     std::uint32_t killcam_ends = 0;
-    /// The last KillCamRequest request_id acted on (0 = none yet).
-    std::uint64_t last_killcam_request_id = 0;
+    /// The kill-cam request channel's cursor.
+    RequestCursor killcam_cursor;
     /// The spooled kill-cam state is a highlight (KillCamRequestKind::k_highlight), not a death
     /// kill-cam.
     bool highlight = false;
@@ -327,14 +327,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           SoundQueue* sound_queue, SoundSceneQueue* scene_queue) {
     LocalPlayerView const& local = live_view->current().local;
     bool const watching = !local.has_body && local.bodiless_kind == ui::BodilessKind::k_watching;
-    std::optional<PlaybackCommand> command;
-    if (commands != nullptr) {
-        PlaybackCommand const latest = commands->read();
-        if (latest.request_id != 0 && latest.request_id != spool->last_request_id) {
-            spool->last_request_id = latest.request_id;
-            command = latest;
-        }
-    }
+    std::optional<PlaybackCommand> command = spool->playback_cursor.take(commands);
     auto const wall_now = std::chrono::steady_clock::now();
     NanosecondI64 const wall =
         std::chrono::duration_cast<std::chrono::nanoseconds>(wall_now - spool->last_wall).count() *
@@ -344,14 +337,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
     bool const was_spooled = spool->state.clock.has_value();
     std::uint64_t const jumps_before = was_spooled ? spool->state.clock->jumps() : 0;
     NanosecondI64 const head = replay.liveHead();
-    std::optional<KillCamRequest> killcam_request;
-    if (killcam_requests != nullptr) {
-        KillCamRequest const latest = killcam_requests->read();
-        if (latest.request_id != 0 && latest.request_id != spool->last_killcam_request_id) {
-            spool->last_killcam_request_id = latest.request_id;
-            killcam_request = latest;
-        }
-    }
+    std::optional<KillCamRequest> killcam_request = spool->killcam_cursor.take(killcam_requests);
     if (reader == nullptr) {
         spool->pending_killcam.reset();
         spool->state = SpoolState{};
@@ -1391,7 +1377,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     beginReplayMap(replay, map_stem, "net");
     host.setRecordingStatus(replay.status().recording, serve_settings.replay.fidelity);
     session_view.setReplayStatus(replay.status());
-    std::uint64_t last_replay_request_id = 0;
+    RequestCursor replay_cursor;
     HostCommandTarget command_target{host,
                                      bot_roster,
                                      owned_map,
@@ -1426,14 +1412,14 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         });
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
                            [&overview_terrain_bytes] { return overview_terrain_bytes; });
-    std::uint64_t last_processed_request_id = 0;
-    std::uint64_t last_constraint_request_id = 0;
-    std::uint64_t last_identity_request_id = 0;
-    std::uint64_t last_team_request_id = 0;
-    std::uint64_t last_suicide_request_id = 0;
-    std::uint64_t last_spawn_release_request_id = 0;
-    std::uint64_t last_chat_request_id = 0;
-    std::uint64_t last_voice_request_id = 0;
+    RequestCursor respawn_cursor;
+    RequestCursor constraint_cursor;
+    RequestCursor identity_cursor;
+    RequestCursor team_cursor;
+    RequestCursor suicide_cursor;
+    RequestCursor spawn_release_cursor;
+    RequestCursor chat_cursor;
+    RequestCursor voice_cursor;
     app::LocalDeathTracker local_death;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -1477,112 +1463,87 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         frame_scope.emplace();
         std::optional<profile::Scope> requests_scope;
         requests_scope.emplace("session.requests");
-        RespawnRequest const respawn = respawn_buffer->read();
-        if (respawn.request_id != last_processed_request_id) {
-            last_processed_request_id = respawn.request_id;
+        if (std::optional<RespawnRequest> const respawn = respawn_cursor.take(respawn_buffer)) {
             // Updated unconditionally, reserve_only included: a later promotion must replay the
             // player's LATEST pick, matching GameHost::respawnLocal's own
             // m_local_last_spawn_request (also unconditional) and a joiner's
             // Joiner::last_spawn_request (game_host.cpp's k_spawn_request handler, likewise
             // unconditional) -- a promotion that landed the tick after an M-while-alive re-pick
             // must not spawn the entrant at the stale pre-re-pick spot.
-            last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
-            last_spawn_direction = respawn.direction;
+            last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
+            last_spawn_direction = respawn->direction;
             // Reset the host's own ego in place (respawn.initial_state is already
             // a proper makeSpawnState); the world/bots/joiner stay put.
             // respawnLocal itself records the reservation and, unless
             // reserve_only, resets the body.
-            PlayerState spawn = respawn.initial_state;
-            spawn.spawn.hold_until_release = respawn.hold_until_release;
+            PlayerState spawn = respawn->initial_state;
+            spawn.spawn.hold_until_release = respawn->hold_until_release;
             // ISSUE 26-09-30-36 Kill-cam thread paths untested
-            host.respawnLocal(std::move(spawn), respawn.direction, respawn.reserve_only);
+            host.respawnLocal(std::move(spawn), respawn->direction, respawn->reserve_only);
         }
 
         // Live movement-mode switch (the host owns its clamp). Applied at the
         // loop top, between ticks -- latest-wins, like the respawn above. The
         // next k_session_info broadcast announces it to the joiner.
-        ConstraintRequest const constraint_request = constraint_buffer->read();
-        if (constraint_request.request_id != last_constraint_request_id) {
-            last_constraint_request_id = constraint_request.request_id;
-            host.setConstraint(constraint_request.constraint);
+        if (std::optional<ConstraintRequest> const constraint_request =
+                constraint_cursor.take(constraint_buffer)) {
+            host.setConstraint(constraint_request->constraint);
         }
 
         // Live identity edit (config menu): re-applying it marks the host's
         // roster dirty, so the very next tick() broadcasts the new name/color
         // to the joiner too.
-        IdentityRequest const identity_request = identity_buffer->read();
-        if (identity_request.request_id != 0 &&
-            identity_request.request_id != last_identity_request_id) {
-            last_identity_request_id = identity_request.request_id;
-            host.setLocalIdentity(toAgentIdentity(identity_request.identity, k_ego_agent_id));
+        if (std::optional<IdentityRequest> const identity_request =
+                identity_cursor.take(identity_buffer)) {
+            host.setLocalIdentity(toAgentIdentity(identity_request->identity, k_ego_agent_id));
         }
 
         // Team pick: the host is the authority for its own ego, so this takes
         // the same validated GameServer path the joiner's k_team_request does.
-        TeamRequest const team_request = team_buffer->read();
-        if (team_request.request_id != 0 && team_request.request_id != last_team_request_id) {
-            last_team_request_id = team_request.request_id;
-            watching_by_choice = team_request.spectate;
-            if (team_request.spectate) {
+        if (std::optional<TeamRequest> const team_request = team_cursor.take(team_buffer)) {
+            watching_by_choice = team_request->spectate;
+            if (team_request->spectate) {
                 watching_by_choice = host.requestLocalSpectate();
-            } else if (team_request.auto_pick) {
+            } else if (team_request->auto_pick) {
                 (void)host.requestLocalAutoTeam();
             } else {
-                (void)host.requestLocalTeam(team_request.team_id);
+                (void)host.requestLocalTeam(team_request->team_id);
             }
         }
 
         // Suicide: the host is the authority for its own ego, so this takes the
         // same GameServer death path a joiner's k_suicide_request does.
-        SuicideRequest const suicide_request = suicide_buffer->read();
-        if (suicide_request.request_id != 0 &&
-            suicide_request.request_id != last_suicide_request_id) {
-            last_suicide_request_id = suicide_request.request_id;
+        if (std::optional<SuicideRequest> const suicide_request =
+                suicide_cursor.take(suicide_buffer)) {
             if (host.killLocal()) local_death.ego_suicide_requested = true;
         }
 
         // SPAWN NOW: the host is the authority for its own ego; a running kill-cam
         // ends on this iteration's publish.
         bool release_requested = false;
-        if (spawn_release_buffer != nullptr) {
-            SpawnReleaseRequest const release = spawn_release_buffer->read();
-            if (release.request_id != 0 && release.request_id != last_spawn_release_request_id) {
-                last_spawn_release_request_id = release.request_id;
-                (void)host.releaseLocalSpawnHold();
-                release_requested = true;
-            }
+        if (std::optional<SpawnReleaseRequest> const release =
+                spawn_release_cursor.take(spawn_release_buffer)) {
+            (void)host.releaseLocalSpawnHold();
+            release_requested = true;
         }
 
         // Chat: the host is the authority here too -- postLocalChat routes the
         // line to whoever may see it, and takeLocalChat below drains what the
         // ego itself received (its own line included).
-        ChatRequest const chat_request = chat_buffer->read();
-        if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
-            last_chat_request_id = chat_request.request_id;
-            host.postLocalChat(chat_request.scope, chat_request.text);
+        if (std::optional<ChatRequest> const chat_request = chat_cursor.take(chat_buffer)) {
+            host.postLocalChat(chat_request->scope, chat_request->text);
         }
 
-        if (voice_buffer != nullptr) {
-            VoiceRequest const voice_request = voice_buffer->read();
-            if (voice_request.request_id != 0 &&
-                voice_request.request_id != last_voice_request_id) {
-                last_voice_request_id = voice_request.request_id;
-                host.postLocalVoiceCall(voice_request.call);
-            }
+        if (std::optional<VoiceRequest> const voice_request = voice_cursor.take(voice_buffer)) {
+            host.postLocalVoiceCall(voice_request->call);
         }
 
         // Replay keys (F9 toggle, F10 ring save): answered in the host's own chat, like /record.
-        if (replay_buffer != nullptr) {
-            ReplayRequest const replay_request = replay_buffer->read();
-            if (replay_request.request_id != 0 &&
-                replay_request.request_id != last_replay_request_id) {
-                last_replay_request_id = replay_request.request_id;
-                std::array<std::string, 1> const line{
-                    runReplayRequest(replay, replay_request.kind)};
-                std::printf("[net] %s\n", line.front().c_str());
-                host.deliverPrivateChat(k_ego_agent_id, line);
-                host.setRecordingStatus(replay.status().recording, serve_settings.replay.fidelity);
-            }
+        if (std::optional<ReplayRequest> const replay_request = replay_cursor.take(replay_buffer)) {
+            std::array<std::string, 1> const line{runReplayRequest(replay, replay_request->kind)};
+            std::printf("[net] %s\n", line.front().c_str());
+            host.deliverPrivateChat(k_ego_agent_id, line);
+            host.setRecordingStatus(replay.status().recording, serve_settings.replay.fidelity);
         }
 
         PlayerInputState const local_input = input_buffer->consume();
