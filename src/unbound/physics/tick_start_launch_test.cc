@@ -599,6 +599,38 @@ TEST(DecidePathLaunchTest, AStrafingGrappleCastLeavesTheUnmovedGrappleMuzzle) {
     }
 }
 
+// world_state.hpp: the step's constraint is the world's; under the default clamp an off-axis aim
+// point takes effect only under free heading.
+TEST(DecidePathLaunchTest, AnOffAxisAimPointSteersTheRoundOnlyUnderFreeHeading) {
+    GameMap const map = wideFloor();
+    Pick const pick = onePerHoldClass(suit::SuitType::k_medium).front();
+    PlayerState shooter = shooterAt(suit::SuitType::k_medium, pointAt(0, 0, 0));
+    equip(shooter, pick);
+    PlayerInputState const in = firing(shooter);
+    ASSERT_NE(in.controls.aim_target->y, 0 * mm) << "fixture: the aim point must be off the slice";
+    auto lateral_after = [&](WorldState world) {
+        Tick const t = stepBoth(world, in, map);
+        std::optional<AgentAction> const shot = actionOf(t, ActionKind::k_fire);
+        EXPECT_TRUE(shot.has_value());
+        WorldState w = t.decided;
+        PlayerInputState idle = aimedInput(shooter);
+        for (int i = 0; i < 20; ++i) {
+            idle.controls.tick = w.tick + k_physics_tick_ns * ns;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(idle));
+            w = stepWorld(w, wi, map);
+        }
+        ProjectileState const* r = shot ? findRound(w, shot->first_projectile_id) : nullptr;
+        EXPECT_NE(r, nullptr);
+        return r ? toMillimeters(r->live.position.y) : 0;
+    };
+    WorldState clamped;
+    clamped.agents.push_back(shooter);
+    ASSERT_TRUE(clamped.rules.constraint.clamped()) << "fixture: the default is clamped";
+    EXPECT_EQ(lateral_after(clamped), 0) << "a clamped round left the slice";
+    EXPECT_NE(lateral_after(soloWorld(shooter)), 0) << "a free-heading round ignored the aim point";
+}
+
 // --- the judge ---
 
 TEST(JudgeLaunchTest, AMovingShotsOriginIsMeasuredFromTheTickStartMuzzle) {
