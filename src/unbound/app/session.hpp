@@ -6,7 +6,6 @@
 #include <span>
 #include <stop_token>
 #include <string>
-#include <unordered_set>
 #include <vector>
 
 #include "src/unbound/audio/sound_queue.hpp"
@@ -76,53 +75,6 @@ struct ServeSettings {
     /// (ignored by runDedicatedServer, which has no ring) and the replays directory.
     replay::Settings replay;
 };
-
-/// \brief Whether `event` confirms the LOCAL player's own shot landed on someone else --
-///   source is `local_agent_id`, it isn't self-damage (source_owner == target_agent, e.g. a disc
-///   jump catching its own blast), and it actually removed hitpoints (`amount > 0`) -- a
-///   zero-amount event (a shock hit forcing a flag drop on an empty-energy target)
-///   confirms no hit.
-/// \detail Pure; the session loops call it once per tick's damage events to decide whether
-///   to publish a HitConfirmation.
-bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id);
-
-/// \brief One explosion the look-ahead sound lead predicts within its window: the
-///   detonating projectile's stable id and how many ticks past "now" it lands, so the
-///   caller can stamp the sound at the true future wall-clock time.
-/// \detail Carries the weapon + blast position too, so the pre-scheduled sound has the same
-///   timbre and placement the authoritative detonation would.
-struct PredictedExplosion {
-    std::uint64_t projectile_id = 0;
-    int ticks_ahead = 0;
-    weapon::WeaponType weapon =
-        weapon::WeaponType::k_none;  ///< the blast's (`ExplosionEvent::weapon`)
-    Vec3Point<ExactLength> position;
-};
-
-/// \brief Steps a COPY of an authoritative world forward `lookahead_ticks` with held input
-///   and returns the explosions it predicts, each tagged with the detonating projectile and
-///   how far ahead it lands.
-/// \detail `already_scheduled` dedups across ticks and against the authoritative play: an
-///   id already present is skipped, a newly predicted one is inserted. The copy is
-///   discarded -- authoritative state is never mutated. Empty when no projectiles are
-///   aloft. Pure (no clock/IO); the session wiring turns each ticks_ahead into a play_at_ns
-///   and queues the sound.
-std::vector<PredictedExplosion> lookAheadExplosions(
-    WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
-    std::unordered_set<std::uint64_t>* already_scheduled);
-
-/// \brief One `WorldInput` for `agents` where the entry whose `AgentSpawn::agent_id` equals
-///   `ego_agent_id` carries `ego_input` and every other agent gets a default (no-op) input (its
-///   `select_slot` is empty, so it never switches).
-/// \detail Matches by id, never by position (see `SessionViewBuilder::setWorld`'s own doc,
-///   session/session_view.hpp, for the same rule over the published view) --
-///   `produceAuthoritativeSounds`'s look-ahead copy needs the ego's real fire/aim/slot applied to
-///   the EGO's own body even when a bot or a joiner sits ahead of it in `agents` (a bot death
-///   pruning an earlier index, a joiner appended after construction), not to whichever agent
-///   happens to be first. Pure.
-[[nodiscard]] WorldInput heldInputForEgo(std::span<PlayerState const> agents,
-                                         std::uint64_t ego_agent_id,
-                                         PlayerInputState const& ego_input);
 
 /// \brief Resolves `bot_team` (GameConfig::bot_team) against `team_count`: in range means
 ///   that real team, otherwise bots are teamless.

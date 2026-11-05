@@ -58,6 +58,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/session_sounds.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/session/voice_feed.hpp"
@@ -73,7 +74,6 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/match_phase.hpp"
-#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -85,6 +85,7 @@ namespace {
 // GameConfig is tracked in ISSUE 26-07-03-00) ----
 
 constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
+static_assert(k_tick_ns == k_physics_tick_ns);
 
 // Local playtest with simulated ping. When > 0, the render/input path runs
 // through a GameClient that predicts locally and reconciles against the
@@ -103,12 +104,6 @@ constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
 constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
 constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
 static_assert(toNanos(app::k_killcam_round_end_slack_ns) == 1'000'000'000 / k_snapshot_hz);
-
-// How many ticks ahead the throwaway look-ahead sim runs to lead explosion
-// sounds (see lookAheadExplosions): ~30ms of audio lead at 100Hz. Kept short --
-// only far enough to cover the sound thread's own latency, since the further it
-// reaches the more often held-input drift mispredicts.
-constexpr int k_lookahead_ticks = 3;
 
 // Safety margin below the real 10ms (100Hz) tick period: warn once this
 // much of the budget is used, so there's still headroom for scheduling
@@ -1031,221 +1026,6 @@ ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t loca
                               state.phase,
                               state.round_index,
                               has_confirmed_spawn};
-}
-
-// The PREDICTED-path sound producer: turns observed world changes into sound
-// events by DIFFING (a newly-seen projectile id => a fire; a newly-seen
-// explosion => an explosion). This idempotent seen-set is what a predicted
-// client needs -- reconciliation replays stepWorld many times, so consuming its
-// events directly would re-fire a sound per replay; the seen-set collapses
-// those. (Authoritative, once-per-tick paths consume GameServer/GameHost
-// events() directly instead -- see authoritativeEventSounds.) `origin` tags local
-// (predicted own action) vs remote (server-confirmed); `play_at_ns` is when the
-// tone should play. Bounded so the seen-sets can't grow forever; reset() on a
-// world reset (respawn/rejoin).
-class SoundDiffer {
-   public:
-    void emit(std::vector<ProjectileState> const& projectiles,
-              std::vector<Explosion> const& explosions, std::vector<PlayerState> const& agents,
-              SoundOrigin origin, std::int64_t play_at_ns, std::int64_t epoch_ns,
-              SoundQueue* queue) {
-        ShotCueFilter shots;
-        for (ProjectileState const& p : projectiles) {
-            if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-            if (m_seen_projectiles.insert(p.spawn.id).second &&
-                shots.admits(p.spawn.weapon, p.spawn.owner, p.spawn.spawn_timestamp)) {
-                queue->push(SoundEvent{.kind = SoundKind::k_fire,
-                                       .origin = origin,
-                                       .weapon = p.spawn.weapon,
-                                       .source_id = p.spawn.owner,
-                                       .source_position = toSoundVec3(p.live.position),
-                                       .source_velocity = ownerVelocity(agents, p.spawn.owner),
-                                       .play_at_ns = play_at_ns,
-                                       .tape_epoch_ns = epoch_ns});
-            }
-        }
-        for (Explosion const& e : explosions) {
-            std::int64_t const key = toNanos(e.spawn_timestamp) * 31 + toMillimeters(e.position.x);
-            if (m_seen_explosions.insert(key).second) {
-                queue->push(SoundEvent{.kind = SoundKind::k_explosion,
-                                       .origin = origin,
-                                       .weapon = e.source_weapon,
-                                       .source_position = toSoundVec3(e.position),
-                                       .play_at_ns = play_at_ns,
-                                       .tape_epoch_ns = epoch_ns});
-            }
-        }
-        if (m_seen_projectiles.size() > 4096) m_seen_projectiles.clear();
-        if (m_seen_explosions.size() > 4096) m_seen_explosions.clear();
-    }
-    void reset() {
-        m_seen_projectiles.clear();
-        m_seen_explosions.clear();
-    }
-
-   private:
-    std::unordered_set<std::uint64_t> m_seen_projectiles;
-    std::unordered_set<std::int64_t> m_seen_explosions;
-};
-
-WorldInput heldInputForEgo(std::span<PlayerState const> agents, std::uint64_t ego_agent_id,
-                           PlayerInputState const& ego_input) {
-    WorldInput input;
-    input.agent_inputs.reserve(agents.size());
-    for (PlayerState const& agent : agents) {
-        if (agent.spawn.agent_id == ego_agent_id) {
-            input.agent_inputs.push_back(ego_input);
-            continue;
-        }
-        input.agent_inputs.push_back(PlayerInputState{});
-    }
-    return input;
-}
-
-std::vector<PredictedExplosion> lookAheadExplosions(
-    WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
-    std::unordered_set<std::uint64_t>* already_scheduled) {
-    std::vector<PredictedExplosion> out;
-    if (world.projectiles.empty()) return out;  // nothing aloft: skip the whole sim
-    for (int offset = 1; offset <= lookahead_ticks; ++offset) {
-        WorldStepEvents events;
-        world = stepWorld(world, held_input, map, /*timing_out=*/nullptr, &events);
-        for (ExplosionEvent const& e : events.explosions) {
-            if (already_scheduled->insert(e.projectile_id).second) {
-                out.push_back(PredictedExplosion{e.projectile_id, offset, e.weapon, e.position});
-            }
-        }
-    }
-    return out;
-}
-
-// A mine's own alert cue is a double beep 120ms apart (two events with play_at_ns offset by 120
-// ms); an armed cue is a single beep. Shared by every sound-producing path (host/local, once per
-// tick; a joined client, once per applied snapshot) so the two-event shape lives in exactly one
-// place.
-constexpr std::int64_t k_mine_alert_double_beep_gap_ns = 120'000'000;
-void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin origin,
-                       std::int64_t play_at_ns, std::int64_t epoch_ns, SoundQueue* queue) {
-    for (MineSoundCueOut const& cue : cues) {
-        SoundVec3 const position = toSoundVec3(cue.position);
-        if (cue.cue == MineSoundCue::k_armed) {
-            queue->push(SoundEvent{.kind = SoundKind::k_mine_armed,
-                                   .origin = origin,
-                                   .weapon = weapon::WeaponType::k_none,
-                                   .source_position = position,
-                                   .play_at_ns = play_at_ns,
-                                   .tape_epoch_ns = epoch_ns});
-        } else {
-            queue->push(SoundEvent{.kind = SoundKind::k_mine_alert,
-                                   .origin = origin,
-                                   .weapon = weapon::WeaponType::k_none,
-                                   .source_position = position,
-                                   .play_at_ns = play_at_ns,
-                                   .tape_epoch_ns = epoch_ns});
-            queue->push(SoundEvent{.kind = SoundKind::k_mine_alert,
-                                   .origin = origin,
-                                   .weapon = weapon::WeaponType::k_none,
-                                   .source_position = position,
-                                   .play_at_ns = play_at_ns + k_mine_alert_double_beep_gap_ns,
-                                   .tape_epoch_ns = epoch_ns});
-        }
-    }
-}
-
-bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id) {
-    return event.source_owner == local_agent_id && event.target_agent != event.source_owner &&
-           event.amount > 0;
-}
-
-// Scans this tick's damage events for one confirming the local player's own
-// shot landed, and publishes it as the hit-marker timestamp. A no-op tick
-// simply leaves the buffer holding its last value (SnapshotBuffer::read()
-// always returns *something*; the render thread ages it out by hit_at_ns).
-/// \brief The authoritative paths' feedback and announcer cues of one tick, pushed to `queue`:
-///   the hit duo (authoritativeHitSounds), the ego's hurt/crash cue (damageTakenBy with the ego's
-///   shield + armor after the tick, 0 when it was pruned) and, per match event, its flagCueFor cue
-///   and its killSoundEvents (local agent k_ego_agent_id, victims placed from `last_positions`),
-///   all at `now_ns` under `epoch_ns`. Then `world`'s agent positions are observed into
-///   `last_positions`, so a victim pruned on a later tick is still placed.
-/// \pre last_positions and queue are non-null.
-void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& world,
-                               std::vector<MatchEventData> const& match_events, std::int64_t now_ns,
-                               std::int64_t epoch_ns,
-                               std::map<std::uint64_t, SoundVec3>* last_positions,
-                               SoundQueue* queue) {
-    for (SoundEvent const& event :
-         authoritativeHitSounds(events, k_ego_agent_id, now_ns, epoch_ns)) {
-        queue->push(event);
-    }
-    std::int32_t pool_after = 0;
-    for (PlayerState const& agent : world.agents) {
-        if (agent.spawn.agent_id == k_ego_agent_id)
-            pool_after = agent.live.vitals.shield + agent.live.vitals.armor;
-    }
-    if (std::optional<DamageTakenData> const taken =
-            damageTakenBy(events, k_ego_agent_id, pool_after)) {
-        queue->push(hurtSoundEvent(*taken, now_ns, epoch_ns));
-    }
-    for (MatchEventData const& match_event : match_events) {
-        if (std::optional<SoundKind> const cue = flagCueFor(match_event)) {
-            queue->push(SoundEvent{.kind = *cue, .play_at_ns = now_ns, .tape_epoch_ns = epoch_ns});
-        }
-        for (SoundEvent const& event :
-             killSoundEvents(match_event, k_ego_agent_id, *last_positions, now_ns, epoch_ns)) {
-            queue->push(event);
-        }
-    }
-    observeAgentPositions(world.agents, last_positions);
-}
-
-void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_agent_id,
-                            std::int64_t now_ns, SessionViewBuilder* session_view) {
-    for (DamageEvent const& e : events.damage) {
-        if (isLocalConfirmedHit(e, local_agent_id)) {
-            session_view->setHit(HitConfirmation{true, now_ns});
-            return;
-        }
-    }
-}
-
-// The authoritative-path sound step: the look-ahead explosion lead, this tick's
-// own events, and a prune of the dedup set -- shared by the local non-networked
-// and host loops (their world is truth, sounds local-origin). `held_ego_input`
-// is coasted forward for the ego -- matched by k_ego_agent_id, not by position,
-// so the look-ahead copy applies it to the ego's own body even when a bot or a
-// joiner sits ahead of it in `world.agents` -- with every other agent getting
-// default input.
-void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& events,
-                                PlayerInputState const& held_ego_input, GameMap const& map,
-                                std::int64_t now_ns, std::int64_t epoch_ns,
-                                std::unordered_set<std::uint64_t>* scheduled_explosions,
-                                SoundQueue* queue) {
-    WorldInput const held = heldInputForEgo(world.agents, k_ego_agent_id, held_ego_input);
-    for (PredictedExplosion const& pe :
-         lookAheadExplosions(world, held, map, k_lookahead_ticks, scheduled_explosions)) {
-        // A mispredicted lead (the projectile is later deflected and never
-        // detonates) still plays its pre-scheduled sound -- an accepted rare
-        // mistimed blip, never a sim effect.
-        queue->push(
-            SoundEvent{.kind = SoundKind::k_explosion,
-                       .origin = SoundOrigin::k_local,
-                       .weapon = pe.weapon,
-                       .source_position = toSoundVec3(pe.position),
-                       .play_at_ns = now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_tick_ns,
-                       .tape_epoch_ns = epoch_ns});
-    }
-    for (SoundEvent const& event :
-         authoritativeEventSounds(events, world.agents, now_ns, epoch_ns, scheduled_explosions)) {
-        queue->push(event);
-    }
-    // Prune the dedup set to ids still aloft, so a mispredicted (deflected,
-    // never-detonating) projectile's marker eventually clears.
-    if (!scheduled_explosions->empty()) {
-        std::unordered_set<std::uint64_t> aloft;
-        for (ProjectileState const& p : world.projectiles) aloft.insert(p.spawn.id);
-        std::erase_if(*scheduled_explosions,
-                      [&](std::uint64_t id) { return aloft.count(id) == 0; });
-    }
 }
 
 /// \brief An opaque identity colour from 0-255 int channels (each cast to a byte).
