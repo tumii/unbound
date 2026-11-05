@@ -56,8 +56,7 @@ struct LocalCommandOutcome {
 ///   spawnBots(*active_map, Slice{}, constraint, bot_rng, entries, spawn_hold,
 ///   occupiedBy(server.state())), then for each placed body `server.addAgent`,
 ///   `server.assignTeam(id, team)` when the entry's team is not 0 (its result ignored), and
-///   appending the entry with its new id to `roster`; entries spawnBots placed no body for are
-///   dropped.
+///   appending the entry with its new id to `roster`.
 ///   - ChangeMapCommand{stem, mode}: loads `resolveRuntimePath(mapPathForStem(stem))`.
 ///     - On success: `owned_map` holds it, `active_map` points at it, `loaded_map_name =
 ///       mapPathForStem(stem)`. With a mode (also one equal to the running mode), the mode
