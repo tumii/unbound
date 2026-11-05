@@ -13,7 +13,7 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
 - P-MOV-05 Wall-run (each as light and heavy, default keys, `attach_mode = hold`):
   - Hold ski and W beside each of the six walls, looking along it: it locks and runs level; slow drains energy, fast (over ~10 m/s) barely; empty pool slides you down; arrow shows when near and while locked.
   - Riding along a wall, hold the side key toward it: you climb diagonally, losing speed. Hold the key away: you descend, gaining speed. Release: the line eases level and you stay at the new height. Wrong: no change in height, or the lock drops. Over: a snap to the new angle, or a climb that costs no speed.
-  - Stop on a wall and hold the toward key: you slide back and down, you do not climb. Over: climbing from a standstill. Keep holding it: issue 26-10-31-06, you swing about every 2 s; judge how bad it feels.
+  - Stop on a wall and hold the toward key: you hold your height (energy draining), then slide down when empty. Wrong: a climb from a standstill, or a swing.
   - Ride low on a wall and hold the away key at the lock line: you brake along the bottom. Judge whether this feels right or should stop braking.
   - Lock forms only once the 45 deg board's low edge clears the floor. A rising terrain floor raises the lock line without a snap. A structure floor rising under the wall ends the lock onto that floor (`tools/scene_viewer/scenes/ski_board_c_rising_wall.sh`). Terrain half-pipe and structure pipe lock from the floor.
   - Jump while locked leaves perpendicular to the opposite wall (1.4 s cooldown ok for rhythm?). A jump with the toward key held leaves slightly upward: judge.
@@ -44,11 +44,16 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
   - From the foot, ski up the flank at speed holding Space only, view anywhere: you ride up and fall back, never clamped. Over: you climb higher than your speed allows.
   - On the flank, hold Space + W looking north along it: you lock and ride level. Now look down the face and up at the plateau with W still held: the lock holds. Release W: you drop off the lock and ski down. Wrong: the lock drops when you look away, or it does not form while looking along.
   - Skiing through the half pipe or a corridor with Space held and no W never snaps onto a side wall; with W and the view along a wall it locks.
+- P-MOV-22 Lock steer feel (`./play --host`, map `skatepark`, 3D first person, `speed_unit kmh`, default keys, light then heavy): ride a wall-run wall of the upper floor's midline line (ski + W, looking along it) at speed.
+  - Tap the side key toward the wall: the line tilts up gently, about two thirds of the way in under a second, and you climb at most about half your speed upward. Hold it: you climb until your speed runs low, then ride level at the new height. Wrong: a jerk upward, or no climb. Over: so slow that a tap does nothing.
+  - Stop on the wall (let the climb run out) and keep holding the toward key for 10 s: you stay at your height while energy lasts, then slide down steadily. Wrong: you rock back and forth (a swing of about 2 s).
+  - Hold the away key, then release: you descend, gaining speed, and the line eases level noticeably faster than it tilted.
+  - Judge the 30 degree tilt and the slower tilt rate in a fight (ride, aim, steer).
 - P-MOV-20 Pipe steering (`./play --host`, map `skatepark`, 3D first person, `speed_unit kmh`, light then heavy): ride the half pipe at y = 200 m at the wall's height, then steer.
   - Away key: you come down the wall, leave the lock near 60 deg and ski the floor. Toward key: you ride back up and lock again.
   - Toward key at the rim: you leave over the rim on your momentum, onto the deck or back into the pipe.
   - Wrong: stuck at one height. A small pop at the 60 deg line, down and on the re-lock, is issue 26-10-28-00: report how much it hurts. The board steps about 15 deg there (issue 26-07-19-03 (e)). Over: pipes feel like rails you cannot leave.
-  - The first-person camera does not roll with the steer: judge. Judge the 45 degree tilt.
+  - The first-person camera does not roll with the steer: judge. Judge the 30 degree tilt.
 
 ## WPN Weapons, projectiles, deployables, grapple, flag physics
 Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
