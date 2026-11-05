@@ -61,6 +61,7 @@
 #include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_sounds.hpp"
 #include "src/unbound/session/session_view.hpp"
+#include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/killcam.hpp"
@@ -503,57 +504,6 @@ PlayerScore tutorScoreRow() {
     return PlayerScore{.agent_id = tutorial::k_tutor_agent_id, .team_id = k_spectator_team};
 }
 
-std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count) {
-    if (bot_team >= 1 && bot_team <= static_cast<int>(team_count)) {
-        return static_cast<std::uint8_t>(bot_team);
-    }
-    return 0;
-}
-
-std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
-                                   MovementConstraint const& constraint, std::mt19937& rng,
-                                   std::span<BotEntry const> roster, NanosecondI64 spawn_hold,
-                                   std::span<SpawnPoint const> initial_occupied) {
-    std::optional<Slice> const clamp_plane =
-        constraint.clamped() ? std::optional<Slice>(constraint.slice()) : std::nullopt;
-    std::uniform_real_distribution<double> offset_dist(-40000.0, 40000.0);
-    std::vector<PlayerState> bots;
-    bots.reserve(roster.size());
-    std::vector<SpawnPoint> occupied(initial_occupied.begin(), initial_occupied.end());
-    occupied.reserve(occupied.size() + roster.size());
-    for (BotEntry const& entry : roster) {
-        double const offset = offset_dist(rng);
-        double const requested_x = slice.origin.x + slice.direction.x * offset;
-        double const requested_y = slice.origin.y + slice.direction.y * offset;
-        SpawnPoint const point = selectSpawn(map, entry.team, {}, requested_x, requested_y,
-                                             occupied, k_bot_spawn_separation_mm, clamp_plane);
-        PlayerState bot =
-            makeSpawnState(map, point.x_mm, point.y_mm, defaultLoadout(entry.suit), spawn_hold);
-        bot.spawn.agent_id = entry.agent_id;
-        bot.spawn.team_id = entry.team;
-        occupied.push_back(SpawnPoint{point.x_mm, point.y_mm, entry.team});
-        bots.push_back(bot);
-    }
-    return bots;
-}
-
-WorldState makeWorld(PlayerState const& ego, Slice const& slice,
-                     MovementConstraint const& constraint, GameMap const& map,
-                     std::mt19937& bot_rng, std::span<BotEntry const> roster,
-                     NanosecondI64 spawn_hold) {
-    WorldState world;
-    world.rules.slice = slice;
-    world.agents.push_back(ego);
-    std::array<SpawnPoint, 1> const ego_occupied = {SpawnPoint{
-        static_cast<double>(toMillimeters(ego.live.body.position.x)),
-        static_cast<double>(toMillimeters(ego.live.body.position.y)), ego.spawn.team_id}};
-    for (PlayerState const& bot :
-         spawnBots(map, slice, constraint, bot_rng, roster, spawn_hold, ego_occupied)) {
-        world.agents.push_back(bot);
-    }
-    return world;
-}
-
 namespace {
 /// \brief Prints the one-line "[net] hosting on udp/<port>; LAN addresses: a, b" banner
 ///  , for both host paths (--host and --serve).
@@ -572,39 +522,8 @@ void printHostingBanner(std::uint16_t port) {
     std::printf("[net] hosting on udp/%u; LAN addresses: %s\n", port, lan_text.c_str());
 }
 
-/// \brief The catalogue stem of a map path: "maps/cave.fpsmap" -> "cave".
-std::string stemOfMapPath(std::string const& path) {
-    return std::filesystem::path(path).stem().string();
-}
-
 /// \brief Whether `map` passes the slice-wars layout rule (what `/mode slice_wars` needs).
 bool mapHostsSliceWars(GameMap const& map) { return !sliceWarsLayoutError(map).has_value(); }
-
-/// \brief A bots-only world on `map` for the session's `roster`: the shape every server-side
-///   rebuild (`/map`, `/restart`, `/mode`) hands GameHost::changeMap or GameServer::resetWorld.
-WorldState botsOnlyWorld(GameMap const& map, MovementConstraint const& constraint,
-                         std::mt19937& bot_rng, std::span<BotEntry const> roster,
-                         NanosecondI64 spawn_hold) {
-    WorldState world;
-    world.rules.slice = Slice{};
-    world.rules.constraint = constraint;
-    for (PlayerState const& bot :
-         spawnBots(map, world.rules.slice, constraint, bot_rng, roster, spawn_hold)) {
-        world.agents.push_back(bot);
-    }
-    return world;
-}
-
-/// \brief Every body in `world` as a spawn reservation, so bots added mid-match keep clear of it.
-std::vector<SpawnPoint> occupiedBy(WorldState const& world) {
-    std::vector<SpawnPoint> occupied;
-    for (PlayerState const& agent : world.agents) {
-        occupied.push_back(SpawnPoint{
-            static_cast<double>(toMillimeters(agent.live.body.position.x)),
-            static_cast<double>(toMillimeters(agent.live.body.position.y)), agent.spawn.team_id});
-    }
-    return occupied;
-}
 
 /// \brief The roster entries a `/bot spawn` adds, ids still unset: its suit for every entry, or
 ///   rotatedBotSuit(i) when it named none.
@@ -627,20 +546,6 @@ ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
     rules.flag_return_s = configured.flag_return_s;
     if (kind == ModeKind::k_ctf) rules.overtime_min = ctf_overtime_min;
     return rules;
-}
-
-/// \brief `roster` with every entry's requested team resolved against `team_count`
-///   (resolveBotTeam): the teams its bodies are placed on. The roster itself keeps the requested
-///   teams.
-std::vector<BotEntry> resolvedRoster(std::span<BotEntry const> roster, std::uint8_t team_count) {
-    std::vector<BotEntry> resolved(roster.begin(), roster.end());
-    for (BotEntry& entry : resolved) entry.team = resolveBotTeam(entry.team, team_count);
-    return resolved;
-}
-
-/// \brief The config `bot_team` as a requested roster team, clamped to [0, k_max_teams].
-std::uint8_t requestedBotTeam(int bot_team) {
-    return static_cast<std::uint8_t>(std::clamp(bot_team, 0, static_cast<int>(k_max_teams)));
 }
 
 /// \brief The cap refusal line runChatCommand also uses, for a spawn cut short on execution.

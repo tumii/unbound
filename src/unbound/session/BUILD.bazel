@@ -351,3 +351,24 @@ cc_library(
         "//src/unbound/world:chat",
     ],
 )
+
+# The bodies and worlds a session builds from its bot roster: placement, the ego's first world, the bots-only rebuild shape, and the map stem.
+cc_library(
+    name = "session_world",
+    srcs = ["session_world.cpp"],
+    hdrs = ["session_world.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/rules:spawn_select",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/world",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
