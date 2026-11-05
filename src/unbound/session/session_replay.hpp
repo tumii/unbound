@@ -33,4 +33,10 @@ void setClientReplayViewer(replay::RecordingSession& replay, std::uint64_t local
 /// \pre log_tag is a non-null, NUL-terminated string.
 void beginReplayMap(replay::RecordingSession& replay, std::string const& stem, char const* log_tag);
 
+/// \brief `replay.restartMap(stem, nowUnixSeconds())`, logging a file that cannot be created as
+///   "[<log_tag>] recording failed: <what>" instead of throwing.
+/// \pre log_tag is a non-null, NUL-terminated string.
+void restartReplayMap(replay::RecordingSession& replay, std::string const& stem,
+                      char const* log_tag);
+
 }  // namespace unbound
