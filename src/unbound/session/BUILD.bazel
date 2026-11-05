@@ -441,3 +441,34 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "host_port_mapping",
+    srcs = ["host_port_mapping.cpp"],
+    hdrs = ["host_port_mapping.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/net:port_mapping"],
+)
+
+# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network) -- the true path
+# is exercised end to end by session_test.cc's host/dedicated-server threads and by
+# playtest, not repeated here.
+cc_test(
+    name = "host_port_mapping_test",
+    srcs = ["host_port_mapping_test.cc"],
+    deps = [
+        ":host_port_mapping",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "session_tuning",
+    hdrs = ["session_tuning.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/shell:killcam",
+        "//unbound/common:units",
+    ],
+)
