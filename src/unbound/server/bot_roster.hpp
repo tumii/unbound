@@ -11,8 +11,8 @@ namespace unbound {
 /// \brief One bot the session thread keeps alive across world rebuilds: its agent id, the team
 ///   it was requested on (config `bot_team`, `/bot spawn`, `/team`) and its suit.
 /// \detail `team` is never overwritten by a mode change: every rebuild places the body on
-///   `resolveBotTeam(team, team_count)` of the running mode (app/session.hpp), so a bot asked for
-///   on team 2 is teamless in roam and back on team 2 after the next `/mode tdm`.
+///   `resolveBotTeam(team, team_count)` of the running mode (session/session_world.hpp), so a bot
+///   asked for on team 2 is teamless in roam and back on team 2 after the next `/mode tdm`.
 struct BotEntry {
     std::uint64_t agent_id = 0;
     std::uint8_t team = 0;
