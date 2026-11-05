@@ -75,7 +75,7 @@
     "date": "2026-09-12",
     "title": "A browser map editor",
     "tags": ["maps", "tools"],
-    "body": "Maps are edited in a dependency-free browser editor and baked into the game's map format. Map zones, linked spawn zones and later sloped pipes, bends and bowls all come through the same pipeline."
+    "body": "Maps now have a browser editor. Map zones, linked spawn zones and later sloped pipes, bends and bowls can all be built in it."
   },
   {
     "date": "2026-09-13",
@@ -99,7 +99,7 @@
     "date": "2026-09-21",
     "title": "Windows and internet play",
     "tags": ["portability", "netcode"],
-    "body": "Windows platform code, a portable zip build, and UPnP port mapping so a host can open its own UDP port on the router."
+    "body": "A portable zip build for Windows, and UPnP port mapping so a host can open its own UDP port on the router."
   },
   {
     "date": "2026-09-23",
@@ -159,7 +159,7 @@
     "date": "2026-10-15",
     "title": "A logo",
     "tags": ["art"],
-    "body": "The shield and word mark are generated from their construction rules and shown on the configure page."
+    "body": "The shield and word mark are shown on the configure page."
   },
   {
     "date": "2026-10-18",

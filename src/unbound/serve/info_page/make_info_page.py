@@ -44,7 +44,8 @@ Page shape:
   concept art", and a `figcaption` with the same text.
 - `engine-windows` holds no `.badge`; `engine-browser` holds one `.badge.partial`.
   `visuals-colours` holds one `.badge.partial` and no `.badge.planned`.
-- No element id or `#equipment/weapon-` link is made from a HIDDEN_WEAPONS row's card slug.
+- No element id or `#equipment/weapon-` link is made from a HIDDEN_WEAPONS row's card slug,
+  and the row's display name appears nowhere on the page.
 
 Every build checks the weapon schedule against the emitted times to kill: a mismatch, or a
 graph-data ValueError, prints its message (for a schedule mismatch naming weapon and suit) to
