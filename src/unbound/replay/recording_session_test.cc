@@ -571,6 +571,178 @@ TEST(RecordingSessionLiveTest, ClearLiveWhenOffDoesNothing) {
     EXPECT_EQ(session.liveReader(), nullptr);
 }
 
+// --- RecordingSession: restartMap and liveClears ------------------------------------------------
+
+// A path whose directory cannot be created: a regular file sits where a parent should be.
+fs::path blockedDirectory(fs::path const& base) {
+    fs::create_directories(base);
+    fs::path const blocker = base / "blocker";
+    std::ofstream(blocker) << "a file, not a directory";
+    return blocker / "sub";
+}
+
+TEST(RecordingSessionRestartTest, BeforeAnyMapItIsBeginMap) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir, /*record_on_start=*/true));
+    session.restartMap("cave", k_now);
+    EXPECT_EQ(session.liveClears(), 0u) << "the first map counts no clear";
+    EXPECT_EQ(filesIn(dir).size(), 1u);
+    EXPECT_TRUE(session.status().recording.has_value());
+    serverTicks(session, 1);
+    ASSERT_NE(session.liveReader(), nullptr);
+    EXPECT_EQ(session.liveReader()->header().map_stem, "cave");
+    EXPECT_EQ(session.liveReader()->header().started_unix_s, k_now);
+    // The stem is set: beginMap with it again changes nothing.
+    session.beginMap("cave", k_now + 1);
+    EXPECT_EQ(filesIn(dir).size(), 1u);
+    EXPECT_EQ(session.liveClears(), 0u);
+}
+
+TEST(RecordingSessionRestartTest, TheSameStemEmptiesTheLiveBufferAndCountsOneClear) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2 * k_keyframe_period_ticks);
+    NanosecondI64 const head = session.liveHead();
+    std::uint64_t const clears = session.liveClears();
+
+    session.restartMap("cave", k_now + 5);
+
+    EXPECT_EQ(session.liveReader(), nullptr);
+    EXPECT_EQ(session.liveClears(), clears + 1);
+    serverTicks(session, 1);
+    ASSERT_NE(session.liveReader(), nullptr);
+    EXPECT_EQ(session.liveReader()->header().map_stem, "cave");
+    EXPECT_EQ(session.liveReader()->header().started_unix_s, k_now + 5);
+    EXPECT_LT(session.liveReader()->end(), head) << "the timeline restarts";
+}
+
+TEST(RecordingSessionRestartTest, TheSameStemEmptiesTheRing) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, false, /*ring=*/true));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 5);
+    session.restartMap("cave", k_now);
+    EXPECT_THROW((void)session.saveRing(k_now), std::runtime_error);
+}
+
+TEST(RecordingSessionRestartTest, TheSameStemWhileRecordingClosesTheFileAndOpensANewOne) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 3);
+    std::uint32_t const saves = session.status().saves;
+
+    session.restartMap("cave", k_now + 1);
+
+    EXPECT_EQ(session.status().saves, saves) << "a restart is not a save";
+    EXPECT_TRUE(session.status().recording.has_value());
+    ASSERT_EQ(filesIn(dir).size(), 2u);
+    serverTicks(session, 2);
+    std::optional<std::string> const second = session.stop();
+    ASSERT_TRUE(second.has_value());
+    DecodedReplay const fresh = readReplay(dir / *second);
+    EXPECT_EQ(fresh.header.map_stem, "cave");
+    EXPECT_EQ(fresh.header.started_unix_s, k_now + 1);
+    for (fs::path const& p : filesIn(dir)) {
+        if (p.filename() == *second) continue;
+        DecodedReplay const old = readReplay(p);
+        EXPECT_EQ(old.header.started_unix_s, k_now);
+        EXPECT_FALSE(old.truncated) << "the old file is closed";
+        ASSERT_FALSE(old.records.empty());
+        EXPECT_EQ(old.records.front().kind, RecordKind::k_world_key);
+    }
+}
+
+TEST(RecordingSessionRestartTest, TheSameStemWhileNotWantedOpensNothing) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2);
+    session.restartMap("cave", k_now);
+    EXPECT_TRUE(filesIn(dir).empty());
+    EXPECT_FALSE(session.status().recording.has_value());
+}
+
+TEST(RecordingSessionRestartTest, ADifferentStemActsAsBeginMap) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir, /*record_on_start=*/true));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2);
+    std::uint32_t const saves = session.status().saves;
+    std::uint64_t const clears = session.liveClears();
+
+    session.restartMap("testbed", k_now + 1);
+
+    EXPECT_EQ(session.status().saves, saves);
+    EXPECT_EQ(filesIn(dir).size(), 2u);
+    EXPECT_EQ(session.liveReader(), nullptr);
+    EXPECT_EQ(session.liveClears(), clears + 1);
+    serverTicks(session, 1);
+    ASSERT_NE(session.liveReader(), nullptr);
+    EXPECT_EQ(session.liveReader()->header().map_stem, "testbed");
+    std::optional<std::string> const second = session.stop();
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(readReplay(dir / *second).header.map_stem, "testbed");
+}
+
+TEST(RecordingSessionRestartTest, WithTheLiveBufferOffNoClearIsCounted) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.restartMap("cave", k_now);
+    serverTicks(session, 2);
+    session.restartMap("cave", k_now);
+    session.clearLive();
+    session.beginMap("testbed", k_now);
+    session.restartMap("cave", k_now);
+    EXPECT_EQ(session.liveClears(), 0u);
+    EXPECT_EQ(session.liveReader(), nullptr);
+}
+
+TEST(RecordingSessionRestartTest, AnUncreatableFileBeforeAnyMapThrowsAndLeavesItNotWanted) {
+    fs::path const dir = blockedDirectory(scratch());
+    RecordingSession session(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
+    EXPECT_THROW(session.restartMap("cave", k_now), std::runtime_error);
+    EXPECT_FALSE(session.status().recording.has_value());
+    serverTicks(session, 2);
+    EXPECT_FALSE(session.status().recording.has_value()) << "no longer wanted";
+}
+
+TEST(RecordingSessionRestartTest, AnUncreatableFileOnTheSameStemThrowsAndLeavesItNotWanted) {
+    fs::path const base = scratch();
+    fs::path const dir = base / "replays";
+    RecordingSession session(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
+    session.beginMap("cave", k_now);
+    ASSERT_TRUE(session.status().recording.has_value());
+    serverTicks(session, 2);
+    // The directory becomes a regular file: the next file cannot be created there.
+    fs::remove_all(dir);
+    std::ofstream(dir) << "a file, not a directory";
+
+    EXPECT_THROW(session.restartMap("cave", k_now + 1), std::runtime_error);
+    EXPECT_FALSE(session.status().recording.has_value());
+    EXPECT_FALSE(session.stop().has_value());
+}
+
+TEST(RecordingSessionLiveClearsTest, CountsEveryClearButNotTheFirstMapOrTheSameStemAgain) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, liveIn(dir));
+    EXPECT_EQ(session.liveClears(), 0u);
+    session.beginMap("cave", k_now);
+    EXPECT_EQ(session.liveClears(), 0u) << "the first beginMap";
+    serverTicks(session, 2);
+    session.beginMap("cave", k_now + 1);
+    EXPECT_EQ(session.liveClears(), 0u) << "beginMap with the same stem";
+    session.clearLive();
+    EXPECT_EQ(session.liveClears(), 1u) << "clearLive";
+    session.beginMap("testbed", k_now + 2);
+    EXPECT_EQ(session.liveClears(), 2u) << "beginMap with a new stem";
+    session.restartMap("testbed", k_now + 3);
+    EXPECT_EQ(session.liveClears(), 3u) << "restartMap after a map";
+    session.clearLive();
+    EXPECT_EQ(session.liveClears(), 4u) << "clearLive on an already empty buffer";
+}
+
 // Runs the same server feeds through a recording file and a ring, with or without the live
 // buffer; returns the file's and the ring save's bytes.
 std::pair<std::vector<Record>, std::vector<Record>> fileAndRing(bool live) {

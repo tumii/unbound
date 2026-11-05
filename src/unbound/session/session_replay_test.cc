@@ -1,5 +1,6 @@
 #include "src/unbound/session/session_replay.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -98,6 +99,32 @@ TEST(BeginReplayMapTest, AnUncreatableAutoRecordDirectoryDoesNotThrowAndDoesNotR
     EXPECT_NO_THROW(beginReplayMap(session, "cave", "test"));
 
     EXPECT_FALSE(session.status().recording.has_value());
+}
+
+TEST(RestartReplayMapTest, AnUncreatableRecordingDirectoryDoesNotThrowAndDoesNotRecord) {
+    std::filesystem::path const dir = freshDirectory();
+    std::filesystem::path const blocker = dir / "not_a_directory";
+    std::ofstream(blocker) << "a file where the directory would go";
+    replay::RecordingSession session(
+        replay::Role::k_server,
+        replay::Settings{.record_on_start = true, .directory = blocker / "replays"});
+
+    EXPECT_NO_THROW(restartReplayMap(session, "cave", "test"));
+
+    EXPECT_FALSE(session.status().recording.has_value());
+}
+
+TEST(RestartReplayMapTest, TheSameStemRestartsTheRecording) {
+    replay::Settings settings{.record_on_start = true, .directory = freshDirectory()};
+    settings.live_buffer = true;
+    replay::RecordingSession session(replay::Role::k_server, settings);
+    beginReplayMap(session, "cave", "test");
+    std::uint64_t const clears = session.liveClears();
+
+    restartReplayMap(session, "cave", "test");
+
+    EXPECT_EQ(session.liveClears(), clears + 1);
+    EXPECT_TRUE(session.status().recording.has_value());
 }
 
 }  // namespace
