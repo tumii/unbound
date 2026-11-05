@@ -1613,7 +1613,7 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/kinematics:wrist_laser",
-        "//unbound/modelling:suit",
+        "//unbound/modelling:hold_table",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
