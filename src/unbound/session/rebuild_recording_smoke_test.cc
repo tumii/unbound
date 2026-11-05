@@ -140,7 +140,9 @@ TEST(RebuildRecordingSmokeTest, AHighlightOfTheRebuiltWorldStartsAndItsAwardIsRe
     RebuildMatch match;
     (void)match.run(SpawnBotsCommand{.team = 1, .count = 1, .suit = std::nullopt});
     ASSERT_EQ(match.roster.size(), 1U);
-    (void)match.play(3, 1);
+    // The old world plays longer than the mark lies after the restart, so a buffer that kept the
+    // old world (or a stale first tick) would cover the mark's tick from before the rebuild.
+    (void)match.play(6, 1);
     ASSERT_TRUE(match.views.read().rewind_first_tick.has_value());
 
     ASSERT_TRUE(match.run(RestartCommand{}).world_rebuilt);
@@ -154,6 +156,8 @@ TEST(RebuildRecordingSmokeTest, AHighlightOfTheRebuiltWorldStartsAndItsAwardIsRe
 
     replay::ReplayReader* reader = match.replay.liveReader();
     ASSERT_NE(reader, nullptr);
+    EXPECT_GE(reader->worldAt(reader->start()).tick, rebuilt)
+        << "the buffer holds only the rebuilt world";
     NanosecondI64 const head = match.replay.liveHead();
     std::optional<SpoolState> const highlight = startHighlight(*reader, head, agent, mark);
     ASSERT_TRUE(highlight.has_value());

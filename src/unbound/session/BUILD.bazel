@@ -1212,6 +1212,7 @@ cc_test(
         "//src/unbound/net:reliable_stream",
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/net:snapshot_intake",
+        "//src/unbound/replay:codec",
         "//src/unbound/replay:recording_session",
         "//src/unbound/server:game_host",
         "//src/unbound/rules:spawn_select",

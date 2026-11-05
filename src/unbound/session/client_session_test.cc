@@ -2,9 +2,13 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -30,6 +34,7 @@
 #include "src/unbound/net/snapshot_intake.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -365,6 +370,108 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
         << "the rebuilt client never spawned again on the new map";
 
     std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+}
+
+// The stems of every replay file in `dir`, as their headers name them.
+std::vector<std::string> recordedStems(std::filesystem::path const& dir) {
+    std::vector<std::string> stems;
+    if (!std::filesystem::exists(dir)) return stems;
+    for (std::filesystem::directory_entry const& e : std::filesystem::directory_iterator(dir)) {
+        std::ifstream in(e.path(), std::ios::binary);
+        std::vector<char> const chars{std::istreambuf_iterator<char>(in),
+                                      std::istreambuf_iterator<char>()};
+        std::vector<std::byte> bytes(chars.size());
+        for (std::size_t i = 0; i < chars.size(); ++i) bytes[i] = static_cast<std::byte>(chars[i]);
+        stems.push_back(replay::decodeReplay(bytes).header.map_stem);
+    }
+    return stems;
+}
+
+// A recording joiner (record_on_start) spawns on "testbed"; the host then changes its map to
+// `next_stem` with GameHost::changeMap. Returns the stems of the files the joiner recorded, read
+// after the client thread has stopped.
+std::vector<std::string> joinerRecordingsAcrossAMapChange(std::string const& next_stem) {
+    std::optional<UdpChannel> host_link;
+    host_link.emplace(0);
+    ::testing::TestInfo const* info = ::testing::UnitTest::GetInstance()->current_test_info();
+    std::filesystem::path const dir =
+        std::filesystem::path(::testing::TempDir()) / "client_session_replays" / info->name();
+    std::filesystem::remove_all(dir);
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    GameHost host(
+        map, WorldState{}, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+    host.configureServerInfo("test", "maps/testbed.fpsmap", 8, false);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/1, initial_state,
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+
+    auto const pump_until = [&](auto&& done, std::chrono::milliseconds budget) {
+        auto const deadline = std::chrono::steady_clock::now() + budget;
+        while (std::chrono::steady_clock::now() < deadline) {
+            host.poll();
+            host.tick();
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    };
+    {
+        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+                            &sound_queue, &scene_queue, &map, std::string("maps/testbed.fpsmap"),
+                            std::string("127.0.0.1"), host_link->localPort(), identity,
+                            /*replay_buffer=*/nullptr,
+                            replay::Settings{.record_on_start = true, .directory = dir},
+                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; },
+                               std::chrono::milliseconds(2000)))
+            << "the joiner never spawned on the original map";
+        pump_until([] { return false; }, std::chrono::milliseconds(k_regression_net_wait_ms));
+
+        GameMap const next =
+            next_stem == "testbed" ? map : loadMap("maps/" + next_stem + ".fpsmap");
+        host.changeMap(next_stem, next, WorldState{});
+        EXPECT_TRUE(pump_until([&] { return !session_view_buffer.read().local.has_body; },
+                               std::chrono::milliseconds(2000)))
+            << "the joiner never adopted the map change";
+        pump_until([] { return false; }, std::chrono::milliseconds(k_regression_net_wait_ms));
+    }  // jthread's destructor requests stop and joins
+    return recordedStems(dir);
+}
+
+TEST(ClientReplayRecordingTest, ARebuildUnderTheSameMapNameRestartsTheRecordingOnce) {
+    std::vector<std::string> const stems = joinerRecordingsAcrossAMapChange("testbed");
+    ASSERT_EQ(stems.size(), 2U) << "one file before the rebuild, exactly one after";
+    for (std::string const& s : stems) EXPECT_EQ(s, "testbed");
+}
+
+TEST(ClientReplayRecordingTest, AMapChangeToANewNameBeginsExactlyOneRecordingOfIt) {
+    std::vector<std::string> const stems = joinerRecordingsAcrossAMapChange("cave");
+    EXPECT_EQ(std::count(stems.begin(), stems.end(), std::string("cave")), 1)
+        << "the new map is recorded once";
+    EXPECT_GE(std::count(stems.begin(), stems.end(), std::string("testbed")), 1);
+    // At most one extra old-stem file: a Welcome adopted before its SessionInfo restarts once.
+    EXPECT_LE(stems.size(), 3U);
 }
 
 // Drives one client's Hello -> Welcome -> SpawnRequest -> spawned Welcome and
