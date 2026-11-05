@@ -689,6 +689,7 @@ int main(int argc, char** argv) {
         scene_input.presentation = presentation;
         scene_input.agent_debug = agent_debug;
         scene_input.flag_stands = scene_flag_stands;
+        // ISSUE 26-11-05-02 bodies drawn at the tick's end hide a moving shooter's muzzle alignment
         scene_input.agent_frac = 1.0;
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input, palette);

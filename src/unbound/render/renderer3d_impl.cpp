@@ -1092,6 +1092,7 @@ class Renderer3d final : public Renderer {
     ///   the ticks between the true muzzle and this first rendered tick, up to this kind's own
     ///   trailWindowNsForProjectile, so the streak's fade-in still reads as continuous instead of
     ///   snapping in from `prev_position`.
+    // ISSUE 26-11-05-03 the trail starts partway along the drawn barrel, not at its tip
     void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
         std::int64_t const age_ns = now_ns - toNanos(p.spawn.spawn_timestamp);
         std::int64_t const window_ns = trailWindowNsForProjectile(projectileBody(p));
