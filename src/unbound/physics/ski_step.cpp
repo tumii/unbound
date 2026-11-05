@@ -84,9 +84,12 @@ SkiStart skiTickStart(PlayerState const& prev, PlayerInputState const& input,
                 command = normalized(walk_on_surface);
             }
             if (command.has_value()) {
-                ski_heading = !lock_flip && dot(base_heading, base_heading) > 0.5
-                                  ? stepSkiHeading(base_heading, *command, normal0)
-                                  : *command;
+                bool const tilting = lock && lock_steer != 0.0;
+                ski_heading = lock_flip || dot(base_heading, base_heading) <= 0.5 ? *command
+                              : tilting
+                                  ? stepSkiHeadingAt(base_heading, *command, normal0,
+                                                     k_ski_lock_tilt_gain, k_ski_lock_tilt_max_rate)
+                                  : stepSkiHeading(base_heading, *command, normal0);
             } else {
                 ski_heading = base_heading;
             }
