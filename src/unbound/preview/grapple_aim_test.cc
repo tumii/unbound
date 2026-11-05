@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <vector>
@@ -12,8 +13,10 @@
 #include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/grapple.hpp"
@@ -21,11 +24,14 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/rules.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -406,6 +412,37 @@ TEST(GrappleAimOrbRadiusMmTest, AboveTheCrossoverItGrowsInProportionToDistance) 
     EXPECT_GT(near, k_grapple_aim_orb_min_radius_mm);
     EXPECT_DOUBLE_EQ(far, 2.0 * near);
     EXPECT_DOUBLE_EQ(near, crossover * 2.0 * k_grapple_aim_orb_angular_radius);
+}
+
+// A clamped world whose slice runs off both axes, the ego in the plane charging the grapple and
+// aiming steeply up behind itself: the path starts at the cast basis taken with the world's plane.
+TEST(PreviewGrappleAimTest, ASteepAimInAClampedWorldStartsAtTheBasisUnderTheWorldsPlane) {
+    GameMap const map = bigFlatMap();
+    double const yaw = 30.0 * std::numbers::pi / 180.0;
+    for (double const deg : {80.0, 89.0}) {
+        WorldState world = worldOf({grappler()});
+        world.rules.slice.direction = Vec3d{std::cos(yaw), std::sin(yaw), 0.0};
+        world.rules.constraint = clampedTo(world.rules.slice);
+        PlayerState& ego = world.agents[0];
+        ego.live.look.view_yaw = yawToQuantum(yaw);
+        ego.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
+        double const e = deg * std::numbers::pi / 180.0;
+        double const h = -50'000.0 * std::cos(e);
+        Vec3<Length> const eye = eyePoint(ego);
+        Vec3Point<ExactLength> const aim =
+            pointAt(std::llround(eye.x.numerical_value_in(mm) + h * std::cos(yaw)),
+                    std::llround(eye.y.numerical_value_in(mm) + h * std::sin(yaw)),
+                    std::llround(eye.z.numerical_value_in(mm) + 50'000.0 * std::sin(e)));
+        std::optional<GrappleAimPreview> const preview = previewGrappleAim(world, map, ego, aim);
+        ASSERT_TRUE(preview.has_value()) << deg;
+        ASSERT_FALSE(preview->path.empty()) << deg;
+        Vec3Point<ExactLength> const origin =
+            grappleLaunchBasis(ego, effectiveAimTarget(ego, aim), effectiveConstraint(world).plane)
+                .origin;
+        EXPECT_QUANTITY_EQ(preview->path.front().x, Length{origin.x}) << deg;
+        EXPECT_QUANTITY_EQ(preview->path.front().y, Length{origin.y}) << deg;
+        EXPECT_QUANTITY_EQ(preview->path.front().z, Length{origin.z}) << deg;
+    }
 }
 
 }  // namespace
