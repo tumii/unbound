@@ -485,6 +485,7 @@ shell -> render:camera3d
 shell -> render:view_cameras
 
 # //src/unbound/session: the session threads' code, below app; never reaches app, SDL or ImGui (scripts/check_structural_deps.sh assertion 20).
+session -> game
 session -> kinematics
 session -> net
 session -> profile
