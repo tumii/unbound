@@ -1150,6 +1150,45 @@ cc_test(
     ],
 )
 
+# authored_actions.hpp's ledger and withEnergy, from the header.
+cc_test(
+    name = "authored_actions_ledger_test",
+    srcs = ["authored_actions_ledger_test.cc"],
+    deps = [
+        ":sim",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# agent_drive.hpp's drive phase functions, from the header.
+cc_test(
+    name = "agent_drive_test",
+    srcs = ["agent_drive_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm_item",
+        "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A performance safeguard probe (see the file's own doc comment), not a
 # correctness test -- tagged manual so `bazel test //...` skips it; the //:smoke
 # suite (tools/run_tests.sh's second stage) runs it after the unit tests pass.
