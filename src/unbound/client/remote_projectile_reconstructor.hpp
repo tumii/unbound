@@ -26,6 +26,11 @@ namespace unbound {
 ///   client frame rate).
 inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
 
+/// \brief How long a reconstructed hover mine round stays in `projectiles()` after it settled
+///   (`settledHoverMine`) when no `k_despawn` or `k_explosion` for it arrives (engineering value:
+///   above the server's despawn's normal arrival, below anything a player reads as a mine).
+inline constexpr NanosecondI64 k_remote_settled_mine_linger = 1'000'000'000 * ns;
+
 /// \brief A remote round the reconstructor removed without ever publishing it in projectiles().
 struct UnseenRemoteRound {
     std::uint64_t id = 0;
@@ -126,6 +131,11 @@ class RemoteProjectileReconstructor {
     ///   it hits a solid or outlives its lifetime first, then removed by this call, even when
     ///   `now_tick` is still below the event's tick. Every round this call leaves in
     ///   `projectiles()` counts as published from then on.
+    /// \detail A tracked round that becomes `settledHoverMine` at catch-up tick t stays in
+    ///   `projectiles()` at its settled state while `now_tick - t < k_remote_settled_mine_linger`,
+    ///   and is removed by the first step() with `now_tick - t >= k_remote_settled_mine_linger`
+    ///   (listed in `unseenEnded()` if it was never published; not a detonation). A k_despawn or
+    ///   k_explosion for it removes it earlier, as for any published round.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
               std::vector<PlayerState> const& agents,
@@ -175,6 +185,7 @@ class RemoteProjectileReconstructor {
         Vec3Point<ExactLength> muzzle;
         bool published = false;
         std::optional<TickPoint> despawn_tick;
+        std::optional<TickPoint> settled_at;
     };
 
     std::uint64_t m_local_agent_id;

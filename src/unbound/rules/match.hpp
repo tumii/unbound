@@ -201,27 +201,29 @@ struct MatchStep {
 ///        capturer), match over with that winner, intermission, eliminations cleared, then the
 ///        slice-wars reset at the current front. Else the round ends when at most one duelist is
 ///        not eliminated or time_limit_s > 0 has elapsed: one survivor scores for its team, none
-///        or several is a draw (winner 0, no score); round index + 1; k_round_end; match over
-///        (k_match_end, match_winner) when the winner's team reaches score_limit > 0;
-///        intermission; eliminations cleared; RefillPouches; on slice wars the reset at the front
-///        moved by sliceWarsFrontAfterRound. No duelist slots: nothing happens.
+///        or several is a draw (no winner: nullopt, the event's subject 0; no score); round index +
+///        1; k_round_end; match over (k_match_end, match_winner, agent 0 included) when the
+///        winner's team reaches score_limit > 0; intermission; eliminations cleared; RefillPouches;
+///        on slice wars the reset at the front moved by sliceWarsFrontAfterRound. No duelist slots:
+///        nothing happens.
 ///      - map level (round-based with match_limit > 0 or map_time_limit_s > 0; with both 0
 ///        nothing in this bullet happens): on each k_match_end of a round end (not slice wars'
-///        capture) matches_played += 1 and match_wins[winner] += 1 (winner != 0). Then, when
-///        map_deciding was set or matches_played >= match_limit > 0, mapVerdict is asked: a
-///        decided verdict ends the map, a play-out verdict sets map_deciding (the next match end
-///        ends the map). The map clock runs before the phase rules of every phase: with
-///        map_time_limit_s > 0, neither map_over nor map_deciding, and (now - map_start_tick) >=
-///        map_time_limit_s, mapVerdict is asked; play-out sets map_deciding and the step goes on;
-///        decided during live ends the round first (round index + 1, k_round_end with subject 0
-///        and winner_team 0, no score and no match end, intermission, eliminations cleared,
-///        RefillPouches, slice wars' reset as for a draw), in warmup or intermission the phase
-///        restarts as intermission; then the map ends and the step's phase rules are skipped.
-///        Ending the map: map_over, map_deciding false, map_winner = the verdict's winner,
-///        match_over true and match_winner = map_winner (the ladder rotation keeps it at the
-///        front), phase intermission (an intermission the round end already entered is kept,
-///        not restamped), and k_map_end (subject map_winner, winner_team its team record, value
-///        its match wins this map, the current round index) after the round's events.
+///        capture) matches_played += 1 and match_wins[winner] += 1 (agent 0 included; nothing
+///        without a winner). Then, when map_deciding was set or matches_played >= match_limit > 0,
+///        mapVerdict is asked: a decided verdict ends the map, a play-out verdict sets map_deciding
+///        (the next match end ends the map). The map clock runs before the phase rules of every
+///        phase: with map_time_limit_s > 0, neither map_over nor map_deciding, and (now -
+///        map_start_tick) >= map_time_limit_s, mapVerdict is asked; play-out sets map_deciding and
+///        the step goes on; decided during live ends the round first (round index + 1, k_round_end
+///        with subject 0 and winner_team 0, no score and no match end, intermission, eliminations
+///        cleared, RefillPouches, slice wars' reset as for a draw), in warmup or intermission the
+///        phase restarts as intermission; then the map ends and the step's phase rules are skipped.
+///        Ending the map: map_over, map_deciding false, map_winner = the verdict's winner (nullopt
+///        when none), match_over true and match_winner = map_winner (the ladder rotation keeps it
+///        at the front), phase intermission (an intermission the round end already entered is kept,
+///        not restamped), and k_map_end (subject map_winner or 0 without one, winner_team its team
+///        record or 0 without a winner, value its match wins this map, 0 without a winner, the
+///        current round index) after the round's events.
 ///      - live, continuous, k_lives: the score-limit check does not apply; team t in
 ///        [1, team_count] is out when team_scores[t] == 0 and no body of the working roster is on
 ///        t; once at most one team is not out the match ends with k_match_end winner_team = the
@@ -251,16 +253,17 @@ struct MatchStep {
 ///        subject of a teamless k_match_end from killLimitWinner and the top scorer.
 ///      - intermission, after intermission_s: round-based and not over -> promote; with at least
 ///        team_count entrants the next round starts once every duelist has a body (else it
-///        waits); with fewer the match is abandoned (match_winner 0) and the same transition as
-///        a finished match follows. That transition (a finished or abandoned round-based match,
+///        waits); with fewer the match is abandoned (match_winner nullopt) and the same transition
+///        as a finished match follows. That transition (a finished or abandoned round-based match,
 ///        or any continuous one): warmup, `ready` cleared, `ready_forced` false and
 ///        countdown_left 0, scores =
 ///        startingScores(rules), agent_kills emptied; round-based also rotates the ladder (the
 ///        duelists other than match_winner move to the back in ladder order; an abandoned match's
-///        winner 0 rotates every duelist), clears match over/winner and the round index; slice wars
-///        resets the owners to the initial front with ResetFlags and ClearDeployables; then
-///        RefillPouches. After a map end (map_over) it also resets the map: map_start_tick = now,
-///        matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner 0.
+///        nullopt winner rotates every duelist), clears match over/winner and the round index;
+///        slice wars resets the owners to the initial front with ResetFlags and ClearDeployables;
+///        then RefillPouches. After a map end (map_over) it also resets the map: map_start_tick =
+///        now, matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner
+///        nullopt.
 ///      Round start: phase live, phase_start_tick = round_start_tick = now, overtime cleared
 ///      (incl. spent flag), eliminations cleared, RefillPouches; round-based also announces
 ///      k_round_start (subject/other = the first two duelists or 0); on slice wars with a
@@ -284,8 +287,8 @@ inline constexpr std::int32_t k_ready_countdown_s = 3;
 ///     `ready_forced` false), the ready countdown (countdown_left 0), overtime (incl. the spent
 ///     flag and overtime_start_tick), match over/winner cleared; team_scores =
 ///     startingScores(rules); agent_kills emptied; the map reset (map_start_tick = now,
-///     matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner 0); zone
-///     owners = the map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
+///     matches_played 0, match_wins cleared, map_over and map_deciding false, map_winner nullopt);
+///     zone owners = the map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
 ///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
 ///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire, flag_return_s
 ///     in ns). Teams, ladder and parity are kept.
@@ -390,16 +393,18 @@ struct ReadyTally {
 
 /// \brief The verdict on a map: decided with a winner, or play the current set out.
 struct MapVerdict {
-    bool play_out = false;     ///< the tied leaders are all current duelists
-    std::uint64_t winner = 0;  ///< meaningful when !play_out (0 = nobody: no candidates)
+    bool play_out = false;                ///< the tied leaders are all current duelists
+    std::optional<std::uint64_t> winner;  ///< nullopt for a play-out and when there are no
+                                          ///< candidates; agent 0 is a valid winner
 };
 
 /// \brief Who wins the map now.
 /// \detail Candidates: every agent in `match_wins` plus every ladder entrant (0 wins when
 ///   absent). Leaders: the candidates with the most wins. One leader -> it wins. Several, all
-///   among the first team_count ladder entries (the current duelists) -> play_out. Otherwise
-///   the leader with the lowest ladder index wins; leaders not on the ladder rank after every
-///   entrant, lower agent id first. No candidates -> winner 0. Pure.
+///   among the first team_count ladder entries (the current duelists) -> play_out, no winner.
+///   Otherwise the leader with the lowest ladder index wins; leaders not on the ladder rank after
+///   every entrant, lower agent id first. No candidates -> no winner (nullopt). Agent 0 is an agent
+///   like any other. Pure.
 [[nodiscard]] MapVerdict mapVerdict(MatchState const& match);
 
 }  // namespace unbound
