@@ -33,7 +33,8 @@ struct MoveKeys {
     double z = 0.0;
     /// `{x, f, z}` as int8: a decided dash's or jump's `thrust`.
     std::array<std::int8_t, 3> thrust{};
-    /// The horizontal unit vector of `controls.view_yaw`.
+    /// The horizontal unit vector of `controls.view_yaw`: `(cos h, sin h, 0)` with `h =
+    /// yawFromQuantum(view_yaw)`, so yaw 0 faces +x and a quarter turn (16384) faces +y.
     Vec3<double> view_forward{1.0, 0.0, 0.0};
     /// `walkDirectionFor(constraint, view_forward, x, f)`.
     Vec3<double> walk{};
@@ -60,17 +61,18 @@ struct MoveKeys {
 
 /// \brief What bears the body at tick start.
 struct StartSupport {
-    /// `classifyVolumeContact` at the start feet (the stand surface is the top of the solid
-    /// interval bearing the body).
+    /// `classifyVolumeContact` at the start feet's footprint (the stand surface is the top of the
+    /// solid interval bearing the body); its `ground` is "the ground" below.
     VolumeContact contact;
     /// `classifyFaceSupport(start feet, volume, solids)`.
     FaceSupport face;
-    /// The bearing normal before the ski field's override: the walkable structure top's when it
-    /// supports and the body is not walk-grounded on the column or the top is at or above it, else
-    /// the ground's, else +z.
+    /// The bearing normal before the ski field's override: `face.normal` when `face.supported`
+    /// and either the ground alone does not walk-ground the feet or `face.height_mm` is at or
+    /// above the ground height; else `contact.ground`'s normal when there is a ground; else +z.
     Vec3<double> normal{0.0, 0.0, 1.0};
-    /// Feet within `k_ground_epsilon_mm` of the bearing ground, or a walkable structure top in
-    /// contact.
+    /// The ground alone walk-grounds the feet when `contact.ground` exists and the feet's z is at
+    /// most its height plus `k_ground_epsilon_mm` (feet below the ground count too). Forced true
+    /// whenever `normal` is taken from `face`.
     bool walk_grounded = false;
 };
 
@@ -127,8 +129,10 @@ struct JetThrust {
 ///   not `held`, its `thrust` has a direction and the energy left (`prev` energy minus
 ///   `*late_energy_spent`) covers the suit's `dash_energy_cost`, which is then added to
 ///   `*late_energy_spent`. In time: admitted when not `held` and `dashGate` passes on
-///   `withEnergy(prev, energy - *late_energy_spent)` with its own `thrust`. Deciding:
-///   `input.intents.dash_pressed && dashGate(prev, thrust)` gives one dash at `now` with `thrust`.
+///   `withEnergy(prev, energy - *late_energy_spent)` with its own `thrust`. Deciding (a null
+///   authored list, `!authored.applying()`): `input.intents.dash_pressed && dashGate(prev,
+///   thrust)` gives one dash at `now` with `thrust`. An apply-mode step with an empty list
+///   decides no dash, even with `dash_pressed`.
 ///   Returns the admitted dashes in performed order. Not pure: takes and admits on `authored`.
 /// \pre `late_energy_spent` is not null.
 [[nodiscard]] std::vector<AgentAction> takeDashes(PlayerState const& prev,
@@ -149,15 +153,17 @@ struct JumpTake {
 };
 
 /// \brief This tick's jumps and the cooldown they leave.
-/// \detail The cooldown first decays by one tick (floored at 0). Deciding: a jump commits on
+/// \detail The cooldown first decays by one tick (floored at 0). Deciding (a null authored list,
+///   `!authored.applying()`): a jump commits on
 ///   `grounded && input.intents.jump_pressed && jumpGate(grounded, decayed)` (whether or not the
 ///   body jets); a press while the cooldown runs is ignored, not queued. A commit resets the
 ///   cooldown to `k_jump_min_interval`; otherwise it is the decayed value (also airborne or held).
-///   Apply mode starts from that same cooldown: each late jump (tick order) is admitted when not
-///   `held` and raises the cooldown to `max(current, k_jump_min_interval - lag)`; the in-time jump
-///   is admitted when not `held` and `jumpGate(grounded, current)`, and resets it to
-///   `k_jump_min_interval`. The cooldown closes the ski + direction + jump-spam speed exploit the
-///   directional top-up of `jumpImpulse` alone leaves open: a landing redirects part of a fall
+///   An apply-mode step (any non-null list, an empty one included) performs no decided jump,
+///   even with `jump_pressed`, but starts from that same cooldown: each late jump (tick order) is
+///   admitted when not `held` and raises the cooldown to `max(current, k_jump_min_interval - lag)`;
+///   the in-time jump is admitted when not `held` and `jumpGate(grounded, current)`, and resets it
+///   to `k_jump_min_interval`. The cooldown closes the ski + direction + jump-spam speed exploit
+///   the directional top-up of `jumpImpulse` alone leaves open: a landing redirects part of a fall
 ///   into horizontal speed that only drag takes back, so a body re-jumping the instant it
 ///   regrounds would compound it (see kinematics/suit.hpp's `k_jump_min_interval`). Not pure:
 ///   takes and admits on `authored`.

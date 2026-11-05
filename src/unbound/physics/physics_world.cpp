@@ -598,9 +598,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     if (jetting) {
         accel = accel + jet.accel;
     } else if (grounded) {
-        // A press while the cooldown is still running is
-        // ignored outright (not queued/buffered), the same shape as the melee/arm cooldown gates
-        // elsewhere in this function.
         if (!effective_skiing) {
             movement_accel =
                 groundModeAccel(prev.spawn.suit_type, prev_v, normal0, walk_direction, ski_held) +

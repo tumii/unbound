@@ -27,7 +27,8 @@ class AuthoredActions {
     ///   refusals carry `agent_id`. Nothing is taken yet.
     AuthoredActions(std::vector<AgentAction> const* actions, TickPoint now, std::uint64_t agent_id);
 
-    /// \brief Whether this step applies an authored list.
+    /// \brief Whether this step applies an authored list: true for any non-null list, an empty
+    ///   one included; false only for nullptr (a deciding step).
     [[nodiscard]] bool applying() const;
 
     /// \brief Every untaken late action (`tick < now`) whose kind is `kind` or `other_kind`, now
