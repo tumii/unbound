@@ -1,6 +1,6 @@
 # Ski steer and step-split series (2026-11-05)
 
-Next: D16, O5
+Next: D17, O5
 
 Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `PLAN-step-split-5-action-ledger.md` (sequential: every plan edits `physics/` sim files the next one needs). Added on the developer's word mid-run: the session-split series from `PLAN-session-split-0-package.md`, with `PLAN-session-input-lead.md` before its plan 1, run as a second lane beside the step-split lane (files in `app/`, `session/`, `client/`, `tools/`, `tests/stress`, `scripts/`, disjoint from `physics/`). None changes what a player sees (the drawn board follows the stored heading on its own); no art critic.
 
@@ -25,6 +25,8 @@ Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `P
 - D14: of session-split-4's moved oddities, the catch around the rebuild and the unsanitized "failed to load" line were judged base behaviour and not filed; a bot command drained after a `/mode` in the same batch (unverified, low confidence) was filed as 26-11-05-10 with its link on `addRosterBots`. Forfeit, Ready and ForceReady stay untested as pass-throughs.
 - D15: `server/bot_roster.hpp` still points `resolveBotTeam` at `app/session.hpp` (it is in `session/session_world.hpp`); a stale code comment, left for the next session-split coder's brief.
 
+- D16: `main` gained one docs-and-guidance commit (`158307b`) while session-split-5 ran; the branch was merged without first merging `main` into it, since no code moved, and the suite ran on the merged tree.
+
 ## Open points (for the developer)
 
 - O1: `bazel clean --expunge` of the first removed worktree (ski-lock-steer-feel) was refused by the auto-mode classifier outside the sandbox; its output base under `~/.cache/bazel/_bazel_benjamin/` may remain. Later worktrees were expunged inside the sandbox without trouble.
@@ -32,7 +34,7 @@ Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `P
 - O2: `PLAN-runway.md` (your uncommitted edits) still lists session-split-1 as ready; it has merged, and so have session-split-0 and the input-lead fix. Session-split plan 2 is not on disk yet; the session lane waits for it.
 
 - O3: `.git/config.lock` (0 bytes, read-only, dated 07:05) makes `git branch -d` warn "could not lock config file"; the branch was still deleted. `.claude/worktrees/` holds 15 leftover directories (three empty mount points, twelve with three entries each) that `git worktree list` no longer knows; the sandbox keeps them busy. Remove both by hand when no session runs.
-- O4: `PLAN-session-split-5-request-intake.md` (`Status: ready`, `Pair: low`) appeared untracked during the run; it is not committed, so no coder can start on it yet.
+- O4: (closed) session-split-5 was committed and run on the developer's word.
 
 ## Plans
 
@@ -108,11 +110,17 @@ Checklist: STATUS unchanged (no behaviour change); issues unchanged (none names 
 MERGED f7a546b, 591 unit + 2 smoke tests.
 Checklist: STATUS unchanged (no behaviour change, no path it names); issues touched (Where lines of 26-09-21-07 and 26-09-21-11, 26-11-03-14 trimmed to the local executor with its link retitled, new 26-11-05-10 with its link); PLAYTEST, KEYS unchanged; MAP touched (five headers under `session`, `host_port_mapping` out of app, `server_main`'s deps); plan deleted; worktree and branch removed (O3); journals: none.
 
+### PLAN-session-split-5-request-intake
+
+All 27 "new request?" checks of the three thread mains now run through `RequestCursor` (`session/request_cursor.hpp`), replacing 25 `last_*_id` locals, two `LiveSpool` fields and the null-buffer wrappers; behaviour-neutral, the five sites without a former `!= 0` test equal under the request id rule. The `bot_roster.hpp` pointer of D15 was fixed in the same branch. One round, mergeable as is (nits: bound names `release` and `suicide_request` kept only for the `if`; local play's swallow branch is now an empty `else if`, which plan 6 moves).
+MERGED 4b318d0, 592 unit + 2 smoke tests.
+Checklist: STATUS unchanged (no behaviour change); issues unchanged (none touched, no link moved); PLAYTEST, KEYS unchanged; MAP touched (`request_cursor.hpp` under `session`); plan deleted; worktree and branch removed (O3); journals: none.
+
 ## Points of attention
 
 - Plans: pure-move plans with a test contract on new headers turn every Doxygen sentence into a test. Three of the step-split plans needed a header-only round because a sentence was cleaner than the moved code (applied steps, empty authored lists, value sources). Briefing the coder with that lesson from plan 3 on cut the rounds to Doxygen gaps the reviewer found, with no code change. A planner line asking each move plan to list the applied/empty-list/held cases per function would save the round.
 - Plans: acceptance greps should match whole identifiers (`\blead_ticks\b`); one matched kept constants and could never pass as written.
 - Agent files: a tester amended its own commit once; the tester file should say "never amend" as the coder contract does. Agents also capture `$?` after `| tail`; the briefs' "judge by exit code" is not enough on its own.
 - Tools: Bazel on the main checkout dies while another session builds there; post-merge suites ran in a worktree holding the merged tree. `collision_performance_test` fails under two parallel coders' load (10 to 14 ms; 4.6 ms quiet), issue 26-09-19-08 (a); smoke stays red whenever the machine is busy.
-- Session lane: plans 0 to 4 merged; plan 5 is on disk but uncommitted (O4).
+- Session lane: plans 0 to 5 merged; plans 6 to 9 are with the planner.
 - Tools: in a worktree session the isolation guard refuses any background command that reads git (even a ref file by path), so the branch-head watcher only works from `main`. A `cd` into a docs subdirectory leaves a `.claude/.cc-writes` stub there that the docs gate flags.
