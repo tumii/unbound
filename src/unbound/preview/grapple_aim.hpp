@@ -42,7 +42,8 @@ struct GrappleAimPreview {
 /// \pre `ego` is in `world.agents` or is the ego of a preview world built by previewWorld.
 /// \detail The same launch stepWorld's cast uses (world_step.cpp's decidingAimTarget + grapple
 ///   pass): aim target = effectiveAimTarget(ego, held_aim_target); basis =
-///   grappleLaunchBasis(ego, aim target); position = basis.origin, velocity =
+///   grappleLaunchBasis(ego, aim target, effectiveConstraint(world).plane); position =
+///   basis.origin, velocity =
 ///   `hookLaunchVelocity(basis)`. Then `stepHookFlight` against `worldSolids(map,
 ///   world.deployables)`, `world.agents` (ego excluded by `ego.spawn.agent_id`) and `world.flags`
 ///   is repeated at most `k_grapple lifetime / k_physics_tick` times:

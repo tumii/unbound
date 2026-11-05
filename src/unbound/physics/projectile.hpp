@@ -720,7 +720,8 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 ///   (physics/action_gate.hpp) of a `k_fire` from `state`'s current slot, with
 ///   `first_projectile_id = (state.spawn.agent_id << 32) | state.live.projectiles_spawned` and
 ///   basis `fireLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target),
-///   first_projectile_id)`, where `author` = `state` taking the input's view angles and aim point.
+///   first_projectile_id)` (free heading: no clamp), where `author` = `state` taking the input's
+///   view angles and aim point.
 /// \detail `state` is the *post*-step PlayerState (already carrying the resolved current slot,
 ///   weapons and this tick's position/velocity). The spawn position is therefore
 ///   `muzzlePoint(author, aim, state.live.projectiles_spawned)` rounded to mm (`aim` = `weaponAim`
@@ -754,8 +755,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   `state.spawn.arm_weapon` (so its body is `weapon::projectile(state.spawn.arm_weapon)` --
 ///   `k_grenade` for a grenade, `k_mine` for a hover mine); `spawnFromBasis` of a `k_arm_throw`
 ///   with `first_projectile_id = (state.spawn.agent_id << 32) | state.live.projectiles_spawned` and
-///   basis `throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target))`, where
-///   `author` = `state` taking the input's view angles and aim point.
+///   basis `throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target))` (free
+///   heading: no clamp), where `author` = `state` taking the input's view angles and aim point.
 /// \detail The spawn position is `throwOrigin(author, aim.frame)` rounded to mm, the launch
 ///   direction `roundDirection` from it toward the aim point (as spawnFiredProjectile), with the
 ///   launch speed of `weapon::describe(state.spawn.arm_weapon)` added to the author's velocity and

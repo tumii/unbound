@@ -300,7 +300,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                agent,
                                ballisticAimTarget(next.agents, map, constraint, agent, fire->slot,
                                                   *aim_target, fire->first_projectile_id),
-                               fire->first_projectile_id));
+                               fire->first_projectile_id, constraint.plane));
             }
             // One fire spawns weapon::describe(weapon).firing.pellets projectiles (1 for every
             // weapon but the shotgun's 6) from the action's basis -- each its own id (consecutive
@@ -310,7 +310,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::uint8_t const pellets =
                 weapon::describe(agent.spawn.loadout.weapons[fire->slot]).firing.pellets;
             for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
-                ProjectileState const fired = spawnFromBasis(agent, *fire, pellet);
+                ProjectileState const fired =
+                    spawnFromBasis(agent, *fire, pellet, constraint.plane);
                 if (pellet == 0) {
                     shot_recoils.push_back(
                         ShotRecoil{.agent_id = agent.spawn.agent_id,
@@ -350,8 +351,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 decidingAimTarget(input, i, agent);
             if (agent.live.arm.item == ArmItem::k_flag) {
                 if (aim_target.has_value()) {
-                    thrown_action->basis =
-                        tickStartLaunchBasis(agent, flagThrowLaunchBasis(agent, *aim_target));
+                    thrown_action->basis = tickStartLaunchBasis(
+                        agent, flagThrowLaunchBasis(agent, *aim_target, constraint.plane));
                 }
                 launchFlag(&next, agent, thrown_action->basis, events_out);
                 continue;
@@ -394,12 +395,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 continue;
             }
             if (aim_target.has_value()) {
-                thrown_action->basis =
-                    tickStartLaunchBasis(agent, throwLaunchBasis(agent, *aim_target));
+                thrown_action->basis = tickStartLaunchBasis(
+                    agent, throwLaunchBasis(agent, *aim_target, constraint.plane));
                 thrown_action->first_projectile_id =
                     (agent.spawn.agent_id << 32) | agent.live.projectiles_spawned;
             }
-            ProjectileState const thrown = spawnFromBasis(agent, *thrown_action, 0);
+            ProjectileState const thrown =
+                spawnFromBasis(agent, *thrown_action, 0, constraint.plane);
             agent.live.projectiles_spawned =
                 std::max<std::uint64_t>(agent.live.projectiles_spawned,
                                         (thrown_action->first_projectile_id & 0xFFFF'FFFFULL) + 1);
@@ -432,7 +434,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             PlayerState& agent = next.agents[i];
             if (std::optional<Vec3Point<ExactLength>> const aim_target =
                     decidingAimTarget(input, i, agent)) {
-                cast->basis = grappleLaunchBasis(agent, *aim_target);
+                cast->basis = grappleLaunchBasis(agent, *aim_target, constraint.plane);
             }
             AgentGrapple hook;
             hook.phase = GrapplePhase::k_flying;

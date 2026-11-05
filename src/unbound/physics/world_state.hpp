@@ -129,7 +129,8 @@ struct WorldStepTiming {
 ///   this follows from).
 /// \detail Decide path: an agent whose `AgentInput` holds `PlayerIntents` decides its actions in
 ///   its own step() (`AgentStepOutput::actions`). Every spawn goes through a `LaunchBasis` stored
-///   in its action, aimed at `effectiveAimTarget(post-step agent, controls.aim_target)`: a
+///   in its action (every basis and spawn takes the stepped world's plane, `effectiveConstraint`),
+///   aimed at `effectiveAimTarget(post-step agent, controls.aim_target)`: a
 ///   `k_fire` takes `first_projectile_id = (agent_id << 32) | projectiles_spawned` and then
 ///   `tickStartLaunchBasis(agent, fireLaunchBasis(post-step agent, ...))` toward it with that id
 ///   (so the barrel of a two-muzzle weapon follows the spawn count), and spawns `pellets` rounds
@@ -146,7 +147,10 @@ struct WorldStepTiming {
 ///   re-decides it), and the arm cooldown and `refill_remaining_ns` stay as the charge commit set
 ///   them; an unblocked protector placement first destroys the placer's live protector, then
 ///   appends the new one; a `k_grapple_cast` takes `grappleLaunchBasis` and launches a flying hook
-///   from `basis.origin` with `hookLaunchVelocity` (physics/grapple.hpp); a late cast's hook is
+///   from `basis.origin` with `hookLaunchVelocity` (physics/grapple.hpp): an in-time cast's hook
+///   starts at the cast's `basis.origin` and the same tick's hook pass advances it once
+///   (`advanceGrappleHook`), so after the cast tick its anchor is one flight step past
+///   `basis.origin`; a late cast's hook is
 ///   caught up to the produced tick by one `advanceGrappleHook` per tick of lateness. After a spawn
 ///   `projectiles_spawned = low32(first_projectile_id) + rounds spawned`. A deciding agent's
 ///   `k_fire` is launched toward `ballisticAimTarget(...)` of its aim point
