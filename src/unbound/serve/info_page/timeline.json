@@ -33,7 +33,7 @@
     "date": "2026-07-16",
     "title": "3D, phase one",
     "tags": ["rendering"],
-    "body": "A custom 3D renderer on SDL_GPU (no engine) draws terrain, suits and projectiles from the unchanged simulation. The slice view and the 3D view are just two cameras on one world."
+    "body": "The slice view and the 3D view are just two cameras on one world."
   },
   {
     "date": "2026-07-31",
@@ -46,18 +46,6 @@
     "title": "fpsz becomes unbound",
     "tags": ["project"],
     "body": "The project takes its name."
-  },
-  {
-    "date": "2026-08-10",
-    "title": "An agent loop builds the game",
-    "tags": ["project"],
-    "body": "Development moves to a loop of roles: a planner refines rough drafts into plans with the developer, a coder implements, a tester writes tests from public headers only, a reviewer and an art critic judge, and the developer playtests and decides. Every change lands as one plan, which is what makes the timeline from here on so dense."
-  },
-  {
-    "date": "2026-09-02",
-    "title": "Hermetic builds",
-    "tags": ["portability"],
-    "body": "SDL3 is built under Bazel, shaders are checked in as SPIR-V, and the compiler is pinned. A clean checkout builds the same binaries everywhere, a precondition for a deterministic simulation."
   },
   {
     "date": "2026-09-03",
@@ -87,7 +75,7 @@
     "date": "2026-09-12",
     "title": "A browser map editor",
     "tags": ["maps", "tools"],
-    "body": "Maps are edited in a dependency-free browser editor and baked into the game's map format. Map zones, linked spawn zones and later sloped pipes, bends and bowls all come through the same pipeline."
+    "body": "Maps now have a browser editor. Map zones, linked spawn zones and later sloped pipes, bends and bowls can all be built in it."
   },
   {
     "date": "2026-09-13",
@@ -111,25 +99,13 @@
     "date": "2026-09-21",
     "title": "Windows and internet play",
     "tags": ["portability", "netcode"],
-    "body": "Windows platform code, a portable zip build, and UPnP port mapping so a host can open its own UDP port on the router."
+    "body": "A portable zip build for Windows, and UPnP port mapping so a host can open its own UDP port on the router."
   },
   {
     "date": "2026-09-23",
     "title": "Physical damage",
     "tags": ["simulation"],
     "body": "Falls, wall slams, ceilings and crashes now hurt, all through the same impact rule. Speed has a price written in physics, not in special cases."
-  },
-  {
-    "date": "2026-09-26",
-    "title": "Client-authored actions",
-    "tags": ["netcode"],
-    "body": "Discrete actions (fire, throw, dash, jump, grapple) are authored by the client and sent over one reliable stream, with a lean ego state. What you did is what the server applies, at the tick you did it."
-  },
-  {
-    "date": "2026-09-27",
-    "title": "Game rules as their own packages",
-    "tags": ["architecture"],
-    "body": "Weapon, suit, arm, flag and loadout rules move into dependency-free packages, and a kernel-identity hash pins every tick of a fixed scenario. Any change to simulation behaviour is now visible as a hash change."
   },
   {
     "date": "2026-09-30",
@@ -183,6 +159,90 @@
     "date": "2026-10-15",
     "title": "A logo",
     "tags": ["art"],
-    "body": "The shield and word mark are generated from their construction rules and shown on the configure page."
+    "body": "The shield and word mark are shown on the configure page."
+  },
+  {
+    "date": "2026-10-18",
+    "title": "Colours your way",
+    "tags": ["customization"],
+    "body": "There are now three colour schemes: default, canonical and override. The override scheme recolours your own team and the enemy on your screen only. The browser panel's model tab shows any suit with any loadout."
+  },
+  {
+    "date": "2026-10-19",
+    "title": "The boom blaster",
+    "tags": ["gameplay", "mobility"],
+    "body": "A heavy weapon that fires growing, bouncing push spheres. Aim it steeply down and it launches its own wearer: the boom jump."
+  },
+  {
+    "date": "2026-10-20",
+    "title": "Information is earned",
+    "tags": ["gameplay"],
+    "body": "Enemies appear on your HUD only once something senses them. Flag-stand and player sensor spheres, line of sight and tracking lasers all give an enemy away."
+  },
+  {
+    "date": "2026-10-24",
+    "title": "Suits in armour",
+    "tags": ["art"],
+    "body": "Every suit now wears breastplates, pauldrons, hip and shin armour, helmet optics and a pack shell."
+  },
+  {
+    "date": "2026-10-25",
+    "title": "Voice commands",
+    "tags": ["presentation"],
+    "body": "Press V to open a voice menu of sampled lines. Send a line to everyone, or only to the players near you."
+  },
+  {
+    "date": "2026-10-25",
+    "title": "Rope and rubber",
+    "tags": ["mobility", "gameplay"],
+    "body": "The grapple hook now flies on an arc and pulls on an elastic rope. The rubber payload paints bouncy patches on the ground and walls."
+  },
+  {
+    "date": "2026-10-27",
+    "title": "The tutorial grows into a course",
+    "tags": ["onboarding"],
+    "body": "The 2D slice teaches in rooms, and the 3D course adds movement legs. An armory has a booth for every weapon that hands you its weapon, there are target bots, and a tunnel leads to the crater. At the end you capture CORE's flag."
+  },
+  {
+    "date": "2026-10-29",
+    "title": "Matches with an ending",
+    "tags": ["gameplay", "watchability"],
+    "body": "Matches now track match and map stats and hand out awards, and an end-of-match summary screen shows them. Duels are played in sets and maps, and each mode has its own suit limits."
+  },
+  {
+    "date": "2026-10-31",
+    "title": "Wrist crossbows, and every weapon on one chart",
+    "tags": ["gameplay"],
+    "body": "The impaler and the ex-tip impaler get one-shot side-arm versions worn on the wrist. This page now has a damage-over-time chart and a weapon table for every weapon."
+  },
+  {
+    "date": "2026-11-02",
+    "title": "Three factions, three looks",
+    "tags": ["art"],
+    "body": "CORE has a grown muscle skin and glass domes. DEEP has telescope arms and chevron shells. MERC has orbs on stilts."
+  },
+  {
+    "date": "2026-11-03",
+    "title": "The speed lance",
+    "tags": ["gameplay"],
+    "body": "A melee lance you hold out to deploy. The faster you close in, the harder it hits."
+  },
+  {
+    "date": "2026-11-03",
+    "title": "Commands and votes",
+    "tags": ["gameplay"],
+    "body": "Chat commands arrive, and /vote lets players decide the map, the mode and who plays. Type /ready before a match goes live, and it starts after a 3, 2, 1 countdown."
+  },
+  {
+    "date": "2026-11-04",
+    "title": "Flags fly",
+    "tags": ["gameplay"],
+    "body": "A thrown flag can be caught by an enemy or intercepted by its own team, and a \"Longest pass\" award rewards the best throw. A planted flag is thrown around by blasts. Each faction's flag pole has its own style."
+  },
+  {
+    "date": "2026-11-04",
+    "title": "Leaner snapshots",
+    "tags": ["netcode"],
+    "body": "The server now sends each player only what changed for them, in small packets. With 32 players that comes to about 41 KB/s per player."
   }
 ]

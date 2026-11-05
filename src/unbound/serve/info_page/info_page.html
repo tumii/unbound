@@ -54,27 +54,19 @@ h2 + .lead { margin-top:0; }
         background:repeating-linear-gradient(135deg, var(--panel-2) 0 10px, var(--panel) 10px 20px);
         font:0.78em var(--mono); color:var(--dim); margin:0 0 0.8em; }
 .shot.small { aspect-ratio:5 / 1; }
+.concept { position:relative; margin:0 0 0.8em; }
+.concept img { display:block; width:100%; height:auto; border-radius:5px; }
+.concept figcaption { position:absolute; left:0; right:0; bottom:0; padding:0.4em 0.6em;
+                      background:rgba(20,20,30,0.85); font:0.78em var(--mono); color:var(--dim);
+                      opacity:0; transition:opacity 0.15s; }
+.concept:hover figcaption, .concept:focus figcaption { opacity:1; }
 
 /* landing */
-.hero { display:grid; grid-template-columns:minmax(160px, 260px) 1fr; gap:2.5em; align-items:center;
-        padding:1em 0 2.5em; }
-.hero .logo svg { width:100%; height:auto; display:block; }
-.hero h1 { font-size:2.2em; margin:0 0 0.3em; }
-.hero p { font-size:1.1em; max-width:58ch; }
-.tldr { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:1em;
-        margin:0 0 2.5em; }
+.home-mark { width:260px; margin:3em auto 0; }
+.home-mark svg { display:block; width:100%; height:auto; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:1em 1.2em; }
 .card h3 { margin:0 0 0.4em; font-size:1.05em; color:var(--accent); font-family:var(--mono); }
 .card p { margin:0; color:#c6c6d6; }
-.facts { display:flex; flex-wrap:wrap; gap:2.5em; padding:1.2em 0; border-top:1px solid var(--line);
-         border-bottom:1px solid var(--line); margin-bottom:2em; }
-.facts div { font-family:var(--mono); }
-.facts strong { display:block; font-size:1.6em; color:var(--text); }
-.facts span { color:var(--dim); font-size:0.85em; }
-.goto { display:flex; gap:0.8em; flex-wrap:wrap; }
-.goto a { font-family:var(--mono); text-decoration:none; border:1px solid var(--line);
-          padding:0.6em 1em; border-radius:4px; background:var(--panel); }
-.goto a:hover { border-color:var(--accent); }
 
 /* topic pages: gameplay, equipment, engine, visuals */
 .topic { margin:0 0 2.8em; scroll-margin-top:4.5em; }
@@ -232,8 +224,6 @@ footer { max-width:1100px; margin:0 auto; padding:2em 16px; color:var(--dim); fo
   header.top { position:static; }
   nav.tabs { flex-basis:100%; }
   nav.tabs .push { margin-left:0; }
-  .hero { grid-template-columns:1fr; gap:1em; }
-  .hero .logo { max-width:180px; }
   .design-layout { grid-template-columns:minmax(0, 1fr); }
   .design-toc { position:static; flex-direction:row; flex-wrap:wrap; max-height:none; }
   .design-toc a.sub { padding-left:0.5em; }
@@ -249,10 +239,12 @@ html.embedded .wordmark { display:none; }
   <nav class="tabs">
     <a href="#gameplay" data-page="gameplay">gameplay</a>
     <a href="#equipment" data-page="equipment">equipment</a>
+    <a href="#stats" data-page="stats">stats</a>
     <a href="#engine" data-page="engine">engine</a>
     <a href="#visuals" data-page="visuals">visuals</a>
     <a href="#story" data-page="story">story</a>
-    <a href="#design" data-page="design">original design</a>
+    <a href="#design" data-page="design">a 2013 original</a>
+    <a href="#about" data-page="about">about</a>
     <a class="push" href="#blog" data-page="blog">blog</a>
   </nav>
 </div></header>
@@ -260,34 +252,7 @@ html.embedded .wordmark { display:none; }
 <main>
 
 <!-- ================================================================ home -->
-<section class="page" id="page-home">
-  <div class="hero">
-    <div class="logo"><!--__LOGO_SVG__--></div>
-    <div>
-      <h1>A jetpack shooter with nothing holding you down.</h1>
-      <p><strong>Unbound</strong> is a fast, skill-first shooter in the lineage of
-        <em>Starsiege: Tribes</em>. Ski down slopes, burn your jets over the ridge, grab the flag
-        at 300&nbsp;km/h and lead your shots, because every round is a projectile that inherits
-        your speed.</p>
-      <p class="dim">It is a playable prototype: a 2D slice view and a 3D view on one shared
-        simulation, local, hosted or dedicated servers, a browser-based configure panel.</p>
-    </div>
-  </div>
-
-  <div class="facts">
-    <div><strong>100 Hz</strong><span>fixed-point simulation</span></div>
-    <div><strong>3</strong><span>suits: light, medium, heavy</span></div>
-    <div><strong><!--__SHEET_COUNT__--></strong><span>original design sheets</span></div>
-    <div><strong><!--__MILESTONE_COUNT__--></strong><span>milestones so far</span></div>
-  </div>
-
-  <div class="goto">
-    <a href="#gameplay">how it plays &rarr;</a>
-    <a href="#equipment">suits and weapons &rarr;</a>
-    <a href="#design">the original design &rarr;</a>
-    <a href="#blog">how it got here &rarr;</a>
-  </div>
-</section>
+<section class="page" id="page-home"><div class="home-mark"><!--__LOGO_MARK_SVG__--></div></section>
 
 <!-- ================================================================ gameplay -->
 <section class="page" id="page-gameplay">
@@ -406,8 +371,8 @@ html.embedded .wordmark { display:none; }
 <!-- ================================================================ equipment -->
 <section class="page" id="page-equipment">
   <h2>Equipment</h2>
-  <p class="lead">Three suits and what they carry. Every number on this tab is printed from the
-    game's own tables when the page is built.</p>
+  <p class="lead">Three suits and what they carry. Their numbers are on the
+    <a href="#stats">stats</a> tab, printed from the game's own tables when the page is built.</p>
 
   <section class="topic" id="equipment-stats">
     <h3>Stats</h3>
@@ -449,8 +414,6 @@ html.embedded .wordmark { display:none; }
           reload the weapons you are not holding.</p>
       </article>
     </div>
-    <h4 class="group">The suits side by side</h4>
-    <!--__SUIT_TABLE__-->
   </section>
 
   <section class="topic" id="equipment-suits">
@@ -500,7 +463,20 @@ html.embedded .wordmark { display:none; }
     <!--__GRENADE_NOTE__-->
     <h4 class="group" id="equipment-deployables">Deployables</h4>
     <!--__WEAPONS_DEPLOYABLE__-->
-    <h4 class="group" id="equipment-damage">Damage over time</h4>
+  </section>
+</section>
+
+<!-- ================================================================ stats -->
+<section class="page" id="page-stats">
+  <h2>Stats</h2>
+  <p class="lead">The numbers behind the equipment, printed from the game's own tables when the
+    page is built.</p>
+  <section class="topic" id="stats-suits">
+    <h3>The suits side by side</h3>
+    <!--__SUIT_TABLE__-->
+  </section>
+  <section class="topic" id="stats-damage">
+    <h3>Damage over time</h3>
     <p class="dim">Cumulative damage of the checked weapons against a suit at rest, from the first
       pull of the trigger, with the shortest flight the weapon allows; a mortar reads at arming
       range. The dashed lines are the light, medium and
@@ -530,7 +506,9 @@ html.embedded .wordmark { display:none; }
       </div>
     </div>
     <script type="application/json" id="weapon-graph-data"><!--__WEAPON_GRAPH_DATA__--></script>
-    <h4 class="group" id="equipment-weapon-table">All weapons</h4>
+  </section>
+  <section class="topic" id="stats-weapon-table">
+    <h3>All weapons</h3>
     <p class="dim">DpS: damage per second of a long burst of direct hits, reloads included. TTK L /
       M / H: time from pulling the trigger until a light, medium or heavy suit with full shield and
       armor dies, with the shortest flight the weapon allows and every shot a direct hit; a mortar
@@ -560,9 +538,8 @@ html.embedded .wordmark { display:none; }
       </article>
       <article class="card part" id="engine-windows">
         <div class="shot"><span>screenshot: client on Windows</span></div>
-        <h4><span class="badge partial">in progress</span> Windows</h4>
-        <p>A portable zip with no installer, built with clang-cl. Verification on real machines is
-          ongoing.</p>
+        <h4>Windows</h4>
+        <p>A portable zip with no installer, built with clang-cl.</p>
       </article>
       <article class="card part" id="engine-server">
         <div class="shot"><span>screenshot: dedicated server console</span></div>
@@ -655,9 +632,10 @@ html.embedded .wordmark { display:none; }
       <article class="card part" id="visuals-colours">
         <div class="shot"><span>screenshot: suit and effect colours</span></div>
         <h4>Colours and view</h4>
-        <p>Your own suit and effect colours, FOV and units.</p>
-        <p><span class="badge planned">planned</span> Override enemy and own colours locally, down
-          to suit class or role.</p>
+        <p>Your own suit and effect colours, FOV and units. The override colour scheme recolours
+          your own team and the enemy, locally.</p>
+        <p><span class="badge partial">in progress</span> Local overrides down to suit class or
+          role.</p>
       </article>
       <article class="card part" id="visuals-sharing">
         <div class="shot"><span>screenshot: configure panel</span></div>
@@ -726,21 +704,27 @@ html.embedded .wordmark { display:none; }
     <h3>CORE, DEEP and MERC</h3>
     <div class="factions">
       <div class="card faction" id="story-core">
-        <div class="shot"><span>picture: CORE suit</span></div>
+        <figure class="concept" tabindex="0"><img src="<!--__PICTURE_STORY_CORE__-->" alt="CORE medium suit, concept art"
+          title="AI-generated, non-final concept art" width="512" height="768">
+          <figcaption>AI-generated, non-final concept art</figcaption></figure>
         <h4>CORE</h4>
         <p class="aka">the inner worlds &middot; the sheets&rsquo; &ldquo;alliance (army)&rdquo;</p>
         <!--__STORY_CORE__-->
         <!--__STORY_CORE_COLOURS__-->
       </div>
       <div class="card faction" id="story-deep">
-        <div class="shot"><span>picture: DEEP suit</span></div>
+        <figure class="concept" tabindex="0"><img src="<!--__PICTURE_STORY_DEEP__-->" alt="DEEP medium suit, concept art"
+          title="AI-generated, non-final concept art" width="512" height="768">
+          <figcaption>AI-generated, non-final concept art</figcaption></figure>
         <h4>DEEP</h4>
         <p class="aka">the frontier worlds &middot; the sheets&rsquo; &ldquo;miners (rebels)&rdquo;</p>
         <!--__STORY_DEEP__-->
         <!--__STORY_DEEP_COLOURS__-->
       </div>
       <div class="card faction" id="story-merc">
-        <div class="shot"><span>picture: MERC suit</span></div>
+        <figure class="concept" tabindex="0"><img src="<!--__PICTURE_STORY_MERC__-->" alt="MERC medium suit, concept art"
+          title="AI-generated, non-final concept art" width="512" height="768">
+          <figcaption>AI-generated, non-final concept art</figcaption></figure>
         <h4>MERC</h4>
         <p class="aka">mercenaries &middot; the sheets&rsquo; &ldquo;mercs&rdquo;</p>
         <!--__STORY_MERC__-->
@@ -752,7 +736,7 @@ html.embedded .wordmark { display:none; }
 
 <!-- ================================================================ original design -->
 <section class="page" id="page-design">
-  <h2>Original design</h2>
+  <h2>A 2013 Original</h2>
   <p class="lead">These are the original design sheets from 2013, rendered as written. Where the
     game knowingly does something else, the sheet carries a
     <span class="dev-mark" style="display:inline-block;margin:0">deviation</span> marker; click it
@@ -765,6 +749,41 @@ html.embedded .wordmark { display:none; }
       <!--__DESIGN_SHEETS__-->
     </div>
   </div>
+</section>
+
+<!-- ================================================================ about -->
+<section class="page" id="page-about">
+  <h2>About</h2>
+  <section class="topic" id="about-game">
+    <h3>About the game</h3>
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
+      labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation
+      ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in
+      reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>
+    <p>Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit
+      anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem
+      accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo
+      inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo.</p>
+    <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia
+      consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt. Neque porro
+      quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed
+      quia non numquam eius modi tempora incidunt ut labore et dolore magnam.</p>
+  </section>
+  <section class="topic" id="about-author">
+    <h3>About the author</h3>
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
+      labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation
+      ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in
+      reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>
+    <p>Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit
+      anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem
+      accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo
+      inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo.</p>
+    <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia
+      consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt. Neque porro
+      quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed
+      quia non numquam eius modi tempora incidunt ut labore et dolore magnam.</p>
+  </section>
 </section>
 
 <!-- ================================================================ blog -->
@@ -780,7 +799,7 @@ html.embedded .wordmark { display:none; }
 
 <script>
 (function () {
-  var pages = ['home', 'gameplay', 'equipment', 'engine', 'visuals', 'story', 'design', 'blog'];
+  var pages = ['home', 'gameplay', 'equipment', 'stats', 'engine', 'visuals', 'story', 'design', 'about', 'blog'];
   var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
                 'September', 'October', 'November', 'December'];
   document.querySelectorAll('h3.month').forEach(function (h) {
