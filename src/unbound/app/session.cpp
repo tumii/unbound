@@ -57,6 +57,7 @@
 #include "src/unbound/session/host_port_mapping.hpp"
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
+#include "src/unbound/session/request_cursor.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_sounds.hpp"

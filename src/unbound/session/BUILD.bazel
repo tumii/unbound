@@ -570,3 +570,11 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The session threads' 'act once per new request' rule over a latest-wins request channel.
+cc_library(
+    name = "request_cursor",
+    hdrs = ["request_cursor.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/sync"],
+)
