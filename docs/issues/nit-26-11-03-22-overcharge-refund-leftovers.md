@@ -1,7 +1,7 @@
 # Overcharge throw refund leftovers
 
 Area: physics
-Where: `src/unbound/physics/arm_step.cpp` (`takeArm`, the arm block and the `takeLate(ActionKind::k_arm_throw)` loop); `src/unbound/physics/physics_world_test.cc`
+Where: `src/unbound/physics/arm_step.cpp` (`takeArm`, the `k_arm_throw` fold through `AuthoredActions::forKind`); `src/unbound/physics/arm_step_test.cc`
 
 From review of the overcharge refund. Done when each item is fixed or accepted.
 
