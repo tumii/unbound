@@ -25,6 +25,8 @@ namespace unbound {
 
 namespace {
 
+// ISSUE 26-11-05-10 A bot command drained after a /mode in the same batch may seat a bot on a team
+// the new mode lacks
 /// \brief Places `entries` against the host's current world and adds each as a bot, writing the
 ///   minted ids back and appending them to the roster.
 void addRosterBots(HostCommandTarget& target, std::vector<BotEntry> entries) {

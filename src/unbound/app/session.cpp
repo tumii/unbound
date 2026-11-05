@@ -798,7 +798,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         owned_map = std::move(new_map);
                         active_map = &*owned_map;
                         loaded_map_name = mapPathForStem(command.stem);
-                        // ISSUE 26-11-03-14 Session executors' vote paths have no test
+                        // ISSUE 26-11-03-14 Local executor's vote paths have no test
                         if (command.mode) {
                             mode_rules = rulesForCommandedMode(*command.mode, configured_rules,
                                                                ctf_overtime_min);

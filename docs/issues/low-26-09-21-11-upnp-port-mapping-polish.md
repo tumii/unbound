@@ -1,7 +1,7 @@
 # UPnP error hint and port-mapping release on exit
 
 Area: netcode
-Where: src/unbound/net/port_mapping.cpp; src/unbound/app/host_port_mapping.cpp, hpp
+Where: src/unbound/net/port_mapping.cpp; src/unbound/session/host_port_mapping.cpp, hpp
 
 UPnP error hint and port-mapping release on exit. Done when every item below is fixed, or recorded as a decision where it says developer call.
 
