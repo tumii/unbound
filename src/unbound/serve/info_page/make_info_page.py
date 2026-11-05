@@ -30,6 +30,7 @@ side-by-side sections: each non-empty cell of that row starts a band of columns 
 next one, and every band is rendered as a section of its own.
 """
 import argparse
+import base64
 import csv
 import html
 import json
@@ -937,6 +938,29 @@ def render_background(paths):
     return values
 
 
+def picture_values(paths):
+    """The template values of the page's pictures, one per path: key `PICTURE_<STEM>` with STEM
+    the file stem upper-cased (`story_core.webp` -> `PICTURE_STORY_CORE`), value
+    `data:image/webp;base64,` followed by the file's bytes in standard base64 (RFC 4648 alphabet,
+    `=` padding, no line breaks). An empty `paths` gives {}.
+    Raises ValueError naming the path when its suffix is not `.webp`, when its stem does not
+    match `[a-z][a-z_]*` (the marker grammar `<!--__[A-Z_]+__-->` has no digits), or when its
+    stem repeats the stem of an earlier path."""
+    values = {}
+    for path in paths:
+        file = pathlib.Path(path)
+        if file.suffix != '.webp':
+            raise ValueError(f'{path}: a picture must be a .webp file')
+        if not re.fullmatch(r'[a-z][a-z_]*', file.stem):
+            raise ValueError(f'{path}: a picture stem must match [a-z][a-z_]*')
+        key = f'PICTURE_{file.stem.upper()}'
+        if key in values:
+            raise ValueError(f'{path}: repeats the stem of an earlier picture')
+        values[key] = ('data:image/webp;base64,'
+                       + base64.b64encode(file.read_bytes()).decode('ascii'))
+    return values
+
+
 def logo_svg(hpp_path, name):
     text = pathlib.Path(hpp_path).read_text(encoding='utf-8')
     match = re.search(re.escape(name) + r' =\s*R"SVG\((.*?)\)SVG"', text, re.S)
@@ -981,11 +1005,17 @@ def build(args):
     values = {'LOGO_MARK_SVG': logo_svg(args.logo_hpp, 'k_logo_mark_svg'),
               'LOGO_WORD_SVG': logo_svg(args.logo_hpp, 'k_logo_word_svg')}
     stats = page_stats(stats)
+    pictures = picture_values(args.pictures)
+    for key in pictures:
+        if f'<!--__{key}__-->' not in template:
+            stem = key[len('PICTURE_'):].lower()
+            raise ValueError(f'picture {stem} has no marker in the template')
     check_graph_data(stats)
     values.update(render_stats(stats))
     values.update(render_design(sheets, notes, args.strict))
     values.update(render_timeline(timeline))
     values.update(render_background(args.background))
+    values.update(pictures)
     return fill(template, values)
 
 
@@ -1002,6 +1032,7 @@ def main(argv=None):
     parser.add_argument('--stats', required=True)
     parser.add_argument('--design', nargs='+', required=True)
     parser.add_argument('--background', nargs='+', required=True)
+    parser.add_argument('--pictures', nargs='*', default=[])
     parser.add_argument('--out-html')
     parser.add_argument('--out-hpp')
     parser.add_argument('--strict', action='store_true')

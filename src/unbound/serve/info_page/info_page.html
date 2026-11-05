@@ -54,6 +54,12 @@ h2 + .lead { margin-top:0; }
         background:repeating-linear-gradient(135deg, var(--panel-2) 0 10px, var(--panel) 10px 20px);
         font:0.78em var(--mono); color:var(--dim); margin:0 0 0.8em; }
 .shot.small { aspect-ratio:5 / 1; }
+.concept { position:relative; margin:0 0 0.8em; }
+.concept img { display:block; width:100%; height:auto; border-radius:5px; }
+.concept figcaption { position:absolute; left:0; right:0; bottom:0; padding:0.4em 0.6em;
+                      background:rgba(20,20,30,0.85); font:0.78em var(--mono); color:var(--dim);
+                      opacity:0; transition:opacity 0.15s; }
+.concept:hover figcaption, .concept:focus figcaption { opacity:1; }
 
 /* landing */
 .home-mark { width:260px; margin:3em auto 0; }
@@ -698,21 +704,27 @@ html.embedded .wordmark { display:none; }
     <h3>CORE, DEEP and MERC</h3>
     <div class="factions">
       <div class="card faction" id="story-core">
-        <div class="shot"><span>picture: CORE suit</span></div>
+        <figure class="concept" tabindex="0"><img src="<!--__PICTURE_STORY_CORE__-->" alt="CORE medium suit, concept art"
+          title="AI-generated, non-final concept art" width="512" height="768">
+          <figcaption>AI-generated, non-final concept art</figcaption></figure>
         <h4>CORE</h4>
         <p class="aka">the inner worlds &middot; the sheets&rsquo; &ldquo;alliance (army)&rdquo;</p>
         <!--__STORY_CORE__-->
         <!--__STORY_CORE_COLOURS__-->
       </div>
       <div class="card faction" id="story-deep">
-        <div class="shot"><span>picture: DEEP suit</span></div>
+        <figure class="concept" tabindex="0"><img src="<!--__PICTURE_STORY_DEEP__-->" alt="DEEP medium suit, concept art"
+          title="AI-generated, non-final concept art" width="512" height="768">
+          <figcaption>AI-generated, non-final concept art</figcaption></figure>
         <h4>DEEP</h4>
         <p class="aka">the frontier worlds &middot; the sheets&rsquo; &ldquo;miners (rebels)&rdquo;</p>
         <!--__STORY_DEEP__-->
         <!--__STORY_DEEP_COLOURS__-->
       </div>
       <div class="card faction" id="story-merc">
-        <div class="shot"><span>picture: MERC suit</span></div>
+        <figure class="concept" tabindex="0"><img src="<!--__PICTURE_STORY_MERC__-->" alt="MERC medium suit, concept art"
+          title="AI-generated, non-final concept art" width="512" height="768">
+          <figcaption>AI-generated, non-final concept art</figcaption></figure>
         <h4>MERC</h4>
         <p class="aka">mercenaries &middot; the sheets&rsquo; &ldquo;mercs&rdquo;</p>
         <!--__STORY_MERC__-->
