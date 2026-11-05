@@ -301,28 +301,21 @@ struct AgentStep {
 ///   reads `prev`; the regen pause starts on the next tick. It sets this tick's own
 ///   `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time and
 ///   `dashOverchargeNs(prev.spawn.suit_type)` -- a dash never shortens a longer overcharge already
-///   running. Landings: every agent surface contact this tick (the map-edge walls, a structure,
-///   deployable or region-boundary face, the pinch clip, the ceiling and the ground) resolves with
-///   `resolveLandingWallVelocity` (a wall: `|normal.z| < k_structure_wall_max_normal_z`, and the
-///   map edge and the pinch clip) or `resolveLandingVelocity` (everything else). It adds
-///   `|before|^2 - |after|^2` (the wall variant: horizontal parts) to a tick sum `E`, and
-///   `AgentStepOutput::impact_hitpoints =
-///   landingHitpoints(suit::describe(prev.spawn.suit_type).armor, E)` (physics/impact_damage.hpp).
-///   The result is 0 on a tick with no contact and on every held (spawn-hold) tick. Nothing else
-///   (the ski field's layer spring, edge or lock assist, friction, drag) contributes. Surface
-///   landings thereby do not use the blunt constant; crashes between agents keep `crashImpulse`/
-///   `impactHitpoints`. step() never touches armor itself: stepWorld applies the demand. Weapon
-///   switch gate: any slot switch performed on this tick (local `select_slot`, in-time or late
-///   authored `k_slot_switch`, also a switch away and back within the tick that leaves the slot
-///   unchanged) raises the resulting slot's cooldown as documented on
-///   `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per tick, a
-///   switch stamped at tick T admits no local or in-time authored fire of that slot before the
-///   first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (the short side-arm
-///   duration for the side-arm carrier's slot, `k_robot_arm_draw_duration` for the occupied arm
-///   slot and the large carrier's slot, the suit's `slot_switch_duration` otherwise), and does not
-///   block from that tick on. A melee swing (E, or fire with the melee slot equipped) and arm
-///   throws are not delayed by a switch. No switch (e.g. right after spawn) means no delay. Late
-///   authored `k_fire` actions are admitted without the cooldown check, so they are not
+///   running. Contacts: `resolveBodyContacts` (body_contacts.hpp) integrates the position and
+///   resolves the play area, region boundaries, structures and deployables, the pinch, ceiling
+///   and ground and the slice; `AgentStepOutput::impact_hitpoints = landingHitpoints(suit armor,
+///   removed_speed_squared)` (physics/impact_damage.hpp; 0 on a held tick). step() never touches
+///   armor itself: stepWorld applies the demand. Weapon switch gate: any slot switch performed on
+///   this tick (local `select_slot`, in-time or late authored `k_slot_switch`, also a switch away
+///   and back within the tick that leaves the slot unchanged) raises the resulting slot's cooldown
+///   as documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick
+///   per tick, a switch stamped at tick T admits no local or in-time authored fire of that slot
+///   before the first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (the short
+///   side-arm duration for the side-arm carrier's slot, `k_robot_arm_draw_duration` for the
+///   occupied arm slot and the large carrier's slot, the suit's `slot_switch_duration` otherwise),
+///   and does not block from that tick on. A melee swing (E, or fire with the melee slot equipped)
+///   and arm throws are not delayed by a switch. No switch (e.g. right after spawn) means no delay.
+///   Late authored `k_fire` actions are admitted without the cooldown check, so they are not
 ///   switch-gated either. Spin-up: with `S = weaponSpinup(w)` of the weapon `w` in the slot current
 ///   after this tick's switch, `out.slots.spin_ns` follows the rule on
 ///   `AgentSlots::spin_ns` (0 when `S == 0`; from 0 on a tick whose `current` changed, else
@@ -361,14 +354,7 @@ struct AgentStep {
 ///   9. Lock assist: `skiHold`.
 ///   10. Jump and dash as stated above (a jump while skiing pushes along `n`); the lock's part of
 ///      a jump is `skiLockJump`.
-///   11. Contacts: the map edges, region boundaries, structures, the pinch and the interval clamps
-///      as stated elsewhere here; a structure or region contact whose normal has `|n.z| <
-///      k_structure_wall_max_normal_z` resolves with resolveLandingWallVelocity, any other with
-///      resolveLandingVelocity. A body whose footprint already touches a region boundary at tick
-///      start (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces
-///      no longer than half its capsule radius, each followed by the push-outs of every region
-///      boundary the footprint then touches (positions only), so it slides along a curved boundary
-///      instead of ending the tick embedded in it.
+///   11. Contacts: `resolveBodyContacts`.
 ///   11b. Lock line: `skiLiftToLockLine`, after step 11's contacts.
 ///   12. End of tick: `skiTickEnd` at the end feet gives `out.body.skiing` and `ski_locked`;
 ///      `ski_normal` = `skiTickEnd`'s `s1.normal` quantized (k_attach_normal_scale) while
@@ -395,35 +381,12 @@ struct AgentStep {
 ///      ran with nothing to add (no downward drift, or a funded share of 0). It follows the
 ///      tick-start lock (step 4), so it can be true on the tick a jump or the end of the face
 ///      clears `ski_locked` (step 12). Neither is read by the sim.
-///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
-///   rectangle clamps each axis and gives a crossed face the resolveLandingWallVelocity response
-///   along that face's inward axis normal. A circle confines the body centre to the disc: a body
-///   crossing it is placed on the circle along its ray from the centre (clampToBounds) and its
-///   velocity gets the same wall response, once, along the inward radial normal at the clamped
-///   point. A clamped (slice) session whose line crosses the play area (boundsLineCrossings returns
-///   both ends) instead clamps the body's along-line coordinate into [s_enter, s_exit], places it
-///   on the line at the chord end it crossed, and gives the wall response once along the line's own
-///   horizontal direction pointing inward (+direction at s_enter, -direction at s_exit), for
-///   rectangles and circles alike. That chord-end response takes the body's full along-line speed
-///   as head-on wall impact (impact energy and damage included), even where the line meets the
-///   wall obliquely. Vertical velocity is never touched. The stored position is rounded to whole
-///   mm; on a circle the rounding never carries the body out: when the rounded point fails
-///   boundsContain while the unrounded one lies within k_play_area_rounding_band_mm (1 mm) of
-///   the circle, the stored x/y become clampToBoundsWholeMm of the unrounded point instead, so a
-///   body the play-area clamp confined ends the tick inside the circle exactly, at whole mm. A
-///   rectangle ends inside up to rounding of its own bounds (exactly inside for whole-mm
-///   bounds). A structure push-out resolved after the clamp in the same tick is not re-clamped:
-///   the body can end that tick outside the play area by that push-out's horizontal correction
-///   (on a circle, the whole-mm settle above still pulls in any overshoot within 1 mm). No bound
-///   on that correction is part of this contract: a single contact pushes along its normal by
-///   its penetration (the capsule radius minus the gap, or the capsule radius plus the depth when
-///   the capsule axis is already inside the solid), and several contacts in one tick add up.
-///   A slice through a point inside the play area always crosses it, with that point on the
-///   chord. A caller-supplied clamped line that misses the play area entirely first gets the
-///   free-heading clamp above, but the end-of-tick slice projection then wins: the body ends on
-///   the line, outside the play area (a slice at y = 30 m over a 20 m circle leaves it at
-///   y = 30000 mm), so containment is NOT guaranteed for such a line.
-/// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision backstop and ordering
+///   Play area: the stored position is rounded to whole mm; on a circle the rounding never carries
+///   the body out: when the rounded point fails boundsContain while the unrounded one lies within
+///   k_play_area_rounding_band_mm (1 mm) of the circle, the stored x/y become clampToBoundsWholeMm
+///   of the unrounded point instead, so a body the play-area clamp confined ends the tick inside
+///   the circle exactly, at whole mm. A rectangle ends inside up to rounding of its own bounds
+///   (exactly inside for whole-mm bounds).
 /// \todo ISSUE 26-10-25-03 Attach hum stays silent when the heading turns against the run
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
@@ -444,14 +407,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   by this many slots (floored at 0), so a placed item still on the field counts against the
 ///   pouch exactly like an unspent slot -- ignored for every other arm item. Default 0 (no effect)
 ///   for a caller with no world deployables of its own (every existing call site but stepWorld's).
-///   `rubber_patches`: every surface contact of this tick (map edge, region wall, structure or
-///   deployable face, floor, ceiling) for which `touchesRubberPatch(rubber_patches, now, capsule
-///   axis at the resolved pose, capsule radius, n)` (physics/rubber_patch.hpp) holds and
-///   `rubberBounce(velocity, n)` has a value takes that reflection instead of the ordinary
-///   resolution and removes no speed, so it adds nothing to `AgentStepOutput::impact_hitpoints`.
-///   The capsule axis runs from `capsule radius` to `capsule height - capsule radius` above the
-///   feet position the contact resolved the body to. Every other contact resolves as before. An
-///   empty span (the default) gives exactly the result without patches.
+///   `rubber_patches` is forwarded to `resolveBodyContacts`.
 /// \pre `prev.spawn.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument
 ///   form.
 /// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
