@@ -9,7 +9,6 @@
 #include <cstdio>
 #include <deque>
 #include <exception>
-#include <filesystem>
 #include <map>
 #include <optional>
 #include <random>
@@ -47,7 +46,6 @@
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
-#include "src/unbound/rules/slice_wars.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
@@ -56,10 +54,13 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
+#include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_sounds.hpp"
 #include "src/unbound/session/session_view.hpp"
+#include "src/unbound/session/session_world.hpp"
 #include "src/unbound/session/sound_feed.hpp"
 #include "src/unbound/session/voice_feed.hpp"
 #include "src/unbound/shell/killcam.hpp"
@@ -203,61 +204,6 @@ std::vector<CommandPlayer> localCommandPlayers(GameServer const& server) {
                                         server.teamOf(agent.spawn.agent_id), true, false});
     }
     return players;
-}
-
-/// \brief Whole seconds since the Unix epoch (UTC), the wall-clock stamp a replay file's header and
-///   name carry; the only clock the replay code sees.
-std::int64_t nowUnixSeconds() {
-    return std::chrono::duration_cast<std::chrono::seconds>(
-               std::chrono::system_clock::now().time_since_epoch())
-        .count();
-}
-
-/// \brief Acts on one replay key press against `replay` and returns the line reporting it.
-/// \detail k_toggle_recording: a running recording stops ("saved <name>"), otherwise one starts at
-///   the configured fidelity ("recording to <name>", or "recording failed: <what>"). k_save_ring:
-///   RecordingSession::saveRing ("saved <name>", or the thrown text alone, e.g. "replay ring is
-///   off"). The line is chat-sanitized (control bytes dropped, at most k_max_chat_text_bytes).
-/// \pre `replay.beginMap` was called.
-std::string runReplayRequest(replay::RecordingSession& replay, ReplayRequestKind kind) {
-    std::string line;
-    if (kind == ReplayRequestKind::k_save_ring) {
-        try {
-            line = "saved " + replay.saveRing(nowUnixSeconds());
-        } catch (std::exception const& e) {
-            line = e.what();
-        }
-    } else if (std::optional<std::string> const saved = replay.stop()) {
-        line = "saved " + *saved;
-    } else {
-        try {
-            line = "recording to " + replay.start(std::nullopt, nowUnixSeconds());
-        } catch (std::exception const& e) {
-            line = std::string("recording failed: ") + e.what();
-        }
-    }
-    return sanitizeChatText(line);
-}
-
-/// \brief Points the client recording's viewer at `local_id`, or clears it for the unspawned
-///   sentinel (a bodiless joiner has no view to follow; the recording shows a free camera).
-void setClientReplayViewer(replay::RecordingSession& replay, std::uint64_t local_id) {
-    if (local_id == k_unspawned_agent_id) {
-        replay.clearClientViewer();
-    } else {
-        replay.clientViewer(local_id);
-    }
-}
-
-/// \brief `replay.beginMap(stem, now)`, logging an auto-record file that cannot be created as
-///   "[<log_tag>] recording failed: <what>" instead of throwing.
-void beginReplayMap(replay::RecordingSession& replay, std::string const& stem,
-                    char const* log_tag) {
-    try {
-        replay.beginMap(stem, nowUnixSeconds());
-    } catch (std::exception const& e) {
-        std::printf("[%s] recording failed: %s\n", log_tag, e.what());
-    }
 }
 
 /// \brief The file name a live buffer's PlaybackView and decode log carry.
@@ -557,57 +503,6 @@ PlayerScore tutorScoreRow() {
     return PlayerScore{.agent_id = tutorial::k_tutor_agent_id, .team_id = k_spectator_team};
 }
 
-std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count) {
-    if (bot_team >= 1 && bot_team <= static_cast<int>(team_count)) {
-        return static_cast<std::uint8_t>(bot_team);
-    }
-    return 0;
-}
-
-std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
-                                   MovementConstraint const& constraint, std::mt19937& rng,
-                                   std::span<BotEntry const> roster, NanosecondI64 spawn_hold,
-                                   std::span<SpawnPoint const> initial_occupied) {
-    std::optional<Slice> const clamp_plane =
-        constraint.clamped() ? std::optional<Slice>(constraint.slice()) : std::nullopt;
-    std::uniform_real_distribution<double> offset_dist(-40000.0, 40000.0);
-    std::vector<PlayerState> bots;
-    bots.reserve(roster.size());
-    std::vector<SpawnPoint> occupied(initial_occupied.begin(), initial_occupied.end());
-    occupied.reserve(occupied.size() + roster.size());
-    for (BotEntry const& entry : roster) {
-        double const offset = offset_dist(rng);
-        double const requested_x = slice.origin.x + slice.direction.x * offset;
-        double const requested_y = slice.origin.y + slice.direction.y * offset;
-        SpawnPoint const point = selectSpawn(map, entry.team, {}, requested_x, requested_y,
-                                             occupied, k_bot_spawn_separation_mm, clamp_plane);
-        PlayerState bot =
-            makeSpawnState(map, point.x_mm, point.y_mm, defaultLoadout(entry.suit), spawn_hold);
-        bot.spawn.agent_id = entry.agent_id;
-        bot.spawn.team_id = entry.team;
-        occupied.push_back(SpawnPoint{point.x_mm, point.y_mm, entry.team});
-        bots.push_back(bot);
-    }
-    return bots;
-}
-
-WorldState makeWorld(PlayerState const& ego, Slice const& slice,
-                     MovementConstraint const& constraint, GameMap const& map,
-                     std::mt19937& bot_rng, std::span<BotEntry const> roster,
-                     NanosecondI64 spawn_hold) {
-    WorldState world;
-    world.rules.slice = slice;
-    world.agents.push_back(ego);
-    std::array<SpawnPoint, 1> const ego_occupied = {SpawnPoint{
-        static_cast<double>(toMillimeters(ego.live.body.position.x)),
-        static_cast<double>(toMillimeters(ego.live.body.position.y)), ego.spawn.team_id}};
-    for (PlayerState const& bot :
-         spawnBots(map, slice, constraint, bot_rng, roster, spawn_hold, ego_occupied)) {
-        world.agents.push_back(bot);
-    }
-    return world;
-}
-
 namespace {
 /// \brief Prints the one-line "[net] hosting on udp/<port>; LAN addresses: a, b" banner
 ///  , for both host paths (--host and --serve).
@@ -624,98 +519,6 @@ void printHostingBanner(std::uint16_t port) {
         }
     }
     std::printf("[net] hosting on udp/%u; LAN addresses: %s\n", port, lan_text.c_str());
-}
-
-/// \brief The catalogue stem of a map path: "maps/cave.fpsmap" -> "cave".
-std::string stemOfMapPath(std::string const& path) {
-    return std::filesystem::path(path).stem().string();
-}
-
-/// \brief Whether `map` passes the slice-wars layout rule (what `/mode slice_wars` needs).
-bool mapHostsSliceWars(GameMap const& map) { return !sliceWarsLayoutError(map).has_value(); }
-
-/// \brief A bots-only world on `map` for the session's `roster`: the shape every server-side
-///   rebuild (`/map`, `/restart`, `/mode`) hands GameHost::changeMap or GameServer::resetWorld.
-WorldState botsOnlyWorld(GameMap const& map, MovementConstraint const& constraint,
-                         std::mt19937& bot_rng, std::span<BotEntry const> roster,
-                         NanosecondI64 spawn_hold) {
-    WorldState world;
-    world.rules.slice = Slice{};
-    world.rules.constraint = constraint;
-    for (PlayerState const& bot :
-         spawnBots(map, world.rules.slice, constraint, bot_rng, roster, spawn_hold)) {
-        world.agents.push_back(bot);
-    }
-    return world;
-}
-
-/// \brief Every body in `world` as a spawn reservation, so bots added mid-match keep clear of it.
-std::vector<SpawnPoint> occupiedBy(WorldState const& world) {
-    std::vector<SpawnPoint> occupied;
-    for (PlayerState const& agent : world.agents) {
-        occupied.push_back(SpawnPoint{
-            static_cast<double>(toMillimeters(agent.live.body.position.x)),
-            static_cast<double>(toMillimeters(agent.live.body.position.y)), agent.spawn.team_id});
-    }
-    return occupied;
-}
-
-/// \brief The roster entries a `/bot spawn` adds, ids still unset: its suit for every entry, or
-///   rotatedBotSuit(i) when it named none.
-std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command) {
-    std::vector<BotEntry> entries;
-    for (int index = 0; index < command.count; ++index) {
-        entries.push_back(
-            BotEntry{0, command.team,
-                     command.suit.value_or(rotatedBotSuit(static_cast<std::size_t>(index)))});
-    }
-    return entries;
-}
-
-/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire and
-///   flag_return_s kept, and overtime_min = ctf_overtime_min (GameConfig) when kind is k_ctf.
-ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
-                                std::int32_t ctf_overtime_min) {
-    ModeRules rules = rulesFor(kind);
-    rules.friendly_fire = configured.friendly_fire;
-    rules.flag_return_s = configured.flag_return_s;
-    if (kind == ModeKind::k_ctf) rules.overtime_min = ctf_overtime_min;
-    return rules;
-}
-
-/// \brief `roster` with every entry's requested team resolved against `team_count`
-///   (resolveBotTeam): the teams its bodies are placed on. The roster itself keeps the requested
-///   teams.
-std::vector<BotEntry> resolvedRoster(std::span<BotEntry const> roster, std::uint8_t team_count) {
-    std::vector<BotEntry> resolved(roster.begin(), roster.end());
-    for (BotEntry& entry : resolved) entry.team = resolveBotTeam(entry.team, team_count);
-    return resolved;
-}
-
-/// \brief The config `bot_team` as a requested roster team, clamped to [0, k_max_teams].
-std::uint8_t requestedBotTeam(int bot_team) {
-    return static_cast<std::uint8_t>(std::clamp(bot_team, 0, static_cast<int>(k_max_teams)));
-}
-
-/// \brief The cap refusal line runChatCommand also uses, for a spawn cut short on execution.
-std::string botLimitLine(std::size_t present) {
-    return "bot limit is " + std::to_string(k_max_bots) + " (" + std::to_string(present) +
-           " present)";
-}
-
-/// \brief `entries` cut to what still fits under k_max_bots beside `present` bots; true in
-///   `*truncated` when any were dropped.
-std::vector<BotEntry> withinBotCap(std::vector<BotEntry> entries, std::size_t present,
-                                   bool* truncated) {
-    std::size_t const room = present >= k_max_bots ? 0 : k_max_bots - present;
-    *truncated = entries.size() > room;
-    if (*truncated) entries.resize(room);
-    return entries;
-}
-
-/// \brief The roster entry for `agent_id`, or end().
-std::vector<BotEntry>::iterator rosterEntry(std::vector<BotEntry>* roster, std::uint64_t agent_id) {
-    return std::ranges::find(*roster, agent_id, &BotEntry::agent_id);
 }
 
 /// \brief Everything a GameHost-backed session thread (dedicated or listen host) owns that a
