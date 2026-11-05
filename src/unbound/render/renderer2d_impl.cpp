@@ -185,7 +185,7 @@ class Renderer2d final : public Renderer {
         WeaponAim const ego_aim = weaponAim(snapshot,
                                             roundedAimPoint(s.ego_aim_point.value_or(screenToWorld(
                                                 m_camera, s.slice, s.mouse_x, s.mouse_y))),
-                                            aimDirFromViewAngles(snapshot));
+                                            aimDirFromViewAngles(snapshot), s.aim_clamp);
         bool const ego_aims = playing && s.ego_has_body && !s.follow_active;
 
         // --- ImGui HUD overlays (composited over the world below) ---
@@ -257,7 +257,7 @@ class Renderer2d final : public Renderer {
             drawRubberPatches(m_renderer, m_camera, s.slice, s.rubber_patches, s.pose_ns);
             drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.flag_presentation,
                            s.slice, s.ego_has_body, s.ego, ego_aim, s.agents,
-                           tickFromNanos(s.pose_ns), palette);
+                           tickFromNanos(s.pose_ns), palette, s.aim_clamp);
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns,
@@ -269,7 +269,7 @@ class Renderer2d final : public Renderer {
             // backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state, agent.presentation,
-                           weaponAimOf(agent.state), tickFromNanos(s.pose_ns), s.flags,
+                           weaponAimOf(agent.state, s.aim_clamp), tickFromNanos(s.pose_ns), s.flags,
                            s.flag_presentation, m_ski_dish_hold, agent.colors, agent.name.c_str());
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw. The ego's held weapon
