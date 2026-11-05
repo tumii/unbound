@@ -113,9 +113,7 @@ cc_test(
 )
 
 # The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
-# and scene_trace (a plain-text state trace, no GPU). Testonly because
-# resolveLoadout/buildSceneSetup pull in app:session, itself already testonly-adjacent via
-# scene_viewer's own deps; never linked into a shipped binary. Never links a render backend, SDL or net
+# and scene_trace (a plain-text state trace, no GPU). Testonly; never linked into a shipped binary. Never links a render backend, SDL or net
 # directly; render:api is only its SDL-free camera and look-at data.
 cc_library(
     name = "scene_runner",
@@ -126,7 +124,7 @@ cc_library(
     deps = [
         ":scene_script",
         "//src/unbound/config:loadout_config",
-        "//src/unbound/app:session",
+        "//src/unbound/shell:spawn_hold",
         "//src/unbound/config",
         "//src/unbound/physics:sim",
         "//src/unbound/platform:paths",
@@ -275,7 +273,6 @@ cc_binary(
         "//src/unbound/session:round_ledger",
         "//src/unbound/session:session_view",
         "//src/unbound/app:screenshot_writer",
-        "//src/unbound/app:session",
         "//src/unbound/app:shell_panels",
         "//src/unbound/config",
         "//src/unbound/overview",
