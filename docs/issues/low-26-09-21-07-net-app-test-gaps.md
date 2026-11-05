@@ -1,7 +1,7 @@
 # Net/app test gaps and flaky assumptions
 
 Area: build/hygiene
-Where: connect_progress_test.cc, socket_test, SocketError, m_log_new_peers; renewPeriodFor (file-local in app/host_port_mapping.cpp), k_min_renew_period; net_session_test, //:smoke; HumanArmPosesTest.TheLaserArmBlendsFromTheReadyWr...
+Where: connect_progress_test.cc, socket_test, SocketError, m_log_new_peers; renewPeriodFor (file-local in session/host_port_mapping.cpp), k_min_renew_period; net_session_test, //:smoke; HumanArmPosesTest.TheLaserArmBlendsFromTheReadyWr...
 
 Done when each item below has a test or is reworded.
 
