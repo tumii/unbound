@@ -2112,7 +2112,14 @@ TEST(SkiHoldTest, JettingRunsNoAssist) {
 }
 
 TEST(SkiHoldTest, AnEmptyPoolOnADriftingLockAppliesNothingButStillWantsTheAssist) {
-    Vec3<Speed> const v = speedMmsVec(0.0, 5000.0, -2000.0);
+    // A downward drift several ticks of the edge cap deep, so the edge alone cannot hold it.
+    double const along_mms = 5000.0;
+    double const cap_step_mms =
+        Speed{skiEdgeCap(along_mms * mm / s) * k_physics_tick}.numerical_value_in(mm / s);
+    Vec3<Speed> const v = speedMmsVec(0.0, along_mms, -4.0 * cap_step_mms);
+    Speed const speed = std::hypot(along_mms, 4.0 * cap_step_mms) * mm / s;
+    ASSERT_GT(4.0 * cap_step_mms,
+              2.0 * Speed{skiEdgeCap(speed) * k_physics_tick}.numerical_value_in(mm / s));
     for (suit::SuitType suit : k_suits) {
         SkiHold const held = skiHold(lockedOnWall(), v, suit, false, 0);
         EXPECT_QUANTITY_EQ(held.assist_applied, Speed{}) << suit::name(suit);
@@ -2135,10 +2142,13 @@ TEST(SkiLockJumpTest, WithoutALockDirectionAndVelocityAreUnchanged) {
 }
 
 TEST(SkiLockJumpTest, ALockDropsTheDirectionPartIntoTheFaceAndKeepsOneAwayOrAlong) {
-    Vec3<double> const o{-1.0, 0.0, 0.0};
     SkiJumpStart const into = skiLockJump(lockedOnWall(), Vec3<double>{0.6, 0.0, 0.8}, {});
-    EXPECT_NEAR(dot(into.direction, o), 0.0, 1e-9);
-    EXPECT_GT(into.direction.z, 0.0);
+    // Only the into-face part goes; the rest is not renormalized.
+    EXPECT_NEAR(into.direction.x, 0.0, 1e-12);
+    EXPECT_NEAR(into.direction.y, 0.0, 1e-12);
+    EXPECT_NEAR(into.direction.z, 0.8, 1e-12);
+    SkiJumpStart const straight = skiLockJump(lockedOnWall(), Vec3<double>{1.0, 0.0, 0.0}, {});
+    EXPECT_NEAR(magnitude(straight.direction), 0.0, 1e-12) << "straight into the face is zero";
     for (Vec3<double> const kept : {Vec3<double>{-0.6, 0.0, 0.8}, Vec3<double>{0.0, 0.6, 0.8}}) {
         SkiJumpStart const j = skiLockJump(lockedOnWall(), kept, {});
         EXPECT_NEAR(j.direction.x, kept.x, 1e-12);
