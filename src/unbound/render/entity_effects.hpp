@@ -1012,12 +1012,12 @@ void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
 ///   and `scene.ego.spawn.agent_id`), `start_mm = wristLaserPoint(scene.ego, ego_aim, tick,
 ///   m(scene.ego.spawn.agent_id), scene.ego_presentation)` (`ego_aim` the aim the ego's body is
 ///   drawn with); else when it names the first `scene.agents` entry with that id, `start_mm =
-///   wristLaserPoint(agent.state, weaponAimOf(agent.state), tick, m(agent.state.agent_id),
-///   agent.presentation)`; otherwise `beam` unchanged
-///   (the fallback start). `scene.ego`/`scene.agents` are `buildFrameScene`'s interpolated,
-///   sub-tick posed states, so the start is the drawn box's front face. `end_mm` and `color` are
-///   never changed (the end stays the cast from the snapshot state, at most a tick of travel away
-///   from the drawn one). Pure.
+///   wristLaserPoint(agent.state, weaponAimOf(agent.state, scene.aim_clamp), tick,
+///   m(agent.state.agent_id), agent.presentation)`; otherwise `beam` unchanged (the fallback
+///   start). `scene.ego`/`scene.agents` are `buildFrameScene`'s interpolated, sub-tick posed
+///   states, so the start is the drawn box's front face. `end_mm` and `color` are never changed
+///   (the end stays the cast from the snapshot state, at most a tick of travel away from the drawn
+///   one). Pure.
 /// \pre `ego_aim.frame` unit; every named agent's state as `humanArmPoses`.
 [[nodiscard]] unbound::MarkerBeam wristAnchoredBeam(unbound::MarkerBeam beam,
                                                     unbound::FrameScene const& scene,
