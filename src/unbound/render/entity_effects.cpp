@@ -2043,7 +2043,7 @@ unbound::MarkerBeam wristAnchoredBeam(unbound::MarkerBeam beam, unbound::FrameSc
     }
     for (unbound::RenderAgent const& agent : scene.agents) {
         if (agent.state.spawn.agent_id != *beam.wrist_agent) continue;
-        place(agent.state, agent.presentation, unbound::weaponAimOf(agent.state));
+        place(agent.state, agent.presentation, unbound::weaponAimOf(agent.state, scene.aim_clamp));
         return beam;
     }
     return beam;
