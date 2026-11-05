@@ -54,6 +54,7 @@ cc_library(
     deps = [
         "//src/unbound/session:session_sounds",
         "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_replay",
         ":live_profile",
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
@@ -250,6 +251,7 @@ cc_library(
         "//src/unbound/session:session_view",
         ":live_profile",
         "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_replay",
         "//unbound/profile:thread_profile",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/replay:playback",
@@ -265,6 +267,7 @@ cc_test(
     deps = [
         "//src/unbound/session:session_view",
         "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_replay",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/replay:format",
@@ -291,6 +294,7 @@ cc_test(
         "//src/unbound/session:session_view",
         "//src/unbound/shell:killcam",
         "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_replay",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/net:game_events",
@@ -322,6 +326,7 @@ cc_test(
     deps = [
         "//src/unbound/session:session_view",
         "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_replay",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/replay:format",
@@ -1185,6 +1190,7 @@ cc_binary(
         ":screenshot_writer",
         ":session",
         "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_replay",
         ":shell_panels",
         "//src/unbound/session:sound_feed",
         ":voice_samples",
