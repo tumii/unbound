@@ -1109,6 +1109,16 @@ cc_test(
     ],
 )
 
+# A joining client's Welcome and map-generation rules, shared by the session's joining client and
+# the stress client.
+cc_library(
+    name = "joiner_link",
+    srcs = ["joiner_link.cpp"],
+    hdrs = ["joiner_link.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/net:messages"],
+)
+
 # The joining client's thread main: joins a host over UDP, predicts its ego and reconciles against
 # snapshots.
 cc_library(
