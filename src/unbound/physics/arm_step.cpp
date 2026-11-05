@@ -54,18 +54,18 @@ ArmStep takeArm(PlayerState const& prev, PlayerInputState const& input, bool hel
     NanosecondI64 cut_lag = 0 * ns;
     if (authored.applying()) {
         cut_requested = false;
-        for (AgentAction const* late_cut : authored.takeLate(ActionKind::k_grapple_cut)) {
-            if (authored.admit(late_cut, !held && grapple_out && !cut_requested)) {
+        authored.forKind(
+            ActionKind::k_grapple_cut,
+            [&](AgentAction const&) { return !held && grapple_out && !cut_requested; },
+            [&](AgentAction const& late_cut) {
                 cut_requested = true;
-                cut_lag = authored.lagOf(late_cut);
-            }
-        }
-        AgentAction const* const in_time_cut = authored.takeInTime(ActionKind::k_grapple_cut);
-        if (authored.admit(in_time_cut,
-                           in_time_cut != nullptr && !held && grapple_out && !cut_requested)) {
-            cut_requested = true;
-            cut_lag = 0 * ns;
-        }
+                cut_lag = authored.lagOf(&late_cut);
+            },
+            [&](AgentAction const&) { return !held && grapple_out && !cut_requested; },
+            [&](AgentAction const&) {
+                cut_requested = true;
+                cut_lag = 0 * ns;
+            });
     }
     bool const grapple_cut = grapple_out && (cut_requested || overcharged);
     ActionKind const release_kind = prev.live.arm.item == ArmItem::k_grapple
@@ -120,16 +120,14 @@ ArmStep takeArm(PlayerState const& prev, PlayerInputState const& input, bool hel
     bool const throw_refunded = armThrowRefunded(prev, stepped_arm_cooldown);
     bool arm_releases_this_tick = !authored.applying() && armThrowGate(prev, stepped_arm_cooldown);
     // ISSUE 26-11-03-22 overcharge refund leftovers (late throw after a refund).
-    for (AgentAction const* late_throw : authored.takeLate(ActionKind::k_arm_throw)) {
-        if (authored.admit(late_throw, prev.live.arm.item != ArmItem::k_grapple && !overcharged)) {
-            arm_releases_this_tick = true;
-        }
-    }
-    AgentAction const* const in_time_throw = authored.takeInTime(ActionKind::k_arm_throw);
-    if (authored.admit(in_time_throw,
-                       in_time_throw != nullptr && armThrowGate(prev, stepped_arm_cooldown))) {
-        arm_releases_this_tick = true;
-    }
+    authored.forKind(
+        ActionKind::k_arm_throw,
+        [&](AgentAction const&) {
+            return prev.live.arm.item != ArmItem::k_grapple && !overcharged;
+        },
+        [&](AgentAction const&) { arm_releases_this_tick = true; },
+        [&](AgentAction const&) { return armThrowGate(prev, stepped_arm_cooldown); },
+        [&](AgentAction const&) { arm_releases_this_tick = true; });
 
     ArmStep arm;
     arm.grapple_out = grapple_out;

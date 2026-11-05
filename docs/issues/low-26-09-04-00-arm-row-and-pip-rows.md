@@ -1,7 +1,7 @@
 # Fix arm-row and weapon pip-row HUD gaps and nits
 
 Area: hud/ui
-Where: render/hud.cpp arm row; arm row; render/hud.cpp arm row reload overlay; render/hud.cpp:draw_arm_row ArmItem::k_weapon; render/hud.cpp:drawPipRow; weaponRowPipFills; physics_world.hpp step(); arm-slot weapon row (render/hud.cpp); render/hud.cpp weapon row; render/hud.cpp impaler rows; hud.cpp draw...
+Where: render/hud.cpp arm row; arm row; render/hud.cpp arm row reload overlay; render/hud.cpp:draw_arm_row ArmItem::k_weapon; render/hud.cpp:drawPipRow; weaponRowPipFills; physics/arm_step.hpp (`refillPouch`, `takeArm`); arm-slot weapon row (render/hud.cpp); render/hud.cpp weapon row; render/hud.cpp impaler rows; hud.cpp draw...
 
 One unit of work: fix arm-row and weapon pip-row HUD gaps and nits. Done when every item below is fixed or explicitly decided, and tests cover the changed behaviour where practical.
 

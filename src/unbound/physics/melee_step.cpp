@@ -38,31 +38,33 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
     std::int16_t new_melee_swing_pitch = prev.live.melee.swing_pitch;
     int swings = 0;
     if (authored.applying()) {
-        for (AgentAction const* late_swing : authored.takeLate(ActionKind::k_melee_swing)) {
-            if (authored.admit(late_swing, !held && prev.live.vitals.energy - *late_energy_spent >=
-                                                        melee_spec.energy_cost)) {
+        swings = authored.forKind(
+            ActionKind::k_melee_swing,
+            [&](AgentAction const&) {
+                return !held &&
+                       prev.live.vitals.energy - *late_energy_spent >= melee_spec.energy_cost;
+            },
+            [&](AgentAction const& late_swing) {
                 *late_energy_spent += melee_spec.energy_cost;
-                NanosecondI64 const lag = authored.lagOf(late_swing);
+                NanosecondI64 const lag = authored.lagOf(&late_swing);
                 new_melee_swing =
                     std::max<NanosecondI64>(new_melee_swing, melee_swing_length - lag);
                 new_melee_cooldown =
                     std::max<NanosecondI64>(new_melee_cooldown, meleeCooldown(melee_weapon) - lag);
-                new_melee_swing_yaw = late_swing->basis.yaw;
-                new_melee_swing_pitch = late_swing->basis.pitch;
-                ++swings;
-            }
-        }
-        AgentAction const* const in_time_swing = authored.takeInTime(ActionKind::k_melee_swing);
-        if (authored.admit(in_time_swing, in_time_swing != nullptr && !held &&
-                                              meleeGate(withEnergy(prev, prev.live.vitals.energy -
-                                                                             *late_energy_spent),
-                                                        new_melee_cooldown))) {
-            new_melee_swing = melee_swing_length;
-            new_melee_cooldown = meleeCooldown(melee_weapon);
-            new_melee_swing_yaw = in_time_swing->basis.yaw;
-            new_melee_swing_pitch = in_time_swing->basis.pitch;
-            ++swings;
-        }
+                new_melee_swing_yaw = late_swing.basis.yaw;
+                new_melee_swing_pitch = late_swing.basis.pitch;
+            },
+            [&](AgentAction const&) {
+                return !held &&
+                       meleeGate(withEnergy(prev, prev.live.vitals.energy - *late_energy_spent),
+                                 new_melee_cooldown);
+            },
+            [&](AgentAction const& in_time_swing) {
+                new_melee_swing = melee_swing_length;
+                new_melee_cooldown = meleeCooldown(melee_weapon);
+                new_melee_swing_yaw = in_time_swing.basis.yaw;
+                new_melee_swing_pitch = in_time_swing.basis.pitch;
+            });
     } else if (melee_wants_to_swing && meleeGate(prev, decayed_melee_cooldown)) {
         new_melee_swing = melee_swing_length;
         new_melee_cooldown = meleeCooldown(melee_weapon);
