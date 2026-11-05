@@ -277,7 +277,7 @@ struct AgentGrapple {
     std::uint8_t pivot_count = 0;
 };
 
-/// \brief The melee slot's swing state (see physics_world.hpp's melee commit rule in step()).
+/// \brief The melee slot's swing state (see `takeMelee`'s commit rule in physics/melee_step.hpp).
 /// \detail `swing_remaining_ns`: time left in the current swing, 0 = no swing out; decays by dt
 ///   each tick, reset to `meleeOf(...).swing` on a fresh commit. While positive, both the fire
 ///   rule and the arm's launch are locked, and both renderers draw the melee wedge from it and

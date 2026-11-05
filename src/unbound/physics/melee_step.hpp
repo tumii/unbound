@@ -32,9 +32,12 @@ struct MeleeTick {
     bool locks_weapons = false;
 };
 
-/// \brief This tick's melee for the melee slot's weapon `w`, with `current_slot` the slot current
+/// \brief This tick's melee for the melee slot's weapon `w =
+///   prev.spawn.loadout.weapons[InventorySlot::k_melee]`, with `current_slot` the slot current
 ///   after this tick's switch.
-/// \detail Every call first decays `prev`'s swing and cooldown by `k_physics_tick_ns`, floored
+/// \detail `meleeOf` and `meleeCooldown` read `w` through `meleeWeapon` (melee_table.hpp), so a
+///   melee slot holding a weapon without melee numbers (e.g. `k_none`) swings with the blade's.
+///   Every call first decays `prev`'s swing and cooldown by `k_physics_tick_ns`, floored
 ///   at 0; the angles carry `prev`'s. The swing length `L` is `meleeOf(w).swing`, or 0 when
 ///   `holdsToDeploy(w)`. A commit sets `swing = L`, `cooldown = meleeCooldown(w)` (melee_table.hpp)
 ///   and latches the angles.
