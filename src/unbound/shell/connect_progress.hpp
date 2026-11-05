@@ -4,9 +4,9 @@
 #include <string>
 #include <vector>
 
-// The joining client's own handshake progress (app/session.cpp's runClientThread) and the text
-// the connecting box (app/shell_panels.hpp's drawConnectingBox) shows from it. Pure leaf: no
-// ImGui, no net -- so the box's wording is unit-testable without a socket or a render frame.
+// The joining client's own handshake progress (session/client_session.hpp's runClientThread) and
+// the text the connecting box (app/shell_panels.hpp's drawConnectingBox) shows from it. Pure leaf:
+// no ImGui, no net -- so the box's wording is unit-testable without a socket or a render frame.
 namespace unbound {
 
 /// \brief Why the host ended a connect attempt or a session; final once set.
