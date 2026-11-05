@@ -100,3 +100,32 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Rising-edge detector over mine deployables: mine_armed/mine_alert ->
+# MineSoundCue, so session.cpp's producers can push one beep/double-beep per rise instead of
+# replaying one every tick the state holds. Pure leaf (no SDL), unit-tested.
+cc_library(
+    name = "mine_sound_edges",
+    hdrs = ["mine_sound_edges.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:deployable",
+        "//unbound/state:deployable",
+    ],
+)
+
+cc_test(
+    name = "mine_sound_edges_test",
+    srcs = ["mine_sound_edges_test.cc"],
+    deps = [
+        ":mine_sound_edges",
+        "//unbound/common:units",
+        "//unbound/game:deployable",
+        "//unbound/state:deployable",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
