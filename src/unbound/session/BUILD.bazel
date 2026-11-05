@@ -578,3 +578,15 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = ["//src/unbound/sync"],
 )
+
+cc_test(
+    name = "request_cursor_test",
+    srcs = ["request_cursor_test.cc"],
+    deps = [
+        ":request_cursor",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
