@@ -53,4 +53,13 @@ void beginReplayMap(replay::RecordingSession& replay, std::string const& stem,
     }
 }
 
+void restartReplayMap(replay::RecordingSession& replay, std::string const& stem,
+                      char const* log_tag) {
+    try {
+        replay.restartMap(stem, nowUnixSeconds());
+    } catch (std::exception const& e) {
+        std::printf("[%s] recording failed: %s\n", log_tag, e.what());
+    }
+}
+
 }  // namespace unbound
