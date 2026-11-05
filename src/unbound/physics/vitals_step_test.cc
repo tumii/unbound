@@ -1,0 +1,281 @@
+#include "src/unbound/physics/vitals_step.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/physics/authored_actions.hpp"
+#include "src/unbound/physics/physics_world.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/shield.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
+
+// vitals_step.hpp's stepEnergy, stepShield and overchargeAfter, from the header: every expected
+// value is derived from the suit table and the named constants, never a literal tuning value.
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr suit::SuitType k_suit = suit::SuitType::k_light;
+constexpr std::uint64_t k_id = 4;
+constexpr std::int64_t k_now_ns = 2000 * k_physics_tick_ns;
+TickPoint const k_now = tickFromNanos(k_now_ns);
+NanosecondI64 const k_tick = k_physics_tick_ns * ns;
+double const k_tick_s = k_physics_tick.numerical_value_in(s);
+
+suit::SuitDescription const& row() { return suit::describe(k_suit); }
+
+PlayerState agent(std::int32_t energy) {
+    PlayerState p;
+    p.spawn.agent_id = k_id;
+    p.spawn.suit_type = k_suit;
+    p.live.vitals.energy = energy;
+    return p;
+}
+
+std::int32_t regenPerTick() {
+    return static_cast<std::int32_t>(row().energy_regen_per_second * k_tick_s);
+}
+
+std::int64_t jetMillisPerTick() {
+    return std::llround(k_energy_drain_per_second * k_tick_s * 1000);
+}
+
+// The added speed whose share of the suit's thrust over one tick is 1.
+Speed fullLockSpeed() { return Speed{thrustAccel(k_suit) * k_physics_tick}; }
+
+// --- stepEnergy ---
+
+TEST(StepEnergyTest, JettingDrainsWholeUnitsCarriesTheRemainderAndNeverRegenerates) {
+    std::int64_t const drain = jetMillisPerTick();
+    ASSERT_GT(drain, 0);
+    ASSERT_GT(regenPerTick(), 0);
+    PlayerState prev = agent(row().energy / 2);
+    prev.live.body.ski_lock_drain_millis = 321;
+    EnergyTick const t = stepEnergy(prev, 0, /*jetting=*/true, 0 * m / s, 0 * m / s);
+    EXPECT_EQ(t.energy, row().energy / 2 - static_cast<std::int32_t>(drain / 1000));
+    EXPECT_EQ(t.jet_drain_millis, static_cast<std::int32_t>(drain % 1000));
+    EXPECT_EQ(t.ski_lock_drain_millis, 321);
+    EXPECT_LE(t.energy, prev.live.vitals.energy);
+}
+
+TEST(StepEnergyTest, JetRemainderCarriesIntoTheNextTick) {
+    std::int64_t const drain = jetMillisPerTick();
+    PlayerState prev = agent(row().energy / 2);
+    prev.live.body.jet_drain_millis = 999;
+    EnergyTick const t = stepEnergy(prev, 0, true, 0 * m / s, 0 * m / s);
+    EXPECT_EQ(t.energy, row().energy / 2 - static_cast<std::int32_t>((999 + drain) / 1000));
+    EXPECT_EQ(t.jet_drain_millis, static_cast<std::int32_t>((999 + drain) % 1000));
+}
+
+TEST(StepEnergyTest, IdleTickRegeneratesAndCarriesBothRemainders) {
+    ASSERT_GT(regenPerTick(), 0);
+    PlayerState prev = agent(0);
+    prev.live.body.jet_drain_millis = 17;
+    prev.live.body.ski_lock_drain_millis = 23;
+    EnergyTick const t = stepEnergy(prev, 0, false, 0 * m / s, 0 * m / s);
+    EXPECT_EQ(t.energy, regenPerTick());
+    EXPECT_EQ(t.jet_drain_millis, 17);
+    EXPECT_EQ(t.ski_lock_drain_millis, 23);
+}
+
+TEST(StepEnergyTest, OverchargedPrevDoesNotRegenerate) {
+    ASSERT_GT(regenPerTick(), 0);
+    PlayerState prev = agent(0);
+    prev.live.vitals.overcharge_remaining_ns = 5 * k_tick;
+    EXPECT_EQ(stepEnergy(prev, 0, false, 0 * m / s, 0 * m / s).energy, 0);
+}
+
+TEST(StepEnergyTest, WantedLockAssistBlocksRegenEvenWhenUnfunded) {
+    ASSERT_GT(thrustAccel(k_suit), 0 * m / s2);
+    ASSERT_GT(regenPerTick(), 0);
+    PlayerState const prev = agent(0);
+    EnergyTick const t = stepEnergy(prev, 0, false, 0 * m / s, fullLockSpeed());
+    EXPECT_EQ(t.energy, 0);
+    EXPECT_EQ(t.ski_lock_drain_millis, 0);
+}
+
+TEST(StepEnergyTest, AppliedLockAssistDrainsItsShareAndCarriesTheRemainder) {
+    ASSERT_GT(thrustAccel(k_suit), 0 * m / s2);
+    std::int64_t const cost = jetMillisPerTick();  // share 1 costs the full jet drain
+    PlayerState const prev = agent(row().energy / 2);
+    EnergyTick const t = stepEnergy(prev, 0, false, fullLockSpeed(), fullLockSpeed());
+    EXPECT_EQ(t.energy, row().energy / 2 - static_cast<std::int32_t>(cost / 1000));
+    EXPECT_EQ(t.ski_lock_drain_millis, static_cast<std::int32_t>(cost % 1000));
+    EXPECT_EQ(t.jet_drain_millis, 0);
+}
+
+TEST(StepEnergyTest, HalfLockShareCostsLessThanAFullOne) {
+    ASSERT_GT(thrustAccel(k_suit), 0 * m / s2);
+    PlayerState const prev = agent(row().energy / 2);
+    EnergyTick const half = stepEnergy(prev, 0, false, fullLockSpeed() / 2, fullLockSpeed());
+    EnergyTick const full = stepEnergy(prev, 0, false, fullLockSpeed(), fullLockSpeed());
+    std::int64_t const half_total = std::int64_t{half.energy} * 1000 - half.ski_lock_drain_millis;
+    std::int64_t const full_total = std::int64_t{full.energy} * 1000 - full.ski_lock_drain_millis;
+    EXPECT_GT(half_total, full_total);
+}
+
+TEST(StepEnergyTest, EachDashCostsTheSuitDashCostAndTheDashTickStillRegenerates) {
+    ASSERT_GT(row().dash_energy_cost, 0);
+    ASSERT_LE(2 * row().dash_energy_cost, row().energy);
+    PlayerState const prev = agent(row().energy);
+    std::int32_t const one = stepEnergy(prev, 1, false, 0 * m / s, 0 * m / s).energy;
+    std::int32_t const two = stepEnergy(prev, 2, false, 0 * m / s, 0 * m / s).energy;
+    EXPECT_EQ(one, std::min(row().energy, row().energy - row().dash_energy_cost + regenPerTick()));
+    EXPECT_EQ(two,
+              std::min(row().energy, row().energy - 2 * row().dash_energy_cost + regenPerTick()));
+}
+
+TEST(StepEnergyTest, PoolIsClampedToTheSuitEnergy) {
+    EXPECT_EQ(stepEnergy(agent(row().energy), 0, false, 0 * m / s, 0 * m / s).energy, row().energy);
+    EXPECT_EQ(stepEnergy(agent(0), 0, true, 0 * m / s, 0 * m / s).energy, 0);
+    std::size_t const many = static_cast<std::size_t>(row().energy / row().dash_energy_cost) + 2;
+    EXPECT_EQ(stepEnergy(agent(row().energy), many, false, 0 * m / s, 0 * m / s).energy, 0);
+}
+
+TEST(StepEnergyTest, RemaindersStayBelowOneThousandOverManyTicks) {
+    PlayerState prev = agent(row().energy);
+    for (int i = 0; i < 500; ++i) {
+        bool const jetting = (i % 3) != 0;
+        Speed const lock = (i % 2 == 0) ? fullLockSpeed() * 0.37 : 0 * m / s;
+        EnergyTick const t = stepEnergy(prev, 0, jetting, lock, lock);
+        ASSERT_GE(t.jet_drain_millis, 0);
+        ASSERT_LT(t.jet_drain_millis, 1000);
+        ASSERT_GE(t.ski_lock_drain_millis, 0);
+        ASSERT_LT(t.ski_lock_drain_millis, 1000);
+        ASSERT_GE(t.energy, 0);
+        ASSERT_LE(t.energy, row().energy);
+        prev.live.vitals.energy = t.energy;
+        prev.live.body.jet_drain_millis = t.jet_drain_millis;
+        prev.live.body.ski_lock_drain_millis = t.ski_lock_drain_millis;
+    }
+}
+
+TEST(StepEnergyTest, SpawnHoldIsNotRead) {
+    PlayerState prev = agent(0);
+    EnergyTick const free = stepEnergy(prev, 0, false, 0 * m / s, 0 * m / s);
+    prev.live.vitals.spawn_hold_remaining_ns = 10 * k_tick;
+    EnergyTick const held = stepEnergy(prev, 0, false, 0 * m / s, 0 * m / s);
+    EXPECT_EQ(held.energy, free.energy);
+}
+
+// --- stepShield ---
+
+TEST(StepShieldTest, NeverDamagedAgentRegeneratesFromTickZero) {
+    // The elapsed time is `now - 1 tick` since tick 0; assert that the documented rate yields a
+    // whole hitpoint there, so the expectation follows from the header alone.
+    double const elapsed = static_cast<double>(k_now_ns - k_physics_tick_ns) * 1e-9;
+    ASSERT_GE(shieldRegenRateHpPerSecond(elapsed) * k_tick_s, 1.0);
+    PlayerState prev = agent(0);
+    prev.live.vitals.shield = 100;
+    EXPECT_GT(stepShield(prev, k_now), 100);
+}
+
+TEST(StepShieldTest, WithinTheRegenDelayNothingRegenerates) {
+    PlayerState prev = agent(0);
+    prev.live.vitals.shield = 100;
+    // span = now - 1 tick - last_damage = delay - 1 tick: the gate is still closed.
+    prev.live.vitals.last_damage = tickFromNanos(k_now_ns - toNanos(k_shield_regen_delay));
+    EXPECT_EQ(stepShield(prev, k_now), 100);
+    prev.live.vitals.last_damage = tickFromNanos(k_now_ns - k_physics_tick_ns);
+    EXPECT_EQ(stepShield(prev, k_now), 100);
+}
+
+TEST(StepShieldTest, ClosedGateClampsTheShieldToItsMaximum) {
+    PlayerState prev = agent(0);
+    prev.live.vitals.shield = k_shield_max_hitpoints + 50;
+    prev.live.vitals.last_damage = tickFromNanos(k_now_ns - k_physics_tick_ns);
+    EXPECT_EQ(stepShield(prev, k_now), k_shield_max_hitpoints);
+}
+
+TEST(StepShieldTest, AfterTheRegenDelayTheShieldGrows) {
+    std::int64_t const since_open_ns = 5 * 1'000'000'000LL;
+    double const elapsed = static_cast<double>(since_open_ns) * 1e-9;
+    ASSERT_GE(shieldRegenRateHpPerSecond(elapsed) * k_tick_s, 1.0);
+    PlayerState prev = agent(0);
+    prev.live.vitals.shield = 100;
+    prev.live.vitals.last_damage =
+        tickFromNanos(k_now_ns - k_physics_tick_ns - toNanos(k_shield_regen_delay) - since_open_ns);
+    EXPECT_GT(stepShield(prev, k_now), 100);
+    EXPECT_LE(stepShield(prev, k_now), k_shield_max_hitpoints);
+}
+
+TEST(StepShieldTest, RegenIsCappedAtTheShieldMaximum) {
+    PlayerState prev = agent(0);
+    prev.live.vitals.shield = k_shield_max_hitpoints - 1;
+    EXPECT_EQ(stepShield(prev, tickFromNanos(1'000'000 * k_physics_tick_ns)),
+              k_shield_max_hitpoints);
+    prev.live.vitals.shield = k_shield_max_hitpoints;
+    EXPECT_EQ(stepShield(prev, k_now), k_shield_max_hitpoints);
+}
+
+TEST(StepShieldTest, HeldBodiesRegenerateAlike) {
+    PlayerState prev = agent(0);
+    prev.live.vitals.shield = 100;
+    std::int32_t const free = stepShield(prev, k_now);
+    prev.live.vitals.spawn_hold_remaining_ns = 10 * k_tick;
+    EXPECT_EQ(stepShield(prev, k_now), free);
+}
+
+// --- overchargeAfter ---
+
+AgentAction dashAt(std::int64_t tick_ns, std::uint64_t seq = 1) {
+    AgentAction a;
+    a.kind = ActionKind::k_dash;
+    a.tick = tickFromNanos(tick_ns);
+    a.seq = seq;
+    return a;
+}
+
+TEST(OverchargeAfterTest, NoDashDecaysByOneTickFlooredAtZero) {
+    AuthoredActions const authored(nullptr, k_now, k_id);
+    PlayerState prev = agent(0);
+    prev.live.vitals.overcharge_remaining_ns = 5 * k_tick;
+    EXPECT_QUANTITY_EQ(overchargeAfter(prev, {}, authored), 4 * k_tick);
+    prev.live.vitals.overcharge_remaining_ns = k_tick / 2;
+    EXPECT_QUANTITY_EQ(overchargeAfter(prev, {}, authored), 0 * ns);
+    prev.live.vitals.overcharge_remaining_ns = 0 * ns;
+    EXPECT_QUANTITY_EQ(overchargeAfter(prev, {}, authored), 0 * ns);
+}
+
+TEST(OverchargeAfterTest, DecidedDashRaisesToTheSuitDashOvercharge) {
+    ASSERT_GT(dashOverchargeNs(k_suit), k_tick);
+    AuthoredActions const authored(nullptr, k_now, k_id);
+    PlayerState prev = agent(0);
+    prev.live.vitals.overcharge_remaining_ns = 2 * k_tick;
+    std::vector<AgentAction> const dashes{dashAt(k_now_ns)};
+    EXPECT_QUANTITY_EQ(overchargeAfter(prev, dashes, authored), dashOverchargeNs(k_suit));
+}
+
+TEST(OverchargeAfterTest, LongerRunningOverchargeIsKept) {
+    AuthoredActions const authored(nullptr, k_now, k_id);
+    PlayerState prev = agent(0);
+    prev.live.vitals.overcharge_remaining_ns = dashOverchargeNs(k_suit) + 10 * k_tick;
+    std::vector<AgentAction> const dashes{dashAt(k_now_ns)};
+    EXPECT_QUANTITY_EQ(overchargeAfter(prev, dashes, authored),
+                       dashOverchargeNs(k_suit) + 9 * k_tick);
+}
+
+TEST(OverchargeAfterTest, AppliedInTimeDashRaisesFullyAndLateDashLessItsLag) {
+    ASSERT_GT(dashOverchargeNs(k_suit), 3 * k_tick);
+    PlayerState const prev = agent(0);
+    std::vector<AgentAction> const in_time{dashAt(k_now_ns)};
+    AuthoredActions const a1(&in_time, k_now, k_id);
+    EXPECT_QUANTITY_EQ(overchargeAfter(prev, in_time, a1), dashOverchargeNs(k_suit));
+
+    std::vector<AgentAction> const late{dashAt(k_now_ns - 2 * k_physics_tick_ns)};
+    AuthoredActions const a2(&late, k_now, k_id);
+    EXPECT_QUANTITY_EQ(overchargeAfter(prev, late, a2), dashOverchargeNs(k_suit) - 2 * k_tick);
+}
+
+}  // namespace
+}  // namespace unbound
