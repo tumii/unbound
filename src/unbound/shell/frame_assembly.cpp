@@ -344,6 +344,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.snapshot_ns = snapshot_ns;
     scene.snapshot_arrival_ns = state.snapshot_arrival_ns;
     scene.slice = context.slice;
+    scene.aim_clamp = in.view->constraint.plane;
     scene.app_mode = screen.app_mode;
     scene.view_mode = cameras.view_mode;
     scene.fly_active = false;
