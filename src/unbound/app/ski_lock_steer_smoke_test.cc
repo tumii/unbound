@@ -22,9 +22,9 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
 
-// Smoke test: every suit rides along a wall on ski with default keys, through KeyMapper (its
-// EgoContext built by egoContextFrom with skiLockFaceNear, as the app does) and stepWorld, holds
-// the side key toward the wall, then the one away from it, and jumps off.
+// Smoke test: every suit rides along a wall on ski and forward with default keys, through KeyMapper
+// (its EgoContext built by egoContextFrom with skiLockFaceNear, as the app does) and stepWorld,
+// holds the side key toward the wall, then the one away from it, and jumps off.
 namespace unbound {
 namespace {
 
@@ -113,25 +113,28 @@ TEST(SkiLockSteerSmokeTest, RideAWallClimbDescendAndJumpOff) {
         session.world.agents = {body};
         session.world.rules.constraint = freeHeading();
 
-        ActionLevels const ride = with({InputAction::k_ski});
+        ActionLevels const ride = with({InputAction::k_ski, InputAction::k_move_forward});
         for (int t = 0; t < k_settle_ticks; ++t) session.advance(ride);
         ASSERT_TRUE(session.me().live.body.ski_locked) << suit::name(suit);
 
         double const at_press = zMm(session.me());
-        ActionLevels const toward = with({InputAction::k_ski, InputAction::k_move_left});
+        ActionLevels const toward =
+            with({InputAction::k_ski, InputAction::k_move_forward, InputAction::k_move_left});
         for (int t = 0; t < k_steer_ticks; ++t) {
             ASSERT_TRUE(session.advance(toward).live.body.ski_locked) << suit::name(suit);
         }
         double const top = zMm(session.me());
         EXPECT_GT(top, at_press) << suit::name(suit);
 
-        ActionLevels const away = with({InputAction::k_ski, InputAction::k_move_right});
+        ActionLevels const away =
+            with({InputAction::k_ski, InputAction::k_move_forward, InputAction::k_move_right});
         for (int t = 0; t < 2 * k_steer_ticks; ++t) {
             ASSERT_TRUE(session.advance(away).live.body.ski_locked) << suit::name(suit);
         }
         EXPECT_LT(zMm(session.me()), top) << suit::name(suit);
 
-        session.advance(with({InputAction::k_ski, InputAction::k_jump}));
+        session.advance(
+            with({InputAction::k_ski, InputAction::k_move_forward, InputAction::k_jump}));
         EXPECT_FALSE(session.me().live.body.ski_locked) << suit::name(suit);
     }
 }
