@@ -781,6 +781,7 @@ cc_library(
     deps = [
         ":session_sounds",
         ":correction_smoother",
+        ":local_commands",
         ":session_agent",
         ":session_feed",
         ":command_rules",
@@ -788,7 +789,6 @@ cc_library(
         ":live_profile",
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
-        "//src/unbound/world:team_palette",
         ":request_cursor",
         ":session_tuning",
         "//src/unbound/shell:spawn_hold",
