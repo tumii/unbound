@@ -237,7 +237,8 @@ html.embedded .wordmark { display:none; }
     <a href="#engine" data-page="engine">engine</a>
     <a href="#visuals" data-page="visuals">visuals</a>
     <a href="#story" data-page="story">story</a>
-    <a href="#design" data-page="design">original design</a>
+    <a href="#design" data-page="design">a 2013 original</a>
+    <a href="#about" data-page="about">about</a>
     <a class="push" href="#blog" data-page="blog">blog</a>
   </nav>
 </div></header>
@@ -531,9 +532,8 @@ html.embedded .wordmark { display:none; }
       </article>
       <article class="card part" id="engine-windows">
         <div class="shot"><span>screenshot: client on Windows</span></div>
-        <h4><span class="badge partial">in progress</span> Windows</h4>
-        <p>A portable zip with no installer, built with clang-cl. Verification on real machines is
-          ongoing.</p>
+        <h4>Windows</h4>
+        <p>A portable zip with no installer, built with clang-cl.</p>
       </article>
       <article class="card part" id="engine-server">
         <div class="shot"><span>screenshot: dedicated server console</span></div>
@@ -626,9 +626,10 @@ html.embedded .wordmark { display:none; }
       <article class="card part" id="visuals-colours">
         <div class="shot"><span>screenshot: suit and effect colours</span></div>
         <h4>Colours and view</h4>
-        <p>Your own suit and effect colours, FOV and units.</p>
-        <p><span class="badge planned">planned</span> Override enemy and own colours locally, down
-          to suit class or role.</p>
+        <p>Your own suit and effect colours, FOV and units. The override colour scheme recolours
+          your own team and the enemy, locally.</p>
+        <p><span class="badge partial">in progress</span> Local overrides down to suit class or
+          role.</p>
       </article>
       <article class="card part" id="visuals-sharing">
         <div class="shot"><span>screenshot: configure panel</span></div>
@@ -723,7 +724,7 @@ html.embedded .wordmark { display:none; }
 
 <!-- ================================================================ original design -->
 <section class="page" id="page-design">
-  <h2>Original design</h2>
+  <h2>A 2013 Original</h2>
   <p class="lead">These are the original design sheets from 2013, rendered as written. Where the
     game knowingly does something else, the sheet carries a
     <span class="dev-mark" style="display:inline-block;margin:0">deviation</span> marker; click it
@@ -736,6 +737,41 @@ html.embedded .wordmark { display:none; }
       <!--__DESIGN_SHEETS__-->
     </div>
   </div>
+</section>
+
+<!-- ================================================================ about -->
+<section class="page" id="page-about">
+  <h2>About</h2>
+  <section class="topic" id="about-game">
+    <h3>About the game</h3>
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
+      labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation
+      ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in
+      reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>
+    <p>Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit
+      anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem
+      accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo
+      inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo.</p>
+    <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia
+      consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt. Neque porro
+      quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed
+      quia non numquam eius modi tempora incidunt ut labore et dolore magnam.</p>
+  </section>
+  <section class="topic" id="about-author">
+    <h3>About the author</h3>
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut
+      labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation
+      ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in
+      reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.</p>
+    <p>Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit
+      anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem
+      accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo
+      inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo.</p>
+    <p>Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia
+      consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt. Neque porro
+      quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed
+      quia non numquam eius modi tempora incidunt ut labore et dolore magnam.</p>
+  </section>
 </section>
 
 <!-- ================================================================ blog -->
@@ -751,7 +787,7 @@ html.embedded .wordmark { display:none; }
 
 <script>
 (function () {
-  var pages = ['home', 'gameplay', 'equipment', 'stats', 'engine', 'visuals', 'story', 'design', 'blog'];
+  var pages = ['home', 'gameplay', 'equipment', 'stats', 'engine', 'visuals', 'story', 'design', 'about', 'blog'];
   var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
                 'September', 'October', 'November', 'December'];
   document.querySelectorAll('h3.month').forEach(function (h) {
