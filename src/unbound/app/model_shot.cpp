@@ -13,7 +13,6 @@
 #include <variant>
 
 #include "src/unbound/app/offscreen_renderer.hpp"
-#include "src/unbound/app/session.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/render/suit_model.hpp"

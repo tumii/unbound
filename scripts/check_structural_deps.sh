@@ -195,7 +195,7 @@ fi
 # 14. //src/unbound/shell holds the app shell's frame logic, SDL- and ImGui-free and off the session
 # stack: no target under it, tests included, depends on SDL3 or ImGui (//third_party/sdl3,
 # @sdl3_src, @sdl3_windows, @imgui) or on anything in //src/unbound/{app,physics,server,client,net,
-# sync,platform}, and of //src/unbound/replay only :status and :format. Fails (never passes
+# sync,platform,session}, and of //src/unbound/replay only :status and :format. Fails (never passes
 # vacuously) when the query errors or //src/unbound/shell/... matches no target.
 if ! targets=$(bazel query '//src/unbound/shell/...' 2>&1); then
     fail "bazel query //src/unbound/shell/... succeeds" "$targets"
@@ -206,9 +206,9 @@ fi
 if ! shell_deps=$(bazel query 'deps(//src/unbound/shell/...)' 2>/dev/null); then
     fail "bazel query 'deps(//src/unbound/shell/...)' succeeds" "$shell_deps"
 fi
-out=$(printf '%s\n' "$shell_deps" | grep -E '^(//third_party/sdl3|//third_party/imgui|@+[^/]*(sdl3|imgui)[^/]*//)|^//src/unbound/(app|physics|server|client|net|sync|platform)[:/]|^//src/unbound/replay[:/]' | grep -vE '^//src/unbound/replay:(status|format|status\.hpp|replay_format\.(hpp|cpp))$' || true)
+out=$(printf '%s\n' "$shell_deps" | grep -E '^(//third_party/sdl3|//third_party/imgui|@+[^/]*(sdl3|imgui)[^/]*//)|^//src/unbound/(app|physics|server|client|net|sync|platform|session)[:/]|^//src/unbound/replay[:/]' | grep -vE '^//src/unbound/replay:(status|format|status\.hpp|replay_format\.(hpp|cpp))$' || true)
 if [ -n "$out" ]; then
-    fail "deps(//src/unbound/shell/...) has no SDL3, ImGui, app, physics, server, client, net, sync or platform label, and of replay only :status and :format" "$out"
+    fail "deps(//src/unbound/shell/...) has no SDL3, ImGui, app, physics, server, client, net, sync, platform or session label, and of replay only :status and :format" "$out"
 fi
 
 # 15. the simulation never times itself through the recorder: no library or binary in the sim-side
@@ -265,6 +265,24 @@ fi
 out=$(git ls-files '*BUILD.bazel' '*.bzl' | xargs grep -nE 'cmd *= *"(python3?|bash|sh|perl) ' 2>/dev/null || true)
 if [ -n "$out" ]; then
     fail "no-bare-interpreter-in-genrule: no genrule cmd starts with python3, python, bash, sh or perl" "$out"
+fi
+
+# 20. //src/unbound/session holds the session threads' code, SDL- and ImGui-free and below app: no
+# target under it, tests included, depends on SDL3 or ImGui (//third_party/sdl3, @sdl3_src,
+# @sdl3_windows, @imgui) or on anything in //src/unbound/app. Fails (never passes vacuously) when
+# the query errors or //src/unbound/session/... matches no target.
+if ! targets=$(bazel query '//src/unbound/session/...' 2>&1); then
+    fail "bazel query //src/unbound/session/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//src/unbound/session' || true)" ]; then
+    fail "//src/unbound/session/... matches at least one target" "$targets"
+fi
+if ! session_deps=$(bazel query 'deps(//src/unbound/session/...)' 2>/dev/null); then
+    fail "bazel query 'deps(//src/unbound/session/...)' succeeds" "$session_deps"
+fi
+out=$(printf '%s\n' "$session_deps" | grep -E '^(//third_party/sdl3|//third_party/imgui|@+[^/]*(sdl3|imgui)[^/]*//)|^//src/unbound/app[:/]' || true)
+if [ -n "$out" ]; then
+    fail "deps(//src/unbound/session/...) has no SDL3, ImGui or app label" "$out"
 fi
 
 echo "check_structural_deps.sh: all structural assertions pass"

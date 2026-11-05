@@ -484,6 +484,18 @@ shell -> render:self_view
 shell -> render:camera3d
 shell -> render:view_cameras
 
+# //src/unbound/session: the session threads' code, below app; never reaches app, SDL or ImGui (scripts/check_structural_deps.sh assertion 20).
+session -> kinematics
+session -> net
+session -> profile
+session -> render:api
+session -> render:ended_round
+session -> replay
+session -> shell
+session -> state
+session -> sync
+session -> ui
+
 # tools/info_stats: build-time tool that prints the suit and weapon tables (and the kinematics
 # derived from them) as JSON for the info page; never linked into a shipped binary.
 tools/info_stats -> game
@@ -515,6 +527,7 @@ tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
 tools/scene_viewer -> rules
+tools/scene_viewer -> session
 tools/scene_viewer -> shell
 tools/scene_viewer -> testing
 tools/scene_viewer -> ui
