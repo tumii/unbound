@@ -212,6 +212,52 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
         return;
     }
     m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
+    if (Joiner* const joiner = joinerForAgent(agent_id); joiner != nullptr) {
+        m_link->sendTo(joiner->peer, encodeWelcome(agent_id, m_server.state(), m_map_generation));
+    }
+}
+
+// ISSUE 26-11-05-11 A mine-layer's go-live pouch is trimmed by its live warmup deployables
+void GameHost::respawnForLive() {
+    std::vector<std::uint64_t> ids;
+    ids.reserve(m_server.state().agents.size());
+    for (PlayerState const& agent : m_server.state().agents) ids.push_back(agent.spawn.agent_id);
+    for (std::uint64_t const id : ids) {
+        auto const found =
+            std::find_if(m_server.state().agents.begin(), m_server.state().agents.end(),
+                         [&](PlayerState const& a) { return a.spawn.agent_id == id; });
+        if (found == m_server.state().agents.end()) continue;
+        Loadout const loadout{found->spawn.suit_type, found->spawn.loadout.weapons};
+        Joiner* const joiner = id == k_ego_agent_id ? nullptr : joinerForAgent(id);
+        std::optional<SpawnRequestData> const request =
+            id == k_ego_agent_id ? m_local_last_spawn_request
+            : joiner != nullptr  ? joiner->last_spawn_request
+                                 : std::nullopt;
+        double const hint_x_mm =
+            request ? static_cast<double>(request->x_mm)
+                    : static_cast<double>(toMillimeters(found->live.body.position.x));
+        double const hint_y_mm =
+            request ? static_cast<double>(request->y_mm)
+                    : static_cast<double>(toMillimeters(found->live.body.position.y));
+        SpawnPoint const point = selectSpawn(
+            m_server.map(), m_server.teamOf(id), m_server.zoneOwners(), hint_x_mm, hint_y_mm,
+            reservationsExcept(id), m_reservation_mm, m_server.state().rules.constraint.plane);
+        if (m_server.spawnRefusalFor(id, m_server.teamOf(id), loadout.suit)) continue;
+        SpawnMarkerData const marker{
+            static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
+            request ? request->dir_x_milli : 0, request ? request->dir_y_milli : 0, loadout.suit};
+        if (id == k_ego_agent_id) {
+            m_local_spawn_marker = marker;
+            m_spawn_markers_dirty = true;
+        } else if (joiner != nullptr) {
+            joiner->spawn_marker = marker;
+            m_spawn_markers_dirty = true;
+        }
+        m_server.resetAgent(id, m_spawn_factory(loadout, point.x_mm, point.y_mm));
+        if (joiner != nullptr) {
+            m_link->sendTo(joiner->peer, encodeWelcome(id, m_server.state(), m_map_generation));
+        }
+    }
 }
 
 std::vector<AgentIdentity> GameHost::roster() const {
@@ -1264,6 +1310,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             ++i;
         }
     }
+    MatchPhase const phase_before = m_server.match().phase;
     m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
     settleVote();
@@ -1301,6 +1348,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // never see a body and the round never goes live.
     for (MatchEventData const& event : m_match_events) {
         if (event.kind == MatchEventKind::k_up_next) spawnPromoted(event.subject_agent);
+    }
+    if (phase_before == MatchPhase::k_warmup && m_server.match().phase == MatchPhase::k_live) {
+        respawnForLive();
     }
     std::vector<NetGameEvent> const tick_events = toNetEvents(m_server.events());
     std::vector<std::vector<std::byte>> summary_datagrams;
