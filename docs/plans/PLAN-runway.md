@@ -35,29 +35,16 @@ Queued:
   - The plan's line numbers are from `60cbfb8`; muzzle-origin moved some in `world_step.cpp`, `action_gate.*` and `projectile.cpp`.
 - `PLAN-side-view-aim-draw.md` (`low`; render, shell, two app files; after the sim plan): `FrameScene::aim_clamp`, passed at the 8 render and 4 overlay aim calls. Closes 26-09-29-19. P-ARM-45.
 - `PLAN-chaingun-barrel-phase.md` (`low`; animation, one doc line in modelling): the ring's full-spin phase follows the slot cooldown. Closes 26-10-18-14. P-WPN-59 (P-WPN-58 is muzzle-origin's moving-muzzle step). Disjoint from both side-view plans, so it may run beside them.
-- **Session split** (ZZZ-housekeeping "arch pass: do same for session as was done for main"). `PLAN-session-split-0-package.md` is kept, after merging, for its Series section.
-  - `app:session` is down to 6 dependents.
-  - The plans run one after another, because each edits `session.cpp`. They are disjoint from the step-split series.
-  - Plans 1 and 3 were each cut in two, so the series runs 0 to 9:
-    - 1: the feed files;
-    - 2: the sound helpers of `session.cpp`;
-    - 3: the world, command-rule and replay leaves;
-    - 4: the host executor and the dedicated server (`executeHostCommand`, `runDedicatedServer`, `ServeSettings`, `printHostingBanner`, `host_port_mapping`, `k_snapshot_hz`);
-    - 5: request intake;
-    - 6: local, which takes the local command executor, a lambda over the thread's locals;
-    - 7: host;
-    - 8: client move;
-    - 9: client receive.
-  - Planning order:
-    - Merged: plan 0, the 26-11-05-01 fix (smoke: on-time 0/200 before, 200/200 after) and plan 1.
-    - Ready:
-      - plan 2 (`PLAN-session-split-2-sounds.md`, against bd27cd2);
-      - plan 3 (`PLAN-session-split-3-world-replay.md`, after plan 2);
-      - plan 4 (`PLAN-session-split-4-host-commands.md`, after plan 3). Plan 4 makes `executeHostCommand` testable, which covers the host half of 26-11-03-14; that issue's code link moves to the local executor, which plan 6 takes.
-    - Merged since: plans 2, 3 and 4 (`main` f7a546b; `server_main` off `app:session`).
-    - Ready: plan 5 (`PLAN-session-split-5-request-intake.md`, Pair low; `RequestCursor` replaces 27 "new id?" checks and 25 last-id locals).
-    - After plan 5 merges: plans 6 to 9, which move code that plan 5 changes.
-  - Developer, 11-05: new package rather than more `app` targets; pure moves, then state plus step for the client receive (plan 8); fix 26-11-05-01 before plan 1.
+- **Session split: closed** (`main` 1b1cbb2; plans 0 to 10, 7b and 9b merged; 599 unit + 2 smoke tests).
+  - Every session thread main and its helpers live in `//src/unbound/session` (assertion 20: never `app`, SDL or ImGui); `app/session.*` is gone.
+  - Issues closed on the way: 26-11-05-01 (input lead; on-time 0/200 before, 200/200 after), 26-11-03-14 (vote paths), 26-09-26-11 (Welcome and generation rule, now `session/joiner_link`, shared with the stress client).
+  - 26-09-30-37 (a) narrowed to the thread level.
+  - Follow-ups are ranked below.
+  - Lessons for later move or rename series:
+    - Every plan sentence the tester will pin must be checked against the moved body and against the other headers it relies on.
+    - Each action has exactly one owner.
+    - A plan with a bulk rename makes the coder rerun every acceptance grep after the last commit and paste the output.
+    - A sentence the coder adds beyond the sketch states its boundary with the same operator as the rule it qualifies.
 
 Parked:
 
@@ -73,7 +60,11 @@ Parked:
    - melee renames and the 1.5 m reach.
 
    Check each item against the issues first: the map-switch hang and the mine desync may already be filed.
-2. (planned: `PLAN-session-input-lead.md`, queued above)
+2. **Session-split follow-ups** (each small; none started):
+   - Issue 26-11-05-10: a bot added after a `/mode` in the same drained batch may sit on a team the new mode lacks. Both add-bots paths (`addRosterBots` in `session/host_commands.cpp`, `addLocalBots` in `session/local_commands.cpp`) resolve the team against the running `team_count`, with one test each. It changes behaviour.
+   - Issue 26-11-04-15: the receiver loadout cache, shared by the joining client and the stress client. It is the natural next joiner-link leaf.
+   - Namespace pass: the `app::` types `shell` and `session` took from `app` (`app::TimeScale`, `app::LocalDeathTracker`, `app::HostPortMapping`, `app::ProfileInstall`, ...). Decide the target namespaces first. `live_profile` might then move to `//unbound/profile`.
+   - Nit: `src/unbound/session/BUILD.bazel` comments over 100 columns (l.106 from 9b, older ones before it).
 3. **Netcode review leftovers:**
    - `LATER-revisit-event-handling.md` (shooter-authored shots, more events, ego datum review; interactive, see its text). The muzzle origin it waited on has landed; the origin is shared by client and judge via `tickStartLaunchBasis`.
    - The host-cost cut once `PLAN-stress-host-profile` is unparked.
