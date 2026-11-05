@@ -1,7 +1,7 @@
 # Tutorial map: own shots made no sound
 
 Area: audio, app
-Where: `src/unbound/app/sound_feed.cpp` (`ShotCueFilter::admits` and the shot cue path)
+Where: `src/unbound/session/sound_feed.cpp` (`ShotCueFilter::admits` and the shot cue path)
 
 Playtest observation, verbatim: "some sounds did not come out on tutorial map (self shooting no sound, but explosions had), issue did not come back later on other maps."
 

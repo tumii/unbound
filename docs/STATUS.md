@@ -104,7 +104,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - Menus: in-game config menu (`app/config_menu.*`, schema-driven; some fields live-apply, the rest restart); voice menu `ui/voice_menu.hpp`. Frame pacing: `render/present_mode.hpp`, `shell/frame_pacing.hpp`.
 
 ### Audio
-- Own thread, synthesized cues and sampled voice lines, placement, Doppler, voice budget, a mixer that plays any replay speed. Fed by `app/sound_feed.hpp` on every live path. No device = silent.
+- Own thread, synthesized cues and sampled voice lines, placement, Doppler, voice budget, a mixer that plays any replay speed. Fed by `session/sound_feed.hpp` on every live path. No device = silent.
 
 ### Config, front end, server browser
 - One descriptor table (`config/game_config_fields.*`) drives parse, serialize, `GET /schema` and both editors; bad values warn and default. `active.cfg` selects per domain; `default` is read-only. Shipped `default.*.cfg` may differ from code defaults.
