@@ -486,6 +486,8 @@ shell -> render:view_cameras
 
 # //src/unbound/session: the session threads' code, below app; never reaches app, SDL or ImGui (scripts/check_structural_deps.sh assertion 20).
 session -> audio
+# local_session renders local play through a predicting GameClient over a simulated-ping link.
+session -> client
 session -> game
 session -> kinematics
 session -> net
@@ -503,6 +505,8 @@ session -> server
 session -> shell
 session -> state
 session -> sync
+# local_session drives the tutorial director between local play's ticks.
+session -> tutorial
 session -> ui
 session -> world
 

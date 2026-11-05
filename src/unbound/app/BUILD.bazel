@@ -102,6 +102,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//src/unbound/session:local_session",
         "//src/unbound/shell:session_datums",
         "//unbound/common:angle",
         ":session",
@@ -1032,6 +1033,7 @@ cc_binary(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/session:local_session",
         "//src/unbound/session:session_view",
         "//src/unbound/render:imgui_ui_scale",
         "//src/unbound/render:ui_scale",
