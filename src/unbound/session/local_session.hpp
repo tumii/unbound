@@ -24,26 +24,27 @@ namespace unbound {
 /// \brief Local single-player (with the simulated-ping client path, see local_session.cpp):
 ///   hosts the authoritative GameServer in-process and renders either it (ping 0) or a
 ///   predicting GameClient reconciling over a LoopbackLink.
-/// \detail `constraint_buffer` is the movement-mode switch channel (ConstraintRequest
-///   above) -- local play only; the host/client threads don't have one. The hit-marker seam
+/// \detail `constraint_buffer` is the movement-mode switch channel (ConstraintRequest,
+/// shell/session_datums.hpp)
+///   -- local play only; the host/client threads don't have one. The hit-marker seam
 ///   (HitConfirmation) and the ping/timing/roster/stats/chat/match/session-info values are
 ///   `SessionViewBuilder` fields, published together on
 ///   `session_view_buffer`. `identity_buffer` is the live name/color
-///   update channel (IdentityRequest above). `bots`/`bot_team` (GameConfig::bots/bot_team,
-///   NOT a ModeRules option) are resolved against mode_rules.team_count here and plumbed to
-///   makeWorld/spawnBots, each stamped with `spawnHoldFromDelay(respawn_delay_s)` --
-///   `initial_state`/a respawn's own `RespawnRequest::initial_state` already carry the ego's own
-///   hold (main.cpp stamped it), so `respawn_delay_s` here is only what bots need. A
-///   `RespawnRequest::reserve_only` request is swallowed exactly like a spectator's (local play
-///   has nobody else to reserve against, and no separate reservation state to update).
-///   A respawn re-bodies only the ego in place (app::respawnLocalEgo): the match, the clock and
-///   every other agent go on unchanged, a refusal prints its line, and GameServer::resetAgent
-///   carries the ego's arm pouch, so dying does not refill it. The new ego carries
-///   `RespawnRequest::hold_until_release` as its `spawn.hold_until_release`; the
-///   state a duel promotion replays does not.
-///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
-///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
-///   the ego input is applied) and, once `server.tick()` has run, its `afterTick` followed by
+///   update channel (IdentityRequest, shell/session_datums.hpp). `bots`/`bot_team`
+///   (GameConfig::bots/bot_team, NOT a ModeRules option) are resolved against mode_rules.team_count
+///   here and plumbed to makeWorld/spawnBots, each stamped with
+///   `spawnHoldFromDelay(respawn_delay_s)` -- `initial_state`/a respawn's own
+///   `RespawnRequest::initial_state` already carry the ego's own hold (main.cpp stamped it), so
+///   `respawn_delay_s` here is only what bots need. A `RespawnRequest::reserve_only` request is
+///   swallowed exactly like a spectator's (local play has nobody else to reserve against, and no
+///   separate reservation state to update). A respawn re-bodies only the ego in place
+///   (app::respawnLocalEgo): the match, the clock and every other agent go on unchanged, a refusal
+///   prints its line, and GameServer::resetAgent carries the ego's arm pouch, so dying does not
+///   refill it. The new ego carries `RespawnRequest::hold_until_release` as its
+///   `spawn.hold_until_release`; the state a duel promotion replays does not. `tutorial` (default
+///   `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every loop iteration calls its
+///   `beforeTick` (after the constraint/team/suicide requests, before the ego input is applied)
+///   and, once `server.tick()` has run, its `afterTick` followed by
 ///   `SessionViewBuilder::setTutorial(tutorial.director->view())` -- so the published
 ///   `SessionView::tutorial` is how the render thread learns the director's view; there is no
 ///   separate buffer for it. `RespawnRequest` is otherwise unchanged (main.cpp never
