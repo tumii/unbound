@@ -92,6 +92,7 @@
 #include "src/unbound/session/dedicated_server.hpp"
 #include "src/unbound/session/hosting.hpp"
 #include "src/unbound/session/live_profile.hpp"
+#include "src/unbound/session/local_session.hpp"
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/sound_feed.hpp"
