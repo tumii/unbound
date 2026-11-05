@@ -1,7 +1,7 @@
 # Slice and circle clamp edge cases
 
 Area: physics
-Where: `step()` push-out in src/unbound/physics/physics_world.cpp; clamped slice handling in src/unbound/physics (`Slice`); slice chord-end clamp in src/unbound/physics
+Where: structure push-out in `resolveBodyContacts` (src/unbound/physics/body_contacts.cpp); clamped slice handling in src/unbound/physics (`Slice`); slice chord-end clamp in src/unbound/physics
 
 Clamp behaviour in the physics slice/push-out code; done when each is contained or bounded, with tests.
 - [ ] (a) Structure push-out after the circle clamp is not re-clamped: A structure push-out applied after the circle clamp is not re-clamped: the body can end up to 17.4 mm outside the play circle at the corner-tower wedges (documented, no bound promised). Done when the final position is re-clamped or a bound is promised in the header and tested.
