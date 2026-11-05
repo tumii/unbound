@@ -1323,6 +1323,39 @@ cc_test(
 )
 
 cc_test(
+    name = "rebuild_recording_smoke_test",
+    srcs = ["rebuild_recording_smoke_test.cc"],
+    deps = [
+        ":host_commands",
+        ":live_spool",
+        ":session_feed",
+        ":session_view",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:server_command",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:match_summary_layout",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "joiner_link_test",
     srcs = ["joiner_link_test.cc"],
     deps = [
