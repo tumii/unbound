@@ -6,10 +6,10 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/status.hpp"
+#include "src/unbound/session/round_ledger.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"

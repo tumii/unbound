@@ -123,7 +123,7 @@ cc_library(
         ":local_death",
         ":local_respawn",
         ":mine_sound_edges",
-        ":round_ledger",
+        "//src/unbound/session:round_ledger",
         ":sound_feed",
         "//src/unbound/tutorial:channels",
         ":voice_feed",
@@ -722,46 +722,6 @@ cc_test(
         "//unbound/state:knowledge",
         "//unbound/state:rules",
         "//unbound/state:world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Every round seen across the stepped worlds, and the ones that ended: the
-# thread mains feed it through SessionViewBuilder::observeRounds; pure, SDL-free.
-cc_library(
-    name = "round_ledger",
-    srcs = ["round_ledger.cpp"],
-    hdrs = ["round_ledger.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/render:ended_round",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:projectile",
-        "//unbound/state:projectile",
-        "//unbound/state:world",
-    ],
-)
-
-cc_test(
-    name = "round_ledger_test",
-    srcs = ["round_ledger_test.cc"],
-    deps = [
-        ":round_ledger",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:projectile",
-        "//unbound/kinematics:tuning",
-        "//unbound/state:agent",
-        "//unbound/state:controls",
-        "//unbound/state:events",
-        "//unbound/state:projectile",
-        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

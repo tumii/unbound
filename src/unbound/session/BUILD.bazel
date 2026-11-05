@@ -1,0 +1,44 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The session threads' code: what the per-role simulation threads build, run and publish.
+# SDL- and ImGui-free and below app (scripts/check_structural_deps.sh assertion 20).
+
+# Every round seen across the stepped worlds, and the ones that ended: the
+# thread mains feed it through SessionViewBuilder::observeRounds; pure, SDL-free.
+cc_library(
+    name = "round_ledger",
+    srcs = ["round_ledger.cpp"],
+    hdrs = ["round_ledger.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:ended_round",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:projectile",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "round_ledger_test",
+    srcs = ["round_ledger_test.cc"],
+    deps = [
+        ":round_ledger",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
