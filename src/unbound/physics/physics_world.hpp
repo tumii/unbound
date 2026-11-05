@@ -340,83 +340,29 @@ struct AgentStep {
 ///   tick `laserWanted(out, now)` holds and is 0 on any other, so `laserShown` is first true on the
 ///   10th consecutive wanted tick. Held levels: `out.live.look.held = heldOf(input.controls)` for
 ///   the input the step used (heldInput's while spawn-held, so all false and thrust 0). Ski field
-///   and movement, with `up = skiUp(prev)`, `n = s0.normal`, `D` = "a direction key held" (this
-///   tick's walk direction from move_x/move_f through the heading/slice rule is nonzero) and `tick`
-///   = k_physics_tick:
-///   1. Surface: while `controls.ski_held`, `s0 = skiSurface(map, solids, prev feet,
-///      suitCapsule(prev.spawn.suit_type), up)`; without ski held there is no surface.
-///   2. Engaged: `effective_skiing = s0.found && !(D && |v_t| < k_ski_min_speed && !lock_wanted)`
-///      with `v_t` = prev velocity minus its `n` component and `lock_wanted = !clamped &&
-///      attach && s0.found && isSkiLockFace(n, up)`, where `attach` is `controls.attach_held`
-///      or, on a tick whose `prev` is `ski_locked`, `intents.jump_pressed` (a jump from a lock
-///      jumps off the face even when the attach control was already released for it). Below the
-///      speed gate, ski plus a direction runs on the legs (the ground mode below).
+///   and movement, in this order; the ski rules are stated in ski_step.hpp, with `n` the tick-start
+///   ski surface's normal and `tick` = k_physics_tick:
+///   1. Surface: `skiTickStart` (ski_step.hpp): surface `s0`, engagement, lock and heading.
+///   2. Engaged: `skiTickStart` (`effective_skiing` is its `engaged`).
 ///   3. Grounded (tick start): the terrain/walk-support test (feet within k_ground_epsilon_mm of
 ///      the bearing ground, or a walkable structure top in contact, `classifyFaceSupport`) or
-///      `effective_skiing && s0.distance <= k_ski_layer + k_ski_layer_ramp`. The jump gate and
-///      the dash's ground-plane projection read it; while `effective_skiing` their normal is `n`.
-///   4. Lock: `lock = lock_wanted && effective_skiing`. Clamped sessions never lock.
-///      `lock_wanted` additionally needs room for the leaned board when the lock would form:
-///      `prev.live.body.ski_locked`, or `s0.kind == k_terrain`, or `skiLockBoardClearance(map, prev
-///      feet, n, capsule radius) >= 0` (the feet at least `skiLockMinHeight` above the layer-0
-///      terrain under the board's outer, low edge). A terrain lock
-///      face is exempt: it is itself the ground the board rides, so a terrain half pipe is not
-///      affected. A lock that already holds is not re-tested; step 11b keeps it above that
-///      height instead. With no side key steering it, a lock holds its height once upward
-///      momentum is spent and while the assist of step 9 is funded. A climbing lock ends at a
-///      half pipe's rim, or in a bore that runs on past its equator before the face itself
-///      overhangs (step 12), and the body goes on with its momentum.
-///      On the tick a lock ends at either
-///      edge of the lock band, this step takes no more speed than one tick of `skiEdgeCap` at
-///      that speed plus one tick of gravity, air drag and contact resolution (step 11) aside.
-///   5. Heading `h` (only while `effective_skiing`; otherwise `h = prev.live.body.ski_heading`):
-///      - Clamped: `h` = `slice.direction` signed by the held left/right key, else by the sign of
-///        `v_t` along it while `|v_t| > k_zero_velocity_threshold`, else by the sign of
-///        `prev.live.body.ski_heading` along it (+ when that is 0), projected onto the plane
-///        perpendicular to `n` and normalized; no rate limit. A command applies while `D`.
-///      - Unclamped: when `lock`, with `level = skiLockLine(n, up, view_forward, base,
-///        controls.move_back)`, `steer = skiLockSteer(n, side)` and `side` the world direction of
-///        the held side keys (zero with none or both), the command is `skiLockSteeredLine(level,
-///        n, up, steer, prev velocity)`, so the key toward the face climbs and the key away
-///        descends while the lock holds. Otherwise the walk direction projected onto the plane
-///        perpendicular to `n` and normalized when that projection is nonzero, else none. `base`
-///        is the direction of `v_t` when `|v_t| > k_zero_velocity_threshold` and either
-///        `!prev.live.body.skiing` (the first engaged tick) or there is no command; otherwise
-///        `prev.live.body.ski_heading` projected onto the plane and normalized (zero when that
-///        projection is zero). With a command, `h = stepSkiHeading(base, command, n)`, or `h =
-///        command` when `base` is zero, or when `lock`, `prev.live.body.ski_locked` and
-///        `dot(base, level) < 0` (a reversed lock line applies in one tick: the edge and the
-///        assist do not read its sign, so the body never swings through the face's vertical).
-///        Without a command, `h = base`. `view_forward` is the horizontal unit vector of
-///        `controls.view_yaw`. With the side key released `h` returns to the level line only to
-///        within what the stored heading's grid (`1 / k_attach_normal_scale` per component, step
-///        12) can resolve: `stepSkiHeading`'s shrinking last turns round away, not exactly level.
-///      A command "applies" only when `h` ends up nonzero.
+///      `skiTickStart`'s `bears`. The jump gate and the dash's ground-plane projection read it;
+///      while `effective_skiing` their normal is `n`.
+///   4. Lock: `skiTickStart` (`lock`).
+///   5. Heading `h`: `skiTickStart` (`heading`, `steered`).
 ///   6. Accelerations: gravity, minus `b` times its `n` component, with the bearing share `b =
-///      clamp((k_ski_layer + k_ski_layer_ramp - s0.distance) / k_ski_layer_ramp, 0, 1)` while
-///      `effective_skiing && !jetting` (the layer bears all of it at or below `k_ski_layer`,
-///      fading linearly to none at `k_ski_layer + k_ski_layer_ramp`), `b = 0` while jetting; plus
-///      `n *
-///      skiLayerAccel(s0.distance, dot(prev velocity, n))` while `effective_skiing`; plus
-///      `skiOmnidirectionalAccel(suit, prev velocity, n)` while `effective_skiing` with no applied
-///      command; plus `airDragAccel(suit::airDrag(row), prev velocity)` and the jet thrust
-///      above. Not jetting, grounded and not `effective_skiing` (walking, or ski + direction
-///      below the speed gate): `b = 1` (gravity minus its normal component on the bearing
-///      surface), `groundModeAccel(suit, v, normal, walk direction, ski_held)` and
-///      `walkDriveAccel(...)`. Leg drive is never applied while `effective_skiing`.
+///      skiBearingShare(s0.distance)` while `effective_skiing && !jetting`, `b = 0` while jetting;
+///      plus `skiMovementAccel` while `effective_skiing`; plus `airDragAccel(suit::airDrag(row),
+///      prev velocity)` and the jet thrust above. Not jetting, grounded and not
+///      `effective_skiing` (walking, or ski + direction below the speed gate): `b = 1` (gravity
+///      minus its normal component on the bearing surface), `groundModeAccel(suit, v, normal,
+///      walk direction, ski_held)` and `walkDriveAccel(...)`. Leg drive is never applied while
+///      `effective_skiing`.
 ///   7. Integration: `new_v = prev velocity + accel * tick`.
-///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, one_sided)` with
-///      `one_sided = lock && steer >= 0` (`steer` from step 5, 0 when not locked): a level or
-///      climbing lock never removes upward speed, a descending one follows its line.
-///   9. Lock assist: when `lock`, a command applied and not jetting, `new_v =
-///      skiLockAssist(new_v, n, h, up, thrustAccel(suit), funded).velocity` with `funded =
-///      min(1, prev.live.vitals.energy / (k_energy_drain_per_second * tick))`. The assist is
-///      "wanted" on that tick when the same call with `funded = 1` would add speed whose cost
-///      (step 13's milli-energy rule) is nonzero -- whether or not the pool funds it. A tick on
-///      which the assist is wanted regenerates no energy, like a jetting tick, so an empty pool
-///      stays empty and the skier slides down; when the edge alone holds the body (cap at or above
-///      the drift) the assist is not wanted and regen runs.
-///   10. Jump and dash as stated above (a jump while skiing pushes along `n`).
+///   8. Edge: `skiHold`.
+///   9. Lock assist: `skiHold`.
+///   10. Jump and dash as stated above (a jump while skiing pushes along `n`); the lock's part of
+///      a jump is `skiLockJump`.
 ///   11. Contacts: the map edges, region boundaries, structures, the pinch and the interval clamps
 ///      as stated elsewhere here; a structure or region contact whose normal has `|n.z| <
 ///      k_structure_wall_max_normal_z` resolves with resolveLandingWallVelocity, any other with
@@ -425,31 +371,18 @@ struct AgentStep {
 ///      no longer than half its capsule radius, each followed by the push-outs of every region
 ///      boundary the footprint then touches (positions only), so it slides along a curved boundary
 ///      instead of ending the tick embedded in it.
-///   11b. Lock line (while `lock` on a face that is not terrain, `s0.kind != k_terrain`): with `c
-///      = skiLockBoardClearance(map, new feet, n, capsule radius)`, where `n` is this tick's
-///      tick-start lock normal (`s0.normal`, not the stored `ski_normal`), when `c < 0` the feet
-///      are raised by `-c` along world z and a downward velocity z component is zeroed, so where
-///      the ground under the face rises the lock line moves up and, measured against that `n`,
-///      the body never ends the step below `skiLockMinHeight` over it. Runs after step 11's
-///      contacts. A terrain lock face is exempt (as in step 4).
-///   12. End of tick, with `s1 = skiSurface(...)` at the end feet while `ski_held`:
-///      `out.body.skiing = effective_skiing && s1.found`; `ski_normal` = `s1.normal` quantized
-///      (k_attach_normal_scale) while `skiing`, else zero; `ski_locked = lock && no jump this
-///      tick && s1.found && isSkiLockFace(s1.normal, up) && controls.attach_held`; `ski_heading`
-///      = `h` quantized; the sample's `ski_axis` = `h` quantized while `skiing` and a command
-///      applied, else zero; the sample's `structure_supported` = a walkable structure top in
-///      contact at the end feet (`classifyFaceSupport`); `grounded` = feet within
-///      k_ground_epsilon_mm of the end-of-tick bearing ground, or that structure contact, or
-///      `skiing && s1.distance <= k_ski_layer + k_ski_layer_ramp`. In a structure bore that runs on
-///      past its equator, `s1` reads one contact per solid, at the capsule end furthest from the
-///      axis: once the capsule's mid-height passes the axis height that is the upper end, its
-///      normal fails the overhang rule, and nothing counts, so `ski_locked` ends at a last normal
-///      with `dot(n, up)` of about `(height - 2 * radius) / 2 / (bore radius - radius -
-///      k_ski_layer)`. A half pipe has no bore above its rim, so its lock ends at the rim.
-///      `attach_work_mm_s` = on a tick that ends `ski_locked`, round(|edge hold's velocity change|
-///      + |layer acceleration| x tick while effectively skiing + sqrt(max(0, speed squared removed
-///      by this tick's wall and impact resolution))) in mm/s, saturated at 65535 (the lock assist
-///      excluded); 0 otherwise, and 0 on a held step. Never read by step().
+///   11b. Lock line: `skiLiftToLockLine`, after step 11's contacts.
+///   12. End of tick: `skiTickEnd` at the end feet gives `out.body.skiing` and `ski_locked`;
+///      `ski_normal` = `skiTickEnd`'s `s1.normal` quantized (k_attach_normal_scale) while
+///      `skiing`, else zero; `ski_heading` = `h` quantized; the sample's `ski_axis` = `h`
+///      quantized while `skiing` and a command applied, else zero; the sample's
+///      `structure_supported` = a walkable structure top in contact at the end feet
+///      (`classifyFaceSupport`); `grounded` = feet within k_ground_epsilon_mm of the end-of-tick
+///      bearing ground, or that structure contact, or `skiTickEnd`'s `bears`.
+///      `attach_work_mm_s` = on a tick that ends `ski_locked`, round(`skiHold`'s
+///      `edge_change_mm_s` + |layer acceleration| x tick while effectively skiing + sqrt(max(0,
+///      speed squared removed by this tick's wall and impact resolution))) in mm/s, saturated at
+///      65535 (the lock assist excluded); 0 otherwise, and 0 on a held step. Never read by step().
 ///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
 ///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
 ///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times
@@ -458,11 +391,7 @@ struct AgentStep {
 ///      overcharged and on which the lock assist is not wanted (step 9): the unfunded speed the
 ///      assist would add costs 0 milli-energy by that rule.
 ///   14. Presentation flags (of the sample, `AgentStep::presentation`): `ski_preparing` =
-///   `ski_held` this tick, `skiing` false at the end of
-///      it, and `skiSurfaceWithin(map, solids, end feet, capsule, skiUp(state),
-///      k_ski_prepare_range)` found a surface whose outward normal the end-of-tick velocity points
-///      against (`dot(velocity, normal) < 0`, strictly); false on every other tick (ski not held,
-///      skiing, nothing within range, moving along or away from the surface).
+///      `skiTickEnd`'s `preparing`.
 ///      `ski_lock_assisting` = the lock assist of step 9 added speed (`a > 0`); false whenever the
 ///      assist did not run (not locked at tick start, no command applied, or jetting) and when it
 ///      ran with nothing to add (no downward drift, or a funded share of 0). It follows the
