@@ -2,8 +2,6 @@
 
 #include <array>
 #include <cstdint>
-#include <random>
-#include <span>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -13,8 +11,6 @@
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/recording_session.hpp"
-#include "src/unbound/rules/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
-#include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
