@@ -51,13 +51,8 @@ StressClient::StressClient(StressClientConfig config)
 PlayerInputState StressClient::buildInput() {
     PlayerInputState in;
     int const ticks_since_sync = m_tick - m_tick_at_sync;
-    std::int64_t const snapshot_age_ticks =
-        m_rtt_ewma_ns < 0.0
-            ? 0
-            : (static_cast<std::int64_t>(m_rtt_ewma_ns) / 2 + k_tick_ns - 1) / k_tick_ns;
     in.controls.tick = tickFromNanos(
-        m_server_tick_ns +
-        (ticks_since_sync + snapshot_age_ticks + inputLeadTicks(m_rtt_ewma_ns)) * k_tick_ns);
+        m_server_tick_ns + (ticks_since_sync + stampTicksAfterSnapshot(m_rtt_ewma_ns)) * k_tick_ns);
 
     // Circle-strafe: forward + strafe, yaw rotates at ~1 rev / 5s.
     // Team 1 clockwise, team 2 counter-clockwise.

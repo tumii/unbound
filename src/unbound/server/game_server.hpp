@@ -347,6 +347,8 @@ class GameServer {
     ///   queued tag whose tick passed while it waited) -- a rising count means the client's lead
     ///   over the server is too small (or the link stalled). Diagnostic; also steers the future
     ///   adaptive-lead work.
+    /// \todo ISSUE 26-11-05-05 lateControlsDropped counts redundant copies of inputs that already
+    ///   arrived, so it cannot show a short lead
     std::int64_t lateControlsDropped() const { return m_late_controls_dropped; }
     /// \brief How many late actions queueActions scheduled with a `k_applied_late` verdict.
     std::int64_t lateActionsApplied() const { return m_late_actions_applied; }

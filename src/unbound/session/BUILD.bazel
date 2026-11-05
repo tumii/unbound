@@ -100,3 +100,174 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Rising-edge detector over mine deployables: mine_armed/mine_alert ->
+# MineSoundCue, so session.cpp's producers can push one beep/double-beep per rise instead of
+# replaying one every tick the state holds. Pure leaf (no SDL), unit-tested.
+cc_library(
+    name = "mine_sound_edges",
+    hdrs = ["mine_sound_edges.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:deployable",
+        "//unbound/state:deployable",
+    ],
+)
+
+cc_test(
+    name = "mine_sound_edges_test",
+    srcs = ["mine_sound_edges_test.cc"],
+    deps = [
+        ":mine_sound_edges",
+        "//unbound/common:units",
+        "//unbound/game:deployable",
+        "//unbound/state:deployable",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The pure event/world -> sound mapping the session threads and the replay publisher share
+# (scene, one-shots per path, the hurt/hit/flag cues). No queue, no clock.
+cc_library(
+    name = "sound_feed",
+    srcs = ["sound_feed.cpp"],
+    hdrs = ["sound_feed.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:playback",
+        "//unbound/game:match_event",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "sound_feed_test",
+    srcs = ["sound_feed_test.cc"],
+    deps = [
+        ":sound_feed",
+        "//src/unbound/audio:sound",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A delivered voice line as its receiver's chat line and one-shot sound.
+cc_library(
+    name = "voice_feed",
+    srcs = ["voice_feed.cpp"],
+    hdrs = ["voice_feed.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":sound_feed",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/ui:voice_menu",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/state:agent",
+    ],
+)
+
+# voiceChatLine / voiceLineSound, and the receiving end of the VGS smoke scenario.
+cc_test(
+    name = "voice_feed_test",
+    srcs = ["voice_feed_test.cc"],
+    deps = [
+        ":sound_feed",
+        ":voice_feed",
+        "//src/unbound/audio:sound",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:voice_menu",
+        "//src/unbound/world:chat",
+        "//unbound/common:units",
+        "//unbound/game:voice_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The view helpers the session thread mains and the replay thread share (live spooling,
+# kill-cam, replay feed).
+cc_library(
+    name = "session_feed",
+    srcs = ["session_feed.cpp"],
+    hdrs = ["session_feed.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session_view",
+        ":sound_feed",
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:playback",
+        "//src/unbound/shell:killcam",
+        "//src/unbound/shell:playback_command",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/world:chat",
+        "//unbound/common:playback_speed",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:game_mode",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "session_feed_test",
+    srcs = ["session_feed_test.cc"],
+    deps = [
+        ":session_view",
+        "//unbound/state:match_stats",
+        "//src/unbound/shell:killcam",
+        ":session_feed",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/shell:playback_command",
+        "//src/unbound/sync",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/game:match_event",
+        "//unbound/common:playback_speed",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent_identity",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

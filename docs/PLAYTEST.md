@@ -683,6 +683,10 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Correct: B sees pellet and tracer trails from A's muzzle to the wall, shortly after the shot.
   - Wrong: no trails for close shots; trails start mid-air; trails end short of the wall (more than rarely, or outside the first seconds after joining).
   - Over-corrected: trails that go through the wall, or appear twice.
+- P-NET-34 A joined client's keys behind a real round trip (unphotographed: needs a networked join). Machine A runs `./play --host` on `drop`; machine B runs `./play --connect <A's address>` over the Internet with an 80 ms or larger round trip (the HUD ping shows it). If only a LAN is available, add the delay with `tc qdisc add dev <if> root netem delay 50ms` on one machine. On B: run, strafe, jet, jump and dash for a minute, fire the disc launcher at a wall while moving, and switch weapons. Then watch A's agent run past while A changes direction.
+  - Correct: B's own agent answers every key at once with no snap-back. Shots leave from where B's agent is. Weapon switches and dashes happen when pressed. A's agent moves smoothly, with occasional small corrections when A turns sharply.
+  - Wrong: B's agent ignores keys for a moment, then snaps (rubber-banding). Jumps or dashes come late or not at all. Shots are refused or appear from a stale position.
+  - Over-corrected: A's agent visibly overshoots each of A's turns by a long way and snaps back on every turn, which means remotes are extrapolated much further than half a round trip.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body and the round goes live.
