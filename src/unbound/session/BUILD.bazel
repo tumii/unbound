@@ -337,3 +337,17 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The recording threads' replay helpers: the replay key action, the map start, the client viewer and the Unix-seconds stamp.
+cc_library(
+    name = "session_replay",
+    srcs = ["session_replay.cpp"],
+    hdrs = ["session_replay.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/world:chat",
+    ],
+)

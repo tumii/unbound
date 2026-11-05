@@ -58,6 +58,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
 #include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/session_replay.hpp"
 #include "src/unbound/session/session_sounds.hpp"
 #include "src/unbound/session/session_view.hpp"
 #include "src/unbound/session/sound_feed.hpp"
@@ -203,61 +204,6 @@ std::vector<CommandPlayer> localCommandPlayers(GameServer const& server) {
                                         server.teamOf(agent.spawn.agent_id), true, false});
     }
     return players;
-}
-
-/// \brief Whole seconds since the Unix epoch (UTC), the wall-clock stamp a replay file's header and
-///   name carry; the only clock the replay code sees.
-std::int64_t nowUnixSeconds() {
-    return std::chrono::duration_cast<std::chrono::seconds>(
-               std::chrono::system_clock::now().time_since_epoch())
-        .count();
-}
-
-/// \brief Acts on one replay key press against `replay` and returns the line reporting it.
-/// \detail k_toggle_recording: a running recording stops ("saved <name>"), otherwise one starts at
-///   the configured fidelity ("recording to <name>", or "recording failed: <what>"). k_save_ring:
-///   RecordingSession::saveRing ("saved <name>", or the thrown text alone, e.g. "replay ring is
-///   off"). The line is chat-sanitized (control bytes dropped, at most k_max_chat_text_bytes).
-/// \pre `replay.beginMap` was called.
-std::string runReplayRequest(replay::RecordingSession& replay, ReplayRequestKind kind) {
-    std::string line;
-    if (kind == ReplayRequestKind::k_save_ring) {
-        try {
-            line = "saved " + replay.saveRing(nowUnixSeconds());
-        } catch (std::exception const& e) {
-            line = e.what();
-        }
-    } else if (std::optional<std::string> const saved = replay.stop()) {
-        line = "saved " + *saved;
-    } else {
-        try {
-            line = "recording to " + replay.start(std::nullopt, nowUnixSeconds());
-        } catch (std::exception const& e) {
-            line = std::string("recording failed: ") + e.what();
-        }
-    }
-    return sanitizeChatText(line);
-}
-
-/// \brief Points the client recording's viewer at `local_id`, or clears it for the unspawned
-///   sentinel (a bodiless joiner has no view to follow; the recording shows a free camera).
-void setClientReplayViewer(replay::RecordingSession& replay, std::uint64_t local_id) {
-    if (local_id == k_unspawned_agent_id) {
-        replay.clearClientViewer();
-    } else {
-        replay.clientViewer(local_id);
-    }
-}
-
-/// \brief `replay.beginMap(stem, now)`, logging an auto-record file that cannot be created as
-///   "[<log_tag>] recording failed: <what>" instead of throwing.
-void beginReplayMap(replay::RecordingSession& replay, std::string const& stem,
-                    char const* log_tag) {
-    try {
-        replay.beginMap(stem, nowUnixSeconds());
-    } catch (std::exception const& e) {
-        std::printf("[%s] recording failed: %s\n", log_tag, e.what());
-    }
 }
 
 /// \brief The file name a live buffer's PlaybackView and decode log carry.

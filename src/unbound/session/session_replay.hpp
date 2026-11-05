@@ -1,0 +1,36 @@
+#pragma once
+
+// The recording threads' replay helpers: the replay key action, the map start, the client viewer
+// and the Unix-seconds stamp.
+
+#include <cstdint>
+#include <string>
+
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+
+namespace unbound {
+
+/// \brief Whole seconds since the Unix epoch (UTC), the wall-clock stamp a replay file's header and
+///   name carry; the only clock the replay code sees.
+[[nodiscard]] std::int64_t nowUnixSeconds();
+
+/// \brief Acts on one replay key press against `replay` and returns the line reporting it.
+/// \detail k_toggle_recording: a running recording stops ("saved <name>"), otherwise one starts at
+///   the configured fidelity ("recording to <name>", or "recording failed: <what>"). k_save_ring:
+///   RecordingSession::saveRing ("saved <name>", or the thrown text alone, e.g. "replay ring is
+///   off"). The line is chat-sanitized (control bytes dropped, at most k_max_chat_text_bytes).
+/// \pre `replay.beginMap` was called.
+[[nodiscard]] std::string runReplayRequest(replay::RecordingSession& replay,
+                                           ReplayRequestKind kind);
+
+/// \brief Points the client recording's viewer at `local_id`, or clears it for the unspawned
+///   sentinel (a bodiless joiner has no view to follow; the recording shows a free camera).
+void setClientReplayViewer(replay::RecordingSession& replay, std::uint64_t local_id);
+
+/// \brief `replay.beginMap(stem, nowUnixSeconds())`, logging an auto-record file that cannot be
+///   created as "[<log_tag>] recording failed: <what>" instead of throwing.
+/// \pre log_tag is a non-null, NUL-terminated string.
+void beginReplayMap(replay::RecordingSession& replay, std::string const& stem, char const* log_tag);
+
+}  // namespace unbound
