@@ -152,10 +152,10 @@ struct SkiHold {
 ///      (k_energy_drain_per_second * tick))`, `assist_wanted = skiLockAssist(v, n, h, up,
 ///      thrustAccel(suit), 1).applied` and the velocity and `assist_applied` from the same call at
 ///      `funded`. The assist is "wanted" on that tick when the call with `funded = 1` would add
-///      speed whose cost (step()'s milli-energy rule) is nonzero -- whether or not the pool funds
-///      it. A tick on which the assist is wanted regenerates no energy, like a jetting tick, so an
-///      empty pool stays empty and the skier slides down; when the edge alone holds the body (cap
-///      at or above the drift) the assist is not wanted and regen runs.
+///      speed whose cost (stepEnergy's milli-energy rule, vitals_step.hpp) is nonzero -- whether
+///      or not the pool funds it. A tick on which the assist is wanted regenerates no energy, like
+///      a jetting tick, so an empty pool stays empty and the skier slides down; when the edge alone
+///      holds the body (cap at or above the drift) the assist is not wanted and regen runs.
 ///   Otherwise the velocity is unchanged by that rule and its numbers are 0. Pure.
 [[nodiscard]] SkiHold skiHold(SkiStart const& start, Vec3<Speed> const& velocity,
                               suit::SuitType suit, bool jetting, std::int32_t energy);

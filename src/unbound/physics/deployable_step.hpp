@@ -37,7 +37,7 @@ namespace unbound {
 /// \detail Gate and rate identical to an agent's: no regen while `now - *last_damage <
 ///   k_shield_regen_delay`; otherwise `shield += shieldRegenRateHpPerSecond(seconds since the
 ///   gate opened) * k_physics_tick`, integrated in double and clamped to [0, shield_max] BEFORE
-///   narrowing to int32_t (same clamp-then-narrow rule as step()'s own shield line). A
+///   narrowing to int32_t (same clamp-then-narrow rule as stepShield, vitals_step.hpp). A
 ///   never-damaged deployable regenerates from tick 0. `shield_max == 0` returns the input
 ///   unchanged. Pure.
 [[nodiscard]] DeployableState stepDeployableShield(DeployableState const& deployable,
