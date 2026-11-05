@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -14,6 +15,7 @@
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/world.hpp"
 
 namespace unbound {
 namespace {
@@ -114,6 +116,54 @@ TEST(MatchSmokeTest, ADuelRunsRoundsToTheScoreLimitAndRotatesTheLadder) {
     ASSERT_FALSE(duel.server.queue().empty());
     EXPECT_EQ(duel.server.queue().front(), duel.winner);
     EXPECT_EQ(duel.server.queue().back(), duel.beaten);
+}
+
+// The host's ego (agent 0) on the ladder against one other entrant: when the other duelist dies
+// the round goes to the ego's team, both in the announced k_round_end and in the replicated score.
+TEST(MatchSmokeTest, TheEgoWinsARoundWhenTheOtherDuelistDies) {
+    WorldState initial;
+    initial.agents = {duelistBody(0.0)};
+    initial.agents.front().spawn.agent_id = k_ego_agent_id;
+    GameServer server{makeFlatMap(), initial, 1024};
+    server.setModeRules(smallDuelRules());
+    std::uint64_t const other = server.addAgent(duelistBody(3000.0));
+    ASSERT_NE(other, k_ego_agent_id);
+    server.joinQueue(k_ego_agent_id);
+    server.joinQueue(other);
+
+    bool killed = false;
+    bool round_ended = false;
+    std::uint8_t winner_team = 0;
+    for (int t = 0; t < k_tick_budget && !round_ended; ++t) {
+        if (!hasAgent(server.state(), k_ego_agent_id)) {
+            server.resetAgent(k_ego_agent_id, duelistBody(0.0));
+        }
+        if (!killed && !hasAgent(server.state(), other)) {
+            server.resetAgent(other, duelistBody(3000.0));
+        }
+        if (server.match().phase == MatchPhase::k_warmup && !server.match().ready_forced) {
+            ASSERT_TRUE(server.forceReady());
+        }
+        if (server.match().phase == MatchPhase::k_live && !killed) {
+            ASSERT_TRUE(hasAgent(server.state(), other));
+            ASSERT_TRUE(server.killAgent(other));
+            killed = true;
+        }
+        server.tick();
+        for (MatchEventData const& event : server.matchEvents()) {
+            if (event.kind == MatchEventKind::k_round_end) {
+                round_ended = true;
+                winner_team = event.winner_team;
+            }
+        }
+    }
+    ASSERT_TRUE(round_ended);
+    std::uint8_t const ego_team = server.teamOf(k_ego_agent_id);
+    ASSERT_NE(ego_team, 0);
+    EXPECT_EQ(winner_team, ego_team);
+    MatchStateData const data = server.matchStateData();
+    EXPECT_EQ(data.team_scores[ego_team], 1);
+    EXPECT_EQ(data.team_scores[server.teamOf(other)], 0);
 }
 
 }  // namespace
