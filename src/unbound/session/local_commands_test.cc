@@ -1,0 +1,497 @@
+#include "src/unbound/session/local_commands.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <random>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/server/bot_roster.hpp"
+#include "src/unbound/server/chat_commands.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/server_command.hpp"
+#include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/session_world.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/state/rules.hpp"
+#include "unbound/state/world.hpp"
+
+namespace unbound {
+namespace {
+
+/// A catalogue stem baked into //maps:all_fpsmaps.
+constexpr char const* k_catalogue_stem = "cave";
+constexpr char const* k_unknown_stem = "no_such_map_anywhere";
+constexpr std::int32_t k_overtime_min = 7;
+
+class LocalCommandsTest : public ::testing::Test {
+   protected:
+    LocalCommandsTest()
+        : m_server(m_flat_map,
+                   makeWorld(makeAgent(0, 0, k_ego_agent_id), Slice{}, m_constraint, m_flat_map,
+                             m_bot_rng, {}, NanosecondI64{}),
+                   256) {
+        m_server.setModeRules(m_mode_rules);
+        m_server.assignSpectator(k_ego_agent_id);
+    }
+
+    LocalCommandOutcome run(ServerCommand const& command) {
+        return executeLocalCommand(m_target, command);
+    }
+
+    void addBots(int count, std::uint8_t team = 1,
+                 std::optional<suit::SuitType> suit = std::nullopt) {
+        while (count > 0) {
+            int const chunk = std::min(count, k_max_bot_spawn_per_command);
+            (void)run(SpawnBotsCommand{.team = team, .count = chunk, .suit = suit});
+            count -= chunk;
+        }
+    }
+
+    static void expectNoFlags(LocalCommandOutcome const& o) {
+        EXPECT_FALSE(o.mode_changed);
+        EXPECT_FALSE(o.world_rebuilt);
+        EXPECT_FALSE(o.ego_forced);
+        EXPECT_FALSE(o.ego_watching);
+    }
+
+    std::vector<std::uint64_t> rosterIds() const {
+        std::vector<std::uint64_t> ids;
+        for (BotEntry const& e : m_roster) ids.push_back(e.agent_id);
+        return ids;
+    }
+
+    /// Every roster entry has a body, and the world holds no other bot body.
+    void expectOneBodyPerRosterEntry() const {
+        std::size_t bots = 0;
+        for (PlayerState const& a : m_server.state().agents)
+            if (a.spawn.agent_id != k_ego_agent_id) ++bots;
+        EXPECT_EQ(bots, m_roster.size());
+        for (BotEntry const& e : m_roster)
+            EXPECT_TRUE(hasAgent(m_server.state(), e.agent_id)) << e.agent_id;
+    }
+
+    void expectTargetUnchanged(std::vector<std::uint64_t> const& ids,
+                               ModeRules const& rules) const {
+        EXPECT_EQ(rosterIds(), ids);
+        EXPECT_EQ(m_loaded_map_name, "flat");
+        EXPECT_EQ(m_active_map, &m_flat_map);
+        EXPECT_FALSE(m_owned_map.has_value());
+        EXPECT_EQ(m_mode_rules, rules);
+        expectOneBodyPerRosterEntry();
+    }
+
+    GameMap const m_flat_map = makeFlatMap();
+    MovementConstraint m_constraint{};
+    std::mt19937 m_bot_rng{7};
+    ModeRules const m_configured_rules = rulesFor(ModeKind::k_tdm);
+    ModeRules m_mode_rules = m_configured_rules;
+    GameServer m_server;
+    std::vector<BotEntry> m_roster;
+    std::optional<GameMap> m_owned_map;
+    GameMap const* m_active_map = &m_flat_map;
+    std::string m_loaded_map_name = "flat";
+    LocalCommandTarget m_target{
+        .server = m_server,
+        .roster = m_roster,
+        .owned_map = m_owned_map,
+        .active_map = m_active_map,
+        .loaded_map_name = m_loaded_map_name,
+        .mode_rules = m_mode_rules,
+        .configured_rules = m_configured_rules,
+        .ctf_overtime_min = k_overtime_min,
+        .constraint = m_constraint,
+        .bot_rng = m_bot_rng,
+        .spawn_hold = NanosecondI64{},
+    };
+};
+
+// --- ChangeMapCommand ---------------------------------------------------------------------
+
+TEST_F(LocalCommandsTest, ChangeMapWithoutModeRebuildsOnTheLoadedMap) {
+    addBots(3);
+    ModeRules const before = m_mode_rules;
+    LocalCommandOutcome const o = run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
+    EXPECT_FALSE(o.ego_forced);
+    EXPECT_FALSE(o.ego_watching);
+    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(m_loaded_map_name, mapPathForStem(k_catalogue_stem));
+    ASSERT_TRUE(m_owned_map.has_value());
+    EXPECT_EQ(m_active_map, &*m_owned_map);
+    EXPECT_EQ(m_mode_rules, before);
+    EXPECT_EQ(m_roster.size(), 3U);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(LocalCommandsTest, ChangeMapWithADifferentModeAppliesTheModeAndSpectatesTheEgo) {
+    addBots(2);
+    ASSERT_TRUE(m_server.assignTeam(k_ego_agent_id, 1));
+    LocalCommandOutcome const o =
+        run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = ModeKind::k_roam});
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(m_mode_rules,
+              rulesForCommandedMode(ModeKind::k_roam, m_configured_rules, k_overtime_min));
+    EXPECT_EQ(m_server.modeRules().kind, ModeKind::k_roam);
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
+    EXPECT_EQ(m_loaded_map_name, mapPathForStem(k_catalogue_stem));
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(LocalCommandsTest, ChangeMapWithTheRunningModeStillRunsTheModeSteps) {
+    ASSERT_TRUE(m_server.assignTeam(k_ego_agent_id, 1));
+    LocalCommandOutcome const o =
+        run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = ModeKind::k_tdm});
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_EQ(m_mode_rules,
+              rulesForCommandedMode(ModeKind::k_tdm, m_configured_rules, k_overtime_min));
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
+}
+
+TEST_F(LocalCommandsTest, ChangeMapToAnUnknownStemOnlyReportsTheFailure) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    LocalCommandOutcome const o =
+        run(ChangeMapCommand{.stem = k_unknown_stem, .mode = ModeKind::k_roam});
+    expectNoFlags(o);
+    ASSERT_EQ(o.lines.size(), 1U);
+    EXPECT_EQ(o.lines[0].rfind(std::string("failed to load ") + k_unknown_stem, 0), 0U)
+        << o.lines[0];
+    EXPECT_EQ(m_server.modeRules().kind, ModeKind::k_tdm);
+    expectTargetUnchanged(ids, rules);
+}
+
+// --- RestartCommand / SetModeCommand ------------------------------------------------------
+
+TEST_F(LocalCommandsTest, RestartOnlyRebuilds) {
+    addBots(2);
+    ModeRules const rules = m_mode_rules;
+    LocalCommandOutcome const o = run(RestartCommand{});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
+    EXPECT_FALSE(o.ego_forced);
+    EXPECT_FALSE(o.ego_watching);
+    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(m_active_map, &m_flat_map);
+    EXPECT_EQ(m_loaded_map_name, "flat");
+    EXPECT_EQ(m_mode_rules, rules);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(LocalCommandsTest, SetModeAppliesTheCommandedRulesAndRebuilds) {
+    addBots(2);
+    ASSERT_TRUE(m_server.assignTeam(k_ego_agent_id, 1));
+    LocalCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_roam});
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.ego_forced);
+    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(m_mode_rules,
+              rulesForCommandedMode(ModeKind::k_roam, m_configured_rules, k_overtime_min));
+    EXPECT_EQ(m_server.modeRules().kind, ModeKind::k_roam);
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
+    EXPECT_EQ(m_active_map, &m_flat_map);
+    expectOneBodyPerRosterEntry();
+}
+
+// --- SpawnBotsCommand ---------------------------------------------------------------------
+
+TEST_F(LocalCommandsTest, SpawnBotsWithRoomAppendsEveryBotWithABody) {
+    addBots(1);
+    std::uint64_t const first = m_roster[0].agent_id;
+    LocalCommandOutcome const o =
+        run(SpawnBotsCommand{.team = 2, .count = 3, .suit = suit::SuitType::k_heavy});
+    expectNoFlags(o);
+    EXPECT_TRUE(o.lines.empty());
+    ASSERT_EQ(m_roster.size(), 4U);
+    EXPECT_EQ(m_roster[0].agent_id, first);
+    for (std::size_t i = 1; i < m_roster.size(); ++i) {
+        EXPECT_NE(m_roster[i].agent_id, k_ego_agent_id);
+        EXPECT_EQ(m_roster[i].team, 2);
+        EXPECT_EQ(m_roster[i].suit, suit::SuitType::k_heavy);
+        EXPECT_TRUE(hasAgent(m_server.state(), m_roster[i].agent_id));
+    }
+    std::vector<std::uint64_t> ids = rosterIds();
+    std::sort(ids.begin(), ids.end());
+    EXPECT_EQ(std::adjacent_find(ids.begin(), ids.end()), ids.end());
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(LocalCommandsTest, SpawnBotsOneOverTheCapStopsAtTheCapWithTheLimitLine) {
+    addBots(static_cast<int>(k_max_bots) - 1);
+    ASSERT_EQ(m_roster.size(), k_max_bots - 1);
+    LocalCommandOutcome const o = run(SpawnBotsCommand{.team = 1, .count = 2, .suit = {}});
+    expectNoFlags(o);
+    EXPECT_EQ(m_roster.size(), k_max_bots);
+    EXPECT_EQ(o.lines, std::vector<std::string>{botLimitLine(k_max_bots - 1)});
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(LocalCommandsTest, SpawnBotsAtTheCapAddsNothingAndStillSendsTheLimitLine) {
+    addBots(static_cast<int>(k_max_bots));
+    std::vector<std::uint64_t> const ids = rosterIds();
+    LocalCommandOutcome const o = run(SpawnBotsCommand{.team = 1, .count = 1, .suit = {}});
+    expectNoFlags(o);
+    EXPECT_EQ(rosterIds(), ids);
+    EXPECT_EQ(o.lines, std::vector<std::string>{botLimitLine(k_max_bots)});
+    expectOneBodyPerRosterEntry();
+}
+
+// --- KickCommand --------------------------------------------------------------------------
+
+TEST_F(LocalCommandsTest, KickOfARosterBotRemovesItsEntryAndBody) {
+    addBots(3);
+    std::uint64_t const victim = m_roster[1].agent_id;
+    LocalCommandOutcome const o = run(KickCommand{.agent_id = victim});
+    expectNoFlags(o);
+    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(m_roster.size(), 2U);
+    for (BotEntry const& e : m_roster) EXPECT_NE(e.agent_id, victim);
+    EXPECT_FALSE(hasAgent(m_server.state(), victim));
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(LocalCommandsTest, KickOfTheEgoOrAnUnknownIdChangesNothing) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    for (std::uint64_t const id : {k_ego_agent_id, std::uint64_t{987'654'321}}) {
+        LocalCommandOutcome const o = run(KickCommand{.agent_id = id});
+        expectNoFlags(o);
+        EXPECT_TRUE(o.lines.empty()) << id;
+        expectTargetUnchanged(ids, rules);
+    }
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
+}
+
+// --- SpectateCommand ----------------------------------------------------------------------
+
+TEST_F(LocalCommandsTest, SpectateOfTheEgoForcesItToWatch) {
+    ASSERT_TRUE(m_server.assignTeam(k_ego_agent_id, 1));
+    LocalCommandOutcome const o = run(SpectateCommand{.agent_id = k_ego_agent_id});
+    EXPECT_TRUE(o.ego_forced);
+    EXPECT_TRUE(o.ego_watching);
+    EXPECT_FALSE(o.mode_changed);
+    EXPECT_FALSE(o.world_rebuilt);
+    EXPECT_EQ(o.lines, std::vector<std::string>{"you were moved to spectators"});
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
+}
+
+TEST_F(LocalCommandsTest, SpectateOfAnotherIdDoesNothing) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    std::uint8_t const bot_team = m_server.teamOf(ids[0]);
+    for (std::uint64_t const id : {ids[0], std::uint64_t{987'654'321}}) {
+        LocalCommandOutcome const o = run(SpectateCommand{.agent_id = id});
+        expectNoFlags(o);
+        EXPECT_TRUE(o.lines.empty()) << id;
+        expectTargetUnchanged(ids, rules);
+    }
+    EXPECT_EQ(m_server.teamOf(ids[0]), bot_team);
+}
+
+// --- MoveTeamCommand ----------------------------------------------------------------------
+
+TEST_F(LocalCommandsTest, MoveTeamOfARosterBotReaddsItsSuitOnTheNewTeamAtTheEnd) {
+    addBots(1, 1, suit::SuitType::k_medium);
+    addBots(1, 1, suit::SuitType::k_light);
+    addBots(1, 1, suit::SuitType::k_heavy);
+    ASSERT_EQ(m_roster.size(), 3U);
+    std::uint64_t const moved = m_roster[0].agent_id;
+    std::uint64_t const kept_a = m_roster[1].agent_id;
+    std::uint64_t const kept_b = m_roster[2].agent_id;
+
+    LocalCommandOutcome const o = run(MoveTeamCommand{.agent_id = moved, .team = 2});
+    expectNoFlags(o);
+    EXPECT_TRUE(o.lines.empty());
+    ASSERT_EQ(m_roster.size(), 3U);
+    EXPECT_FALSE(hasAgent(m_server.state(), moved));
+    EXPECT_EQ(m_roster[0].agent_id, kept_a);
+    EXPECT_EQ(m_roster[1].agent_id, kept_b);
+    BotEntry const& back = m_roster.back();
+    EXPECT_NE(back.agent_id, moved);
+    EXPECT_NE(back.agent_id, k_ego_agent_id);
+    EXPECT_EQ(back.team, 2);
+    EXPECT_EQ(back.suit, suit::SuitType::k_medium);
+    expectOneBodyPerRosterEntry();
+}
+
+TEST_F(LocalCommandsTest, MoveTeamOfTheEgoToATeamOfTheModeForcesItToPlay) {
+    LocalCommandOutcome const o = run(MoveTeamCommand{.agent_id = k_ego_agent_id, .team = 2});
+    EXPECT_TRUE(o.ego_forced);
+    EXPECT_FALSE(o.ego_watching);
+    EXPECT_FALSE(o.mode_changed);
+    EXPECT_FALSE(o.world_rebuilt);
+    EXPECT_EQ(o.lines, std::vector<std::string>{"you were moved to " + teamDisplayName(2)});
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), 2);
+}
+
+TEST_F(LocalCommandsTest, MoveTeamOfTheEgoToATeamTheModeLacksDoesNothing) {
+    addBots(1);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    std::uint8_t const absent_team = static_cast<std::uint8_t>(m_mode_rules.team_count + 1);
+    LocalCommandOutcome const o =
+        run(MoveTeamCommand{.agent_id = k_ego_agent_id, .team = absent_team});
+    expectNoFlags(o);
+    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
+    expectTargetUnchanged(ids, rules);
+}
+
+TEST_F(LocalCommandsTest, MoveTeamOfAnUnknownIdDoesNothing) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    LocalCommandOutcome const o = run(MoveTeamCommand{.agent_id = 987'654'321, .team = 2});
+    expectNoFlags(o);
+    EXPECT_TRUE(o.lines.empty());
+    expectTargetUnchanged(ids, rules);
+}
+
+// --- ForfeitCommand -----------------------------------------------------------------------
+
+TEST_F(LocalCommandsTest, ForfeitRefusedByTheServerSendsTheRefusedLine) {
+    addBots(1);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    LocalCommandOutcome const o = run(ForfeitCommand{.agent_id = k_ego_agent_id});
+    expectNoFlags(o);
+    EXPECT_EQ(o.lines, std::vector<std::string>{std::string(k_forfeit_refused_line)});
+    expectTargetUnchanged(ids, rules);
+}
+
+// --- Commands local play does not run -----------------------------------------------------
+
+TEST_F(LocalCommandsTest, RecordReadyAndVoteCommandsDoNothing) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    ModeRules const rules = m_mode_rules;
+    std::vector<ServerCommand> const commands = {
+        RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = std::nullopt},
+        ReadyCommand{.agent_id = k_ego_agent_id},
+        ForceReadyCommand{.agent_id = k_ego_agent_id},
+        CallVoteCommand{.caller = k_ego_agent_id,
+                        .proposal = KickCommand{.agent_id = ids[0]},
+                        .question = "kick?"},
+        CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true},
+    };
+    for (ServerCommand const& command : commands) {
+        LocalCommandOutcome const o = run(command);
+        expectNoFlags(o);
+        EXPECT_TRUE(o.lines.empty()) << command.index();
+        expectTargetUnchanged(ids, rules);
+    }
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
+}
+
+// --- localCommandReply --------------------------------------------------------------------
+
+CommandReply replyWith(ServerCommand command) {
+    return CommandReply{.lines = {"earlier line"}, .command = std::move(command)};
+}
+
+TEST(LocalCommandReplyTest, RecordIsAnsweredLocallyAndNotQueued) {
+    CommandReply const r = localCommandReply(
+        replyWith(RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = {}}));
+    EXPECT_EQ(r.lines, std::vector<std::string>{"local play does not record"});
+    EXPECT_FALSE(r.command.has_value());
+}
+
+TEST(LocalCommandReplyTest, ReadyAndForceReadyAreAnsweredLocallyAndNotQueued) {
+    for (ServerCommand const& command :
+         {ServerCommand{ReadyCommand{.agent_id = k_ego_agent_id}},
+          ServerCommand{ForceReadyCommand{.agent_id = k_ego_agent_id}}}) {
+        CommandReply const r = localCommandReply(replyWith(command));
+        EXPECT_EQ(r.lines, std::vector<std::string>{"local play starts without ready"});
+        EXPECT_FALSE(r.command.has_value());
+    }
+}
+
+TEST(LocalCommandReplyTest, CallVoteWithAChangeMapProposalPassesIntoThatCommand) {
+    CommandReply const r = localCommandReply(replyWith(
+        CallVoteCommand{.caller = k_ego_agent_id,
+                        .proposal = ChangeMapCommand{.stem = "cave", .mode = ModeKind::k_roam},
+                        .question = "map cave?"}));
+    EXPECT_EQ(r.lines, std::vector<std::string>{"vote passed: map cave?"});
+    ASSERT_TRUE(r.command.has_value());
+    auto const* change = std::get_if<ChangeMapCommand>(&*r.command);
+    ASSERT_NE(change, nullptr);
+    EXPECT_EQ(change->stem, "cave");
+    EXPECT_EQ(change->mode, std::optional{ModeKind::k_roam});
+}
+
+TEST(LocalCommandReplyTest, CallVoteWithAKickProposalPassesIntoThatCommand) {
+    CommandReply const r = localCommandReply(replyWith(CallVoteCommand{
+        .caller = k_ego_agent_id, .proposal = KickCommand{.agent_id = 42}, .question = "kick?"}));
+    EXPECT_EQ(r.lines, std::vector<std::string>{"vote passed: kick?"});
+    ASSERT_TRUE(r.command.has_value());
+    auto const* kick = std::get_if<KickCommand>(&*r.command);
+    ASSERT_NE(kick, nullptr);
+    EXPECT_EQ(kick->agent_id, 42U);
+}
+
+TEST(LocalCommandReplyTest, CallVoteWithSpectateAndMoveTeamProposalsPassesIntoThem) {
+    CommandReply const spec = localCommandReply(replyWith(CallVoteCommand{
+        .caller = 1, .proposal = SpectateCommand{.agent_id = 5}, .question = "spec?"}));
+    ASSERT_TRUE(spec.command.has_value());
+    auto const* s = std::get_if<SpectateCommand>(&*spec.command);
+    ASSERT_NE(s, nullptr);
+    EXPECT_EQ(s->agent_id, 5U);
+
+    CommandReply const move = localCommandReply(replyWith(CallVoteCommand{
+        .caller = 1, .proposal = MoveTeamCommand{.agent_id = 6, .team = 2}, .question = "move?"}));
+    EXPECT_EQ(move.lines, std::vector<std::string>{"vote passed: move?"});
+    ASSERT_TRUE(move.command.has_value());
+    auto const* m = std::get_if<MoveTeamCommand>(&*move.command);
+    ASSERT_NE(m, nullptr);
+    EXPECT_EQ(m->agent_id, 6U);
+    EXPECT_EQ(m->team, 2);
+}
+
+TEST(LocalCommandReplyTest, CastVoteIsAnsweredLocallyAndNotQueued) {
+    CommandReply const r =
+        localCommandReply(replyWith(CastVoteCommand{.agent_id = k_ego_agent_id, .yes = false}));
+    EXPECT_EQ(r.lines, std::vector<std::string>{"no vote is running"});
+    EXPECT_FALSE(r.command.has_value());
+}
+
+TEST(LocalCommandReplyTest, AnotherCommandPassesThroughUnchanged) {
+    CommandReply const r = localCommandReply(
+        CommandReply{.lines = {"one", "two"}, .command = ServerCommand{RestartCommand{}}});
+    EXPECT_EQ(r.lines, (std::vector<std::string>{"one", "two"}));
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_TRUE(std::holds_alternative<RestartCommand>(*r.command));
+}
+
+TEST(LocalCommandReplyTest, AReplyWithoutCommandPassesThroughUnchanged) {
+    CommandReply const r =
+        localCommandReply(CommandReply{.lines = {"usage: /map <name>"}, .command = std::nullopt});
+    EXPECT_EQ(r.lines, std::vector<std::string>{"usage: /map <name>"});
+    EXPECT_FALSE(r.command.has_value());
+    CommandReply const empty = localCommandReply(CommandReply{});
+    EXPECT_TRUE(empty.lines.empty());
+    EXPECT_FALSE(empty.command.has_value());
+}
+
+}  // namespace
+}  // namespace unbound
