@@ -157,11 +157,12 @@ struct AgentVitals {
     /// themselves), so every respawned body starts at nullopt -- a new life never inherits a stale
     /// regen gate.
     std::optional<TickPoint> last_damage;
-    /// Time this agent stays overcharged, 0 = not overcharged -- decays by dt each tick in step(),
-    /// which skips ONLY the not-jetting regen line while this is positive (jet/ski-lock drain are
-    /// unaffected) and, while positive at the START of a tick (see `isOvercharged`), makes the arm
-    /// inert for that whole tick. Raised to `k_overcharge_ns` by: a landing shock hit, whether a
-    /// direct hit (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
+    /// Time this agent stays overcharged, 0 = not overcharged -- decays by dt each tick
+    /// (physics/vitals_step.hpp's overchargeAfter); stepEnergy skips ONLY the not-jetting regen
+    /// line while this is positive (jet/ski-lock drain are unaffected) and, while positive at the
+    /// START of a tick (see `isOvercharged`), makes the arm inert for that whole tick. Raised to
+    /// `k_overcharge_ns` by: a landing shock hit, whether a direct hit
+    /// (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
     /// `weapon::PayloadType::k_shock` -- taking the max of itself and `k_overcharge_ns` (never
     /// lowered by a hit); or the agent's OWN dash (`step()`), which raises it to at least the
     /// suit's `dashOverchargeNs()` (never lowering it).
@@ -218,15 +219,16 @@ struct AgentSlots {
 };
 
 /// \brief The utility arm: its item, the loadout weapon behind it, the charge/cooldown the throw
-///   timing runs on and the pouch (physics_world.hpp's stepArm and step()'s refill rule).
+///   timing runs on and the pouch (physics_world.hpp's stepArm, arm_step.hpp's takeArm and
+///   refillPouch).
 struct AgentArm {
     /// What the arm currently holds and would throw; see arm_item.hpp. Set at spawn to
     /// `armItemForWeapon(AgentSpawn::arm_weapon)`; only a flag grab changes it (to `k_flag`), and
     /// a flag release restores `armItemForWeapon(AgentSpawn::arm_weapon)` (physics/flag_step.hpp).
     ArmItem item = ArmItem::k_grenade;
     /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
-    /// step() applies to advance this every tick independently of the slots (the hand weapon
-    /// keeps firing while the arm charges).
+    /// takeArm (arm_step.hpp) applies to advance this every tick independently of the slots (the
+    /// hand weapon keeps firing while the arm charges).
     NanosecondI64 charge_ns = 0 * ns;
     /// The arm's own reload, independent of the slots' cooldowns.
     NanosecondI64 cooldown_remaining = 0 * ns;
@@ -235,8 +237,8 @@ struct AgentArm {
     /// decremented by a launch (stepArm's commit rule requires this > 0 to commit a charge at
     /// all), refilled sequentially by `refill_remaining_ns`.
     std::uint8_t items_ready{};
-    /// Countdown to the next item's refill, 0 = not currently refilling -- see step()'s own
-    /// per-tick refill rule (physics_world.cpp): starts at `armReloadNs(item)` (weapon.hpp) the
+    /// Countdown to the next item's refill, 0 = not currently refilling -- see refillPouch's
+    /// per-tick refill rule (physics/arm_step.hpp): starts at `armReloadNs(item)` (weapon.hpp) the
     /// tick `items_ready < armCapacity(suit_type, item)` and this reads 0; decays by dt otherwise;
     /// reaching 0 both grants the item (`items_ready += 1`) and leaves this at 0, so the very next
     /// tick starts the next refill if the pouch is still short -- n missing items take

@@ -10,6 +10,7 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/agent_drive.hpp"
+#include "src/unbound/physics/arm_step.hpp"
 #include "src/unbound/physics/authored_actions.hpp"
 #include "src/unbound/physics/body_contacts.hpp"
 #include "src/unbound/physics/collision.hpp"
@@ -23,6 +24,7 @@
 #include "src/unbound/physics/rubber_patch.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/ski_step.hpp"
+#include "src/unbound/physics/vitals_step.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
@@ -548,11 +550,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     AuthoredActions authored(std::get_if<std::vector<AgentAction>>(&agent_input.decisions), now,
                              prev.spawn.agent_id);
 
-    // Unwrapped once here, used throughout: velocity/position/energy
-    // aren't quantity-typed yet, so the rest of this function stays in
-    // plain double space.
-    double const dt_seconds = k_physics_tick.numerical_value_in(s);
-
     // Capsule geometry, reused by the column classification, the face-support
     // classification and the push-out sweeps below. position is at the feet; the
     // axis centre is half a body up.
@@ -636,7 +633,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     double const edge_dv_mm_s = ski_hold.edge_change_mm_s;
     Speed const lock_assist_applied = ski_hold.assist_applied;
     Speed const lock_assist_wanted = ski_hold.assist_wanted;
-    Acceleration const lock_thrust = thrustAccel(prev.spawn.suit_type);
 
     JumpTake const jump_take = takeJumps(prev, input, now, held, grounded, keys.thrust, authored);
     bool const jump_rising_edge = jump_take.rising_edge;
@@ -675,79 +671,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const ski_locked_out = ski_end.locked;
     bool const ski_preparing_out = ski_end.preparing;
 
-    std::int32_t new_energy = prev.live.vitals.energy;
-    std::int32_t new_ski_lock_millis = prev.live.body.ski_lock_drain_millis;
-    std::int32_t new_jet_drain_millis = prev.live.body.jet_drain_millis;
-    new_energy -= suit_row.dash_energy_cost * static_cast<std::int32_t>(dashes.size());
-    if (jetting) {
-        // Milli-energy remainder, same reasoning as ski_lock_drain_millis: a naive
-        // static_cast<int32_t>(energyDrainPerSecond() * dt_seconds) truncates toward zero every
-        // tick, so whenever that product is not exactly whole the pool can stall short of exactly
-        // 0 -- and the initiate/continue split above needs a real, reachable zero to end a burn on.
-        new_jet_drain_millis += static_cast<std::int32_t>(
-            std::llround(k_energy_drain_per_second * dt_seconds * 1000.0));
-        std::int32_t const flat_drained = new_jet_drain_millis / 1000;
-        new_jet_drain_millis -= flat_drained * 1000;
-        new_energy -= flat_drained;
-    } else {
-        auto const lock_millis_for = [&](Speed added) {
-            double const share =
-                lock_thrust > 0.0 * (mm / (s * s))
-                    ? (added / (lock_thrust * k_physics_tick)).numerical_value_in(mp_units::one)
-                    : 0.0;
-            return static_cast<std::int32_t>(
-                std::llround(k_energy_drain_per_second * dt_seconds * share * 1000.0));
-        };
-        std::int32_t const lock_tick_millis = lock_millis_for(lock_assist_applied);
-        bool const lock_assist_engaged = lock_millis_for(lock_assist_wanted) > 0;
-        if (!isOvercharged(prev) && !lock_assist_engaged) {
-            new_energy += static_cast<std::int32_t>(suit_row.energy_regen_per_second * dt_seconds);
-        }
-        new_ski_lock_millis += lock_tick_millis;
-        std::int32_t const drained = new_ski_lock_millis / 1000;
-        new_ski_lock_millis -= drained * 1000;
-        new_energy -= drained;
-    }
-    new_energy = std::clamp(new_energy, 0, suit_row.energy);
-
-    // Shield regen: gated by a hard no-damage window, then an exponential
-    // hp/s rate -- see shieldRegenRateHpPerSecond's comment. Clamp in
-    // `double` before narrowing to int32_t: the rate genuinely reaches
-    // astronomically large values a few seconds into the curve, which
-    // would be UB to truncate directly.
-    double new_shield_hp = static_cast<double>(prev.live.vitals.shield);
-    {
-        // No recorded damage yet means the gate has been open since tick 0, so the ramp grows
-        // with the previous tick itself -- same reasoning as stepDeployableShield's own
-        // never-damaged branch (deployable_step.cpp). Pinning this at a constant (i.e. treating
-        // "never damaged" as "damaged exactly k_shield_regen_delay ago, forever") would freeze
-        // seconds_since_gate_opened at 0 on every call: shieldRegenRateHpPerSecond(0) is a small
-        // but nonzero rate whose one-tick delta truncates to 0 under the int32 narrowing below, so
-        // the shield would never leave 0.
-        TickPoint const prev_tick = now - k_physics_tick_ns * ns;
-        bool regen_open = true;
-        double seconds_since_gate_opened = 0.0;
-        if (prev.live.vitals.last_damage.has_value()) {
-            NanosecondI64 const time_since_damage = prev_tick - *prev.live.vitals.last_damage;
-            regen_open = time_since_damage >= k_shield_regen_delay;
-            if (regen_open) {
-                // value_cast to a double rep before asking for seconds: a direct
-                // ns->s read on the int64 rep would be a lossy (truncating) unit
-                // conversion mp-units rejects at compile time.
-                seconds_since_gate_opened =
-                    mp_units::value_cast<double>(time_since_damage - k_shield_regen_delay)
-                        .numerical_value_in(s);
-            }
-        } else {
-            seconds_since_gate_opened =
-                mp_units::value_cast<double>(prev_tick - tickFromNanos(0)).numerical_value_in(s);
-        }
-        if (regen_open) {
-            new_shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * dt_seconds;
-        }
-    }
-    new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(k_shield_max_hitpoints));
-    std::int32_t const new_shield = static_cast<std::int32_t>(new_shield_hp);
+    EnergyTick const energy =
+        stepEnergy(prev, dashes.size(), jetting, lock_assist_applied, lock_assist_wanted);
+    std::int32_t new_energy = energy.energy;
+    std::int32_t const new_shield = stepShield(prev, now);
 
     SlotsTick slots = takeSlotSwitch(prev, input, now, authored);
 
@@ -760,175 +687,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     FireTick const fire = takeFire(prev, input, held, overcharged, melee.locks_weapons, &slots,
                                    authored, &late_energy_spent, &new_energy);
 
-    // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
-    // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.live.arm.item)
-    // countdown; otherwise the running countdown just decays, granting one item back and
-    // resetting to 0 when it reaches 0 (the FOLLOWING tick starts the next countdown if still
-    // short). Computed from `prev`'s own count/timer, ahead of the arm's own commit/launch
-    // decision below, so a launch this same tick decrements the freshly-refilled count, not last
-    // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.live.arm.item`, so a protector
-    // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. The
-    // pouch of a mine loadout (`armCarriesMines`) or a marker loadout instead refills toward
-    // `armCapacity` minus `live_owned_placed_count` -- a placed item still live on
-    // the field counts against the carry capacity exactly like an unspent pouch slot, so the pouch
-    // stops regenerating once carried + placed reaches the loadout's own cap.
-    std::uint8_t new_items_ready = prev.live.arm.items_ready;
-    NanosecondI64 new_refill_remaining = prev.live.arm.refill_remaining_ns;
-    std::uint8_t const full_capacity = armCapacity(prev.spawn.suit_type, prev.live.arm.item);
-    bool const pouch_tied_to_placed = armCarriesMines(prev.live.arm.item, prev.spawn.arm_weapon) ||
-                                      prev.live.arm.item == ArmItem::k_marker_turret;
-    std::uint8_t const refill_capacity =
-        pouch_tied_to_placed
-            ? static_cast<std::uint8_t>(full_capacity > live_owned_placed_count
-                                            ? full_capacity - live_owned_placed_count
-                                            : 0)
-            : full_capacity;
-    if (new_items_ready < refill_capacity) {
-        if (new_refill_remaining <= 0 * ns) {
-            new_refill_remaining = armReloadNs(prev.live.arm.item);
-        } else {
-            new_refill_remaining = std::max<NanosecondI64>(0 * ns, new_refill_remaining - tick_dt);
-            if (new_refill_remaining <= 0 * ns) {
-                new_refill_remaining = 0 * ns;
-                ++new_items_ready;
-            }
-        }
-    } else {
-        new_refill_remaining = 0 * ns;
-    }
-    for (int round = 0; round < fire.railgun_rounds_spent && new_items_ready > 0; ++round) {
-        --new_items_ready;
-    }
-
-    // The arm: an independent second launcher -- spins up on a throw_held press and launches on
-    // release once fully charged, per stepArm, so a hand weapon fired via the block above never
-    // pauses while the arm charges/throws. `release_locked` is melee.locks_weapons: while a
-    // melee swing is out, the charge keeps counting but cannot release, so a release mid-swing
-    // launches on the first tick after instead (E never
-    // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
-    // commits a charge at all). `arm.items_ready` gates the COMMIT (an empty pouch never even
-    // starts charging); the launch itself decrements it just below.
-    // `armUsesThrowKey(prev.live.arm.item)` is false for `k_weapon` (F only selects the arm slot;
-    // the arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
-    // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
-    // (weapon.hpp) read `prev.live.arm.item` the same way `armCapacity`/`armReloadNs` do above --
-    // 0.5s/300ms for a grenade or the protector, 0.5s/1.5s for the grapple (a tap casts once the
-    // charge reaches the spin-up). While a grapple
-    // is flying or attached (`grappleCutGate`), a `throw_held` tick CUTS the rope instead
-    // of charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
-    // never also commit a fresh cast; the tether fields/arm charge/cooldown are reset in `out`
-    // below, and `arm.items_ready` is left untouched (no launch happens on a cut tick, so the
-    // ordinary decrement below never fires).
-    // While overcharged the arm is inert -- a flying or attached rope is cut exactly
-    // like an explicit throw_held cut (`grapple_out` alone is enough, no press needed), and
-    // `arm_held` is forced false so no fresh commit ever starts. Any charge already in progress is
-    // cancelled outright (not merely paused): `arm_charge_input` feeds stepArm a charge of 0 while
-    // overcharged, so with `held` also false it can neither keep counting nor spuriously launch on
-    // release -- the tick overcharge ends, the arm starts a genuinely fresh charge, never resumes
-    // the cancelled one.
-    bool const grapple_out = grappleCutGate(prev);
-    bool cut_requested = input.intents.throw_held;
-    NanosecondI64 cut_lag = 0 * ns;
-    if (authored.applying()) {
-        cut_requested = false;
-        for (AgentAction const* late_cut : authored.takeLate(ActionKind::k_grapple_cut)) {
-            if (authored.admit(late_cut, !held && grapple_out && !cut_requested)) {
-                cut_requested = true;
-                cut_lag = authored.lagOf(late_cut);
-            }
-        }
-        AgentAction const* const in_time_cut = authored.takeInTime(ActionKind::k_grapple_cut);
-        if (authored.admit(in_time_cut,
-                           in_time_cut != nullptr && !held && grapple_out && !cut_requested)) {
-            cut_requested = true;
-            cut_lag = 0 * ns;
-        }
-    }
-    bool const grapple_cut = grapple_out && (cut_requested || overcharged);
-    ActionKind const release_kind = prev.live.arm.item == ArmItem::k_grapple
-                                        ? ActionKind::k_grapple_cast
-                                        : ActionKind::k_arm_release;
-    std::vector<AgentAction const*> const late_arm =
-        authored.takeLate(ActionKind::k_arm_commit, release_kind);
-    AgentAction const* const commit_action = authored.takeInTime(ActionKind::k_arm_commit);
-    AgentAction const* const release_action = authored.takeInTime(release_kind);
-    NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.live.arm.item);
-    NanosecondI64 const arm_spinup_ns = armSpinupNs(prev.live.arm.item);
-    NanosecondI64 arm_charge_input = overcharged ? fromNanos(0) : prev.live.arm.charge_ns;
-    NanosecondI64 arm_cooldown_input = prev.live.arm.cooldown_remaining;
-    std::uint8_t arm_items_input = prev.live.arm.items_ready;
-    bool arm_launched = false;
-    for (AgentAction const* late_arm_action : late_arm) {
-        NanosecondI64 const lag = authored.lagOf(late_arm_action);
-        if (late_arm_action->kind == ActionKind::k_arm_commit) {
-            bool const pouch_ready = !held && !grapple_cut && !overcharged &&
-                                     armUsesThrowKey(prev.live.arm.item) &&
-                                     arm_charge_input == 0 * ns && new_items_ready > 0;
-            if (authored.admit(late_arm_action, pouch_ready)) arm_charge_input = lag;
-            continue;
-        }
-        bool const charged =
-            !held && arm_charge_input > 0 * ns && arm_charge_input + tick_dt >= arm_spinup_ns;
-        if (!authored.admit(late_arm_action, charged)) continue;
-        arm_charge_input = 0 * ns;
-        arm_cooldown_input =
-            std::max<NanosecondI64>(arm_cooldown_input, arm_reload_ns - lag + tick_dt);
-        if (new_items_ready > 0) --new_items_ready;
-        if (arm_items_input > 0) --arm_items_input;
-        arm_launched = true;
-    }
-    bool const throw_key_held =
-        authored.applying() ? !held && (arm_charge_input == 0 * ns ? commit_action != nullptr
-                                                                   : release_action == nullptr)
-                            : input.intents.throw_held;
-    bool const arm_held =
-        !grapple_cut && !overcharged && throw_key_held && armUsesThrowKey(prev.live.arm.item);
-    ArmTick const arm_tick =
-        stepArm(arm_charge_input, arm_cooldown_input, arm_held, melee.locks_weapons,
-                arm_items_input, arm_spinup_ns, arm_reload_ns, tick_dt);
-    bool const arm_committed = arm_charge_input == 0 * ns && arm_tick.charge > 0 * ns;
-    bool const in_time_launch = arm_tick.launch;
-    NanosecondI64 const stepped_arm_cooldown = arm_tick.cooldown;
-    if (in_time_launch && new_items_ready > 0) --new_items_ready;
-    arm_launched = arm_launched || in_time_launch;
-    authored.admit(commit_action, arm_committed);
-    authored.admit(release_action, in_time_launch);
-    bool const arm_launches_grapple = arm_launched && prev.live.arm.item == ArmItem::k_grapple;
-    // The thrown object itself spawns not on the COMMIT tick (arm_tick.launch, which still gates
-    // the arm.items_ready decrement above and the grapple cast below) but on the tick the arm's own
-    // visible throw swing finishes (arm_pose.hpp's ArmPhase::k_throw reaching progress 1, hand at
-    // throwOrigin/release_hand), so the release coincides with the arm reaching the top of
-    // the over-the-shoulder swing. `armMotion`'s own `k_throw` window is
-    // `[reload - k_arm_throw_swing_ns, reload)` of `arm.cooldown_remaining` counting down from
-    // `reload`, so `arm_release_threshold` is `arm.cooldown_remaining`'s value at that window's own
-    // close; catching the tick `cooldown` crosses it (strictly above before, at-or-below after)
-    // finds that instant exactly once per throw, the same "did we cross this tick" idiom
-    // `stepArm`'s own `launch` edge uses. Never true for the grapple (no throw-swing curve or
-    // thrown projectile of its own -- see `arm_launches_grapple` above).
-    // A release this tick is ITSELF suppressed while overcharged, even
-    // though the charge that earned it committed (and paid its pouch slot) on some earlier,
-    // not-yet-overcharged tick -- isOvercharged's own doc lists "no grenade/mine/deployable
-    // throw" without exempting a throw already mid-swing, and for a flag specifically this is
-    // the only thing that stops launchFlag's throw-speed launch from beating
-    // dropFlagsOfOverchargedCarriers to it (both this tick, the throw loop before the drop pass
-    // in stepWorld's own order). On that tick (armThrowRefunded) the cancelled throw is refunded:
-    // the pouch/mine-slot decrement paid at COMMIT time is given back (+1, capped at
-    // `full_capacity`) and `arm.cooldown_remaining` is cleared, so no projectile, deployable or
-    // flag throw spawns, the item is back in the pouch and the arm can commit a fresh charge as
-    // soon as overcharge ends. A cancelled grapple cast or flag throw is never refunded.
-    bool const throw_refunded = armThrowRefunded(prev, stepped_arm_cooldown);
-    bool arm_releases_this_tick = !authored.applying() && armThrowGate(prev, stepped_arm_cooldown);
-    // ISSUE 26-11-03-22 overcharge refund leftovers (late throw after a refund).
-    for (AgentAction const* late_throw : authored.takeLate(ActionKind::k_arm_throw)) {
-        if (authored.admit(late_throw, prev.live.arm.item != ArmItem::k_grapple && !overcharged)) {
-            arm_releases_this_tick = true;
-        }
-    }
-    AgentAction const* const in_time_throw = authored.takeInTime(ActionKind::k_arm_throw);
-    if (authored.admit(in_time_throw,
-                       in_time_throw != nullptr && armThrowGate(prev, stepped_arm_cooldown))) {
-        arm_releases_this_tick = true;
-    }
+    PouchTick const pouch = refillPouch(prev, live_owned_placed_count, fire.railgun_rounds_spent);
+    ArmStep const arm =
+        takeArm(prev, input, held, overcharged, melee.locks_weapons, pouch, authored);
 
     PlayerState out;
     // Identity/bookkeeping the physics never touches but that must survive
@@ -970,8 +731,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.spawn.team_id = prev.spawn.team_id;  // server-owned; the physics never changes it
     out.live.body.grounded = on_ground_out || structure_supported_out || ski_end.bears;
     out.live.body.ski_normal = skiing_out ? toStoredNormal(ski_end.surface.normal) : Vec3<double>{};
-    out.live.body.ski_lock_drain_millis = new_ski_lock_millis;
-    out.live.body.jet_drain_millis = new_jet_drain_millis;
+    out.live.body.ski_lock_drain_millis = energy.ski_lock_drain_millis;
+    out.live.body.jet_drain_millis = energy.jet_drain_millis;
     out.live.body.jetting = jetting;
     out.live.body.jet_thrust_dir =
         jetting
@@ -996,39 +757,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.slots.magazine_rounds = fire.magazine_rounds;
     out.live.slots.magazine_reload_remaining = fire.magazine_reload_remaining;
     out.live.slots.spin_ns = fire.spin;
-    out.live.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
-    out.live.arm.cooldown_remaining =
-        throw_refunded ? fromNanos(0)
-        : grapple_cut  ? std::max<NanosecondI64>(
-                             arm_tick.cooldown,
-                             weapon::describe(weapon::WeaponType::k_grapple).cooldown - cut_lag)
-                       : arm_tick.cooldown;
+    out.live.arm.charge_ns = arm.charge;
+    out.live.arm.cooldown_remaining = arm.cooldown;
     out.live.arm.item = prev.live.arm.item;
     out.spawn.arm_weapon = prev.spawn.arm_weapon;
-    NanosecondI64 const decayed_overcharge =
-        std::max<NanosecondI64>(0 * ns, prev.live.vitals.overcharge_remaining_ns - tick_dt);
-    NanosecondI64 new_overcharge = decayed_overcharge;
-    for (AgentAction const& dash : dashes) {
-        new_overcharge = std::max(new_overcharge,
-                                  dashOverchargeNs(prev.spawn.suit_type) - authored.lagOf(&dash));
-    }
-    out.live.vitals.overcharge_remaining_ns = new_overcharge;
-    out.live.arm.items_ready = throw_refunded
-                                   ? std::min<std::uint8_t>(new_items_ready + 1, full_capacity)
-                                   : new_items_ready;
-    out.live.arm.refill_remaining_ns = new_refill_remaining;
-    out.live.grapple = prev.live.grapple;
-    GrapplePhase const grapple_phase = prev.live.grapple.phase;
-    if (grapple_phase == GrapplePhase::k_flying || grapple_phase == GrapplePhase::k_retracting) {
-        out.live.grapple.remaining_ns =
-            std::max<NanosecondI64>(0 * ns, prev.live.grapple.remaining_ns - tick_dt);
-    }
-    bool const retract_done =
-        grapple_phase == GrapplePhase::k_retracting && out.live.grapple.remaining_ns == 0 * ns;
-    if (grapple_cut || retract_done) {
-        out.live.grapple = AgentGrapple{};
-        out.live.grapple.anchor = prev.live.grapple.anchor;
-    }
+    out.live.vitals.overcharge_remaining_ns = overchargeAfter(prev, dashes, authored);
+    out.live.arm.items_ready = arm.items_ready;
+    out.live.arm.refill_remaining_ns = pouch.refill_remaining;
+    out.live.grapple = carriedGrapple(prev, arm.grapple_cut);
     out.live.melee.swing_remaining_ns = melee.swing;
     out.live.melee.cooldown_remaining = melee.cooldown;
     out.live.melee.swing_yaw = melee.swing_yaw;
@@ -1116,17 +852,17 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         }
         if (slots.manual_reload_started) record(ActionKind::k_reload).slot = slots.current;
         if (fire.requested) record(ActionKind::k_fire).slot = slots.current;
-        if (grapple_out && input.intents.throw_held) record(ActionKind::k_grapple_cut);
-        if (arm_committed) record(ActionKind::k_arm_commit);
-        if (arm_tick.launch) {
-            record(arm_launches_grapple ? ActionKind::k_grapple_cast : ActionKind::k_arm_release);
+        if (arm.grapple_out && input.intents.throw_held) record(ActionKind::k_grapple_cut);
+        if (arm.committed) record(ActionKind::k_arm_commit);
+        if (arm.tick.launch) {
+            record(arm.launches_grapple ? ActionKind::k_grapple_cast : ActionKind::k_arm_release);
         }
-        if (arm_releases_this_tick) record(ActionKind::k_arm_throw);
+        if (arm.releases) record(ActionKind::k_arm_throw);
     }
     output.fire_requested = fire.fired_weapon != weapon::WeaponType::k_none;
     output.fired_weapon = fire.fired_weapon;
-    output.throw_released = arm_releases_this_tick;
-    output.grapple_launched = arm_launches_grapple;
+    output.throw_released = arm.releases;
+    output.grapple_launched = arm.launches_grapple;
     output.melee_committed = melee.commits;
     output.impact_hitpoints =
         held ? 0 : landingHitpoints(suit_row.armor, contacts.removed_speed_squared);
