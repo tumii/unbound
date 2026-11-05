@@ -85,7 +85,9 @@ std::vector<BallisticTilt> const& BallisticTiltCache::update(TickPoint tick,
             distanceMm(*mark, previous->launch.mark) < k_tilt_reuse_mark_mm) {
             Vec3<double> const dv = velocity - previous->velocity_mm_per_s;
             Vec3Point<ExactLength> const muzzle =
-                fireLaunchBasis(agent, previous->launch.aim_point, nextProjectileId(agent)).origin;
+                tickStartLaunchBasis(agent, fireLaunchBasis(agent, previous->launch.aim_point,
+                                                            nextProjectileId(agent)))
+                    .origin;
             reuse = distanceMm(muzzle, previous->launch.muzzle) < k_tilt_reuse_muzzle_mm &&
                     std::hypot(dv.x, dv.y, dv.z) < k_tilt_reuse_velocity_mm_per_s;
         }
