@@ -1219,5 +1219,74 @@ TEST(KeyMapperFovActionsTest, EveryFovLevelHeldProducesTheIdenticalOutputAsNoneH
     EXPECT_TRUE(commandsEqual(with_fov, without_fov));
 }
 
+// --------------------------------------------------------------------------
+// attach_with_ski: the ski key engages attach only together with a held forward.
+// --------------------------------------------------------------------------
+
+bool defaultAttachHeld(std::initializer_list<InputAction> actions,
+                       KeymapSettings const& settings = KeymapSettings{}) {
+    KeyMapper mapper;
+    return mapAt(mapper, with(actions), defaultEgo(), settings, 0).controls.attach_held;
+}
+
+TEST(KeyMapperSkiForwardAttachTest, SkiAloneDoesNotAttach) {
+    EXPECT_FALSE(defaultAttachHeld({InputAction::k_ski}));
+    EXPECT_FALSE(defaultAttachHeld({InputAction::k_ski_down}));
+}
+
+TEST(KeyMapperSkiForwardAttachTest, SkiWithForwardAttaches) {
+    EXPECT_TRUE(defaultAttachHeld({InputAction::k_ski, InputAction::k_move_forward}));
+    EXPECT_TRUE(defaultAttachHeld({InputAction::k_ski_down, InputAction::k_move_forward}));
+}
+
+TEST(KeyMapperSkiForwardAttachTest, SkiWithForwardAndBackStillAttaches) {
+    EXPECT_TRUE(defaultAttachHeld(
+        {InputAction::k_ski, InputAction::k_move_forward, InputAction::k_move_back}));
+}
+
+TEST(KeyMapperSkiForwardAttachTest, ForwardAloneDoesNotAttachByDefault) {
+    EXPECT_FALSE(defaultAttachHeld({InputAction::k_move_forward}));
+}
+
+TEST(KeyMapperSkiForwardAttachTest, TheAttachKeyAloneAttaches) {
+    EXPECT_TRUE(defaultAttachHeld({InputAction::k_attach}));
+}
+
+TEST(KeyMapperSkiForwardAttachTest, WithoutAttachWithSkiSkiAndForwardDoNotAttach) {
+    KeymapSettings settings;
+    settings.attach_with_ski = false;
+    EXPECT_FALSE(defaultAttachHeld({InputAction::k_ski, InputAction::k_move_forward}, settings));
+}
+
+TEST(KeyMapperSkiForwardAttachTest, ToggleTogglesOnForwardPressedWhileSkiIsHeld) {
+    KeyMapper mapper;
+    KeymapSettings const settings = modeWithSki(AttachMode::k_toggle);
+    std::initializer_list<InputAction> const ski = {InputAction::k_ski};
+    std::initializer_list<InputAction> const ski_fwd = {InputAction::k_ski,
+                                                        InputAction::k_move_forward};
+    EgoContext const ego = egoBeside(k_plus_x_normal);
+    EXPECT_FALSE(attachHeldAt(mapper, ski, ego, 0.0, 0, settings));
+    EXPECT_FALSE(attachHeldAt(mapper, ski, ego, 0.0, 10, settings));
+    EXPECT_TRUE(attachHeldAt(mapper, ski_fwd, ego, 0.0, 20, settings)) << "the rising edge";
+    EXPECT_TRUE(attachHeldAt(mapper, ski, ego, 0.0, 30, settings)) << "latched";
+    EXPECT_TRUE(attachHeldAt(mapper, {}, ego, 0.0, 40, settings)) << "latched";
+    EXPECT_FALSE(attachHeldAt(mapper, ski_fwd, ego, 0.0, 50, settings)) << "toggled off";
+    EXPECT_FALSE(attachHeldAt(mapper, ski_fwd, ego, 0.0, 60, settings));
+}
+
+TEST(KeyMapperSkiForwardAttachTest, HoldReleasingForwardWhileAttachedReArmsOnTheNextForwardPress) {
+    KeyMapper mapper;
+    KeymapSettings const settings = modeWithSki(AttachMode::k_hold);
+    std::initializer_list<InputAction> const ski = {InputAction::k_ski};
+    std::initializer_list<InputAction> const ski_fwd = {InputAction::k_ski,
+                                                        InputAction::k_move_forward};
+    ASSERT_TRUE(attachHeldAt(mapper, ski_fwd, attachedBeside(k_plus_x_normal), 0.0, 0, settings));
+    EXPECT_FALSE(attachHeldAt(mapper, ski, attachedBeside(k_plus_x_normal), 0.0, 10, settings));
+    EXPECT_FALSE(attachHeldAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 20, settings))
+        << "the lost lock";
+    EXPECT_TRUE(attachHeldAt(mapper, ski_fwd, egoBeside(k_plus_x_normal), 0.0, 30, settings))
+        << "forward pressed again lifts the block and engages";
+}
+
 }  // namespace
 }  // namespace unbound
