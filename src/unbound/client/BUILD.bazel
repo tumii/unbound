@@ -36,6 +36,17 @@ cc_library(
 )
 
 cc_test(
+    name = "input_lead_test",
+    srcs = ["input_lead_test.cc"],
+    deps = [
+        ":input_lead",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "game_client_test",
     srcs = ["game_client_test.cc"],
     deps = [
