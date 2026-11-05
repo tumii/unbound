@@ -706,6 +706,35 @@ cc_library(
     ],
 )
 
+# publishLiveOrSpooled over a server-role RecordingSession's live buffer.
+cc_test(
+    name = "live_spool_test",
+    srcs = ["live_spool_test.cc"],
+    deps = [
+        ":live_spool",
+        ":local_death",
+        ":session_view",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/net:messages",
+        "//src/unbound/render:api",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/shell:death_cause",
+        "//src/unbound/shell:playback_command",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:bodiless_kind",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The session threads' local-death rules (the death count and
 # cause, the pending suicide request, the kill-cam a death starts). Pure.
 cc_library(
