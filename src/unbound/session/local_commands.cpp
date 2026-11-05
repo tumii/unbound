@@ -1,0 +1,148 @@
+#include "src/unbound/session/local_commands.hpp"
+
+#include <cstddef>
+#include <cstdio>
+#include <exception>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/platform/paths.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/session/command_rules.hpp"
+#include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/session_world.hpp"
+#include "src/unbound/world/team_palette.hpp"
+#include "unbound/state/world.hpp"
+
+namespace unbound {
+
+namespace {
+
+// ISSUE 26-11-05-10 A bot command drained after a /mode in the same batch may seat a bot on a team
+// the new mode lacks
+/// \brief Places `entries` against the server's current world and adds each placed body as a bot
+///   on its entry's team, appending the entry with its new id to the roster.
+void addLocalBots(LocalCommandTarget& target, std::vector<BotEntry> entries) {
+    std::vector<PlayerState> const bodies =
+        spawnBots(*target.active_map, Slice{}, target.constraint, target.bot_rng, entries,
+                  target.spawn_hold, occupiedBy(target.server.state()));
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+        entries[i].agent_id = target.server.addAgent(bodies[i]);
+        if (entries[i].team != 0) {
+            (void)target.server.assignTeam(entries[i].agent_id, entries[i].team);
+        }
+        target.roster.push_back(entries[i]);
+    }
+}
+
+/// \brief Resets the server's world to a bots-only world of the roster on the active map.
+void rebuildLocalWorld(LocalCommandTarget& target, LocalCommandOutcome& outcome) {
+    target.server.resetWorld(
+        *target.active_map,
+        botsOnlyWorld(*target.active_map, target.constraint, target.bot_rng,
+                      resolvedRoster(target.roster, target.mode_rules.team_count),
+                      target.spawn_hold));
+    outcome.world_rebuilt = true;
+}
+
+/// \brief Switches the running rules to `kind` and makes the ego a spectator.
+void changeLocalMode(LocalCommandTarget& target, ModeKind kind, LocalCommandOutcome& outcome) {
+    target.mode_rules =
+        rulesForCommandedMode(kind, target.configured_rules, target.ctf_overtime_min);
+    target.server.setModeRules(target.mode_rules);
+    target.server.assignSpectator(k_ego_agent_id);
+    outcome.mode_changed = true;
+}
+
+}  // namespace
+
+LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerCommand const& command) {
+    LocalCommandOutcome outcome;
+    std::visit(
+        [&](auto const& cmd) {
+            using Command = std::decay_t<decltype(cmd)>;
+            if constexpr (std::is_same_v<Command, ChangeMapCommand>) {
+                try {
+                    GameMap new_map =
+                        loadMap(platform::resolveRuntimePath(mapPathForStem(cmd.stem)));
+                    target.owned_map = std::move(new_map);
+                    target.active_map = &*target.owned_map;
+                    target.loaded_map_name = mapPathForStem(cmd.stem);
+                    if (cmd.mode) changeLocalMode(target, *cmd.mode, outcome);
+                    rebuildLocalWorld(target, outcome);
+                    std::printf("[session] map changed to %s\n", cmd.stem.c_str());
+                } catch (std::exception const& e) {
+                    outcome.lines.push_back("failed to load " + cmd.stem + ": " + e.what());
+                }
+            } else if constexpr (std::is_same_v<Command, RestartCommand>) {
+                rebuildLocalWorld(target, outcome);
+            } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
+                changeLocalMode(target, cmd.kind, outcome);
+                rebuildLocalWorld(target, outcome);
+            } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
+                bool truncated = false;
+                std::size_t const present = target.roster.size();
+                addLocalBots(target, withinBotCap(newBotEntries(cmd), present, &truncated));
+                if (truncated) outcome.lines.push_back(botLimitLine(present));
+            } else if constexpr (std::is_same_v<Command, KickCommand>) {
+                auto const entry = rosterEntry(&target.roster, cmd.agent_id);
+                if (cmd.agent_id != k_ego_agent_id && entry != target.roster.end()) {
+                    target.server.removeAgent(cmd.agent_id);
+                    target.roster.erase(entry);
+                }
+            } else if constexpr (std::is_same_v<Command, SpectateCommand>) {
+                if (cmd.agent_id == k_ego_agent_id) {
+                    target.server.assignSpectator(k_ego_agent_id);
+                    outcome.ego_forced = true;
+                    outcome.ego_watching = true;
+                    outcome.lines.emplace_back("you were moved to spectators");
+                }
+            } else if constexpr (std::is_same_v<Command, MoveTeamCommand>) {
+                auto const entry = rosterEntry(&target.roster, cmd.agent_id);
+                if (entry != target.roster.end()) {
+                    suit::SuitType const suit = entry->suit;
+                    target.roster.erase(entry);
+                    target.server.removeAgent(cmd.agent_id);
+                    addLocalBots(target, {BotEntry{0, cmd.team, suit}});
+                } else if (cmd.agent_id == k_ego_agent_id &&
+                           target.server.assignTeam(k_ego_agent_id, cmd.team)) {
+                    outcome.ego_forced = true;
+                    outcome.ego_watching = false;
+                    outcome.lines.push_back("you were moved to " + teamDisplayName(cmd.team));
+                }
+            } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
+                if (!target.server.forfeit(cmd.agent_id)) {
+                    outcome.lines.emplace_back(k_forfeit_refused_line);
+                }
+            }
+        },
+        command);
+    return outcome;
+}
+
+CommandReply localCommandReply(CommandReply reply) {
+    if (!reply.command) return reply;
+    ServerCommand const& command = *reply.command;
+    if (std::holds_alternative<RecordCommand>(command)) {
+        reply.lines = {"local play does not record"};
+        reply.command.reset();
+    } else if (std::holds_alternative<ReadyCommand>(command) ||
+               std::holds_alternative<ForceReadyCommand>(command)) {
+        reply.lines = {"local play starts without ready"};
+        reply.command.reset();
+    } else if (auto const* call = std::get_if<CallVoteCommand>(&command)) {
+        reply.lines = {"vote passed: " + call->question};
+        ServerCommand proposal = std::visit(
+            [](auto const& proposed) -> ServerCommand { return proposed; }, call->proposal);
+        reply.command = std::move(proposal);
+    } else if (std::holds_alternative<CastVoteCommand>(command)) {
+        reply.lines = {"no vote is running"};
+        reply.command.reset();
+    }
+    return reply;
+}
+
+}  // namespace unbound

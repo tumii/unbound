@@ -747,6 +747,31 @@ cc_library(
     ],
 )
 
+# Local play's server-command executor and its local answers to /record, /ready and votes.
+cc_library(
+    name = "local_commands",
+    srcs = ["local_commands.cpp"],
+    hdrs = ["local_commands.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":command_rules",
+        ":session_feed",
+        ":session_world",
+        "//src/unbound/platform:paths",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:chat_commands",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
+        "//src/unbound/server:server_command",
+        "//src/unbound/world",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
 # Local play's thread main: the in-process authoritative GameServer, optionally rendered through a predicting GameClient over a simulated-ping LoopbackLink.
 cc_library(
     name = "local_session",
