@@ -22,10 +22,33 @@ inline constexpr std::int64_t k_lead_cap_ticks = 20;
 /// \pre sample_ns >= 0.
 [[nodiscard]] double nextRttEwmaNs(double ewma_ns, std::int64_t sample_ns);
 
-/// \brief How many ticks ahead of the newest server tick a client stamps its inputs:
-///   k_initial_lead_ticks while `ewma_ns < 0`; otherwise half the smoothed round trip rounded up
-///   to whole ticks (`(int64(ewma_ns) / 2 + k_physics_tick_ns - 1) / k_physics_tick_ns`), plus
-///   k_lead_margin_ticks, clamped to [k_min_lead_ticks, k_lead_cap_ticks]. Pure.
+/// \brief How old the newest server snapshot is when it arrives, in whole ticks: half the
+///   smoothed round trip, rounded up. 0 while `ewma_ns < 0` (no sample yet), else
+///   `(int64(ewma_ns) / 2 + k_physics_tick_ns - 1) / k_physics_tick_ns` (the integer half of
+///   the truncated round trip, rounded up to whole ticks). Not capped. Pure.
+/// \pre `ewma_ns` is finite and at most 1e18.
+/// \detail Non-decreasing in `ewma_ns`. For a whole number k of ticks, `ewma_ns = 2·k·tick`
+///   gives k, and `2·k·tick + 2` (ns) gives k + 1.
+[[nodiscard]] std::int64_t snapshotAgeTicks(double ewma_ns);
+
+/// \brief How many ticks ahead of the newest server tick a client leads its inputs beyond the
+///   snapshot's age: k_initial_lead_ticks while `ewma_ns < 0`; otherwise
+///   `snapshotAgeTicks(ewma_ns) + k_lead_margin_ticks`, clamped to
+///   [k_min_lead_ticks, k_lead_cap_ticks]. Pure.
 [[nodiscard]] std::int64_t inputLeadTicks(double ewma_ns);
+
+/// \brief How many ticks ahead of the newest received snapshot's tick a networked client stamps
+///   its inputs: `snapshotAgeTicks(ewma_ns) + inputLeadTicks(ewma_ns)`; `k_initial_lead_ticks`
+///   while `ewma_ns < 0`. Pure.
+/// \pre `ewma_ns` is finite and at most 1e18.
+/// \detail The condition it serves: the server applies controls stamped T only when they arrive
+///   before it produces T. The snapshot is about half a round trip old on arrival and the input
+///   needs about the other half, so the stamp must lead the snapshot's tick by the whole round
+///   trip. Let `r = 2 · (int64(ewma_ns) / 2)`, the round trip truncated to whole, even ns. For
+///   `0 <= ewma_ns <= 2·(k_lead_cap_ticks − k_lead_margin_ticks)` ticks, the result times
+///   `k_physics_tick_ns` is at least `r + k_lead_margin_ticks · k_physics_tick_ns`. Up to
+///   `2·k_lead_cap_ticks` ticks it is still at least `r`. Above that it falls short of the round
+///   trip, the regime `k_lead_cap_ticks` calls a broken link. Non-decreasing in `ewma_ns`.
+[[nodiscard]] std::int64_t stampTicksAfterSnapshot(double ewma_ns);
 
 }  // namespace unbound

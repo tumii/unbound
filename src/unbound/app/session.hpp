@@ -428,7 +428,16 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   sends a k_hit_confirm one-shot when the client's shot lands, published as a
 ///   `SessionViewBuilder::setHit` HitConfirmation on receipt, and played as
 ///   hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
-///   the pling otherwise. `identity_buffer` is the live
+///   the pling otherwise.
+///   Every predicted tick's controls are stamped with the tick they produce, and the predicted
+///   tick leads the newest applied snapshot's tick by `stampTicksAfterSnapshot(<the smoothed
+///   round trip of the 500 ms pings>)` (client/input_lead.hpp), set at each adopted Welcome and
+///   floored at each applied snapshot. So behind a link that adds half the round trip in each
+///   direction, the host applies each tick's controls at that tick (`GameHost::lastAppliedInput`
+///   carries them with `controls.tick` equal to the tick produced) once the first round-trip
+///   sample has arrived and the predicted tick has caught up (at most 4 predicted steps per
+///   iteration).
+///   `identity_buffer` is the live
 ///   name/color update channel (IdentityRequest above): a change re-sends k_player_info to the
 ///   host, which re-broadcasts the roster. `SessionView::team_count` is the mode's team_count as
 ///   the server announces it (k_match_state) -- a pure client has no ModeRules of its own, so

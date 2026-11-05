@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -2263,6 +2264,156 @@ TEST(TutorScoreRowTest, IsTheTutorOnTheSpectatorTeamWithEveryCountZero) {
     EXPECT_EQ(row.captures, 0);
     EXPECT_EQ(row.returns, 0);
     EXPECT_EQ(row.score, 0);
+}
+
+/// A host link that adds `k_delay` in each direction: datagrams received from the wrapped
+/// UdpChannel are held for the delay before `receive()` returns them, and every send is held
+/// for the delay before `flush()` passes it on.
+class DelayingChannel final : public Channel {
+   public:
+    using Clock = std::chrono::steady_clock;
+    static constexpr std::chrono::milliseconds k_delay{50};
+
+    explicit DelayingChannel(UdpChannel& inner) : m_inner(inner) {}
+
+    void sendTo(PeerId peer, std::vector<std::byte> payload) override {
+        m_out.push_back({Clock::now() + k_delay, peer, false, std::move(payload)});
+    }
+    void broadcast(std::vector<std::byte> payload) override {
+        m_out.push_back({Clock::now() + k_delay, PeerId::k_none, true, std::move(payload)});
+    }
+    std::vector<Datagram> receive() override {
+        auto const now = Clock::now();
+        for (Datagram& d : m_inner.receive()) m_in.push_back({now + k_delay, std::move(d)});
+        std::vector<Datagram> due;
+        while (!m_in.empty() && m_in.front().due <= now) {
+            due.push_back(std::move(m_in.front().datagram));
+            m_in.erase(m_in.begin());
+        }
+        return due;
+    }
+    void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
+
+    /// Passes on every held send whose delay has elapsed, in send order.
+    void flush() {
+        auto const now = Clock::now();
+        while (!m_out.empty() && m_out.front().due <= now) {
+            Outgoing& o = m_out.front();
+            if (o.all) {
+                m_inner.broadcast(std::move(o.payload));
+            } else {
+                m_inner.sendTo(o.peer, std::move(o.payload));
+            }
+            m_out.erase(m_out.begin());
+        }
+    }
+
+   private:
+    struct Incoming {
+        Clock::time_point due;
+        Datagram datagram;
+    };
+    struct Outgoing {
+        Clock::time_point due;
+        PeerId peer;
+        bool all;
+        std::vector<std::byte> payload;
+    };
+    UdpChannel& m_inner;
+    std::vector<Incoming> m_in;
+    std::vector<Outgoing> m_out;
+};
+
+// Smoke: a REAL runClientThread joins a REAL GameHost whose link adds 50 ms each way, the host
+// paced at one tick per 10 ms of wall time. Once the first round-trip samples are in, the
+// joiner's controls must reach the host before it produces the tick they are stamped for
+// (runClientThread's \detail: the host applies each tick's controls at that tick).
+TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLink) {
+    std::optional<UdpChannel> udp;
+    try {
+        udp.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+    DelayingChannel link(*udp);
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    WorldState const initial_world;  // empty: the joiner is agents[0]
+    GameHost host(
+        map, initial_world, &link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/1, initial_state,
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+
+    constexpr int k_measured_ticks = 200;
+    int on_time = 0;
+    int measured = 0;
+    bool spawned = false;
+    {
+        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+                            &sound_queue, &scene_queue, &map, std::string("test"),
+                            std::string("127.0.0.1"), udp->localPort(), identity,
+                            /*replay_buffer=*/nullptr, replay::Settings{},
+                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+
+        using Clock = std::chrono::steady_clock;
+        auto const period = std::chrono::milliseconds(10);
+        auto const spawn_deadline = Clock::now() + std::chrono::seconds(5);
+        Clock::time_point measure_from{};
+        auto next = Clock::now();
+        while (measured < k_measured_ticks) {
+            std::this_thread::sleep_until(next);
+            next += period;
+            host.poll();
+            host.tick();
+            link.flush();
+            auto const now = Clock::now();
+            if (!spawned) {
+                if (session_view_buffer.read().local.has_body) {
+                    spawned = true;
+                    measure_from = now + std::chrono::seconds(1);
+                } else if (now > spawn_deadline) {
+                    break;
+                }
+                continue;
+            }
+            if (now < measure_from) continue;
+            WorldInput const* applied = host.lastAppliedInput();
+            ++measured;
+            if (applied != nullptr && !applied->agent_inputs.empty() &&
+                applied->agent_inputs[0].controls.tick == host.state().tick) {
+                ++on_time;
+            }
+        }
+    }  // jthread's destructor requests stop and joins
+
+    ASSERT_TRUE(spawned) << "the joiner never spawned behind the delaying link";
+    double const fraction = static_cast<double>(on_time) / k_measured_ticks;
+    RecordProperty("on_time_fraction", std::to_string(fraction));
+    std::cout << "[input-lead] on-time fraction " << fraction << " (" << on_time << "/"
+              << k_measured_ticks << ")\n";
+    EXPECT_GE(fraction, 0.8) << on_time << " of " << k_measured_ticks
+                             << " ticks applied the joiner's controls stamped for that tick";
 }
 
 }  // namespace
