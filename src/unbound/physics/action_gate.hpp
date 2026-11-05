@@ -90,7 +90,7 @@ struct FireGateInputs {
 
 /// \brief The basis a hand-weapon shot of `author` toward `aim_target` leaves from: `origin` =
 ///   `muzzlePoint(author, aim, first_projectile_id & 0xFFFF'FFFF)` rounded to mm, with `aim =
-///   weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author))`; `aim_target`;
+///   weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author), clamp)`; `aim_target`;
 ///   `shooter_velocity` the author's velocity; `yaw`/`pitch` the author's view.
 /// \detail The origin is a point of the box `heldWeaponPose(author, aim)` that every viewer draws
 ///   (the ego with its own aim point, remote viewers through `weaponAimOf` once the tick's look
@@ -103,24 +103,29 @@ struct FireGateInputs {
 ///   origin-to-aim and eye-to-aim lines, on the side opposite the muzzle: a gun held right of the
 ///   eye puts its rounds left of the view ray beyond the aim point. In play the aim point is what
 ///   the crosshair covers, so a round lands where the crosshair is. A producer whose aim point lies
-///   nearer than what the round hits sees the round a fixed angle off its view.
+///   nearer than what the round hits sees the round a fixed angle off its view. `clamp` is the
+///   plane of the world the author acts in; `stepWorld` and the server judge pass
+///   `effectiveConstraint(world).plane`.
 /// \pre `currentWeapon(author)` is a projectile weapon.
 [[nodiscard]] LaunchBasis fireLaunchBasis(PlayerState const& author,
                                           Vec3Point<ExactLength> aim_target,
-                                          std::uint64_t first_projectile_id);
+                                          std::uint64_t first_projectile_id,
+                                          std::optional<Slice> const& clamp = std::nullopt);
 
 /// \brief As `fireLaunchBasis` for a thrown arm projectile: `origin` = `throwOrigin(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis). The decide path and the server judge
 ///   launch from `tickStartLaunchBasis` of it.
 [[nodiscard]] LaunchBasis throwLaunchBasis(PlayerState const& author,
-                                           Vec3Point<ExactLength> aim_target);
+                                           Vec3Point<ExactLength> aim_target,
+                                           std::optional<Slice> const& clamp = std::nullopt);
 
 /// \brief The basis a flag throw of `author` leaves from: `origin` = `throwOrigin(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
 ///   author's velocity, `yaw`/`pitch` the author's view. The decide path and the server judge
 ///   launch from `tickStartLaunchBasis` of it.
 [[nodiscard]] LaunchBasis flagThrowLaunchBasis(PlayerState const& author,
-                                               Vec3Point<ExactLength> aim_target);
+                                               Vec3Point<ExactLength> aim_target,
+                                               std::optional<Slice> const& clamp = std::nullopt);
 
 /// \brief `basis` moved to the start of the tick `author` was just stepped through: `origin`
 ///   becomes `basis.origin + (author.live.body.prev_position - author.live.body.position)`,
@@ -146,7 +151,8 @@ struct FireGateInputs {
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
 ///   author's velocity, `yaw`/`pitch` the author's view.
 [[nodiscard]] LaunchBasis grappleLaunchBasis(PlayerState const& author,
-                                             Vec3Point<ExactLength> aim_target);
+                                             Vec3Point<ExactLength> aim_target,
+                                             std::optional<Slice> const& clamp = std::nullopt);
 
 /// \brief The basis a placement of `kind` by `author` uses: `origin` = `deployPlacement(author,
 ///   aim_target, view_yaw, map, kind)` (the placed centre), `aim_target`, `shooter_velocity` the
@@ -165,12 +171,13 @@ struct FireGateInputs {
 ///   `basis.origin`; velocity = `basis.shooter_velocity` plus the launch speed of the weapon
 ///   (`author.spawn.loadout.weapons[action.slot]` for `k_fire`, `author.spawn.arm_weapon` for
 ///   `k_arm_throw`) along `roundDirection(toLength(basis.origin), weaponAim(author,
-///   toLength(basis.aim_target), aimDirFromYawPitch(basis yaw, basis pitch)))` (yaw/pitch decoded
-///   from their quanta), turned by the pellet pattern: with `f` that direction and `(right_mix,
-///   up_mix) = pelletMix(weapon, pellet_index)`, `normalize(f + right_mix * right + up_mix * up)`,
-///   right = normalize(f x (0, 0, 1)) and up = right x f, or right = (1, 0, 0) and up = (0, 1, 0)
-///   when |f.z| > 0.999; `weapon` that weapon; `spawn_timestamp` = `action.tick`; `id` =
-///   `action.first_projectile_id + pellet_index`; `owner`/`owner_team` the author's id and team.
+///   toLength(basis.aim_target), aimDirFromYawPitch(basis yaw, basis pitch), clamp))` (yaw/pitch
+///   decoded from their quanta), turned by the pellet pattern: with `f` that direction and
+///   `(right_mix, up_mix) = pelletMix(weapon, pellet_index)`, `normalize(f + right_mix * right +
+///   up_mix * up)`, right = normalize(f x (0, 0, 1)) and up = right x f, or right = (1, 0, 0) and
+///   up = (0, 1, 0) when |f.z| > 0.999; `weapon` that weapon; `spawn_timestamp` = `action.tick`;
+///   `id` = `action.first_projectile_id + pellet_index`; `owner`/`owner_team` the author's id and
+///   team.
 /// \detail Degenerate aim -- the aim point within `k_degenerate_aim_from_spawn_mm` of the origin,
 ///   or not ahead of it along the aim frame -- launches along the aim frame (`roundDirection`).
 ///   Every pellet of one action shares `basis.origin`. The stored velocity is that sum rounded to
@@ -183,7 +190,8 @@ struct FireGateInputs {
 ///   `k_arm_throw` (`author.spawn.arm_weapon` flies); `pellet_index` is below that weapon's
 ///   pellets.
 [[nodiscard]] ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
-                                             std::size_t pellet_index);
+                                             std::size_t pellet_index,
+                                             std::optional<Slice> const& clamp = std::nullopt);
 
 /// \brief How many projectiles `action` spawns for `author` (its state after the step that
 ///   performs it): the weapon's `pellets` in `action.slot` for a `k_fire`, 1 for a `k_arm_throw`
@@ -197,7 +205,8 @@ struct FireGateInputs {
 /// \detail An IN-TIME spawn (tick `now`) is judged for plausibility and projectile ids, a LATE
 ///   one (tick before `now`, its plausibility judged when it was queued) for projectile ids only.
 ///   The server origin of an in-time spawn is the basis the decide path derives from the stepped
-///   author with the action's `basis.aim_target`, its view taken from `basis.yaw`/`basis.pitch`:
+///   author with the action's `basis.aim_target`, its view taken from `basis.yaw`/`basis.pitch`,
+///   derived with the plane of `constraint`:
 ///   `tickStartLaunchBasis(stepped author, fireLaunchBasis(...))` (with the action's
 ///   `first_projectile_id`, so the barrel matches) for a fire; for a throw by the arm item it
 ///   holds, `tickStartLaunchBasis(stepped author, flagThrowLaunchBasis(...))`,

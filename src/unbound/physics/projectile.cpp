@@ -1230,26 +1230,30 @@ LaunchBasis basisAt(PlayerState const& state, Vec3<Length> const& origin,
 }  // namespace
 
 LaunchBasis fireLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
-                            std::uint64_t first_projectile_id) {
-    WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
+                            std::uint64_t first_projectile_id, std::optional<Slice> const& clamp) {
+    WeaponAim const aim =
+        weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author), clamp);
     return basisAt(author, muzzlePoint(author, aim, first_projectile_id & 0xFFFF'FFFFULL),
                    aim_target);
 }
 
-LaunchBasis throwLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
-    WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
+LaunchBasis throwLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target,
+                             std::optional<Slice> const& clamp) {
+    WeaponAim const aim =
+        weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author), clamp);
     return basisAt(author, throwOrigin(author, aim.frame), aim_target);
 }
 
 ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,
-                               std::size_t pellet_index) {
+                               std::size_t pellet_index, std::optional<Slice> const& clamp) {
     bool const thrown = action.kind == ActionKind::k_arm_throw;
     weapon::WeaponType const weapon =
         thrown ? author.spawn.arm_weapon : author.spawn.loadout.weapons[action.slot];
     ShotgunPelletMix const mix = pelletMix(weapon, pellet_index);
     WeaponAim const aim = weaponAim(
         author, toLength(action.basis.aim_target),
-        aimDirFromYawPitch(yawFromQuantum(action.basis.yaw), pitchFromQuantum(action.basis.pitch)));
+        aimDirFromYawPitch(yawFromQuantum(action.basis.yaw), pitchFromQuantum(action.basis.pitch)),
+        clamp);
     Vec3<double> const direction = roundDirection(toLength(action.basis.origin), aim);
     ProjectileState out = projectileFromBasis(
         action.basis, direction, launchSpeedMmPerSecond(weapon), mix, weapon, action.tick);

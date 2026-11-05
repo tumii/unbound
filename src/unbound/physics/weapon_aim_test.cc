@@ -768,7 +768,7 @@ TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTar
 
 struct OriginCase {
     std::string name;
-    LaunchBasis (*basis)(PlayerState const&, Vec3Point<ExactLength>);
+    LaunchBasis (*basis)(PlayerState const&, Vec3Point<ExactLength>, std::optional<Slice> const&);
     Vec3<Length> (*origin)(PlayerState const&, Vec3<double> const&);
 };
 
@@ -787,7 +787,7 @@ TEST(ThrowAndCastLaunchBasisTest, OriginIsTheThrowOrGrappleOriginAtTheAimFrame) 
                     // Off the view ray, so the aim frame differs from the view.
                     Vec3Point<ExactLength> const target = roundedPoint(
                         eyePoint(state) + view * d + Vec3<Length>{0.0 * mm, 0.0 * mm, 600.0 * mm});
-                    LaunchBasis const basis = c.basis(state, target);
+                    LaunchBasis const basis = c.basis(state, target, std::nullopt);
                     WeaponAim const aim = weaponAim(state, toLength(target), view);
                     SCOPED_TRACE(c.name + " " + std::string(suit::name(suit)) + " pitch " +
                                  std::to_string(pitch));
