@@ -41,7 +41,6 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
-#include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"

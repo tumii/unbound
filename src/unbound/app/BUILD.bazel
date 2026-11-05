@@ -90,7 +90,6 @@ cc_library(
         "//src/unbound/tutorial:course",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
-        "//src/unbound/platform:socket",
         "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
