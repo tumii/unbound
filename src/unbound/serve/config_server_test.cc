@@ -420,7 +420,8 @@ TEST(ConfigServerTest, PageEmbedsTheInfoPageInAFrame) {
         auto const page = httpRequest(port, "GET", "/");
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find("id=\"info-frame\""), std::string::npos);
-        EXPECT_NE(page->find("/info?embedded"), std::string::npos);
+        EXPECT_NE(page->find("/info?embedded#blog"), std::string::npos)
+            << "the info frame opens the page on its blog";
         auto const plain = httpRequest(port, "GET", "/info");
         auto const embedded = httpRequest(port, "GET", "/info?embedded");
         ASSERT_TRUE(plain.has_value());
@@ -736,14 +737,61 @@ TEST(ConfigServerTest, GetInfoServesTheInfoPage) {
         auto const page = httpRequest(port, "GET", "/info");
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find("text/html; charset=utf-8"), std::string::npos);
-        for (char const* section : {"page-home", "page-gameplay", "page-equipment", "page-engine",
-                                    "page-visuals", "page-story", "page-design", "page-blog"}) {
+        for (char const* section :
+             {"page-home", "page-gameplay", "page-equipment", "page-stats", "page-engine",
+              "page-visuals", "page-story", "page-design", "page-about", "page-blog"}) {
             EXPECT_NE(page->find(section), std::string::npos) << section;
         }
         for (char const* part : {"id=\"weapon-graph-data\"", "class=\"graph-matrix\"",
                                  "class=\"stats compact weapon-table\""}) {
             EXPECT_NE(page->find(part), std::string::npos) << part;
         }
+    });
+}
+
+std::size_t countOf(std::string_view text, std::string_view part) {
+    std::size_t count = 0;
+    for (std::size_t at = text.find(part); at != std::string_view::npos;
+         at = text.find(part, at + part.size())) {
+        ++count;
+    }
+    return count;
+}
+
+// Smoke: the panel's info frame opens the built info page on its blog. GET /info?embedded
+// serves exactly the bytes of the generated info.html (config_server.hpp: one embedded page,
+// the query string ignored), and that page carries the nine tabs, the stats tab's weapon table
+// and the three concept pictures of make_info_page.py's "Page shape".
+TEST(ConfigServerTest, InfoFrameServesTheBuiltPageOnItsBlog) {
+    std::ifstream file("src/unbound/serve/info.html", std::ios::binary);
+    ASSERT_TRUE(file.is_open()) << "info.html is a data file of this test";
+    std::string const built{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    std::string const config_dir = tempConfigDir("config_server_test_info_smoke");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const panel = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(panel.has_value());
+        EXPECT_NE(panel->find("/info?embedded#blog"), std::string::npos);
+        auto const response = httpRequest(port, "GET", "/info?embedded");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const head_end = response->find("\r\n\r\n");
+        ASSERT_NE(head_end, std::string::npos);
+        std::string_view const body = std::string_view(*response).substr(head_end + 4);
+        EXPECT_TRUE(body == built) << "served " << body.size() << " bytes, built " << built.size();
+
+        std::size_t const nav = body.find("<nav class=\"tabs\"");
+        ASSERT_NE(nav, std::string_view::npos);
+        std::string_view const tabs = body.substr(nav, body.find("</nav>", nav) - nav);
+        EXPECT_EQ(countOf(tabs, "data-page=\""), 9U);
+
+        std::size_t const stats = body.find("id=\"page-stats\"");
+        ASSERT_NE(stats, std::string_view::npos);
+        std::size_t const next = body.find("class=\"page\"", stats);
+        std::string_view const stats_page = body.substr(stats, next - stats);
+        EXPECT_NE(stats_page.find("weapon-table"), std::string_view::npos);
+        EXPECT_NE(stats_page.find("<table"), std::string_view::npos);
+
+        EXPECT_EQ(countOf(body, "<figure class=\"concept\""), 3U);
+        EXPECT_EQ(countOf(body, "src=\"data:image/webp;base64,"), 3U);
     });
 }
 

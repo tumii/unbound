@@ -5,6 +5,7 @@ Fixtures are hand-built minimal weapon dicts; SIDEARM_ROWS and LEAD_FAMILIES are
 fixture families wherever a test is not about them, so no test depends on the game's catalogue.
 """
 
+import base64
 import contextlib
 import html.parser
 import io
@@ -397,8 +398,8 @@ class GeneratorFailureTest(unittest.TestCase):
             root = pathlib.Path(tmp)
             (root / 'page.html').write_text('')
             (root / 'timeline.json').write_text('[]')
-            (root / 'logo.hpp').write_text('k_logo_svg = R"SVG(a)SVG"\n'
-                                           'k_logo_word_svg = R"SVG(b)SVG"\n')
+            (root / 'logo.hpp').write_text('k_logo_word_svg = R"SVG(b)SVG"\n'
+                                           'k_logo_mark_svg = R"SVG(c)SVG"\n')
             (root / 'stats.json').write_text(json.dumps(stats([w])))
             argv = ['--template', str(root / 'page.html'),
                     '--timeline', str(root / 'timeline.json'),
@@ -746,7 +747,6 @@ class WeaponTableTest(unittest.TestCase):
 
     def test_the_named_rows_give_their_fixed_reason_last(self):
         for name, reason in (('boom_blaster', 'knockback only, no damage by default'),
-                             ('ball_launcher', 'tutorial weapon, blunt hit only'),
                              ('shock_lance', 'damage follows target energy')):
             self.assertEqual(m.weapon_notes(weapon(name, name)), reason)
             self.assertEqual(m.weapon_notes(weapon(name, name, automatic=True)),
@@ -990,6 +990,224 @@ class WeaponGraphSuitsMarkerTest(unittest.TestCase):
         here = pathlib.Path(__file__).resolve().parent
         template = (here / 'info_page.html').read_text()
         self.assertEqual(template.count('<!--__WEAPON_GRAPH_SUITS__-->'), 1)
+
+
+def hidden_patch(*names):
+    """Patches HIDDEN_WEAPONS to fixture names for one test."""
+    return mock.patch.object(m, 'HIDDEN_WEAPONS', frozenset(names))
+
+
+class PageStatsTest(unittest.TestCase):
+    def fixture(self, *names):
+        return {'global': {'tick_s': TICK_S}, 'suits': suits(),
+                'weapons': [weapon(n) for n in names]}
+
+    def test_without_a_hidden_row_the_result_equals_the_input(self):
+        s = self.fixture('alpha', 'beta')
+        with hidden_patch('dev_tool'):
+            self.assertEqual(m.page_stats(s), s)
+
+    def test_a_hidden_row_is_left_out_and_the_others_keep_their_order(self):
+        s = self.fixture('alpha', 'dev_tool', 'beta', 'gamma')
+        with hidden_patch('dev_tool'):
+            shown = m.page_stats(s)
+        self.assertEqual([w['name'] for w in shown['weapons']], ['alpha', 'beta', 'gamma'])
+
+    def test_only_hidden_rows_give_no_weapons(self):
+        s = self.fixture('dev_tool', 'other_tool')
+        with hidden_patch('dev_tool', 'other_tool'):
+            self.assertEqual(m.page_stats(s)['weapons'], [])
+
+    def test_every_real_hidden_name_is_left_out(self):
+        s = self.fixture('alpha', *sorted(m.HIDDEN_WEAPONS))
+        self.assertEqual([w['name'] for w in m.page_stats(s)['weapons']], ['alpha'])
+
+    def test_the_input_is_unchanged_and_other_keys_are_the_same_objects(self):
+        s = self.fixture('alpha', 'dev_tool')
+        weapons = s['weapons']
+        before = json.loads(json.dumps(s))
+        with hidden_patch('dev_tool'):
+            shown = m.page_stats(s)
+        self.assertEqual(s, before)
+        self.assertIs(s['weapons'], weapons)
+        self.assertEqual(len(weapons), 2)
+        self.assertIsNot(shown, s)
+        self.assertIsNot(shown['weapons'], weapons)
+        self.assertEqual(set(shown), set(s))
+        for key in s:
+            if key != 'weapons':
+                self.assertIs(shown[key], s[key], key)
+
+
+class PictureValuesTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def picture(self, name, data=b'RIFF\x00\xff\x10webp bytes \n\x7f'):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return str(path)
+
+    def test_no_paths_give_no_values(self):
+        self.assertEqual(m.picture_values([]), {})
+
+    def test_one_picture_gives_one_key_named_after_its_upper_cased_stem(self):
+        self.assertEqual(list(m.picture_values([self.picture('story_core.webp')])),
+                         ['PICTURE_STORY_CORE'])
+
+    def test_two_stems_give_two_keys(self):
+        values = m.picture_values([self.picture('one.webp'), self.picture('two_b.webp')])
+        self.assertEqual(set(values), {'PICTURE_ONE', 'PICTURE_TWO_B'})
+
+    def test_the_value_is_a_base64_data_uri_of_the_exact_bytes(self):
+        data = bytes(range(256)) * 70
+        value = m.picture_values([self.picture('x.webp', data)])['PICTURE_X']
+        prefix = 'data:image/webp;base64,'
+        self.assertTrue(value.startswith(prefix))
+        self.assertNotIn('\n', value)
+        rest = value[len(prefix):]
+        self.assertRegex(rest, r'^[A-Za-z0-9+/]*=*$')
+        self.assertEqual(base64.b64decode(rest, validate=True), data)
+
+    def test_a_one_letter_stem_is_accepted(self):
+        self.assertIn('PICTURE_A', m.picture_values([self.picture('a.webp')]))
+
+    def assert_rejected(self, paths, named):
+        with self.assertRaises(ValueError) as caught:
+            m.picture_values(paths)
+        self.assertIn(named, str(caught.exception))
+
+    def test_a_suffix_other_than_webp_raises_naming_the_path(self):
+        for name in ('x.png', 'x.WEBP'):
+            path = self.picture(name)
+            self.assert_rejected([path], path)
+
+    def test_a_stem_outside_the_marker_grammar_raises_naming_the_path(self):
+        for name in ('story1.webp', 'Story.webp', '_x.webp'):
+            path = self.picture(name)
+            self.assert_rejected([path], path)
+
+    def test_a_repeated_stem_raises_naming_the_later_path(self):
+        first, second = self.picture('a/same.webp'), self.picture('b/same.webp')
+        self.assert_rejected([first, second], second)
+
+
+GLOBAL = {'tick_s': TICK_S, 'full_falloff_fraction': 0.5, 'shield': 0,
+          'shield_regen_delay_s': 1, 'jet_energy_per_s': 1, 'jet_ground_effect_range_m': 1,
+          'ski_layer_m': 0.1, 'ski_min_speed_kmh': 10, 'run_top_speed_kmh': 20, 'gravity_m_s2': 10}
+
+
+def full_suits():
+    """suits() with every field the suit table and summaries print, all neutral."""
+    rows = suits()
+    for s in rows:
+        s.update({'mass_kg': 100, 'height_m': 1.8, 'radius_m': 0.3, 'energy': 100,
+                  'energy_regen_per_s': 10, 'dash_energy': 10, 'dash_kmh': 10,
+                  'dash_overcharge_s': 1, 'thrusters': 1, 'thrust_m_s2': 10,
+                  'thrust_to_weight': 1, 'air_drag_relative': 1,
+                  'slots': {'sidearm': 1, 'small': 1, 'medium': 1, 'large': 1}, 'grenades': 1,
+                  'slot_switch_s': 0.1})
+    return rows
+
+
+class MainTest(unittest.TestCase):
+    """main() on a minimal fixture: picture markers, hidden weapon rows and the logo inputs."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self._tmp.name)
+        (self.root / 'timeline.json').write_text('[]')
+        (self.root / 'logo.hpp').write_text('k_logo_word_svg = R"SVG(<svg>word</svg>)SVG"\n'
+                                            'k_logo_mark_svg = R"SVG(<svg>mark</svg>)SVG"\n')
+        (self.root / 'world.md').write_text('# World\n\n## Summary\n\nA world.\n')
+        self.weapons = [CheckGraphDataTest().consistent()]
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_main(self, template, pictures=None):
+        (self.root / 'page.html').write_text(template)
+        (self.root / 'stats.json').write_text(
+            json.dumps({'global': GLOBAL, 'suits': full_suits(), 'weapons': self.weapons}))
+        argv = ['--template', str(self.root / 'page.html'),
+                '--timeline', str(self.root / 'timeline.json'),
+                '--logo-hpp', str(self.root / 'logo.hpp'),
+                '--stats', str(self.root / 'stats.json'),
+                '--design', str(self.root / 'no-sheet.txt'),
+                '--background', str(self.root / 'world.md'),
+                '--out-html', str(self.root / 'out.html'),
+                '--out-hpp', str(self.root / 'out.hpp')]
+        if pictures is not None:
+            argv += ['--pictures', *pictures]
+        errors = io.StringIO()
+        with patched(), contextlib.redirect_stderr(errors):
+            code = m.main(argv)
+        return code, errors.getvalue()
+
+    def output(self):
+        return (self.root / 'out.html').read_text()
+
+    def test_without_pictures_a_valid_fixture_builds(self):
+        code, errors = self.run_main('<p>page</p>')
+        self.assertEqual(code, 0, errors)
+        self.assertIn('<p>page</p>', self.output())
+        self.assertTrue((self.root / 'out.hpp').exists())
+
+    def test_the_logo_markers_take_the_mark_and_the_word_literals(self):
+        code, errors = self.run_main('<!--__LOGO_MARK_SVG__-->|<!--__LOGO_WORD_SVG__-->')
+        self.assertEqual(code, 0, errors)
+        self.assertIn('<svg>mark</svg>|<svg>word</svg>', self.output())
+
+    def test_a_missing_mark_literal_exits_naming_it(self):
+        (self.root / 'logo.hpp').write_text('k_logo_word_svg = R"SVG(<svg/>)SVG"\n')
+        with self.assertRaises(SystemExit) as caught:
+            self.run_main('<p>page</p>')
+        self.assertIn('k_logo_mark_svg', str(caught.exception.code))
+
+    def test_a_picture_without_its_marker_returns_1_naming_the_stem_and_writes_nothing(self):
+        picture = self.root / 'x.webp'
+        picture.write_bytes(b'webp')
+        code, errors = self.run_main('<p>page</p>', [str(picture)])
+        self.assertEqual(code, 1)
+        self.assertIn('picture x has no marker in the template', errors)
+        self.assertFalse((self.root / 'out.html').exists())
+        self.assertFalse((self.root / 'out.hpp').exists())
+
+    def test_a_picture_values_error_returns_1_and_writes_nothing(self):
+        picture = self.root / 'x1.webp'
+        picture.write_bytes(b'webp')
+        code, errors = self.run_main('<img src="<!--__PICTURE_X__-->">', [str(picture)])
+        self.assertEqual(code, 1)
+        self.assertIn(str(picture), errors)
+        self.assertFalse((self.root / 'out.html').exists())
+
+    def test_a_picture_with_its_marker_is_embedded_as_its_data_uri(self):
+        picture = self.root / 'x.webp'
+        picture.write_bytes(b'webp bytes')
+        code, errors = self.run_main('<img src="<!--__PICTURE_X__-->">', [str(picture)])
+        self.assertEqual(code, 0, errors)
+        uri = m.picture_values([str(picture)])['PICTURE_X']
+        self.assertIn(f'<img src="{uri}">', self.output())
+
+    def test_a_hidden_weapon_row_has_no_card_and_no_table_row(self):
+        hidden = weapon('dev_tool_m', 'dev_tool', 'medium', display_name='Dev Tool Zz',
+                        graphed=False)
+        self.weapons.append(hidden)
+        template = ('<!--__WEAPONS_SIZED__--><!--__WEAPON_TABLE__-->'
+                    '<!--__WEAPON_GRAPH_MATRIX__--><!--__WEAPON_GRAPH_DATA__-->')
+        with hidden_patch('dev_tool_m'):
+            code, errors = self.run_main(template)
+        self.assertEqual(code, 0, errors)
+        page = self.output()
+        self.assertIn('steady', page.lower())
+        self.assertNotIn(m.card_slug(hidden), page)
+        self.assertNotIn('Dev Tool Zz', page)
+        self.assertNotIn('dev_tool_m', page)
 
 
 if __name__ == '__main__':

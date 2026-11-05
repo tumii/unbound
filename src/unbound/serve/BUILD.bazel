@@ -68,15 +68,22 @@ genrule(
     tools = ["//tools/info_stats"],
 )
 
-# The info page (GET /info, and standalone as info.html): gameplay, equipment (from
-# :info_stats_json), engine, visuals, story, the original design sheets with their accepted
-# deviations marked, developer blog. --strict fails the build when a deviation note pins no sheet
-# row.
+# The WebP pictures the info page embeds as data: URIs, one marker each by file stem.
+filegroup(
+    name = "info_page_pictures",
+    srcs = glob(["info_page/pictures/*.webp"]),
+)
+
+# The info page (GET /info, and standalone as info.html): home (the logo's shield mark), gameplay,
+# equipment, stats (from :info_stats_json), engine, visuals, story, a 2013 original (the design
+# sheets with their accepted deviations marked), about, developer blog, plus :info_page_pictures.
+# --strict fails the build when a deviation note pins no sheet row.
 genrule(
     name = "info_page",
     srcs = [
         "info_page/info_page.html",
         "info_page/timeline.json",
+        ":info_page_pictures",
         "logo_svg.hpp",
         ":info_stats_json",
         "//docs/background:background_docs",
@@ -93,6 +100,7 @@ genrule(
           " --stats $(location :info_stats_json)" +
           " --design $(locations //guidance:design_docs)" +
           " --background $(locations //docs/background:background_docs)" +
+          " --pictures $(locations :info_page_pictures)" +
           " --out-html $(location info.html)" +
           " --out-hpp $(location info_page_html.hpp)",
     tools = [":make_info_page"],
@@ -130,6 +138,24 @@ py_test(
     ],
     legacy_create_init = False,
     main = "info_page/info_page_table_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The generated page against the generator's "Page shape" contract: tabs, pages, home mark, stats
+# tab, labels, badges, concept art, and no trace of a hidden weapon.
+py_test(
+    name = "info_page_shape_test",
+    srcs = [
+        "info_page/info_page_shape_test.py",
+        "info_page/make_info_page.py",
+    ],
+    data = [
+        "logo_svg.hpp",
+        ":info.html",
+        ":info_stats.json",
+    ],
+    legacy_create_init = False,
+    main = "info_page/info_page_shape_test.py",
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -207,6 +233,7 @@ cc_test(
 cc_test(
     name = "config_server_test",
     srcs = ["config_server_test.cc"],
+    data = [":info.html"],
     tags = ["requires-network"],
     deps = [
         ":first_start",

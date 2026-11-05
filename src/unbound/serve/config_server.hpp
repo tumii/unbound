@@ -106,19 +106,22 @@ struct ModelRenderResult {
 //                                 <svg> with aria-label="unbound"), the page's only <svg> with that
 //                                 label; the full logo (shield and word) is not on the page.
 //                                 `page-info` holds the iframe `info-frame`, whose src becomes
-//                                 "/info?embedded" when the info page is first opened; the page
-//                                 carries that literal text. Player and effect colours have no row
-//                                 outside `player-menu` and `setup-wizard`; both label them "player
-//                                 color" and "effect color", and the page contains no "suit
+//                                 "/info?embedded#blog" when the info page is first opened; the
+//                                 page carries that literal text. Player and effect colours have no
+//                                 row outside `player-menu` and `setup-wizard`; both label them
+//                                 "player color" and "effect color", and the page contains no "suit
 //                                 colour". The tutorial_completed row renders in `form-tutorial`;
 //                                 `btn-play-local`, `btn-play-host` and `btn-play-connect` are
 //                                 disabled until it reads 1.
 //   GET  /info                   (any query string ignored) the info page (embedded HTML,
 //                                 served as text/html;
-//                                 charset=utf-8): landing, gameplay, equipment (suit and
-//                                 weapon stats from the game's tables), engine, visuals,
-//                                 story, the original design sheets with their accepted
-//                                 deviations marked, developer blog. Static: the same bytes as
+//                                 charset=utf-8): pages `page-<name>` for home (the logo's
+//                                 shield mark only), gameplay, equipment (suits and weapons),
+//                                 stats (suit table, damage-over-time viewer and weapon table
+//                                 from the game's tables), engine, visuals, story, design
+//                                 (labelled "a 2013 original": the original design sheets with
+//                                 their accepted deviations marked), about, blog. Static: the
+//                                 same bytes as
 //                                 the build's standalone info.html. The served page reads its
 //                                 own location: when the query string has a parameter named
 //                                 `embedded` (any position, any or no value), its script adds

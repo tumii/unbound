@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Builds the unbound info page: one self-contained HTML file (gameplay, equipment, engine, visuals,
-story, the original design sheets with their accepted deviations, developer blog) and a C++ header
-that embeds it for the config server's GET /info. With a query string containing `embedded`, the
+"""Builds the unbound info page: one self-contained HTML file (home, gameplay, equipment, stats,
+engine, visuals, story, the original design sheets with their accepted deviations, about, developer
+blog) and a C++ header that embeds it for the config server's GET /info. With a query string containing `embedded`, the
 page hides its wordmark; the bytes served are the same.
 
 Inputs:
   --template   info_page.html, the page with its <!--__NAME__--> markers
   --timeline   timeline.json, the developer blog: a list of {date, title, body, tags}
-  --logo-hpp   logo_svg.hpp, whose raw SVG string becomes the landing logo
+  --logo-hpp   logo_svg.hpp, whose shield mark is the home page and whose word mark is the wordmark
   --stats      the JSON printed by //tools/info_stats: {global, suits, weapons} from the game's own
                tables; the equipment tab and every number marker are filled from it
+  --pictures   any number of .webp files; each is embedded as a data: URI at its PICTURE_<STEM>
+               marker
   --design     the design sheets (*.csv) and deviation notes (deviation-*.md), in any order
   --background the background docs (world.md, suit.md, core.md, deep.md, merc.md): the story tab
                quotes each file's `## Summary` verbatim and draws its `## Colours` table as swatches
@@ -21,6 +23,30 @@ A deviation note names its sheet in backticks on its `CSV:` line and pins the ro
 quoted fragment of the row's text (optionally led by `key:` naming the row's first cell) or by
 `column \\`key\\``. `--strict` exits 1 when a note pins no row.
 
+Page shape:
+- `nav.tabs` holds exactly nine links, in this order of data-page: gameplay, equipment, stats,
+  engine, visuals, story, design, about, blog; each href is `#<data-page>`; the design link
+  reads "a 2013 original", every other link reads its data-page; only the blog link carries
+  class `push`.
+- One `section.page` per page, id `page-<name>` for home, gameplay, equipment, stats, engine,
+  visuals, story, design, about, blog; no other element has class `page`.
+- `page-home` holds one `div.home-mark` containing the `k_logo_mark_svg` SVG, and no text.
+- `page-stats` holds, in this order, `stats-suits` (the suit table: `table.stats` whose head
+  row has one column per suit), `stats-damage` (`.graph-viewer` and `script#weapon-graph-data`)
+  and `stats-weapon-table` (`table.weapon-table`). `page-equipment` holds no `table`, no
+  `.graph-viewer` and no `#weapon-graph-data`.
+- The grenade note links `#stats/weapon-table`.
+- `page-design`'s `h2` reads "A 2013 Original".
+- `page-about` holds `section#about-game` with `h3` "About the game" and
+  `section#about-author` with `h3` "About the author", each followed by three `p`.
+- Each of `story-core`, `story-deep`, `story-merc` holds one `figure.concept` with one `img`
+  whose src starts with `data:image/webp;base64,` and whose title is "AI-generated, non-final
+  concept art", and a `figcaption` with the same text.
+- `engine-windows` holds no `.badge`; `engine-browser` holds one `.badge.partial`.
+  `visuals-colours` holds one `.badge.partial` and no `.badge.planned`.
+- No element id or `#equipment/weapon-` link is made from a HIDDEN_WEAPONS row's card slug,
+  and the row's display name appears nowhere on the page.
+
 Every build checks the weapon schedule against the emitted times to kill: a mismatch, or a
 graph-data ValueError, prints its message (for a schedule mismatch naming weapon and suit) to
 stderr and exits 1, writing no output.
@@ -30,6 +56,7 @@ side-by-side sections: each non-empty cell of that row starts a band of columns 
 next one, and every band is rendered as a section of its own.
 """
 import argparse
+import base64
 import csv
 import html
 import json
@@ -286,7 +313,6 @@ def render_design(sheet_paths, deviation_paths, strict):
     return {
         'DESIGN_TOC': '\n'.join(toc),
         'DESIGN_SHEETS': '\n'.join(sections),
-        'SHEET_COUNT': str(len(order)),
     }
 
 
@@ -431,7 +457,7 @@ def grenade_note(weapons):
              if thrown else '')
     cooldown = f'one every {number(rows[0]["cooldown_s"])}&nbsp;s' if rows else ''
     return (f'<p class="dim">Every grenade is {speed}{cooldown}; the payload rows of the '
-            f'<a href="#equipment/weapon-table">weapon table</a> give their numbers.</p>')
+            f'<a href="#stats/weapon-table">weapon table</a> give their numbers.</p>')
 
 
 SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}
@@ -579,6 +605,20 @@ def pattern_ttk(weapon, suit, shield, tick_s):
     return None
 
 
+HIDDEN_WEAPONS = frozenset({'ball_launcher'})
+"""Weapon row names the page never shows: dev tools, not player equipment."""
+
+
+def page_stats(stats):
+    """`stats` as the page shows it: a new dict with the same keys, where 'weapons' is a new list
+    holding the rows of stats['weapons'] whose 'name' is not in HIDDEN_WEAPONS, in input order;
+    every other key maps to the same object as in `stats`. `stats` is not changed. A stats dict
+    without a hidden row gives an equal dict."""
+    shown = dict(stats)
+    shown['weapons'] = [w for w in stats['weapons'] if w['name'] not in HIDDEN_WEAPONS]
+    return shown
+
+
 def check_graph_data(stats):
     """Raises ValueError naming weapon and suit when pattern_ttk of a graphed weapon differs
     from its ttk_s entry by more than tick_s / 2 (a negative ttk_s entry means no time and is
@@ -671,7 +711,6 @@ TABLE_GROUPS = ('melee', 'arm')
 
 
 ABSENT_READOUT_NOTES = {'boom_blaster': 'knockback only, no damage by default',
-                        'ball_launcher': 'tutorial weapon, blunt hit only',
                         'shock_lance': 'damage follows target energy'}
 
 
@@ -682,7 +721,7 @@ def weapon_notes(w):
     arms after (arm_delay_s > 0), bouncy, sticky (with the blast delay when fuse_after_impact_s >
     0), only arm slot (category arm), ignores shield (category melee), then what explains an absent
     readout: the pouch per suit and its refill for a row with pouch_shots, and a fixed reason for
-    boom_blaster, ball_launcher and shock_lance. Impact behaviour has no note."""
+    boom_blaster and shock_lance. Impact behaviour has no note."""
     notes = []
     if w['payload'] == 'shock':
         notes.append('shock')
@@ -863,7 +902,7 @@ def render_timeline(entries):
                    f'<div class="entry"><h4>{esc(entry["title"])}</h4>{tags}{body}</div></li>')
     if current_month is not None:
         out.append('</ol>')
-    return {'TIMELINE': '\n'.join(out), 'MILESTONE_COUNT': str(len(entries))}
+    return {'TIMELINE': '\n'.join(out)}
 
 
 def md_inline_html(text):
@@ -925,6 +964,29 @@ def render_background(paths):
     return values
 
 
+def picture_values(paths):
+    """The template values of the page's pictures, one per path: key `PICTURE_<STEM>` with STEM
+    the file stem upper-cased (`story_core.webp` -> `PICTURE_STORY_CORE`), value
+    `data:image/webp;base64,` followed by the file's bytes in standard base64 (RFC 4648 alphabet,
+    `=` padding, no line breaks). An empty `paths` gives {}.
+    Raises ValueError naming the path when its suffix is not `.webp`, when its stem does not
+    match `[a-z][a-z_]*` (the marker grammar `<!--__[A-Z_]+__-->` has no digits), or when its
+    stem repeats the stem of an earlier path."""
+    values = {}
+    for path in paths:
+        file = pathlib.Path(path)
+        if file.suffix != '.webp':
+            raise ValueError(f'{path}: a picture must be a .webp file')
+        if not re.fullmatch(r'[a-z][a-z_]*', file.stem):
+            raise ValueError(f'{path}: a picture stem must match [a-z][a-z_]*')
+        key = f'PICTURE_{file.stem.upper()}'
+        if key in values:
+            raise ValueError(f'{path}: repeats the stem of an earlier picture')
+        values[key] = ('data:image/webp;base64,'
+                       + base64.b64encode(file.read_bytes()).decode('ascii'))
+    return values
+
+
 def logo_svg(hpp_path, name):
     text = pathlib.Path(hpp_path).read_text(encoding='utf-8')
     match = re.search(re.escape(name) + r' =\s*R"SVG\((.*?)\)SVG"', text, re.S)
@@ -952,8 +1014,8 @@ def header(page):
     return ('// Generated by make_info_page.py at build time -- do not edit.\n'
             '#pragma once\n\n'
             'namespace unbound {\n\n'
-            '/// \\brief The info page (gameplay, equipment, engine, visuals, story, the original\n'
-            '///   design sheets with their accepted deviations, developer blog) as one\n'
+            '/// \\brief The info page (home, gameplay, equipment, stats, engine, visuals, story, the\n'
+            '///   original design sheets with their accepted deviations, about, developer blog) as one\n'
             '///   self-contained HTML document.\n'
             f'inline constexpr char const* k_info_page_html = R"{RAW_DELIMITER}({page}'
             f'){RAW_DELIMITER}";\n\n'
@@ -966,13 +1028,20 @@ def build(args):
     stats = json.loads(pathlib.Path(args.stats).read_text(encoding='utf-8'))
     sheets = [p for p in args.design if p.endswith('.csv')]
     notes = [p for p in args.design if pathlib.Path(p).name.startswith('deviation-')]
-    values = {'LOGO_SVG': logo_svg(args.logo_hpp, 'k_logo_svg'),
+    values = {'LOGO_MARK_SVG': logo_svg(args.logo_hpp, 'k_logo_mark_svg'),
               'LOGO_WORD_SVG': logo_svg(args.logo_hpp, 'k_logo_word_svg')}
+    stats = page_stats(stats)
+    pictures = picture_values(args.pictures)
+    for key in pictures:
+        if f'<!--__{key}__-->' not in template:
+            stem = key[len('PICTURE_'):].lower()
+            raise ValueError(f'picture {stem} has no marker in the template')
     check_graph_data(stats)
     values.update(render_stats(stats))
     values.update(render_design(sheets, notes, args.strict))
     values.update(render_timeline(timeline))
     values.update(render_background(args.background))
+    values.update(pictures)
     return fill(template, values)
 
 
@@ -981,7 +1050,15 @@ def main(argv=None):
     outputs. Returns 0; returns 1 with the message on stderr and no output written when `build`
     raises ValueError: a schedule or graph-data error (naming weapon and suit for a schedule
     mismatch), a background doc without a summary or with a malformed colour row, or a
-    `--strict` failure raised that way."""
+    `--strict` failure raised that way.
+    `--pictures` takes any number of `.webp` paths (none when absent); each becomes the
+    value of its `PICTURE_<STEM>` marker (picture_values). A picture whose marker does not occur in
+    the template raises ValueError "picture <stem> has no marker in the template", so main returns
+    1 with that message on stderr and writes no output; so does every error picture_values
+    raises. The weapon rows are page_stats of --stats before anything is rendered or checked, so
+    no card, table row or graph entry exists for a HIDDEN_WEAPONS row. The logo inputs are
+    `k_logo_mark_svg` (the home page) and `k_logo_word_svg` (the wordmark) of --logo-hpp; a
+    missing literal exits with a message naming it."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--template', required=True)
     parser.add_argument('--timeline', required=True)
@@ -989,6 +1066,7 @@ def main(argv=None):
     parser.add_argument('--stats', required=True)
     parser.add_argument('--design', nargs='+', required=True)
     parser.add_argument('--background', nargs='+', required=True)
+    parser.add_argument('--pictures', nargs='*', default=[])
     parser.add_argument('--out-html')
     parser.add_argument('--out-hpp')
     parser.add_argument('--strict', action='store_true')

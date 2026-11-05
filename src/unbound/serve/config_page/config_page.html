@@ -2425,7 +2425,7 @@ function showPage(section, page) {
   if (page === 'model') openModelTab();
   if (page === 'info') {
     const frame = document.getElementById('info-frame');
-    if (!frame.getAttribute('src')) frame.src = '/info?embedded';
+    if (!frame.getAttribute('src')) frame.src = '/info?embedded#blog';
     sizeInfoFrame();
   }
 }
