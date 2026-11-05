@@ -6,8 +6,8 @@
 
 #include "src/unbound/app/agent_path_cache.hpp"
 #include "src/unbound/app/ballistic_tilt.hpp"
-#include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/world_overlays.hpp"
+#include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/sync/background_worker.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
