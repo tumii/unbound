@@ -134,6 +134,9 @@ class StressClient {
         k_jump,
     };
 
+    /// \brief The next tick's controls. Stamped `m_server_tick_ns` (the newest snapshot, already
+    ///   half a smoothed round trip old when it arrived) plus the ticks since that snapshot, plus
+    ///   that age in whole ticks (0 before the first pong), plus `inputLeadTicks(m_rtt_ewma_ns)`.
     PlayerInputState buildInput();
     void sendHello();
     void sendSpawnRequest();
