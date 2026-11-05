@@ -69,6 +69,7 @@ cc_library(
     name = "sim",
     srcs = [
         "action_gate.cpp",
+        "body_contacts.cpp",
         "ballistic_aim.cpp",
         "collision.cpp",
         "deployable_step.cpp",
@@ -93,6 +94,7 @@ cc_library(
     ],
     hdrs = [
         "action_gate.hpp",
+        "body_contacts.hpp",
         "ballistic_aim.hpp",
         "deployable_step.hpp",
         "flag_hit_volume.hpp",
