@@ -213,16 +213,17 @@ std::optional<BallisticLaunch> ballisticLaunch(std::span<PlayerState const> agen
     Vec3<Speed> const shooter_velocity{author.live.body.velocity};
     Speed const launch_speed = launchSpeedMmPerSecond(weapon) * mm / s;
 
-    Vec3<Length> const first_origin =
-        toLength(fireLaunchBasis(author, mark, first_projectile_id).origin);
+    Vec3<Length> const first_origin = toLength(
+        tickStartLaunchBasis(author, fireLaunchBasis(author, mark, first_projectile_id)).origin);
     if (horizontalDistanceMm(first_origin, mark_length) < 1.0) return std::nullopt;
     Vec3<double> const first_direction = ballisticLaunchDirection(
         first_origin, mark_length, shooter_velocity, launch_speed, body, k_ballistic_max_ticks);
     Vec3Point<ExactLength> const first_target =
         aimPointAlong(first_origin, first_direction, mark_length);
 
-    Vec3<Length> const second_origin =
-        toLength(fireLaunchBasis(author, first_target, first_projectile_id).origin);
+    Vec3<Length> const second_origin = toLength(
+        tickStartLaunchBasis(author, fireLaunchBasis(author, first_target, first_projectile_id))
+            .origin);
     if (horizontalDistanceMm(second_origin, mark_length) < 1.0) return std::nullopt;
     Vec3<double> const second_direction = ballisticLaunchDirection(
         second_origin, mark_length, shooter_velocity, launch_speed, body, k_ballistic_max_ticks);

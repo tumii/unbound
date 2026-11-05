@@ -336,6 +336,35 @@ cc_test(
     ],
 )
 
+# Smoke: a joiner firing while jetting sideways predicts the host's rounds at the first shared tick.
+cc_test(
+    name = "moving_fire_smoke_test",
+    srcs = ["moving_fire_smoke_test.cc"],
+    deps = [
+        ":messages",
+        ":net",
+        ":reliable_stream",
+        "//src/unbound/client:game_client",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:snapshot_receiver",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The k_actions, k_action_verdicts and k_agent_loadouts codecs.
 cc_test(
     name = "action_messages_test",

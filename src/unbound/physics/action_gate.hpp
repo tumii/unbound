@@ -96,22 +96,51 @@ struct FireGateInputs {
 ///   (the ego with its own aim point, remote viewers through `weaponAimOf` once the tick's look
 ///   carries the same aim point), within the 1 mm rounding. For a two-muzzle weapon the low half
 ///   of `first_projectile_id` (the author's spawn count before the shot) picks the barrel
-///   (`muzzleIndexForShot`).
+///   (`muzzleIndexForShot`). The decide path and the server judge launch from
+///   `tickStartLaunchBasis(author, fireLaunchBasis(...))`. A round flies from its origin toward
+///   `aim_target` (`roundDirection`). So, for a still author and a round no force bends, it crosses
+///   the eye's view ray at the aim point. Past the aim point it keeps the angle between the
+///   origin-to-aim and eye-to-aim lines, on the side opposite the muzzle: a gun held right of the
+///   eye puts its rounds left of the view ray beyond the aim point. In play the aim point is what
+///   the crosshair covers, so a round lands where the crosshair is. A producer whose aim point lies
+///   nearer than what the round hits sees the round a fixed angle off its view.
 /// \pre `currentWeapon(author)` is a projectile weapon.
 [[nodiscard]] LaunchBasis fireLaunchBasis(PlayerState const& author,
                                           Vec3Point<ExactLength> aim_target,
                                           std::uint64_t first_projectile_id);
 
 /// \brief As `fireLaunchBasis` for a thrown arm projectile: `origin` = `throwOrigin(author,
-///   aim.frame)` rounded to mm (aim as in fireLaunchBasis).
+///   aim.frame)` rounded to mm (aim as in fireLaunchBasis). The decide path and the server judge
+///   launch from `tickStartLaunchBasis` of it.
 [[nodiscard]] LaunchBasis throwLaunchBasis(PlayerState const& author,
                                            Vec3Point<ExactLength> aim_target);
 
 /// \brief The basis a flag throw of `author` leaves from: `origin` = `throwOrigin(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
-///   author's velocity, `yaw`/`pitch` the author's view.
+///   author's velocity, `yaw`/`pitch` the author's view. The decide path and the server judge
+///   launch from `tickStartLaunchBasis` of it.
 [[nodiscard]] LaunchBasis flagThrowLaunchBasis(PlayerState const& author,
                                                Vec3Point<ExactLength> aim_target);
+
+/// \brief `basis` moved to the start of the tick `author` was just stepped through: `origin`
+///   becomes `basis.origin + (author.live.body.prev_position - author.live.body.position)`,
+///   exact in whole mm; `aim_target`, `shooter_velocity`, `yaw` and `pitch` are returned as given.
+/// \pre `author` is the state step() produced this tick, so `author.live.body.prev_position` is
+///   the position it started the tick at (step() sets it; a hand-built state must set it too).
+///   The formula is applied to every state; no input is undefined.
+/// \detail Reads only `author.live.body.position` and `author.live.body.prev_position`. A still
+///   author (`prev_position == position`) gets `basis` back unchanged. The pose points the launch
+///   bases start from (`fireLaunchBasis`' muzzle, `throwLaunchBasis`' and `flagThrowLaunchBasis`'
+///   throw origin) belong to the post-step pose and translate with the body. Every renderer draws
+///   an agent at `lerp(prev_position, position, f)` with the tick's look and its aim point moved
+///   by the same offset (shell/frame_scene.hpp `buildFrameScene`). So at `f = 0` the drawn point is
+///   the post-step point plus `prev_position - position`, which is this origin within the 1 mm
+///   rounding of the pose point. A spawn takes its first `stepProjectile` in the tick it is
+///   created, so a round launched from this origin has its `prev_position`, at the tick it first
+///   appears, on the point drawn at `f = 0`. The decide path (`stepWorld`), the server judge
+///   (`stepAuthored`, `checkAuthoredActions`) and `ballisticLaunch` launch fires, projectile throws
+///   and flag throws from this. Grapple casts and placements do not. Pure.
+[[nodiscard]] LaunchBasis tickStartLaunchBasis(PlayerState const& author, LaunchBasis basis);
 
 /// \brief The basis a grapple cast of `author` leaves from: `origin` = `grappleMuzzlePoint(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
@@ -169,14 +198,16 @@ struct FireGateInputs {
 ///   one (tick before `now`, its plausibility judged when it was queued) for projectile ids only.
 ///   The server origin of an in-time spawn is the basis the decide path derives from the stepped
 ///   author with the action's `basis.aim_target`, its view taken from `basis.yaw`/`basis.pitch`:
-///   `fireLaunchBasis` (with the action's `first_projectile_id`, so the barrel matches) for a fire,
-///   `flagThrowLaunchBasis`/`placementLaunchBasis` (yaw `basis.yaw`)/`throwLaunchBasis` for a throw
-///   by the arm item it holds, `grappleLaunchBasis` for a cast. Refused: `k_implausible_origin`
-///   when `basis.origin` lies farther than `k_action_origin_tolerance_mm` from it;
-///   `k_implausible_velocity` when `basis.shooter_velocity` differs from the stepped velocity by
-///   more than `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a projectile
-///   spawn's (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high half
-///   other than the author's `agent_id` or a low half below the running spawn count (the
+///   `tickStartLaunchBasis(stepped author, fireLaunchBasis(...))` (with the action's
+///   `first_projectile_id`, so the barrel matches) for a fire; for a throw by the arm item it
+///   holds, `tickStartLaunchBasis(stepped author, flagThrowLaunchBasis(...))`,
+///   `placementLaunchBasis` (yaw `basis.yaw`, not moved) or `tickStartLaunchBasis(stepped author,
+///   throwLaunchBasis(...))`; `grappleLaunchBasis` (not moved) for a cast. Refused:
+///   `k_implausible_origin` when `basis.origin` lies farther than `k_action_origin_tolerance_mm`
+///   from it; `k_implausible_velocity` when `basis.shooter_velocity` differs from the stepped
+///   velocity by more than `k_action_shooter_velocity_tolerance`; `k_bad_projectile_id` when a
+///   projectile spawn's (`roundsSpawnedBy` > 0), late or in time, `first_projectile_id` has a high
+///   half other than the author's `agent_id` or a low half below the running spawn count (the
 ///   start-of-tick `prev.live.projectiles_spawned`, then `low half + rounds` of each earlier judged
 ///   spawn of this tick) -- a late spawn whose ids a later spawn already used is refused. A
 ///   refused spawn is dropped from the list and the step rerun without it, so it has no effect;

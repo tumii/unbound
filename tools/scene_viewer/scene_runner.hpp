@@ -24,7 +24,9 @@
 namespace unbound::tools {
 
 /// \brief How far from an agent's eye the synthesized aim_target sits on the scripted look ray when
-///   no `k_aim_at` action applies.
+///   no `k_aim_at` action applies. Rounds converge on this point and cross the look ray there, so
+///   in a scene picture taken past 10 m a right-hand gun's rounds sit a fixed angle left of the
+///   frame centre (and above it, for a muzzle below the eye); `fireLaunchBasis` states the rule.
 inline constexpr double k_aim_distance_mm = 10'000.0;
 
 /// \brief The directory scene tools read config from: `UNBOUND_CONFIG_DIR` when set and non-empty,

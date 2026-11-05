@@ -107,7 +107,7 @@ struct BallisticLaunch {
     double elevation_rad = 0.0;
     /// The mark `Q` the launch aims onto (`ballisticMark`).
     Vec3Point<ExactLength> mark;
-    /// The second-pass muzzle `O2`, whole mm.
+    /// The second-pass muzzle `O2` (at the tick's start, `tickStartLaunchBasis`), whole mm.
     Vec3Point<ExactLength> muzzle;
 };
 
@@ -136,15 +136,15 @@ struct BallisticLaunch {
 ///   ray's `end`, raised by the radius of the weapon's projectile body when the ray ended on a
 ///   solid (not when on an agent), each component rounded to whole mm. Then, with `v =
 ///   author.live.body.velocity`, the weapon's launch speed and body, and `k_ballistic_max_ticks`:
-///   `O1 = fireLaunchBasis(author, Q, first_projectile_id).origin`, `d1 =
-///   ballisticLaunchDirection(O1, Q, v, ...)`, `T1 = O1 + d1 * |Q - O1|` rounded to mm; `O2 =
-///   fireLaunchBasis(author, T1, first_projectile_id).origin`, `d2 = ballisticLaunchDirection(O2,
-///   Q, v, ...)`, and `aim_point = O2 + d2 * |Q - O2|` rounded to mm, `elevation_rad = asin(d2.z)`.
-///   (Two passes because the muzzle moves with the aim.) So a shot launched from `O2` toward
-///   `aim_point` leaves along `d2` and, in free flight, passes through `Q` on the low arc, or comes
-///   nearest to it when `Q` is out of reach. The laser ray is the one the drawn beam uses, so the
-///   mark is where the player sees the beam end. `mark` is `Q` (`ballisticMark`) and `muzzle` is
-///   `O2`. Pure; costs up to two full solves.
+///   `O1 = tickStartLaunchBasis(author, fireLaunchBasis(author, Q, first_projectile_id)).origin`,
+///   `d1 = ballisticLaunchDirection(O1, Q, v, ...)`, `T1 = O1 + d1 * |Q - O1|` rounded to mm; `O2 =
+///   tickStartLaunchBasis(author, fireLaunchBasis(author, T1, first_projectile_id)).origin`, `d2 =
+///   ballisticLaunchDirection(O2, Q, v, ...)`, and `aim_point = O2 + d2 * |Q - O2|` rounded to mm,
+///   `elevation_rad = asin(d2.z)`. (Two passes because the muzzle moves with the aim.) So a shot
+///   launched from `O2` toward `aim_point` leaves along `d2` and, in free flight, passes through
+///   `Q` on the low arc, or comes nearest to it when `Q` is out of reach. The laser ray is the one
+///   the drawn beam uses, so the mark is where the player sees the beam end. `mark` is `Q`
+///   (`ballisticMark`) and `muzzle` is `O2`. Pure; costs up to two full solves.
 [[nodiscard]] std::optional<BallisticLaunch> ballisticLaunch(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& author, std::uint8_t slot, std::uint64_t first_projectile_id);
@@ -153,8 +153,9 @@ struct BallisticLaunch {
 ///   `ballisticLaunch(agents, map, constraint, author, slot, first_projectile_id)->aim_point` when
 ///   that has a value, else `aim_target` unchanged.
 /// \pre as `ballisticLaunch`.
-/// \detail The shot's real origin is `fireLaunchBasis(author, result, first_projectile_id).origin`,
-///   a third muzzle point near `O2`, so the real flight passes the mark only approximately. Pure.
+/// \detail The shot's real origin is `tickStartLaunchBasis(author, fireLaunchBasis(author, result,
+///   first_projectile_id)).origin`, a third muzzle point near `O2`, so the real flight passes the
+///   mark only approximately. Pure.
 [[nodiscard]] Vec3Point<ExactLength> ballisticAimTarget(
     std::span<PlayerState const> agents, GameMap const& map, MovementConstraint const& constraint,
     PlayerState const& author, std::uint8_t slot, Vec3Point<ExactLength> aim_target,

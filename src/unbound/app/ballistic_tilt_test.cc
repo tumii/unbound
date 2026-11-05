@@ -365,6 +365,50 @@ TEST(BallisticTiltCacheTest, ASmallMoveReusesTheStoredSolveButReportsTheFeetNow)
     EXPECT_DOUBLE_EQ(second[0].agent_position_mm.y, asMm(p1.live.body.position).y);
 }
 
+// The reuse check compares tick-start muzzles: a body that moved 30 mm this tick (mark within its
+// tolerance, post-step muzzle beyond it) keeps its tick-start muzzle where the stored solve's was,
+// so the stored solve is reused; the same 30 mm shift of a still body moves the tick-start muzzle
+// past the tolerance, so it solves afresh.
+constexpr std::int64_t k_between_tolerances_mm = 30;
+static_assert(k_between_tolerances_mm > k_tilt_reuse_muzzle_mm &&
+              k_between_tolerances_mm < k_tilt_reuse_mark_mm);
+
+TEST(BallisticTiltCacheTest, AMovingBodyWhoseTickStartMuzzleStayedReusesTheStoredSolve) {
+    GameMap const map = wideFlatFloor();
+    PlayerState const p0 = mortarHeavy();
+    PlayerState p1 = shiftedSideways(p0, k_between_tolerances_mm);
+    p1.live.body.prev_position = p0.live.body.position;
+    BallisticTiltCache cache;
+    TickPoint const t0 = tickFromNanos(0);
+    std::vector<BallisticTilt> const first =
+        cache.update(t0, std::vector<PlayerState>{p0}, map, freeHeading());
+    ASSERT_EQ(first.size(), 1U);
+    ASSERT_NE(freshTilt(p1, map).aim_point_mm.y, first[0].aim_point_mm.y)
+        << "fixture: the fresh solve must differ for the reuse to be observable";
+    std::vector<BallisticTilt> const second =
+        cache.update(t0 + k_physics_tick_ns * ns, std::vector<PlayerState>{p1}, map, freeHeading());
+    ASSERT_EQ(second.size(), 1U);
+    expectSameSolve(second[0], first[0]);
+    EXPECT_DOUBLE_EQ(second[0].agent_position_mm.y, asMm(p1.live.body.position).y);
+}
+
+TEST(BallisticTiltCacheTest, AStillBodyShiftedPastTheMuzzleToleranceSolvesAfresh) {
+    GameMap const map = wideFlatFloor();
+    PlayerState const p0 = mortarHeavy();
+    PlayerState const p1 = shiftedSideways(p0, k_between_tolerances_mm);
+    BallisticTiltCache cache;
+    TickPoint const t0 = tickFromNanos(0);
+    std::vector<BallisticTilt> const first =
+        cache.update(t0, std::vector<PlayerState>{p0}, map, freeHeading());
+    ASSERT_EQ(first.size(), 1U);
+    BallisticTilt const fresh = freshTilt(p1, map);
+    ASSERT_NE(fresh.aim_point_mm.y, first[0].aim_point_mm.y);
+    std::vector<BallisticTilt> const second =
+        cache.update(t0 + k_physics_tick_ns * ns, std::vector<PlayerState>{p1}, map, freeHeading());
+    ASSERT_EQ(second.size(), 1U);
+    expectSameSolve(second[0], fresh);
+}
+
 TEST(BallisticTiltCacheTest, AMoveBeyondTheTolerancesSolvesAfresh) {
     GameMap const map = wideFlatFloor();
     PlayerState const p0 = mortarHeavy();

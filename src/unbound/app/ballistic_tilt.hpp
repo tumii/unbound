@@ -70,10 +70,12 @@ class BallisticTiltCache {
     ///   `ballisticMark(agents, map, constraint, agent, agent.live.slots.current)` gets no entry
     ///   (and its stored solve is dropped). An agent with a mark `Q` reuses its stored solve `L`
     ///   (from the last `update` that listed it) when all of: the current weapon is the one `L` was
-    ///   solved for; `|Q - L.mark| < k_tilt_reuse_mark_mm`; `|fireLaunchBasis(agent, L.aim_point,
-    ///   next id).origin - L.muzzle| < k_tilt_reuse_muzzle_mm`; and the body velocity differs by
-    ///   less than `k_tilt_reuse_velocity_mm_per_s` from the one `L` was solved with. Otherwise it
-    ///   solves `drawnBallisticLaunch` afresh (no entry when that is `nullopt`). Each entry is
+    ///   solved for; `|Q - L.mark| < k_tilt_reuse_mark_mm`; `|tickStartLaunchBasis(agent,
+    ///   fireLaunchBasis(agent, L.aim_point, next id)).origin - L.muzzle| < k_tilt_reuse_muzzle_mm`
+    ///   (`L.muzzle` is `ballisticLaunch`'s tick-start `O2`, so like is compared with like); and
+    ///   the body velocity differs by less than `k_tilt_reuse_velocity_mm_per_s` from the one `L`
+    ///   was solved with. Otherwise it solves `drawnBallisticLaunch` afresh (no entry when that is
+    ///   `nullopt`). Each entry is
     ///   `{agent_id, L.aim_point, L.elevation_rad, the agent's body.position now}`. A fresh
     ///   solve equals `ballisticTilts`' entry; a reused one was solved for a mark, muzzle and
     ///   velocity within the tolerances of the current ones, so the drawn barrel may differ from
