@@ -767,7 +767,7 @@ TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
     EXPECT_LT(angle, 2.0 * std::numbers::pi_v<double>);
 }
 
-TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrelsForEverySize) {
+TEST(ChaingunSpinAngleTest, ACooldownRunFromFullToZeroTurnsOneBarrelStepForEverySize) {
     std::array<std::pair<weapon::WeaponType, InventorySlot>, 3> const cases = {{
         {weapon::WeaponType::k_chaingun_s, InventorySlot::k_weapon_2},
         {weapon::WeaponType::k_chaingun_m, InventorySlot::k_weapon_3},
@@ -777,30 +777,30 @@ TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrels
         PlayerState state;
         state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] = type;
         AgentPresentation const spinning = atFullSpin(state, slot);
-        TickPoint const before = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
+        auto const cooldown = weapon::describe(type).cooldown;
+        auto const angle_at = [&](auto remaining) {
+            state.live.slots.cooldown_remaining[static_cast<std::size_t>(slot)] = remaining;
+            return chaingunSpinAngle(state, spinning, slot, tickFromNanos(1'000'000));
+        };
+        double const step = 2.0 * std::numbers::pi_v<double> / chaingunBarrelCount(type);
 
-        double const angle_before = chaingunSpinAngle(state, spinning, slot, before);
-        double const angle_after =
-            chaingunSpinAngle(state, spinning, slot, before + weapon::describe(type).cooldown);
-
-        double const two_pi = 2.0 * std::numbers::pi_v<double>;
-        double const step = two_pi / chaingunBarrelCount(type);
-        double const diff = std::fmod(angle_after - angle_before + two_pi, two_pi);
-        EXPECT_NEAR(diff, step, 1e-6) << static_cast<int>(type);
+        EXPECT_DOUBLE_EQ(angle_at(cooldown), 0.0) << static_cast<int>(type);
+        EXPECT_NEAR(angle_at(cooldown / 2), step / 2.0, 1e-6) << static_cast<int>(type);
+        EXPECT_NEAR(angle_at(cooldown * 0), step, 1e-12) << static_cast<int>(type);
+        EXPECT_DOUBLE_EQ(angle_at(cooldown * 2), 0.0) << static_cast<int>(type);
     }
 }
 
-TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
+TEST(ChaingunSpinAngleTest, FullSpinDoesNotDependOnTheTimestamp) {
     PlayerState state;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
     AgentPresentation const spinning = atFullSpin(state, InventorySlot::k_weapon_3);
-    std::int64_t const period_ns =
-        chaingunBarrelCount(weapon::WeaponType::k_chaingun_m) *
-        toNanos(weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown);
-    EXPECT_NEAR(
-        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_3, tickFromNanos(period_ns * 3)),
-        0.0, 1e-9);
+    state.live.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown / 3;
+    EXPECT_DOUBLE_EQ(
+        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_3, tickFromNanos(0)),
+        chaingunSpinAngle(state, spinning, InventorySlot::k_weapon_3, tickFromNanos(37'123'456)));
 }
 
 // the spin follows slots.spin_ns, not the cooldown.
