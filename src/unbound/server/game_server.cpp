@@ -104,6 +104,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_agent_uid.clear();
     m_uid_owner.clear();
     m_pouches.clear();
+    m_round_counters.clear();
     setModeRules(m_match.rules);
 }
 
@@ -460,6 +461,7 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     }
     removeBody(agent_id);
     m_pouches.erase(agent_id);
+    m_round_counters.erase(agent_id);
     m_authored.erase(agent_id);
     m_highest_action_seq.erase(agent_id);
     // With no live twin to fold into, the row (m_stats/m_names and the team record) stays -- only
@@ -537,6 +539,15 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
         pouch_items,
         freeArmSlots(agent_id, state.spawn.suit_type, state.live.arm.item, state.spawn.arm_weapon));
     state.spawn.agent_id = agent_id;
+    if (auto const it = m_round_counters.find(agent_id); it != m_round_counters.end()) {
+        state.live.projectiles_spawned = std::max(state.live.projectiles_spawned, it->second);
+    }
+    for (PlayerState const& agent : m_world.agents) {
+        if (agent.spawn.agent_id == agent_id) {
+            state.live.projectiles_spawned =
+                std::max(state.live.projectiles_spawned, agent.live.projectiles_spawned);
+        }
+    }
     state.live.body.prev_position = state.live.body.position;
     applyTeam(state);  // the team outlives the body, like the id
     // The old life's inputs must not drive the fresh spawn (a stale held-fire
@@ -828,6 +839,14 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         foldMatchStatsStep(m_match_stats, StatsStepInputs{m_world, next, events, m_match});
     }
     m_world = std::move(next);
+    for (FireEvent const& fire : events.fires) {
+        std::uint64_t& counter = m_round_counters[fire.owner];
+        counter = std::max(counter, (fire.projectile_id & std::uint64_t{0xFFFF'FFFF}) + 1);
+    }
+    for (PlayerState const& agent : m_world.agents) {
+        std::uint64_t& counter = m_round_counters[agent.spawn.agent_id];
+        counter = std::max<std::uint64_t>(counter, agent.live.projectiles_spawned);
+    }
     m_history.record(m_world, input);
     for (RejectedAction const& rejected : events.rejected_actions) {
         ActionVerdict verdict;
