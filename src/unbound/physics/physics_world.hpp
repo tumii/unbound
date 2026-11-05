@@ -148,7 +148,7 @@ struct AgentStep {
 ///   with `k_gate_closed` and has no effect. A list of only in-time actions behaves exactly as the
 ///   decide path that recorded it. Pure function: the same (prev, input, now, map, constraint)
 ///   always produces the same output state. `now` is the one clock step() reads: the shield regen
-///   gate below measures `now - 1 tick` against `prev.live.vitals.last_damage` (and, for a
+///   gate (`stepShield`) measures `now - 1 tick` against `prev.live.vitals.last_damage` (and, for a
 ///   never-damaged agent, against tick 0). This is what makes the simulation deterministically
 ///   re-computable from a recorded input stream (the map and constraint are both static for a given
 ///   session). The suit is a runtime value read from the state, no template and no virtual
@@ -167,12 +167,9 @@ struct AgentStep {
 ///   across ticks). Jump: `takeJumps`, `applyJumps` (`grounded` as in the ski field's step 3
 ///   below, whether or not the body is jetting this tick). Dash: `takeDashes`, `applyDashes`. Hand
 ///   weapons: `takeSlotSwitch`, `decaySlotCooldowns`, `takeMagazines`, `takeFire`
-///   (hand_weapons.hpp); melee: `takeMelee` (melee_step.hpp). Shield regen
-///   (shieldRegenRateHpPerSecond) gates on `prev.live.vitals.last_damage`: a never-damaged agent
-///   below max shield has its regen gate open since tick 0 and regenerates from tick 0, exactly
-///   like a never-damaged DeployableState (stepDeployableShield, deployable_step.hpp) -- it is not
-///   treated as "damaged exactly k_shield_regen_delay ago, forever", which would freeze the ramp's
-///   elapsed-time input at 0 and stall the shield at whatever value it started at. A body with
+///   (hand_weapons.hpp); melee: `takeMelee` (melee_step.hpp). Energy and
+///   shield: `stepEnergy`, `stepShield`, `overchargeAfter` (vitals_step.hpp). Arm and grapple:
+///   `refillPouch`, `takeArm`, `carriedGrapple` (arm_step.hpp). A body with
 ///   `prev. spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged,
 ///   velocity zeroed before integration (so an explosion impulse written between ticks never moves
 ///   it), jetting/skiing/ski_locked false, attach_work_mm_s 0,
@@ -184,46 +181,14 @@ struct AgentStep {
 ///   itself is carried to the output unchanged (a body with hold 0 is unaffected by the flag and
 ///   stays live). The tick that brings it to 0 is still a held tick; the next one is live, so a
 ///   flag cleared between ticks (hold at one tick) makes the body live on the second following
-///   step. With `prev.live.arm.item == k_grapple` and `prev.live.grapple.phase` `k_flying` or
-///   `k_attached` (`grappleCutGate`), a tick with `input.throw_held` CUTS the rope instead of
-///   charging the arm, in flight as well as attached: the grapple clears to `phase k_idle`,
-///   `target k_none`, `target_id`, `attach_length_mm`, `hook_velocity`, `remaining_ns` and
-///   `pivot_count` zero and `pivots = {}` (`anchor` kept), the arm's charge is 0 and its cooldown
-///   is `max(c, weapon::describe(k_grapple).cooldown - cut_lag)`, where c is the arm cooldown
-///   after this tick's own `stepArm` decay (the decay comes first, the floor after it) and
-///   `cut_lag` is 0 for a held-key or in-time cut and `now - action.tick` for a late authored
-///   cut; `arm.items_ready` is untouched. Otherwise the
-///   grapple carries over from `prev`, with `remaining_ns` decayed by the tick (floored at 0) in
-///   `k_flying` and `k_retracting`; a `k_retracting` grapple whose `remaining_ns` reaches 0 becomes
-///   `k_idle` (its fields cleared as for a cut, `anchor` kept). Carried flag: `flagCarryLoad`
-///   (agent_drive.hpp), after the dash impulse and before position integration. Every overcharge
-///   gate below reads `isOvercharged(prev)`, so a tick is wholly overcharged or not -- an agent
-///   overcharged at the START of this tick regenerates no energy this tick (the regen line is
-///   skipped, jet/ski-lock drain unaffected) and its arm is inert for the whole tick: `arm_held` is
-///   forced false (no fresh charge commits), any charge already in progress is fed a charge of 0
-///   into stepArm instead of `prev.live.arm.charge_ns` (cancelled outright, not paused -- it never
-///   resumes once overcharge ends, a genuinely fresh charge must be committed), a flying or
-///   attached grapple is cut unconditionally (as `grapple_cut` already does for an explicit
-///   `throw_held` press), an arm-slot (`InventorySlot::k_arm`) weapon fire is refused like an
-///   empty-cooldown press (cooldown untouched, no `FireEvent`), and
-///   `AgentStepOutput::throw_released` is forced false even on the one tick a PRE-overcharge commit
-///   would otherwise have released its throw; on that tick (armThrowRefunded(prev, this tick's arm
-///   cooldown)) the cancelled throw is refunded: `arm.items_ready` = min(this tick's count + 1,
-///   armCapacity(suit, item)) and `arm.cooldown_remaining` = 0, so no projectile, deployable or
-///   flag throw spawns, the item is back in the pouch and the arm can commit a fresh charge as soon
-///   as overcharge ends. A cancelled grapple cast or flag throw is never refunded. Flag
-///   grab/return/capture (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop of a
-///   carried flag (`dropFlagsOfOverchargedCarriers`) are not gated here: stepWorld runs them after
-///   every agent's step() and reads `isOvercharged` on that post-step state, so they act from the
-///   very tick an agent becomes overcharged, one tick sooner than these prev-based gates. A
-///   triggered dash (`dash_triggered`, from `input.dash_pressed`, a held direction and
-///   `prev.live.vitals.energy >= suit::describe(prev.spawn.suit_type).dash_energy_cost`) deducts
-///   exactly that `dash_energy_cost` from this tick's energy. The dash tick itself still
-///   regenerates exactly as any tick whose `prev` is not overcharged would, because the regen gate
-///   reads `prev`; the regen pause starts on the next tick. It sets this tick's own
-///   `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time and
-///   `dashOverchargeNs(prev.spawn.suit_type)` -- a dash never shortens a longer overcharge already
-///   running. Contacts: `resolveBodyContacts` (body_contacts.hpp) integrates the position and
+///   step. Carried flag: `flagCarryLoad` (agent_drive.hpp), after the dash impulse and before
+///   position integration. Every overcharge gate reads `isOvercharged(prev)`, so a tick is wholly
+///   overcharged or not.
+///   Flag grab/return/capture (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop
+///   of a carried flag (`dropFlagsOfOverchargedCarriers`) are not gated here: stepWorld runs them
+///   after every agent's step() and reads `isOvercharged` on that post-step state, so they act
+///   from the very tick an agent becomes overcharged, one tick sooner than these prev-based gates.
+///   Contacts: `resolveBodyContacts` (body_contacts.hpp) integrates the position and
 ///   resolves the play area, region boundaries, structures and deployables, the pinch, ceiling
 ///   and ground and the slice; `AgentStepOutput::impact_hitpoints = landingHitpoints(suit armor,
 ///   removed_speed_squared)` (physics/impact_damage.hpp; 0 on a held tick). step() never touches
@@ -270,13 +235,8 @@ struct AgentStep {
 ///      `edge_change_mm_s` + |layer acceleration| x tick while effectively skiing + sqrt(max(0,
 ///      speed squared removed by this tick's wall and impact resolution))) in mm/s, saturated at
 ///      65535 (the lock assist excluded); 0 otherwise, and 0 on a held step. Never read by step().
-///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
-///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
-///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times
-///      1000, rounded to the nearest integer; whole units leave the pool, the remainder carries).
-///      Regen (`energy_regen_per_second * tick`) applies only on a tick that is not jetting, not
-///      overcharged and on which the lock assist is not wanted (step 9): the unfunded speed the
-///      assist would add costs 0 milli-energy by that rule.
+///   13. Energy: `stepEnergy`, after step 12, with `skiHold`'s `assist_applied` and
+///      `assist_wanted` of step 9.
 ///   14. Presentation flags (of the sample, `AgentStep::presentation`): `ski_preparing` =
 ///      `skiTickEnd`'s `preparing`.
 ///      `ski_lock_assisting` = the lock assist of step 9 added speed (`a > 0`); false whenever the
@@ -300,16 +260,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   exactly like a map structure. The four-argument form forwards to this one with
 ///   `map.structures`, so a solids-empty session is byte-identical to before deployables existed.
 ///   `solids` is not defaulted: `stepWorld` always builds and forwards it.
-/// \detail `live_owned_placed_count` is the count of `prev`'s own placed items
-///   still live on the field that its arm pouch is tied to (`deployable.hpp`'s
-///   `livePlacedCountForArm(deployables, prev.spawn.agent_id, prev.live.arm.item,
-///   prev.spawn.arm_weapon)`: live mines for a mine arm, live marker turrets for a marker arm, else
-///   0). While the pouch is tied to placed items (`armCarriesMines(prev.live.arm.item,
-///   prev.spawn.arm_weapon)` or `prev.live.arm.item == k_marker_turret`), the arm-pouch refill
-///   treats the carry capacity `armCapacity(prev.spawn.suit_type, prev.live.arm.item)` as reduced
-///   by this many slots (floored at 0), so a placed item still on the field counts against the
-///   pouch exactly like an unspent slot -- ignored for every other arm item. Default 0 (no effect)
-///   for a caller with no world deployables of its own (every existing call site but stepWorld's).
+/// \detail `live_owned_placed_count` is the count of `prev`'s own placed items still live on the
+///   field that its arm pouch is tied to (`deployable.hpp`'s `livePlacedCountForArm(deployables,
+///   prev.spawn.agent_id, prev.live.arm.item, prev.spawn.arm_weapon)`: live mines for a mine arm,
+///   live marker turrets for a marker arm, else 0), passed to `refillPouch` (arm_step.hpp). Default
+///   0 (no effect) for a caller with no world deployables of its own (every existing call site but
+///   stepWorld's).
 ///   `rubber_patches` is forwarded to `resolveBodyContacts`.
 /// \pre `prev.spawn.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument
 ///   form.
