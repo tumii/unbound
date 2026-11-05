@@ -682,7 +682,8 @@ cc_test(
     ],
 )
 
-# The live spool both networked threads end each iteration with: live or spooled publish, kill-cams and highlights over the live buffer.
+# The live spool both networked threads end each iteration with: live or spooled publish, kill-cams
+# and highlights over the live buffer.
 cc_library(
     name = "live_spool",
     srcs = ["live_spool.cpp"],
@@ -834,7 +835,8 @@ cc_test(
     ],
 )
 
-# A thread's profile install guard and its rate-limited live summary, shared by the session thread mains, main.cpp, the replay thread, the overlay and knowledge workers and the bench.
+# A thread's profile install guard and its rate-limited live summary, shared by the session thread
+# mains, main.cpp, the replay thread, the overlay and knowledge workers and the bench.
 cc_library(
     name = "live_profile",
     srcs = ["live_profile.cpp"],
