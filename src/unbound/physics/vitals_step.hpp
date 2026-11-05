@@ -44,9 +44,11 @@ struct EnergyTick {
 ///      of `lock_assist_applied` is added to `ski_lock_drain_millis`; its whole thousands leave the
 ///      pool and the remainder carries. `jet_drain_millis` carries unchanged.
 ///   4. The pool is clamped to `[0, row.energy]`; the accumulators are not clamped (they stay in
-///      `[0, 1000)` when `prev`'s are and the speeds are not negative).
+///      `[0, 1000)` when `prev`'s are).
 ///   Later phases of the same tick (melee, fire) pay out of the returned pool. `prev`'s spawn hold
 ///   is not read. Pure.
+/// \pre `lock_assist_applied >= 0` and `lock_assist_wanted >= 0` (both `SkiLockAssist::applied`
+///   values, ski_step.hpp).
 [[nodiscard]] EnergyTick stepEnergy(PlayerState const& prev, std::size_t dash_count, bool jetting,
                                     Speed lock_assist_applied, Speed lock_assist_wanted);
 
