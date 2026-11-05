@@ -27,12 +27,14 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/constraint.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -342,6 +344,19 @@ TEST(SideViewAimSmokeTest, AGrappleCastSteeplyBehindLeavesTheGatesGrappleMuzzle)
         Vec3Point<ExactLength> const expected =
             grappleLaunchBasis(*a, effectiveAimTarget(*a, target), plane).origin;
         EXPECT_TRUE(samePoint(cast.basis.origin, expected)) << e;
+        // The in-time cast's hook starts at the cast's basis origin and takes its first flight
+        // step in the same tick: one tick of its launch velocity from there.
+        EXPECT_EQ(a->live.grapple.phase, GrapplePhase::k_flying) << e;
+        Vec3<Length> const flown =
+            Vec3<Length>{a->live.grapple.anchor.x, a->live.grapple.anchor.y,
+                         a->live.grapple.anchor.z} -
+            Vec3<Length>{cast.basis.origin.x, cast.basis.origin.y, cast.basis.origin.z};
+        Vec3<ExactSpeed> const v = a->live.grapple.hook_velocity;
+        double const dt_s = static_cast<double>(k_physics_tick_ns) * 1e-9;
+        Vec3<Length> const step{static_cast<double>(v.x.numerical_value_in(mm / s)) * dt_s * mm,
+                                static_cast<double>(v.y.numerical_value_in(mm / s)) * dt_s * mm,
+                                static_cast<double>(v.z.numerical_value_in(mm / s)) * dt_s * mm};
+        EXPECT_QUANTITY_NEAR(magnitude(flown - step), 0.0 * mm, 1.0 * mm) << e;
         expectJudgedAlike(*t, "grapple cast");
     }
 }
