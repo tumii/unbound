@@ -591,6 +591,30 @@ cc_test(
     ],
 )
 
+# The live spool both networked threads end each iteration with: live or spooled publish, kill-cams and highlights over the live buffer.
+cc_library(
+    name = "live_spool",
+    srcs = ["live_spool.cpp"],
+    hdrs = ["live_spool.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":local_death",
+        ":request_cursor",
+        ":session_feed",
+        ":session_view",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/shell:death_cause",
+        "//src/unbound/shell:killcam",
+        "//src/unbound/shell:playback_command",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//unbound/common:units",
+        "//unbound/state:world",
+    ],
+)
+
 # The session threads' local-death rules (the death count and
 # cause, the pending suicide request, the kill-cam a death starts). Pure.
 cc_library(
