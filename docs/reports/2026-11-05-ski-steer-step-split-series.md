@@ -1,6 +1,6 @@
 # Ski steer and step-split series (2026-11-05)
 
-Next: D17, O5
+Next: D18, O5
 
 Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `PLAN-step-split-5-action-ledger.md` (sequential: every plan edits `physics/` sim files the next one needs). Added on the developer's word mid-run: the session-split series from `PLAN-session-split-0-package.md`, with `PLAN-session-input-lead.md` before its plan 1, run as a second lane beside the step-split lane (files in `app/`, `session/`, `client/`, `tools/`, `tests/stress`, `scripts/`, disjoint from `physics/`). None changes what a player sees (the drawn board follows the stored heading on its own); no art critic.
 
@@ -27,13 +27,15 @@ Plans: `PLAN-ski-lock-steer-feel.md`, then `PLAN-step-split-1-contacts.md` to `P
 
 - D16: `main` gained one docs-and-guidance commit (`158307b`) while session-split-5 ran; the branch was merged without first merging `main` into it, since no code moved, and the suite ran on the merged tree.
 
+- D17: session-split-6's test contract asked for no tests (pure renames, headers R100, the four test targets moved unchanged), so no tester ran; the reviewer checked the moves and the gates.
+
 ## Open points (for the developer)
 
 - O1: `bazel clean --expunge` of the first removed worktree (ski-lock-steer-feel) was refused by the auto-mode classifier outside the sandbox; its output base under `~/.cache/bazel/_bazel_benjamin/` may remain. Later worktrees were expunged inside the sandbox without trouble.
 
 - O2: `PLAN-runway.md` (your uncommitted edits) still lists session-split-1 as ready; it has merged, and so have session-split-0 and the input-lead fix. Session-split plan 2 is not on disk yet; the session lane waits for it.
 
-- O3: `.git/config.lock` (0 bytes, read-only, dated 07:05) makes `git branch -d` warn "could not lock config file"; the branch was still deleted. `.claude/worktrees/` holds 15 leftover directories (three empty mount points, twelve with three entries each) that `git worktree list` no longer knows; the sandbox keeps them busy. Remove both by hand when no session runs.
+- O3: (cleaned by the developer) `.git/config.lock` (0 bytes, read-only, dated 07:05) makes `git branch -d` warn "could not lock config file"; the branch was still deleted. `.claude/worktrees/` holds 15 leftover directories (three empty mount points, twelve with three entries each) that `git worktree list` no longer knows; the sandbox keeps them busy. Remove both by hand when no session runs.
 - O4: (closed) session-split-5 was committed and run on the developer's word.
 
 ## Plans
@@ -115,6 +117,12 @@ Checklist: STATUS unchanged (no behaviour change, no path it names); issues touc
 All 27 "new request?" checks of the three thread mains now run through `RequestCursor` (`session/request_cursor.hpp`), replacing 25 `last_*_id` locals, two `LiveSpool` fields and the null-buffer wrappers; behaviour-neutral, the five sites without a former `!= 0` test equal under the request id rule. The `bot_roster.hpp` pointer of D15 was fixed in the same branch. One round, mergeable as is (nits: bound names `release` and `suicide_request` kept only for the `if`; local play's swallow branch is now an empty `else if`, which plan 6 moves).
 MERGED 4b318d0, 592 unit + 2 smoke tests.
 Checklist: STATUS unchanged (no behaviour change); issues unchanged (none touched, no link moved); PLAYTEST, KEYS unchanged; MAP touched (`request_cursor.hpp` under `session`); plan deleted; worktree and branch removed (O3); journals: none.
+
+### PLAN-session-split-6-thread-leaves
+
+`local_death`, `local_respawn`, `step_timing_scopes` and `live_profile` moved as pure renames from `app` into `//src/unbound/session` (rule `tools/bench -> session`); `app:session` now depends on no other `app` target. One round, mergeable as is (nits for later plans: `local_death.hpp` names `app/session.cpp` as the thread mains' home, and `live_profile`'s BUILD comment lists fewer users than it has).
+MERGED 69b4a66, 592 unit + 2 smoke tests.
+Checklist: STATUS touched (two paths: `session/local_respawn.hpp`, `session/local_death.hpp`, and the kill-cam's `shell/killcam.hpp`); issues touched (26-11-03-18 path); PLAYTEST, KEYS unchanged; MAP touched (four headers under `session`, app Session and Profiling bullets, the profile dependency line, the bench line); plan deleted; worktree and branch removed; journals: none.
 
 ## Points of attention
 
