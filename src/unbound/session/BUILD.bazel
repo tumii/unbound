@@ -102,8 +102,8 @@ cc_test(
 )
 
 # Rising-edge detector over mine deployables: mine_armed/mine_alert ->
-# MineSoundCue, so the session threads' producers (session_sounds.hpp's pushMineSoundCues) can push one beep/double-beep per rise instead of
-# replaying one every tick the state holds. Pure leaf (no SDL), unit-tested.
+# MineSoundCue, so the session threads' producers (session_sounds.hpp's pushMineSoundCues) can
+# push one beep/double-beep per rise instead of replaying one every tick the state holds. Pure leaf (no SDL), unit-tested.
 cc_library(
     name = "mine_sound_edges",
     hdrs = ["mine_sound_edges.hpp"],
