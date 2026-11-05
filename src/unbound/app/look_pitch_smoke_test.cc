@@ -25,6 +25,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -226,7 +227,7 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
         ASSERT_NE(author, nullptr);
         ASSERT_EQ(author->live.look.view_pitch, state.live.look.view_pitch);
         ASSERT_FALSE(events.fires.empty());
-        WeaponAim const fired_aim = weaponAimOf(*author);
+        WeaponAim const fired_aim = weaponAimOf(*author, effectiveConstraint(next).plane);
         Vec3<Length> const expected =
             heldGunMuzzleAnchor(*author, fired_aim.frame,
                                 author->spawn.loadout.weapons[author->live.slots.current],
