@@ -486,7 +486,24 @@ TEST(TakeJumpsTest, AnEmptyAuthoredListDecidesNoJumpEvenPressed) {
     JumpTake const take = takeJumps(bodyAt(0.0), in, k_now, false, true, k_right, authored);
     EXPECT_TRUE(take.jumps.empty());
     EXPECT_FALSE(take.rising_edge);
-    EXPECT_EQ(take.cooldown, 0 * ns);
+    EXPECT_EQ(take.cooldown, k_jump_min_interval);
+}
+
+TEST(TakeJumpsTest, AnEmptyAuthoredListWithTheGateClosedKeepsTheDecayedCooldown) {
+    std::vector<AgentAction> const empty;
+    PlayerInputState in;
+    in.intents.jump_pressed = true;
+    PlayerState p = bodyAt(0.0);
+    p.live.body.jump_cooldown_remaining = k_jump_min_interval;
+    AuthoredActions deciding(nullptr, k_now, 3);
+    JumpTake const decided = takeJumps(p, in, k_now, false, true, k_right, deciding);
+    ASSERT_TRUE(decided.jumps.empty());
+    AuthoredActions authored(&empty, k_now, 3);
+    JumpTake const take = takeJumps(p, in, k_now, false, true, k_right, authored);
+    EXPECT_TRUE(take.jumps.empty());
+    EXPECT_FALSE(take.rising_edge);
+    EXPECT_LT(take.cooldown, k_jump_min_interval);
+    EXPECT_EQ(take.cooldown, decided.cooldown);
 }
 
 TEST(TakeJumpsTest, HeldRefusesLateAndInTime) {
