@@ -100,6 +100,10 @@ void RecordingSession::openFile(Fidelity fidelity, std::int64_t now_unix_s) {
 
 void RecordingSession::beginMap(std::string const& map_stem, std::int64_t now_unix_s) {
     if (m_map_stem && *m_map_stem == map_stem) return;
+    restartMap(map_stem, now_unix_s);
+}
+
+void RecordingSession::restartMap(std::string const& map_stem, std::int64_t now_unix_s) {
     bool const first_map = !m_map_stem.has_value();
     m_map_stem = map_stem;
     m_map_started_unix_s = now_unix_s;
@@ -273,6 +277,9 @@ void RecordingSession::clearLive() {
     m_live_recorder = freshRecorder(Fidelity::k_low);
     m_live_pending.clear();
     m_live_reader.reset();
+    ++m_live_clears;
 }
+
+std::uint64_t RecordingSession::liveClears() const { return m_live_clears; }
 
 }  // namespace unbound::replay
