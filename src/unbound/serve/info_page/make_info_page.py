@@ -579,6 +579,20 @@ def pattern_ttk(weapon, suit, shield, tick_s):
     return None
 
 
+HIDDEN_WEAPONS = frozenset({'ball_launcher'})
+"""Weapon row names the page never shows: dev tools, not player equipment."""
+
+
+def page_stats(stats):
+    """`stats` as the page shows it: a new dict with the same keys, where 'weapons' is a new list
+    holding the rows of stats['weapons'] whose 'name' is not in HIDDEN_WEAPONS, in input order;
+    every other key maps to the same object as in `stats`. `stats` is not changed. A stats dict
+    without a hidden row gives an equal dict."""
+    shown = dict(stats)
+    shown['weapons'] = [w for w in stats['weapons'] if w['name'] not in HIDDEN_WEAPONS]
+    return shown
+
+
 def check_graph_data(stats):
     """Raises ValueError naming weapon and suit when pattern_ttk of a graphed weapon differs
     from its ttk_s entry by more than tick_s / 2 (a negative ttk_s entry means no time and is
@@ -671,7 +685,6 @@ TABLE_GROUPS = ('melee', 'arm')
 
 
 ABSENT_READOUT_NOTES = {'boom_blaster': 'knockback only, no damage by default',
-                        'ball_launcher': 'tutorial weapon, blunt hit only',
                         'shock_lance': 'damage follows target energy'}
 
 
@@ -682,7 +695,7 @@ def weapon_notes(w):
     arms after (arm_delay_s > 0), bouncy, sticky (with the blast delay when fuse_after_impact_s >
     0), only arm slot (category arm), ignores shield (category melee), then what explains an absent
     readout: the pouch per suit and its refill for a row with pouch_shots, and a fixed reason for
-    boom_blaster, ball_launcher and shock_lance. Impact behaviour has no note."""
+    boom_blaster and shock_lance. Impact behaviour has no note."""
     notes = []
     if w['payload'] == 'shock':
         notes.append('shock')
@@ -968,6 +981,7 @@ def build(args):
     notes = [p for p in args.design if pathlib.Path(p).name.startswith('deviation-')]
     values = {'LOGO_SVG': logo_svg(args.logo_hpp, 'k_logo_svg'),
               'LOGO_WORD_SVG': logo_svg(args.logo_hpp, 'k_logo_word_svg')}
+    stats = page_stats(stats)
     check_graph_data(stats)
     values.update(render_stats(stats))
     values.update(render_design(sheets, notes, args.strict))

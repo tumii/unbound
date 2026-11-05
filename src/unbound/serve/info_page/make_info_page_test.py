@@ -746,7 +746,6 @@ class WeaponTableTest(unittest.TestCase):
 
     def test_the_named_rows_give_their_fixed_reason_last(self):
         for name, reason in (('boom_blaster', 'knockback only, no damage by default'),
-                             ('ball_launcher', 'tutorial weapon, blunt hit only'),
                              ('shock_lance', 'damage follows target energy')):
             self.assertEqual(m.weapon_notes(weapon(name, name)), reason)
             self.assertEqual(m.weapon_notes(weapon(name, name, automatic=True)),
