@@ -342,6 +342,8 @@ cc_test(
     srcs = ["projectile_test.cc"],
     deps = [
         ":projectile",
+        "//unbound/common:weapon",
+        "//unbound/state:projectile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
