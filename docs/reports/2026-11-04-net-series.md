@@ -1,6 +1,6 @@
 # Net series (2026-11-04)
 
-Next: D9, O4
+Next: D10, O6
 
 Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot.md` (sequential: net-2 needs net-1's codec). Neither is visible; no art critic.
 
@@ -14,12 +14,15 @@ Plans: `PLAN-net-1-record-delta-codec.md`, then `PLAN-net-2-delta-every-snapshot
 - D6: net-17's plan stamps every snapshot-revealed shield block at the client's present, which re-flashes a block the prediction already showed (P-NET-11's over-correction); round 1 keeps the predicted stamp for a shield block a predicted step already sampled and stamps only unpredicted ones at present.
 - D7: the minimap plan ran without the art critic: its changed path (a followed agent's heading) needs a follow camera the scene viewer lacks; one 1080p ego HUD shot (`generated/sv/minimap/ego/`) checked by the orchestrator showed the ego's heading tick and FOV rays as before; the follow check went to P-NET-30.
 - D8: spawn-reservation-identity and remote-short-rounds ran without the art critic: both visible changes need a networked join (a joiner's spawn screen; remote rounds shorter than the event delay), which the scene viewer cannot stage; checks in P-FUNNEL-15 and P-NET-33.
+- D9: stress-input-lead's stress client stamps from the estimated server present (snapshot tick plus half the smoothed round trip) plus `inputLeadTicks`, not from the snapshot tick as the plan's "same rule as the session" says: the plan's rule froze agents at 100 ms; the reviewer judged the fix the condition that actually holds.
 
 ## Open points (for the developer)
 
 - O1: `k_fields` doubles the host tick at 64 clients (Budget 35.7 % → 78.7 %, A/B on the same harness) for about 6 % less server out; the plan's rule (run a only) did not fire. Recommendation: plan the host memo of public entries (issue 26-11-04-08) before net-12, and key such rules on the 64-client run too. Answered: the developer chose the memo; net-12 brought the 64-client Budget to 34.2 %.
 - O2: three old worktree branches with unmerged commits and no worktree remain: `worktree-agent-a2aa7e849b5fbe2c9` (15 commits, switch review round 1, 3 weeks old), `worktree-agent-a5221ce7ec4ba9cdf` (4, PLAN-pack-mounts steps 1-2), `worktree-agent-aafe7bf045ed5da98` (2, PLAN-held-arm-reach steps 1-2). Not from this series; left in place since deleting them needs `-D`. Keep or delete? Answered: delete; the three branches are deleted. Eight stale unregistered `agent-*` dirs went too; three dirs under `.claude/worktrees/` and 16 entries under `.git/worktrees/` are sandbox mounts of the running session ("Device or resource busy") and need `git worktree prune` plus `rm -rf` after it ends.
 - O3: PLAN-stress-host-profile contradicts structural assertion 15 (no sim-side package, server included, may reach `//unbound/profile`). Answered: park it; the plan is back to draft with the reason, the coder's blocked branch is deleted.
+- O4: the reviewer of stress-input-lead reads the real session as having the same shortfall: inputs stamped from a snapshot a downlink trip old plus `ceil(rtt/2)+2` ticks arrive late above about 50 ms round trip (from code, not measured; LAN unaffected). Filed high-26-11-05-01. Recommendation: measure first (server late-controls counter behind a 100 ms `k_simulated_ping_ms`), then a small plan that moves the stress client's corrected rule into `input_lead` and the session.
+- O5: stress-input-lead's 64-client latency run (`--ping 60 --jitter 10`) is over budget: Budget 111.6 % before the fix, 165.7 % after (agents now play), worst RTT about 1 s; the plan only reports it. Worth a look before the next 64-client bar is set.
 
 ## Plans
 
@@ -442,3 +445,18 @@ MERGED b7a0a97, 570 unit + 2 smoke tests.
 - plan file: deleted.
 - worktree and branch: removed.
 - journals: none.
+
+### PLAN-stress-input-lead (Pair: low)
+
+`client:input_lead` holds the input-lead rule (constants, `nextRttEwmaNs`, `inputLeadTicks`) used by the session and the stress client; stress clients measure the round trip and stamp from the estimated server present; issue 26-11-04-06 closed. Two rounds: round 1 fixed frozen stress agents at 100 ms (inputs stamped from a half-round-trip-old snapshot, D9); round 2 added the post-fix probe commit (c 31.0 MB out, public entry 39.9 B; d 30.1 MB, 39.4 B, deaths 0 then 1 and 1 on repeats; e 64 clients Budget 165.7 %). The reviewer's reading that the real session has the same shortfall is O4 (high-26-11-05-01); nits: the half-round-trip ceiling is duplicated in the stress client, the movement test cannot tell "mostly late", the one-run deaths bar is flaky.
+
+MERGED 9a71d5f, 571 unit + 2 smoke tests.
+
+- STATUS: touched: Netcode and prediction, reliable-stream bullet (input lead, stress latency runs).
+- issues: touched: 26-11-04-06 deleted by the coder; filed high-26-11-05-01 with its code link.
+- PLAYTEST: unchanged: tooling and moved constants only.
+- KEYS: unchanged: no bindings.
+- MAP: touched: client entry (`input_lead.hpp`), `tests/stress` line.
+- plan file: deleted.
+- worktree and branch: removed.
+- journals: none (probe outputs were untracked in the worktree's `.handover/`).

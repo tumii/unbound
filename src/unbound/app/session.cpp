@@ -2698,6 +2698,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::optional<SpawnRequestData> last_spawn_request;
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t last_welcome_ns = toNanos(client->state().tick);
+    // ISSUE 26-11-05-01 A joined client's inputs land late above about 50 ms round trip
     // Client lead over the server, in ticks: an input tagged for tick T must be
     // on the server BEFORE it produces T, so the client predicts ahead by the
     // one-way latency + a jitter margin. ADAPTIVE: a lightweight ping/pong
