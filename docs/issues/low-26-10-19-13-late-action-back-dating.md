@@ -1,7 +1,7 @@
 # Late-action back-dating
 
 Area: netcode
-Where: `src/unbound/physics/world_step.cpp` (`catchUpLateRound`, the late-action catch-up), `src/unbound/physics/agent_drive.hpp` (`takeDashes`, `takeJumps`: late impulses take effect at the produced tick)
+Where: `src/unbound/physics/world_step.cpp` (`catchUpLateRound`, the late-action catch-up), `src/unbound/physics/agent_drive.hpp` (`takeDashes`, `takeJumps`: late impulses take effect at the produced tick), `src/unbound/physics/hand_weapons.hpp` and `melee_step.hpp` (late fires, reloads, switches and swings)
 
 Late impulses (dash, jump, recoil, shockwave pushes) take effect at the produced tick; nothing is back-propagated into the ticks a late action was authored for. So a lagged boom jump lifts as much as an in-time one but starts lag-ticks later on the server (the client predicts it at once and reconciles).
 
