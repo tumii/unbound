@@ -1,7 +1,7 @@
 # Region boundary limits: vertical walls, top climb, re-probe
 
 Area: physics
-Where: world/region.hpp:Region; physics/physics_world.cpp:step
+Where: world/region.hpp:Region; physics/body_contacts.cpp:resolveBodyContacts
 
 Region-boundary behaviours in the shared map-collision code; done when each is fixed or its limit is documented in the owning header with a test.
 - [ ] (a) Region walls are always vertical: `Region` has no taper/slant field, so a boundary cannot lean the way an authored slab surface can. If added, the sim's per-column vertical-face assumption needs bake-time validation.

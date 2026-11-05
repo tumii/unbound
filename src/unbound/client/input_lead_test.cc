@@ -57,5 +57,88 @@ TEST(InputLeadTicks, MonotonicAndBoundedOverASweep) {
     }
 }
 
+constexpr std::int64_t k_tick = k_physics_tick_ns;
+/// The plan's sweep: 0 to 2·(cap + 5) ticks in 1 ms steps, past the lead cap.
+constexpr std::int64_t k_sweep_end_ns = 2 * (k_lead_cap_ticks + 5) * k_tick;
+
+double asNs(std::int64_t ns) { return static_cast<double>(ns); }
+
+TEST(SnapshotAgeTicks, NoSampleGivesZero) { EXPECT_EQ(snapshotAgeTicks(-1.0), 0); }
+
+TEST(SnapshotAgeTicks, ZeroRoundTripGivesZero) { EXPECT_EQ(snapshotAgeTicks(0.0), 0); }
+
+TEST(SnapshotAgeTicks, HalfRoundTripOnATickIsExactAndTwoNsPastRoundsUp) {
+    std::int64_t const k = 3;
+    EXPECT_EQ(snapshotAgeTicks(asNs(2 * k * k_tick)), k);
+    EXPECT_EQ(snapshotAgeTicks(asNs(2 * k * k_tick + 2)), k + 1);
+}
+
+TEST(SnapshotAgeTicks, NonDecreasingAndUncappedOverASweep) {
+    std::int64_t prev = snapshotAgeTicks(0.0);
+    for (std::int64_t ns = 0; ns <= k_sweep_end_ns; ns += k_ms) {
+        std::int64_t const age = snapshotAgeTicks(asNs(ns));
+        EXPECT_GE(age, prev) << ns;
+        prev = age;
+    }
+    EXPECT_GT(prev, k_lead_cap_ticks) << "the age is not capped";
+}
+
+TEST(InputLeadTicks, IsTheSnapshotAgePlusMarginClampedOverASweep) {
+    for (std::int64_t ns = 0; ns <= k_sweep_end_ns; ns += k_ms) {
+        EXPECT_EQ(inputLeadTicks(asNs(ns)),
+                  std::clamp(snapshotAgeTicks(asNs(ns)) + k_lead_margin_ticks, k_min_lead_ticks,
+                             k_lead_cap_ticks))
+            << ns;
+    }
+}
+
+TEST(StampTicksAfterSnapshot, NoSampleGivesInitialLead) {
+    EXPECT_EQ(stampTicksAfterSnapshot(-1.0), k_initial_lead_ticks);
+}
+
+TEST(StampTicksAfterSnapshot, IsSnapshotAgePlusInputLeadOverASweep) {
+    for (std::int64_t ns = 0; ns <= k_sweep_end_ns; ns += k_ms) {
+        EXPECT_EQ(stampTicksAfterSnapshot(asNs(ns)),
+                  snapshotAgeTicks(asNs(ns)) + inputLeadTicks(asNs(ns)))
+            << ns;
+    }
+}
+
+// The sweep's values are whole even ns, so the truncated round trip r equals the sample itself.
+TEST(StampTicksAfterSnapshot, CoversTheRoundTripPlusMarginUpToTheMarginBound) {
+    std::int64_t const bound = 2 * (k_lead_cap_ticks - k_lead_margin_ticks) * k_tick;
+    for (std::int64_t ns = 0; ns <= bound; ns += k_ms) {
+        EXPECT_GE(stampTicksAfterSnapshot(asNs(ns)) * k_tick, ns + k_lead_margin_ticks * k_tick)
+            << ns;
+    }
+}
+
+TEST(StampTicksAfterSnapshot, CoversTheRoundTripUpToTwiceTheCap) {
+    std::int64_t const bound = 2 * k_lead_cap_ticks * k_tick;
+    for (std::int64_t ns = 0; ns <= bound; ns += k_ms) {
+        EXPECT_GE(stampTicksAfterSnapshot(asNs(ns)) * k_tick, ns) << ns;
+    }
+}
+
+// An odd sample truncates to the even ns below it; the margin is promised against that.
+TEST(StampTicksAfterSnapshot, OddSampleIsCoveredAgainstItsTruncatedRoundTrip) {
+    std::int64_t const e = 2 * 3 * k_tick + 1;
+    EXPECT_GE(stampTicksAfterSnapshot(asNs(e)) * k_tick, (e - 1) + k_lead_margin_ticks * k_tick);
+}
+
+TEST(StampTicksAfterSnapshot, FallsShortOfTheRoundTripPastTwiceTheCap) {
+    std::int64_t const e = 2 * (k_lead_cap_ticks + 1) * k_tick;
+    EXPECT_LT(stampTicksAfterSnapshot(asNs(e)) * k_tick, e);
+}
+
+TEST(StampTicksAfterSnapshot, NonDecreasingOverASweep) {
+    std::int64_t prev = stampTicksAfterSnapshot(0.0);
+    for (std::int64_t ns = 0; ns <= k_sweep_end_ns; ns += k_ms) {
+        std::int64_t const stamp = stampTicksAfterSnapshot(asNs(ns));
+        EXPECT_GE(stamp, prev) << ns;
+        prev = stamp;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
