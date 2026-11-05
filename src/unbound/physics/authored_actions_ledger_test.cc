@@ -52,6 +52,15 @@ TEST(AuthoredActionsLedgerTest, NullListIsInert) {
     EXPECT_TRUE(ledger.refuseRest().empty());
 }
 
+TEST(AuthoredActionsLedgerTest, AnEmptyListIsApplyingAndHoldsNothing) {
+    std::vector<AgentAction> const empty;
+    AuthoredActions ledger(&empty, k_now, k_agent);
+    EXPECT_TRUE(ledger.applying());
+    EXPECT_TRUE(ledger.takeLate(ActionKind::k_dash, ActionKind::k_jump).empty());
+    EXPECT_EQ(ledger.takeInTime(ActionKind::k_dash), nullptr);
+    EXPECT_TRUE(ledger.refuseRest().empty());
+}
+
 TEST(AuthoredActionsLedgerTest, AListIsApplying) {
     std::vector<AgentAction> const list = {action(ActionKind::k_dash, k_now, 1)};
     AuthoredActions ledger(&list, k_now, k_agent);

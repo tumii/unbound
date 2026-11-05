@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/physics/authored_actions.hpp"
@@ -13,6 +14,7 @@
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/ski_step.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -24,6 +26,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // agent_drive.hpp's phase functions, from the header: relations only, no tuning value restated.
@@ -34,7 +37,7 @@ using namespace mp_units::si::unit_symbols;
 
 constexpr suit::SuitType k_suit = suit::SuitType::k_light;
 constexpr std::int64_t k_tick_ns = 10'000'000;
-constexpr std::uint16_t k_yaw_py = 16384;  // view along +y
+constexpr std::uint16_t k_yaw_py = 16384;  // a quarter turn: MoveKeys::view_forward faces +y
 constexpr double k_eps = 1e-9;
 TickPoint const k_now = tickFromNanos(100 * k_tick_ns);
 
@@ -135,10 +138,113 @@ TEST(MoveKeysTest, UnclampedForwardFollowsTheViewAndRightIsClockwiseFromAbove) {
     EXPECT_GT(cross(right.walk, right.view_forward).z, 0.5);
 }
 
+TEST(MoveKeysTest, ViewForwardAtYawZeroFacesPlusX) {
+    MoveKeys const keys = moveKeys(PlayerControls{}, freeHeading());
+    EXPECT_NEAR(keys.view_forward.x, 1.0, 1e-9);
+    EXPECT_NEAR(keys.view_forward.y, 0.0, 1e-9);
+    EXPECT_EQ(keys.view_forward.z, 0.0);
+}
+
+TEST(MoveKeysTest, ViewForwardIsCosSinOfTheYaw) {
+    PlayerControls c;
+    c.view_yaw = k_yaw_py;
+    MoveKeys const quarter = moveKeys(c, freeHeading());
+    EXPECT_NEAR(quarter.view_forward.x, 0.0, 1e-6);
+    EXPECT_NEAR(quarter.view_forward.y, 1.0, 1e-6);
+    EXPECT_EQ(quarter.view_forward.z, 0.0);
+    c.view_yaw = 5000;
+    double const h = yawFromQuantum(c.view_yaw);
+    MoveKeys const any = moveKeys(c, freeHeading());
+    EXPECT_NEAR(any.view_forward.x, std::cos(h), 1e-9);
+    EXPECT_NEAR(any.view_forward.y, std::sin(h), 1e-9);
+}
+
 TEST(WalkDirectionForTest, UnclampedDiagonalIsNotNormalized) {
     Vec3<double> const d = walkDirectionFor(freeHeading(), Vec3<double>{1.0, 0.0, 0.0}, 1.0, 1.0);
     EXPECT_NEAR(std::sqrt(dot(d, d)), std::sqrt(2.0), k_eps);
     EXPECT_EQ(d.z, 0.0);
+}
+
+// --- startSupport ---
+
+// A shallow walkable ramp rising along +x, centred on the origin; its surface at x = 0 is at
+// `surface_z_mm`. Its normal leans toward -x, so it differs from a flat ground's +z.
+StructurePrimitive rampAt(double surface_z_mm) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_wedge;
+    s.center_z_mm = surface_z_mm;
+    s.half_x_mm = 2000.0;
+    s.half_y_mm = 2000.0;
+    s.half_z_mm = 50.0;
+    return s;
+}
+
+double groundHeightMm(GameMap const& map) {
+    StartSupport const probe =
+        startSupport(bodyAt(0.0), map, std::span<StructurePrimitive const>{}, suitCapsule(k_suit));
+    EXPECT_TRUE(probe.contact.ground.has_value());
+    return probe.contact.ground->height_mm.numerical_value_in(mm);
+}
+
+void expectSameDirection(Vec3<double> const& a, Vec3<double> const& b) {
+    EXPECT_NEAR(a.x, b.x, 1e-9);
+    EXPECT_NEAR(a.y, b.y, 1e-9);
+    EXPECT_NEAR(a.z, b.z, 1e-9);
+}
+
+TEST(StartSupportTest, FeetWithinTheEpsilonOfTheGroundAreWalkGroundedOnItsNormal) {
+    GameMap const map = flatFloor();
+    double const h = groundHeightMm(map);
+    for (double const dz : {0.0, k_ground_epsilon_mm}) {
+        StartSupport const s = startSupport(
+            bodyAt(h + dz), map, std::span<StructurePrimitive const>{}, suitCapsule(k_suit));
+        ASSERT_TRUE(s.contact.ground.has_value());
+        EXPECT_FALSE(s.face.supported);
+        EXPECT_TRUE(s.walk_grounded) << "dz " << dz;
+        expectSameDirection(s.normal, s.contact.ground->normal);
+    }
+}
+
+TEST(StartSupportTest, FeetBelowTheGroundAreWalkGrounded) {
+    GameMap const map = flatFloor();
+    double const h = groundHeightMm(map);
+    StartSupport const s = startSupport(bodyAt(h - 50.0), map,
+                                        std::span<StructurePrimitive const>{}, suitCapsule(k_suit));
+    EXPECT_TRUE(s.walk_grounded);
+}
+
+TEST(StartSupportTest, FeetPastTheEpsilonAreNotWalkGroundedButKeepTheGroundNormal) {
+    GameMap const map = flatFloor();
+    double const h = groundHeightMm(map);
+    StartSupport const s = startSupport(bodyAt(h + k_ground_epsilon_mm + 1.0), map,
+                                        std::span<StructurePrimitive const>{}, suitCapsule(k_suit));
+    ASSERT_TRUE(s.contact.ground.has_value());
+    EXPECT_FALSE(s.walk_grounded);
+    expectSameDirection(s.normal, s.contact.ground->normal);
+}
+
+TEST(StartSupportTest, AStructureTopAboveTheGroundBearsTheBodyWithItsNormal) {
+    GameMap const map = flatFloor();
+    double const top = groundHeightMm(map) + 1000.0;
+    std::vector<StructurePrimitive> const solids = {rampAt(top)};
+    StartSupport const s = startSupport(bodyAt(top), map, solids, suitCapsule(k_suit));
+    ASSERT_TRUE(s.face.supported);
+    EXPECT_TRUE(s.walk_grounded);
+    expectSameDirection(s.normal, s.face.normal);
+    EXPECT_LT(s.normal.x, -1e-3);  // the ramp's, not the flat ground's
+}
+
+TEST(StartSupportTest, AFaceBelowTheWalkGroundingGroundDoesNotOverrideIt) {
+    GameMap const map = flatFloor();
+    double const h = groundHeightMm(map);
+    std::vector<StructurePrimitive> const solids = {rampAt(h - 1.5)};
+    StartSupport const s = startSupport(bodyAt(h), map, solids, suitCapsule(k_suit));
+    ASSERT_TRUE(s.contact.ground.has_value());
+    ASSERT_TRUE(s.face.supported);
+    ASSERT_LT(s.face.height_mm, s.contact.ground->height_mm.numerical_value_in(mm));
+    ASSERT_GT(std::abs(s.face.normal.x), 1e-3);
+    EXPECT_TRUE(s.walk_grounded);
+    expectSameDirection(s.normal, s.contact.ground->normal);
 }
 
 // --- jetEngaged ---
@@ -289,6 +395,16 @@ TEST(TakeDashesTest, DecidingNotPressedGivesNone) {
                     .empty());
 }
 
+TEST(TakeDashesTest, AnEmptyAuthoredListDecidesNoDashEvenPressed) {
+    std::vector<AgentAction> const empty;
+    PlayerInputState in;
+    in.intents.dash_pressed = true;
+    AuthoredActions authored(&empty, k_now, 3);
+    std::int32_t spent = 0;
+    EXPECT_TRUE(takeDashes(bodyAt(0.0), in, k_now, false, k_right, authored, &spent).empty());
+    EXPECT_EQ(spent, 0);
+}
+
 TEST(TakeDashesTest, HeldRefusesLateAndInTime) {
     std::vector<AgentAction> const list = {
         actionAt(ActionKind::k_dash, k_now - 2 * k_tick_ns * ns, 1, k_right),
@@ -357,6 +473,17 @@ TEST(TakeJumpsTest, DecidingNotPressedGivesNone) {
     AuthoredActions authored(nullptr, k_now, 3);
     JumpTake const take =
         takeJumps(bodyAt(0.0), PlayerInputState{}, k_now, false, true, k_right, authored);
+    EXPECT_TRUE(take.jumps.empty());
+    EXPECT_FALSE(take.rising_edge);
+    EXPECT_EQ(take.cooldown, 0 * ns);
+}
+
+TEST(TakeJumpsTest, AnEmptyAuthoredListDecidesNoJumpEvenPressed) {
+    std::vector<AgentAction> const empty;
+    PlayerInputState in;
+    in.intents.jump_pressed = true;
+    AuthoredActions authored(&empty, k_now, 3);
+    JumpTake const take = takeJumps(bodyAt(0.0), in, k_now, false, true, k_right, authored);
     EXPECT_TRUE(take.jumps.empty());
     EXPECT_FALSE(take.rising_edge);
     EXPECT_EQ(take.cooldown, 0 * ns);
