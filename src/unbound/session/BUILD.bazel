@@ -540,3 +540,31 @@ cc_library(
         "//unbound/state:world",
     ],
 )
+
+# executeHostCommand per command against a real GameHost on a flat map; `/map` loads a baked stem.
+cc_test(
+    name = "host_commands_test",
+    srcs = ["host_commands_test.cc"],
+    data = ["//maps:all_fpsmaps"],
+    deps = [
+        ":command_rules",
+        ":host_commands",
+        "//src/unbound/net",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:bot_roster",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:server_command",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
