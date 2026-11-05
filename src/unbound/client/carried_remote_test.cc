@@ -199,7 +199,7 @@ TEST(CarriedRemoteTest, ACarriedAttachLevelAgainstAWallIsPredictedExactly) {
     double const r = toMillimetersF64(suit::describe(suit::SuitType::k_light).radius);
     WorldState initial = pair(-4000.0, 0.0, 7800.0 - r - 20.0, 1500.0);
     initial.rules.constraint = freeHeading();
-    Session s(verticalSideCavern(), initial, held, /*yaw=*/0);  // facing the wall
+    Session s(verticalSideCavern(), initial, held);  // looking along the wall
     bool const attached = expectExactAfterSnapshot(s, 2, [](PlayerState const& p) {
         return p.live.body.ski_locked || p.live.body.attach_work_mm_s > 0;
     });

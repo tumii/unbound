@@ -65,11 +65,16 @@ struct SkiStart {
 ///      `v_t` = `v` minus its `n` component and `lock_wanted` as in 4. Below the speed gate, ski
 ///      plus a direction runs on the legs (step()'s ground mode).
 ///   4. Lock: `lock = lock_wanted && engaged` with `lock_wanted = !constraint.clamped() && attach
-///      && s0.found && isSkiLockFace(n, up) && (prev.live.body.ski_locked || s0.kind == k_terrain
-///      || skiLockBoardClearance(map, feet, n, capsule radius) >= 0)`, where `attach` is
+///      && s0.found && isSkiLockFace(n, up) && (prev.live.body.ski_locked ||
+///      (skiLockViewOpens(n, up, directions.view_forward) && (s0.kind == k_terrain ||
+///      skiLockBoardClearance(map, feet, n, capsule radius) >= 0)))`, where `attach` is
 ///      `input.controls.attach_held` or, on a tick whose `prev` is `ski_locked`,
 ///      `input.intents.jump_pressed` (a jump from a lock jumps off the face even when the attach
-///      control was already released for it). Clamped sessions never lock. The clearance term
+///      control was already released for it). So a lock opens only while the view looks along the
+///      face (and, on a structure or region face, the leaned board fits); a lock that holds is
+///      re-tested for neither, whatever the view does (`view_pitch` is never read). Ski with
+///      attach held and the view down, up, into or away from a lock face is not a lock: the body
+///      skis the face. Clamped sessions never lock. The clearance term
 ///      asks for room for the leaned board when the lock would form: the feet at least
 ///      `skiLockMinHeight` above the layer-0 terrain under the board's outer, low edge. A terrain
 ///      lock face is exempt: it is itself the ground the board rides, so a terrain half pipe is

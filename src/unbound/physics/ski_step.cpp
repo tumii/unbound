@@ -32,8 +32,10 @@ SkiStart skiTickStart(PlayerState const& prev, PlayerInputState const& input,
         input.controls.attach_held || (prev.live.body.ski_locked && input.intents.jump_pressed);
     bool const lock_wanted =
         !constraint.clamped() && attach_held && ski0.found && isSkiLockFace(ski0.normal, up) &&
-        (prev.live.body.ski_locked || ski0.kind == SkiSurfaceKind::k_terrain ||
-         skiLockBoardClearance(map, start_feet, ski0.normal, volume.radiusMm()) >= Length{});
+        (prev.live.body.ski_locked ||
+         (skiLockViewOpens(ski0.normal, up, directions.view_forward) &&
+          (ski0.kind == SkiSurfaceKind::k_terrain ||
+           skiLockBoardClearance(map, start_feet, ski0.normal, volume.radiusMm()) >= Length{})));
     bool const effective_skiing =
         ski0.found &&
         !(walk_direction_engaged && ski_tangential_speed0 < k_ski_min_speed && !lock_wanted);

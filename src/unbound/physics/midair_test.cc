@@ -828,8 +828,9 @@ TEST(MidairEventTest, SkiingTargetGetsNoMidair) {
 TEST(MidairEventTest, WallLockedTargetGetsNoMidair) {
     GameMap const map = verticalSideCavern();
     double const r = toMillimetersF64(suit::describe(suit::SuitType::k_light).radius);
-    PlayerState const t =
+    PlayerState t =
         agentAt(k_target, suit::SuitType::k_light, 7800.0 - r - 20.0, 0.0, 1500.0, false);
+    t.live.body.ski_locked = true;
     WorldState scene = sceneWith(t, discToward(t, k_disc));
     std::vector<ProjectileState> const disc = scene.projectiles;
     scene.projectiles.clear();

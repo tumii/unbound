@@ -242,10 +242,10 @@ TEST(AttachFlowHoldTest, SkiAndForwardAlongTheWallLockEverySuit) {
     }
 }
 
-TEST(AttachFlowHoldTest, SkiAndForwardLookingAtTheWallLockEverySuit) {
+TEST(AttachFlowHoldTest, SkiAndForwardLookingAtTheWallDoNotLockEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         Flow f = flowFor(suit, holdSki(), std::numbers::pi);
-        EXPECT_TRUE(locksWithinWindow(&f, levelsOf({k_ski, k_fwd}), 1)) << suit::name(suit);
+        EXPECT_FALSE(locksWithinWindow(&f, levelsOf({k_ski, k_fwd}), 1)) << suit::name(suit);
     }
 }
 
