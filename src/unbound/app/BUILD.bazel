@@ -634,8 +634,6 @@ cc_test(
     ],
 )
 
-# The host's UPnP port-forward thread: owns the
-# request/renew/release lifetime over net:port_mapping, off the sim/net threads.
 # Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
 # dedicated server reads its port and config selection off the same parse the
 # client does.

@@ -77,7 +77,8 @@ struct HostCommandOutcome {
 ///     `resetTeamsForNewMode()`; `world_rebuilt` and `mode_changed`.
 ///   - SpawnBotsCommand: add bots for `withinBotCap(newBotEntries(command), roster.size())`.
 ///     When that cut any entry, the private line `botLimitLine(<roster size before>)` goes to
-///     the sender (at the cap: nothing is added and the line is sent).
+///     the sender (at the cap with a count of at least 1: nothing is added and the line is sent;
+///     with a count <= 0 there are no entries, nothing is cut and no line is sent).
 ///   - KickCommand{agent_id}: `host.kickAgent(agent_id)`. When it returns true, the agent's
 ///     roster entry (if any) is erased; when it returns false (no such agent), nothing changes.
 ///   - SpectateCommand{agent_id}: `ego_forced = ego_spectated = host.forceSpectate(agent_id) &&
