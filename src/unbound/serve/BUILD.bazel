@@ -72,11 +72,17 @@ genrule(
 # :info_stats_json), engine, visuals, story, the original design sheets with their accepted
 # deviations marked, developer blog. --strict fails the build when a deviation note pins no sheet
 # row.
+filegroup(
+    name = "info_page_pictures",
+    srcs = glob(["info_page/pictures/*.webp"]),
+)
+
 genrule(
     name = "info_page",
     srcs = [
         "info_page/info_page.html",
         "info_page/timeline.json",
+        ":info_page_pictures",
         "logo_svg.hpp",
         ":info_stats_json",
         "//docs/background:background_docs",
@@ -93,6 +99,7 @@ genrule(
           " --stats $(location :info_stats_json)" +
           " --design $(locations //guidance:design_docs)" +
           " --background $(locations //docs/background:background_docs)" +
+          " --pictures $(locations :info_page_pictures)" +
           " --out-html $(location info.html)" +
           " --out-hpp $(location info_page_html.hpp)",
     tools = [":make_info_page"],
