@@ -1,4 +1,4 @@
-#include "src/unbound/app/live_profile.hpp"
+#include "src/unbound/session/live_profile.hpp"
 
 #include <gtest/gtest.h>
 

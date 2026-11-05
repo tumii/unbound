@@ -22,7 +22,6 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/input_lead.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
@@ -53,6 +52,7 @@
 #include "src/unbound/session/host_commands.hpp"
 #include "src/unbound/session/host_port_mapping.hpp"
 #include "src/unbound/session/hosting.hpp"
+#include "src/unbound/session/live_profile.hpp"
 #include "src/unbound/session/local_death.hpp"
 #include "src/unbound/session/local_respawn.hpp"
 #include "src/unbound/session/mine_sound_edges.hpp"
