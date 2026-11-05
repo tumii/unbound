@@ -295,11 +295,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                     decidingAimTarget(input, i, agent)) {
                 fire->first_projectile_id =
                     (agent.spawn.agent_id << 32) | agent.live.projectiles_spawned;
-                fire->basis = fireLaunchBasis(
-                    agent,
-                    ballisticAimTarget(next.agents, map, constraint, agent, fire->slot, *aim_target,
-                                       fire->first_projectile_id),
-                    fire->first_projectile_id);
+                fire->basis = tickStartLaunchBasis(
+                    agent, fireLaunchBasis(
+                               agent,
+                               ballisticAimTarget(next.agents, map, constraint, agent, fire->slot,
+                                                  *aim_target, fire->first_projectile_id),
+                               fire->first_projectile_id));
             }
             // One fire spawns weapon::describe(weapon).firing.pellets projectiles (1 for every
             // weapon but the shotgun's 6) from the action's basis -- each its own id (consecutive
@@ -349,7 +350,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 decidingAimTarget(input, i, agent);
             if (agent.live.arm.item == ArmItem::k_flag) {
                 if (aim_target.has_value()) {
-                    thrown_action->basis = flagThrowLaunchBasis(agent, *aim_target);
+                    thrown_action->basis =
+                        tickStartLaunchBasis(agent, flagThrowLaunchBasis(agent, *aim_target));
                 }
                 launchFlag(&next, agent, thrown_action->basis, events_out);
                 continue;
@@ -392,7 +394,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 continue;
             }
             if (aim_target.has_value()) {
-                thrown_action->basis = throwLaunchBasis(agent, *aim_target);
+                thrown_action->basis =
+                    tickStartLaunchBasis(agent, throwLaunchBasis(agent, *aim_target));
                 thrown_action->first_projectile_id =
                     (agent.spawn.agent_id << 32) | agent.live.projectiles_spawned;
             }
