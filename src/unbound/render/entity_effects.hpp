@@ -549,23 +549,25 @@ struct RoundedBoxSolids {
 
 /// \brief Every part of every entry of `animation/weapon_motion.hpp`'s `weaponBoxPoses(state,
 ///   aim, now)`: mount, swap blend and melee sweep are all `weaponBoxPoses`' own decision -- this
-///   expands each returned pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state,
+///   expands each returned pose through `drawnWeaponParts(pose, weapon, chaingunSpinAngle(state,
 ///   slot) + crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
 ///   shotgunBreakRad(state, slot, now), carrierClass(state.spawn.suit_type,
 ///   state.spawn.loadout.weapons, slot))` (exactly one of the two spins is ever nonzero; the fold;
 ///   the shotgun's break; the carrier picks the trigger box or the rail) and draws whatever comes
-///   back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via `addOrientedCylinder(center,
-///   forward, half_extents.x, half_extents.z, colour)`, `k_frustum` parts via
-///   `addOrientedFrustum(center - forward * half_extents.z, center + forward * half_extents.z,
-///   half_extents.y, half_extents.x, colour)`: rear radius at the rear end, front radius at the
-///   front end), plus `pistolMagazinePose(state, aim, now)` when engaged, as one `k_box` part in
-///   `color_for_weapon(k_pistol)`. `aim` drives every hand/shoulder/side/back pose's orientation --
-///   the caller supplies it (the ego's own `weaponAim` of its own aim point for itself; a remote
-///   agent's comes off the wire, see `kinematics/weapon_pose.hpp`'s `weaponAimOf`).
-///   `color_for_weapon` resolves each part's colour (the caller passes `render/visuals.hpp`'s
-///   `weaponColor` or `weaponColor` -- this file itself stays decoupled from the colour palette,
-///   same as `effect_color` above being a parameter rather than a lookup here; `weaponColor` is the
-///   one every call site actually passes so the melee slot's own box reads cyan for the shock baton
+///   back (`drawnWeaponParts` is `weaponPartPoses` except the swung shock baton, which comes back
+///   as a rod and a thicker head, see `animation/baton_parts.hpp`; `k_box` parts via
+///   `addOrientedBox`, `k_cylinder` parts via `addOrientedCylinder(center, forward, half_extents.x,
+///   half_extents.z, colour)`, `k_frustum` parts via `addOrientedFrustum(center - forward *
+///   half_extents.z, center + forward * half_extents.z, half_extents.y, half_extents.x, colour)`:
+///   rear radius at the rear end, front radius at the front end), plus `pistolMagazinePose(state,
+///   aim, now)` when engaged, as one `k_box` part in `color_for_weapon(k_pistol)`. `aim` drives
+///   every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's own
+///   `weaponAim` of its own aim point for itself; a remote agent's comes off the wire, see
+///   `kinematics/weapon_pose.hpp`'s `weaponAimOf`). `color_for_weapon` resolves each part's colour
+///   (the caller passes `render/visuals.hpp`'s `weaponColor` or `weaponColor` -- this file itself
+///   stays decoupled from the colour palette, same as `effect_color` above being a parameter rather
+///   than a lookup here; `weaponColor` is the one every call site actually passes so the melee
+///   slot's own box reads cyan for the shock baton
 ///   -- it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the melee
 ///   slot can ever hold `k_shock_baton`). Each part is drawn by its shape; a `k_rounded_box` part
 ///   as `roundedBoxSolids` (two oriented boxes, four oriented cylinders). A slot holding
