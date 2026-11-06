@@ -11,6 +11,7 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/round_mass.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/deployable.hpp"
@@ -110,13 +111,12 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
             projectileBody(p) == weapon::ProjectileType::k_shockwave) {
             continue;
         }
-        weapon::ProjectileDescription const properties = weapon::describe(projectileBody(p));
         Vec3d const delta =
             projectileBody(p) == weapon::ProjectileType::k_flag
                 ? flagBlastVelocityDelta(explosion, peak_impulse,
                                          toLengthVec(flagPoleBaseOf(p.live.position)))
                 : explosionVelocityDelta(explosion, peak_impulse, toVec3d(p.live.position),
-                                         properties.mass);
+                                         weapon::roundMass(p.spawn.weapon));
         if (dot(delta, delta) <= 0.0) continue;
         Vec3d const new_v = toVec3d(p.live.velocity) + delta;
         p.live.velocity = toExactSpeedVec(new_v);

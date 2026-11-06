@@ -18,6 +18,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/round_mass.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/flag.hpp"
@@ -755,6 +756,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         velocities[i] = p.live.velocity;
         prev_positions[i] = toLengthVec(p.live.prev_position);
         properties[i] = weapon::describe(projectileBody(p));
+        // a round's mass is its weapon's
+        properties[i].mass = weapon::roundMass(p.spawn.weapon);
         // Carries forward stepProjectile's own despawn decision (e.g. a
         // grenade's hard fuse already firing this tick) -- a projectile
         // already marked for removal doesn't get a second chance to
@@ -1000,7 +1003,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         (*agents)[a].live.body.velocity = toExactSpeedVec(agent_velocities[a]);
     }
 
-    // Ball vs ball: each pair looks up its own radius/mass/restitution
+    // Ball vs ball: each pair looks up its own radius/round mass/restitution
     // independently (rather than a single shared value), since the vector can
     // hold a live mix of every weapon::ProjectileType at once. Combined restitution is
     // the lesser of the two (the less bouncy material dominates the contact); a
