@@ -10,6 +10,8 @@
 
 #include "src/unbound/physics/projectile.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/contact.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -647,6 +649,32 @@ TEST(ResolveBodyCollisionTest, NoOpWhenAlreadySeparating) {
 
     EXPECT_NEAR(asMmS(va.z), asMmS(va_before.z), 1e-9);
     EXPECT_NEAR(asMmS(vb.z), asMmS(vb_before.z), 1e-9);
+}
+
+TEST(ResolveBodyCollisionTest, EachBodyReceivesTheContactRuleImpulse) {
+    // Both bodies moving, oblique normal: the momentum each body gains along the normal is
+    // contactImpulse(reducedMass(m_a, m_b), e, w), w the normal closing speed.
+    Vec3<double> const normal = normalized(dir(1, 2, -1));
+    for (double const e : {0.0, 0.4, 1.0}) {
+        for (auto const& [ma, mb] :
+             {std::pair{0.3, 100.0}, std::pair{6.0, 300.0}, std::pair{50.0, 50.0}}) {
+            Vec3<Speed> va = vel(-30'000, -12'000, 4'000);
+            Vec3<Speed> vb = vel(2'000, 9'000, -1'000);
+            Speed const w = -dot(va - vb, normal);
+            ASSERT_GT(w, 0.0 * mm / s);
+            Vec3<Speed> const vb_before = vb;
+            Vec3<Speed> const va_before = va;
+
+            resolveBodyCollision(&va, ma * kg, &vb, mb * kg, normal, e);
+
+            MomentumF64 const expected = contactImpulse(reducedMass(ma * kg, mb * kg), e, w);
+            MomentumF64 const tolerance = expected * 1e-9;
+            EXPECT_QUANTITY_NEAR(expected, mb * kg * magnitude(vb - vb_before), tolerance)
+                << "e " << e << ", " << ma << " / " << mb;
+            EXPECT_QUANTITY_NEAR(expected, ma * kg * magnitude(va - va_before), tolerance)
+                << "e " << e << ", " << ma << " / " << mb;
+        }
+    }
 }
 
 // --- Broad phase ---
