@@ -702,6 +702,29 @@ TEST(DashGravityLossTest, AStraightUpDashAddsTheUpwardImpulseOnTopOfTheJetTickFo
     }
 }
 
+// The dash tick's energy: the dash's cost on top of what the jet tick alone leaves, give or take
+// one tick of regeneration (a dash may block or the full-pool clamp may swallow it).
+TEST(DashGravityLossTest, AStraightUpDashCostsTheSuitDashCostForEverySuit) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        WorldState const w0 = airborneAuthor(suit);
+        PlayerInputState dash = jetUp();
+        dash.intents.dash_pressed = true;
+        Decided const d = decide(w0, dash, map);
+        ASSERT_TRUE(onlyOfKind(d.actions, ActionKind::k_dash).has_value())
+            << "test setup: the dash must fire for " << suit::displayName(suit);
+        WorldState const jet_only = idle(w0, map, 1, jetUp());
+        std::int64_t const regen_tick =
+            static_cast<std::int64_t>(suit::describe(suit).energy_regen_per_second) *
+            k_physics_tick_ns / 1'000'000'000;
+        std::int64_t const drop = static_cast<std::int64_t>(author(jet_only).live.vitals.energy) -
+                                  author(d.world).live.vitals.energy;
+        std::int64_t const cost = suit::describe(suit).dash_energy_cost;
+        EXPECT_GE(drop, cost - regen_tick) << suit::displayName(suit);
+        EXPECT_LE(drop, cost + regen_tick) << suit::displayName(suit);
+    }
+}
+
 TEST(DashGravityLossTest, AFortyFiveDegreeDashAddsTheImpulseForItsUpComponentAlongItsDirection) {
     GameMap const map = flatFloor();
     double const k_sin45 = std::sqrt(0.5);
