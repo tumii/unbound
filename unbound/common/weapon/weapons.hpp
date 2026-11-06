@@ -775,7 +775,7 @@ static_assert(detail::everyHitImpulseRowLaunchesRounds(),
 /// @details the only place the rule is read; no weapon list. False for every weapon firing
 ///          \ref ProjectileType::k_bullet_light (pistol, shotgun, chaingun s/m/l) or
 ///          \ref ProjectileType::k_rail_slug (railgun), and for every weapon whose body is k_none,
-///          k_grapple_hook, k_flag or k_shockwave (melee, shock baton, protector, marker, grapple,
+///          k_grapple_hook, k_flag or k_shockwave (sword, shock baton, protector, marker, grapple,
 ///          flag throw, boom blaster);
 ///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade,
 ///          k_launcher_grenade, k_mine or k_mortar_shell (disc and shuriken launchers, impalers
@@ -823,10 +823,9 @@ static_assert(k_default_arm_throw != WeaponType::k_none);
 
 /// @brief The weapon whose \ref WeaponDescription::name is \p name, if any
 /// @details exact, case-sensitive match; "none" names \ref WeaponType::k_none (it is a row);
-///          "sword" names k_sword and "shock_baton" k_shock_baton, while "melee" (the slot's and
-///          the category's name, no weapon's token) names nothing; a family name ("disc_launcher"),
-///          a display name
-///          ("Pistol") or "" names nothing
+///          "sword" names k_sword and "shock_baton" k_shock_baton; the sword's and the shock
+///          baton's former tokens name nothing ("melee" is the slot's and the category's name);
+///          a family name ("disc_launcher"), a display name ("Pistol") or "" names nothing
 [[nodiscard]] constexpr std::optional<WeaponType> weaponFromName(std::string_view name) {
     for (WeaponDescription const& d : k_weapons) {
         if (d.name == name) {

@@ -44,8 +44,7 @@ inline constexpr std::size_t k_inventory_slot_count = 6;
 /// \brief One `weapon::WeaponType` per inventory slot.
 using SlotWeapons = std::array<weapon::WeaponType, k_inventory_slot_count>;
 
-/// \brief `k_sword` in every slot -- the default of a fresh weapon array (what a value-initialized
-///   array held while `k_sword` was the enum's first value; kept so defaults are unchanged).
+/// \brief `k_sword` in every slot -- the default of a fresh weapon array (`AgentLoadout::weapons`).
 inline constexpr SlotWeapons k_all_melee_weapons = [] {
     SlotWeapons weapons{};
     weapons.fill(weapon::WeaponType::k_sword);
