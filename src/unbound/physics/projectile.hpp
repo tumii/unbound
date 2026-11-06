@@ -115,31 +115,20 @@ class TestBall : public ProjectileEntity<TestBall> {
 
 /// \brief Hold-to-fire, very fast, dies silently on any impact (no bounce, no explosion) --
 ///   "yellow tracer" rounds.
-/// \detail Sized as a "large projectile" (same size class as pistol/shotgun rounds,
-///   not a tiny bullet): a much smaller/lighter round would both render as a near-invisible dot
-///   and imply a physically absurd density relative to TestBall's 150mm/5kg scale.
+/// \detail Its 60 mm sphere is a hit volume sized to be seen and hit, not the bullet's size; its
+///   mass is the `k_bullet_light` body's, the ejected projectile's (`weapon::describe`).
 /// \todo ISSUE 26-09-19-09 Projectile, tracer and rail-beam doc/test nits
 class ChaingunRound : public ProjectileEntity<ChaingunRound> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
         return weapon::ProjectileType::k_bullet_light;
     }
-    static constexpr KilogramF64 mass() { return k_mass; }
+    static constexpr KilogramF64 mass() { return weapon::describe(projectileKind()).mass; }
     static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr NanosecondI64 lifetime() { return k_lifetime; }
 
    private:
-    // Kept very light: at this round's 833 m/s ("3000 kph") muzzle
-    // velocity, even 1kg carries more momentum than a 10kg mortar shell's
-    // (much-slower) flight speed, flinging targets far more than its mass
-    // suggests. resolveBodyCollision conserves momentum correctly; the
-    // fix belongs in this number, not the formula -- restitution can't
-    // reduce the effect (it scales the impulse up, not down).
-    // 0.15kg: light, so a stream only nudges a colliding body (another projectile, a flying
-    // flag). This round's direct-hit damage and push come from the firing row's hit_impulse, not
-    // this mass.
-    static constexpr KilogramF64 k_mass = 0.15 * kg;
     static constexpr MilliMeterF64 k_radius_mm = 60.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 1'500'000'000 * ns;  // fallback backstop only --
                                                                      // impact-despawn is primary
@@ -147,13 +136,14 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
 };
 
 /// \brief Basically a rocket launcher: explodes on impact (ground/wall/ego), "perfect
-///   aerodynamic" payload -> very low drag.
+///   aerodynamic" payload -> very low drag. Its mass is the `k_disc` body's, the S launchers'
+///   round; the M and L launchers fire heavier rounds (`weapon::roundMass`).
 class DiscProjectile : public ProjectileEntity<DiscProjectile> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
         return weapon::ProjectileType::k_disc;
     }
-    static constexpr KilogramF64 mass() { return k_mass; }
+    static constexpr KilogramF64 mass() { return weapon::describe(projectileKind()).mass; }
     // Self-propelled: flies flat, the only kind gravity ignores.
     static constexpr bool affectedByGravity() { return false; }
     static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
@@ -165,7 +155,6 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr double explosionExplosiveDamage() { return explosionRow().explosive_damage; }
 
    private:
-    static constexpr KilogramF64 k_mass = 6.0 * kg;
     static constexpr MilliMeterF64 k_radius_mm = 160.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 5'000'000'000 * ns;  // fallback backstop only
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 1e-8 / mm;  // "perfect aerodynamic"
@@ -525,7 +514,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   this tick), and each projectile likewise carries its own `prev_position` -- both are needed
 ///   so a fast body isn't missed by an end-of-tick-only check (tunneling). NOT templated on a
 ///   Projectile type either: the projectiles vector is heterogeneous, each element's
-///   radius/mass/restitution looked up via weapon::describe(projectileBody(p)). The
+///   radius and restitution looked up via `weapon::describe(projectileBody(p))`, mass via
+///   `weapon::roundMass(p.spawn.weapon)`. The
 ///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileSpawn::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
@@ -618,18 +608,18 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   its velocity unchanged (a sticky round despawns, it never sticks to a projectile). Both
 ///   trigger: nothing else changes. Exactly one triggers: the other round keeps the position it
 ///   holds when this pair is resolved, and its velocity becomes the perfectly inelastic outcome of
-///   the two along `n` (`resolveBodyCollision`, restitution 0, masses from the bodies), applied
-///   only while the pair approaches along `n` (relative normal velocity below 0), else left
-///   unchanged. Neither triggers: both exchange velocity along `n` at the lesser restitution of the
-///   two (`resolveBodyCollision`, likewise only while approaching along `n`). Then, if `hit_t > 0`,
-///   each is placed at its `hit_t` position (a point on the path `stepProjectile` already checked
-///   against terrain, structures and map edges) with its new velocity and is not advanced further
-///   this tick, so a fast pair meets and rebounds instead of passing through; if `hit_t == 0`
-///   (overlapping at tick start) each keeps the position it holds when this pair is resolved. No
-///   round is ever moved back to its `prev_position` for a contact at tick start.
-///   Last, two non-triggering rounds whose resulting positions overlap are pushed apart by half
-///   the overlap each along the line between their centres, `+z` for the lower index (and `-z`
-///   for the other) when the centres coincide within 1e-6 mm.
+///   the two along `n` (`resolveBodyCollision`, restitution 0, masses `weapon::roundMass` of each
+///   round's weapon), applied only while the pair approaches along `n` (relative normal velocity
+///   below 0), else left unchanged. Neither triggers: both exchange velocity along `n` at the
+///   lesser restitution of the two (`resolveBodyCollision`, likewise only while approaching along
+///   `n`). Then, if `hit_t > 0`, each is placed at its `hit_t` position (a point on the path
+///   `stepProjectile` already checked against terrain, structures and map edges) with its new
+///   velocity and is not advanced further this tick, so a fast pair meets and rebounds instead of
+///   passing through; if `hit_t == 0` (overlapping at tick start) each keeps the position it holds
+///   when this pair is resolved. No round is ever moved back to its `prev_position` for a contact
+///   at tick start. Last, two non-triggering rounds whose resulting positions overlap are pushed
+///   apart by half the overlap each along the line between their centres, `+z` for the lower index
+///   (and `-z` for the other) when the centres coincide within 1e-6 mm.
 /// \detail Flag rounds in the pair pass. A flag round (body `k_flag`) meets another round through
 ///   `sweptSphereFlagHit` (physics/flag_hit_volume.hpp; the other round's `prev_position` ->
 ///   position segment and radius, the flag's pole base = its centre - (0, 0, r) at

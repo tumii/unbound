@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/round_mass.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
 
@@ -26,7 +27,7 @@ bool isPenetrating(WeaponDescription const& row) {
     return row.firing.hit_impulse > MomentumF64{} && launchSpeed(row.type) > Speed{};
 }
 
-KilogramF64 bodyMass(WeaponType w) { return weapon::describe(weapon::projectile(w)).mass; }
+KilogramF64 bodyMass(WeaponType w) { return weapon::roundMass(w); }
 
 std::int32_t rounded(double hitpoints) {
     return static_cast<std::int32_t>(std::llround(hitpoints));
@@ -110,6 +111,52 @@ TEST(DirectImpactHitpointsTest, IsNonDecreasingInSpeedForEachClass) {
             last = hp;
         }
     }
+}
+
+TEST(DirectImpactHitpointsTest, DiscLauncherBluntHitReadsTheWeaponsRoundMass) {
+    for (WeaponType const w : {WeaponType::k_disc_launcher_s, WeaponType::k_disc_launcher_m,
+                               WeaponType::k_disc_launcher_l}) {
+        ASSERT_FALSE(isPenetrating(weapon::describe(w))) << static_cast<int>(w);
+        for (double const scale : {0.25, 1.0, 1.5}) {
+            Speed const v = launchSpeed(w) * scale;
+            EXPECT_EQ(directImpactHitpoints(w, v),
+                      rounded(bluntHitpoints(MomentumF64{weapon::roundMass(w) * v})))
+                << static_cast<int>(w) << " at " << scale;
+        }
+    }
+}
+
+TEST(DirectImpactHitpointsTest, HeavierDiscRoundsHitAtLeastAsHardAtOneSpeed) {
+    Speed const v = launchSpeed(WeaponType::k_disc_launcher_s);
+    std::int32_t const s_hp = directImpactHitpoints(WeaponType::k_disc_launcher_s, v);
+    std::int32_t const m_hp = directImpactHitpoints(WeaponType::k_disc_launcher_m, v);
+    std::int32_t const l_hp = directImpactHitpoints(WeaponType::k_disc_launcher_l, v);
+    EXPECT_GE(m_hp, s_hp);
+    EXPECT_GE(l_hp, m_hp);
+    EXPECT_GT(l_hp, s_hp);
+    Speed const slow = v * 0.1;
+    EXPECT_GE(directImpactHitpoints(WeaponType::k_disc_launcher_m, slow),
+              directImpactHitpoints(WeaponType::k_disc_launcher_s, slow));
+    EXPECT_GE(directImpactHitpoints(WeaponType::k_disc_launcher_l, slow),
+              directImpactHitpoints(WeaponType::k_disc_launcher_m, slow));
+}
+
+TEST(DirectImpactHitpointsTest, PenetratingRowsIgnoreTheRoundMass) {
+    int checked = 0;
+    for (WeaponType const w : {WeaponType::k_shuriken_launcher_s, WeaponType::k_shuriken_launcher_m,
+                               WeaponType::k_shuriken_launcher_l, WeaponType::k_chaingun_s,
+                               WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        WeaponDescription const& row = weapon::describe(w);
+        if (!isPenetrating(row)) continue;
+        for (double const scale : {0.5, 1.0}) {
+            Speed const v = launchSpeed(w) * scale;
+            EXPECT_EQ(directImpactHitpoints(w, v),
+                      rounded(penetratingHitpoints(row.firing.hit_impulse * scale)))
+                << row.name << " at " << scale;
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
 }
 
 }  // namespace
