@@ -38,7 +38,6 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor_damage_reduction = 1,
          .energy = 1000,
          .energy_regen_per_second = 500,
-         // 50 % of the pool
          .dash_energy_cost = 600,
          .thruster_count = 2,
          .relative_air_drag = 1,
@@ -59,7 +58,6 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor_damage_reduction = 2,
          .energy = 2000,
          .energy_regen_per_second = 750,
-         // 65 % of the pool
          .dash_energy_cost = 1400,
          .thruster_count = 4,
          .relative_air_drag = 2,
@@ -80,7 +78,6 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor_damage_reduction = 4,
          .energy = 4000,
          .energy_regen_per_second = 1000,
-         // 80 % of the pool
          .dash_energy_cost = 3200,
          .thruster_count = 8,
          .relative_air_drag = 4,
