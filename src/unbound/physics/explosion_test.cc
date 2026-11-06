@@ -899,6 +899,55 @@ TEST(ApplyExplosionForceTest, DeployableTakesFalloffTimesBlastCentreForEveryPayl
     }
 }
 
+// Every non-shock row, read through yieldPropertiesForWeapon as stepWorld does: at the centre and
+// one millimetre inside half the radius (falloff 1) every suit gains peak / mass and is demanded
+// llround(bluntHitpoints(peak) + yield), shield first, the overflow paying the armor reduction
+// (capped at the suit's whole pool);
+// at the radius nothing.
+TEST(ApplyExplosionForceTest,
+     EveryNonShockRowDealsPushPartPlusYieldInsideHalfTheRadiusNothingAtIt) {
+    for (auto const& e : weapon::k_explosion_extensions) {
+        weapon::WeaponType const w = e.key;
+        if (weapon::describe(w).payload == weapon::PayloadType::k_shock) continue;
+        double const r = toMillimetersF64(explosionRadius(blastAtOrigin(w)));
+        MomentumF64 const peak = yieldPropertiesForWeapon(w).explosion_peak_impulse;
+        std::int64_t const demand = std::llround(
+            bluntHitpoints(peak) + yieldPropertiesForWeapon(w).explosion_explosive_damage);
+        for (double const d : {0.0, std::floor(0.5 * r) - 1.0}) {
+            for (suit::SuitType const suit : k_all_suits) {
+                BlastOutcome const got = blastOn(w, suit, d);
+                EXPECT_NEAR(got.delta_v_mm_s,
+                            (peak / suit::describe(suit).mass).numerical_value_in(mm / s), 1.0)
+                    << static_cast<int>(w) << " suit " << static_cast<int>(suit) << " at " << d;
+                std::int64_t const overflow =
+                    std::max<std::int64_t>(0, demand - k_shield_max_hitpoints);
+                std::int64_t const armor_loss = std::max<std::int64_t>(
+                    0, overflow - suit::describe(suit).armor_damage_reduction);
+                // A blast larger than the suit's whole pool removes the pool (a kill).
+                std::int64_t const pool = k_shield_max_hitpoints + suit::describe(suit).armor;
+                EXPECT_EQ(got.hitpoints_lost, std::min(pool, demand - overflow + armor_loss))
+                    << static_cast<int>(w) << " suit " << static_cast<int>(suit) << " at " << d;
+            }
+        }
+        BlastOutcome const edge = blastOn(w, suit::SuitType::k_light, r);
+        EXPECT_EQ(edge.hitpoints_lost, 0) << static_cast<int>(w);
+        EXPECT_EQ(edge.delta_v_mm_s, 0.0) << static_cast<int>(w);
+    }
+}
+
+TEST(ApplyExplosionForceTest, EveryShockRowAtTheCentreDealsItsPushPartPlusFullShockHitpoints) {
+    constexpr std::int32_t k_energy = 800;
+    for (auto const& e : weapon::k_explosion_extensions) {
+        weapon::WeaponType const w = e.key;
+        if (weapon::describe(w).payload != weapon::PayloadType::k_shock) continue;
+        MomentumF64 const peak = yieldPropertiesForWeapon(w).explosion_peak_impulse;
+        BlastOutcome const got = blastOn(w, suit::SuitType::k_heavy, 0.0, k_energy);
+        EXPECT_EQ(got.hitpoints_lost,
+                  std::llround(bluntHitpoints(peak) + shockHitpoints(k_energy, 1.0)))
+            << static_cast<int>(w);
+    }
+}
+
 TEST(ApplyExplosionForceTest, AFreeProjectileAtHalfTheRadiusGetsTheFullPush) {
     weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_s;
     Explosion const explosion = blastAtOrigin(w);
