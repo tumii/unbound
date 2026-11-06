@@ -8390,7 +8390,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 // ---------------------------------------------------------------------------
 // Smoke test: a sticky grenade's payload through the
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a
-// {sticky, kinetic} grenade left to fuse near a Medium must deal HALF the
+// {sticky, kinetic} grenade left to fuse near a Medium must deal LESS
 // damage and MORE knockback than the identical {sticky, explosive}
 // fixture (each arm throwable's own weapon::Explosion row).
 // ---------------------------------------------------------------------------
@@ -8456,6 +8456,113 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadDealsLessDamageAndPushesHarderThanExp
         << "test setup: the explosive fixture must have knocked the target back";
     // The push comes from each weapon's own table row; only the ordering is the contract.
     EXPECT_GT(kinetic.velocity_after_mm_s, explosive.velocity_after_mm_s);
+}
+
+// ---------------------------------------------------------------------------
+// Smoke test: an impact-chassis impulse grenade lands on flat ground 1 m from a standing suit
+// (inside half the blast radius, no direct hit), through stepWorld. The suit loses
+// llround(bluntHitpoints(J)) hitpoints in total, shield first and armor less its reduction, and
+// its velocity changes by J / suit mass away from the blast, within one tick of gravity.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct ImpulseBlastResult {
+    bool exploded = false;
+    std::int32_t hitpoints_lost = 0;
+    Vec3d delta_v_mm_s{};
+    Vec3d away{};  // unit vector from the blast centre to the target's feet
+};
+
+ImpulseBlastResult runImpulseGrenadeBeside(GameMap const& map, suit::SuitType suit) {
+    WorldState world;
+    PlayerState owner = freshAgent();
+    owner.spawn.agent_id = 1;
+    owner.live.body.position = Vec3Point<ExactLength>{-6000 * mm, 0 * mm, 0 * mm};
+    owner.live.body.prev_position = owner.live.body.position;
+    PlayerState target = freshAgent();
+    target.spawn.agent_id = 2;
+    target.spawn.suit_type = suit;
+    target.live.vitals.energy = suit::describe(suit).energy;
+    target.live.vitals.armor = suit::describe(suit).armor;
+    target.live.vitals.shield = k_shield_max_hitpoints;
+    target.live.body.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    target.live.body.prev_position = target.live.body.position;
+    world.agents = {owner, target};
+
+    ProjectileState grenade;
+    grenade.spawn.weapon = weapon::WeaponType::k_grenade_impact_impulse;
+    grenade.spawn.owner = owner.spawn.agent_id;
+    grenade.spawn.spawn_timestamp = world.tick;
+    grenade.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    grenade.live.prev_position = grenade.live.position;
+    grenade.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -20'000 * mm / s};
+    world.projectiles = {grenade};
+
+    ImpulseBlastResult result;
+    for (int t = 0; t < 64 && !result.exploded; ++t) {
+        WorldState const next = stepWorld(world, WorldInput{}, map);
+        if (!next.explosions.empty()) {
+            result.exploded = true;
+            Explosion const& blast = next.explosions.front();
+            for (std::size_t i = 0; i < next.agents.size(); ++i) {
+                if (next.agents[i].spawn.agent_id != target.spawn.agent_id) continue;
+                PlayerState const& before = world.agents[i];
+                PlayerState const& after = next.agents[i];
+                result.hitpoints_lost = (before.live.vitals.shield + before.live.vitals.armor) -
+                                        (after.live.vitals.shield + after.live.vitals.armor);
+                result.delta_v_mm_s = Vec3d{
+                    static_cast<double>((after.live.body.velocity.x - before.live.body.velocity.x)
+                                            .numerical_value_in(mm / s)),
+                    static_cast<double>((after.live.body.velocity.y - before.live.body.velocity.y)
+                                            .numerical_value_in(mm / s)),
+                    static_cast<double>((after.live.body.velocity.z - before.live.body.velocity.z)
+                                            .numerical_value_in(mm / s))};
+                result.away = normalized(Vec3d{
+                    static_cast<double>(
+                        (before.live.body.position.x - blast.position.x).numerical_value_in(mm)),
+                    static_cast<double>(
+                        (before.live.body.position.y - blast.position.y).numerical_value_in(mm)),
+                    static_cast<double>(
+                        (before.live.body.position.z - blast.position.z).numerical_value_in(mm))});
+            }
+        }
+        world = next;
+    }
+    return result;
+}
+
+void expectImpulseBlastOn(suit::SuitType suit) {
+    GameMap const map = makeFlatTestMap();
+    ImpulseBlastResult const r = runImpulseGrenadeBeside(map, suit);
+    ASSERT_TRUE(r.exploded) << "test setup: the grenade must explode on the ground";
+
+    weapon::Explosion const* const row =
+        extension<weapon::Explosion>(weapon::WeaponType::k_grenade_impact_impulse);
+    ASSERT_NE(row, nullptr);
+    std::int32_t const demand =
+        static_cast<std::int32_t>(std::llround(bluntHitpoints(row->peak_impulse)));
+    std::int32_t const overflow = std::max(0, demand - k_shield_max_hitpoints);
+    std::int32_t const armor_loss =
+        std::max(0, overflow - suit::describe(suit).armor_damage_reduction);
+    EXPECT_EQ(r.hitpoints_lost, demand - overflow + armor_loss);
+
+    double const dv = (row->peak_impulse / suit::describe(suit).mass).numerical_value_in(mm / s);
+    double const one_tick_of_gravity =
+        k_gravity.numerical_value_in(mm / (s * s)) * static_cast<double>(k_physics_tick_ns) * 1e-9;
+    EXPECT_NEAR(r.delta_v_mm_s.x, dv * r.away.x, one_tick_of_gravity + 1.0);
+    EXPECT_NEAR(r.delta_v_mm_s.y, dv * r.away.y, one_tick_of_gravity + 1.0);
+    EXPECT_NEAR(r.delta_v_mm_s.z, dv * r.away.z, one_tick_of_gravity + 1.0);
+}
+
+}  // namespace
+
+TEST(SmokeTest, ImpulseGrenadeBesideAStandingLightDealsItsPushPartAndPushesJOverMass) {
+    expectImpulseBlastOn(suit::SuitType::k_light);
+}
+
+TEST(SmokeTest, ImpulseGrenadeBesideAStandingHeavyDealsTheSameAndPushesJOverHeavyMass) {
+    expectImpulseBlastOn(suit::SuitType::k_heavy);
 }
 
 // ---------------------------------------------------------------------------
