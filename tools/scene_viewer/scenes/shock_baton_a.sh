@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The melee slot's second weapon -- same range/arc/swing/cooldown as the blade, but drawn in
 # unbound/common/weapon/projectile_palette.hpp's k_shock_hue cyan (render/visuals.hpp's
-# meleeBladeColor) instead of the blade's white, both for the blade box itself and the swing's own
+# meleeBladeColor) instead of the sword's grey, both for the blade box itself and the swing's own
 # fading trail slabs. Ego (light, team 1) equips the shock baton in its melee slot (`--weapons
 # shock_baton`); agent 1 (light, team 2, a valid melee target -- damageLands needs a different team)
 # stands 1500mm ahead, inside the baton's own 2500mm range (unbound/common/weapon/melee_table.hpp).
@@ -13,7 +13,7 @@
 # -- the arithmetic 225 is not a real tick and silently yields no screenshot at all). side, distance
 # 4200 (matches melee_pitch_a.sh): the world x-axis (the ego's own forward, and where agent 1 sits)
 # reads left-to-right across the frame, so both the ego and its target are in shot together with the
-# blade's own sweep visible between them. Wrong: the blade or its trail reading white (the blade's
+# blade's own sweep visible between them. Wrong: the blade or its trail reading grey (the sword's
 # own colour) instead of cyan; agent 1 out of frame or behind the ego. Run `bazel build
 # //tools/scene_viewer` first; this only runs the already-built binary (never builds it itself; run
 # it outside the sandbox).

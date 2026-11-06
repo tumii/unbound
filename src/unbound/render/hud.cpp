@@ -76,7 +76,7 @@ ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
 }
 
 /// \brief `weaponHue(weapon_type)` as an opaque ImU32: the melee row's own bar/active-outline
-///   colour -- cyan for the shock baton, `imColorForWeapon`'s white for the blade, unchanged.
+///   colour -- cyan for the shock baton, `imColorForWeapon`'s light grey for the sword, unchanged.
 ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
     return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
 }
@@ -1035,7 +1035,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             if (!magazine_text.empty()) row_name += " " + magazine_text;
         }
         // The melee row reads `imColorForMeleeBlade` (cyan for the shock baton,
-        // `imColorForWeapon`'s white for the blade, unchanged) instead of the plain
+        // `imColorForWeapon`'s light grey for the sword, unchanged) instead of the plain
         // `imColorForWeapon` every other row uses -- and, while that row's own weapon carries an
         // `energy_cost` the current `snap.vitals.energy` cannot cover (a swing would be ignored
         // outright, see step()'s own melee-commit gate), dims to the same
