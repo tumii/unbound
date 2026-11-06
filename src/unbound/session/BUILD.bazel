@@ -1366,3 +1366,30 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Smoke: a sword kill through stepWorld and stepMatch reads "with Sword" in the event log.
+cc_test(
+    name = "melee_kill_feed_smoke_test",
+    srcs = ["melee_kill_feed_smoke_test.cc"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:speed_unit",
+        "//src/unbound/rules:match",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:event_log",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/game:match_event",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:match",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

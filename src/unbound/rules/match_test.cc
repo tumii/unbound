@@ -707,6 +707,63 @@ TEST(StepMatchTest, KillValueMarksAMidair) {
     EXPECT_EQ(firstOf(grounded.events, MatchEventKind::k_kill)->value, 0);
 }
 
+TEST(StepMatchTest, AMeleeKillNamesItsMeleeWeapon) {
+    AnnounceFixture f;
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
+          weapon::WeaponType::k_speed_lance}) {
+        MatchStep const out =
+            step(f.match,
+                 deaths({DeathEvent{
+                     .killer = 1, .victim = 2, .cause = DamageSource::k_melee, .weapon = w}}),
+                 f.map, f.world);
+        std::optional<MatchEventData> const kill = firstOf(out.events, MatchEventKind::k_kill);
+        ASSERT_TRUE(kill.has_value());
+        EXPECT_EQ(kill->detail, static_cast<std::uint8_t>(w)) << static_cast<int>(w);
+    }
+}
+
+TEST(StepMatchTest, AMeleeKillWithoutAWeaponFallsBackToTheMeleeSentinel) {
+    AnnounceFixture f;
+    MatchStep const out = step(f.match,
+                               deaths({DeathEvent{.killer = 1,
+                                                  .victim = 2,
+                                                  .cause = DamageSource::k_melee,
+                                                  .weapon = weapon::WeaponType::k_none}}),
+                               f.map, f.world);
+    std::optional<MatchEventData> const kill = firstOf(out.events, MatchEventKind::k_kill);
+    ASSERT_TRUE(kill.has_value());
+    EXPECT_EQ(kill->detail, k_kill_detail_melee);
+}
+
+TEST(StepMatchTest, AMeleeSelfKillStillReadsEnvironment) {
+    AnnounceFixture f;
+    MatchStep const out = step(f.match,
+                               deaths({DeathEvent{.killer = 2,
+                                                  .victim = 2,
+                                                  .cause = DamageSource::k_melee,
+                                                  .weapon = weapon::WeaponType::k_sword}}),
+                               f.map, f.world);
+    std::optional<MatchEventData> const kill = firstOf(out.events, MatchEventKind::k_kill);
+    ASSERT_TRUE(kill.has_value());
+    EXPECT_EQ(kill->detail, k_kill_detail_environment);
+}
+
+TEST(StepMatchTest, AMidairMeleeKillKeepsTheMidairValue) {
+    AnnounceFixture f;
+    MatchStep const out = step(f.match,
+                               deaths({DeathEvent{.killer = 1,
+                                                  .victim = 2,
+                                                  .cause = DamageSource::k_melee,
+                                                  .weapon = weapon::WeaponType::k_shock_baton,
+                                                  .midair = true}}),
+                               f.map, f.world);
+    std::optional<MatchEventData> const kill = firstOf(out.events, MatchEventKind::k_kill);
+    ASSERT_TRUE(kill.has_value());
+    EXPECT_EQ(kill->value, k_kill_value_midair);
+    EXPECT_EQ(kill->detail, static_cast<std::uint8_t>(weapon::WeaponType::k_shock_baton));
+}
+
 TEST(StepMatchTest, KillsAreAnnouncedInEventOrder) {
     AnnounceFixture f;
     MatchStep const out =

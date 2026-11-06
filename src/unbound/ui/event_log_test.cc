@@ -137,6 +137,42 @@ TEST(EventLogLineForTest, MeleeKillsWeaponSegmentIsUntinted) {
     EXPECT_EQ(line->segments[4].tint, SegmentTint::k_none);
 }
 
+TEST(KillWeaponNameTest, EveryMeleeWeaponByteReadsItsDisplayName) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
+          weapon::WeaponType::k_speed_lance}) {
+        EXPECT_EQ(killWeaponName(static_cast<std::uint8_t>(w)), weapon::displayName(w));
+        EXPECT_NE(killWeaponName(static_cast<std::uint8_t>(w)), "melee");
+    }
+}
+
+// A kill naming a melee weapon reads like any weapon kill: killed or midaired, the melee weapon's
+// display name last, tinted k_weapon by the weapon byte.
+TEST(EventLogLineForTest, MeleeWeaponKillNamesTheWeaponTinted) {
+    EventActors const actors{"victim", "killer", 2, 1, ""};
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
+          weapon::WeaponType::k_speed_lance}) {
+        auto const byte = static_cast<std::uint8_t>(w);
+        for (std::int32_t const value : {0, k_kill_value_midair}) {
+            MatchEventData const event =
+                makeEvent(MatchEventKind::k_kill, /*subject=*/9, /*other=*/4, 1, byte, value);
+            std::optional<EventLogLine> const line = eventLogLineFor(
+                event, /*viewer_agent=*/4, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+            ASSERT_TRUE(line.has_value());
+            ASSERT_EQ(line->segments.size(), 5u);
+            EXPECT_EQ(line->segments[0].agent, 4u);
+            EXPECT_EQ(line->segments[1].text,
+                      value == k_kill_value_midair ? " midaired " : " killed ");
+            EXPECT_EQ(line->segments[2].agent, 9u);
+            EXPECT_EQ(line->segments[3].text, " with ");
+            EXPECT_EQ(line->segments[4].text, weapon::displayName(w));
+            EXPECT_EQ(line->segments[4].tint, SegmentTint::k_weapon);
+            EXPECT_EQ(line->segments[4].tint_value, byte);
+        }
+    }
+}
+
 // A crash kill reads "[killer] rammed [victim]", no weapon segment, toned
 // exactly like the ordinary kill line for every viewer relation.
 TEST(EventLogLineForTest, CollisionKillReadsRammedWithIdCarryingNames) {

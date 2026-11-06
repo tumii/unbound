@@ -109,5 +109,37 @@ TEST(WeaponColorRuleTest, TheSwordIsNeitherTheDefaultColorNorTheSpeedLances) {
     EXPECT_NE(weapon::color(WeaponType::k_sword), weapon::color(WeaponType::k_speed_lance));
 }
 
+TEST(IsMeleeWeaponTest, EveryMeleeRowIsMelee) {
+    for (WeaponType const w : k_melee_weapons) {
+        EXPECT_TRUE(weapon::isMeleeWeapon(w)) << weapon::name(w);
+    }
+}
+
+TEST(IsMeleeWeaponTest, NoneIsNotMelee) { EXPECT_FALSE(weapon::isMeleeWeapon(WeaponType::k_none)); }
+
+TEST(IsMeleeWeaponTest, OneRowOfEveryOtherCategoryIsNotMelee) {
+    using weapon::WeaponCategoryType;
+    for (WeaponCategoryType const c :
+         {WeaponCategoryType::k_side_arm, WeaponCategoryType::k_small, WeaponCategoryType::k_medium,
+          WeaponCategoryType::k_large, WeaponCategoryType::k_arm}) {
+        bool found = false;
+        for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+            if (row.category != c) continue;
+            found = true;
+            EXPECT_FALSE(weapon::isMeleeWeapon(row.type)) << row.name;
+            break;
+        }
+        EXPECT_TRUE(found) << "no row of category " << static_cast<int>(c);
+    }
+}
+
+TEST(IsMeleeWeaponTest, AgreesWithTheMeleeCategoryOnEveryRow) {
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        EXPECT_EQ(weapon::isMeleeWeapon(row.type),
+                  weapon::category(row.type) == weapon::WeaponCategoryType::k_melee)
+            << row.name;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
