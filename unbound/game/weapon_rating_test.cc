@@ -61,13 +61,16 @@ TEST(WeaponRatingTest, TargetDpsIsZeroForAnyMeleeProfile) {
               0.0);
 }
 
-// The payload factor IS the rating rule -- impulse 50, every
+// The payload factor IS the rating rule -- impulse below full, every
 // other payload (k_none and the k_count sentinel included) 100.
-TEST(WeaponRatingTest, PayloadFactorPercentIsHalfForImpulseAndFullForEveryOtherPayload) {
+TEST(WeaponRatingTest, PayloadFactorPercentIsReducedForImpulseAndFullForEveryOtherPayload) {
+    int const impulse = payloadFactorPercent(weapon::PayloadType::k_impulse);
+    EXPECT_GT(impulse, 0);
+    EXPECT_LT(impulse, 100);
     for (std::size_t i = 0; i <= toUnderlying(weapon::PayloadType::k_count); ++i) {
         auto const payload = static_cast<weapon::PayloadType>(i);
-        int const expected = payload == weapon::PayloadType::k_impulse ? 50 : 100;
-        EXPECT_EQ(payloadFactorPercent(payload), expected) << "payload index " << i;
+        if (payload == weapon::PayloadType::k_impulse) continue;
+        EXPECT_EQ(payloadFactorPercent(payload), 100) << "payload index " << i;
     }
 }
 
@@ -100,13 +103,13 @@ TEST(WeaponRatingTest, TargetDpsIsTheProductOfSizeProfileAndPayloadFactors) {
     }
 }
 
-TEST(WeaponRatingTest, AnImpulsePayloadHalvesTheTargetOfTheSameSizeAndProfile) {
+TEST(WeaponRatingTest, AnImpulsePayloadScalesTheTargetOfTheSameSizeAndProfileByItsFactor) {
     for (weapon::WeaponCategoryType const c :
          {weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
           weapon::WeaponCategoryType::k_medium, weapon::WeaponCategoryType::k_large}) {
         EXPECT_DOUBLE_EQ(
             targetDps(c, weapon::DamageProfile::k_explosive, weapon::PayloadType::k_impulse),
-            0.5 *
+            payloadFactorPercent(weapon::PayloadType::k_impulse) / 100.0 *
                 targetDps(c, weapon::DamageProfile::k_explosive, weapon::PayloadType::k_explosive))
             << static_cast<int>(c);
     }
@@ -246,9 +249,9 @@ TEST(WeaponRatingTest, EveryRatedRowIsWithinToleranceOfItsTargetDps) {
     }
 }
 
-// Acceptance criterion 1 as a relation: per size, the grenade launcher rates at about half the
-// disc launcher's nominalDps (0.5 within k_rating_tolerance), never a cooldown literal.
-TEST(WeaponRatingTest, GrenadeLauncherNominalDpsIsAboutHalfTheDiscLauncherOfTheSameSize) {
+// Per size, the grenade launcher rates at about the impulse payload factor of the disc
+// launcher's nominalDps (within k_rating_tolerance), never a cooldown literal.
+TEST(WeaponRatingTest, GrenadeLauncherNominalDpsIsTheImpulseFactorOfTheDiscLauncherOfTheSameSize) {
     std::array<std::pair<weapon::WeaponType, weapon::WeaponType>, 3> const pairs = {{
         {weapon::WeaponType::k_grenade_launcher_s, weapon::WeaponType::k_disc_launcher_s},
         {weapon::WeaponType::k_grenade_launcher_m, weapon::WeaponType::k_disc_launcher_m},
@@ -258,7 +261,8 @@ TEST(WeaponRatingTest, GrenadeLauncherNominalDpsIsAboutHalfTheDiscLauncherOfTheS
         ASSERT_TRUE(ratingApplies(grenade));
         ASSERT_TRUE(ratingApplies(disc));
         double const ratio = nominalDps(grenade) / nominalDps(disc);
-        EXPECT_NEAR(ratio, 0.5, 0.5 * k_rating_tolerance) << static_cast<int>(grenade);
+        double const factor = payloadFactorPercent(weapon::PayloadType::k_impulse) / 100.0;
+        EXPECT_NEAR(ratio, factor, factor * k_rating_tolerance) << static_cast<int>(grenade);
     }
 }
 

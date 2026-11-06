@@ -15,16 +15,19 @@
 namespace unbound {
 inline namespace game {
 
-/// \brief Hitpoints per N·s of momentum a blunt contact delivers (κ): a blast's push, an agent
-///   crash, a surface impact, a bouncing round.
-/// \detail Anchored on the disc launcher S, whose 4000 N·s blast-centre push deals its 500 hp.
-///   With every suit at 5 armor hp per kg, a blunt contact that changes a
-///   suit's velocity by Δv removes Δv·κ/5 of its full armor, the same fraction for every suit.
-inline constexpr double k_hitpoints_per_newton_second = 0.125;
+/// \brief Hitpoints per N·s of momentum a blunt push delivers (κ): the push part of every blast,
+///   shockwave part, crash, surface impact and bouncing round. 1/16.
+/// \detail Fixed by the two cornerstone rows: the disc launcher S's 4000 N·s blast-centre push
+///   deals 250 hp, half of its 500 (its yield is the other half), and the impulse grenade's
+///   2000 N·s push deals its whole 125 hp (yield 0). It is the largest κ that keeps the impulse
+///   grenade's yield non-negative. With every suit at 5 armor hp per kg, a push that changes a
+///   suit's velocity by Δv removes Δv·κ/5 of its full armor, the same share for every suit.
+inline constexpr double k_hitpoints_per_newton_second = 0.0625;
 
 /// \brief How many times more hitpoints a penetrating hit (a round of a row with a `hit_impulse`, a
-///   melee swing) deals per N·s than a blunt contact.
-inline constexpr double k_penetration_factor = 8.0;
+///   melee swing) deals per N·s than a blunt push: 16, so a penetrating hit deals exactly 1 hp
+///   per N·s.
+inline constexpr double k_penetration_factor = 16.0;
 
 /// \brief Unrounded hitpoints a blunt contact delivering `impulse` deals:
 ///   `k_hitpoints_per_newton_second · impulse` (impulse in N·s), 0 for `impulse <= 0`.
@@ -41,8 +44,8 @@ inline constexpr double k_penetration_factor = 8.0;
     return k_penetration_factor * bluntHitpoints(impulse);
 }
 
-/// \brief Unrounded hitpoints at the centre of `w`'s blast (falloff 1):
-///   `bluntHitpoints(explosion.peak_impulse) + explosion.explosive_damage` of `w`'s
+/// \brief Unrounded hitpoints at the centre of `w`'s blast (falloff 1): the push part
+///   `bluntHitpoints(explosion.peak_impulse)` plus the yield `explosion.explosive_damage` of `w`'s
 ///   `weapon::Explosion`; 0 for a weapon without one.
 /// \detail For a shock-payload weapon this is the push part only; the energy-dependent shock term
 ///   (`shockHitpoints`) comes on top in `applyExplosionForce` and is not included. Pure, constexpr.

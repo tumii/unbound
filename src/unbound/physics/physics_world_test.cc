@@ -8442,7 +8442,7 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
 }
 
 // ISSUE 26-11-03-06 Tests that still break on a retune.
-TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndPushesHarderThanExplosive) {
+TEST(SmokeTest, StickyGrenadeKineticPayloadDealsLessDamageAndPushesHarderThanExplosive) {
     GameMap const map = makeFlatTestMap();
 
     StickyFuseResult const explosive =
@@ -8450,7 +8450,7 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndPushesHarderThanExplos
     StickyFuseResult const kinetic = runStickyGrenadeToFuse(map, weapon::PayloadType::k_impulse);
 
     ASSERT_GT(explosive.shield_lost, 0) << "test setup: the explosive fixture must have exploded";
-    EXPECT_EQ(kinetic.shield_lost, explosive.shield_lost / 2);
+    EXPECT_LT(kinetic.shield_lost, explosive.shield_lost);
 
     ASSERT_GT(explosive.velocity_after_mm_s, 0.0)
         << "test setup: the explosive fixture must have knocked the target back";
