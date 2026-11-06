@@ -1418,6 +1418,29 @@ cc_test(
     ],
 )
 
+# drawnWeaponParts: the shock baton's rod and head against its slot box, every other case
+# weaponPartPoses, and a mid-swing baton through weaponBoxPoses.
+cc_test(
+    name = "baton_parts_test",
+    srcs = ["baton_parts_test.cc"],
+    deps = [
+        ":baton_parts",
+        ":weapon",
+        ":weapon_parts",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius: the rest-pose flame
 # clearance and the clear-direction table.
 cc_test(
