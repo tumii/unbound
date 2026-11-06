@@ -216,7 +216,10 @@ cc_library(
     name = "direct_hit",
     hdrs = ["direct_hit.hpp"],
     deps = [
+        ":contact",
         ":damage",
+        ":shield",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
     ],
