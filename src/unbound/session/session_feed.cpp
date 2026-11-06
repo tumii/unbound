@@ -17,6 +17,7 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -476,7 +477,8 @@ NanosecondI64 fatalShotTime(std::vector<replay::TimedMessage> const& one_shots,
                             std::uint64_t killer, std::uint8_t kill_detail,
                             NanosecondI64 death_time) {
     if (kill_detail >= static_cast<std::uint8_t>(weapon::WeaponType::k_count) ||
-        kill_detail == static_cast<std::uint8_t>(weapon::WeaponType::k_none)) {
+        kill_detail == static_cast<std::uint8_t>(weapon::WeaponType::k_none) ||
+        weapon::isMeleeWeapon(static_cast<weapon::WeaponType>(kill_detail))) {
         return death_time;
     }
     auto const weapon_type = static_cast<weapon::WeaponType>(kill_detail);
