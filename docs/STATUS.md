@@ -18,7 +18,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 ## Current versions
 
 - Snapshot format `k_snapshot_format_version` = 76 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0x4178274220f46938` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
+- Kernel identity `k_kernel_identity_hash` = `0x575386c540f59651` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
 - Replay `k_replay_format_version` = 5 (`replay/replay_format.hpp`); the header stores the snapshot version, so a snapshot bump invalidates recordings.
 - `.fpsmap`: unversioned dev format; rebake all on change. Wire: no protocol version.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
