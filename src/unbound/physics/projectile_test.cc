@@ -1037,7 +1037,7 @@ ProjectileState grenadeOverlappingSuit(weapon::PayloadType payload, std::uint64_
             mm,
         0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     round.live.prev_position = round.live.position;
-    round.live.velocity = Vec3<ExactSpeed>{-5000 * mm / s, 0 * mm / s, 0 * mm / s};
+    round.live.velocity = Vec3<ExactSpeed>{-20'000 * mm / s, 0 * mm / s, 0 * mm / s};
     return round;
 }
 

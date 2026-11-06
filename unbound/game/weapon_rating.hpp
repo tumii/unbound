@@ -57,11 +57,11 @@ inline constexpr double k_rating_tolerance = 0.15;
     }
 }
 
-/// \brief Payload factor in percent: `weapon::PayloadType::k_impulse` 50 (an impulse weapon trades
-///   damage for knockback), every other payload (including
+/// \brief Payload factor in percent: `weapon::PayloadType::k_impulse` 42 (an impulse weapon is
+///   pure push: its centre damage is its push part alone), every other payload (including
 ///   `k_none` and `k_count`) 100.
 [[nodiscard]] constexpr int payloadFactorPercent(weapon::PayloadType payload) {
-    return payload == weapon::PayloadType::k_impulse ? 50 : 100;
+    return payload == weapon::PayloadType::k_impulse ? 42 : 100;
 }
 
 /// \brief The rating rule's target nominal dps for a row of the given slot category, damage

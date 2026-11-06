@@ -144,7 +144,7 @@ consteval bool shockwavePatternIsATurnedHexagon() {
 static_assert(detail::exactlyShockwaveBodiesHaveShockwave(),
               "exactly the shockwave-body weapons have a Shockwave row, each with 7 pellets");
 static_assert(detail::everyShockwaveRowIsConsistent(),
-              "Shockwave rows: positive growing radius, damage share <= 100, range = launch speed "
+              "Shockwave rows: positive growing radius, range = launch speed "
               "x lifetime, gap-free");
 static_assert(detail::shockwavePatternIsATurnedHexagon(),
               "k_shockwave_pattern: a centre and six ring entries on k_shockwave_ring_tan, "

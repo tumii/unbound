@@ -11,140 +11,148 @@ namespace unbound {
 inline namespace common {
 namespace weapon {
 
-/// @brief Splash of an exploding payload
+/// @brief Splash of an exploding payload: a push part and a yield
 struct Explosion {
     MilliMeterF64 radius = 0.0 * mm;
-    /// @brief Push at the centre; full out to half the radius, then linear to 0 at the radius
+    /// @brief Push at the centre; full out to half the radius, then linear to 0 at the radius. Its
+    ///        damage (the push part) is `bluntHitpoints(peak_impulse)` (unbound/game/damage.hpp)
     MomentumF64 peak_impulse = 0.0 * kg * mm / s;
-    /// @brief Hitpoints at the centre on top of the push's own (same falloff); > 0 only for the
-    ///        explosive payload
+    /// @brief The yield: hitpoints at the centre on top of the push part (same falloff); > 0 only
+    ///        for the explosive payload
     double explosive_damage = 0.0;
 };
 
 /// @brief \ref Explosion of every weapon whose payload explodes
-/// @details every row keeps its blast-centre damage and its push follows
-///          from the blunt constant (unbound/game/damage.hpp); the arm impulse rows push twice and
-///          deal half the explosive rows', the arm shock rows push half; mines explode like
-///          grenades; the rubber rows neither push nor damage, their radius is the radius of the
-///          rubber patch their burst leaves
+/// @details A row's centre damage is its push part plus its yield. The impulse payload (arm
+///          impulse rows, grenade launchers, thumper) is pure push (yield 0); the arm impulse
+///          rows and the grenade launcher S push alike, the launcher M and L push 1.24 and 1.5
+///          times the S, the thumper as the L. The disc rows push in proportion to their centre
+///          damage and split it half push, half yield. The arm shock rows push half the arm
+///          explosive rows of the same chassis, and the arm explosive rows keep the ex-tip
+///          rows' centre damage. Mines explode like grenades. The rubber rows neither push nor
+///          damage; their radius is the rubber patch's.
 inline constexpr std::array k_explosion_extensions =
     std::to_array<ExtensionEntry<WeaponType, Explosion>>(  //
         {
             {//
              .key = WeaponType::k_thumper,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'800'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 3'000'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_disc_launcher_s,
-             .value = {.radius = 4'500.0 * mm, .peak_impulse = 4'000'000.0 * kg * mm / s}},
-            {//
-             .key = WeaponType::k_disc_launcher_m,
-             .value = {.radius = 4'500.0 * mm,
-                       .peak_impulse = 4'000'000.0 * kg * mm / s,
-                       .explosive_damage = 125.0}},
-            {//
-             .key = WeaponType::k_disc_launcher_l,
              .value = {.radius = 4'500.0 * mm,
                        .peak_impulse = 4'000'000.0 * kg * mm / s,
                        .explosive_damage = 250.0}},
             {//
+             .key = WeaponType::k_disc_launcher_m,
+             .value = {.radius = 4'500.0 * mm,
+                       .peak_impulse = 5'000'000.0 * kg * mm / s,
+                       .explosive_damage = 312.5}},
+            {//
+             .key = WeaponType::k_disc_launcher_l,
+             .value = {.radius = 4'500.0 * mm,
+                       .peak_impulse = 6'000'000.0 * kg * mm / s,
+                       .explosive_damage = 375.0}},
+            {//
              .key = WeaponType::k_wrist_crossbow_ex,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .explosive_damage = 268.75}},
             {//
              .key = WeaponType::k_impaler_ex_s,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .explosive_damage = 268.75}},
             {//
              .key = WeaponType::k_impaler_ex_m,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .explosive_damage = 268.75}},
             {//
              .key = WeaponType::k_impaler_ex_l,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .explosive_damage = 268.75}},
             {//
              .key = WeaponType::k_grenade_launcher_s,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'200'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_grenade_launcher_m,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'488'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'480'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_grenade_launcher_l,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'800'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 3'000'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_mortar,
-             .value = {.radius = 12'000.0 * mm, .peak_impulse = 9'600'000.0 * kg * mm / s}},
+             .value = {.radius = 12'000.0 * mm,
+                       .peak_impulse = 9'600'000.0 * kg * mm / s,
+                       .explosive_damage = 600.0}},
             {//
              .key = WeaponType::k_grenade_impact_explosive,
              .value = {.radius = 6'000.0 * mm,
-                       .peak_impulse = 600'000.0 * kg * mm / s,
-                       .explosive_damage = 225.0}},
+                       .peak_impulse = 1'000'000.0 * kg * mm / s,
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_grenade_impact_impulse,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'200'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_grenade_impact_shock,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 500'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_grenade_impact_rubber,
              .value = {.radius = 2'000.0 * mm}},
             {//
              .key = WeaponType::k_grenade_bouncy_explosive,
              .value = {.radius = 6'000.0 * mm,
-                       .peak_impulse = 600'000.0 * kg * mm / s,
-                       .explosive_damage = 225.0}},
+                       .peak_impulse = 1'000'000.0 * kg * mm / s,
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_grenade_bouncy_impulse,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'200'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_grenade_bouncy_shock,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 500'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_grenade_bouncy_rubber,
              .value = {.radius = 2'000.0 * mm}},
             {//
              .key = WeaponType::k_grenade_sticky_explosive,
              .value = {.radius = 6'000.0 * mm,
-                       .peak_impulse = 600'000.0 * kg * mm / s,
-                       .explosive_damage = 225.0}},
+                       .peak_impulse = 1'000'000.0 * kg * mm / s,
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_grenade_sticky_impulse,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'200'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_grenade_sticky_shock,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 500'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_grenade_sticky_rubber,
              .value = {.radius = 2'000.0 * mm}},
             {//
              .key = WeaponType::k_mine_explosive,
              .value = {.radius = 6'000.0 * mm,
-                       .peak_impulse = 600'000.0 * kg * mm / s,
-                       .explosive_damage = 225.0}},
+                       .peak_impulse = 1'000'000.0 * kg * mm / s,
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_mine_impulse,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'200'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_mine_shock,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 500'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_mine_rubber,
              .value = {.radius = 2'000.0 * mm}},
             {//
              .key = WeaponType::k_ground_mine_explosive,
              .value = {.radius = 6'000.0 * mm,
-                       .peak_impulse = 600'000.0 * kg * mm / s,
-                       .explosive_damage = 225.0}},
+                       .peak_impulse = 1'000'000.0 * kg * mm / s,
+                       .explosive_damage = 237.5}},
             {//
              .key = WeaponType::k_ground_mine_impulse,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 1'200'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_ground_mine_shock,
-             .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
+             .value = {.radius = 6'000.0 * mm, .peak_impulse = 500'000.0 * kg * mm / s}},
             {//
              .key = WeaponType::k_ground_mine_rubber,
              .value = {.radius = 2'000.0 * mm}},

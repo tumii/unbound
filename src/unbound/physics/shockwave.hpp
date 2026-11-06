@@ -14,7 +14,7 @@
 #include "unbound/state/rules.hpp"
 
 // The push pass of shockwave parts (the boom blaster's growing spheres): who a part reaches this
-// tick, how hard and in which direction it pushes, and the optional damage share.
+// tick, how hard and in which direction it pushes, and the damage each push deals.
 namespace unbound {
 
 /// \brief One shockwave push on a planted (`k_dropped`) flag this tick: the flag's index in
