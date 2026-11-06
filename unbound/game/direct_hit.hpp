@@ -128,6 +128,8 @@ inline constexpr suit::SuitType k_nominal_target_suit = suit::SuitType::k_light;
 ///   not a direct hit; its own one-shot rules are the TTK model's.
 inline constexpr Speed k_no_one_shot_closing_speed = 150.0 * m / s;
 
+}  // namespace game
+
 namespace detail {
 /// \brief Whether every row's direct hit at `k_no_one_shot_closing_speed` on a fresh light stays
 ///   below its shield plus armor.
@@ -147,5 +149,4 @@ consteval bool noDirectHitOneShotsAFreshLightUpToTheContractSpeed() {
 static_assert(detail::noDirectHitOneShotsAFreshLightUpToTheContractSpeed(),
               "a direct hit at k_no_one_shot_closing_speed never one-shots a fresh light");
 
-}  // namespace game
 }  // namespace unbound
