@@ -30,8 +30,9 @@ inline constexpr std::int64_t k_weapon_tick_ns = 10'000'000;
 /// \brief What one pellet of a weapon deals on a centre-mass direct hit, split the way the sim
 ///   applies it.
 struct DirectHit {
-    std::int32_t impact_hp = 0;  ///< the direct hit at launch speed, applied on the hit tick
-    std::int32_t blast_hp = 0;   ///< the blast at falloff 1; 0 for a row without weapon::Explosion
+    std::int32_t impact_hp =
+        0;  ///< the nominal direct hit (game/direct_hit.hpp), applied on the hit tick
+    std::int32_t blast_hp = 0;  ///< the blast at falloff 1; 0 for a row without weapon::Explosion
     NanosecondI64 impact_delay = 0 * ns;  ///< shot to hit: Fuse::arm_delay of a fused row, else 0.
                                           ///< The shortest flight at which the round can hit
                                           ///< armed; `impact_hp` ignores that flight's drag.
@@ -65,18 +66,18 @@ struct DirectHit {
 
 /// \brief The direct hit of one pellet of `t`; empty unless `isSlotDamageRow(t)` or
 ///   `t == k_railgun`.
-/// \detail `impact_hp = directImpactHitpoints(t, launch speed of t)` (projectileImpactDamage at
-///   relative speed = launch_speed). `blast_hp = llround(blastCentreHitpoints(t))`, 0 without
-///   an Explosion. With a `fuse = extension<weapon::Fuse>(t)`, `impact_delay` is `fuse->arm_delay`,
-///   and `blast_delay` is `fuse->fuse_after_impact` when `describe(t).behavior == k_sticky`, else
-///   0; both 0 without a Fuse. A hit before arming bounces off, so a round with an arming delay
-///   takes its timing from a target at exactly arming range, the earliest it can hit: impact and
-///   blast land together on the arming tick. Its `impact_hp` stays the launch-speed value: air
-///   drag lowers the real armed hit, which does not change the shot count on today's rows.
-///   Falloff 1 holds because a centre-mass contact point lies within
-///   `k_explosion_full_falloff_fraction` of R of the feet point for every suit (the leaf test
-///   checks `sqrt(radius^2 + (height/2)^2) <= k_explosion_full_falloff_fraction * R` for every
-///   modelled exploding row and suit). Pure.
+/// \detail `impact_hp = llround(nominalDirectHitDemand(t))`: the direct hit on the nominal target
+///   (a light at rest) at launch speed, used for every suit. `blast_hp =
+///   llround(blastCentreHitpoints(t))`, 0 without an Explosion. With a `fuse =
+///   extension<weapon::Fuse>(t)`, `impact_delay` is `fuse->arm_delay`, and `blast_delay` is
+///   `fuse->fuse_after_impact` when `describe(t).behavior == k_sticky`, else 0; both 0 without a
+///   Fuse. A hit before arming bounces off, so a round with an arming delay takes its timing from a
+///   target at exactly arming range, the earliest it can hit: impact and blast land together on the
+///   arming tick. Its `impact_hp` stays the launch-speed value: air drag lowers the real armed hit,
+///   which does not change the shot count on today's rows. Falloff 1 holds because a centre-mass
+///   contact point lies within `k_explosion_full_falloff_fraction` of R of the feet point for every
+///   suit (the leaf test checks `sqrt(radius^2 + (height/2)^2) <= k_explosion_full_falloff_fraction
+///   * R` for every modelled exploding row and suit). Pure.
 /// \pre `t < weapon::WeaponType::k_count`.
 /// \todo ISSUE 26-11-03-04 Mortar's direct hit at arming range is below the model's
 [[nodiscard]] std::optional<DirectHit> directHit(weapon::WeaponType t);

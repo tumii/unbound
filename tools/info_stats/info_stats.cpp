@@ -21,6 +21,7 @@
 #include "unbound/game/arm.hpp"                         // for armCapacity, armReloadNs
 #include "unbound/game/arm_item.hpp"                    // for ArmItem
 #include "unbound/game/damage.hpp"                      // for blastCentreHitpoints
+#include "unbound/game/direct_hit.hpp"                  // for nominalDirectHitImpulse
 #include "unbound/game/shield.hpp"                      // for k_shield_max_hitpoints
 #include "unbound/game/weapon_ttk.hpp"                  // for directHit, timeToKill
 #include "unbound/kinematics/explosion.hpp"             // for k_explosion_full_falloff_fraction
@@ -153,16 +154,18 @@ void printSuit(suit::SuitDescription const& row) {
 /// \detail `lifetime_s` is -1 for what stays until removed; `magazine`, `reload_s`, `spinup_s`,
 ///   `blast_radius_m`, `blast_hp` and `blast_push` are 0 for a weapon without that extension.
 ///   `blast_hp` is `llround(blastCentreHitpoints(type))`, `blast_push` the Explosion's
-///   `peak_impulse` in kg·m/s. `impact_hp` is `directHit(type)->impact_hp`, for a melee-category
-///   row `meleeHitArmorDamage(type)`, else 0; `blast_delay_s` is `directHit(type)->blast_delay` in
-///   s, else 0; `shot_hp` is `shotHitpoints(type)`, for a melee-category row
-///   `meleeHitArmorDamage(type)`; `dps` is `shownDps(sustainedDps(type))`; `splash_dps` is
-///   `shownDps(sustainedSplashDps(type))`, both whole numbers. `to_kill` and `ttk_s` are arrays
-///   in `suit::k_suits` order: `hitsToKill(type, suit)` and `timeToKill(type, suit)` in s, -1 when
-///   that is empty. `color` is `weapon::color(type)` as `"#rrggbb"` (alpha dropped). `graphed` is
-///   `isSlotDamageRow(type)`; `shot_ticks` is `[shotTick(type, 0), ..., shotTick(type, N)]` with
-///   `N = max(1, magazineRounds(type))` for a graphed row, `[]` otherwise, so shot k leaves on
-///   `shot_ticks[k % N] + (k / N) * (shot_ticks[N] - shot_ticks[0])`. `blast_delay_ticks` is
+///   `peak_impulse` in kg·m/s. `hit_impulse` is the push of a direct hit on the nominal
+///   target, `nominalDirectHitImpulse(type)`, in kg·m/s. `impact_hp` is
+///   `directHit(type)->impact_hp`, for a melee-category row `meleeHitArmorDamage(type)`, else 0;
+///   `blast_delay_s` is `directHit(type)->blast_delay` in s, else 0; `shot_hp` is
+///   `shotHitpoints(type)`, for a melee-category row `meleeHitArmorDamage(type)`; `dps` is
+///   `shownDps(sustainedDps(type))`; `splash_dps` is `shownDps(sustainedSplashDps(type))`, both
+///   whole numbers. `to_kill` and `ttk_s` are arrays in `suit::k_suits` order: `hitsToKill(type,
+///   suit)` and `timeToKill(type, suit)` in s, -1 when that is empty. `color` is
+///   `weapon::color(type)` as `"#rrggbb"` (alpha dropped). `graphed` is `isSlotDamageRow(type)`;
+///   `shot_ticks` is `[shotTick(type, 0), ..., shotTick(type, N)]` with `N = max(1,
+///   magazineRounds(type))` for a graphed row, `[]` otherwise, so shot k leaves on `shot_ticks[k %
+///   N] + (k / N) * (shot_ticks[N] - shot_ticks[0])`. `blast_delay_ticks` is
 ///   `ticksCovering(directHit(type)->blast_delay)` and `impact_delay_ticks` is
 ///   `ticksCovering(directHit(type)->impact_delay)`, each 0 without a direct hit. `arm_delay_s`,
 ///   `fuse_after_impact_s`, `bounce_window_s` and `hard_fuse_s` are the `weapon::Fuse` fields in
@@ -215,7 +218,7 @@ void printWeapon(weapon::WeaponDescription const& row) {
     printKey("lifetime_s");
     std::printf("%g, ", row.lifetime == weapon::k_infinite_lifetime ? -1.0 : seconds(row.lifetime));
     printKey("hit_impulse");
-    std::printf("%g, ", row.firing.hit_impulse.numerical_value_in(kg * m / s));
+    std::printf("%g, ", nominalDirectHitImpulse(row.type).numerical_value_in(kg * m / s));
     printKey("magazine");
     std::printf("%d, ", static_cast<int>(magazineRounds(row.type)));
     printKey("reload_s");

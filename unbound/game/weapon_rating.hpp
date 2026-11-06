@@ -6,6 +6,7 @@
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 
 // One rule every weapon's nominal damage per second derives from --
 // the disc launcher S is the 100% reference, a size factor and a damage-profile factor rate
@@ -79,8 +80,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// \brief The hitpoints ONE projectile of `t` nominally deals. For an exploding row
 ///   (`yieldPropertiesForWeapon(t).has_explosion`), `blastCentreHitpoints(t)` (the direct-hit
 ///   extras a splash-driven row also carries are ignored -- the splash is the weapon's yield).
-///   Otherwise `penetratingHitpoints(weapon::describe(t).firing.hit_impulse)`, the direct hit at
-///   muzzle-speed relative velocity. 0 for a row with `pellets == 0` (`k_sword`, `k_none`).
+///   Otherwise `nominalDirectHitDemand(t)` (game/direct_hit.hpp), the direct hit on the nominal
+///   target at launch speed. 0 for a row with `pellets == 0` (`k_sword`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 /// \todo ISSUE 26-09-16-10 Rating Doxygen, arm_only check and lance-vs-blade test
@@ -88,18 +89,17 @@ inline constexpr double k_rating_tolerance = 0.15;
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0) return 0.0;
     if (yieldPropertiesForWeapon(spec.type).has_explosion) return blastCentreHitpoints(t);
-    return penetratingHitpoints(spec.firing.hit_impulse);
+    return nominalDirectHitDemand(t);
 }
 
 /// \brief The momentum ONE projectile of `t` nominally delivers to its target: for an exploding
 ///   row (`yieldPropertiesForWeapon(t).has_explosion`) its `weapon::Explosion::peak_impulse` (the
 ///   blast centre; zero if the row carries no `weapon::Explosion`); otherwise
-///   `weapon::describe(t).firing.hit_impulse` (a hit at muzzle-speed relative velocity). Zero for a
-///   row with `pellets == 0` (`k_sword`, `k_none`).
+///   `nominalDirectHitImpulse(t)` (game/direct_hit.hpp), the push of the direct hit on the nominal
+///   target at launch speed. Zero for a row with `pellets == 0` (`k_sword`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
-/// \detail Twin of `nominalShotDamage`, which equals `blastCentreHitpoints(t)` or
-///   `penetratingHitpoints(nominalShotImpulse(t))` on the same branch. Pure, constexpr.
+/// \detail Twin of `nominalShotDamage` on the same branch. Pure, constexpr.
 [[nodiscard]] constexpr MomentumF64 nominalShotImpulse(weapon::WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0) return 0.0 * kg * mm / s;
@@ -107,7 +107,7 @@ inline constexpr double k_rating_tolerance = 0.15;
         weapon::Explosion const* const explosion = extension<weapon::Explosion>(t);
         return explosion == nullptr ? 0.0 * kg * mm / s : explosion->peak_impulse;
     }
-    return spec.firing.hit_impulse;
+    return nominalDirectHitImpulse(t);
 }
 
 /// \brief `t`'s nominal damage per second: `pellets * nominalShotDamage(t) * 1e9 /
