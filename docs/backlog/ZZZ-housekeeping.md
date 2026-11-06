@@ -5,12 +5,17 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * buildings on classic maps? at least try to match the outlines
 
 * balance pass (maybe do that manually...):
-  * increase melee range to (playtest this...) 2m (may scale with suite size?)
   * move weapon damage profile (burst etc.) out of "production code" but rather have them as guidelines enforced in tests
 
 * minor: 
   * evaluate: how much work would an arm server (raspi/android) be? -- and: measure the performance the current server has first (does it do superfluous work?)
   * evaluate: how to release for linux (without building there) in the best way (as portable as possible)
+  * rename arena to ffa (free for all)
+  * rail not selectable in homepage loadout builder -> empty gives rail as fallback (tested)
+  * page->host
+    - map is not a dropdown yet, make sure the "normal" maps are shown, not the dev only ones
+    - server-clamp shall move to advanced options
+    - game modes: remove control/roughball/slice wars until they are more properly implemented.
 
 * features:
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
