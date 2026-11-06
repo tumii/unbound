@@ -1488,7 +1488,7 @@ void drawSpeedLance(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 // -- drawWeaponBoxes' weaponBoxPoses already puts it at meleeBladePose for the melee slot while
 // the swing is below progress 1, so drawing it again here would submit it twice. While the melee
 // slot holds the shock baton, the trail draws in `weaponColor` (cyan) instead of the wielder's own
-// `effect_color` -- the blade's trail keeps personalizing to the wielder, the lance's announces the
+// `effect_color` -- the blade's trail keeps personalizing to the wielder, the baton's announces the
 // payload instead.
 void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     PlayerState const& state, SDL_FColor effect_color) {

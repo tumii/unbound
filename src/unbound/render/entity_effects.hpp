@@ -480,7 +480,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
 ///   holds the shock baton, when the trail draws in `render/visuals.hpp`'s `weaponColor` (cyan)
-///   instead: the blade's trail personalizes to the wielder, the lance's announces the payload.
+///   instead: the blade's trail personalizes to the wielder, the baton's announces the payload.
 ///   Draws nothing when no swing is in flight or fading (`meleeSwingProgress` is `nullopt`). The
 ///   blade slab itself is not drawn here -- `addWeaponBoxes`' `weaponBoxPoses` already puts it at
 ///   `meleeBladePose` for the melee slot during the swing's arc (`meleeSlotBox`), so drawing it
