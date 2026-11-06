@@ -721,23 +721,6 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
     return now - projectile_state.spawn.spawn_timestamp >= lifetime;
 }
 
-Vec3<MomentumF64> projectileHitImpulse(ProjectileState const& projectile,
-                                       Vec3<Speed> const& relative_velocity) {
-    weapon::WeaponDescription const& spec = weapon::describe(projectile.spawn.weapon);
-    double const launch_mm_s = static_cast<double>(spec.launch_speed.numerical_value_in(mm / s));
-    if (spec.firing.hit_impulse <= MomentumF64{} || launch_mm_s <= 0.0) return {};
-    double const kg_per_unit_speed =
-        spec.firing.hit_impulse.numerical_value_in(kg * mm / s) / launch_mm_s;
-    return Vec3<MomentumF64>{MomentumF64{kg_per_unit_speed * kg * relative_velocity.x},
-                             MomentumF64{kg_per_unit_speed * kg * relative_velocity.y},
-                             MomentumF64{kg_per_unit_speed * kg * relative_velocity.z}};
-}
-
-std::int32_t projectileImpactDamage(ProjectileState const& projectile,
-                                    Vec3<Speed> const& relative_velocity) {
-    return directImpactHitpoints(projectile.spawn.weapon, magnitude(relative_velocity));
-}
-
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out, bool friendly_fire,
@@ -772,7 +755,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     // indistinguishable from a mass-weighted split at this ratio, and avoids
     // nudging the agent off the slice/ground constraints step() maintains.
     // Non-bouncing weapon kinds despawn or stick on contact and push the agent by their
-    // projectileHitImpulse instead of bouncing. Each agent's
+    // directImpactImpulse instead of bouncing. Each agent's
     // own swept capsule (prev_position -> position, both set by step() this
     // tick) is checked, so a fast agent walking into a shot is caught too.
     //
@@ -904,27 +887,26 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         weapon::PayloadType const grenade_payload = projectilePayload((*projectiles)[i]);
         bool const is_shock_grenade = grenade_payload == weapon::PayloadType::k_shock;
         bool const bounces = kind == weapon::ProjectileType::k_ball || !rule.armed;
+        weapon::WeaponType const round_weapon = (*projectiles)[i].spawn.weapon;
+        KilogramF64 const agent_mass = agent_masses[best_agent];
+        Speed const closing_speed{-dot(best_normal, impact_velocity)};
         std::int32_t direct_hit_damage = 0;
         if (bounces) {
-            Vec3<Speed> const agent_before = agent_velocities[best_agent];
             resolveBodyCollision(&velocities[i], properties[i].mass, &agent_velocities[best_agent],
-                                 agent_masses[best_agent], best_normal, properties[i].restitution);
+                                 agent_mass, best_normal, properties[i].restitution);
             positions[i] = positions[i] + best_normal * best_penetration;
-            MomentumF64 const bounce_impulse{
-                agent_masses[best_agent] * magnitude(agent_velocities[best_agent] - agent_before)};
-            direct_hit_damage =
-                static_cast<std::int32_t>(std::llround(bluntHitpoints(bounce_impulse)));
+            direct_hit_damage = bounceContactHitpoints(round_weapon, agent_mass, closing_speed);
         } else {
-            Vec3<MomentumF64> const hit_impulse =
-                projectileHitImpulse((*projectiles)[i], impact_velocity);
+            double const delta_v_m_s =
+                (directImpactImpulse(round_weapon, agent_mass, closing_speed) / agent_mass)
+                    .numerical_value_in(m / s);
             agent_velocities[best_agent] =
-                agent_velocities[best_agent] +
-                Vec3<Speed>{Speed{hit_impulse.x / agent_masses[best_agent]},
-                            Speed{hit_impulse.y / agent_masses[best_agent]},
-                            Speed{hit_impulse.z / agent_masses[best_agent]}};
-            direct_hit_damage = projectileImpactDamage((*projectiles)[i], impact_velocity);
+                agent_velocities[best_agent] - Vec3<Speed>{best_normal * (delta_v_m_s * m / s)};
+            direct_hit_damage = directImpactHitpoints(round_weapon, agent_mass, closing_speed);
         }
-        if (is_shock_grenade) direct_hit_damage = shockHitpoints(agent.live.vitals.energy, 1.0);
+        if (is_shock_grenade) {
+            direct_hit_damage += shockHitpoints(agent.live.vitals.energy, 1.0);
+        }
         std::uint64_t const owner = (*projectiles)[i].spawn.owner;
         if (damageLands(owner, (*projectiles)[i].spawn.owner_team, agent, friendly_fire)) {
             if (is_shock_grenade) {

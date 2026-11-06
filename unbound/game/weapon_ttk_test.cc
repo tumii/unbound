@@ -741,8 +741,10 @@ TEST(WeaponTtk, NoShotOfAnyRowButTheMortarKillsAFreshLightInOneHit) {
             EXPECT_LT(shotHitpoints(w.type), light) << w.name;
             EXPECT_GT(hitsToKill(w.type, suit::SuitType::k_light), 1) << w.name;
         } else {
-            std::int64_t const shot = directImpactHitpoints(w.type, Speed{w.launch_speed}) +
-                                      std::llround(blastCentreHitpoints(w.type));
+            std::int64_t const shot =
+                directImpactHitpoints(w.type, suit::describe(suit::SuitType::k_light).mass,
+                                      Speed{w.launch_speed}) +
+                std::llround(blastCentreHitpoints(w.type));
             EXPECT_LT(shot, light) << w.name;
         }
     }

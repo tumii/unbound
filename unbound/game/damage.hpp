@@ -10,8 +10,8 @@
 #include "unbound/game/speed_lance.hpp"
 
 // The conversion from momentum to hitpoints, the game balance numbers shared by
-// the simulation kernel (projectile.cpp's projectileImpactDamage) and the weapon rating
-// (weapon_rating.hpp's nominalShotDamage).
+// the simulation kernel (the contact rule in contact.hpp) and the weapon rating
+// (weapon_rating.hpp's blast damage).
 namespace unbound {
 inline namespace game {
 
@@ -24,9 +24,10 @@ inline namespace game {
 ///   suit's velocity by Δv removes Δv·κ/5 of its full armor, the same share for every suit.
 inline constexpr double k_hitpoints_per_newton_second = 0.0625;
 
-/// \brief How many times more hitpoints a penetrating hit (a round of a row with a `hit_impulse`, a
-///   melee swing) deals per N·s than a blunt push: 16, so a penetrating hit deals exactly 1 hp
-///   per N·s.
+/// \brief How many times more hitpoints a penetrating hit (a melee swing; a round's direct hit is
+/// the
+///   contact rule plus a yield, contact.hpp) deals per N·s than a blunt push: 16, so a penetrating
+///   hit deals exactly 1 hp per N·s.
 inline constexpr double k_penetration_factor = 16.0;
 
 /// \brief Unrounded hitpoints a blunt contact delivering `impulse` deals:
