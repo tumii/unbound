@@ -43,13 +43,13 @@ namespace unbound {
 ///   the agent toward the centre`)`.
 /// \detail Free projectiles: only `k_free` rounds without a running countdown
 ///   (`armed_remaining_ns == 0`) and whose body is not `k_shockwave` (a push wave part keeps its
-///   flight) are pushed, by `f·peak_impulse / body mass` (the body's
-///   `weapon::describe` mass) along the same outward direction measured at the round's position. A
-///   round whose body is `k_flag` instead receives `flagBlastVelocityDelta(explosion, peak_impulse,
-///   flagPoleBaseOf(position))` (physics/flag_hit_volume.hpp: f and direction measured at the
-///   nearest point of its hit volume, times `k_flag_impulse_scale`). Only velocities (and each
-///   agent's shield/armor) change, never positions. Applied once, on the tick the explosion is
-///   created; no chained detonations here.
+///   flight) are pushed, by `f·peak_impulse / round mass`
+///   (`weapon::roundMass(p.spawn.weapon)`) along the same outward direction measured at the round's
+///   position. A round whose body is `k_flag` instead receives `flagBlastVelocityDelta(explosion,
+///   peak_impulse, flagPoleBaseOf(position))` (physics/flag_hit_volume.hpp: f and direction
+///   measured at the nearest point of its hit volume, times `k_flag_impulse_scale`). Only
+///   velocities (and each agent's shield/armor) change, never positions. Applied once, on the tick
+///   the explosion is created; no chained detonations here.
 /// \detail Deployables (`deployables`, `nullptr` skips the pass): the damage point is the nearest
 ///   point of the deployable's solid to the centre (`nearestStructureSurface` over
 ///   `{deployableSolid(d)}` with `max_distance = explosionRadius(explosion)`; none found = no

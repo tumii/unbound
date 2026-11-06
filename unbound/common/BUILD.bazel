@@ -174,6 +174,7 @@ cc_library(
         "weapon/projectile_type.hpp",
         "weapon/projectiles.hpp",
         "weapon/protector.hpp",
+        "weapon/round_mass.hpp",
         "weapon/shockwave.hpp",
         "weapon/slot.hpp",
         "weapon/spinup.hpp",
@@ -290,6 +291,19 @@ cc_test(
     name = "projectile_properties_test",
     srcs = ["weapon/projectile_properties_test.cc"],
     deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# weapon/round_mass.hpp's roundMass: its row, else its body's mass.
+cc_test(
+    name = "round_mass_test",
+    srcs = ["weapon/round_mass_test.cc"],
+    deps = [
+        ":extension",
+        ":units",
         ":weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
