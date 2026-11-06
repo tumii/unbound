@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/baton_parts.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
@@ -758,7 +759,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
         double const spin_rad = unbound::chaingunSpinAngle(state, presentation, slot, now) +
                                 unbound::crossbowSpinAngle(state, slot);
         double const fold = 1.0 - unbound::weaponOpenFraction(state, presentation, now, slot);
-        unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(
+        unbound::WeaponPartPoses const parts = unbound::drawnWeaponParts(
             *poses[i], weapon, spin_rad, fold, unbound::shotgunBreakRad(state, slot, now),
             unbound::carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot));
         SDL_FColor const color = color_for_weapon(weapon);
