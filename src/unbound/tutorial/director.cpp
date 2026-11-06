@@ -113,7 +113,7 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
         case ui::TutorialPopupKind::k_impulse_payload:
             title = "IMPULSE";
             body =
-                "Impulse rounds do half the damage of explosive ones but push just as hard: move "
+                "Impulse rounds do less damage than explosive ones but push much harder: move "
                 "enemies around, or yourself. A direct hit with a thrown impulse grenade or mine "
                 "knocks a carried flag loose and sends it flying.";
             break;

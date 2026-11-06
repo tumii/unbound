@@ -123,8 +123,9 @@ std::string grenadePayloadDescription(weapon::PayloadType payload) {
         case weapon::PayloadType::k_explosive:
             return "Explosive: pure damage.";
         case weapon::PayloadType::k_impulse:
-            return "Impulse: half damage, stronger knockback; a direct hit knocks a carried flag "
-                   "away.";
+            return "Impulse: pure push, no yield; less damage than explosive, stronger knockback; "
+                   "a "
+                   "direct hit knocks a carried flag away.";
         case weapon::PayloadType::k_shock:
             return "Shock: damage equal to " + std::to_string(k_shock_damage_percent_of_energy) +
                    " % of the target's current energy; overcharges it for " +
