@@ -18,7 +18,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 ## Current versions
 
 - Snapshot format `k_snapshot_format_version` = 76 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0x575386c540f59651` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
+- Kernel identity `k_kernel_identity_hash` = `0x036f5fc9f508a1c8` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
 - Replay `k_replay_format_version` = 5 (`replay/replay_format.hpp`); the header stores the snapshot version, so a snapshot bump invalidates recordings.
 - `.fpsmap`: unversioned dev format; rebake all on change. Wire: no protocol version.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
@@ -31,7 +31,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - `WorldStepEvents` (`state/events.hpp`) is the deterministic side channel (damage, deaths, fire, explosions, deployables); not in snapshots; null on client and replay paths.
 - Re-applied after every `applySnapshot`, never serialized: `rules.constraint` (from `k_session_info`), `phase` and `rules.friendly_fire` (from `k_sim_rules`). Transient: `ProjectileScratch`, the tick's impact hitpoints, `prev_face`.
 - The world is a solid volume (`world/volume_sample.hpp`): layers by parity, then regions in order; regions are the only vertical faces. Structures are the shapes in `world/` (box, wedge, pipe, bend, frustum, sphere); deployables are solids. Play bounds (`world/play_bounds.hpp`) clamp suits, not projectiles.
-- Damage is momentum-based (`game/damage.hpp`; direct hits `game/direct_hit.hpp`; armor reduction per damage instance `game/armor_hit.hpp`), shield first for weapons, armor only for landing, crash and surface damage; surface contacts go through `resolveLandingVelocity` and `physics/impact_damage.hpp`. A projectile's identity is its `weapon`; body, behaviour and payload derive from that weapon's rows.
+- Damage is momentum-based (`game/damage.hpp`: one blunt constant κ = 1/16 hp per N·s for every push; a blast's centre damage is its push part κ·J plus its row's yield, the impulse payload is pure push, each boom blaster part deals its push damage; penetrating rounds and melee stay at 1 hp per N·s through `k_penetration_factor`; direct hits `game/direct_hit.hpp`; armor reduction per damage instance `game/armor_hit.hpp`), shield first for weapons, armor only for landing, crash and surface damage; surface contacts go through `resolveLandingVelocity` and `physics/impact_damage.hpp`. A projectile's identity is its `weapon`; body, behaviour and payload derive from that weapon's rows.
 - Weapon budget: `game/weapon_rating.hpp` (dps by size, with exemptions); `game/weapon_ttk.hpp` is the readout behind the info page, card, signs and browser (`shownDps`).
 - Gotchas: `normalized()` integer-divides integer reps; `scene_runner`'s `agentCapsuleCentre` mirrors `grapple_step.cpp`; `physics/projectile.hpp` repeats `projectile_properties.hpp` constants.
 
