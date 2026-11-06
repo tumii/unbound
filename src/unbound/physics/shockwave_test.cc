@@ -1,6 +1,6 @@
 // applyShockwavePushes and shockwavePushDirection (physics/shockwave.hpp) against their contract:
-// who a part pushes, how hard, in which direction, at most once per part, and the optional damage
-// share.
+// who a part pushes, how hard, in which direction, at most once per part, and the damage
+// each push deals.
 
 #include "src/unbound/physics/shockwave.hpp"
 
@@ -193,16 +193,14 @@ TEST(ApplyShockwavePushesTest, TeammateIsPushedWithFriendlyFireOffAndLosesNoHitp
     EXPECT_TRUE(r.damage.empty());
 }
 
-TEST(ApplyShockwavePushesTest, DamagePercentDealsItsShareOfBluntHitpointsShieldFirst) {
+TEST(ApplyShockwavePushesTest, APushDealsItsBluntHitpointsShieldFirst) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     std::vector<PlayerState> agents{agentAt(7, 0)};
     std::int32_t const shield = 5;
     agents[0].live.vitals.shield = shield;
     SessionRules const rules;
     MomentumF64 const j = shockwavePush(parts[0], now());
-    double const share =
-        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) / 100.0;
-    auto const expected = static_cast<std::int32_t>(std::llround(share * bluntHitpoints(j)));
+    auto const expected = static_cast<std::int32_t>(std::llround(bluntHitpoints(j)));
     ASSERT_GT(expected, shield);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.shield, 0);
@@ -221,21 +219,19 @@ TEST(ApplyShockwavePushesTest, DamagePercentDealsItsShareOfBluntHitpointsShieldF
 }
 
 namespace {
-std::int32_t rowShareOf(MomentumF64 j) {
-    double const share =
-        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) / 100.0;
-    return static_cast<std::int32_t>(std::llround(share * bluntHitpoints(j)));
+std::int32_t bluntDamageOf(MomentumF64 j) {
+    return static_cast<std::int32_t>(std::llround(bluntHitpoints(j)));
 }
 }  // namespace
 
-TEST(ApplyShockwavePushesTest, TeammateWithFriendlyFireOnTakesTheRowsShareAndIsPushed) {
+TEST(ApplyShockwavePushesTest, TeammateWithFriendlyFireOnTakesThePushDamageAndIsPushed) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     parts[0].spawn.owner_team = 1;
     std::vector<PlayerState> agents{agentAt(7, 0, 0, 1)};
     SessionRules rules;
     rules.friendly_fire = true;
-    std::int32_t const expected =
-        rowShareOf(shockwavePush(parts[0], now())) - suit::describe(k_suit).armor_damage_reduction;
+    std::int32_t const expected = bluntDamageOf(shockwavePush(parts[0], now())) -
+                                  suit::describe(k_suit).armor_damage_reduction;
     ASSERT_GT(expected, 0);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - expected);
@@ -251,8 +247,8 @@ TEST(ApplyShockwavePushesTest, TheShootersOwnReboundDamagesItEvenWithFriendlyFir
     std::vector<PlayerState> agents{agentAt(k_shooter, 0)};
     SessionRules rules;
     rules.friendly_fire = false;
-    std::int32_t const expected =
-        rowShareOf(shockwavePush(parts[0], now())) - suit::describe(k_suit).armor_damage_reduction;
+    std::int32_t const expected = bluntDamageOf(shockwavePush(parts[0], now())) -
+                                  suit::describe(k_suit).armor_damage_reduction;
     ASSERT_GT(expected, 0);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - expected);
@@ -262,10 +258,11 @@ TEST(ApplyShockwavePushesTest, TheShootersOwnReboundDamagesItEvenWithFriendlyFir
     EXPECT_EQ(r.damage[0].amount, expected);
 }
 
-TEST(ApplyShockwavePushesTest, AShieldThatAbsorbsTheWholeShareLeavesArmorAndReportsShieldBlocked) {
+TEST(ApplyShockwavePushesTest,
+     AShieldThatAbsorbsTheWholePushDamageLeavesArmorAndReportsShieldBlocked) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     std::vector<PlayerState> agents{agentAt(7, 0)};
-    std::int32_t const expected = rowShareOf(shockwavePush(parts[0], now()));
+    std::int32_t const expected = bluntDamageOf(shockwavePush(parts[0], now()));
     ASSERT_GT(expected, 0);
     std::int32_t const shield = expected + 10;
     agents[0].live.vitals.shield = shield;
@@ -664,9 +661,7 @@ TEST(LateShockwaveSweepTest, ALatePushDealsItsTicksDamageShareShieldFirst) {
     agents[0].live.vitals.shield = shield;
     SessionRules const rules;
     MomentumF64 const j = shockwavePush(parts[0], ticksAgo(k_spawn_ticks_ago));
-    double const share =
-        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) / 100.0;
-    auto const expected = static_cast<std::int32_t>(std::llround(share * bluntHitpoints(j)));
+    auto const expected = static_cast<std::int32_t>(std::llround(bluntHitpoints(j)));
     ASSERT_GT(expected, shield);
     PushOutput const r = pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago)}, rules);
     EXPECT_EQ(agents[0].live.vitals.shield, 0);

@@ -141,7 +141,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   occupant, no projectile either), `k_ball_launcher` (the tutorial's teaching
 ///   weapon), `k_railgun` (a pouch-limited arm weapon, its own one-shot tier), `k_mortar`
 ///   (a heavy-only unique weapon, hand-tuned, its own tier -- like the railgun), `k_boom_blaster`
-///   (a heavy-only push weapon: no damage by default, nothing to rate), every arm item
+///   (a heavy-only push weapon whose damage is its push part, hand-tuned, not rated), every arm
+///   item
 ///   (`weapon::isArmItemWeapon`: throwables, grapple, protector, marker), `k_pistol` (a magazine
 ///   sidearm, hand-tuned, its per-shot damage an exception above the shared bullet),
 ///   `k_wrist_crossbow` and `k_wrist_crossbow_ex` (hand-tuned sidearms: they share the bolt's

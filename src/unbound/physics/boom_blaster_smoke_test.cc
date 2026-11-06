@@ -170,11 +170,8 @@ Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
             for (std::size_t i = counted; i < h.agent_count; ++i) {
                 ++r.parts_reaching[h.agents[i]];
                 if (h.agents[i] == k_light) {
-                    double const share =
-                        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) /
-                        100.0;
                     r.expected_light_damage.push_back(static_cast<std::int32_t>(
-                        std::llround(share * bluntHitpoints(shockwavePush(p, r.fired.tick)))));
+                        std::llround(bluntHitpoints(shockwavePush(p, r.fired.tick)))));
                 }
             }
             counted = h.agent_count;
@@ -306,7 +303,7 @@ TEST(BoomBlasterSmokeTest, OneShotSpawnsSevenPartsWithConsecutiveIds) {
     for (std::size_t i = 1; i < ids.size(); ++i) EXPECT_EQ(ids[i], ids[i - 1] + 1);
 }
 
-TEST(BoomBlasterSmokeTest, TheLightTakesTheRowsDamageShareFromThePushes) {
+TEST(BoomBlasterSmokeTest, TheLightTakesThePushDamageFromThePushes) {
     WorldState start = scenarioOne();
     Pair const r = run(start, aimAtLightsChest(), 30);
     std::int32_t total = 0;
@@ -318,12 +315,18 @@ TEST(BoomBlasterSmokeTest, TheLightTakesTheRowsDamageShareFromThePushes) {
         got.push_back(d.amount);
         total += d.amount;
     }
-    // One event per push, each exactly 10 % of the rule's hitpoints for that part's push.
+    // One event per push, each the blunt hitpoints of that part's push, less the light's armor
+    // reduction once the shield is gone.
     std::vector<std::int32_t> want = r.expected_light_damage;
     std::sort(got.begin(), got.end());
     std::sort(want.begin(), want.end());
     EXPECT_FALSE(want.empty());
-    EXPECT_EQ(got, want);
+    ASSERT_EQ(got.size(), want.size());
+    std::int32_t const reduction = suit::describe(suit::SuitType::k_light).armor_damage_reduction;
+    for (std::size_t i = 0; i < got.size(); ++i) {
+        EXPECT_LE(got[i], want[i]);
+        EXPECT_GE(got[i], want[i] - reduction);
+    }
     EXPECT_GT(total, 0);
     // The teammate takes nothing (friendly fire off).
     for (DamageEvent const& d : r.damage) EXPECT_NE(d.target_agent, k_mate);
