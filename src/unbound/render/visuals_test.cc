@@ -13,6 +13,8 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -83,6 +85,11 @@ TEST(WeaponColorTest, AWeaponIsTheColourOfTheRoundsItFires) {
         EXPECT_TRUE(sameColor(weaponColor(type), colorForProjectile(type))) << "weapon index " << i;
         EXPECT_EQ(weaponColor(type).a, 1.0f) << "weapon index " << i;
     }
+}
+
+TEST(WeaponColorTest, TheSwordIsItsOwnWeaponColorMadeOpaque) {
+    EXPECT_TRUE(sameColor(weaponColor(weapon::WeaponType::k_sword),
+                          opaqueSdlColor(weapon::color(weapon::WeaponType::k_sword))));
 }
 
 TEST(WeaponColorTest, ShockBatonIsTheSharedShockHue) {

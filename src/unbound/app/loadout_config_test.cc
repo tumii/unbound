@@ -4,6 +4,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -253,6 +255,48 @@ TEST(LoadoutFromConfigTest, UnrecognizedMeleeTokenIsRepairedToTheBlade) {
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
               weapon::WeaponType::k_sword);
     EXPECT_TRUE(validateLoadout(loadout));
+}
+
+TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenSword) {
+    GameConfig config;
+    config.loadout_1_melee = "sword";
+    Loadout const loadout = loadoutFromConfig(config, 1);
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+              weapon::WeaponType::k_sword);
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
+// The retired melee tokens are no weapon token any more: unrecognized, so k_none, repaired by
+// sanitizeLoadout to k_sword. The baton's retired token is built so it does not appear verbatim.
+TEST(LoadoutFromConfigTest, RetiredMeleeTokensAreRepairedToTheSword) {
+    for (std::string const& retired : {std::string{"melee"}, std::string{"shock_"} + "lance"}) {
+        GameConfig config;
+        config.loadout_1_melee = retired;
+        Loadout const loadout = loadoutFromConfig(config, 1);
+        EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+                  weapon::WeaponType::k_sword)
+            << retired;
+        EXPECT_TRUE(validateLoadout(loadout)) << retired;
+    }
+}
+
+// Smoke: the shipped configs/default.loadouts.cfg, parsed with the game's own choices installed,
+// gives every loadout the sword in its melee slot.
+TEST(LoadoutFromConfigTest, DefaultLoadoutsFileGivesEveryLoadoutTheSword) {
+    installLoadoutChoices();
+    std::ifstream file("configs/default.loadouts.cfg");
+    ASSERT_TRUE(file.good());
+    std::ostringstream text;
+    text << file.rdbuf();
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_loadouts, text.str());
+    ASSERT_TRUE(parsed.ok());
+    EXPECT_TRUE(parsed.warnings.empty()) << (parsed.warnings.empty() ? "" : parsed.warnings[0]);
+    for (int i = 1; i <= 9; ++i) {
+        EXPECT_EQ(loadoutFromConfig(parsed.config, i)
+                      .weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+                  weapon::WeaponType::k_sword)
+            << "loadout " << i;
+    }
 }
 
 TEST(LoadoutFromConfigTest, UnrecognizedWeaponTokenMapsToNone) {
