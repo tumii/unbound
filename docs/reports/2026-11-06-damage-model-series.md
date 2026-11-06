@@ -45,3 +45,19 @@ MERGED 9e57e04, 609 unit + 2 smoke tests green; kernel hash 0x7a0520dae15194a9.
 - worktree and branch: removed (an empty mount point may remain under `.claude/worktrees/`); journals deleted.
 
 Nits: `bodyMass` / `body_at_launch` test helpers now return round mass; the smoke tolerance of 1 mm/s does not cover per-component rounding (told the planner); two flag tests compute the bullet mass from the body, equal today.
+
+### PLAN-damage-model-3a-yields-and-contact
+
+`Firing::hit_yield` on the 17 direct-hit rows and the two-body contact rule (`game/contact.hpp`), read by no production code yet; no behaviour change, kernel hash unchanged. Low pair; mergeable at the first review.
+
+MERGED 3e6cc14, 610 unit + 2 smoke tests green; kernel hash unchanged (0x7a0520dae15194a9).
+
+- STATUS: unchanged: no behaviour change.
+- issues: unchanged: nothing deferred.
+- PLAYTEST: unchanged: nothing visible.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `contact.hpp` in `//unbound/game`.
+- plan file: deleted.
+- worktree and branch: removed; journals deleted.
+
+Nits (passed to the planner): AC4 "no change under physics" contradicted the plan's own physics cross-check test; the one-shot bound and the yield-row list are pinned by the plan, not by a header.
