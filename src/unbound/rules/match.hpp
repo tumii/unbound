@@ -148,9 +148,11 @@ struct MatchStep {
 ///   1. `events` starts with `prev.pending_events`; `next.pending_events` is cleared.
 ///   2. One k_kill per DeathEvent, in event order: subject victim, other killer, winner_team =
 ///      teamOf(killer), detail k_kill_detail_environment for a self-kill (killer == victim), else
-///      by cause: k_melee -> k_kill_detail_melee, k_environment -> k_kill_detail_environment,
-///      k_collision -> k_kill_detail_collision, k_projectile/k_explosion -> the weapon byte;
-///      value k_kill_value_midair when `midair`, else 0.
+///      by cause: k_melee -> the `DeathEvent::weapon` byte when `weapon::isMeleeWeapon` of it
+///      (a sword, shock-baton or speed-lance kill names its weapon), else k_kill_detail_melee;
+///      k_environment -> k_kill_detail_environment, k_collision -> k_kill_detail_collision,
+///      k_projectile/k_explosion -> the weapon byte; value k_kill_value_midair when `midair`, else
+///      0.
 ///   3. Per FlagEvent: k_grabbed -> k_flag_taken (value = the grabber's speed, llround of
 ///      |velocity| in mm/s, from ctx.world; 0 if it has no body; detail 0 for origin k_stand,
 ///      1 for k_ground, 2 for k_air); k_returned -> k_flag_returned (detail 1 for origin k_timer,

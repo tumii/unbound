@@ -641,7 +641,8 @@ void MatchCall::announceStep(WorldStepEvents const& events) {
         if (e.killer != e.victim) {
             switch (e.cause) {
                 case DamageSource::k_melee:
-                    detail = k_kill_detail_melee;
+                    detail = weapon::isMeleeWeapon(e.weapon) ? static_cast<std::uint8_t>(e.weapon)
+                                                             : k_kill_detail_melee;
                     break;
                 case DamageSource::k_environment:
                     detail = k_kill_detail_environment;
