@@ -813,6 +813,24 @@ TEST(FatalShotTimeTest, NonWeaponKillsAreTheDeath) {
     }
 }
 
+TEST(FatalShotTimeTest, AMeleeWeaponKillIsTheDeathDespiteTheKillersRounds) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
+          weapon::WeaponType::k_speed_lance}) {
+        // The killer's disc rounds (k_round, 1) and, even, rounds tagged with the melee weapon
+        // itself (2): none is the fatal round of a swing.
+        std::vector<replay::TimedMessage> const msgs = {
+            events(k_kill_at - (3 * k_s), {gameEvent(NetEventKind::k_fire, k_killer, 1)}),
+            events(k_kill_at - (2 * k_s), {gameEvent(NetEventKind::k_fire),
+                                           gameEvent(NetEventKind::k_fire, k_killer, 2, w)}),
+            events(k_kill_at - k_s, {gameEvent(NetEventKind::k_explosion, k_killer, 1)}),
+            events(k_kill_at, {gameEvent(NetEventKind::k_despawn),
+                               gameEvent(NetEventKind::k_despawn, k_killer, 2, w)})};
+        EXPECT_QUANTITY_EQ(at(k_kill_at), shotOf(msgs, static_cast<std::uint8_t>(w)))
+            << static_cast<int>(w);
+    }
+}
+
 TEST(FatalShotTimeTest, ADespawnMatchIsItsFiresTime) {
     EXPECT_QUANTITY_EQ(at(k_kill_at - (2 * k_s)), shotOf(aDirectHit()));
 }
