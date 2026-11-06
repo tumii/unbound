@@ -823,8 +823,9 @@ static_assert(k_default_arm_throw != WeaponType::k_none);
 
 /// @brief The weapon whose \ref WeaponDescription::name is \p name, if any
 /// @details exact, case-sensitive match; "none" names \ref WeaponType::k_none (it is a row);
-///          "sword" names k_sword and "shock_baton" k_shock_baton, while the retired tokens
-///          "melee" and "shock_lance" name nothing; a family name ("disc_launcher"), a display name
+///          "sword" names k_sword and "shock_baton" k_shock_baton, while "melee" (the slot's and
+///          the category's name, no weapon's token) names nothing; a family name ("disc_launcher"),
+///          a display name
 ///          ("Pistol") or "" names nothing
 [[nodiscard]] constexpr std::optional<WeaponType> weaponFromName(std::string_view name) {
     for (WeaponDescription const& d : k_weapons) {
