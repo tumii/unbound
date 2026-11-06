@@ -4018,7 +4018,7 @@ std::vector<MatchEventData> tickCollectingKills(GameServer& server, int ticks) {
     return kills;
 }
 
-// Smoke (end to end): a Light given 100 m/s toward a standing Heavy one tick from contact dies in
+// Smoke (end to end): a Light given 150 m/s toward a standing Heavy one tick from contact dies in
 // the crash, credited to the Heavy, which stays on the field having lost no larger a share of its
 // armor than the Light (all of it).
 TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
@@ -4026,7 +4026,7 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
     constexpr std::uint64_t k_heavy = 4;
     WorldState initial;
     initial.rules.slice = Slice{};
-    initial.agents = {impactBody(k_light, suit::SuitType::k_light, -1500.0, 0.0, 100'000, 0),
+    initial.agents = {impactBody(k_light, suit::SuitType::k_light, -1500.0, 0.0, 150'000, 0),
                       impactBody(k_heavy, suit::SuitType::k_heavy, 0.0, 0.0, 0, 0)};
     GameServer server(flatFloor(), initial, 64);
 

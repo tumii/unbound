@@ -1,6 +1,6 @@
 // applyShockwavePushes and shockwavePushDirection (physics/shockwave.hpp) against their contract:
-// who a part pushes, how hard, in which direction, at most once per part, and the optional damage
-// share.
+// who a part pushes, how hard, in which direction, at most once per part, and the damage
+// each push deals.
 
 #include "src/unbound/physics/shockwave.hpp"
 
@@ -193,16 +193,14 @@ TEST(ApplyShockwavePushesTest, TeammateIsPushedWithFriendlyFireOffAndLosesNoHitp
     EXPECT_TRUE(r.damage.empty());
 }
 
-TEST(ApplyShockwavePushesTest, DamagePercentDealsItsShareOfBluntHitpointsShieldFirst) {
+TEST(ApplyShockwavePushesTest, APushDealsItsBluntHitpointsShieldFirst) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     std::vector<PlayerState> agents{agentAt(7, 0)};
     std::int32_t const shield = 5;
     agents[0].live.vitals.shield = shield;
     SessionRules const rules;
     MomentumF64 const j = shockwavePush(parts[0], now());
-    double const share =
-        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) / 100.0;
-    auto const expected = static_cast<std::int32_t>(std::llround(share * bluntHitpoints(j)));
+    auto const expected = static_cast<std::int32_t>(std::llround(bluntHitpoints(j)));
     ASSERT_GT(expected, shield);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.shield, 0);
@@ -221,21 +219,19 @@ TEST(ApplyShockwavePushesTest, DamagePercentDealsItsShareOfBluntHitpointsShieldF
 }
 
 namespace {
-std::int32_t rowShareOf(MomentumF64 j) {
-    double const share =
-        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) / 100.0;
-    return static_cast<std::int32_t>(std::llround(share * bluntHitpoints(j)));
+std::int32_t bluntDamageOf(MomentumF64 j) {
+    return static_cast<std::int32_t>(std::llround(bluntHitpoints(j)));
 }
 }  // namespace
 
-TEST(ApplyShockwavePushesTest, TeammateWithFriendlyFireOnTakesTheRowsShareAndIsPushed) {
+TEST(ApplyShockwavePushesTest, TeammateWithFriendlyFireOnTakesThePushDamageAndIsPushed) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     parts[0].spawn.owner_team = 1;
     std::vector<PlayerState> agents{agentAt(7, 0, 0, 1)};
     SessionRules rules;
     rules.friendly_fire = true;
-    std::int32_t const expected =
-        rowShareOf(shockwavePush(parts[0], now())) - suit::describe(k_suit).armor_damage_reduction;
+    std::int32_t const expected = bluntDamageOf(shockwavePush(parts[0], now())) -
+                                  suit::describe(k_suit).armor_damage_reduction;
     ASSERT_GT(expected, 0);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - expected);
@@ -251,8 +247,8 @@ TEST(ApplyShockwavePushesTest, TheShootersOwnReboundDamagesItEvenWithFriendlyFir
     std::vector<PlayerState> agents{agentAt(k_shooter, 0)};
     SessionRules rules;
     rules.friendly_fire = false;
-    std::int32_t const expected =
-        rowShareOf(shockwavePush(parts[0], now())) - suit::describe(k_suit).armor_damage_reduction;
+    std::int32_t const expected = bluntDamageOf(shockwavePush(parts[0], now())) -
+                                  suit::describe(k_suit).armor_damage_reduction;
     ASSERT_GT(expected, 0);
     PushOutput const r = push(parts, agents, rules);
     EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - expected);
@@ -262,10 +258,11 @@ TEST(ApplyShockwavePushesTest, TheShootersOwnReboundDamagesItEvenWithFriendlyFir
     EXPECT_EQ(r.damage[0].amount, expected);
 }
 
-TEST(ApplyShockwavePushesTest, AShieldThatAbsorbsTheWholeShareLeavesArmorAndReportsShieldBlocked) {
+TEST(ApplyShockwavePushesTest,
+     AShieldThatAbsorbsTheWholePushDamageLeavesArmorAndReportsShieldBlocked) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     std::vector<PlayerState> agents{agentAt(7, 0)};
-    std::int32_t const expected = rowShareOf(shockwavePush(parts[0], now()));
+    std::int32_t const expected = bluntDamageOf(shockwavePush(parts[0], now()));
     ASSERT_GT(expected, 0);
     std::int32_t const shield = expected + 10;
     agents[0].live.vitals.shield = shield;
@@ -275,6 +272,27 @@ TEST(ApplyShockwavePushesTest, AShieldThatAbsorbsTheWholeShareLeavesArmorAndRepo
     ASSERT_EQ(r.damage.size(), 1U);
     EXPECT_EQ(r.damage[0].amount, expected);
     EXPECT_TRUE(r.damage[0].shield_blocked);
+}
+
+// A part late in its flight still pushes, but a push whose blunt hitpoints round to 0 deals
+// nothing and emits no DamageEvent.
+TEST(ApplyShockwavePushesTest, APushThatRoundsToZeroHitpointsDealsNothingAndEmitsNoEvent) {
+    ProjectileState part = partSweeping(-1000, 0);
+    bool found = false;
+    for (std::int64_t back_ms = 0; back_ms < 60'000 && !found; ++back_ms) {
+        part.spawn.spawn_timestamp = now() - back_ms * 1'000'000 * ns;
+        MomentumF64 const j = shockwavePush(part, now());
+        found = j > 0.0 * kg * m / s && std::llround(bluntHitpoints(j)) == 0;
+    }
+    ASSERT_TRUE(found) << "test setup: no part age gives a push below half a hitpoint";
+    std::vector<ProjectileState> parts{part};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    agents[0].live.vitals.shield = 50;
+    PushOutput const r = push(parts, agents);
+    ASSERT_EQ(parts[0].live.shockwave_hits.agent_count, 1) << "the part must still reach the agent";
+    EXPECT_EQ(agents[0].live.vitals.shield, 50);
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000);
+    EXPECT_TRUE(r.damage.empty());
 }
 
 TEST(ApplyShockwavePushesTest, SpawnHeldAndDeadAgentsAreSkipped) {
@@ -664,9 +682,7 @@ TEST(LateShockwaveSweepTest, ALatePushDealsItsTicksDamageShareShieldFirst) {
     agents[0].live.vitals.shield = shield;
     SessionRules const rules;
     MomentumF64 const j = shockwavePush(parts[0], ticksAgo(k_spawn_ticks_ago));
-    double const share =
-        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) / 100.0;
-    auto const expected = static_cast<std::int32_t>(std::llround(share * bluntHitpoints(j)));
+    auto const expected = static_cast<std::int32_t>(std::llround(bluntHitpoints(j)));
     ASSERT_GT(expected, shield);
     PushOutput const r = pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago)}, rules);
     EXPECT_EQ(agents[0].live.vitals.shield, 0);

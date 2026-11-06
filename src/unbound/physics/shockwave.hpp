@@ -14,7 +14,7 @@
 #include "unbound/state/rules.hpp"
 
 // The push pass of shockwave parts (the boom blaster's growing spheres): who a part reaches this
-// tick, how hard and in which direction it pushes, and the optional damage share.
+// tick, how hard and in which direction it pushes, and the damage each push deals.
 namespace unbound {
 
 /// \brief One shockwave push on a planted (`k_dropped`) flag this tick: the flag's index in
@@ -85,9 +85,8 @@ struct ShotRecoil {
 ///     `position`, as `resolveProjectileCollisions` builds it) the sphere of radius `R` swept from
 ///     `prev_position` to `position` touches (`sweptSphereCapsuleOverlap`). Its velocity gains `J /
 ///     suit mass` along `shockwavePushDirection(v, w, c)`, `c` the capsule's centre at `position`
-///     (feet + half its height), rounded to whole mm/s, and its id is recorded. When
-///     the part's `weapon::Shockwave::damage_percent > 0` the push also deals
-///     `llround(damage_percent / 100 * bluntHitpoints(J))` hitpoints through `applyDamage` (shield
+///     (feet + half its height), rounded to whole mm/s, and its id is recorded. The push
+///     also deals `llround(bluntHitpoints(J))` hitpoints through `applyDamage` (shield
 ///     first, at `now`) where `damageLands(p.spawn.owner, p.spawn.owner_team, agent,
 ///     rules.friendly_fire)` (self always lands); when hitpoints are removed `damage_out` gets a
 ///     `DamageEvent` {owner, the agent, the amount, the agent's position, the part's velocity,
