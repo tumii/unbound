@@ -5,6 +5,23 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 # //unbound/state, //unbound/kinematics, //unbound/common, //unbound/game and
 # //unbound/modelling, never on physics; render and app depend on it; physics must never.
 
+# The shock baton's drawn swing: a rod with a thick head in place of the shared flat melee box
+# (drawnWeaponParts). Presentation only; the render targets call it where they expand slot boxes.
+cc_library(
+    name = "baton_parts",
+    srcs = ["baton_parts.cpp"],
+    hdrs = ["baton_parts.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":weapon",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- //unbound/common only.
 cc_library(
     name = "arm_chain",
