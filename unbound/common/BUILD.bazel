@@ -297,6 +297,19 @@ cc_test(
     ],
 )
 
+# weapon/round_mass.hpp's roundMass: its row, else its body's mass.
+cc_test(
+    name = "round_mass_test",
+    srcs = ["weapon/round_mass_test.cc"],
+    deps = [
+        ":extension",
+        ":units",
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # weapon/fuse.hpp's table invariants (arm_delay <= bounce_window, k_bouncy only).
 cc_test(
     name = "fuse_test",
