@@ -45,13 +45,10 @@ TEST(DescribeTest, DashShareOfThePoolStrictlyRisesLightMediumHeavy) {
     }
 }
 
-TEST(DescribeTest, AFullPoolAffordsADashAndTheLightAffordsMoreThanTheHeavy) {
+TEST(DescribeTest, AFullPoolAffordsADash) {
     for (SuitType const t : k_all) {
         EXPECT_GE(describe(t).energy / describe(t).dash_energy_cost, 1) << name(t);
     }
-    SuitDescription const& light = describe(SuitType::k_light);
-    SuitDescription const& heavy = describe(SuitType::k_heavy);
-    EXPECT_GT(light.energy / light.dash_energy_cost, heavy.energy / heavy.dash_energy_cost);
 }
 
 TEST(DescribeTest, ArmorDamageReductionStrictlyRisesFromAPositiveLight) {

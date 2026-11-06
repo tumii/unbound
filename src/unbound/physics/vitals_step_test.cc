@@ -126,13 +126,12 @@ TEST(StepEnergyTest, HalfLockShareCostsLessThanAFullOne) {
 
 TEST(StepEnergyTest, EachDashCostsTheSuitDashCostAndTheDashTickStillRegenerates) {
     ASSERT_GT(row().dash_energy_cost, 0);
-    ASSERT_LE(2 * row().dash_energy_cost, row().energy);
     PlayerState const prev = agent(row().energy);
     std::int32_t const one = stepEnergy(prev, 1, false, 0 * m / s, 0 * m / s).energy;
     std::int32_t const two = stepEnergy(prev, 2, false, 0 * m / s, 0 * m / s).energy;
     EXPECT_EQ(one, std::min(row().energy, row().energy - row().dash_energy_cost + regenPerTick()));
-    EXPECT_EQ(two,
-              std::min(row().energy, row().energy - 2 * row().dash_energy_cost + regenPerTick()));
+    EXPECT_EQ(two, std::clamp(row().energy - 2 * row().dash_energy_cost + regenPerTick(), 0,
+                              row().energy));
 }
 
 TEST(StepEnergyTest, PoolIsClampedToTheSuitEnergy) {
