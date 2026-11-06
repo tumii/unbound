@@ -42,7 +42,8 @@ TEST(WeaponFromNameMeleeTest, TheCategoryNameMeleeIsNoWeaponToken) {
 }
 
 TEST(WeaponFromNameMeleeTest, TheRetiredShockBatonTokenNamesNothing) {
-    // Built so the retired token does not appear verbatim in the tree.
+    // weaponFromName's doc: "the shock baton's former tokens name nothing". Built so the
+    // retired token does not appear verbatim in the tree.
     std::string const retired = std::string{"shock_"} + "lance";
     EXPECT_EQ(weapon::weaponFromName(retired), std::nullopt);
 }
