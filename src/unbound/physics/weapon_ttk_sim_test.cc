@@ -25,6 +25,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/armor_hit.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/weapon_ttk.hpp"
@@ -167,11 +168,12 @@ std::optional<Vec3Point<ExactLength>> firstShotSpawn(WorldState world, PlayerInp
 ///   free-heading: a clamped session projects the round onto its slice, which drops the muzzle's
 ///   sideways offset from the launch speed. Every non-lethal hit is checked against `directHit(w)`:
 ///   a blast's `amount` lies in `[blast_hp - r, blast_hp]` and an impact's in `[impact_hp - r,
-///   impact_hp + 1]`, `r` being the target suit's reduction, which a hit pays only on what reaches
-///   armor; gravity adds a little speed to a falling round in flight and can round its hit up by
-///   one; `options.slowed_impact` drops the impact's lower bound for a target far enough for air
-///   drag to count. `options.target_feet` and `options.aim_point`, when set, replace the target's
-///   place and the aim on its centre.
+///   D + 1]`, `D` the rounded `directHitDemand` against the target suit's mass at launch speed
+///   (a heavier target than the nominal light takes a larger push part), `r` being the target
+///   suit's reduction, which a hit pays only on what reaches armor; gravity adds a little speed to
+///   a falling round in flight and can round its hit up by one; `options.slowed_impact` drops the
+///   impact's lower bound for a target far enough for air drag to count. `options.target_feet` and
+///   `options.aim_point`, when set, replace the target's place and the aim on its centre.
 Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& options = {}) {
     Measured out;
     std::optional<std::pair<Loadout, InventorySlot>> const setup = heavyLoadoutWith(w);
@@ -180,6 +182,10 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
         return out;
     }
     DirectHit const hit = *directHit(w);
+    std::int64_t const upper_impact =
+        std::llround(directHitDemand(w, suit::describe(suit).mass,
+                                     Speed{weapon::describe(w).launch_speed})) +
+        1;
     std::int32_t const reduction = suit::describe(suit).armor_damage_reduction;
     bool const exploding = extension<weapon::Explosion>(w) != nullptr;
     GameMap const map = options.wide_floor ? wideFlatFloor() : flatFloor();
@@ -208,7 +214,9 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
     in.intents.fire_pressed = true;
     if (!options.aim_point && !exploding) {
         // Head on: lift the aim on the target's axis to the muzzle's height, so the round flies
-        // level through the capsule axis and the contact normal lies along its flight.
+        // level through the capsule axis and the contact normal lies along its flight. An
+        // exploding row keeps the centre aim: its blast is checked at falloff 1, which needs the
+        // hit near the capsule centre.
         ExactLength const low = target.live.body.position.z + suit::describe(suit).radius;
         ExactLength const high =
             target.live.body.position.z + suit::describe(suit).height - suit::describe(suit).radius;
@@ -258,7 +266,7 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
                 if (!options.slowed_impact) {
                     EXPECT_GE(d.amount, hit.impact_hp - reduction) << "tick " << t;
                 }
-                EXPECT_LE(d.amount, hit.impact_hp + 1) << "tick " << t;
+                EXPECT_LE(d.amount, upper_impact) << "tick " << t;
             }
         }
         if (damaged) ++out.damage_ticks;
