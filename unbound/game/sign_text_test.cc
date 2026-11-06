@@ -407,12 +407,12 @@ TEST(SignLines, MeleeWeaponGivesMeleeStatLines) {
 TEST(SignLines, NonAsciiTableTextBecomesPrintable) {
     // meleeStatLines spells N·s with U+00B7, a multi-byte sequence.
     bool saw_non_ascii = false;
-    for (std::string const& line : meleeStatLines(WeaponType::k_melee)) {
+    for (std::string const& line : meleeStatLines(WeaponType::k_sword)) {
         saw_non_ascii = saw_non_ascii || sanitized(line) != line;
     }
     ASSERT_TRUE(saw_non_ascii);
     EXPECT_TRUE(
-        allPrintable(signLines(weaponSign(SignSource::k_weapon_stats, WeaponType::k_melee))));
+        allPrintable(signLines(weaponSign(SignSource::k_weapon_stats, WeaponType::k_sword))));
 }
 
 TEST(SignLines, SuitStatsAreSixLinesFromLoadoutStats) {

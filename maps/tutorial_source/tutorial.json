@@ -9272,7 +9272,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_melee",
+      "name": "booth_sword",
       "z_span_mm": [
         1000,
         4000
@@ -9299,7 +9299,7 @@
     },
     {
       "kind": "course",
-      "name": "booth_shock_lance",
+      "name": "booth_shock_baton",
       "z_span_mm": [
         1000,
         4000
@@ -11943,7 +11943,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "melee",
+      "weapon": "sword",
       "show": "name",
       "position_mm": [
         -173000,
@@ -11961,7 +11961,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "melee",
+      "weapon": "sword",
       "show": "stats",
       "position_mm": [
         -173000,
@@ -11979,7 +11979,7 @@
       "max_distance_mm": 6000
     },
     {
-      "weapon": "shock_lance",
+      "weapon": "shock_baton",
       "show": "name",
       "position_mm": [
         -167000,
@@ -11997,7 +11997,7 @@
       "max_distance_mm": 60000
     },
     {
-      "weapon": "shock_lance",
+      "weapon": "shock_baton",
       "show": "stats",
       "position_mm": [
         -167000,

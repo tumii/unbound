@@ -74,14 +74,14 @@ inline constexpr std::uint32_t k_ring_seed = 2611;
 /// \brief The heavy bot's loadout: heavy, melee and the protector in the arm, nothing else.
 inline constexpr Loadout k_bot_heavy_loadout{
     suit::SuitType::k_heavy,
-    {weapon::WeaponType::k_melee, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
+    {weapon::WeaponType::k_sword, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
      weapon::WeaponType::k_none, weapon::WeaponType::k_none, weapon::WeaponType::k_protector}};
 
 /// \brief A melee-only loadout for `suit`.
 [[nodiscard]] constexpr Loadout meleeOnlyLoadout(suit::SuitType suit) {
     return Loadout{
         suit,
-        {weapon::WeaponType::k_melee, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
+        {weapon::WeaponType::k_sword, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
          weapon::WeaponType::k_none, weapon::WeaponType::k_none, weapon::WeaponType::k_none}};
 }
 

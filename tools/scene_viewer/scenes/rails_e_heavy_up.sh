@@ -11,7 +11,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
     --arm-item weapon \
-    --weapons melee,shotgun,chaingun_s,disc_launcher_m,mortar,railgun \
+    --weapons sword,shotgun,chaingun_s,disc_launcher_m,mortar,railgun \
     --camera side \
     --do "look:0,30@0,switch:5@0" \
     --at 0,250,500,700 \

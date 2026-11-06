@@ -1174,7 +1174,7 @@ TEST(TutorialDirectorTest, AnEgoSwingOutOfReachLeavesTheMeleeBlock) {
     swing.position.x =
         swing.position.x -
         exactLengthFromMm(std::llround(
-            meleeOf(weapon::WeaponType::k_melee).range.numerical_value_in(mm) + 20000.0));
+            meleeOf(weapon::WeaponType::k_sword).range.numerical_value_in(mm) + 20000.0));
     h.tickWithEvents(WorldStepEvents{.melee_swings = {swing}});
     h.tick();
     EXPECT_NE(findDeployable(h, id), nullptr);
@@ -3357,7 +3357,7 @@ TEST(TutorialDirectorPopupTest, ARaisedButUndismissedKindIsNotQueuedTwice) {
     if (HasFatalFailure()) return;
     stepOntoBooth(h, weaponBooth(W::k_marker));
     if (HasFatalFailure()) return;
-    stepOntoBooth(h, weaponBooth(W::k_shock_lance));
+    stepOntoBooth(h, weaponBooth(W::k_shock_baton));
     if (HasFatalFailure()) return;
     ASSERT_EQ(popupKind(h), PK::k_shock_payload);
     dismissPopup(h, PK::k_shock_payload);

@@ -12,7 +12,7 @@ out="${1:-generated/sv/weapon-arm-rails/rails_f_heavy_medium_on_large}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
-    --weapons melee,pistol,chaingun_m,disc_launcher_m,none,none \
+    --weapons sword,pistol,chaingun_m,disc_launcher_m,none,none \
     --camera side \
     --do "switch:1@0,switch:3@300" \
     --at 300,450,600,800 \

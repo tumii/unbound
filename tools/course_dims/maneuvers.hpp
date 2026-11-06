@@ -34,7 +34,7 @@ inline constexpr std::int32_t k_max_flight_ticks = 3000;
 /// \brief The probes' inventory: melee and the small disc launcher in position 1 (valid for every
 ///   suit).
 inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_probe_weapons = {
-    weapon::WeaponType::k_melee, weapon::WeaponType::k_disc_launcher_s,
+    weapon::WeaponType::k_sword, weapon::WeaponType::k_disc_launcher_s,
     weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
 

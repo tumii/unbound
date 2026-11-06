@@ -162,7 +162,7 @@ namespace weapon {
 
 namespace detail {
 /// @brief explosive, impulse and rubber payloads always explode, shock only when something flies
-///        or is placed (not the shock lance)
+///        or is placed (not the shock baton)
 consteval bool payloadExplodes(WeaponDescription const& w) {
     switch (w.payload) {
         case PayloadType::k_explosive:

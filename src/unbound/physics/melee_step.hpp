@@ -45,7 +45,7 @@ struct MeleeTick {
 ///   (`input.intents.fire_pressed` AND `current_slot == InventorySlot::k_melee`) when
 ///   `meleeGate(prev, decayed cooldown)` passes: the cooldown at or below 0 AND
 ///   `prev.live.vitals.energy >= meleeOf(w).energy_cost` (the START-of-tick pool; 0 for the blade,
-///   the shock lance carries a real cost). A press on cooldown or without enough energy is
+///   the shock baton carries a real cost). A press on cooldown or without enough energy is
 ///   ignored, not queued. The angles latch from `input.controls.view_yaw`/`view_pitch` as raw
 ///   quanta. Independent of the slot cooldowns and not delayed by a switch. `held` is not read on
 ///   a deciding step: a held body's `heldInput` carries no press, so it never commits.

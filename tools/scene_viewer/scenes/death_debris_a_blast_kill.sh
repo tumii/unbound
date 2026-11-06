@@ -30,7 +30,7 @@ for size in 1280x720 1920x1080; do
         --agent "suit=light,team=2,x=5000" \
         --suit heavy \
         --ego-team 1 \
-        --weapons "melee,shotgun,chaingun_s,disc_launcher_m,mortar,none" \
+        --weapons "sword,shotgun,chaingun_s,disc_launcher_m,mortar,none" \
         --do "0:aim_at:1@0,0:switch:3@0,0:fire_hold:100@600,0:aim_at:1@2400,0:fire_hold:100@2500,0:aim_at:1@4400,0:fire_hold:100@4500,0:aim_at:1@6400,0:fire_hold:100@6500" \
         --camera front \
         --distance 13000 \

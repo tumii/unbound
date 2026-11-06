@@ -17,7 +17,7 @@ out="${1:-/tmp/unbound_sv/hands_e_melee_left}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit medium \
-    --weapons melee,pistol,chaingun_s,none,none,none \
+    --weapons sword,pistol,chaingun_s,none,none,none \
     --camera top \
     --size 1280x720 \
     --do "switch:0@0,fire@300" \

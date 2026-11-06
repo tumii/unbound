@@ -9,7 +9,7 @@ out="${1:-/tmp/unbound_sv/weapons_e_disc_l_first_person}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
-    --weapons melee,pistol,disc_launcher_s,disc_launcher_m,disc_launcher_l \
+    --weapons sword,pistol,disc_launcher_s,disc_launcher_m,disc_launcher_l \
     --camera first \
     --size 1280x720 \
     --do "switch:4@0,fire@100" \

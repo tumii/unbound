@@ -1,7 +1,9 @@
 #pragma once
 
+#include <optional>     // for optional
 #include <string_view>  // for string_view
 
+#include "unbound/common/color.hpp"                        // for Color
 #include "unbound/common/fundamental_types.hpp"            // for U8, I32
 #include "unbound/common/units.hpp"                        // for NanosecondI64, PercentI32, ...
 #include "unbound/common/weapon/damage_profile.hpp"        // for DamageProfile
@@ -50,6 +52,9 @@ struct WeaponDescription {
     NanosecondI64 lifetime;  ///< of what the weapon puts into the world; 0 when nothing spawns,
                              ///< \ref k_infinite_lifetime for what stays until removed
     Firing firing{};
+    /// @brief The weapon's own colour, used by \ref color(WeaponType) instead of the projectile and
+    ///        payload rule; `std::nullopt` (the rule applies) for every row but the sword.
+    std::optional<Color> color = std::nullopt;
 };
 
 }  // namespace weapon

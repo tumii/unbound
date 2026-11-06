@@ -486,11 +486,11 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   touches no `last_damage` and appends no event, while knockback and overcharge still apply),
 ///   where `damage`, one instance whole, is
 ///   `llround(penetratingHitpoints(spec.hit_impulse))` (unbound/game/damage.hpp) for an ordinary
-///   melee weapon (the blade) or, when `meleeIsShock` (the lance, `melee_table.hpp`),
+///   melee weapon (the blade) or, when `meleeIsShock` (the shock baton, `melee_table.hpp`),
 ///   `shockHitpoints(t.vitals.energy, 1.0) + llround(penetratingHitpoints(spec.hit_impulse))`
 ///   (`shock.hpp`'s direct/fraction-1.0 term on top of its own push damage) -- ignores `t`'s shield
 ///   either way, the melee slot's own defining rule; going through `applyArmorDamage` rather than
-///   `applyDamage` also means neither an ordinary melee hit nor a shock-lance hit ever reports
+///   `applyDamage` also means neither an ordinary melee hit nor a shock-baton hit ever reports
 ///   `DamageEvent::shield_blocked`, so melee damage never triggers the world-space shield flash. A
 ///   `spec.shock` hit also raises `t.vitals.overcharge_remaining_ns` to at least `k_overcharge_ns`
 ///   (never lowers it), EVEN WHEN `damage` computes to 0 (a zero-energy target is still grounded)

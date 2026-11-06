@@ -60,7 +60,7 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 
 /// \brief The combo options for inventory slot `slot` of `row`: `k_none` first, then every
 ///   `weapon::k_weapons` row (excluding every melee-category row --
-///   `k_melee`/`k_shock_lance`/`k_speed_lance` today
+///   `k_sword`/`k_shock_baton`/`k_speed_lance` today
 ///   -- plus an arm throwable (`weapon::isArmThrowable`)/`k_none`) that `weaponFitsLoadout(row,
 ///   slot, ...)` accepts, in table order.
 [[nodiscard]] std::vector<weapon::WeaponType> weaponOptionsForSlot(Loadout const& row,
@@ -69,7 +69,7 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 /// \brief The melee slot's own combo options: every `weapon::k_weapons`
 ///   row that `weaponFitsLoadout(row, InventorySlot::k_melee, ...)` accepts, EXCLUDING `k_none`
 ///   (that rule's own "k_none always fits" clause would otherwise list it too, but the melee slot
-///   may never sit empty) -- in table order, today `k_melee`, `k_shock_lance`, `k_speed_lance`.
+///   may never sit empty) -- in table order, today `k_sword`, `k_shock_baton`, `k_speed_lance`.
 [[nodiscard]] std::vector<weapon::WeaponType> meleeOptionsForLoadout(Loadout const& row);
 
 /// \brief Records that row `row`'s own weapon-slot combo for `slot` just changed: makes `row` the
@@ -139,7 +139,7 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
 /// \brief Renders the modal window as two columns. Left: a selectable
 ///   list of the nine rows (key, name, a red "INVALID" tag when `!loadoutRowValid`), then, for
 ///   `screen->selected_row` only: an editable name field, a suit radio (Light/Medium/Heavy), a
-///   melee combo (`meleeOptionsForLoadout`: blade/shock lance/speed lance, no `none`
+///   melee combo (`meleeOptionsForLoadout`: blade/shock baton/speed lance, no `none`
 ///   entry), one weapon combo per numbered position the row's own suit has
 ///   (`suit::weaponPositionCount`) -- a position the suit lacks is not drawn at all -- options
 ///   filtered live by `weaponFitsLoadout`, an arm line "Arm:" with the category combo

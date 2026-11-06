@@ -135,9 +135,9 @@ TEST(WeaponRatingTest, NominalShotDamageOfADirectRowIsPenetratingHitpointsOfItsH
 }
 
 TEST(WeaponRatingTest, NominalShotDamageIsZeroWhenPelletsIsZero) {
-    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_melee).firing.pellets, 0);
+    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_sword).firing.pellets, 0);
     ASSERT_EQ(weapon::describe(weapon::WeaponType::k_none).firing.pellets, 0);
-    EXPECT_EQ(nominalShotDamage(weapon::WeaponType::k_melee), 0.0);
+    EXPECT_EQ(nominalShotDamage(weapon::WeaponType::k_sword), 0.0);
     EXPECT_EQ(nominalShotDamage(weapon::WeaponType::k_none), 0.0);
 }
 
@@ -155,7 +155,7 @@ TEST(WeaponRatingTest, NominalDpsScalesLinearlyWithPelletCount) {
 
 TEST(WeaponRatingTest, NominalDpsIsZeroWhenPelletsIsZero) {
     EXPECT_EQ(nominalDps(weapon::WeaponType::k_none), 0.0);
-    EXPECT_EQ(nominalDps(weapon::WeaponType::k_melee), 0.0);
+    EXPECT_EQ(nominalDps(weapon::WeaponType::k_sword), 0.0);
 }
 
 // A magazine weapon's nominalDps rates one full burst-then-reload cycle, not a
@@ -194,8 +194,8 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
 // tuned by hand, not the size x profile band).
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
     std::array<weapon::WeaponType, 11> const exempt = {
-        weapon::WeaponType::k_melee,
-        weapon::WeaponType::k_shock_lance,
+        weapon::WeaponType::k_sword,
+        weapon::WeaponType::k_shock_baton,
         weapon::WeaponType::k_speed_lance,
         weapon::WeaponType::k_ball_launcher,
         weapon::WeaponType::k_railgun,
@@ -292,7 +292,7 @@ TEST(NominalShotImpulseTest, ExplodingRowIsItsPeakImpulseAndDirectRowItsHitImpul
 }
 
 TEST(NominalShotImpulseTest, ZeroForRowsWithoutPellets) {
-    EXPECT_TRUE(nominalShotImpulse(weapon::WeaponType::k_melee) == 0.0 * kg * m / s);
+    EXPECT_TRUE(nominalShotImpulse(weapon::WeaponType::k_sword) == 0.0 * kg * m / s);
     EXPECT_TRUE(nominalShotImpulse(weapon::WeaponType::k_none) == 0.0 * kg * m / s);
 }
 

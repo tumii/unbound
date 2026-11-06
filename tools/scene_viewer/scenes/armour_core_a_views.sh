@@ -18,9 +18,9 @@ shift || true
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
 suits=(
-    "light:900:melee,pistol,chaingun_s,none,none,none"
-    "medium:1000:melee,pistol,chaingun_s,chaingun_m,none,none"
-    "heavy:1100:melee,shotgun,chaingun_s,disc_launcher_m,mortar,none"
+    "light:900:sword,pistol,chaingun_s,none,none,none"
+    "medium:1000:sword,pistol,chaingun_s,chaingun_m,none,none"
+    "heavy:1100:sword,shotgun,chaingun_s,disc_launcher_m,mortar,none"
 )
 
 for row in "${suits[@]}"; do
@@ -28,7 +28,7 @@ for row in "${suits[@]}"; do
     for view in "front:0,2500" "side:2500,10" "quarter:1770,1770" "back:0,-2500"; do
         name="${view%%:*}"
         "$V" --out "$out/${suit}_${name}_1280x720" --ego-team 1 \
-            --suit "$suit" --suit-model mesh --weapons melee,none,none,none,none,none \
+            --suit "$suit" --suit-model mesh --weapons sword,none,none,none,none,none \
             --camera free --camera-frame body --camera-at "${view#*:},$height" \
             --look-at "0,10,$height" --at 100 --size 1280x720 "$@"
     done

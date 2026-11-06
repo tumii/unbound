@@ -19,7 +19,7 @@ inline namespace game {
 ///   (1000 energy) takes 250 hp, a full heavy (4000) takes 1000.
 inline constexpr int k_shock_damage_percent_of_energy = 25;
 
-/// \brief How long a shock hit (grenade payload or shock lance) overcharges its target.
+/// \brief How long a shock hit (grenade payload or shock baton) overcharges its target.
 ///   See `AgentLive::vitals.overcharge_remaining_ns`.
 /// \todo ISSUE 26-09-20-14 Define overcharge same-tick rule and fix visual test tautology
 inline constexpr NanosecondI64 k_overcharge_ns = 1'000'000'000 * ns;

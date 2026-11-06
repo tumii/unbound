@@ -84,12 +84,12 @@ AgentAction swingAt(std::int64_t tick_ns, std::uint16_t yaw, std::int16_t pitch,
 }
 
 TEST(TakeMeleeTest, MeleePressCommitsASwingAndLatchesTheAngles) {
-    PlayerState const prev = withMelee(WeaponType::k_melee);
+    PlayerState const prev = withMelee(WeaponType::k_sword);
     MeleeRun const r = run(prev, meleePress(16384, -200));
     EXPECT_TRUE(r.tick.commits);
     EXPECT_EQ(r.tick.swings, 1);
-    EXPECT_QUANTITY_EQ(r.tick.swing, meleeOf(WeaponType::k_melee).swing);
-    EXPECT_QUANTITY_EQ(r.tick.cooldown, meleeCooldown(WeaponType::k_melee));
+    EXPECT_QUANTITY_EQ(r.tick.swing, meleeOf(WeaponType::k_sword).swing);
+    EXPECT_QUANTITY_EQ(r.tick.cooldown, meleeCooldown(WeaponType::k_sword));
     EXPECT_EQ(r.tick.swing_yaw, 16384);
     EXPECT_EQ(r.tick.swing_pitch, -200);
     EXPECT_TRUE(r.tick.locks_weapons);
@@ -97,7 +97,7 @@ TEST(TakeMeleeTest, MeleePressCommitsASwingAndLatchesTheAngles) {
 }
 
 TEST(TakeMeleeTest, FirePressCommitsOnlyWithTheMeleeSlotEquipped) {
-    PlayerState const prev = withMelee(WeaponType::k_melee);
+    PlayerState const prev = withMelee(WeaponType::k_sword);
     PlayerInputState fire;
     fire.intents.fire_pressed = true;
     EXPECT_TRUE(run(prev, fire, nullptr, false, k_melee_slot).tick.commits);
@@ -105,7 +105,7 @@ TEST(TakeMeleeTest, FirePressCommitsOnlyWithTheMeleeSlotEquipped) {
 }
 
 TEST(TakeMeleeTest, NoPressDecaysTheSwingAndCooldownAndKeepsTheAngles) {
-    PlayerState prev = withMelee(WeaponType::k_melee);
+    PlayerState prev = withMelee(WeaponType::k_sword);
     prev.live.melee.swing_remaining_ns = 5 * k_tick;
     prev.live.melee.cooldown_remaining = 1 * ns;
     prev.live.melee.swing_yaw = 77;
@@ -120,7 +120,7 @@ TEST(TakeMeleeTest, NoPressDecaysTheSwingAndCooldownAndKeepsTheAngles) {
 }
 
 TEST(TakeMeleeTest, PressOnCooldownIsRefusedAndAtItsEndCommits) {
-    PlayerState prev = withMelee(WeaponType::k_melee);
+    PlayerState prev = withMelee(WeaponType::k_sword);
     prev.live.melee.cooldown_remaining = 2 * k_tick;
     EXPECT_FALSE(run(prev, meleePress()).tick.commits);
     prev.live.melee.cooldown_remaining = k_tick;
@@ -128,9 +128,9 @@ TEST(TakeMeleeTest, PressOnCooldownIsRefusedAndAtItsEndCommits) {
 }
 
 TEST(TakeMeleeTest, ShortOfEnergyIsRefusedAndACommitPaysTheCost) {
-    std::int32_t const cost = meleeOf(WeaponType::k_shock_lance).energy_cost;
+    std::int32_t const cost = meleeOf(WeaponType::k_shock_baton).energy_cost;
     ASSERT_GT(cost, 0);
-    PlayerState prev = withMelee(WeaponType::k_shock_lance);
+    PlayerState prev = withMelee(WeaponType::k_shock_baton);
     prev.live.vitals.energy = cost - 1;
     MeleeRun const poor = run(prev, meleePress());
     EXPECT_FALSE(poor.tick.commits);
@@ -144,12 +144,12 @@ TEST(TakeMeleeTest, ShortOfEnergyIsRefusedAndACommitPaysTheCost) {
 }
 
 TEST(TakeMeleeTest, DecidingStepDoesNotReadHeld) {
-    PlayerState const prev = withMelee(WeaponType::k_melee);
+    PlayerState const prev = withMelee(WeaponType::k_sword);
     EXPECT_TRUE(run(prev, meleePress(), nullptr, /*held=*/true).tick.commits);
 }
 
 TEST(TakeMeleeTest, AppliedStepIgnoresPressesAndCommitsAnInTimeSwingUnlessHeld) {
-    PlayerState const prev = withMelee(WeaponType::k_melee);
+    PlayerState const prev = withMelee(WeaponType::k_sword);
     std::vector<AgentAction> const none;
     EXPECT_FALSE(run(prev, meleePress(), &none).tick.commits);
 
@@ -158,34 +158,34 @@ TEST(TakeMeleeTest, AppliedStepIgnoresPressesAndCommitsAnInTimeSwingUnlessHeld) 
     EXPECT_TRUE(r.tick.commits);
     EXPECT_EQ(r.tick.swing_yaw, 123);
     EXPECT_EQ(r.tick.swing_pitch, 45);
-    EXPECT_QUANTITY_EQ(r.tick.swing, meleeOf(WeaponType::k_melee).swing);
+    EXPECT_QUANTITY_EQ(r.tick.swing, meleeOf(WeaponType::k_sword).swing);
 
     EXPECT_FALSE(run(prev, PlayerInputState{}, &swing, /*held=*/true).tick.commits);
 }
 
 TEST(TakeMeleeTest, InTimeSwingOnCooldownIsRefused) {
-    PlayerState prev = withMelee(WeaponType::k_melee);
+    PlayerState prev = withMelee(WeaponType::k_sword);
     prev.live.melee.cooldown_remaining = 3 * k_tick;
     std::vector<AgentAction> const swing{swingAt(k_now_ns, 0, 0)};
     EXPECT_FALSE(run(prev, PlayerInputState{}, &swing).tick.commits);
 }
 
 TEST(TakeMeleeTest, LateSwingIsBackDatedAndNotGatedOnTheCooldown) {
-    PlayerState prev = withMelee(WeaponType::k_melee);
+    PlayerState prev = withMelee(WeaponType::k_sword);
     prev.live.melee.cooldown_remaining = 3 * k_tick;
     std::vector<AgentAction> const swing{swingAt(k_now_ns - 2 * k_physics_tick_ns, 11, 22)};
     MeleeRun const r = run(prev, PlayerInputState{}, &swing);
     EXPECT_TRUE(r.tick.commits);
-    EXPECT_GE(r.tick.swing, meleeOf(WeaponType::k_melee).swing - 2 * k_tick);
-    EXPECT_GE(r.tick.cooldown, meleeCooldown(WeaponType::k_melee) - 2 * k_tick);
+    EXPECT_GE(r.tick.swing, meleeOf(WeaponType::k_sword).swing - 2 * k_tick);
+    EXPECT_GE(r.tick.cooldown, meleeCooldown(WeaponType::k_sword) - 2 * k_tick);
     EXPECT_EQ(r.tick.swing_yaw, 11);
     EXPECT_EQ(r.tick.swing_pitch, 22);
     EXPECT_FALSE(run(prev, PlayerInputState{}, &swing, /*held=*/true).tick.commits);
 }
 
 TEST(TakeMeleeTest, LateSwingCountsItsEnergy) {
-    std::int32_t const cost = meleeOf(WeaponType::k_shock_lance).energy_cost;
-    PlayerState prev = withMelee(WeaponType::k_shock_lance);
+    std::int32_t const cost = meleeOf(WeaponType::k_shock_baton).energy_cost;
+    PlayerState prev = withMelee(WeaponType::k_shock_baton);
     prev.live.vitals.energy = cost;
     std::vector<AgentAction> const swing{swingAt(k_now_ns - k_physics_tick_ns, 0, 0)};
     MeleeRun const r = run(prev, PlayerInputState{}, &swing);
@@ -228,17 +228,17 @@ TEST(TakeMeleeTest, AHeldKeyNeverRedeploysByItself) {
 }
 
 TEST(TakeMeleeTest, ANonMeleeWeaponInTheMeleeSlotSwingsWithTheBlade) {
-    ASSERT_EQ(meleeWeapon(WeaponType::k_none), WeaponType::k_melee);
+    ASSERT_EQ(meleeWeapon(WeaponType::k_none), WeaponType::k_sword);
     PlayerState const prev = withMelee(WeaponType::k_none);
     MeleeRun const r = run(prev, meleePress());
     ASSERT_TRUE(r.tick.commits);
-    EXPECT_QUANTITY_EQ(r.tick.swing, meleeOf(WeaponType::k_melee).swing);
-    EXPECT_QUANTITY_EQ(r.tick.cooldown, meleeCooldown(WeaponType::k_melee));
+    EXPECT_QUANTITY_EQ(r.tick.swing, meleeOf(WeaponType::k_sword).swing);
+    EXPECT_QUANTITY_EQ(r.tick.cooldown, meleeCooldown(WeaponType::k_sword));
     EXPECT_FALSE(r.tick.deployed);
 }
 
 TEST(TakeMeleeTest, SwungWeaponIsNeverDeployed) {
-    PlayerState prev = withMelee(WeaponType::k_melee);
+    PlayerState prev = withMelee(WeaponType::k_sword);
     prev.live.melee.deployed = true;
     PlayerInputState level;
     level.controls.melee_held = true;

@@ -1972,7 +1972,7 @@ TEST(GameHostTest, InvalidLoadoutSpawnsSanitizedInstead) {
     // the ones that don't) rather than a blanket fallback to the suit's default loadout.
     Loadout invalid;
     invalid.suit = suit::SuitType::k_light;
-    invalid.weapons = {weapon::WeaponType::k_melee,      weapon::WeaponType::k_shotgun,
+    invalid.weapons = {weapon::WeaponType::k_sword,      weapon::WeaponType::k_shotgun,
                        weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_none,
                        weapon::WeaponType::k_mortar,     weapon::WeaponType::k_none};
     ASSERT_FALSE(validateLoadout(invalid));
@@ -2005,7 +2005,7 @@ TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
 
     Loadout custom;
     custom.suit = suit::SuitType::k_medium;
-    custom.weapons = {weapon::WeaponType::k_melee,      weapon::WeaponType::k_thumper,
+    custom.weapons = {weapon::WeaponType::k_sword,      weapon::WeaponType::k_thumper,
                       weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_grenade_launcher_m,
                       weapon::WeaponType::k_none,       weapon::WeaponType::k_none};
     ASSERT_TRUE(validateLoadout(custom));

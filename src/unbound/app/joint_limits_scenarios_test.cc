@@ -432,7 +432,7 @@ TEST(JointLimitsReportTest, TheHeldSetIsMeasured) {
             // `gun` alone in the first weapon slot (the melee in its own), so its carrier is its
             // own class.
             SlotWeapons weapons = noWeapons();
-            weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+            weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
             weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = gun.weapon;
             ASSERT_EQ(carrierClass(suit, weapons, InventorySlot::k_weapon_1), gun.carrier);
             std::array<Tally, 5> tallies{};

@@ -11,7 +11,7 @@ out="${1:-/tmp/unbound_sv/carriers_d_throw_light}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit light \
-    --weapons melee,pistol,disc_launcher_s,none,none,none \
+    --weapons sword,pistol,disc_launcher_s,none,none,none \
     --camera third \
     --size 1280x720 \
     --do "throw_hold:600@0" \

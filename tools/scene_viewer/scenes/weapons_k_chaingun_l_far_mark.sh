@@ -17,7 +17,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/far" \
     --map rolling_hills_1600x1600 \
     --suit heavy \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,chaingun_l \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,chaingun_l \
     --structure box:-200000,0,45000,3000,3000,45000 \
     --spawn-xy -200000,0,90000 \
     --camera free \
@@ -31,7 +31,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/control" \
     --map rolling_hills_1600x1600 \
     --suit heavy \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,chaingun_l \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,chaingun_l \
     --camera free \
     --camera-frame world \
     --camera-at 60000,-20000,25000 \

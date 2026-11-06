@@ -15,5 +15,5 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 
 for camera in front side back; do
     "$V" --out "$out/$camera" --suit light --suit-model mesh --camera "$camera" --distance 1500 \
-        --size 1280x720 --weapons melee,none,none,none,none,none --at 100 "$@"
+        --size 1280x720 --weapons sword,none,none,none,none,none --at 100 "$@"
 done

@@ -34,24 +34,24 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 0 * ns,
          .firing = {.pellets = 0}},
         {//
-         .type = WeaponType::k_melee,
-         .name = "melee",
-         // ISSUE 26-11-03-07 The blade's display name is the slot's name
-         .display_name = "Melee",
-         .family = "melee",
+         .type = WeaponType::k_sword,
+         .name = "sword",
+         .display_name = "Sword",
+         .family = "sword",
          .category = WeaponCategoryType::k_melee,
          .projectile = ProjectileType::k_none,
          .behavior = ImpactBehavior::k_none,
          .payload = PayloadType::k_kinetic,
          .cooldown = 700'000'000 * ns,
          .lifetime = 0 * ns,
-         .firing = {.pellets = 0}},
+         .firing = {.pellets = 0},
+         .color = Color{200, 200, 200, 255}},
         {//
          // knockback is the blade's at the shock payload's push (50%)
-         .type = WeaponType::k_shock_lance,
-         .name = "shock_lance",
-         .display_name = "Shock Lance",
-         .family = "shock_lance",
+         .type = WeaponType::k_shock_baton,
+         .name = "shock_baton",
+         .display_name = "Shock Baton",
+         .family = "shock_baton",
          .category = WeaponCategoryType::k_melee,
          .projectile = ProjectileType::k_none,
          .behavior = ImpactBehavior::k_none,
@@ -775,7 +775,7 @@ static_assert(detail::everyHitImpulseRowLaunchesRounds(),
 /// @details the only place the rule is read; no weapon list. False for every weapon firing
 ///          \ref ProjectileType::k_bullet_light (pistol, shotgun, chaingun s/m/l) or
 ///          \ref ProjectileType::k_rail_slug (railgun), and for every weapon whose body is k_none,
-///          k_grapple_hook, k_flag or k_shockwave (melee, shock lance, protector, marker, grapple,
+///          k_grapple_hook, k_flag or k_shockwave (sword, shock baton, protector, marker, grapple,
 ///          flag throw, boom blaster);
 ///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade,
 ///          k_launcher_grenade, k_mine or k_mortar_shell (disc and shuriken launchers, impalers
@@ -823,6 +823,8 @@ static_assert(k_default_arm_throw != WeaponType::k_none);
 
 /// @brief The weapon whose \ref WeaponDescription::name is \p name, if any
 /// @details exact, case-sensitive match; "none" names \ref WeaponType::k_none (it is a row);
+///          "sword" names k_sword and "shock_baton" k_shock_baton; the sword's and the shock
+///          baton's former tokens name nothing ("melee" is the slot's and the category's name);
 ///          a family name ("disc_launcher"), a display name ("Pistol") or "" names nothing
 [[nodiscard]] constexpr std::optional<WeaponType> weaponFromName(std::string_view name) {
     for (WeaponDescription const& d : k_weapons) {
@@ -836,11 +838,19 @@ static_assert(k_default_arm_throw != WeaponType::k_none);
 /// @brief Fallback when neither projectile nor payload has a color (later: the player's color)
 inline constexpr Color k_default_weapon_color{255, 255, 255, 255};
 
-/// @brief The weapon's color, from its projectile and payload
-/// @details a colored projectile keeps its color, mixed 50/50 with the payload's if that payload
-///          tints (i.e., is not explosive); a projectile without color (grenade, mine, none) shows
-///          the payload's color as is, else \ref k_default_weapon_color
+/// @brief The weapon's color: its row's own `color` when set (the sword: a light grey distinct
+///        from the white speed lance and from \ref k_default_weapon_color), else from its
+///        projectile and payload
+/// @details without an own colour: a colored projectile keeps its color, mixed 50/50 with the
+///          payload's if that payload tints (i.e., is not explosive); a projectile without color
+///          (grenade, mine, none) shows the payload's color as is, else
+///          \ref k_default_weapon_color. The three melee weapons are pairwise distinct: the
+///          sword grey, the shock baton the shock payload's cyan, the speed lance the kinetic
+///          payload's white.
 [[nodiscard]] constexpr Color color(WeaponType w) {
+    if (auto const& own = describe(w).color) {
+        return *own;
+    }
     auto const& body = describe(projectile(w)).color;
     auto const& load = describe(payload(w));
     if (body) {

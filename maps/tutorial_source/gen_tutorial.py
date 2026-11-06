@@ -178,7 +178,7 @@ CLUSTER_ROWS = ("ground_mine_%s", "mine_%s", "grenade_sticky_%s", "grenade_impac
                 "grenade_bouncy_%s")
 CLUSTER_Y0 = -30.0
 CLUSTER_DY = 8.0
-MELEE_ROW = {"speed_lance": "explosive", "melee": "impulse", "shock_lance": "shock"}
+MELEE_ROW = {"speed_lance": "explosive", "sword": "impulse", "shock_baton": "shock"}
 WEST_LINE_INSET = 4.0
 WEST_LINE_Y0 = -30.0
 WEST_LINE_DY = 6.0

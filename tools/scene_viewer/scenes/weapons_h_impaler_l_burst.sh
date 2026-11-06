@@ -19,7 +19,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
     --out "$out/back" \
     --map flat \
     --suit heavy \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,impaler_l \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,impaler_l \
     --camera back \
     --distance 3000 \
     --size 1280x720 \
@@ -29,7 +29,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
     --out "$out/side" \
     --map flat \
     --suit heavy \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,impaler_l \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,impaler_l \
     --camera side \
     --distance 8000 \
     --size 1280x720 \
@@ -40,7 +40,7 @@ for camera in back side; do
         --out "$out/s_$camera" \
         --map flat \
         --suit medium \
-        --weapons melee,impaler_s,chaingun_s \
+        --weapons sword,impaler_s,chaingun_s \
         --camera "$camera" \
         --distance 3000 \
         --size 1280x720 \

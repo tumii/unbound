@@ -22,7 +22,7 @@ for suit in light medium heavy; do
         for camera in back side; do
             "$V" --out "$out/${suit}_${size}/$camera" --suit "$suit" --suit-model body \
                 --camera "$camera" --distance 2000 --size "$size" \
-                --weapons melee,none,none,none,none,none --at 100 "$@"
+                --weapons sword,none,none,none,none,none --at 100 "$@"
         done
     done
 done

@@ -136,7 +136,7 @@ TEST(WeaponTableTest, EveryRowWithAHitImpulseLaunchesRounds) {
 // -- meleeHitArmorDamage -----------------------------------------
 
 TEST(MeleeHitArmorDamageTest, EqualsRoundedPenetratingHitpointsOfTheMeleeImpulse) {
-    for (WeaponType const t : {WeaponType::k_melee, WeaponType::k_shock_lance}) {
+    for (WeaponType const t : {WeaponType::k_sword, WeaponType::k_shock_baton}) {
         EXPECT_EQ(meleeHitArmorDamage(t),
                   std::llround(penetratingHitpoints(meleeOf(t).hit_impulse)))
             << static_cast<int>(t);
@@ -144,8 +144,8 @@ TEST(MeleeHitArmorDamageTest, EqualsRoundedPenetratingHitpointsOfTheMeleeImpulse
 }
 
 TEST(MeleeHitArmorDamageTest, IsPositiveForTheBladeAndTheLance) {
-    EXPECT_GT(meleeHitArmorDamage(WeaponType::k_melee), 0);
-    EXPECT_GT(meleeHitArmorDamage(WeaponType::k_shock_lance), 0);
+    EXPECT_GT(meleeHitArmorDamage(WeaponType::k_sword), 0);
+    EXPECT_GT(meleeHitArmorDamage(WeaponType::k_shock_baton), 0);
 }
 
 TEST(MeleeHitArmorDamageTest, TheSpeedLanceDemandsItsBaseOnly) {
@@ -153,7 +153,7 @@ TEST(MeleeHitArmorDamageTest, TheSpeedLanceDemandsItsBaseOnly) {
 }
 
 TEST(MeleeHitArmorDamageTest, NonMeleeTypeReadsTheBlade) {
-    EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_pistol), meleeHitArmorDamage(WeaponType::k_melee));
+    EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_pistol), meleeHitArmorDamage(WeaponType::k_sword));
 }
 
 }  // namespace

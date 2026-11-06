@@ -18,6 +18,6 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 
 for pitch in 17 19 21 23 25 27 29 31 33; do
     "$V" --out "$out/chaingun_m/pitch$pitch/side" --suit heavy --suit-model body \
-        --weapons "melee,chaingun_m" --camera side --do "switch:1@0,look:0,$pitch@0" --at 300 \
+        --weapons "sword,chaingun_m" --camera side --do "switch:1@0,look:0,$pitch@0" --at 300 \
         --size 1280x720 "$@"
 done

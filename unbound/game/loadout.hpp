@@ -44,11 +44,10 @@ inline constexpr std::size_t k_inventory_slot_count = 6;
 /// \brief One `weapon::WeaponType` per inventory slot.
 using SlotWeapons = std::array<weapon::WeaponType, k_inventory_slot_count>;
 
-/// \brief `k_melee` in every slot -- the default of a fresh weapon array (what a value-initialized
-///   array held while `k_melee` was the enum's first value; kept so defaults are unchanged).
+/// \brief `k_sword` in every slot -- the default of a fresh weapon array (`AgentLoadout::weapons`).
 inline constexpr SlotWeapons k_all_melee_weapons = [] {
     SlotWeapons weapons{};
-    weapons.fill(weapon::WeaponType::k_melee);
+    weapons.fill(weapon::WeaponType::k_sword);
     return weapons;
 }();
 
@@ -520,7 +519,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 ///   the protector below the heavy), an arm item or the railgun outside the arm
 ///   slot, or a non-melee weapon in the melee slot becomes `k_none` (an emptied arm slot throws the
 ///   default grenade, which is also canonically stored as an empty arm slot). After every slot is
-///   fixed, an empty melee slot (always present -- every suit has it) becomes `k_melee`. Then the
+///   fixed, an empty melee slot (always present -- every suit has it) becomes `k_sword`. Then the
 ///   four numbered positions (`k_weapon_1..4`) are walked in order, greedily: each position's
 ///   weapon is kept only if `capacityHolds(loadout.suit, weapons)` still holds with every earlier
 ///   position's own (already-decided) contents and this one's -- so the FIRST weapon that would
@@ -557,7 +556,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
     }
     std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
     if (result.weapons[melee_index] == weapon::WeaponType::k_none) {
-        result.weapons[melee_index] = weapon::WeaponType::k_melee;
+        result.weapons[melee_index] = weapon::WeaponType::k_sword;
     }
 
     std::size_t const first = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -630,8 +629,8 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
 }
 
 /// \brief The loadout a suit spawns with when the player has chosen none of its own.
-/// \detail light: {melee, pistol, disc_launcher_s, none, none, none}; medium: {melee, pistol,
-///   chaingun_s, disc_launcher_m, none, none}; heavy: {melee, shotgun, chaingun_s,
+/// \detail light: {sword, pistol, disc_launcher_s, none, none, none}; medium: {sword, pistol,
+///   chaingun_s, disc_launcher_m, none, none}; heavy: {sword, shotgun, chaingun_s,
 ///   disc_launcher_m, mortar, none} -- the arm slot (sixth entry) is always `k_none` (the default
 ///   grenade). Every one of the three always satisfies
 ///   `validateLoadout` (and, in particular, `capacityHolds`). `k_count` gets the light loadout.
@@ -639,24 +638,24 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
     switch (suit) {
         case suit::SuitType::k_light:
             return Loadout{suit::SuitType::k_light,
-                           {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
+                           {weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol,
                             weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_none,
                             weapon::WeaponType::k_none, weapon::WeaponType::k_none}};
         case suit::SuitType::k_medium:
             return Loadout{suit::SuitType::k_medium,
-                           {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
+                           {weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol,
                             weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
                             weapon::WeaponType::k_none, weapon::WeaponType::k_none}};
         case suit::SuitType::k_heavy:
             return Loadout{suit::SuitType::k_heavy,
-                           {weapon::WeaponType::k_melee, weapon::WeaponType::k_shotgun,
+                           {weapon::WeaponType::k_sword, weapon::WeaponType::k_shotgun,
                             weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
                             weapon::WeaponType::k_mortar, weapon::WeaponType::k_none}};
         case suit::SuitType::k_count:
             break;
     }
     return Loadout{suit::SuitType::k_light,
-                   {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
+                   {weapon::WeaponType::k_sword, weapon::WeaponType::k_pistol,
                     weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_none,
                     weapon::WeaponType::k_none, weapon::WeaponType::k_none}};
 }

@@ -409,7 +409,7 @@ TEST(HumanArmPosesLance, RetractedLanceArmsMatchTheBlade) {
             PlayerState lance = base;
             setCurrent(lance, slot);
             PlayerState blade = lance;
-            blade.spawn.loadout.weapons[k_melee_slot] = WeaponType::k_melee;
+            blade.spawn.loadout.weapons[k_melee_slot] = WeaponType::k_sword;
             HumanArmPoses const a = humanArmPoses(lance, weaponAimOf(lance), k_now);
             HumanArmPoses const b = humanArmPoses(blade, weaponAimOf(blade), k_now);
             expectSameArm(a.left, b.left);

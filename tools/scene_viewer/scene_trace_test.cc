@@ -63,7 +63,7 @@ TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterminist
     script.agents[0].suit = unbound::suit::SuitType::k_light;
     script.agents[0].team = 1;
     script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
-        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_chaingun_s,
+        WeaponType::k_sword, WeaponType::k_pistol, WeaponType::k_chaingun_s,
         WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     script.agents[1].suit = unbound::suit::SuitType::k_medium;
     script.agents[1].team = 2;
@@ -130,7 +130,7 @@ TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsDamageWithNoExplosion) {
     SceneScript script;
     script.suit = unbound::suit::SuitType::k_heavy;
     script.weapons =
-        std::array<WeaponType, k_inventory_slot_count>{WeaponType::k_melee,
+        std::array<WeaponType, k_inventory_slot_count>{WeaponType::k_sword,
                                                        WeaponType::k_pistol,
                                                        WeaponType::k_chaingun_s,
                                                        WeaponType::k_disc_launcher_m,
@@ -211,7 +211,7 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
     script.suit = unbound::suit::SuitType::k_medium;
     script.ego_team = 1;
     script.weapons = std::array<WeaponType, k_inventory_slot_count>{
-        WeaponType::k_melee,     WeaponType::k_pistol, WeaponType::k_chaingun_s,
+        WeaponType::k_sword,     WeaponType::k_pistol, WeaponType::k_chaingun_s,
         WeaponType::k_impaler_m, WeaponType::k_none,   WeaponType::k_none};
     script.agents.resize(2);
     script.agents[0].suit = script.suit;

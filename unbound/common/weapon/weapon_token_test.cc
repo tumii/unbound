@@ -60,7 +60,7 @@ TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
     EXPECT_EQ(weapon::describe(weapon::k_default_arm_throw).family, "arm");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_railgun).family, "railgun");
     EXPECT_EQ(weapon::describe(weapon::WeaponType::k_mortar).family, "mortar");
-    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shock_lance).family, "shock_lance");
+    EXPECT_EQ(weapon::describe(weapon::WeaponType::k_shock_baton).family, "shock_baton");
 }
 
 TEST(WristCrossbowRowTest, TokensRoundTripAndTheRowsMatchTheirImpalers) {

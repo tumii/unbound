@@ -19,7 +19,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 out="${1:-/tmp/unbound_sv/human_hands_b_laser_melee_reload}"
-weapons=melee,pistol,chaingun_s,chaingun_m,none,none
+weapons=sword,pistol,chaingun_s,chaingun_m,none,none
 for size in 1280x720 1920x1080; do
     for camera in side front; do
         bazel-bin/tools/scene_viewer/scene_viewer \
@@ -39,7 +39,7 @@ for size in 1280x720 1920x1080; do
             --at 650
         bazel-bin/tools/scene_viewer/scene_viewer \
             --out "$out/$size/$camera/reload_shotgun" \
-            --suit medium --weapons melee,shotgun,chaingun_s,chaingun_m,none,none \
+            --suit medium --weapons sword,shotgun,chaingun_s,chaingun_m,none,none \
             --camera "$camera" --size "$size" \
             --do "switch:1@0,fire@300" \
             --at 390,750,1110

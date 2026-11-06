@@ -77,7 +77,7 @@ TEST(ParseModelShotTextTest, EveryKeySetsItsField) {
         "suit = heavy\n"
         "suit_model = body\n"
         "mesh_armor = off\n"
-        "melee = shock_lance\n"
+        "melee = shock_baton\n"
         "weapon_1 = none\n"
         "weapon_2 = a\n"
         "weapon_3 = b_2\n"
@@ -100,7 +100,7 @@ TEST(ParseModelShotTextTest, EveryKeySetsItsField) {
     EXPECT_EQ(spec.suit_model, "body");
     EXPECT_FALSE(spec.mesh_armor);
     EXPECT_EQ(spec.loadout_tokens,
-              (std::array<std::string, 9>{"shock_lance", "none", "a", "b_2", "chaingun_l", "weapon",
+              (std::array<std::string, 9>{"shock_baton", "none", "a", "b_2", "chaingun_l", "weapon",
                                           "bouncy", "explosive", "railgun"}));
     EXPECT_EQ(spec.in_hand, ModelInHand::k_arm);
     EXPECT_EQ(spec.team, 2);

@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 out="${1:-/tmp/unbound_sv/human_hands_c_first_person}"
-weapons=melee,pistol,chaingun_s,chaingun_m,none,none
+weapons=sword,pistol,chaingun_s,chaingun_m,none,none
 for size in 1280x720 1920x1080; do
     bazel-bin/tools/scene_viewer/scene_viewer \
         --out "$out/$size/small_gun" \

@@ -11,8 +11,8 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/wrist_crossbow_a}"
 for suit in light medium heavy; do
     bazel-bin/tools/scene_viewer/scene_viewer --out "$out/$suit/held" --suit "$suit" \
-        --weapons melee,wrist_crossbow --camera third --do "switch:1@0" --at 300 --size 1280x720
+        --weapons sword,wrist_crossbow --camera third --do "switch:1@0" --at 300 --size 1280x720
     bazel-bin/tools/scene_viewer/scene_viewer --out "$out/$suit/rest" --suit "$suit" \
-        --weapons melee,wrist_crossbow,chaingun_s --camera third --do "switch:2@0" --at 500 \
+        --weapons sword,wrist_crossbow,chaingun_s --camera third --do "switch:2@0" --at 500 \
         --size 1280x720
 done

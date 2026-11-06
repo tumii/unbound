@@ -103,7 +103,7 @@ constexpr std::size_t countSmallWeapons() {
 /// \brief The number of booths: the weapon booths, the three armours, the arm-weapon booths.
 constexpr std::size_t k_booth_count = k_weapon_booth_count + 3 + countSmallWeapons();
 
-/// \brief The booths() table: every weapon from k_melee up to (not including) k_flag_throw, then
+/// \brief The booths() table: every weapon from k_sword up to (not including) k_flag_throw, then
 ///   the three armours, then one arm booth per small-category weapon.
 constexpr std::array<Booth, k_booth_count> makeBooths() {
     std::array<Booth, k_booth_count> out{};
@@ -194,7 +194,7 @@ std::optional<ui::TutorialPopupKind> boothPopup(Booth const& booth) {
     if (booth.kind == BoothKind::k_weapon && w == weapon::WeaponType::k_boom_blaster) {
         return ui::TutorialPopupKind::k_boom_blaster;
     }
-    if (w == weapon::WeaponType::k_shock_lance) return ui::TutorialPopupKind::k_shock_payload;
+    if (w == weapon::WeaponType::k_shock_baton) return ui::TutorialPopupKind::k_shock_payload;
     if (weapon::isArmThrowable(w)) {
         if (weapon::payload(w) == weapon::PayloadType::k_shock) {
             return ui::TutorialPopupKind::k_shock_payload;

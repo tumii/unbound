@@ -64,7 +64,7 @@ PlayerState agentOf(suit::SuitType suit) {
     state.live.body.grounded = true;
     state.live.arm.items_ready = armCapacity(suit, state.live.arm.item);
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        WeaponType::k_melee;
+        WeaponType::k_sword;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         WeaponType::k_pistol;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =

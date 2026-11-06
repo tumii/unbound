@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The mesh-mode shin armour, each suit, 1280x720, mesh mode. Output: <out>/<suit>/<view>/
-# standing bare (`--weapons melee,none,none,none,none,none`) with views "front" (in front of the
+# standing bare (`--weapons sword,none,none,none,none,none`) with views "front" (in front of the
 # legs), "side" (to the right of the right leg) and "back_three_quarter" (behind, right and above
 # the right leg).
 # Correct: the lower legs read light < medium < heavy; the chevron guards hug the closed greave
@@ -29,7 +29,7 @@ for suit in light medium heavy; do
     for view in "${views[@]}"; do
         IFS=: read -r name camera_at look_at <<<"$view"
         "$V" --out "$out/$suit/$name" --suit "$suit" --suit-model mesh \
-            --weapons "melee,none,none,none,none,none" --camera free --camera-frame body \
+            --weapons "sword,none,none,none,none,none" --camera free --camera-frame body \
             --camera-at "$camera_at" --look-at "$look_at" --at 100 --size 1280x720 "$@"
     done
 done

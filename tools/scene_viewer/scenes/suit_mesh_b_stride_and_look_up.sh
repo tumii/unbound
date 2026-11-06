@@ -20,10 +20,10 @@ out="${1:-/tmp/unbound_sv/suit_mesh_b_stride_and_look_up}"
 shift || true
 for suit in light medium heavy; do
     if [[ "$suit" == light ]]; then
-        weapons="melee,pistol,grenade_launcher_s,none,none,none"
+        weapons="sword,pistol,grenade_launcher_s,none,none,none"
         largest_slot=2
     else
-        weapons="melee,pistol,chaingun_s,chaingun_m,none,none"
+        weapons="sword,pistol,chaingun_s,chaingun_m,none,none"
         largest_slot=3
     fi
     for size in 1280x720 1920x1080; do

@@ -169,7 +169,7 @@ TEST(ArmLayoutReadyTest, IsArmReadySolveOfItsDocumentedInputs) {
 // large carrier takes on -1), resting.
 PlayerState readyState(suit::SuitType suit, WeaponType w, double side, double pitch) {
     PlayerState s = armLayoutState(suit, pitch);
-    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_sword;
     if (side > 0.0) {
         if (w == WeaponType::k_grapple) {
             s.live.arm.item = ArmItem::k_grapple;

@@ -14,7 +14,7 @@ out="${1:-/tmp/unbound_sv/carriers_a_heavy_back}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
-    --weapons melee,shotgun,chaingun_s,disc_launcher_m,mortar,none \
+    --weapons sword,shotgun,chaingun_s,disc_launcher_m,mortar,none \
     --camera back \
     --size 1280x720 \
     --at 200

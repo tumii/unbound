@@ -20,7 +20,7 @@ args=(
     --map flat
     --agent "suit=light,team=2,x=15000"
     --suit heavy --ego-team 1
-    --weapons "melee,pistol,chaingun_s,disc_launcher_m,shuriken_launcher_l"
+    --weapons "sword,pistol,chaingun_s,disc_launcher_m,shuriken_launcher_l"
     --do "0:aim_at:1@0,0:switch:4@0,0:fire@50"
     --until 1500
 )
