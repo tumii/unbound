@@ -16,6 +16,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/fuse.hpp"
+#include "unbound/common/weapon/round_mass.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/armor_hit.hpp"
@@ -123,8 +124,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
             ++exploding_impact;
         }
         if (explodes && penetratingHitpoints(w.firing.hit_impulse) == 0.0) {
-            MomentumF64 const body_at_launch{weapon::describe(weapon::projectile(w.type)).mass *
-                                             Speed{w.launch_speed}};
+            MomentumF64 const body_at_launch{weapon::roundMass(w.type) * Speed{w.launch_speed}};
             EXPECT_EQ(hit->impact_hp, std::llround(bluntHitpoints(body_at_launch)))
                 << w.name << ": exploding row without impulse";
             EXPECT_GT(hit->impact_hp, 0) << w.name;

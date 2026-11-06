@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/round_mass.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
 
@@ -26,7 +27,7 @@ bool isPenetrating(WeaponDescription const& row) {
     return row.firing.hit_impulse > MomentumF64{} && launchSpeed(row.type) > Speed{};
 }
 
-KilogramF64 bodyMass(WeaponType w) { return weapon::describe(weapon::projectile(w)).mass; }
+KilogramF64 bodyMass(WeaponType w) { return weapon::roundMass(w); }
 
 std::int32_t rounded(double hitpoints) {
     return static_cast<std::int32_t>(std::llround(hitpoints));

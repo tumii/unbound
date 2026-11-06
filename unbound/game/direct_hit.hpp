@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/round_mass.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
@@ -19,9 +20,9 @@ inline namespace game {
 /// \pre `w` is a valid `weapon::WeaponType`; `relative_speed >= 0`.
 /// \detail A row with `firing.hit_impulse > 0` and `launch_speed > 0` is penetrating:
 ///   `llround(penetratingHitpoints(hit_impulse * relative_speed / launch_speed))`. Every other row
-///   is blunt: `llround(bluntHitpoints(body mass * relative_speed))`, the body being
-///   `weapon::describe(weapon::projectile(w))`. 0 at `relative_speed == 0`, and 0 for a row whose
-///   body has no mass. There is no minimum. Non-decreasing in `relative_speed`. Pure.
+///   is blunt: `llround(bluntHitpoints(weapon::roundMass(w) * relative_speed))`. 0 at
+///   `relative_speed == 0`, and 0 for a row whose round has no mass. There is no minimum.
+///   Non-decreasing in `relative_speed`. Pure.
 /// \todo ISSUE 26-11-03-02 Decide: shuriken L one-shots a fresh light at almost any closing speed
 [[nodiscard]] inline std::int32_t directImpactHitpoints(weapon::WeaponType w,
                                                         Speed relative_speed) {
@@ -33,8 +34,7 @@ inline namespace game {
         penetrating
             ? penetratingHitpoints(description.firing.hit_impulse *
                                    (relative_speed.numerical_value_in(mm / s) / launch_mm_s))
-            : bluntHitpoints(
-                  MomentumF64{weapon::describe(weapon::projectile(w)).mass * relative_speed});
+            : bluntHitpoints(MomentumF64{weapon::roundMass(w) * relative_speed});
     return static_cast<std::int32_t>(std::llround(hitpoints));
 }
 

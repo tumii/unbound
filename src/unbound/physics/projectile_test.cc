@@ -1766,7 +1766,7 @@ TEST(TestBallTest, MatchesChosenConstants) {
 
 TEST(ChaingunRoundTest, MatchesChosenConstants) {
     EXPECT_EQ(ChaingunRound::projectileKind(), weapon::ProjectileType::k_bullet_light);
-    EXPECT_EQ(ChaingunRound::mass(), 0.15 * kg);
+    EXPECT_EQ(ChaingunRound::mass(), weapon::describe(weapon::ProjectileType::k_bullet_light).mass);
     EXPECT_EQ(ChaingunRound::collisionVolume().radius_mm, 60.0 * mm);
     EXPECT_EQ(ChaingunRound::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
     EXPECT_EQ(ChaingunRound::restitution(), 0.0);  // ProjectileEntity's default, not overridden
@@ -1778,7 +1778,7 @@ TEST(ChaingunRoundTest, MatchesChosenConstants) {
 
 TEST(DiscProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(DiscProjectile::projectileKind(), weapon::ProjectileType::k_disc);
-    EXPECT_EQ(DiscProjectile::mass(), 6.0 * kg);
+    EXPECT_EQ(DiscProjectile::mass(), weapon::describe(weapon::ProjectileType::k_disc).mass);
     EXPECT_EQ(DiscProjectile::collisionVolume().radius_mm, 160.0 * mm);
     EXPECT_EQ(DiscProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
     EXPECT_EQ(DiscProjectile::restitution(), 0.0);

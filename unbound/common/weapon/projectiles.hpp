@@ -43,7 +43,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .display_name = "Light Bullet",
          .color = Color{255, 230, 51, 255},
          .radius = 60.0 * mm,
-         .mass = 0.15 * kg,
+         // mass: the ejected projectile, not the cartridge
+         .mass = 0.04 * kg,
          .air_drag = 5e-8 / mm},
         {//
          .type = ProjectileType::k_disc,
@@ -51,7 +52,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .display_name = "Disc",
          .color = Color{51, 102, 255, 255},
          .radius = 160.0 * mm,
-         .mass = 6.0 * kg,
+         // mass: the S round's; the M and L launchers fire heavier rounds (round_mass.hpp)
+         .mass = 4.0 * kg,
          .air_drag = 1e-8 / mm,
          .affected_by_gravity = false,
          .midair = true},
