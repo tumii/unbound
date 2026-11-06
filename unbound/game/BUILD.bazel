@@ -187,6 +187,15 @@ cc_library(
 )
 
 cc_library(
+    name = "contact",
+    hdrs = ["contact.hpp"],
+    deps = [
+        ":damage",
+        "//unbound/common:units",
+    ],
+)
+
+cc_library(
     name = "direct_hit",
     hdrs = ["direct_hit.hpp"],
     deps = [
