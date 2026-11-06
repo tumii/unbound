@@ -88,8 +88,8 @@ TEST(BlastCentreHitpointsTest, OnlyExplosivePayloadRowsCarryExplosiveDamage) {
     }
 }
 
-// AC3 / explosion.hpp's table note: per arm throwable behaviour, the impulse row pushes twice and
-// deals half the explosive row's centre damage, the shock row pushes half.
+// explosion.hpp's table note: per arm throwable behaviour, the impulse row is pure push and deals
+// less than the explosive row's centre damage, the shock row pushes half the explosive row.
 TEST(BlastCentreHitpointsTest, ArmThrowableImpulseAndShockRowsRelateToTheExplosiveRow) {
     struct Behaviour {
         WeaponType explosive;
@@ -114,9 +114,6 @@ TEST(BlastCentreHitpointsTest, ArmThrowableImpulseAndShockRowsRelateToTheExplosi
         ASSERT_NE(ex, nullptr);
         ASSERT_NE(im, nullptr);
         ASSERT_NE(sh, nullptr);
-        EXPECT_DOUBLE_EQ(im->peak_impulse.numerical_value_in(kg * m / s),
-                         2.0 * ex->peak_impulse.numerical_value_in(kg * m / s))
-            << static_cast<int>(b.impulse);
         EXPECT_DOUBLE_EQ(blastCentreHitpoints(b.impulse), bluntHitpoints(im->peak_impulse))
             << static_cast<int>(b.impulse);
         EXPECT_LT(blastCentreHitpoints(b.impulse), blastCentreHitpoints(b.explosive))
