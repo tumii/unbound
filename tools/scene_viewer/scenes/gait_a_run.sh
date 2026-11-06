@@ -21,10 +21,10 @@ shift || true
 at="3000,3040,3080,3120,3160,3200,3240,3280,3320,3360,3400,3440"
 for suit in light medium heavy; do
     if [[ "$suit" == light ]]; then
-        weapons="melee,pistol,none,none,none,none"
+        weapons="sword,pistol,none,none,none,none"
         largest_slot=1
     else
-        weapons="melee,pistol,chaingun_s,chaingun_m,none,none"
+        weapons="sword,pistol,chaingun_s,chaingun_m,none,none"
         largest_slot=3
     fi
     bazel-bin/tools/scene_viewer/scene_viewer \
@@ -53,7 +53,7 @@ done
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out/medium_start" \
     --suit medium \
-    --weapons melee,pistol,chaingun_s,chaingun_m,none,none \
+    --weapons sword,pistol,chaingun_s,chaingun_m,none,none \
     --camera side \
     --distance 3500 \
     --size 1280x720 \

@@ -1047,7 +1047,7 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
 // without depending on any LATER tick's own pitch value.
 TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     GameMap const map = makeFlatMap();
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
 
     auto const first_pitch = static_cast<std::int16_t>(((0 * 137) % 12000) - 6000);
     Vec3<double> const first_aim = aimDirFromYawPitch(0.0, pitchFromQuantum(first_pitch));

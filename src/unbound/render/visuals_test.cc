@@ -13,6 +13,8 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -74,14 +76,6 @@ TEST(ColorForProjectileTest, EveryWeaponIsItsWeaponHueMadeOpaque) {
     }
 }
 
-TEST(WeaponColorTest, MeleeIsWhite) {
-    SDL_FColor const c = weaponColor(weapon::WeaponType::k_melee);
-    EXPECT_EQ(c.r, 1.0f);
-    EXPECT_EQ(c.g, 1.0f);
-    EXPECT_EQ(c.b, 1.0f);
-    EXPECT_EQ(c.a, 1.0f);
-}
-
 // --- colorForProjectile / weaponColor / mineCoreColor: behavior of the color rule
 // (unbound/common/weapon/weapons.hpp's weapon::color), not the RGB values. ---
 
@@ -93,9 +87,14 @@ TEST(WeaponColorTest, AWeaponIsTheColourOfTheRoundsItFires) {
     }
 }
 
-TEST(WeaponColorTest, ShockLanceIsTheSharedShockHue) {
+TEST(WeaponColorTest, TheSwordIsItsOwnWeaponColorMadeOpaque) {
+    EXPECT_TRUE(sameColor(weaponColor(weapon::WeaponType::k_sword),
+                          opaqueSdlColor(weapon::color(weapon::WeaponType::k_sword))));
+}
+
+TEST(WeaponColorTest, ShockBatonIsTheSharedShockHue) {
     EXPECT_TRUE(
-        sameColor(weaponColor(weapon::WeaponType::k_shock_lance), opaqueSdlColor(k_shock_hue)));
+        sameColor(weaponColor(weapon::WeaponType::k_shock_baton), opaqueSdlColor(k_shock_hue)));
 }
 
 TEST(ColorForProjectileTest, ExplosiveRoundsKeepTheirBodysOwnColour) {

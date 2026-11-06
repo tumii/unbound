@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bench scenario: the laser scenario plus a firefight: agents 0, 2, 8 and 10 carry melee, pistol
+# Bench scenario: the laser scenario plus a firefight: agents 0, 2, 8 and 10 carry sword, pistol
 # and the small chaingun, switch to the chaingun and hold fire from 500 ms to the end. Exercises
 # the projectile load on top of the lasers. Look at sim.projectiles and sim.collisions, and at
 # render-free main costs against skatepark_laser (agents may die here).
@@ -18,8 +18,8 @@ source tools/bench/scenarios/layout.sh
 bench_args=()
 bench_do=()
 gunners=(0 2 8 10)
-layout 75000 "0=melee;pistol;chaingun_s" "2=melee;pistol;chaingun_s" "8=melee;pistol;chaingun_s" \
-    "10=melee;pistol;chaingun_s"
+layout 75000 "0=sword;pistol;chaingun_s" "2=sword;pistol;chaingun_s" "8=sword;pistol;chaingun_s" \
+    "10=sword;pistol;chaingun_s"
 switch_all 1 1 3 4 5 9 11 12 13
 strafe_all
 lasers

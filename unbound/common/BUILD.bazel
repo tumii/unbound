@@ -261,6 +261,18 @@ cc_test(
     ],
 )
 
+# weapons.hpp's weaponFromName and color over the melee rows.
+cc_test(
+    name = "melee_rows_test",
+    srcs = ["weapon/melee_rows_test.cc"],
+    deps = [
+        ":color",
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # weapon/melee_table.hpp's own Test contract for MeleeSpec/meleeSpec.
 cc_test(
     name = "melee_table_test",

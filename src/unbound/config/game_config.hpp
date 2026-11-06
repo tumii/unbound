@@ -759,9 +759,9 @@ struct GameConfig {
     // (this struct's own defaults below are spelled out independently of that fill, matching
     // unbound/game/loadout.hpp's
     // defaultLoadout for 1-3, the light loadout for 4-9). `melee` is
-    // the melee slot's own token, "melee" (the default blade), "shock_lance" or "speed_lance" --
+    // the melee slot's own token, "sword" (the default sword), "shock_baton" or "speed_lance" --
     // the choice list
-    // ("melee" plus every OTHER weapon whose own catalogue category is melee, filled by
+    // ("sword" plus every OTHER weapon whose own catalogue category is melee, filled by
     // installLoadoutChoices the same way as the four hand slots) grows automatically with any
     // future melee-category weapon; an unrecognized/missing token reads as "none" through
     // `weapon::weaponFromName`, which `sanitizeLoadout` then repairs back to the blade (the melee
@@ -784,7 +784,7 @@ struct GameConfig {
     // with an empty arm slot to the railgun).
     std::string loadout_1_name = "Light";
     std::string loadout_1_suit = "light";
-    std::string loadout_1_melee = "melee";
+    std::string loadout_1_melee = "sword";
     std::string loadout_1_weapon_1 = "pistol";
     std::string loadout_1_weapon_2 = "disc_launcher_s";
     std::string loadout_1_weapon_3 = "none";
@@ -795,7 +795,7 @@ struct GameConfig {
     std::string loadout_1_arm_weapon = "none";
     std::string loadout_2_name = "Medium";
     std::string loadout_2_suit = "medium";
-    std::string loadout_2_melee = "melee";
+    std::string loadout_2_melee = "sword";
     std::string loadout_2_weapon_1 = "pistol";
     std::string loadout_2_weapon_2 = "chaingun_s";
     std::string loadout_2_weapon_3 = "disc_launcher_m";
@@ -806,7 +806,7 @@ struct GameConfig {
     std::string loadout_2_arm_weapon = "none";
     std::string loadout_3_name = "Heavy";
     std::string loadout_3_suit = "heavy";
-    std::string loadout_3_melee = "melee";
+    std::string loadout_3_melee = "sword";
     std::string loadout_3_weapon_1 = "shotgun";
     std::string loadout_3_weapon_2 = "chaingun_s";
     std::string loadout_3_weapon_3 = "disc_launcher_m";
@@ -817,7 +817,7 @@ struct GameConfig {
     std::string loadout_3_arm_weapon = "none";
     std::string loadout_4_name = "Loadout 4";
     std::string loadout_4_suit = "light";
-    std::string loadout_4_melee = "melee";
+    std::string loadout_4_melee = "sword";
     std::string loadout_4_weapon_1 = "pistol";
     std::string loadout_4_weapon_2 = "disc_launcher_s";
     std::string loadout_4_weapon_3 = "none";
@@ -828,7 +828,7 @@ struct GameConfig {
     std::string loadout_4_arm_weapon = "none";
     std::string loadout_5_name = "Loadout 5";
     std::string loadout_5_suit = "light";
-    std::string loadout_5_melee = "melee";
+    std::string loadout_5_melee = "sword";
     std::string loadout_5_weapon_1 = "pistol";
     std::string loadout_5_weapon_2 = "disc_launcher_s";
     std::string loadout_5_weapon_3 = "none";
@@ -839,7 +839,7 @@ struct GameConfig {
     std::string loadout_5_arm_weapon = "none";
     std::string loadout_6_name = "Loadout 6";
     std::string loadout_6_suit = "light";
-    std::string loadout_6_melee = "melee";
+    std::string loadout_6_melee = "sword";
     std::string loadout_6_weapon_1 = "pistol";
     std::string loadout_6_weapon_2 = "disc_launcher_s";
     std::string loadout_6_weapon_3 = "none";
@@ -850,7 +850,7 @@ struct GameConfig {
     std::string loadout_6_arm_weapon = "none";
     std::string loadout_7_name = "Loadout 7";
     std::string loadout_7_suit = "light";
-    std::string loadout_7_melee = "melee";
+    std::string loadout_7_melee = "sword";
     std::string loadout_7_weapon_1 = "pistol";
     std::string loadout_7_weapon_2 = "disc_launcher_s";
     std::string loadout_7_weapon_3 = "none";
@@ -861,7 +861,7 @@ struct GameConfig {
     std::string loadout_7_arm_weapon = "none";
     std::string loadout_8_name = "Loadout 8";
     std::string loadout_8_suit = "light";
-    std::string loadout_8_melee = "melee";
+    std::string loadout_8_melee = "sword";
     std::string loadout_8_weapon_1 = "pistol";
     std::string loadout_8_weapon_2 = "disc_launcher_s";
     std::string loadout_8_weapon_3 = "none";
@@ -872,7 +872,7 @@ struct GameConfig {
     std::string loadout_8_arm_weapon = "none";
     std::string loadout_9_name = "Loadout 9";
     std::string loadout_9_suit = "light";
-    std::string loadout_9_melee = "melee";
+    std::string loadout_9_melee = "sword";
     std::string loadout_9_weapon_1 = "pistol";
     std::string loadout_9_weapon_2 = "disc_launcher_s";
     std::string loadout_9_weapon_3 = "none";

@@ -428,9 +428,9 @@ TEST(WeaponStatsDpsTest, HitsToKillAndRefillStayZeroOnEveryOtherRow) {
 // -- meleeStatLines ------------------------------------------------------------------------------
 
 TEST(MeleeStatLinesTest, BladeGivesNamePerHitAndKnockbackOnly) {
-    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_melee);
+    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_sword);
     ASSERT_EQ(lines.size(), 3u);
-    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_melee).display_name);
+    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_sword).display_name);
     EXPECT_TRUE(lines[1].starts_with("per hit ")) << lines[1];
     EXPECT_TRUE(lines[2].starts_with("knockback ")) << lines[2];
 }
@@ -438,12 +438,12 @@ TEST(MeleeStatLinesTest, BladeGivesNamePerHitAndKnockbackOnly) {
 // meleeStatLines' own \brief: the weapon's display name, the per-hit and knockback lines, then
 // "Energy cost <cost>", then "Hit: <percent> % of target energy, overcharge <seconds> s" -- every
 // number read off meleeOf/shock.hpp's own constants, never a literal here.
-TEST(MeleeStatLinesTest, ShockLanceNamesEnergyCostAndHitLines) {
-    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_shock_lance);
+TEST(MeleeStatLinesTest, ShockBatonNamesEnergyCostAndHitLines) {
+    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_shock_baton);
     ASSERT_EQ(lines.size(), 5u);
-    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_shock_lance).display_name);
+    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_shock_baton).display_name);
     EXPECT_EQ(lines[3], "Energy cost " +
-                            std::to_string(meleeOf(weapon::WeaponType::k_shock_lance).energy_cost));
+                            std::to_string(meleeOf(weapon::WeaponType::k_shock_baton).energy_cost));
     std::string const hit_prefix = "Hit: " + std::to_string(k_shock_damage_percent_of_energy) +
                                    " % of target energy, overcharge ";
     EXPECT_TRUE(lines[4].starts_with(hit_prefix)) << lines[4];
@@ -468,10 +468,10 @@ TEST(MeleeStatLinesTest, SpeedLanceNamesItsBaseAndTheOneShotSpeedsPerSuit) {
                             " km/h");
 }
 
-// The knockback line is the rounded impulse for the blade, the shock lance and the speed lance.
+// The knockback line is the rounded impulse for the blade, the shock baton and the speed lance.
 TEST(MeleeStatLinesTest, KnockbackLineIsTheRoundedImpulseForEveryMeleeWeapon) {
     for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance,
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
           weapon::WeaponType::k_speed_lance}) {
         std::string const n = std::to_string(std::llround(meleeOf(t).hit_impulse.numerical_value_in(
             mp_units::si::newton * mp_units::si::second)));
@@ -745,7 +745,7 @@ TEST(GrenadeDescriptionTest, ShockLineCarriesTheShockConstants) {
     std::string const line = grenadePayloadDescription(weapon::PayloadType::k_shock);
     EXPECT_TRUE(containsNumberToken(line, std::to_string(k_shock_damage_percent_of_energy) + " %"))
         << line;
-    std::vector<std::string> const melee = meleeStatLines(weapon::WeaponType::k_shock_lance);
+    std::vector<std::string> const melee = meleeStatLines(weapon::WeaponType::k_shock_baton);
     ASSERT_EQ(melee.size(), 5u);
     std::string const marker = "overcharge ";
     std::size_t const start = melee[4].find(marker);
@@ -780,7 +780,7 @@ TEST(WeaponStatsKnockbackTest, KnockbackIsNominalShotImpulseForEveryFiringRow) {
 
 TEST(MeleeStatLinesTest, PerHitAndKnockbackLinesReadTheSimFunctions) {
     for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton}) {
         std::vector<std::string> const lines = meleeStatLines(t);
         ASSERT_GE(lines.size(), 3u);
         EXPECT_EQ(lines[1], "per hit " + std::to_string(meleeHitArmorDamage(t)) + " (armor)");
@@ -790,12 +790,12 @@ TEST(MeleeStatLinesTest, PerHitAndKnockbackLinesReadTheSimFunctions) {
 }
 
 TEST(MeleeStatLinesTest, LanceAddsEnergyCostThenHitAfterTheBladeShape) {
-    std::vector<std::string> const lance = meleeStatLines(weapon::WeaponType::k_shock_lance);
-    ASSERT_EQ(lance.size(), 5u);
-    EXPECT_TRUE(lance[1].starts_with("per hit ")) << lance[1];
-    EXPECT_TRUE(lance[2].starts_with("knockback ")) << lance[2];
-    EXPECT_TRUE(lance[3].starts_with("Energy cost ")) << lance[3];
-    EXPECT_TRUE(lance[4].starts_with("Hit: ")) << lance[4];
+    std::vector<std::string> const baton = meleeStatLines(weapon::WeaponType::k_shock_baton);
+    ASSERT_EQ(baton.size(), 5u);
+    EXPECT_TRUE(baton[1].starts_with("per hit ")) << baton[1];
+    EXPECT_TRUE(baton[2].starts_with("knockback ")) << baton[2];
+    EXPECT_TRUE(baton[3].starts_with("Energy cost ")) << baton[3];
+    EXPECT_TRUE(baton[4].starts_with("Hit: ")) << baton[4];
 }
 
 std::string expectedBlastLine(weapon::ImpactBehavior c, weapon::PayloadType p) {

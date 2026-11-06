@@ -16,7 +16,7 @@ shift || true
 for shot in 2:disc_s:disc_launcher_l 3:disc_m:disc_launcher_l 4:disc_l:disc_launcher_l \
     4:shuriken_l:shuriken_launcher_l; do
     IFS=: read -r slot name large <<<"$shot"
-    weapons="melee,pistol,disc_launcher_s,disc_launcher_m,${large}"
+    weapons="sword,pistol,disc_launcher_s,disc_launcher_m,${large}"
     for camera in side top; do
         for size in 1280x720 1920x1080; do
             for glow in 100 200; do

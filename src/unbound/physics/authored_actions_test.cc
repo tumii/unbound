@@ -1078,7 +1078,7 @@ TEST(CheckAuthoredActionsTest, ARefusedFirstActionDoesNotChangeTheSecondsVerdict
     bad_switch.tick = shot.tick;
     bad_switch.seq = 50;
     bad_switch.slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-    ASSERT_EQ(j.before.spawn.loadout.weapons[bad_switch.slot], WeaponType::k_melee)
+    ASSERT_EQ(j.before.spawn.loadout.weapons[bad_switch.slot], WeaponType::k_sword)
         << "loneAuthor leaves k_weapon_4 at its default";
     j.before.spawn.loadout.weapons[bad_switch.slot] = WeaponType::k_none;
     std::vector<std::optional<ActionRejectReason>> const r =
@@ -1361,7 +1361,7 @@ TEST(LateApplyTest, ALateFireWhoseSlotNoLongerHoldsAProjectileWeaponIsRefused) {
     std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
     ASSERT_TRUE(shot.has_value());
     WorldState before = idle(w0, map, 3);
-    before.agents[0].spawn.loadout.weapons[shot->slot] = WeaponType::k_melee;
+    before.agents[0].spawn.loadout.weapons[shot->slot] = WeaponType::k_sword;
     WorldStepEvents events;
     WorldState const next = applyActions(before, {*shot}, map, &events);
     ASSERT_EQ(events.rejected_actions.size(), 1U);

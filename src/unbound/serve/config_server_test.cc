@@ -68,7 +68,7 @@ bool const k_g_loadout_test_choices_installed = [] {
     std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
     std::vector<std::string_view> const weapon_choices = {
         "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
-    std::vector<std::string_view> const melee_choices = {"melee", "shock_lance", "speed_lance"};
+    std::vector<std::string_view> const melee_choices = {"sword", "shock_baton", "speed_lance"};
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
@@ -1169,7 +1169,7 @@ TEST(ConfigServerTest, GetCrosshairSelectorsListsPerWeaponTokensAndOmitsNone) {
             selectors->find(R"("token":"disc_launcher_s","family":"disc_launcher","kind":"disc")"),
             std::string::npos)
             << *selectors;
-        EXPECT_NE(selectors->find(R"("token":"melee","family":"melee","kind":null)"),
+        EXPECT_NE(selectors->find(R"("token":"sword","family":"sword","kind":null)"),
                   std::string::npos)
             << *selectors;
         EXPECT_EQ(selectors->find(R"("token":"none")"), std::string::npos) << *selectors;
@@ -1206,7 +1206,7 @@ TEST(ConfigServerTest, PageCarriesTheHudKindButtonsAndTheCrosshairPanel) {
 // -- /loadout_tables --------------------------------------------------
 
 // The endpoint's own comment: every real weapon's config token except arm_throw/none (a melee-
-// category token -- "melee", "shock_lance", "speed_lance" -- lives in its own "melee_weapons" list
+// category token -- "sword", "shock_baton", "speed_lance" -- lives in its own "melee_weapons" list
 // instead), the three suits, the four loadout-eligible arm items (flag is never a valid loadout
 // choice), and every grenade chassis/payload token -- all as plain substring checks.
 TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) {
@@ -1258,7 +1258,7 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
 
 // unbound/game/loadout_stats.hpp's weaponStats has its own \pre:
 // "weapon::describe(t).firing.pellets >
-// 0". Neither k_melee nor k_shock_lance satisfies that (unbound/common/weapon/weapon_table.hpp's
+// 0". Neither k_sword nor k_shock_baton satisfies that (unbound/common/weapon/weapon_table.hpp's
 // own \detail:
 // pellets == 0 for both), so neither token's own WeaponStats-shaped object can legitimately sit
 // inside this endpoint's "weapons" array (config_server.hpp's own doc: that array holds exactly the
@@ -1280,8 +1280,8 @@ TEST(ConfigServerTest, LoadoutTablesWeaponsArraySpecificallyExcludesTheMeleeCate
         ASSERT_NE(array_end, std::string::npos) << *response;
         std::string const weapons_array = response->substr(weapons_pos, array_end - weapons_pos);
 
-        EXPECT_EQ(weapons_array.find(R"("token":"melee")"), std::string::npos) << weapons_array;
-        EXPECT_EQ(weapons_array.find(R"("token":"shock_lance")"), std::string::npos)
+        EXPECT_EQ(weapons_array.find(R"("token":"sword")"), std::string::npos) << weapons_array;
+        EXPECT_EQ(weapons_array.find(R"("token":"shock_baton")"), std::string::npos)
             << weapons_array;
         EXPECT_NE(weapons_array.find(R"("token":"pistol")"), std::string::npos)
             << "a real firing weapon must still be listed";
@@ -1527,7 +1527,7 @@ TEST(ConfigServerTest, LoadoutTablesMeleeEntriesCarryArmorDamageAndKnockback) {
         std::size_t const melee_pos = response->find("\"melee_weapons\"");
         ASSERT_NE(melee_pos, std::string::npos) << *response;
         for (weapon::WeaponType const t :
-             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance,
+             {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
               weapon::WeaponType::k_speed_lance}) {
             std::string const token_key = "\"token\":\"" + std::string(weapon::name(t)) + "\"";
             std::size_t const pos = response->find(token_key, melee_pos);

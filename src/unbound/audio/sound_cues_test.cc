@@ -89,8 +89,8 @@ int fireFamily(WeaponType w) {
         case WeaponType::k_protector:
             return 15;
         case WeaponType::k_none:
-        case WeaponType::k_melee:
-        case WeaponType::k_shock_lance:
+        case WeaponType::k_sword:
+        case WeaponType::k_shock_baton:
         case WeaponType::k_speed_lance:
             return 0;
         default:

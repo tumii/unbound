@@ -124,7 +124,7 @@ std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit, weapon::Weap
                                                Category carrier) {
     SlotWeapons weapons{};
     weapons.fill(weapon::WeaponType::k_none);
-    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
     std::size_t position = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     for (auto c = static_cast<std::size_t>(weapon::category(w));
          c < static_cast<std::size_t>(carrier); ++c) {
@@ -142,7 +142,7 @@ Loadout fullestLoadout(suit::SuitType suit) {
     Loadout loadout;
     loadout.suit = suit;
     loadout.weapons.fill(weapon::WeaponType::k_none);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
     std::size_t position = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     std::size_t const end = position + suit::weaponPositionCount(suit);
     for (Category const c :

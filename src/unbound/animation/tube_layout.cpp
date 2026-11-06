@@ -169,7 +169,7 @@ std::optional<TubeLayoutState> tubeLayoutState(suit::SuitType suit, StowSlot slo
     state.spawn.suit_type = suit;
     state.spawn.loadout.weapons.fill(weapon::WeaponType::k_none);
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_melee;
+        weapon::WeaponType::k_sword;
     for (std::size_t i = 0; i < fill.size(); ++i) state.spawn.loadout.weapons[first + i] = fill[i];
     auto const gun_slot = static_cast<InventorySlot>(first + fill.size());
     state.spawn.loadout.weapons[first + fill.size()] = gun;

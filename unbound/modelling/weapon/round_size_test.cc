@@ -67,7 +67,7 @@ TEST(DrawnRoundRadiusTest, WeaponsWithoutARoundDrawNone) {
         ++checked;
     }
     EXPECT_EQ(drawnRoundRadius(weapon::WeaponType::k_none), 0 * mm);
-    EXPECT_EQ(drawnRoundRadius(weapon::WeaponType::k_melee), 0 * mm);
+    EXPECT_EQ(drawnRoundRadius(weapon::WeaponType::k_sword), 0 * mm);
     EXPECT_GT(checked, 0);
 }
 

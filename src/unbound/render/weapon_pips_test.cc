@@ -29,7 +29,7 @@ TEST(WeaponRowPipFillsTest, NonMagazineNonShotgunWeaponIsEmpty) {
 }
 
 TEST(WeaponRowPipFillsTest, MeleeSlotIsEmpty) {
-    PlayerState const state;  // slot 0 defaults to k_melee, which never has a magazine
+    PlayerState const state;  // slot 0 defaults to k_sword, which never has a magazine
     EXPECT_TRUE(weaponRowPipFills(state, InventorySlot::k_melee).empty());
 }
 
@@ -269,8 +269,8 @@ TEST(WeaponRowReloadOverlayTest, NonMagazineWeaponMidCooldownOverlayIsNullopt) {
 }
 
 // \detail: "std::nullopt for: ... an empty slot". PlayerState's own weapons array
-// value-initializes every entry to weapon::WeaponType{} == k_melee (0), not k_none, so an empty
-// slot must be set explicitly.
+// defaults every entry to k_sword (AgentLoadout's `weapons = k_all_melee_weapons`), not k_none,
+// so an empty slot must be set explicitly.
 TEST(WeaponRowReloadOverlayTest, EmptySlotOverlayIsNullopt) {
     PlayerState state;
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);

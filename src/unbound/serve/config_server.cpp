@@ -358,8 +358,8 @@ std::string loadoutTablesJson() {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
-        // the shock lance) has none, so this list excludes the whole
-        // category the same way it already excluded `k_melee`, plus an arm throwable
+        // the shock baton) has none, so this list excludes the whole
+        // category the same way it already excluded `k_sword`, plus an arm throwable
         // (`weapon::isArmThrowable`)/`k_none`. The melee-category rows get their own
         // "melee_weapons" list below instead.
         if (weapon::describe(type).category == weapon::WeaponCategoryType::k_melee ||
@@ -389,7 +389,7 @@ std::string loadoutTablesJson() {
     // category is melee, EXCLUDING an arm throwable (`weapon::isArmThrowable`)/`k_none` (both also
     // carry the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row,
     // without being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp;
-    // today the remaining set is exactly the blade and the shock lance), token/name plus the shock
+    // today the remaining set is exactly the blade and the shock baton), token/name plus the shock
     // branch's own numbers (energy_cost/shock_damage_percent/overcharge_s), 0 for the blade's own
     // `shock == false` row.
     out << "],\"melee_weapons\":[";

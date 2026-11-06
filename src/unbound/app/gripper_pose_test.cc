@@ -497,7 +497,7 @@ TEST(LargeGripperPoseTest, TheLargeArmsGripperHasTheTablesGripAndAxis) {
         PlayerState bare = stateOf(suit);
         bare.spawn.loadout.weapons.fill(weapon::WeaponType::k_none);
         bare.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-            weapon::WeaponType::k_melee;
+            weapon::WeaponType::k_sword;
         bare.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
         expectDocumentedCarrierGrippers(bare, aimOf(bare, Vec3<double>{0.0, 1.0, 0.0}));
     }
@@ -735,7 +735,7 @@ TEST(LargeGripperPoseTest, AMediumGunOnTheLargeCarrierRidesTheClaws) {
     PlayerState s = loadoutState(suit, InventorySlot::k_melee);
     s.spawn.loadout.weapons.fill(weapon::WeaponType::k_none);
     s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_melee;
+        weapon::WeaponType::k_sword;
     s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
     s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =

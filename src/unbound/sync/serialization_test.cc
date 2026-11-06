@@ -151,7 +151,7 @@ PlayerState makeAgentAlpha() {
     // A full heavy loadout, equipped on its large slot -- exercises every slot and a mixed
     // (non-uniform) cooldown array.
     p.spawn.loadout.weapons = {
-        weapon::WeaponType::k_melee,      weapon::WeaponType::k_shotgun,
+        weapon::WeaponType::k_sword,      weapon::WeaponType::k_shotgun,
         weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
         weapon::WeaponType::k_mortar,     weapon::WeaponType::k_none};
     p.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
@@ -994,30 +994,30 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
               weapon::WeaponType::k_shuriken_launcher_l);
 }
 
-// k_shock_lance (inserted directly before an arm throwable, growing
+// k_shock_baton (inserted directly before an arm throwable, growing
 // toUnderlying(weapon::WeaponType::k_count) 27 -> 28) round-trips both as a plain weapon byte and
 // as the melee slot's own occupant.
-TEST(SerializationTest, WeaponByteAcceptsShockLance) {
+TEST(SerializationTest, WeaponByteAcceptsShockBaton) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].spawn.loadout.weapons[0] = weapon::WeaponType::k_shock_lance;
+    world.agents[0].spawn.loadout.weapons[0] = weapon::WeaponType::k_shock_baton;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world, k_with_loadouts))
                   .agents[0]
                   .spawn.loadout.weapons[0],
-              weapon::WeaponType::k_shock_lance);
+              weapon::WeaponType::k_shock_baton);
 }
 
-TEST(SerializationTest, LoadoutWithShockLanceInTheMeleeSlotRoundTrips) {
+TEST(SerializationTest, LoadoutWithShockBatonInTheMeleeSlotRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world, k_with_loadouts));
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(
         restored.agents[0].spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-        weapon::WeaponType::k_shock_lance);
+        weapon::WeaponType::k_shock_baton);
 }
 
 // current_slot indexes straight into weapons[]/slot_cooldown_remaining[] downstream, so a byte

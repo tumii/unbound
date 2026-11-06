@@ -142,7 +142,7 @@ struct LoadoutStats {
     std::vector<CapacityPipRow> capacity_rows;
     /// Indexed by `InventorySlot`, same as `Loadout::weapons`. `nullopt` for a slot whose weapon
     /// never spawns a projectile (`weapon::describe(w).firing.pellets == 0`): an empty (`k_none`)
-    /// slot, and the melee slot's own fixed `k_melee` occupant -- `weaponStats`' own precondition
+    /// slot, and the melee slot's own fixed `k_sword` occupant -- `weaponStats`' own precondition
     /// needs `pellets > 0`. Every other slot (including `k_arm` when it holds a firing weapon) is
     /// `weaponStats(loadout.weapons[i])`.
     std::array<std::optional<WeaponStats>, k_inventory_slot_count> weapons;
@@ -185,7 +185,7 @@ struct LoadoutStats {
 ///   `nominalShotImpulse(t)` in kg·m/s. Pure.
 /// \pre `t` is a valid `weapon::WeaponType` (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`) whose
-///   `weapon::describe(t).firing.pellets > 0` (every row but `k_melee`/`k_none`).
+///   `weapon::describe(t).firing.pellets > 0` (every row but `k_sword`/`k_none`).
 [[nodiscard]] WeaponStats weaponStats(weapon::WeaponType t);
 
 /// \brief The fixed warning shown when the loadout's arm cannot carry or return the flag.
@@ -199,7 +199,7 @@ inline constexpr std::string_view k_arm_flag_warning =
 ///   "Energy cost <meleeOf(t).energy_cost>" and "Hit: <percent> % of target energy, overcharge
 ///   <seconds> s" with `<percent>` = `k_shock_damage_percent_of_energy` and `<seconds>` =
 ///   `k_overcharge_ns` in seconds (both `unbound/game/shock.hpp`). So the blade gives 3 lines
-///   and the shock lance 5; every number is read off those functions and
+///   and the shock baton 5; every number is read off those functions and
 ///   constants, never a literal. A hold-to-deploy weapon (`holdsToDeploy(t)`, the speed lance)
 ///   gives instead: the display name, "per hit <b> + speed² (armor)" with `<b>` =
 ///   `k_speed_lance_base_hitpoints` ("²" spelled U+00B2), the knockback line as above, and

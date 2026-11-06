@@ -523,6 +523,28 @@ TEST(TutorialMapTest, CourseZonesExistOnceWithASpan) {
     }
 }
 
+// Smoke: every melee weapon booth's zone (boothZoneName) is a course zone of the built map.
+TEST(TutorialMapTest, EveryMeleeBoothZoneExists) {
+    int melee_booths = 0;
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        if (b.kind != tutorial::BoothKind::k_weapon ||
+            weapon::category(b.weapon) != weapon::WeaponCategoryType::k_melee) {
+            continue;
+        }
+        ++melee_booths;
+        std::string const name = tutorial::boothZoneName(b);
+        auto const it = std::find_if(tutorialMap().zones.begin(), tutorialMap().zones.end(),
+                                     [&](MapZone const& z) { return z.name == name; });
+        ASSERT_NE(it, tutorialMap().zones.end()) << name;
+        EXPECT_EQ(it->kind, MapZoneKind::k_course) << name;
+    }
+    EXPECT_EQ(melee_booths, std::count_if(weapon::k_weapons.begin(), weapon::k_weapons.end(),
+                                          [](weapon::WeaponDescription const& row) {
+                                              return row.category ==
+                                                     weapon::WeaponCategoryType::k_melee;
+                                          }));
+}
+
 TEST(TutorialMapTest, SpawnZoneSpansContainTheirSurface) {
     ASSERT_FALSE(tutorialMap().spawn_zones.empty());
     for (SpawnZone const& s : tutorialMap().spawn_zones) {
@@ -2781,12 +2803,12 @@ TEST(TutorialMapGalleryTest, TheGroundThrowablesFormAGridByPayloadAndChassisUnde
         << "the north row south of the medium floor's edge";
 
     double const bouncy_y = boxCentre(weaponBoothZone(grid[0][4])).y_mm;
-    MapZone const& melee = weaponBoothZone(W::k_melee);
-    MapZone const& lance = weaponBoothZone(W::k_shock_lance);
+    MapZone const& melee = weaponBoothZone(W::k_sword);
+    MapZone const& baton = weaponBoothZone(W::k_shock_baton);
     EXPECT_LT(boxCentre(melee).y_mm, bouncy_y);
-    EXPECT_LT(boxCentre(lance).y_mm, bouncy_y);
+    EXPECT_LT(boxCentre(baton).y_mm, bouncy_y);
     EXPECT_NEAR(boxCentre(melee).x_mm, column_x[1], k_line_mm) << "melee in the impulse column";
-    EXPECT_NEAR(boxCentre(lance).x_mm, column_x[2], k_line_mm) << "lance in the shock column";
+    EXPECT_NEAR(boxCentre(baton).x_mm, column_x[2], k_line_mm) << "baton in the shock column";
 }
 
 // Criterion: the west line, north to south, against the west wall in front of the large floor.

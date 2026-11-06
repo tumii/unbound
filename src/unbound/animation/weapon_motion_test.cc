@@ -121,17 +121,17 @@ TEST(BlendWeaponPoseTest, AntiParallelForwardFallsBackToTosBasis) {
 // --- meleeSwingProgress / meleeBladePose ---
 
 TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughTheFade) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
 
     PlayerState state;
     state.live.melee.cooldown_remaining = 0 * ns;
     EXPECT_FALSE(meleeSwingProgress(state).has_value());
 
-    state.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee);
+    state.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_sword);
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 0.0, 1e-9);
 
-    state.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - spec.swing;
+    state.live.melee.cooldown_remaining = meleeCooldown(weapon::WeaponType::k_sword) - spec.swing;
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
 
@@ -141,7 +141,7 @@ TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughThe
 }
 
 TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansTheLeftHandToTheReachTip) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
 
     PlayerState state;
@@ -219,8 +219,8 @@ void expectDocumentedBladeBasis(PlayerState const& state, double progress) {
 
 // meleeBladePose's own \detail: "blade half width/height from
 // weaponBoxHalfExtents of the melee slot's own occupant" -- reads
-// state.spawn.loadout.weapons[k_melee], not a hardcoded k_melee.
-// weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to share the blade's own
+// state.spawn.loadout.weapons[k_melee], not a hardcoded k_sword.
+// weaponBoxHalfExtents(k_shock_baton)/meleeOf(k_shock_baton) happen to share the blade's own
 // numbers today (weapon_geometry_test.cc/melee_table_test.cc pin that relation directly), so this
 // test names the equipped weapon explicitly rather than a literal, to stay a real regression pin
 // regardless.
@@ -228,7 +228,7 @@ TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_light;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     state.live.melee.swing_yaw = 0;
 
     weapon::WeaponType const equipped =
@@ -426,9 +426,9 @@ TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
 
 TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
     PlayerState state = makeState(suit::SuitType::k_light);
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
     state.live.melee.cooldown_remaining =
-        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+        meleeCooldown(weapon::WeaponType::k_sword) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -514,15 +514,15 @@ TEST(WeaponPartPosesTest, AStretchedMeleeBladePoseKeepsItsOwnHalfExtents) {
     WeaponBoxPose const blade = meleeBladePose(state, 0.5);
 
     WeaponPartPoses const result =
-        weaponPartPoses(blade, weapon::WeaponType::k_melee, 0.0, 0.0, 0.0,
-                        weapon::describe(weapon::WeaponType::k_melee).category);
+        weaponPartPoses(blade, weapon::WeaponType::k_sword, 0.0, 0.0, 0.0,
+                        weapon::describe(weapon::WeaponType::k_sword).category);
 
     ASSERT_EQ(result.count, 1u);
     EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
     EXPECT_QUANTITY_EQ(blade.half_extents.z, result.parts[0].pose.half_extents.z);
     EXPECT_NE(
         blade.half_extents.z.numerical_value_in(mm),
-        weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_melee)).z.numerical_value_in(mm));
+        weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_sword)).z.numerical_value_in(mm));
 }
 
 // The two barrel boxes sit at their table offsets, mirrored across the envelope's centre; the

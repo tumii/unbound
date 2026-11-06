@@ -79,7 +79,7 @@ TEST(CountsMidairTest, NamedWeaponsAndTheNoneBoundary) {
     EXPECT_FALSE(weapon::countsMidair(WeaponType::k_none));
     EXPECT_FALSE(weapon::countsMidair(WeaponType::k_chaingun_m));
     EXPECT_FALSE(weapon::countsMidair(WeaponType::k_railgun));
-    EXPECT_FALSE(weapon::countsMidair(WeaponType::k_melee));
+    EXPECT_FALSE(weapon::countsMidair(WeaponType::k_sword));
     EXPECT_FALSE(weapon::countsMidair(WeaponType::k_grapple));
     EXPECT_FALSE(weapon::countsMidair(WeaponType::k_flag_throw));
     EXPECT_TRUE(weapon::countsMidair(WeaponType::k_disc_launcher_m));

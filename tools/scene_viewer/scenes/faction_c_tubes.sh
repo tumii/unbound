@@ -21,8 +21,8 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 
 loadout() {
     case "$1" in
-        medium) echo "melee,chaingun_s,disc_launcher_m,pistol,none,railgun" ;;
-        heavy) echo "melee,chaingun_s,disc_launcher_m,pistol,mortar,railgun" ;;
+        medium) echo "sword,chaingun_s,disc_launcher_m,pistol,none,railgun" ;;
+        heavy) echo "sword,chaingun_s,disc_launcher_m,pistol,mortar,railgun" ;;
     esac
 }
 

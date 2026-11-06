@@ -16,7 +16,7 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit heavy \
     --map flat \
-    --weapons melee,pistol,chaingun_s,disc_launcher_m,shuriken_launcher_l \
+    --weapons sword,pistol,chaingun_s,disc_launcher_m,shuriken_launcher_l \
     --camera side \
     --distance 8000 \
     --size 1280x720 \

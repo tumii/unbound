@@ -22,7 +22,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 
 /// \brief Size factor in percent, keyed by `weapon::WeaponCategoryType`: sidearm 75, small 100,
 /// medium 125,
-///   large 150, melee 0 (a melee row is never rated -- `ratingApplies` is false for `k_melee`).
+///   large 150, melee 0 (a melee row is never rated -- `ratingApplies` is false for `k_sword`).
 [[nodiscard]] constexpr int sizeFactorPercent(weapon::WeaponCategoryType category) {
     switch (category) {
         case weapon::WeaponCategoryType::k_melee:
@@ -80,7 +80,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   (`yieldPropertiesForWeapon(t).has_explosion`), `blastCentreHitpoints(t)` (the direct-hit
 ///   extras a splash-driven row also carries are ignored -- the splash is the weapon's yield).
 ///   Otherwise `penetratingHitpoints(weapon::describe(t).firing.hit_impulse)`, the direct hit at
-///   muzzle-speed relative velocity. 0 for a row with `pellets == 0` (`k_melee`, `k_none`).
+///   muzzle-speed relative velocity. 0 for a row with `pellets == 0` (`k_sword`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 /// \todo ISSUE 26-09-16-10 Rating Doxygen, arm_only check and lance-vs-blade test
@@ -95,7 +95,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   row (`yieldPropertiesForWeapon(t).has_explosion`) its `weapon::Explosion::peak_impulse` (the
 ///   blast centre; zero if the row carries no `weapon::Explosion`); otherwise
 ///   `weapon::describe(t).firing.hit_impulse` (a hit at muzzle-speed relative velocity). Zero for a
-///   row with `pellets == 0` (`k_melee`, `k_none`).
+///   row with `pellets == 0` (`k_sword`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 /// \detail Twin of `nominalShotDamage`, which equals `blastCentreHitpoints(t)` or
@@ -136,7 +136,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// \brief Whether the rating rule holds `t`'s `nominalDps` to
 /// `targetDps(weapon::describe(t).category,
 ///   weapon::describe(t).firing.profile, weapon::describe(t).payload)` within `k_rating_tolerance`.
-///   False for `k_melee` (no projectile), `k_shock_lance` (the melee
+///   False for `k_sword` (no projectile), `k_shock_baton` (the melee
 ///   slot's second occupant, no projectile either), `k_speed_lance` (the melee slot's third
 ///   occupant, no projectile either), `k_ball_launcher` (the tutorial's teaching
 ///   weapon), `k_railgun` (a pouch-limited arm weapon, its own one-shot tier), `k_mortar`
@@ -152,8 +152,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr bool ratingApplies(weapon::WeaponType t) {
     switch (t) {
-        case weapon::WeaponType::k_melee:
-        case weapon::WeaponType::k_shock_lance:
+        case weapon::WeaponType::k_sword:
+        case weapon::WeaponType::k_shock_baton:
         case weapon::WeaponType::k_speed_lance:
         case weapon::WeaponType::k_ball_launcher:
         case weapon::WeaponType::k_railgun:

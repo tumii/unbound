@@ -1438,7 +1438,7 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // (cylinders included) draws through the same drawWeaponBoxRect projection (drawWeaponPartRect: a
 // frustum as its bounding box), using its own half_extents.y/.z as the rect's bounding box. Colour
 // is `weaponColor`, not the plain `weaponColor`: identical to it for every weapon but
-// `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan instead of the
+// `k_shock_baton` (which only a melee slot can ever hold), where it reads cyan instead of the
 // fallback red `weaponColor` would otherwise give a row whose own `kind` is the neutral placeholder
 // `k_ball`.
 // ISSUE 26-09-29-03 Fix weapon model shapes and code nits
@@ -1487,8 +1487,8 @@ void drawSpeedLance(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 // same drawWeaponBoxRect projection drawWeaponBoxes uses. The blade slab itself is not drawn here
 // -- drawWeaponBoxes' weaponBoxPoses already puts it at meleeBladePose for the melee slot while
 // the swing is below progress 1, so drawing it again here would submit it twice. While the melee
-// slot holds the shock lance, the trail draws in `weaponColor` (cyan) instead of the wielder's own
-// `effect_color` -- the blade's trail keeps personalizing to the wielder, the lance's announces the
+// slot holds the shock baton, the trail draws in `weaponColor` (cyan) instead of the wielder's own
+// `effect_color` -- the blade's trail keeps personalizing to the wielder, the baton's announces the
 // payload instead.
 void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     PlayerState const& state, SDL_FColor effect_color) {
@@ -1497,7 +1497,7 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 
     weapon::WeaponType const melee_weapon =
         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    SDL_FColor const trail_color = melee_weapon == weapon::WeaponType::k_shock_lance
+    SDL_FColor const trail_color = melee_weapon == weapon::WeaponType::k_shock_baton
                                        ? weaponColor(melee_weapon)
                                        : effect_color;
     for (render::MeleeTrailSlab const& slab : render::buildMeleeTrail(state)) {

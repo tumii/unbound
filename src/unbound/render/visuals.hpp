@@ -98,8 +98,9 @@ inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
 /// \brief The weapon box's colour per `weapon::WeaponType` -- also the HUD reload bar's and the
 /// melee
 ///   swing trail's colour for that weapon: `weapon::color(type)`, the same colour its rounds fly in
-///   (melee white, the shock lance cyan, a disc launcher blue, a shuriken launcher white-blue).
-///   Size reads from the box silhouette (//unbound/modelling:weapon `weaponBoxHalfExtents`).
+///   (the sword light grey, the shock baton cyan, the speed lance white, a disc launcher blue, a
+///   shuriken launcher white-blue). Size reads from the box silhouette (//unbound/modelling:weapon
+///   `weaponBoxHalfExtents`).
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(weapon::WeaponType type) {
     return colorForProjectile(type);
 }

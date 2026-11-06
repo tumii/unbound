@@ -24,7 +24,7 @@ for suit in light medium heavy; do
     for entry in "${views[@]}"; do
         name="${entry%%|*}"
         read -r -a view <<<"${entry#*|}"
-        common=(--suit "$suit" --suit-model mesh --weapons melee,none,none,none,none,none
+        common=(--suit "$suit" --suit-model mesh --weapons sword,none,none,none,none,none
             --distance 3000 --size 1280x720 --at 400 "${view[@]}")
         "$V" --out "$out/${suit}_${name}" "${common[@]}" "$@"
         "$V" --out "$out/${suit}_${name}_bare" "${common[@]}" --mesh-armor off "$@"

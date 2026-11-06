@@ -40,9 +40,9 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 
 for suit in light medium heavy; do
     if [[ "$suit" == light ]]; then
-        weapons="melee,pistol,chaingun_s,none,none,none"
+        weapons="sword,pistol,chaingun_s,none,none,none"
     else
-        weapons="melee,pistol,chaingun_s,chaingun_m,none,none"
+        weapons="sword,pistol,chaingun_s,chaingun_m,none,none"
     fi
     for size in 1280x720 1920x1080; do
         for camera in front side back; do
@@ -53,7 +53,7 @@ for suit in light medium heavy; do
             --distance 3500 --size "$size" --do "look:45,0@0" --at 400 "$@"
         for camera in front side; do
             "$V" --out "$out/${suit}_${size}_helmet/$camera" --suit "$suit" --camera "$camera" \
-                --weapons melee,none,none,none,none,none --distance 1500 --size "$size" --at 100 \
+                --weapons sword,none,none,none,none,none --distance 1500 --size "$size" --at 100 \
                 "$@"
         done
         if [[ "$suit" != light ]]; then
@@ -70,9 +70,9 @@ for suit in light medium heavy; do
         --at 100 "$@"
     "$V" --out "$extra/front_gun_lowered" --suit "$suit" --camera front --distance 1500 \
         --size 1920x1080 --do "look:0,-45@0" --at 500 "$@"
-    "$V" --out "$extra/pack_back_close" --suit "$suit" --weapons melee,none,none,none,none,none \
+    "$V" --out "$extra/pack_back_close" --suit "$suit" --weapons sword,none,none,none,none,none \
         --camera back --distance 1500 --size 1920x1080 --at 100 "$@"
     "$V" --out "$extra/pack_back_three_quarter" --suit "$suit" \
-        --weapons melee,none,none,none,none,none --camera back --distance 2500 --size 1920x1080 \
+        --weapons sword,none,none,none,none,none --camera back --distance 2500 --size 1920x1080 \
         --do "look:45,0@0" --at 400 "$@"
 done

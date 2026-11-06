@@ -77,7 +77,7 @@ TEST(WeaponTtk, SlotDamageRowsAreTheSlotCategoriesWithoutBallLauncherAndBoomBlas
 
 TEST(WeaponTtk, NonSlotRowsAreNotSlotDamageRows) {
     for (WeaponType t :
-         {WeaponType::k_none, WeaponType::k_melee, WeaponType::k_shock_lance, WeaponType::k_railgun,
+         {WeaponType::k_none, WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_railgun,
           WeaponType::k_ball_launcher, WeaponType::k_boom_blaster, WeaponType::k_grapple,
           WeaponType::k_protector, WeaponType::k_marker, WeaponType::k_grenade_impact_explosive,
           WeaponType::k_grenade_sticky_shock, WeaponType::k_mine_rubber,
@@ -400,17 +400,17 @@ TEST(WeaponTtk, HitsToKillIsTheShotCountOfTheDocumentedWalk) {
 TEST(WeaponTtk, MeleeHitsToKillCountsArmorOnly) {
     for (suit::SuitDescription const& s : suit::k_suits) {
         std::int64_t const swing =
-            reducedArmorDamage(meleeHitArmorDamage(WeaponType::k_melee), s.armor_damage_reduction);
-        std::int64_t const n = hitsToKill(WeaponType::k_melee, s.type);
+            reducedArmorDamage(meleeHitArmorDamage(WeaponType::k_sword), s.armor_damage_reduction);
+        std::int64_t const n = hitsToKill(WeaponType::k_sword, s.type);
         ASSERT_GE(n, 1) << s.name;
         EXPECT_GE(n * swing, s.armor) << s.name;
         EXPECT_LT((n - 1) * swing, s.armor) << s.name;
     }
 }
 
-TEST(WeaponTtk, HitsToKillIsZeroForShockLanceAndUnmodelledRows) {
+TEST(WeaponTtk, HitsToKillIsZeroForShockBatonAndUnmodelledRows) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
-        if (isModelled(w.type) || w.type == WeaponType::k_melee) continue;
+        if (isModelled(w.type) || w.type == WeaponType::k_sword) continue;
         for (suit::SuitDescription const& s : suit::k_suits) {
             EXPECT_EQ(hitsToKill(w.type, s.type), 0) << w.name << " vs " << s.name;
         }
@@ -435,25 +435,25 @@ TEST(WeaponTtk, TimeToKillExistsExactlyForSlotRowsAndMeleeThatCanKill) {
         for (suit::SuitDescription const& s : suit::k_suits) {
             EXPECT_EQ(timeToKill(w.type, s.type).has_value(),
                       hitsToKill(w.type, s.type) > 0 &&
-                          (isSlotDamageRow(w.type) || w.type == WeaponType::k_melee))
+                          (isSlotDamageRow(w.type) || w.type == WeaponType::k_sword))
                 << w.name << " vs " << s.name;
         }
     }
 }
 
-TEST(WeaponTtk, ShockLanceAndRailgunHaveNoTimeOnAnySuit) {
+TEST(WeaponTtk, ShockBatonAndRailgunHaveNoTimeOnAnySuit) {
     for (suit::SuitDescription const& s : suit::k_suits) {
-        EXPECT_FALSE(timeToKill(WeaponType::k_shock_lance, s.type).has_value()) << s.name;
+        EXPECT_FALSE(timeToKill(WeaponType::k_shock_baton, s.type).has_value()) << s.name;
         EXPECT_FALSE(timeToKill(WeaponType::k_railgun, s.type).has_value()) << s.name;
     }
 }
 
 TEST(WeaponTtk, MeleeTimeIsTheSwingsAfterTheFirstTimesTheCooldownTicks) {
-    std::int64_t const cooldown = ticksCovering(meleeCooldown(WeaponType::k_melee));
+    std::int64_t const cooldown = ticksCovering(meleeCooldown(WeaponType::k_sword));
     for (suit::SuitDescription const& s : suit::k_suits) {
-        std::int64_t const swings = hitsToKill(WeaponType::k_melee, s.type);
+        std::int64_t const swings = hitsToKill(WeaponType::k_sword, s.type);
         ASSERT_GE(swings, 1) << s.name;
-        EXPECT_EQ(nanos(*timeToKill(WeaponType::k_melee, s.type)),
+        EXPECT_EQ(nanos(*timeToKill(WeaponType::k_sword, s.type)),
                   (swings - 1) * cooldown * k_weapon_tick_ns)
             << s.name;
     }
@@ -462,12 +462,12 @@ TEST(WeaponTtk, MeleeTimeIsTheSwingsAfterTheFirstTimesTheCooldownTicks) {
 TEST(WeaponTtk, OneSwingNeverKillsASuitThatTakesSeveral) {
     int several = 0;
     std::int64_t const cooldown_ns =
-        ticksCovering(meleeCooldown(WeaponType::k_melee)) * k_weapon_tick_ns;
+        ticksCovering(meleeCooldown(WeaponType::k_sword)) * k_weapon_tick_ns;
     ASSERT_GT(cooldown_ns, 0);
     for (suit::SuitDescription const& s : suit::k_suits) {
-        if (hitsToKill(WeaponType::k_melee, s.type) < 2) continue;
+        if (hitsToKill(WeaponType::k_sword, s.type) < 2) continue;
         ++several;
-        EXPECT_GE(nanos(*timeToKill(WeaponType::k_melee, s.type)), cooldown_ns) << s.name;
+        EXPECT_GE(nanos(*timeToKill(WeaponType::k_sword, s.type)), cooldown_ns) << s.name;
     }
     EXPECT_GT(several, 0);
 }
@@ -475,12 +475,12 @@ TEST(WeaponTtk, OneSwingNeverKillsASuitThatTakesSeveral) {
 TEST(WeaponTtk, MeleeTimeGrowsFromLightToHeavy) {
     auto const suits = suitsLightToHeavy();
     for (std::size_t i = 0; i + 1 < suits.size(); ++i) {
-        EXPECT_LE(nanos(*timeToKill(WeaponType::k_melee, suits[i].type)),
-                  nanos(*timeToKill(WeaponType::k_melee, suits[i + 1].type)))
+        EXPECT_LE(nanos(*timeToKill(WeaponType::k_sword, suits[i].type)),
+                  nanos(*timeToKill(WeaponType::k_sword, suits[i + 1].type)))
             << suits[i].name;
     }
-    EXPECT_LT(nanos(*timeToKill(WeaponType::k_melee, suits.front().type)),
-              nanos(*timeToKill(WeaponType::k_melee, suits.back().type)));
+    EXPECT_LT(nanos(*timeToKill(WeaponType::k_sword, suits.front().type)),
+              nanos(*timeToKill(WeaponType::k_sword, suits.back().type)));
 }
 
 TEST(WeaponTtk, NoMortarKillComesBeforeTheArmingTick) {
@@ -781,7 +781,7 @@ TEST(WeaponTtk, DiscSTakesThreeFiveAndNineFullSplashes) {
     }
 }
 
-// hitsToKill/timeToKill: rows other than slot damage rows, the railgun and k_melee give 0/empty.
+// hitsToKill/timeToKill: rows other than slot damage rows, the railgun and k_sword give 0/empty.
 TEST(WeaponTtk, SpeedLanceHasNoHitsToKillAndNoTimeToKill) {
     for (suit::SuitDescription const& s : suit::k_suits) {
         EXPECT_EQ(hitsToKill(weapon::WeaponType::k_speed_lance, s.type), 0);

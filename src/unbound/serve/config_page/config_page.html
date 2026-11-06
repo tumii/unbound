@@ -1486,7 +1486,7 @@ function loadoutWeaponInfo(token) {
   return loadoutTables.weapons.find(w => w.token === token);
 }
 
-// The melee slot's own table (blade/shock lance), a separate list from
+// The melee slot's own table (blade/shock baton), a separate list from
 // loadoutTables.weapons (the four numbered positions' own list, which excludes every melee-
 // category token).
 function loadoutMeleeInfo(token) {
@@ -1914,7 +1914,7 @@ function renderLoadoutCard(i) {
 
   renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, values[armWeaponKey] || 'none',
                            values[chassisKey] || 'bouncy', values[payloadKey] || 'explosive',
-                           loadoutFocusSlot[i], values[meleeKey] || 'melee');
+                           loadoutFocusSlot[i], values[meleeKey] || 'sword');
   return card;
 }
 

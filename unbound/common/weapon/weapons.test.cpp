@@ -27,7 +27,7 @@ static_assert(color(WeaponType::k_shuriken_launcher_s) ==
               mix(Color{51, 102, 255, 255}, Color{255, 255, 255, 255}));
 // a projectile without color shows the payload's color as is
 static_assert(color(WeaponType::k_grenade_launcher_s) == Color{255, 140, 26, 255});
-static_assert(color(WeaponType::k_shock_lance) == Color{51, 242, 255, 255});
+static_assert(color(WeaponType::k_shock_baton) == Color{51, 242, 255, 255});
 // no color anywhere falls back to the default
 static_assert(color(WeaponType::k_none) == k_default_weapon_color);
 
@@ -67,7 +67,7 @@ TEST(Weapons, EverythingThatSpawnsHasALifetime) {
 // extensions fold to constants too
 static_assert(extension<Magazine>(WeaponType::k_pistol)->rounds == 12);
 static_assert(extension<Magazine>(WeaponType::k_chaingun_s) == nullptr);
-static_assert(extension<Melee>(WeaponType::k_shock_lance)->energy_cost == 250);
+static_assert(extension<Melee>(WeaponType::k_shock_baton)->energy_cost == 250);
 
 TEST(WeaponExtensions, RuntimeLookup) {
     auto volatile raw = WeaponType::k_grenade_launcher_m;  // defeat constant folding

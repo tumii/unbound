@@ -27,7 +27,7 @@ for camera in front side back; do
         --suit medium \
         --agent "suit=light,$light_at" \
         --agent "suit=heavy,$heavy_at" \
-        --weapons melee,none,none,none,none,none \
+        --weapons sword,none,none,none,none,none \
         --camera "$camera" \
         --distance 9000 \
         --size 1280x720 \

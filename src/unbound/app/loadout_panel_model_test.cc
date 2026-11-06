@@ -143,23 +143,23 @@ TEST(LoadoutPanelModelTest, BladeMeleeCardShowsMeleeStatLinesWithoutName) {
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
     WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
     ASSERT_NE(card, nullptr);
-    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_melee);
+    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_sword);
     ASSERT_FALSE(expected.empty());
     expected.erase(expected.begin());
     EXPECT_EQ(cardTexts(*card), expected);
     EXPECT_TRUE(card->focused);
 }
 
-// The shock lance's melee card shows meleeStatLines minus its name line.
-TEST(LoadoutPanelModelTest, ShockLanceMeleeCardShowsMeleeStatLinesWithoutName) {
+// The shock baton's melee card shows meleeStatLines minus its name line.
+TEST(LoadoutPanelModelTest, ShockBatonMeleeCardShowsMeleeStatLinesWithoutName) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_baton;
     LoadoutScreenRow const row{"Heavy", loadout};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
     WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
     ASSERT_NE(card, nullptr);
-    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_shock_lance);
+    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_shock_baton);
     ASSERT_FALSE(expected.empty());
     expected.erase(expected.begin());
     EXPECT_EQ(cardTexts(*card), expected);
@@ -864,16 +864,16 @@ TEST(LoadoutPanelModelTest, LinesPresentOnOnlyOneSideHaveNoDelta) {
 TEST(LoadoutPanelModelTest, MeleePreviewShowsTheHoveredMeleeWithoutDeltas) {
     Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
     ASSERT_TRUE(
-        weaponFitsLoadout(loadout, InventorySlot::k_melee, weapon::WeaponType::k_shock_lance));
+        weaponFitsLoadout(loadout, InventorySlot::k_melee, weapon::WeaponType::k_shock_baton));
     LoadoutPanelModel const model =
         loadoutPanelModel({"Heavy", loadout}, InventorySlot::k_melee,
-                          SlotPreview{InventorySlot::k_melee, weapon::WeaponType::k_shock_lance});
+                          SlotPreview{InventorySlot::k_melee, weapon::WeaponType::k_shock_baton});
     WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
     ASSERT_NE(card, nullptr);
     EXPECT_TRUE(card->preview);
     EXPECT_TRUE(card->focused);
-    EXPECT_EQ(card->title, "Melee: " + cardName(weapon::WeaponType::k_shock_lance) + " (preview)");
-    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_shock_lance);
+    EXPECT_EQ(card->title, "Melee: " + cardName(weapon::WeaponType::k_shock_baton) + " (preview)");
+    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_shock_baton);
     ASSERT_FALSE(expected.empty());
     expected.erase(expected.begin());
     EXPECT_EQ(cardTexts(*card), expected);

@@ -49,7 +49,7 @@ std::optional<TickPoint> switchStampWithTicksLeft(suit::SuitType suit, int ticks
 using namespace mp_units::si::unit_symbols;
 
 TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldStateRoundTrip) {
-    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_sword);
 
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_medium;
@@ -63,7 +63,7 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     state.live.slots.switched_at = switchStampWithTicksLeft(
         state.spawn.suit_type, 5);  // mid-swap: previous_slot and current_slot both live
     state.live.melee.cooldown_remaining =
-        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+        meleeCooldown(weapon::WeaponType::k_sword) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     WorldState world;
     world.agents.push_back(state);

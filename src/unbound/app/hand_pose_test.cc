@@ -613,7 +613,7 @@ TEST(GripPalmPointTest, MovesWithTheBoxUnderTranslationAndRotation) {
 SlotWeapons emptyWeapons() {
     SlotWeapons weapons{};
     weapons.fill(weapon::WeaponType::k_none);
-    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
     return weapons;
 }
 

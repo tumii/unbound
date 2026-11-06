@@ -57,7 +57,7 @@ void expectFamilyGrows(weapon::WeaponType s_type, weapon::WeaponType m_type,
 
 TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) {
     std::array<weapon::WeaponType, 20> const real_weapons = {
-        weapon::WeaponType::k_melee,
+        weapon::WeaponType::k_sword,
         weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_shotgun,
         weapon::WeaponType::k_thumper,
@@ -89,9 +89,9 @@ TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) 
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_none), zero);
 }
 
-TEST(WeaponBoxHalfExtentsTest, ShockLanceSharesTheBladesOwnBox) {
-    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_melee),
-              weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance));
+TEST(WeaponBoxHalfExtentsTest, ShockBatonSharesTheBladesOwnBox) {
+    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_sword),
+              weaponBoxHalfExtents(weapon::WeaponType::k_shock_baton));
 }
 
 TEST(WeaponBoxHalfExtentsTest, FamiliesGrowLongerAndNeverNarrowerSToMToL) {
@@ -138,7 +138,7 @@ TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusTwoHalvesPerLimb) {
 
 TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
     std::array<weapon::WeaponType, 7> const single_box_weapons = {
-        weapon::WeaponType::k_melee,
+        weapon::WeaponType::k_sword,
         weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_disc_launcher_s,
         weapon::WeaponType::k_disc_launcher_m,
@@ -309,7 +309,7 @@ TEST(ChaingunBarrelCountTest, MatchesTheCsvBarrelCountsAndIsZeroForEveryOtherWea
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_chaingun_m), 5);
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_chaingun_l), 4);
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_pistol), 0);
-    EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_melee), 0);
+    EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_sword), 0);
     EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_none), 0);
 }
 
@@ -610,8 +610,8 @@ TEST(WeaponFoldedHalfExtentsTest, NeverLargerThanTheBoxOnAnyAxis) {
 TEST(WeaponFoldedHalfExtentsTest, EqualsTheBoxForEveryNonImpalerNonMeleeWeapon) {
     for (std::size_t i = 0; i < k_type_count; ++i) {
         weapon::WeaponType const type = typeAt(i);
-        if (isImpaler(type) || type == weapon::WeaponType::k_melee ||
-            type == weapon::WeaponType::k_shock_lance ||
+        if (isImpaler(type) || type == weapon::WeaponType::k_sword ||
+            type == weapon::WeaponType::k_shock_baton ||
             type == weapon::WeaponType::k_speed_lance) {
             continue;
         }
@@ -621,7 +621,7 @@ TEST(WeaponFoldedHalfExtentsTest, EqualsTheBoxForEveryNonImpalerNonMeleeWeapon) 
 
 TEST(WeaponFoldedHalfExtentsTest, MeleeWeaponsAreStrappedAtTheFoldedLength) {
     for (weapon::WeaponType const type :
-         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton}) {
         EXPECT_EQ(weaponFoldedHalfExtents(type).forward * 2, k_melee_folded_length)
             << weapon::name(type);
     }
@@ -966,8 +966,8 @@ TEST(WeaponBoxHalfExtentsTest, RailgunAndMeleeKeepTheirDocumentedBoxes) {
     FrameOffsetMm const railgun{.right = 60 * mm, .forward = 400 * mm, .up = 60 * mm};
     FrameOffsetMm const blade{.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_railgun), railgun);
-    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_melee), blade);
-    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance), blade);
+    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_sword), blade);
+    EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_shock_baton), blade);
 }
 
 TEST(WeaponTriggerBoxTest, EngagedExactlyForHandHeldGunsOnHandHeldCarriers) {
@@ -1595,9 +1595,9 @@ TEST(WristCrossbowGeometryTest, TriggerIsThePistolsOnTheSideArmCarrier) {
 
 TEST(WeaponBoxHalfExtentsTest, SpeedLanceEqualsTheBladeBoxAndFoldedBox) {
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_speed_lance),
-              weaponBoxHalfExtents(weapon::WeaponType::k_melee));
+              weaponBoxHalfExtents(weapon::WeaponType::k_sword));
     EXPECT_EQ(weaponFoldedHalfExtents(weapon::WeaponType::k_speed_lance),
-              weaponFoldedHalfExtents(weapon::WeaponType::k_melee));
+              weaponFoldedHalfExtents(weapon::WeaponType::k_sword));
 }
 
 TEST(WeaponBoxHalfExtentsTest, EverySideArmButTheThumperHasTheClassLengthAndTheThumperIsShorter) {

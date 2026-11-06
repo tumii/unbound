@@ -40,7 +40,7 @@ constexpr std::size_t idx(InventorySlot s) { return static_cast<std::size_t>(s);
 // `suit` with melee `melee`, a pistol (side arm) in slot 1, chainguns S and M in slots 2 and 3, a
 // mortar in slot 4 on a heavy (empty otherwise), the railgun on the arm slot; slot 1 current, no
 // switch, no timers.
-PlayerState agentOf(suit::SuitType suit, WeaponType melee = WeaponType::k_melee) {
+PlayerState agentOf(suit::SuitType suit, WeaponType melee = WeaponType::k_sword) {
     PlayerState p;
     p.spawn.suit_type = suit;
     p.spawn.loadout.weapons[idx(InventorySlot::k_melee)] = melee;
@@ -84,7 +84,7 @@ NanosecondI64 drawOf(PlayerState const& p) {
 
 TEST(SpeedLanceOutTest, TrueOnlyForADeployedSpeedLance) {
     for (WeaponType const melee :
-         {WeaponType::k_speed_lance, WeaponType::k_melee, WeaponType::k_shock_lance}) {
+         {WeaponType::k_speed_lance, WeaponType::k_sword, WeaponType::k_shock_baton}) {
         for (bool const deployed : {false, true}) {
             PlayerState p = agentOf(suit::SuitType::k_heavy, melee);
             p.live.melee.deployed = deployed;

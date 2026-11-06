@@ -95,7 +95,7 @@ constexpr ImU32 k_focused_card_tint = IM_COL32(255, 255, 255, 18);
 // slot) uses: the longest `weapon::describe(...).display_name` in
 // `weapon::k_weapons` (arm_throw/none excluded -- never a combo option anywhere) plus
 // k_weapon_combo_chrome_px, so no option's label -- including a size suffix like "Shuriken Launcher
-// L" or "Grenade Launcher M", or the melee slot's own "Shock Lance" -- is ever clipped. Computed
+// L" or "Grenade Launcher M", or the melee slot's own "Shock Baton" -- is ever clipped. Computed
 // once (the font never changes size mid-session) on first call, which only ever happens inside a
 // live ImGui frame (drawWeaponCombo/drawMeleeCombo are only reachable from drawLoadoutScreen).
 float weaponComboWidthPx() {
@@ -191,7 +191,7 @@ bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slo
 }
 
 // The melee slot's own combo -- meleeOptionsForLoadout's short list
-// (today: the blade, the shock lance), no k_none entry (the melee slot may never sit empty).
+// (today: the blade, the shock baton), no k_none entry (the melee slot may never sit empty).
 bool drawMeleeCombo(Loadout const& row, weapon::WeaponType* weapon, ComboHover hover) {
     ImGui::PushID("melee");
     bool const changed = drawSlotCombo("##melee", InventorySlot::k_melee,

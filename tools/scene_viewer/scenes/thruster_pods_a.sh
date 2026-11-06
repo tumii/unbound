@@ -59,6 +59,6 @@ done
 # The heavy's left case from behind and the side at 1.5 m, melee slot only.
 for camera in back side; do
     "$V" --out "$out/heavy_1920x1080_left/${camera}_close" --suit heavy \
-        --weapons melee,none,none,none,none,none --camera "$camera" --distance 1500 \
+        --weapons sword,none,none,none,none,none --camera "$camera" --distance 1500 \
         --size 1920x1080 --do "jet:800@0,move:l:800@0" --at 300 "$@"
 done

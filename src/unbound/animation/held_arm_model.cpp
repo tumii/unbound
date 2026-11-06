@@ -513,7 +513,7 @@ std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit, weapon::Weap
                                                Category carrier) {
     SlotWeapons weapons{};
     weapons.fill(weapon::WeaponType::k_none);
-    weapons[toUnderlying(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    weapons[toUnderlying(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
     std::size_t taken = 0;
     for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
         if (toUnderlying(c) < toUnderlying(weapon::category(weapon))) continue;

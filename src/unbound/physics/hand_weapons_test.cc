@@ -41,7 +41,7 @@ PlayerState agent() {
     PlayerState p;
     p.spawn.agent_id = k_id;
     p.spawn.suit_type = k_suit;
-    p.spawn.loadout.weapons = {WeaponType::k_melee,     WeaponType::k_pistol,
+    p.spawn.loadout.weapons = {WeaponType::k_sword,     WeaponType::k_pistol,
                                WeaponType::k_impaler_s, WeaponType::k_chaingun_s,
                                WeaponType::k_none,      WeaponType::k_railgun};
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
@@ -308,7 +308,7 @@ TEST(DecaySlotCooldownsTest, ASwitchedSlotFiresFirstOnTheTickTheDurationEnds) {
 
 TEST(TakeMagazinesTest, NonMagazineWeaponTicksToZeroAndCanFire) {
     PlayerState const prev = equipped(0);
-    ASSERT_EQ(magazineRounds(WeaponType::k_melee), 0);
+    ASSERT_EQ(magazineRounds(WeaponType::k_sword), 0);
     AuthoredActions authored(nullptr, k_now, k_id);
     SlotsTick s = takeSlotSwitch(prev, PlayerInputState{}, k_now, authored);
     decaySlotCooldowns(prev, k_now, &s);
@@ -578,7 +578,7 @@ TEST(TakeFireTest, LateFireOfAnEmptyMagazineOrANonProjectileWeaponIsRefused) {
         action(ActionKind::k_fire, k_now_ns - k_physics_tick_ns, k_pistol_slot, 1)};
     EXPECT_EQ(runHand(prev, PlayerInputState{}, &empty).fire.fired_weapon, WeaponType::k_none);
 
-    ASSERT_EQ(weapon::projectile(WeaponType::k_melee), weapon::ProjectileType::k_none);
+    ASSERT_EQ(weapon::projectile(WeaponType::k_sword), weapon::ProjectileType::k_none);
     std::vector<AgentAction> const blade{
         action(ActionKind::k_fire, k_now_ns - k_physics_tick_ns, 0, 1)};
     EXPECT_EQ(runHand(equipped(k_pistol_slot), PlayerInputState{}, &blade).fire.fired_weapon,

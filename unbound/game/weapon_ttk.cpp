@@ -125,7 +125,7 @@ std::int64_t shownDps(double dps) { return std::llround(dps); }
 std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit) {
     suit::SuitDescription const& row = suit::describe(suit);
     std::int32_t const reduction = row.armor_damage_reduction;
-    if (t == weapon::WeaponType::k_melee) {
+    if (t == weapon::WeaponType::k_sword) {
         return hitsCovering(row.armor, reducedArmorDamage(meleeHitArmorDamage(t), reduction));
     }
     std::optional<DirectHit> const hit = directHit(t);
@@ -143,7 +143,7 @@ std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit) {
 std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType suit) {
     std::int32_t const shots = hitsToKill(t, suit);
     if (shots <= 0) return std::nullopt;
-    if (t == weapon::WeaponType::k_melee) {
+    if (t == weapon::WeaponType::k_sword) {
         return NanosecondI64{(shots - 1) * ticksCovering(meleeCooldown(t)) * k_weapon_tick_ns * ns};
     }
     if (!isSlotDamageRow(t)) return std::nullopt;

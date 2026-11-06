@@ -76,13 +76,13 @@ ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
 }
 
 /// \brief `weaponHue(weapon_type)` as an opaque ImU32: the melee row's own bar/active-outline
-///   colour -- cyan for the shock lance, `imColorForWeapon`'s white for the blade, unchanged.
+///   colour -- cyan for the shock baton, `imColorForWeapon`'s light grey for the sword, unchanged.
 ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
     return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
 }
 
 // The weapon-row dim grey a bar/pip reads while its own item is unavailable: the arm row while
-// `isOvercharged` (see draw_arm_row's own \detail) and a shock-lance melee row while
+// `isOvercharged` (see draw_arm_row's own \detail) and a shock-baton melee row while
 // `snap.vitals.energy` is below the swing's own `energy_cost` (the row is "unavailable" for the
 // same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
@@ -1034,8 +1034,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
             if (!magazine_text.empty()) row_name += " " + magazine_text;
         }
-        // The melee row reads `imColorForMeleeBlade` (cyan for the shock lance,
-        // `imColorForWeapon`'s white for the blade, unchanged) instead of the plain
+        // The melee row reads `imColorForMeleeBlade` (cyan for the shock baton,
+        // `imColorForWeapon`'s light grey for the sword, unchanged) instead of the plain
         // `imColorForWeapon` every other row uses -- and, while that row's own weapon carries an
         // `energy_cost` the current `snap.vitals.energy` cannot cover (a swing would be ignored
         // outright, see step()'s own melee-commit gate), dims to the same

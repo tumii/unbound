@@ -25,7 +25,7 @@ for faction in merc:0 core:1 deep:2; do
     "$V" "${common[@]}" \
         --out "$out/${name}_heavy_back" \
         --suit heavy \
-        --weapons melee,shotgun,chaingun_s,disc_launcher_m,mortar,none \
+        --weapons sword,shotgun,chaingun_s,disc_launcher_m,mortar,none \
         --camera back \
         --at 200 \
         "$@"

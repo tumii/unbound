@@ -133,7 +133,7 @@ TEST(ScriptedAgentsTest, OnlyTheHeavyCarriesTheProtectorAndEveryBotCarriesNoGun)
     using W = weapon::WeaponType;
     for (std::size_t i = 1; i < k_scripted_agents.size(); ++i) {
         auto const& w = k_scripted_agents[i].loadout.weapons;
-        EXPECT_EQ(w[0], W::k_melee) << i;
+        EXPECT_EQ(w[0], W::k_sword) << i;
         for (std::size_t slot = 1; slot + 1 < w.size(); ++slot) EXPECT_EQ(w[slot], W::k_none) << i;
         EXPECT_EQ(w.back(), i == 1 ? W::k_protector : W::k_none) << i;
     }

@@ -95,7 +95,7 @@ bool reachable(suit::SuitType suit, Vec3<Length> const& shoulder, Vec3<Length> c
 SlotWeapons emptyWeapons() {
     SlotWeapons weapons{};
     weapons.fill(weapon::WeaponType::k_none);
-    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
     return weapons;
 }
 
@@ -627,7 +627,7 @@ TEST(HumanArmPosesTest, AMeleeSwingPutsTheLeftHandOnTheSwingUntilItsProgressReac
 TEST(SlotSwitchProgressTest, ReachesOneExactlyOnTheFirstTickAtOrAfterTheDestinationsDuration) {
     SlotWeapons weapons{};
     weapons.fill(weapon::WeaponType::k_none);
-    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+    weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_sword;
     weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_pistol;
     weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = weapon::WeaponType::k_chaingun_s;
     TickPoint const stamp = k_now;
@@ -1082,7 +1082,7 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
     shooter.live.vitals.armor = suit::describe(shooter.spawn.suit_type).armor;
     shooter.live.body.grounded = true;
     shooter.spawn.loadout.weapons = {
-        weapon::WeaponType::k_melee,           weapon::WeaponType::k_shotgun,
+        weapon::WeaponType::k_sword,           weapon::WeaponType::k_shotgun,
         weapon::WeaponType::k_chaingun_s,      weapon::WeaponType::k_chaingun_m,
         weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none};
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {

@@ -711,7 +711,7 @@ TABLE_GROUPS = ('melee', 'arm')
 
 
 ABSENT_READOUT_NOTES = {'boom_blaster': 'knockback only, no damage by default',
-                        'shock_lance': 'damage follows target energy'}
+                        'shock_baton': 'damage follows target energy'}
 
 
 # ISSUE 26-11-03-05 Some info page dashes still do not say why
@@ -721,7 +721,7 @@ def weapon_notes(w):
     arms after (arm_delay_s > 0), bouncy, sticky (with the blast delay when fuse_after_impact_s >
     0), only arm slot (category arm), ignores shield (category melee), then what explains an absent
     readout: the pouch per suit and its refill for a row with pouch_shots, and a fixed reason for
-    boom_blaster and shock_lance. Impact behaviour has no note."""
+    boom_blaster and shock_baton. Impact behaviour has no note."""
     notes = []
     if w['payload'] == 'shock':
         notes.append('shock')

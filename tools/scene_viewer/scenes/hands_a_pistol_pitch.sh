@@ -15,7 +15,7 @@ out="${1:-/tmp/unbound_sv/hands_a_pistol_pitch}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --suit light \
-    --weapons melee,pistol,disc_launcher_s,none,none,none \
+    --weapons sword,pistol,disc_launcher_s,none,none,none \
     --camera side \
     --distance 3500 \
     --size 1280x720 \
