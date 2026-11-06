@@ -523,6 +523,28 @@ TEST(TutorialMapTest, CourseZonesExistOnceWithASpan) {
     }
 }
 
+// Smoke: every melee weapon booth's zone (boothZoneName) is a course zone of the built map.
+TEST(TutorialMapTest, EveryMeleeBoothZoneExists) {
+    int melee_booths = 0;
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        if (b.kind != tutorial::BoothKind::k_weapon ||
+            weapon::category(b.weapon) != weapon::WeaponCategoryType::k_melee) {
+            continue;
+        }
+        ++melee_booths;
+        std::string const name = tutorial::boothZoneName(b);
+        auto const it = std::find_if(tutorialMap().zones.begin(), tutorialMap().zones.end(),
+                                     [&](MapZone const& z) { return z.name == name; });
+        ASSERT_NE(it, tutorialMap().zones.end()) << name;
+        EXPECT_EQ(it->kind, MapZoneKind::k_course) << name;
+    }
+    EXPECT_EQ(melee_booths, std::count_if(weapon::k_weapons.begin(), weapon::k_weapons.end(),
+                                          [](weapon::WeaponDescription const& row) {
+                                              return row.category ==
+                                                     weapon::WeaponCategoryType::k_melee;
+                                          }));
+}
+
 TEST(TutorialMapTest, SpawnZoneSpansContainTheirSurface) {
     ASSERT_FALSE(tutorialMap().spawn_zones.empty());
     for (SpawnZone const& s : tutorialMap().spawn_zones) {
