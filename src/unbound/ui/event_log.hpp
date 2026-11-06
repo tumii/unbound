@@ -70,9 +70,9 @@ struct EventActors {
 /// \brief At most this many event-log lines are kept on screen at once, newest first.
 inline constexpr std::size_t k_event_log_max_visible = 8;
 
-/// rief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
-///   other byte past the last `weapon::WeaponType`, else the weapon's display name of the raw
-///   weapon byte.
+/// \brief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
+///   other byte past the last `weapon::WeaponType`, else the display name of the raw weapon byte
+///   (a melee kill's byte names its weapon: `weapon::displayName(k_sword)` and so on).
 [[nodiscard]] constexpr std::string_view killWeaponName(std::uint8_t detail) {
     if (detail == k_kill_detail_melee) return "melee";
     if (detail < toUnderlying(weapon::WeaponType::k_count)) {
@@ -118,8 +118,9 @@ namespace detail {
 ///     concatenating to "[other] midaired|killed [subject] with {killWeaponName(detail)}"; the
 ///     "k-ed out" and "rammed" lines above ignore `value`; the weapon segment is tinted
 ///     `k_weapon` with `tint_value = event.detail` when `event.detail` is a
-///     `weapon::WeaponType`, untinted (melee or "the world") otherwise; tone k_good if
-///     other_agent == viewer_agent or other_team == viewer_team (numbered), k_bad if subject_team
+///     `weapon::WeaponType` (melee weapons included), untinted (the `k_kill_detail_melee` fallback
+///     or "the world") otherwise; tone k_good if other_agent == viewer_agent or other_team ==
+///     viewer_team (numbered), k_bad if subject_team
 ///     == viewer_team (numbered), else neutral.
 ///   - k_flag_taken: "[subject] grabbed the " (detail 0, from the stand), "[subject] picked up
 ///     the " (detail 1, from the ground) or "[subject] caught the " (detail 2, in the air), then
