@@ -256,6 +256,7 @@ cc_library(
     hdrs = ["weapon_rating.hpp"],
     deps = [
         ":damage",
+        ":direct_hit",
         "//unbound/common:units",
         "//unbound/common:weapon",
     ],
@@ -284,6 +285,7 @@ cc_test(
     srcs = ["weapon_rating_test.cc"],
     deps = [
         ":damage",
+        ":direct_hit",
         ":weapon_rating",
         "//unbound/common:extension",
         "//unbound/common:units",
@@ -526,6 +528,7 @@ cc_test(
     srcs = ["weapon_ttk_test.cc"],
     deps = [
         ":armor_hit",
+        ":contact",
         ":damage",
         ":shield",
         ":weapon_rating",

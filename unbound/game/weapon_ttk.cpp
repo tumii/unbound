@@ -78,7 +78,7 @@ std::optional<DirectHit> directHit(weapon::WeaponType t) {
     if (!isSlotDamageRow(t) && t != weapon::WeaponType::k_railgun) return std::nullopt;
     weapon::WeaponDescription const& description = weapon::describe(t);
     DirectHit hit;
-    hit.impact_hp = directImpactHitpoints(t, Speed{description.launch_speed});
+    hit.impact_hp = static_cast<std::int32_t>(std::llround(nominalDirectHitDemand(t)));
     hit.blast_hp = static_cast<std::int32_t>(std::llround(blastCentreHitpoints(t)));
     weapon::Fuse const* const fuse = extension<weapon::Fuse>(t);
     if (fuse != nullptr) {

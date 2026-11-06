@@ -15,6 +15,7 @@ cc_binary(
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
+        "//unbound/game:direct_hit",
         "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:weapon_ttk",
