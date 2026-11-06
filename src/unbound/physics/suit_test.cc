@@ -121,6 +121,83 @@ TEST(SuitTest, DashImpulseUpwardLosesAShareOfGravityForEverySuit) {
     }
 }
 
+// The up > 0 class, sampled from just above 0 to straight up: each value is the level value less
+// the gravity share over the burn (clamped at 0), strictly below the previous sample, and positive
+// for the shipped table.
+TEST(SuitTest, DashImpulseUpwardFollowsTheDocumentedFormulaAcrossTheUpwardClass) {
+    constexpr std::array<double, 5> k_ups{1e-6, 0.25, 0.5, 0.7071, 1.0};
+    for (suit::SuitType const t : k_all_suits) {
+        SecondF64 const burn = static_cast<double>(suit::describe(t).dash_energy_cost) /
+                               static_cast<double>(k_energy_drain_per_second) * s;
+        Speed const level = dashImpulse(t, 0.0);
+        Speed previous = level;
+        for (double const up : k_ups) {
+            Speed const impulse = dashImpulse(t, up);
+            Speed const raw = level - k_dash_gravity_loss_share * k_gravity * up * burn;
+            Speed const expected = std::max(raw, 0.0 * raw);
+            EXPECT_QUANTITY_NEAR(expected, impulse, level * 1e-9)
+                << suit::displayName(t) << " up " << up;
+            EXPECT_LT(impulse, previous) << suit::displayName(t) << " up " << up;
+            EXPECT_GT(impulse, 0.0 * impulse) << suit::displayName(t) << " up " << up;
+            previous = impulse;
+        }
+    }
+}
+
+// The class boundary at 0: any upward component loses something, a downward one loses nothing.
+TEST(SuitTest, DashImpulseClassBoundaryAtZeroForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) {
+        Speed const level = dashImpulse(t, 0.0);
+        EXPECT_LT(dashImpulse(t, 1e-6), level) << suit::displayName(t);
+        EXPECT_QUANTITY_EQ(level, dashImpulse(t, -1e-6)) << suit::displayName(t);
+    }
+}
+
+// A straight-up dash beats jetting the same energy straight up for every shipped suit.
+TEST(SuitTest, AStraightUpDashExceedsTheJetEquivalentForEverySuit) {
+    for (suit::SuitType const t : k_all_suits) {
+        SecondF64 const burn = static_cast<double>(suit::describe(t).dash_energy_cost) /
+                               static_cast<double>(k_energy_drain_per_second) * s;
+        EXPECT_GT(dashImpulse(t, 1.0), (thrustAccel(t) - k_gravity * 1.0) * burn)
+            << suit::displayName(t);
+    }
+}
+
+// The documented crossing: one step below the steepness where the gravity share outweighs the
+// efficiency loss the dash stays below jetting, one step above it exceeds jetting.
+TEST(SuitTest, DashImpulseCrossesTheJetEquivalentAtTheDocumentedSteepness) {
+    constexpr double k_step = 1e-3;
+    for (suit::SuitType const t : k_all_suits) {
+        SecondF64 const burn = static_cast<double>(suit::describe(t).dash_energy_cost) /
+                               static_cast<double>(k_energy_drain_per_second) * s;
+        double const crossing = ((1.0 - k_dash_jet_efficiency) * thrustAccel(t) /
+                                 (k_dash_gravity_loss_share * k_gravity))
+                                    .numerical_value_in(mp_units::one);
+        ASSERT_GT(crossing - k_step, 0.0) << suit::displayName(t);
+        ASSERT_LT(crossing + k_step, 1.0) << suit::displayName(t);
+        for (double const up : {crossing - k_step, crossing + k_step}) {
+            bool const predicted = k_dash_gravity_loss_share * k_gravity * up >
+                                   (1.0 - k_dash_jet_efficiency) * thrustAccel(t);
+            Speed const jet_equivalent = (thrustAccel(t) - k_gravity * up) * burn;
+            EXPECT_EQ(dashImpulse(t, up) > jet_equivalent, predicted)
+                << suit::displayName(t) << " up " << up;
+        }
+        EXPECT_FALSE(dashImpulse(t, crossing - k_step) >
+                     (thrustAccel(t) - k_gravity * (crossing - k_step)) * burn)
+            << suit::displayName(t);
+        EXPECT_GT(dashImpulse(t, crossing + k_step),
+                  (thrustAccel(t) - k_gravity * (crossing + k_step)) * burn)
+            << suit::displayName(t);
+    }
+}
+
+TEST(SuitTest, LevelDashImpulseRisesLightMediumHeavy) {
+    EXPECT_LT(dashImpulse(suit::SuitType::k_light, 0.0),
+              dashImpulse(suit::SuitType::k_medium, 0.0));
+    EXPECT_LT(dashImpulse(suit::SuitType::k_medium, 0.0),
+              dashImpulse(suit::SuitType::k_heavy, 0.0));
+}
+
 // Criterion 3: dashOverchargeNs is the regen time for one dash's energy, floored to the ns --
 // dashOverchargeNs * regen lies in (cost * 1 s - regen ns, cost * 1 s].
 TEST(SuitTest, DashOverchargeIsTheRegenTimeOfOneDashesEnergyForEverySuit) {
