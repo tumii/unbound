@@ -187,6 +187,32 @@ cc_library(
 )
 
 cc_library(
+    name = "contact",
+    hdrs = ["contact.hpp"],
+    deps = [
+        ":damage",
+        "//unbound/common:units",
+    ],
+)
+
+# contact.hpp's contact rule, and the weapons table's direct-hit yields against it.
+cc_test(
+    name = "contact_test",
+    srcs = ["contact_test.cc"],
+    deps = [
+        ":contact",
+        ":damage",
+        ":weapon_ttk",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "direct_hit",
     hdrs = ["direct_hit.hpp"],
     deps = [
