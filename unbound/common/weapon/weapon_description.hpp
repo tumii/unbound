@@ -37,6 +37,12 @@ struct WeaponDescription {
         ///        round_mass.hpp) and relative speed (directImpactHitpoints in
         ///        game/direct_hit.hpp).
         MomentumF64 hit_impulse = 0.0 * kg * mm / s;
+        /// @brief The yield of a direct hit: flat hitpoints one round of this row deals when it
+        ///        ends its flight on a target, on top of the push part of the contact (the contact
+        ///        rule, unbound/game/contact.hpp). >= 0; > 0 only on rows that launch rounds
+        ///        (checked in weapons.hpp). 0 for rows whose rounds only push (discs, grenades,
+        ///        the mortar, the ball) and for rows that fire nothing.
+        double hit_yield = 0.0;
         DamageProfile profile = DamageProfile::k_none;
     };
 
