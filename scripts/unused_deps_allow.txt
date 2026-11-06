@@ -125,3 +125,4 @@
 //src/unbound/sync:record_delta_parts_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld steps the test worlds
 //src/unbound/physics:held_look_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim, which also re-exports :types
 //src/unbound/sync:held_wire_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld builds the sim-made records
+//src/unbound/session:melee_kill_feed_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
