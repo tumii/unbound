@@ -1609,5 +1609,11 @@ TEST(ArmChoicesTest, TheFiredChoiceReadsAsTheRailgunForASideArmAndAsItselfForASm
     }
 }
 
+TEST(AllMeleeWeaponsTest, EverySlotHoldsTheSword) {
+    for (weapon::WeaponType const w : k_all_melee_weapons) {
+        EXPECT_EQ(w, weapon::WeaponType::k_sword);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
