@@ -274,6 +274,27 @@ TEST(ApplyShockwavePushesTest,
     EXPECT_TRUE(r.damage[0].shield_blocked);
 }
 
+// A part late in its flight still pushes, but a push whose blunt hitpoints round to 0 deals
+// nothing and emits no DamageEvent.
+TEST(ApplyShockwavePushesTest, APushThatRoundsToZeroHitpointsDealsNothingAndEmitsNoEvent) {
+    ProjectileState part = partSweeping(-1000, 0);
+    bool found = false;
+    for (std::int64_t back_ms = 0; back_ms < 60'000 && !found; ++back_ms) {
+        part.spawn.spawn_timestamp = now() - back_ms * 1'000'000 * ns;
+        MomentumF64 const j = shockwavePush(part, now());
+        found = j > 0.0 * kg * m / s && std::llround(bluntHitpoints(j)) == 0;
+    }
+    ASSERT_TRUE(found) << "test setup: no part age gives a push below half a hitpoint";
+    std::vector<ProjectileState> parts{part};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    agents[0].live.vitals.shield = 50;
+    PushOutput const r = push(parts, agents);
+    ASSERT_EQ(parts[0].live.shockwave_hits.agent_count, 1) << "the part must still reach the agent";
+    EXPECT_EQ(agents[0].live.vitals.shield, 50);
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000);
+    EXPECT_TRUE(r.damage.empty());
+}
+
 TEST(ApplyShockwavePushesTest, SpawnHeldAndDeadAgentsAreSkipped) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     std::vector<PlayerState> agents{agentAt(7, 0), agentAt(8, 0)};
