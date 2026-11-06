@@ -20,29 +20,6 @@
 namespace unbound {
 inline namespace game {
 
-/// \brief Hitpoints a non-bouncing direct hit by a round of `w` demands at `relative_speed`, before
-///   any suit reduction.
-/// \pre `w` is a valid `weapon::WeaponType`; `relative_speed >= 0`.
-/// \detail A row with `firing.hit_impulse > 0` and `launch_speed > 0` is penetrating:
-///   `llround(penetratingHitpoints(hit_impulse * relative_speed / launch_speed))`. Every other row
-///   is blunt: `llround(bluntHitpoints(weapon::roundMass(w) * relative_speed))`. 0 at
-///   `relative_speed == 0`, and 0 for a row whose round has no mass. There is no minimum.
-///   Non-decreasing in `relative_speed`. Pure.
-/// \todo ISSUE 26-11-03-02 Decide: shuriken L one-shots a fresh light at almost any closing speed
-[[nodiscard]] inline std::int32_t directImpactHitpoints(weapon::WeaponType w,
-                                                        Speed relative_speed) {
-    weapon::WeaponDescription const& description = weapon::describe(w);
-    double const launch_mm_s =
-        static_cast<double>(description.launch_speed.numerical_value_in(mm / s));
-    bool const penetrating = description.firing.hit_impulse > MomentumF64{} && launch_mm_s > 0.0;
-    double const hitpoints =
-        penetrating
-            ? penetratingHitpoints(description.firing.hit_impulse *
-                                   (relative_speed.numerical_value_in(mm / s) / launch_mm_s))
-            : bluntHitpoints(MomentumF64{weapon::roundMass(w) * relative_speed});
-    return static_cast<std::int32_t>(std::llround(hitpoints));
-}
-
 /// \brief The suit the nominal direct-hit figures assume as target: the light suit, at rest, struck
 ///   head on at the row's launch speed.
 inline constexpr suit::SuitType k_nominal_target_suit = suit::SuitType::k_light;

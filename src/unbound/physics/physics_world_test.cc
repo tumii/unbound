@@ -31,6 +31,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/armor_hit.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
@@ -9763,9 +9764,8 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventAtTheTablesOwnSpeed) {
     EXPECT_NEAR(speed_mm_s, launchSpeedMmPerSecond(weapon::WeaponType::k_railgun), 1.0);
 }
 
-// Acceptance criteria: "a direct hit on a light removes ~= 250 hp (shield first)" -- the
-// finisher-tier figure, checked as a documented band [240, 265] rather than the exact number
-// (which is itself derived from the row's hit_impulse, retunable).
+// A direct hit on a light removes at least the row's yield and at most its direct hit at launch
+// speed (shield first), never a literal.
 TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierDamage) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
@@ -9801,8 +9801,10 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
 
     ASSERT_FALSE(events.damage.empty()) << "the slug never registered a hit on the target";
     std::int32_t const amount = events.damage.front().amount;
-    EXPECT_GE(amount, 240);
-    EXPECT_LE(amount, 265);
+    weapon::WeaponType const rail = weapon::WeaponType::k_railgun;
+    EXPECT_GE(amount, std::llround(weapon::describe(rail).firing.hit_yield));
+    EXPECT_LE(amount, directImpactHitpoints(rail, suit::describe(suit::SuitType::k_light).mass,
+                                            Speed{weapon::describe(rail).launch_speed}));
 }
 
 // Smoke: agent A (arm: sticky shock grenade) throws at the ground

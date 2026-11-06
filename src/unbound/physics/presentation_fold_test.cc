@@ -20,6 +20,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -191,6 +192,9 @@ TEST(PresentationFoldScenarioTest, FoldedPresentationFollowsTheStepEveryTick) {
 
 constexpr std::uint64_t k_target = 5;
 
+/// A ball speed a little above k_contact_safe_speed: its bounce hurts a light, not a heavy.
+constexpr ExactSpeed k_slow_ball = 20'000 * mm / s;
+
 /// A chaingun round of agent `owner` (team 2) inside the target's chest, `side_mm` east (+) or west
 /// (-) of it, flying toward it.
 ProjectileState roundAt(WorldState const& world, std::uint64_t id, std::int64_t side_mm) {
@@ -280,7 +284,7 @@ TEST(StepWorldSamplesTest, AnUnhurtAgentHasNoBlockAndNoYaw) {
     EXPECT_FALSE(sample->damage_yaw.has_value());
 }
 
-// The same slow rounds hurt a light with an empty shield and stay within a heavy's reduction: the
+// The same slow balls hurt a light with an empty shield and stay within a heavy's reduction: the
 // heavy is hit (its regen gate moves) yet nothing is removed, so no event and no blocked sample.
 TEST(StepWorldSamplesTest, AFullyReducedHitEmitsNoDamageEventAndSetsLastDamage) {
     auto const hits_on = [](WorldStepEvents const& events) {
@@ -288,9 +292,22 @@ TEST(StepWorldSamplesTest, AFullyReducedHitEmitsNoDamageEventAndSetsLastDamage) 
         for (DamageEvent const& d : events.damage) hits += d.target_agent == k_target ? 1 : 0;
         return hits;
     };
-    ASSERT_GT(hits_on(stepOnce(twoHitWorld(0))), 0) << "test setup: the rounds hit a light";
+    auto const slow_balls = [](WorldState world) {
+        for (ProjectileState& p : world.projectiles) {
+            p.spawn.weapon = weapon::WeaponType::k_ball_launcher;
+            p.live.velocity.x = p.live.velocity.x > 0 * mm / s ? k_slow_ball : -k_slow_ball;
+        }
+        return world;
+    };
+    ASSERT_GT(hits_on(stepOnce(slow_balls(twoHitWorld(0)))), 0)
+        << "test setup: the balls hurt a light";
+    ASSERT_LE(
+        bounceContactHitpoints(weapon::WeaponType::k_ball_launcher,
+                               suit::describe(suit::SuitType::k_heavy).mass, Speed{k_slow_ball}),
+        suit::describe(suit::SuitType::k_heavy).armor_damage_reduction)
+        << "test setup: a ball stays within a heavy's reduction";
 
-    WorldState heavy = twoHitWorld(0);
+    WorldState heavy = slow_balls(twoHitWorld(0));
     heavy.agents[0].spawn.suit_type = suit::SuitType::k_heavy;
     heavy.agents[0].live.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor;
     heavy.agents[0].live.vitals.last_damage = std::nullopt;

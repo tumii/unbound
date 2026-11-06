@@ -521,23 +521,27 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
 ///   and armor/shield damage via applyDamage). Two kinds of contact:
 ///   - A direct hit is a round that despawns or sticks on the agent: armed, not a `k_ball`
-///     body (and not a `k_landing` round, which never reaches an agent). It adds
-///     `projectileHitImpulse(round, round velocity − agent velocity) / agent mass` (the suit's
-///     mass) to the agent's velocity, whether or not `damageLands`. This happens before a sticky
-///     round attaches, so the attached round takes the pushed velocity. Its damage is
-///     `projectileImpactDamage(round, round velocity − agent velocity)`.
+///     body (and not a `k_landing` round, which never reaches an agent). With `n` the contact
+///     normal (from the capsule toward the round) and `w = -dot(round velocity − agent velocity,
+///     n)` the normal closing speed, the agent's velocity changes by
+///     `-n · directImpactImpulse(weapon, agent mass, w) / agent mass` (game/direct_hit.hpp; the
+///     suit's mass), whether or not `damageLands`, before a sticky round attaches, so the attached
+///     round takes the pushed velocity. Its damage is `directImpactHitpoints(weapon, agent mass,
+///     w)`: the contact's push part plus the row's `hit_yield`. A hit with `w <= 0` pushes nothing
+///     and deals the yield alone.
 ///   - A bouncing contact (a `k_ball` body, or an unarmed round: `!contactRule(p, now).armed`, see
-///     the unarmed paragraph below) keeps `resolveBodyCollision` (the round bounces off and keeps
-///     flying, see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
-///     `llround(bluntHitpoints(agent mass · |agent velocity after − before|))`.
-///   Of either kind, a contact whose demand rounds to 0, relative speed 0 included, removes
+///     the unarmed paragraph below) keeps `resolveBodyCollision` with the round body's restitution
+///     (the round bounces off and keeps flying, see
+///     ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
+///     `bounceContactHitpoints(weapon, agent mass, w)`, `w` measured before the bounce.
+///   Of either kind, a contact whose demand rounds to 0 removes
 ///   nothing and emits no `DamageEvent`, except that a non-`k_none` `flag_drop` still emits one
 ///   with `removed == 0`, whether or not the target carries a flag (see `damage_out` below). Either
 ///   way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock throwables)
-///   instead deals `shockHitpoints(agent.live.vitals.energy, 1.0)` (unbound/game/shock.hpp, a
-///   direct/centre hit; its row's `hit_impulse` is 0, so it pushes nothing), and on landing
-///   (damageLands) also raises the target's `overcharge_remaining_ns` to `k_overcharge_ns` (never
-///   lowers it), even when the computed hitpoints round to 0. Damage is applied only when
+///   adds `shockHitpoints(agent.live.vitals.energy, 1.0)` (unbound/game/shock.hpp, a
+///   direct/centre hit) to its contact damage (its yield is the shock's energy share), and on
+///   landing (damageLands) also raises the target's `overcharge_remaining_ns` to `k_overcharge_ns`
+///   (never lowers it), even when the computed hitpoints round to 0. Damage is applied only when
 ///   `damageLands`; the push or bounce applies regardless. A `k_ball` body is also exempt from the
 ///   owner grace above. An unarmed round is NOT exempt: it passes through its owner for
 ///   `k_owner_collision_grace` only, so a shell that comes back to its shooter after that grace but
@@ -688,26 +692,6 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 ///   order-independent.
 void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
                               std::vector<ProjectileState>* projectiles);
-
-/// \brief The momentum a direct hit by `projectile` delivers at relative velocity
-///   `relative_velocity` (round minus target): `relative_velocity · hit_impulse / launch_speed`
-///   of `weapon::describe(projectile.spawn.weapon)`.
-/// \detail The zero vector when the row's `hit_impulse` is 0 or `relative_velocity` is zero. Its
-///   direction is that of `relative_velocity`. Its magnitude is linear in `|relative_velocity|`
-///   and equals `hit_impulse` at `|relative_velocity| == launch_speed`, so a target running into a
-///   round takes more and one fleeing it takes less. Pure.
-[[nodiscard]] Vec3<MomentumF64> projectileHitImpulse(ProjectileState const& projectile,
-                                                     Vec3<Speed> const& relative_velocity);
-
-/// \brief Hitpoints `projectile` demands of what it strikes at `relative_velocity`:
-///   `directImpactHitpoints(projectile.spawn.weapon, |relative_velocity|)`.
-/// \detail 0 for a zero `relative_velocity`. Non-decreasing in `|relative_velocity|`. Pure.
-///   Two callers: a despawning or sticking hit on an agent, and every round touching a deployable,
-///   bouncing or not, armed or not, shockwave parts included (`stepWorld`). A bouncing contact on
-///   an agent does not use it; its damage comes from the bounce impulse
-///   (`resolveProjectileCollisions`).
-[[nodiscard]] std::int32_t projectileImpactDamage(ProjectileState const& projectile,
-                                                  Vec3<Speed> const& relative_velocity);
 
 /// \brief Builds the ProjectileState a just-fired shot becomes: `spawnFromBasis`
 ///   (physics/action_gate.hpp) of a `k_fire` from `state`'s current slot, with

@@ -229,8 +229,9 @@ cc_test(
     name = "direct_hit_test",
     srcs = ["direct_hit_test.cc"],
     deps = [
-        ":damage",
+        ":contact",
         ":direct_hit",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "@googletest//:gtest",
