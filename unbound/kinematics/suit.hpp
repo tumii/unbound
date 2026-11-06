@@ -38,9 +38,15 @@ inline constexpr NanosecondI64 k_jump_min_interval = std::int64_t{800'000'000} *
 /// \brief Energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_energy_drain_per_second = 1000;
 /// \brief Fraction of the velocity change jetting the same energy would add that a dash adds
-///   (the single tuning knob of the dash balance). Below 1, so a dash is never more
-///   energy-efficient than jetting.
+///   (the level tuning knob of the dash balance). Below 1, so a level or downward dash is never
+///   more energy-efficient than jetting.
 inline constexpr double k_dash_jet_efficiency = 0.9;
+/// \brief Share of gravity's pull over the dash's burn that an upward dash loses (the upward
+///   tuning knob of the dash): 0.5. Jetting upward for the same energy loses all of it, so above
+///   a suit-dependent steepness an upward dash adds more along its direction than jetting would.
+/// \detail In [0, 1]: 0 makes an upward dash as strong as a level one, 1 makes it lose what jetting
+///   loses. Read only by `dashImpulse`.
+inline constexpr double k_dash_gravity_loss_share = 0.5;
 
 /// \brief The collision capsule of `t`: radius `describe(t).radius`, cylinder segment
 ///   `describe(t).height - 2 * radius` (so the total height equals `describe(t).height`).
@@ -93,18 +99,23 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
 }
 
 /// \brief The dash's instant velocity change along its unit direction, whose vertical component
-///   is `up`: `max(0, k_dash_jet_efficiency * thrustAccel(t) - k_gravity * max(0, up)) *
-///   (dash_energy_cost / k_energy_drain_per_second) s`.
-/// \pre `t` valid; `-1 <= up <= 1`.
-/// \detail A dash buys `dash_energy_cost / k_energy_drain_per_second` seconds of jetting and
-///   delivers it at once at `k_dash_jet_efficiency`. Jetting along a direction with an upward
-///   component loses `k_gravity * up` per second of it to gravity, and so does the dash:
-///   a dash is never more effective along its direction than jetting
-///   that way with the same energy. `up <= 0` gives the same value as `up == 0`; for `up > 0`
-///   the value is non-increasing in `up` and never negative. Strictly increasing in dash cost
-///   and in thrustAccel while positive. For the shipped suit table, `dashImpulse(t, 0)` is
-///   strictly increasing light < medium < heavy (checked by a static_assert below it): one dash of
-///   a heavier suit is the stronger burst.
+///   is `up`: `max(0, k_dash_jet_efficiency * thrustAccel(t) - k_dash_gravity_loss_share *
+///   k_gravity * max(0, up)) * (dash_energy_cost / k_energy_drain_per_second) s`.
+/// \pre `t` valid; `-1 <= up <= 1`. Values outside are undefined (not checked).
+/// \detail A dash buys `burn = dash_energy_cost / k_energy_drain_per_second` seconds of jetting
+///   and delivers it at once at `k_dash_jet_efficiency`. Classes of `up`:
+///   - `up <= 0` (level or downward): exactly `dashImpulse(t, 0)`, the lossless value; it is
+///     below what jetting the same energy adds (`thrustAccel(t) * burn`), since
+///     `k_dash_jet_efficiency < 1`.
+///   - `up > 0`: the lossless value minus `k_dash_gravity_loss_share * k_gravity * up * burn`,
+///     clamped at 0; non-increasing in `up`, strictly decreasing while positive, never negative.
+///     Because the dash loses only a share of gravity, it may exceed jetting the same energy
+///     along that direction (`(thrustAccel(t) - k_gravity * up) * burn`); it does so exactly when
+///     `k_dash_gravity_loss_share * k_gravity * up > (1 - k_dash_jet_efficiency) * thrustAccel(t)`.
+///   Strictly increasing in dash cost and in thrustAccel while positive. For the shipped suit
+///   table the value is positive for every `up` in [-1, 1], and `dashImpulse(t, 0)` is strictly
+///   increasing light < medium < heavy (static_assert below): one dash of a heavier suit is the
+///   stronger burst.
 [[nodiscard]] constexpr Speed dashImpulse(suit::SuitType t, double up) {
     SecondF64 const burn =
         suit::describe(t).dash_energy_cost / static_cast<double>(k_energy_drain_per_second) * s;
@@ -112,7 +123,7 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
         thrustAccel(t) * (k_dash_jet_efficiency * suit::describe(t).dash_energy_cost /
                           static_cast<double>(k_energy_drain_per_second) * s);
     if (up <= 0.0) return lossless;
-    Speed const net = lossless - k_gravity * up * burn;
+    Speed const net = lossless - k_dash_gravity_loss_share * k_gravity * up * burn;
     return net > 0.0 * lossless ? net : 0.0 * lossless;
 }
 

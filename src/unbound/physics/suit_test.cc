@@ -88,27 +88,32 @@ TEST(SuitTest, DashImpulseForLevelAndDownwardDashesEqualsTheLevelValueForEverySu
     }
 }
 
-// An upward dash loses k_gravity * up over its burn -- never more
-// effective along its direction than jetting that way with the same energy, never negative, and
-// non-increasing in up (strictly while positive).
-TEST(SuitTest, DashImpulseUpwardLosesGravityAndStaysBelowTheJetEquivalentForEverySuit) {
+// An upward dash loses k_dash_gravity_loss_share * k_gravity * up over its burn, never negative,
+// and non-increasing in up (strictly while positive). It exceeds jetting the same energy along its
+// direction exactly when k_dash_gravity_loss_share * k_gravity * up > (1 - k_dash_jet_efficiency)
+// * thrustAccel.
+TEST(SuitTest, DashImpulseUpwardLosesAShareOfGravityForEverySuit) {
     constexpr std::array<double, 3> k_ups{0.25, 0.5, 1.0};
     for (suit::SuitType const t : k_all_suits) {
         SecondF64 const burn = static_cast<double>(suit::describe(t).dash_energy_cost) /
                                static_cast<double>(k_energy_drain_per_second) * s;
-        Speed previous = dashImpulse(t, 0.0);
+        Speed const level = dashImpulse(t, 0.0);
+        Speed previous = level;
         for (double const up : k_ups) {
             Speed const impulse = dashImpulse(t, up);
+            Speed const expected = level - k_dash_gravity_loss_share * k_gravity * up * burn;
+            Speed const clamped = expected > 0.0 * expected ? expected : 0.0 * expected;
+            EXPECT_QUANTITY_EQ(clamped, impulse) << suit::displayName(t) << " up " << up;
             EXPECT_GE(impulse, 0.0 * previous) << suit::displayName(t) << " up " << up;
             EXPECT_LE(impulse, previous) << suit::displayName(t) << " up " << up;
             if (previous > 0.0 * previous) {
                 EXPECT_LT(impulse, previous) << suit::displayName(t) << " up " << up;
             }
             Speed const jet_equivalent = (thrustAccel(t) - k_gravity * up) * burn;
-            if (jet_equivalent > 0.0 * jet_equivalent) {
-                EXPECT_LT(impulse, jet_equivalent) << suit::displayName(t) << " up " << up;
-            } else {
-                EXPECT_QUANTITY_EQ(0.0 * jet_equivalent, impulse)
+            bool const predicted = k_dash_gravity_loss_share * k_gravity * up >
+                                   (1.0 - k_dash_jet_efficiency) * thrustAccel(t);
+            if (impulse > 0.0 * impulse) {
+                EXPECT_EQ(impulse > jet_equivalent, predicted)
                     << suit::displayName(t) << " up " << up;
             }
             previous = impulse;
