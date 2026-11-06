@@ -14,6 +14,7 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -160,22 +161,21 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr NanosecondI64 lifetime() { return k_lifetime; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
-    static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
+    static constexpr MomentumF64 explosionPeakImpulse() { return explosionRow().peak_impulse; }
+    static constexpr double explosionExplosiveDamage() { return explosionRow().explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass = 6.0 * kg;
     static constexpr MilliMeterF64 k_radius_mm = 160.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 5'000'000'000 * ns;  // fallback backstop only
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 1e-8 / mm;  // "perfect aerodynamic"
-    // ~40 m/s knockback on a 100kg Light suit at distance 0, falling off
-    // linearly to 0 at 3m (~20 m/s at half radius) -- see explosion.hpp
-    // for the falloff formula. Tuned deliberately high for the rocket-jump
-    // maneuver (a self-inflicted ground shot, landing well short of
-    // distance 0 in practice).
+    // The push and yield are the disc launcher S row's (explosion.hpp), tuned deliberately high
+    // for the rocket-jump maneuver.
     static constexpr MilliMeterF64 k_explosion_radius_mm = 4500.0 * mm;  // "medium" splash, +50%
-    static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;
-    static constexpr double k_explosion_explosive_damage = 0.0;
+    /// \brief The class's row of `weapon::k_explosion_extensions`: its push and yield.
+    static constexpr weapon::Explosion const& explosionRow() {
+        return *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
+    }
 };
 
 /// \brief Slow, high-arcing, bouncy spheres.
@@ -193,8 +193,8 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr double restitution() { return k_restitution; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
-    static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
+    static constexpr MomentumF64 explosionPeakImpulse() { return explosionRow().peak_impulse; }
+    static constexpr double explosionExplosiveDamage() { return explosionRow().explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass = 1.2 * kg;
@@ -202,11 +202,13 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr double k_restitution = 0.5;  // duller bounce than TestBall's 0.9
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         1e-6 / mm;  // "non-aerodynamic", higher than TestBall
-    // "large" splash -- wider but softer than the disc's: ~8 m/s at
-    // distance 0 on a Light suit, reaching twice as far outward.
+    // "large" splash -- wider but softer than the disc's; push and yield are the impact
+    // explosive grenade row's (explosion.hpp).
     static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
-    static constexpr MomentumF64 k_explosion_peak_impulse = 600'000.0 * kg * mm / s;
-    static constexpr double k_explosion_explosive_damage = 225.0;
+    /// \brief The class's row of `weapon::k_explosion_extensions`: its push and yield.
+    static constexpr weapon::Explosion const& explosionRow() {
+        return *extension<weapon::Explosion>(weapon::WeaponType::k_grenade_impact_explosive);
+    }
 };
 
 /// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (explodes on
@@ -225,8 +227,8 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr double restitution() { return k_restitution; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
-    static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
+    static constexpr MomentumF64 explosionPeakImpulse() { return explosionRow().peak_impulse; }
+    static constexpr double explosionExplosiveDamage() { return explosionRow().explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass =
@@ -236,12 +238,13 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         4.5e-6 / mm;  // "non-aerodynamic", heavier than grenade
     // "HUGE" splash/knockback -- clearly bigger than both DiscProjectile's and
-    // GrenadeProjectile's. Kept in sync with
-    // projectile_properties.hpp's k_mortar row (this class is the one place these numbers are
-    // authored -- see this header's own comment above weapon::ProjectileDescription).
+    // GrenadeProjectile's. The radius is kept in sync with projectile_properties.hpp's k_mortar
+    // row; the push and yield are the k_mortar explosion row's (explosion.hpp).
     static constexpr MilliMeterF64 k_explosion_radius_mm = 12'000.0 * mm;
-    static constexpr MomentumF64 k_explosion_peak_impulse = 9'600'000.0 * kg * mm / s;
-    static constexpr double k_explosion_explosive_damage = 0.0;
+    /// \brief The class's row of `weapon::k_explosion_extensions`: its push and yield.
+    static constexpr weapon::Explosion const& explosionRow() {
+        return *extension<weapon::Explosion>(weapon::WeaponType::k_mortar);
+    }
 };
 
 // weapon::ProjectileDescription/weapon::describe and
