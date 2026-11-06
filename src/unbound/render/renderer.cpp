@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/baton_parts.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/speed_lance_pose.hpp"
@@ -1431,9 +1432,10 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // BodyMotion{}) (the zero body motion) -- the 2D counterpart of entity_effects.cpp's
 // addWeaponBoxes. `aim` is the caller's choice (the ego's own weaponAim of its cursor point,
 // weaponAimOf for everyone else -- see drawPlayer's doc comment). Each pose is expanded through
-// weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot), 1
+// drawnWeaponParts(pose, weapon, chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot), 1
 // - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now), carrierClass(suit,
-// weapons, slot)) (the carrier picks the trigger box or the rail), plus the loose pistol
+// weapons, slot)) (animation/baton_parts.hpp: weaponPartPoses except the swung shock baton's rod
+// and head; the carrier picks the trigger box or the rail), plus the loose pistol
 // magazine (pistolMagazinePose) during a pistol reload in the pistol's colour; every part
 // (cylinders included) draws through the same drawWeaponBoxRect projection (drawWeaponPartRect: a
 // frustum as its bounding box), using its own half_extents.y/.z as the rect's bounding box. Colour
@@ -1454,9 +1456,9 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         double const spin_rad =
             chaingunSpinAngle(state, presentation, slot, now) + crossbowSpinAngle(state, slot);
         double const fold = 1.0 - weaponOpenFraction(state, presentation, now, slot);
-        WeaponPartPoses const parts =
-            weaponPartPoses(*poses[i], weapon, spin_rad, fold, shotgunBreakRad(state, slot, now),
-                            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot));
+        WeaponPartPoses const parts = drawnWeaponParts(
+            *poses[i], weapon, spin_rad, fold, shotgunBreakRad(state, slot, now),
+            carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot));
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponPartRect(renderer, camera, slice, parts.parts[j], color);
