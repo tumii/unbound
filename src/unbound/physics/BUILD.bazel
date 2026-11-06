@@ -716,6 +716,25 @@ cc_test(
 )
 
 cc_test(
+    name = "round_mass_physics_test",
+    srcs = ["round_mass_physics_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:extension",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:explosion",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "force_damage_smoke_test",
     srcs = ["force_damage_smoke_test.cc"],
     deps = [
