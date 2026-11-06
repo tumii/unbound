@@ -81,14 +81,18 @@ inline constexpr NanosecondI64 k_flag_return_default_ns = 60'000'000'000 * ns;
 ///   hit-volume point.
 inline constexpr MilliMeterF64 k_flag_com_height_mm = k_flag_pole_height_mm - k_flag_patch_mm / 2.0;
 /// \brief Share of the velocity change a projectile, a blast or a shockwave part would give a
-///   free body of the flag's mass that a FLYING flag receives: 0.2. Read by `applyExplosionForce`,
+///   free body of the flag's mass that a FLYING flag receives: 0.1. Read by `applyExplosionForce`,
 ///   `resolveProjectileCollisions` (pair pass) and `applyShockwavePushes` (free flag rounds).
-inline constexpr double k_flag_impulse_scale = 0.2;
+inline constexpr double k_flag_impulse_scale = 0.1;
 /// \brief Share of the velocity change a blast or a shockwave part would give a free body of the
-///   flag's mass that a PLANTED (`k_dropped`) flag receives: 0.1, below the flying share, so a flag
-///   stuck in the ground is sturdier. Read by `plantedFlagBlastVelocityDelta` and
+///   flag's mass that a PLANTED (`k_dropped`) flag receives: 0.05, below the flying share, so a
+///   flag stuck in the ground is sturdier. Read by `plantedFlagBlastVelocityDelta` and
 ///   `applyShockwavePushes` (planted flags).
-inline constexpr double k_planted_flag_impulse_scale = 0.1;
+inline constexpr double k_planted_flag_impulse_scale = 0.05;
+static_assert(0.0 < k_planted_flag_impulse_scale &&
+                  k_planted_flag_impulse_scale < k_flag_impulse_scale &&
+                  k_flag_impulse_scale <= 1.0,
+              "a planted flag takes a positive share below the flying share, which is at most 1");
 /// \brief The least angle above its plant plane a planted flag's summed push must point to lift
 ///   it out (`plantedFlagLaunchVelocity`): 10 degrees. A push into the plane, along it or within
 ///   this angle above it is cancelled whole.
