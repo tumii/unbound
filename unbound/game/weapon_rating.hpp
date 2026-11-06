@@ -57,11 +57,11 @@ inline constexpr double k_rating_tolerance = 0.15;
     }
 }
 
-/// \brief Payload factor in percent: `weapon::PayloadType::k_impulse` 50 (an impulse weapon trades
-///   damage for knockback), every other payload (including
+/// \brief Payload factor in percent: `weapon::PayloadType::k_impulse` 42 (an impulse weapon is
+///   pure push: its centre damage is its push part alone), every other payload (including
 ///   `k_none` and `k_count`) 100.
 [[nodiscard]] constexpr int payloadFactorPercent(weapon::PayloadType payload) {
-    return payload == weapon::PayloadType::k_impulse ? 50 : 100;
+    return payload == weapon::PayloadType::k_impulse ? 42 : 100;
 }
 
 /// \brief The rating rule's target nominal dps for a row of the given slot category, damage
@@ -141,7 +141,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   occupant, no projectile either), `k_ball_launcher` (the tutorial's teaching
 ///   weapon), `k_railgun` (a pouch-limited arm weapon, its own one-shot tier), `k_mortar`
 ///   (a heavy-only unique weapon, hand-tuned, its own tier -- like the railgun), `k_boom_blaster`
-///   (a heavy-only push weapon: no damage by default, nothing to rate), every arm item
+///   (a heavy-only push weapon whose damage is its push part, hand-tuned, not rated), every arm
+///   item
 ///   (`weapon::isArmItemWeapon`: throwables, grapple, protector, marker), `k_pistol` (a magazine
 ///   sidearm, hand-tuned, its per-shot damage an exception above the shared bullet),
 ///   `k_wrist_crossbow` and `k_wrist_crossbow_ex` (hand-tuned sidearms: they share the bolt's

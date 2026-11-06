@@ -17,7 +17,9 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
@@ -1037,7 +1039,7 @@ ProjectileState grenadeOverlappingSuit(weapon::PayloadType payload, std::uint64_
             mm,
         0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     round.live.prev_position = round.live.position;
-    round.live.velocity = Vec3<ExactSpeed>{-5000 * mm / s, 0 * mm / s, 0 * mm / s};
+    round.live.velocity = Vec3<ExactSpeed>{-20'000 * mm / s, 0 * mm / s, 0 * mm / s};
     return round;
 }
 
@@ -1807,6 +1809,23 @@ TEST(MortarShellTest, MatchesChosenConstants) {
     EXPECT_EQ(MortarShell::airDragCoeff(), 4.5e-6 / mm);
     EXPECT_TRUE(MortarShell::hasExplosion());
     EXPECT_EQ(MortarShell::explosionRadiusMm(), 12'000.0 * mm);
+}
+
+// Each exploding class reads its push and yield from its row of the explosion table.
+TEST(ExplodingProjectileClassesTest, PushAndYieldEqualTheirExplosionRows) {
+    auto const* disc = extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
+    auto const* grenade =
+        extension<weapon::Explosion>(weapon::WeaponType::k_grenade_impact_explosive);
+    auto const* mortar = extension<weapon::Explosion>(weapon::WeaponType::k_mortar);
+    ASSERT_NE(disc, nullptr);
+    ASSERT_NE(grenade, nullptr);
+    ASSERT_NE(mortar, nullptr);
+    EXPECT_QUANTITY_EQ(disc->peak_impulse, DiscProjectile::explosionPeakImpulse());
+    EXPECT_EQ(DiscProjectile::explosionExplosiveDamage(), disc->explosive_damage);
+    EXPECT_QUANTITY_EQ(grenade->peak_impulse, GrenadeProjectile::explosionPeakImpulse());
+    EXPECT_EQ(GrenadeProjectile::explosionExplosiveDamage(), grenade->explosive_damage);
+    EXPECT_QUANTITY_EQ(mortar->peak_impulse, MortarShell::explosionPeakImpulse());
+    EXPECT_EQ(MortarShell::explosionExplosiveDamage(), mortar->explosive_damage);
 }
 
 // --- Lookup functions: must be exact pass-throughs to each CRTP class's

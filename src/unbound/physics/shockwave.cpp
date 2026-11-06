@@ -142,14 +142,11 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
         double const delta = (sweep.impulse / mass).numerical_value_in(mm / s);
         agent.live.body.velocity =
             toExactSpeedVec(toVec3d(agent.live.body.velocity) + direction * delta);
-        weapon::Shockwave const* const row = extension<weapon::Shockwave>(part.spawn.weapon);
-        if (row == nullptr || row->damage_percent == 0) continue;
         if (!damageLands(part.spawn.owner, part.spawn.owner_team, agent, rules.friendly_fire)) {
             continue;
         }
-        double const share = static_cast<double>(row->damage_percent) / 100.0;
         auto const demanded =
-            static_cast<std::int32_t>(std::llround(share * bluntHitpoints(sweep.impulse)));
+            static_cast<std::int32_t>(std::llround(bluntHitpoints(sweep.impulse)));
         std::int32_t const shield_before = agent.live.vitals.shield;
         std::int32_t const removed = applyDamage(agent, demanded, now);
         if (removed <= 0) continue;
