@@ -767,6 +767,15 @@ static_assert(detail::everyHitImpulseRowLaunchesRounds(),
     return describe(w).display_name;
 }
 [[nodiscard]] constexpr WeaponCategoryType category(WeaponType w) { return describe(w).category; }
+
+/// @brief Whether \p t is a melee-category weapon (`category(t) == WeaponCategoryType::k_melee`):
+///        true for the sword, the shock baton and the speed lance, false for \ref
+///        WeaponType::k_none and every other row
+/// @pre `t` is a row of \ref k_weapons (`toUnderlying(t) < toUnderlying(WeaponType::k_count)`);
+///      undefined otherwise (callers holding a raw byte check the range first)
+[[nodiscard]] constexpr bool isMeleeWeapon(WeaponType t) {
+    return category(t) == WeaponCategoryType::k_melee;
+}
 [[nodiscard]] constexpr ProjectileType projectile(WeaponType w) { return describe(w).projectile; }
 [[nodiscard]] constexpr ImpactBehavior behavior(WeaponType w) { return describe(w).behavior; }
 [[nodiscard]] constexpr PayloadType payload(WeaponType w) { return describe(w).payload; }
