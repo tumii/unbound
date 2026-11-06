@@ -514,7 +514,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   this tick), and each projectile likewise carries its own `prev_position` -- both are needed
 ///   so a fast body isn't missed by an end-of-tick-only check (tunneling). NOT templated on a
 ///   Projectile type either: the projectiles vector is heterogeneous, each element's
-///   radius/mass/restitution looked up via weapon::describe(projectileBody(p)). The
+///   radius and restitution looked up via `weapon::describe(projectileBody(p))`, mass via
+///   `weapon::roundMass(p.spawn.weapon)`. The
 ///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileSpawn::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
@@ -607,18 +608,18 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   its velocity unchanged (a sticky round despawns, it never sticks to a projectile). Both
 ///   trigger: nothing else changes. Exactly one triggers: the other round keeps the position it
 ///   holds when this pair is resolved, and its velocity becomes the perfectly inelastic outcome of
-///   the two along `n` (`resolveBodyCollision`, restitution 0, masses from the bodies), applied
-///   only while the pair approaches along `n` (relative normal velocity below 0), else left
-///   unchanged. Neither triggers: both exchange velocity along `n` at the lesser restitution of the
-///   two (`resolveBodyCollision`, likewise only while approaching along `n`). Then, if `hit_t > 0`,
-///   each is placed at its `hit_t` position (a point on the path `stepProjectile` already checked
-///   against terrain, structures and map edges) with its new velocity and is not advanced further
-///   this tick, so a fast pair meets and rebounds instead of passing through; if `hit_t == 0`
-///   (overlapping at tick start) each keeps the position it holds when this pair is resolved. No
-///   round is ever moved back to its `prev_position` for a contact at tick start.
-///   Last, two non-triggering rounds whose resulting positions overlap are pushed apart by half
-///   the overlap each along the line between their centres, `+z` for the lower index (and `-z`
-///   for the other) when the centres coincide within 1e-6 mm.
+///   the two along `n` (`resolveBodyCollision`, restitution 0, masses `weapon::roundMass` of each
+///   round's weapon), applied only while the pair approaches along `n` (relative normal velocity
+///   below 0), else left unchanged. Neither triggers: both exchange velocity along `n` at the
+///   lesser restitution of the two (`resolveBodyCollision`, likewise only while approaching along
+///   `n`). Then, if `hit_t > 0`, each is placed at its `hit_t` position (a point on the path
+///   `stepProjectile` already checked against terrain, structures and map edges) with its new
+///   velocity and is not advanced further this tick, so a fast pair meets and rebounds instead of
+///   passing through; if `hit_t == 0` (overlapping at tick start) each keeps the position it holds
+///   when this pair is resolved. No round is ever moved back to its `prev_position` for a contact
+///   at tick start. Last, two non-triggering rounds whose resulting positions overlap are pushed
+///   apart by half the overlap each along the line between their centres, `+z` for the lower index
+///   (and `-z` for the other) when the centres coincide within 1e-6 mm.
 /// \detail Flag rounds in the pair pass. A flag round (body `k_flag`) meets another round through
 ///   `sweptSphereFlagHit` (physics/flag_hit_volume.hpp; the other round's `prev_position` ->
 ///   position segment and radius, the flag's pole base = its centre - (0, 0, r) at
