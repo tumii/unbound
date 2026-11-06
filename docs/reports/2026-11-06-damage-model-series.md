@@ -8,7 +8,6 @@ Plans: `PLAN-damage-model-1-blasts` first; later parts as the developer marks th
 
 - D1 Plans of the series run strictly in sequence (each re-pins the kernel hash and builds on the previous part's constants), no second lane.
 - D2 Part 1 changes balance values only; nothing a player sees changes shape (the loadout panel's numbers follow the tables), so it runs without an art critic. Its visible checks are P-WPN-63 and P-MOV-24.
-
 - D3 `PLAN-damage-model-1-blasts.md` is trimmed to its "Out of scope / follow-ups" section with `Status: done` instead of deleted: part 2 and the planner handover cite it. Delete it when every part exists as a plan.
 
 ## Open points
@@ -30,3 +29,19 @@ MERGED e676f12, 607 unit + 2 smoke tests green; kernel hash 0x036f5fc9f508a1c8.
 - worktree and branch: removed; journals deleted.
 
 Nits: the boom blaster smoke test accepts a per-event range (exact rule covered by unit tests); the formatter split the loadout impulse string at "a "; plan steps 1 and 2 were not rerun in isolation by the reviewer.
+
+### PLAN-damage-model-2-round-masses
+
+A round's mass is now per weapon (`roundMass`): bullets 0.04 kg, disc and shuriken rounds 4/5/6 kg by size; direct hits, the round pair pass and blast pushes on free rounds read it. Mergeable at the first review with nits only; the tester's one allowlist line went to the coder before review. Not photographed (no visual change).
+
+MERGED 9e57e04, 609 unit + 2 smoke tests green; kernel hash 0x7a0520dae15194a9.
+
+- STATUS: touched: Current versions (kernel hash), Simulation core (round mass).
+- issues: touched: `nit-26-09-19-09` item (c) closed.
+- PLAYTEST: touched: P-WPN-64 added, P-WPN-08 per-hit nudge.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `round_mass` in `//unbound/common:weapon`'s extensions.
+- plan file: deleted.
+- worktree and branch: removed (an empty mount point may remain under `.claude/worktrees/`); journals deleted.
+
+Nits: `bodyMass` / `body_at_launch` test helpers now return round mass; the smoke tolerance of 1 mm/s does not cover per-component rounding (told the planner); two flag tests compute the bullet mass from the body, equal today.
