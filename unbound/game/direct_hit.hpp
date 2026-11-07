@@ -82,6 +82,7 @@ inline constexpr suit::SuitType k_nominal_target_suit = suit::SuitType::k_light;
 ///   suit::describe(k_nominal_target_suit).mass, launch speed of w)`. 0 for a row that launches
 ///   nothing and has no yield.
 /// \pre `w` valid. Pure, constexpr.
+/// \todo ISSUE 26-11-07-00 Decide: the ball launcher's nominal direct hit describes a stopping hit
 [[nodiscard]] constexpr double nominalDirectHitDemand(weapon::WeaponType w) {
     return directHitDemand(w, suit::describe(k_nominal_target_suit).mass,
                            Speed{weapon::describe(w).launch_speed});
