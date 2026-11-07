@@ -193,6 +193,8 @@ FireTick takeFire(PlayerState const& prev, PlayerInputState const& input, bool h
     fire_gate.spun_up = new_spin >= spinup;
     fire_gate.energy_covers =
         prev.live.vitals.energy - *late_energy_spent >= weapon::fireEnergyCost(new_current_weapon);
+    fire_gate.fires_rounds =
+        weapon::projectile(new_current_weapon) != weapon::ProjectileType::k_none;
     bool const fire_requested =
         authored.applying()
             ? authored.forInTime(

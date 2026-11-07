@@ -602,5 +602,40 @@ TEST(TakeFireTest, LateFireCountsItsEnergyAndShortEnergyRefuses) {
     EXPECT_EQ(runHand(prev, PlayerInputState{}, &fire).fire.fired_weapon, WeaponType::k_none);
 }
 
+// --- takeFire: only a weapon that fires rounds fires ---
+
+TEST(TakeFireTest, TheCurrentMeleeSlotRecordsNoFireOnEitherStep) {
+    PlayerState const prev = equipped(0);
+    ASSERT_EQ(prev.spawn.loadout.weapons[0], WeaponType::k_sword);
+    HandRun const decided = runHand(prev, pressFire(), nullptr);
+    EXPECT_FALSE(decided.fire.requested);
+    EXPECT_EQ(decided.fire.fired_weapon, WeaponType::k_none);
+    std::vector<AgentAction> const in_time{action(ActionKind::k_fire, k_now_ns, 0, 1)};
+    HandRun const applied = runHand(prev, PlayerInputState{}, &in_time);
+    EXPECT_FALSE(applied.fire.requested);
+    EXPECT_EQ(applied.fire.fired_weapon, WeaponType::k_none);
+}
+
+TEST(TakeFireTest, AnEmptyCurrentSlotRecordsNoFireOnEitherStep) {
+    PlayerState const prev = equipped(k_empty_slot);
+    HandRun const decided = runHand(prev, pressFire(), nullptr);
+    EXPECT_FALSE(decided.fire.requested);
+    EXPECT_EQ(decided.fire.fired_weapon, WeaponType::k_none);
+    std::vector<AgentAction> const in_time{action(ActionKind::k_fire, k_now_ns, k_empty_slot, 1)};
+    HandRun const applied = runHand(prev, PlayerInputState{}, &in_time);
+    EXPECT_FALSE(applied.fire.requested);
+    EXPECT_EQ(applied.fire.fired_weapon, WeaponType::k_none);
+}
+
+TEST(TakeFireTest, ADiscLauncherFiresWithTheBucklerUp) {
+    PlayerState prev = equipped(k_auto_slot, WeaponType::k_disc_launcher_s);
+    prev.spawn.loadout.weapons[0] = WeaponType::k_buckler;
+    prev.live.melee.deployed = true;
+    prev.live.melee.deployed_at = tickFromNanos(k_now_ns - 10 * k_physics_tick_ns);
+    HandRun const r = runHand(prev, pressFire(), nullptr);
+    EXPECT_TRUE(r.fire.requested);
+    EXPECT_EQ(r.fire.fired_weapon, WeaponType::k_disc_launcher_s);
+}
+
 }  // namespace
 }  // namespace unbound

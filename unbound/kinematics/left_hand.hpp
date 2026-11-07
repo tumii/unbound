@@ -5,10 +5,12 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/buckler.hpp"
 #include "unbound/state/agent.hpp"
 
-// Whether an agent's left hand is busy (the speed lance, a melee swing, a slot switch's draw, a
-// side-arm reload), so it cannot point the wrist laser. Pure functions of the state and a tick.
+// Whether an agent's left hand is busy (the speed lance, the buckler, a melee swing, a slot
+// switch's draw, a side-arm reload), so it cannot point the wrist laser. Pure functions of the
+// state and a tick.
 namespace unbound {
 
 /// \brief Whether `state`'s speed lance is held out: `state.live.melee.deployed` and the melee
@@ -66,7 +68,8 @@ namespace unbound {
 }
 
 /// \brief Whether `state`'s left hand is busy at `now` and cannot point the wrist laser:
-///   `speedLanceOut(state)` OR `state.live.melee.swing_remaining_ns > 0` (a melee swing out, any
+///   `speedLanceOut(state)` OR `bucklerUp(state)` (kinematics/buckler.hpp) OR
+///   `state.live.melee.swing_remaining_ns > 0` (a melee swing out, any
 ///   melee weapon, also after the slot was switched away from melee) OR
 ///   `slotSwitchInProgress(state, now)` OR `leftHandReloading(state, now)`.
 /// \detail Read by `laserWanted` (kinematics/wrist_laser.hpp), so a busy hand stops the laser's
@@ -74,8 +77,9 @@ namespace unbound {
 ///   the suit beyond the switch duration, and of the look flags. Pure.
 /// \pre as `slotSwitchInProgress`.
 [[nodiscard]] inline bool leftHandBusy(PlayerState const& state, TickPoint now) {
-    return speedLanceOut(state) || state.live.melee.swing_remaining_ns > 0 * ns ||
-           slotSwitchInProgress(state, now) || leftHandReloading(state, now);
+    return speedLanceOut(state) || bucklerUp(state) ||
+           state.live.melee.swing_remaining_ns > 0 * ns || slotSwitchInProgress(state, now) ||
+           leftHandReloading(state, now);
 }
 
 }  // namespace unbound

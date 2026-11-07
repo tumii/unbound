@@ -45,10 +45,23 @@ inline constexpr ExactSpeed k_action_shooter_velocity_tolerance = 20'000 * (mm /
 ///   weapon is not `k_none` and that is not `prev.live.slots.current`.
 [[nodiscard]] bool slotSwitchGate(PlayerState const& prev, std::uint8_t slot);
 
-/// \brief The melee gate: the melee cooldown, already decayed by this tick, is at or below 0 and
-///   the START-of-tick energy covers the melee weapon's `energy_cost` (0 for the blade).
+/// \brief The buckler's deploy gate: true when the melee slot's weapon is not `k_buckler`, at any
+///   `energy`; for the buckler, `energy > 0 && !leftHandReloading(prev, now)`
+///   (kinematics/left_hand.hpp), with `energy` the START-of-tick pool less what this tick's late
+///   actions already spent.
+/// \detail ANDed into `meleeGate` and into `takeMelee`'s late admission, so a buckler is never
+///   raised from an empty pool or during a side-arm magazine change or shotgun break of the
+///   current slot. A reload timer on a slot other than the current one, or a slot switch in
+///   progress, does not refuse it (`leftHandReloading` is false there). Pure.
+/// \pre as `leftHandReloading`.
+[[nodiscard]] bool bucklerDeployGate(PlayerState const& prev, std::int32_t energy, TickPoint now);
+
+/// \brief The melee gate: the melee cooldown, already decayed by this tick, is at or below 0, the
+///   START-of-tick energy covers the melee weapon's `energy_cost` (0 for the blade), and
+///   `bucklerDeployGate(prev, prev.live.vitals.energy, now)`.
 /// \todo ISSUE 26-09-29-10 Melee swing during a weapon switch overrides outgoing left-hand hold
-[[nodiscard]] bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown);
+[[nodiscard]] bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown,
+                             TickPoint now);
 
 /// \brief Everything the fire gate reads besides the request itself, computed by step() before it.
 struct FireGateInputs {
@@ -62,12 +75,16 @@ struct FireGateInputs {
     /// least `weapon::fireEnergyCost` of the slot's weapon (0 for every weapon without a
     /// `weapon::Shockwave` row, so always true there).
     bool energy_covers = true;
+    /// The slot's weapon fires rounds (`weapon::projectile(w) != k_none`); false for an empty
+    /// slot and every melee weapon.
+    bool fires_rounds = true;
 };
 
 /// \brief The fire gate (the request itself -- the held level for an automatic weapon, the press
 ///   edge otherwise, or an authored `k_fire` -- is the caller's): no melee lock, not an
 ///   overcharge-blocked arm slot, cooldown at or below 0, railgun ammo, magazine can fire, spun
-///   up (`spun_up`) and the energy covering the shot (`energy_covers`).
+///   up (`spun_up`), the energy covering the shot (`energy_covers`) and the weapon firing rounds
+///   (`fires_rounds`).
 [[nodiscard]] bool fireGate(FireGateInputs const& inputs);
 
 /// \brief The grapple-cut gate: `prev.live.arm.item == k_grapple` and `prev.live.grapple.phase`

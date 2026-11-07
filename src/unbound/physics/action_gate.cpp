@@ -10,6 +10,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/left_hand.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound {
@@ -197,17 +198,26 @@ bool slotSwitchGate(PlayerState const& prev, std::uint8_t slot) {
            prev.spawn.loadout.weapons[slot] != weapon::WeaponType::k_none;
 }
 
-bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown) {
+bool bucklerDeployGate(PlayerState const& prev, std::int32_t energy, TickPoint now) {
+    if (prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] !=
+        weapon::WeaponType::k_buckler) {
+        return true;
+    }
+    return energy > 0 && !leftHandReloading(prev, now);
+}
+
+bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown, TickPoint now) {
     weapon::WeaponType const melee_weapon =
         prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     return decayed_melee_cooldown <= 0 * ns &&
-           prev.live.vitals.energy >= meleeOf(melee_weapon).energy_cost;
+           prev.live.vitals.energy >= meleeOf(melee_weapon).energy_cost &&
+           bucklerDeployGate(prev, prev.live.vitals.energy, now);
 }
 
 bool fireGate(FireGateInputs const& inputs) {
     return !inputs.melee_locks_weapons && !inputs.arm_slot_overcharge_blocked &&
            inputs.slot_cooldown <= 0 * ns && inputs.railgun_has_ammo && inputs.magazine_can_fire &&
-           inputs.spun_up && inputs.energy_covers;
+           inputs.spun_up && inputs.energy_covers && inputs.fires_rounds;
 }
 
 bool grappleCutGate(PlayerState const& prev) {

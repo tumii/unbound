@@ -167,7 +167,12 @@ struct AgentStep {
 ///   across ticks). Jump: `takeJumps`, `applyJumps` (`grounded` as in the ski field's step 3
 ///   below, whether or not the body is jetting this tick). Dash: `takeDashes`, `applyDashes`. Hand
 ///   weapons: `takeSlotSwitch`, `decaySlotCooldowns`, `takeMagazines`, `takeFire`
-///   (hand_weapons.hpp); melee: `takeMelee` (melee_step.hpp). Energy and
+///   (hand_weapons.hpp); melee: `takeMelee` (melee_step.hpp). Buckler: after the melee phase,
+///   while the melee slot's `k_buckler` is deployed with `deployed_at` set, the passive drain
+///   `bucklerDrainSince(e) - bucklerDrainSince(e - k_physics_tick)` (game/buckler.hpp,
+///   `e = now - deployed_at`) leaves the pool, floored at 0 (0 on the commit tick). After the step,
+///   a buckler that is up (`bucklerUp`, kinematics/buckler.hpp) retracts (`deployed` false,
+///   `deployed_at` kept) when the pool is 0 or `leftHandReloading(out, now)`. Energy and
 ///   shield: `stepEnergy`, `stepShield`, `overchargeAfter` (vitals_step.hpp). Arm and grapple:
 ///   `refillPouch`, `takeArm`, `carriedGrapple` (arm_step.hpp). A body with
 ///   `prev. spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged,
