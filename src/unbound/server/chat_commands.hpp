@@ -104,8 +104,9 @@ inline constexpr std::array<std::string_view, 14> k_chat_command_help = {
 ///     args ignored) through matchMapNames over `all_map_names`: unique: ChangeMapCommand{name}
 ///     and "changing map to <name>"; several: "matches: a, b, c" (same split, no command); none:
 ///     "no map matches '<needle>'".
-///   - "mode": no command, ever; args ignored: "mode: <mode>; modes: " + every modeName in enum
-///     order joined by ", " (same split).
+///   - "mode": no command, ever; args ignored: "mode: <mode>; modes: " + every offered mode's
+///     modeName (`isOfferedMode`, unbound/game/offered_modes.hpp) in enum order joined by ", "
+///     (same split). <mode> is the running mode's name even when it is not offered.
 ///   - "record": no args: "recording (<low|high>)" while `recording` is set, else "not
 ///     recording". "start" (case-insensitive) with at most one more arg, which must parse with
 ///     replay::parseFidelity: while recording, "already recording (<f>)" (<f> the running
@@ -128,10 +129,11 @@ inline constexpr std::array<std::string_view, 14> k_chat_command_help = {
 ///       ChangeMapCommand{name} and "changing map to <name>"; several: "matches: a, b, c" (same
 ///       split, no command); none: "no map matches '<needle>'".
 ///     - "mode": no needle: "usage: /force mode <mode>". Else the needle args[1] (later args
-///       ignored) through matchMapNames over the nine modeNames: unique: SetModeCommand and
-///       "changing mode to <name>", except slice_wars when !map_hosts_slice_wars, which replies
-///       "slice_wars needs a slice-wars map" and no command; several: "matches: a, b" (same
-///       split); none: "no mode matches '<needle>'". Choosing the current mode is allowed.
+///       ignored) through matchMapNames over the offered modes' names: unique: SetModeCommand and
+///       "changing mode to <name>" (slice_wars, only once it is offered: refused with
+///       "slice_wars needs a slice-wars map" when !map_hosts_slice_wars); several: "matches: a, b"
+///       (same split); none (a hidden mode's name included): "no mode matches '<needle>'". Choosing
+///       the current mode is allowed.
 ///     - "restart": RestartCommand and "restarting the match"; later args ignored.
 ///     - "ready" (a reserved first word like map/mode/restart/bot; later args ignored): phase !=
 ///       k_warmup: "ready is only in warmup", no command. Else ForceReadyCommand{context.sender}
@@ -167,11 +169,12 @@ inline constexpr std::array<std::string_view, 14> k_chat_command_help = {
 ///     "move <name> to <TEAM>" (<name> the chosen player's name). Otherwise the map form: more
 ///     than 2 args: "usage: /vote <map> [<mode>]". args[0] through matchMapNames over
 ///     `map_names`: several: "matches: …" (as /force map), none: "no map matches '<needle>'".
-///     args[1], when given, through matchMapNames over the nine modeNames: several: "matches:
-///     …", none: "no mode matches '<needle>'"; slice_wars (whatever map_hosts_slice_wars says):
-///     "slice_wars cannot be voted; use /force mode". Accepted: CallVoteCommand{context.sender,
-///     ChangeMapCommand{stem, mode}, "map <stem> (<mode name>)"} and no lines, `mode` unset when
-///     args[1] is absent or names the current mode (the question then names the current mode).
+///     args[1], when given, through matchMapNames over the offered modes' names: several:
+///     "matches: …", none (a hidden mode's name included): "no mode matches '<needle>'";
+///     slice_wars, only once it is offered: "slice_wars cannot be voted; use /force mode".
+///     Accepted: CallVoteCommand{context.sender, ChangeMapCommand{stem, mode}, "map <stem> (<mode
+///     name>)"} and no lines, `mode` unset when args[1] is absent or names the current mode (the
+///     question then names the current mode).
 ///   - "y", "yes": CastVoteCommand{context.sender, true}; "n", "no":
 ///     CastVoteCommand{context.sender, false}; args ignored; no lines.
 ///   - anything else, including "": "unknown command /<name>; see /help" (the name as parsed,

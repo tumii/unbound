@@ -7,6 +7,7 @@
 
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/game/offered_modes.hpp"
 
 namespace unbound {
 
@@ -135,11 +136,23 @@ CommandReply runDevTestMap(ChatCommand const& command, CommandContext const& con
     return CommandReply{joinNamesIntoLines("matches: ", matches), std::nullopt};
 }
 
-CommandReply runMode(CommandContext const& context) {
+/**
+ * \brief The modeName of every mode `isOfferedMode` accepts, in enum order.
+ * \return The names `/mode` lists and `/force mode` and `/vote` match against; hidden modes are
+ *         absent.
+ */
+std::vector<std::string> offeredModeNames() {
     std::vector<std::string> names;
-    for (ModeKind const kind : k_all_mode_kinds) names.emplace_back(modeName(kind));
-    return CommandReply{joinNamesIntoLines("mode: " + modeLabel(context) + "; modes: ", names),
-                        std::nullopt};
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (isOfferedMode(kind)) names.emplace_back(modeName(kind));
+    }
+    return names;
+}
+
+CommandReply runMode(CommandContext const& context) {
+    return CommandReply{
+        joinNamesIntoLines("mode: " + modeLabel(context) + "; modes: ", offeredModeNames()),
+        std::nullopt};
 }
 
 CommandReply runHelp() {
@@ -169,8 +182,7 @@ CommandReply runForceMap(std::vector<std::string> const& args, CommandContext co
 
 CommandReply runForceMode(std::vector<std::string> const& args, CommandContext const& context) {
     if (args.size() < 2) return refusal("usage: /force mode <mode>");
-    std::vector<std::string> names;
-    for (ModeKind const kind : k_all_mode_kinds) names.emplace_back(modeName(kind));
+    std::vector<std::string> const names = offeredModeNames();
     std::string const& needle = args[1];
     std::vector<std::string> const matches = matchMapNames(names, needle);
     if (matches.empty()) return refusal("no mode matches '" + needle + "'");
@@ -307,9 +319,7 @@ CommandReply runVoteMap(std::vector<std::string> const& args, CommandContext con
     if (maps.size() > 1) return CommandReply{joinNamesIntoLines("matches: ", maps), {}};
     std::optional<ModeKind> mode;
     if (args.size() == 2) {
-        std::vector<std::string> names;
-        for (ModeKind const kind : k_all_mode_kinds) names.emplace_back(modeName(kind));
-        std::vector<std::string> const modes = matchMapNames(names, args[1]);
+        std::vector<std::string> const modes = matchMapNames(offeredModeNames(), args[1]);
         if (modes.empty()) return refusal("no mode matches '" + args[1] + "'");
         if (modes.size() > 1) return CommandReply{joinNamesIntoLines("matches: ", modes), {}};
         ModeKind const kind = modeKindFromName(modes.front()).value_or(ModeKind::k_roam);
