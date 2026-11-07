@@ -1,6 +1,6 @@
 # PLAN-damage-model-4-probe-5: the approach field stops at the safe closing speed
 
-Status: ready
+Status: done (round 5 measured on branch `worktree-agent-a64e02b4157daf43d`, head `846b6a8`; branch kept until plan 4b is ready)
 Pair: normal
 Backlog source: the damage model series (`PLAN-damage-model-handover.md`, part 4), probe rounds 1-4 (`tools/course_dims/probe_results/part4.txt` on the probe branch).
 Concept sources: none.
