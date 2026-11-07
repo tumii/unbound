@@ -4,6 +4,7 @@
 // energy.
 
 #include <cstdint>
+#include <optional>
 
 #include "src/unbound/physics/authored_actions.hpp"
 #include "unbound/common/units.hpp"
@@ -28,6 +29,8 @@ struct MeleeTick {
     bool commits = false;
     /// The hold-to-deploy weapon is out after this tick.
     bool deployed = false;
+    /// `melee.deployed_at` after this tick.
+    std::optional<TickPoint> deployed_at;
     /// A swing is out or the weapon is deployed: the hand's fire and the arm's launch are locked.
     bool locks_weapons = false;
 };
@@ -66,12 +69,18 @@ struct MeleeTick {
 ///   is never deployed. A held key never re-deploys by itself: the next deploy needs a new press
 ///   after the cooldown. A landing hit retracts it (`resolveSpeedLanceHits`). `locks_weapons` is
 ///   `swing > 0 || deployed`, the commit tick included.
+///   Deploy tick: `deployed_at` starts from `prev.live.melee.deployed_at`. When `holdsToDeploy(w)`,
+///   every admitted commit overwrites it in admission order: a deciding commit with `now`, a late
+///   `k_melee_swing` with `now - authored.lagOf(&action)` (the action's own tick), an in-time one
+///   with `now`; the last admitted one wins. A refused press or action, a swung weapon's commit,
+///   a held level and a retract leave it unchanged.
 ///   Energy: after the commit decisions each committed swing (late or in time) pays
 ///   `energy_cost` out of `*energy`, re-clamped to `[0, suit energy]` each time (nothing when the
 ///   cost is 0), whether or not it hits. Overcharge does not block a melee commit. Takes and
 ///   admits on `authored`.
 [[nodiscard]] MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool held,
-                                  std::uint8_t current_slot, AuthoredActions& authored,
-                                  std::int32_t* late_energy_spent, std::int32_t* energy);
+                                  std::uint8_t current_slot, TickPoint now,
+                                  AuthoredActions& authored, std::int32_t* late_energy_spent,
+                                  std::int32_t* energy);
 
 }  // namespace unbound

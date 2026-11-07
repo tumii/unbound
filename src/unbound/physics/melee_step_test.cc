@@ -52,7 +52,8 @@ MeleeRun run(PlayerState const& prev, PlayerInputState const& input,
     AuthoredActions authored(actions, k_now, k_id);
     MeleeRun r;
     r.energy = prev.live.vitals.energy;
-    r.tick = takeMelee(prev, input, held, current, authored, &r.late_energy_spent, &r.energy);
+    r.tick =
+        takeMelee(prev, input, held, current, k_now, authored, &r.late_energy_spent, &r.energy);
     return r;
 }
 

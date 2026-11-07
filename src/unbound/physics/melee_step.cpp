@@ -13,7 +13,7 @@
 namespace unbound {
 
 MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool held,
-                    std::uint8_t current_slot, AuthoredActions& authored,
+                    std::uint8_t current_slot, TickPoint now, AuthoredActions& authored,
                     std::int32_t* late_energy_spent, std::int32_t* energy) {
     suit::SuitDescription const& suit_row = suit::describe(prev.spawn.suit_type);
     NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
@@ -36,6 +36,7 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
     NanosecondI64 new_melee_cooldown = decayed_melee_cooldown;
     std::uint16_t new_melee_swing_yaw = prev.live.melee.swing_yaw;
     std::int16_t new_melee_swing_pitch = prev.live.melee.swing_pitch;
+    std::optional<TickPoint> new_melee_deployed_at = prev.live.melee.deployed_at;
     int swings = 0;
     if (authored.applying()) {
         swings = authored.forKind(
@@ -53,6 +54,9 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
                     std::max<NanosecondI64>(new_melee_cooldown, meleeCooldown(melee_weapon) - lag);
                 new_melee_swing_yaw = late_swing.basis.yaw;
                 new_melee_swing_pitch = late_swing.basis.pitch;
+                if (melee_holds_to_deploy) {
+                    new_melee_deployed_at = now - lag;
+                }
             },
             [&](AgentAction const&) {
                 return !held &&
@@ -64,12 +68,18 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
                 new_melee_cooldown = meleeCooldown(melee_weapon);
                 new_melee_swing_yaw = in_time_swing.basis.yaw;
                 new_melee_swing_pitch = in_time_swing.basis.pitch;
+                if (melee_holds_to_deploy) {
+                    new_melee_deployed_at = now;
+                }
             });
     } else if (melee_wants_to_swing && meleeGate(prev, decayed_melee_cooldown)) {
         new_melee_swing = melee_swing_length;
         new_melee_cooldown = meleeCooldown(melee_weapon);
         new_melee_swing_yaw = input.controls.view_yaw;
         new_melee_swing_pitch = input.controls.view_pitch;
+        if (melee_holds_to_deploy) {
+            new_melee_deployed_at = now;
+        }
         swings = 1;
     }
     bool const melee_commits = swings > 0;
@@ -92,6 +102,7 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
     melee.swings = swings;
     melee.commits = melee_commits;
     melee.deployed = new_melee_deployed;
+    melee.deployed_at = new_melee_deployed_at;
     melee.locks_weapons = melee_locks_other_weapons;
     return melee;
 }
