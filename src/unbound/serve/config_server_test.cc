@@ -37,6 +37,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -3110,6 +3111,157 @@ TEST(ConfigServerModelViewTest, SmokePostThenFetchTheRenderedPng) {
             EXPECT_NE(fetched->find("image/png"), std::string::npos) << *fetched;
             EXPECT_EQ(responseBody(*fetched), one_pixel);
         });
+}
+
+// --- GET /maps and mapListJson -------------------------------------------------------------
+
+// The JSON strings of a {"maps":[...]} body, decoded (\" and \\ unescaped); nullopt when the
+// body is not exactly that shape.
+std::optional<std::vector<std::string>> decodeMapList(std::string const& body) {
+    std::string_view const prefix = R"({"maps":[)";
+    if (!body.starts_with(prefix)) return std::nullopt;
+    std::vector<std::string> stems;
+    std::size_t i = prefix.size();
+    if (i < body.size() && body[i] == ']') {
+        if (body.substr(i) != "]}") return std::nullopt;
+        return stems;
+    }
+    for (;;) {
+        if (i >= body.size() || body[i] != '"') return std::nullopt;
+        ++i;
+        std::string stem;
+        while (i < body.size() && body[i] != '"') {
+            if (body[i] == '\\') {
+                ++i;
+                if (i >= body.size() || (body[i] != '"' && body[i] != '\\')) return std::nullopt;
+            }
+            stem += body[i++];
+        }
+        if (i >= body.size()) return std::nullopt;
+        ++i;
+        stems.push_back(stem);
+        if (i < body.size() && body[i] == ',') {
+            ++i;
+            continue;
+        }
+        if (body.substr(i) != "]}") return std::nullopt;
+        return stems;
+    }
+}
+
+MapCatalog catalogOf(std::vector<std::string> all, std::vector<std::string> const& internal) {
+    return makeMapCatalog(std::move(all), internal);
+}
+
+TEST(MapListJsonTest, AnEmptyListedGivesAnEmptyArray) {
+    EXPECT_EQ(mapListJson(MapCatalog{}), R"({"maps":[]})");
+    EXPECT_EQ(mapListJson(catalogOf({"lab"}, {"lab"})), R"({"maps":[]})");
+}
+
+TEST(MapListJsonTest, OneStemIsListed) {
+    auto const stems = decodeMapList(mapListJson(catalogOf({"drop"}, {})));
+    ASSERT_TRUE(stems.has_value());
+    EXPECT_EQ(*stems, std::vector<std::string>{"drop"});
+}
+
+TEST(MapListJsonTest, SeveralStemsKeepCatalogueOrder) {
+    MapCatalog const catalog = catalogOf({"zeta", "alpha", "mid"}, {});
+    auto const stems = decodeMapList(mapListJson(catalog));
+    ASSERT_TRUE(stems.has_value());
+    EXPECT_EQ(*stems, catalog.listed);
+}
+
+TEST(MapListJsonTest, AnInternalStemIsAbsent) {
+    MapCatalog const catalog = catalogOf({"drop", "lab", "ring"}, {"lab"});
+    ASSERT_EQ(catalog.all.size(), 3U);
+    auto const stems = decodeMapList(mapListJson(catalog));
+    ASSERT_TRUE(stems.has_value());
+    EXPECT_EQ(*stems, (std::vector<std::string>{"drop", "ring"}));
+}
+
+TEST(MapListJsonTest, QuoteAndBackslashAreEscapedAndReadBackEqual) {
+    MapCatalog const catalog = catalogOf({R"(a"b)", R"(c\d)"}, {});
+    auto const stems = decodeMapList(mapListJson(catalog));
+    ASSERT_TRUE(stems.has_value()) << mapListJson(catalog);
+    EXPECT_EQ(*stems, catalog.listed);
+}
+
+// A fresh maps dir with one flat-floor map per stem, plus internal_maps.txt when a manifest is
+// given.
+std::string mapsDirWith(std::string const& name, std::vector<std::string> const& stems,
+                        std::optional<std::string> const& internal_manifest) {
+    std::string const dir = tempConfigDir(name.c_str());
+    std::filesystem::create_directories(dir);
+    for (std::string const& stem : stems) saveMap(flatFloor(), dir + "/" + stem + ".fpsmap");
+    if (internal_manifest.has_value()) {
+        std::ofstream(dir + "/" + std::string(k_internal_maps_file_name)) << *internal_manifest;
+    }
+    return dir;
+}
+
+std::optional<std::vector<std::string>> getMaps(std::uint16_t port, std::string* raw = nullptr) {
+    auto const response = httpRequest(port, "GET", "/maps");
+    if (!response.has_value()) return std::nullopt;
+    if (raw != nullptr) *raw = *response;
+    return decodeMapList(responseBody(response));
+}
+
+TEST(MapsRouteTest, WithoutAManifestEveryStemIsListed) {
+    ReplayDirs dirs = replayDirs("maps_route_no_manifest");
+    dirs.maps = mapsDirWith("maps_route_no_manifest_m", {"beta", "alpha", "gamma"}, std::nullopt);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string raw;
+        auto const stems = getMaps(port, &raw);
+        EXPECT_TRUE(hasStatus(raw, "200")) << raw;
+        EXPECT_NE(raw.find("application/json"), std::string::npos) << raw;
+        ASSERT_TRUE(stems.has_value()) << raw;
+        EXPECT_EQ(*stems, (std::vector<std::string>{"alpha", "beta", "gamma"}));
+    });
+}
+
+TEST(MapsRouteTest, StemsNamedInTheManifestAreMissing) {
+    ReplayDirs dirs = replayDirs("maps_route_manifest");
+    dirs.maps = mapsDirWith("maps_route_manifest_m", {"beta", "alpha", "gamma", "lab"},
+                            std::string("lab\n# test only\ngamma\n"));
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string raw;
+        auto const stems = getMaps(port, &raw);
+        ASSERT_TRUE(stems.has_value()) << raw;
+        EXPECT_EQ(*stems, (std::vector<std::string>{"alpha", "beta"}));
+    });
+}
+
+TEST(MapsRouteTest, AMissingMapsDirAnswersAnEmptyListWith200) {
+    ReplayDirs dirs = replayDirs("maps_route_missing");
+    dirs.maps += "/does_not_exist";
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/maps");
+        ASSERT_TRUE(response.has_value());
+        EXPECT_TRUE(hasStatus(*response, "200")) << *response;
+        EXPECT_EQ(responseBody(response), R"({"maps":[]})");
+    });
+}
+
+// Smoke: the host tab's flow -- list the maps, read the schema, and every offered
+// "maps/<stem>.fpsmap" is a map_path the server domain accepts without warning.
+TEST(MapsRouteTest, SmokeEveryListedStemIsAnAcceptedMapPath) {
+    ReplayDirs dirs = replayDirs("maps_route_smoke");
+    dirs.maps = mapsDirWith("maps_route_smoke_m", {"drop", "ring", "lab"}, std::string("lab\n"));
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        auto const stems = getMaps(port);
+        ASSERT_TRUE(stems.has_value());
+        EXPECT_FALSE(stems->empty());
+        std::string const schema = responseBody(httpRequest(port, "GET", "/schema"));
+        EXPECT_NE(schema.find("\"map_path\""), std::string::npos);
+        for (std::string const& stem : *stems) {
+            std::string const value = "maps/" + stem + ".fpsmap";
+            DomainParseResult const parsed =
+                parseGameConfigDomain(ConfigSection::k_server, "map_path = " + value + "\n");
+            EXPECT_TRUE(parsed.ok()) << stem;
+            EXPECT_TRUE(parsed.warnings.empty()) << stem;
+            EXPECT_EQ(parsed.config.map_path, value);
+        }
+    });
 }
 
 }  // namespace

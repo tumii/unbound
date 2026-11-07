@@ -1269,6 +1269,17 @@ std::optional<std::string> readModelViewPng(ModelViewState const& state) {
 
 }  // namespace
 
+std::string mapListJson(MapCatalog const& catalog) {
+    std::ostringstream out;
+    out << "{\"maps\":[";
+    for (std::size_t i = 0; i < catalog.listed.size(); ++i) {
+        if (i != 0) out << ",";
+        out << jsonString(catalog.listed[i]);
+    }
+    out << "]}";
+    return out.str();
+}
+
 bool isReplayFileName(std::string_view name) {
     constexpr std::string_view k_suffix = ".ubreplay";
     if (name.size() <= k_suffix.size() || !name.ends_with(k_suffix)) return false;
@@ -1339,6 +1350,10 @@ void ConfigServer::servePanel(std::string const& config_dir,
             respond(fd, "200 OK", "application/json", configsJson(config_dir));
         } else if (request.method == "GET" && request.target == "/crosshairs") {
             respond(fd, "200 OK", "application/json", crosshairsJson(config_dir));
+        } else if (request.method == "GET" && request.target == "/maps") {
+            respond(fd, "200 OK", "application/json",
+                    mapListJson(discoverMapCatalog(
+                        maps_dir.empty() ? platform::resolveRuntimePath("maps") : maps_dir)));
         } else if (request.method == "GET" && request.target == "/crosshair_selectors") {
             respond(fd, "200 OK", "application/json", crosshairSelectorsJson());
         } else if (request.method == "GET" && request.target == "/loadout_tables") {

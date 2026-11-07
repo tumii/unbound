@@ -1063,6 +1063,7 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "color_enemy_effect_percent",
         "color_enemy_projectile",
         "color_enemy_projectile_percent",
+        "server_clamp",
     };
     std::set<std::string_view> advanced;
     for (FieldDescriptor const& field : fieldDescriptors()) {
