@@ -303,5 +303,90 @@ TEST(NominalDirectHitTest, IsTheBounceForARowThatAlwaysBounces) {
     }
 }
 
+// --- alwaysBouncesOffAgents ------------------------------------------------------------------
+
+TEST(AlwaysBouncesOffAgentsTest, IsTrueExactlyForBallBodiedRows) {
+    for (int i = 0; i < static_cast<int>(WeaponType::k_count); ++i) {
+        auto const w = static_cast<WeaponType>(i);
+        EXPECT_EQ(alwaysBouncesOffAgents(w),
+                  weapon::projectile(w) == weapon::ProjectileType::k_ball)
+            << i;
+    }
+}
+
+TEST(AlwaysBouncesOffAgentsTest, HoldsForTheBallLauncherAndNotForOtherClasses) {
+    EXPECT_TRUE(alwaysBouncesOffAgents(WeaponType::k_ball_launcher));
+    for (WeaponType const w :
+         {WeaponType::k_none, WeaponType::k_sword, WeaponType::k_grenade_bouncy_explosive,
+          WeaponType::k_disc_launcher_m}) {
+        EXPECT_FALSE(alwaysBouncesOffAgents(w)) << static_cast<int>(w);
+    }
+}
+
+TEST(AlwaysBouncesOffAgentsTest, IsUsableInAConstantExpression) {
+    static_assert(alwaysBouncesOffAgents(WeaponType::k_ball_launcher));
+    static_assert(!alwaysBouncesOffAgents(WeaponType::k_none));
+    SUCCEED();
+}
+
+// --- bounceContactDemand -----------------------------------------------------------------------
+
+TEST(BounceContactDemandTest, ZeroUpToTheSafeSpeedAndPositiveJustAbove) {
+    constexpr WeaponType k_w = WeaponType::k_ball_launcher;
+    EXPECT_EQ(bounceContactDemand(k_w, lightMass(), k_contact_safe_speed - k_one_mm_s), 0.0);
+    EXPECT_EQ(bounceContactDemand(k_w, lightMass(), k_contact_safe_speed), 0.0);
+    EXPECT_GT(bounceContactDemand(k_w, lightMass(), k_contact_safe_speed + k_one_mm_s), 0.0);
+}
+
+TEST(BounceContactDemandTest, IsTheContactWithTheBodysRestitutionAndNoYield) {
+    for (WeaponDescription const& row : weapon::k_weapons) {
+        if (weapon::roundMass(row.type) <= KilogramF64{}) continue;
+        double const e = weapon::describe(weapon::projectile(row.type)).restitution;
+        for (KilogramF64 const m : {lightMass(), suit::describe(suit::SuitType::k_heavy).mass}) {
+            for (Speed const v : {k_contact_safe_speed * 2.0, launchSpeed(row.type)}) {
+                EXPECT_DOUBLE_EQ(
+                    bounceContactDemand(row.type, m, v),
+                    contactHitpoints(reducedMass(weapon::roundMass(row.type), m), e, v))
+                    << row.name;
+            }
+        }
+    }
+}
+
+TEST(BounceContactHitpointsTest, IsTheRoundedDemandOverASweepOfSpeeds) {
+    for (WeaponType const w : {WeaponType::k_ball_launcher, WeaponType::k_mortar}) {
+        for (int i = 0; i <= 200; ++i) {
+            Speed const v = k_contact_safe_speed * (i / 50.0);
+            EXPECT_EQ(bounceContactHitpoints(w, lightMass(), v),
+                      rounded(bounceContactDemand(w, lightMass(), v)))
+                << static_cast<int>(w) << " step " << i;
+        }
+    }
+}
+
+TEST(BounceContactDemandTest, IsUsableInAConstantExpression) {
+    constexpr double k_d = bounceContactDemand(
+        WeaponType::k_ball_launcher, suit::describe(suit::SuitType::k_light).mass,
+        Speed{weapon::describe(WeaponType::k_ball_launcher).launch_speed});
+    EXPECT_EQ(k_d, bounceContactDemand(WeaponType::k_ball_launcher, lightMass(),
+                                     launchSpeed(WeaponType::k_ball_launcher)));
+}
+
+// --- nominal figures for the ball ----------------------------------------------------------------
+
+TEST(NominalDirectHitTest, TheBallLauncherIsTheContactWithItsRestitution) {
+    constexpr WeaponType k_w = WeaponType::k_ball_launcher;
+    ASSERT_TRUE(alwaysBouncesOffAgents(k_w));
+    KilogramF64 const m = suit::describe(k_nominal_target_suit).mass;
+    double const e = weapon::describe(weapon::projectile(k_w)).restitution;
+    Speed const v = launchSpeed(k_w);
+    EXPECT_DOUBLE_EQ(nominalDirectHitDemand(k_w), bounceContactDemand(k_w, m, v));
+    MomentumF64 const expected = contactImpulse(reducedMass(weapon::roundMass(k_w), m), e, v);
+    EXPECT_QUANTITY_EQ(expected, nominalDirectHitImpulse(k_w));
+    MomentumF64 const stopped = directImpactImpulse(k_w, m, v) * (1.0 + e);
+    EXPECT_QUANTITY_NEAR(stopped, nominalDirectHitImpulse(k_w), stopped * 1e-9);
+    EXPECT_GT(nominalDirectHitImpulse(k_w), directImpactImpulse(k_w, m, v));
+}
+
 }  // namespace
 }  // namespace unbound
