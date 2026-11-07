@@ -5,7 +5,6 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
-#include "unbound/game/speed_lance.hpp"
 #include "unbound/state/agent.hpp"
 
 // Whether an agent's left hand is busy (the speed lance, a melee swing, a slot switch's draw, a
@@ -13,12 +12,12 @@
 namespace unbound {
 
 /// \brief Whether `state`'s speed lance is held out: `state.live.melee.deployed` and the melee
-///   slot's weapon `holdsToDeploy` (game/speed_lance.hpp). False for every swung melee weapon,
+///   slot's weapon is `k_speed_lance`. False for every other melee weapon (the buckler included),
 ///   whatever `deployed` says. Pure.
 [[nodiscard]] inline bool speedLanceOut(PlayerState const& state) {
     return state.live.melee.deployed &&
-           holdsToDeploy(
-               state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+           state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] ==
+               weapon::WeaponType::k_speed_lance;
 }
 
 /// \brief Whether the current slot's draw is still running at `now`: `state.live.slots.switched_at`

@@ -13,6 +13,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/armor_hit.hpp"
 #include "unbound/game/speed_lance.hpp"
+#include "unbound/kinematics/left_hand.hpp"
 #include "unbound/kinematics/speed_lance.hpp"
 #include "unbound/kinematics/volume.hpp"
 
@@ -74,7 +75,7 @@ void resolveSpeedLanceHits(std::vector<PlayerState>* agents, TickPoint now,
                            std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     std::vector<LanceStrike> strikes;
     for (std::size_t a = 0; a < agents->size(); ++a) {
-        if (!(*agents)[a].live.melee.deployed) continue;
+        if (!speedLanceOut((*agents)[a])) continue;
         if (std::optional<LanceStrike> const strike = findStrike(*agents, a, friendly_fire)) {
             strikes.push_back(*strike);
         }

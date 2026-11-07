@@ -470,7 +470,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   -- unlike the two grenades, neither melee weapon ever forces a carried flag out of a target's
 ///   arm. An agent is never tested against itself. Pure over its arguments; deterministic order
 ///   (attackers, then targets, both in vector order). An attacker whose melee-slot weapon
-///   `holdsToDeploy` is skipped (its hits are `resolveSpeedLanceHits`').
+///   `holdsToDeploy` is skipped (the speed lance's hits are `resolveSpeedLanceHits`'; the buckler
+///   deals none).
 /// \todo ISSUE 26-09-20-16 Hurt ring, minimap and scene_viewer feed test nits
 /// \todo ISSUE 26-09-20-10 A downward melee hit pushes a grounded target into the floor
 void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutput const> outputs,

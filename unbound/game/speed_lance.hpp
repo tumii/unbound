@@ -78,10 +78,10 @@ inline namespace game {
     return std::sqrt(needed / detail::speedLanceHitpointsPerSpeedSquared()) * m / s;
 }
 
-/// \brief Whether the melee weapon `t` is held out while its key is held (the speed lance)
-///   instead of being swung: `t == weapon::WeaponType::k_speed_lance`. Pure, constexpr.
+/// \brief Whether the melee weapon `t` is held out while its key is held instead of being swung:
+///   true for `k_speed_lance` and `k_buckler`, false for every other weapon. Pure, constexpr.
 [[nodiscard]] constexpr bool holdsToDeploy(weapon::WeaponType t) {
-    return t == weapon::WeaponType::k_speed_lance;
+    return t == weapon::WeaponType::k_speed_lance || t == weapon::WeaponType::k_buckler;
 }
 
 }  // namespace game
