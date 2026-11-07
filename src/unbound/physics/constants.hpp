@@ -44,6 +44,23 @@ inline constexpr double k_ski_overhang_slack = 0.035;
 /// \brief How far from the capsule a surface can be and still bear the ski field.
 inline constexpr Length k_ski_range = 500.0 * mm;
 
+/// \brief Outer edge of the ski approach field (ski_approach.hpp), measured from the capsule to
+///   the surface: the field turns a hard approach between this distance and `k_ski_range`.
+/// \detail Engineering choice fixed by the developer, to be tuned by playtest.
+inline constexpr Length k_ski_field_depth = 2000.0 * mm;
+
+/// \brief Turn rate of the ski approach field toward a surface that fully faces the feet, in
+///   rad/s (400 deg/s): 30 deg for a 20 m/s closing across the 1.5 m band between
+///   `k_ski_field_depth` and `k_ski_range`.
+/// \detail Engineering choice fixed by the developer, to be tuned by playtest.
+inline constexpr double k_ski_approach_turn_rate = 400.0 * std::numbers::pi / 180.0;
+
+/// \brief The least cosine between the approached face and the face at the predicted contact
+///   point for the ski approach field to act (cos 30 deg): the body must really hit the face it
+///   is turned toward.
+/// \detail Engineering choice fixed by the developer.
+inline constexpr double k_ski_hit_normal_cos = 0.86602540378443864676;
+
 /// \brief The largest normal acceleration the ski layer's spring-damper exerts, either way.
 inline constexpr Acceleration k_ski_layer_max_accel = k_gravity / 2.0;
 

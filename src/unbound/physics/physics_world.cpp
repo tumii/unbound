@@ -22,6 +22,7 @@
 #include "src/unbound/physics/melee_step.hpp"
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/rubber_patch.hpp"
+#include "src/unbound/physics/ski_approach.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/ski_step.hpp"
 #include "src/unbound/physics/vitals_step.hpp"
@@ -637,6 +638,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     SkiHold const ski_hold =
         skiHold(ski, new_v, prev.spawn.suit_type, jetting, prev.live.vitals.energy);
     new_v = ski_hold.velocity;
+    if (ski_held && !jetting) {
+        Vec3<double> const feet_up = ski.lock ? ski.surface.normal : skiUp(prev);
+        new_v = skiApproachVelocity(map, solids, start_feet, volume, new_v, feet_up, ski.heading,
+                                    keys.view_forward);
+    }
     double const edge_dv_mm_s = ski_hold.edge_change_mm_s;
     Speed const lock_assist_applied = ski_hold.assist_applied;
     Speed const lock_assist_wanted = ski_hold.assist_wanted;
