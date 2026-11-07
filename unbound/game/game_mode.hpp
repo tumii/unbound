@@ -66,6 +66,7 @@ inline constexpr std::array<ModeKind, 9> k_all_mode_kinds{
 }
 
 /// \brief The ModeKind whose modeName equals `name` exactly (case-sensitive), else nullopt.
+///   "arena" names no mode.
 [[nodiscard]] constexpr std::optional<ModeKind> modeKindFromName(std::string_view name) {
     for (ModeKind const kind : k_all_mode_kinds) {
         if (modeName(kind) == name) return kind;
