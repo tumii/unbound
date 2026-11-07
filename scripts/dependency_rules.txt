@@ -698,6 +698,7 @@ render:suit_mesh -> render:dome_shell_mesh
 # The banded hemisphere, a leaf mesh builder; the entity renderer draws the buckler shells with it.
 render:hemisphere_mesh -> render:entity_vertex
 render:entity_renderer -> render:hemisphere_mesh
+render:entity_effects -> render:hemisphere_mesh
 render:debris -> render:faction_style
 render:backend_3d -> render:faction_style
 

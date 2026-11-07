@@ -2836,6 +2836,7 @@ cc_library(
         ":faction_style",
         ":glow",
         ":glow_tuning",
+        ":hemisphere_mesh",
         ":hover_mine_pose",
         ":mail_pattern",
         ":melee_trail",

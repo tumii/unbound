@@ -70,9 +70,14 @@ inline constexpr GlowLevel k_glow_explosion = GlowLevel::k_bright;
 /// The shield flash shell around an agent. Faint: the shell covers the whole body, so a stronger
 /// level bleaches the suit inside it.
 inline constexpr GlowLevel k_glow_shield_flash = GlowLevel::k_faint;
-/// The buckler's dome and projector shell. Faint: the dome covers the whole body, so a stronger
-/// level bleaches the suit inside it.
-inline constexpr GlowLevel k_glow_buckler = GlowLevel::k_faint;
+/// The emissive peak of the buckler dome's rim seen from outside, below `k_bloom_threshold`: the
+/// rim reads in the effect hue without clamping to white or blooming into a halo, and the dome
+/// covers the whole body without bleaching the suit. Engineering, tuned in playtest.
+inline constexpr float k_glow_peak_buckler_rim = 0.45f;
+static_assert(k_glow_peak_buckler_rim < k_bloom_threshold, "the buckler rim never blooms");
+/// The exponent of the buckler dome's rim falloff (EntityRenderer's `rim_exponent`): steeper than
+/// `k_glow_rim_exponent`, so the glow is a thin line at the dome's silhouette. Engineering.
+inline constexpr float k_glow_buckler_rim_exponent = 6.0f;
 /// The exponent of the rim falloff the shield flash shell and the overcharge rim glow with
 /// (EntityRenderer::addTranslucentCapsule's `rim_exponent`): their emissive term is weighted by
 /// `pow(1 - |cos(view angle)|, k_glow_rim_exponent)`, so the halo sits at the silhouette and the

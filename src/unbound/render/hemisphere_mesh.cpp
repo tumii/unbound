@@ -9,7 +9,7 @@ namespace unbound::render3d {
 
 namespace {
 
-constexpr int k_rings = 90 / k_hemisphere_ring_step_deg;
+constexpr int k_rings = k_hemisphere_ring_bands;
 
 /// \brief The unit-sphere point at polar angle `theta_deg` and azimuth index `j`. Pure.
 EntityVertex hemisphereVertex(int theta_deg, int j, std::uint32_t tone) {
