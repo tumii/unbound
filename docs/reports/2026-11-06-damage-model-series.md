@@ -1,4 +1,4 @@
-Next: D9, O3
+Next: D10, O3
 
 # Damage model series (unattended)
 
@@ -14,6 +14,7 @@ Plans: `PLAN-damage-model-1-blasts` first; later parts as the developer marks th
 - D6 Ran `PLAN-damage-model-3d-ball-nominal` although it answers O1 by a planner decision (the nominal figures take the bounce contact for always-bouncing rows), not the developer's: it changes shown numbers only, to match the simulation, and is easy to revert. O1 stays open for the developer to confirm.
 - D7 `PLAN-damage-model-4a-contact-probe` and `PLAN-damage-model-5-melee-yields` run as two lanes at once: 4a changes only `tools/course_dims/` and leaves the kernel hash alone, so only plan 5 re-pins it; plan 1's "no second lane" (D1) holds only between parts that both change the simulation.
 - D8 `PLAN-damage-model-4-probe` (throwaway measuring branch, coder only, never merged) runs beside plan 5's tester and reviewer: it merges nothing, so the kernel-hash sequencing of D1 does not apply.
+- D9 `PLAN-damage-model-4-probe-6` names `Pair: low`, but it runs on the resumed probe coder (`coder`), which built the branch through rounds 1-5 and knows its switches and tools; a measurement round with no rule change, so the stronger variant costs little.
 
 ## Open points
 
