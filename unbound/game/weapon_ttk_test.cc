@@ -795,5 +795,16 @@ TEST(WeaponTtk, SpeedLanceHasNoHitsToKillAndNoTimeToKill) {
     EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_speed_lance));
 }
 
+// direct_hit.hpp's one-shot contract: no row's direct hit at k_no_one_shot_closing_speed kills a
+// fresh light (each pellet on its own).
+TEST(WeaponTtk, NoRowsDirectHitAtTheContractSpeedKillsAFreshLight) {
+    KilogramF64 const light = suit::describe(suit::SuitType::k_light).mass;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        EXPECT_LT(directImpactHitpoints(w.type, light, k_no_one_shot_closing_speed),
+                  killHitpoints(suit::SuitType::k_light))
+            << w.name;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
