@@ -17,7 +17,7 @@ Plans: `PLAN-damage-model-1-blasts` first; later parts as the developer marks th
 
 ## Open points
 
-- O1 Confirm D6: the ball launcher's readouts (info page force column, rating, loadout per-hit and knockback) now show its bounce contact (knockback about 143 -> 271 N·s, per-shot 4.5 -> 8.5) instead of a stopping hit; the planner chose this option of issue `low-26-11-07-00` (closed). Revert the 3d merge if you wanted another option.
+- O1 Closed: the developer accepted D6 (the ball launcher's readouts show its bounce contact) and plan 5's one sword swing fewer on a fresh heavy (18 -> 17).
 - O2 Leftover worktree directories and their `.git/worktrees/` entries (parts 1, 2 and 3b of this run and four older ones) could not be deleted inside the sandbox ("Device or resource busy"); git still lists none of them as live except the 3b one. Run `git worktree prune` and remove the empty `.claude/worktrees/agent-*` directories outside the sandbox.
 
 ## Plans
