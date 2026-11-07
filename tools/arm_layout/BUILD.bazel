@@ -114,6 +114,7 @@ cc_binary(
     srcs = ["search_main.cpp"],
     data = ["//src/unbound/animation:joint_limit_tables"],
     deps = [
+        ":carry_probe",
         ":hold_search",
         ":layout_search",
         ":tube_search",
