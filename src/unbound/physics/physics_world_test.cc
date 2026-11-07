@@ -164,7 +164,7 @@ GameMap makeXTiltedTestMap() {
 // player through a direction change rather than just down one constant
 // slope. Deliberately curved rather than a sharp V: a kinked trough has
 // a *discontinuous* normal right at the bottom, exactly where speed (and
-// therefore the impact dissipated by resolveImpactVelocity if the
+// therefore the contact response of resolveContactVelocity if the
 // integrator's straight-line step over one tick doesn't land exactly on
 // the new slope) peaks -- a real half-pipe doesn't have a seam, and
 // testing against one would conflate "skiing friction is too high" with
@@ -844,180 +844,6 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     }
 }
 
-// The bug this guards against: summing speed deltas directly across
-// orthogonal velocity components can produce a resultant speed *larger*
-// than the incoming speed at intermediate impact angles -- i.e. landing
-// could make you faster. This sweeps angles, speeds, and surface orientations
-// (including non-axis-aligned 3D normals, which can't be checked visually
-// in this 2D-rendered PoC) to verify that never happens.
-TEST(ResolveImpactVelocityTest, NeverIncreasesSpeed) {
-    std::vector<double> const speeds = {10.0, 100.0, 1000.0, 5000.0, 20000.0};
-
-    for (Surface const& surface : testSurfaces()) {
-        for (double speed : speeds) {
-            for (int i = 0; i <= 20; ++i) {
-                double const s = static_cast<double>(i) / 20.0;  // sweep 0..1
-                Vec3<Speed> const incoming =
-                    makeImpactVelocity(surface.normal, surface.tangent, speed, s);
-                Vec3<Speed> const result = resolveImpactVelocity(incoming, surface.normal);
-
-                double const incoming_speed = speedMag(incoming);
-                double const result_speed = speedMag(result);
-                EXPECT_LE(result_speed, incoming_speed + 1e-6)
-                    << "speed increased after impact: s=" << s
-                    << " incoming_speed=" << incoming_speed << " result_speed=" << result_speed;
-            }
-        }
-    }
-}
-
-TEST(ResolveImpactVelocityTest, HeadOnImpactRetainsExactlyTheBounceFraction) {
-    Vec3<double> const normal{0, 0, 1};
-    Vec3<Speed> const incoming{0 * mm / s, 0 * mm / s,
-                               -1000.0 * mm / s};  // straight down: pure perpendicular impact
-
-    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
-
-    EXPECT_NEAR(speedMag(result), 1000.0 * k_impact_bounce_fraction, 1e-6);
-    EXPECT_QUANTITY_NEAR(0 * mm / s, result.x, 1e-6 * mm / s);
-    EXPECT_QUANTITY_NEAR(0 * mm / s, result.y, 1e-6 * mm / s);
-    EXPECT_GT(result.z, 0.0 * mm / s);  // bounced back outward, along +normal
-}
-
-TEST(ResolveImpactVelocityTest, NotMovingIntoSurfaceIsUnchanged) {
-    Vec3<double> const normal{0, 0, 1};
-    Vec3<Speed> const incoming{500.0 * mm / s, 0.0 * mm / s,
-                               100.0 * mm / s};  // moving away from the surface
-
-    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
-
-    EXPECT_DOUBLE_EQ(result.x.numerical_value_in(mm / s), incoming.x.numerical_value_in(mm / s));
-    EXPECT_DOUBLE_EQ(result.y.numerical_value_in(mm / s), incoming.y.numerical_value_in(mm / s));
-    EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), incoming.z.numerical_value_in(mm / s));
-}
-
-TEST(ResolveImpactVelocityTest, GrazingImpactPreservesMostSpeed) {
-    Vec3<double> const normal{0, 0, 1};
-    Vec3<double> const tangent{1, 0, 0};
-    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 5000.0, 0.02);  // near-grazing
-
-    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
-
-    EXPECT_GT(speedMag(result), 5000.0 * 0.95);
-}
-
-TEST(ResolveImpactVelocityTest, PreservesTangentialDirection) {
-    Vec3<double> const normal{0, 0, 1};
-    Vec3<double> const tangent{0, 1, 0};
-    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 4000.0, 0.5);
-
-    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
-
-    EXPECT_GT(result.y, 0.0 * mm / s);  // still along +tangent, not flipped/rotated
-    EXPECT_QUANTITY_NEAR(0 * mm / s, result.x, 1e-6 * mm / s);
-}
-
-TEST(ResolveImpactVelocityTest, WorksForArbitraryThreeDimensionalNormals) {
-    Vec3<double> const normal = normalized(Vec3<double>{1.0, 2.0, 3.0});
-    Vec3<double> const tangent = normalized(cross(normal, Vec3<double>{0, 1, 0}));
-    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 8000.0, 0.6);
-
-    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
-
-    EXPECT_LE(speedMag(result), 8000.0 + 1e-6);
-    EXPECT_GT(speedMag(result), 0.0);
-}
-
-// Regression test: a wall hit must never touch vertical (falling)
-// motion. resolveImpactVelocity's tangential plane for a horizontal
-// normal spans both the other horizontal axis *and* all of z, so
-// feeding it the raw 3D velocity would bleed horizontal impact energy
-// into fall speed -- this is the bug behind "sticks to the wall instead
-// of falling".
-TEST(ResolveWallImpactTest, NeverChangesVerticalSpeed) {
-    Vec3<double> const wall_normal{1, 0, 0};
-    std::vector<double> const fall_speeds = {0.0, -10.0, -500.0, -5000.0};
-    std::vector<double> const inward_speeds = {1.0, 100.0, 2000.0, 20000.0};
-
-    for (double vz : fall_speeds) {
-        for (double inward : inward_speeds) {
-            // moving into the wall, falling at vz
-            Vec3<Speed> const incoming{-inward * mm / s, 0.0 * mm / s, vz * mm / s};
-            Vec3<Speed> const result = resolveWallImpact(incoming, wall_normal);
-            EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), vz)
-                << "inward=" << inward << " vz=" << vz;
-        }
-    }
-}
-
-TEST(ResolveWallImpactTest, StillResolvesHorizontalComponent) {
-    Vec3<double> const wall_normal{1, 0, 0};
-    // into the wall, sliding in y, falling
-    Vec3<Speed> const incoming{-2000.0 * mm / s, 300.0 * mm / s, -500.0 * mm / s};
-
-    Vec3<Speed> const result = resolveWallImpact(incoming, wall_normal);
-
-    // inward speed reduced (bounced/dissipated), not increased
-    EXPECT_GT(result.x, -2000.0 * mm / s);
-    EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), -500.0);
-    double const rx = result.x.numerical_value_in(mm / s);
-    double const ry = result.y.numerical_value_in(mm / s);
-    EXPECT_LE(std::sqrt(rx * rx + ry * ry), std::sqrt(2000.0 * 2000.0 + 300.0 * 300.0) + 1e-6);
-}
-
-// The two-arg overload isn't
-// merely close to the three-arg form fed k_impact_bounce_fraction, it is the
-// exact same function -- the header's own doc comment says the two-arg form
-// "applies the ego's own near-flat ... restitution (a physics-private tuning
-// value in constants.hpp)", i.e. k_impact_bounce_fraction specifically.
-TEST(ResolveImpactVelocityTest, TwoArgOverloadMatchesThreeArgWithTheDefaultBounceFraction) {
-    struct Sample {
-        Vec3<double> normal;
-        Vec3<Speed> velocity;
-    };
-    std::vector<Sample> const samples = {
-        // head-on impact
-        {Vec3<double>{0, 0, 1}, Vec3<Speed>{0.0 * mm / s, 0.0 * mm / s, -1000.0 * mm / s}},
-        // arbitrary 3D normal, oblique impact
-        {normalized(Vec3<double>{1.0, 2.0, 3.0}),
-         Vec3<Speed>{2000.0 * mm / s, -500.0 * mm / s, -3000.0 * mm / s}},
-        // moving away from the surface: the no-op path
-        {Vec3<double>{0, 0, 1}, Vec3<Speed>{500.0 * mm / s, 0.0 * mm / s, 100.0 * mm / s}},
-    };
-    for (Sample const& sample : samples) {
-        Vec3<Speed> const two_arg = resolveImpactVelocity(sample.velocity, sample.normal);
-        Vec3<Speed> const three_arg =
-            resolveImpactVelocity(sample.velocity, sample.normal, k_impact_bounce_fraction);
-        EXPECT_QUANTITY_EQ(two_arg.x, three_arg.x);
-        EXPECT_QUANTITY_EQ(two_arg.y, three_arg.y);
-        EXPECT_QUANTITY_EQ(two_arg.z, three_arg.z);
-    }
-}
-
-// Same equivalence for the wall variant (its own doc comment: "Restitution
-// overloads mirror resolveImpactVelocity's, including the reason it's two
-// overloads rather than a default argument").
-TEST(ResolveWallImpactTest, TwoArgOverloadMatchesThreeArgWithTheDefaultBounceFraction) {
-    struct Sample {
-        Vec3<double> wall_normal;
-        Vec3<Speed> velocity;
-    };
-    std::vector<Sample> const samples = {
-        {Vec3<double>{1, 0, 0}, Vec3<Speed>{-2000.0 * mm / s, 300.0 * mm / s, -500.0 * mm / s}},
-        {Vec3<double>{0, 1, 0}, Vec3<Speed>{100.0 * mm / s, -4000.0 * mm / s, 250.0 * mm / s}},
-        // moving away from the wall: the no-op path
-        {Vec3<double>{1, 0, 0}, Vec3<Speed>{500.0 * mm / s, 0.0 * mm / s, -10.0 * mm / s}},
-    };
-    for (Sample const& sample : samples) {
-        Vec3<Speed> const two_arg = resolveWallImpact(sample.velocity, sample.wall_normal);
-        Vec3<Speed> const three_arg =
-            resolveWallImpact(sample.velocity, sample.wall_normal, k_impact_bounce_fraction);
-        EXPECT_QUANTITY_EQ(two_arg.x, three_arg.x);
-        EXPECT_QUANTITY_EQ(two_arg.y, three_arg.y);
-        EXPECT_QUANTITY_EQ(two_arg.z, three_arg.z);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // The stepArm launch edge (a zero-spinup item, k_weapon or k_grapple, must never launch on a
 // tick it was never held) and the grapple's cast end to end through stepWorld (sanity coverage;
@@ -1140,7 +966,7 @@ TEST(PlayBoundsClampTest, StepClampsAtInsetMaxXAndBouncesTheNormalVelocityInward
     EXPECT_EQ(bounded.live.body.position.x, 20000 * mm);
     EXPECT_EQ(bounded.live.body.position.y, 0 * mm);
     EXPECT_LT(bounded.live.body.velocity.x,
-              0 * mm / s);  // resolveWallImpact bounced it back inward
+              0 * mm / s);  // resolveContactVelocity bounced it back inward
 
     GameMap unbounded_map = map;
     unbounded_map.play_bounds.reset();
@@ -1200,7 +1026,7 @@ TEST(PlayBoundsClampTest, ClampedSessionAlsoConfinesToPlayBounds) {
     EXPECT_EQ(bounded.live.body.position.x, 20000 * mm);
     EXPECT_EQ(bounded.live.body.position.y, 0 * mm);
     EXPECT_LT(bounded.live.body.velocity.x,
-              0 * mm / s);  // resolveWallImpact bounced it back inward
+              0 * mm / s);  // resolveContactVelocity bounced it back inward
 }
 
 // --- step(): a circle play area ------------------------------
@@ -1993,10 +1819,10 @@ TEST(StepTest, JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost) {
     GameMap map = makeFlatTestMap();
     // makeFlatTestMap()'s own play area (width_m/depth_m == 100) is far too small for 30s of
     // driven skiing -- PlayBoundsClampTest shows the legacy extent is a hard wall the body
-    // bounces off (resolveWallImpact dissipates energy on every hit), which would otherwise
-    // repeatedly bleed the speed this test measures and corrupt the comparison. The terrain
-    // itself is flat everywhere (height 0, normal up) regardless of how far out it's sampled, so
-    // widening only play_bounds is enough -- no grid to resize.
+    // bounces off (resolveContactVelocity removes the closing speed on every hit), which would
+    // otherwise repeatedly bleed the speed this test measures and corrupt the comparison. The
+    // terrain itself is flat everywhere (height 0, normal up) regardless of how far out it's
+    // sampled, so widening only play_bounds is enough -- no grid to resize.
     map.play_bounds = PlayBoundsMm{-1'000'000.0, 1'000'000.0, -1'000'000.0, 1'000'000.0};
     int const k_ticks_30s =
         static_cast<int>(std::llround(30.0 / k_physics_tick.numerical_value_in(s)));
@@ -4542,7 +4368,7 @@ void expectCrashEventsMatchArmorDrops(std::vector<PlayerState> const& before,
 }  // namespace
 
 TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
-    double const safe_mm_s = k_impact_safe_speed.numerical_value_in(mm / s);
+    double const safe_mm_s = k_contact_safe_speed.numerical_value_in(mm / s);
     for (suit::SuitType sa : k_crash_suits) {
         for (suit::SuitType sb : k_crash_suits) {
             for (double closing : {safe_mm_s * 0.5, safe_mm_s}) {
