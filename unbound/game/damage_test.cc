@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
@@ -270,6 +271,58 @@ TEST(MeleeHitArmorDamageTest, TheSpeedLanceDemandsItsBaseOnly) {
 
 TEST(MeleeHitArmorDamageTest, NonMeleeTypeReadsTheBlade) {
     EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_pistol), meleeHitArmorDamage(WeaponType::k_sword));
+}
+
+TEST(MeleeHitArmorDamageTest, EqualsRoundedMeleeHitDemandOfEveryMeleeRow) {
+    for (WeaponType const t :
+         {WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_speed_lance}) {
+        EXPECT_EQ(meleeHitArmorDamage(t), std::llround(meleeHitDemand(t))) << static_cast<int>(t);
+    }
+}
+
+TEST(MeleeHitArmorDamageTest, NoneTypeReadsTheBlade) {
+    EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_none), meleeHitArmorDamage(WeaponType::k_sword));
+}
+
+TEST(MeleeHitArmorDamageTest, IsUsableInAConstantExpression) {
+    static_assert(meleeHitArmorDamage(WeaponType::k_sword) > 0);
+    constexpr std::int32_t k_lance = meleeHitArmorDamage(WeaponType::k_speed_lance);
+    EXPECT_EQ(k_lance, k_speed_lance_base_hitpoints);
+}
+
+TEST(MeleeHitArmorDamageTest, TheBladeHitsHarderThanTheBaton) {
+    EXPECT_GT(meleeHitArmorDamage(WeaponType::k_sword),
+              meleeHitArmorDamage(WeaponType::k_shock_baton));
+}
+
+// -- meleeHitDemand ----------------------------------------------
+
+TEST(MeleeHitDemandTest, IsThePushPartPlusTheYieldAndExceedsTheYieldAlone) {
+    for (WeaponType const t :
+         {WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_speed_lance}) {
+        weapon::Melee const& spec = meleeOf(t);
+        EXPECT_DOUBLE_EQ(meleeHitDemand(t), bluntHitpoints(spec.hit_impulse) + spec.hit_yield)
+            << static_cast<int>(t);
+        EXPECT_GT(meleeHitDemand(t), spec.hit_yield) << static_cast<int>(t);
+    }
+}
+
+TEST(MeleeHitDemandTest, ANonMeleeTypeReadsTheBlade) {
+    EXPECT_DOUBLE_EQ(meleeHitDemand(WeaponType::k_pistol), meleeHitDemand(WeaponType::k_sword));
+    EXPECT_DOUBLE_EQ(meleeHitDemand(WeaponType::k_none), meleeHitDemand(WeaponType::k_sword));
+}
+
+TEST(MeleeHitDemandTest, IsUsableInAConstantExpression) {
+    static_assert(meleeHitDemand(WeaponType::k_sword) > 0.0);
+    constexpr double k_baton = meleeHitDemand(WeaponType::k_shock_baton);
+    EXPECT_GT(k_baton, 0.0);
+}
+
+// -- k_speed_lance_base_hitpoints --------------------------------
+
+TEST(SpeedLanceBaseHitpointsTest, IncludesThePushPartOnTopOfTheYield) {
+    EXPECT_GT(static_cast<double>(k_speed_lance_base_hitpoints),
+              meleeOf(WeaponType::k_speed_lance).hit_yield);
 }
 
 }  // namespace
