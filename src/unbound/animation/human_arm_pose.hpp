@@ -25,6 +25,7 @@
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/buckler.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -52,7 +53,8 @@ namespace unbound {
 ///   its way back to the left hip); `k_steady` left hand under the held weapon's left edge;
 ///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` the left hand takes,
 ///   swings and puts back the melee weapon; `k_reload` left hand working a reload (the pistol's
-///   magazine, the shotgun's breech); `k_lance` a hand on the held-out speed lance (both arms).
+///   magazine, the shotgun's breech); `k_lance` a hand on the held-out speed lance (both arms);
+///   `k_buckler` the left fist holding the raised buckler's projector out along the aim.
 enum class HandHold : std::uint8_t {
     k_ready,
     k_grip,
@@ -60,7 +62,8 @@ enum class HandHold : std::uint8_t {
     k_laser,
     k_melee,
     k_reload,
-    k_lance
+    k_lance,
+    k_buckler
 };
 
 /// \brief How a hand is closed: `k_open` flat; `k_relaxed` slightly curled (the ready hand);
@@ -178,8 +181,8 @@ inline constexpr double k_laser_reach_fraction = 49.0 / 50.0;
 
 /// \brief The share of the arm's reach (`upper_arm_length + forearm_length`) within which a
 ///   gripping or steadying hand's wrist target must lie for a settled hold: the steadying hand's
-///   own `k_steady_reach_fraction`, so neither arm locks straight. The laser arm
-///   (`k_laser_reach_fraction`) is exempt: it points by design.
+///   own `k_steady_reach_fraction`, so neither arm locks straight. The laser
+///   and buckler arms (`k_laser_reach_fraction`) are exempt: they point by design.
 inline constexpr double k_hold_reach_fraction = 19.0 / 20.0;
 
 /// \brief The reach margin over which the left hand's steady eases out (engineering: about 5
@@ -1636,6 +1639,22 @@ namespace detail {
 ///   arms snap onto the lance on the deploy tick and back to the rules above on the retract
 ///   tick. Not out: this rule changes nothing.
 ///
+///   Buckler. While `bucklerUp(state)` (kinematics/buckler.hpp) the left arm is replaced once every
+///   rule above has run (no melee rule runs: a hold-to-deploy weapon never swings). With `L_r` the
+///   ready left arm of `T` and `R = upper_arm_length + forearm_length` it is
+///   `detail::solvedArmPose(state, L_r, detail::handFromWrist(suit, L_r.shoulder + aim.frame * (R *
+///   k_laser_reach_fraction), aim.frame, detail::levelUp(aim.frame, K.right), k_fist), -K.right -
+///   K.up, k_buckler, K.right)`, `open_share` 0: the laser arm's own target, the fist pointed
+///   along `aim.frame` with the back of the hand up. So its palm centre is `L_r.shoulder +
+///   aim.frame * (R * k_laser_reach_fraction + wrist_to_palm)` and its `hand_forward` is
+///   `aim.frame` (the wrist target is always within reach). For a settled state (no switch, no
+///   reload) the left arm equals, in every joint and axis, the left arm of the same state with the
+///   buckler down and the laser shown; only `hold` differs. The right arm is exactly the right arm
+///   of the same state with the buckler down (`live.melee.deployed` false): the gun stays in the
+///   right hand through every switch, side-arm and tube rule, and no hand steadies it. The left
+///   arm snaps onto the target on the deploy tick and back on the retract tick. Not up: this rule
+///   changes nothing.
+///
 ///   Consequences. Every arm: `hand_forward` and `hand_up` unit and orthogonal (within 1e-9) and
 ///   `palmCenter(suit, arm) == wrist + hand_forward * o`; the wrist is on `P - f' * o` whenever
 ///   that point is within reach (`|P - f' * o - shoulder| <= R`), so the palm centre is then on
@@ -1684,7 +1703,8 @@ namespace detail {
 ///   `k_steady_release_pitch_band` at the interval's ends and by the reach margin, so it never
 ///   snaps between the gun and the side. A non-empty interval is the clean run of 5-degree pitches
 ///   that contains level aim, with the full steady at level aim; a gun without one has the empty
-///   interval and is held one-handed at every pitch. With
+///   interval and is held one-handed at every pitch. The left hand never steadies while
+///   `bucklerUp(state)`. With
 ///   the standing motion `bodyMotionTarget(state, aim)`, a settled hold, the laser not shown, the
 ///   target 10 m out on the view ray and view yaw 0, on the suit's own mounts, between view pitches
 ///   0.1 degrees apart within [-85, 85] the left palm centre moves at most 25 mm (asserted by
@@ -1921,6 +1941,15 @@ namespace detail {
     }
     HumanArmPoses arms =
         detail::solvedHoldArms(state, torso, targets, left_hint, ready_elbow_share);
+    if (bucklerUp(state)) {
+        arms.left = detail::solvedArmPose(
+            state, ready_left,
+            detail::handFromWrist(
+                suit, ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction), aim.frame,
+                detail::levelUp(aim.frame, chest.right), HandGrip::k_fist),
+            -chest.right - chest.up, HandHold::k_buckler, chest.right);
+        return arms;
+    }
     std::optional<double> const swing = meleeSwingProgress(state);
     std::optional<double> const stow = meleeStowProgress(state);
     bool const swinging = swing.has_value() && *swing < 1.0;
