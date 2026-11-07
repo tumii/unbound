@@ -828,6 +828,11 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 - P-MOD-57 FFA name: `./play --host` with server config `game_mode = ffa`, map `drop`, `bots = 2`.
   - Correct: chat `/mode` answers "mode: ffa; modes: ..." with `ffa` and no `arena`; the match ends at the kill limit as before; `/vote drop ffa` starts a vote.
   - Wrong: `arena` still listed; the server falls back to another mode at start (the config warned).
+- P-MOD-58 Mode lists (unphotographed: browser panel and an open combo). `./play --configure`, play > host:
+  - the `game_mode` dropdown shows roam, duel, shootout, ffa, tdm, ctf;
+  - with `game_mode = control` written by hand into the active server config and the page reloaded, the dropdown shows `control` selected, and Save keeps it;
+  - in game (Esc menu, config, server section), the `game_mode` combo lists the same six and previews `control` while it is set.
+  - Wrong: control, roughball or slice_wars offered; a hand-set hidden mode replaced on save.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
