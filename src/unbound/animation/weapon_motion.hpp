@@ -27,6 +27,7 @@
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/buckler.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/hand.hpp"
@@ -700,7 +701,11 @@ struct WeaponPartPoses {
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself), and for
 ///   `InventorySlot::k_melee` while `speedLanceOut(state)` (the held-out lance is drawn from
-///   `speedLancePose`, animation/speed_lance_pose.hpp, not as a slot box).
+///   `speedLancePose`, animation/speed_lance_pose.hpp, not as a slot box). While `bucklerUp(state)`
+///   (kinematics/buckler.hpp) `InventorySlot::k_melee` is `meleeGripInHandBox(suit, k_buckler,
+///   humanArmPoses(state, aim, now, motion, presentation).left)`: the projector's grip closed in
+///   the raised left fist, not its rest on the forearm. Every numbered slot's box is the one of
+///   the same state with the buckler down.
 /// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot,
 ///   motion)`, `t = slotSwitchProgress(state, now)` (the current slot's draw) and `t_out =
 ///   slotStowProgress(state, presentation, now)` (the just-left previous slot's put-away: over
@@ -770,6 +775,12 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
 
         if (slot == InventorySlot::k_melee) {
             if (speedLanceOut(state)) continue;
+            if (bucklerUp(state)) {
+                result[i] =
+                    meleeGripInHandBox(state.spawn.suit_type, weapon::WeaponType::k_buckler,
+                                       humanArmPoses(state, aim, now, motion, presentation).left);
+                continue;
+            }
             result[i] = meleeSlotBox(state, aim, now, motion, presentation);
             continue;
         }
