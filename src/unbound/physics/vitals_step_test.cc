@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -11,6 +12,8 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -274,6 +277,45 @@ TEST(OverchargeAfterTest, AppliedInTimeDashRaisesFullyAndLateDashLessItsLag) {
     std::vector<AgentAction> const late{dashAt(k_now_ns - 2 * k_physics_tick_ns)};
     AuthoredActions const a2(&late, k_now, k_id);
     EXPECT_QUANTITY_EQ(overchargeAfter(prev, late, a2), dashOverchargeNs(k_suit) - 2 * k_tick);
+}
+
+// --- stepEnergy: a raised buckler blocks the regen ---
+
+PlayerState withBuckler(std::int32_t energy, bool up) {
+    PlayerState p = agent(energy);
+    p.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_buckler;
+    p.live.melee.deployed = up;
+    return p;
+}
+
+// Below full by more than a regen tick, and enough left for one dash.
+std::int32_t bucklerStart() { return row().energy - regenPerTick() - 1; }
+
+TEST(StepEnergyTest, ARaisedBucklerBlocksTheRegenAndTheDashStillPays) {
+    ASSERT_GT(regenPerTick(), 0);
+    std::int32_t const start = bucklerStart();
+    ASSERT_GE(start, row().dash_energy_cost);
+    EnergyTick const up = stepEnergy(withBuckler(start, true), 1, false, 0 * m / s, 0 * m / s);
+    EXPECT_EQ(up.energy, start - row().dash_energy_cost);
+}
+
+TEST(StepEnergyTest, ALoweredBucklerRegenerates) {
+    std::int32_t const start = bucklerStart();
+    ASSERT_GE(start, row().dash_energy_cost);
+    EnergyTick const up = stepEnergy(withBuckler(start, true), 1, false, 0 * m / s, 0 * m / s);
+    EnergyTick const down = stepEnergy(withBuckler(start, false), 1, false, 0 * m / s, 0 * m / s);
+    EXPECT_EQ(down.energy, start - row().dash_energy_cost + regenPerTick());
+    EXPECT_GT(down.energy, up.energy);
+}
+
+TEST(StepEnergyTest, JettingWithTheBucklerUpDrainsAsJettingAlone) {
+    std::int32_t const start = row().energy / 2;
+    EnergyTick const up = stepEnergy(withBuckler(start, true), 0, true, 0 * m / s, 0 * m / s);
+    EnergyTick const down = stepEnergy(withBuckler(start, false), 0, true, 0 * m / s, 0 * m / s);
+    EXPECT_EQ(up.energy, down.energy);
+    EXPECT_EQ(up.jet_drain_millis, down.jet_drain_millis);
+    EXPECT_LT(up.energy, start);
 }
 
 }  // namespace

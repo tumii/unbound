@@ -1850,6 +1850,8 @@ cc_test(
         ":sim",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
         "//unbound/game:shield",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
