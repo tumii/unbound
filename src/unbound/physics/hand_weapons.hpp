@@ -132,7 +132,9 @@ struct FireTick {
 ///   current; the current slot's cooldown in `*slots`; the railgun's pouch (items left beyond
 ///   this tick's late railgun rounds); the current magazine's `can_fire`; `spin >= S`; and the
 ///   START-of-tick energy less `*late_energy_spent` covering `weapon::fireEnergyCost` (a fire of
-///   the boom blaster, the weapon with a cost; overcharge does not block it otherwise).
+///   the boom blaster, the weapon with a cost; overcharge does not block it otherwise); and
+///   whether the current slot's weapon fires rounds (`weapon::projectile(w) != k_none`), so the
+///   melee slot and an empty slot never fire on either step.
 ///   Deciding step: `requested` is (`input.controls.fire_held` for an automatic weapon, else
 ///   `input.intents.fire_pressed`) and the gate; `held` is read only by the spin (a held body's
 ///   `heldInput` carries no fire). Applied step: the first in-time `k_fire` is admitted when
@@ -143,7 +145,6 @@ struct FireTick {
 ///   of `*energy`, re-clamped to `[0, suit energy]`; `*late_energy_spent` is not changed by it.
 ///   `magazine_rounds`/`magazine_reload_remaining` are `slots->magazines` with one round less in
 ///   the current slot when it fired and has a magazine.
-/// \todo ISSUE 26-11-05-07 The hand fire gate does not refuse the melee slot's weapon
 [[nodiscard]] FireTick takeFire(PlayerState const& prev, PlayerInputState const& input, bool held,
                                 bool overcharged, bool melee_locks_weapons, SlotsTick* slots,
                                 AuthoredActions& authored, std::int32_t* late_energy_spent,
