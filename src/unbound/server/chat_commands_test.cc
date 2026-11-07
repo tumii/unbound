@@ -333,12 +333,12 @@ TEST(ModeCommandTest, TheCurrentModeMayBeChosenAgain) {
 
 TEST(ModeCommandTest, SeveralMatchesListThemWithoutACommand) {
     CommandReply const reply =
-        runChatCommand(forceCommand("mode", {"r"}), modeContext(ModeKind::k_roam));
+        runChatCommand(forceCommand("mode", {"a"}), modeContext(ModeKind::k_roam));
     expectWellFormed(reply);
     EXPECT_FALSE(reply.command.has_value());
     EXPECT_EQ(reply.lines[0].rfind("matches: ", 0), 0u);
     std::string const joined = joinLines(reply.lines);
-    for (char const* name : {"roam", "arena", "roughball"}) {
+    for (char const* name : {"roam", "ffa", "roughball"}) {
         EXPECT_NE(joined.find(name), std::string::npos) << name;
     }
 }
@@ -346,6 +346,26 @@ TEST(ModeCommandTest, SeveralMatchesListThemWithoutACommand) {
 TEST(ModeCommandTest, NoMatchNamesTheNeedle) {
     expectRefusal(runChatCommand(forceCommand("mode", {"zzz"}), modeContext(ModeKind::k_roam)),
                   "no mode matches 'zzz'");
+}
+
+TEST(ModeCommandTest, ForceModeFfaSetsTheTeamlessKillMode) {
+    CommandReply const reply =
+        runChatCommand(forceCommand("mode", {"ffa"}), modeContext(ModeKind::k_roam));
+    expectWellFormed(reply);
+    ASSERT_TRUE(reply.command.has_value());
+    EXPECT_EQ(std::get<SetModeCommand>(*reply.command).kind, ModeKind::k_ffa);
+}
+
+TEST(ModeCommandTest, ForceModeArenaMatchesNoMode) {
+    expectRefusal(runChatCommand(forceCommand("mode", {"arena"}), modeContext(ModeKind::k_roam)),
+                  "no mode matches 'arena'");
+}
+
+TEST(ModeCommandTest, BareModeListsFfaAndNotArena) {
+    CommandReply const reply = runChatCommand(cmd("mode"), modeContext(ModeKind::k_tdm));
+    std::string const joined = joinLines(reply.lines);
+    EXPECT_NE(joined.find("ffa"), std::string::npos) << joined;
+    EXPECT_EQ(joined.find("arena"), std::string::npos) << joined;
 }
 
 TEST(ModeCommandTest, SliceWarsNeedsASliceWarsMap) {
@@ -1001,6 +1021,13 @@ TEST(VoteCommandTest, AnotherModeIsCarriedAndNamed) {
     EXPECT_EQ(change.stem, "drop");
     EXPECT_EQ(change.mode, ModeKind::k_ctf);
     EXPECT_EQ(call.question, "map drop (" + std::string(modeName(ModeKind::k_ctf)) + ")");
+}
+
+TEST(VoteCommandTest, VotingFfaCarriesTheTeamlessKillMode) {
+    CallVoteCommand const call =
+        expectCall(runChatCommand(cmd("vote", {"drop", "ffa"}), voteContext(ModeKind::k_tdm)));
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(call.proposal));
+    EXPECT_EQ(std::get<ChangeMapCommand>(call.proposal).mode, ModeKind::k_ffa);
 }
 
 TEST(VoteCommandTest, SliceWarsCannotBeVotedOnAnyMap) {

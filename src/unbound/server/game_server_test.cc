@@ -967,7 +967,7 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
 
     GameServer server(makeFlatMap(), initial, 64);
     ModeRules rules;
-    rules.kind = ModeKind::k_arena;  // FFA kill scoring, team_count == 0
+    rules.kind = ModeKind::k_ffa;  // FFA kill scoring, team_count == 0
     rules.scoring = ScoringKind::k_kills;
     rules.life = LifeKind::k_continuous;
     rules.score_limit = 1;
@@ -1012,7 +1012,7 @@ GameServer killOnFirstTicks(std::int32_t warmup_s) {
     initial.projectiles = {round};
     GameServer server(makeFlatMap(), initial, 64);
     ModeRules rules;
-    rules.kind = ModeKind::k_arena;
+    rules.kind = ModeKind::k_ffa;
     rules.scoring = ScoringKind::k_kills;
     rules.life = LifeKind::k_continuous;
     rules.score_limit = 1;
@@ -1044,7 +1044,7 @@ TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndEmptiesT
     ASSERT_EQ(summaries.size(), 1u);
     MatchSummary const& s = summaries[0];
     EXPECT_EQ(s.kind, MatchSummaryKind::k_map);
-    EXPECT_EQ(s.mode, ModeKind::k_arena);
+    EXPECT_EQ(s.mode, ModeKind::k_ffa);
     EXPECT_EQ(s.round_index, server.roundIndex());
     EXPECT_EQ(s.tick, server.state().tick);
     EXPECT_LE(s.rows.size(), k_max_summary_rows);
@@ -1074,7 +1074,7 @@ TEST(GameServerTest, PhaseTransitionsOnTimeLimit) {
     GameServer server(makeFlatMap(), Slice{}, 64);
     server.addAgent(makeAgent(0.0, 5000.0));
     ModeRules rules;
-    rules.kind = ModeKind::k_arena;
+    rules.kind = ModeKind::k_ffa;
     rules.scoring = ScoringKind::k_none;
     rules.score_limit = 0;
     rules.time_limit_s = 1;  // 100 ticks at 100 Hz
@@ -1096,7 +1096,7 @@ TEST(GameServerTest, PhaseTransitionsOnTimeLimit) {
 TEST(GameServerTest, PhaseTransitionsOnPlayerCount) {
     GameServer server(makeFlatMap(), Slice{}, 64);  // no agents yet
     ModeRules rules;
-    rules.kind = ModeKind::k_arena;
+    rules.kind = ModeKind::k_ffa;
     rules.scoring = ScoringKind::k_none;
     rules.warmup_s = 0;
     rules.time_limit_s = 0;
@@ -5308,13 +5308,13 @@ TEST(GameServerMatchStatsTest, SetModeRulesEmptiesBothTablesAndTheMemory) {
     for (auto const& g : t.memory.last_grab_of_team) EXPECT_FALSE(g);
 }
 
-// An FFA arena (team_count 0) with two players, live before anything happens.
-struct ArenaStats {
+// An FFA (team_count 0) with two players, live before anything happens.
+struct FfaStats {
     GameServer server{makeFlatMap(), Slice{}, 512};
     std::uint64_t a = 0;
     std::uint64_t b = 0;
-    explicit ArenaStats(std::int32_t score_limit, std::int32_t time_limit_s) {
-        ModeRules rules = rulesFor(ModeKind::k_arena);
+    explicit FfaStats(std::int32_t score_limit, std::int32_t time_limit_s) {
+        ModeRules rules = rulesFor(ModeKind::k_ffa);
         rules.scoring = ScoringKind::k_kills;
         rules.life = LifeKind::k_continuous;
         rules.score_limit = score_limit;
@@ -5337,7 +5337,7 @@ std::optional<MatchEventData> matchEndOf(GameServer const& server) {
 }
 
 TEST(GameServerMatchStatsTest, ATeamlessMatchEndNamesTheTopScorer) {
-    ArenaStats f(1, 0);
+    FfaStats f(1, 0);
     ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
     std::optional<MatchEventData> const end = matchEndOf(f.server);
     ASSERT_TRUE(end.has_value());
@@ -5349,7 +5349,7 @@ TEST(GameServerMatchStatsTest, ATeamlessMatchEndNamesTheTopScorer) {
 }
 
 TEST(GameServerMatchStatsTest, ATeamlessMatchEndWithASharedTopScoreIsADraw) {
-    ArenaStats f(0, 1);
+    FfaStats f(0, 1);
     std::optional<MatchEventData> end;
     for (int t = 0; t < 300 && !end; ++t) {
         f.server.tick();
@@ -5380,7 +5380,7 @@ void fireAt(GameServer& server, std::uint64_t shooter, double aim_x_mm, int tick
     server.setInput(shooter, PlayerInputState{});
 }
 
-std::int64_t arenaScoreOf(GameServer const& server, std::uint64_t id) {
+std::int64_t ffaScoreOf(GameServer const& server, std::uint64_t id) {
     StatsTable const& base = server.matchStats().match.base;
     auto const it = base.find(id);
     if (it == base.end()) return 0;
@@ -5390,7 +5390,7 @@ std::int64_t arenaScoreOf(GameServer const& server, std::uint64_t id) {
 
 TEST(GameServerMatchStatsTest, ATeamlessScoreLimitEndNamesTheKillerOverAHigherTopScorer) {
     GameServer server{makeFlatMap(), Slice{}, 512};
-    ModeRules rules = rulesFor(ModeKind::k_arena);
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
     rules.score_limit = 1;
     rules.time_limit_s = 0;
     rules.warmup_s = 0;
@@ -5405,10 +5405,10 @@ TEST(GameServerMatchStatsTest, ATeamlessScoreLimitEndNamesTheKillerOverAHigherTo
     server.tick();
 
     // The damager piles up damage dealt (no kill) until a kill would not outscore it.
-    for (int round = 0; round < 200 && arenaScoreOf(server, damager) <= 300; ++round) {
+    for (int round = 0; round < 200 && ffaScoreOf(server, damager) <= 300; ++round) {
         fireAt(server, damager, 3000.0, 100);
     }
-    ASSERT_GT(arenaScoreOf(server, damager), 300);
+    ASSERT_GT(ffaScoreOf(server, damager), 300);
     ASSERT_TRUE(hasAgent(server.state(), target));
     ASSERT_EQ(server.match().phase, MatchPhase::k_live);
 
@@ -5424,7 +5424,7 @@ TEST(GameServerMatchStatsTest, ATeamlessScoreLimitEndNamesTheKillerOverAHigherTo
         end = matchEndOf(server);
     }
     ASSERT_TRUE(end.has_value());
-    ASSERT_GT(arenaScoreOf(server, damager), arenaScoreOf(server, killer))
+    ASSERT_GT(ffaScoreOf(server, damager), ffaScoreOf(server, killer))
         << "the top scorer alone would name the damager";
     EXPECT_EQ(end->subject_agent, killer);
     EXPECT_EQ(end->winner_team, 0);
@@ -5437,7 +5437,7 @@ TEST(GameServerMatchStatsTest, TheEgoReachingATeamlessScoreLimitIsTheWinnerOverA
     initial.agents = {makeDuelist(-3000.0)};
     initial.agents[0].spawn.agent_id = k_ego_agent_id;
     GameServer server{makeFlatMap(), initial, 512};
-    ModeRules rules = rulesFor(ModeKind::k_arena);
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
     rules.score_limit = 1;
     rules.time_limit_s = 0;
     rules.warmup_s = 0;
@@ -5451,10 +5451,10 @@ TEST(GameServerMatchStatsTest, TheEgoReachingATeamlessScoreLimitIsTheWinnerOverA
     ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50));
     server.tick();
 
-    for (int round = 0; round < 200 && arenaScoreOf(server, damager) <= 300; ++round) {
+    for (int round = 0; round < 200 && ffaScoreOf(server, damager) <= 300; ++round) {
         fireAt(server, damager, 3000.0, 100);
     }
-    ASSERT_GT(arenaScoreOf(server, damager), 300);
+    ASSERT_GT(ffaScoreOf(server, damager), 300);
     ASSERT_TRUE(hasAgent(server.state(), target));
     ASSERT_EQ(server.match().phase, MatchPhase::k_live);
 
@@ -5470,7 +5470,7 @@ TEST(GameServerMatchStatsTest, TheEgoReachingATeamlessScoreLimitIsTheWinnerOverA
         end = matchEndOf(server);
     }
     ASSERT_TRUE(end.has_value());
-    ASSERT_GT(arenaScoreOf(server, damager), arenaScoreOf(server, k_ego_agent_id))
+    ASSERT_GT(ffaScoreOf(server, damager), ffaScoreOf(server, k_ego_agent_id))
         << "the top scorer alone would name the damager";
     EXPECT_EQ(end->subject_agent, k_ego_agent_id);
     EXPECT_EQ(end->winner_team, 0);
@@ -5479,7 +5479,7 @@ TEST(GameServerMatchStatsTest, TheEgoReachingATeamlessScoreLimitIsTheWinnerOverA
 }
 
 TEST(GameServerMatchStatsTest, ATeamlessTimeLimitEndNamesTheTopScorer) {
-    ArenaStats f(0, 2);
+    FfaStats f(0, 2);
     ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
     ASSERT_EQ(f.server.match().phase, MatchPhase::k_live);
     std::optional<MatchEventData> end;
