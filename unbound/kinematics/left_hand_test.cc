@@ -258,6 +258,17 @@ TEST(LeftHandBusyTest, ASwingCountsFromOneNanosecondAlsoOffTheMeleeSlot) {
     }
 }
 
+TEST(LeftHandBusyTest, ARaisedBucklerAloneMakesItBusyALoweredOneDoesNot) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState p = agentOf(suit, WeaponType::k_buckler);
+        ASSERT_FALSE(leftHandBusy(p, k_now)) << suit::name(suit);
+        p.live.melee.deployed = true;
+        EXPECT_TRUE(leftHandBusy(p, k_now)) << suit::name(suit);
+        p.live.melee.deployed = false;
+        EXPECT_FALSE(leftHandBusy(p, k_now)) << suit::name(suit);
+    }
+}
+
 TEST(LeftHandBusyTest, IndependentOfTheLookFlags) {
     PlayerState const free_state = agentOf(suit::SuitType::k_heavy);
     for (bool const on : {false, true}) {
