@@ -22,6 +22,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/offered_modes.hpp"
 
 // server/chat_commands.hpp's own contract: runChatCommand's four reply shapes (list, unique
 // match, several matches, no/unknown match) and handleChatOrCommand's routing between a command
@@ -303,14 +304,16 @@ TEST(ResolvePlayerTest, AHugeUnmatchedNeedleIsClamped) {
 
 // --- /mode --------------------------------------------------------------------------------
 
-TEST(ModeCommandTest, BareModeListsTheCurrentModeAndAllNine) {
+TEST(ModeCommandTest, BareModeListsTheCurrentModeAndTheOfferedModes) {
     CommandReply const reply = runChatCommand(cmd("mode"), modeContext(ModeKind::k_tdm));
     expectWellFormed(reply);
     EXPECT_FALSE(reply.command.has_value());
     EXPECT_EQ(reply.lines[0].rfind("mode: tdm; modes: ", 0), 0u);
     std::string const joined = joinLines(reply.lines);
     for (ModeKind const kind : k_all_mode_kinds) {
-        EXPECT_NE(joined.find(std::string(modeName(kind))), std::string::npos) << modeName(kind);
+        EXPECT_EQ(joined.find(std::string(modeName(kind))) != std::string::npos,
+                  isOfferedMode(kind))
+            << modeName(kind);
     }
 }
 
@@ -338,7 +341,7 @@ TEST(ModeCommandTest, SeveralMatchesListThemWithoutACommand) {
     EXPECT_FALSE(reply.command.has_value());
     EXPECT_EQ(reply.lines[0].rfind("matches: ", 0), 0u);
     std::string const joined = joinLines(reply.lines);
-    for (char const* name : {"roam", "ffa", "roughball"}) {
+    for (char const* name : {"roam", "ffa"}) {
         EXPECT_NE(joined.find(name), std::string::npos) << name;
     }
 }
@@ -368,14 +371,15 @@ TEST(ModeCommandTest, BareModeListsFfaAndNotArena) {
     EXPECT_EQ(joined.find("arena"), std::string::npos) << joined;
 }
 
-TEST(ModeCommandTest, SliceWarsNeedsASliceWarsMap) {
-    expectRefusal(runChatCommand(forceCommand("mode", {"slice_wars"}),
-                                 modeContext(ModeKind::k_roam, {}, 0, false)),
-                  "slice_wars needs a slice-wars map");
-    CommandReply const ok = runChatCommand(forceCommand("mode", {"slice_wars"}),
-                                           modeContext(ModeKind::k_roam, {}, 0, true));
-    ASSERT_TRUE(ok.command.has_value());
-    EXPECT_EQ(std::get<SetModeCommand>(*ok.command).kind, ModeKind::k_slice_wars);
+TEST(ModeCommandTest, HiddenModesMatchNothing) {
+    for (char const* needle : {"control", "roughball", "slice_wars", "contr"}) {
+        for (bool const hosts : {false, true}) {
+            CommandReply const reply = runChatCommand(forceCommand("mode", {needle}),
+                                                      modeContext(ModeKind::k_roam, {}, 0, hosts));
+            EXPECT_FALSE(reply.command.has_value()) << needle;
+            expectRefusal(reply, std::string("no mode matches '") + needle + "'");
+        }
+    }
 }
 
 // --- /force restart -----------------------------------------------------------------------------
@@ -1030,11 +1034,11 @@ TEST(VoteCommandTest, VotingFfaCarriesTheTeamlessKillMode) {
     EXPECT_EQ(std::get<ChangeMapCommand>(call.proposal).mode, ModeKind::k_ffa);
 }
 
-TEST(VoteCommandTest, SliceWarsCannotBeVotedOnAnyMap) {
+TEST(VoteCommandTest, SliceWarsMatchesNoOfferedMode) {
     for (bool const hosts : {false, true}) {
         expectRefusal(runChatCommand(cmd("vote", {"cave", "slice_wars"}),
                                      voteContext(ModeKind::k_tdm, {}, hosts)),
-                      "slice_wars cannot be voted; use /force mode");
+                      "no mode matches 'slice_wars'");
     }
 }
 
