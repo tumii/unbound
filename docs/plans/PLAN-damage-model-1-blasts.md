@@ -31,7 +31,6 @@ The series, each a plan of its own, in this order (decided with the developer; n
   - `landingHitpoints`, `landingKeptEnergyFraction` and the energy-keeping `resolveLandingVelocity` go: the contact removes the normal speed, except the 5 % bounce.
   - While ski is engaged, the ski field rotates the velocity toward the surface plane by at most `θ_ski` per tick (start 30 degrees, named constant), keeping its speed, every tick it approaches, with no speed gate. With no tangent it turns toward the ski heading. The part it does not turn hits as usual.
   - Needs a scripted probe (downhill skiing, half pipe, the tutorial courses, landings at 20 to 60 m/s) before it is ready.
-- **Melee** onto push part + yield (blade 200 N·s push -> `κ * 200` + yield), so `k_penetration_factor` can go entirely (after part 3).
 - Rename `Explosion::explosive_damage` to `yield` (with `applyExplosionForce`'s parameter and `ProjectileYieldProperties::explosion_explosive_damage`).
 - Developer: `guidance/deviation-impulse-payload.md` for the "(kinetic) half damage, same knockback" row.
 - Conc'd flag landing next to its carrier (open; a backlog item for the developer).
