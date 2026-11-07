@@ -695,6 +695,8 @@ render:entity_effects -> render:faction_style
 # The smooth shell builder, a leaf; the heavy CORE suit's domes use it.
 render:dome_shell_mesh -> render:entity_vertex
 render:suit_mesh -> render:dome_shell_mesh
+# The banded hemisphere, a leaf mesh builder; the entity renderer draws the buckler shells with it.
+render:hemisphere_mesh -> render:entity_vertex
 render:debris -> render:faction_style
 render:backend_3d -> render:faction_style
 
