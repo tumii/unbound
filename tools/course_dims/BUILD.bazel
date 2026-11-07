@@ -27,6 +27,34 @@ cc_library(
     ],
 )
 
+# The contact probe: landings on the probe map's floor and wall and runs over rolling and sloped
+# terrain through the real GameServer::tick(), as two TSV tables.
+cc_library(
+    name = "landings",
+    testonly = True,
+    srcs = ["landings.cpp"],
+    hdrs = ["landings.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":maneuvers",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/state:controls",
+    ],
+)
+
+cc_binary(
+    name = "contact_probe",
+    testonly = True,
+    srcs = ["contact_probe.cpp"],
+    deps = [
+        ":landings",
+        ":maneuvers",
+    ],
+)
+
 cc_binary(
     name = "course_dims",
     testonly = True,
