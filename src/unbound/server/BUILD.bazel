@@ -115,6 +115,7 @@ cc_library(
         "//src/unbound/world:team_palette",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:offered_modes",
         "//unbound/common:suit",
     ],
 )
@@ -131,6 +132,7 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:offered_modes",
         "//unbound/common:suit",
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",

@@ -466,8 +466,7 @@ TEST(GameHostCommandsTest, SessionFactsReachTheParser) {
     EXPECT_TRUE(rig.host.takePendingCommands().empty());
     rig.host.setCommandSessionFacts(30, true);
     rig.host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
-    rig.host.postLocalChat(ChatScope::k_all, "/force mode slice_wars");
-    EXPECT_EQ(rig.host.takePendingCommands().size(), 2u);
+    EXPECT_EQ(rig.host.takePendingCommands().size(), 1u);
 }
 
 // --- Smoke: the end-to-end scenario --------------------------------------------------
