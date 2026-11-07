@@ -300,6 +300,12 @@ struct AgentMelee {
     std::uint16_t swing_yaw = 0;
     std::int16_t swing_pitch = 0;
     bool deployed = false;
+    /// The tick of the latest committed deploy of a hold-to-deploy melee weapon (`holdsToDeploy`,
+    ///   game/speed_lance.hpp), back-dated to a late action's own tick; nullopt in a freshly
+    ///   spawned state. Kept after the weapon retracts, so it says when the current deploy began
+    ///   only while `deployed` holds. Written by step() (`takeMelee`); rides every snapshot, in the
+    ///   owner and the public form.
+    std::optional<TickPoint> deployed_at;
 };
 
 /// \brief The per-life inventory the loadout screen chose: the weapon in each inventory slot.
