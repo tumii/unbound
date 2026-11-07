@@ -4,6 +4,125 @@ Status: draft (planner handover, **not a runnable plan**: the orchestrator does 
 Owner: planner + developer. Delete this file when parts 2 to 5 exist as plans, or fold what is still useful into them.
 Backlog source: docs/backlog/playtest-findings-11-04.md, "gameplay tuning" (impulse grenade item), and the planning session that produced `PLAN-damage-model-1-blasts.md`.
 
+## Progress (planning session 2026-11-06/07)
+
+- Landed: part 1 (`e676f12`), part 2 (`9e57e04`, kernel hash `0x7a0520dae15194a9`), 3a (`3e6cc14`, hash unchanged). 3b is `ready` (checked against `3e6cc14`; the one-shot rule is now a header contract, `k_no_one_shot_closing_speed` with a `static_assert` in `direct_hit.hpp`).
+- Reviewer lesson (3a): word "nothing changes here" criteria as "no production change", so they cannot contradict a test the contract asks for.
+- 3b landed (`196ac50`, kernel hash `0x180f6c0f73991707`). 3c is `ready` (checked against `196ac50`). New plan 3d (`PLAN-damage-model-3d-ball-nominal.md`, `ready`): the ball launcher's nominal figures follow its bounce, through one shared predicate `alwaysBouncesOffAgents`.
+- 3c landed (`40e3b93`, hash unchanged). The ex-tip invariant in `explosion.hpp` is two-way now. 3d re-checked against `40e3b93`. It closes issue `low-26-11-07-00`: planner took option 1 (nominal = the bounce), display only; the developer may veto before 3d runs.
+- 3d landed (`f24d63d`, hash unchanged at `0x180f6c0f73991707`); issue `26-11-07-00` is closed, and the choice of option 1 is open for the developer to confirm. Parts 1, 2 and 3a-3d have landed. `PLAN-damage-model-1-blasts.md` is kept trimmed (follow-ups only) until parts 4 and 5 exist as plans.
+- Developer answers (2026-11-07):
+  - Issue 26-11-07-00: "Shown numbers shall be the experienced ones". Option 1 (the ball shows its bounce) is confirmed.
+  - Part 4: "everything goes contact rule". Rounds off terrain (`resolveImpactVelocity`) move too. The probe process was explained to the developer and is waiting for his answer.
+  - Part 5: "melee round numbers are preferable (or a round base and an explainable delta)"; lance "yes, stay consistent".
+  - Planner decision for part 5: the yield is each weapon's former figure (sword 200, baton 100, lance 100), and the push part κ·`hit_impulse` comes on top.
+  - Part 5 is written as `PLAN-damage-model-5-melee-yields.md` and is `ready`.
+  - Probe process: "Yes, do the extra (a and b)". The steps are:
+    - 4a `PLAN-damage-model-4a-contact-probe.md` (`ready`, tool only): `course_dims` `landings` probe plus the `contact_probe` binary, with today's baseline in the commit message.
+    - 4-probe `PLAN-damage-model-4-probe.md` (`ready`, after 4a): a throwaway branch `probe/damage-model-4` with the new rule (R1-R6), never merged; its results file `tools/course_dims/probe_results/part4.txt` goes to the planner.
+    - 4b: the real change.
+- 4a landed (`aabab7e`, hash unchanged). Today's baseline is in commit `1848be1`'s message.
+- 5 landed (`3a48c76`, hash `0xde319081f9cae80e`). Nit: `melee_table_test` `SpeedLanceSwingsExactlyAsTheBlade` still says "same Melee".
+- 4-probe round 1 is measured on branch `worktree-agent-a64e02b4157daf43d` (`6ac1d6f`, results `tools/course_dims/probe_results/part4.txt`). Findings:
+  - Head-on landings (90°), today → new:
+    | Speed | Today | New |
+    |---|---|---|
+    | 20 m/s | 3 % | 8 % |
+    | 30 m/s | 11 % | 21 % |
+    | 40 m/s | 34 % | 34 % |
+    | 50 m/s | 81 % | 46 % |
+    | 60 m/s | dead | 59 % |
+  - Lethal head on: 91.2 m/s for every suit.
+  - Shallow landings without ski cost more: 30°/60 m/s 21 %, 45°/40 m/s 19 %.
+  - With ski up to 60°: 0 % and about 97 % speed kept. One tick-phase outlier: floor 60°/40 m/s costs 7 %.
+  - A 90° drop with ski gets no turn (no heading on the first engaged tick).
+  - Terrain runs: unchanged against today. Non-skiers stop by friction both today and new; ski runs are within 1 %.
+  - Failing tests:
+    - kernel hash;
+    - `landing_test` (2);
+    - the `physics_world_test` crash case (light 279 vs 234: closing-speed dead zone instead of per-body);
+    - `surface_impact_test` and `game_server_test` fall deaths;
+    - three tutorial pipe courses: skiers at about 9.4 m/s lose speed at segment seams.
+- Developer (2026-11-07):
+  - "Ski turn at contacts": while skiing, each contact first turns the velocity up to 30° toward its face.
+  - "Accept: falls hurt, rarely kill". Air drag caps a falling light at 81 m/s, a medium at 99, a heavy at 107; lethal is 91.
+  - Round 2 plan: `PLAN-damage-model-4-probe-2.md` (`ready`, same branch). It adds `skiTurnVelocity`, R6′ (fallback to the view forward) and R7 (the turn at every contact while skiing).
+- 4-probe round 2 (`1ae71d0`):
+  - 90° ski landings now turn: floor 0/1/7/0/59 % at 20-60 m/s, wall up to 19 %. Every 15-60° ski row is 0 %.
+  - The pipe courses still fail, identically to round 1 ("stopped at the 8/9 joint" is the test's fixed message, not a finding).
+  - New failures: `volume_contact_test` cavern lift (2 cases) and `surface_impact_test` `HeadOnSkiIntoAWallAtThirty` (no damage). A tick can turn twice (R6′ + R7 = 60°).
+  - Round 3 plan: `PLAN-damage-model-4-probe-3.md` (`ready`), diagnosis only: an ablation of the two turns and per-tick pipe traces on the branch and on main.
+- 4-probe round 3 (`86bfa74`), diagnosis:
+  - The pipe failures come only from the tick-start turn (R6/R6′). Inside the ski range it cancels gravity's push into the floor every tick, so the rider floats 0.3 m up, is never grounded, loses friction and speeds up (catch 9.45 → 16.8 m/s). No seam contacts happen.
+  - The cavern lifts come only from the contact turn (R7).
+  - The head-on ski wall hit loses its damage only with both turns.
+  - Tool: `//src/unbound/tutorial:pipe_trace` on the branch.
+- Developer (2026-11-07), on the ski field:
+  - "I do not like the tick dependency/discreteness of the 30 deg."
+  - The field acts only below the feet, or toward the attached face when attached; a head-on wall hit is not deflected.
+  - "The faster you go, the more precise your landings must be to preserve the speed."
+  - Decided: a field of fixed thickness (2 m to 0.5 m), turning at a fixed rate of 400°/s (30° at 20 m/s closing), scaled by facing `max(0, dot(n, feet_up))`, in continuous time, stateless. Nothing turns inside 0.5 m.
+- Round 4 plan: `PLAN-damage-model-4-probe-4.md` (`ready`): R8 replaces R6′/R7 on the branch.
+- 4-probe round 4 (`398c155`):
+  - Now pass: the pipe catch and left-wall rides, the caverns and the head-on ski wall hit.
+  - The float moved to the 0.5-2 m band: 4°/tick cancels gravity, so shallow or slow ski approaches never land. Five ski tests fail; the pipe dash overshoots.
+  - Measured: 45°/40 m/s with ski 0 %, 38 m/s kept; 45°/60 17 %; 90°/60 58 %.
+  - Round 5 plan (`PLAN-damage-model-4-probe-5.md`, `ready`). Planner decision: the field acts only while the closing speed is above `k_contact_safe_speed` and never turns it below that speed (R8′).
+- 4-probe round 5 (`846b6a8`):
+  - Every ski row lands, and capped rows arrive at exactly 15 m/s closing. 30°/60 m/s keeps 56.2 m/s. Round 4's ski tests pass again.
+  - Only failure besides the expected retargets: `EverySuitDashesAcrossThePipeHole` for the heavy (light and medium pass; without any turn, variant A, all pass).
+- Part 4b is split into three plans:
+  - `PLAN-damage-model-4b1-surface-contacts.md` (`ready`): the contact rule for surfaces, crashes and rounds; no ski turn; closes 26-10-03-02.
+  - 4b2: delete the old rules and their unit tests (pair low; to be written after 4b1 lands).
+  - 4b3: the approach field R8′, after `PLAN-damage-model-4-probe-6.md` (`ready`, probe branch only) explains the heavy dash.
+- 4-probe round 6 (`ab10b49`): the field turned the 42 m/s heavy against a short 27° face at the far end of the pipe hole, 1-1.4 m away, that it would have flown past. The heavy was sent up and out of the pipe. Cause: nearest-surface query, not path. Round 7 (`PLAN-damage-model-4-probe-7.md`, `ready`) adds R9: the field acts only when the ballistic contact point (t = d/w) lies on the same face (normal within 30°).
+- 4-probe round 7 (`4bf2951`): R9 fixes the heavy dash; `tutorial_map_test` green. The ski matrix is identical to round 5. The suite fails only on 4b1's retargets.
+- 4b3 written: `PLAN-damage-model-4b3-ski-approach-field.md` (`ready`, after 4b1). It has a new leaf `physics/ski_approach.hpp` (R8′ + R9). The planner re-checks its line numbers once 4b1 lands.
+- Orchestrator notes for 4b2:
+  - `k_structure_wall_max_normal_z` (`physics/constants.hpp:34`) has no reader after 4b1, tests included, so put it on 4b2's deletion list.
+  - Projectile `bounced` lost its `wall` parameter in 4b1, so 4b2 also deletes any wall/slope classification in `projectile.cpp` (and in `body_contacts.cpp`'s `resolve_against_face`) that only fed the old split.
+  - Order agreed: 4b1, then whichever of 4b3 or 4b2 is ready first, never two at once.
+- 4b1 merged (`86a99e0`, hash `0xb3dac865516e2a2f`); 4b3 is in progress.
+- 4b2 written: `PLAN-damage-model-4b2-delete-old-landing-rules.md` (`ready`, after 4b3; pair low). It moves the 26-10-01-09 link to `vitals_step.hpp`'s dash overcharge.
+- Planner lesson (round 3): a turn that preserves speed must never act on a resting or hovering contact, or gravity's normal push becomes free tangential speed. Probe a rule's equilibrium cases (hover, rest), not only its impacts.
+- Planner lessons (4a):
+  - a "min over samples 1..last" can exceed the start sample (the slope run gains speed in tick 1), so state a relation only after checking it against the definition;
+  - a criterion under a `\pre` that fixes the map ("does not depend on the floor") is untestable, so do not write one.
+- Reviewer lesson (3d): a test contract that compares "hitpoints removed" states the split: shield first, then armor minus the suit's `armor_damage_reduction` per instance (`splitArmorHit`).
+- Orchestrator lessons (3b):
+  - steps whose tests couple (a sim test comparing the TTK table with the sim) go into one commit;
+  - a `detail` namespace inside `inline namespace game` collides with `unbound::detail`, so use `unbound::detail`;
+  - a smoke's closing speed must be measured, not assumed (a round may strike the capsule's side).
+- Reviewer lesson (part 2): a tolerance on a velocity read back from state must cover per-component mm/s rounding (√3/2 mm/s per stored vector); derive tolerances from the rounding, not "1 mm/s".
+- Written, `Status: draft (complete)` until checked. Each is set ready after a re-check against the predecessor that landed; the orchestrator pings the planner per merge.
+  - `PLAN-damage-model-2-round-masses.md`
+  - `PLAN-damage-model-3a-yields-and-contact.md`
+  - `PLAN-damage-model-3b-direct-hits.md`
+  - `PLAN-damage-model-3c-drop-hit-impulse.md`
+- Decided this session:
+  - Part 3 is split into 3a (`Firing::hit_yield` and `game/contact.hpp`, no behaviour change), 3b (sim, rating, TTK, info_stats) and 3c (delete `Firing::hit_impulse`).
+  - A round that ends on an agent pushes and damages by the **normal component** of the closing velocity.
+  - A round on a deployable uses its **full speed** (no face normal is kept; one documented exception).
+  - Planner decisions inside 3b:
+    - the shock throwables' direct hit *adds* `shockHitpoints` (the shock is its yield) instead of replacing the damage;
+    - rating, TTK and info page use a nominal light target at rest at launch speed;
+    - `projectileHitImpulse` / `projectileImpactDamage` are deleted.
+- Corrections to the findings below:
+  - The grapple hook never flies as a `ProjectileState`, so it never takes the direct-hit path. The question "should a grapple hit deal damage" is moot.
+  - `loadout_stats.cpp:237,245` and `config_server.cpp:410-411` are **melee** readers (`meleeOf(t).hit_impulse`), part 5. The firing readers are `loadout_stats.cpp:160-161` (`nominalShotDamage` / `nominalShotImpulse`) and `info_stats.cpp:217-218` (`"hit_impulse"`, the info page's "force" column, `make_info_page.py:778`).
+- Part 4 is not written yet. Blocked on the developer:
+  1. **Probe process.** The rule can only be measured on a built tree with the rule in it, and the planner cannot build a modified tree.
+     - Proposal: plan 4a = probe tooling only. `course_dims` `Sample` gains armor, and a `landings` probe mode prints armor lost and speed kept for 20 to 60 m/s at 0/30/45/60/90 degrees, ski held or not, plus one downhill run on a named map. It measures today's rule and merges.
+     - Then a probe branch, which the orchestrator runs without merging, implements the rule and reruns the probe. Its numbers go into plan 4b.
+     - The alternative is that the developer runs a branch himself.
+  2. **Rounds off terrain.** `resolveImpactVelocity` (energy-redistributing, `physics_world.cpp:125`) is also the bounce of balls and grenades (`projectile.cpp:299-300`). Should rounds move to the contact rule (normal part reflected with restitution, tangential kept)?
+- Part 4 findings to carry:
+  - `body_contacts.cpp` accumulates `removed_speed_squared` through `resolve_wall` / `resolve_impact` (lines 40-58). It feeds `landingHitpoints` (`physics_world.cpp:867-868`) **and** the ski lock's `attach_work_mm_s` (`physics_world.cpp:746-751`). The new rule must keep a replacement for the latter, e.g. the removed normal speed.
+  - Today's landing rule moves the removed normal energy into the tangent at every contact, including grounded ticks on curved terrain. Without it, non-skiers lose speed over crests and in the half pipe; the ski turn covers skiers only.
+  - Crash damage today has a per-body Δv dead zone (`impactHitpoints`, `floor`). The decided rule is a closing-speed dead zone; use `llround` as in 3b.
+- Part 5 is written (`PLAN-damage-model-5-melee-yields.md`, ready).
+- Part 5 findings (folded into the plan): `Melee::hit_impulse` lives in `unbound/common/weapon/melee.hpp` (blade 200 N·s, baton 100, lance = blade). Readers: `damage.hpp:57-64` `meleeHitArmorDamage`, `physics_world.cpp:423-435`, `speed_lance.cpp:92`, `loadout_stats.cpp:237,245`, `config_server.cpp:410-411`, `weapon_ttk.cpp:129`. After 3c, `penetratingHitpoints` is read only by `meleeHitArmorDamage` and tests.
+
 This file carries the developer's decisions and the code findings for the four plans that follow part 1, so the next planner does not re-open them. Everything marked **Decided** was settled with the developer; do not ask again. Everything marked **Verify** is a finding from code read on 2026-11-05/06 that must be re-read before it goes into a plan (main moves). Numbers marked **derived** were computed by hand from the formulas below. Re-compute them from the code's constants when writing each plan.
 
 ## The model (Decided)
