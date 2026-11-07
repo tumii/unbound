@@ -80,8 +80,9 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// \brief The hitpoints ONE projectile of `t` nominally deals. For an exploding row
 ///   (`yieldPropertiesForWeapon(t).has_explosion`), `blastCentreHitpoints(t)` (the direct-hit
 ///   extras a splash-driven row also carries are ignored -- the splash is the weapon's yield).
-///   Otherwise `nominalDirectHitDemand(t)` (game/direct_hit.hpp), the direct hit on the nominal
-///   target at launch speed. 0 for a row with `pellets == 0` (`k_sword`, `k_none`).
+///   Otherwise `nominalDirectHitDemand(t)` (game/direct_hit.hpp), the nominal contact on the
+///   nominal target at launch speed (a bounce for a row that `alwaysBouncesOffAgents`). 0 for a row
+///   with `pellets == 0` (`k_sword`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 /// \todo ISSUE 26-09-16-10 Rating Doxygen, arm_only check and lance-vs-blade test
@@ -95,8 +96,9 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// \brief The momentum ONE projectile of `t` nominally delivers to its target: for an exploding
 ///   row (`yieldPropertiesForWeapon(t).has_explosion`) its `weapon::Explosion::peak_impulse` (the
 ///   blast centre; zero if the row carries no `weapon::Explosion`); otherwise
-///   `nominalDirectHitImpulse(t)` (game/direct_hit.hpp), the push of the direct hit on the nominal
-///   target at launch speed. Zero for a row with `pellets == 0` (`k_sword`, `k_none`).
+///   `nominalDirectHitImpulse(t)` (game/direct_hit.hpp), the push of the nominal contact on the
+///   nominal target at launch speed (a bounce for a row that `alwaysBouncesOffAgents`). Zero for a
+///   row with `pellets == 0` (`k_sword`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 /// \detail Twin of `nominalShotDamage` on the same branch. Pure, constexpr.
