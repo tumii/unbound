@@ -5352,6 +5352,19 @@
     {
       "kind": "box",
       "center_mm": [
+        -161000,
+        -68350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
         -266650,
         -30000,
         1550
@@ -9326,6 +9339,33 @@
     },
     {
       "kind": "course",
+      "name": "booth_buckler",
+      "z_span_mm": [
+        1000,
+        4000
+      ],
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -162250,
+          -71250
+        ],
+        [
+          -159750,
+          -71250
+        ],
+        [
+          -159750,
+          -68750
+        ],
+        [
+          -162250,
+          -68750
+        ]
+      ]
+    },
+    {
+      "kind": "course",
       "name": "booth_protector",
       "z_span_mm": [
         1000,
@@ -9989,7 +10029,7 @@
         -21500
       ],
       "radius_mm": 2000,
-      "zone": 89,
+      "zone": 90,
       "team": 0,
       "z_span_mm": [
         28000,
@@ -10003,7 +10043,7 @@
         224000
       ],
       "radius_mm": 7000,
-      "zone": 91,
+      "zone": 92,
       "team": 0,
       "z_span_mm": [
         0,
@@ -12001,6 +12041,42 @@
       "show": "stats",
       "position_mm": [
         -167000,
+        -68680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "buckler",
+      "show": "name",
+      "position_mm": [
+        -161000,
+        -67550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "buckler",
+      "show": "stats",
+      "position_mm": [
+        -161000,
         -68680,
         1750
       ],
