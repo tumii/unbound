@@ -2622,6 +2622,152 @@ TEST(GameConfigSmokeTest, ServerTextWithFfaYieldsTheTeamlessKillPreset) {
     EXPECT_EQ(rules.scoring, ScoringKind::k_kills);
 }
 
+// -- Offered and unlisted game modes ---------------------------------------
+
+// The quoted tokens of the `"<list>":[...]` array inside `object`, in order; empty if absent.
+std::vector<std::string> schemaArrayTokens(std::string const& object, std::string const& list) {
+    std::vector<std::string> tokens;
+    std::size_t const open = object.find("\"" + list + "\":[");
+    if (open == std::string::npos) return tokens;
+    std::size_t const close = object.find(']', open);
+    std::size_t pos = object.find('[', open) + 1;
+    while (pos < close) {
+        std::size_t const start = object.find('"', pos);
+        if (start == std::string::npos || start > close) break;
+        std::size_t const end = object.find('"', start + 1);
+        tokens.emplace_back(object.substr(start + 1, end - start - 1));
+        pos = end + 1;
+    }
+    return tokens;
+}
+
+std::vector<std::string> modeNamesWhere(bool offered) {
+    std::vector<std::string> names;
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (isOfferedMode(kind) == offered) names.emplace_back(modeName(kind));
+    }
+    return names;
+}
+
+TEST(GameConfigTest, ServerDomainAcceptsAnOfferedGameModeWithoutWarning) {
+    for (std::string const& name : modeNamesWhere(true)) {
+        DomainParseResult const server =
+            parseGameConfigDomain(ConfigSection::k_server, "game_mode = " + name + "\n");
+        EXPECT_TRUE(server.ok()) << name;
+        EXPECT_TRUE(server.warnings.empty()) << name;
+        EXPECT_EQ(server.config.game_mode, name);
+    }
+}
+
+TEST(GameConfigTest, ServerDomainAcceptsAnUnlistedGameModeWithoutWarning) {
+    for (std::string const& name : modeNamesWhere(false)) {
+        DomainParseResult const server =
+            parseGameConfigDomain(ConfigSection::k_server, "game_mode = " + name + "\n");
+        EXPECT_TRUE(server.ok()) << name;
+        EXPECT_TRUE(server.warnings.empty()) << name;
+        EXPECT_EQ(server.config.game_mode, name);
+    }
+}
+
+TEST(GameConfigTest, ServerDomainRoughballYieldsTheRoughballPreset) {
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "game_mode = roughball\n");
+    EXPECT_TRUE(server.warnings.empty());
+    EXPECT_EQ(modeRulesFromConfig(server.config), rulesFor(ModeKind::k_roughball));
+}
+
+TEST(GameConfigTest, ServerDomainGameModeInNeitherListWarnsAndKeepsTheDefault) {
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "game_mode = rugby\n");
+    EXPECT_FALSE(server.warnings.empty());
+    EXPECT_EQ(server.config.game_mode, GameConfig{}.game_mode);
+}
+
+TEST(GameConfigTest, ServerDomainUnlistedGameModeWithOtherCaseIsRejected) {
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "game_mode = Control\n");
+    EXPECT_FALSE(server.warnings.empty());
+    EXPECT_EQ(server.config.game_mode, GameConfig{}.game_mode);
+}
+
+TEST(GameConfigTest, UnlistedGameModeSerializesBackToTheSameLine) {
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "game_mode = slice_wars\n");
+    ASSERT_TRUE(server.warnings.empty());
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_server, server.config);
+    EXPECT_NE(text.find("game_mode = slice_wars\n"), std::string::npos) << text;
+    DomainParseResult const again = parseGameConfigDomain(ConfigSection::k_server, text);
+    EXPECT_TRUE(again.warnings.empty());
+    EXPECT_EQ(again.config.game_mode, "slice_wars");
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonGameModeListsOfferedAsChoicesAndHiddenAsUnlisted) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "game_mode");
+    ASSERT_FALSE(object.empty());
+    EXPECT_EQ(schemaArrayTokens(object, "choices"), modeNamesWhere(true)) << object;
+    EXPECT_EQ(schemaArrayTokens(object, "unlisted"), modeNamesWhere(false)) << object;
+    EXPECT_LT(object.find("\"choices\":["), object.find("\"unlisted\":[")) << object;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonGameModeListsPartitionEveryModeName) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "game_mode");
+    std::vector<std::string> const choices = schemaArrayTokens(object, "choices");
+    std::vector<std::string> const unlisted = schemaArrayTokens(object, "unlisted");
+    std::set<std::string> const choice_set(choices.begin(), choices.end());
+    std::set<std::string> all(choices.begin(), choices.end());
+    for (std::string const& name : unlisted) {
+        EXPECT_EQ(choice_set.count(name), 0U) << name << " is in both lists";
+        all.insert(name);
+    }
+    std::set<std::string> expected;
+    for (ModeKind const kind : k_all_mode_kinds) expected.emplace(modeName(kind));
+    EXPECT_EQ(all, expected);
+    EXPECT_EQ(choices.size() + unlisted.size(), expected.size());
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonLeavesUnlistedOutOfAnEnumFieldWithoutUnlistedTokens) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "server_clamp");
+    ASSERT_FALSE(object.empty());
+    EXPECT_NE(object.find("\"choices\":["), std::string::npos) << object;
+    EXPECT_EQ(object.find("\"unlisted\""), std::string::npos) << object;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonCarriesUnlistedOnlyOnFieldsWithUnlistedTokens) {
+    std::string const schema = configSchemaJson();
+    std::size_t marks = 0;
+    for (std::size_t pos = schema.find("\"unlisted\""); pos != std::string::npos;
+         pos = schema.find("\"unlisted\"", pos + 1)) {
+        ++marks;
+    }
+    std::size_t with_unlisted = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        EnumField const* const spec = std::get_if<EnumField>(&field.spec);
+        if (spec == nullptr || spec->unlisted.empty()) continue;
+        ++with_unlisted;
+        EXPECT_NE(schemaObjectFor(schema, std::string(field.key)).find("\"unlisted\":["),
+                  std::string::npos)
+            << field.key;
+    }
+    EXPECT_EQ(marks, with_unlisted);
+    EXPECT_EQ(with_unlisted, 1U) << "only game_mode carries unlisted tokens";
+}
+
+// Smoke: a hand-written server config naming a hidden mode still starts it, while the schema
+// both editors read lists that mode as unlisted, not as a choice.
+TEST(GameConfigSmokeTest, ServerTextWithControlStartsControlButTheSchemaDoesNotOfferIt) {
+    DomainParseResult const server = parseGameConfigDomain(
+        ConfigSection::k_server,
+        serializeGameConfigDomain(ConfigSection::k_server, GameConfig{}) + "game_mode = control\n");
+    ASSERT_TRUE(server.ok());
+    EXPECT_TRUE(server.warnings.empty());
+    EXPECT_EQ(modeRulesFromConfig(server.config).kind, ModeKind::k_control);
+    std::string const object = schemaObjectFor(configSchemaJson(), "game_mode");
+    std::vector<std::string> const choices = schemaArrayTokens(object, "choices");
+    std::vector<std::string> const unlisted = schemaArrayTokens(object, "unlisted");
+    EXPECT_EQ(std::count(choices.begin(), choices.end(), "control"), 0) << object;
+    EXPECT_EQ(std::count(unlisted.begin(), unlisted.end(), "control"), 1) << object;
+}
+
 TEST(GameConfigTest, ModeRulesFromConfigWithEachNameGivesThatPreset) {
     for (ModeKind const kind : k_all_mode_kinds) {
         GameConfig config;
