@@ -1,17 +1,31 @@
 #include "tools/arm_layout/carry_probe.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <mutex>
 #include <numbers>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/arm_ready_pose.hpp"
+#include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
 
 namespace unbound::tools {
@@ -102,6 +116,443 @@ WeaponBoxPose restCarry(suit::SuitType suit, weapon::WeaponType w, WeaponBoxPose
     return box;
 }
 
+/// \brief The robot gun's ready progress values measured.
+constexpr std::array<double, 5> k_taus{0.0, 0.25, 0.5, 0.75, 1.0};
+
+/// \brief The face grid of the stage-1 (coarse) and stage-2 (full) samples.
+constexpr int k_coarse_grid = 3;
+constexpr int k_full_grid = 5;
+
+/// \brief The screen-share ray grid and the view's tangents (vertical FOV 90 degrees, 16:9).
+constexpr int k_screen_columns = 64;
+constexpr int k_screen_rows = 36;
+constexpr double k_tan_half_vertical = 1.0;
+constexpr double k_tan_half_horizontal = 16.0 / 9.0;
+
+/// \brief The lowest whole-degree pitch and the number of pitches the scenes are cached for.
+constexpr I32 k_scene_pitch_min = -89;
+constexpr std::size_t k_scene_pitch_count = 179;
+
+/// \brief `|v|`.
+double normOf(P const& v) { return std::sqrt(dot(v, v)); }
+
+/// \brief An oriented box in untyped mm: centre, axes, half extents (x right, y up, z forward)
+///   and a bounding radius.
+struct Box {
+    P center;
+    P right;
+    P up;
+    P forward;
+    P half;
+    double bound = 0.0;
+};
+
+/// \brief `pose` as a `Box`.
+Box boxOf(WeaponBoxPose const& pose) {
+    P const h = mmOf(pose.half_extents);
+    return Box{mmOf(pose.center), pose.right, pose.up, pose.forward, h, normOf(h)};
+}
+
+/// \brief `part` as a `Box`: a cylinder's or frustum's radial half extents both the larger of its
+///   two, a rounded box its box envelope.
+Box partBoxOf(WeaponPartPose const& part) {
+    Box box = boxOf(part.pose);
+    if (checkedShape(part.shape) != WeaponPartShape::k_box) {
+        double const radial = std::max(box.half.x, box.half.y);
+        box.half = P{radial, radial, box.half.z};
+        box.bound = normOf(box.half);
+    }
+    return box;
+}
+
+/// \brief The boxes of every part of `poses`.
+std::vector<Box> partBoxesOf(WeaponPartPoses const& poses) {
+    std::vector<Box> boxes;
+    for (std::size_t i = 0; i < poses.count; ++i) boxes.push_back(partBoxOf(poses.parts[i]));
+    return boxes;
+}
+
+/// \brief The signed distance (mm) of `p` to `box`: the Euclidean distance to its surface
+///   outside, minus the depth to the nearest face inside.
+double boxDistanceMm(Box const& box, P const& p) {
+    P const d = p - box.center;
+    double const qx = std::abs(dot(d, box.right)) - box.half.x;
+    double const qy = std::abs(dot(d, box.up)) - box.half.y;
+    double const qz = std::abs(dot(d, box.forward)) - box.half.z;
+    double const ox = std::max(qx, 0.0);
+    double const oy = std::max(qy, 0.0);
+    double const oz = std::max(qz, 0.0);
+    return std::sqrt((ox * ox) + (oy * oy) + (oz * oz)) + std::min(std::max({qx, qy, qz}), 0.0);
+}
+
+/// \brief Appends the surface samples of `box` on an `n` x `n` grid per face, edges included.
+/// \pre `n >= 2`.
+void appendSamples(Box const& box, int n, std::vector<P>& points) {
+    std::array<P, 3> const axes = {box.right, box.up, box.forward};
+    std::array<double, 3> const half = {box.half.x, box.half.y, box.half.z};
+    for (std::size_t normal = 0; normal < 3; ++normal) {
+        std::size_t const a = (normal + 1) % 3;
+        std::size_t const b = (normal + 2) % 3;
+        for (double const sign : {-1.0, 1.0}) {
+            for (int i = 0; i < n; ++i) {
+                for (int j = 0; j < n; ++j) {
+                    double const sa = -half[a] + (2.0 * half[a] * i / (n - 1));
+                    double const sb = -half[b] + (2.0 * half[b] * j / (n - 1));
+                    points.push_back(box.center + axes[normal] * (sign * half[normal]) +
+                                     axes[a] * sa + axes[b] * sb);
+                }
+            }
+        }
+    }
+}
+
+/// \brief The distance (mm) from `p` to the segment `a`-`b`.
+double segmentDistanceMm(P const& p, P const& a, P const& b) {
+    P const ab = b - a;
+    double const length_sq = dot(ab, ab);
+    double const t = length_sq > 0.0 ? std::clamp(dot(p - a, ab) / length_sq, 0.0, 1.0) : 0.0;
+    return normOf(p - (a + ab * t));
+}
+
+/// \brief A set of boxes with their coarse and full samples and a bounding sphere.
+struct Solid {
+    std::vector<Box> boxes;
+    std::vector<P> coarse;
+    std::vector<P> full;
+    P center;
+    double bound = 0.0;
+};
+
+/// \brief The solid of `boxes`, its bounding sphere about the first box's centre, sampled on
+///   `coarse_grid` and `full_grid` per face (a zero grid leaves those samples empty).
+/// \pre `boxes` non-empty.
+Solid solidOf(std::vector<Box> boxes, int coarse_grid, int full_grid) {
+    Solid solid;
+    solid.boxes = std::move(boxes);
+    solid.center = solid.boxes.front().center;
+    for (Box const& box : solid.boxes) {
+        solid.bound = std::max(solid.bound, normOf(box.center - solid.center) + box.bound);
+        if (coarse_grid > 0) appendSamples(box, coarse_grid, solid.coarse);
+        if (full_grid > 0) appendSamples(box, full_grid, solid.full);
+    }
+    return solid;
+}
+
+/// \brief One robot case: the gun `gun` at ready progress `tau` (0 for a hanging gun), its parts
+///   and its arm's joints.
+struct RobotCase {
+    weapon::WeaponType gun;
+    double tau;
+    Solid solid;
+    std::array<P, 3> joint;
+};
+
+/// \brief One stow obstacle carried by the posed chest.
+struct StowSolid {
+    weapon::WeaponType weapon;
+    std::vector<Box> boxes;
+};
+
+/// \brief Everything the gaps read at one view pitch.
+struct CarryScene {
+    PlayerState state;
+    BoneFrame chest;
+    std::vector<BodyPartPose> body;
+    std::vector<std::pair<P, double>> orbs;
+    std::vector<StowSolid> stows;
+    std::vector<RobotCase> ready;
+    std::vector<RobotCase> hang;
+    P shoulder;
+};
+
+/// \brief Whether `kind` is a human arm part (excluded from the body obstacles).
+bool armPart(BodyPartKind kind) {
+    return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+}
+
+/// \brief The robot case of `ready` for gun `gun` on carrier `carrier` at `tau`.
+RobotCase readyCase(ArmReadyPose const& ready, weapon::WeaponType gun, Category carrier,
+                    double tau) {
+    return RobotCase{
+        gun,
+        tau,
+        solidOf(partBoxesOf(weaponPartPoses(ready.gun, gun, 0.0, 1.0 - tau, 0.0, carrier)),
+                k_coarse_grid, k_full_grid),
+        {mmOf(ready.joint[0]), mmOf(ready.joint[1]), mmOf(ready.joint[2])}};
+}
+
+/// \brief The hanging robot case of gun `gun` on `side` of `layout` at `pitch_deg`.
+RobotCase hangCase(ArmLayout const& layout, suit::SuitType suit, weapon::WeaponType gun,
+                   double side, double pitch_deg) {
+    ArmLayoutHang const hang = armLayoutHang(layout, suit, gun, side, pitch_deg);
+    Category const carrier = side > 0.0 ? Category::k_arm : Category::k_large;
+    return RobotCase{gun,
+                     0.0,
+                     solidOf(partBoxesOf(weaponPartPoses(hang.gun, gun, 0.0, 1.0, 0.0, carrier)),
+                             k_coarse_grid, k_full_grid),
+                     {mmOf(hang.joint[0]), mmOf(hang.joint[1]), mmOf(hang.joint[2])}};
+}
+
+/// \brief The scene of `suit` at `pitch_deg`.
+CarryScene buildScene(suit::SuitType suit, I32 pitch_deg) {
+    double const p = pitch_deg;
+    CarryScene scene;
+    scene.state = armLayoutState(suit, p);
+    SkeletonPose const torso = armLayoutTorso(suit, p);
+    BoneFrame const rest_chest = chestOf(armLayoutTorso(suit, 0.0));
+    scene.chest = chestOf(torso);
+    BodyPartPoses const parts = bodyPartPosesOn(scene.state, torso, BodyLayer::k_drawn);
+    for (std::size_t i = 0; i < parts.count; ++i) {
+        if (!armPart(parts.parts[i].kind)) scene.body.push_back(parts.parts[i]);
+    }
+    for (ThrusterGeometry const& orb : suitThrusters(suit)) {
+        scene.orbs.emplace_back(mmOf(restPointOn(suit, torso, thrusterBone(orb), orb.center)),
+                                static_cast<double>(orb.radius.numerical_value_in(mm)));
+    }
+    for (ArmLayoutStow const& stow : armLayoutStows(suit)) {
+        StowSolid solid{stow.weapon, {}};
+        for (std::size_t i = 0; i < stow.solid_count; ++i) {
+            solid.boxes.push_back(boxOf(carriedBox(rest_chest, scene.chest, stow.solids[i])));
+        }
+        scene.stows.push_back(std::move(solid));
+    }
+    ArmLayout const layout = suitArmLayout(suit);
+    for (weapon::WeaponType const gun : armGunSet(suit, 1.0)) {
+        if (gun == weapon::WeaponType::k_grapple) continue;
+        for (double const tau : k_taus) {
+            scene.ready.push_back(readyCase(armLayoutReady(layout, suit, gun, 1.0, p, tau), gun,
+                                            Category::k_arm, tau));
+        }
+    }
+    std::span<weapon::WeaponType const> const large = armGunSet(suit, -1.0);
+    for (weapon::WeaponType const gun : large) {
+        for (double const tau : k_taus) {
+            scene.ready.push_back(readyCase(armLayoutReady(layout, suit, gun, -1.0, p, tau), gun,
+                                            Category::k_large, tau));
+        }
+    }
+    if (!large.empty()) {
+        for (weapon::WeaponType const gun : large) {
+            scene.hang.push_back(hangCase(layout, suit, gun, -1.0, p));
+        }
+        scene.hang.push_back(hangCase(layout, suit, weapon::WeaponType::k_railgun, 1.0, p));
+    }
+    scene.shoulder = mmOf(torso.bones[toUnderlying(Bone::k_right_upper_arm)].origin);
+    return scene;
+}
+
+/// \brief The scene of `suit` at the whole-degree pitch `pitch_deg`, built once and shared
+///   (thread-safe).
+/// \pre `suit` valid; `pitch_deg` in [-89, 89].
+CarryScene const& sceneAt(suit::SuitType suit, I32 pitch_deg) {
+    static std::array<std::array<std::once_flag, k_scene_pitch_count>, 3> once;
+    static std::array<std::array<CarryScene, k_scene_pitch_count>, 3> scenes;
+    std::size_t const s = toUnderlying(suit);
+    auto const i = static_cast<std::size_t>(pitch_deg - k_scene_pitch_min);
+    std::call_once(once[s][i], [&] { scenes[s][i] = buildScene(suit, pitch_deg); });
+    return scenes[s][i];
+}
+
+/// \brief Keeps `gap` and its case in `worst` when smaller.
+void keep(CarryWorst& worst, double gap, weapon::WeaponType w, weapon::WeaponType robot, double tau,
+          I32 pitch_deg) {
+    if (gap < worst.gap_mm) worst = CarryWorst{gap, w, robot, tau, pitch_deg};
+}
+
+/// \brief The worst gaps of one gun.
+struct GunGaps {
+    CarryWorst body, orb, robot_gun, robot_arm, hang, stow, reach;
+    bool visible = false;
+    double share = 0.0;
+};
+
+/// \brief The smallest of the seven hard gaps of `g`.
+double minHard(GunGaps const& g) {
+    return std::min({g.body.gap_mm, g.orb.gap_mm, g.robot_gun.gap_mm, g.robot_arm.gap_mm,
+                     g.hang.gap_mm, g.stow.gap_mm, g.reach.gap_mm});
+}
+
+/// \brief Keeps in `gun` the gaps between the carry `carry` (samples `samples`) and the gun of
+///   `robot`, both ways, and in `arm` those to its arm's two segments.
+/// \detail A part whose bounding sphere keeps at least the current worst gap from the carry's
+///   is skipped: it cannot lower the worst.
+void robotGaps(Solid const& carry, std::vector<P> const& samples, RobotCase const& robot, bool full,
+               CarryWorst& gun, CarryWorst& arm, weapon::WeaponType w, I32 pitch) {
+    double const apart = normOf(carry.center - robot.solid.center) - carry.bound;
+    if (apart - robot.solid.bound < gun.gap_mm) {
+        for (Box const& box : robot.solid.boxes) {
+            if (normOf(carry.center - box.center) - carry.bound - box.bound >= gun.gap_mm) {
+                continue;
+            }
+            for (P const& s : samples) {
+                keep(gun, boxDistanceMm(box, s), w, robot.gun, robot.tau, pitch);
+            }
+        }
+        std::vector<P> const& robot_samples = full ? robot.solid.full : robot.solid.coarse;
+        for (Box const& box : carry.boxes) {
+            if (normOf(robot.solid.center - box.center) - robot.solid.bound - box.bound >=
+                gun.gap_mm) {
+                continue;
+            }
+            for (P const& s : robot_samples) {
+                keep(gun, boxDistanceMm(box, s), w, robot.gun, robot.tau, pitch);
+            }
+        }
+    }
+    double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
+    for (std::size_t j = 0; j + 1 < robot.joint.size(); ++j) {
+        P const& a = robot.joint[j];
+        P const& b = robot.joint[j + 1];
+        if (segmentDistanceMm(carry.center, a, b) - carry.bound - r >= arm.gap_mm) continue;
+        for (P const& s : samples) {
+            keep(arm, segmentDistanceMm(s, a, b) - r, w, robot.gun, robot.tau, pitch);
+        }
+    }
+}
+
+/// \brief Whether the ray from `origin` along `dir` hits `box` at a non-negative parameter (slab
+///   test).
+bool rayHits(Box const& box, P const& origin, P const& dir) {
+    P const o = origin - box.center;
+    double t_min = 0.0;
+    double t_max = std::numeric_limits<double>::infinity();
+    std::array<P, 3> const axes = {box.right, box.up, box.forward};
+    std::array<double, 3> const half = {box.half.x, box.half.y, box.half.z};
+    for (std::size_t i = 0; i < 3; ++i) {
+        double const od = dot(o, axes[i]);
+        double const dd = dot(dir, axes[i]);
+        if (std::abs(dd) < 1e-12) {
+            if (std::abs(od) > half[i]) return false;
+            continue;
+        }
+        double const t1 = (-half[i] - od) / dd;
+        double const t2 = (half[i] - od) / dd;
+        t_min = std::max(t_min, std::min(t1, t2));
+        t_max = std::min(t_max, std::max(t1, t2));
+        if (t_max < t_min) return false;
+    }
+    return true;
+}
+
+/// \brief Whether `p` lies in the view frustum from `eye` (view +y, up +z).
+bool inFrustum(P const& eye, P const& p) {
+    P const d = p - eye;
+    return d.y > 0.0 && std::abs(d.z) <= d.y * k_tan_half_vertical &&
+           std::abs(d.x) <= d.y * k_tan_half_horizontal;
+}
+
+/// \brief The fraction of the pixel-centre rays from `eye` that hit a box of `boxes`.
+double screenShare(P const& eye, std::vector<Box> const& boxes) {
+    int hits = 0;
+    for (int i = 0; i < k_screen_columns; ++i) {
+        double const u = ((2.0 * (i + 0.5) / k_screen_columns) - 1.0) * k_tan_half_horizontal;
+        for (int j = 0; j < k_screen_rows; ++j) {
+            double const v = ((2.0 * (j + 0.5) / k_screen_rows) - 1.0) * k_tan_half_vertical;
+            P const dir{u, 1.0, v};
+            for (Box const& box : boxes) {
+                if (rayHits(box, eye, dir)) {
+                    ++hits;
+                    break;
+                }
+            }
+        }
+    }
+    return static_cast<double>(hits) / (k_screen_columns * k_screen_rows);
+}
+
+/// \brief The carry solid of `box` for gun `w` on `carrier`: its parts on the full grid when
+///   `full`, else the envelope box on the coarse grid.
+Solid carrySolid(WeaponBoxPose const& box, weapon::WeaponType w, Category carrier, bool full) {
+    if (full) {
+        return solidOf(partBoxesOf(weaponPartPoses(box, w, 0.0, 0.0, 0.0, carrier)), 0,
+                       k_full_grid);
+    }
+    return solidOf({boxOf(box)}, k_coarse_grid, 0);
+}
+
+/// \brief The gaps of gun `w` on `carrier` for `suit` with the rest carry `rest` at `pitches`,
+///   and its view at pitch 0.
+GunGaps gunGaps(suit::SuitType suit, weapon::WeaponType w, Category carrier,
+                WeaponBoxPose const& rest, std::span<I32 const> pitches, bool full) {
+    GunGaps g;
+    CarryScene const& level_scene = sceneAt(suit, 0);
+    BodyProportions const& proportions = suitGeometry(suit).body_proportions;
+    double const reach = k_hold_reach_fraction *
+                         static_cast<double>(proportions.upper_arm_length.numerical_value_in(mm) +
+                                             proportions.forearm_length.numerical_value_in(mm));
+    double const to_palm = detail::wristToPalm(suit).numerical_value_in(mm);
+    weapon::WeaponType const none = weapon::WeaponType::k_none;
+    for (I32 const pitch : pitches) {
+        CarryScene const& scene = sceneAt(suit, pitch);
+        WeaponBoxPose const box = carriedBox(level_scene.chest, scene.chest, rest);
+        Solid const carry = carrySolid(box, w, carrier, full);
+        std::vector<P> const& samples = full ? carry.full : carry.coarse;
+        for (P const& s : samples) {
+            Vec3<Length> const point = lengthOf(s);
+            for (BodyPartPose const& part : scene.body) {
+                keep(g.body, posedBodyPartOutsideMm(scene.state, BodyLayer::k_drawn, part, point),
+                     w, none, 1.0, pitch);
+            }
+            for (auto const& [center, radius] : scene.orbs) {
+                keep(g.orb, normOf(s - center) - radius, w, none, 1.0, pitch);
+            }
+        }
+        for (RobotCase const& robot : scene.ready) {
+            robotGaps(carry, samples, robot, full, g.robot_gun, g.robot_arm, w, pitch);
+        }
+        for (RobotCase const& robot : scene.hang) {
+            robotGaps(carry, samples, robot, full, g.hang, g.hang, w, pitch);
+        }
+        for (StowSolid const& stow : scene.stows) {
+            if (stow.weapon == w) continue;
+            for (Box const& solid : stow.boxes) {
+                if (normOf(carry.center - solid.center) - carry.bound - solid.bound >=
+                    g.stow.gap_mm) {
+                    continue;
+                }
+                for (P const& s : samples) {
+                    keep(g.stow, boxDistanceMm(solid, s), w, stow.weapon, 1.0, pitch);
+                }
+            }
+        }
+        detail::HandTarget const grip = detail::gripTarget(box, w, suit, BodySide::k_right);
+        double const wrist_to_shoulder =
+            normOf(mmOf(grip.palm) - (grip.forward * to_palm) - scene.shoulder);
+        keep(g.reach, reach - wrist_to_shoulder, w, none, 1.0, pitch);
+    }
+    Solid const view = carrySolid(rest, w, carrier, full);
+    P const eye = mmOf(eyePointForLook(level_scene.state, std::numbers::pi / 2.0, 0.0));
+    P const center = mmOf(rest.center);
+    for (P const& s : full ? view.full : view.coarse) {
+        if (dot(s - center, rest.forward) > 0.0 && inFrustum(eye, s)) {
+            g.visible = true;
+            break;
+        }
+    }
+    g.share = screenShare(eye, view.boxes);
+    return g;
+}
+
+/// \brief Keeps `from` in `into` when smaller.
+void keepWorst(CarryWorst& into, CarryWorst const& from) {
+    if (from.gap_mm < into.gap_mm) into = from;
+}
+
+/// \brief The hand-held guns of `carrier`: every weapon of category `k_side_arm`, `k_small` or
+///   `k_medium` the carrier takes, ascending.
+std::vector<weapon::WeaponType> carrierGuns(Category carrier) {
+    std::vector<weapon::WeaponType> guns;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        Category const own = weapon::category(w);
+        bool const held =
+            own == Category::k_side_arm || own == Category::k_small || own == Category::k_medium;
+        if (held && carrierTakes(carrier, own)) guns.push_back(w);
+    }
+    return guns;
+}
+
 }  // namespace
 
 std::vector<CarryCandidate> carryGrid() {
@@ -122,6 +573,36 @@ WeaponBoxPose carryBox(suit::SuitType suit, weapon::WeaponType w, Category carri
     SkeletonPose const rest_torso = armLayoutTorso(suit, 0.0);
     SkeletonPose const torso = armLayoutTorso(suit, pitch_deg);
     return carriedBox(chestOf(rest_torso), chestOf(torso), rest);
+}
+
+double CarryGaps::minHardMm() const {
+    return std::min({body.gap_mm, orb.gap_mm, robot_gun.gap_mm, robot_arm.gap_mm, hang.gap_mm,
+                     stow.gap_mm, reach.gap_mm});
+}
+
+bool CarryGaps::passes() const { return minHardMm() >= 0.0; }
+
+CarryGaps carryGaps(suit::SuitType suit, Category carrier, CarryCandidate const& candidate,
+                    std::span<I32 const> pitches, bool full) {
+    CarryGaps gaps;
+    gaps.visible = true;
+    for (weapon::WeaponType const w : carrierGuns(carrier)) {
+        WeaponBoxPose const rest = restCarry(suit, w, levelHeldBox(suit, w, carrier), candidate);
+        GunGaps const g = gunGaps(suit, w, carrier, rest, pitches, full);
+        keepWorst(gaps.body, g.body);
+        keepWorst(gaps.orb, g.orb);
+        keepWorst(gaps.robot_gun, g.robot_gun);
+        keepWorst(gaps.robot_arm, g.robot_arm);
+        keepWorst(gaps.hang, g.hang);
+        keepWorst(gaps.stow, g.stow);
+        keepWorst(gaps.reach, g.reach);
+        gaps.visible = gaps.visible && g.visible;
+        gaps.screen_share = std::max(gaps.screen_share, g.share);
+        ++gaps.guns;
+        gaps.failing_guns += minHard(g) < 0.0 ? 1 : 0;
+        gaps.unseen_guns += g.visible ? 0 : 1;
+    }
+    return gaps;
 }
 
 }  // namespace unbound::tools
