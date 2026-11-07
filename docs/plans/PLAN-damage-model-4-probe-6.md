@@ -1,6 +1,6 @@
 # PLAN-damage-model-4-probe-6: why the heavy's pipe dash fails with the approach field
 
-Status: ready
+Status: done (round 6 measured on branch `worktree-agent-a64e02b4157daf43d`, head `ab10b49`; branch kept until plan 4b3 is ready)
 Pair: low
 Backlog source: the damage model series (`PLAN-damage-model-handover.md`, part 4), probe round 5 (`tools/course_dims/probe_results/part4.txt` on the probe branch).
 Concept sources: none.
