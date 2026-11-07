@@ -223,9 +223,9 @@ TEST(WeaponRatingTest, DiscLauncherSMatchesTheBaselineDpsWithinOneHitpointPerSec
     EXPECT_NEAR(nominalDps(weapon::WeaponType::k_disc_launcher_s), k_baseline_dps, 1.0);
 }
 
-// The per-row hit_impulse must not disturb the intended
+// The per-row hit_yield must not disturb the intended
 // small/medium/large dps ordering -- a relation on nominalDps itself, never the
-// hit_impulse/target literals.
+// hit_yield/target literals.
 TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
     EXPECT_LT(nominalDps(weapon::WeaponType::k_chaingun_s),
               nominalDps(weapon::WeaponType::k_chaingun_m));
@@ -235,7 +235,7 @@ TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
 
 // The rating test itself (acceptance criterion): every rated row's nominalDps sits within
 // k_rating_tolerance of the rule's own targetDps for its slot/profile. Only the relation is
-// checked -- never a rated row's own retuned hit_impulse/cooldown literal.
+// checked -- never a rated row's own retuned hit_yield/cooldown literal.
 TEST(WeaponRatingTest, EveryRatedRowIsWithinToleranceOfItsTargetDps) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<weapon::WeaponType>(i);
