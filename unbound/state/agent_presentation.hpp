@@ -22,8 +22,10 @@ namespace unbound {
 ///   the first one). `last_damage_yaw`: the world yaw (common/angle.hpp quantum) from the agent
 ///   toward the source of the latest damage whose source had a horizontal offset. `previous_slot`:
 ///   the slot equipped before the latest slot change (the swap animation's outgoing slot).
-///   `spin_rising`: the current weapon's spin is growing or held at full (barrels turn forward),
-///   false while it winds down.
+///   `hand_slot`: the slot the hands held just before the latest slot change (empty until the
+///   first change); read through `heldHandSlot` (kinematics/hand_slot.hpp), which ignores a
+///   record that is not an in-hand slot of the loadout as it is now. `spin_rising`: the current
+///   weapon's spin is growing or held at full (barrels turn forward), false while it winds down.
 struct AgentPresentation {
     Vec3<double> ski_axis{};
     bool ski_preparing = false;
@@ -33,6 +35,7 @@ struct AgentPresentation {
     std::optional<TickPoint> last_shield_block;
     std::uint16_t last_damage_yaw = 0;
     std::uint8_t previous_slot = 0;
+    std::optional<std::uint8_t> hand_slot;
     bool spin_rising = false;
 };
 
