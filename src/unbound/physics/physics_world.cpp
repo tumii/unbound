@@ -34,6 +34,7 @@
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/armor_hit.hpp"
+#include "unbound/game/buckler.hpp"
 #include "unbound/game/contact.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/loadout.hpp"
@@ -42,6 +43,8 @@
 #include "unbound/game/speed_lance.hpp"
 #include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/buckler.hpp"
+#include "unbound/kinematics/left_hand.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/volume.hpp"
@@ -605,6 +608,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     MeleeTick const melee =
         takeMelee(prev, input, held, slots.current, now, authored, &late_energy_spent, &new_energy);
+    if (melee.deployed && melee.deployed_at.has_value() &&
+        prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] ==
+            weapon::WeaponType::k_buckler) {
+        NanosecondI64 const raised_for = now - *melee.deployed_at;
+        std::int64_t const drain =
+            bucklerDrainSince(raised_for) - bucklerDrainSince(raised_for - tick_dt);
+        new_energy = static_cast<std::int32_t>(
+            std::max<std::int64_t>(0, static_cast<std::int64_t>(new_energy) - drain));
+    }
     decaySlotCooldowns(prev, now, &slots);
     takeMagazines(prev, input, held, authored, &slots);
     FireTick const fire = takeFire(prev, input, held, overcharged, melee.locks_weapons, &slots,
@@ -693,6 +705,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.melee.swing_pitch = melee.swing_pitch;
     out.live.melee.deployed = melee.deployed;
     out.live.melee.deployed_at = melee.deployed_at;
+    if (bucklerUp(out) && (out.live.vitals.energy == 0 || leftHandReloading(out, now))) {
+        out.live.melee.deployed = false;
+    }
     out.live.look.view_yaw = input.controls.view_yaw;
     out.live.look.view_pitch = input.controls.view_pitch;
     out.live.look.aim_target = input.controls.aim_target;
