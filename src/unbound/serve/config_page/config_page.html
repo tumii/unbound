@@ -1591,17 +1591,24 @@ function loadoutWeaponOptionsForPosition(suitToken, currentTokens, slotIndex) {
   return options;
 }
 
-// The arm slot's own weapon options (only shown while arm_item is "weapon"): "none" plus every
-// small-category weapon (the arm's own fixed capacity, unaffected by
-// loadoutCapacityHolds -- unbound/game/loadout.hpp's weaponFitsLoadout never runs the numbered-
-// position capacity rule for `InventorySlot::k_arm`).
-// ISSUE 26-11-03-03 Loadout readout leftovers
+// The arm slot's own weapon options (only shown while arm_item is "weapon"): every arm-only weapon
+// (the railgun) and every small-category weapon, in table order, never "none" -- unbound/game/
+// loadout.hpp's fitsArmSlot without the arm items, which arm_item picks. The arm has its own fixed
+// capacity, unaffected by loadoutCapacityHolds: weaponFitsLoadout never runs the numbered-position
+// capacity rule for `InventorySlot::k_arm`.
 function loadoutArmWeaponOptions() {
-  const options = ['none'];
+  const options = [];
   for (const weapon of loadoutTables.weapons) {
-    if (weapon.category === 'small') options.push(weapon.token);
+    if (weapon.arm_only === true || weapon.category === 'small') options.push(weapon.token);
   }
   return options;
+}
+
+// The arm weapon the game spawns for the stored `token`: `token` itself when
+// loadoutArmWeaponOptions lists it, else 'railgun' (unbound/game/loadout.hpp's armWeaponForChoices
+// turns "none" and any unfit token into the railgun).
+function loadoutArmWeaponShown(token) {
+  return loadoutArmWeaponOptions().includes(token) ? token : 'railgun';
 }
 
 // The capacity pip rows -- mirrors unbound/game/loadout_stats.hpp's `capacityPipRows`: one row per
@@ -1928,6 +1935,7 @@ function renderLoadoutCard(i) {
                    });
 
   if (armCategory === 'weapon') {
+    values[armWeaponKey] = loadoutArmWeaponShown(values[armWeaponKey] || 'none');
     loadoutSelectRow(left, 'arm weapon', armWeaponKey,
                      loadoutWeaponSelectOptions(loadoutArmWeaponOptions()), renderLoadoutsTab);
   }
@@ -2568,6 +2576,9 @@ function renderModelLoadoutRows() {
   const suit = loadoutSuitInfo(suitToken);
   const slotKeys = ['weapon_1', 'weapon_2', 'weapon_3', 'weapon_4'];
   for (let s = suit.slots; s < 4; s++) modelLoadout[slotKeys[s]] = 'none';
+  if (modelLoadout.arm_item === 'weapon') {
+    modelLoadout.arm_weapon = loadoutArmWeaponShown(modelLoadout.arm_weapon || 'none');
+  }
   const currentTokens = slotKeys.map(key => modelLoadout[key] || 'none');
   const holdable = {
     melee: true,
