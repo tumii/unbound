@@ -29,14 +29,6 @@ struct WeaponDescription {
     struct Firing {
         bool automatic = false;  ///< keeps firing while the trigger is held
         U8 pellets = 1;          ///< projectiles per shot; 0 spawns none (melee, placed items)
-        /// @brief Momentum a penetrating direct hit delivers when it strikes at `launch_speed`
-        ///        relative to its target; scales linearly with the relative speed. 0 for every
-        ///        exploding row except the explosive-tip crossbows (checked in explosion.hpp) and
-        ///        for every row that fires nothing: a round of such a row that despawns on an agent
-        ///        pushes nothing and deals the blunt damage of its round's mass (`roundMass`,
-        ///        round_mass.hpp) and relative speed (directImpactHitpoints in
-        ///        game/direct_hit.hpp).
-        MomentumF64 hit_impulse = 0.0 * kg * mm / s;
         /// @brief The yield of a direct hit: flat hitpoints one round of this row deals when it
         ///        ends its flight on a target, on top of the push part of the contact (the contact
         ///        rule, unbound/game/contact.hpp). >= 0; > 0 only on rows that launch rounds

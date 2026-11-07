@@ -226,18 +226,23 @@ static_assert(detail::onlyExplosivePayloadsCarryExplosiveDamage(),
               "explosive_damage > 0 only on rows whose payload is k_explosive");
 
 namespace detail {
+/// \brief True when, among the rows that have an Explosion, `firing.hit_yield > 0` exactly on the
+///   ex-tip crossbows (`k_wrist_crossbow_ex`, `k_impaler_ex_s/m/l`) and `hit_yield == 0` on every
+///   other exploding row.
 consteval bool onlyTheExTipCrossbowsExplodeAndHitDirectly() {
     for (auto const& e : k_explosion_extensions) {
         bool const ex_tip =
             e.key == WeaponType::k_wrist_crossbow_ex || e.key == WeaponType::k_impaler_ex_s ||
             e.key == WeaponType::k_impaler_ex_m || e.key == WeaponType::k_impaler_ex_l;
-        if (!ex_tip && describe(e.key).firing.hit_impulse > 0.0 * kg * mm / s) return false;
+        if (ex_tip != (describe(e.key).firing.hit_yield > 0.0)) return false;
     }
     return true;
 }
 }  // namespace detail
-static_assert(detail::onlyTheExTipCrossbowsExplodeAndHitDirectly(),
-              "exploding rows other than the ex-tip crossbows have hit_impulse == 0");
+static_assert(
+    detail::onlyTheExTipCrossbowsExplodeAndHitDirectly(),
+    "among exploding rows, hit_yield > 0 exactly on the ex-tip crossbows and hit_yield == 0 on "
+    "every other exploding row");
 
 }  // namespace weapon
 }  // namespace common

@@ -24,10 +24,9 @@ inline namespace game {
 ///   suit's velocity by Δv removes Δv·κ/5 of its full armor, the same share for every suit.
 inline constexpr double k_hitpoints_per_newton_second = 0.0625;
 
-/// \brief How many times more hitpoints a penetrating hit (a melee swing; a round's direct hit is
-/// the
-///   contact rule plus a yield, contact.hpp) deals per N·s than a blunt push: 16, so a penetrating
-///   hit deals exactly 1 hp per N·s.
+/// \brief How many times more hitpoints a melee swing deals per N·s of its
+///   `weapon::Melee::hit_impulse` than a blunt push: 16, so a swing deals exactly 1 hp per N·s. A
+///   round's direct hit is the contact rule plus a yield (contact.hpp, direct_hit.hpp).
 inline constexpr double k_penetration_factor = 16.0;
 
 /// \brief Unrounded hitpoints a blunt contact delivering `impulse` deals:

@@ -47,9 +47,9 @@ namespace weapon {
 ///   violated: undefined (out-of-range table read).
 /// \detail Every physics reader of a flying round's mass goes through this (the agent contact
 ///   and pair pass of `resolveProjectileCollisions`, the blast push on free rounds in
-///   `applyExplosionForce`) and so does the blunt branch of `directImpactHitpoints`. A body's own
-///   `ProjectileDescription::mass` is read directly only where the body, not a weapon, is meant
-///   (the flag, the grenade body in `game/flag.hpp`).
+///   `applyExplosionForce`) and so does the direct-hit rule (`directHitDemand` and its siblings in
+///   game/direct_hit.hpp). A body's own `ProjectileDescription::mass` is read directly only where
+///   the body, not a weapon, is meant (the flag, the grenade body in `game/flag.hpp`).
 [[nodiscard]] constexpr KilogramF64 roundMass(WeaponType w) {
     if (RoundMass const* row = extension<RoundMass>(w)) return row->mass;
     return describe(projectile(w)).mass;
