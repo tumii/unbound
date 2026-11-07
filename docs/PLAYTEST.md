@@ -737,6 +737,10 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Wrong: an A round flying on through a wall or past B on B's view only; a hovering mine on B's screen that A does not see. If it still happens, note weapon, time and both views; the remaining cause is then not round-id reuse.
 - P-NET-36 Remote mine settle (same setup as P-NET-35: dedicated server on B with B's client, A remote; `game_mode = tdm`, A with mines): A throws mines onto open ground and onto slopes. On B the thrown mine flies, settles and stays as the placed mine without blinking out, and blows up or vanishes when A sees it do so.
   - Wrong: a mine on B's screen that A does not have, lasting more than a second; a mine that blinks off for a moment after it lands.
+- P-NET-37 Remote rail beam (unphotographed: needs a joined client): `./play --host` and `./play --connect 127.0.0.1` on one machine, map `drop`, `game_mode = roam`, both with a railgun arm (loadout arm = Weapon, Railgun), 3D view. With the joiner's window, stand 3 m beside the host; have the host fire the railgun into a wall 2-5 m ahead of it, then into open sky. Repeat with the joiner standing at the wall where the shot lands.
+  - Correct: on the joiner, each beam starts at the host's arm muzzle and runs forward only.
+  - Wrong: a beam segment behind the host.
+  - Over-corrected: the beam starts downrange of the host, leaving a gap at the muzzle.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.
