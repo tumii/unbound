@@ -146,5 +146,36 @@ TEST(HemisphereMeshTest, IsDeterministic) {
     }
 }
 
+TEST(HemisphereMeshTest, RingBandsTileTheIndexListFromThePole) {
+    EntityMeshData const mesh = buildHemisphereMesh();
+    std::uint32_t next = 0;
+    for (int band = 0; band < k_hemisphere_ring_bands; ++band) {
+        HemisphereIndexRange const range = hemisphereRingBand(band);
+        EXPECT_EQ(range.first, next) << band;
+        EXPECT_GT(range.count, 0u) << band;
+        EXPECT_EQ(range.count % 3, 0u) << band;
+        next = range.first + range.count;
+    }
+    EXPECT_EQ(next, mesh.indices.size());
+}
+
+TEST(HemisphereMeshTest, EachRingBandHoldsOnlyTheTrianglesOfItsStrip) {
+    EntityMeshData const mesh = buildHemisphereMesh();
+    double const step = k_hemisphere_ring_step_deg;
+    for (int band = 0; band < k_hemisphere_ring_bands; ++band) {
+        HemisphereIndexRange const range = hemisphereRingBand(band);
+        ASSERT_LE(range.first + range.count, mesh.indices.size());
+        for (std::uint32_t t = range.first; t + 2 < range.first + range.count; t += 3) {
+            std::array<double, 3> const theta{polarDeg(pos(mesh.vertices[mesh.indices[t]])),
+                                              polarDeg(pos(mesh.vertices[mesh.indices[t + 1]])),
+                                              polarDeg(pos(mesh.vertices[mesh.indices[t + 2]]))};
+            EXPECT_NEAR(*std::min_element(theta.begin(), theta.end()), step * band, 1e-3)
+                << band << " " << t;
+            EXPECT_NEAR(*std::max_element(theta.begin(), theta.end()), step * (band + 1), 1e-3)
+                << band << " " << t;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d

@@ -202,5 +202,11 @@ TEST(BloomMipChainTest, CommonWindowSizesGetTheFullChain) {
     EXPECT_EQ(static_cast<int>(bloomMipChain(1920, 1080).size()), k_bloom_max_mips);
 }
 
+TEST(GlowTuningTest, TheBucklerRimIsThinnerThanTheShieldRimAndNeverBlooms) {
+    EXPECT_GT(k_glow_buckler_rim_exponent, k_glow_rim_exponent);
+    EXPECT_GT(k_glow_peak_buckler_rim, 0.0f);
+    EXPECT_LT(k_glow_peak_buckler_rim, k_bloom_threshold);
+}
+
 }  // namespace
 }  // namespace unbound::render
