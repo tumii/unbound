@@ -43,7 +43,8 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
             ActionKind::k_melee_swing,
             [&](AgentAction const&) {
                 return !held &&
-                       prev.live.vitals.energy - *late_energy_spent >= melee_spec.energy_cost;
+                       prev.live.vitals.energy - *late_energy_spent >= melee_spec.energy_cost &&
+                       bucklerDeployGate(prev, prev.live.vitals.energy - *late_energy_spent, now);
             },
             [&](AgentAction const& late_swing) {
                 *late_energy_spent += melee_spec.energy_cost;
@@ -61,7 +62,7 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
             [&](AgentAction const&) {
                 return !held &&
                        meleeGate(withEnergy(prev, prev.live.vitals.energy - *late_energy_spent),
-                                 new_melee_cooldown);
+                                 new_melee_cooldown, now);
             },
             [&](AgentAction const& in_time_swing) {
                 new_melee_swing = melee_swing_length;
@@ -72,7 +73,7 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
                     new_melee_deployed_at = now;
                 }
             });
-    } else if (melee_wants_to_swing && meleeGate(prev, decayed_melee_cooldown)) {
+    } else if (melee_wants_to_swing && meleeGate(prev, decayed_melee_cooldown, now)) {
         new_melee_swing = melee_swing_length;
         new_melee_cooldown = meleeCooldown(melee_weapon);
         new_melee_swing_yaw = input.controls.view_yaw;
@@ -90,7 +91,9 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
     bool const new_melee_deployed =
         melee_holds_to_deploy &&
         (melee_commits || (prev.live.melee.deployed && melee_deploy_level));
-    bool const melee_locks_other_weapons = new_melee_swing > 0 * ns || new_melee_deployed;
+    bool const melee_locks_other_weapons =
+        new_melee_swing > 0 * ns ||
+        (new_melee_deployed && melee_weapon != weapon::WeaponType::k_buckler);
     for (int swing = 0; swing < swings && melee_spec.energy_cost > 0; ++swing) {
         *energy = std::clamp(*energy - melee_spec.energy_cost, 0, suit_row.energy);
     }

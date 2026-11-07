@@ -7,6 +7,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/buckler.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -38,7 +39,7 @@ EnergyTick stepEnergy(PlayerState const& prev, std::size_t dash_count, bool jett
         };
         std::int32_t const lock_tick_millis = lock_millis_for(lock_assist_applied);
         bool const lock_assist_engaged = lock_millis_for(lock_assist_wanted) > 0;
-        if (!isOvercharged(prev) && !lock_assist_engaged) {
+        if (!isOvercharged(prev) && !bucklerUp(prev) && !lock_assist_engaged) {
             new_energy += static_cast<std::int32_t>(suit_row.energy_regen_per_second * dt_seconds);
         }
         new_ski_lock_millis += lock_tick_millis;
