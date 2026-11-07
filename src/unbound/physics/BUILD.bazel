@@ -1827,6 +1827,33 @@ cc_test(
 )
 
 # The buckler's step() phases through stepWorld: drain, retracts, fire under it, a duel smoke.
+# applyFrontalDamage's branches and its splash and shockwave-part call sites.
+cc_test(
+    name = "buckler_block_test",
+    srcs = ["buckler_block_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:buckler",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:buckler",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:explosion",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "buckler_step_test",
     srcs = ["buckler_step_test.cc"],
