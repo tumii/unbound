@@ -148,7 +148,7 @@ is chat (`!!!` too). `/help` prints this list (`k_chat_command_help` in
 use / \ or !; names match by any part
 /help  this list
 /map [<map>]  list the maps
-/mode  list the modes
+/mode  list the modes (control, roughball and slice wars are hidden)
 /record [start [low|high] | stop]
 /forfeit  give up your duel slot in warmup
 /ready  toggle your ready in warmup
