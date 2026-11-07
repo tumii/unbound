@@ -163,6 +163,18 @@ cc_library(
 )
 
 cc_library(
+    name = "hand_slot",
+    hdrs = ["hand_slot.hpp"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
+cc_library(
     name = "presentation_fold",
     hdrs = ["presentation_fold.hpp"],
     deps = [
