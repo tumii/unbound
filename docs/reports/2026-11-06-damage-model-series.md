@@ -188,6 +188,22 @@ MERGED 22a10a0, 4 gates green (614 unit + 2 smoke); kernel hash unchanged (0xb3d
 
 Nits: two orphaned test comments left by the fixture move (`surface_impact_test.cc` above `slopeDownX`, `ski_approach_step_test.cc` above `launch()`); a plumb box wall's normal turns an upright body by ~1e-14 m/s (no clamp, within contract); the nearest surface wins, so a wall beside a floor landing can take the field for a tick (P-MOV-26); the pre-commit clang-tidy cannot resolve mp-units for `src/unbound/testing/map_fixtures.hpp` (did not block).
 
+### PLAN-damage-model-4b2-delete-old-landing-rules
+
+The replaced energy-keeping landing and wall resolvers, the quartic landing hitpoints, the crash impulse and its dead zone, and the unread `k_structure_wall_max_normal_z` are deleted with their unit tests; scenario tests keep their absolute speeds as literals. No behaviour change, kernel hash unchanged. Low pair; the tester judged every deleted test to cover only deleted functions; mergeable at the first review.
+
+MERGED 63a0570, 4 gates green (614 unit + 2 smoke); kernel hash unchanged (0xb3dac865516e2a2f).
+
+- STATUS: unchanged: no behaviour change; it names none of the deleted symbols.
+- issues: touched: the `26-10-01-09` link moved onto `overchargeAfter` by the coder (the issue is now only the dash overcharge question).
+- PLAYTEST: unchanged: nothing visible.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `impact_damage.hpp` description.
+- plan file: deleted; plan 1's follow-ups trimmed to the rename, the deviation file and the flag conc item.
+- worktree and branch: see the cleanup line of the series.
+
+Nits: the "well below" / "between 0.3 and 0.6 of `surfaceLethalClosingSpeed`" comments beside the literal scenario speeds (37.1, 39.75 m/s) are true today (0.41, 0.44) but checked by no assertion; a pre-existing `//:` without a space in `force_damage_smoke_test.cc`.
+
 ## Points of attention
 
 - Plans: steps that couple a model reader and the simulation (3b steps 2 and 3) cannot be green one by one; plan them as one commit. Test contracts should derive tolerances from rounding (part 2) and word acceptance criteria as "no production change" when a physics test is expected (3a).
