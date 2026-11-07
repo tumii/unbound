@@ -5,6 +5,7 @@
 #include <numeric>
 #include <optional>
 
+#include "src/unbound/physics/buckler_block.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -148,9 +149,10 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
         auto const demanded =
             static_cast<std::int32_t>(std::llround(bluntHitpoints(sweep.impulse)));
         std::int32_t const shield_before = agent.live.vitals.shield;
-        std::int32_t const removed = applyDamage(agent, demanded, now);
-        if (removed <= 0) continue;
         Vec3d const toward_part = centre - toVec3d(capsule_centre);
+        std::int32_t const removed = applyFrontalDamage(
+            agent, demanded, Vec3<double>{toward_part.x, toward_part.y, toward_part.z}, now);
+        if (removed <= 0) continue;
         damage_out.push_back(DamageEvent{
             part.spawn.owner, id, removed, agent.live.body.position, part.live.velocity,
             DamageSource::k_projectile, part.spawn.weapon, FlagDropKind::k_none, false,

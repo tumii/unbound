@@ -86,12 +86,15 @@ struct ShotRecoil {
 ///     `prev_position` to `position` touches (`sweptSphereCapsuleOverlap`). Its velocity gains `J /
 ///     suit mass` along `shockwavePushDirection(v, w, c)`, `c` the capsule's centre at `position`
 ///     (feet + half its height), rounded to whole mm/s, and its id is recorded. The push
-///     also deals `llround(bluntHitpoints(J))` hitpoints through `applyDamage` (shield
-///     first, at `now`) where `damageLands(p.spawn.owner, p.spawn.owner_team, agent,
-///     rules.friendly_fire)` (self always lands); when hitpoints are removed `damage_out` gets a
-///     `DamageEvent` {owner, the agent, the amount, the agent's position, the part's velocity,
-///     `k_projectile`, `p.spawn.weapon`, no flag drop, not midair, shield blocked, yaw toward the
-///     part}. At 0 no hitpoints, no `DamageEvent`. A push never forces a flag drop.
+///     also deals `llround(bluntHitpoints(J))` hitpoints through `applyFrontalDamage`
+///     (physics/buckler_block.hpp: a blocking buckler facing the part first, then the shield; at
+///     `now`, `toward_source` = the part's centre minus the swept capsule centre) where
+///     `damageLands(p.spawn.owner, p.spawn.owner_team, agent, rules.friendly_fire)` (self always
+///     lands); when hitpoints are removed `damage_out` gets a `DamageEvent` {owner, the agent, the
+///     amount, the agent's position, the part's velocity, `k_projectile`, `p.spawn.weapon`, no flag
+///     drop, not midair, shield blocked, yaw toward the part}. At 0 no hitpoints, no `DamageEvent`;
+///     a hit a blocking buckler absorbs whole removes no hitpoints, so it raises none either,
+///     while the push applies as without the buckler. A push never forces a flag drop.
 ///   - Free flag rounds (body `k_flag`, `k_free`, not `should_despawn`), in ascending `spawn.id`
 ///     order while the list holds fewer than `k_max_teams` flags: one whose hit volume (pole base
 ///     swept from `prev_position` to `position`, each lowered by the flag body radius) the swept
