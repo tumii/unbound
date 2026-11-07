@@ -892,6 +892,7 @@ cc_test(
     deps = [
         ":sim",
         "//unbound/common:suit",
+        "//unbound/game:contact",
         "//unbound/game:damage",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
