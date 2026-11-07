@@ -11,6 +11,7 @@
 //src/unbound/physics:hold_fire_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:boom_blaster_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:weapon_ttk_sim_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
+//src/unbound/physics:direct_hit_contact_test -> //src/unbound/physics:sim  # link: stepWorld and resolveProjectileCollisions, which its :types headers declare, are defined in :sim; stepWorld in the smoke test
 //src/unbound/app:config_menu_test -> //src/unbound/config:config  # used without include: FieldSpec at src/unbound/app/config_menu_test.cc:17
 //src/unbound/physics:rubber_contact_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:rubber_patch_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types

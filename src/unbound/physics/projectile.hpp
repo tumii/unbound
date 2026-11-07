@@ -718,7 +718,8 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 ///   `\detail`). The returned state's `owner`/`owner_team` are
 ///   `state.spawn.agent_id`/`state.spawn.team_id`, `id` is `first_projectile_id + pellet_index`,
 ///   and `weapon` is `currentWeapon(state)` -- the round's whole identity: its body, behavior and
-///   payload are that weapon's row, and `resolveProjectileCollisions` reads its `hit_impulse`.
+///   payload are that weapon's row, and `resolveProjectileCollisions` deals and pushes its direct
+///   hit by `directImpactHitpoints` / `directImpactImpulse` (game/direct_hit.hpp).
 /// \pre `state.spawn.suit_type` valid (see suit::describe); pellet_index <
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
 ///   The returned state's `spawn_timestamp` is `spawn_tick`.
