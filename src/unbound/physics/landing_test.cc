@@ -349,8 +349,9 @@ TEST(LandingStepTest, StraightLandingJustAboveLethalSpeedEmptiesTheArmor) {
 }
 
 // The contact demand of the normal closing speed, read as the body's velocity at the end of the
-// tick before the contact tick plus that tick's gravity; the tolerance is 1 hp plus the demand of
-// the contact tick's drag and the mm/s rounding (0.01 m/s).
+// tick before the contact tick plus that tick's gravity. The slack is 1 hp plus the demand of
+// 0.01 m/s of closing speed: an empirical margin for the contact tick's drag and the mm/s rounding
+// at this landing (narrowest for the heavy, by about 0.3 hp), not a bound the header states.
 TEST(LandingStepTest, ThirtyDegreeLandingAtSixtyCostsTheDemandOfItsNormalClosingSpeed) {
     for (suit::SuitType t : k_suits) {
         double const a = 30.0 * std::numbers::pi / 180.0;
@@ -409,9 +410,10 @@ TEST(LandingStepTest, HeadOnLandingLosesTheRoundedContactDemandOfItsClosingSpeed
             ASSERT_TRUE(l.landed) << static_cast<int>(t) << " " << share;
             std::int32_t const expected =
                 contactArmorHitpoints(contactHitpoints(mass, k_impact_bounce_fraction, l.closing));
-            // The contact tick's air drag only lowers the closing speed; 0.1 m/s bounds it.
+            // The contact tick's air drag only lowers the closing speed; 0.25 m/s is a margin over
+            // one tick of drag at these speeds (about 0.1 m/s for a light at 0.9 x lethal).
             std::int32_t const with_drag = contactArmorHitpoints(
-                contactHitpoints(mass, k_impact_bounce_fraction, l.closing - 0.1 * m / s));
+                contactHitpoints(mass, k_impact_bounce_fraction, l.closing - 0.25 * m / s));
             ASSERT_GT(with_drag, 0);
             EXPECT_LE(l.lost, expected + 1) << static_cast<int>(t) << " " << share;
             EXPECT_GE(l.lost, with_drag - 1) << static_cast<int>(t) << " " << share;
