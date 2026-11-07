@@ -1,6 +1,6 @@
 # PLAN-damage-model-4-probe-7: the approach field acts only on the surface the body would hit
 
-Status: ready
+Status: done (round 7 measured on branch `worktree-agent-a64e02b4157daf43d`, head `4bf2951`; branch kept until plan 4b3 is ready)
 Pair: normal
 Backlog source: the damage model series (`PLAN-damage-model-handover.md`, part 4), probe rounds 4-6 (`tools/course_dims/probe_results/part4.txt` on the probe branch).
 Concept sources: none. Developer, on the field: "probing … ahead and starting to turn on a probable ground/terrain hit".
