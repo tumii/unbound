@@ -146,6 +146,8 @@ class RemoteProjectileReconstructor {
     ///   after its end, and after a catch-up stepped it past `now_tick`. Its `position` (the end
     ///   point once it has ended), `velocity` and every other field are the stepped state's.
     ///   Every other round is published exactly as stepped.
+    /// \detail A round whose fire tick is after `now_tick` is in `projectiles()` unstepped at its
+    ///   fire position (`position == prev_position ==` the `k_fire` position, `n = 0`).
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
               std::vector<PlayerState> const& agents,
