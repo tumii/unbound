@@ -79,6 +79,13 @@ TEST(ModeNameTest, UnknownOrMiscasedNamesGiveNullopt) {
     }
 }
 
+TEST(ModeNameTest, TheTeamlessKillModeIsFfaAndArenaNamesNoMode) {
+    EXPECT_EQ(modeKindFromName("ffa"), ModeKind::k_ffa);
+    for (std::string_view const name : {"arena", "FFA", "Ffa", ""}) {
+        EXPECT_FALSE(modeKindFromName(name).has_value()) << "'" << name << "'";
+    }
+}
+
 TEST(ModeNameTest, NamesAreDistinctAndNonEmpty) {
     for (std::size_t i = 0; i < k_all_mode_kinds.size(); ++i) {
         EXPECT_FALSE(modeName(k_all_mode_kinds[i]).empty());
