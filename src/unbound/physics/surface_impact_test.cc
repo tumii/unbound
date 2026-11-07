@@ -78,17 +78,6 @@ constexpr double k_wall_face_x_mm = 5500.0;
 
 // A flat floor at z = 0 wide enough (80 m x 80 m) that ten seconds of everyday movement from the
 // origin never reach the map edge, which is a wall.
-GameMap wideFlatFloor() {
-    constexpr std::uint32_t k_n = 41;
-    constexpr double k_cell = 2000.0;
-    GameMap map;
-    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
-    map.layers.push_back(
-        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
-    buildRegionIndex(&map);
-    return map;
-}
-
 // A plane descending along +x (height = -x/2), its baked normal the plane's own.
 constexpr double k_slope = -0.5;
 GameMap slopeDownX() {

@@ -31,17 +31,6 @@ constexpr double k_arrival_mm = 600.0;
 constexpr int k_ticks = 40;
 
 // A flat floor at z = 0, 80 m x 80 m, so a 60 m/s run stays far from the map edge.
-GameMap wideFlatFloor() {
-    constexpr std::uint32_t k_n = 41;
-    constexpr double k_cell = 2000.0;
-    GameMap map;
-    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
-    map.layers.push_back(
-        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
-    buildRegionIndex(&map);
-    return map;
-}
-
 WorldState launch(double z_mm, double speed_ms, double below_deg) {
     double const a = below_deg * std::numbers::pi / 180.0;
     auto mms = [](double v) {
