@@ -234,9 +234,9 @@ struct AgentStep {
 ///      (`classifyFaceSupport`); `grounded` = feet within k_ground_epsilon_mm of the end-of-tick
 ///      bearing ground, or that structure contact, or `skiTickEnd`'s `bears`.
 ///      `attach_work_mm_s` = on a tick that ends `ski_locked`, round(`skiHold`'s
-///      `edge_change_mm_s` + |layer acceleration| x tick while effectively skiing + sqrt(max(0,
-///      speed squared removed by this tick's wall and impact resolution))) in mm/s, saturated at
-///      65535 (the lock assist excluded); 0 otherwise, and 0 on a held step. Never read by step().
+///      `edge_change_mm_s` + |layer acceleration| x tick while effectively skiing + the
+///      contacts' `removed_normal_speed`) in mm/s, saturated at 65535 (the lock assist excluded); 0
+///      otherwise, and 0 on a held step. Never read by step().
 ///   13. Energy: `stepEnergy`, after step 12, with `skiHold`'s `assist_applied` and
 ///      `assist_wanted` of step 9.
 ///   14. Presentation flags (of the sample, `AgentStep::presentation`): `ski_preparing` =
@@ -294,17 +294,16 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   component pointing into the surface into a small reflected bounce, a redirection into the
 ///   existing tangential motion, and dissipation, weighted by impact angle.
 /// \detail Not called by the simulation. The two-arg overload applies the near-flat "barely
-/// bounces,
-///   mostly redirects/dissipates" restitution `k_impact_bounce_fraction` (a physics-private tuning
-///   value in constants.hpp); the three-arg form takes an explicit `bounce_fraction` so bodies
-///   with their own restitution (e.g. a bouncy projectile) reuse the exact same formula -- see
-///   resolveBodyCollision (collision.hpp) for the different, *mass-aware* formula used when the
-///   other side of the impact is a second moving body instead of static terrain. No-op if velocity
-///   isn't actually moving into the surface.
-///   Two overloads, not a default argument: the two-arg form's default bounce_fraction
-///   (k_impact_bounce_fraction) is a physics-private tuning value that lives in constants.hpp, and
-///   this header must not include constants.hpp (every tuning knob edit would otherwise rebuild
-///   every :types consumer) -- see physics_world.cpp for where the two-arg form sources it.
+///   bounces, mostly redirects/dissipates" restitution `k_impact_bounce_fraction` (a
+///   physics-private tuning value in constants.hpp); the three-arg form takes an explicit
+///   `bounce_fraction` so bodies with their own restitution (e.g. a bouncy projectile) reuse the
+///   exact same formula -- see resolveBodyCollision (collision.hpp) for the different, *mass-aware*
+///   formula used when the other side of the impact is a second moving body instead of static
+///   terrain. No-op if velocity isn't actually moving into the surface. Two overloads, not a
+///   default argument: the two-arg form's default bounce_fraction (k_impact_bounce_fraction) is a
+///   physics-private tuning value that lives in constants.hpp, and this header must not include
+///   constants.hpp (every tuning knob edit would otherwise rebuild every :types consumer) -- see
+///   physics_world.cpp for where the two-arg form sources it.
 Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal);
 Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
                                   double bounce_fraction);
@@ -459,9 +458,8 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   physical exchange happens whether or not damage lands (friendly fire off between teammates:
 ///   they bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
 ///   (`applyArmorDamage`'s rule). A pair separating or at relative rest demands nothing.
-///   Positions are nudged
-///   directly here; step()'s projectOntoSlice re-snaps any tiny off-slice drift on the following
-///   tick. Pure over its arguments.
+///   Positions are nudged directly here; step()'s projectOntoSlice re-snaps any tiny off-slice
+///   drift on the following tick. Pure over its arguments.
 /// \todo ISSUE 26-09-23-00 resolveAgentCollisions: touching swap and dead-body window
 void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,

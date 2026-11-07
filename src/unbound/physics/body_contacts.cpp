@@ -44,7 +44,8 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
     /// \brief resolveContactVelocity on `new_v` against `n` with `k_impact_bounce_fraction`; a
     ///   contact closing at `w > 0` adds `w` to `removed_normal_speed` and
     ///   `contactHitpoints(mass, k_impact_bounce_fraction, w)` to `impact_demand`. A rubber
-    ///   contact reflects instead and adds nothing.
+    ///   contact reflects instead and adds nothing. A velocity along or away from `n` is left
+    ///   unchanged, so a resting body keeps whatever jet/slide/blast velocity carries it off.
     auto const resolve_contact = [&](Vec3<double> const& n) {
         if (rubber_contact(n)) return;
         Speed const w = -dot(new_v, n);
@@ -114,11 +115,6 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
         }
     }
 
-    // A contacted face only decelerates motion heading INTO it (every helper no-ops when the
-    // velocity is along or away from the normal), so a resting body keeps whatever
-    // jet/slide/blast velocity carries it off.
-    auto const resolve_against_face = [&](Vec3<double> const& n) { resolve_contact(n); };
-
     // Region boundaries are the map's own analytic vertical faces: sweep the
     // footprint from its pre-step feet to new_pos and stop where it first
     // reaches one, so lateral motion into a slab's interior is blocked where it
@@ -164,7 +160,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
         for (BoundaryPush const& push :
              boundaryPushOuts(map, bodyCylinder(new_pos, cap_radius, volume.heightMm()))) {
             new_pos = new_pos + push.normal * push.penetration;
-            resolve_against_face(push.normal);
+            resolve_contact(push.normal);
         }
     }
 
@@ -191,7 +187,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
             new_pos = start_feet + (new_pos - start_feet) * hit_t;
             for (SurfaceContact const& c : contacts) {
                 new_pos = new_pos + c.normal * c.penetration;
-                resolve_against_face(c.normal);
+                resolve_contact(c.normal);
             }
         } else if (!contacts.empty()) {
             // Already overlapping at tick start (resting on a top, wedged on an
@@ -206,7 +202,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
             for (SurfaceContact const& c :
                  queryStructureContacts(solids, bottom_now, top_now, cap_radius)) {
                 new_pos = new_pos + c.normal * c.penetration;
-                resolve_against_face(c.normal);
+                resolve_contact(c.normal);
             }
         }
     }
