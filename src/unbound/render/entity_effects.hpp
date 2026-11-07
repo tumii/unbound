@@ -528,8 +528,9 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `k_hemisphere_ring_step_deg * (band + 1/2)`. Pure.
 /// \pre `0 <= band < k_hemisphere_ring_bands`.
 /// \detail With the alphas of `bucklerViewDomePalette(effect, open)` for `open > 0` it is positive,
-///   strictly increasing in `band` up to the band holding 60 degrees and constant from there, and
-///   consecutive bands differ by at most a third of the largest step between two anchors.
+///   strictly increasing in `band` up to and including band 12 (the first whose mid angle, 62.5
+///   degrees, lies beyond 60) and constant from band 12 on, and consecutive bands differ by at most
+///   a third of the largest step between two anchors.
 [[nodiscard]] float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band);
 
 /// \brief `state`'s projector shell over its raised left fist: with `S =
