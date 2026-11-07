@@ -11,6 +11,7 @@
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/primitives.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
@@ -215,6 +216,16 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     m_dish_mesh =
         append(buildSphericalCapMesh(static_cast<float>(unbound::render::k_ski_dish_mesh_height),
                                      k_capsule_segments, k_dish_rings));
+    auto const append_toned = [&vertices, &indices](EntityMeshData const& mesh) {
+        MeshRange range;
+        range.first_index = static_cast<std::uint32_t>(indices.size());
+        range.num_indices = static_cast<std::uint32_t>(mesh.indices.size());
+        range.vertex_offset = static_cast<std::int32_t>(vertices.size());
+        vertices.insert(vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
+        indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
+        return range;
+    };
+    m_hemisphere_mesh = append_toned(buildHemisphereMesh());
     m_rigid_meshes.reserve(extra_meshes.size());
     for (EntityMeshData const& mesh : extra_meshes) {
         RigidMeshRanges ranges;
@@ -549,6 +560,45 @@ void EntityRenderer::addTranslucentDish(Vec3 const& bottom_mm, Vec3 const& up,
         Vec3{long_radius_mm, short_radius_mm, height_mm / unbound::render::k_ski_dish_mesh_height},
         up, long_axis, short_axis);
     addDraw(&m_ghost_shell, m_dish_mesh, matrices.model, matrices.normal_matrix, color, glow);
+}
+
+void EntityRenderer::addTranslucentHemisphere(Vec3 const& center_mm, Vec3 const& pole,
+                                              double radius_mm,
+                                              std::array<SDL_FColor, 4> const& palette, float glow,
+                                              float rim_exponent) {
+    if (radius_mm <= 0.0) return;
+    if (std::ranges::none_of(palette, [](SDL_FColor const& c) { return c.a > 0.0f; })) return;
+    Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
+    addDraw(&m_ghost_shell, m_hemisphere_mesh, model, model, palette[0], glow);
+    PendingDraw& draw = m_ghost_shell.back();
+    for (std::size_t tone = 0; tone < palette.size(); ++tone) {
+        draw.palette[tone * 4 + 0] = palette[tone].r;
+        draw.palette[tone * 4 + 1] = palette[tone].g;
+        draw.palette[tone * 4 + 2] = palette[tone].b;
+        draw.palette[tone * 4 + 3] = palette[tone].a;
+    }
+    applyRimFalloff(&draw, center_mm, rim_exponent);
+}
+
+void EntityRenderer::addTranslucentHemisphereBand(Vec3 const& center_mm, Vec3 const& pole,
+                                                  double radius_mm, int band,
+                                                  SDL_FColor const& color) {
+    if (band < 0 || band >= k_hemisphere_ring_bands) return;
+    if (radius_mm <= 0.0 || !(color.a > 0.0f)) return;
+    HemisphereIndexRange const indices = hemisphereRingBand(band);
+    MeshRange mesh = m_hemisphere_mesh;
+    mesh.first_index += indices.first;
+    mesh.num_indices = indices.count;
+    Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
+    addDraw(&m_ghost_shell, mesh, model, model, color, 0.0f);
+    m_ghost_shell.back().lighting = k_unlit_entity_lighting;
+}
+
+Mat4 EntityRenderer::hemisphereModel(Vec3 const& center_mm, Vec3 const& pole, double radius_mm) {
+    Vec3 const helper = std::abs(pole.z) < 0.9 ? Vec3{0.0, 0.0, 1.0} : Vec3{1.0, 0.0, 0.0};
+    Vec3 const e1 = normalized(cross(helper, pole));
+    Vec3 const e2 = cross(pole, e1);
+    return basisModel(e1 * radius_mm, e2 * radius_mm, pole * radius_mm, center_mm);
 }
 
 void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,

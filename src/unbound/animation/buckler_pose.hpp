@@ -24,7 +24,8 @@
 // view. Presentation only; pure functions of the state.
 namespace unbound {
 
-/// \brief The projector shell's radius in halves of the palm's length (`palm_half.forward`): 3.
+/// \brief The projector shell's reach beyond the palm's rear face in halves of the palm's length
+///   (`palm_half.forward`): 3.
 inline constexpr int k_buckler_projector_radius_palm_halves = 3;
 
 /// \brief The dome's radius over half the suit capsule's height: 1.1.
@@ -58,13 +59,17 @@ struct BucklerShell {
     return std::clamp(elapsed / setup, 0.0, 1.0);
 }
 
-/// \brief The projector shell's full radius for `suit`: `k_buckler_projector_radius_palm_halves *
-///   suitHand(suit).palm_half.forward` (modelling/suit/suit_geometry.hpp). Grows with the suit
-///   (light < medium < heavy). Pure.
+/// \brief The projector shell's full radius for `suit`: with `H = suitHand(suit)`
+///   (modelling/suit/suit_geometry.hpp), `k_buckler_projector_radius_palm_halves *
+///   H.palm_half.forward + (H.wrist_to_palm - H.palm_half.forward)`: a half-ball of three half palm
+///   lengths beyond the palm's rear face, reached from the wrist joint behind it. Grows with the
+///   suit (light < medium < heavy). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] inline Length bucklerProjectorRadius(suit::SuitType suit) {
-    return static_cast<double>(k_buckler_projector_radius_palm_halves) *
-           MilliMeterF64{suitHand(suit).palm_half.forward};
+    auto const& hand = suitHand(suit);
+    return (static_cast<double>(k_buckler_projector_radius_palm_halves) *
+            MilliMeterF64{hand.palm_half.forward}) +
+           MilliMeterF64{hand.wrist_to_palm - hand.palm_half.forward};
 }
 
 /// \brief The dome's radius for `suit`: `suitCapsule(suit).heightMm() / 2 *
@@ -78,9 +83,9 @@ struct BucklerShell {
 /// \brief The projector's half-orb over the left fist of `left_arm` (the caller's `humanArmPoses(
 ///   state, aim, now, motion, presentation).left`, animation/human_arm_pose.hpp): `nullopt` when
 ///   `s = bucklerOpenShare(state, now)` is 0 (not up, `deployed_at` unset, or at and before the
-///   deploy commit); else `center = palmCenter(suit, left_arm) - left_arm.hand_forward *
-///   suitHand(suit).palm_half.forward` (on the palm's rear face), `pole = left_arm.hand_forward`,
-///   `radius = bucklerProjectorRadius(suit) * s`, `open = s`, with `suit = state.spawn.suit_type`.
+///   deploy commit); else `center = left_arm.wrist` (the flat face through the wrist joint, behind
+///   the whole hand), `pole = left_arm.hand_forward`, `radius = bucklerProjectorRadius(suit) * s`,
+///   `open = s`, with `suit = state.spawn.suit_type`.
 /// \pre `left_arm`'s hand axes unit and orthogonal; `state.spawn.suit_type` valid.
 /// \detail Grows from nothing to full over the setup and is full exactly while the buckler blocks
 ///   (`bucklerBlocking`). At `s == 1`, with `left_arm` the buckler arm (`humanArmPoses` while
@@ -95,12 +100,10 @@ struct BucklerShell {
     double const s = bucklerOpenShare(state, now);
     if (s <= 0.0) return std::nullopt;
     suit::SuitType const suit = state.spawn.suit_type;
-    return BucklerShell{
-        .center = palmCenter(suit, left_arm) -
-                  left_arm.hand_forward * MilliMeterF64{suitHand(suit).palm_half.forward},
-        .pole = left_arm.hand_forward,
-        .radius = bucklerProjectorRadius(suit) * s,
-        .open = s};
+    return BucklerShell{.center = left_arm.wrist,
+                        .pole = left_arm.hand_forward,
+                        .radius = bucklerProjectorRadius(suit) * s,
+                        .open = s};
 }
 
 /// \brief The dome in front of `state`'s body: `nullopt` when `s = bucklerOpenShare(state, now)`

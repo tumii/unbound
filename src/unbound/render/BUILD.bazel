@@ -710,6 +710,7 @@ cc_test(
         ":entity_effects",
         ":entity_visual_tuning",
         ":faction_style",
+        ":hemisphere_mesh",
         ":helmet_style_mesh",
         ":mail_pattern",
         ":thruster_root",
@@ -1483,6 +1484,27 @@ cc_library(
 )
 
 cc_library(
+    name = "hemisphere_mesh",
+    srcs = ["hemisphere_mesh.cpp"],
+    hdrs = ["hemisphere_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+    ],
+)
+
+cc_test(
+    name = "hemisphere_mesh_test",
+    srcs = ["hemisphere_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":hemisphere_mesh",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "dome_shell_mesh",
     srcs = ["dome_shell_mesh.cpp"],
     hdrs = ["dome_shell_mesh.hpp"],
@@ -1914,6 +1936,7 @@ cc_library(
         ":view_tuning",
         ":visuals",
         "//src/unbound/animation:baton_parts",
+        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:gripper",
         "//src/unbound/animation:pose",
@@ -2615,6 +2638,7 @@ cc_library(
         ":entity_shader_uniforms",
         ":entity_vert",
         ":entity_vertex",
+        ":hemisphere_mesh",
         ":mail_pattern",
         ":primitives",
         ":ski_dish_tuning",
@@ -2813,6 +2837,7 @@ cc_library(
         ":faction_style",
         ":glow",
         ":glow_tuning",
+        ":hemisphere_mesh",
         ":hover_mine_pose",
         ":mail_pattern",
         ":melee_trail",
@@ -2827,6 +2852,7 @@ cc_library(
         "//src/unbound/animation:baton_parts",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:forearm_mount",
         "//src/unbound/animation:gripper",

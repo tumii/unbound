@@ -262,7 +262,7 @@ TEST(BucklerProjectorShell, NoneWhenDownOrAtTheCommit) {
     }
 }
 
-TEST(BucklerProjectorShell, OnThePalmsRearFaceAlongTheHand) {
+TEST(BucklerProjectorShell, AtTheWristAlongTheHand) {
     for (suit::SuitType suit : k_suits) {
         PlayerState const state = agent(suit);
         HumanArmPose const left = humanArmPoses(state, weaponAimOf(state), k_now).left;
@@ -272,9 +272,7 @@ TEST(BucklerProjectorShell, OnThePalmsRearFaceAlongTheHand) {
                 s == 1.0 ? k_deploy + k_buckler_setup : k_deploy + k_buckler_setup / 2;
             std::optional<BucklerShell> const shell = bucklerProjectorShell(state, left, now);
             ASSERT_TRUE(shell.has_value());
-            expectSamePoint(shell->center, palmCenter(suit, left) -
-                                               left.hand_forward *
-                                                   MilliMeterF64{suitHand(suit).palm_half.forward});
+            expectSamePoint(shell->center, left.wrist);
             expectSameDir(shell->pole, left.hand_forward, 1e-12);
             EXPECT_QUANTITY_NEAR(shell->radius, bucklerProjectorRadius(suit) * s, 1e-9 * mm);
             EXPECT_DOUBLE_EQ(shell->open, s);
