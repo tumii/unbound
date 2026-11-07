@@ -886,7 +886,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         Vec3<Speed> const impact_velocity = flight_velocity - agent_velocities[best_agent];
         weapon::PayloadType const grenade_payload = projectilePayload((*projectiles)[i]);
         bool const is_shock_grenade = grenade_payload == weapon::PayloadType::k_shock;
-        bool const bounces = kind == weapon::ProjectileType::k_ball || !rule.armed;
+        bool const bounces = alwaysBouncesOffAgents((*projectiles)[i].spawn.weapon) || !rule.armed;
         weapon::WeaponType const round_weapon = (*projectiles)[i].spawn.weapon;
         KilogramF64 const agent_mass = agent_masses[best_agent];
         Speed const closing_speed{-dot(best_normal, impact_velocity)};

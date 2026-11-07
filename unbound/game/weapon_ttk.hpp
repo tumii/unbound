@@ -66,10 +66,11 @@ struct DirectHit {
 
 /// \brief The direct hit of one pellet of `t`; empty unless `isSlotDamageRow(t)` or
 ///   `t == k_railgun`.
-/// \detail `impact_hp = llround(nominalDirectHitDemand(t))`: the direct hit on the nominal target
-///   (a light at rest) at launch speed, used for every suit. `blast_hp =
-///   llround(blastCentreHitpoints(t))`, 0 without an Explosion. With a `fuse =
-///   extension<weapon::Fuse>(t)`, `impact_delay` is `fuse->arm_delay`, and `blast_delay` is
+/// \detail `impact_hp = llround(nominalDirectHitDemand(t))`: the nominal contact on the nominal
+/// target
+///   (a light at rest) at launch speed (a bounce for a row that `alwaysBouncesOffAgents`), used for
+///   every suit. `blast_hp = llround(blastCentreHitpoints(t))`, 0 without an Explosion. With a
+///   `fuse = extension<weapon::Fuse>(t)`, `impact_delay` is `fuse->arm_delay`, and `blast_delay` is
 ///   `fuse->fuse_after_impact` when `describe(t).behavior == k_sticky`, else 0; both 0 without a
 ///   Fuse. A hit before arming bounces off, so a round with an arming delay takes its timing from a
 ///   target at exactly arming range, the earliest it can hit: impact and blast land together on the
