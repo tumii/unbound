@@ -759,7 +759,8 @@ struct GameConfig {
     // (this struct's own defaults below are spelled out independently of that fill, matching
     // unbound/game/loadout.hpp's
     // defaultLoadout for 1-3, the light loadout for 4-9). `melee` is
-    // the melee slot's own token, "sword" (the default sword), "shock_baton" or "speed_lance" --
+    // the melee slot's own token, "sword" (the default sword), "shock_baton", "speed_lance" or
+    // "buckler" --
     // the choice list
     // ("sword" plus every OTHER weapon whose own catalogue category is melee, filled by
     // installLoadoutChoices the same way as the four hand slots) grows automatically with any

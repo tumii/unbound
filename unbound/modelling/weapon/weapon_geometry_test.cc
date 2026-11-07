@@ -612,7 +612,7 @@ TEST(WeaponFoldedHalfExtentsTest, EqualsTheBoxForEveryNonImpalerNonMeleeWeapon) 
         weapon::WeaponType const type = typeAt(i);
         if (isImpaler(type) || type == weapon::WeaponType::k_sword ||
             type == weapon::WeaponType::k_shock_baton ||
-            type == weapon::WeaponType::k_speed_lance) {
+            type == weapon::WeaponType::k_speed_lance || type == weapon::WeaponType::k_buckler) {
             continue;
         }
         EXPECT_EQ(weaponFoldedHalfExtents(type), weaponBoxHalfExtents(type)) << weapon::name(type);

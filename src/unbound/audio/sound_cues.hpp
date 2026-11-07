@@ -22,7 +22,7 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///     mortar; boom blaster (the loudest fire cue, played once per shot whatever its pellet count);
 ///     railgun; grapple; marker; protector; arm throw (every k_grenade_*, k_mine_*,
 ///     k_ground_mine_*, k_flag_throw); other (k_none, k_sword, k_shock_baton,
-///     k_speed_lance). Recipes of two
+///     k_speed_lance, k_buckler). Recipes of two
 ///     families differ; within a sized family nominal_hz strictly falls s > m > l. In the two
 ///     impaler families it strictly falls from the wrist crossbow through s, m, l; the wrist
 ///     crossbow is the family's s recipe with each layer's start_hz, end_hz and filter_hz, and
