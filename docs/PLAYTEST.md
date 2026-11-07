@@ -20,10 +20,9 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
   - Edge cases: W+S and view swing while locked at rest: no slide (Wrong: 1 to 2 m down over about 1.5 s). Pool empty while locked: slide, cannot jet out; wall at ground level: arrow only within ~10 cm.
   - `attach_mode = hold` and `toggle` both work.
 - P-MOV-06 NW speed park: top speed by ramp end (does the big ramp's speed uptake feel right?); attach to each wall angle and both pipe runs from a run (outside, top-of-pipe, rotating-gap 270 deg segments). Shipped compiled rolling-hills `.fpsmap` (from PNG source) skis the same.
-- P-MOV-07 Landing: light, ski a long slope over 200 km/h, jet up, land shallow on a down-slope: speed kept, armor loss a sliver (wrong: a chunk). Fly up 150 m, fall without jets: crater or nearly (Over: survive). Heavy loses the same armor share for the same landing.
+- P-MOV-07 Landing: light, ski a long slope over 200 km/h, jet up, land shallow on a down-slope: speed kept, armor loss a sliver (wrong: a chunk). Heavy loses the same armor share for the same landing.
 - P-MOV-08 Everyday and walls: hops and a 2 m ledge cost no visible armor; 10 m drop (~14 m/s) costs ~0.6 % (heavy ~21 hp): acceptable?
   - Wall or map edge at run speed costs 1 hp (medium) to 4 hp (heavy) per bump: acceptable?
-  - Ski head-on into a wall at 30/45/55 m/s on each suit: ~19 %, ~38 %, ~50 % of armor (lethal only near 95 m/s, an interim until crashes move to the contact rule); same share on every suit.
   - Matched slope landing is free; landing ~30 deg off the slope at 50 m/s hurts clearly more. Over: ordinary ski transitions cost armor.
 - P-MOV-09 Crash: light rams the heavy bot at 40 m/s: light loses clearly more armor (wrong: equal or heavy more). Teammates (tdm, friendly fire off): both bounce, no armor loss, no pass-through. Judge crash split by centre of mass vs equal halves, map-edge wall damage, heavy dash-down self-damage.
 - P-MOV-10 Damage feel: TTK acceptable?
@@ -33,6 +32,12 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
   - Tutorial pipe lesson ("dash across that hole"), each suit: the dash clears the hole and lands on the far pipe floor, not past the pipe's end. Tutorial "Dash over the wall" as light with an up-forward dash still clears it (if not, the fix is a map edit, not the dash).
   - Judge: are light and medium dashes now worth their energy in a fight? (Tune `dash_energy_cost` in `unbound/common/suit/suits.hpp`.)
 - P-MOV-24 Explosive jumps: a medium disc-jumps with disc M and a heavy with disc L from flat ground; a light jumps with an impulse grenade at its feet. Correct: all clearly higher than before, no suit loses noticeably more health than before.
+- P-MOV-25 Landings and crashes by contact (`testbed`, 3D, light, then heavy):
+  - Jet straight up about 60 m and fall flat onto open ground, no ski: about a quarter of the armor gone, alive (about 33 m/s at touchdown). Wrong: dead. Over-corrected: nothing lost.
+  - Jet hard into a building wall head on (HUD `speed_unit kmh`, about 150 km/h): about a third of the armor; at about 210 km/h a little over half.
+  - Ski down a slope and land a jump at a shallow angle: armor loss only on hard steep landings. Steep landings cost more than they will once the ski approach field lands; report how harsh it feels.
+  - `bots 1`: crash into a standing heavy bot at about 40 m/s: the light loses about 29 % armor and the heavy about 4 % (both take about 144 hp).
+  - Grenade launcher and ball: shells and balls bounce off the floor and walls with the same sideways speed and a lower rebound than before. Wrong: they stick or skid to a halt. Over-corrected: they bounce higher.
 - P-MOV-12 Jump with jet (any map, light suit, standing): press jump and jet on the same frame. Correct: the jump's pop, then the jet climb, visibly higher in the first frames than jet alone. Wrong: the same lift-off as jet alone. Repeat for heavy.
 - P-MOV-14 Down-pipe per suit (`./play --host`, map `skatepark`, `speed_unit kmh`): spawn light, then medium, then heavy; jet to a midline pipe's high end (the sloped pipes at x = ±350 m, high end y = ±400 m, floor 300 m), drop in, hold ski, no direction keys, no jets.
   - Correct: at the low end all three read roughly 115 to 140 km/h, the heavy no slower than the light.
@@ -235,7 +240,6 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Explosive grenade at a light's feet: same damage, the light flies clearly further (10 m/s instead of 6).
   - Impulse grenade at a light's feet: less damage than before (125 vs 150), launch clearly stronger (20 m/s instead of 12). The grenade launchers and the thumper the same (1.67x push, 5/6 damage).
   - Boom blaster point blank on a light bot: real damage now (a full hexagon hit takes most of a fresh light's shield and armor); a boom jump costs the heavy some health. Over: one boom shot kills a fresh medium from across a room.
-  - Crash a light into a heavy at about 40 m/s: less armor lost than before (interim, until crashes move to the contact rule). Wrong: more.
   - Correct overall: discs feel unchanged, impulse weapons knock harder and hurt slightly less. Wrong: disc S damage or push changed. Knobs: `k_hitpoints_per_newton_second` (`unbound/game/damage.hpp`), rows in `unbound/common/weapon/explosion.hpp`.
   - Read the loadout screen's impulse line and the tutorial's impulse popup: they say less damage, stronger push.
 - P-WPN-64 Round masses (`testbed`, `bots 1`, tdm; 3D):

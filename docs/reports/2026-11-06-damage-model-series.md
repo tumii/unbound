@@ -155,6 +155,22 @@ Nit: `melee_table_test.cc` `SpeedLanceSwingsExactlyAsTheBlade` and its comment s
 
 Throwaway branch `worktree-agent-a64e02b4157daf43d` (from 97122dc) with the part 4 contact rule and the ski turn; results in `tools/course_dims/probe_results/part4.txt` on that branch, handed to the planner. The branch stays until plan 4b is ready. Round 2 (`PLAN-damage-model-4-probe-2`, ski turn at contacts, head 1ae71d0): 90° ski landings now turn (wall at 60 m/s 19 % instead of 59 %), but the three tutorial pipe courses still fail unchanged, and the contact turn lifts skiers over caverns (two new volume-contact failures); handed to the planner. Round 3 (`PLAN-damage-model-4-probe-3`, diagnosis, head 86bfa74): the tick-start ski turn alone breaks the pipe courses (it cancels gravity's push into the floor every tick, so skiers float in the ski layer and are never grounded), the contact turn alone lifts the cavern skiers, and only both together remove the head-on ski wall damage. Round 4 (`PLAN-damage-model-4-probe-4`, approach ski field, head 398c155): the cavern, the head-on wall hit and two of three pipe courses pass, the pipe dash course still fails, and shallow ski approaches now float in the 0.5-2 m band and never land (five more ski tests fail). Round 5 (`PLAN-damage-model-4-probe-5`, the field stops at the safe closing speed, head 846b6a8): every ski landing lands again, the five ski tests pass, and only the heavy's pipe dash remains among the ski failures; the rest are the expected retargets (hash, landing, crash, fall kills). Round 6 (`PLAN-damage-model-4-probe-6`, head ab10b49): the field turns the 42 m/s heavy toward a sloped face at the hole's far end that it would have flown past, because it acts against the nearest surface in range rather than the one on its path. Round 7 (`PLAN-damage-model-4-probe-7`, hit prediction, head 4bf2951): the field acts only on the face the body would hit; every tutorial course passes and the suite fails only the six expected retargets.
 
+### PLAN-damage-model-4b1-surface-contacts
+
+Agent surface contacts, agent-agent crashes and round bounces off terrain and structures all follow the two-body contact rule (terrain infinite mass, e = 0.05 for agents, the body's restitution for rounds); a head-on surface hit is lethal from about 91 m/s for every suit, a light falling flat from 60 m loses about a quarter of its armor. No ski turn yet (4b3). One fix round, Doxygen only (the attach-work sentence, the round bounce's velocity order, two wraps; one pass-through lambda inlined), judged by the orchestrator without a second review; the tester added closure tests and corrected two of its own test comments. Order of the remaining part 4 plans (planner): 4b3 or 4b2 next, never both at once.
+
+MERGED 86a99e0, 4 gates green; kernel hash 0xb3dac865516e2a2f.
+
+- STATUS: touched: Current versions (kernel hash), Simulation core (damage bullet: surface, crash and round-bounce contacts).
+- issues: touched: `low-26-10-03-02` closed by the coder; `low-26-10-01-09` (b) narrowed to the dash overcharge question.
+- PLAYTEST: touched: P-MOV-25 added; superseded interim lines removed from P-MOV-07, P-MOV-08 and P-WPN-63.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added, moved or deleted.
+- plan file: deleted.
+- worktree and branch: see the cleanup line of the series.
+
+Nits: `k_structure_wall_max_normal_z` has no reader left (passed to the planner for 4b2); `stepProjectile` drops the `wall` parameter of `bounced`; two test tolerances are empirical margins for one tick of drag, stated as such in their comments.
+
 ## Points of attention
 
 - Plans: steps that couple a model reader and the simulation (3b steps 2 and 3) cannot be green one by one; plan them as one commit. Test contracts should derive tolerances from rounding (part 2) and word acceptance criteria as "no production change" when a physics test is expected (3a).
