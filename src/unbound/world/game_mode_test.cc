@@ -10,7 +10,7 @@ namespace {
 
 constexpr ModeKind k_all_modes[] = {
     ModeKind::k_roam,    ModeKind::k_duel,      ModeKind::k_shootout,
-    ModeKind::k_arena,   ModeKind::k_tdm,       ModeKind::k_ctf,
+    ModeKind::k_ffa,     ModeKind::k_tdm,       ModeKind::k_ctf,
     ModeKind::k_control, ModeKind::k_roughball, ModeKind::k_slice_wars,
 };
 
@@ -92,7 +92,7 @@ TEST(ModeNameTest, NamesAreTheDocumentedConfigTokens) {
     EXPECT_EQ(modeName(ModeKind::k_roam), "roam");
     EXPECT_EQ(modeName(ModeKind::k_duel), "duel");
     EXPECT_EQ(modeName(ModeKind::k_shootout), "shootout");
-    EXPECT_EQ(modeName(ModeKind::k_arena), "arena");
+    EXPECT_EQ(modeName(ModeKind::k_ffa), "ffa");
     EXPECT_EQ(modeName(ModeKind::k_tdm), "tdm");
     EXPECT_EQ(modeName(ModeKind::k_ctf), "ctf");
     EXPECT_EQ(modeName(ModeKind::k_control), "control");

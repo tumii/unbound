@@ -1446,10 +1446,10 @@ TEST(StepMatchTest, KillsBankDuringIntermission) {
 // stepMatch: teamless kills and lives
 // ============================================================================
 
-// The arena preset with the clocks the test needs: no warmup, no time limit, a long
+// The FFA preset with the clocks the test needs: no warmup, no time limit, a long
 // intermission, and the score limit of the test's own.
 ModeRules teamlessKillsRules(std::uint32_t score_limit) {
-    ModeRules r = rulesFor(ModeKind::k_arena);
+    ModeRules r = rulesFor(ModeKind::k_ffa);
     r.score_limit = score_limit;
     r.time_limit_s = 0;
     r.warmup_s = 0;
@@ -1641,32 +1641,31 @@ TEST(StepMatchTeamlessLivesTest, LivesNeverEndTheMatchAndTheTimeLimitDoesWithNoW
 // killLimitWinner
 // ============================================================================
 
-MatchState arenaWithKills(std::uint32_t score_limit, std::map<std::uint64_t, std::int64_t> kills) {
+MatchState ffaWithKills(std::uint32_t score_limit, std::map<std::uint64_t, std::int64_t> kills) {
     MatchState m = withRules(teamlessKillsRules(score_limit), flatFloor(), worldAt(atSeconds(0)));
     m.agent_kills = std::move(kills);
     return m;
 }
 
 TEST(KillLimitWinnerTest, TheOneAgentAtTheLimitWins) {
-    EXPECT_EQ(killLimitWinner(arenaWithKills(3, {{4, 3}, {5, 1}})),
-              std::optional<std::uint64_t>{4});
-    EXPECT_EQ(killLimitWinner(arenaWithKills(3, {{4, 5}, {5, 3}})), std::optional<std::uint64_t>{4})
+    EXPECT_EQ(killLimitWinner(ffaWithKills(3, {{4, 3}, {5, 1}})), std::optional<std::uint64_t>{4});
+    EXPECT_EQ(killLimitWinner(ffaWithKills(3, {{4, 5}, {5, 3}})), std::optional<std::uint64_t>{4})
         << "the highest tally wins when two pass the limit";
 }
 
 TEST(KillLimitWinnerTest, TheEgoAgentZeroIsAValidWinner) {
-    EXPECT_EQ(killLimitWinner(arenaWithKills(2, {{k_ego_agent_id, 2}, {5, 1}})),
+    EXPECT_EQ(killLimitWinner(ffaWithKills(2, {{k_ego_agent_id, 2}, {5, 1}})),
               std::optional<std::uint64_t>{k_ego_agent_id});
 }
 
 TEST(KillLimitWinnerTest, NobodyBelowTheLimitOrOnASharedTopTally) {
-    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {{4, 2}, {5, 2}})).has_value());
-    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {{4, 3}, {5, 3}})).has_value());
-    EXPECT_FALSE(killLimitWinner(arenaWithKills(3, {})).has_value());
+    EXPECT_FALSE(killLimitWinner(ffaWithKills(3, {{4, 2}, {5, 2}})).has_value());
+    EXPECT_FALSE(killLimitWinner(ffaWithKills(3, {{4, 3}, {5, 3}})).has_value());
+    EXPECT_FALSE(killLimitWinner(ffaWithKills(3, {})).has_value());
 }
 
 TEST(KillLimitWinnerTest, NobodyWithAZeroScoreLimit) {
-    EXPECT_FALSE(killLimitWinner(arenaWithKills(0, {{4, 50}})).has_value());
+    EXPECT_FALSE(killLimitWinner(ffaWithKills(0, {{4, 50}})).has_value());
 }
 
 TEST(KillLimitWinnerTest, NobodyInAnotherMode) {

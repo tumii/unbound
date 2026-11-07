@@ -2094,7 +2094,7 @@ TEST(GameConfigTest, SuitCapKeysOverrideOneSuitEachAndMinusOneKeepsThePreset) {
 // too, so adding the choice never drops one of its neighbours.
 TEST(GameConfigTest, GameModeAcceptsSliceWarsAndEveryOtherKnownMode) {
     std::vector<std::string> const known_modes = {
-        "roam", "duel", "shootout", "arena", "tdm", "ctf", "control", "roughball", "slice_wars"};
+        "roam", "duel", "shootout", "ffa", "tdm", "ctf", "control", "roughball", "slice_wars"};
     for (std::string const& mode : known_modes) {
         std::vector<std::string> warnings;
         GameConfig const config = parseGameConfig("game_mode = " + mode + "\n", &warnings);

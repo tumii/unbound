@@ -333,12 +333,12 @@ TEST(ModeCommandTest, TheCurrentModeMayBeChosenAgain) {
 
 TEST(ModeCommandTest, SeveralMatchesListThemWithoutACommand) {
     CommandReply const reply =
-        runChatCommand(forceCommand("mode", {"r"}), modeContext(ModeKind::k_roam));
+        runChatCommand(forceCommand("mode", {"a"}), modeContext(ModeKind::k_roam));
     expectWellFormed(reply);
     EXPECT_FALSE(reply.command.has_value());
     EXPECT_EQ(reply.lines[0].rfind("matches: ", 0), 0u);
     std::string const joined = joinLines(reply.lines);
-    for (char const* name : {"roam", "arena", "roughball"}) {
+    for (char const* name : {"roam", "ffa", "roughball"}) {
         EXPECT_NE(joined.find(name), std::string::npos) << name;
     }
 }

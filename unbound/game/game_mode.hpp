@@ -24,7 +24,7 @@ enum class ModeKind : std::uint8_t {
     k_roam,
     k_duel,
     k_shootout,
-    k_arena,
+    k_ffa,
     k_tdm,
     k_ctf,
     k_control,
@@ -35,11 +35,11 @@ enum class ModeKind : std::uint8_t {
 /// \brief Every ModeKind in enum order.
 inline constexpr std::array<ModeKind, 9> k_all_mode_kinds{
     ModeKind::k_roam,    ModeKind::k_duel,      ModeKind::k_shootout,
-    ModeKind::k_arena,   ModeKind::k_tdm,       ModeKind::k_ctf,
+    ModeKind::k_ffa,     ModeKind::k_tdm,       ModeKind::k_ctf,
     ModeKind::k_control, ModeKind::k_roughball, ModeKind::k_slice_wars,
 };
 
-/// \brief The config token of `kind`: "roam", "duel", "shootout", "arena", "tdm", "ctf",
+/// \brief The config token of `kind`: "roam", "duel", "shootout", "ffa", "tdm", "ctf",
 ///   "control", "roughball", "slice_wars" (the `game_mode` config choices).
 [[nodiscard]] constexpr std::string_view modeName(ModeKind kind) {
     switch (kind) {
@@ -49,8 +49,8 @@ inline constexpr std::array<ModeKind, 9> k_all_mode_kinds{
             return "duel";
         case ModeKind::k_shootout:
             return "shootout";
-        case ModeKind::k_arena:
-            return "arena";
+        case ModeKind::k_ffa:
+            return "ffa";
         case ModeKind::k_tdm:
             return "tdm";
         case ModeKind::k_ctf:
@@ -110,7 +110,7 @@ inline constexpr std::uint8_t k_zone_closed = 255;
 ///   the world at all, so it gets its own sentinel rather than a team.
 inline constexpr std::uint8_t k_spectator_team = 255;
 
-/// \brief MERC, team 0: the team of every agent while `ModeRules::team_count == 0` (roam, arena)
+/// \brief MERC, team 0: the team of every agent while `ModeRules::team_count == 0` (roam, ffa)
 ///   and the owner of every team-0 object (an unbound spawn zone, a mine).
 /// \detail Not a numbered team (`isNumberedTeam` is false): never counted in `team_count`, never
 ///   assignable while `team_count > 0`, and two agents on it are always enemies to each other.
@@ -214,9 +214,9 @@ struct ModeRules {
             };
         // Item-map FFA: power-ups/health/shields on the map drive the
         // item-timing gameplay; no teams, first to score_limit kills.
-        case ModeKind::k_arena:
+        case ModeKind::k_ffa:
             return ModeRules{
-                .kind = ModeKind::k_arena,
+                .kind = ModeKind::k_ffa,
                 .team_count = 0,
                 .scoring = ScoringKind::k_kills,
                 .life = LifeKind::k_continuous,
