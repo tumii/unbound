@@ -134,6 +134,26 @@ MERGED aabab7e, 612 unit + 2 smoke tests green; kernel hash unchanged (0x180f6c0
 
 Nits (passed to the planner): the test contract's `speed_min <= speed_start` contradicts the plan's own definition (speed_min over samples 1..last; the tester pinned `speed_min <= speed_end`); "a wall result does not depend on the floor" is untestable under `\pre map is probeMap()`; `landings.cpp` bounds check `near <= samples.size()` is always true.
 
+### PLAN-damage-model-5-melee-yields
+
+Melee hits are push part plus a per-weapon yield (sword 200, baton and lance 100); `k_penetration_factor` is gone and the speed lance's base derives from the same demand. Run as a lane beside 4a (D7); `main` (4a) merged into the branch and green before the merge. Mergeable at the first review; the loadout panel's melee numbers change, judged without an art critic like part 1 (D2), its visible check is P-WPN-66.
+
+MERGED 3a48c76, 4 gates green (unit and smoke); kernel hash 0xde319081f9cae80e.
+
+- STATUS: touched: Current versions (kernel hash), Simulation core (damage bullet, melee clause).
+- issues: unchanged: nothing deferred.
+- PLAYTEST: touched: P-WPN-66 added.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added, moved or deleted.
+- plan file: deleted; plan 1's melee follow-up removed.
+- worktree and branch: see the cleanup line of the series.
+
+Nit: `melee_table_test.cc` `SpeedLanceSwingsExactlyAsTheBlade` and its comment still claim "same Melee", though the lance's yield now differs (the assertions leave the yield out and hold).
+
+### PLAN-damage-model-4-probe (not merged)
+
+Throwaway branch `worktree-agent-a64e02b4157daf43d` (from 97122dc) with the part 4 contact rule and the ski turn; results in `tools/course_dims/probe_results/part4.txt` on that branch, handed to the planner. The branch stays until plan 4b is ready.
+
 ## Points of attention
 
 - Plans: steps that couple a model reader and the simulation (3b steps 2 and 3) cannot be green one by one; plan them as one commit. Test contracts should derive tolerances from rounding (part 2) and word acceptance criteria as "no production change" when a physics test is expected (3a).
