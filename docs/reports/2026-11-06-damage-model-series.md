@@ -1,4 +1,4 @@
-Next: D7, O3
+Next: D8, O3
 
 # Damage model series (unattended)
 
@@ -12,6 +12,7 @@ Plans: `PLAN-damage-model-1-blasts` first; later parts as the developer marks th
 - D4 3b: under the contact rule an off-axis direct hit deals less than the TTK table's nominal head-on hit (up to 4 hp; impaler L needs one more bolt on a medium in `weapon_ttk_sim_test`, which aimed from the muzzle at the capsule centre). Decided: the test aims head-on (the table stays the head-on nominal figure); no closing-speed factor in the model.
 - D5 3b: a heavier target raises the reduced mass, so a disc L direct hit on a heavy deals 1 hp over the light-based nominal figure (the plan accepts up to 3 hp). Decided: `weapon_ttk_sim_test`'s per-hit upper bound is the row's demand against the actual target (`directHitDemand` with the target's mass), the lower bound stays the nominal figure; exploding rows keep the capsule-centre aim (their blast check assumes full falloff).
 - D6 Ran `PLAN-damage-model-3d-ball-nominal` although it answers O1 by a planner decision (the nominal figures take the bounce contact for always-bouncing rows), not the developer's: it changes shown numbers only, to match the simulation, and is easy to revert. O1 stays open for the developer to confirm.
+- D7 `PLAN-damage-model-4a-contact-probe` and `PLAN-damage-model-5-melee-yields` run as two lanes at once: 4a changes only `tools/course_dims/` and leaves the kernel hash alone, so only plan 5 re-pins it; plan 1's "no second lane" (D1) holds only between parts that both change the simulation.
 
 ## Open points
 
