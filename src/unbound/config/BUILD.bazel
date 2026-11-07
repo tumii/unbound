@@ -19,6 +19,7 @@ cc_library(
     deps = [
         ":window_mode",
         "//unbound/game:game_mode",
+        "//unbound/game:offered_modes",
     ],
 )
 
@@ -63,6 +64,7 @@ cc_test(
     deps = [
         ":config",
         "//src/unbound/render:hud_layout",
+        "//unbound/game:offered_modes",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

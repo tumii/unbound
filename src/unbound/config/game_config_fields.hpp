@@ -37,9 +37,18 @@ struct DoubleField {
 struct StringField {
     std::string GameConfig::* member;
 };
+/// \brief A field whose value is one token of a fixed set.
+/// \detail `choices` are the tokens both editors offer, in display order. `unlisted` are tokens
+///   the parser also accepts and serialization writes back unchanged, which neither editor
+///   offers: a file may name one, and an editor then shows it as the current value until the
+///   player picks an offered one. A value in neither list fails the parse (warning, the field
+///   keeps its default). `configSchemaJson` lists `unlisted` as `"unlisted":[...]` after
+///   `"choices"`, and leaves the key out when `unlisted` is empty. `setEnumFieldChoices`
+///   replaces `choices` only.
 struct EnumField {
     std::string GameConfig::* member;
     std::vector<std::string_view> choices;
+    std::vector<std::string_view> unlisted{};
 };
 // "#RRGGBB", backed by three separate 0-255 int members.
 struct ColorField {
