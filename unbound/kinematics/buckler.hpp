@@ -30,8 +30,8 @@ namespace unbound {
 /// \brief Whether `state`'s buckler blocks at `now`: `bucklerUp(state)`,
 ///   `state.live.melee.deployed_at` set and `now - *deployed_at >= k_buckler_setup`
 ///   (game/buckler.hpp).
-/// \detail False through the setup, true from the tick `deployed_at + k_buckler_setup` on (20
-///   ticks after the commit). A `now` before `deployed_at` is false; `deployed_at` unset is false.
+/// \detail False through the setup, true from the tick `deployed_at + k_buckler_setup` on. A `now`
+/// before `deployed_at` is false; `deployed_at` unset is false.
 ///   Pure.
 [[nodiscard]] inline bool bucklerBlocking(PlayerState const& state, TickPoint now) {
     std::optional<TickPoint> const& deployed_at = state.live.melee.deployed_at;
