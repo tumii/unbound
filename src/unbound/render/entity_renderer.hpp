@@ -211,6 +211,21 @@ class EntityRenderer {
                             double long_radius_mm, double short_radius_mm, double height_mm,
                             SDL_FColor const& color, float glow = 0.0f);
 
+    /// \brief Submits a TRANSLUCENT hemisphere (the buckler's dome and projector shell): the unit
+    ///   hemisphere mesh (render/hemisphere_mesh.hpp) scaled uniformly by `radius_mm` about
+    ///   `center_mm` (the full sphere's centre, on the open rim's plane), its pole at `center_mm +
+    ///   pole * radius_mm`. Drawn cull-none in the ghost-shell list (after the ordinary translucent
+    ///   and outline draws, depth-sorted with the other ghost shells by `center_mm`), like
+    ///   addTranslucentDish, so both sides of the open shell show and a camera inside it sees it.
+    ///   Each fragment takes `palette[tone]` of its band (tone 0 nearest the pole, tone 3 nearest
+    ///   the rim), alpha included. `glow` is the emissive peak as for every add*. `rim_exponent >
+    ///   0` weights it by the rim falloff of addTranslucentCapsule.
+    /// \pre `pole` unit.
+    /// \detail `radius_mm <= 0`, or every palette alpha `<= 0`, draws nothing.
+    void addTranslucentHemisphere(Vec3 const& center_mm, Vec3 const& pole, double radius_mm,
+                                  std::array<SDL_FColor, 4> const& palette, float glow = 0.0f,
+                                  float rim_exponent = 0.0f);
+
     /// \brief Submits an OPAQUE oriented box (weapon models).
     /// \detail `forward`/`right`/`up` are an orthonormal basis (unit length; EITHER handedness is
     ///   accepted -- kinematics/weapon_pose.hpp's held pose is legitimately left-handed for some
@@ -476,6 +491,7 @@ class EntityRenderer {
     MeshRange m_cylinder_side_mesh{};  // m_cylinder_mesh's side quads only (no caps)
     MeshRange m_stripe_mesh{};         // unit cylinder of k_entity_stripe_sides, side quads only
     MeshRange m_dish_mesh{};           // unit spherical cap, scaled by addTranslucentDish
+    MeshRange m_hemisphere_mesh{};     // banded unit hemisphere, by addTranslucentHemisphere
 
     // One extra mesh: its own index range, and the same triangles with their winding reversed
     // (drawn for a left-handed basis).
