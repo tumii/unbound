@@ -12,10 +12,20 @@
 
 #include "src/unbound/config/window_mode.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/offered_modes.hpp"
 
 namespace unbound {
 
 namespace {
+
+// The modeName of every ModeKind (enum order) whose isOfferedMode equals `offered`.
+std::vector<std::string_view> modeTokens(bool offered) {
+    std::vector<std::string_view> tokens;
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (isOfferedMode(kind) == offered) tokens.push_back(modeName(kind));
+    }
+    return tokens;
+}
 
 // Eleven keys per loadout ("loadout_<i>_name/suit/melee/weapon_1/weapon_2/weapon_3/weapon_4/
 // grenade_chassis/grenade_payload/arm_item/arm_weapon"),
@@ -484,9 +494,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"spawn_reservation_distance_m", ConfigSection::k_server,
          DoubleField{&GameConfig::spawn_reservation_distance_m, 0.0, 50.0}},
         {"game_mode", ConfigSection::k_server,
-         EnumField{&GameConfig::game_mode,
-                   {"roam", "duel", "shootout", "ffa", "tdm", "ctf", "control", "roughball",
-                    "slice_wars"}}},
+         EnumField{&GameConfig::game_mode, modeTokens(true), modeTokens(false)}},
         {"team_count", ConfigSection::k_server, IntField{&GameConfig::team_count, 0, k_max_teams}},
         {"score_limit", ConfigSection::k_server, IntField{&GameConfig::score_limit, 0, 1'000'000}},
         {"match_limit", ConfigSection::k_server, IntField{&GameConfig::match_limit, -1, 100}},

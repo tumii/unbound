@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/game/offered_modes.hpp"
 
 // Config-as-data: a typo in the file must never take the game down (bad
 // values warn and keep defaults), and the serialized form must parse back to
@@ -2567,18 +2568,22 @@ TEST(LoadGameConfigNamedSetTest, WritesNothingAndIgnoresActiveCfg) {
     EXPECT_EQ(snapshotDir(dir), before);
 }
 
-// The game_mode EnumField's choices are exactly modeName over every kind,
-// in enum order, and each name maps back to its own preset when no override is set.
-TEST(GameConfigTest, GameModeChoicesAreEveryModeNameInEnumOrder) {
-    std::vector<std::string_view> expected;
-    for (ModeKind const kind : k_all_mode_kinds) expected.push_back(modeName(kind));
+// The game_mode EnumField's choices are modeName of the offered kinds and its unlisted tokens
+// modeName of the hidden kinds, each in enum order.
+TEST(GameConfigTest, GameModeChoicesAndUnlistedPartitionEveryModeNameInEnumOrder) {
+    std::vector<std::string_view> offered;
+    std::vector<std::string_view> hidden;
+    for (ModeKind const kind : k_all_mode_kinds) {
+        (isOfferedMode(kind) ? offered : hidden).push_back(modeName(kind));
+    }
     bool found = false;
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "game_mode") continue;
         found = true;
         EnumField const* const spec = std::get_if<EnumField>(&field.spec);
         ASSERT_NE(spec, nullptr);
-        EXPECT_EQ(spec->choices, expected);
+        EXPECT_EQ(spec->choices, offered);
+        EXPECT_EQ(spec->unlisted, hidden);
     }
     EXPECT_TRUE(found);
 }
