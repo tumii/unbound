@@ -97,7 +97,8 @@ class RemoteProjectileReconstructor {
     ///   `render/visuals.hpp`'s `beamMuzzleFromFlight` relies on for a REMOTE round specifically
     ///   (its own `\pre` names this class as the guarantor). Do not seed `stepped_to = e.tick`
     ///   directly: that skips the round's own spawn-tick step and desyncs the two conventions by
-    ///   exactly one tick.
+    ///   exactly one tick. `step` keeps the convention for every published beam round, see its
+    ///   `\detail`.
     /// \detail A `k_bounce` event (record-only, never sent by a well-formed peer) and a
     ///   `k_melee_swing` event are ignored.
     void ingest(std::vector<NetGameEvent> const& events, MovementConstraint const& constraint);
@@ -107,16 +108,16 @@ class RemoteProjectileReconstructor {
     ///   TICK CONVENTION note -- every freshly ingested round's own spawn-tick step).
     /// \detail A round that hits a solid or outlives its lifetime is removed immediately, EXCEPT a
     ///   beam kind (`isBeamProjectile`): it instead stays in `projectiles()`, frozen at its last
-    ///   stepped state (`should_despawn` forced to `false` in that frozen copy so a renderer never
-    ///   treats it as a fresh despawn event) until `now_tick` is `k_remote_beam_linger` or more
-    ///   past the tick it ended, at which point it is removed. A tracked beam-kind round for which
-    ///   `ingest` recorded a despawn/explosion continues catching up past `now_tick` if needed
-    ///   (bounded, like every other catch-up, by the same runaway cap) until it reaches its own
-    ///   end, rather than stopping at `now_tick` while still apparently in flight. `deployables` is
-    ///   the client's current best knowledge of them (`GameClient::state()`'s own
-    ///   `WorldState::deployables`) -- a reconstructed round collides with whatever the client
-    ///   currently knows; a deployable destroyed between two full snapshots may stop a
-    ///   reconstructed round for up to one full-snapshot period.
+    ///   stepped state except its `prev_position` (see below) (`should_despawn` forced to `false`
+    ///   in that frozen copy so a renderer never treats it as a fresh despawn event) until
+    ///   `now_tick` is `k_remote_beam_linger` or more past the tick it ended, at which point it is
+    ///   removed. A tracked beam-kind round for which `ingest` recorded a despawn/explosion
+    ///   continues catching up past `now_tick` if needed (bounded, like every other catch-up, by
+    ///   the same runaway cap) until it reaches its own end, rather than stopping at `now_tick`
+    ///   while still apparently in flight. `deployables` is the client's current best knowledge of
+    ///   them (`GameClient::state()`'s own `WorldState::deployables`) -- a reconstructed round
+    ///   collides with whatever the client currently knows; a deployable destroyed between two full
+    ///   snapshots may stop a reconstructed round for up to one full-snapshot period.
     /// \detail After every catch-up tick, `carryAttachedProjectiles(agents, ...)` moves an
     ///   attached round with its agent in `agents` (the client's latest known agents,
     ///   `GameClient::state()`'s own `WorldState::agents`) or detaches it into free flight when
@@ -136,6 +137,15 @@ class RemoteProjectileReconstructor {
     ///   and is removed by the first step() with `now_tick - t >= k_remote_settled_mine_linger`
     ///   (listed in `unseenEnded()` if it was never published; not a detonation). A k_despawn or
     ///   k_explosion for it removes it earlier, as for any published round.
+    /// \detail Every beam-kind round (`isBeamProjectile`) in `projectiles()` after a step(now_tick)
+    ///   is published on the spawn-tick convention `render/visuals.hpp`'s `beamMuzzleFromFlight`
+    ///   inverts: its `prev_position` is its `k_fire` position plus `velocity * n` ticks,
+    ///   `n = max(0, whole ticks of now_tick - spawn_timestamp)`, rounded to whole mm per axis; so
+    ///   `beamMuzzleFromFlight(prev_position, velocity, now_tick - spawn_timestamp)` is the fire
+    ///   position within 1 mm per axis. This holds while the round flies, while it lingers frozen
+    ///   after its end, and after a catch-up stepped it past `now_tick`. Its `position` (the end
+    ///   point once it has ended), `velocity` and every other field are the stepped state's.
+    ///   Every other round is published exactly as stepped.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
               std::vector<PlayerState> const& agents,
