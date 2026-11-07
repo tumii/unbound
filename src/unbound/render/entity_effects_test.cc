@@ -1972,5 +1972,58 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
     EXPECT_EQ(phases, (std::vector<std::string>{"rest", "grip", "blade", "grip", "rest"}));
 }
 
+SDL_FColor constexpr k_buckler_effect{0.2f, 0.4f, 0.9f, 1.0f};
+
+void expectEffectRgb(std::array<SDL_FColor, 4> const& palette) {
+    for (SDL_FColor const& c : palette) {
+        EXPECT_FLOAT_EQ(c.r, k_buckler_effect.r);
+        EXPECT_FLOAT_EQ(c.g, k_buckler_effect.g);
+        EXPECT_FLOAT_EQ(c.b, k_buckler_effect.b);
+    }
+}
+
+void expectEqualAlphas(std::array<SDL_FColor, 4> const& palette) {
+    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, palette[0].a);
+}
+
+TEST(BucklerPaletteTest, TheProjectorPaletteIsTheEffectRgbAtOnePositiveAlpha) {
+    auto const palette = bucklerProjectorPalette(k_buckler_effect);
+    expectEffectRgb(palette);
+    expectEqualAlphas(palette);
+    EXPECT_GT(palette[0].a, 0.0f);
+}
+
+TEST(BucklerPaletteTest, TheDomePaletteIsTheEffectRgbAtOneAlphaPerOpen) {
+    for (double const open : {0.0, 0.5, 1.0}) {
+        auto const palette = bucklerDomePalette(k_buckler_effect, open);
+        expectEffectRgb(palette);
+        expectEqualAlphas(palette);
+    }
+}
+
+TEST(BucklerPaletteTest, TheDomePaletteIsClearWhenClosed) {
+    EXPECT_FLOAT_EQ(bucklerDomePalette(k_buckler_effect, 0.0)[0].a, 0.0f);
+}
+
+TEST(BucklerPaletteTest, TheDomeAlphaIsLinearInOpen) {
+    float const full = bucklerDomePalette(k_buckler_effect, 1.0)[0].a;
+    float const half = bucklerDomePalette(k_buckler_effect, 0.5)[0].a;
+    EXPECT_GT(full, 0.0f);
+    EXPECT_NEAR(half, full / 2.0f, 1e-6);
+}
+
+TEST(BucklerPaletteTest, TheViewDomeGrowsTowardTheEdgeAndStaysFainterThanTheDome) {
+    auto const palette = bucklerViewDomePalette(k_buckler_effect, 1.0);
+    expectEffectRgb(palette);
+    for (std::size_t i = 1; i < palette.size(); ++i) EXPECT_LT(palette[i - 1].a, palette[i].a);
+    EXPECT_LT(palette[3].a, bucklerDomePalette(k_buckler_effect, 1.0)[0].a);
+}
+
+TEST(BucklerPaletteTest, TheViewDomeIsClearWhenClosed) {
+    auto const palette = bucklerViewDomePalette(k_buckler_effect, 0.0);
+    expectEffectRgb(palette);
+    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, 0.0f);
+}
+
 }  // namespace
 }  // namespace unbound::render
