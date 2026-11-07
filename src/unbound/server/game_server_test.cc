@@ -4075,6 +4075,30 @@ TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
     EXPECT_EQ(server.stats().at(k_faller).deaths, 1);
 }
 
+// Control for the fall death: the same light 3 m up, falling at 0.9 x the lethal closing speed,
+// lands alive with armor left.
+TEST(GameServerTest, FallBelowLethalClosingSpeedSurvivesWithArmor) {
+    constexpr std::uint64_t k_faller = 3;
+    WorldState initial;
+    initial.rules.slice = Slice{};
+    auto const fall_mm_s = static_cast<std::int64_t>(
+        0.9 * surfaceLethalClosingSpeed(suit::SuitType::k_light, k_impact_bounce_fraction)
+                  .numerical_value_in(mm / s));
+    initial.agents = {impactBody(k_faller, suit::SuitType::k_light, 0.0, 3000.0, 0, -fall_mm_s)};
+    GameServer server(flatFloor(), initial, 64);
+
+    std::vector<MatchEventData> const kills = tickCollectingKills(server, 10);
+
+    EXPECT_TRUE(kills.empty());
+    ASSERT_TRUE(hasAgent(server.state(), k_faller));
+    for (PlayerState const& a : server.state().agents) {
+        if (a.spawn.agent_id != k_faller) continue;
+        EXPECT_GT(a.live.vitals.armor, 0);
+        EXPECT_LT(a.live.vitals.armor, suit::describe(suit::SuitType::k_light).armor)
+            << "setup: the landing must have happened";
+    }
+}
+
 // -- The overtime state machine, through real captures and drops -----------
 
 constexpr double k_stand_1_x_mm = 0.0;
