@@ -152,7 +152,7 @@ Nit: `melee_table_test.cc` `SpeedLanceSwingsExactlyAsTheBlade` and its comment s
 
 ### PLAN-damage-model-4-probe (not merged)
 
-Throwaway branch `worktree-agent-a64e02b4157daf43d` (from 97122dc) with the part 4 contact rule and the ski turn; results in `tools/course_dims/probe_results/part4.txt` on that branch, handed to the planner. The branch stays until plan 4b is ready.
+Throwaway branch `worktree-agent-a64e02b4157daf43d` (from 97122dc) with the part 4 contact rule and the ski turn; results in `tools/course_dims/probe_results/part4.txt` on that branch, handed to the planner. The branch stays until plan 4b is ready. Round 2 (`PLAN-damage-model-4-probe-2`, ski turn at contacts, head 1ae71d0): 90° ski landings now turn (wall at 60 m/s 19 % instead of 59 %), but the three tutorial pipe courses still fail unchanged, and the contact turn lifts skiers over caverns (two new volume-contact failures); handed to the planner.
 
 ## Points of attention
 

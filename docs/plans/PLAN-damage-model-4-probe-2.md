@@ -1,6 +1,6 @@
 # PLAN-damage-model-4-probe-2: second measurement round on the part 4 probe branch
 
-Status: ready
+Status: done (round 2 measured on branch `worktree-agent-a64e02b4157daf43d`, head `1ae71d0`; branch kept until plan 4b is ready)
 Pair: normal
 Backlog source: the damage model series (`PLAN-damage-model-handover.md`, part 4). Developer, 2026-11-07, after the first probe round:
 - "Ski turn at contacts": while skiing, each surface contact first turns the velocity up to 30 degrees toward that face, speed kept, and the contact rule takes only the rest.
