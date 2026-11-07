@@ -84,7 +84,7 @@ TEST(MatchSummaryLayoutTest, OtherModesAddAssistsAfterDeathsToTheDuelList) {
     auto const deaths = std::find(expected.begin(), expected.end(), SummaryColumnId::k_deaths);
     expected.insert(deaths + 1, SummaryColumnId::k_assists);
     EXPECT_EQ(summaryColumns(ModeKind::k_tdm), expected);
-    EXPECT_EQ(summaryColumns(ModeKind::k_arena), expected);
+    EXPECT_EQ(summaryColumns(ModeKind::k_ffa), expected);
 }
 
 TEST(MatchSummaryLayoutTest, HeadersAreDistinctNonEmptyAndNeverSayFlag) {
@@ -307,7 +307,7 @@ TEST(MatchSummaryLayoutTest, TeamScoreAndTeamWinner) {
 
 TEST(MatchSummaryLayoutTest, TeamlessWinnerFlagsThePlayer) {
     MatchSummary s = tdmSummary({makeRow(1, "alice", 0), makeRow(2, "bob", 0)});
-    s.mode = ModeKind::k_arena;
+    s.mode = ModeKind::k_ffa;
     s.winner_agent = 2;
     auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
     EXPECT_EQ(layout.verdict, "bob WINS");

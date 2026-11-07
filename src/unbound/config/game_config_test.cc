@@ -2094,7 +2094,7 @@ TEST(GameConfigTest, SuitCapKeysOverrideOneSuitEachAndMinusOneKeepsThePreset) {
 // too, so adding the choice never drops one of its neighbours.
 TEST(GameConfigTest, GameModeAcceptsSliceWarsAndEveryOtherKnownMode) {
     std::vector<std::string> const known_modes = {
-        "roam", "duel", "shootout", "arena", "tdm", "ctf", "control", "roughball", "slice_wars"};
+        "roam", "duel", "shootout", "ffa", "tdm", "ctf", "control", "roughball", "slice_wars"};
     for (std::string const& mode : known_modes) {
         std::vector<std::string> warnings;
         GameConfig const config = parseGameConfig("game_mode = " + mode + "\n", &warnings);
@@ -2580,6 +2580,40 @@ TEST(GameConfigTest, GameModeChoicesAreEveryModeNameInEnumOrder) {
         EXPECT_EQ(spec->choices, expected);
     }
     EXPECT_TRUE(found);
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonOffersFfaAndNotArenaAsAGameMode) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "game_mode");
+    ASSERT_FALSE(object.empty());
+    EXPECT_NE(object.find("\"ffa\""), std::string::npos) << object;
+    EXPECT_EQ(object.find("\"arena\""), std::string::npos) << object;
+}
+
+TEST(GameConfigTest, ServerDomainGameModeFfaParsesWithoutWarning) {
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "game_mode = ffa\n");
+    EXPECT_TRUE(server.ok());
+    EXPECT_TRUE(server.warnings.empty());
+    EXPECT_EQ(server.config.game_mode, "ffa");
+}
+
+TEST(GameConfigTest, ServerDomainGameModeArenaWarnsAndKeepsTheDefault) {
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "game_mode = arena\n");
+    EXPECT_FALSE(server.warnings.empty());
+    EXPECT_EQ(server.config.game_mode, GameConfig{}.game_mode);
+}
+
+// Smoke: a server config text naming ffa starts a teamless, kill-scored match on the ffa preset.
+TEST(GameConfigSmokeTest, ServerTextWithFfaYieldsTheTeamlessKillPreset) {
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "game_mode = ffa\n");
+    ASSERT_TRUE(server.ok());
+    ModeRules const rules = modeRulesFromConfig(server.config);
+    EXPECT_EQ(rules, rulesFor(ModeKind::k_ffa));
+    EXPECT_EQ(rules.kind, ModeKind::k_ffa);
+    EXPECT_EQ(rules.team_count, 0);
+    EXPECT_EQ(rules.scoring, ScoringKind::k_kills);
 }
 
 TEST(GameConfigTest, ModeRulesFromConfigWithEachNameGivesThatPreset) {
