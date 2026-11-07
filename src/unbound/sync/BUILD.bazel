@@ -414,3 +414,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# AgentPresentation::hand_slot in the replay presentation codec: round trips and rejects.
+cc_test(
+    name = "hand_slot_codec_test",
+    srcs = ["hand_slot_codec_test.cc"],
+    deps = [
+        ":serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/game:loadout",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
