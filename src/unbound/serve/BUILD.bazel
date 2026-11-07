@@ -52,6 +52,7 @@ cc_library(
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
         "//src/unbound/world",
+        "//src/unbound/world:map_catalog",
         "//src/unbound/world:overview_terrain",
         "//unbound/common:projectile_palette",
         "//src/unbound/world:team_palette",
