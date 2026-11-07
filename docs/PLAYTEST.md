@@ -35,9 +35,15 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
 - P-MOV-25 Landings and crashes by contact (`testbed`, 3D, light, then heavy):
   - Jet straight up about 60 m and fall flat onto open ground, no ski: about a quarter of the armor gone, alive (about 33 m/s at touchdown). Wrong: dead. Over-corrected: nothing lost.
   - Jet hard into a building wall head on (HUD `speed_unit kmh`, about 150 km/h): about a third of the armor; at about 210 km/h a little over half.
-  - Ski down a slope and land a jump at a shallow angle: armor loss only on hard steep landings. Steep landings cost more than they will once the ski approach field lands; report how harsh it feels.
+  - Ski down a slope and land a jump at a shallow angle: armor loss only on hard steep landings (ski softening: P-MOV-26).
   - `bots 1`: crash into a standing heavy bot at about 40 m/s: the light loses about 29 % armor and the heavy about 4 % (both take about 144 hp).
   - Grenade launcher and ball: shells and balls bounce off the floor and walls with the same sideways speed and a lower rebound than before. Wrong: they stick or skid to a halt. Over-corrected: they bounce higher.
+- P-MOV-26 Ski approach field (`./play --host`, map `skatepark`, then `testbed`; light, then heavy; HUD `speed_unit kmh`):
+  - Jump off a ramp at about 150 km/h and land at a shallow angle with ski held: you land with almost all of your speed and no armor loss. Without ski: a clear armor loss and a speed drop. Wrong: ski makes no difference. Over-corrected: you float above the ground or skim off it.
+  - Same at a steep angle (about 60°): ski softens the hit but it still hurts. The faster you come in, the less ski helps.
+  - Ski straight into a wall at speed: it hurts like without ski (the field does not deflect walls). Land beside a wall's base: say whether a soft landing is sometimes missed there (the nearest surface, the wall, wins the field that tick).
+  - Ride the tutorial pipe: the dash across the hole and the ski-around still work for every suit.
+  - Report whether 400°/s feels right (too forgiving, too strict) and whether the field's start at 2 m is felt as a visible swerve.
 - P-MOV-12 Jump with jet (any map, light suit, standing): press jump and jet on the same frame. Correct: the jump's pop, then the jet climb, visibly higher in the first frames than jet alone. Wrong: the same lift-off as jet alone. Repeat for heavy.
 - P-MOV-14 Down-pipe per suit (`./play --host`, map `skatepark`, `speed_unit kmh`): spawn light, then medium, then heavy; jet to a midline pipe's high end (the sloped pipes at x = ±350 m, high end y = ±400 m, floor 300 m), drop in, hold ski, no direction keys, no jets.
   - Correct: at the low end all three read roughly 115 to 140 km/h, the heavy no slower than the light.

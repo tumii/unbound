@@ -1,4 +1,4 @@
-Next: D10, O3
+Next: D11, O3
 
 # Damage model series (unattended)
 
@@ -15,6 +15,7 @@ Plans: `PLAN-damage-model-1-blasts` first; later parts as the developer marks th
 - D7 `PLAN-damage-model-4a-contact-probe` and `PLAN-damage-model-5-melee-yields` run as two lanes at once: 4a changes only `tools/course_dims/` and leaves the kernel hash alone, so only plan 5 re-pins it; plan 1's "no second lane" (D1) holds only between parts that both change the simulation.
 - D8 `PLAN-damage-model-4-probe` (throwaway measuring branch, coder only, never merged) runs beside plan 5's tester and reviewer: it merges nothing, so the kernel-hash sequencing of D1 does not apply.
 - D9 `PLAN-damage-model-4-probe-6` names `Pair: low`, but it runs on the resumed probe coder (`coder`), which built the branch through rounds 1-5 and knows its switches and tools; a measurement round with no rule change, so the stronger variant costs little.
+- D10 The probe branch `worktree-agent-a64e02b4157daf43d` (rounds 1-7, results in `tools/course_dims/probe_results/part4.txt` on it) is kept after 4b3 merged, although its plans said "until 4b3 is ready": deleting it drops unmerged measurement commits, so it goes with the developer's worktree cleanup (O2). Its seven probe plans are deleted from `docs/plans/`.
 
 ## Open points
 
@@ -170,6 +171,22 @@ MERGED 86a99e0, 4 gates green; kernel hash 0xb3dac865516e2a2f.
 - worktree and branch: see the cleanup line of the series.
 
 Nits: `k_structure_wall_max_normal_z` has no reader left (passed to the planner for 4b2); `stepProjectile` drops the `wall` parameter of `bounced`; two test tolerances are empirical margins for one tick of drag, stated as such in their comments.
+
+### PLAN-damage-model-4b3-ski-approach-field
+
+While ski is held and not jetting, a body heading into a surface it will really hit, facing its feet, is turned toward that surface's plane between 2 m and 0.5 m at 400°/s, keeping its speed, down to the 15 m/s safe closing speed (probe rounds 4-7's rule, written fresh from the plan). Probe rows match round 7 within 1 hp and 100 mm/s; rows without ski are byte-identical to 4b1. Kernel hash unchanged. The tester's allow line and a shared `wideFlatFloor` fixture went to the coder before review; mergeable at the first review.
+
+MERGED 22a10a0, 4 gates green (614 unit + 2 smoke); kernel hash unchanged (0xb3dac865516e2a2f).
+
+- STATUS: touched: Simulation core (damage bullet: the ski approach field).
+- issues: unchanged: nothing deferred.
+- PLAYTEST: touched: P-MOV-26 added (with the reviewer's wall-base observation); P-MOV-25's ski line points to it.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `ski_approach.hpp` in `physics:sim`.
+- plan file: deleted, with the seven probe plans (D10).
+- worktree and branch: see the cleanup line of the series.
+
+Nits: two orphaned test comments left by the fixture move (`surface_impact_test.cc` above `slopeDownX`, `ski_approach_step_test.cc` above `launch()`); a plumb box wall's normal turns an upright body by ~1e-14 m/s (no clamp, within contract); the nearest surface wins, so a wall beside a floor landing can take the field for a tick (P-MOV-26); the pre-commit clang-tidy cannot resolve mp-units for `src/unbound/testing/map_fixtures.hpp` (did not block).
 
 ## Points of attention
 
