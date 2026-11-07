@@ -1565,7 +1565,11 @@ class Renderer3d final : public Renderer {
             drawSigns(s, cam.position);
             phase.emplace("render.agents");
             for (RenderAgent const& agent : s.agents) {
-                if (insideFollowCamera(s, agent.state)) continue;
+                if (insideFollowCamera(s, agent.state)) {
+                    render::addBucklerViewDome(*m_entity, agent.state, frame_tick, cam,
+                                               toFColor(agent.colors.effect));
+                    continue;
+                }
                 SDL_FColor const color = toFColor(agent.colors.player);
                 SDL_FColor const effect = toFColor(agent.colors.effect);
                 SDL_FColor const armor = toFColor(agent.colors.team);
@@ -1603,6 +1607,9 @@ class Renderer3d final : public Renderer {
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
                                        frame_tick, weaponColor, motion);
                 render::addSpeedLance(*m_entity, agent.state, color);
+                render::addBucklerProjector(*m_entity, agent.state, agent.presentation, frame_tick,
+                                            remote_aim, effect, motion);
+                render::addBucklerDome(*m_entity, agent.state, frame_tick, effect);
                 render::addArmWeaponBox(*m_entity, agent.state, agent.presentation, remote_aim,
                                         frame_tick, weaponColor, motion);
                 render::addArm(*m_entity, agent.state, agent.presentation, remote_aim, frame_tick,
@@ -1667,12 +1674,19 @@ class Renderer3d final : public Renderer {
                                      ego_aim, player_color, player_armor_color, player_effect_color,
                                      ego_motion, s.suit_model, meshesFor(s.ego));
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
+                render::addBucklerDome(
+                    *m_entity,
+                    s.view_mode == ViewMode::k_side
+                        ? s.ego
+                        : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
+                    frame_tick, player_effect_color);
                 if (toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.spawn.suit_type, ego_pos, player_color,
                                       player_effect_color,
                                       /*draw_capsule=*/true);
                 }
             } else if (s.ego_has_body) {
+                render::addBucklerViewDome(*m_entity, s.ego, frame_tick, cam, player_effect_color);
                 if (fp.body) {
                     beginSuitLighting(s.suit_model);
                     render::addFirstPersonBody(*m_entity, s.ego, s.ego_presentation, ego_aim,
@@ -1716,6 +1730,8 @@ class Renderer3d final : public Renderer {
                             ? s.ego
                             : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
                         player_color);
+                    render::addBucklerProjector(*m_entity, s.ego, s.ego_presentation, frame_tick,
+                                                ego_aim, player_effect_color, ego_motion);
                 }
                 if (view_first && fp.arms) {
                     // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms

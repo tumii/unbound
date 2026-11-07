@@ -1924,6 +1924,7 @@ cc_library(
         ":view_tuning",
         ":visuals",
         "//src/unbound/animation:baton_parts",
+        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:gripper",
         "//src/unbound/animation:pose",
