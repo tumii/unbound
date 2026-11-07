@@ -80,6 +80,35 @@ cc_library(
     ],
 )
 
+# The carry probe: ranks lowered hand-gun carry candidates against body, orbs, stows, robot guns
+# and arms, reach and view. Tool only; nothing in the game links it.
+cc_library(
+    name = "carry_probe",
+    srcs = ["carry_probe.cpp"],
+    hdrs = ["carry_probe.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:arm_ready",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:weapon",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+    ],
+)
+
 cc_binary(
     name = "search",
     srcs = ["search_main.cpp"],
