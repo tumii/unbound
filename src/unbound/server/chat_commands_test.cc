@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -380,6 +381,71 @@ TEST(ModeCommandTest, HiddenModesMatchNothing) {
             expectRefusal(reply, std::string("no mode matches '") + needle + "'");
         }
     }
+}
+
+TEST(ModeCommandTest, AnOfferedExactNameIsAcceptedCaseInsensitively) {
+    CommandReply const reply =
+        runChatCommand(forceCommand("mode", {"FFA"}), modeContext(ModeKind::k_roam));
+    ASSERT_TRUE(reply.command.has_value());
+    EXPECT_EQ(std::get<SetModeCommand>(*reply.command).kind, ModeKind::k_ffa);
+}
+
+TEST(ModeCommandTest, ASubstringOfSeveralOfferedModesListsThemWithoutACommand) {
+    struct Case {
+        char const* needle;
+        std::vector<char const*> names;
+    };
+    for (Case const& c : {Case{"d", {"duel", "tdm"}}, Case{"o", {"roam", "shootout"}}}) {
+        CommandReply const reply =
+            runChatCommand(forceCommand("mode", {c.needle}), modeContext(ModeKind::k_roam));
+        expectWellFormed(reply);
+        EXPECT_FALSE(reply.command.has_value()) << c.needle;
+        ASSERT_FALSE(reply.lines.empty());
+        EXPECT_EQ(reply.lines[0].rfind("matches: ", 0), 0u) << c.needle;
+        std::string const joined = joinLines(reply.lines);
+        for (char const* name : c.names) {
+            EXPECT_NE(joined.find(name), std::string::npos) << c.needle << ": " << name;
+        }
+    }
+}
+
+TEST(ModeCommandTest, HiddenModesNeverAppearAmongSeveralMatches) {
+    CommandReply const reply =
+        runChatCommand(forceCommand("mode", {"a"}), modeContext(ModeKind::k_roam));
+    std::string const joined = joinLines(reply.lines);
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (isOfferedMode(kind)) continue;
+        EXPECT_EQ(joined.find(std::string(modeName(kind))), std::string::npos) << modeName(kind);
+    }
+}
+
+TEST(ModeCommandTest, ASubstringSharedOnlyWithAHiddenModeIsNowUnique) {
+    CommandReply const reply =
+        runChatCommand(forceCommand("mode", {"ro"}), modeContext(ModeKind::k_tdm));
+    ASSERT_TRUE(reply.command.has_value());
+    EXPECT_EQ(std::get<SetModeCommand>(*reply.command).kind, ModeKind::k_roam);
+    EXPECT_EQ(reply.lines, std::vector<std::string>{"changing mode to roam"});
+}
+
+TEST(ModeCommandTest, HiddenNamesInAnyCaseAndHiddenOnlySubstringsMatchNothing) {
+    for (char const* needle : {"Control", "rough"}) {
+        expectRefusal(runChatCommand(forceCommand("mode", {needle}),
+                                     modeContext(ModeKind::k_roam, {}, 0, true)),
+                      std::string("no mode matches '") + needle + "'");
+    }
+}
+
+TEST(ModeCommandTest, ARunningHiddenModeIsNamedFirstButNotOffered) {
+    CommandReply const reply =
+        runChatCommand(cmd("mode"), modeContext(ModeKind::k_slice_wars, {}, 0, true));
+    EXPECT_FALSE(reply.command.has_value());
+    ASSERT_FALSE(reply.lines.empty());
+    std::string const prefix =
+        "mode: " + std::string(modeName(ModeKind::k_slice_wars)) + "; modes: ";
+    ASSERT_EQ(reply.lines[0].rfind(prefix, 0), 0u) << reply.lines[0];
+    std::string const joined = joinLines(reply.lines).substr(prefix.size());
+    EXPECT_EQ(joined.find(std::string(modeName(ModeKind::k_slice_wars))), std::string::npos)
+        << joined;
 }
 
 // --- /force restart -----------------------------------------------------------------------------
@@ -1040,6 +1106,45 @@ TEST(VoteCommandTest, SliceWarsMatchesNoOfferedMode) {
                                      voteContext(ModeKind::k_tdm, {}, hosts)),
                       "no mode matches 'slice_wars'");
     }
+}
+
+TEST(VoteCommandTest, HiddenModesAndHiddenOnlySubstringsMatchNoMode) {
+    for (char const* needle : {"control", "Control", "roughball", "rough", "contr", "zzz"}) {
+        expectRefusal(
+            runChatCommand(cmd("vote", {"cave", needle}), voteContext(ModeKind::k_tdm, {}, true)),
+            std::string("no mode matches '") + needle + "'");
+    }
+}
+
+TEST(VoteCommandTest, OfferedModesAcceptedByExactNameOrNowUniqueSubstring) {
+    for (auto const& [needle, kind] :
+         {std::pair{"FFA", ModeKind::k_ffa}, std::pair{"ro", ModeKind::k_roam}}) {
+        CallVoteCommand const call =
+            expectCall(runChatCommand(cmd("vote", {"cave", needle}), voteContext(ModeKind::k_tdm)));
+        ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(call.proposal));
+        EXPECT_EQ(std::get<ChangeMapCommand>(call.proposal).mode, kind) << needle;
+    }
+}
+
+TEST(VoteCommandTest, ASubstringOfSeveralOfferedModesListsThem) {
+    CommandReply const reply =
+        runChatCommand(cmd("vote", {"cave", "d"}), voteContext(ModeKind::k_tdm));
+    EXPECT_FALSE(reply.command.has_value());
+    ASSERT_FALSE(reply.lines.empty());
+    EXPECT_EQ(reply.lines[0].rfind("matches: ", 0), 0u);
+    std::string const joined = joinLines(reply.lines);
+    EXPECT_NE(joined.find("duel"), std::string::npos);
+    EXPECT_NE(joined.find("tdm"), std::string::npos);
+}
+
+// Smoke: a session running a hidden mode, as a config starts it, names it but cannot vote it.
+TEST(VoteCommandTest, SmokeASliceWarsSessionNamesItsModeAndRefusesVotingIt) {
+    CommandContext const context = voteContext(ModeKind::k_slice_wars, {}, true);
+    CommandReply const listed = runChatCommand(cmd("mode"), context);
+    ASSERT_FALSE(listed.lines.empty());
+    EXPECT_EQ(listed.lines[0].rfind("mode: slice_wars; modes: ", 0), 0u) << listed.lines[0];
+    expectRefusal(runChatCommand(cmd("vote", {"cave", "slice_wars"}), context),
+                  "no mode matches 'slice_wars'");
 }
 
 TEST(VoteCommandTest, SeveralOrNoMapMatchesAnswerAsForceMap) {
