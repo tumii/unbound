@@ -863,7 +863,8 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
             mm,
         0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     balls[0].live.prev_position = balls[0].live.position;
-    balls[0].live.velocity = Vec3<ExactSpeed>{-10000 * mm / s, 0 * mm / s, 0 * mm / s};
+    // Above k_contact_safe_speed, so the bounce also deals contact damage.
+    balls[0].live.velocity = Vec3<ExactSpeed>{-30000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     PlayerState ego = freshAgent();
     ego.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -872,15 +873,15 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     resolveEgoCollisions(ego, tickFromNanos(0), balls);
 
     EXPECT_LT(speed(ego.live.body.velocity),
-              speed(Vec3<ExactSpeed>{10000 * mm / s, 0 * mm / s, 0 * mm / s}) * 0.2);
+              speed(Vec3<ExactSpeed>{30000 * mm / s, 0 * mm / s, 0 * mm / s}) * 0.2);
     EXPECT_GT(speed(ego.live.body.velocity), 0.0);
-    EXPECT_LT(speed(balls[0].live.velocity), 10000.0);  // ball slowed/reversed by the impact
+    EXPECT_LT(speed(balls[0].live.velocity), 30000.0);  // ball slowed/reversed by the impact
     // Direct-hit damage applies on the bounce path too, not just despawn.
     EXPECT_LT(ego.live.vitals.shield, k_shield_max_hitpoints);
 }
 
-// A non-bouncing weapon hitting the ego despawns instead of bouncing; its push is the penetrating
-// hit's projectileHitImpulse over the suit mass, not a bounce.
+// A non-bouncing weapon hitting the ego despawns instead of bouncing; its push is the direct
+// hit's directImpactImpulse over the suit mass along the flight (head on), not a bounce.
 TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing) {
     suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
@@ -903,9 +904,9 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     // k_owner_collision_grace); this test is about the despawn-on-contact
     // *mechanics*, so it runs well after that window (round spawned at t=0).
     TickPoint const now = tickFromNanos(200'000'000);  // 0.2s > owner grace
-    Vec3<MomentumF64> const hit =
-        projectileHitImpulse(rounds[0], Vec3<Speed>{rounds[0].live.velocity});
-    Speed const expected_vx{hit.x / suit::describe(suit).mass};
+    MomentumF64 const hit = directImpactImpulse(rounds[0].spawn.weapon, suit::describe(suit).mass,
+                                                magnitude(Vec3<Speed>{rounds[0].live.velocity}));
+    Speed const expected_vx{-hit / suit::describe(suit).mass};
     resolveEgoCollisions(ego, now, rounds);
 
     EXPECT_TRUE(rounds[0].live.should_despawn);
@@ -1026,7 +1027,8 @@ namespace {
 // weapon is an arm throwable
 // since every test using this fixture exercises the arm's own kinetic/shock throw, never a fired
 // round.
-ProjectileState grenadeOverlappingSuit(weapon::PayloadType payload, std::uint64_t owner) {
+ProjectileState grenadeOverlappingSuit(weapon::PayloadType payload, std::uint64_t owner,
+                                       std::int64_t speed_mm_s = 20'000) {
     suit::SuitType const suit = suit::SuitType::k_light;
     GrenadeProjectile const grenade;
     ProjectileState round;
@@ -1039,16 +1041,27 @@ ProjectileState grenadeOverlappingSuit(weapon::PayloadType payload, std::uint64_
             mm,
         0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
     round.live.prev_position = round.live.position;
-    round.live.velocity = Vec3<ExactSpeed>{-20'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    round.live.velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
     return round;
 }
 
+/// A grenade speed whose direct hit on a light removes hitpoints past its reduction, so the hit
+/// emits a DamageEvent without a flag drop.
+constexpr std::int64_t k_hurting_grenade_mm_s = 60'000;
+
 }  // namespace
 
-// A shock direct hit replaces the ordinary kinetic-energy damage with shockHitpoints(energy, 1.0)
-// (a direct/centre hit) and raises overcharge_remaining_ns to the documented window.
-TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverchargesTheTarget) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(weapon::PayloadType::k_shock, 7)};
+// A shock direct hit adds shockHitpoints(energy, 1.0) (a direct/centre hit) to its whole contact
+// damage (not instead of it) and raises overcharge_remaining_ns to the documented window. The
+// speed is one where the contact part alone is positive, so a replace rule would fail.
+TEST(ResolveProjectileCollisionsTest, ShockDirectHitAddsShockHitpointsToItsContactAndOvercharges) {
+    std::vector<ProjectileState> rounds = {
+        grenadeOverlappingSuit(weapon::PayloadType::k_shock, 7, k_hurting_grenade_mm_s)};
+    suit::SuitDescription const& light = suit::describe(suit::SuitType::k_light);
+    std::int32_t const contact = directImpactHitpoints(
+        rounds[0].spawn.weapon, light.mass, magnitude(Vec3<Speed>{rounds[0].live.velocity}));
+    ASSERT_GT(contact, 0) << "setup: the contact part alone must remove hitpoints";
+    ASSERT_GT(shockHitpoints(1000, 1.0), 0);
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].spawn.agent_id = 2;
@@ -1062,8 +1075,7 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
 
     ASSERT_EQ(damage.size(), 1u);
-    suit::SuitDescription const& light = suit::describe(suit::SuitType::k_light);
-    std::int32_t const removed = shockHitpoints(1000, 1.0) - light.armor_damage_reduction;
+    std::int32_t const removed = contact + shockHitpoints(1000, 1.0) - light.armor_damage_reduction;
     EXPECT_EQ(damage[0].amount, removed);
     EXPECT_EQ(light.armor - agents[0].live.vitals.armor, removed);
     EXPECT_EQ(agents[0].live.vitals.overcharge_remaining_ns, k_overcharge_ns);
@@ -1152,7 +1164,12 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitSetsFlagDropInPlace) {
 
 TEST(ResolveProjectileCollisionsTest, ExplosivePayloadDirectHitNeverSetsFlagDrop) {
     std::vector<ProjectileState> rounds = {
-        grenadeOverlappingSuit(weapon::PayloadType::k_explosive, 7)};
+        grenadeOverlappingSuit(weapon::PayloadType::k_explosive, 7, k_hurting_grenade_mm_s)};
+    ASSERT_GT(
+        directImpactHitpoints(rounds[0].spawn.weapon, suit::describe(suit::SuitType::k_light).mass,
+                              magnitude(Vec3<Speed>{rounds[0].live.velocity})),
+        suit::describe(suit::SuitType::k_light).armor_damage_reduction)
+        << "setup: the hit must remove hitpoints to emit an event";
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].spawn.agent_id = 2;
@@ -1199,7 +1216,8 @@ TEST(ResolveProjectileCollisionsTest, NonGrenadeDirectHitNeverSetsFlagDrop) {
 TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrShockPayload) {
     for (weapon::PayloadType const payload :
          {weapon::PayloadType::k_impulse, weapon::PayloadType::k_shock}) {
-        std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(payload, /*owner=*/2)};
+        std::vector<ProjectileState> rounds = {
+            grenadeOverlappingSuit(payload, /*owner=*/2, k_hurting_grenade_mm_s)};
 
         std::vector<PlayerState> agents(1, freshAgent());
         agents[0].spawn.agent_id = 2;  // same id as the round's own owner -- a self-hit
@@ -1384,7 +1402,7 @@ TEST(ResolveProjectileCollisionsTest, ASelfHitStillLandsWithFriendlyFireOff) {
 }
 
 // With friendly fire off a penetrating hit on a teammate still pushes it by
-// projectileHitImpulse / mass, while its armor and shield stay unchanged.
+// directImpactImpulse / mass, while its armor and shield stay unchanged.
 TEST(ResolveProjectileCollisionsTest, TeammateHitWithFriendlyFireOffIsPushedButUnhurt) {
     suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
@@ -1416,9 +1434,10 @@ TEST(ResolveProjectileCollisionsTest, TeammateHitWithFriendlyFireOffIsPushedButU
                                 /*friendly_fire=*/false);
 
     ASSERT_TRUE(rounds[0].live.should_despawn) << "setup: the round must connect";
-    Vec3<MomentumF64> const j = projectileHitImpulse(shot, Vec3<Speed>{shot.live.velocity});
-    ASSERT_GT(magnitude(j), MomentumF64{});
-    Speed const expected_vx = Speed{j.x / suit::describe(suit).mass};
+    MomentumF64 const j = directImpactImpulse(shot.spawn.weapon, suit::describe(suit).mass,
+                                              magnitude(Vec3<Speed>{shot.live.velocity}));
+    ASSERT_GT(j, MomentumF64{});
+    Speed const expected_vx = Speed{-j / suit::describe(suit).mass};
     EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].live.body.velocity.x}, 1.0 * mm / s);
     EXPECT_EQ(agents[0].live.vitals.armor, before.live.vitals.armor);
     EXPECT_EQ(agents[0].live.vitals.shield, before.live.vitals.shield);
@@ -2098,9 +2117,8 @@ TEST(StepProjectileSolidsOverloadTest, ImpactSolidIsMinusOneAgainOnANoContactTic
     EXPECT_EQ(after.scratch.impact_solid, -1);
 }
 
-// --- projectileImpactDamage --------------------------------------------------
-// \detail: exactly the expression resolveProjectileCollisions applies inline
-// for a direct hit -- pinned by running both on the same inputs.
+// --- direct hit damage ------------------------------------------------------
+// A head-on hit on a stationary agent deals directImpactHitpoints at the round's speed.
 
 TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDamage) {
     suit::SuitType const suit = suit::SuitType::k_light;
@@ -2121,9 +2139,9 @@ TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDama
     agents[0].live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].live.body.prev_position = agents[0].live.body.position;
 
-    // Independently: the stationary agent's relative velocity IS the round's
-    // own velocity.
-    std::int32_t const predicted = projectileImpactDamage(shot, Vec3<Speed>{shot.live.velocity});
+    // Head on: the stationary agent's normal closing speed IS the round's own speed.
+    std::int32_t const predicted = directImpactHitpoints(
+        shot.spawn.weapon, suit::describe(suit).mass, magnitude(Vec3<Speed>{shot.live.velocity}));
 
     std::vector<ProjectileState> rounds = {shot};
     std::vector<DamageEvent> damage;
@@ -2131,160 +2149,6 @@ TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDama
 
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].amount, predicted);
-}
-
-TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsNothing) {
-    ProjectileState shot;
-    shot.spawn.weapon = weapon::WeaponType::k_chaingun_s;
-    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}), 0);
-}
-
-TEST(ProjectileImpactDamageTest, AnExplodingRoundDealsItsBluntDirectHit) {
-    ProjectileState shot;
-    shot.spawn.weapon = weapon::WeaponType::k_disc_launcher_s;  // exploding: no hit_impulse
-    Speed const speed = 40.0 * (m / s);
-    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{speed, 0.0 * (m / s), 0.0 * (m / s)}),
-              directImpactHitpoints(shot.spawn.weapon, speed));
-}
-
-TEST(ProjectileImpactDamageTest, EqualsDirectImpactHitpointsAtTheVelocityMagnitudeForEachClass) {
-    Vec3<Speed> const v{30.0 * (m / s), -10.0 * (m / s), 5.0 * (m / s)};
-    for (weapon::WeaponType const w :
-         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_s}) {
-        ProjectileState shot;
-        shot.spawn.weapon = w;
-        EXPECT_EQ(projectileImpactDamage(shot, v), directImpactHitpoints(w, magnitude(v)))
-            << static_cast<int>(w);
-    }
-}
-
-TEST(ProjectileImpactDamageTest, AHeadOnTargetTakesMoreThanAFleeingOne) {
-    Speed const round = 100.0 * (m / s);
-    Speed const target = 50.0 * (m / s);
-    Speed const none = 0.0 * (m / s);
-    for (weapon::WeaponType const w :
-         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_s}) {
-        ProjectileState shot;
-        shot.spawn.weapon = w;
-        EXPECT_GT(projectileImpactDamage(shot, Vec3<Speed>{round + target, none, none}),
-                  projectileImpactDamage(shot, Vec3<Speed>{round - target, none, none}))
-            << static_cast<int>(w);
-    }
-}
-
-// --- projectileHitImpulse ------------------------------------------
-
-namespace {
-double newtonSecondsOf(MomentumF64 j) { return j.numerical_value_in(kg * m / s); }
-double magnitudeNs(Vec3<MomentumF64> const& j) {
-    return std::sqrt(newtonSecondsOf(j.x) * newtonSecondsOf(j.x) +
-                     newtonSecondsOf(j.y) * newtonSecondsOf(j.y) +
-                     newtonSecondsOf(j.z) * newtonSecondsOf(j.z));
-}
-}  // namespace
-
-TEST(ProjectileHitImpulseTest, ARowWithoutHitImpulseGivesZeroImpulseAndItsBluntHit) {
-    ProjectileState shot;
-    shot.spawn.weapon = weapon::WeaponType::k_disc_launcher_s;
-    ASSERT_EQ(weapon::describe(shot.spawn.weapon).firing.hit_impulse, 0.0 * kg * m / s);
-    Vec3<Speed> const v{30.0 * (m / s), -10.0 * (m / s), 5.0 * (m / s)};
-    EXPECT_DOUBLE_EQ(magnitudeNs(projectileHitImpulse(shot, v)), 0.0);
-    EXPECT_EQ(projectileImpactDamage(shot, v),
-              directImpactHitpoints(shot.spawn.weapon, magnitude(v)));
-}
-
-TEST(ProjectileHitImpulseTest,
-     AtLaunchSpeedTheMagnitudeIsTheRowsHitImpulseAlongTheRelativeVelocity) {
-    for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_pistol,
-          weapon::WeaponType::k_railgun, weapon::WeaponType::k_shuriken_launcher_l}) {
-        ProjectileState shot;
-        shot.spawn.weapon = t;
-        double const speed_m_s = launchSpeedMmPerSecond(t) / 1000.0;
-        Vec3d const dir = normalized(Vec3d{3.0, -4.0, 12.0});
-        Vec3<Speed> const v{dir.x * speed_m_s * (m / s), dir.y * speed_m_s * (m / s),
-                            dir.z * speed_m_s * (m / s)};
-        Vec3<MomentumF64> const j = projectileHitImpulse(shot, v);
-        double const expected = newtonSecondsOf(weapon::describe(t).firing.hit_impulse);
-        ASSERT_GT(expected, 0.0) << static_cast<int>(t);
-        EXPECT_NEAR(magnitudeNs(j), expected, 1e-6 * expected) << static_cast<int>(t);
-        EXPECT_NEAR(newtonSecondsOf(j.x) / magnitudeNs(j), dir.x, 1e-9);
-        EXPECT_NEAR(newtonSecondsOf(j.y) / magnitudeNs(j), dir.y, 1e-9);
-        EXPECT_NEAR(newtonSecondsOf(j.z) / magnitudeNs(j), dir.z, 1e-9);
-    }
-}
-
-TEST(ProjectileHitImpulseTest, HalvingTheRelativeSpeedHalvesTheImpulse) {
-    ProjectileState shot;
-    shot.spawn.weapon = weapon::WeaponType::k_chaingun_m;
-    Vec3<Speed> const v{0.0 * (m / s), 400.0 * (m / s), -30.0 * (m / s)};
-    Vec3<Speed> const half{0.0 * (m / s), 200.0 * (m / s), -15.0 * (m / s)};
-    double const full_ns = magnitudeNs(projectileHitImpulse(shot, v));
-    ASSERT_GT(full_ns, 0.0);
-    EXPECT_NEAR(magnitudeNs(projectileHitImpulse(shot, half)), 0.5 * full_ns, 1e-9 * full_ns);
-}
-
-TEST(ProjectileImpactDamageTest, IsTheRoundedPenetratingHitpointsOfTheHitImpulseAndNonDecreasing) {
-    ProjectileState shot;
-    shot.spawn.weapon = weapon::WeaponType::k_impaler_m;
-    double const muzzle = launchSpeedMmPerSecond(shot.spawn.weapon) / 1000.0;
-    std::int32_t last = 0;
-    for (int i = 0; i <= 20; ++i) {
-        Vec3<Speed> const v{muzzle * i / 10.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
-        std::int32_t const hp = projectileImpactDamage(shot, v);
-        double const raw = penetratingHitpoints(
-            MomentumF64{magnitudeNs(projectileHitImpulse(shot, v)) * kg * m / s});
-        EXPECT_GE(hp, last);
-        EXPECT_EQ(hp, std::llround(raw)) << i;
-        last = hp;
-    }
-}
-
-// The hit impulse grows linearly with impact speed, so a chaingun round
-// dealt at half its own muzzle speed must deal strictly less damage than at full muzzle speed --
-// never a hardcoded hitpoint value, just the monotone relation projectileImpactDamage's own formula
-// promises.
-TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
-    ProjectileState shot;
-    shot.spawn.weapon = weapon::WeaponType::k_chaingun_s;
-    double const muzzle_speed_m_s =
-        launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s) / 1000.0;
-
-    std::int32_t const at_muzzle = projectileImpactDamage(
-        shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
-    std::int32_t const at_half = projectileImpactDamage(
-        shot, Vec3<Speed>{0.5 * muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
-
-    EXPECT_GE(at_half, 1);
-    EXPECT_LT(at_half, at_muzzle);
-}
-
-// projectileImpactDamage at a row's own muzzle
-// speed must equal nominalShotDamage(t) (rounded) for every row firing
-// k_bullet_light -- the same formula, stated twice in the two headers' own Doxygen. Covers the
-// pistol/shotgun/chaingun s/m/l compensation together with the protector turret (which fires
-// through weapon::describe(k_chaingun_s)) and the shotgun's own pellets (same
-// kind).
-TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEveryChaingunRoundRow) {
-    for (weapon::WeaponType const t :
-         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
-          weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
-          weapon::WeaponType::k_chaingun_l}) {
-        weapon::WeaponDescription const& spec = weapon::describe(t);
-        ASSERT_EQ(weapon::projectile(spec.type), weapon::ProjectileType::k_bullet_light)
-            << static_cast<int>(t);
-
-        ProjectileState shot;
-        shot.spawn.weapon = t;
-        double const muzzle_speed_m_s = launchSpeedMmPerSecond(spec.type) / 1000.0;
-        std::int32_t const predicted = projectileImpactDamage(
-            shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
-
-        // nominalShotDamage(t) is the hit at muzzle-speed relative velocity (see its own doc
-        // comment), so the expected value is simply its rounded form.
-        std::int32_t const expected = static_cast<std::int32_t>(std::llround(nominalShotDamage(t)));
-        EXPECT_EQ(predicted, expected) << static_cast<int>(t);
-    }
 }
 
 // --- spawnThrownProjectile: same aim/velocity
@@ -3269,15 +3133,15 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 }
 
 // ---------------------------------------------------------------------------
-// Direct-hit damage comes from weapon::WeaponDescription::Firing::hit_impulse (see
-// ProjectileSpawn::weapon's own doc comment).
+// Direct-hit damage is directImpactHitpoints of the round's weapon (game/direct_hit.hpp).
 // ---------------------------------------------------------------------------
 
 // These two do not pin a literal (not
 // the documented contract) -- instead each asserts the relation
 // the design needs: resolveProjectileCollisions's direct-hit damage at the weapon's own muzzle
-// speed matches projectileImpactDamage's own formula on the same inputs.
-TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileImpactDamage) {
+// speed matches directImpactHitpoints on the same inputs (head on, so the closing speed is the
+// round's speed).
+TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesDirectImpactHitpoints) {
     suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
@@ -3301,13 +3165,14 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileI
     agents[0].live.body.prev_position = agents[0].live.body.position;
 
     std::int32_t const predicted =
-        projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].live.velocity});
+        directImpactHitpoints(rounds[0].spawn.weapon, suit::describe(suit).mass,
+                              magnitude(Vec3<Speed>{rounds[0].live.velocity}));
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].live.vitals.armor;
     EXPECT_EQ(damage, predicted - suit::describe(suit).armor_damage_reduction);
 }
 
-TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImpactDamage) {
+TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesDirectImpactHitpoints) {
     suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;  // the pistol fires the same physical round kind
     std::vector<ProjectileState> rounds(1);
@@ -3331,19 +3196,20 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
     agents[0].live.body.prev_position = agents[0].live.body.position;
 
     std::int32_t const predicted =
-        projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].live.velocity});
+        directImpactHitpoints(rounds[0].spawn.weapon, suit::describe(suit).mass,
+                              magnitude(Vec3<Speed>{rounds[0].live.velocity}));
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].live.vitals.armor;
     EXPECT_EQ(damage, predicted - suit::describe(suit).armor_damage_reduction);
 }
 
-// A direct hit
-// on a resting agent at the weapon's own muzzle speed deals penetratingHitpoints of the row's
-// hit_impulse (±1 for the whole-mm/s launch speed), never the literal itself.
-TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsPenetratingHitpointsOfItsHitImpulse) {
+// A head-on direct hit on a resting agent at the weapon's own muzzle speed deals its
+// directHitDemand (±1 for the whole-mm/s launch speed and the suit's reduction), never a literal.
+TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsItsDirectHitDemand) {
     suit::SuitType const suit = suit::SuitType::k_light;
-    double const expected_hitpoints = penetratingHitpoints(
-        weapon::describe(weapon::WeaponType::k_shuriken_launcher_l).firing.hit_impulse);
+    double const expected_hitpoints = directHitDemand(
+        weapon::WeaponType::k_shuriken_launcher_l, suit::describe(suit).mass,
+        Speed{weapon::describe(weapon::WeaponType::k_shuriken_launcher_l).launch_speed});
     MilliMeterF64 const shuriken_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
 
     std::vector<ProjectileState> rounds(1);

@@ -30,6 +30,7 @@
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/rubber_patch.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/explosion.hpp"
@@ -500,8 +501,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 projectile.live.position, projectile.live.velocity});
         }
         // A structure impact this tick that lands on a deployable (index past the map's own
-        // structures in the shared solids span) deals the same direct-hit damage an agent hit
-        // would, using the round's PRE-step velocity -- stepProjectile's own bounce/wall
+        // structures in the shared solids span) deals the direct hit on an immovable target at
+        // the round's PRE-step speed -- stepProjectile's own bounce/wall
         // resolution has already redirected/dulled the post-step velocity by the time we get
         // here, which would understate the true impact. A landing (flag) round deals none.
         if (projectileBehavior(projectile) != weapon::ImpactBehavior::k_landing &&
@@ -514,7 +515,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 if (damageLands(projectile.spawn.owner_team, deployable.spawn.team_id,
                                 next.rules.friendly_fire)) {
                     std::int32_t const removed = applyDeployableDamage(
-                        deployable, projectileImpactDamage(projectile, Vec3<Speed>{v0}), next.tick);
+                        deployable,
+                        directImpactHitpoints(projectile.spawn.weapon, std::nullopt,
+                                              magnitude(Vec3<Speed>{v0})),
+                        next.tick);
                     if (events_out != nullptr && removed > 0) {
                         events_out->deployable_damage.push_back(DeployableDamageEvent{
                             projectile.spawn.owner, deployable.spawn.id, removed});
