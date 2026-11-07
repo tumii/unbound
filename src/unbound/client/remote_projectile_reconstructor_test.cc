@@ -1533,12 +1533,18 @@ TEST(RemoteRailBeamConvention, ShotEndingAFewTicksDownrangeIsDrawnFromTheMuzzleE
     RemoteProjectileReconstructor reconstructor(k_local_id);
     reconstructor.ingest({fire}, constraint);
 
+    std::vector<std::int64_t> published_x;
     for (int n = 0; n <= 15; ++n) {
         TickPoint const now = ticksAfter(fire_tick, n);
         reconstructor.step(now, map, constraint, {}, {});
         ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "n " << n;
         expectBeamFromFirePosition(reconstructor.projectiles()[0], now, fire, "downrange hit");
+        published_x.push_back(toMillimeters(reconstructor.projectiles()[0].live.position.x));
     }
+    // Premise: it moved downrange, then ended there (its published position stops moving).
+    EXPECT_GT(published_x.back(), toMillimeters(fire.position.x));
+    EXPECT_EQ(published_x[published_x.size() - 2], published_x.back())
+        << "the slug never ended downrange";
 }
 
 TEST(RemoteRailBeamConvention, ShotInOpenFlightIsDrawnFromTheMuzzle) {
@@ -1567,12 +1573,18 @@ TEST(RemoteRailBeamConvention, ShotCaughtUpPastNowByARecordedDespawnIsDrawnFromT
     RemoteProjectileReconstructor reconstructor(k_local_id);
     reconstructor.ingest({fire, makeDespawnEvent(ticksAfter(fire_tick, 8), fire.projectile_id)},
                          constraint);
+    std::vector<std::int64_t> published_x;
     for (int const n : {3, 5}) {
         TickPoint const now = ticksAfter(fire_tick, n);
         reconstructor.step(now, map, constraint, {}, {});
         ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "n " << n;
         expectBeamFromFirePosition(reconstructor.projectiles()[0], now, fire, "caught up past now");
+        published_x.push_back(toMillimeters(reconstructor.projectiles()[0].live.position.x));
     }
+    // Premise: the recorded despawn made the step at F+3 catch the round up to its own end, so a
+    // later step finds it frozen there instead of still in flight.
+    EXPECT_GT(published_x[0], toMillimeters(fire.position.x));
+    EXPECT_EQ(published_x[0], published_x[1]) << "the round was not caught up past now";
 }
 
 TEST(RemoteRailBeamConvention, LateFireEventIsDrawnFromTheMuzzle) {
@@ -1612,13 +1624,14 @@ TEST(RemoteRailBeamConvention, StepBeforeTheFireTickPublishesItAtTheFirePosition
     reconstructor.ingest({fire}, constraint);
     reconstructor.step(ticksAfter(fire_tick, -2), map, constraint, {}, {});
 
-    // The header promises the rule for every round that is published; whether a round is
-    // published before its fire tick at all is not promised, so only a published one is checked.
-    for (ProjectileState const& round : reconstructor.projectiles()) {
-        EXPECT_EQ(toMillimeters(round.live.prev_position.x), toMillimeters(fire.position.x));
-        EXPECT_EQ(toMillimeters(round.live.prev_position.y), toMillimeters(fire.position.y));
-        EXPECT_EQ(toMillimeters(round.live.prev_position.z), toMillimeters(fire.position.z));
-    }
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    ProjectileState const& round = reconstructor.projectiles()[0];
+    EXPECT_EQ(toMillimeters(round.live.prev_position.x), toMillimeters(fire.position.x));
+    EXPECT_EQ(toMillimeters(round.live.prev_position.y), toMillimeters(fire.position.y));
+    EXPECT_EQ(toMillimeters(round.live.prev_position.z), toMillimeters(fire.position.z));
+    EXPECT_EQ(toMillimeters(round.live.position.x), toMillimeters(fire.position.x));
+    EXPECT_EQ(toMillimeters(round.live.position.y), toMillimeters(fire.position.y));
+    EXPECT_EQ(toMillimeters(round.live.position.z), toMillimeters(fire.position.z));
 }
 
 TEST(RemoteRailBeamConvention, LastTickInsideTheLingerStillDrawsFromTheMuzzleThenItIsGone) {
