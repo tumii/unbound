@@ -299,15 +299,16 @@ TEST(ResolveProjectileCollisionsBehaviorTest, StickyRoundHitsThenAttachesToTheAg
     EXPECT_QUANTITY_EQ(p.live.position.x - agent.live.body.position.x, p.live.attach_offset.x);
     EXPECT_QUANTITY_EQ(p.live.position.y - agent.live.body.position.y, p.live.attach_offset.y);
     EXPECT_QUANTITY_EQ(p.live.position.z - agent.live.body.position.z, p.live.attach_offset.z);
-    // The ex-tip impaler carries a hit_impulse, so the agent IS pushed before the round attaches;
-    // the attached round must take that post-push velocity, not the pre-hit one.
-    ASSERT_GT(weapon::describe(w).firing.hit_impulse, 0.0 * kg * m / s)
+    // The agent IS pushed (head on, along the flight) before the round attaches; the attached
+    // round must take that post-push velocity, not the pre-hit one.
+    KilogramF64 const mass = suit::describe(agent.spawn.suit_type).mass;
+    MomentumF64 const j =
+        directImpactImpulse(w, mass,
+                            magnitude(Vec3<Speed>{roundSweepingIntoAgent(w).live.velocity} -
+                                      Vec3<Speed>{agent.live.body.velocity}));
+    ASSERT_GT(j, MomentumF64{})
         << "setup: the round must push, or the post-push check below is vacuous";
-    Vec3<MomentumF64> const j = projectileHitImpulse(
-        roundSweepingIntoAgent(w), Vec3<Speed>{roundSweepingIntoAgent(w).live.velocity} -
-                                       Vec3<Speed>{agent.live.body.velocity});
-    Speed const expected_vx =
-        Speed{agent.live.body.velocity.x} + Speed{j.x / suit::describe(agent.spawn.suit_type).mass};
+    Speed const expected_vx = Speed{agent.live.body.velocity.x} - Speed{j / mass};
     EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].live.body.velocity.x}, 1.0 * mm / s);
     EXPECT_NE(agents[0].live.body.velocity.x, agent.live.body.velocity.x);
     EXPECT_QUANTITY_EQ(agents[0].live.body.velocity.x, p.live.velocity.x);
@@ -1417,23 +1418,20 @@ std::int32_t hitpointsOf(PlayerState const& a) {
     return a.live.vitals.shield + a.live.vitals.armor;
 }
 
-// llround(bluntHitpoints(agent mass · |Δv|)) less the suit's armor damage reduction: what a
-// bouncing contact removes from an agent with no shield.
-std::int64_t bouncingDemand(PlayerState const& before, PlayerState const& after) {
-    Vec3<ExactSpeed> const dv = after.live.body.velocity - before.live.body.velocity;
-    double const x = static_cast<double>(dv.x.numerical_value_in(mm / s));
-    double const y = static_cast<double>(dv.y.numerical_value_in(mm / s));
-    double const z = static_cast<double>(dv.z.numerical_value_in(mm / s));
-    MomentumF64 const j{suit::describe(before.spawn.suit_type).mass *
-                        std::sqrt(x * x + y * y + z * z) * mm / s};
-    return std::llround(bluntHitpoints(j)) -
+// bounceContactHitpoints at the head-on closing speed of `round` on `before`, less the suit's
+// armor damage reduction: what a bouncing contact removes from an agent with no shield.
+std::int64_t bouncingDemand(PlayerState const& before, ProjectileState const& round) {
+    Speed const closing =
+        magnitude(Vec3<Speed>{round.live.velocity} - Vec3<Speed>{before.live.body.velocity});
+    return bounceContactHitpoints(round.spawn.weapon, suit::describe(before.spawn.suit_type).mass,
+                                  closing) -
            suit::describe(before.spawn.suit_type).armor_damage_reduction;
 }
 
 }  // namespace
 
 TEST(ResolveProjectileCollisionsBehaviorTest,
-     UnarmedMortarContactDemandsTheBluntHitpointsOfThePush) {
+     UnarmedMortarContactDemandsItsBounceContactHitpoints) {
     PlayerState const before = standingAgent(2);
     std::vector<PlayerState> agents = {before};
     std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_mortar)};
@@ -1441,17 +1439,19 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
     resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false);
     ASSERT_NE(agents[0].live.body.velocity.x, 0 * mm / s)
         << "setup: the shell must bounce off the agent";
-    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]),
+              bouncingDemand(before, roundSweepingIntoAgent(WeaponType::k_mortar)));
 }
 
-TEST(ResolveProjectileCollisionsBehaviorTest, BallContactDemandsTheBluntHitpointsOfThePush) {
+TEST(ResolveProjectileCollisionsBehaviorTest, BallContactDemandsItsBounceContactHitpoints) {
     PlayerState const before = standingAgent(2);
     std::vector<PlayerState> agents = {before};
     std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_ball_launcher)};
     resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false);
     ASSERT_NE(agents[0].live.body.velocity.x, 0 * mm / s)
         << "setup: the ball must bounce off the agent";
-    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]),
+              bouncingDemand(before, roundSweepingIntoAgent(WeaponType::k_ball_launcher)));
 }
 
 // projectile.hpp: an unarmed shell returning to its shooter after the owner grace but before its
@@ -1471,14 +1471,14 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
     ASSERT_NE(agents[0].live.body.velocity.x, 0 * mm / s)
         << "setup: the shell must reach its shooter";
     EXPECT_FALSE(rounds[0].live.should_despawn);
-    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]),
+              bouncingDemand(before, roundSweepingIntoAgent(w)));
 }
 
-// weapon_description.hpp Firing::hit_impulse: an exploding row (other than the ex-tip impalers)
-// has hit_impulse 0, so its round despawning on an agent pushes nothing and deals its blunt direct
-// hit.
+// An exploding row's round despawning on an agent deals its direct hit and pushes the agent along
+// its flight by directImpactImpulse (head on here).
 TEST(ResolveProjectileCollisionsBehaviorTest,
-     ExplodingRoundDespawningOnAnAgentDealsItsBluntHitAndPushesNothing) {
+     ExplodingRoundDespawningOnAnAgentDealsItsDirectHitAndPushesIt) {
     for (WeaponType const w :
          {WeaponType::k_disc_launcher_s, WeaponType::k_grenade_launcher_m, WeaponType::k_mortar}) {
         TickPoint const now =
@@ -1492,11 +1492,15 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
         EXPECT_TRUE(rounds[0].live.should_despawn) << static_cast<int>(w);
         Speed const relative_speed =
             magnitude(Vec3<Speed>{sweeping.live.velocity} - Vec3<Speed>{before.live.body.velocity});
+        KilogramF64 const mass = suit::describe(before.spawn.suit_type).mass;
         EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]),
-                  directImpactHitpoints(w, relative_speed) -
+                  directImpactHitpoints(w, mass, relative_speed) -
                       suit::describe(before.spawn.suit_type).armor_damage_reduction)
             << static_cast<int>(w);
-        expectZeroVelocity(agents[0].live.body.velocity);
+        Speed const expected_vx{-directImpactImpulse(w, mass, relative_speed) / mass};
+        ASSERT_LT(expected_vx, Speed{}) << static_cast<int>(w);
+        EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].live.body.velocity.x}, 2.0 * mm / s)
+            << static_cast<int>(w);
     }
 }
 
@@ -1541,9 +1545,13 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
 }
 
 TEST(ResolveProjectileCollisionsBehaviorTest,
-     ArmedRoundHittingAtRelativeSpeedZeroRemovesNothingAndEmitsNoEvent) {
+     ArmedRoundHittingAtRelativeSpeedZeroDealsItsYieldAlone) {
     for (WeaponType const w :
          {WeaponType::k_disc_launcher_s, WeaponType::k_chaingun_s, WeaponType::k_mortar}) {
+        PlayerState const probe = standingAgent(2);
+        std::int64_t const removed = std::max<std::int64_t>(
+            0, directImpactHitpoints(w, suit::describe(probe.spawn.suit_type).mass, Speed{}) -
+                   suit::describe(probe.spawn.suit_type).armor_damage_reduction);
         TickPoint const now =
             hasExtension<weapon::Fuse>(w) ? at(nanos(fuseOf(w).arm_delay)) : at(0);
         for (std::int64_t const speed_mm_s : {std::int64_t{0}, std::int64_t{4000}}) {
@@ -1555,8 +1563,9 @@ TEST(ResolveProjectileCollisionsBehaviorTest,
             ASSERT_TRUE(contactRule(rounds[0], now).armed) << static_cast<int>(w);
             resolveProjectileCollisions(&agents, now, &rounds, &damage, false);
             EXPECT_TRUE(rounds[0].live.should_despawn) << static_cast<int>(w);
-            EXPECT_EQ(hitpointsOf(agents[0]), hitpointsOf(c.agent)) << static_cast<int>(w);
-            EXPECT_TRUE(damage.empty()) << static_cast<int>(w);
+            EXPECT_EQ(hitpointsOf(c.agent) - hitpointsOf(agents[0]), removed)
+                << static_cast<int>(w);
+            EXPECT_EQ(damage.empty(), removed == 0) << static_cast<int>(w);
         }
     }
 }
@@ -1565,7 +1574,10 @@ TEST(ResolveProjectileCollisionsBehaviorTest, ADemandThatRoundsToZeroAtASmallSpe
     RestingContact c = restingContact(WeaponType::k_disc_launcher_s,
                                       Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s});
     c.round.live.velocity = Vec3<ExactSpeed>{1 * mm / s, 0 * mm / s, 0 * mm / s};
-    ASSERT_EQ(directImpactHitpoints(WeaponType::k_disc_launcher_s, Speed{1 * mm / s}), 0);
+    ASSERT_EQ(
+        directImpactHitpoints(WeaponType::k_disc_launcher_s,
+                              suit::describe(c.agent.spawn.suit_type).mass, Speed{1 * mm / s}),
+        0);
     std::vector<PlayerState> agents = {c.agent};
     std::vector<ProjectileState> rounds = {c.round};
     std::vector<DamageEvent> damage;

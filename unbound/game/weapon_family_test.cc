@@ -1,6 +1,7 @@
 // The weapon family rule: rows firing the same projectile deal the same damage, and sizes differ
 // by rate or amount. Every check walks the tables and compares rows, never literals.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -36,7 +37,7 @@ std::vector<WeaponDescription> rowsOf(std::string_view family) {
 }
 
 std::int32_t directHitAtLaunch(WeaponDescription const& row) {
-    return directImpactHitpoints(row.type, Speed{row.launch_speed});
+    return static_cast<std::int32_t>(std::llround(nominalDirectHitDemand(row.type)));
 }
 
 TEST(WeaponFamilyTest, EveryBulletRowButThePistolSharesOneHitImpulse) {

@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/physics/deployable_step.hpp"
@@ -12,6 +13,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
@@ -62,7 +64,7 @@ WorldState roundFacingBox(WeaponType w, std::int64_t speed_mm_s, std::uint8_t ow
 
 /// \brief What one tick did to the box.
 struct Outcome {
-    std::int32_t expected = 0;  ///< projectileImpactDamage at the round's pre-step velocity
+    std::int32_t expected = 0;  ///< directImpactHitpoints, immovable, at the round's pre-step speed
     std::int32_t removed = 0;   ///< hitpoints the box lost
     std::vector<DeployableDamageEvent> events;
     WorldState next;
@@ -71,7 +73,8 @@ struct Outcome {
 Outcome step(WorldState const& world) {
     Outcome out;
     ProjectileState const& round = world.projectiles[0];
-    out.expected = projectileImpactDamage(round, Vec3<Speed>{round.live.velocity});
+    out.expected = directImpactHitpoints(round.spawn.weapon, std::nullopt,
+                                         magnitude(Vec3<Speed>{round.live.velocity}));
     GameMap const map = flatFloor();
     EXPECT_EQ(worldSolids(map, world.deployables).size(), map.structures.size() + 1)
         << "setup: the box is a solid past the map's own structures";
@@ -110,6 +113,12 @@ TEST(RoundOnDeployableTest, ABouncingRoundDealsItsDemandAndKeepsFlying) {
     expectOneEventOfTheDemand(o);
     ASSERT_EQ(o.next.projectiles.size(), 1u);
     EXPECT_LT(o.next.projectiles[0].live.velocity.x, 0 * mm / s) << "it bounced back";
+}
+
+TEST(RoundOnDeployableTest, AStoppingRoundDealsItsDemand) {
+    for (WeaponType const w : {WeaponType::k_chaingun_s, WeaponType::k_shuriken_launcher_l}) {
+        expectOneEventOfTheDemand(step(roundFacingBox(w, 100'000)));
+    }
 }
 
 TEST(RoundOnDeployableTest, AnUnarmedRoundDealsItsDemand) {

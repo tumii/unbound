@@ -223,17 +223,17 @@ struct WorldStepTiming {
 ///   step.
 /// \detail Rounds on deployables: on a tick `stepProjectile` reports a contact with a deployable
 ///   (`impact_solid` indexes past `map.structures` in `worldSolids`), that deployable takes
-///   `projectileImpactDamage(round, round velocity before this tick's step)` through
+///   `directImpactHitpoints(round's weapon, immovable (std::nullopt), |round velocity before this
+///   tick's step|)` (game/direct_hit.hpp): a deployable never moves, so the round's speed is the
+///   closing speed and nothing is pushed. It goes through
 ///   `applyDeployableDamage`, when `damageLands` holds for the owner's team
 ///   (the round's `spawn.owner_team`) and the deployable's.
 ///   This holds for every round, bouncing or not, armed or not, shockwave parts included; only a
-///   `k_landing` round deals none. A deployable does not move, so that velocity is the relative
-///   one. A round bouncing against a deployable takes this rule on each contact tick.
-///   `events_out->deployable_damage` receives one `DeployableDamageEvent` per direct hit with
-///   `removed > 0`. An exploding round's blast damages the deployable separately, with its own
-///   events.
-///   The movement constraint of the whole step is `effectiveConstraint(prev)`; under the default
-///   clamped constraint rounds and bodies are projected onto the slice, so an off-axis
+///   `k_landing` round deals none. A round bouncing against a deployable takes this rule on each
+///   contact tick. `events_out->deployable_damage` receives one `DeployableDamageEvent` per direct
+///   hit with `removed > 0`. An exploding round's blast damages the deployable separately, with its
+///   own events. The movement constraint of the whole step is `effectiveConstraint(prev)`; under
+///   the default clamped constraint rounds and bodies are projected onto the slice, so an off-axis
 ///   `aim_target` takes effect only under free heading (see `MovementConstraint` in
 ///   unbound/state/rules.hpp and `stepProjectile`).
 /// \todo ISSUE 26-09-03-04 Complete stepMine, stepWorld and projectile-resolution Doxygen

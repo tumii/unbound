@@ -20,6 +20,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/armor_hit.hpp"
+#include "unbound/game/contact.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
@@ -103,7 +104,7 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
     for (weapon::WeaponDescription const& w : weapon::k_weapons) {
         auto const hit = directHit(w.type);
         if (!hit) continue;
-        EXPECT_EQ(hit->impact_hp, directImpactHitpoints(w.type, Speed{w.launch_speed})) << w.name;
+        EXPECT_EQ(hit->impact_hp, std::llround(nominalDirectHitDemand(w.type))) << w.name;
         EXPECT_EQ(hit->blast_hp, std::llround(blastCentreHitpoints(w.type))) << w.name;
         EXPECT_EQ(hit->pellets, w.firing.pellets) << w.name;
         weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
@@ -123,10 +124,12 @@ TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
         } else {
             ++exploding_impact;
         }
-        if (explodes && penetratingHitpoints(w.firing.hit_impulse) == 0.0) {
-            MomentumF64 const body_at_launch{weapon::roundMass(w.type) * Speed{w.launch_speed}};
-            EXPECT_EQ(hit->impact_hp, std::llround(bluntHitpoints(body_at_launch)))
-                << w.name << ": exploding row without impulse";
+        if (explodes && w.firing.hit_yield == 0.0) {
+            KilogramF64 const light = suit::describe(k_nominal_target_suit).mass;
+            EXPECT_EQ(hit->impact_hp,
+                      std::llround(contactHitpoints(reducedMass(weapon::roundMass(w.type), light),
+                                                    0.0, Speed{w.launch_speed})))
+                << w.name << ": exploding row without yield";
             EXPECT_GT(hit->impact_hp, 0) << w.name;
         }
         if (w.firing.pellets > 1) ++multi_pellet;
@@ -738,8 +741,10 @@ TEST(WeaponTtk, NoShotOfAnyRowButTheMortarKillsAFreshLightInOneHit) {
             EXPECT_LT(shotHitpoints(w.type), light) << w.name;
             EXPECT_GT(hitsToKill(w.type, suit::SuitType::k_light), 1) << w.name;
         } else {
-            std::int64_t const shot = directImpactHitpoints(w.type, Speed{w.launch_speed}) +
-                                      std::llround(blastCentreHitpoints(w.type));
+            std::int64_t const shot =
+                directImpactHitpoints(w.type, suit::describe(suit::SuitType::k_light).mass,
+                                      Speed{w.launch_speed}) +
+                std::llround(blastCentreHitpoints(w.type));
             EXPECT_LT(shot, light) << w.name;
         }
     }
@@ -788,6 +793,17 @@ TEST(WeaponTtk, SpeedLanceHasNoHitsToKillAndNoTimeToKill) {
         EXPECT_FALSE(timeToKill(weapon::WeaponType::k_speed_lance, s.type).has_value());
     }
     EXPECT_FALSE(ratingApplies(weapon::WeaponType::k_speed_lance));
+}
+
+// direct_hit.hpp's one-shot contract: no row's direct hit at k_no_one_shot_closing_speed kills a
+// fresh light (each pellet on its own).
+TEST(WeaponTtk, NoRowsDirectHitAtTheContractSpeedKillsAFreshLight) {
+    KilogramF64 const light = suit::describe(suit::SuitType::k_light).mass;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        EXPECT_LT(directImpactHitpoints(w.type, light, k_no_one_shot_closing_speed),
+                  killHitpoints(suit::SuitType::k_light))
+            << w.name;
+    }
 }
 
 }  // namespace

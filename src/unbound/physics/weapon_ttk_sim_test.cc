@@ -5,6 +5,7 @@
 // tick match the weapon_ttk model.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +25,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/armor_hit.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/weapon_ttk.hpp"
@@ -136,21 +138,42 @@ std::int16_t pitchAt(PlayerState const& shooter, Vec3Point<ExactLength> aim_poin
                                      (Length{aim_point.x} - eye.x).numerical_value_in(mm)));
 }
 
+/// \brief Where the shooter's first round of `in` spawns, the target removed from `world`; empty
+///   when it fires nothing within `k_max_ticks`.
+std::optional<Vec3Point<ExactLength>> firstShotSpawn(WorldState world, PlayerInputState in) {
+    world.agents.resize(1);
+    GameMap const map = flatFloor();
+    for (int t = 0; t < k_max_ticks; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        WorldStepEvents events;
+        world = stepWorld(world, wi, map, nullptr, &events);
+        for (FireEvent const& f : events.fires) {
+            if (f.owner == k_shooter) return f.position;
+        }
+    }
+    return std::nullopt;
+}
+
 /// \brief Fires `w` from a heavy at a fresh `suit` under weapon_ttk.hpp's reference condition and
 ///   returns the first shot, first damage and kill ticks (counted from the first step, index 0).
 /// \detail Both agents stand on `flatFloor()`, 3 m apart (10 m for a row with an Explosion), and
-///   are anchored (position and velocity restored after every step). The aim point and the view
-///   pitch both lie on the target's capsule centre. The trigger is held and `fire_pressed` is set
+///   are anchored (position and velocity restored after every step). The aim point lies on the
+///   target's capsule axis at the muzzle's height (clamped to the cylinder), found by a dry run
+///   without the target, so the round flies level through the axis and hits head on; the view
+///   pitch looks at it. The trigger is held and `fire_pressed` is set
 ///   on every tick, so an automatic row fires with the held trigger and a semi-automatic row
 ///   (which fires only on a press) refires on every tick its slot is ready. The world is
 ///   free-heading: a clamped session projects the round onto its slice, which drops the muzzle's
 ///   sideways offset from the launch speed. Every non-lethal hit is checked against `directHit(w)`:
 ///   a blast's `amount` lies in `[blast_hp - r, blast_hp]` and an impact's in `[impact_hp - r,
-///   impact_hp + 1]`, `r` being the target suit's reduction, which a hit pays only on what reaches
-///   armor; gravity adds a little speed to a falling round in flight and can round its hit up by
-///   one; `options.slowed_impact` drops the impact's lower bound for a target far enough for air
-///   drag to count. `options.target_feet` and `options.aim_point`, when set, replace the target's
-///   place and the aim on its centre.
+///   D + 1]`, `D` the rounded `directHitDemand` against the target suit's mass at launch speed
+///   (a heavier target than the nominal light takes a larger push part), `r` being the target
+///   suit's reduction, which a hit pays only on what reaches armor; gravity adds a little speed to
+///   a falling round in flight and can round its hit up by one; `options.slowed_impact` drops the
+///   impact's lower bound for a target far enough for air drag to count. `options.target_feet` and
+///   `options.aim_point`, when set, replace the target's place and the aim on its centre.
 Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& options = {}) {
     Measured out;
     std::optional<std::pair<Loadout, InventorySlot>> const setup = heavyLoadoutWith(w);
@@ -159,6 +182,10 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
         return out;
     }
     DirectHit const hit = *directHit(w);
+    std::int64_t const upper_impact =
+        std::llround(directHitDemand(w, suit::describe(suit).mass,
+                                     Speed{weapon::describe(w).launch_speed})) +
+        1;
     std::int32_t const reduction = suit::describe(suit).armor_damage_reduction;
     bool const exploding = extension<weapon::Explosion>(w) != nullptr;
     GameMap const map = options.wide_floor ? wideFlatFloor() : flatFloor();
@@ -185,6 +212,21 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
     in.controls.view_pitch = pitchAt(shooter, *in.controls.aim_target);
     in.controls.fire_held = true;
     in.intents.fire_pressed = true;
+    if (!options.aim_point && !exploding) {
+        // Head on: lift the aim on the target's axis to the muzzle's height, so the round flies
+        // level through the capsule axis and the contact normal lies along its flight. An
+        // exploding row keeps the centre aim: its blast is checked at falloff 1, which needs the
+        // hit near the capsule centre.
+        ExactLength const low = target.live.body.position.z + suit::describe(suit).radius;
+        ExactLength const high =
+            target.live.body.position.z + suit::describe(suit).height - suit::describe(suit).radius;
+        for (int pass = 0; pass < 2; ++pass) {
+            std::optional<Vec3Point<ExactLength>> const muzzle = firstShotSpawn(world, in);
+            if (!muzzle) break;
+            in.controls.aim_target->z = std::clamp(muzzle->z, low, high);
+            in.controls.view_pitch = pitchAt(shooter, *in.controls.aim_target);
+        }
+    }
 
     for (int t = 0; t < k_max_ticks; ++t) {
         in.controls.tick = world.tick + k_physics_tick_ns * ns;
@@ -224,7 +266,7 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit, HoldFireOptions const& op
                 if (!options.slowed_impact) {
                     EXPECT_GE(d.amount, hit.impact_hp - reduction) << "tick " << t;
                 }
-                EXPECT_LE(d.amount, hit.impact_hp + 1) << "tick " << t;
+                EXPECT_LE(d.amount, upper_impact) << "tick " << t;
             }
         }
         if (damaged) ++out.damage_ticks;

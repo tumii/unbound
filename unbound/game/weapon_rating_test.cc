@@ -15,6 +15,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/direct_hit.hpp"
 
 // Test contract: sizeFactorPercent/profileFactorPercent/targetDps ARE
 // the rating rule (pinning their eight values is the contract itself); nominalShotDamage/
@@ -126,14 +127,12 @@ TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheBlastCentre) {
     }
 }
 
-// A non-exploding row's one-shot damage is the penetrating hit of its hit_impulse (the hit at
-// muzzle-speed relative velocity).
-TEST(WeaponRatingTest, NominalShotDamageOfADirectRowIsPenetratingHitpointsOfItsHitImpulse) {
+// A non-exploding row's one-shot damage is its nominal direct hit (a light at rest, launch speed).
+TEST(WeaponRatingTest, NominalShotDamageOfADirectRowIsItsNominalDirectHit) {
     for (weapon::WeaponType t : {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_pistol,
                                  weapon::WeaponType::k_railgun}) {
         ASSERT_FALSE(yieldPropertiesForWeapon(t).has_explosion);
-        EXPECT_DOUBLE_EQ(nominalShotDamage(t),
-                         penetratingHitpoints(weapon::describe(t).firing.hit_impulse));
+        EXPECT_DOUBLE_EQ(nominalShotDamage(t), nominalDirectHitDemand(t));
     }
 }
 
@@ -268,20 +267,19 @@ TEST(WeaponRatingTest, GrenadeLauncherNominalDpsIsTheImpulseFactorOfTheDiscLaunc
 
 // -- nominalShotImpulse -------------------------------------------------------------------
 
-TEST(NominalShotImpulseTest, NominalShotDamageIsTheBlastOrPenetratingDamageOfTheImpulse) {
+TEST(NominalShotImpulseTest, NominalShotDamageIsTheBlastOrTheNominalDirectHit) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         weapon::WeaponType const t = static_cast<weapon::WeaponType>(i);
         if (weapon::describe(t).firing.pellets == 0) continue;
         if (yieldPropertiesForWeapon(t).has_explosion) {
             EXPECT_DOUBLE_EQ(nominalShotDamage(t), blastCentreHitpoints(t)) << i;
         } else {
-            EXPECT_DOUBLE_EQ(nominalShotDamage(t), penetratingHitpoints(nominalShotImpulse(t)))
-                << i;
+            EXPECT_DOUBLE_EQ(nominalShotDamage(t), nominalDirectHitDemand(t)) << i;
         }
     }
 }
 
-TEST(NominalShotImpulseTest, ExplodingRowIsItsPeakImpulseAndDirectRowItsHitImpulse) {
+TEST(NominalShotImpulseTest, ExplodingRowIsItsPeakImpulseAndDirectRowItsNominalDirectHitPush) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         weapon::WeaponType const t = static_cast<weapon::WeaponType>(i);
         if (weapon::describe(t).firing.pellets == 0) continue;
@@ -290,7 +288,7 @@ TEST(NominalShotImpulseTest, ExplodingRowIsItsPeakImpulseAndDirectRowItsHitImpul
             if (e == nullptr) continue;
             EXPECT_TRUE(nominalShotImpulse(t) == e->peak_impulse) << i;
         } else {
-            EXPECT_TRUE(nominalShotImpulse(t) == weapon::describe(t).firing.hit_impulse) << i;
+            EXPECT_TRUE(nominalShotImpulse(t) == nominalDirectHitImpulse(t)) << i;
         }
     }
 }
