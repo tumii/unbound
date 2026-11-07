@@ -2026,7 +2026,8 @@ TEST(BucklerPaletteTest, TheViewDomeIsClearWhenClosed) {
     for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, 0.0f);
 }
 
-TEST(BucklerViewDomeBandAlphaTest, PositiveRisingToSixtyDegreesThenHeldInSmallSteps) {
+TEST(BucklerViewDomeBandAlphaTest,
+     PositiveRisingThroughTheFirstBandBeyondSixtyThenHeldInSmallSteps) {
     for (double const open : {1.0, 0.5}) {
         auto const palette = bucklerViewDomePalette(k_buckler_effect, open);
         std::array<float, 5> const anchors{0.0f, palette[0].a, palette[1].a, palette[2].a,
@@ -2037,18 +2038,22 @@ TEST(BucklerViewDomeBandAlphaTest, PositiveRisingToSixtyDegreesThenHeldInSmallSt
         }
         int const step = render3d::k_hemisphere_ring_step_deg;
         float previous = 0.0f;
+        double previous_mid = 0.0;
         for (int band = 0; band < render3d::k_hemisphere_ring_bands; ++band) {
             float const alpha = bucklerViewDomeBandAlpha(palette, band);
-            double const lo = step * band;
-            double const hi = step * (band + 1);
+            double const mid = step * (band + 0.5);
             EXPECT_GT(alpha, 0.0f) << open << " " << band;
             if (band > 0) {
                 EXPECT_LE(alpha - previous, largest_step / 3.0f + 1e-6f) << open << " " << band;
-                if (hi <= 60.0) EXPECT_GT(alpha, previous) << open << " " << band;
-                if (lo > 60.0) EXPECT_FLOAT_EQ(alpha, previous) << open << " " << band;
-                if (lo >= 60.0) EXPECT_GE(alpha, previous) << open << " " << band;
+                // Rising through the first band whose mid angle lies beyond 60 degrees, flat after.
+                if (previous_mid <= 60.0) {
+                    EXPECT_GT(alpha, previous) << open << " " << band;
+                } else {
+                    EXPECT_FLOAT_EQ(alpha, previous) << open << " " << band;
+                }
             }
-            if (lo >= 60.0) EXPECT_FLOAT_EQ(alpha, palette[3].a) << open << " " << band;
+            if (mid > 60.0) EXPECT_FLOAT_EQ(alpha, palette[3].a) << open << " " << band;
+            previous_mid = mid;
             previous = alpha;
         }
     }
