@@ -11,20 +11,22 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/rubber_patch.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "unbound/game/contact.hpp"
 
 namespace unbound {
 
 BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> const& velocity,
-                                 Capsule const& volume, std::optional<FaceId> start_face,
-                                 TickPoint now, GameMap const& map,
-                                 MovementConstraint const& constraint,
+                                 Capsule const& volume, KilogramF64 mass,
+                                 std::optional<FaceId> start_face, TickPoint now,
+                                 GameMap const& map, MovementConstraint const& constraint,
                                  std::span<StructurePrimitive const> solids,
                                  std::span<RubberPatch const> rubber_patches) {
     Length const cap_radius = volume.radiusMm();
     Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     Vec3<Speed> new_v = velocity;
     Vec3<Length> new_pos = start_feet + new_v * k_physics_tick;
-    SpeedSquaredF64 removed_speed_squared{};
+    double impact_demand = 0.0;
+    Speed removed_normal_speed{};
     /// \brief Reflects `new_v` off `n` and returns true when the contact at the current `new_pos`
     ///   lies on an active rubber patch and is fast enough to bounce; false otherwise.
     auto const rubber_contact = [&](Vec3<double> const& n) {
@@ -39,32 +41,26 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
         new_v = *bounce;
         return true;
     };
-    /// \brief resolveLandingWallVelocity on `new_v` against `n`, adding the squared horizontal
-    ///   speed it removed to `removed_speed_squared`; a rubber contact reflects instead.
-    auto const resolve_wall = [&](Vec3<double> const& n) {
+    /// \brief resolveContactVelocity on `new_v` against `n` with `k_impact_bounce_fraction`; a
+    ///   contact closing at `w > 0` adds `w` to `removed_normal_speed` and
+    ///   `contactHitpoints(mass, k_impact_bounce_fraction, w)` to `impact_demand`. A rubber
+    ///   contact reflects instead and adds nothing.
+    auto const resolve_contact = [&](Vec3<double> const& n) {
         if (rubber_contact(n)) return;
-        Vec3<Speed> const before{new_v.x, new_v.y, 0.0 * mm / s};
-        new_v = resolveLandingWallVelocity(new_v, n);
-        Vec3<Speed> const after{new_v.x, new_v.y, 0.0 * mm / s};
-        removed_speed_squared += dot(before, before) - dot(after, after);
-    };
-    /// \brief resolveLandingVelocity on `new_v` against `n`, adding the squared speed it removed
-    ///   to `removed_speed_squared`; a rubber contact reflects instead.
-    auto const resolve_impact = [&](Vec3<double> const& n) {
-        if (rubber_contact(n)) return;
-        Vec3<Speed> const before = new_v;
-        new_v = resolveLandingVelocity(new_v, n);
-        removed_speed_squared += dot(before, before) - dot(new_v, new_v);
+        Speed const w = -dot(new_v, n);
+        if (w <= 0.0 * (m / s)) return;
+        new_v = resolveContactVelocity(new_v, n, k_impact_bounce_fraction);
+        removed_normal_speed += w;
+        impact_demand += game::contactHitpoints(mass, k_impact_bounce_fraction, w);
     };
 
-    // Map edges are solid walls: clamp position and resolve the impact,
-    // but never let it touch vertical (falling) motion -- see
-    // resolveLandingWallVelocity. The confining area is the map's authored
-    // play_bounds when set, else its own extent (effectivePlayBounds).
-    // A clamped session's body lives on the slice line, so the wall it meets is where that line
-    // leaves the play area (the chord end), met head-on along the line; clamping in the plane and
-    // projecting back onto the line afterwards would leave the body outside whenever the line is
-    // not perpendicular to the crossed wall.
+    // Map edges are solid walls: clamp position and resolve the contact; their normals are
+    // horizontal, so vertical (falling) motion is untouched. The confining area is the map's
+    // authored play_bounds when set, else its own extent (effectivePlayBounds). A clamped session's
+    // body lives on the slice line, so the wall it meets is where that line leaves the play area
+    // (the chord end), met head-on along the line; clamping in the plane and projecting back onto
+    // the line afterwards would leave the body outside whenever the line is not perpendicular to
+    // the crossed wall.
     PlayBoundsMm const bounds = effectivePlayBounds(map);
     std::array<std::optional<double>, 2> const chord =
         constraint.clamped() ? boundsLineCrossings(bounds, constraint.slice())
@@ -83,7 +79,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
             new_pos.y = (slice.origin.y + dir_y * clamped_along) * mm;
             double const inward_sign = clamped_along > along ? 1.0 : -1.0;
             double const dir_len = std::sqrt(dir_sq);
-            resolve_wall(
+            resolve_contact(
                 Vec3<double>{inward_sign * dir_x / dir_len, inward_sign * dir_y / dir_len, 0.0});
         }
     } else if (bounds.shape == PlayBoundsShape::k_circle) {
@@ -93,8 +89,9 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
         if (clamped.x_mm != x_mm || clamped.y_mm != y_mm) {
             new_pos.x = clamped.x_mm * mm;
             new_pos.y = clamped.y_mm * mm;
-            resolve_wall(Vec3<double>{(bounds.center_x_mm - clamped.x_mm) / bounds.radius_mm,
-                                      (bounds.center_y_mm - clamped.y_mm) / bounds.radius_mm, 0.0});
+            resolve_contact(Vec3<double>{(bounds.center_x_mm - clamped.x_mm) / bounds.radius_mm,
+                                         (bounds.center_y_mm - clamped.y_mm) / bounds.radius_mm,
+                                         0.0});
         }
     } else {
         Length const min_x = bounds.min_x_mm * mm;
@@ -103,30 +100,24 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
         Length const max_y = bounds.max_y_mm * mm;
         if (new_pos.x < min_x) {
             new_pos.x = min_x;
-            resolve_wall(Vec3<double>{1.0, 0.0, 0.0});
+            resolve_contact(Vec3<double>{1.0, 0.0, 0.0});
         } else if (new_pos.x > max_x) {
             new_pos.x = max_x;
-            resolve_wall(Vec3<double>{-1.0, 0.0, 0.0});
+            resolve_contact(Vec3<double>{-1.0, 0.0, 0.0});
         }
         if (new_pos.y < min_y) {
             new_pos.y = min_y;
-            resolve_wall(Vec3<double>{0.0, 1.0, 0.0});
+            resolve_contact(Vec3<double>{0.0, 1.0, 0.0});
         } else if (new_pos.y > max_y) {
             new_pos.y = max_y;
-            resolve_wall(Vec3<double>{0.0, -1.0, 0.0});
+            resolve_contact(Vec3<double>{0.0, -1.0, 0.0});
         }
     }
 
     // A contacted face only decelerates motion heading INTO it (every helper no-ops when the
     // velocity is along or away from the normal), so a resting body keeps whatever
     // jet/slide/blast velocity carries it off.
-    auto const resolve_against_face = [&](Vec3<double> const& n) {
-        if (std::abs(n.z) < k_structure_wall_max_normal_z) {
-            resolve_wall(n);
-        } else {
-            resolve_impact(n);
-        }
-    };
+    auto const resolve_against_face = [&](Vec3<double> const& n) { resolve_contact(n); };
 
     // Region boundaries are the map's own analytic vertical faces: sweep the
     // footprint from its pre-step feet to new_pos and stop where it first
@@ -249,8 +240,8 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
             double const lateral_mm =
                 std::hypot(lateral_x.numerical_value_in(mm), lateral_y.numerical_value_in(mm));
             if (lateral_mm > 0.0) {
-                resolve_wall(Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
-                                          -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0});
+                resolve_contact(Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
+                                             -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0});
             }
         }
     }
@@ -273,12 +264,12 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
         MilliMeterF64 const head_room = contact1.ceiling->height_mm - volume.heightMm();
         if (new_pos.z > head_room) {
             new_pos.z = head_room;
-            resolve_impact(contact1.ceiling->normal);
+            resolve_contact(contact1.ceiling->normal);
         }
     }
     if (contact1.ground && new_pos.z < contact1.ground->height_mm) {
         new_pos.z = contact1.ground->height_mm;
-        resolve_impact(contact1.ground->normal);
+        resolve_contact(contact1.ground->normal);
     }
 
     // The wall/ground impact resolution above operates on the real 3D
@@ -292,7 +283,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
     // unclamped -- free heading has no line to hold the player to.
     if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
 
-    return BodyContacts{new_pos, new_v, removed_speed_squared, contact1, bounds};
+    return BodyContacts{new_pos, new_v, impact_demand, removed_normal_speed, contact1, bounds};
 }
 
 }  // namespace unbound

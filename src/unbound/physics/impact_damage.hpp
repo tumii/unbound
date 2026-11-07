@@ -11,12 +11,13 @@
 #include "unbound/game/contact.hpp"
 #include "unbound/game/damage.hpp"
 
-// Impact damage. Landings: an agent's surface contact removes the
-// share `s^4` of its kinetic energy (`s` the approach sine), and a tick's removed energy becomes
-// armor damage through landingHitpoints, quadratic in that energy and relative to the suit's own
-// armor. Crashes between two agents: the normal impulse becomes armor
-// damage through the blunt-contact constant of unbound/game/damage.hpp. The restitution is a
-// parameter so constants.hpp is not needed here.
+// Impact damage. Every agent surface contact (a landing, a wall hit) and every agent-agent crash
+// follows the contact rule of unbound/game/contact.hpp: its unrounded `contactHitpoints` demand
+// becomes whole armor hitpoints through contactArmorHitpoints, and surfaceLethalClosingSpeed is
+// the head-on closing speed that empties a fresh suit's armor. The older landing and crash rules
+// below (landingKeptEnergyFraction, landingHitpoints, crashImpulse, impactHitpoints and their
+// speeds) are not called by the simulation. The restitution is a parameter so constants.hpp is
+// not needed here.
 
 namespace unbound {
 
@@ -78,7 +79,6 @@ inline constexpr Speed k_landing_lethal_speed = 53.0 * m / s;
 ///   zone and no upper clamp: `removed > k_landing_lethal_speed^2` gives more than `armor`, and
 ///   `applyArmorDamage` removes at most the armor left. Pure.
 /// \todo ISSUE 26-10-01-09 Decide: surface impact and dash armor cost
-/// \todo ISSUE 26-10-03-02 landingHitpoints no-cost promise and overflow
 [[nodiscard]] inline std::int32_t landingHitpoints(std::int32_t armor, SpeedSquaredF64 removed) {
     if (removed <= SpeedSquaredF64{}) return 0;
     double const share = (removed / (k_landing_lethal_speed * k_landing_lethal_speed))

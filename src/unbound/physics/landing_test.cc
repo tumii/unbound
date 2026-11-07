@@ -13,6 +13,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/contact.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
@@ -20,7 +21,7 @@
 
 // resolveLandingVelocity / resolveLandingWallVelocity against their
 // Doxygen, and step()'s landing relations through stepWorld on flatFloor.
-// No post-landing speed or hitpoint amount is pinned; k_landing_lethal_speed appears only as a
+// No post-landing speed or hitpoint amount is pinned; surfaceLethalClosingSpeed appears only as a
 // multiple.
 namespace unbound {
 namespace {
@@ -215,7 +216,10 @@ double armorShareLost(PlayerState const& body, int ticks = 10) {
     return 1.0;
 }
 
-double lethalMs() { return k_landing_lethal_speed.numerical_value_in(m / s); }
+double lethalMs() {
+    return surfaceLethalClosingSpeed(suit::SuitType::k_light, k_impact_bounce_fraction)
+        .numerical_value_in(m / s);
+}
 
 // Lands at `speed` and approach angle `deg` from the horizontal on flat ground.
 double landingShare(suit::SuitType suit, double speed, double deg) {
@@ -244,9 +248,20 @@ TEST(LandingStepTest, StraightLandingJustAboveLethalSpeedEmptiesTheArmor) {
     }
 }
 
-TEST(LandingStepTest, ShallowLandingAtSixtyCostsLessThanTwoPercent) {
+// The contact demand of the normal closing speed, read as the body's velocity at the end of the
+// tick before the contact tick plus that tick's gravity; the tolerance is 1 hp plus the demand of
+// the contact tick's drag and the mm/s rounding (0.01 m/s).
+TEST(LandingStepTest, ThirtyDegreeLandingAtSixtyCostsTheDemandOfItsNormalClosingSpeed) {
     for (suit::SuitType t : k_suits) {
-        EXPECT_LT(landingShare(t, 60.0, 30.0), 0.02) << static_cast<int>(t);
+        double const a = 30.0 * std::numbers::pi / 180.0;
+        PlayerState const body = bodyAt(t, -3000.0, 100.0, 60.0 * std::cos(a), -60.0 * std::sin(a));
+        KilogramF64 const mass = suit::describe(t).mass;
+        Speed const closing = 60.0 * std::sin(a) * m / s + k_gravity * k_physics_tick;
+        double const demand = contactHitpoints(mass, k_impact_bounce_fraction, closing);
+        double const slack = 1.0 + contactHitpoints(mass, k_impact_bounce_fraction,
+                                                    k_contact_safe_speed + 0.01 * m / s);
+        double const lost = armorShareLost(body) * suit::describe(t).armor;
+        EXPECT_NEAR(lost, demand, slack) << static_cast<int>(t);
     }
 }
 

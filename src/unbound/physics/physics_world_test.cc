@@ -30,6 +30,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/armor_hit.hpp"
+#include "unbound/game/contact.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
@@ -4369,7 +4370,7 @@ PlayerState agentAt(suit::SuitType suit_type, double feet_x_mm) {
 
 }  // namespace
 
-// A crash takes the documented impactHitpoints off armor, with no suit reduction.
+// A crash takes the contact rule's demand off armor, with no suit reduction.
 TEST(ResolveAgentCollisionsTest, ACrashRemovesImpactHitpointsUnreducedForEverySuit) {
     auto const second = s;
     for (suit::SuitType const s : k_every_suit) {
@@ -4386,10 +4387,11 @@ TEST(ResolveAgentCollisionsTest, ACrashRemovesImpactHitpointsUnreducedForEverySu
         b.live.vitals.shield = 100;
         std::vector<PlayerState> agents = {a, b};
         KilogramF64 const mass = suit::describe(s).mass;
-        MomentumF64 const impulse =
-            crashImpulse(Vec3<Speed>{a.live.body.velocity}, mass, Vec3<Speed>{b.live.body.velocity},
-                         mass, Vec3<double>{-1.0, 0.0, 0.0}, k_impact_bounce_fraction);
-        std::int32_t const demand = impactHitpoints(mass, impulse);
+        Speed const closing =
+            -dot(Vec3<Speed>{a.live.body.velocity} - Vec3<Speed>{b.live.body.velocity},
+                 Vec3<double>{-1.0, 0.0, 0.0});
+        std::int32_t const demand = contactArmorHitpoints(
+            contactHitpoints(reducedMass(mass, mass), k_impact_bounce_fraction, closing));
         ASSERT_GT(demand, reductionOf(s)) << suit::name(s);
 
         std::vector<DamageEvent> damage;

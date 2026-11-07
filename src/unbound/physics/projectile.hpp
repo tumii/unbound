@@ -324,8 +324,8 @@ struct ContactRule {
 ///   runtime lookup (weapon::describe et al.), because a std::vector<ProjectileState> can hold a
 ///   live mix of every weapon at once (fire a chaingun burst, then switch to grenades -- both
 ///   coexist). A runtime table lookup per element per tick, not virtual/inheritance dispatch (no
-///   vtable). The ball's own ground/wall bounce reuses ResolveImpactVelocity/ResolveWallImpact --
-///   the same formulas the suit's landing uses -- just parameterized with the projectile's own
+///   vtable). The ball's own ground/wall bounce reuses resolveContactVelocity -- the same
+///   contact rule the suit's surface contacts use -- just parameterized with the projectile's own
 ///   restitution. Whether a contact bounces, sticks or despawns is `contactRule(prev, now)`'s alone
 ///   (see the per-motion rules below). Doesn't know about other projectiles or the agents; that's
 ///   resolved separately, once per tick, across every body at once -- see

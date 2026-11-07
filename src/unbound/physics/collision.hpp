@@ -131,10 +131,9 @@ bool sweptCapsuleCapsuleOverlap(Vec3<Length> const& bottom_a_start,
 ///   conserves all normal-direction kinetic energy, restitution=0 leaves both bodies with the same
 ///   velocity along the normal).
 /// \detail No-op if already separating. Only touches the normal component -- tangential motion
-///   (sliding contact, spin, friction) isn't modeled. Deliberately simpler than
-///   ResolveImpactVelocity (physics_world.hpp), which models the ego's specific bounce/slide feel
-///   against *static* terrain (infinite effective mass on one side); this is the general
-///   two-finite-mass exchange.
+///   (sliding contact, spin, friction) isn't modeled. Against *static* terrain (infinite
+///   effective mass on one side) the same rule is resolveContactVelocity (physics_world.hpp); this
+///   is the general two-finite-mass exchange.
 void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Speed>* velocity_b,
                           KilogramF64 mass_b, Vec3<double> const& normal, double restitution);
 

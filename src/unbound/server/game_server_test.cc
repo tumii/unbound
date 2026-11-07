@@ -13,6 +13,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/rules/match.hpp"
@@ -4057,8 +4058,9 @@ TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
     constexpr std::uint64_t k_faller = 3;
     WorldState initial;
     initial.rules.slice = Slice{};
-    auto const fall_mm_s =
-        static_cast<std::int64_t>(1.3 * k_landing_lethal_speed.numerical_value_in(mm / s));
+    auto const fall_mm_s = static_cast<std::int64_t>(
+        1.3 * surfaceLethalClosingSpeed(suit::SuitType::k_light, k_impact_bounce_fraction)
+                  .numerical_value_in(mm / s));
     initial.agents = {impactBody(k_faller, suit::SuitType::k_light, 0.0, 300.0, 0, -fall_mm_s)};
     GameServer server(flatFloor(), initial, 64);
 
