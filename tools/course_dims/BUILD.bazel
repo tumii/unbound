@@ -45,6 +45,25 @@ cc_library(
     ],
 )
 
+# Test contract: the contact probe's landings and runs (documented relations only, no measured
+# value of the damage rule), the terrain maps and the two tables.
+cc_test(
+    name = "landings_test",
+    size = "medium",
+    srcs = ["landings_test.cc"],
+    deps = [
+        ":landings",
+        ":maneuvers",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_binary(
     name = "contact_probe",
     testonly = True,
