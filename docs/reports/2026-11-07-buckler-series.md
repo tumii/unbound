@@ -1,4 +1,4 @@
-Next: D5, O5
+Next: D6, O5
 
 # Buckler series
 
@@ -9,6 +9,7 @@ Plans: `PLAN-buckler-1-wire` .. `PLAN-buckler-4-block` (ready), run strictly in 
 - D1: The four plans run one at a time in series order: each builds on the one before (plan 1's field feeds plans 3 and 4, plan 2's row and leaf feed 3 and 4, plan 4 needs plan 3's deploy gate), so no second lane.
 - D3: The buckler-2 test-contract bullet "none of the four melee colours equals `k_default_weapon_color`" was dropped, not filed: the speed lance's kinetic white already equals the default; the tester pinned sword and buckler only and the reviewer confirmed it as a plan error.
 - D4: buckler-1 and buckler-4 ran without an art critic (nothing drawn changes; plan 4 puts block feedback and drawing out of scope); buckler-2 and buckler-3 had one each on scene-viewer batches.
+- D5: The developer asked to continue with the step-5 plans; `PLAN-buckler-5-visuals` (superseded stub) was deleted and `PLAN-buckler-5a-pose`, `PLAN-buckler-5b-dome` committed and run in that order (5b reads 5a's header).
 - D2: The leftover probe worktree `worktree-agent-a64e02b4157daf43d` ("not for merge") is left in place for the developer.
 
 ## Open points
@@ -44,6 +45,12 @@ Checklist: STATUS touched (Current versions, Weapons bullet, wrist laser bullet)
 Once set up, the raised buckler takes every weapon damage instance from the half in front of the view (direct hits, splash, shockwave parts) out of its wielder's energy at 2 per hitpoint; what the pool cannot pay falls through and drops it; push, overcharge and forced flag drops apply as before. One gap-only round (headers and tests, not counted against the budget): the coder stated "absorbed whole raises no `DamageEvent`" in `projectile.hpp` and `shockwave.hpp`, and the tester pinned the direct-hit push, shock overcharge and the flag-drop event under a full block. Planner note: the plan's disc direct-hit smoke was infeasible (a whole small disc breaks a full shield), so the smoke uses a disc splash and the direct hit is covered by pistol tests.
 MERGED 7b490cc, 622 unit + 2 smoke; kernel hash and snapshot unchanged.
 Checklist: STATUS touched (damage line, Weapons bullet); issues unchanged (none filed or closed); PLAYTEST touched (P-WPN-69); KEYS unchanged (no binding); MAP touched (`kinematics/buckler.hpp` functions, `physics/buckler_block.hpp`); plan deleted; branch deleted, worktree directory left behind (O2); journals none.
+
+### buckler-5a-pose
+
+A raised buckler now holds the left fist straight out along the view, back of the hand up, with the grip closed in it and the gun left in the right hand; `animation/buckler_pose.hpp` adds the setup share and the projector, dome and 2D-slice geometry for 5b. No fix round; reviewer nits not taken: a vague "rotating" sentence in `bucklerProjectorShell`, the right-arm-under-a-switch test only at default pitch. Critic mergeable after one extra batch (the suspected grip through the fist was the hand model's own stub); pre-existing heavy-slot-4 level side arm filed as 26-11-04-04 (e); taste: without the dome the pose reads as pointing, and the arm snaps up in one tick.
+MERGED d1b4052, 624 unit + 2 smoke; kernel hash and snapshot unchanged.
+Checklist: STATUS touched (Weapons bullet); issues touched (26-11-04-04 item (e)); PLAYTEST touched (P-WPN-70); KEYS unchanged (no binding); MAP touched (`animation/buckler_pose.hpp`); plan deleted; branch deleted, worktree directory left behind (O2); journals none.
 
 ## Points of attention
 
