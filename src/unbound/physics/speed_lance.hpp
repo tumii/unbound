@@ -12,7 +12,8 @@ namespace unbound {
 
 /// \brief Resolves this tick's held-out speed lances against every other agent.
 /// \pre `agents` non-null; every agent's `live.melee.deployed` was set by this tick's step().
-/// \detail For each agent `a` (vector order) with `live.melee.deployed`, with `axis =
+/// \detail For each agent `a` (vector order) with `speedLanceOut(a)` (kinematics/left_hand.hpp),
+/// with `axis =
 ///   speedLanceAxis(a)` (kinematics/speed_lance.hpp): its candidates are every other agent `t`
 ///   with `speedLanceTouches(axis, t)`, `damageLands(a.spawn.agent_id, a.spawn.team_id, t,
 ///   friendly_fire)` and `t.live.vitals.armor > 0`. All candidates, closing speeds and directions
