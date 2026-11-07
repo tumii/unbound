@@ -178,6 +178,7 @@ cc_library(
     name = "presentation_fold",
     hdrs = ["presentation_fold.hpp"],
     deps = [
+        ":hand_slot",
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",

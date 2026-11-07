@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "unbound/common/units.hpp"
+#include "unbound/kinematics/hand_slot.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/events.hpp"
@@ -20,6 +21,9 @@ namespace unbound {
 ///   present. Without a sample all of those keep `prev`'s values. Then, from the two states:
 ///   `previous_slot =
 ///   before.live.slots.current` when `after.live.slots.current` differs from it, else `prev`'s;
+///   `hand_slot = handSlotOf(before.spawn.suit_type, before.spawn.loadout.weapons,
+///   before.live.slots.current, prev.hand_slot)` (kinematics/hand_slot.hpp) when the current
+///   slot changed, else `prev`'s;
 ///   `spin_rising`: when the current slot changed, `after.live.slots.spin_ns > 0` (a switch
 ///   restarts the spin from 0); otherwise `after.live.slots.spin_ns > before.live.slots.spin_ns`
 ///   when the two differ, else `prev`'s; `last_shield_block` is cleared when
@@ -51,6 +55,8 @@ namespace unbound {
     bool const slot_changed = after.live.slots.current != before.live.slots.current;
     if (slot_changed) {
         next.previous_slot = before.live.slots.current;
+        next.hand_slot = handSlotOf(before.spawn.suit_type, before.spawn.loadout.weapons,
+                                    before.live.slots.current, prev.hand_slot);
         next.spin_rising = after.live.slots.spin_ns > 0 * ns;
     } else if (after.live.slots.spin_ns != before.live.slots.spin_ns) {
         next.spin_rising = after.live.slots.spin_ns > before.live.slots.spin_ns;
