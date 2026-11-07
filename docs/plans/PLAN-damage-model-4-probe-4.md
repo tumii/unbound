@@ -1,6 +1,6 @@
 # PLAN-damage-model-4-probe-4: the approach ski field on the part 4 probe branch
 
-Status: ready
+Status: done (round 4 measured on branch `worktree-agent-a64e02b4157daf43d`, head `398c155`; branch kept until plan 4b is ready)
 Pair: normal
 Backlog source: the damage model series (`PLAN-damage-model-handover.md`, part 4), probe rounds 1-3 (`tools/course_dims/probe_results/part4.txt` on the probe branch).
 Concept sources: none.
