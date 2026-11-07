@@ -7,15 +7,19 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/damage.hpp"
 
-// The speed lance's damage rule: a base hit plus a term quadratic in the closing speed, tuned so
+// The speed lance's damage rule: a base hit (the lance's push part plus its
+// yield, damage.hpp) plus a term quadratic in the closing speed, tuned so
 // that one hit at the reference speed kills a fresh reference suit's armour (melee ignores the
 // shield). A data leaf: nothing here reads a state or a map.
 namespace unbound {
 inline namespace game {
 
-/// \brief Armour damage of a speed lance hit at zero closing speed.
-inline constexpr std::int32_t k_speed_lance_base_hitpoints = 100;
+/// \brief Armour damage of a speed lance hit at zero closing speed: the lance's push part plus its
+///   yield, rounded, `meleeHitArmorDamage(weapon::WeaponType::k_speed_lance)`.
+inline constexpr std::int32_t k_speed_lance_base_hitpoints =
+    meleeHitArmorDamage(weapon::WeaponType::k_speed_lance);
 
 /// \brief The closing speed at which a hit kills a fresh `k_speed_lance_reference_suit` (300 km/h).
 inline constexpr Speed k_speed_lance_one_shot_speed = (300.0 / 3.6) * m / s;

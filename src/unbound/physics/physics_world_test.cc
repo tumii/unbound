@@ -34,6 +34,7 @@
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/game/weapon_ttk.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -6145,9 +6146,10 @@ PlayerState meleeTargetAt(std::uint64_t id, Vec3Point<ExactLength> position) {
     return state;
 }
 
-// The armor a non-shock swing of `spec` demands: llround(penetratingHitpoints(hit_impulse)).
+// The armor a non-shock swing of `spec` demands: its push part plus its yield, rounded.
 std::int32_t meleePushDamage(weapon::Melee const& spec) {
-    return static_cast<std::int32_t>(std::llround(penetratingHitpoints(spec.hit_impulse)));
+    return static_cast<std::int32_t>(
+        std::llround(bluntHitpoints(spec.hit_impulse) + spec.hit_yield));
 }
 
 // The velocity change a swing of `spec` gives `target`: hit_impulse over its suit mass.
@@ -6203,6 +6205,28 @@ TEST(ResolveMeleeHitsTest, ABladeSwingRemovesItsDemandLessTheReductionAndTouches
         EXPECT_EQ(got.target.live.vitals.shield, 100) << suit::name(s);
         ASSERT_EQ(got.events.size(), 1U) << suit::name(s);
         EXPECT_EQ(got.events[0].amount, removed) << suit::name(s);
+    }
+}
+
+// One sword swing at a fresh target of every suit removes exactly the rounded push part plus
+// yield less the suit's reduction, never the shield; the push part arrives (the loss beats the
+// yield alone), and the swing count the TTK model reports kills, one fewer does not.
+TEST(ResolveMeleeHitsTest, OneSwordSwingAtAFreshSuitMatchesMeleeHitArmorDamageAndHitsToKill) {
+    constexpr weapon::WeaponType k_sword = weapon::WeaponType::k_sword;
+    for (suit::SuitType const s : k_every_suit) {
+        suit::SuitDescription const& row = suit::describe(s);
+        std::int32_t const r = row.armor_damage_reduction;
+        SwingResult const got = swingAt(k_sword, s, row.energy, row.armor);
+        std::int32_t const loss = row.armor - got.target.live.vitals.armor;
+        EXPECT_EQ(loss, reducedArmorDamage(meleeHitArmorDamage(k_sword), r)) << suit::name(s);
+        EXPECT_EQ(got.target.live.vitals.shield, 100) << suit::name(s);
+        EXPECT_GT(loss, reducedArmorDamage(
+                            static_cast<std::int32_t>(std::llround(meleeOf(k_sword).hit_yield)), r))
+            << suit::name(s);
+        std::int32_t const hits = hitsToKill(k_sword, s);
+        ASSERT_GT(hits, 0) << suit::name(s);
+        EXPECT_GE(static_cast<std::int64_t>(loss) * hits, row.armor) << suit::name(s);
+        EXPECT_LT(static_cast<std::int64_t>(loss) * (hits - 1), row.armor) << suit::name(s);
     }
 }
 
