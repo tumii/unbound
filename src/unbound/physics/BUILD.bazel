@@ -74,6 +74,7 @@ cc_library(
         "authored_actions.cpp",
         "body_contacts.cpp",
         "ballistic_aim.cpp",
+        "buckler_block.cpp",
         "collision.cpp",
         "deployable_step.cpp",
         "entity.cpp",
@@ -106,6 +107,7 @@ cc_library(
         "authored_actions.hpp",
         "body_contacts.hpp",
         "ballistic_aim.hpp",
+        "buckler_block.hpp",
         "deployable_step.hpp",
         "flag_hit_volume.hpp",
         "flag_step.hpp",
@@ -1825,6 +1827,57 @@ cc_test(
 )
 
 # The buckler's step() phases through stepWorld: drain, retracts, fire under it, a duel smoke.
+# Smoke: a raised buckler against a disc and a pistol round through stepWorld.
+cc_test(
+    name = "buckler_block_smoke_test",
+    srcs = ["buckler_block_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:buckler",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# applyFrontalDamage's branches and its splash and shockwave-part call sites.
+cc_test(
+    name = "buckler_block_test",
+    srcs = ["buckler_block_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:buckler",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:buckler",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:explosion",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "buckler_step_test",
     srcs = ["buckler_step_test.cc"],

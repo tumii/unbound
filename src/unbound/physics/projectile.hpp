@@ -522,7 +522,10 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileSpawn::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
-///   and armor/shield damage via applyDamage). Two kinds of contact:
+///   and a direct hit's damage through `applyFrontalDamage` (physics/buckler_block.hpp) with
+///   `toward_source` = the round's velocity relative to the agent, negated, in mm/s, so a
+///   blocking buckler facing the round pays in energy before the shield; friendly fire is decided
+///   first, so the buckler never pays for a hit that would not land). Two kinds of contact:
 ///   - A direct hit is a round that despawns or sticks on the agent: armed, not a `k_ball`
 ///     body (and not a `k_landing` round, which never reaches an agent). With `n` the contact
 ///     normal (from the capsule toward the round) and `w = -dot(round velocity − agent velocity,
@@ -560,7 +563,10 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   attribution stats and, via `physics/flag_step.hpp`'s `applyForcedFlagDrops`, the forced flag
 ///   drop -- EMITTED WHEN `removed > 0` OR `flag_drop != k_none` (a `k_shock` direct hit on a
 ///   zero-energy target has `removed == 0` yet still emits the event so the drop lands: a direct
-///   hit on a carrier drops the flag in place and carries no energy floor). `friendly_fire` is the
+///   hit on a carrier drops the flag in place and carries no energy floor). A hit a blocking
+///   buckler absorbs whole removes no hitpoints, so it raises no `DamageEvent` unless it forces a
+///   flag drop, which still raises its event; the push and a shock hit's overcharge apply as
+///   without the buckler. `friendly_fire` is the
 ///   session rule (SessionRules::friendly_fire): with it off, a round still despawns/bounces on a
 ///   teammate but deals no damage AND drops no flag (the whole block, including `flag_drop`, is
 ///   inside the `damageLands` gate); the firer's team is read off `agents` by owner id. The hit's

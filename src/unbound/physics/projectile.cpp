@@ -7,6 +7,7 @@
 #include <span>
 
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/buckler_block.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -909,7 +910,11 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                     std::max(agent.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const shield_before = agent.live.vitals.shield;
-            std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
+            Vec3<double> const toward_shooter_mm{-impact_velocity.x.numerical_value_in(mm / s),
+                                                 -impact_velocity.y.numerical_value_in(mm / s),
+                                                 -impact_velocity.z.numerical_value_in(mm / s)};
+            std::int32_t const removed =
+                applyFrontalDamage(agent, direct_hit_damage, toward_shooter_mm, now);
             bool const shield_blocked = agent.live.vitals.shield < shield_before;
             // A direct grenade hit on someone OTHER than the shooter, not currently spawn-held
             // (invulnerable, materialising), forces a carried flag out of their arm -- k_conc for
