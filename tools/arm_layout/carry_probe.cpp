@@ -2,11 +2,17 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
 #include <numbers>
+#include <optional>
+#include <string>
+#include <thread>
+#include <tuple>
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/arm_ready_pose.hpp"
@@ -16,6 +22,7 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -603,6 +610,219 @@ CarryGaps carryGaps(suit::SuitType suit, Category carrier, CarryCandidate const&
         gaps.unseen_guns += g.visible ? 0 : 1;
     }
     return gaps;
+}
+
+namespace {
+
+/// \brief The stage-1 candidates the shared ranking keeps for stage 2.
+constexpr std::size_t k_stage2_shared = 10;
+
+/// \brief The shared ranks the report prints.
+constexpr std::size_t k_report_ranks = 5;
+
+/// \brief The rank keys of one candidate over a set of suits.
+struct RankKeys {
+    int failing = 0;
+    int unseen = 0;
+    double share = 0.0;
+    double min_hard = std::numeric_limits<double>::infinity();
+};
+
+/// \brief The rank keys of `ranked` over `only` (every suit of its gaps when empty).
+RankKeys keysOf(CarryRanked const& ranked, std::optional<suit::SuitType> only) {
+    RankKeys keys;
+    for (auto const& [key, gaps] : ranked.gaps) {
+        if (only.has_value() && key.first != *only) continue;
+        keys.failing += gaps.failing_guns;
+        keys.unseen += gaps.unseen_guns;
+        keys.share = std::max(keys.share, gaps.screen_share);
+        keys.min_hard = std::min(keys.min_hard, gaps.minHardMm());
+    }
+    return keys;
+}
+
+/// \brief Whether `a` ranks before `b` over `only` (every suit when empty): failing ascending,
+///   unseen ascending, share ascending, smallest hard gap descending, then the candidate's
+///   `(drop, back, tilt)` ascending.
+bool ranksBefore(CarryRanked const& a, CarryRanked const& b, std::optional<suit::SuitType> only) {
+    RankKeys const ka = keysOf(a, only);
+    RankKeys const kb = keysOf(b, only);
+    return std::tuple(ka.failing, ka.unseen, ka.share, -ka.min_hard, a.candidate.drop_mm,
+                      a.candidate.back_mm, a.candidate.tilt_deg) <
+           std::tuple(kb.failing, kb.unseen, kb.share, -kb.min_hard, b.candidate.drop_mm,
+                      b.candidate.back_mm, b.candidate.tilt_deg);
+}
+
+/// \brief The number of carriers of hand-held class `c` that `suit` has.
+int carriersOf(suit::SuitType suit, Category c) {
+    suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
+    if (c == Category::k_side_arm) return capacity.sidearm;
+    if (c == Category::k_small) return capacity.small;
+    return capacity.medium;
+}
+
+/// \brief `candidate` measured for every suit of `suits` and every hand carrier it has, with its
+///   shared keys.
+CarryRanked measured(std::span<suit::SuitType const> suits, CarryCandidate const& candidate,
+                     std::span<I32 const> pitches, bool full) {
+    CarryRanked ranked{.candidate = candidate};
+    for (suit::SuitType const suit : suits) {
+        for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+            if (carriersOf(suit, c) == 0) continue;
+            ranked.gaps.push_back({{suit, c}, carryGaps(suit, c, candidate, pitches, full)});
+        }
+    }
+    RankKeys const keys = keysOf(ranked, std::nullopt);
+    ranked.failing_pairs = keys.failing;
+    ranked.unseen_pairs = keys.unseen;
+    ranked.max_share = keys.share;
+    ranked.min_hard_mm = keys.min_hard;
+    return ranked;
+}
+
+/// \brief Every candidate of `candidates` measured (`measured`) on `threads` threads, in the
+///   order of `candidates`.
+std::vector<CarryRanked> measuredAll(std::span<suit::SuitType const> suits,
+                                     std::vector<CarryCandidate> const& candidates,
+                                     std::span<I32 const> pitches, bool full, int threads) {
+    std::vector<CarryRanked> results(candidates.size());
+    std::atomic<std::size_t> next{0};
+    auto const work = [&] {
+        for (std::size_t i = next++; i < candidates.size(); i = next++) {
+            results[i] = measured(suits, candidates[i], pitches, full);
+        }
+    };
+    std::vector<std::thread> pool;
+    for (int t = 1; t < threads; ++t) pool.emplace_back(work);
+    work();
+    for (std::thread& thread : pool) thread.join();
+    return results;
+}
+
+/// \brief Whether `a` and `b` are the same candidate.
+bool sameCandidate(CarryCandidate const& a, CarryCandidate const& b) {
+    return a.drop_mm == b.drop_mm && a.back_mm == b.back_mm && a.tilt_deg == b.tilt_deg;
+}
+
+/// \brief Seconds since `start`.
+double secondsSince(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+/// \brief The report name of the hand carrier `c`.
+char const* carrierName(Category c) {
+    if (c == Category::k_side_arm) return "side";
+    if (c == Category::k_small) return "small";
+    return "medium";
+}
+
+/// \brief The name of `w`.
+std::string weaponName(weapon::WeaponType w) { return std::string(weapon::describe(w).name); }
+
+/// \brief Writes the rank line `label` of `ranked` with the keys over `only`.
+void printRankLine(std::FILE* out, std::string const& label, CarryRanked const& ranked,
+                   std::optional<suit::SuitType> only) {
+    RankKeys const keys = keysOf(ranked, only);
+    std::fprintf(out, "%s: drop %.0f back %.0f tilt %.0f: fail %d unseen %d share %.3f min %.1f\n",
+                 label.c_str(), ranked.candidate.drop_mm, ranked.candidate.back_mm,
+                 ranked.candidate.tilt_deg, keys.failing, keys.unseen, keys.share, keys.min_hard);
+}
+
+/// \brief `worst` as `<mm> (<weapon> pitch <p>)`.
+std::string plainWorst(CarryWorst const& worst) {
+    char text[128];
+    std::snprintf(text, sizeof(text), "%.1f (%s pitch %d)", worst.gap_mm,
+                  weaponName(worst.weapon).c_str(), worst.pitch_deg);
+    return text;
+}
+
+/// \brief `worst` as `<mm> (<weapon> vs <robot> tau <t> pitch <p>)`.
+std::string robotWorst(CarryWorst const& worst) {
+    char text[160];
+    std::snprintf(text, sizeof(text), "%.1f (%s vs %s tau %.2f pitch %d)", worst.gap_mm,
+                  weaponName(worst.weapon).c_str(), weaponName(worst.robot).c_str(), worst.tau,
+                  worst.pitch_deg);
+    return text;
+}
+
+/// \brief `worst` as `<mm> (<weapon> vs <stowed> pitch <p>)`.
+std::string stowWorst(CarryWorst const& worst) {
+    char text[160];
+    std::snprintf(text, sizeof(text), "%.1f (%s vs %s pitch %d)", worst.gap_mm,
+                  weaponName(worst.weapon).c_str(), weaponName(worst.robot).c_str(),
+                  worst.pitch_deg);
+    return text;
+}
+
+/// \brief Writes one line per (suit, hand carrier) of `ranked` over `only` (every suit when
+///   empty).
+void printGapLines(std::FILE* out, CarryRanked const& ranked, std::optional<suit::SuitType> only) {
+    for (auto const& [key, g] : ranked.gaps) {
+        if (only.has_value() && key.first != *only) continue;
+        std::fprintf(out,
+                     "  %s %s worst body %s orb %s gun %s arm %s hang %s stow %s reach %s share "
+                     "%.3f visible %s\n",
+                     std::string(suit::name(key.first)).c_str(), carrierName(key.second),
+                     plainWorst(g.body).c_str(), plainWorst(g.orb).c_str(),
+                     robotWorst(g.robot_gun).c_str(), robotWorst(g.robot_arm).c_str(),
+                     robotWorst(g.hang).c_str(), stowWorst(g.stow).c_str(),
+                     plainWorst(g.reach).c_str(), g.screen_share, g.visible ? "yes" : "no");
+    }
+}
+
+}  // namespace
+
+std::vector<CarryRanked> carryProbe(std::span<suit::SuitType const> suits, int threads,
+                                    CarryStageTimes* times) {
+    auto const start1 = std::chrono::steady_clock::now();
+    std::vector<CarryRanked> stage1 =
+        measuredAll(suits, carryGrid(), k_arm_ready_pitches, false, threads);
+    std::ranges::sort(stage1, [](CarryRanked const& a, CarryRanked const& b) {
+        return ranksBefore(a, b, std::nullopt);
+    });
+    std::vector<CarryCandidate> picks;
+    for (std::size_t i = 0; i < std::min(k_stage2_shared, stage1.size()); ++i) {
+        picks.push_back(stage1[i].candidate);
+    }
+    for (suit::SuitType const suit : suits) {
+        auto const best = std::ranges::min_element(
+            stage1,
+            [suit](CarryRanked const& a, CarryRanked const& b) { return ranksBefore(a, b, suit); });
+        bool const present = std::ranges::any_of(
+            picks, [&](CarryCandidate const& c) { return sameCandidate(c, best->candidate); });
+        if (!present) picks.push_back(best->candidate);
+    }
+    double const stage1_s = secondsSince(start1);
+    auto const start2 = std::chrono::steady_clock::now();
+    std::vector<CarryRanked> stage2 =
+        measuredAll(suits, picks, k_arm_layout_pitches, true, threads);
+    std::ranges::sort(stage2, [](CarryRanked const& a, CarryRanked const& b) {
+        return ranksBefore(a, b, std::nullopt);
+    });
+    if (times != nullptr) *times = CarryStageTimes{stage1_s, secondsSince(start2)};
+    return stage2;
+}
+
+void printCarryReport(std::FILE* out, std::span<suit::SuitType const> suits,
+                      std::span<CarryRanked const> ranked, double stage1_s, double stage2_s) {
+    std::fprintf(out, "carry probe: suits");
+    for (suit::SuitType const suit : suits) {
+        std::fprintf(out, " %s", std::string(suit::name(suit)).c_str());
+    }
+    std::fprintf(out, "; stage 1 %zu candidates (%.1f s); stage 2 %zu candidates (%.1f s)\n",
+                 carryGrid().size(), stage1_s, ranked.size(), stage2_s);
+    for (std::size_t i = 0; i < std::min(k_report_ranks, ranked.size()); ++i) {
+        printRankLine(out, "shared rank " + std::to_string(i + 1), ranked[i], std::nullopt);
+        printGapLines(out, ranked[i], std::nullopt);
+    }
+    for (suit::SuitType const suit : suits) {
+        if (ranked.empty()) break;
+        auto const best = std::ranges::min_element(
+            ranked,
+            [suit](CarryRanked const& a, CarryRanked const& b) { return ranksBefore(a, b, suit); });
+        printRankLine(out, "best " + std::string(suit::name(suit)), *best, suit);
+        printGapLines(out, *best, suit);
+    }
 }
 
 }  // namespace unbound::tools
