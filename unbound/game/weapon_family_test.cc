@@ -68,6 +68,24 @@ TEST(WeaponFamilyTest, EveryPlainBoltRowSharesOneHitYieldAndNoBlast) {
     EXPECT_GT(rows, 1);
 }
 
+// Among the rows that explode, exactly the ex-tip crossbows also hit directly: they carry a
+// hit_yield, every other exploding row pushes and blasts only.
+TEST(WeaponFamilyTest, AmongExplodingRowsExactlyTheExTipCrossbowsCarryAHitYield) {
+    int ex_tip_rows = 0;
+    for (WeaponDescription const& row : weapon::k_weapons) {
+        if (extension<weapon::Explosion>(row.type) == nullptr) continue;
+        bool const ex_tip =
+            row.type == WeaponType::k_wrist_crossbow_ex || row.family == k_ex_tip_family;
+        if (ex_tip) {
+            ++ex_tip_rows;
+            EXPECT_GT(row.firing.hit_yield, 0.0) << row.name;
+        } else {
+            EXPECT_EQ(row.firing.hit_yield, 0.0) << row.name;
+        }
+    }
+    EXPECT_GT(ex_tip_rows, 1);
+}
+
 TEST(WeaponFamilyTest, EveryExTipRowSharesOneHitYieldAndOneBlastCentre) {
     WeaponDescription const reference = weapon::describe(WeaponType::k_wrist_crossbow_ex);
     std::vector<WeaponDescription> const rows = rowsOf(k_ex_tip_family);
