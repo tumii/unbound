@@ -13,6 +13,7 @@
 #include "src/unbound/animation/baton_parts.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/buckler_pose.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
@@ -31,6 +32,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
+#include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
@@ -619,6 +621,106 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
         entity_renderer.addOrientedCylinder(toRenderVec3(ring.center), direction, ring_radius_mm,
                                             ring_half_width_mm, ring_color,
                                             ring.lit ? lit_glow : 0.0f);
+    }
+}
+
+namespace {
+
+/// \brief Four copies of `effect`'s rgb, tone `i` at `alphas[i]`. Pure.
+std::array<SDL_FColor, 4> tonePalette(SDL_FColor effect, std::array<float, 4> const& alphas) {
+    std::array<SDL_FColor, 4> palette{};
+    for (std::size_t i = 0; i < palette.size(); ++i) {
+        palette[i] = SDL_FColor{effect.r, effect.g, effect.b, alphas[i]};
+    }
+    return palette;
+}
+
+/// \brief A shell's typed point as render3d's plain-double mm Vec3. Pure.
+unbound::render3d::Vec3 shellPointMm(unbound::Vec3<unbound::Length> const& p) {
+    return {p.x.numerical_value_in(unbound::mm), p.y.numerical_value_in(unbound::mm),
+            p.z.numerical_value_in(unbound::mm)};
+}
+
+/// \brief A buckler shell into `entity_renderer`'s hemisphere draw, in mm.
+void addBucklerShell(unbound::render3d::EntityRenderer& entity_renderer,
+                     unbound::BucklerShell const& shell, std::array<SDL_FColor, 4> const& palette,
+                     float glow, float rim_exponent) {
+    entity_renderer.addTranslucentHemisphere(
+        shellPointMm(shell.center), {shell.pole.x, shell.pole.y, shell.pole.z},
+        shell.radius.numerical_value_in(unbound::mm), palette, glow, rim_exponent);
+}
+
+}  // namespace
+
+std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect) {
+    float const a = k_buckler_projector_alpha;
+    return tonePalette(effect, {a, a, a, a});
+}
+
+std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open) {
+    auto const a = static_cast<float>(static_cast<double>(k_buckler_dome_alpha) * open);
+    return tonePalette(effect, {a, a, a, a});
+}
+
+std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open) {
+    std::array<float, 4> alphas{};
+    for (std::size_t i = 0; i < alphas.size(); ++i) {
+        alphas[i] = static_cast<float>(static_cast<double>(k_buckler_view_dome_alphas[i]) * open);
+    }
+    return tonePalette(effect, alphas);
+}
+
+float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band) {
+    double const step = unbound::render3d::k_hemisphere_ring_step_deg;
+    double const theta = step * (static_cast<double>(band) + 0.5);
+    double const anchor_step = 15.0;
+    double previous = 0.0;
+    for (std::size_t i = 0; i < palette.size(); ++i) {
+        double const end = anchor_step * static_cast<double>(i + 1);
+        double const alpha = palette[i].a;
+        if (theta < end) {
+            double const t = (theta - (end - anchor_step)) / anchor_step;
+            return static_cast<float>(previous + ((alpha - previous) * t));
+        }
+        previous = alpha;
+    }
+    return palette.back().a;
+}
+
+void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
+                         unbound::PlayerState const& state,
+                         unbound::AgentPresentation const& presentation, unbound::TickPoint now,
+                         unbound::WeaponAim const& aim, SDL_FColor effect_color,
+                         unbound::BodyMotion const& motion) {
+    if (unbound::bucklerOpenShare(state, now) <= 0.0) return;
+    std::optional<unbound::BucklerShell> const shell = unbound::bucklerProjectorShell(
+        state, unbound::humanArmPoses(state, aim, now, motion, presentation).left, now);
+    if (!shell.has_value()) return;
+    addBucklerShell(entity_renderer, *shell, bucklerProjectorPalette(effect_color), 0.0f, 0.0f);
+}
+
+void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::PlayerState const& state, unbound::TickPoint now,
+                    SDL_FColor effect_color) {
+    std::optional<unbound::BucklerShell> const shell = unbound::bucklerDomeShell(state, now);
+    if (!shell.has_value()) return;
+    addBucklerShell(entity_renderer, *shell, bucklerDomePalette(effect_color, shell->open),
+                    k_glow_peak_buckler_rim / k_buckler_dome_alpha, k_glow_buckler_rim_exponent);
+}
+
+void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
+                        unbound::PlayerState const& state, unbound::TickPoint now,
+                        unbound::render3d::Camera3D const& camera, SDL_FColor effect_color) {
+    std::optional<unbound::BucklerShell> const shell = unbound::bucklerDomeShell(state, now);
+    if (!shell.has_value()) return;
+    std::array<SDL_FColor, 4> const palette = bucklerViewDomePalette(effect_color, shell->open);
+    unbound::render3d::Vec3 const forward = unbound::render3d::cameraBasis(camera).forward;
+    double const radius_mm = shell->radius.numerical_value_in(unbound::mm);
+    for (int band = 0; band < unbound::render3d::k_hemisphere_ring_bands; ++band) {
+        SDL_FColor color = effect_color;
+        color.a = bucklerViewDomeBandAlpha(palette, band);
+        entity_renderer.addTranslucentHemisphereBand(camera.position, forward, radius_mm, band,
+                                                     color);
     }
 }
 

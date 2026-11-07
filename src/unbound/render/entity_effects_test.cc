@@ -29,6 +29,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
+#include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/thruster_root.hpp"
@@ -1970,6 +1971,92 @@ TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
         }
     }
     EXPECT_EQ(phases, (std::vector<std::string>{"rest", "grip", "blade", "grip", "rest"}));
+}
+
+SDL_FColor constexpr k_buckler_effect{0.2f, 0.4f, 0.9f, 1.0f};
+
+void expectEffectRgb(std::array<SDL_FColor, 4> const& palette) {
+    for (SDL_FColor const& c : palette) {
+        EXPECT_FLOAT_EQ(c.r, k_buckler_effect.r);
+        EXPECT_FLOAT_EQ(c.g, k_buckler_effect.g);
+        EXPECT_FLOAT_EQ(c.b, k_buckler_effect.b);
+    }
+}
+
+void expectEqualAlphas(std::array<SDL_FColor, 4> const& palette) {
+    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, palette[0].a);
+}
+
+TEST(BucklerPaletteTest, TheProjectorPaletteIsTheEffectRgbAtOnePositiveAlpha) {
+    auto const palette = bucklerProjectorPalette(k_buckler_effect);
+    expectEffectRgb(palette);
+    expectEqualAlphas(palette);
+    EXPECT_GT(palette[0].a, 0.0f);
+}
+
+TEST(BucklerPaletteTest, TheDomePaletteIsTheEffectRgbAtOneAlphaPerOpen) {
+    for (double const open : {0.0, 0.5, 1.0}) {
+        auto const palette = bucklerDomePalette(k_buckler_effect, open);
+        expectEffectRgb(palette);
+        expectEqualAlphas(palette);
+    }
+}
+
+TEST(BucklerPaletteTest, TheDomePaletteIsClearWhenClosed) {
+    EXPECT_FLOAT_EQ(bucklerDomePalette(k_buckler_effect, 0.0)[0].a, 0.0f);
+}
+
+TEST(BucklerPaletteTest, TheDomeAlphaIsLinearInOpen) {
+    float const full = bucklerDomePalette(k_buckler_effect, 1.0)[0].a;
+    float const half = bucklerDomePalette(k_buckler_effect, 0.5)[0].a;
+    EXPECT_GT(full, 0.0f);
+    EXPECT_NEAR(half, full / 2.0f, 1e-6);
+}
+
+TEST(BucklerPaletteTest, TheViewDomeGrowsTowardTheEdgeAndStaysFainterThanTheDome) {
+    auto const palette = bucklerViewDomePalette(k_buckler_effect, 1.0);
+    expectEffectRgb(palette);
+    for (std::size_t i = 1; i < palette.size(); ++i) EXPECT_LT(palette[i - 1].a, palette[i].a);
+    EXPECT_LT(palette[3].a, bucklerDomePalette(k_buckler_effect, 1.0)[0].a);
+}
+
+TEST(BucklerPaletteTest, TheViewDomeIsClearWhenClosed) {
+    auto const palette = bucklerViewDomePalette(k_buckler_effect, 0.0);
+    expectEffectRgb(palette);
+    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, 0.0f);
+}
+
+TEST(BucklerViewDomeBandAlphaTest,
+     PositiveRisingThroughTheFirstBandBeyondSixtyThenHeldInSmallSteps) {
+    for (double const open : {1.0, 0.5}) {
+        auto const palette = bucklerViewDomePalette(k_buckler_effect, open);
+        std::array<float, 5> const anchors{0.0f, palette[0].a, palette[1].a, palette[2].a,
+                                           palette[3].a};
+        float largest_step = 0.0f;
+        for (std::size_t i = 1; i < anchors.size(); ++i) {
+            largest_step = std::max(largest_step, anchors[i] - anchors[i - 1]);
+        }
+        int const step = render3d::k_hemisphere_ring_step_deg;
+        float previous = 0.0f;
+        double previous_mid = 0.0;
+        for (int band = 0; band < render3d::k_hemisphere_ring_bands; ++band) {
+            float const alpha = bucklerViewDomeBandAlpha(palette, band);
+            double const mid = step * (band + 0.5);
+            EXPECT_GT(alpha, 0.0f) << open << " " << band;
+            if (band > 0) {
+                EXPECT_LE(alpha - previous, largest_step / 3.0f + 1e-6f) << open << " " << band;
+                // Rising through the first band whose mid angle lies beyond 60 degrees, flat after.
+                if (previous_mid <= 60.0) {
+                    EXPECT_GT(alpha, previous) << open << " " << band;
+                } else {
+                    EXPECT_FLOAT_EQ(alpha, previous) << open << " " << band;
+                }
+            }
+            if (mid > 60.0) EXPECT_FLOAT_EQ(alpha, palette[3].a) << open << " " << band;
+            previous_mid = mid;
+            previous = alpha;
+        }
+    }
 }
 
 }  // namespace

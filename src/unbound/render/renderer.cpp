@@ -14,6 +14,7 @@
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/baton_parts.hpp"
+#include "src/unbound/animation/buckler_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/speed_lance_pose.hpp"
@@ -81,10 +82,13 @@ SDL_FColor scaledColor(SDL_FColor color, double scale) {
             static_cast<float>(color.b * scale), color.a};
 }
 
-// Appends a filled circular-arc fan (center + arc points) to vertices/indices.
+// Appends a filled circular-arc fan (center + arc points) to vertices/indices. Every arc point
+// below `min_z` is raised onto it, so with the centre at or above `min_z` the fan is the arc's
+// sector clipped to `z >= min_z`.
 void appendArcFan(std::vector<SDL_Vertex>* vertices, std::vector<int>* indices,
                   Camera const& camera, double center_x, double center_z, double radius,
-                  double angle_start, double angle_end, SDL_FColor const& color) {
+                  double angle_start, double angle_end, SDL_FColor const& color,
+                  double min_z = -std::numeric_limits<double>::infinity()) {
     int const base_index = static_cast<int>(vertices->size());
 
     SDL_Vertex center_vertex;
@@ -97,7 +101,7 @@ void appendArcFan(std::vector<SDL_Vertex>* vertices, std::vector<int>* indices,
         double const angle =
             angle_start + (angle_end - angle_start) * static_cast<double>(i) / k_arc_segments;
         double const wx = center_x + radius * std::cos(angle);
-        double const wz = center_z + radius * std::sin(angle);
+        double const wz = std::max(center_z + radius * std::sin(angle), min_z);
 
         SDL_Vertex v;
         v.position = worldToScreen(camera, wx, wz);
@@ -1673,6 +1677,48 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
     drawScreenFilledCircle(renderer, hook, hook_radius_px, k_grapple_hook_color);
 }
 
+/// \brief One buckler half-orb's cut in the slice view (bucklerSliceArc): a filled half disc of the
+///   shell's radius about its centre, in `color`, clipped to `z >= min_z_mm`. Nothing when the
+///   pole runs across the slice.
+void drawBucklerShell(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                      BucklerShell const& shell, SDL_FColor const& color,
+                      double min_z_mm = -std::numeric_limits<double>::infinity()) {
+    std::optional<std::pair<double, double>> const arc = bucklerSliceArc(shell.pole, slice);
+    if (!arc.has_value()) return;
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+    appendArcFan(&vertices, &indices, camera,
+                 sliceCoordinate(slice, shell.center.x.numerical_value_in(mm),
+                                 shell.center.y.numerical_value_in(mm)),
+                 shell.center.z.numerical_value_in(mm), shell.radius.numerical_value_in(mm),
+                 arc->first, arc->second, color, min_z_mm);
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
+}
+
+/// \brief The raised buckler (2D): the dome's half disc (bucklerDomeShell) in `effect_color` at
+///   k_buckler_dome_2d_alpha times its setup share, clipped at the capsule's lowest point (the
+///   feet, the ground line while standing), and the projector's half disc
+///   (bucklerProjectorShell over humanArmPoses' left arm with BodyMotion{}) at
+///   k_buckler_projector_2d_alpha. Nothing while the buckler is not up.
+void drawBuckler(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                 PlayerState const& state, AgentPresentation const& presentation,
+                 WeaponAim const& aim, TickPoint now, SDL_FColor const& effect_color) {
+    std::optional<BucklerShell> const dome = bucklerDomeShell(state, now);
+    if (!dome.has_value()) return;
+    SDL_FColor dome_color = effect_color;
+    dome_color.a =
+        static_cast<float>(static_cast<double>(render::k_buckler_dome_2d_alpha) * dome->open);
+    drawBucklerShell(renderer, camera, slice, *dome, dome_color,
+                     state.live.body.position.z.numerical_value_in(mm));
+    std::optional<BucklerShell> const projector = bucklerProjectorShell(
+        state, humanArmPoses(state, aim, now, BodyMotion{}, presentation).left, now);
+    if (!projector.has_value()) return;
+    SDL_FColor projector_color = effect_color;
+    projector_color.a = render::k_buckler_projector_2d_alpha;
+    drawBucklerShell(renderer, camera, slice, *projector, projector_color);
+}
+
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, AgentPresentation const& presentation,
                 WeaponAim const& aim, TickPoint now, std::span<FlagState const> flags,
@@ -1753,6 +1799,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     drawArm(renderer, camera, slice, state, presentation, aim, now, flags, flag_presentation,
             player_color, effect_color);
     drawGrappleLine(renderer, camera, slice, map, state, presentation, aim, now);
+    drawBuckler(renderer, camera, slice, state, presentation, aim, now, effect_color);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name,
                           player_color, effect_color);
 }
