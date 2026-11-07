@@ -2,7 +2,7 @@
 
 // One tick of a body's motion against the world's surfaces: the position integration, the play
 // area, region boundaries, structures and deployables, the layer pinch, ceiling and ground, and
-// the slice projection, with the landing energy every contact removed.
+// the slice projection, with the contact demand and closing speed every contact removed.
 
 #include <optional>
 #include <span>
@@ -24,9 +24,14 @@ struct BodyContacts {
     Vec3<Length> feet;
     /// The velocity after every contact and the slice projection.
     Vec3<Speed> velocity;
-    /// The tick sum `E` of `|before|^2 - |after|^2` over every landing resolution (the wall
-    /// variant: horizontal parts only); a rubber bounce adds nothing. >= 0.
-    SpeedSquaredF64 removed_speed_squared{};
+    /// Unrounded armor hitpoints of this tick's surface contacts: the sum, over every contact
+    /// resolved by resolveContactVelocity (a rubber bounce is not one), of
+    /// `contactHitpoints(mass, k_impact_bounce_fraction, w)` with `w` that contact's closing speed
+    /// against the velocity at that point of the tick. 0 when no contact closes faster than
+    /// `k_contact_safe_speed`. >= 0.
+    double impact_demand = 0.0;
+    /// The sum of those contacts' closing speeds `w` (> 0 each). >= 0.
+    Speed removed_normal_speed{};
     /// `classifyVolumeContact` at the end feet's column, judged at the START z and with the start
     /// face, after the region, structure and pinch steps (the support the ceiling and ground
     /// clamps used).
@@ -37,8 +42,9 @@ struct BodyContacts {
 
 /// \brief Moves a body from `start_feet` by `velocity` for one tick and resolves every surface it
 ///   meets, in a fixed order.
-/// \pre `volume` is the body's capsule; `start_face` is `classifyVolumeContact(map, footprint at
-///   start_feet, start_feet.z).face` (the face bearing the body at tick start).
+/// \pre `volume` is the body's capsule; `mass > 0` (the body's suit mass); `start_face` is
+///   `classifyVolumeContact(map, footprint at start_feet, start_feet.z).face` (the face bearing
+///   the body at tick start).
 /// \detail Order: (1) `feet = start_feet + velocity * k_physics_tick`; (2) the play area;
 ///   (3) region boundaries: a swept footprint stops at the first boundary crossing, a footprint
 ///   already touching one slides in pieces, then push-outs; (4) structures and deployables in
@@ -46,41 +52,42 @@ struct BodyContacts {
 ///   face, one already overlapping at the start is pushed out at the end pose; (5) the layer
 ///   pinch clip (only while `start_face` is a layer face); (6) the ceiling, then the ground, of
 ///   `end_contact`; (7) in a clamped session, `projectOntoSlice`.
-///   Landings: every surface contact this tick (the map-edge walls, a structure, deployable or
-///   region-boundary face, the pinch clip, the ceiling and the ground) resolves with
-///   `resolveLandingWallVelocity` (a wall: `|normal.z| < k_structure_wall_max_normal_z`, and the
-///   map edge and the pinch clip) or `resolveLandingVelocity` (everything else), and only removes
-///   velocity heading into the face. It adds `|before|^2 - |after|^2` (the wall variant:
-///   horizontal parts) to `removed_speed_squared`; a tick with no contact leaves it 0. Nothing
-///   else (the ski field's layer spring, edge or lock assist, friction, drag) contributes.
+///   Contacts: every surface contact this tick (the map-edge walls and chord ends, a structure,
+///   deployable or region-boundary face, the pinch clip, the ceiling and the ground) sets the
+///   velocity to `resolveContactVelocity(velocity, n, k_impact_bounce_fraction)` and adds to
+///   `impact_demand` and `removed_normal_speed` as documented on BodyContacts; a contact the
+///   velocity does not close on (`w <= 0`) changes and adds nothing. Contacts apply in the order
+///   above, so a later contact in the same tick sees the velocity the earlier ones left; a tick
+///   with no contact leaves both sums 0. Nothing else (the ski field's layer spring, edge or lock
+///   assist, friction, drag) contributes.
 ///   Region boundaries: a body whose footprint already touches a region boundary at tick start
 ///   (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces no longer
 ///   than half its capsule radius, each followed by the push-outs of every region boundary the
 ///   footprint then touches (positions only), so it slides along a curved boundary instead of
 ///   ending the tick embedded in it.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
-///   rectangle clamps each axis and gives a crossed face the resolveLandingWallVelocity response
+///   rectangle clamps each axis and gives a crossed face the contact response
 ///   along that face's inward axis normal. A circle confines the body centre to the disc: a body
 ///   crossing it is placed on the circle along its ray from the centre (clampToBounds) and its
-///   velocity gets the same wall response, once, along the inward radial normal at the clamped
+///   velocity gets the same contact response, once, along the inward radial normal at the clamped
 ///   point. A clamped (slice) session whose line crosses the play area (boundsLineCrossings returns
 ///   both ends) instead clamps the body's along-line coordinate into [s_enter, s_exit], places it
-///   on the line at the chord end it crossed, and gives the wall response once along the line's
+///   on the line at the chord end it crossed, and gives the contact response once along the line's
 ///   own horizontal direction pointing inward (+direction at s_enter, -direction at s_exit), for
 ///   rectangles and circles alike. That chord-end response takes the body's full along-line speed
-///   as head-on wall impact (impact energy included), even where the line meets the wall
-///   obliquely. Vertical velocity is never touched. A structure push-out resolved after the clamp
-///   in the same tick is not re-clamped: the body can end outside the play area by that
-///   push-out's horizontal correction. No bound on that correction is part of this contract: a
-///   single contact pushes along its normal by its penetration (the capsule radius minus the gap,
-///   or the capsule radius plus the depth when the capsule axis is already inside the solid), and
-///   several contacts in one tick add up. A slice through a point inside the play area always
-///   crosses it, with that point on the chord. A caller-supplied clamped line that misses the
-///   play area entirely first gets the free-heading clamp above, but the slice projection then
-///   wins: the body ends on the line, outside the play area (a slice at y = 30 m over a 20 m
-///   circle leaves it at y = 30000 mm), so containment is NOT guaranteed for such a line.
-///   `rubber_patches`: every surface contact (map edge, region wall, structure or deployable face,
-///   floor, ceiling) for which `touchesRubberPatch(rubber_patches, now, capsule axis at the
+///   as a head-on contact (its demand included), even where the line meets the wall obliquely.
+///   These normals are horizontal, so vertical velocity is never touched. A structure push-out
+///   resolved after the clamp in the same tick is not re-clamped: the body can end outside the play
+///   area by that push-out's horizontal correction. No bound on that correction is part of this
+///   contract: a single contact pushes along its normal by its penetration (the capsule radius
+///   minus the gap, or the capsule radius plus the depth when the capsule axis is already inside
+///   the solid), and several contacts in one tick add up. A slice through a point inside the play
+///   area always crosses it, with that point on the chord. A caller-supplied clamped line that
+///   misses the play area entirely first gets the free-heading clamp above, but the slice
+///   projection then wins: the body ends on the line, outside the play area (a slice at y = 30 m
+///   over a 20 m circle leaves it at y = 30000 mm), so containment is NOT guaranteed for such a
+///   line. `rubber_patches`: every surface contact (map edge, region wall, structure or deployable
+///   face, floor, ceiling) for which `touchesRubberPatch(rubber_patches, now, capsule axis at the
 ///   resolved pose, capsule radius, n)` (physics/rubber_patch.hpp) holds and
 ///   `rubberBounce(velocity, n)` has a value takes that reflection instead of the ordinary
 ///   resolution and removes no speed. The capsule axis runs from `capsule radius` to `capsule
@@ -90,8 +97,8 @@ struct BodyContacts {
 /// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision backstop and ordering
 [[nodiscard]] BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet,
                                                Vec3<Speed> const& velocity, Capsule const& volume,
-                                               std::optional<FaceId> start_face, TickPoint now,
-                                               GameMap const& map,
+                                               KilogramF64 mass, std::optional<FaceId> start_face,
+                                               TickPoint now, GameMap const& map,
                                                MovementConstraint const& constraint,
                                                std::span<StructurePrimitive const> solids,
                                                std::span<RubberPatch const> rubber_patches);

@@ -15,25 +15,22 @@ namespace unbound {
 ///   every tick of free-fall from rest, freezing the object in place instead of accelerating.
 inline constexpr Speed k_zero_velocity_threshold = 5.0 * mm / s;  // 0.005 m/s
 
-/// \brief Impact energy transfer: of the velocity component pointing into a surface, this fraction
-///   reflects back as a bounce (a restitution coefficient).
-/// \detail The remaining *energy* budget redirects into existing tangential motion or dissipates,
-///   weighted by impact angle (head-on: all dissipates; grazing: keeps sliding). See
-///   ResolveImpactVelocity() and physics_world_test.cc for why this must be done in energy (v^2)
-///   terms: summing speed deltas directly can produce a resultant speed *larger* than the incoming
-///   speed.
+/// \brief The agents' restitution: of the normal speed an agent closes on a surface or on another
+///   agent with, this fraction comes back outward.
+/// \detail Every agent surface contact resolves with resolveContactVelocity at this restitution
+///   (the tangential part is kept, the normal part becomes this fraction of the closing speed),
+///   and agent-agent crashes use it in resolveBodyCollision; their armor demand is the contact
+///   rule's `contactHitpoints` at this restitution.
 inline constexpr double k_impact_bounce_fraction = 0.05;
 
 /// \brief Grounded-contact tolerance in millimetres.
 inline constexpr double k_ground_epsilon_mm = 2.0;
 
 /// \brief A structure contact whose outward normal is this close to horizontal (|normal.z| below
-///   this) is treated as a vertical wall.
-/// \detail Resolved with resolveLandingWallVelocity for an agent (resolveWallImpact for a
-///   projectile), which never bleeds horizontal impact energy into fall speed. Steeper faces (a
-///   ramp, a box top/underside) resolve like ground via resolveLandingVelocity
-///   (resolveImpactVelocity). Support classification (standing/skiing on a face) is a later phase;
-///   this only splits the push-out response.
+///   this) counts as a vertical wall.
+/// \detail No contact response reads it: agents and rounds resolve every face, wall or slope,
+///   with resolveContactVelocity, which leaves the vertical speed untouched on a horizontal
+///   normal by itself.
 inline constexpr double k_structure_wall_max_normal_z = 0.5;
 
 /// \brief How far past vertical a face may overhang and still bear the ski field: a face counts

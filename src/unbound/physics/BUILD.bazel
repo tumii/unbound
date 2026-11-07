@@ -134,6 +134,7 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:armor_hit",
+        "//unbound/game:contact",
         "//unbound/game:damage",
         "//unbound/game:deployable",
         "//unbound/game:direct_hit",
@@ -224,6 +225,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:armor_hit",
+        "//unbound/game:contact",
         "//unbound/game:damage",
         "//unbound/game:direct_hit",
         "//unbound/game:shield",
@@ -903,6 +905,7 @@ cc_test(
     name = "landing_test",
     srcs = ["landing_test.cc"],
     deps = [
+        "//unbound/game:contact",
         ":sim",
         ":types",
         "//src/unbound/testing:map_fixtures",

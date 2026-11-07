@@ -51,8 +51,8 @@ BodyContacts resolve(GameMap const& map, Vec3<Length> const& feet, Vec3<Speed> c
                      MovementConstraint const& constraint = freeHeading(),
                      std::span<StructurePrimitive const> solids = {},
                      std::span<RubberPatch const> patches = {}) {
-    return resolveBodyContacts(feet, v, body(), startFace(map, feet), now(), map, constraint,
-                               solids, patches);
+    return resolveBodyContacts(feet, v, body(), 100.0 * kg, startFace(map, feet), now(), map,
+                               constraint, solids, patches);
 }
 
 double xyMm(Vec3<Length> const& p, int axis) {
@@ -74,7 +74,7 @@ TEST(BodyContactsTest, FreeFlightIntegratesAndRemovesNothing) {
     EXPECT_QUANTITY_EQ(v.x, r.velocity.x);
     EXPECT_QUANTITY_EQ(v.y, r.velocity.y);
     EXPECT_QUANTITY_EQ(v.z, r.velocity.z);
-    EXPECT_QUANTITY_EQ(0.0 * m * m / (s * s), r.removed_speed_squared);
+    EXPECT_QUANTITY_EQ(0.0 * m / s, r.removed_normal_speed);
     EXPECT_EQ(effectivePlayBounds(map), r.bounds);
 }
 
@@ -84,7 +84,7 @@ TEST(BodyContactsTest, FallOntoFlatTerrainStopsOnTheGroundAndRemovesEnergy) {
     ASSERT_TRUE(r.end_contact.ground.has_value());
     EXPECT_QUANTITY_NEAR(r.end_contact.ground->height_mm, r.feet.z, 1.0 * mm);
     EXPECT_GE(r.velocity.z, 0.0 * m / s);
-    EXPECT_GT(r.removed_speed_squared, 0.0 * m * m / (s * s));
+    EXPECT_GT(r.removed_normal_speed, 0.0 * m / s);
 }
 
 TEST(BodyContactsTest, RectanglePlayAreaCrossedOnPlusXClampsXAndStopsOutwardMotion) {
@@ -95,7 +95,7 @@ TEST(BodyContactsTest, RectanglePlayAreaCrossedOnPlusXClampsXAndStopsOutwardMoti
     EXPECT_QUANTITY_NEAR(5000.0 * mm, r.feet.x, k_pos_tol);
     EXPECT_LE(r.velocity.x, 0.0 * m / s);
     EXPECT_QUANTITY_EQ(v.z, r.velocity.z);
-    EXPECT_GT(r.removed_speed_squared, 0.0 * m * m / (s * s));
+    EXPECT_GT(r.removed_normal_speed, 0.0 * m / s);
 }
 
 TEST(BodyContactsTest, CirclePlayAreaCrossedEndsOnTheCircleAlongTheRayWithNoOutwardSpeed) {
@@ -169,7 +169,7 @@ TEST(BodyContactsTest, ThinStructureWallAtSkiSpeedStopsOnTheNearSide) {
         resolve(map, start, ms(k_ski_speed_ms, 0.0, 0.0), freeHeading(), w.solids);
     EXPECT_LE(xyMm(r.feet, 0) + body().radiusMm().numerical_value_in(mm), w.near_face_mm + 1e-3);
     EXPECT_LE(r.velocity.x, k_speed_tol);
-    EXPECT_GT(r.removed_speed_squared, 0.0 * m * m / (s * s));
+    EXPECT_GT(r.removed_normal_speed, 0.0 * m / s);
 }
 
 std::vector<RubberPatch> patchOnWall(WallSetup const& w, double feet_z_mm) {
@@ -194,7 +194,7 @@ TEST(BodyContactsTest, WallContactOnAnActivePatchReflectsAndRemovesNothing) {
     EXPECT_QUANTITY_NEAR(bounce->x, r.velocity.x, 1e-6 * m / s);
     EXPECT_QUANTITY_NEAR(bounce->y, r.velocity.y, 1e-6 * m / s);
     EXPECT_QUANTITY_NEAR(bounce->z, r.velocity.z, 1e-6 * m / s);
-    EXPECT_QUANTITY_EQ(0.0 * m * m / (s * s), r.removed_speed_squared);
+    EXPECT_QUANTITY_EQ(0.0 * m / s, r.removed_normal_speed);
     EXPECT_LE(xyMm(r.feet, 0) + body().radiusMm().numerical_value_in(mm), w.near_face_mm + 1e-3);
 }
 
@@ -217,7 +217,7 @@ TEST(BodyContactsTest, EmptyPatchSpanEqualsAPatchNowhereNearTheContact) {
     EXPECT_QUANTITY_EQ(with_far.velocity.x, empty.velocity.x);
     EXPECT_QUANTITY_EQ(with_far.velocity.y, empty.velocity.y);
     EXPECT_QUANTITY_EQ(with_far.velocity.z, empty.velocity.z);
-    EXPECT_QUANTITY_EQ(with_far.removed_speed_squared, empty.removed_speed_squared);
+    EXPECT_QUANTITY_EQ(with_far.removed_normal_speed, empty.removed_normal_speed);
 }
 
 TEST(BodyContactsTest, EndContactIsTheEndColumnClassifiedAtStartZAndStartFace) {
