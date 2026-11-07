@@ -78,6 +78,7 @@ NumericLine hitsLine(WeaponStats const& stats) {
 }
 
 /// \brief The card lines of a non-melee weapon, per `loadoutPanelModel`'s own \detail.
+/// \todo ISSUE 26-11-03-03 Loadout readout leftovers
 std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
     std::vector<NumericLine> lines;
     if (stats.dps > 0.0) {

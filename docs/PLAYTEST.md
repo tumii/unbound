@@ -1102,6 +1102,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Story: hovering a faction picture shows "AI-generated, non-final concept art" as a caption, and as a tooltip after a moment; the pictures fit their cards without horizontal scrolling. About shows two chapters.
   - Wrong: a blank stats tab, a chart that stays empty after switching to stats, a page that falls back to home on `#stats` or `#about`, a picture overflowing its card.
 - P-CFG-36 Info page from the game: `./play --configure`, click the info icon. The page opens on the blog with no wordmark; tabs switch and the chart draws on stats. Read the blog: every entry tells something a player sees, and none names code, builds or refactors. Wrong: it opens on the shield mark. Over-corrected: the blog lost entries a player would care about.
+- P-CFG-37 Host tab and arm picker (unphotographed: browser panel): `./play --configure`, play > host, advanced options off.
+  - Map dropdown. Correct: `map_path` is a dropdown of stems (drop, cave, skatepark, ...) without `testbed`, `tutorial`, `cave_stress`, `rolling_hills_1600x1600`. Pick `cave`, Save, reload the page: `cave` is selected and `configs/<active>.server.cfg` holds `map_path = maps/cave.fpsmap`. With `map_path = maps/testbed.fpsmap` written by hand, the dropdown shows `maps/testbed.fpsmap` selected, and a save keeps it.
+  - server_clamp. Correct: no `server_clamp` row until "advanced options" is ticked; then it shows with none/y0/no_slice.
+  - Arm picker: loadouts page, any card, Arm = Weapon. Correct: the picker lists Railgun and the small guns, no "none". A card whose file says `loadout_1_arm_item = weapon` and `loadout_1_arm_weapon = none` shows Railgun with the railgun's stat lines; Save writes `loadout_1_arm_weapon = railgun`. The model page's arm-weapon row behaves the same.
+  - Wrong: internal maps listed; a hand-set map lost on save; "none" still offered; Railgun missing.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
