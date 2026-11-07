@@ -37,7 +37,6 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:contact",
-        "//unbound/game:damage",
         "//unbound/game:flag",
         "//unbound/kinematics:debug",
         "//unbound/kinematics:deployable",
@@ -886,8 +885,7 @@ cc_test(
     ],
 )
 
-# impact_damage.hpp's relations. :sim for
-# resolveImpactVelocity and resolveBodyCollision, which the functions are specified against.
+# impact_damage.hpp's relations.
 cc_test(
     name = "impact_damage_test",
     srcs = ["impact_damage_test.cc"],
@@ -902,7 +900,7 @@ cc_test(
     ],
 )
 
-# resolveLandingVelocity, resolveLandingWallVelocity and step()'s
+# resolveContactVelocity and step()'s
 # landing relations.
 cc_test(
     name = "landing_test",

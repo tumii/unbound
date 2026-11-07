@@ -26,13 +26,6 @@ inline constexpr double k_impact_bounce_fraction = 0.05;
 /// \brief Grounded-contact tolerance in millimetres.
 inline constexpr double k_ground_epsilon_mm = 2.0;
 
-/// \brief A structure contact whose outward normal is this close to horizontal (|normal.z| below
-///   this) counts as a vertical wall.
-/// \detail No contact response reads it: agents and rounds resolve every face, wall or slope,
-///   with resolveContactVelocity, which leaves the vertical speed untouched on a horizontal
-///   normal by itself.
-inline constexpr double k_structure_wall_max_normal_z = 0.5;
-
 /// \brief How far past vertical a face may overhang and still bear the ski field: a face counts
 ///   while `dot(normal, up) >= -k_ski_overhang_slack` (the lower hemisphere of `up` plus ~2 deg).
 /// \detail An overhang or a ceiling beyond it never bears the field (ski_field.hpp).

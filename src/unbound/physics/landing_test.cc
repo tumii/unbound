@@ -19,8 +19,8 @@
 #include "unbound/state/events.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
-// resolveLandingVelocity / resolveLandingWallVelocity against their
-// Doxygen, and step()'s landing relations through stepWorld on flatFloor.
+// resolveContactVelocity against its Doxygen, and step()'s landing relations through stepWorld on
+// flatFloor.
 // No post-landing speed or hitpoint amount is pinned; surfaceLethalClosingSpeed appears only as a
 // multiple.
 namespace unbound {
@@ -62,122 +62,6 @@ std::array<Frame, 3> frames() {
     return {Frame{{0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}},    // flat ground
             Frame{{r, 0.0, r}, {r, 0.0, -r}},           // 45 degree slope
             Frame{{-1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}}};  // a wall
-}
-
-// --- resolveLandingVelocity ---
-
-TEST(ResolveLandingVelocityTest, SeparatingOrTangentialVelocityIsUnchanged) {
-    for (Frame const& f : frames()) {
-        for (Vec3<Speed> const& v : {approach(f.n, f.t, 0.0, 20.0), approach(f.n, f.t, -0.4, 20.0),
-                                     approach(f.n, f.t, -1.0, 7.0)}) {
-            Vec3<Speed> const out = resolveLandingVelocity(v, f.n);
-            EXPECT_EQ(out.x, v.x);
-            EXPECT_EQ(out.y, v.y);
-            EXPECT_EQ(out.z, v.z);
-        }
-    }
-}
-
-TEST(ResolveLandingVelocityTest, ZeroVelocityStaysZero) {
-    for (Frame const& f : frames()) {
-        Vec3<Speed> const out = resolveLandingVelocity(vel(0, 0, 0), f.n);
-        EXPECT_QUANTITY_EQ(out.x, 0.0 * m / s);
-        EXPECT_QUANTITY_EQ(out.y, 0.0 * m / s);
-        EXPECT_QUANTITY_EQ(out.z, 0.0 * m / s);
-    }
-}
-
-TEST(ResolveLandingVelocityTest, GrazingKeepsDirectionAndNearlyAllSpeed) {
-    for (Frame const& f : frames()) {
-        for (double sin_a : {0.01, 0.05, 0.1}) {
-            Vec3<Speed> const v = approach(f.n, f.t, sin_a, 30.0);
-            Vec3<Speed> const out = resolveLandingVelocity(v, f.n);
-            EXPECT_QUANTITY_NEAR(magnitude(out), magnitude(v), 1e-4 * magnitude(v));
-            // Direction within 1 degree of the tangential direction.
-            Speed const along_t = dot(out, f.t);
-            double const cos_dev = (along_t / magnitude(out)).numerical_value_in(mp_units::one);
-            EXPECT_GT(cos_dev, std::cos(std::numbers::pi / 180.0)) << sin_a;
-        }
-    }
-}
-
-TEST(ResolveLandingVelocityTest, ObliqueKeepsTheDocumentedEnergyShareAndBounce) {
-    for (Frame const& f : frames()) {
-        for (double sin_a : {0.5, std::numbers::sqrt2 / 2.0, std::sqrt(3.0) / 2.0}) {
-            for (double speed : {10.0, 40.0}) {
-                Vec3<Speed> const v = approach(f.n, f.t, sin_a, speed);
-                Vec3<Speed> const out = resolveLandingVelocity(v, f.n);
-                double const s_eff = std::clamp(
-                    (-dot(v, f.n) / magnitude(v)).numerical_value_in(mp_units::one), 0.0, 1.0);
-                SpeedSquaredF64 const expected = squared(v) * landingKeptEnergyFraction(s_eff);
-                EXPECT_QUANTITY_NEAR(squared(out), expected, relTol(expected));
-                Speed const w = -dot(v, f.n);
-                Speed const bounce = k_impact_bounce_fraction * s_eff * w;
-                EXPECT_QUANTITY_NEAR(dot(out, f.n), bounce, 1e-9 * m / s);
-            }
-        }
-    }
-}
-
-TEST(ResolveLandingVelocityTest, HeadOnKeepsOnlyTheBounceAlongTheNormal) {
-    for (Frame const& f : frames()) {
-        Vec3<Speed> const v = approach(f.n, f.t, 1.0, 25.0);
-        Vec3<Speed> const out = resolveLandingVelocity(v, f.n);
-        Speed const bounce = k_impact_bounce_fraction * 25.0 * m / s;
-        EXPECT_QUANTITY_NEAR(out.x, bounce * f.n.x, 1e-9 * m / s);
-        EXPECT_QUANTITY_NEAR(out.y, bounce * f.n.y, 1e-9 * m / s);
-        EXPECT_QUANTITY_NEAR(out.z, bounce * f.n.z, 1e-9 * m / s);
-    }
-}
-
-TEST(ResolveLandingVelocityTest, SteeperApproachKeepsLessSpeed) {
-    for (Frame const& f : frames()) {
-        SpeedSquaredF64 previous =
-            squared(resolveLandingVelocity(approach(f.n, f.t, 0.05, 30.0), f.n));
-        for (int i = 2; i <= 20; ++i) {
-            SpeedSquaredF64 const now =
-                squared(resolveLandingVelocity(approach(f.n, f.t, i * 0.05, 30.0), f.n));
-            EXPECT_LT(now, previous) << i;
-            previous = now;
-        }
-    }
-}
-
-TEST(ResolveLandingVelocityTest, SpeedNeverIncreases) {
-    for (Frame const& f : frames()) {
-        for (int i = 0; i < 20; ++i) {
-            double const sin_a = -0.2 + 1.2 * i / 19.0;  // includes separating approaches
-            for (double speed : {0.5, 12.0, 70.0}) {
-                Vec3<Speed> const v = approach(f.n, f.t, std::min(sin_a, 1.0), speed);
-                Vec3<Speed> const out = resolveLandingVelocity(v, f.n);
-                EXPECT_LE(squared(out), squared(v) + relTol(squared(v))) << sin_a << " " << speed;
-            }
-        }
-    }
-}
-
-// --- resolveLandingWallVelocity ---
-
-TEST(ResolveLandingWallVelocityTest, PreservesTheVerticalSpeedExactly) {
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    for (double z : {-40.0, -3.0, 0.0, 12.0}) {
-        for (Vec3<Speed> const& v : {vel(20, 5, z), vel(20, 0, z), vel(-5, 3, z), vel(0, 0, z)}) {
-            Vec3<Speed> const out = resolveLandingWallVelocity(v, n);
-            EXPECT_EQ(out.z, v.z);
-        }
-    }
-}
-
-TEST(ResolveLandingWallVelocityTest, HorizontalPartFollowsTheLandingRule) {
-    double const r = std::numbers::sqrt2 / 2.0;
-    for (Vec3<double> const& n : {Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{-r, r, 0.0}}) {
-        for (Vec3<Speed> const& v : {vel(20, 5, -30), vel(14, -9, 8), vel(3, 0, -50)}) {
-            Vec3<Speed> const out = resolveLandingWallVelocity(v, n);
-            Vec3<Speed> const flat = resolveLandingVelocity(Vec3<Speed>{v.x, v.y, 0.0 * m / s}, n);
-            EXPECT_QUANTITY_NEAR(out.x, flat.x, 1e-9 * m / s);
-            EXPECT_QUANTITY_NEAR(out.y, flat.y, 1e-9 * m / s);
-        }
-    }
 }
 
 // --- resolveContactVelocity ---
