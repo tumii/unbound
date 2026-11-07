@@ -15,7 +15,7 @@ Plans: `PLAN-damage-model-1-blasts` first; later parts as the developer marks th
 
 ## Open points
 
-- O1 Decide (issue `low-26-11-07-00`): the ball launcher's nominal direct hit (info page force column, rating, loadout per-hit and knockback) is a stopping hit, but a ball always bounces off agents (real push about (1 + e) times, damage `bounceContactHitpoints`).
+- O1 Confirm D6: the ball launcher's readouts (info page force column, rating, loadout per-hit and knockback) now show its bounce contact (knockback about 143 -> 271 N·s, per-shot 4.5 -> 8.5) instead of a stopping hit; the planner chose this option of issue `low-26-11-07-00` (closed). Revert the 3d merge if you wanted another option.
 - O2 Leftover worktree directories and their `.git/worktrees/` entries (parts 1, 2 and 3b of this run and four older ones) could not be deleted inside the sandbox ("Device or resource busy"); git still lists none of them as live except the 3b one. Run `git worktree prune` and remove the empty `.claude/worktrees/agent-*` directories outside the sandbox.
 
 ## Plans
@@ -99,3 +99,27 @@ MERGED 40e3b93, 612 unit + 2 smoke tests green; kernel hash unchanged (0x180f6c0
 - worktree and branch: branch deleted, worktree removed (leftover directory, O2); journals deleted.
 
 Nit: `tools/info_stats` still emits the JSON key `hit_impulse`, now carrying `nominalDirectHitImpulse` (told the planner).
+
+### PLAN-damage-model-3d-ball-nominal
+
+One predicate, `alwaysBouncesOffAgents`, decides "bounces off agents" for the simulation and the nominal figures; the ball launcher's nominal contact is now its bounce, so its shown knockback and per-shot damage match what a hit does. No simulation change, kernel hash unchanged. Low pair; mergeable at the first review, one comment-only round (a stale `weapon_ttk.hpp` sentence, a garbled `projectile.hpp` list item) judged by the orchestrator.
+
+MERGED f24d63d, all gates green; kernel hash unchanged (0x180f6c0f73991707).
+
+- STATUS: touched: Simulation core (nominal figures of always-bouncing rows).
+- issues: touched: `low-26-11-07-00` closed (link removed by the coder).
+- PLAYTEST: unchanged: shown numbers only; P-WPN-64 covers the ball.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: new functions in an existing header.
+- plan file: deleted.
+- worktree and branch: branch deleted, worktree removed (leftover directory, O2); journals deleted.
+
+Nits: the formatter wrapped the `weapon_ttk.hpp` `impact_hp` comment after "nominal"; the plan's test contract left out the armor reduction in the ball-on-light case.
+
+## Points of attention
+
+- Plans: steps that couple a model reader and the simulation (3b steps 2 and 3) cannot be green one by one; plan them as one commit. Test contracts should derive tolerances from rounding (part 2) and word acceptance criteria as "no production change" when a physics test is expected (3a).
+- Plans: a closing-speed or geometry premise in a sim test (3b's off-axis aim, the heavier target) is worth stating in the plan; both cost a coder stop.
+- Agent files: reviewers repeatedly caught player-facing or Doxygen sentences made false outside the plan's file list; briefing the coder to grep for them up front removed that class after part 1.
+- Tools: worktree removal inside the sandbox leaves busy mount points and `.git/worktrees/` entries (O2); a `git` command run from such a leftover directory works on a broken index, so check `git rev-parse --show-toplevel` before staging.
+- Tools: the hand-back channel refused a second report from a resumed coder once; the `.handover/*-report.md` fallback covered it.
