@@ -710,6 +710,7 @@ cc_test(
         ":entity_effects",
         ":entity_visual_tuning",
         ":faction_style",
+        ":hemisphere_mesh",
         ":helmet_style_mesh",
         ":mail_pattern",
         ":thruster_root",
