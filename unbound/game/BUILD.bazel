@@ -439,6 +439,17 @@ cc_library(
     deps = [":game_mode"],
 )
 
+cc_test(
+    name = "offered_modes_test",
+    srcs = ["offered_modes_test.cc"],
+    deps = [
+        ":game_mode",
+        ":offered_modes",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "suit_cap",
     hdrs = ["suit_cap.hpp"],
