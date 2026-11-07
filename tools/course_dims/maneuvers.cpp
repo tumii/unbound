@@ -50,7 +50,8 @@ Sample sampleOf(GameServer const& server) {
                       v.y.numerical_value_in(mm / s),
                       v.z.numerical_value_in(mm / s),
                       agent.live.body.ski_locked,
-                      agent.live.grapple.phase == GrapplePhase::k_attached};
+                      agent.live.grapple.phase == GrapplePhase::k_attached,
+                      static_cast<std::int32_t>(agent.live.vitals.armor)};
     }
     return Sample{};
 }
