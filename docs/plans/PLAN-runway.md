@@ -6,6 +6,31 @@ The planner's ranking of `docs/backlog/` for the next planning sessions. It is n
 
 ## Run report
 
+- **Sessions 11-06/07 (with the developer): the damage model series ("push part + yield", one contact rule).**
+  - Merged: parts 1, 2, 3a-3d, 4a (contact probe), 4b1 (surfaces, crashes and round bounces by contact; `86a99e0`, kernel hash `0xb3dac865516e2a2f`) and 5 (melee yields).
+  - 4b3 (ski approach field) merged at `22a10a0`, hash unchanged, mergeable at first review. Its probe rows matched round 7.
+  - 4b2 merged at `63a0570` (hash unchanged; 614 unit + 2 smoke tests green). **The series is complete; no damage-model plan is pending.**
+  - Nit from 4b2: the comments "well below" / "between 0.3 and 0.6 of `surfaceLethalClosingSpeed`" beside the literal scenario speeds 37.1 and 39.75 m/s (rubber and force-damage tests) are true today (0.41, 0.44), but no assertion checks them. Fold an assertion into the next plan touching those tests.
+  - The probe results (`tools/course_dims/probe_results/part4.txt`, rounds 1-7) exist only on the probe branch. The orchestrator should archive them, for example in a `docs/reports/` entry, before deleting the branch.
+  - Reviewer notes on 4b3, for later plans:
+    - The field's step 1 takes the nearest surface, so a wall beside a floor landing can take the field for a tick. This is in P-MOV-26 as an observation; if play shows it, the follow-up is choosing the surface along the path instead.
+    - Lesson: step-level test figures in a test contract (15 ± 0.1 m/s, ≤ 1 hp, > 90 % speed, 2 % at 90°, 1 m/s tick-phase spread) were plan literals, not header promises. Put such figures into a header's `\detail`, or phrase them as relations.
+    - Lesson: name the tutorial or course cases a physics plan must keep green in the test contract, and say where a measured quantity is read (e.g. "closing speed at the first sample within 600 mm").
+  - The decisions, probe rounds 1-7 and lessons are in `PLAN-damage-model-handover.md` until the orchestrator retires it.
+  - Small points left (none planned):
+    0. `PLAN-damage-model-1-blasts.md`'s remaining follow-ups (the file is trimmed to them):
+       - rename `Explosion::explosive_damage` to a yield name (one small plan, pair low; touches `//unbound/common:weapon`, about 900 dependents, so keep it a step of its own);
+       - the developer's deviation file for the impulse payload;
+       - the conc'd flag drop distance item.
+    1. Info page JSON key `hit_impulse` (`tools/info_stats/info_stats.cpp`, read by `make_info_page.py` as the "force" column): rename it, because it now carries the nominal contact push (`nominalDirectHitImpulse`). Small and cosmetic; plan it on request (pair low).
+    2. Developer, by hand: a deviation file for `guidance/unbound - weapons - public summary.csv`'s kinetic row ("half damage, same knockback"), which the push-plus-yield model no longer follows.
+    3. Orchestrator housekeeping:
+       - archive the probe results, then delete the probe branch `worktree-agent-a64e02b4157daf43d`;
+       - move the open follow-ups of `PLAN-damage-model-handover.md` and the trimmed `PLAN-damage-model-1-blasts.md` into issues or the backlog, then delete both files;
+       - file the reviewer nits: `melee_table_test` `SpeedLanceSwingsExactlyAsTheBlade` still says "same Melee"; 4a's test-contract relations, which are recorded as lessons in the handover.
+    4. 4b3 merged with its tests green. Whether a test pins the 1 m/s tick-phase spread is not confirmed; if a later change trips it, adjust the bound, not the rule.
+    5. Issue `low-26-10-01-09`: only its dash-overcharge item is open, and it is unrelated to the damage model. Developer: "Overcharge is coupled to dash, naturally". Close it on his word, or fold it into the collision tuning draft below.
+  - After that: playtesting. P-WPN-63 to 66 cover blasts, round masses, direct hits and melee; P-MOV-24 to 26 cover explosive jumps, landings and crashes, and the ski field. They decide the tuning of κ, the yields, the field's 400°/s and its 2 m depth.
 - **Session 11-05 (with the developer): `fix-muzzle-and-aim-line.md` planned as four plans.**
   - Part 1, `PLAN-muzzle-origin.md`, **merged** (`895d995`; kernel hash now `0x4178274220f46938`).
     - Fires, projectile throws and flag throws launch from the tick-start pose (`tickStartLaunchBasis`).
@@ -130,7 +155,9 @@ For the orchestrator, on the developer's word (not yet done on `main`):
 For the developer by hand:
 
 - `configs/tester2.server.cfg` line 17 `shockwave_damage_percent = 0` (removed key; gitignored file).
-- Move the collision-tuning draft into `docs/backlog/`. It absorbs 26-10-01-09; delete that issue and its link in `physics/impact_damage.hpp` when its plan lands. `playtest-findings-11-04.md`'s dash item ("dash for light/med too weak") belongs with it. The text:
+- Move the collision-tuning draft into `docs/backlog/`.
+  - Partly superseded by the damage model series: part 4 decided one contact rule for agent-agent and agent-surface contacts, with a 15 m/s dead zone and a dash into a wall paying the contact demand. What is left of the draft is the dash strength and the dash overcharge.
+  - It absorbs 26-10-01-09; delete that issue and its link (after 4b2: `physics/vitals_step.hpp`) when its plan lands. `playtest-findings-11-04.md`'s dash item ("dash for light/med too weak") belongs with it. The text:
 
   ```markdown
   # Collision tuning: player/player, player/ground, dash
