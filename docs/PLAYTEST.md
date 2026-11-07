@@ -833,6 +833,13 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - with `game_mode = control` written by hand into the active server config and the page reloaded, the dropdown shows `control` selected, and Save keeps it;
   - in game (Esc menu, config, server section), the `game_mode` combo lists the same six and previews `control` while it is set.
   - Wrong: control, roughball or slice_wars offered; a hand-set hidden mode replaced on save.
+- P-MOD-59 Chat mode lists: `./play --host`, map `drop`, `game_mode = duel`.
+  - `/mode` shows roam, duel, shootout, ffa, tdm, ctf;
+  - `/force mode roughball` answers "no mode matches 'roughball'";
+  - `/vote drop control` answers "no mode matches 'control'";
+  - `/force mode tdm` switches.
+  - Then restart with `game_mode = control` in the server config: `/mode` answers "mode: control; modes: roam, duel, ...".
+  - Wrong: a hidden mode listed or accepted; the running hidden mode not named.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.

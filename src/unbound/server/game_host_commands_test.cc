@@ -458,6 +458,7 @@ TEST(GameHostCommandsTest, APendingBotSpawnCountsAgainstTheCap) {
     EXPECT_EQ(replies[0].text, "bot limit is 32 (32 present)");
 }
 
+// ISSUE 26-11-07-01 Slice-wars map fact untested while slice wars is hidden
 TEST(GameHostCommandsTest, SessionFactsReachTheParser) {
     Rig rig(egoWorld());
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
