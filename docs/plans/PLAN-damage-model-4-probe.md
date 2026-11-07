@@ -1,6 +1,6 @@
 # PLAN-damage-model-4-probe: throwaway branch measuring the part 4 contact rule
 
-Status: ready (runs only after `PLAN-damage-model-4a-contact-probe.md` has landed)
+Status: done (measured on branch `worktree-agent-a64e02b4157daf43d`, results `tools/course_dims/probe_results/part4.txt` there; branch kept until plan 4b is ready)
 Pair: normal
 Backlog source: the damage model series decided with the developer (`PLAN-damage-model-handover.md`, part 4). Developer: "Yes, do the extra (a and b)"; "everything goes contact rule".
 Concept sources: none beyond the handover's part 4 rule.
