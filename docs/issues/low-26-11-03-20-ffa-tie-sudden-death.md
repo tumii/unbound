@@ -1,4 +1,4 @@
-# Arena tie at the kill limit goes to sudden death
+# FFA tie at the kill limit goes to sudden death
 
 Area: rules, server
 Where: `src/unbound/rules/match.cpp` (`advanceClock`, the teamless `k_kills` score-limit end; `killLimitWinner`), `src/unbound/server/game_server.cpp` (`tick`, the teamless k_match_end subject); CTF's timed sudden death in `rules/overtime.hpp` is the existing precedent
