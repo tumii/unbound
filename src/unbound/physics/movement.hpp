@@ -12,7 +12,7 @@ namespace unbound {
 // dispatcher: pick the mode, call its function, add the universal
 // forces (gravity, air drag) and impulses (jump, dash, jet) on top, then
 // hand the result to the contact/collision constraints
-// (ResolveImpactVelocity, ResolveWallImpact, the slice projection). This
+// (resolveContactVelocity, the slice projection). This
 // "forces are computed per-mode, constraints are resolved afterward and
 // uniformly" split is also what makes these functions reusable later for
 // non-player actors (projectiles, vehicles) that need the same

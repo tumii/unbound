@@ -290,15 +290,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         }
         return rubberBounce(v, n);
     };
-    auto const bounced = [&](Vec3<Speed> const& v, Vec3<double> const& n, bool wall) {
+    auto const bounced = [&](Vec3<Speed> const& v, Vec3<double> const& n) {
         if (shockwave) {
             Speed const into = v.x * n.x + v.y * n.y + v.z * n.z;
             if (into >= 0.0 * mm / s) return v;
             return v - n * (into * 2.0);
         }
         if (std::optional<Vec3<Speed>> const rubber = rubber_response(v, n)) return *rubber;
-        return wall ? resolveWallImpact(v, n, physics.restitution)
-                    : resolveImpactVelocity(v, n, physics.restitution);
+        return resolveContactVelocity(v, n, physics.restitution);
     };
 
     Vec3<Length> const prev_pos = toLengthVec(prev.live.position);
@@ -400,7 +399,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             note_contact_normal(wall_normal);
             if (should_bounce) {
                 note_into_face(wall_normal);
-                new_v = bounced(new_v, wall_normal, true);
+                new_v = bounced(new_v, wall_normal);
             }
         }
     }
@@ -436,7 +435,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             note_contact_normal(push.normal);
             if (should_bounce) {
                 note_into_face(push.normal);
-                new_v = bounced(new_v, push.normal, true);
+                new_v = bounced(new_v, push.normal);
             }
         }
     }
@@ -470,7 +469,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
                                                 -lateral_y.numerical_value_in(mm) / lateral_mm,
                                                 0.0};
                 note_into_face(pinch_normal);
-                new_v = bounced(new_v, pinch_normal, true);
+                new_v = bounced(new_v, pinch_normal);
             }
         }
     }
@@ -514,7 +513,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         note_contact_normal(crossing.plane.normal);
         if (should_bounce) {
             note_into_face(crossing.plane.normal);
-            new_v = bounced(new_v, crossing.plane.normal, false);
+            new_v = bounced(new_v, crossing.plane.normal);
         }
     }
     if (contact.ground && new_pos.z < contact.ground->height_mm + radius) {
@@ -529,7 +528,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         note_contact_normal(crossing.plane.normal);
         if (should_bounce) {
             note_into_face(crossing.plane.normal);
-            new_v = bounced(new_v, crossing.plane.normal, false);
+            new_v = bounced(new_v, crossing.plane.normal);
         }
     }
 
@@ -566,11 +565,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             note_contact_normal(n);
             if (!should_bounce) return;
             note_into_face(n);
-            if (std::abs(n.z) < k_structure_wall_max_normal_z) {
-                new_v = bounced(new_v, n, true);
-            } else {
-                new_v = bounced(new_v, n, false);
-            }
+            new_v = bounced(new_v, n);
         };
 
         double hit_t = 0.0;

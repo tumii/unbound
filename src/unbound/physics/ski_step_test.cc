@@ -753,6 +753,26 @@ TEST(AttachWorkTest, PositiveOnALockedTickThatCarvesAndZeroOnTheTickTheLockEnds)
     }
 }
 
+// The contacts' removed_normal_speed is a term of the attach work: on the first locked tick, two
+// drives that both reach the wall differ in attach work by their difference in closing speed
+// (mm/s), the other terms staying close. Both speeds carry the body across the layer gap in a tick.
+TEST(AttachWorkTest, AFasterDriveIntoTheWallAddsItsClosingSpeed) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        auto first_tick = [&](std::int64_t into_mm_s) {
+            PlayerState start = besideWall(suit, layerMm(), 15.0);
+            start.live.body.velocity.x = into_mm_s * mm / s;
+            WorldStepper stepper{map, start};
+            PlayerState const s = stepper.once(skiAttach(k_yaw_py));
+            EXPECT_TRUE(s.live.body.ski_locked) << suit::name(suit);
+            return static_cast<double>(s.live.body.attach_work_mm_s);
+        };
+        double const slow = first_tick(14000);
+        double const fast = first_tick(18000);
+        EXPECT_NEAR(fast - slow, 4000.0, 400.0) << suit::name(suit) << " " << slow << " " << fast;
+    }
+}
+
 // --- Upward kept ---
 
 TEST(SkiStepTest, LockedMovingUpTheFaceKeepsItsUpwardSpeedButForGravity) {
