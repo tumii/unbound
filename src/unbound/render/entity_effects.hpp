@@ -18,6 +18,7 @@
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/faction_style.hpp"
@@ -502,6 +503,54 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   colour. From state alone, so a joined client draws a remote lance and its rings identically.
 void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor player_color);
+
+/// \brief The projector shell's palette: four copies of `effect`'s rgb at
+///   `k_buckler_projector_alpha`. Pure.
+[[nodiscard]] std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect);
+
+/// \brief The dome's palette seen from outside: four copies of `effect`'s rgb at
+///   `k_buckler_dome_alpha * open`.
+/// \pre `open` in [0, 1]. Pure.
+[[nodiscard]] std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open);
+
+/// \brief The first-person dome's palette: tone `i` is `effect`'s rgb at
+///   `k_buckler_view_dome_alphas[i] * open`.
+/// \pre `open` in [0, 1].
+/// \detail For `open > 0` the alphas strictly increase with the tone (clear at the view centre,
+///   strongest toward the edges), and at `open == 1` the largest stays below
+///   `bucklerDomePalette(effect, 1)`'s. Pure.
+[[nodiscard]] std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open);
+
+/// \brief `state`'s projector shell over its raised left fist: with `S =
+///   bucklerProjectorShell(state, humanArmPoses(state, aim, now, motion, presentation).left,
+///   now)` (animation/buckler_pose.hpp), nothing when it is `nullopt`, else
+///   `addTranslucentHemisphere(S.center, S.pole, S.radius (mm),
+///   bucklerProjectorPalette(effect_color), glowForAlpha(k_glow_buckler,
+///   k_buckler_projector_alpha))`. Grows over the setup with the shell's radius. From state alone,
+///   so a joined client draws a remote buckler identically.
+void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
+                         unbound::PlayerState const& state,
+                         unbound::AgentPresentation const& presentation, unbound::TickPoint now,
+                         unbound::WeaponAim const& aim, SDL_FColor effect_color,
+                         unbound::BodyMotion const& motion);
+
+/// \brief `state`'s dome as others see it: with `D = bucklerDomeShell(state, now)`, nothing when
+///   it is `nullopt`, else `addTranslucentHemisphere(D.center, D.pole, D.radius (mm),
+///   bucklerDomePalette(effect_color, D.open), glowForAlpha(k_glow_buckler, k_buckler_dome_alpha),
+///   k_glow_rim_exponent)`: the half the block covers, fading in over the setup, its edge glowing.
+void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::PlayerState const& state, unbound::TickPoint now,
+                    SDL_FColor effect_color);
+
+/// \brief `state`'s dome as seen from inside its own head (the ego in first person, or a spectator
+///   following it in first person): with `D = bucklerDomeShell(state, now)`, nothing when it is
+///   `nullopt`, else `addTranslucentHemisphere(camera.position, cameraBasis(camera).forward,
+///   D.radius (mm), bucklerViewDomePalette(effect_color, D.open))`, no glow and no rim. Centred on
+///   the camera, so its pole is the crosshair and its rim is never on screen at any field of view
+///   the game allows.
+void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
+                        unbound::PlayerState const& state, unbound::TickPoint now,
+                        unbound::render3d::Camera3D const& camera, SDL_FColor effect_color);
 
 /// \brief One tutorial booth item, by `render/course_prop.hpp`'s coursePropFigure(prop):
 ///   - k_suit: suitCapsule of that suit as a translucent vertical cylinder of the capsule's

@@ -2838,6 +2838,7 @@ cc_library(
         "//src/unbound/animation:baton_parts",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:buckler_pose",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:forearm_mount",
         "//src/unbound/animation:gripper",
