@@ -1809,6 +1809,22 @@ cc_test(
 )
 
 cc_test(
+    name = "action_gate_test",
+    srcs = ["action_gate_test.cc"],
+    deps = [
+        ":sim",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "melee_step_test",
     srcs = ["melee_step_test.cc"],
     deps = [
