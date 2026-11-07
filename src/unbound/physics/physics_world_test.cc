@@ -30,6 +30,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/armor_hit.hpp"
+#include "unbound/game/contact.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/shield.hpp"
@@ -4369,7 +4370,7 @@ PlayerState agentAt(suit::SuitType suit_type, double feet_x_mm) {
 
 }  // namespace
 
-// A crash takes the documented impactHitpoints off armor, with no suit reduction.
+// A crash takes the contact rule's demand off armor, with no suit reduction.
 TEST(ResolveAgentCollisionsTest, ACrashRemovesImpactHitpointsUnreducedForEverySuit) {
     auto const second = s;
     for (suit::SuitType const s : k_every_suit) {
@@ -4386,10 +4387,11 @@ TEST(ResolveAgentCollisionsTest, ACrashRemovesImpactHitpointsUnreducedForEverySu
         b.live.vitals.shield = 100;
         std::vector<PlayerState> agents = {a, b};
         KilogramF64 const mass = suit::describe(s).mass;
-        MomentumF64 const impulse =
-            crashImpulse(Vec3<Speed>{a.live.body.velocity}, mass, Vec3<Speed>{b.live.body.velocity},
-                         mass, Vec3<double>{-1.0, 0.0, 0.0}, k_impact_bounce_fraction);
-        std::int32_t const demand = impactHitpoints(mass, impulse);
+        Speed const closing =
+            -dot(Vec3<Speed>{a.live.body.velocity} - Vec3<Speed>{b.live.body.velocity},
+                 Vec3<double>{-1.0, 0.0, 0.0});
+        std::int32_t const demand = contactArmorHitpoints(
+            contactHitpoints(reducedMass(mass, mass), k_impact_bounce_fraction, closing));
         ASSERT_GT(demand, reductionOf(s)) << suit::name(s);
 
         std::vector<DamageEvent> damage;
@@ -4556,6 +4558,32 @@ TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
                 // The exchange still happens.
                 EXPECT_LT(agents[0].live.body.velocity.x, before[0].live.body.velocity.x);
                 EXPECT_GT(agents[1].live.body.velocity.x, before[1].live.body.velocity.x);
+            }
+        }
+    }
+}
+
+TEST(ResolveAgentCollisionsTest, MixedSuitsBothLoseTheReducedMassContactDemand) {
+    for (suit::SuitType sa : k_crash_suits) {
+        for (suit::SuitType sb : k_crash_suits) {
+            for (double const closing_mm_s : {30'000.0, 60'000.0}) {
+                std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing_mm_s),
+                                                   crashAgent(sb, 300.0, 2, 0.0)};
+                std::vector<PlayerState> const before = agents;
+                std::int32_t const demand = contactArmorHitpoints(
+                    contactHitpoints(reducedMass(massOf(sa), massOf(sb)), k_impact_bounce_fraction,
+                                     closing_mm_s / 1000.0 * m / s));
+                ASSERT_GT(demand, 0);
+                std::vector<DamageEvent> damage;
+                resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+                EXPECT_EQ(before[0].live.vitals.armor - agents[0].live.vitals.armor, demand)
+                    << suit::name(sa) << " " << suit::name(sb) << " " << closing_mm_s;
+                EXPECT_EQ(before[1].live.vitals.armor - agents[1].live.vitals.armor, demand)
+                    << suit::name(sa) << " " << suit::name(sb) << " " << closing_mm_s;
+                if (massOf(sa) < massOf(sb)) {
+                    EXPECT_GT(armorFractionLost(before[0], agents[0]),
+                              armorFractionLost(before[1], agents[1]));
+                }
             }
         }
     }

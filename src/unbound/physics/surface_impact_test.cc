@@ -21,9 +21,9 @@
 #include "unbound/state/rules.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
-// The step()/stepWorld surface-impact contract (landing rule), driven through stepWorld on the
+// The step()/stepWorld surface-impact contract (the contact rule), driven through stepWorld on the
 // testing/map_fixtures.hpp builders. Relations only: no hitpoint amount is pinned, and
-// k_landing_lethal_speed and k_jump_impulse appear only as multiples.
+// surfaceLethalClosingSpeed and k_jump_impulse appear only as multiples.
 namespace unbound {
 namespace {
 
@@ -187,7 +187,10 @@ void expectEnvironmentEventsMatch(suit::SuitType suit, ImpactRun const& run) {
     EXPECT_EQ(total, suit::describe(suit).armor - armor);
 }
 
-double fatalDropMs() { return 1.3 * k_landing_lethal_speed.numerical_value_in(m / s); }
+double fatalDropMs() {
+    return 1.3 * surfaceLethalClosingSpeed(suit::SuitType::k_light, k_impact_bounce_fraction)
+                     .numerical_value_in(m / s);
+}
 
 // --- Acceptance 1 ---
 

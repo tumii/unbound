@@ -13,6 +13,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/contact.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
@@ -20,7 +21,7 @@
 
 // resolveLandingVelocity / resolveLandingWallVelocity against their
 // Doxygen, and step()'s landing relations through stepWorld on flatFloor.
-// No post-landing speed or hitpoint amount is pinned; k_landing_lethal_speed appears only as a
+// No post-landing speed or hitpoint amount is pinned; surfaceLethalClosingSpeed appears only as a
 // multiple.
 namespace unbound {
 namespace {
@@ -179,6 +180,106 @@ TEST(ResolveLandingWallVelocityTest, HorizontalPartFollowsTheLandingRule) {
     }
 }
 
+// --- resolveContactVelocity ---
+
+Speed normalPart(Vec3<Speed> const& v, Vec3<double> const& n) { return dot(v, n); }
+
+Vec3<Speed> tangentialPart(Vec3<Speed> const& v, Vec3<double> const& n) {
+    Speed const vn = dot(v, n);
+    return v - Vec3<Speed>{n.x * vn, n.y * vn, n.z * vn};
+}
+
+constexpr auto k_cv_tol = 1e-9 * m / s;
+
+void expectSameVelocity(Vec3<Speed> const& want, Vec3<Speed> const& got) {
+    EXPECT_QUANTITY_EQ(want.x, got.x);
+    EXPECT_QUANTITY_EQ(want.y, got.y);
+    EXPECT_QUANTITY_EQ(want.z, got.z);
+}
+
+TEST(ResolveContactVelocityTest, MovingAwayOrTangentialIsUnchangedExactly) {
+    for (Frame const& f : frames()) {
+        for (double const e : {0.0, 0.3, 1.0}) {
+            Vec3<Speed> const away = approach(f.n, f.t, -0.4, 20.0);
+            expectSameVelocity(away, resolveContactVelocity(away, f.n, e));
+            Vec3<Speed> const along = approach(f.n, f.t, 0.0, 20.0);
+            expectSameVelocity(along, resolveContactVelocity(along, f.n, e));
+        }
+    }
+}
+
+TEST(ResolveContactVelocityTest, ZeroVelocityIsUnchanged) {
+    for (Frame const& f : frames()) {
+        expectSameVelocity(vel(0, 0, 0), resolveContactVelocity(vel(0, 0, 0), f.n, 0.5));
+    }
+}
+
+TEST(ResolveContactVelocityTest, ApproachKeepsTheTangentAndReturnsRestitutionTimesClosing) {
+    for (Frame const& f : frames()) {
+        for (double const e : {0.0, 0.05, 0.5, 1.0}) {
+            for (double const sin_a : {0.1, 0.5, 0.9}) {
+                Vec3<Speed> const v = approach(f.n, f.t, sin_a, 40.0);
+                Speed const w = -normalPart(v, f.n);
+                Vec3<Speed> const r = resolveContactVelocity(v, f.n, e);
+                EXPECT_QUANTITY_NEAR(e * w, normalPart(r, f.n), k_cv_tol) << e << " " << sin_a;
+                Vec3<Speed> const tv = tangentialPart(v, f.n);
+                Vec3<Speed> const tr = tangentialPart(r, f.n);
+                EXPECT_QUANTITY_NEAR(tv.x, tr.x, k_cv_tol);
+                EXPECT_QUANTITY_NEAR(tv.y, tr.y, k_cv_tol);
+                EXPECT_QUANTITY_NEAR(tv.z, tr.z, k_cv_tol);
+                EXPECT_LE(squared(r), squared(v) + relTol(squared(v)));
+            }
+        }
+    }
+}
+
+TEST(ResolveContactVelocityTest, HeadOnReturnsTheNormalTimesRestitutionTimesClosing) {
+    for (Frame const& f : frames()) {
+        for (double const e : {0.0, 0.05, 1.0}) {
+            Vec3<Speed> const r = resolveContactVelocity(approach(f.n, f.t, 1.0, 30.0), f.n, e);
+            EXPECT_QUANTITY_NEAR(f.n.x * e * 30.0 * m / s, r.x, k_cv_tol);
+            EXPECT_QUANTITY_NEAR(f.n.y * e * 30.0 * m / s, r.y, k_cv_tol);
+            EXPECT_QUANTITY_NEAR(f.n.z * e * 30.0 * m / s, r.z, k_cv_tol);
+        }
+    }
+}
+
+TEST(ResolveContactVelocityTest, ZeroRestitutionLeavesNoNormalPart) {
+    for (Frame const& f : frames()) {
+        Vec3<Speed> const r = resolveContactVelocity(approach(f.n, f.t, 0.6, 25.0), f.n, 0.0);
+        EXPECT_QUANTITY_NEAR(0.0 * m / s, normalPart(r, f.n), k_cv_tol);
+    }
+}
+
+TEST(ResolveContactVelocityTest, FullRestitutionMirrorsAndKeepsTheSpeed) {
+    for (Frame const& f : frames()) {
+        Vec3<Speed> const v = approach(f.n, f.t, 0.6, 25.0);
+        Vec3<Speed> const r = resolveContactVelocity(v, f.n, 1.0);
+        EXPECT_QUANTITY_NEAR(squared(v), squared(r), relTol(squared(v)));
+        EXPECT_QUANTITY_NEAR(-normalPart(v, f.n), normalPart(r, f.n), k_cv_tol);
+    }
+}
+
+TEST(ResolveContactVelocityTest, HorizontalNormalLeavesZExactlyUnchanged) {
+    double const r2 = std::numbers::sqrt2 / 2.0;
+    for (Vec3<double> const n : {Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{r2, -r2, 0.0}}) {
+        for (double const e : {0.0, 0.05, 1.0}) {
+            Vec3<Speed> const v = vel(-12.0, 9.0, -37.25);
+            EXPECT_QUANTITY_EQ(v.z, resolveContactVelocity(v, n, e).z);
+        }
+    }
+}
+
+TEST(ResolveContactVelocityTest, ClosingSpeedOfOneMillimetrePerSecondEitherSideOfZero) {
+    Vec3<double> const up{0.0, 0.0, 1.0};
+    Vec3<Speed> const away = vel(3.0, 0.0, 0.001);
+    expectSameVelocity(away, resolveContactVelocity(away, up, 0.5));
+    Vec3<Speed> const into = vel(3.0, 0.0, -0.001);
+    Vec3<Speed> const r = resolveContactVelocity(into, up, 0.5);
+    EXPECT_QUANTITY_EQ(into.x, r.x);
+    EXPECT_QUANTITY_NEAR(0.0005 * m / s, r.z, k_cv_tol);
+}
+
 // --- step() through stepWorld on flatFloor ---
 
 PlayerState bodyAt(suit::SuitType suit, double x_mm, double z_mm, double vx, double vz) {
@@ -215,7 +316,10 @@ double armorShareLost(PlayerState const& body, int ticks = 10) {
     return 1.0;
 }
 
-double lethalMs() { return k_landing_lethal_speed.numerical_value_in(m / s); }
+double lethalMs() {
+    return surfaceLethalClosingSpeed(suit::SuitType::k_light, k_impact_bounce_fraction)
+        .numerical_value_in(m / s);
+}
 
 // Lands at `speed` and approach angle `deg` from the horizontal on flat ground.
 double landingShare(suit::SuitType suit, double speed, double deg) {
@@ -244,9 +348,107 @@ TEST(LandingStepTest, StraightLandingJustAboveLethalSpeedEmptiesTheArmor) {
     }
 }
 
-TEST(LandingStepTest, ShallowLandingAtSixtyCostsLessThanTwoPercent) {
+// The contact demand of the normal closing speed, read as the body's velocity at the end of the
+// tick before the contact tick plus that tick's gravity. The slack is 1 hp plus the demand of
+// 0.01 m/s of closing speed: an empirical margin for the contact tick's drag and the mm/s rounding
+// at this landing (narrowest for the heavy, by about 0.3 hp), not a bound the header states.
+TEST(LandingStepTest, ThirtyDegreeLandingAtSixtyCostsTheDemandOfItsNormalClosingSpeed) {
     for (suit::SuitType t : k_suits) {
-        EXPECT_LT(landingShare(t, 60.0, 30.0), 0.02) << static_cast<int>(t);
+        double const a = 30.0 * std::numbers::pi / 180.0;
+        PlayerState const body = bodyAt(t, -3000.0, 100.0, 60.0 * std::cos(a), -60.0 * std::sin(a));
+        KilogramF64 const mass = suit::describe(t).mass;
+        Speed const closing = 60.0 * std::sin(a) * m / s + k_gravity * k_physics_tick;
+        double const demand = contactHitpoints(mass, k_impact_bounce_fraction, closing);
+        double const slack = 1.0 + contactHitpoints(mass, k_impact_bounce_fraction,
+                                                    k_contact_safe_speed + 0.01 * m / s);
+        double const lost = armorShareLost(body) * suit::describe(t).armor;
+        EXPECT_NEAR(lost, demand, slack) << static_cast<int>(t);
+    }
+}
+
+// A head-on drop from 2 m: the armor lost on the contact tick, and the closing speed measured from
+// the body's velocity at the end of the tick before plus the contact tick's gravity.
+struct HeadOnLanding {
+    std::int32_t lost = 0;
+    Speed closing{};
+    bool landed = false;
+};
+
+HeadOnLanding headOnLanding(suit::SuitType suit, double speed) {
+    WorldState world;
+    world.agents = {bodyAt(suit, 0.0, 2000.0, 0.0, -speed)};
+    GameMap const map = flatFloor();
+    HeadOnLanding out;
+    for (int t = 0; t < 64; ++t) {
+        PlayerState const before = world.agents.at(0);
+        WorldInput input;
+        input.agent_inputs.push_back(PlayerInputState{});
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        if (world.agents.empty()) {
+            out.landed = true;
+            out.lost = before.live.vitals.armor;
+            out.closing = -Speed{before.live.body.velocity.z} + k_gravity * k_physics_tick;
+            return out;
+        }
+        PlayerState const& after = world.agents.at(0);
+        if (after.live.body.velocity.z >= 0 * mm / s) {
+            out.landed = true;
+            out.lost = before.live.vitals.armor - after.live.vitals.armor;
+            out.closing = -Speed{before.live.body.velocity.z} + k_gravity * k_physics_tick;
+            return out;
+        }
+    }
+    return out;
+}
+
+TEST(LandingStepTest, HeadOnLandingLosesTheRoundedContactDemandOfItsClosingSpeed) {
+    for (suit::SuitType t : k_suits) {
+        KilogramF64 const mass = suit::describe(t).mass;
+        for (double const share : {0.3, 0.6, 0.9}) {
+            HeadOnLanding const l = headOnLanding(t, share * lethalMs());
+            ASSERT_TRUE(l.landed) << static_cast<int>(t) << " " << share;
+            std::int32_t const expected =
+                contactArmorHitpoints(contactHitpoints(mass, k_impact_bounce_fraction, l.closing));
+            // The contact tick's air drag only lowers the closing speed; 0.25 m/s is a margin over
+            // one tick of drag at these speeds (about 0.1 m/s for a light at 0.9 x lethal).
+            std::int32_t const with_drag = contactArmorHitpoints(
+                contactHitpoints(mass, k_impact_bounce_fraction, l.closing - 0.25 * m / s));
+            ASSERT_GT(with_drag, 0);
+            EXPECT_LE(l.lost, expected + 1) << static_cast<int>(t) << " " << share;
+            EXPECT_GE(l.lost, with_drag - 1) << static_cast<int>(t) << " " << share;
+        }
+    }
+}
+
+TEST(LandingStepTest, StraightLandingJustBelowLethalSpeedLeavesArmor) {
+    for (suit::SuitType t : k_suits) {
+        double const lost = landingShare(t, 0.99 * lethalMs(), 90.0);
+        EXPECT_GT(lost, 0.0) << static_cast<int>(t);
+        EXPECT_LT(lost, 1.0) << static_cast<int>(t);
+    }
+}
+
+TEST(LandingStepTest, LandingClosingAtOrBelowTheSafeSpeedCostsNothing) {
+    // The start speed plus one tick of gravity stays below the safe closing speed.
+    double const below =
+        (k_contact_safe_speed - k_gravity * k_physics_tick).numerical_value_in(m / s);
+    for (suit::SuitType t : k_suits) {
+        for (double const speed : {0.5 * below, below - 0.01}) {
+            EXPECT_DOUBLE_EQ(landingShare(t, speed, 90.0), 0.0) << static_cast<int>(t) << speed;
+            EXPECT_DOUBLE_EQ(landingShare(t, speed, 45.0), 0.0) << static_cast<int>(t) << speed;
+        }
+    }
+}
+
+TEST(LandingStepTest, EverySuitLosesTheSameArmorShareHeadOnWithinOnePercent) {
+    for (double const share : {0.4, 0.8}) {
+        double const light = landingShare(suit::SuitType::k_light, share * lethalMs(), 90.0);
+        ASSERT_GT(light, 0.0);
+        for (suit::SuitType t : k_suits) {
+            EXPECT_NEAR(landingShare(t, share * lethalMs(), 90.0), light, 0.01)
+                << static_cast<int>(t) << " " << share;
+        }
     }
 }
 

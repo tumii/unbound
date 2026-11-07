@@ -293,6 +293,47 @@ TEST(StepProjectileTest, WallBounceMatchesRestitution) {
     FAIL() << "ball never bounced off the wall";
 }
 
+// A twin of `state` stepped once well clear of every surface: the velocity the contact saw.
+ProjectileState freeTwinStep(ProjectileState state, Millimeters lift_mm) {
+    state.live.position.z += lift_mm * mm;
+    state.live.prev_position = state.live.position;
+    return stepProjectile(state, makeFlatGroundMap(), tickFromNanos(0));
+}
+
+TEST(StepProjectileTest, ObliqueGroundBounceKeepsHorizontalAndScalesVerticalByRestitution) {
+    GameMap const map = makeFlatGroundMap();
+    TestBall const ball;
+    ProjectileState state;
+    state.live.position = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm,
+        static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm + 20 * mm};
+    state.live.prev_position = state.live.position;
+    state.live.velocity = Vec3<ExactSpeed>{4000 * mm / s, -1500 * mm / s, -8000 * mm / s};
+
+    ProjectileState const bounced = stepProjectile(state, map, tickFromNanos(0));
+    ProjectileState const free = freeTwinStep(state, 20'000);
+    ASSERT_GT(bounced.live.velocity.z, 0 * mm / s) << "setup: must bounce this tick";
+    EXPECT_EQ(free.live.velocity.x, bounced.live.velocity.x);
+    EXPECT_EQ(free.live.velocity.y, bounced.live.velocity.y);
+    double const incoming = static_cast<double>(free.live.velocity.z.numerical_value_in(mm / s));
+    double const out = static_cast<double>(bounced.live.velocity.z.numerical_value_in(mm / s));
+    EXPECT_NEAR(-ball.restitution() * incoming, out, 2.0);
+}
+
+TEST(StepProjectileTest, WallBounceLeavesTheVerticalSpeedUnchanged) {
+    GameMap map = makeFlatGroundMap();
+    map.structures.push_back(wallBox(60'500, 0, 3000, 500, 2000, 3000));  // face at x=60000mm
+    ProjectileState state;
+    state.live.position = Vec3Point<ExactLength>{59'950 * mm, 0 * mm, 3000 * mm};
+    state.live.prev_position = state.live.position;
+    state.live.velocity = Vec3<ExactSpeed>{9000 * mm / s, 0 * mm / s, 2500 * mm / s};
+
+    ProjectileState const bounced = stepProjectile(state, map, tickFromNanos(0));
+    ProjectileState const free = stepProjectile(state, makeFlatGroundMap(), tickFromNanos(0));
+    ASSERT_LT(bounced.live.velocity.x, 0 * mm / s) << "setup: must bounce this tick";
+    EXPECT_QUANTITY_NEAR(free.live.velocity.z, bounced.live.velocity.z, 1 * mm / s);
+}
+
 // --- stepProjectile: a frustum and a sphere are structures like a box ---
 
 namespace {

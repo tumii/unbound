@@ -33,6 +33,7 @@
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/armor_hit.hpp"
+#include "unbound/game/contact.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
@@ -116,6 +117,13 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel) {
     Speed const v_along = dot(Vec3<Speed>{vel->x, vel->y, 0.0 * mm / s}, slice_dir);
     vel->x = slice_dir.x * v_along;
     vel->y = slice_dir.y * v_along;
+}
+
+Vec3<Speed> resolveContactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
+                                   double restitution) {
+    Speed const w = -dot(velocity, normal);
+    if (w <= 0.0 * (m / s)) return velocity;
+    return velocity + normal * (w * (1.0 + restitution));
 }
 
 Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal) {
@@ -257,16 +265,14 @@ bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tic
     return false;
 }
 
-/// \brief Applies the crash damage `target` takes from `other` for the crash impulse `impulse`:
-///   nothing unless `damageLands(other, target)`; otherwise `applyArmorDamage(target,
-///   impactHitpoints(suit::describe(target).mass, impulse), now)`, and when that removed
-///   hitpoints, the hurt direction toward `other`'s capsule centre and a `k_collision` DamageEvent
-///   credited to `other`.
-void applyCrashDamage(PlayerState& target, PlayerState const& other, MomentumF64 impulse,
+/// \brief Applies the crash damage `target` takes from `other`, the armor hitpoints `hitpoints`:
+///   nothing unless `damageLands(other, target)`; otherwise `applyArmorDamage(target, hitpoints,
+///   now)`, and when that removed hitpoints, the hurt direction toward `other`'s capsule centre
+///   and a `k_collision` DamageEvent credited to `other`.
+void applyCrashDamage(PlayerState& target, PlayerState const& other, std::int32_t hitpoints,
                       TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     if (!damageLands(other.spawn.agent_id, other.spawn.team_id, target, friendly_fire)) return;
-    std::int32_t const removed = applyArmorDamage(
-        target, impactHitpoints(suit::describe(target.spawn.suit_type).mass, impulse), now);
+    std::int32_t const removed = applyArmorDamage(target, hitpoints, now);
     if (removed <= 0) return;
     Length const half_target = suitCapsule(target.spawn.suit_type).heightMm() * 0.5;
     Length const half_other = suitCapsule(other.spawn.suit_type).heightMm() * 0.5;
@@ -356,8 +362,9 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 
             Vec3<Speed> velocity_a{a.live.body.velocity};
             Vec3<Speed> velocity_b{b.live.body.velocity};
-            MomentumF64 const crash = crashImpulse(velocity_a, mass_a, velocity_b, mass_b, normal,
-                                                   k_impact_bounce_fraction);
+            Speed const closing = -dot(velocity_a - velocity_b, normal);
+            std::int32_t const crash = contactArmorHitpoints(game::contactHitpoints(
+                game::reducedMass(mass_a, mass_b), k_impact_bounce_fraction, closing));
             resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
                                  k_impact_bounce_fraction);
             a.live.body.velocity = toExactSpeedVec(velocity_a);
@@ -644,8 +651,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     new_v = flagCarryLoad(prev, prev_v, new_v, gravity_carried);
 
     BodyContacts const contacts =
-        resolveBodyContacts(start_feet, new_v, volume, support.contact.face, now, map, constraint,
-                            solids, rubber_patches);
+        resolveBodyContacts(start_feet, new_v, volume, suit_row.mass, support.contact.face, now,
+                            map, constraint, solids, rubber_patches);
     Vec3<Length> new_pos = contacts.feet;
     new_v = contacts.velocity;
 
@@ -743,8 +750,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.body.skiing = skiing_out;
     out.live.body.ski_heading = toStoredNormal(ski_heading);
     out.live.body.ski_locked = ski_locked_out;
-    double const impact_dv_mm_s = std::sqrt(
-        std::max(0.0, contacts.removed_speed_squared.numerical_value_in(mm * mm / (s * s))));
+    double const impact_dv_mm_s = contacts.removed_normal_speed.numerical_value_in(mm / s);
     out.live.body.attach_work_mm_s =
         ski_locked_out ? static_cast<std::uint16_t>(std::min<long long>(
                              65'535, std::llround(edge_dv_mm_s + layer_dv_mm_s + impact_dv_mm_s)))
@@ -864,8 +870,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     output.throw_released = arm.releases;
     output.grapple_launched = arm.launches_grapple;
     output.melee_committed = melee.commits;
-    output.impact_hitpoints =
-        held ? 0 : landingHitpoints(suit_row.armor, contacts.removed_speed_squared);
+    output.impact_hitpoints = held ? 0 : contactArmorHitpoints(contacts.impact_demand);
     return AgentStep{std::move(out), output, debug, presentation};
 }
 

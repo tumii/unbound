@@ -324,13 +324,14 @@ struct ContactRule {
 ///   runtime lookup (weapon::describe et al.), because a std::vector<ProjectileState> can hold a
 ///   live mix of every weapon at once (fire a chaingun burst, then switch to grenades -- both
 ///   coexist). A runtime table lookup per element per tick, not virtual/inheritance dispatch (no
-///   vtable). The ball's own ground/wall bounce reuses ResolveImpactVelocity/ResolveWallImpact --
-///   the same formulas the suit's landing uses -- just parameterized with the projectile's own
-///   restitution. Whether a contact bounces, sticks or despawns is `contactRule(prev, now)`'s alone
-///   (see the per-motion rules below). Doesn't know about other projectiles or the agents; that's
-///   resolved separately, once per tick, across every body at once -- see
-///   resolveProjectileCollisions (also where proximity detonation and agent contact live, since
-///   only that function has the agents available).
+///   vtable). The ball's own ground/wall bounce reuses resolveContactVelocity -- the same
+///   contact rule the suit's surface contacts use -- just parameterized with the projectile's own
+///   restitution, and applied to the velocity after this tick's gravity and air drag. Whether a
+///   contact bounces, sticks or despawns is `contactRule(prev, now)`'s alone (see the per-motion
+///   rules below). Doesn't know about other projectiles or the agents; that's resolved separately,
+///   once per tick, across every body at once -- see resolveProjectileCollisions (also where
+///   proximity detonation and agent contact live, since only that function has the agents
+///   available).
 /// \detail A ground/ceiling hit (the terrain/layer face classifyVolumeContact reports, as opposed
 ///   to a map-edge wall, a region boundary or a free-standing structure -- each of those already
 ///   solves its own crossing point in closed form or by its own swept test) does NOT just clamp the
@@ -373,8 +374,10 @@ struct ContactRule {
 ///     weapon's `weapon::Fuse::fuse_after_impact` (0 without a `Fuse`) unless a countdown was
 ///     already running, which then continues unchanged; `should_despawn` iff the resulting
 ///     countdown is 0; `stuck_this_tick` is set iff no countdown was running (every other result,
-///     every non-free motion included, clears it). Else if `rule.bounces`, it reflects off the
-///     surface at its body's restitution and stays live. Else `should_despawn` is set. A
+///     every non-free motion included, clears it). Else if `rule.bounces`, its velocity becomes
+///     `resolveContactVelocity(v, n, restitution)` of its body, with `v` the velocity after this
+///     tick's gravity and air drag (and any earlier contact this tick) and `n` the contact's
+///     outward normal, and it stays live. Else `should_despawn` is set. A
 ///     `rule.lands` round (it also bounces) whose contacts this tick include a floor-facing one --
 ///     outward normal z `>= k_walk_support_cos`: a terrain/layer ground face, a structure or
 ///     deployable top -- or the containment backstop (a round whose settled centre is inside

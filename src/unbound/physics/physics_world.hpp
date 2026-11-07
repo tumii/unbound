@@ -190,8 +190,10 @@ struct AgentStep {
 ///   from the very tick an agent becomes overcharged, one tick sooner than these prev-based gates.
 ///   Contacts: `resolveBodyContacts` (body_contacts.hpp) integrates the position and
 ///   resolves the play area, region boundaries, structures and deployables, the pinch, ceiling
-///   and ground and the slice; `AgentStepOutput::impact_hitpoints = landingHitpoints(suit armor,
-///   removed_speed_squared)` (physics/impact_damage.hpp; 0 on a held tick). step() never touches
+///   and ground and the slice; `AgentStepOutput::impact_hitpoints =
+///   contactArmorHitpoints(contacts.impact_demand)` (physics/impact_damage.hpp; 0 on a held
+///   tick), the suit's mass being the body's. While ski-locked, the contacts' share of
+///   `attach_work_mm_s` is their `removed_normal_speed` in mm/s. step() never touches
 ///   armor itself: stepWorld applies the demand. Wrist laser: after `look.laser_on` and
 ///   `look.large_laser_off` are set, `out.look.laser_warmup_ns = nextLaserWarmup(out, now,
 ///   k_physics_tick_ns)` with `out`'s warm-up still `prev.live.look.laser_warmup_ns`
@@ -232,9 +234,9 @@ struct AgentStep {
 ///      (`classifyFaceSupport`); `grounded` = feet within k_ground_epsilon_mm of the end-of-tick
 ///      bearing ground, or that structure contact, or `skiTickEnd`'s `bears`.
 ///      `attach_work_mm_s` = on a tick that ends `ski_locked`, round(`skiHold`'s
-///      `edge_change_mm_s` + |layer acceleration| x tick while effectively skiing + sqrt(max(0,
-///      speed squared removed by this tick's wall and impact resolution))) in mm/s, saturated at
-///      65535 (the lock assist excluded); 0 otherwise, and 0 on a held step. Never read by step().
+///      `edge_change_mm_s` + |layer acceleration| x tick while effectively skiing + the
+///      contacts' `removed_normal_speed`) in mm/s, saturated at 65535 (the lock assist excluded); 0
+///      otherwise, and 0 on a held step. Never read by step().
 ///   13. Energy: `stepEnergy`, after step 12, with `skiHold`'s `assist_applied` and
 ///      `assist_wanted` of step 9.
 ///   14. Presentation flags (of the sample, `AgentStep::presentation`): `ski_preparing` =
@@ -274,21 +276,34 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
                std::uint8_t live_owned_placed_count = 0,
                std::span<RubberPatch const> rubber_patches = {});
 
+/// \brief The contact rule's velocity response of a body meeting a fixed surface (infinite mass)
+///   with unit outward normal `normal` and restitution `restitution`: with
+///   `w = -dot(velocity, normal)`, `velocity` unchanged when `w <= 0`, else
+///   `velocity + normal * (1 + restitution) * w`.
+/// \pre `normal` is a unit vector; `0 <= restitution <= 1`. Violated: undefined.
+/// \detail The tangential part (velocity minus its normal part) is unchanged; the result's normal
+///   part is `restitution * w` away from the surface. `|result| <= |velocity|`. A horizontal
+///   normal leaves `velocity.z` unchanged. Equals the velocity `resolveBodyCollision` gives a body
+///   against an infinitely heavy one. Agents use it for every surface contact
+///   (resolveBodyContacts, restitution `k_impact_bounce_fraction`), rounds for every terrain and
+///   structure bounce (restitution = their body's). Pure.
+[[nodiscard]] Vec3<Speed> resolveContactVelocity(Vec3<Speed> const& velocity,
+                                                 Vec3<double> const& normal, double restitution);
+
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the
 ///   existing tangential motion, and dissipation, weighted by impact angle.
-/// \detail Projectiles use it; agents in step() use resolveLandingVelocity instead
-///. The two-arg overload applies the near-flat "barely bounces,
-///   mostly redirects/dissipates" restitution `k_impact_bounce_fraction` (a physics-private tuning
-///   value in constants.hpp); the three-arg form takes an explicit `bounce_fraction` so bodies
-///   with their own restitution (e.g. a bouncy projectile) reuse the exact same formula -- see
-///   resolveBodyCollision (collision.hpp) for the different, *mass-aware* formula used when the
-///   other side of the impact is a second moving body instead of static terrain. No-op if velocity
-///   isn't actually moving into the surface.
-///   Two overloads, not a default argument: the two-arg form's default bounce_fraction
-///   (k_impact_bounce_fraction) is a physics-private tuning value that lives in constants.hpp, and
-///   this header must not include constants.hpp (every tuning knob edit would otherwise rebuild
-///   every :types consumer) -- see physics_world.cpp for where the two-arg form sources it.
+/// \detail Not called by the simulation. The two-arg overload applies the near-flat "barely
+///   bounces, mostly redirects/dissipates" restitution `k_impact_bounce_fraction` (a
+///   physics-private tuning value in constants.hpp); the three-arg form takes an explicit
+///   `bounce_fraction` so bodies with their own restitution (e.g. a bouncy projectile) reuse the
+///   exact same formula -- see resolveBodyCollision (collision.hpp) for the different, *mass-aware*
+///   formula used when the other side of the impact is a second moving body instead of static
+///   terrain. No-op if velocity isn't actually moving into the surface. Two overloads, not a
+///   default argument: the two-arg form's default bounce_fraction (k_impact_bounce_fraction) is a
+///   physics-private tuning value that lives in constants.hpp, and this header must not include
+///   constants.hpp (every tuning knob edit would otherwise rebuild every :types consumer) -- see
+///   physics_world.cpp for where the two-arg form sources it.
 Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal);
 Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
                                   double bounce_fraction);
@@ -300,8 +315,7 @@ Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> cons
 ///   horizontal impact energy into fall speed (the bug behind "sticks to the wall instead of
 ///   falling"). This excludes z from the redistribution entirely and restores it untouched.
 ///   Restitution overloads mirror resolveImpactVelocity's, including the reason it's two overloads
-///   rather than a default argument. Projectiles use it; agents in step() use
-///   resolveLandingWallVelocity instead.
+///   rather than a default argument. Not called by the simulation.
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal);
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
                               double bounce_fraction);
@@ -320,8 +334,8 @@ Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& w
 ///   keeps the tangential direction and nearly all of the speed; a head-on approach (`s == 1`)
 ///   keeps only the bounce, along `normal`; a zero velocity stays zero. Unlike
 ///   resolveImpactVelocity there is no energy split between redirection and dissipation: the
-///   whole velocity keeps the share `landingKeptEnergyFraction(s)` of its energy. `step()` uses
-///   it for every agent contact; projectiles keep resolveImpactVelocity. Pure.
+///   whole velocity keeps the share `landingKeptEnergyFraction(s)` of its energy. Not called by
+///   the simulation. Pure.
 Vec3<Speed> resolveLandingVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal);
 
 /// \brief resolveLandingVelocity on the horizontal part `(velocity.x, velocity.y, 0)` against
@@ -329,7 +343,8 @@ Vec3<Speed> resolveLandingVelocity(Vec3<Speed> const& velocity, Vec3<double> con
 ///   the fall).
 /// \pre `wall_normal` is a unit vector with `z == 0`.
 /// \detail The approach sine, the kept energy share and the bounce are those of the horizontal
-///   part alone, so the vertical speed neither feeds nor takes from them. Pure.
+///   part alone, so the vertical speed neither feeds nor takes from them. Not called by the
+///   simulation. Pure.
 Vec3<Speed> resolveLandingWallVelocity(Vec3<Speed> const& velocity,
                                        Vec3<double> const& wall_normal);
 
@@ -430,22 +445,21 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
 ///   poses are handled normally, anything else is skipped -- so a pair that touched at tick start
 ///   and is separating is never snapped back. A contacted pair is then pushed apart along the
 ///   contact normal by inverse mass (the lighter body yields more). For a contacted pair,
-///   `J = crashImpulse(v_a, m_a, v_b, m_b, n, k_impact_bounce_fraction)` is taken from the
-///   pre-exchange velocities (the same J for both bodies), then the velocities are exchanged by
-///   `resolveBodyCollision` (restitution `k_impact_bounce_fraction`; momentum
-///   along the normal conserved). Each side X hit by the other side O then, only when
-///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
-///   impactHitpoints(suit::describe(X.suit_type).mass, J), now)` (a before b); when that removed
+///   w = −dot(v_a − v_b, n) from the pre-exchange velocities; then the velocities are exchanged
+///   by `resolveBodyCollision` (restitution `k_impact_bounce_fraction`; momentum along the normal
+///   conserved). Each side X hit by O, when `damageLands(O.agent_id, O.team_id, X,
+///   friendly_fire)`, takes `applyArmorDamage(X,
+///   contactArmorHitpoints(contactHitpoints(reducedMass(m_a, m_b), k_impact_bounce_fraction, w)),
+///   now)` (a before b). Both bodies demand the same hitpoints, so the lighter loses the larger
+///   share of its armor. Nothing below `k_contact_safe_speed`. When that removed
 ///   > 0 hitpoints, `DamageEvent{O.agent_id, X.agent_id, removed, X.position, X.velocity (after
 ///   the exchange), DamageSource::k_collision}` with `source_yaw = damageYawToward(` the vector
 ///   from X's capsule centre toward O's`)` is appended to `*damage_out`. The
 ///   physical exchange happens whether or not damage lands (friendly fire off between teammates:
 ///   they bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
-///   (`applyArmorDamage`'s rule). A body X demands nothing while `J <= m_X ·
-///   k_impact_safe_speed`, so the lighter body of a pair never demands fewer hitpoints than the
-///   heavier, and a pair separating or at relative rest demands nothing. Positions are nudged
-///   directly here; step()'s projectOntoSlice re-snaps any tiny off-slice drift on the following
-///   tick. Pure over its arguments.
+///   (`applyArmorDamage`'s rule). A pair separating or at relative rest demands nothing.
+///   Positions are nudged directly here; step()'s projectOntoSlice re-snaps any tiny off-slice
+///   drift on the following tick. Pure over its arguments.
 /// \todo ISSUE 26-09-23-00 resolveAgentCollisions: touching swap and dead-body window
 void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,
