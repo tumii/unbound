@@ -33,6 +33,23 @@ inline constexpr float k_core_dome_glow_share = 1.0f;
 constexpr float k_shield_shell_alpha = 0.3f;
 constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled about capsule center
 
+/// \brief The buckler dome's alpha seen from outside, at full setup.
+inline constexpr float k_buckler_dome_alpha = 0.12f;
+/// \brief The first-person buckler dome's alpha per tone band, from the view centre to the edge.
+inline constexpr std::array<float, 4> k_buckler_view_dome_alphas{0.02f, 0.04f, 0.07f, 0.11f};
+static_assert(k_buckler_view_dome_alphas[0] < k_buckler_view_dome_alphas[1] &&
+                  k_buckler_view_dome_alphas[1] < k_buckler_view_dome_alphas[2] &&
+                  k_buckler_view_dome_alphas[2] < k_buckler_view_dome_alphas[3],
+              "the first-person dome grows stronger toward the screen edges");
+static_assert(k_buckler_view_dome_alphas[3] < k_buckler_dome_alpha,
+              "the dome is fainter from inside than from outside");
+/// \brief The buckler projector shell's alpha.
+inline constexpr float k_buckler_projector_alpha = 0.45f;
+/// \brief The alpha of the buckler dome's half disc in the 2D view, at full setup.
+inline constexpr float k_buckler_dome_2d_alpha = 0.18f;
+/// \brief The alpha of the buckler projector's half disc in the 2D view.
+inline constexpr float k_buckler_projector_2d_alpha = 0.5f;
+
 // Overcharge indicator: render::k_overcharge_color's own rgb (the single colour source, shared with
 // the HUD overlay), at a NEAR-OPAQUE alpha of its own -- deliberately NOT k_shield_shell_alpha's
 // 0.3 (at that alpha, blended over a coloured body with the shield's own always-on blue shell often
