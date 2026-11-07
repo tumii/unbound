@@ -82,3 +82,19 @@ MERGED 196ac50, 611 unit + 2 smoke tests green; kernel hash 0x180f6c0f73991707.
 - worktree and branch: branch deleted; worktree removal incomplete (O2); journals deleted.
 
 Nits: a formatter-broken Doxygen line in `damage.hpp` (`k_penetration_factor` brief); the first commit of the branch may not build the whole tree and steps 2 and 3 were red in between; a bouncy shock grenade hitting an agent unarmed is untested.
+
+### PLAN-damage-model-3c-drop-hit-impulse
+
+The weapons table no longer carries the design hit impulse; the ex-tip invariant now checks both directions (ex-tip rows exactly the exploding rows with a yield) after a contract-gap round that did not count against the budget; stale comments naming the field are gone. No behaviour change, kernel hash unchanged. Low pair; mergeable at the first review.
+
+MERGED 40e3b93, 612 unit + 2 smoke tests green; kernel hash unchanged (0x180f6c0f73991707).
+
+- STATUS: unchanged: no behaviour change.
+- issues: unchanged: nothing deferred.
+- PLAYTEST: unchanged: nothing visible.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added, moved or deleted.
+- plan file: deleted.
+- worktree and branch: branch deleted, worktree removed (leftover directory, O2); journals deleted.
+
+Nit: `tools/info_stats` still emits the JSON key `hit_impulse`, now carrying `nominalDirectHitImpulse` (told the planner).
