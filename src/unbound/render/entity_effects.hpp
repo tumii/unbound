@@ -514,20 +514,31 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 [[nodiscard]] std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open);
 
 /// \brief The first-person dome's palette: tone `i` is `effect`'s rgb at
-///   `k_buckler_view_dome_alphas[i] * open`.
+///   `k_buckler_view_dome_alphas[i] * open`, the ramp anchors `bucklerViewDomeBandAlpha` reads.
 /// \pre `open` in [0, 1].
 /// \detail For `open > 0` the alphas strictly increase with the tone (clear at the view centre,
 ///   strongest toward the edges), and at `open == 1` the largest stays below
 ///   `bucklerDomePalette(effect, 1)`'s. Pure.
 [[nodiscard]] std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open);
 
+/// \brief The first-person dome's alpha on ring band `band` of the hemisphere mesh
+///   (render/hemisphere_mesh.hpp): the piecewise-linear ramp through `(0, 0)`, `(15,
+///   palette[0].a)`, `(30, palette[1].a)`, `(45, palette[2].a)` and `(60, palette[3].a)` (degrees
+///   from the pole, alpha), held at `palette[3].a` beyond 60, evaluated at the band's mid angle
+///   `k_hemisphere_ring_step_deg * (band + 1/2)`. Pure.
+/// \pre `0 <= band < k_hemisphere_ring_bands`.
+/// \detail With the alphas of `bucklerViewDomePalette(effect, open)` for `open > 0` it is positive,
+///   strictly increasing in `band` up to the band holding 60 degrees and constant from there, and
+///   consecutive bands differ by at most a third of the largest step between two anchors.
+[[nodiscard]] float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band);
+
 /// \brief `state`'s projector shell over its raised left fist: with `S =
 ///   bucklerProjectorShell(state, humanArmPoses(state, aim, now, motion, presentation).left,
 ///   now)` (animation/buckler_pose.hpp), nothing when it is `nullopt`, else
 ///   `addTranslucentHemisphere(S.center, S.pole, S.radius (mm),
-///   bucklerProjectorPalette(effect_color), glowForAlpha(k_glow_buckler,
-///   k_buckler_projector_alpha))`. Grows over the setup with the shell's radius. From state alone,
-///   so a joined client draws a remote buckler identically.
+///   bucklerProjectorPalette(effect_color))`, without glow: a tinted bubble the fist shows
+///   through. Grows over the setup with the shell's radius. From state alone, so a joined client
+///   draws a remote buckler identically.
 void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
                          unbound::PlayerState const& state,
                          unbound::AgentPresentation const& presentation, unbound::TickPoint now,
@@ -536,18 +547,21 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief `state`'s dome as others see it: with `D = bucklerDomeShell(state, now)`, nothing when
 ///   it is `nullopt`, else `addTranslucentHemisphere(D.center, D.pole, D.radius (mm),
-///   bucklerDomePalette(effect_color, D.open), glowForAlpha(k_glow_buckler, k_buckler_dome_alpha),
-///   k_glow_rim_exponent)`: the half the block covers, fading in over the setup, its edge glowing.
+///   bucklerDomePalette(effect_color, D.open), k_glow_peak_buckler_rim / k_buckler_dome_alpha,
+///   k_glow_buckler_rim_exponent)`: the half the block covers, fading in over the setup, a thin
+///   unbloomed rim glowing at its edge.
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::TickPoint now,
                     SDL_FColor effect_color);
 
 /// \brief `state`'s dome as seen from inside its own head (the ego in first person, or a spectator
 ///   following it in first person): with `D = bucklerDomeShell(state, now)`, nothing when it is
-///   `nullopt`, else `addTranslucentHemisphere(camera.position, cameraBasis(camera).forward,
-///   D.radius (mm), bucklerViewDomePalette(effect_color, D.open))`, no glow and no rim. Centred on
-///   the camera, so its pole is the crosshair and its rim is never on screen at any field of view
-///   the game allows.
+///   `nullopt`, else for every ring band `k` of the hemisphere mesh
+///   `addTranslucentHemisphereBand(camera.position, cameraBasis(camera).forward, D.radius (mm), k,
+///   effect_color's rgb at bucklerViewDomeBandAlpha(bucklerViewDomePalette(effect_color, D.open),
+///   k))`: unlit, no glow, a smooth ramp from clear at the crosshair to a faint tint toward the
+///   screen edges. Centred on the camera, so its pole is the crosshair and its rim is never on
+///   screen at any field of view the game allows.
 void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::TickPoint now,
                         unbound::render3d::Camera3D const& camera, SDL_FColor effect_color);

@@ -35,7 +35,8 @@ constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled abo
 
 /// \brief The buckler dome's alpha seen from outside, at full setup.
 inline constexpr float k_buckler_dome_alpha = 0.12f;
-/// \brief The first-person buckler dome's alpha per tone band, from the view centre to the edge.
+/// \brief The first-person buckler dome's alpha at 15, 30, 45 and 60 degrees from the view
+///   centre: the anchors of the ramp `bucklerViewDomeBandAlpha` draws (0 at the centre).
 inline constexpr std::array<float, 4> k_buckler_view_dome_alphas{0.02f, 0.04f, 0.07f, 0.11f};
 static_assert(k_buckler_view_dome_alphas[0] < k_buckler_view_dome_alphas[1] &&
                   k_buckler_view_dome_alphas[1] < k_buckler_view_dome_alphas[2] &&
@@ -43,8 +44,9 @@ static_assert(k_buckler_view_dome_alphas[0] < k_buckler_view_dome_alphas[1] &&
               "the first-person dome grows stronger toward the screen edges");
 static_assert(k_buckler_view_dome_alphas[3] < k_buckler_dome_alpha,
               "the dome is fainter from inside than from outside");
-/// \brief The buckler projector shell's alpha.
-inline constexpr float k_buckler_projector_alpha = 0.45f;
+/// \brief The buckler projector shell's alpha: a tinted bubble the fist and the world show
+///   through (drawn without glow).
+inline constexpr float k_buckler_projector_alpha = 0.3f;
 /// \brief The alpha of the buckler dome's half disc in the 2D view, at full setup.
 inline constexpr float k_buckler_dome_2d_alpha = 0.18f;
 /// \brief The alpha of the buckler projector's half disc in the 2D view.

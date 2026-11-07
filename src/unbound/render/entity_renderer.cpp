@@ -568,10 +568,7 @@ void EntityRenderer::addTranslucentHemisphere(Vec3 const& center_mm, Vec3 const&
                                               float rim_exponent) {
     if (radius_mm <= 0.0) return;
     if (std::ranges::none_of(palette, [](SDL_FColor const& c) { return c.a > 0.0f; })) return;
-    Vec3 const helper = std::abs(pole.z) < 0.9 ? Vec3{0.0, 0.0, 1.0} : Vec3{1.0, 0.0, 0.0};
-    Vec3 const e1 = normalized(cross(helper, pole));
-    Vec3 const e2 = cross(pole, e1);
-    Mat4 const model = basisModel(e1 * radius_mm, e2 * radius_mm, pole * radius_mm, center_mm);
+    Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
     addDraw(&m_ghost_shell, m_hemisphere_mesh, model, model, palette[0], glow);
     PendingDraw& draw = m_ghost_shell.back();
     for (std::size_t tone = 0; tone < palette.size(); ++tone) {
@@ -581,6 +578,27 @@ void EntityRenderer::addTranslucentHemisphere(Vec3 const& center_mm, Vec3 const&
         draw.palette[tone * 4 + 3] = palette[tone].a;
     }
     applyRimFalloff(&draw, center_mm, rim_exponent);
+}
+
+void EntityRenderer::addTranslucentHemisphereBand(Vec3 const& center_mm, Vec3 const& pole,
+                                                  double radius_mm, int band,
+                                                  SDL_FColor const& color) {
+    if (band < 0 || band >= k_hemisphere_ring_bands) return;
+    if (radius_mm <= 0.0 || !(color.a > 0.0f)) return;
+    HemisphereIndexRange const indices = hemisphereRingBand(band);
+    MeshRange mesh = m_hemisphere_mesh;
+    mesh.first_index += indices.first;
+    mesh.num_indices = indices.count;
+    Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
+    addDraw(&m_ghost_shell, mesh, model, model, color, 0.0f);
+    m_ghost_shell.back().lighting = k_unlit_entity_lighting;
+}
+
+Mat4 EntityRenderer::hemisphereModel(Vec3 const& center_mm, Vec3 const& pole, double radius_mm) {
+    Vec3 const helper = std::abs(pole.z) < 0.9 ? Vec3{0.0, 0.0, 1.0} : Vec3{1.0, 0.0, 0.0};
+    Vec3 const e1 = normalized(cross(helper, pole));
+    Vec3 const e2 = cross(pole, e1);
+    return basisModel(e1 * radius_mm, e2 * radius_mm, pole * radius_mm, center_mm);
 }
 
 void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,

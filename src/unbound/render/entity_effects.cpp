@@ -32,6 +32,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
+#include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
@@ -669,6 +670,23 @@ std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open)
     return tonePalette(effect, alphas);
 }
 
+float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band) {
+    double const step = unbound::render3d::k_hemisphere_ring_step_deg;
+    double const theta = step * (static_cast<double>(band) + 0.5);
+    double const anchor_step = 15.0;
+    double previous = 0.0;
+    for (std::size_t i = 0; i < palette.size(); ++i) {
+        double const end = anchor_step * static_cast<double>(i + 1);
+        double const alpha = palette[i].a;
+        if (theta < end) {
+            double const t = (theta - (end - anchor_step)) / anchor_step;
+            return static_cast<float>(previous + ((alpha - previous) * t));
+        }
+        previous = alpha;
+    }
+    return palette.back().a;
+}
+
 void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
                          unbound::PlayerState const& state,
                          unbound::AgentPresentation const& presentation, unbound::TickPoint now,
@@ -678,8 +696,7 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
     std::optional<unbound::BucklerShell> const shell = unbound::bucklerProjectorShell(
         state, unbound::humanArmPoses(state, aim, now, motion, presentation).left, now);
     if (!shell.has_value()) return;
-    addBucklerShell(entity_renderer, *shell, bucklerProjectorPalette(effect_color),
-                    glowForAlpha(k_glow_buckler, k_buckler_projector_alpha), 0.0f);
+    addBucklerShell(entity_renderer, *shell, bucklerProjectorPalette(effect_color), 0.0f, 0.0f);
 }
 
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
@@ -688,7 +705,7 @@ void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
     std::optional<unbound::BucklerShell> const shell = unbound::bucklerDomeShell(state, now);
     if (!shell.has_value()) return;
     addBucklerShell(entity_renderer, *shell, bucklerDomePalette(effect_color, shell->open),
-                    glowForAlpha(k_glow_buckler, k_buckler_dome_alpha), k_glow_rim_exponent);
+                    k_glow_peak_buckler_rim / k_buckler_dome_alpha, k_glow_buckler_rim_exponent);
 }
 
 void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
@@ -696,10 +713,15 @@ void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::render3d::Camera3D const& camera, SDL_FColor effect_color) {
     std::optional<unbound::BucklerShell> const shell = unbound::bucklerDomeShell(state, now);
     if (!shell.has_value()) return;
-    entity_renderer.addTranslucentHemisphere(camera.position,
-                                             unbound::render3d::cameraBasis(camera).forward,
-                                             shell->radius.numerical_value_in(unbound::mm),
-                                             bucklerViewDomePalette(effect_color, shell->open));
+    std::array<SDL_FColor, 4> const palette = bucklerViewDomePalette(effect_color, shell->open);
+    unbound::render3d::Vec3 const forward = unbound::render3d::cameraBasis(camera).forward;
+    double const radius_mm = shell->radius.numerical_value_in(unbound::mm);
+    for (int band = 0; band < unbound::render3d::k_hemisphere_ring_bands; ++band) {
+        SDL_FColor color = effect_color;
+        color.a = bucklerViewDomeBandAlpha(palette, band);
+        entity_renderer.addTranslucentHemisphereBand(camera.position, forward, radius_mm, band,
+                                                     color);
+    }
 }
 
 void addCourseProp(unbound::render3d::EntityRenderer& entity_renderer,

@@ -226,6 +226,19 @@ class EntityRenderer {
                                   std::array<SDL_FColor, 4> const& palette, float glow = 0.0f,
                                   float rim_exponent = 0.0f);
 
+    /// \brief Submits one ring band of the hemisphere of `addTranslucentHemisphere` (same
+    ///   placement, same ghost-shell list): only the triangles of `hemisphereRingBand(band)`
+    ///   (render/hemisphere_mesh.hpp; band 0 the cap around the pole, band `k` the strip from `5k`
+    ///   to `5k + 5` degrees from it), every fragment in `color` whatever its tone, unlit
+    ///   (`k_unlit_entity_lighting`, so every facet shows exactly `color`), with no glow. Drawing
+    ///   every band at an alpha that changes a little from band to band gives a ramp with no
+    ///   visible edge.
+    /// \pre `pole` unit.
+    /// \detail `band` outside `[0, k_hemisphere_ring_bands)`, `radius_mm <= 0` or `color.a <= 0`
+    ///   draws nothing.
+    void addTranslucentHemisphereBand(Vec3 const& center_mm, Vec3 const& pole, double radius_mm,
+                                      int band, SDL_FColor const& color);
+
     /// \brief Submits an OPAQUE oriented box (weapon models).
     /// \detail `forward`/`right`/`up` are an orthonormal basis (unit length; EITHER handedness is
     ///   accepted -- kinematics/weapon_pose.hpp's held pose is legitimately left-handed for some
@@ -468,6 +481,11 @@ class EntityRenderer {
     ///   `rim_exponent`. Leaves it zero (uniform glow) when `rim_exponent <= 0` or the camera sits
     ///   at `center_mm`.
     void applyRimFalloff(PendingDraw* draw, Vec3 const& center_mm, float rim_exponent) const;
+
+    /// \brief The model matrix of the unit hemisphere scaled by `radius_mm` about `center_mm`,
+    ///   its pole along `pole` (unit): a right-handed basis, so the mesh keeps its winding.
+    [[nodiscard]] static Mat4 hemisphereModel(Vec3 const& center_mm, Vec3 const& pole,
+                                              double radius_mm);
 
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;
