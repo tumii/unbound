@@ -1,4 +1,4 @@
-Next: D4, O1
+Next: D6, O3
 
 # Damage model series (unattended)
 
@@ -9,8 +9,13 @@ Plans: `PLAN-damage-model-1-blasts` first; later parts as the developer marks th
 - D1 Plans of the series run strictly in sequence (each re-pins the kernel hash and builds on the previous part's constants), no second lane.
 - D2 Part 1 changes balance values only; nothing a player sees changes shape (the loadout panel's numbers follow the tables), so it runs without an art critic. Its visible checks are P-WPN-63 and P-MOV-24.
 - D3 `PLAN-damage-model-1-blasts.md` is trimmed to its "Out of scope / follow-ups" section with `Status: done` instead of deleted: part 2 and the planner handover cite it. Delete it when every part exists as a plan.
+- D4 3b: under the contact rule an off-axis direct hit deals less than the TTK table's nominal head-on hit (up to 4 hp; impaler L needs one more bolt on a medium in `weapon_ttk_sim_test`, which aimed from the muzzle at the capsule centre). Decided: the test aims head-on (the table stays the head-on nominal figure); no closing-speed factor in the model.
+- D5 3b: a heavier target raises the reduced mass, so a disc L direct hit on a heavy deals 1 hp over the light-based nominal figure (the plan accepts up to 3 hp). Decided: `weapon_ttk_sim_test`'s per-hit upper bound is the row's demand against the actual target (`directHitDemand` with the target's mass), the lower bound stays the nominal figure; exploding rows keep the capsule-centre aim (their blast check assumes full falloff).
 
 ## Open points
+
+- O1 Decide (issue `low-26-11-07-00`): the ball launcher's nominal direct hit (info page force column, rating, loadout per-hit and knockback) is a stopping hit, but a ball always bounces off agents (real push about (1 + e) times, damage `bounceContactHitpoints`).
+- O2 Leftover worktree directories and their `.git/worktrees/` entries (parts 1, 2 and 3b of this run and four older ones) could not be deleted inside the sandbox ("Device or resource busy"); git still lists none of them as live except the 3b one. Run `git worktree prune` and remove the empty `.claude/worktrees/agent-*` directories outside the sandbox.
 
 ## Plans
 
@@ -61,3 +66,19 @@ MERGED 3e6cc14, 610 unit + 2 smoke tests green; kernel hash unchanged (0x7a0520d
 - worktree and branch: removed; journals deleted.
 
 Nits (passed to the planner): AC4 "no change under physics" contradicted the plan's own physics cross-check test; the one-shot bound and the yield-row list are pinned by the plan, not by a header.
+
+### PLAN-damage-model-3b-direct-hits
+
+Every direct hit is now the two-body contact rule (reduced mass, normal closing speed, 15 m/s dead zone) plus the row's yield, and pushes the target by the contact impulse; bounces use the body's restitution, shock rounds add their shock to the contact; rating, TTK and info page read the nominal hit on a light at rest. Two coder stops on `weapon_ttk_sim_test` were settled by D4 and D5; one test round closed the reviewer's should-fix (the shock "adds, not replaces" rule had no effective test) and removed duplicate tests, judged by the orchestrator without a second review. Closes the shuriken L one-shot decision (`high-26-11-03-02`): no direct hit one-shots a fresh light below 150 m/s closing speed.
+
+MERGED 196ac50, 611 unit + 2 smoke tests green; kernel hash 0x180f6c0f73991707.
+
+- STATUS: touched: Current versions (kernel hash), Simulation core (direct hits by contact plus yield; only melee keeps the penetration factor).
+- issues: touched: `high-26-11-03-02` deleted (code link removed by the coder); `low-26-11-07-00` filed with its link in `game/direct_hit.hpp` (O1).
+- PLAYTEST: touched: P-WPN-65 added; the shuriken line in the balance step points to it.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `direct_hit.hpp` entry.
+- plan file: deleted.
+- worktree and branch: branch deleted; worktree removal incomplete (O2); journals deleted.
+
+Nits: a formatter-broken Doxygen line in `damage.hpp` (`k_penetration_factor` brief); the first commit of the branch may not build the whole tree and steps 2 and 3 were red in between; a bouncy shock grenade hitting an agent unarmed is untested.
