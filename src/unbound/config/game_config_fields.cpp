@@ -270,7 +270,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 42> k_advanced_keys = {
+constexpr std::array<std::string_view, 43> k_advanced_keys = {
     "tutorial_completed",
     "auto_close_spawn_screen",
     "spectator_fly_speed_mps",
@@ -313,6 +313,7 @@ constexpr std::array<std::string_view, 42> k_advanced_keys = {
     "color_enemy_effect_percent",
     "color_enemy_projectile",
     "color_enemy_projectile_percent",
+    "server_clamp",
 };
 
 /// \brief Whether `key` is one of the advanced keys listed above.
