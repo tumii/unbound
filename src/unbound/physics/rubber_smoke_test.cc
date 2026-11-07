@@ -114,7 +114,8 @@ void expectOneRubberBurst(Burst const& b) {
     }
 }
 
-Speed fallSpeed() { return 0.7 * k_landing_lethal_speed; }
+// A hard landing, well below `surfaceLethalClosingSpeed`.
+Speed fallSpeed() { return 37.1 * m / s; }
 
 // Drops agent k_dropped 100 mm above `floor_point` at fallSpeed() into `w` and steps until its
 // first upward velocity; returns whether it rebounded at no less than its drop speed minus two

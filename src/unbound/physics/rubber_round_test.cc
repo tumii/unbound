@@ -259,7 +259,8 @@ TEST(RubberRoundSmokeTest, ImpactRubberRoundLeavesOnePatchThatBouncesAnAgentDrop
 
     // Drop a second agent onto the spot: it rebounds and loses nothing.
     constexpr std::uint64_t k_dropped = 6;
-    double const fall_ms = -0.7 * k_landing_lethal_speed.numerical_value_in(m / s);
+    // A hard landing, well below `surfaceLethalClosingSpeed`.
+    double const fall_ms = -37.1;
     world.agents.push_back(
         agentAt(k_dropped, static_cast<double>(toMillimeters(patch.center.x)), 100.0, fall_ms));
     std::int32_t const dropped_armor = world.agents.back().live.vitals.armor;
