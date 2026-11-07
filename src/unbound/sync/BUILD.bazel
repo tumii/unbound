@@ -391,3 +391,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# AgentMelee::deployed_at on the snapshot wire, and a stepped lance deploy through the codec.
+cc_test(
+    name = "deployed_at_wire_test",
+    srcs = ["deployed_at_wire_test.cc"],
+    deps = [
+        ":serialization",
+        ":snapshot_records",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
