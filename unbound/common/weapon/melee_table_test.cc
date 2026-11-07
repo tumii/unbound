@@ -75,5 +75,18 @@ TEST(MeleeTest, ShockBatonPushAndYieldAreHalfTheBlades) {
     EXPECT_DOUBLE_EQ(baton.hit_yield * 2.0, blade.hit_yield);
 }
 
+// The buckler is its own melee weapon that reaches, pushes and yields nothing (melee.hpp's table
+// \details), is no shock hit and shares the other melee rows' cooldown.
+TEST(MeleeTest, TheBucklerIsItsOwnMeleeWeaponAndReachesPushesAndYieldsNothing) {
+    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_buckler), weapon::WeaponType::k_buckler);
+    weapon::Melee const& buckler = meleeOf(weapon::WeaponType::k_buckler);
+    EXPECT_QUANTITY_EQ(buckler.range, 0.0 * mm);
+    EXPECT_QUANTITY_EQ(buckler.hit_impulse, 0.0 * kg * mm / s);
+    EXPECT_EQ(buckler.hit_yield, 0.0);
+    EXPECT_FALSE(meleeIsShock(weapon::WeaponType::k_buckler));
+    EXPECT_EQ(meleeCooldown(weapon::WeaponType::k_buckler),
+              meleeCooldown(weapon::WeaponType::k_sword));
+}
+
 }  // namespace
 }  // namespace unbound

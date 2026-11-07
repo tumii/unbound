@@ -14,7 +14,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
-// weapons.hpp's weaponFromName and color over the three melee-category rows, and the melee rows'
+// weapons.hpp's weaponFromName and color over the four melee-category rows, and the melee rows'
 // display names against the melee category's.
 namespace unbound {
 namespace {
@@ -143,6 +143,28 @@ TEST(IsMeleeWeaponTest, AgreesWithTheMeleeCategoryOnEveryRow) {
                   weapon::category(row.type) == weapon::WeaponCategoryType::k_melee)
             << row.name;
     }
+}
+
+TEST(BucklerRowTest, TheTokenRoundTripsAndTheRowIsMelee) {
+    EXPECT_EQ(weapon::weaponFromName(weapon::name(WeaponType::k_buckler)), WeaponType::k_buckler);
+    EXPECT_EQ(weapon::describe(WeaponType::k_buckler).type, WeaponType::k_buckler);
+    EXPECT_EQ(weapon::describe(WeaponType::k_buckler).category,
+              weapon::WeaponCategoryType::k_melee);
+}
+
+TEST(BucklerRowTest, IsTheOnlyRowOfItsFamily) {
+    std::string_view const family = weapon::describe(WeaponType::k_buckler).family;
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        if (row.type == WeaponType::k_buckler) continue;
+        EXPECT_NE(row.family, family) << row.name;
+    }
+}
+
+// color's \brief: the buckler's own pale blue is distinct from the speed lance and from the
+// default colour (the lance itself is the kinetic payload's white, which the default may equal).
+TEST(WeaponColorRuleTest, TheBucklerIsNeitherTheDefaultColorNorTheSpeedLances) {
+    EXPECT_NE(weapon::color(WeaponType::k_buckler), weapon::k_default_weapon_color);
+    EXPECT_NE(weapon::color(WeaponType::k_buckler), weapon::color(WeaponType::k_speed_lance));
 }
 
 }  // namespace

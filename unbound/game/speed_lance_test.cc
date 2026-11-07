@@ -4,6 +4,8 @@
 
 #include <cstdlib>
 
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/armor_hit.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -86,6 +88,14 @@ TEST(HoldsToDeployTest, OnlyTheSpeedLanceAndTheBucklerAreHeldOut) {
     EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_shock_baton));
     EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_none));
     EXPECT_FALSE(holdsToDeploy(weapon::WeaponType::k_pistol));
+}
+
+TEST(HoldsToDeployTest, EveryOtherRowOfTheTableIsSwungOrFiredNotHeldOut) {
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        bool const held = row.type == weapon::WeaponType::k_speed_lance ||
+                          row.type == weapon::WeaponType::k_buckler;
+        EXPECT_EQ(holdsToDeploy(row.type), held) << row.name;
+    }
 }
 
 }  // namespace
