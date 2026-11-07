@@ -529,9 +529,9 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///     round takes the pushed velocity. Its damage is `directImpactHitpoints(weapon, agent mass,
 ///     w)`: the contact's push part plus the row's `hit_yield`. A hit with `w <= 0` pushes nothing
 ///     and deals the yield alone.
-///   - A bouncing contact (a `k_ball` body, or an unarmed round: `!contactRule(p, now).armed`, see
-///     the unarmed paragraph below) keeps `resolveBodyCollision` with the round body's restitution
-///     (the round bounces off and keeps flying, see
+///   - A bouncing contact (a round whose weapon `alwaysBouncesOffAgents`, or an unarmed round:
+///     `!contactRule(p, now).armed`, see the unarmed paragraph below) keeps `resolveBodyCollision`
+///     with the round body's restitution (the round bounces off and keeps flying, see
 ///     ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
 ///     `bounceContactHitpoints(weapon, agent mass, w)`, `w` measured before the bounce.
 ///   Of either kind, a contact whose demand rounds to 0 removes

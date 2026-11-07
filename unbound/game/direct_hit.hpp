@@ -63,53 +63,81 @@ inline constexpr suit::SuitType k_nominal_target_suit = suit::SuitType::k_light;
     return contactImpulse(reducedMass(weapon::roundMass(w), target_mass), 0.0, closing_speed);
 }
 
-/// \brief Hitpoints a round of `w` that bounces off a target of `target_mass` (a `k_ball` body, an
-///   unarmed round) demands: `llround(contactHitpoints(reducedMass(weapon::roundMass(w),
-///   target_mass), e, closing_speed))`, e = `weapon::describe(weapon::projectile(w)).restitution`.
-///   No yield.
+/// \brief Whether every contact of a round of `w` with an agent is a bounce, armed or not: true
+///   exactly for rows whose body is `weapon::ProjectileType::k_ball`. Any other round bounces
+///   only while unarmed (`contactRule(p, now).armed` false, physics/projectile.hpp).
+/// \pre `w` valid. Pure, constexpr.
+/// \detail The one place this rule lives: `resolveProjectileCollisions` and the nominal figures
+///   below both read it.
+[[nodiscard]] constexpr bool alwaysBouncesOffAgents(weapon::WeaponType w) {
+    return weapon::projectile(w) == weapon::ProjectileType::k_ball;
+}
+
+/// \brief Unrounded hitpoints a round of `w` that bounces off a target of `target_mass` demands:
+///   `contactHitpoints(reducedMass(weapon::roundMass(w), target_mass), e, closing_speed)`,
+///   e = `weapon::describe(weapon::projectile(w)).restitution`. No yield.
 /// \pre `w` valid; `target_mass > 0`. Violated: undefined.
 /// \detail 0 up to `k_contact_safe_speed`. The push is `resolveBodyCollision`'s, which equals
-///   `contactImpulse` with the same μ, e and closing speed. Pure.
+///   `contactImpulse` with the same μ, e and closing speed. Pure, constexpr.
+[[nodiscard]] constexpr double bounceContactDemand(weapon::WeaponType w, KilogramF64 target_mass,
+                                                   Speed closing_speed) {
+    double const restitution = weapon::describe(weapon::projectile(w)).restitution;
+    return contactHitpoints(reducedMass(weapon::roundMass(w), target_mass), restitution,
+                            closing_speed);
+}
+
+/// \brief `llround(bounceContactDemand(w, target_mass, closing_speed))`.
+/// \pre as `bounceContactDemand`.
 [[nodiscard]] inline std::int32_t bounceContactHitpoints(weapon::WeaponType w,
                                                          KilogramF64 target_mass,
                                                          Speed closing_speed) {
-    double const restitution = weapon::describe(weapon::projectile(w)).restitution;
-    return static_cast<std::int32_t>(std::llround(contactHitpoints(
-        reducedMass(weapon::roundMass(w), target_mass), restitution, closing_speed)));
+    return static_cast<std::int32_t>(
+        std::llround(bounceContactDemand(w, target_mass, closing_speed)));
 }
 
-/// \brief The nominal direct hit of one round of `w`: `directHitDemand(w,
-///   suit::describe(k_nominal_target_suit).mass, launch speed of w)`. 0 for a row that launches
-///   nothing and has no yield.
+/// \brief The nominal contact of one round of `w` with the nominal target (the suit
+///   `k_nominal_target_suit`) at rest, head on, at the row's launch speed:
+///   `bounceContactDemand(w, light mass, launch speed)` when `alwaysBouncesOffAgents(w)`, else
+///   `directHitDemand(w, light mass, launch speed)`. 0 for a row that launches nothing and has no
+///   yield.
 /// \pre `w` valid. Pure, constexpr.
-/// \todo ISSUE 26-11-07-00 Decide: the ball launcher's nominal direct hit describes a stopping hit
 [[nodiscard]] constexpr double nominalDirectHitDemand(weapon::WeaponType w) {
-    return directHitDemand(w, suit::describe(k_nominal_target_suit).mass,
-                           Speed{weapon::describe(w).launch_speed});
+    KilogramF64 const mass = suit::describe(k_nominal_target_suit).mass;
+    Speed const launch{weapon::describe(w).launch_speed};
+    return alwaysBouncesOffAgents(w) ? bounceContactDemand(w, mass, launch)
+                                     : directHitDemand(w, mass, launch);
 }
 
-/// \brief The nominal push of one round of `w`: `directImpactImpulse(w,
-///   suit::describe(k_nominal_target_suit).mass, launch speed of w)`; 0 for a row that launches
-///   nothing.
+/// \brief The nominal push of one round of `w` on the same contact: `contactImpulse(μ, e, launch
+///   speed)` with the body's restitution e when `alwaysBouncesOffAgents(w)`, else
+///   `directImpactImpulse(w, light mass, launch speed)`; μ = `reducedMass(roundMass(w), light
+///   mass)`. 0 for a row that launches nothing.
 /// \pre `w` valid. Pure, constexpr.
 [[nodiscard]] constexpr MomentumF64 nominalDirectHitImpulse(weapon::WeaponType w) {
-    return directImpactImpulse(w, suit::describe(k_nominal_target_suit).mass,
-                               Speed{weapon::describe(w).launch_speed});
+    KilogramF64 const mass = suit::describe(k_nominal_target_suit).mass;
+    Speed const launch{weapon::describe(w).launch_speed};
+    if (alwaysBouncesOffAgents(w)) {
+        double const restitution = weapon::describe(weapon::projectile(w)).restitution;
+        return contactImpulse(reducedMass(weapon::roundMass(w), mass), restitution, launch);
+    }
+    return directImpactImpulse(w, mass, launch);
 }
 
 /// \brief Normal closing speed up to which no single round of any row kills a fresh light suit
-///   with its direct hit: 150 m/s.
-/// \detail Balance contract (developer decision): for every `weapon::WeaponType` `w`,
-///   `directHitDemand(w, light mass, k_no_one_shot_closing_speed) < k_shield_max_hitpoints +
-///   light armor` (`suit::describe(suit::SuitType::k_light)`). The `static_assert` below checks
-///   it. A faster closing speed may one-shot (rounds inherit the shooter's velocity). A blast is
-///   not a direct hit; its own one-shot rules are the TTK model's.
+///   with its contact: 150 m/s.
+/// \detail Balance contract (developer decision): for every `weapon::WeaponType` `w`, the demand
+///   of the contact its round makes (`bounceContactDemand` for a row that
+///   `alwaysBouncesOffAgents`, `directHitDemand` for every other row) at
+///   `k_no_one_shot_closing_speed` on a light is `< k_shield_max_hitpoints + light armor`
+///   (`suit::describe(suit::SuitType::k_light)`). The `static_assert` below checks it. A faster
+///   closing speed may one-shot (rounds inherit the shooter's velocity). A blast is not a direct
+///   hit; its own one-shot rules are the TTK model's.
 inline constexpr Speed k_no_one_shot_closing_speed = 150.0 * m / s;
 
 }  // namespace game
 
 namespace detail {
-/// \brief Whether every row's direct hit at `k_no_one_shot_closing_speed` on a fresh light stays
+/// \brief Whether every row's contact at `k_no_one_shot_closing_speed` on a fresh light stays
 ///   below its shield plus armor.
 consteval bool noDirectHitOneShotsAFreshLightUpToTheContractSpeed() {
     suit::SuitDescription const& light = suit::describe(suit::SuitType::k_light);
@@ -117,7 +145,10 @@ consteval bool noDirectHitOneShotsAFreshLightUpToTheContractSpeed() {
         static_cast<double>(k_shield_max_hitpoints) + static_cast<double>(light.armor);
     for (std::size_t i = 0; i < weapon::k_weapons.size(); ++i) {
         weapon::WeaponType const w = weapon::k_weapons[i].type;
-        if (directHitDemand(w, light.mass, k_no_one_shot_closing_speed) >= pool) {
+        double const demand = alwaysBouncesOffAgents(w)
+                                  ? bounceContactDemand(w, light.mass, k_no_one_shot_closing_speed)
+                                  : directHitDemand(w, light.mass, k_no_one_shot_closing_speed);
+        if (demand >= pool) {
             return false;
         }
     }
@@ -125,6 +156,6 @@ consteval bool noDirectHitOneShotsAFreshLightUpToTheContractSpeed() {
 }
 }  // namespace detail
 static_assert(detail::noDirectHitOneShotsAFreshLightUpToTheContractSpeed(),
-              "a direct hit at k_no_one_shot_closing_speed never one-shots a fresh light");
+              "a contact at k_no_one_shot_closing_speed never one-shots a fresh light");
 
 }  // namespace unbound
