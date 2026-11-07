@@ -271,9 +271,20 @@ cc_library(
 )
 
 cc_library(
+    name = "buckler",
+    hdrs = ["buckler.hpp"],
+    deps = [
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_library(
     name = "left_hand",
     hdrs = ["left_hand.hpp"],
     deps = [
+        ":buckler",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
