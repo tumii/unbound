@@ -443,6 +443,19 @@ cc_test(
 
 # left_hand.hpp's four predicates and the busy gate of laserWanted / nextLaserWarmup.
 cc_test(
+    name = "buckler_test",
+    srcs = ["buckler_test.cc"],
+    deps = [
+        ":buckler",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "left_hand_test",
     srcs = ["left_hand_test.cc"],
     deps = [
