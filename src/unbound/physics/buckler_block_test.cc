@@ -16,6 +16,7 @@
 
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/shockwave.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -61,8 +62,9 @@ PlayerState blocker(suit::SuitType suit, std::int32_t energy) {
     return p;
 }
 
-// A hit that overflows the full shield, so the armour reduction shows in applyDamage's result.
-std::int32_t damageOf(suit::SuitType /*suit*/) { return PlayerState{}.live.vitals.shield + 40; }
+// One hit for every suit (the shield is the same for all): it overflows the full shield, so the
+// armour reduction shows in applyDamage's result.
+std::int32_t hitOverShield() { return PlayerState{}.live.vitals.shield + 40; }
 
 void expectSameVitals(PlayerState const& a, PlayerState const& b, std::string_view what) {
     EXPECT_EQ(a.live.vitals.shield, b.live.vitals.shield) << what;
@@ -101,7 +103,7 @@ TEST(ApplyFrontalDamageTest, ASpawnHeldBodyTakesNothingAndTheBucklerPaysNothing)
 
 void expectPlainApplyDamage(PlayerState const& before, Vec3<double> const& toward, TickPoint now,
                             std::string_view what) {
-    std::int32_t const d = damageOf(before.spawn.suit_type);
+    std::int32_t const d = hitOverShield();
     PlayerState plain = before;
     std::int32_t const expected = applyDamage(plain, d, now);
     ASSERT_GT(expected, 0) << what;
@@ -153,7 +155,7 @@ TEST(ApplyFrontalDamageTest, AnotherMeleeWeaponDeployedIsPlainApplyDamage) {
 
 TEST(ApplyFrontalDamageTest, AFullPoolAbsorbsTheWholeHitAtTheFactor) {
     for (suit::SuitDescription const& row : suit::k_suits) {
-        std::int32_t const d = damageOf(row.type);
+        std::int32_t const d = hitOverShield();
         PlayerState const before = blocker(row.type, d * k_per_hp + 1);
         PlayerState p = before;
         EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now), 0) << row.name;
@@ -165,7 +167,7 @@ TEST(ApplyFrontalDamageTest, AFullPoolAbsorbsTheWholeHitAtTheFactor) {
 
 TEST(ApplyFrontalDamageTest, APoolOfExactlyTheCostAbsorbsAllAndTheBucklerFalls) {
     for (suit::SuitDescription const& row : suit::k_suits) {
-        std::int32_t const d = damageOf(row.type);
+        std::int32_t const d = hitOverShield();
         PlayerState const before = blocker(row.type, d * k_per_hp);
         PlayerState p = before;
         EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now), 0) << row.name;
@@ -177,7 +179,7 @@ TEST(ApplyFrontalDamageTest, APoolOfExactlyTheCostAbsorbsAllAndTheBucklerFalls) 
 
 // The overflow case: the pool pays floor(E / factor) hitpoints, the rest goes through applyDamage.
 void expectOverflow(suit::SuitType suit, std::int32_t energy, std::string_view what) {
-    std::int32_t const d = damageOf(suit);
+    std::int32_t const d = hitOverShield();
     PlayerState const before = blocker(suit, energy);
     std::int32_t const absorbed = energy / k_per_hp;
     PlayerState plain = before;
@@ -193,7 +195,7 @@ void expectOverflow(suit::SuitType suit, std::int32_t energy, std::string_view w
 
 TEST(ApplyFrontalDamageTest, APoolOneShortOfTheCostOverflowsAndTheBucklerFalls) {
     for (suit::SuitDescription const& row : suit::k_suits)
-        expectOverflow(row.type, damageOf(row.type) * k_per_hp - 1, row.name);
+        expectOverflow(row.type, hitOverShield() * k_per_hp - 1, row.name);
 }
 
 TEST(ApplyFrontalDamageTest, AnEmptyOrNearEmptyPoolAbsorbsNothingAndTheBucklerFalls) {
@@ -320,6 +322,104 @@ TEST(BucklerCallSiteTest, ShockwavePartFacingIsPaidInEnergyAwayLandsAsWithout) {
         ASSERT_GT(none.agent.live.body.velocity.x, 0 * mm / s) << row.name << ": the part hits";
         expectFacingPaysAndAwayMatchesNone(none, shockPart(row.type, Guard::k_facing),
                                            shockPart(row.type, Guard::k_away), row.name);
+    }
+}
+
+// --- Call site: resolveProjectileCollisions' direct hit ---
+
+// A round of `w` flying along -x, swept this tick from 3 m out to the agent's capsule centre, the
+// agent at the origin looking along +x (facing), along -x (away) or with the buckler down.
+Outcome directHit(suit::SuitType suit, Guard guard, WeaponType w) {
+    std::vector<PlayerState> agents{guarded(suit, guard)};
+    auto const centre_mm = static_cast<std::int64_t>(bucklerCentreMm(agents[0]).z);
+    ProjectileState round;
+    round.spawn.weapon = w;
+    round.spawn.owner = 99;
+    round.spawn.id = 5;
+    round.spawn.spawn_timestamp = k_now - k_tick * 500;  // long armed
+    round.live.prev_position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, centre_mm * mm};
+    round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, centre_mm * mm};
+    round.live.velocity = Vec3<ExactSpeed>{-10'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    std::vector<ProjectileState> rounds{round};
+    Outcome out;
+    resolveProjectileCollisions(&agents, k_now, &rounds, &out.events);
+    out.agent = agents[0];
+    return out;
+}
+
+void expectSamePush(Outcome const& a, Outcome const& b, std::string_view what) {
+    EXPECT_QUANTITY_EQ(a.agent.live.body.velocity.x, b.agent.live.body.velocity.x) << what;
+    EXPECT_QUANTITY_EQ(a.agent.live.body.velocity.y, b.agent.live.body.velocity.y) << what;
+    EXPECT_QUANTITY_EQ(a.agent.live.body.velocity.z, b.agent.live.body.velocity.z) << what;
+}
+
+TEST(BucklerCallSiteTest, DirectHitFacingIsPaidInEnergyAwayLandsAsWithout) {
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WeaponType const w = WeaponType::k_pistol;
+        expectFacingPaysAndAwayMatchesNone(directHit(row.type, Guard::k_none, w),
+                                           directHit(row.type, Guard::k_facing, w),
+                                           directHit(row.type, Guard::k_away, w), row.name);
+    }
+}
+
+// A shock throwable's direct hit: the buckler takes the hitpoints, but the overcharge and the
+// forced flag drop's event (amount 0) are the same as without it, and so is the push.
+TEST(BucklerCallSiteTest, AnAbsorbedShockDirectHitStillOverchargesAndRaisesItsFlagDropEvent) {
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WeaponType const w = WeaponType::k_grenade_impact_shock;
+        Outcome const none = directHit(row.type, Guard::k_none, w);
+        Outcome const facing = directHit(row.type, Guard::k_facing, w);
+        ASSERT_GT(none.agent.live.vitals.overcharge_remaining_ns, 0 * ns) << row.name << ": setup";
+        ASSERT_EQ(none.events.size(), 1U) << row.name;
+        ASSERT_NE(none.events[0].flag_drop, FlagDropKind::k_none) << row.name << ": setup";
+        PlayerState const start = guarded(row.type, Guard::k_facing);
+
+        EXPECT_EQ(facing.agent.live.vitals.shield, start.live.vitals.shield) << row.name;
+        EXPECT_EQ(facing.agent.live.vitals.armor, start.live.vitals.armor) << row.name;
+        EXPECT_LT(facing.agent.live.vitals.energy, start.live.vitals.energy) << row.name;
+        EXPECT_TRUE(facing.agent.live.melee.deployed) << row.name;
+        EXPECT_EQ(facing.agent.live.vitals.overcharge_remaining_ns,
+                  none.agent.live.vitals.overcharge_remaining_ns)
+            << row.name;
+        ASSERT_EQ(facing.events.size(), 1U) << row.name << ": the flag drop still raises its event";
+        EXPECT_EQ(facing.events[0].amount, 0) << row.name;
+        EXPECT_EQ(facing.events[0].flag_drop, none.events[0].flag_drop) << row.name;
+        expectSamePush(facing, none, row.name);
+    }
+}
+
+// --- Call site: a shock splash ---
+
+Outcome shockSplash(suit::SuitType suit, Guard guard) {
+    Explosion explosion;
+    explosion.source_weapon = WeaponType::k_grenade_impact_shock;
+    explosion.spawn_timestamp = k_now;
+    explosion.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    std::vector<PlayerState> agents{guarded(suit, guard)};
+    std::vector<ProjectileState> projectiles;
+    Outcome out;
+    applyExplosionForce(explosion, 100'000.0 * kg * mm / s, 0.0, /*source_owner=*/99,
+                        /*source_team=*/0, &agents, &projectiles, &out.events);
+    out.agent = agents[0];
+    return out;
+}
+
+TEST(BucklerCallSiteTest, AnAbsorbedShockSplashStillOverchargesWithNoEvent) {
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        Outcome const none = shockSplash(row.type, Guard::k_none);
+        Outcome const facing = shockSplash(row.type, Guard::k_facing);
+        ASSERT_GT(none.agent.live.vitals.overcharge_remaining_ns, 0 * ns) << row.name << ": setup";
+        ASSERT_FALSE(none.events.empty()) << row.name << ": setup, the splash hurts";
+        PlayerState const start = guarded(row.type, Guard::k_facing);
+        EXPECT_EQ(facing.agent.live.vitals.shield, start.live.vitals.shield) << row.name;
+        EXPECT_EQ(facing.agent.live.vitals.armor, start.live.vitals.armor) << row.name;
+        EXPECT_LT(facing.agent.live.vitals.energy, start.live.vitals.energy) << row.name;
+        EXPECT_TRUE(facing.agent.live.melee.deployed) << row.name;
+        EXPECT_EQ(facing.agent.live.vitals.overcharge_remaining_ns,
+                  none.agent.live.vitals.overcharge_remaining_ns)
+            << row.name;
+        EXPECT_TRUE(facing.events.empty()) << row.name;
+        expectSamePush(facing, none, row.name);
     }
 }
 
