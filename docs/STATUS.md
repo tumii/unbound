@@ -108,7 +108,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 
 ### Config, front end, server browser
 - One descriptor table (`config/game_config_fields.*`) drives parse, serialize, `GET /schema` and both editors; bad values warn and default. `active.cfg` selects per domain; `default` is read-only. Shipped `default.*.cfg` may differ from code defaults.
-- Browser panel (`serve/ConfigServer`, `--configure`): loopback-only HTTP; play stays locked until `tutorial_completed`. First start opens a wizard (`serve/first_start`).
+- Browser panel (`serve/ConfigServer`, `--configure`): loopback-only HTTP; play stays locked until `tutorial_completed`. First start opens a wizard (`serve/first_start`). The host tab picks `map_path` from `GET /maps` (listed stems, internal maps left out; a hand-set value stays selectable); an enum row shows a current value outside its choices; `server_clamp` is advanced. The arm-weapon picker offers the railgun and the small-category weapons, no "none"; a stored value outside that list shows and saves as `railgun`.
 - `main.cpp`: the shell steps before the panels; session threads are SDL-free.
 
 ### Maps, world, editor, tools
