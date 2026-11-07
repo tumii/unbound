@@ -413,6 +413,7 @@ cc_test(
     deps = [
         ":arm",
         ":arm_item",
+        ":buckler",
         ":damage",
         ":flag",
         ":loadout",

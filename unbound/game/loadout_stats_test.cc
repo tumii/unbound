@@ -21,6 +21,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/buckler.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
@@ -469,6 +470,35 @@ TEST(MeleeStatLinesTest, SpeedLanceNamesItsBaseAndTheOneShotSpeedsPerSuit) {
 }
 
 // The knockback line is the rounded impulse for the blade, the shock baton and the speed lance.
+// meleeStatLines' buckler branch: the display name, then the block cost, the drain and the setup,
+// each number read off game/buckler.hpp.
+TEST(MeleeStatLinesTest, BucklerNamesItsBlockCostDrainAndSetup) {
+    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_buckler);
+    ASSERT_EQ(lines.size(), 4u);
+    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_buckler).display_name);
+    EXPECT_NE(lines[1].find(" " + std::to_string(k_buckler_energy_per_hitpoint) + " "),
+              std::string::npos)
+        << lines[1];
+    EXPECT_NE(lines[2].find(" " + std::to_string(k_buckler_drain_per_second) + " "),
+              std::string::npos)
+        << lines[2];
+    // "setup <s> s": the number before the trailing unit is the setup in seconds.
+    ASSERT_TRUE(lines[3].starts_with("setup ")) << lines[3];
+    ASSERT_TRUE(lines[3].ends_with(" s")) << lines[3];
+    std::string const seconds = lines[3].substr(6, lines[3].size() - 8);
+    EXPECT_DOUBLE_EQ(std::stod(seconds), static_cast<double>(toNanos(k_buckler_setup)) / 1e9)
+        << lines[3];
+}
+
+// The lines feed the booth signs, which show printable ASCII only.
+TEST(MeleeStatLinesTest, BucklerLinesArePrintableAscii) {
+    for (std::string const& line : meleeStatLines(weapon::WeaponType::k_buckler)) {
+        for (char const c : line) {
+            EXPECT_TRUE(c >= 0x20 && c <= 0x7E) << line;
+        }
+    }
+}
+
 TEST(MeleeStatLinesTest, KnockbackLineIsTheRoundedImpulseForEveryMeleeWeapon) {
     for (weapon::WeaponType const t :
          {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
