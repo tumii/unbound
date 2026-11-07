@@ -1483,6 +1483,16 @@ cc_library(
 )
 
 cc_library(
+    name = "hemisphere_mesh",
+    srcs = ["hemisphere_mesh.cpp"],
+    hdrs = ["hemisphere_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+    ],
+)
+
+cc_library(
     name = "dome_shell_mesh",
     srcs = ["dome_shell_mesh.cpp"],
     hdrs = ["dome_shell_mesh.hpp"],
