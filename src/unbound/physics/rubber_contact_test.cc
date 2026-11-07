@@ -66,7 +66,8 @@ double radiusMm() {
 }
 
 Speed gravityTick() { return k_gravity * k_physics_tick; }
-double lethalMs() { return k_landing_lethal_speed.numerical_value_in(m / s); }
+// A hard landing, well below `surfaceLethalClosingSpeed`.
+constexpr double k_hard_landing_ms = 37.1;
 
 struct Trace {
     std::vector<PlayerState> states;  // states[0] is the start, states[i] after tick i
@@ -129,7 +130,7 @@ Trace fall(suit::SuitType suit, double vx_ms, double vz_ms, std::optional<double
 }
 
 TEST(RubberContactTest, StraightFallOnAPatchReboundsAtFullSpeedAndCostsNothing) {
-    double const speed = 0.7 * lethalMs();
+    double const speed = k_hard_landing_ms;
     for (suit::SuitType const suit : k_suits) {
         Trace const off = fall(suit, 0.0, -speed, std::nullopt);
         ASSERT_GT(armorLost(off), 0) << "test setup: the fall must hurt off the patch";
@@ -144,7 +145,7 @@ TEST(RubberContactTest, StraightFallOnAPatchReboundsAtFullSpeedAndCostsNothing) 
 }
 
 TEST(RubberContactTest, TheSameFallOffThePatchHurtsAndReboundsSlower) {
-    double const speed = 0.7 * lethalMs();
+    double const speed = k_hard_landing_ms;
     for (suit::SuitType const suit : k_suits) {
         // The patch burst far to the side of the landing spot.
         Trace const off = fall(suit, 0.0, -speed, 10.0 * radiusMm());
@@ -158,7 +159,7 @@ TEST(RubberContactTest, TheSameFallOffThePatchHurtsAndReboundsSlower) {
 }
 
 TEST(RubberContactTest, ObliqueFallKeepsTheTangentialSpeedAndReflectsTheNormal) {
-    double const speed = 0.7 * lethalMs();
+    double const speed = k_hard_landing_ms;
     double const along = 8.0;
     for (suit::SuitType const suit : k_suits) {
         Trace const on = fall(suit, along, -speed, 0.0);
@@ -239,7 +240,7 @@ TEST(RubberContactTest, WalkingOnAPatchNeverLeavesTheFloor) {
 // --- the activity window and the prune, through stepWorld ---
 
 TEST(RubberContactTest, ExpiredPatchIsDroppedAndContactsResolveNormally) {
-    double const speed = 0.7 * lethalMs();
+    double const speed = k_hard_landing_ms;
     for (suit::SuitType const suit : k_suits) {
         // The world's tick is the patch's spawn + lifetime - 1 tick: the next tick is the first
         // one at the lifetime, where the patch is gone.
@@ -271,7 +272,7 @@ TEST(RubberContactTest, PatchStaysInTheListUntilItsLifetime) {
 }
 
 TEST(RubberContactTest, PatchActsFromTheTickAfterItsSpawn) {
-    double const speed = 0.7 * lethalMs();
+    double const speed = k_hard_landing_ms;
     for (suit::SuitType const suit : k_suits) {
         // Spawned at the world's current tick: the very next step already sees it active.
         WorldState w = worldWith(bodyAt(suit, 0.0, 100.0, 0.0, -speed), {});
@@ -285,7 +286,7 @@ TEST(RubberContactTest, PatchActsFromTheTickAfterItsSpawn) {
 
 TEST(RubberContactTest, NoPatchesGivesTheSameWorldAsAnEmptyList) {
     // A patch far outside the map changes nothing about a landing.
-    double const speed = 0.7 * lethalMs();
+    double const speed = k_hard_landing_ms;
     Trace const none = fall(suit::SuitType::k_medium, 3.0, -speed, std::nullopt);
     Trace const far = fall(suit::SuitType::k_medium, 3.0, -speed, 100.0 * radiusMm());
     ASSERT_EQ(none.states.size(), far.states.size());

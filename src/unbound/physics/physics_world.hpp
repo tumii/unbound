@@ -294,64 +294,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 [[nodiscard]] Vec3<Speed> resolveContactVelocity(Vec3<Speed> const& velocity,
                                                  Vec3<double> const& normal, double restitution);
 
-/// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
-///   component pointing into the surface into a small reflected bounce, a redirection into the
-///   existing tangential motion, and dissipation, weighted by impact angle.
-/// \detail Not called by the simulation. The two-arg overload applies the near-flat "barely
-///   bounces, mostly redirects/dissipates" restitution `k_impact_bounce_fraction` (a
-///   physics-private tuning value in constants.hpp); the three-arg form takes an explicit
-///   `bounce_fraction` so bodies with their own restitution (e.g. a bouncy projectile) reuse the
-///   exact same formula -- see resolveBodyCollision (collision.hpp) for the different, *mass-aware*
-///   formula used when the other side of the impact is a second moving body instead of static
-///   terrain. No-op if velocity isn't actually moving into the surface. Two overloads, not a
-///   default argument: the two-arg form's default bounce_fraction (k_impact_bounce_fraction) is a
-///   physics-private tuning value that lives in constants.hpp, and this header must not include
-///   constants.hpp (every tuning knob edit would otherwise rebuild every :types consumer) -- see
-///   physics_world.cpp for where the two-arg form sources it.
-Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal);
-Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
-                                  double bounce_fraction);
-
-/// \brief Resolves a collision with a vertical wall (a purely horizontal unit normal).
-/// \detail Unlike a sloped ground contact, a wall must never affect vertical (falling) motion --
-///   resolveImpactVelocity's "tangential plane" for a horizontal normal spans the other horizontal
-///   axis *and* the full vertical axis, so feeding it the raw 3D velocity would redistribute
-///   horizontal impact energy into fall speed (the bug behind "sticks to the wall instead of
-///   falling"). This excludes z from the redistribution entirely and restores it untouched.
-///   Restitution overloads mirror resolveImpactVelocity's, including the reason it's two overloads
-///   rather than a default argument. Not called by the simulation.
-Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal);
-Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
-                              double bounce_fraction);
-
-/// \brief Resolves an agent's contact with a surface of unit outward normal `normal`
-///: with `w = -dot(velocity, normal)`, `velocity` unchanged
-///   when `w <= 0`; otherwise, with `s = clamp(w / |velocity|, 0, 1)` (1 for a speed at or below
-///   1e-9 m/s), the bounce `b = k_impact_bounce_fraction * s * w` along `normal` plus the
-///   tangential direction (`velocity` minus its normal part, normalized; zero when that part is
-///   at or below 1e-9 m/s) times `sqrt(max(0, |velocity|^2 * landingKeptEnergyFraction(s) -
-///   b^2))`.
-/// \pre `normal` is a unit vector.
-/// \detail The speed never increases. Whenever `|velocity|^2 * landingKeptEnergyFraction(s) >=
-///   b^2`, `|result|^2 == |velocity|^2 * landingKeptEnergyFraction(s)` (relative 1e-9). The
-///   normal component of the result is `b` (>= 0, away from the surface). A grazing approach
-///   keeps the tangential direction and nearly all of the speed; a head-on approach (`s == 1`)
-///   keeps only the bounce, along `normal`; a zero velocity stays zero. Unlike
-///   resolveImpactVelocity there is no energy split between redirection and dissipation: the
-///   whole velocity keeps the share `landingKeptEnergyFraction(s)` of its energy. Not called by
-///   the simulation. Pure.
-Vec3<Speed> resolveLandingVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal);
-
-/// \brief resolveLandingVelocity on the horizontal part `(velocity.x, velocity.y, 0)` against
-///   the horizontal unit `wall_normal`, with `velocity.z` restored untouched (a wall never changes
-///   the fall).
-/// \pre `wall_normal` is a unit vector with `z == 0`.
-/// \detail The approach sine, the kept energy share and the bounce are those of the horizontal
-///   part alone, so the vertical speed neither feeds nor takes from them. Not called by the
-///   simulation. Pure.
-Vec3<Speed> resolveLandingWallVelocity(Vec3<Speed> const& velocity,
-                                       Vec3<double> const& wall_normal);
-
 /// \brief Projects `*pos` and the horizontal part of `*vel` onto `slice`'s line, in place.
 /// \detail Real 3D slope/normal effects (and the wall/ground impact resolution, whose
 ///   "tangential" redistribution isn't generally aligned with the slice either) can inject a small

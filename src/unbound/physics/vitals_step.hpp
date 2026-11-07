@@ -72,6 +72,7 @@ struct EnergyTick {
 ///   `dashOverchargeNs(prev.spawn.suit_type) - authored.lagOf(&dash)` (kinematics/suit.hpp; the lag
 ///   is 0 for a decided or in-time dash, `now - dash.tick` for a late one); a dash never shortens
 ///   a longer overcharge already running. No dash: the decayed value. Pure.
+/// \todo ISSUE 26-10-01-09 Decide: surface impact and dash armor cost
 [[nodiscard]] NanosecondI64 overchargeAfter(PlayerState const& prev,
                                             std::span<AgentAction const> dashes,
                                             AuthoredActions const& authored);
