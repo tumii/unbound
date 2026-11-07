@@ -231,13 +231,13 @@ consteval bool onlyTheExTipCrossbowsExplodeAndHitDirectly() {
         bool const ex_tip =
             e.key == WeaponType::k_wrist_crossbow_ex || e.key == WeaponType::k_impaler_ex_s ||
             e.key == WeaponType::k_impaler_ex_m || e.key == WeaponType::k_impaler_ex_l;
-        if (!ex_tip && describe(e.key).firing.hit_impulse > 0.0 * kg * mm / s) return false;
+        if (!ex_tip && describe(e.key).firing.hit_yield > 0.0) return false;
     }
     return true;
 }
 }  // namespace detail
 static_assert(detail::onlyTheExTipCrossbowsExplodeAndHitDirectly(),
-              "exploding rows other than the ex-tip crossbows have hit_impulse == 0");
+              "exploding rows other than the ex-tip crossbows have hit_yield == 0");
 
 }  // namespace weapon
 }  // namespace common
