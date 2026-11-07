@@ -126,7 +126,8 @@ struct DirectHit {
 ///   `n * reducedArmorDamage(meleeHitArmorDamage(k_sword), reduction) >= armor` (melee bypasses the
 ///   shield). 0 for every other row, `k_shock_baton` included (its shock term depends on the
 ///   target's energy) and `k_speed_lance` included (the lance row's hit damage is not counted as
-///   a fixed per-hit amount), and when no instance of `t` exceeds the reduction. Pure.
+///   a fixed per-hit amount) and `k_buckler` included (it deals no damage), and when no instance of
+///   `t` exceeds the reduction. Pure.
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.
 [[nodiscard]] std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit);
 
@@ -147,9 +148,9 @@ struct DirectHit {
 ///   For `k_sword`:
 ///   `(hitsToKill(k_sword, suit) - 1) * ceil(meleeCooldown(k_sword) / tick) * tick`, the first
 ///   swing landing on tick 0 and the shield ignored. Empty for `k_shock_baton`, `k_speed_lance` (no
-///   fixed per-hit amount, as in `hitsToKill`) and `k_railgun`. Shield regeneration never enters:
-///   for every slot row the longest gap between two consecutive damage events is below
-///   `k_shield_regen_delay` (the leaf test checks it). Pure.
+///   fixed per-hit amount, as in `hitsToKill`), `k_buckler` (deals no damage) and `k_railgun`.
+///   Shield regeneration never enters: for every slot row the longest gap between two consecutive
+///   damage events is below `k_shield_regen_delay` (the leaf test checks it). Pure.
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.
 /// \todo ISSUE 26-11-03-00 TTK walk's cut-off is not a bound once a reduction is above 0
 [[nodiscard]] std::optional<NanosecondI64> timeToKill(weapon::WeaponType t, suit::SuitType suit);

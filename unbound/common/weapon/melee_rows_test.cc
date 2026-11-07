@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,7 +22,7 @@ namespace {
 using weapon::WeaponType;
 
 constexpr std::array k_melee_weapons = {WeaponType::k_sword, WeaponType::k_shock_baton,
-                                        WeaponType::k_speed_lance};
+                                        WeaponType::k_speed_lance, WeaponType::k_buckler};
 
 TEST(WeaponFromNameMeleeTest, EveryMeleeCategoryTokenRoundTrips) {
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
@@ -98,10 +99,13 @@ TEST(WeaponColorRuleTest, EveryRowWithoutAnOwnColorFollowsTheProjectileAndPayloa
     }
 }
 
-TEST(WeaponColorRuleTest, TheThreeMeleeWeaponsArePairwiseDistinct) {
-    EXPECT_NE(weapon::color(WeaponType::k_sword), weapon::color(WeaponType::k_shock_baton));
-    EXPECT_NE(weapon::color(WeaponType::k_sword), weapon::color(WeaponType::k_speed_lance));
-    EXPECT_NE(weapon::color(WeaponType::k_shock_baton), weapon::color(WeaponType::k_speed_lance));
+TEST(WeaponColorRuleTest, TheFourMeleeWeaponsArePairwiseDistinct) {
+    for (std::size_t i = 0; i < k_melee_weapons.size(); ++i) {
+        for (std::size_t j = i + 1; j < k_melee_weapons.size(); ++j) {
+            EXPECT_NE(weapon::color(k_melee_weapons[i]), weapon::color(k_melee_weapons[j]))
+                << weapon::name(k_melee_weapons[i]) << " " << weapon::name(k_melee_weapons[j]);
+        }
+    }
 }
 
 TEST(WeaponColorRuleTest, TheSwordIsNeitherTheDefaultColorNorTheSpeedLances) {

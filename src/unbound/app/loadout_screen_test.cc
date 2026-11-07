@@ -187,15 +187,15 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
 
 // meleeOptionsForLoadout's own doc comment: "every weapon::k_weapons row that
 // weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order,
-// today k_sword, k_shock_baton, k_speed_lance".
+// today k_sword, k_shock_baton, k_speed_lance, k_buckler".
 TEST(MeleeOptionsForLoadoutTest, ListsTheMeleeRowsInTableOrderWithNoNoneEntry) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::vector<weapon::WeaponType> const options =
             meleeOptionsForLoadout(defaultLoadout(suit));
-        std::vector<weapon::WeaponType> const expected = {weapon::WeaponType::k_sword,
-                                                          weapon::WeaponType::k_shock_baton,
-                                                          weapon::WeaponType::k_speed_lance};
+        std::vector<weapon::WeaponType> const expected = {
+            weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
+            weapon::WeaponType::k_speed_lance, weapon::WeaponType::k_buckler};
         EXPECT_EQ(options, expected) << suit::displayName(suit);
     }
 }
