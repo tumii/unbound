@@ -9766,7 +9766,8 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventAtTheTablesOwnSpeed) {
 
 // A direct hit on a light removes at least the row's yield and at most its direct hit at launch
 // speed (shield first), never a literal.
-TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierDamage) {
+TEST(StepWorldRailgunTest,
+     ADirectHitOnALightTwentyMetersAwayDealsBetweenItsYieldAndItsNominalDirectHit) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
     PlayerState shooter = makeRailgunnerAtOrigin();

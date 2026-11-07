@@ -1051,10 +1051,17 @@ constexpr std::int64_t k_hurting_grenade_mm_s = 60'000;
 
 }  // namespace
 
-// A shock direct hit adds shockHitpoints(energy, 1.0) (a direct/centre hit) to its contact damage
-// and raises overcharge_remaining_ns to the documented window.
-TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverchargesTheTarget) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(weapon::PayloadType::k_shock, 7)};
+// A shock direct hit adds shockHitpoints(energy, 1.0) (a direct/centre hit) to its whole contact
+// damage (not instead of it) and raises overcharge_remaining_ns to the documented window. The
+// speed is one where the contact part alone is positive, so a replace rule would fail.
+TEST(ResolveProjectileCollisionsTest, ShockDirectHitAddsShockHitpointsToItsContactAndOvercharges) {
+    std::vector<ProjectileState> rounds = {
+        grenadeOverlappingSuit(weapon::PayloadType::k_shock, 7, k_hurting_grenade_mm_s)};
+    suit::SuitDescription const& light = suit::describe(suit::SuitType::k_light);
+    std::int32_t const contact = directImpactHitpoints(
+        rounds[0].spawn.weapon, light.mass, magnitude(Vec3<Speed>{rounds[0].live.velocity}));
+    ASSERT_GT(contact, 0) << "setup: the contact part alone must remove hitpoints";
+    ASSERT_GT(shockHitpoints(1000, 1.0), 0);
 
     std::vector<PlayerState> agents(1, freshAgent());
     agents[0].spawn.agent_id = 2;
@@ -1068,11 +1075,7 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
 
     ASSERT_EQ(damage.size(), 1u);
-    suit::SuitDescription const& light = suit::describe(suit::SuitType::k_light);
-    std::int32_t const removed =
-        directImpactHitpoints(rounds[0].spawn.weapon, light.mass,
-                              magnitude(Vec3<Speed>{rounds[0].live.velocity})) +
-        shockHitpoints(1000, 1.0) - light.armor_damage_reduction;
+    std::int32_t const removed = contact + shockHitpoints(1000, 1.0) - light.armor_damage_reduction;
     EXPECT_EQ(damage[0].amount, removed);
     EXPECT_EQ(light.armor - agents[0].live.vitals.armor, removed);
     EXPECT_EQ(agents[0].live.vitals.overcharge_remaining_ns, k_overcharge_ns);
