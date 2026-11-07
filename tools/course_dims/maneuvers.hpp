@@ -81,8 +81,8 @@ struct Maneuver {
 };
 
 /// \brief One manoeuvre tick's outcome: feet position (mm), velocity (mm/s), grounded, energy,
-///   whether the body is wall-locked (AgentBody::ski_locked) and whether its grapple is attached
-///   (GrapplePhase::k_attached).
+///   whether the body is wall-locked (AgentBody::ski_locked), whether its grapple is attached
+///   (GrapplePhase::k_attached) and the agent's armor (live.vitals.armor).
 struct Sample {
     std::int64_t x_mm = 0, y_mm = 0, z_mm = 0;
     bool grounded = false;
@@ -90,6 +90,7 @@ struct Sample {
     std::int64_t vx_mm_s = 0, vy_mm_s = 0, vz_mm_s = 0;
     bool ski_locked = false;
     bool grapple_attached = false;
+    std::int32_t armor = 0;  ///< the agent's live.vitals.armor
 
     friend bool operator==(Sample const&, Sample const&) = default;
 };
