@@ -1,4 +1,4 @@
-Next: D8, O3
+Next: D9, O3
 
 # Damage model series (unattended)
 
@@ -13,6 +13,7 @@ Plans: `PLAN-damage-model-1-blasts` first; later parts as the developer marks th
 - D5 3b: a heavier target raises the reduced mass, so a disc L direct hit on a heavy deals 1 hp over the light-based nominal figure (the plan accepts up to 3 hp). Decided: `weapon_ttk_sim_test`'s per-hit upper bound is the row's demand against the actual target (`directHitDemand` with the target's mass), the lower bound stays the nominal figure; exploding rows keep the capsule-centre aim (their blast check assumes full falloff).
 - D6 Ran `PLAN-damage-model-3d-ball-nominal` although it answers O1 by a planner decision (the nominal figures take the bounce contact for always-bouncing rows), not the developer's: it changes shown numbers only, to match the simulation, and is easy to revert. O1 stays open for the developer to confirm.
 - D7 `PLAN-damage-model-4a-contact-probe` and `PLAN-damage-model-5-melee-yields` run as two lanes at once: 4a changes only `tools/course_dims/` and leaves the kernel hash alone, so only plan 5 re-pins it; plan 1's "no second lane" (D1) holds only between parts that both change the simulation.
+- D8 `PLAN-damage-model-4-probe` (throwaway measuring branch, coder only, never merged) runs beside plan 5's tester and reviewer: it merges nothing, so the kernel-hash sequencing of D1 does not apply.
 
 ## Open points
 
@@ -116,6 +117,22 @@ MERGED f24d63d, all gates green; kernel hash unchanged (0x180f6c0f73991707).
 - worktree and branch: branch deleted, worktree removed (leftover directory, O2); journals deleted.
 
 Nits: the formatter wrapped the `weapon_ttk.hpp` `impact_hp` comment after "nominal"; the plan's test contract left out the armor reduction in the ball-on-light case.
+
+### PLAN-damage-model-4a-contact-probe
+
+A deterministic headless probe (`tools/course_dims` `:landings`, `:contact_probe`) measures landings, wall hits and ski-on/off terrain runs through the real server tick under today's rule; baseline: without ski a ground run loses all speed within a few ticks, with ski the rolling run keeps 20-22 m/s. Low pair, run as a lane beside plan 5 (D7); mergeable at the first review; tool only, kernel hash unchanged.
+
+MERGED aabab7e, 612 unit + 2 smoke tests green; kernel hash unchanged (0x180f6c0f73991707).
+
+- STATUS: unchanged: tool only, no game behaviour.
+- issues: unchanged: nothing deferred.
+- PLAYTEST: unchanged: nothing visible.
+- KEYS: unchanged: no bindings.
+- MAP: touched: `tools/course_dims/` entry (`landings.hpp`, `contact_probe`).
+- plan file: deleted.
+- worktree and branch: see the cleanup line of the series.
+
+Nits (passed to the planner): the test contract's `speed_min <= speed_start` contradicts the plan's own definition (speed_min over samples 1..last; the tester pinned `speed_min <= speed_end`); "a wall result does not depend on the floor" is untestable under `\pre map is probeMap()`; `landings.cpp` bounds check `near <= samples.size()` is always true.
 
 ## Points of attention
 
