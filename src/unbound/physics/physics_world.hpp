@@ -485,9 +485,9 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   `armor_damage_reduction` of `t`'s suit (a demand the reduction leaves at 0 removes nothing,
 ///   touches no `last_damage` and appends no event, while knockback and overcharge still apply),
 ///   where `damage`, one instance whole, is
-///   `llround(penetratingHitpoints(spec.hit_impulse))` (unbound/game/damage.hpp) for an ordinary
-///   melee weapon (the blade) or, when `meleeIsShock` (the shock baton, `melee_table.hpp`),
-///   `shockHitpoints(t.vitals.energy, 1.0) + llround(penetratingHitpoints(spec.hit_impulse))`
+///   `meleeHitArmorDamage(melee weapon)` (unbound/game/damage.hpp) for an ordinary melee weapon
+///   (the blade) or, when `meleeIsShock` (the shock baton, `melee_table.hpp`),
+///   `shockHitpoints(t.vitals.energy, 1.0) + meleeHitArmorDamage(melee weapon)`
 ///   (`shock.hpp`'s direct/fraction-1.0 term on top of its own push damage) -- ignores `t`'s shield
 ///   either way, the melee slot's own defining rule; going through `applyArmorDamage` rather than
 ///   `applyDamage` also means neither an ordinary melee hit nor a shock-baton hit ever reports

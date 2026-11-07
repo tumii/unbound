@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include "unbound/common/weapon/melee.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // Behavior only (never the tuning numbers): the blade removes armor for free, the shock baton
 // shocks instead, costs energy and pushes less; anything else in a melee slot swings as the blade.
@@ -58,6 +60,19 @@ TEST(MeleeTest, SpeedLanceSwingsExactlyAsTheBlade) {
 
 TEST(MeleeTest, SpeedLanceIsItsOwnMeleeWeapon) {
     EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_speed_lance), weapon::WeaponType::k_speed_lance);
+}
+
+TEST(MeleeTest, EveryMeleeRowsYieldIsNonNegative) {
+    for (auto const& entry : weapon::k_melee_extensions) {
+        EXPECT_GE(entry.value.hit_yield, 0.0) << static_cast<int>(entry.key);
+    }
+}
+
+TEST(MeleeTest, ShockBatonPushAndYieldAreHalfTheBlades) {
+    weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_sword);
+    weapon::Melee const& baton = meleeOf(weapon::WeaponType::k_shock_baton);
+    EXPECT_QUANTITY_EQ(baton.hit_impulse * 2.0, blade.hit_impulse);
+    EXPECT_DOUBLE_EQ(baton.hit_yield * 2.0, blade.hit_yield);
 }
 
 }  // namespace

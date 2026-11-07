@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
@@ -13,7 +14,7 @@
 #include "unbound/game/speed_lance.hpp"
 
 // Test contract for the momentum-to-hitpoints conversion: relations only,
-// never the value of κ, the penetration factor or a row's impulse.
+// never the value of κ, a row's impulse or a row's yield.
 namespace unbound {
 namespace {
 
@@ -24,13 +25,10 @@ MomentumF64 ns(double v) { return MomentumF64{v * kg * m / s}; }
 TEST(BluntHitpointsTest, ZeroAndNegativeImpulseGiveZero) {
     EXPECT_EQ(bluntHitpoints(ns(0.0)), 0.0);
     EXPECT_EQ(bluntHitpoints(ns(-10.0)), 0.0);
-    EXPECT_EQ(penetratingHitpoints(ns(0.0)), 0.0);
-    EXPECT_EQ(penetratingHitpoints(ns(-10.0)), 0.0);
 }
 
 TEST(BluntHitpointsTest, PositiveImpulseGivesPositiveHitpoints) {
     EXPECT_GT(bluntHitpoints(ns(1.0)), 0.0);
-    EXPECT_GT(penetratingHitpoints(ns(1.0)), 0.0);
 }
 
 TEST(BluntHitpointsTest, IsLinearAndAdditiveOnNonNegatives) {
@@ -46,13 +44,6 @@ TEST(BluntHitpointsTest, IsLinearAndAdditiveOnNonNegatives) {
 
 TEST(BluntHitpointsTest, IsTheBluntConstantTimesTheImpulseInNewtonSeconds) {
     EXPECT_DOUBLE_EQ(bluntHitpoints(ns(100.0)), k_hitpoints_per_newton_second * 100.0);
-}
-
-TEST(PenetratingHitpointsTest, IsThePenetrationFactorTimesBluntEverywhere) {
-    for (double const j : {-5.0, 0.0, 0.5, 1.0, 55.8, 200.0, 4000.0}) {
-        EXPECT_DOUBLE_EQ(penetratingHitpoints(ns(j)), k_penetration_factor * bluntHitpoints(ns(j)))
-            << j;
-    }
 }
 
 TEST(BlastCentreHitpointsTest, AWeaponWithoutAnExplosionGivesZero) {
@@ -124,19 +115,13 @@ TEST(BlastCentreHitpointsTest, ArmThrowableImpulseAndShockRowsRelateToTheExplosi
     }
 }
 
-// -- bluntHitpoints / penetratingHitpoints boundaries ----------------
+// -- bluntHitpoints boundaries ----------------
 
 TEST(BluntHitpointsTest, ZeroIsTheBoundaryJustAboveItIsPositiveAndLinear) {
     EXPECT_EQ(bluntHitpoints(ns(0.0)), 0.0);
     double const tiny = 1e-9;
     EXPECT_GT(bluntHitpoints(ns(tiny)), 0.0);
     EXPECT_DOUBLE_EQ(bluntHitpoints(ns(tiny)), k_hitpoints_per_newton_second * tiny);
-}
-
-TEST(PenetratingHitpointsTest, DealsOneHitpointPerNewtonSecond) {
-    for (double const j : {1e-9, 0.5, 1.0, 55.8, 200.0, 4000.0}) {
-        EXPECT_NEAR(penetratingHitpoints(ns(j)), j, 1e-12 * j) << j;
-    }
 }
 
 // -- k_explosion_extensions: relations between rows (no row value pinned) --
@@ -266,10 +251,11 @@ TEST(WeaponTableTest, EveryRowWithAHitYieldLaunchesRounds) {
 
 // -- meleeHitArmorDamage -----------------------------------------
 
-TEST(MeleeHitArmorDamageTest, EqualsRoundedPenetratingHitpointsOfTheMeleeImpulse) {
-    for (WeaponType const t : {WeaponType::k_sword, WeaponType::k_shock_baton}) {
+TEST(MeleeHitArmorDamageTest, EqualsRoundedPushPartPlusYield) {
+    for (WeaponType const t :
+         {WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_speed_lance}) {
         EXPECT_EQ(meleeHitArmorDamage(t),
-                  std::llround(penetratingHitpoints(meleeOf(t).hit_impulse)))
+                  std::llround(bluntHitpoints(meleeOf(t).hit_impulse) + meleeOf(t).hit_yield))
             << static_cast<int>(t);
     }
 }
@@ -285,6 +271,58 @@ TEST(MeleeHitArmorDamageTest, TheSpeedLanceDemandsItsBaseOnly) {
 
 TEST(MeleeHitArmorDamageTest, NonMeleeTypeReadsTheBlade) {
     EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_pistol), meleeHitArmorDamage(WeaponType::k_sword));
+}
+
+TEST(MeleeHitArmorDamageTest, EqualsRoundedMeleeHitDemandOfEveryMeleeRow) {
+    for (WeaponType const t :
+         {WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_speed_lance}) {
+        EXPECT_EQ(meleeHitArmorDamage(t), std::llround(meleeHitDemand(t))) << static_cast<int>(t);
+    }
+}
+
+TEST(MeleeHitArmorDamageTest, NoneTypeReadsTheBlade) {
+    EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_none), meleeHitArmorDamage(WeaponType::k_sword));
+}
+
+TEST(MeleeHitArmorDamageTest, IsUsableInAConstantExpression) {
+    static_assert(meleeHitArmorDamage(WeaponType::k_sword) > 0);
+    constexpr std::int32_t k_lance = meleeHitArmorDamage(WeaponType::k_speed_lance);
+    EXPECT_EQ(k_lance, k_speed_lance_base_hitpoints);
+}
+
+TEST(MeleeHitArmorDamageTest, TheBladeHitsHarderThanTheBaton) {
+    EXPECT_GT(meleeHitArmorDamage(WeaponType::k_sword),
+              meleeHitArmorDamage(WeaponType::k_shock_baton));
+}
+
+// -- meleeHitDemand ----------------------------------------------
+
+TEST(MeleeHitDemandTest, IsThePushPartPlusTheYieldAndExceedsTheYieldAlone) {
+    for (WeaponType const t :
+         {WeaponType::k_sword, WeaponType::k_shock_baton, WeaponType::k_speed_lance}) {
+        weapon::Melee const& spec = meleeOf(t);
+        EXPECT_DOUBLE_EQ(meleeHitDemand(t), bluntHitpoints(spec.hit_impulse) + spec.hit_yield)
+            << static_cast<int>(t);
+        EXPECT_GT(meleeHitDemand(t), spec.hit_yield) << static_cast<int>(t);
+    }
+}
+
+TEST(MeleeHitDemandTest, ANonMeleeTypeReadsTheBlade) {
+    EXPECT_DOUBLE_EQ(meleeHitDemand(WeaponType::k_pistol), meleeHitDemand(WeaponType::k_sword));
+    EXPECT_DOUBLE_EQ(meleeHitDemand(WeaponType::k_none), meleeHitDemand(WeaponType::k_sword));
+}
+
+TEST(MeleeHitDemandTest, IsUsableInAConstantExpression) {
+    static_assert(meleeHitDemand(WeaponType::k_sword) > 0.0);
+    constexpr double k_baton = meleeHitDemand(WeaponType::k_shock_baton);
+    EXPECT_GT(k_baton, 0.0);
+}
+
+// -- k_speed_lance_base_hitpoints --------------------------------
+
+TEST(SpeedLanceBaseHitpointsTest, IncludesThePushPartOnTopOfTheYield) {
+    EXPECT_GT(static_cast<double>(k_speed_lance_base_hitpoints),
+              meleeOf(WeaponType::k_speed_lance).hit_yield);
 }
 
 }  // namespace

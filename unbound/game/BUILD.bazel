@@ -142,6 +142,7 @@ cc_library(
     name = "speed_lance",
     hdrs = ["speed_lance.hpp"],
     deps = [
+        ":damage",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -180,7 +181,6 @@ cc_library(
     name = "damage",
     hdrs = ["damage.hpp"],
     deps = [
-        ":speed_lance",
         "//unbound/common:units",
         "//unbound/common:weapon",
     ],

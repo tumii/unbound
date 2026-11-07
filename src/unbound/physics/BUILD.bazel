@@ -227,6 +227,7 @@ cc_test(
         "//unbound/game:direct_hit",
         "//unbound/game:shield",
         "//unbound/game:shock",
+        "//unbound/game:weapon_ttk",
         "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
