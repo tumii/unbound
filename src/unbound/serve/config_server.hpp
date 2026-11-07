@@ -9,6 +9,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 
 namespace unbound {
 
@@ -29,6 +30,12 @@ struct ModelRenderResult {
     std::string png_path;  ///< ok only: the PNG the render wrote
     std::string message;   ///< !ok only: shown in the page's status line
 };
+
+/// \brief The body GET /maps answers: `{"maps":[...]}`, the stems of `catalog.listed` in its
+///   order (ascending, as `makeMapCatalog` sorts them), each a JSON string with `"` and `\`
+///   escaped. Internal maps (`catalog.all` minus `listed`) never appear. An empty `listed` gives
+///   `{"maps":[]}`. Pure.
+[[nodiscard]] std::string mapListJson(MapCatalog const& catalog);
 
 /// \brief Whether `name` may be served as a replay file name: at least one character followed by
 ///   ".ubreplay", and no '/', '\\' or ".." anywhere in it. Pure; says nothing about whether
@@ -173,6 +180,11 @@ struct ModelRenderResult {
 //                                 errors, the file is saved regardless)
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
+//   GET  /maps                   JSON {"maps":[stem...]}: mapListJson of
+//                                discoverMapCatalog(maps_dir, or the runtime maps dir when
+//                                maps_dir is empty): every *.fpsmap stem not named in
+//                                internal_maps.txt, ascending. The host tab's map_path
+//                                dropdown offers "maps/<stem>.fpsmap" for each.
 //   GET  /crosshairs               JSON array of discovered crosshair names (default first)
 //   GET  /crosshairs/<name>        that crosshair file's raw text; 404 on an invalid name or
 //                                 an absent file
