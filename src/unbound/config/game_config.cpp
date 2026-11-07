@@ -228,6 +228,12 @@ bool applyField(FieldSpec const& spec, std::string const& value, GameConfig* con
                         return true;
                     }
                 }
+                for (std::string_view token : field.unlisted) {
+                    if (value == token) {
+                        config->*field.member = value;
+                        return true;
+                    }
+                }
                 return false;
             } else if constexpr (std::is_same_v<Field, ColorField>) {
                 return parseColor(value, &(config->*field.r), &(config->*field.g),
@@ -357,7 +363,16 @@ std::string fieldSchemaJson(FieldDescriptor const& field, GameConfig const& defa
                     if (i != 0) out << ",";
                     out << jsonString(std::string(spec.choices[i]));
                 }
-                out << "],\"default\":" << jsonString(defaults.*spec.member);
+                out << "]";
+                if (!spec.unlisted.empty()) {
+                    out << ",\"unlisted\":[";
+                    for (std::size_t i = 0; i < spec.unlisted.size(); ++i) {
+                        if (i != 0) out << ",";
+                        out << jsonString(std::string(spec.unlisted[i]));
+                    }
+                    out << "]";
+                }
+                out << ",\"default\":" << jsonString(defaults.*spec.member);
             } else if constexpr (std::is_same_v<Field, ColorField>) {
                 out << ",\"default\":"
                     << jsonString(
