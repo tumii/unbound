@@ -1492,6 +1492,17 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "hemisphere_mesh_test",
+    srcs = ["hemisphere_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":hemisphere_mesh",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "dome_shell_mesh",
     srcs = ["dome_shell_mesh.cpp"],
