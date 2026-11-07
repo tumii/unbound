@@ -72,6 +72,19 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 0 * ns,
          .firing = {.pellets = 0}},
         {//
+         .type = WeaponType::k_buckler,
+         .name = "buckler",
+         .display_name = "Buckler",
+         .family = "buckler",
+         .category = WeaponCategoryType::k_melee,
+         .projectile = ProjectileType::k_none,
+         .behavior = ImpactBehavior::k_none,
+         .payload = PayloadType::k_kinetic,
+         .cooldown = 700'000'000 * ns,
+         .lifetime = 0 * ns,
+         .firing = {.pellets = 0},
+         .color = Color{120, 140, 255, 255}},
+        {//
          .type = WeaponType::k_pistol,
          .name = "pistol",
          .display_name = "Pistol",
@@ -841,15 +854,16 @@ static_assert(k_default_arm_throw != WeaponType::k_none);
 /// @brief Fallback when neither projectile nor payload has a color (later: the player's color)
 inline constexpr Color k_default_weapon_color{255, 255, 255, 255};
 
-/// @brief The weapon's color: its row's own `color` when set (the sword: a light grey distinct
-///        from the white speed lance and from \ref k_default_weapon_color), else from its
+/// @brief The weapon's color: its row's own `color` when set (the sword: a light grey, the
+///        buckler: a pale blue, both distinct from the white speed lance and from
+///        \ref k_default_weapon_color), else from its
 ///        projectile and payload
 /// @details without an own colour: a colored projectile keeps its color, mixed 50/50 with the
 ///          payload's if that payload tints (i.e., is not explosive); a projectile without color
 ///          (grenade, mine, none) shows the payload's color as is, else
-///          \ref k_default_weapon_color. The three melee weapons are pairwise distinct: the
+///          \ref k_default_weapon_color. The four melee weapons are pairwise distinct: the
 ///          sword grey, the shock baton the shock payload's cyan, the speed lance the kinetic
-///          payload's white.
+///          payload's white, the buckler pale blue.
 [[nodiscard]] constexpr Color color(WeaponType w) {
     if (auto const& own = describe(w).color) {
         return *own;
