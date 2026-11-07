@@ -200,11 +200,15 @@ inline constexpr std::string_view k_arm_flag_warning =
 ///   <seconds> s" with `<percent>` = `k_shock_damage_percent_of_energy` and `<seconds>` =
 ///   `k_overcharge_ns` in seconds (both `unbound/game/shock.hpp`). So the blade gives 3 lines
 ///   and the shock baton 5; every number is read off those functions and
-///   constants, never a literal. A hold-to-deploy weapon (`holdsToDeploy(t)`, the speed lance)
-///   gives instead: the display name, "per hit <b> + speed² (armor)" with `<b>` =
-///   `k_speed_lance_base_hitpoints` ("²" spelled U+00B2), the knockback line as above, and
-///   "one-shot <l> / <m> / <h> km/h" with each value `speedLanceOneShotSpeed(suit)` in km/h
-///   rounded to an integer for light, medium, heavy, so four lines. Pure.
+///   constants, never a literal. The speed lance (`k_speed_lance`) gives instead: the display name,
+///   "per hit <b> + speed² (armor)" with `<b>` = `k_speed_lance_base_hitpoints` ("²" spelled
+///   U+00B2), the knockback line as above, and "one-shot <l> / <m> / <h> km/h" with each value
+///   `speedLanceOneShotSpeed(suit)` in km/h rounded to an integer for light, medium, heavy, so four
+///   lines. The buckler (`k_buckler`) gives its name, the block cost, the drain and the setup, four
+///   lines, every number read off `game/buckler.hpp`: the display name, "frontal block
+///   <k_buckler_energy_per_hitpoint> energy per hp", "drain <k_buckler_drain_per_second> energy/s,
+///   no regen" and "setup <s> s" with `<s>` = `k_buckler_setup` in seconds, formatted like the
+///   shock line's seconds. Pure.
 /// \pre `t`'s own catalogue slot category is `weapon::WeaponCategoryType::k_melee`.
 /// \todo ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines
 [[nodiscard]] std::vector<std::string> meleeStatLines(weapon::WeaponType t);

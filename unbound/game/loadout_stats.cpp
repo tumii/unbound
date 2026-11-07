@@ -15,6 +15,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/buckler.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/rubber_patch.hpp"
@@ -227,7 +228,16 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
 
 std::vector<std::string> meleeStatLines(weapon::WeaponType t) {
     weapon::Melee const& spec = meleeOf(t);
-    if (holdsToDeploy(t)) {
+    if (t == weapon::WeaponType::k_buckler) {
+        return {
+            std::string(weapon::describe(t).display_name),
+            "frontal block " + std::to_string(k_buckler_energy_per_hitpoint) + " energy per hp",
+            "drain " + std::to_string(k_buckler_drain_per_second) + " energy/s, no regen",
+            "setup " + formatSecondsTrimmed(static_cast<double>(toNanos(k_buckler_setup)) * 1e-9) +
+                " s",
+        };
+    }
+    if (t == weapon::WeaponType::k_speed_lance) {
         auto const kmh = [](suit::SuitType suit) {
             return std::to_string(
                 std::llround(speedLanceOneShotSpeed(suit).numerical_value_in(m / s) * 3.6));
