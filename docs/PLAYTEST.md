@@ -249,7 +249,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Grenade launcher shell, unarmed (point blank, before it arms) at the heavy: a light thud, small damage, the shell bounces off. Mortar shell unarmed at the light: a solid shove (about 10 m/s) and modest damage.
   - Correct overall: hits to kill match the info page's TTK table for hits square on; glancing hits deal a few hp less. Shifts: rail on a fresh heavy 17 -> 15 hits; impaler on a fresh medium 6 -> 5 bolts; rail on the light and medium, shuriken L on every suit, impaler on the light and heavy unchanged. Wrong: the pistol or chaingun knocking targets around. Over-corrected: a disc S direct hit launches a light.
 - P-WPN-66 Melee push plus yield (`testbed`, `bots 3`, tdm, a light, a medium and a heavy bot standing still; 3D):
-  - Sword on the heavy: 17 swings kill a fresh heavy (one fewer than before); light 3 and medium 8 as before. Wrong: 18 on the heavy. Over-corrected: a medium in 7.
+  - Sword: a fresh light still dies in 3 swings and a medium in 8. Over-corrected: a medium in 7.
   - Shock baton on the light: about 6 more armor per hit than before, shock on top as before; knockback unchanged.
   - Speed lance standing still (closing speed near 0) on the light: a little more than before (113 instead of 100 before reduction). At about 300 km/h closing speed (HUD `speed_unit kmh`) on the heavy: still one hit. The lance's rings light at about the same speeds as before (light about 101, medium about 192, heavy 300 km/h).
   - Loadout screen (L), melee slot, 1280x720 then 1920x1080: sword "per hit 213 (armor)", baton "per hit 106 (armor)", lance "per hit 113 + speed² (armor)". Knockback lines unchanged.
