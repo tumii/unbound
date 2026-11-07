@@ -522,7 +522,10 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileSpawn::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
-///   and armor/shield damage via applyDamage). Two kinds of contact:
+///   and a direct hit's damage through `applyFrontalDamage` (physics/buckler_block.hpp) with
+///   `toward_source` = the round's velocity relative to the agent, negated, in mm/s, so a
+///   blocking buckler facing the round pays in energy before the shield; friendly fire is decided
+///   first, so the buckler never pays for a hit that would not land). Two kinds of contact:
 ///   - A direct hit is a round that despawns or sticks on the agent: armed, not a `k_ball`
 ///     body (and not a `k_landing` round, which never reaches an agent). With `n` the contact
 ///     normal (from the capsule toward the round) and `w = -dot(round velocity − agent velocity,

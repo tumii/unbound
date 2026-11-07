@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 
+#include "src/unbound/physics/buckler_block.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -14,6 +15,7 @@
 #include "unbound/common/weapon/round_mass.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/buckler.hpp"
 #include "unbound/kinematics/deployable.hpp"
 
 namespace unbound {
@@ -91,9 +93,13 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
         } else {
             damage = falloff * centre_hitpoints;
         }
+        Vec3d const blast = toVec3d(explosion.position);
+        Vec3<double> const toward_blast_mm =
+            Vec3<double>{blast.x, blast.y, blast.z} - bucklerCentreMm(agent);
         std::int32_t const shield_before = agent.live.vitals.shield;
-        std::int32_t const removed = applyDamage(
-            agent, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
+        std::int32_t const removed =
+            applyFrontalDamage(agent, static_cast<std::int32_t>(std::llround(damage)),
+                               toward_blast_mm, explosion.spawn_timestamp);
         Vec3d const toward_blast = toVec3d(explosion.position) - agent_position;
         Vec3<double> const toward_blast_flat{toward_blast.x, toward_blast.y, 0.0};
         if (damage_out != nullptr && removed > 0) {
