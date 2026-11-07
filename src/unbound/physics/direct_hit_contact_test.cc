@@ -220,6 +220,25 @@ TEST(DirectHitContactTest, ABouncingContactBelowTheSafeSpeedRemovesNothingAndSti
     }
 }
 
+// The ball's nominal figures (direct_hit.hpp) are what the kernel does: a ball at its launch speed,
+// head on into a light at rest, removes its bounce demand and pushes by its nominal impulse.
+TEST(DirectHitContactTest, ABallAtLaunchSpeedOnARestingLightMatchesItsNominalContact) {
+    constexpr WeaponType k_w = WeaponType::k_ball_launcher;
+    ASSERT_TRUE(alwaysBouncesOffAgents(k_w));
+    PlayerState const light = agentAtOrigin(suit::SuitType::k_light);
+    std::int64_t const speed = mmPerSecond(Speed{weapon::describe(k_w).launch_speed});
+    Strike const hit = strike(light, roundAlongMinusX(k_w, light, speed));
+    ASSERT_FALSE(hit.round.live.should_despawn) << "setup: the ball bounces off";
+    KilogramF64 const m = suitOf(light).mass;
+    EXPECT_EQ(hit.removed, std::max<std::int64_t>(0, bounceContactHitpoints(k_w, m, hit.closing) -
+                                                         suitOf(light).armor_damage_reduction));
+    EXPECT_GT(hit.removed, 0);
+    Speed const expected{-nominalDirectHitImpulse(k_w) / m};
+    EXPECT_QUANTITY_NEAR(expected, hit.dv.x, 2.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(Speed{}, hit.dv.y, 2.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(Speed{}, hit.dv.z, 2.0 * mm / s);
+}
+
 // --- smoke: stepWorld --------------------------------------------------------------------------
 
 constexpr std::uint64_t k_shooter = 1;
