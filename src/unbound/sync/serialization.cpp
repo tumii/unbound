@@ -775,6 +775,7 @@ void putMelee(Bytes& b, AgentMelee const& melee) {
     putU16(b, melee.swing_yaw);
     putI16(b, melee.swing_pitch);
     putBool(b, melee.deployed);
+    putOptTick(b, melee.deployed_at);
 }
 AgentMelee getMelee(Reader& r) {
     AgentMelee melee;
@@ -783,6 +784,7 @@ AgentMelee getMelee(Reader& r) {
     melee.swing_yaw = r.u16();
     melee.swing_pitch = checkedViewPitch(r, "melee.swing_pitch");
     melee.deployed = r.boolean();
+    melee.deployed_at = getOptTick(r);
     return melee;
 }
 

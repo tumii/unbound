@@ -604,7 +604,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
 
     MeleeTick const melee =
-        takeMelee(prev, input, held, slots.current, authored, &late_energy_spent, &new_energy);
+        takeMelee(prev, input, held, slots.current, now, authored, &late_energy_spent, &new_energy);
     decaySlotCooldowns(prev, now, &slots);
     takeMagazines(prev, input, held, authored, &slots);
     FireTick const fire = takeFire(prev, input, held, overcharged, melee.locks_weapons, &slots,
@@ -692,6 +692,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.melee.swing_yaw = melee.swing_yaw;
     out.live.melee.swing_pitch = melee.swing_pitch;
     out.live.melee.deployed = melee.deployed;
+    out.live.melee.deployed_at = melee.deployed_at;
     out.live.look.view_yaw = input.controls.view_yaw;
     out.live.look.view_pitch = input.controls.view_pitch;
     out.live.look.aim_target = input.controls.aim_target;
