@@ -1,6 +1,7 @@
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "src/unbound/physics/deployable_step.hpp"
 #include "unbound/common/extension.hpp"
@@ -10,6 +11,28 @@
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
+
+namespace {
+
+/// \brief The spawn-tick-convention `prev_position` of the beam-kind round `state` fired at
+///   `muzzle`, published at `now_tick`: `muzzle` plus `state.live.velocity` times `n` whole ticks,
+///   `n = max(0, (now_tick - spawn_timestamp) / k_physics_tick_ns)`, rounded to whole mm per axis.
+Vec3Point<ExactLength> beamPublishedPrevPosition(ProjectileState const& state,
+                                                 Vec3Point<ExactLength> const& muzzle,
+                                                 TickPoint now_tick) {
+    std::int64_t const age_ns = toNanos(now_tick) - toNanos(state.spawn.spawn_timestamp);
+    std::int64_t const n = std::max<std::int64_t>(0, age_ns / k_physics_tick_ns);
+    double const elapsed_s = static_cast<double>(n) * static_cast<double>(k_physics_tick_ns) * 1e-9;
+    auto const advance = [&](ExactLength from, ExactSpeed speed) {
+        double const travel_mm = static_cast<double>(speed.numerical_value_in(mm / s)) * elapsed_s;
+        return from + std::llround(travel_mm) * mm;
+    };
+    Vec3<ExactSpeed> const& v = state.live.velocity;
+    return Vec3Point<ExactLength>{advance(muzzle.x, v.x), advance(muzzle.y, v.y),
+                                  advance(muzzle.z, v.z)};
+}
+
+}  // namespace
 
 RemoteProjectileReconstructor::RemoteProjectileReconstructor(std::uint64_t local_agent_id)
     : m_local_agent_id(local_agent_id) {}
@@ -174,6 +197,8 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     for (Tracked& t : m_tracked) {
         t.published = true;
         m_output.push_back(t.state);
+        if (!isBeamProjectile(projectileBody(t.state))) continue;
+        m_output.back().live.prev_position = beamPublishedPrevPosition(t.state, t.muzzle, now_tick);
     }
 }
 
