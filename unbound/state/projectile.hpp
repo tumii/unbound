@@ -60,11 +60,11 @@ struct ProjectileSpawn {
     /// The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
     /// spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
     /// identity: its body, impact behavior and payload are the weapon's (projectileBody,
-    /// projectileBehavior, projectilePayload), and resolveProjectileCollisions reads
-    /// weapon::describe(weapon).firing.hit_impulse for a direct hit's push and damage. Never k_none
-    /// on a live projectile; defaults to the ball launcher (a k_ball body). The vector this element
-    /// lives in can hold a live mix of every weapon at once (fire a chaingun burst, then throw a
-    /// grenade -- both coexist).
+    /// projectileBehavior, projectilePayload), and resolveProjectileCollisions reads the
+    /// direct-hit rule of that weapon (game/direct_hit.hpp: its round mass and `firing.hit_yield`)
+    /// for a direct hit's push and damage. Never k_none on a live projectile; defaults to the ball
+    /// launcher (a k_ball body). The vector this element lives in can hold a live mix of every
+    /// weapon at once (fire a chaingun burst, then throw a grenade -- both coexist).
     weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
 };
 

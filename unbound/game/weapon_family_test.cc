@@ -40,20 +40,20 @@ std::int32_t directHitAtLaunch(WeaponDescription const& row) {
     return static_cast<std::int32_t>(std::llround(nominalDirectHitDemand(row.type)));
 }
 
-TEST(WeaponFamilyTest, EveryBulletRowButThePistolSharesOneHitImpulse) {
-    std::optional<MomentumF64> shared;
+TEST(WeaponFamilyTest, EveryBulletRowButThePistolSharesOneHitYield) {
+    std::optional<double> shared;
     int rows = 0;
     for (WeaponDescription const& row : weapon::k_weapons) {
         if (row.projectile != weapon::ProjectileType::k_bullet_light) continue;
         if (row.type == WeaponType::k_pistol) continue;
         ++rows;
-        if (!shared) shared = row.firing.hit_impulse;
-        EXPECT_QUANTITY_EQ(row.firing.hit_impulse, *shared) << row.name;
+        if (!shared) shared = row.firing.hit_yield;
+        EXPECT_DOUBLE_EQ(row.firing.hit_yield, *shared) << row.name;
     }
     EXPECT_GT(rows, 1);
 }
 
-TEST(WeaponFamilyTest, EveryPlainBoltRowSharesOneHitImpulseAndNoBlast) {
+TEST(WeaponFamilyTest, EveryPlainBoltRowSharesOneHitYieldAndNoBlast) {
     WeaponDescription const reference = weapon::describe(WeaponType::k_wrist_crossbow);
     int rows = 0;
     for (WeaponDescription const& row : weapon::k_weapons) {
@@ -62,20 +62,38 @@ TEST(WeaponFamilyTest, EveryPlainBoltRowSharesOneHitImpulseAndNoBlast) {
         }
         ++rows;
         EXPECT_EQ(row.family, k_plain_family) << row.name;
-        EXPECT_QUANTITY_EQ(row.firing.hit_impulse, reference.firing.hit_impulse) << row.name;
+        EXPECT_DOUBLE_EQ(row.firing.hit_yield, reference.firing.hit_yield) << row.name;
         EXPECT_EQ(extension<weapon::Explosion>(row.type), nullptr) << row.name;
     }
     EXPECT_GT(rows, 1);
 }
 
-TEST(WeaponFamilyTest, EveryExTipRowSharesOneHitImpulseAndOneBlastCentre) {
+// Among the rows that explode, exactly the ex-tip crossbows also hit directly: they carry a
+// hit_yield, every other exploding row pushes and blasts only.
+TEST(WeaponFamilyTest, AmongExplodingRowsExactlyTheExTipCrossbowsCarryAHitYield) {
+    int ex_tip_rows = 0;
+    for (WeaponDescription const& row : weapon::k_weapons) {
+        if (extension<weapon::Explosion>(row.type) == nullptr) continue;
+        bool const ex_tip =
+            row.type == WeaponType::k_wrist_crossbow_ex || row.family == k_ex_tip_family;
+        if (ex_tip) {
+            ++ex_tip_rows;
+            EXPECT_GT(row.firing.hit_yield, 0.0) << row.name;
+        } else {
+            EXPECT_EQ(row.firing.hit_yield, 0.0) << row.name;
+        }
+    }
+    EXPECT_GT(ex_tip_rows, 1);
+}
+
+TEST(WeaponFamilyTest, EveryExTipRowSharesOneHitYieldAndOneBlastCentre) {
     WeaponDescription const reference = weapon::describe(WeaponType::k_wrist_crossbow_ex);
     std::vector<WeaponDescription> const rows = rowsOf(k_ex_tip_family);
     EXPECT_GT(rows.size(), 1U);
     EXPECT_GT(blastCentreHitpoints(reference.type), 0.0);
     for (WeaponDescription const& row : rows) {
         EXPECT_EQ(row.projectile, weapon::ProjectileType::k_bolt) << row.name;
-        EXPECT_QUANTITY_EQ(row.firing.hit_impulse, reference.firing.hit_impulse) << row.name;
+        EXPECT_DOUBLE_EQ(row.firing.hit_yield, reference.firing.hit_yield) << row.name;
         EXPECT_EQ(blastCentreHitpoints(row.type), blastCentreHitpoints(reference.type)) << row.name;
     }
 }

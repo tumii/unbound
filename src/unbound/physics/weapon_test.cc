@@ -85,7 +85,7 @@ TEST(WeaponTableTest, WeaponFromConfigTokenRejectsAnUnknownTokenAsNone) {
 TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
     weapon::WeaponDescription const& none = weapon::describe(weapon::WeaponType::k_none);
     EXPECT_EQ(none.firing.pellets, 0);
-    EXPECT_EQ(none.firing.hit_impulse, 0.0 * kg * mm / s);
+    EXPECT_EQ(none.firing.hit_yield, 0.0);
 }
 
 TEST(WeaponTableTest, EveryRowButNoneAndTheMeleeSlotWeaponsHasAtLeastOnePellet) {
@@ -127,10 +127,10 @@ TEST(WeaponTableTest, DiscLauncherSizesShareKindAndCooldownWithStrictlyIncreasin
     EXPECT_LT(blastCentreHitpoints(m.type), blastCentreHitpoints(l.type));
 }
 
-// The shuriken family scales its size ladder through hit_impulse
+// The shuriken family scales its size ladder through hit_yield
 // (weapon::WeaponDescription's own doc comment on the shuriken rows) -- same kind and cooldown
 // across s/m/l.
-TEST(WeaponTableTest, ShurikenLauncherSizesShareKindAndCooldownWithStrictlyIncreasingHitImpulse) {
+TEST(WeaponTableTest, ShurikenLauncherSizesShareKindAndCooldownWithStrictlyIncreasingHitYield) {
     weapon::WeaponDescription const& s =
         weapon::describe(weapon::WeaponType::k_shuriken_launcher_s);
     weapon::WeaponDescription const& m =
@@ -141,8 +141,8 @@ TEST(WeaponTableTest, ShurikenLauncherSizesShareKindAndCooldownWithStrictlyIncre
     EXPECT_EQ(weapon::projectile(m.type), weapon::projectile(l.type));
     EXPECT_EQ(s.cooldown, m.cooldown);
     EXPECT_EQ(m.cooldown, l.cooldown);
-    EXPECT_LT(s.firing.hit_impulse, m.firing.hit_impulse);
-    EXPECT_LT(m.firing.hit_impulse, l.firing.hit_impulse);
+    EXPECT_LT(s.firing.hit_yield, m.firing.hit_yield);
+    EXPECT_LT(m.firing.hit_yield, l.firing.hit_yield);
 }
 
 // The rating rule (unbound/game/weapon_rating.hpp) reads this classification for every shuriken

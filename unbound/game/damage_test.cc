@@ -256,9 +256,9 @@ TEST(ExplosionTableTest, CornerstoneImpulseGrenadeCentreDamageIsItsPushPart) {
                      bluntHitpoints(grenade->peak_impulse));
 }
 
-TEST(WeaponTableTest, EveryRowWithAHitImpulseLaunchesRounds) {
+TEST(WeaponTableTest, EveryRowWithAHitYieldLaunchesRounds) {
     for (auto const& w : weapon::k_weapons) {
-        if (w.firing.hit_impulse > 0.0 * kg * m / s) {
+        if (w.firing.hit_yield > 0.0) {
             EXPECT_GT(w.launch_speed, 0 * mm / s) << static_cast<int>(w.type);
         }
     }
