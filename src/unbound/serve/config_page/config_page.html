@@ -1211,6 +1211,13 @@ function makeSelectRow(parent, field, key, value) {
   const select = document.createElement('select');
   select.id = 'k_' + key;
   const labelize = t => t;
+  if (value && !field.choices.includes(value)) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = value;
+    option.selected = true;
+    select.append(option);
+  }
   for (const choice of field.choices) {
     const option = document.createElement('option');
     option.value = choice;
@@ -1219,6 +1226,41 @@ function makeSelectRow(parent, field, key, value) {
     select.append(option);
   }
   select.onchange = () => { values[key] = select.value; };
+  row.append(select);
+  parent.append(row);
+}
+
+// The stems GET /maps lists (the maps players may play); [] until loadConfigState fetched them
+// or when that fetch failed.
+let mapStems = [];
+
+// The map_path row: a dropdown of maps/<stem>.fpsmap per listed stem, plus a first entry for a
+// current value that is not listed. Without any listed stem it is the plain text row.
+function makeMapRow(parent, field, value) {
+  if (mapStems.length === 0) {
+    makeRow(parent, field, 'map_path', value);
+    return;
+  }
+  const row = document.createElement('div');
+  row.className = 'row';
+  markAdvanced(row, field);
+  const label = document.createElement('label');
+  label.textContent = 'map_path';
+  row.append(label);
+  const select = document.createElement('select');
+  select.id = 'k_map_path';
+  const entries = mapStems.map(stem => ({ value: 'maps/' + stem + '.fpsmap', label: stem }));
+  if (value && !entries.some(entry => entry.value === value)) {
+    entries.unshift({ value: value, label: value });
+  }
+  for (const entry of entries) {
+    const option = document.createElement('option');
+    option.value = entry.value;
+    option.textContent = entry.label;
+    if (entry.value === value) option.selected = true;
+    select.append(option);
+  }
+  select.onchange = () => { values.map_path = select.value; };
   row.append(select);
   parent.append(row);
 }
@@ -1288,6 +1330,14 @@ async function loadConfigState() {
   fieldsByKey = {};
   for (const field of schema.fields) fieldsByKey[field.key] = field;
 
+  mapStems = [];
+  try {
+    const mapsResponse = await fetch('/maps');
+    if (mapsResponse.ok) mapStems = (await mapsResponse.json()).maps || [];
+  } catch (e) {
+    mapStems = [];
+  }
+
   const text = await (await fetch('/config')).text();
   values = {};
   keyOrder = [];
@@ -1312,6 +1362,7 @@ async function loadConfigState() {
     if (section === 'loadouts') continue;
     const parent = document.getElementById(field ? domainForm[section] : 'form-game');
     if (kind === 'keybind') makeBindRow(parent, key, values[key]);
+    else if (key === 'map_path') makeMapRow(parent, field, values[key]);
     else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
     else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
     else makeRow(parent, field, key, values[key]);
@@ -1451,6 +1502,7 @@ function renderDomainForm(domain) {
   for (const field of fieldsForDomain(domain)) {
     if (field.hidden || cardOnlyKeys.includes(field.key)) continue;
     if (field.kind === 'keybind') makeBindRow(parent, field.key, values[field.key] || '');
+    else if (field.key === 'map_path') makeMapRow(parent, field, values[field.key] || '');
     else if (field.kind === 'enum') makeSelectRow(parent, field, field.key, values[field.key] || '');
     else if (domain === 'hud') makeHudRow(parent, field, field.key, values[field.key] || '');
     else makeRow(parent, field, field.key, values[field.key] || '');
