@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/physics/authored_actions.hpp"
@@ -244,6 +245,86 @@ TEST(TakeMeleeTest, SwungWeaponIsNeverDeployed) {
     PlayerInputState level;
     level.controls.melee_held = true;
     EXPECT_FALSE(run(prev, level).tick.deployed);
+}
+
+// ---- deployed_at: the tick of the latest hold-to-deploy commit ----
+
+TickPoint const k_earlier = tickFromNanos(k_now_ns - 50 * k_physics_tick_ns);
+
+TEST(TakeMeleeDeployedAtTest, DecidingCommitStampsNow) {
+    for (std::optional<TickPoint> const before :
+         {std::optional<TickPoint>{}, std::optional{k_earlier}}) {
+        PlayerState prev = withMelee(WeaponType::k_speed_lance);
+        prev.live.melee.deployed_at = before;
+        MeleeRun const r = run(prev, meleePress());
+        ASSERT_TRUE(r.tick.commits);
+        EXPECT_EQ(r.tick.deployed_at, std::optional{k_now});
+    }
+}
+
+TEST(TakeMeleeDeployedAtTest, PressOnCooldownLeavesItUnchanged) {
+    for (std::optional<TickPoint> const before :
+         {std::optional<TickPoint>{}, std::optional{k_earlier}}) {
+        PlayerState prev = withMelee(WeaponType::k_speed_lance);
+        prev.live.melee.cooldown_remaining = 3 * k_tick;
+        prev.live.melee.deployed_at = before;
+        MeleeRun const r = run(prev, meleePress());
+        ASSERT_FALSE(r.tick.commits);
+        EXPECT_EQ(r.tick.deployed_at, before);
+    }
+}
+
+TEST(TakeMeleeDeployedAtTest, HeldLevelAndReleaseKeepTheCommitTick) {
+    PlayerState prev = withMelee(WeaponType::k_speed_lance);
+    MeleeRun const commit = run(prev, meleePress());
+    ASSERT_TRUE(commit.tick.commits);
+    prev.live.melee.deployed = commit.tick.deployed;
+    prev.live.melee.deployed_at = commit.tick.deployed_at;
+    prev.live.melee.cooldown_remaining = commit.tick.cooldown;
+
+    PlayerInputState level;
+    level.controls.melee_held = true;
+    MeleeRun const held = run(prev, level);
+    EXPECT_TRUE(held.tick.deployed);
+    EXPECT_EQ(held.tick.deployed_at, commit.tick.deployed_at);
+
+    MeleeRun const released = run(prev, PlayerInputState{});
+    EXPECT_FALSE(released.tick.deployed);
+    EXPECT_EQ(released.tick.deployed_at, commit.tick.deployed_at);
+}
+
+TEST(TakeMeleeDeployedAtTest, LateSwingStampsItsOwnTick) {
+    std::int64_t const k = 2;
+    ASSERT_LE(k, k_action_late_window_ticks);
+    PlayerState const prev = withMelee(WeaponType::k_speed_lance);
+    std::vector<AgentAction> const late{swingAt(k_now_ns - k * k_physics_tick_ns, 0, 0)};
+    MeleeRun const r = run(prev, PlayerInputState{}, &late);
+    ASSERT_TRUE(r.tick.commits);
+    EXPECT_EQ(r.tick.deployed_at, std::optional{tickFromNanos(k_now_ns - k * k_physics_tick_ns)});
+}
+
+TEST(TakeMeleeDeployedAtTest, InTimeSwingStampsNow) {
+    PlayerState prev = withMelee(WeaponType::k_speed_lance);
+    prev.live.melee.deployed_at = k_earlier;
+    std::vector<AgentAction> const swing{swingAt(k_now_ns, 0, 0)};
+    MeleeRun const r = run(prev, PlayerInputState{}, &swing);
+    ASSERT_TRUE(r.tick.commits);
+    EXPECT_EQ(r.tick.deployed_at, std::optional{k_now});
+}
+
+// A late and an in-time lance swing both admitted on one tick cannot be built: the late swing
+// raises the cooldown to meleeCooldown(k_speed_lance) - lag, which stays above 0 for every lag the
+// late window allows, so the in-time one is refused by the documented gate.
+
+TEST(TakeMeleeDeployedAtTest, SwungWeaponCommitLeavesItUnchanged) {
+    for (std::optional<TickPoint> const before :
+         {std::optional<TickPoint>{}, std::optional{k_earlier}}) {
+        PlayerState prev = withMelee(WeaponType::k_sword);
+        prev.live.melee.deployed_at = before;
+        MeleeRun const r = run(prev, meleePress());
+        ASSERT_TRUE(r.tick.commits);
+        EXPECT_EQ(r.tick.deployed_at, before);
+    }
 }
 
 }  // namespace
