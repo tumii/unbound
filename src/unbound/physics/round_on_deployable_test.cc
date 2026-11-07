@@ -115,6 +115,12 @@ TEST(RoundOnDeployableTest, ABouncingRoundDealsItsDemandAndKeepsFlying) {
     EXPECT_LT(o.next.projectiles[0].live.velocity.x, 0 * mm / s) << "it bounced back";
 }
 
+TEST(RoundOnDeployableTest, AStoppingRoundDealsItsDemand) {
+    for (WeaponType const w : {WeaponType::k_chaingun_s, WeaponType::k_shuriken_launcher_l}) {
+        expectOneEventOfTheDemand(step(roundFacingBox(w, 100'000)));
+    }
+}
+
 TEST(RoundOnDeployableTest, AnUnarmedRoundDealsItsDemand) {
     WorldState const world = roundFacingBox(WeaponType::k_mortar, 100'000);
     ASSERT_FALSE(contactRule(world.projectiles[0], world.tick).armed);

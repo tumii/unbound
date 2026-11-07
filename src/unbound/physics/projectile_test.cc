@@ -3130,8 +3130,7 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 }
 
 // ---------------------------------------------------------------------------
-// Direct-hit damage comes from weapon::WeaponDescription::Firing::hit_impulse (see
-// ProjectileSpawn::weapon's own doc comment).
+// Direct-hit damage is directImpactHitpoints of the round's weapon (game/direct_hit.hpp).
 // ---------------------------------------------------------------------------
 
 // These two do not pin a literal (not
