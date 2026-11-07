@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -10,6 +12,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/speed_lance.hpp"
@@ -325,6 +328,123 @@ TEST(TakeMeleeDeployedAtTest, SwungWeaponCommitLeavesItUnchanged) {
         ASSERT_TRUE(r.tick.commits);
         EXPECT_EQ(r.tick.deployed_at, before);
     }
+}
+
+// ---- the buckler: deploy gate on every commit path, no weapon lock ----
+
+// A buckler wielder with `energy` in the pool, a pistol in slot 1 (the current slot), no timers.
+PlayerState buckler(std::int32_t energy) {
+    PlayerState p = withMelee(WeaponType::k_buckler);
+    p.spawn.loadout.weapons[k_other_slot] = WeaponType::k_pistol;
+    p.live.slots.magazine_rounds[k_other_slot] = magazineRounds(WeaponType::k_pistol);
+    p.live.slots.current = k_other_slot;
+    p.live.vitals.energy = energy;
+    return p;
+}
+
+// The smallest pool the buckler's gate passes with: positive and covering its cost.
+std::int32_t bucklerMinEnergy() { return std::max(1, meleeOf(WeaponType::k_buckler).energy_cost); }
+
+// `prev` reloading its current pistol (the left hand busy with a magazine change).
+PlayerState reloading(PlayerState p) {
+    p.live.slots.magazine_reload_remaining[k_other_slot] = magazineReload(WeaponType::k_pistol);
+    return p;
+}
+
+// takeMelee with `*late_energy_spent` entering at `spent` (what earlier phases' late actions
+// already took this tick).
+MeleeRun runSpent(PlayerState const& prev, PlayerInputState const& input,
+                  std::vector<AgentAction> const* actions, std::int32_t spent) {
+    AuthoredActions authored(actions, k_now, k_id);
+    MeleeRun r;
+    r.late_energy_spent = spent;
+    r.energy = prev.live.vitals.energy;
+    r.tick = takeMelee(prev, input, false, k_other_slot, k_now, authored, &r.late_energy_spent,
+                       &r.energy);
+    return r;
+}
+
+TEST(TakeMeleeBucklerTest, DecidingPressAtAnEmptyPoolDoesNotCommit) {
+    MeleeRun const r = run(buckler(0), meleePress());
+    EXPECT_FALSE(r.tick.commits);
+    EXPECT_FALSE(r.tick.deployed);
+    EXPECT_QUANTITY_EQ(r.tick.cooldown, 0 * ns);
+    EXPECT_FALSE(r.tick.deployed_at.has_value());
+}
+
+TEST(TakeMeleeBucklerTest, DecidingPressWithEnergyCommitsAndLocksNoWeaponWhileHeld) {
+    PlayerState prev = buckler(bucklerMinEnergy());
+    MeleeRun const commit = run(prev, meleePress());
+    ASSERT_TRUE(commit.tick.commits);
+    EXPECT_TRUE(commit.tick.deployed);
+    EXPECT_FALSE(commit.tick.locks_weapons);
+
+    prev.live.melee.deployed = true;
+    prev.live.melee.deployed_at = k_now;
+    prev.live.melee.cooldown_remaining = commit.tick.cooldown;
+    PlayerInputState level;
+    level.controls.melee_held = true;
+    for (int i = 0; i < 5; ++i) {
+        MeleeRun const held = run(prev, level);
+        EXPECT_TRUE(held.tick.deployed) << i;
+        EXPECT_FALSE(held.tick.locks_weapons) << i;
+    }
+}
+
+TEST(TakeMeleeBucklerTest, DecidingPressDuringACurrentSideArmReloadDoesNotCommit) {
+    MeleeRun const r = run(reloading(buckler(suit::describe(k_suit).energy)), meleePress());
+    EXPECT_FALSE(r.tick.commits);
+    EXPECT_FALSE(r.tick.deployed);
+}
+
+TEST(TakeMeleeBucklerTest, LateSwingIsAdmittedOnlyWhileThePoolLessTheLateSpendIsPositive) {
+    std::int32_t const pool = suit::describe(k_suit).energy;
+    std::vector<AgentAction> const late{swingAt(k_now_ns - 2 * k_physics_tick_ns, 0, 0)};
+    PlayerInputState level;
+    level.controls.melee_held = true;
+    MeleeRun const admitted = runSpent(buckler(pool), level, &late, pool - bucklerMinEnergy());
+    EXPECT_TRUE(admitted.tick.commits);
+    EXPECT_TRUE(admitted.tick.deployed);
+    EXPECT_FALSE(admitted.tick.locks_weapons);
+
+    MeleeRun const refused = runSpent(buckler(pool), level, &late, pool);
+    EXPECT_FALSE(refused.tick.commits);
+    EXPECT_FALSE(refused.tick.deployed);
+    EXPECT_EQ(refused.late_energy_spent, pool);
+}
+
+TEST(TakeMeleeBucklerTest, LateSwingAtAnEmptyPoolOrDuringAReloadIsRefused) {
+    std::vector<AgentAction> const late{swingAt(k_now_ns - 2 * k_physics_tick_ns, 0, 0)};
+    PlayerInputState level;
+    level.controls.melee_held = true;
+    EXPECT_FALSE(run(buckler(0), level, &late).tick.commits);
+    EXPECT_FALSE(run(reloading(buckler(suit::describe(k_suit).energy)), level, &late).tick.commits);
+}
+
+TEST(TakeMeleeBucklerTest, InTimeSwingFollowsTheSameGate) {
+    std::int32_t const pool = suit::describe(k_suit).energy;
+    std::vector<AgentAction> const now{swingAt(k_now_ns, 0, 0)};
+    PlayerInputState level;
+    level.controls.melee_held = true;
+    MeleeRun const ok = run(buckler(bucklerMinEnergy()), level, &now);
+    EXPECT_TRUE(ok.tick.commits);
+    EXPECT_TRUE(ok.tick.deployed);
+    EXPECT_FALSE(ok.tick.locks_weapons);
+    EXPECT_FALSE(run(buckler(0), level, &now).tick.commits);
+    EXPECT_FALSE(runSpent(buckler(pool), level, &now, pool).tick.commits);
+    EXPECT_FALSE(run(reloading(buckler(pool)), level, &now).tick.commits);
+}
+
+TEST(TakeMeleeBucklerTest, TheLanceAndTheSwordStillLockTheWeapons) {
+    PlayerState lance = withMelee(WeaponType::k_speed_lance);
+    lance.live.melee.deployed = true;
+    PlayerInputState level;
+    level.controls.melee_held = true;
+    MeleeRun const out = run(lance, level);
+    ASSERT_TRUE(out.tick.deployed);
+    EXPECT_TRUE(out.tick.locks_weapons);
+    EXPECT_TRUE(run(withMelee(WeaponType::k_speed_lance), meleePress()).tick.locks_weapons);
+    EXPECT_TRUE(run(withMelee(WeaponType::k_sword), meleePress()).tick.locks_weapons);
 }
 
 }  // namespace
