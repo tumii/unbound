@@ -256,6 +256,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//src/unbound/world:map_catalog",
         "//unbound/common:color",
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
