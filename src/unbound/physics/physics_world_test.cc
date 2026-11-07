@@ -6145,9 +6145,10 @@ PlayerState meleeTargetAt(std::uint64_t id, Vec3Point<ExactLength> position) {
     return state;
 }
 
-// The armor a non-shock swing of `spec` demands: llround(penetratingHitpoints(hit_impulse)).
+// The armor a non-shock swing of `spec` demands: its push part plus its yield, rounded.
 std::int32_t meleePushDamage(weapon::Melee const& spec) {
-    return static_cast<std::int32_t>(std::llround(penetratingHitpoints(spec.hit_impulse)));
+    return static_cast<std::int32_t>(
+        std::llround(bluntHitpoints(spec.hit_impulse) + spec.hit_yield));
 }
 
 // The velocity change a swing of `spec` gives `target`: hit_impulse over its suit mass.
