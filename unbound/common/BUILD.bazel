@@ -280,6 +280,7 @@ cc_test(
     srcs = ["weapon/melee_table_test.cc"],
     deps = [
         ":weapon",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
