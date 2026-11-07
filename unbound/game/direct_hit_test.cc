@@ -276,11 +276,30 @@ TEST(BounceContactHitpointsTest, NeverIncludesTheYield) {
 TEST(NominalDirectHitTest, IsTheDirectHitOnTheNominalSuitAtLaunchSpeed) {
     KilogramF64 const nominal = suit::describe(k_nominal_target_suit).mass;
     for (WeaponDescription const& row : weapon::k_weapons) {
+        if (alwaysBouncesOffAgents(row.type)) {
+            continue;
+        }
         EXPECT_DOUBLE_EQ(nominalDirectHitDemand(row.type),
                          directHitDemand(row.type, nominal, launchSpeed(row.type)))
             << row.name;
         EXPECT_QUANTITY_EQ(directImpactImpulse(row.type, nominal, launchSpeed(row.type)),
                            nominalDirectHitImpulse(row.type));
+    }
+}
+
+TEST(NominalDirectHitTest, IsTheBounceForARowThatAlwaysBounces) {
+    KilogramF64 const nominal = suit::describe(k_nominal_target_suit).mass;
+    for (WeaponDescription const& row : weapon::k_weapons) {
+        if (!alwaysBouncesOffAgents(row.type)) {
+            continue;
+        }
+        double const restitution = weapon::describe(weapon::projectile(row.type)).restitution;
+        EXPECT_DOUBLE_EQ(nominalDirectHitDemand(row.type),
+                         bounceContactDemand(row.type, nominal, launchSpeed(row.type)))
+            << row.name;
+        EXPECT_QUANTITY_EQ(
+            directImpactImpulse(row.type, nominal, launchSpeed(row.type)) * (1.0 + restitution),
+            nominalDirectHitImpulse(row.type));
     }
 }
 
