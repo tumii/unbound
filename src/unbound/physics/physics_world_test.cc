@@ -4563,6 +4563,32 @@ TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
     }
 }
 
+TEST(ResolveAgentCollisionsTest, MixedSuitsBothLoseTheReducedMassContactDemand) {
+    for (suit::SuitType sa : k_crash_suits) {
+        for (suit::SuitType sb : k_crash_suits) {
+            for (double const closing_mm_s : {30'000.0, 60'000.0}) {
+                std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing_mm_s),
+                                                   crashAgent(sb, 300.0, 2, 0.0)};
+                std::vector<PlayerState> const before = agents;
+                std::int32_t const demand = contactArmorHitpoints(
+                    contactHitpoints(reducedMass(massOf(sa), massOf(sb)), k_impact_bounce_fraction,
+                                     closing_mm_s / 1000.0 * m / s));
+                ASSERT_GT(demand, 0);
+                std::vector<DamageEvent> damage;
+                resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+                EXPECT_EQ(before[0].live.vitals.armor - agents[0].live.vitals.armor, demand)
+                    << suit::name(sa) << " " << suit::name(sb) << " " << closing_mm_s;
+                EXPECT_EQ(before[1].live.vitals.armor - agents[1].live.vitals.armor, demand)
+                    << suit::name(sa) << " " << suit::name(sb) << " " << closing_mm_s;
+                if (massOf(sa) < massOf(sb)) {
+                    EXPECT_GT(armorFractionLost(before[0], agents[0]),
+                              armorFractionLost(before[1], agents[1]));
+                }
+            }
+        }
+    }
+}
+
 TEST(ResolveAgentCollisionsTest, DamagingCrashReportsEachArmorDropAsOneCollisionEvent) {
     // Two lights closing at 100 m/s: equal masses, so both sides are hurt under either split.
     std::vector<PlayerState> agents = {crashAgent(suit::SuitType::k_light, 0.0, 1, 50'000.0),
