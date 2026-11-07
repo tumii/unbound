@@ -1,4 +1,4 @@
-Next: D5, O4
+Next: D5, O5
 
 # Buckler series
 
