@@ -144,6 +144,20 @@ cc_library(
     deps = ["//unbound/common:units"],
 )
 
+# buckler.hpp's block share and passive drain over the classes their \\detail names.
+cc_test(
+    name = "buckler_test",
+    srcs = ["buckler_test.cc"],
+    deps = [
+        ":buckler",
+        ":damage",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "speed_lance",
     hdrs = ["speed_lance.hpp"],
