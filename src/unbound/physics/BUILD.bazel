@@ -36,6 +36,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/game:contact",
         "//unbound/game:damage",
         "//unbound/game:flag",
         "//unbound/kinematics:debug",

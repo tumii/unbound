@@ -274,6 +274,20 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
                std::uint8_t live_owned_placed_count = 0,
                std::span<RubberPatch const> rubber_patches = {});
 
+/// \brief The contact rule's velocity response of a body meeting a fixed surface (infinite mass)
+///   with unit outward normal `normal` and restitution `restitution`: with
+///   `w = -dot(velocity, normal)`, `velocity` unchanged when `w <= 0`, else
+///   `velocity + normal * (1 + restitution) * w`.
+/// \pre `normal` is a unit vector; `0 <= restitution <= 1`. Violated: undefined.
+/// \detail The tangential part (velocity minus its normal part) is unchanged; the result's normal
+///   part is `restitution * w` away from the surface. `|result| <= |velocity|`. A horizontal
+///   normal leaves `velocity.z` unchanged. Equals the velocity `resolveBodyCollision` gives a body
+///   against an infinitely heavy one. Agents use it for every surface contact
+///   (resolveBodyContacts, restitution `k_impact_bounce_fraction`), rounds for every terrain and
+///   structure bounce (restitution = their body's). Pure.
+[[nodiscard]] Vec3<Speed> resolveContactVelocity(Vec3<Speed> const& velocity,
+                                                 Vec3<double> const& normal, double restitution);
+
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the
 ///   existing tangential motion, and dissipation, weighted by impact angle.

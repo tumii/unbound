@@ -118,6 +118,13 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel) {
     vel->y = slice_dir.y * v_along;
 }
 
+Vec3<Speed> resolveContactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
+                                   double restitution) {
+    Speed const w = -dot(velocity, normal);
+    if (w <= 0.0 * (m / s)) return velocity;
+    return velocity + normal * (w * (1.0 + restitution));
+}
+
 Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal) {
     return resolveImpactVelocity(velocity, normal, k_impact_bounce_fraction);
 }
