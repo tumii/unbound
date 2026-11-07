@@ -274,7 +274,13 @@ cc_library(
     name = "buckler",
     hdrs = ["buckler.hpp"],
     deps = [
+        ":suit",
+        ":volume",
+        ":weapon_pose",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/game:buckler",
         "//unbound/game:loadout",
         "//unbound/state:agent",
     ],
