@@ -708,6 +708,7 @@ void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     k_glow_peak_buckler_rim / k_buckler_dome_alpha, k_glow_buckler_rim_exponent);
 }
 
+// ISSUE 26-11-07-03 Buckler view dome: faint residual steps and an unused per-tone draw path
 void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::TickPoint now,
                         unbound::render3d::Camera3D const& camera, SDL_FColor effect_color) {
