@@ -140,7 +140,7 @@ TEST(EventLogLineForTest, MeleeKillsWeaponSegmentIsUntinted) {
 TEST(KillWeaponNameTest, EveryMeleeWeaponByteReadsItsDisplayName) {
     for (weapon::WeaponType const w :
          {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
-          weapon::WeaponType::k_speed_lance}) {
+          weapon::WeaponType::k_speed_lance, weapon::WeaponType::k_buckler}) {
         EXPECT_EQ(killWeaponName(static_cast<std::uint8_t>(w)), weapon::displayName(w));
         EXPECT_NE(killWeaponName(static_cast<std::uint8_t>(w)), "melee");
     }

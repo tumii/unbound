@@ -141,7 +141,8 @@ TEST(InstallLoadoutChoicesTest,
 // shock_baton, speed_lance) -- no none entry, the melee slot may never sit empty".
 TEST(InstallLoadoutChoicesTest, MeleeChoicesAreTheMeleeRowsInTableOrderWithNoNoneEntry) {
     installLoadoutChoices();
-    std::vector<std::string_view> const expected = {"sword", "shock_baton", "speed_lance"};
+    std::vector<std::string_view> const expected = {"sword", "shock_baton", "speed_lance",
+                                                    "buckler"};
     EXPECT_EQ(choicesFor("loadout_1_melee"), expected);
     EXPECT_EQ(choicesFor("loadout_9_melee"), expected);
 }

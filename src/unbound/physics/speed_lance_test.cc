@@ -696,5 +696,105 @@ TEST(SpeedLanceApplyTest, ALateAuthoredSwingDeploysWithTheBackDatedCooldown) {
     }
 }
 
+// --- The buckler: held out like the lance, but never a lance attacker ---------------------------
+
+// resolveSpeedLanceHits' \detail: only an agent with speedLanceOut(a) strikes, and a deployed
+// buckler is no lance (left_hand.hpp). The target sits where a lance of the same agent would touch.
+TEST(ResolveSpeedLanceHitsTest, ADeployedBucklerTouchingATargetStrikesNothing) {
+    PlayerState a = lancer(1);
+    a.live.body.velocity = velocityMmS(speedLanceAxis(a).direction * 25'000.0);
+    PlayerState const t = targetCentredAt(2, suit::SuitType::k_heavy, alongLance(a, 0.9));
+    ASSERT_TRUE(speedLanceTouches(speedLanceAxis(a), t)) << "test setup";
+    a.spawn.loadout.weapons[k_melee_slot] = WeaponType::k_buckler;
+    ASSERT_TRUE(a.live.melee.deployed);
+    std::vector<PlayerState> agents = {a, t};
+    std::vector<DamageEvent> events;
+    resolveSpeedLanceHits(&agents, k_now, &events, true);
+    EXPECT_TRUE(agents[0].live.melee.deployed);
+    EXPECT_EQ(agents[1].live.vitals.armor, t.live.vitals.armor);
+    EXPECT_EQ(agents[1].live.vitals.shield, t.live.vitals.shield);
+    EXPECT_EQ(agents[1].live.body.velocity.x, t.live.body.velocity.x);
+    EXPECT_EQ(agents[1].live.body.velocity.y, t.live.body.velocity.y);
+    EXPECT_EQ(agents[1].live.body.velocity.z, t.live.body.velocity.z);
+    EXPECT_FALSE(agents[1].live.vitals.last_damage.has_value());
+    EXPECT_TRUE(events.empty());
+}
+
+// --- Smoke: a buckler raised through stepWorld against a target in the sword's reach -----------
+
+struct MeleeRun {
+    PlayerState wielder;
+    PlayerState target;
+};
+
+// Agent 1 (melee slot `melee`, slot current) and agent 2 a heavy on another team, both grounded on
+// the flat floor, the target's centre a fraction `reach_fraction` of the sword's range straight
+// ahead of the wielder (the sword's arc is centred on the look). `ticks` ticks of stepWorld, with
+// the melee key pressed on the first and held throughout when `press` is set, no input otherwise.
+MeleeRun runMelee(WeaponType melee, bool press, int ticks, double reach_fraction) {
+    GameMap const map = flatFloor();
+    WorldState w;
+    w.rules.constraint = freeHeading();
+    PlayerState a = body(1, suit::SuitType::k_medium, 1);
+    a.spawn.loadout.weapons[k_melee_slot] = melee;
+    a.live.slots.current = static_cast<std::uint8_t>(k_melee_slot);
+    Vec3<double> dir = speedLanceAxis(lancer(1)).direction;
+    Vec3<double> horizontal{dir.x, dir.y, 0.0};
+    horizontal = horizontal * (1.0 / std::sqrt(dot(horizontal, horizontal)));
+    double const reach_mm =
+        meleeOf(WeaponType::k_sword).range.numerical_value_in(mm) * reach_fraction;
+    PlayerState t = body(2, suit::SuitType::k_heavy, 2);
+    t.live.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor;
+    placeFeet(t, horizontal * reach_mm);
+    w.agents = {a, t};
+    for (int i = 0; i < ticks; ++i) {
+        WorldInput input;
+        for (std::size_t k = 0; k < w.agents.size(); ++k) {
+            PlayerInputState in;
+            in.controls.tick = w.tick + k_physics_tick_ns * ns;
+            if (press && w.agents[k].spawn.agent_id == 1) {
+                in.intents.melee_pressed = i == 0;
+                in.controls.melee_held = true;
+            }
+            input.agent_inputs.push_back(AgentInput(in));
+        }
+        WorldStepEvents events;
+        w = stepWorld(w, input, map, nullptr, &events);
+    }
+    MeleeRun out;
+    PlayerState const* wielder = findAgent(w, 1);
+    PlayerState const* target = findAgent(w, 2);
+    EXPECT_NE(wielder, nullptr);
+    EXPECT_NE(target, nullptr);
+    if (wielder != nullptr) out.wielder = *wielder;
+    if (target != nullptr) out.target = *target;
+    return out;
+}
+
+constexpr int k_melee_run_ticks = 30;
+constexpr double k_reach_fraction = 0.6;
+
+TEST(BucklerSmokeTest, TheSameSetupWithASwordHitsTheTarget) {
+    // Guards the placement: the target is inside the sword's reach and arc.
+    MeleeRun const quiet =
+        runMelee(WeaponType::k_sword, false, k_melee_run_ticks, k_reach_fraction);
+    MeleeRun const swung = runMelee(WeaponType::k_sword, true, k_melee_run_ticks, k_reach_fraction);
+    EXPECT_LT(swung.target.live.vitals.armor, quiet.target.live.vitals.armor);
+}
+
+TEST(BucklerSmokeTest, ARaisedBucklerLeavesTheTargetExactlyAsNoInputDoesAndStaysDeployed) {
+    MeleeRun const quiet =
+        runMelee(WeaponType::k_buckler, false, k_melee_run_ticks, k_reach_fraction);
+    MeleeRun const raised =
+        runMelee(WeaponType::k_buckler, true, k_melee_run_ticks, k_reach_fraction);
+    EXPECT_EQ(raised.target.live.vitals.armor, quiet.target.live.vitals.armor);
+    EXPECT_EQ(raised.target.live.vitals.shield, quiet.target.live.vitals.shield);
+    EXPECT_EQ(raised.target.live.body.velocity.x, quiet.target.live.body.velocity.x);
+    EXPECT_EQ(raised.target.live.body.velocity.y, quiet.target.live.body.velocity.y);
+    EXPECT_EQ(raised.target.live.body.velocity.z, quiet.target.live.body.velocity.z);
+    EXPECT_TRUE(raised.wielder.live.melee.deployed);
+    EXPECT_FALSE(quiet.wielder.live.melee.deployed);
+}
+
 }  // namespace
 }  // namespace unbound

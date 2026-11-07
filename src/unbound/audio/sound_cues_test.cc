@@ -92,6 +92,7 @@ int fireFamily(WeaponType w) {
         case WeaponType::k_sword:
         case WeaponType::k_shock_baton:
         case WeaponType::k_speed_lance:
+        case WeaponType::k_buckler:
             return 0;
         default:
             return 16;

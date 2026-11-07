@@ -711,7 +711,8 @@ TABLE_GROUPS = ('melee', 'arm')
 
 
 ABSENT_READOUT_NOTES = {'boom_blaster': 'push damage per part, falls with distance flown',
-                        'shock_baton': 'damage follows target energy'}
+                        'shock_baton': 'damage follows target energy',
+                        'buckler': 'no damage, blocks frontal hits for energy'}
 
 
 # ISSUE 26-11-03-05 Some info page dashes still do not say why
@@ -719,10 +720,11 @@ def weapon_notes(w):
     """The Notes cell of a weapon row, comma-separated in this order, each only when it applies:
     shock (payload shock), N pellets (pellets > 1), automatic, spin-up, magazine and reload,
     arms after (arm_delay_s > 0), bouncy, sticky (with the blast delay when fuse_after_impact_s >
-    0), only arm slot (category arm), ignores shield (category melee), then what explains an absent
-    readout: the pouch per suit and its refill for a row with pouch_shots, and a fixed reason for
-    boom_blaster (its parts deal their push damage, which falls with distance flown) and
-    shock_baton (damage follows target energy). Impact behaviour has no note."""
+    0), only arm slot (category arm), ignores shield (category melee, except the buckler, which deals no
+    damage), then what explains an absent readout: the pouch per suit and its refill for a row with
+    pouch_shots, and a fixed reason for boom_blaster (its parts deal their push damage, which falls
+    with distance flown), shock_baton (damage follows target energy) and buckler (no damage, blocks
+    frontal hits for energy). Impact behaviour has no note."""
     notes = []
     if w['payload'] == 'shock':
         notes.append('shock')
@@ -743,7 +745,7 @@ def weapon_notes(w):
         notes.append(f'sticky, blast after {number(fuse)}&nbsp;s' if fuse > 0 else 'sticky')
     if w['category'] == 'arm':
         notes.append('only arm slot')
-    if w['category'] == 'melee':
+    if w['category'] == 'melee' and w['name'] != 'buckler':
         notes.append('ignores shield')
     if w['pouch_shots']:
         pouch = '/'.join(str(shots) for shots in w['pouch_shots'])

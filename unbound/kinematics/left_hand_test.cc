@@ -83,8 +83,8 @@ NanosecondI64 drawOf(PlayerState const& p) {
 // --- speedLanceOut ---
 
 TEST(SpeedLanceOutTest, TrueOnlyForADeployedSpeedLance) {
-    for (WeaponType const melee :
-         {WeaponType::k_speed_lance, WeaponType::k_sword, WeaponType::k_shock_baton}) {
+    for (WeaponType const melee : {WeaponType::k_speed_lance, WeaponType::k_sword,
+                                   WeaponType::k_shock_baton, WeaponType::k_buckler}) {
         for (bool const deployed : {false, true}) {
             PlayerState p = agentOf(suit::SuitType::k_heavy, melee);
             p.live.melee.deployed = deployed;
@@ -92,6 +92,12 @@ TEST(SpeedLanceOutTest, TrueOnlyForADeployedSpeedLance) {
                 << weapon::name(melee) << " deployed " << deployed;
         }
     }
+}
+
+TEST(SpeedLanceOutTest, ADeployedBucklerIsNoLance) {
+    PlayerState p = agentOf(suit::SuitType::k_medium, WeaponType::k_buckler);
+    p.live.melee.deployed = true;
+    EXPECT_FALSE(speedLanceOut(p));
 }
 
 // --- slotSwitchInProgress ---
