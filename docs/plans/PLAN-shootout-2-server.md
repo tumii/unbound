@@ -1,7 +1,7 @@
 # PLAN-shootout-2-server: the server applies shootout's rules
 
 Status: ready (blocked by PLAN-shootout-1-rules: start only after it has landed on `main`)
-Pair: low. One module (`src/unbound/server/`), 4 source files plus `BUILD.bazel`, no sim, wire or threading change. Every decision is written below, and the sequencing can be followed literally.
+Pair: low. `src/unbound/server/` (4 source files plus `BUILD.bazel`) and one function in `src/unbound/rules/match.cpp` (Addendum A); no sim, wire or threading change. Every decision is written below, and the sequencing can be followed literally.
 Backlog source: none. The developer's draft and every decision (D1–D9) are in `docs/plans/PLAN-shootout-1-rules.md`, "Developer decisions"; this plan applies D3, D4, D5 and D7 on the server.
 Concept sources: `guidance/unbound - gametypes.csv` row `shootout (team-duel-mode)`: "like above, only that the survivor respawns at his last hitpoints, the looser is replaced by his next-in-line team-mate". No deviation or under-playtest file touches it.
 
@@ -27,12 +27,14 @@ In:
   - when it cannot, it calls `skipFighter`;
   - `respawnForLive` does not run.
 - Doxygen of every touched declaration and the `GameHost` class doc bullets, described as they now behave.
+- Addendum A, the rules: an accepted `SkipFighter` also emits `RemoveBody{agent_id}`. This is plan 1's amended sketch, which the merged rules lack (series log D1).
+- Addendum B, the server: a joiner's *first* spawn (`GameServer::addAgent`, which has no gates) in a shootout live phase or intermission is taken back out of the world at once, through new `GameServer::withdrawWaitingBody`. The joiner keeps its new id, team and ladder place and waits for its turn.
 
 Out:
 - The client (spectator view while waiting, spawn-screen edits, `wantsPromotionSpawn`, `isLocalDuelist`): PLAN-shootout-3-client.
 - Local play (`session/local_session.cpp` drives a `GameServer` without `GameHost`): it stays without fighter spawns (D8).
 - Bots in lines (D7), more than 2 teams.
-- Any change in `src/unbound/rules/`.
+- Any change in `src/unbound/rules/` other than Addendum A.
 
 ## Current state
 
@@ -58,13 +60,17 @@ Every item below is as of `main` before PLAN-shootout-1-rules. That plan adds `D
 - `game_host.cpp:723` `requestLocalSpectate` and the joiner `k_team_request{k_spectate}` path (`game_host.cpp:1019`) go to `requestForfeit` while `isDuelist` holds.
 - `session/local_session.cpp:430` reads `isDuelist` the same way.
 
+Landed state the addenda change (read on `main` after plan 1):
+- `src/unbound/rules/match.cpp:330` `MatchCall::skipFighter` only appends to `eliminated` and queues the `k_elimination`; it emits no edit. Its doc is in `match.hpp` above `struct SkipFighter`. A repeated skip, or a skip of a fighter a death already eliminated, is accepted with no change.
+- `game_server.cpp:210` `addAgent` pushes the body with no gate. `game_host.cpp:917` calls it for a joiner's first non-`reserve_only` spawn request, after the `spawnRefusalFor` check. Then come `assignTeam(pending_team)` and `joinQueue` (`game_host.cpp:924–932`), and a Welcome. So without Addendum B, a joiner whose first spawn comes in shootout live gets a body that is not a fighter. The rules never eliminate it (only fighters are eliminated), and the next round start's `RemoveBody` is the first thing that removes it.
+
 Tests: `src/unbound/server/game_server_test.cc`, `game_host_test.cc` (joiners over a real channel) and `match_smoke_test.cc` exist. No server test names `k_shootout` except the mode list in `chat_commands_test.cc:398`.
 
 Blast radius counts were measured on `main` before plan 1.
 
 ## Design
 
-Module: `src/unbound/server/` only.
+Modules: `src/unbound/server/`, plus Addendum A's one function and doc in `src/unbound/rules/match.cpp|hpp`. `rules:match` has 78 rdeps, and its header change is doc-only.
 - Files: `game_server.hpp`, `game_server.cpp`, `game_host.hpp`, `game_host.cpp`, and `src/unbound/server/BUILD.bazel`.
 - The only BUILD change: `:game_server` gains the direct dep `//src/unbound/rules:shootout`, for `shootoutBodyAllowed`. No new package edge (`server -> rules` is allowed).
 
@@ -95,7 +101,9 @@ Behaviour:
      - every fighter, at a round start and as a mid-round replacement, stands in a fresh body (full armor, shield and energy, and a full pouch, since round starts erase pouch records) at `selectSpawn` of its last requested spot, with the request's loadout, in the factory's timed spawn hold;
      - the survivor of a bout gets no `k_up_next` and stays untouched (D3);
      - a round's survivor who opens the next round as a fighter starts it fresh.
-7. **`respawnForLive`** runs on the warmup → live tick only when the mode is not shootout. In shootout the round start's `RemoveBody` edits and the fighters' `k_up_next` already decide every body.
+8. **Addendum A** (`rules/match.cpp`, `MatchCall::skipFighter`): on the path that appends to `eliminated`, also call the existing `removeBody(agent_id)` helper, which emits `RemoveBody` and updates the working roster. The accepted no-change path (already eliminated) emits nothing. Update the `SkipFighter` doc in `match.hpp` to match.
+9. **Addendum B** (`GameHost` first spawn): in the `k_spawn_request` first-spawn branch, after `joinQueue(*joiner->agent_id)`, call `m_server.withdrawWaitingBody(*joiner->agent_id)`. The Welcome after it goes out as today. With a body withdrawn, it carries the joiner's id and no body for it.
+10. **`respawnForLive`** runs on the warmup → live tick only when the mode is not shootout. In shootout the round start's `RemoveBody` edits and the fighters' `k_up_next` already decide every body.
 
 ### Public API sketch
 
@@ -109,6 +117,13 @@ Behaviour:
 ///   Refused: nothing changes.
 /// \pre Between ticks.
 [[nodiscard]] bool skipFighter(std::uint64_t agent_id);
+
+/// \brief Takes `agent_id`'s body out of the world (the body only: row, name, team, uid and
+///   ladder place stay, as for a team switch) when shootoutBodyAllowed(match(), agent_id) is
+///   false. Returns whether a body was removed: false for an agent without a body, and in every
+///   case shootoutBodyAllowed allows (every other mode, shootout warmup, a current fighter).
+/// \pre Between ticks.
+bool withdrawWaitingBody(std::uint64_t agent_id);
 
 /// \brief Whether `agent_id` is one of the first team_count ladder entries of a ladder mode
 ///   (ladderRounds: duel, slice wars), i.e. a current duelist; false in every other mode,
@@ -164,7 +179,7 @@ The class doc bullets change:
 
 - The `game_host.hpp` change is a private member signature plus docs. `game_server.hpp` gains one public member and docs.
 - No header the whole tree includes changes.
-- Expected size: 5 files, 1 module, about 30–50 coder turns.
+- Expected size: 7 files (4 server sources, server `BUILD.bazel`, `rules/match.cpp|hpp`), 2 modules, about 40–60 coder turns.
 
 ### Derived data
 
@@ -183,6 +198,8 @@ None: no hold tables, maps, kernel hash (no physics change), snapshot or wire ve
    - a round's surviving fighter that opens the next round starts it at full armor;
    - a fighter with no spawn request on record is skipped, and any old body it holds leaves the world: its `k_elimination` with other 0 follows, then the next teammate's `k_up_next` or the round end.
 7. In shootout, the warmup → live tick does not call `respawnForLive`: no agent other than the two fighters has a body after it.
+7a. An accepted `SkipFighter` that eliminates its agent carries exactly one `RemoveBody{agent}` edit; a repeated one carries none (`match_test.cc`).
+7b. A joiner whose first spawn request arrives in shootout live or intermission gets an id, its team and a ladder place, and no body in `state()` after the request is handled. In warmup, and in every other mode, a first spawn still gets a body.
 8. Every existing `//src/unbound/server/...` test passes unchanged.
 9. `tools/run_tests.sh`, `scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `scripts/check_docs_refs.py --check` pass.
 
@@ -205,6 +222,16 @@ Tests come from the headers and this sketch.
 - Duel live: the old behaviour (an eliminated duelist gets none, a non-eliminated one does).
 
 `isDuelist`: false for the front two ladder entrants in shootout; true for them in duel.
+
+`withdrawWaitingBody`:
+- In shootout live, a non-fighter with a body: true, no body afterwards, and `teamOf` and the queue place unchanged.
+- A fighter: false and the body kept.
+- An agent without a body: false.
+- Shootout warmup, and duel live: false and the body kept.
+
+Addendum A (`match_test.cc`): an accepted `SkipFighter` of a bodied fighter has edits exactly `{RemoveBody{fighter}}`. A second `SkipFighter` of the same agent is accepted with no edits.
+
+`GameHost` first spawn (Addendum B): a new joiner that picks team 1 and sends its first spawn request while the match is live in shootout gets a `k_welcome` with its new id. `host.state()` holds no body for that id, `teamOf` is 1, and the id is in `queue()`. The same request in warmup gives a body.
 
 `skipFighter`: true for a current fighter in live; false for a non-fighter, in warmup, and in duel.
 
@@ -241,13 +268,14 @@ Must not be tested: drain per-tick literals, the spawn factory's hold length, th
 
 Each step builds and leaves `tools/run_tests.sh` green on its own.
 
-1. **`GameServer`.**
+0. **Addendum A** (`src/unbound/rules/match.cpp`, `match.hpp` doc): the `RemoveBody` on an accepted, eliminating `SkipFighter`.
+1. **`GameServer`.** Also `withdrawWaitingBody`.
    - `game_server.hpp`/`.cpp`: the `DrainArmor` branch in `applyEdits`, `matchContext()` with the stats pointer, `skipFighter`, `isDuelist` via `ladderRounds`, and the `resetAgent` shootout gate.
    - `BUILD.bazel`: `:game_server` gains `//src/unbound/rules:shootout`.
    - Doxygen as sketched.
    - No `GameHost` change yet; the host still uses `respawnForLive` and the non-replacing promotion.
 2. **`GameHost`.**
-   - `game_host.hpp`/`.cpp`: `spawnPromoted(agent_id, replace_body)` returning whether a body exists; the `k_up_next` dispatch with `skipFighter` in shootout; `respawnForLive` skipped in shootout.
+   - `game_host.hpp`/`.cpp`: the first-spawn `withdrawWaitingBody` call (Addendum B); `spawnPromoted(agent_id, replace_body)` returning whether it built a body; the `k_up_next` dispatch with `skipFighter` in shootout; `respawnForLive` skipped in shootout.
    - Class and `tick()` Doxygen as sketched.
 
 This plan can run in parallel with any plan that does not touch `src/unbound/server/`. It cannot start before PLAN-shootout-1-rules has landed.
