@@ -2231,3 +2231,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "turned_hand_test",
+    srcs = ["turned_hand_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":human_arm",
+        ":human_arm_types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
