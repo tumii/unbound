@@ -35,6 +35,18 @@ ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t loca
                               shootoutRoundRunning(state.mode, state.phase)};
 }
 
+ui::BodilessKind sessionBodilessKind(MatchStateData const& state, std::uint8_t local_team,
+                                     bool has_id, bool has_body, bool watching_by_choice) {
+    if (local_team == k_spectator_team && watching_by_choice) {
+        return ui::BodilessKind::k_watching;
+    }
+    if (has_id && !has_body && (local_team == 1 || local_team == 2) &&
+        shootoutRoundRunning(state.mode, state.phase)) {
+        return ui::BodilessKind::k_waiting_turn;
+    }
+    return ui::BodilessKind::k_owed;
+}
+
 AgentIdentity toAgentIdentity(PlayerIdentity const& identity, std::uint64_t agent_id) {
     return AgentIdentity{agent_id, identity.name,
                          identityColor(identity.color_r, identity.color_g, identity.color_b),
