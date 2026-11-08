@@ -218,6 +218,7 @@ inline constexpr double k_switch_lift_blend = 0.03;
 [[nodiscard]] Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type,
                                            TubeSide side);
 
+// ISSUE 26-11-08-05 The empty utility arm lifts straight back behind the head
 /// \brief How far the utility arm is lifted for a tube switch at `now`, in [0, 1].
 /// \detail 0 unless a tube-stowed gun is on its switch path (`tubeSwitchPoses` has an incoming or
 ///   an outgoing gun). Then, with `q = tubeOutgoingProgress(state, now)` (the switch's elapsed
