@@ -3875,5 +3875,71 @@ TEST(ShootoutSmokeTest, TwoRoundMatchFromWarmupBackToWarmup) {
     EXPECT_EQ(s.next.round_index, 0u);
 }
 
+TEST(ShootoutStepTest, GoingLiveEmitsNoCountdownZero) {
+    ShootoutRound const r(shootoutRules());
+    for (MatchEventData const& e : r.go_live.events) {
+        EXPECT_FALSE(e.kind == MatchEventKind::k_countdown && e.value == 0);
+    }
+}
+
+TEST(ShootoutStepTest, TheFirstDrawIsShootoutDrawOfTheLadderSeededByTheGoLiveTick) {
+    ShootoutRound const r(shootoutRules());
+    std::uint64_t const seed =
+        static_cast<std::uint64_t>(toNanos(readyLiveTick(r.m.rules)) / k_physics_tick_ns);
+    std::vector<std::uint64_t> const members{k_sa1, k_sa2, k_sb1, k_sb2};  // ladder order
+    EXPECT_EQ(r.m.shootout_draw, shootoutDraw(members, seed));
+    EXPECT_EQ(r.m.shootout_line, r.m.shootout_draw);
+}
+
+TEST(ShootoutStepTest, TheIntermissionEndsExactlyAtIntermissionS) {
+    ShootoutRound r(shootoutRules());
+    team2WinsRound(r);
+    TickPoint const end = secondsAfter(r.now, r.m.rules.intermission_s);
+    MatchState const in_intermission = r.m;
+    MatchStep const early = r.stepAt(oneTickBefore(end), {}, shootoutBodies({r.b1}));
+    EXPECT_EQ(early.next.phase, MatchPhase::k_intermission);
+    r.m = in_intermission;
+    MatchStep const on_time = r.stepAt(end, {}, shootoutBodies({r.b1}));
+    EXPECT_EQ(on_time.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(on_time.next.round_index, 1u);
+}
+
+std::size_t eliminationsOf(std::vector<MatchEventData> const& events, std::uint64_t id) {
+    return static_cast<std::size_t>(std::count_if(events.begin(), events.end(), [&](auto const& e) {
+        return e.kind == MatchEventKind::k_elimination && e.subject_agent == id;
+    }));
+}
+
+TEST(ShootoutStepTest, ARepeatedSkipFighterIsAcceptedWithoutChange) {
+    ShootoutRound r(shootoutRules());
+    ASSERT_TRUE(r.apply(SkipFighter{r.a1}, {r.b1}).accepted);
+    MatchState const once = r.m;
+    MatchStep const again = r.apply(SkipFighter{r.a1}, {r.b1});
+    EXPECT_TRUE(again.accepted);
+    EXPECT_EQ(again.next, once);
+    EXPECT_TRUE(again.edits.empty());
+    MatchStep const out = r.next({}, {r.b1});
+    EXPECT_EQ(eliminationsOf(out.events, r.a1), 1u);
+    EXPECT_EQ(shootoutFighter(out.next, 1), std::optional<std::uint64_t>{r.a2});
+}
+
+TEST(ShootoutStepTest, SkipFighterOfAnAlreadyEliminatedFighterIsAcceptedWithoutChange) {
+    ShootoutRound r(shootoutRules());
+    r.m.eliminated.push_back(r.a1);  // a fighter a death already eliminated
+    MatchState const before = r.m;
+    MatchStep const skip = r.apply(SkipFighter{r.a1}, {r.b1});
+    EXPECT_TRUE(skip.accepted);
+    EXPECT_EQ(skip.next, before);
+    EXPECT_TRUE(skip.edits.empty());
+    EXPECT_EQ(eliminationsOf(r.next({}, {r.b1}).events, r.a1), 0u);
+}
+
+TEST(ShootoutStepTest, ASkippedFighterDyingInTheNextStepIsEliminatedOnce) {
+    ShootoutRound r(shootoutRules());
+    ASSERT_TRUE(r.apply(SkipFighter{r.a1}, {r.a1, r.b1}).accepted);
+    MatchStep const out = r.next(deaths({killedBy(r.a1, r.b1)}), {r.b1});
+    EXPECT_EQ(eliminationsOf(out.events, r.a1), 1u);
+}
+
 }  // namespace
 }  // namespace unbound
