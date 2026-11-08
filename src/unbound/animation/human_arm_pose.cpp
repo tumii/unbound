@@ -1,0 +1,496 @@
+#include "src/unbound/animation/human_arm_pose.hpp"
+
+namespace unbound {
+
+namespace detail {
+
+HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
+                               WeaponBoxPose const& held, SkeletonPose const& torso,
+                               SteadyPitchInterval steady_pitch, Vec3<Length> const& right_pole) {
+    using Category = weapon::WeaponCategoryType;
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    suit::SuitType const suit = state.spawn.suit_type;
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+    HumanArmPose const ready_left = readyArmPose(torso, BodySide::k_left);
+    HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
+    auto const current = static_cast<InventorySlot>(state.live.slots.current);
+    weapon::WeaponType const held_weapon =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(current)];
+    Category const carrier = carrierClass(suit, state.spawn.loadout.weapons, current);
+    HoldTargets targets{.left = readyHand(suit, ready_left), .right = readyHand(suit, ready_right)};
+    switch (carrier) {
+        case Category::k_side_arm:
+        case Category::k_small:
+        case Category::k_medium: {
+            targets.grip_box = held;
+            targets.grip_box.half_extents = weaponFrameVec(weaponGripHalfExtents(held_weapon));
+            targets.right_hold = HandHold::k_grip;
+            targets.right = gripTarget(targets.grip_box, held_weapon, suit, BodySide::k_right);
+            targets.right_hint = poleBendHint(ready_right.shoulder, right_pole,
+                                              defaultElbowHint(chest, BodySide::k_right));
+            if (carrier == Category::k_side_arm) break;
+            double const weight = std::min(
+                steadyWeight(steadyMargin(suit, held, held_weapon, carrier, ready_left.shoulder)),
+                steadyPitchWeight(steady_pitch, steadyViewPitchDeg(state)));
+            if (weight <= 0.0) break;
+            std::optional<Vec3<Length>> const steady =
+                leftSteadyPoint(steadyBox(suit, targets.grip_box, held_weapon, carrier),
+                                ready_left.shoulder, reach * k_steady_reach_fraction);
+            if (!steady.has_value()) break;
+            double const tilt = steadyTilt(suit);
+            Vec3<double> const steady_forward =
+                targets.grip_box.forward * std::cos(tilt) + targets.grip_box.up * std::sin(tilt);
+            Vec3<double> const steady_up =
+                targets.grip_box.forward * std::sin(tilt) - targets.grip_box.up * std::cos(tilt);
+            HandTarget const steady_target =
+                handFromWrist(suit, *steady, steady_forward, steady_up, HandGrip::k_cradle);
+            if (weight >= 1.0) {
+                targets.left_hold = HandHold::k_steady;
+                targets.left = steady_target;
+                break;
+            }
+            targets.left = blendedHand(targets.left, steady_target, weight, chest.right);
+            targets.left_hold = weight >= 0.5 ? HandHold::k_steady : HandHold::k_ready;
+            targets.left_eased = weight < 0.5;
+            break;
+        }
+        case Category::k_large:
+        case Category::k_arm:
+        case Category::k_melee:
+        case Category::k_none:
+        case Category::k_count:
+            break;
+    }
+    if (laserShown(state) || carrier == Category::k_arm) {
+        targets.left_hold = HandHold::k_laser;
+        targets.left_eased = false;
+        targets.left =
+            handFromWrist(suit, ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction),
+                          aim.frame, levelUp(aim.frame, chest.right), HandGrip::k_fist);
+    }
+    return targets;
+}
+
+HumanArmPoses solvedHoldArms(PlayerState const& state, SkeletonPose const& torso,
+                             HoldTargets const& targets, Vec3<double> const& left_hint,
+                             double ready_elbow_share) {
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    HumanArmPose const ready_left = readyArmPose(torso, BodySide::k_left);
+    HumanArmPose const ready_right = readyArmPose(torso, BodySide::k_right);
+    HumanArmPoses poses{.left = ready_left, .right = ready_right};
+    if (targets.left_hold != HandHold::k_ready || targets.left_eased) {
+        Vec3<double> const hint = targets.left_hold == HandHold::k_reload
+                                      ? left_hint
+                                      : targets.left_hint.value_or(-chest.right - chest.up);
+        poses.left =
+            solvedArmPose(state, ready_left, targets.left, hint, targets.left_hold, chest.right);
+        if (targets.left_hold == HandHold::k_reload && ready_elbow_share > 0.0) {
+            poses.left.elbow =
+                poses.left.elbow + (ready_left.elbow - poses.left.elbow) * ready_elbow_share;
+        }
+    }
+    if (targets.right_hold != HandHold::k_ready) {
+        poses.right = solvedArmPose(state, ready_right, targets.right,
+                                    targets.right_hint.value_or(chest.right - chest.up),
+                                    targets.right_hold, chest.right);
+        poses.right.open_share = targets.right_open_share;
+    }
+    return poses;
+}
+
+}  // namespace detail
+
+HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
+                              WeaponBoxPose const& held, SteadyPitchInterval steady_pitch,
+                              Vec3<Length> const& right_pole, BodyMotion const& motion) {
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    return detail::solvedHoldArms(
+        state, torso, detail::settledHoldTargets(state, aim, held, torso, steady_pitch, right_pole),
+        -chest.right - chest.up, 0.0);
+}
+
+HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
+                              WeaponBoxPose const& held, SteadyPitchInterval steady_pitch,
+                              BodyMotion const& motion) {
+    return settledHoldArms(
+        state, aim, held, steady_pitch,
+        holdElbowPole(state, aim.frame,
+                      holdClassForSlot(state.spawn.suit_type,
+                                       static_cast<InventorySlot>(state.live.slots.current),
+                                       state.spawn.loadout.weapons)),
+        motion);
+}
+
+HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
+                              WeaponBoxPose const& held, BodyMotion const& motion) {
+    return settledHoldArms(
+        state, aim, held,
+        steadyPitchInterval(
+            state.spawn.suit_type,
+            state.spawn.loadout.weapons[static_cast<std::size_t>(state.live.slots.current)]),
+        motion);
+}
+
+HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                            BodyMotion const& motion, AgentPresentation const& presentation) {
+    using Category = weapon::WeaponCategoryType;
+    using detail::HandTarget;
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    suit::SuitType const suit = state.spawn.suit_type;
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    HandGeometry const& hand = suitHand(suit);
+    Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+    Length const to_palm = MilliMeterF64{hand.wrist_to_palm};
+    HumanArmPose const ready_left = detail::readyArmPose(torso, BodySide::k_left);
+    HumanArmPose const ready_right = detail::readyArmPose(torso, BodySide::k_right);
+    if (speedLanceOut(state)) {
+        SpeedLanceHands const lance = speedLanceHands(state, ready_left.shoulder);
+        HumanArmPoses const held{
+            .left = detail::solvedArmPose(
+                state, ready_left,
+                HandTarget{lance.left.palm, lance.left.forward, lance.left.up, HandGrip::k_fist},
+                -chest.right - chest.up, HandHold::k_lance, chest.right),
+            .right = detail::solvedArmPose(state, ready_right,
+                                           HandTarget{lance.right.palm, lance.right.forward,
+                                                      lance.right.up, HandGrip::k_cradle},
+                                           detail::defaultElbowHint(chest, BodySide::k_right),
+                                           HandHold::k_lance, chest.right)};
+        return held;
+    }
+    HandTarget const ready_left_hand = detail::readyHand(suit, ready_left);
+    HandTarget const ready_right_hand = detail::readyHand(suit, ready_right);
+    auto const current = static_cast<InventorySlot>(state.live.slots.current);
+    weapon::WeaponType const held_weapon =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(current)];
+    Category const carrier = carrierClass(suit, state.spawn.loadout.weapons, current);
+    auto const blend = [&](HandTarget const& from, HandTarget const& to, double s) {
+        return detail::blendedHand(from, to, s, chest.right);
+    };
+    auto const grip_on = [&](WeaponBoxPose const& box, weapon::WeaponType type, BodySide side) {
+        return detail::gripTarget(box, type, suit, side);
+    };
+    auto const fist_along = [&](Vec3<Length> const& wrist, Vec3<double> const& forward) {
+        return detail::handFromWrist(suit, wrist, forward, detail::levelUp(forward, chest.right),
+                                     HandGrip::k_fist);
+    };
+    WeaponBoxPose held{};
+    if (carrier == Category::k_side_arm || carrier == Category::k_small ||
+        carrier == Category::k_medium) {
+        held = firingWeaponPose(state, aim, current);
+    }
+    detail::HoldTargets targets = detail::settledHoldTargets(
+        state, aim, held, torso, steadyPitchInterval(suit, held_weapon),
+        holdElbowPole(state, aim.frame,
+                      holdClassForSlot(suit, current, state.spawn.loadout.weapons)));
+    Vec3<double> const right_default =
+        targets.right_hint.value_or(detail::defaultElbowHint(chest, BodySide::k_right));
+    HandHold& left_hold = targets.left_hold;
+    HandHold& right_hold = targets.right_hold;
+    HandTarget& left = targets.left;
+    HandTarget& right = targets.right;
+    bool const left_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
+
+    double const switch_progress = slotSwitchProgress(state, now);
+    double const outgoing_progress = tubeOutgoingProgress(state, now);
+    double const stow_progress = slotStowProgress(state, presentation, now);
+    auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
+    weapon::WeaponType const previous_weapon =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(previous)];
+    std::optional<InventorySlot> const kept = carriedHandSlot(state, presentation);
+    bool const raised = drawnFromCarry(state, presentation);
+    bool const drawing_sidearm =
+        carrier == Category::k_side_arm && switch_progress < 1.0 && !raised;
+    bool const putting_away_sidearm =
+        presentation.previous_slot != state.live.slots.current &&
+        previous_weapon != weapon::WeaponType::k_none && stow_progress < 1.0 &&
+        carrierClass(suit, state.spawn.loadout.weapons, previous) == Category::k_side_arm &&
+        kept != previous;
+    std::optional<InventorySlot> const carry_put_away = carryPutAwaySlot(state, presentation);
+    double const carry_put_away_progress = handPutAwayProgress(state, now);
+    bool const putting_away_carried_sidearm =
+        carry_put_away.has_value() && carry_put_away_progress < 1.0 &&
+        carrierClass(suit, state.spawn.loadout.weapons, *carry_put_away) == Category::k_side_arm;
+    TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
+    auto const share_of = [](double p, double from, double to) {
+        return std::clamp((p - from) / (to - from), 0.0, 1.0);
+    };
+    if (tube.incoming.has_value()) {
+        right_hold = HandHold::k_grip;
+        Vec3<double> const key_hint = detail::keyElbowHint(chest);
+        targets.right_hint =
+            switch_progress < k_tube_in_end
+                ? detail::blendedHint(right_default, key_hint, switch_progress / k_tube_in_end)
+                : detail::blendedHint(key_hint, right_default,
+                                      share_of(switch_progress, k_tube_in_end, 1.0));
+        if (switch_progress < k_tube_in_end) {
+            WeaponBoxPose const hand_over =
+                tubeSwitchPosesAt(state, aim, k_tube_in_end, 1.0, motion, presentation)
+                    .incoming->box;
+            right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
+                          switch_progress / k_tube_in_end);
+            if (left_off_ready) left = ready_left_hand;
+            if (left_hold == HandHold::k_ready) targets.left_eased = false;
+        } else {
+            right = grip_on(tube.incoming->box, held_weapon, BodySide::k_right);
+            if (left_off_ready) {
+                left = blend(ready_left_hand, left, share_of(switch_progress, k_tube_in_end, 1.0));
+            }
+        }
+    } else if (switch_progress < 1.0) {
+        if (left_off_ready) left = blend(ready_left_hand, left, switch_progress);
+        if (drawing_sidearm) {
+            HandTarget const start =
+                tube.outgoing.has_value()
+                    ? grip_on(tubeSwitchPosesAt(state, aim, 1.0, 0.0, motion, presentation)
+                                  .outgoing->box,
+                              state.spawn.loadout
+                                  .weapons[static_cast<std::size_t>(tube.outgoing->slot)],
+                              BodySide::k_right)
+                    : ready_right_hand;
+            if (switch_progress < k_sidearm_reach_end) {
+                right = detail::slerpedHand(
+                    start, right, armReadyEase(switch_progress / k_sidearm_reach_end), chest.right);
+                right.grip = start.grip;
+            }
+            targets.right_open_share = sidearmDrawOpenShare(switch_progress);
+        } else if (right_hold != HandHold::k_ready) {
+            right = blend(ready_right_hand, right, switch_progress);
+        }
+    }
+    if (tube.outgoing.has_value()) {
+        weapon::WeaponType const outgoing_weapon =
+            state.spawn.loadout.weapons[static_cast<std::size_t>(tube.outgoing->slot)];
+        auto const outgoing_at = [&](double p) {
+            return tubeSwitchPosesAt(state, aim, 1.0, p, motion, presentation).outgoing->box;
+        };
+        WeaponBoxPose const& box = tube.outgoing->box;
+        if (carrier != Category::k_side_arm && outgoing_progress < k_take_over_end) {
+            right_hold = HandHold::k_grip;
+            right = grip_on(box, outgoing_weapon, BodySide::k_right);
+        } else if (carrier != Category::k_side_arm && outgoing_progress < k_tube_in_end) {
+            right = blend(grip_on(outgoing_at(k_take_over_end), outgoing_weapon, BodySide::k_right),
+                          right, share_of(outgoing_progress, k_take_over_end, k_tube_in_end));
+            if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
+        }
+        if (outgoing_progress < k_take_over_end) {
+            left = blend(left, detail::frontAttachTarget(box, outgoing_weapon, suit),
+                         outgoing_progress / k_take_over_end);
+            left_hold = HandHold::k_grip;
+        } else if (outgoing_progress < k_hand_back_end) {
+            left = detail::frontAttachTarget(box, outgoing_weapon, suit);
+            left_hold = HandHold::k_grip;
+        } else {
+            left = blend(
+                detail::frontAttachTarget(outgoing_at(k_hand_back_end), outgoing_weapon, suit),
+                left, share_of(outgoing_progress, k_hand_back_end, 1.0));
+            if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
+        }
+        targets.left_hint.reset();
+    }
+    if (putting_away_sidearm || putting_away_carried_sidearm) {
+        InventorySlot const leaving = putting_away_sidearm ? previous : *carry_put_away;
+        weapon::WeaponType const leaving_weapon =
+            state.spawn.loadout.weapons[static_cast<std::size_t>(leaving)];
+        double const leaving_progress =
+            putting_away_sidearm ? stow_progress : carry_put_away_progress;
+        double const end = tube.incoming.has_value() ? k_tube_in_end : 1.0;
+        if (leaving_progress < end) {
+            HandTarget const from =
+                grip_on(putting_away_sidearm ? firingWeaponPose(state, aim, leaving)
+                                             : handCarryPose(state, aim, leaving, motion),
+                        leaving_weapon, BodySide::k_right);
+            HandTarget const to = tube.incoming.has_value()
+                                      ? grip_on(tubeSwitchPosesAt(state, aim, k_tube_in_end, 1.0,
+                                                                  motion, presentation)
+                                                    .incoming->box,
+                                                held_weapon, BodySide::k_right)
+                                      : ready_right_hand;
+            double const share = leaving_progress < k_sidearm_open_end
+                                     ? 0.0
+                                     : armReadyEase((leaving_progress - k_sidearm_open_end) /
+                                                    (end - k_sidearm_open_end));
+            Vec3<double> const sidearm_hint =
+                putting_away_sidearm
+                    ? poleBendHint(ready_right.shoulder,
+                                   holdElbowPole(state, aim.frame,
+                                                 holdClassForSlot(suit, previous,
+                                                                  state.spawn.loadout.weapons)),
+                                   detail::defaultElbowHint(chest, BodySide::k_right))
+                    : detail::defaultElbowHint(chest, BodySide::k_right);
+            Vec3<double> const incoming_hint =
+                tube.incoming.has_value()
+                    ? targets.right_hint.value_or(right_default)
+                    : detail::readyElbowHint(ready_right,
+                                             detail::defaultElbowHint(chest, BodySide::k_right));
+            targets.right_hint = detail::blendedHint(sidearm_hint, incoming_hint, share);
+            right_hold = HandHold::k_grip;
+            right = share <= 0.0 ? from : detail::slerpedHand(from, to, share, chest.right);
+            targets.right_open_share = sidearmPutAwayOpenShare(leaving_progress, end);
+        }
+    }
+    if (std::optional<HandCarryBox> const carry =
+            handCarryBox(state, aim, now, motion, presentation)) {
+        weapon::WeaponType const carry_weapon =
+            state.spawn.loadout.weapons[static_cast<std::size_t>(carry->slot)];
+        Vec3<double> const carry_hint = detail::defaultElbowHint(chest, BodySide::k_right);
+        right_hold = HandHold::k_grip;
+        right = grip_on(carry->box, carry_weapon, BodySide::k_right);
+        targets.right_open_share = 0.0;
+        targets.right_hint = kept.has_value()
+                                 ? carry_hint
+                                 : detail::blendedHint(carry_hint, right_default, switch_progress);
+        if (kept == previous && stow_progress < 1.0) {
+            PlayerState as_held = state;
+            as_held.live.slots.current = presentation.previous_slot;
+            detail::HoldTargets const own = detail::settledHoldTargets(
+                as_held, aim, firingWeaponPose(state, aim, previous), torso,
+                steadyPitchInterval(suit, previous_weapon),
+                holdElbowPole(as_held, aim.frame,
+                              holdClassForSlot(suit, previous, state.spawn.loadout.weapons)));
+            targets.right_hint =
+                detail::blendedHint(own.right_hint.value_or(carry_hint), carry_hint, stow_progress);
+            bool const own_off_ready = own.left_hold != HandHold::k_ready || own.left_eased;
+            bool const rules_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
+            left = blend(own.left, left, stow_progress);
+            if (stow_progress < 0.5) {
+                left_hold = own.left_hold;
+                targets.left_hint = own.left_hint;
+            }
+            targets.left_eased =
+                (own_off_ready || rules_off_ready) && left_hold == HandHold::k_ready;
+        }
+    }
+    std::optional<ReloadMotion> const reload = reloadMotion(state, now);
+    Vec3<double> left_hint = -chest.right - chest.up;
+    double ready_elbow_share = 0.0;
+    if (reload.has_value()) {
+        WeaponBoxPose const reload_held = firingWeaponPose(state, aim, current);
+        double const progress = reload->progress;
+        HandTarget const normal = left;
+        Vec3<Length> point{};
+        if (reload->kind == ReloadKind::k_pistol_magazine) {
+            point = detail::pistolMagazineCenter(reload_held, progress)
+                        .value_or(triggerGripPoint(reload_held, weapon::WeaponType::k_pistol));
+        } else {
+            point = detail::shotgunBreechPoint(
+                reload_held, detail::shotgunBreakShare(progress) * detail::shotgunBreakMaxRad());
+        }
+        Vec3<Length> const wrist = detail::clampedToReach(
+            ready_left.shoulder, point - reload_held.forward * to_palm, reach);
+        bool const shotgun = reload->kind == ReloadKind::k_shotgun_break;
+        HandTarget const on =
+            detail::handFromWrist(suit, wrist, reload_held.forward,
+                                  shotgun ? reload_held.up : -reload_held.up, HandGrip::k_fist);
+        if (left_hold == HandHold::k_ready) {
+            left_hint = detail::readyElbowHint(ready_left, left_hint);
+            ready_elbow_share = progress < k_reload_hand_in ? 1.0 - (progress / k_reload_hand_in)
+                                : progress >= k_reload_hand_out
+                                    ? (progress - k_reload_hand_out) / (1.0 - k_reload_hand_out)
+                                    : 0.0;
+        }
+        left_hold = HandHold::k_reload;
+        if (progress < k_reload_hand_in) {
+            left = blend(normal, on, progress / k_reload_hand_in);
+        } else if (progress < k_reload_hand_out) {
+            left = on;
+        } else {
+            left = blend(on, normal, (progress - k_reload_hand_out) / (1.0 - k_reload_hand_out));
+        }
+        if (shotgun) {
+            left.grip = HandGrip::k_fist;
+        }
+    }
+    HumanArmPoses arms =
+        detail::solvedHoldArms(state, torso, targets, left_hint, ready_elbow_share);
+    if (bucklerUp(state)) {
+        arms.left = detail::solvedArmPose(
+            state, ready_left,
+            detail::handFromWrist(
+                suit, ready_left.shoulder + aim.frame * (reach * k_laser_reach_fraction), aim.frame,
+                detail::levelUp(aim.frame, chest.right), HandGrip::k_fist),
+            -chest.right - chest.up, HandHold::k_buckler, chest.right);
+        return arms;
+    }
+    std::optional<double> const swing = meleeSwingProgress(state);
+    std::optional<double> const stow = meleeStowProgress(state);
+    bool const swinging = swing.has_value() && *swing < 1.0;
+    bool const stowing = stow.has_value() && *stow < 1.0;
+    if (!swinging && !stowing) return arms;
+    HumanArmPose const hold = arms.left;
+    HandAxes const grab_axes = meleeGrabHandAxes(suit, forearmBone(torso, hold, BodySide::k_left));
+    HandTarget const grab{.palm = hold.wrist + grab_axes.forward * to_palm,
+                          .forward = grab_axes.forward,
+                          .up = grab_axes.up,
+                          .grip = HandGrip::k_fist};
+    HandTarget const hold_hand{.palm = palmCenter(suit, hold),
+                               .forward = hold.hand_forward,
+                               .up = hold.hand_up,
+                               .grip = hold.grip};
+    auto const on_hold_joints = [&](HandTarget const& hand, HandGrip grip, double open_share) {
+        HumanArmPose arm = hold;
+        arm.hand_forward = hand.forward;
+        arm.hand_up = hand.up;
+        arm.hold = HandHold::k_melee;
+        arm.grip = grip;
+        arm.open_share = open_share;
+        return arm;
+    };
+    auto const solved_toward = [&](HandTarget const& target) {
+        return detail::solvedArmPose(state, ready_left, target, -chest.right - chest.up,
+                                     HandHold::k_melee, chest.right);
+    };
+    auto const arc_target = [&](double arc_progress) {
+        return fist_along(meleeHandPoint(state, arc_progress, motion),
+                          detail::meleeHandDirection(state, arc_progress));
+    };
+    if (swinging && *swing < k_melee_grab_end) {
+        double const g = *swing / k_melee_grab_end;
+        HandTarget const turned = detail::slerpedHand(
+            hold_hand, grab, armReadyEase(std::min(1.0, g / k_sidearm_reach_end)), chest.right);
+        arms.left = on_hold_joints(turned, g < k_sidearm_reach_end ? hold.grip : HandGrip::k_fist,
+                                   sidearmDrawOpenShare(g));
+    } else if (swinging) {
+        arms.left = solved_toward(arc_target(meleeArcProgress(*swing)));
+    } else if (*stow < k_melee_stow_return_end) {
+        arms.left = solved_toward(detail::blendedHand(
+            arc_target(1.0), grab, armReadyEase(*stow / k_melee_stow_return_end), chest.right));
+    } else if (*stow < k_melee_stow_slide_end) {
+        arms.left = on_hold_joints(grab, HandGrip::k_fist, meleeStowOpenShare(*stow));
+    } else {
+        HandTarget const back = detail::slerpedHand(
+            grab, hold_hand,
+            armReadyEase((*stow - k_melee_stow_slide_end) / (1.0 - k_melee_stow_slide_end)),
+            chest.right);
+        arms.left = on_hold_joints(back, hold.grip, meleeStowOpenShare(*stow));
+    }
+    return arms;
+}
+
+WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                            BodyMotion const& motion, AgentPresentation const& presentation) {
+    HumanArmPose const left = humanArmPoses(state, aim, now, motion, presentation).left;
+    HandGeometry const& hand = suitHand(state.spawn.suit_type);
+    Vec3<double> const forward = left.hand_forward;
+    Vec3<double> const up = left.hand_up;
+    Vec3<Length> const h = k_wrist_laser_half_extents;
+    Length const palm_top = MilliMeterF64{hand.palm_half.up};
+    Length const front = MilliMeterF64{hand.palm_half.forward +
+                                       hand.digits[toUnderlying(Digit::k_index)].half_thickness};
+    return WeaponBoxPose{.center = palmCenter(state.spawn.suit_type, left) + up * (palm_top + h.y) +
+                                   forward * (front - h.z),
+                         .forward = forward,
+                         .right = cross(forward, up),
+                         .up = up,
+                         .half_extents = h};
+}
+
+Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                             BodyMotion const& motion, AgentPresentation const& presentation) {
+    WeaponBoxPose const box = wristLaserBox(state, aim, now, motion, presentation);
+    return box.center + box.forward * box.half_extents.z;
+}
+
+}  // namespace unbound
