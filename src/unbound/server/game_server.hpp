@@ -195,7 +195,10 @@ class GameServer {
     ///   boundary, see `carriedPouchFor`) the pouch starts full (minus the trim) and
     ///   `refill_remaining_ns` is kept as given; a flag carrier's record is the empty pouch, so a
     ///   carrier's respawn starts from zero aged by the time dead. The record is not changed here.
-    ///   A third silent gate after the spectator and elimination gates:
+    ///   Likewise a no-op while `shootoutBodyAllowed(match(), agent_id)` is false
+    ///   (rules/shootout.hpp): in a shootout's live phase and intermission, only the two current
+    ///   fighters get a body.
+    ///   A fourth silent gate after the spectator, elimination and shootout gates:
     ///   spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type) has a value ->
     ///   nothing changes (a k_lives team out of lives gets no new body; a body over the team's
     ///   suit cap is not built; a living agent's in-place re-spawn is never refused for lives,
@@ -468,8 +471,17 @@ class GameServer {
     /// \brief unbound::readyTally(match()).
     [[nodiscard]] std::vector<ReadyTally> readyTally() const;
 
-    /// \brief Whether `agent_id` is one of the first team_count ladder entries of a round-based
-    ///   mode (a current duelist); false in every mode that is not round-based.
+    /// \brief Applies the match action SkipFighter{agent_id} (rules/match.hpp): the host could not
+    ///   give shootout fighter `agent_id` a body. Returns whether it was accepted (k_shootout,
+    ///   live, `agent_id` a current fighter); then `agent_id` is out of the round and the next tick
+    ///   announces its k_elimination (other 0) and the team's next fighter, or ends the round.
+    ///   Refused: nothing changes.
+    /// \pre Between ticks.
+    [[nodiscard]] bool skipFighter(std::uint64_t agent_id);
+
+    /// \brief Whether `agent_id` is one of the first team_count ladder entries of a ladder mode
+    ///   (ladderRounds: duel, slice wars), i.e. a current duelist; false in every other mode,
+    ///   shootout included.
     [[nodiscard]] bool isDuelist(std::uint64_t agent_id) const;
 
     /// \brief Number of present players the server has on `team_id`.
@@ -833,8 +845,11 @@ class GameServer {
     MatchState m_match;
     /// \brief The match announcements of the most recent tick() (see matchEvents()).
     std::vector<MatchEventData> m_match_events;
-    /// \brief The rules' context over this server's map and world as they are now.
-    [[nodiscard]] MatchContext matchContext() const { return MatchContext{m_map, m_world}; }
+    /// \brief The rules' context over this server's map, world and the current match's stats table
+    ///   (`m_match_stats.match.base`).
+    [[nodiscard]] MatchContext matchContext() const {
+        return MatchContext{m_map, m_world, &m_match_stats.match.base};
+    }
     /// \brief Applies `action` with applyMatchAction: adopts its next match and applies its edits
     ///   (applyEdits); a refused action changes nothing. Returns the step for its answer fields
     ///   (`accepted`, `team_id`); its `next` is moved out.
@@ -843,7 +858,9 @@ class GameServer {
     ///   body's `spawn.team_id`, RefillPouches -> refillPouchesForNewRound, ResetFlags ->
     ///   `initialFlags(m_map)` and every flag-arm agent released (ResetFlags' contract),
     ///   ClearDeployables -> no deployables, AddDeployable ->
-    ///   addDeployable, SetMatchSessionRules -> `m_world.rules.friendly_fire`/`flag_return_ns`.
+    ///   addDeployable, SetMatchSessionRules -> `m_world.rules.friendly_fire`/`flag_return_ns`,
+    ///   DrainArmor -> the body's armor lowered by its amount, floored at 0 (no body: nothing); a
+    ///   body at 0 dies in the next tick's ordinary death path.
     void applyEdits(std::vector<WorldEdit> const& edits);
     /// \brief Records every agent of `m_world` with its own body team (RecordTeam), the way the
     ///   constructor and resetWorld take a pre-composed world's teams.

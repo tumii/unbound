@@ -14,6 +14,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/rules/awards.hpp"
+#include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -152,6 +153,11 @@ void GameServer::applyEdits(std::vector<WorldEdit> const& edits) {
                 } else if constexpr (std::is_same_v<Edit, SetMatchSessionRules>) {
                     m_world.rules.friendly_fire = e.friendly_fire;
                     m_world.rules.flag_return_ns = e.flag_return_ns;
+                } else if constexpr (std::is_same_v<Edit, DrainArmor>) {
+                    for (PlayerState& agent : m_world.agents) {
+                        if (agent.spawn.agent_id != e.agent_id) continue;
+                        agent.live.vitals.armor = std::max(0, agent.live.vitals.armor - e.armor);
+                    }
                 }
             },
             edit);
@@ -294,8 +300,12 @@ bool GameServer::isReady(std::uint64_t agent_id) const {
 
 std::vector<ReadyTally> GameServer::readyTally() const { return unbound::readyTally(m_match); }
 
+bool GameServer::skipFighter(std::uint64_t agent_id) {
+    return actOnMatch(SkipFighter{agent_id}).accepted;
+}
+
 bool GameServer::isDuelist(std::uint64_t agent_id) const {
-    if (!roundBased(m_match)) return false;
+    if (!ladderRounds(m_match)) return false;
     std::size_t const slots = std::min<std::size_t>(m_match.rules.team_count, m_match.queue.size());
     return std::find(m_match.queue.begin(),
                      m_match.queue.begin() + static_cast<std::ptrdiff_t>(slots),
@@ -519,6 +529,8 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     if (teamOf(agent_id) == k_spectator_team) return;
     // Out for the rest of the round.
     if (isEliminated(agent_id)) return;
+    // Waiting players of a shootout stay bodiless.
+    if (!shootoutBodyAllowed(m_match, agent_id)) return;
     // Refused by the spawn gate: a k_lives team out of lives, or a suit over the team's cap.
     if (spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type).has_value()) return;
     if (!armCarriesMines(state.live.arm.item, state.spawn.arm_weapon)) {
