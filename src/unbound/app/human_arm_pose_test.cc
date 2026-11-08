@@ -22,6 +22,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -1859,7 +1860,8 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
 // the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn
 // stays within the promised 15.5 degrees at every pitch in -45..45, on the suits of
 // `k_outgoing_turn_holds`; on the others the turn is measured, not promised
-// and the largest is logged.
+// and the largest is logged. A switch that keeps the gun in the hand carry has no outgoing path and
+// is skipped.
 TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAngle) {
     int held_samples = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1886,6 +1888,7 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
                     PlayerState state = holding(suit, weapons, current);
                     AgentPresentation presentation;
                     presentation.previous_slot = static_cast<std::uint8_t>(from);
+                    if (carriedHandSlot(state, presentation) == previous) continue;
                     std::int64_t const duration =
                         toNanos(suit::describe(suit).slot_switch_duration);
                     for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {

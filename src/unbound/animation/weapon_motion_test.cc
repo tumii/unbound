@@ -13,6 +13,7 @@
 
 #include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
@@ -1398,7 +1399,7 @@ TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
 // A switch from a hand gun to the arm slot (a 400 ms draw) still stows the outgoing gun over the
 // suit's slot_switch_duration (the large carrier's gun stows over the robot-arm draw instead): on
 // its way before, its idle pose from then on, while the arm slot's own draw is still running.
-TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDuration) {
+TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotLowersTheOutgoingGunIntoTheCarryOverTheSuitDuration) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState base = makeState(suit);
@@ -1419,6 +1420,7 @@ TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDurati
                 PlayerState state = base;
                 AgentPresentation presentation;
                 presentation.previous_slot = static_cast<std::uint8_t>(from);
+                presentation.hand_slot = presentation.previous_slot;
                 state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
                 state.live.slots.switched_at =
                     k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
@@ -1427,17 +1429,13 @@ TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDurati
                 std::optional<WeaponBoxPose> const box = weaponBoxPoses(
                     state, aim, k_now, {}, presentation)[static_cast<std::size_t>(from)];
                 ASSERT_TRUE(box.has_value());
-                WeaponBoxPose const idle =
-                    idleWeaponPose(state, aim, k_now, from, {}, presentation);
-                Length const off_idle = magnitude(box->center - idle.center);
-                bool const side_arm = carrierClass(suit, base.spawn.loadout.weapons, from) ==
-                                      weapon::WeaponCategoryType::k_side_arm;
-                double const on_its_way_until = side_arm ? k_sidearm_swing_back_end : 1.0;
-                if (t_out < on_its_way_until) {
-                    EXPECT_GT(off_idle, 1e-3 * mm)
+                WeaponBoxPose const carry = handCarryPose(state, aim, from);
+                Length const off_carry = magnitude(box->center - carry.center);
+                if (t_out < 1.0) {
+                    EXPECT_GT(off_carry, 1e-3 * mm)
                         << suit::name(suit) << " from " << static_cast<int>(from) << " " << t_out;
                 } else {
-                    EXPECT_LE(off_idle, 1e-6 * mm)
+                    EXPECT_LE(off_carry, 1e-6 * mm)
                         << suit::name(suit) << " from " << static_cast<int>(from);
                 }
                 ++checked;
@@ -2029,11 +2027,11 @@ TEST(WeaponPartPosesFoldTest, EveryFoldedPartLiesInsideTheFoldedEnvelopeAtEveryS
 
 // --- weaponOpenFraction ---
 
-// the just-left slot closes on t_out (slotStowProgress), not on the
-// current slot's draw, for a switch to the side-arm carrier (shorter draw) and to the arm slot
-// (longer draw): `1 - t_out`, or for a tube-stowed slot `1 - t_out / k_take_over_end` below
-// k_take_over_end and 0 after.
-TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAndArmSlotDraws) {
+// the just-left slot closes on t_out (slotStowProgress), not on the current slot's draw, for a
+// switch to the side-arm carrier (shorter draw): `1 - t_out`, or for a tube-stowed slot `1 - t_out
+// / k_take_over_end` below k_take_over_end and 0 after. On a switch to the arm slot (longer draw)
+// the just-left numbered slot is the gun kept in the hand carry and stays open (1).
+TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressOrStaysOpenInTheCarry) {
     int side_arm = 0;
     int arm = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -2068,14 +2066,16 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
                     PlayerState state = base;
                     AgentPresentation presentation;
                     presentation.previous_slot = static_cast<std::uint8_t>(from);
+                    if (to_arm) presentation.hand_slot = presentation.previous_slot;
                     state.live.slots.current = static_cast<std::uint8_t>(to);
                     state.live.slots.switched_at =
                         k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
                     ASSERT_NE(slotSwitchProgress(state, k_now),
                               slotStowProgress(state, presentation, k_now));
-                    double const expected =
+                    double const closing =
                         pair ? (t_out < k_take_over_end ? 1.0 - (t_out / k_take_over_end) : 0.0)
                              : 1.0 - t_out;
+                    double const expected = to_arm ? 1.0 : closing;
                     EXPECT_NEAR(weaponOpenFraction(state, presentation, k_now, from), expected,
                                 1e-9)
                         << suit::name(suit) << " from " << from_i << " to " << to_i << " t_out "
