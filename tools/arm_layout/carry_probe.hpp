@@ -174,9 +174,18 @@ struct CarryStageTimes {
                                                   int threads, CarryStageTimes* times = nullptr);
 
 /// \brief Writes the report for `ranked` (in shared order): the header line with the stage
-///   timings, shared ranks 1 to 5 (fewer when `ranked` is shorter), each with one line per (suit,
-///   hand carrier), then for each suit of `suits` its best entry of `ranked` by that suit's
-///   ranking with that suit's keys and lines. Gaps in mm with one decimal, shares with three.
+///   timings; the `identity:` line, which measures the default candidate (the held pose) at
+///   pitch 0 on full samples for every hand carrier of each suit of `suits` and prints per suit
+///   `visible yes` when every carrier is visible and the largest share; shared ranks 1 to 5
+///   (fewer when `ranked` is shorter); `best clear at every pitch` (the best entry of `ranked`
+///   with `failing_pairs == failing_pairs_out == 0` by the "clear at every pitch" ranking of
+///   `carryProbe`) and `best visible` (the best entry with `unseen_pairs == 0` by the "visible"
+///   ranking), each `none` when no entry qualifies; then for each suit of `suits` its best entry
+///   of `ranked` by that suit's ranking with that suit's keys and lines. A candidate block is the
+///   rank line `<label>: drop <mm> back <mm> tilt <deg> lateral <mm> follow <f>: fail <n>
+///   fail_out <n> unseen <n> share <s> min <mm> min_out <mm>` followed by two lines per (suit,
+///   hand carrier), prefixed `in` with the in-band gaps and `out` with the out-of-band ones.
+///   Gaps in mm with one decimal, shares with three.
 /// \pre every suit of `suits` appears in every entry's `gaps`.
 void printCarryReport(std::FILE* out, std::span<suit::SuitType const> suits,
                       std::span<CarryRanked const> ranked, double stage1_s, double stage2_s);
