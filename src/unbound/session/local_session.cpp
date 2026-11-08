@@ -401,6 +401,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             } else {
                 last_spawn_state = respawn->initial_state;  // what a promotion respawns us at
                 // ISSUE 26-11-03-18 bots never respawn: only the ego's request is served here.
+                // ISSUE 26-11-08-02 Local play does not run shootout: no fighter call-ups here.
                 // Clamped re-points at the freshly picked slice, unclamped stays
                 // unclamped so a third-person player respawns still free-heading.
                 MovementConstraint const constraint =
