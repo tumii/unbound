@@ -41,10 +41,12 @@ namespace {
 using P = Vec3<double>;
 using Category = weapon::WeaponCategoryType;
 
-/// \brief The grid's drops, backs and tilts.
-constexpr double k_drops_mm[] = {150.0, 200.0, 250.0, 300.0, 350.0};
+/// \brief The grid's view follows, lateral offsets, drops, backs and tilts.
+constexpr double k_follows[] = {0.0, 0.5};
+constexpr double k_laterals_mm[] = {-100.0, -50.0, 0.0, 50.0, 100.0};
+constexpr double k_drops_mm[] = {50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 350.0};
 constexpr double k_backs_mm[] = {0.0, 50.0, 100.0, 150.0, 200.0};
-constexpr double k_tilts_deg[] = {20.0, 30.0, 40.0, 50.0, 60.0};
+constexpr double k_tilts_deg[] = {0.0, 15.0, 30.0, 45.0, 60.0};
 
 /// \brief `v` in untyped mm.
 P mmOf(Vec3<Length> const& v) {
@@ -93,6 +95,34 @@ P turnedAboutX(P const& v, double c, double s) {
     return P{v.x, (v.y * c) - (v.z * s), (v.y * s) + (v.z * c)};
 }
 
+/// \brief `v` turned about the unit axis `k` by the angle of cosine `c` and sine `s`
+///   (right-handed, Rodrigues).
+P turnedAbout(P const& v, P const& k, double c, double s) {
+    return (v * c) + (cross(k, v) * s) + (k * (dot(k, v) * (1.0 - c)));
+}
+
+/// \brief The rest carry `rest` of `w` for `suit` posed on the chest bone `to` (rest chest bone
+///   `from`) at view pitch `pitch_deg`: carried rigidly, then turned about the axis through its
+///   right-hand grip point along `to.right` by `follow * pitch_deg`; no turn when that angle is 0.
+WeaponBoxPose posedCarry(suit::SuitType suit, weapon::WeaponType w, WeaponBoxPose const& rest,
+                         BoneFrame const& from, BoneFrame const& to, double follow,
+                         double pitch_deg) {
+    WeaponBoxPose box = carriedBox(from, to, rest);
+    double const angle = follow * pitch_deg;
+    if (angle == 0.0) return box;
+    double const a = angle * std::numbers::pi / 180.0;
+    double const c = std::cos(a);
+    double const s = std::sin(a);
+    P const axis = to.right;
+    P const grip = mmOf(gripPalmPoint(box, w, suit, BodySide::k_right));
+    WeaponBoxPose turned = box;
+    turned.center = lengthOf(grip + turnedAbout(mmOf(box.center) - grip, axis, c, s));
+    turned.forward = turnedAbout(box.forward, axis, c, s);
+    turned.right = turnedAbout(box.right, axis, c, s);
+    turned.up = turnedAbout(box.up, axis, c, s);
+    return turned;
+}
+
 /// \brief The level held box of `w` on `carrier` for `suit` (`firingWeaponPose` at pitch 0).
 WeaponBoxPose levelHeldBox(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     auto const [weapons, slot] = placedOn(suit, w, carrier);
@@ -103,7 +133,7 @@ WeaponBoxPose levelHeldBox(suit::SuitType suit, weapon::WeaponType w, Category c
 }
 
 /// \brief The rest carry of `candidate` for the level held box `held` of `w` (plan construction:
-///   the turn about +x through the right grip, then the move back and down).
+///   the turn about +x through the right grip, then the move right, back and down).
 WeaponBoxPose restCarry(suit::SuitType suit, weapon::WeaponType w, WeaponBoxPose const& held,
                         CarryCandidate const& candidate) {
     WeaponBoxPose box = held;
@@ -117,8 +147,9 @@ WeaponBoxPose restCarry(suit::SuitType suit, weapon::WeaponType w, WeaponBoxPose
         box.right = turnedAboutX(held.right, c, s);
         box.up = turnedAboutX(held.up, c, s);
     }
-    if (candidate.back_mm != 0.0 || candidate.drop_mm != 0.0) {
-        box.center = lengthOf(mmOf(box.center) + P{0.0, -candidate.back_mm, -candidate.drop_mm});
+    if (candidate.lateral_mm != 0.0 || candidate.back_mm != 0.0 || candidate.drop_mm != 0.0) {
+        box.center = lengthOf(mmOf(box.center) +
+                              P{candidate.lateral_mm, -candidate.back_mm, -candidate.drop_mm});
     }
     return box;
 }
@@ -478,10 +509,10 @@ Solid carrySolid(WeaponBoxPose const& box, weapon::WeaponType w, Category carrie
     return solidOf({boxOf(box)}, k_coarse_grid, 0);
 }
 
-/// \brief The gaps of gun `w` on `carrier` for `suit` with the rest carry `rest` at `pitches`,
-///   and its view at pitch 0.
+/// \brief The gaps of gun `w` on `carrier` for `suit` with the rest carry `rest` and view follow
+///   `follow` at `pitches`, and its view at pitch 0.
 GunGaps gunGaps(suit::SuitType suit, weapon::WeaponType w, Category carrier,
-                WeaponBoxPose const& rest, std::span<I32 const> pitches, bool full) {
+                WeaponBoxPose const& rest, double follow, std::span<I32 const> pitches, bool full) {
     GunGaps g;
     CarryScene const& level_scene = sceneAt(suit, 0);
     BodyProportions const& proportions = suitGeometry(suit).body_proportions;
@@ -492,7 +523,8 @@ GunGaps gunGaps(suit::SuitType suit, weapon::WeaponType w, Category carrier,
     weapon::WeaponType const none = weapon::WeaponType::k_none;
     for (I32 const pitch : pitches) {
         CarryScene const& scene = sceneAt(suit, pitch);
-        WeaponBoxPose const box = carriedBox(level_scene.chest, scene.chest, rest);
+        WeaponBoxPose const box =
+            posedCarry(suit, w, rest, level_scene.chest, scene.chest, follow, pitch);
         Solid const carry = carrySolid(box, w, carrier, full);
         std::vector<P> const& samples = full ? carry.full : carry.coarse;
         for (P const& s : samples) {
@@ -564,10 +596,18 @@ std::vector<weapon::WeaponType> carrierGuns(Category carrier) {
 
 std::vector<CarryCandidate> carryGrid() {
     std::vector<CarryCandidate> grid;
-    for (double const drop : k_drops_mm) {
-        for (double const back : k_backs_mm) {
-            for (double const tilt : k_tilts_deg) {
-                grid.push_back({.drop_mm = drop, .back_mm = back, .tilt_deg = tilt});
+    for (double const follow : k_follows) {
+        for (double const lateral : k_laterals_mm) {
+            for (double const drop : k_drops_mm) {
+                for (double const back : k_backs_mm) {
+                    for (double const tilt : k_tilts_deg) {
+                        grid.push_back({.drop_mm = drop,
+                                        .back_mm = back,
+                                        .tilt_deg = tilt,
+                                        .lateral_mm = lateral,
+                                        .follow = follow});
+                    }
+                }
             }
         }
     }
@@ -579,7 +619,8 @@ WeaponBoxPose carryBox(suit::SuitType suit, weapon::WeaponType w, Category carri
     WeaponBoxPose const rest = restCarry(suit, w, levelHeldBox(suit, w, carrier), candidate);
     SkeletonPose const rest_torso = armLayoutTorso(suit, 0.0);
     SkeletonPose const torso = armLayoutTorso(suit, pitch_deg);
-    return carriedBox(chestOf(rest_torso), chestOf(torso), rest);
+    return posedCarry(suit, w, rest, chestOf(rest_torso), chestOf(torso), candidate.follow,
+                      pitch_deg);
 }
 
 double CarryGaps::minHardMm() const {
@@ -595,7 +636,7 @@ CarryGaps carryGaps(suit::SuitType suit, Category carrier, CarryCandidate const&
     gaps.visible = true;
     for (weapon::WeaponType const w : carrierGuns(carrier)) {
         WeaponBoxPose const rest = restCarry(suit, w, levelHeldBox(suit, w, carrier), candidate);
-        GunGaps const g = gunGaps(suit, w, carrier, rest, pitches, full);
+        GunGaps const g = gunGaps(suit, w, carrier, rest, candidate.follow, pitches, full);
         keepWorst(gaps.body, g.body);
         keepWorst(gaps.orb, g.orb);
         keepWorst(gaps.robot_gun, g.robot_gun);
@@ -623,12 +664,15 @@ constexpr std::size_t k_report_ranks = 5;
 /// \brief The rank keys of one candidate over a set of suits.
 struct RankKeys {
     int failing = 0;
+    int failing_out = 0;
     int unseen = 0;
     double share = 0.0;
     double min_hard = std::numeric_limits<double>::infinity();
+    double min_hard_out = std::numeric_limits<double>::infinity();
 };
 
-/// \brief The rank keys of `ranked` over `only` (every suit of its gaps when empty).
+/// \brief The rank keys of `ranked` over `only` (every suit of its gaps when empty): the in-band
+///   ones and the share from `gaps`, the out-of-band ones from `gaps_out`.
 RankKeys keysOf(CarryRanked const& ranked, std::optional<suit::SuitType> only) {
     RankKeys keys;
     for (auto const& [key, gaps] : ranked.gaps) {
@@ -638,19 +682,74 @@ RankKeys keysOf(CarryRanked const& ranked, std::optional<suit::SuitType> only) {
         keys.share = std::max(keys.share, gaps.screen_share);
         keys.min_hard = std::min(keys.min_hard, gaps.minHardMm());
     }
+    for (auto const& [key, gaps] : ranked.gaps_out) {
+        if (only.has_value() && key.first != *only) continue;
+        keys.failing_out += gaps.failing_guns;
+        keys.min_hard_out = std::min(keys.min_hard_out, gaps.minHardMm());
+    }
     return keys;
 }
 
-/// \brief Whether `a` ranks before `b` over `only` (every suit when empty): failing ascending,
-///   unseen ascending, share ascending, smallest hard gap descending, then the candidate's
-///   `(drop, back, tilt)` ascending.
+/// \brief The candidate's tie-break tuple `(follow, lateral, drop, back, tilt)`.
+auto candidateKey(CarryCandidate const& c) {
+    return std::tuple(c.follow, c.lateral_mm, c.drop_mm, c.back_mm, c.tilt_deg);
+}
+
+/// \brief Whether `a` ranks before `b` over `only` (every suit when empty): in-band failing
+///   ascending, unseen ascending, out-of-band failing ascending, share ascending, smallest
+///   in-band hard gap descending, then `candidateKey` ascending.
 bool ranksBefore(CarryRanked const& a, CarryRanked const& b, std::optional<suit::SuitType> only) {
     RankKeys const ka = keysOf(a, only);
     RankKeys const kb = keysOf(b, only);
-    return std::tuple(ka.failing, ka.unseen, ka.share, -ka.min_hard, a.candidate.drop_mm,
-                      a.candidate.back_mm, a.candidate.tilt_deg) <
-           std::tuple(kb.failing, kb.unseen, kb.share, -kb.min_hard, b.candidate.drop_mm,
-                      b.candidate.back_mm, b.candidate.tilt_deg);
+    return std::tuple(ka.failing, ka.unseen, ka.failing_out, ka.share, -ka.min_hard,
+                      candidateKey(a.candidate)) < std::tuple(kb.failing, kb.unseen, kb.failing_out,
+                                                              kb.share, -kb.min_hard,
+                                                              candidateKey(b.candidate));
+}
+
+/// \brief Whether `a` ranks before `b` in the "clear at every pitch" ranking: unseen ascending,
+///   share ascending, smallest in-band hard gap descending, then `candidateKey` ascending.
+bool clearRanksBefore(CarryRanked const& a, CarryRanked const& b) {
+    return std::tuple(a.unseen_pairs, a.max_share, -a.min_hard_mm, candidateKey(a.candidate)) <
+           std::tuple(b.unseen_pairs, b.max_share, -b.min_hard_mm, candidateKey(b.candidate));
+}
+
+/// \brief Whether `a` ranks before `b` in the "visible" ranking: in-band failing ascending,
+///   out-of-band failing ascending, share ascending, smallest in-band hard gap descending, then
+///   `candidateKey` ascending.
+bool visibleRanksBefore(CarryRanked const& a, CarryRanked const& b) {
+    return std::tuple(a.failing_pairs, a.failing_pairs_out, a.max_share, -a.min_hard_mm,
+                      candidateKey(a.candidate)) < std::tuple(b.failing_pairs, b.failing_pairs_out,
+                                                              b.max_share, -b.min_hard_mm,
+                                                              candidateKey(b.candidate));
+}
+
+/// \brief Whether `r` fails no hard gap in band or out of band.
+bool clearAtEveryPitch(CarryRanked const& r) {
+    return r.failing_pairs == 0 && r.failing_pairs_out == 0;
+}
+
+/// \brief Whether `r` is visible for every (suit, gun) pair.
+bool visibleEverywhere(CarryRanked const& r) { return r.unseen_pairs == 0; }
+
+/// \brief The best entry of `ranked` satisfying `keep` by `before`, or null when none does.
+template <typename Keep, typename Before>
+CarryRanked const* bestWhere(std::span<CarryRanked const> ranked, Keep keep, Before before) {
+    CarryRanked const* best = nullptr;
+    for (CarryRanked const& r : ranked) {
+        if (keep(r) && (best == nullptr || before(r, *best))) best = &r;
+    }
+    return best;
+}
+
+/// \brief `pitches` split into the in-band ones (`|p| <= k_arm_fire_band_deg`) and the others,
+///   each in the given order.
+std::pair<std::vector<I32>, std::vector<I32>> bandsOf(std::span<I32 const> pitches) {
+    std::pair<std::vector<I32>, std::vector<I32>> bands;
+    for (I32 const p : pitches) {
+        (std::abs(p) <= k_arm_fire_band_deg ? bands.first : bands.second).push_back(p);
+    }
+    return bands;
 }
 
 /// \brief The number of carriers of hand-held class `c` that `suit` has.
@@ -661,22 +760,26 @@ int carriersOf(suit::SuitType suit, Category c) {
     return capacity.medium;
 }
 
-/// \brief `candidate` measured for every suit of `suits` and every hand carrier it has, with its
-///   shared keys.
+/// \brief `candidate` measured for every suit of `suits` and every hand carrier it has, on the
+///   in-band and the out-of-band pitches of `pitches` apart, with its shared keys.
 CarryRanked measured(std::span<suit::SuitType const> suits, CarryCandidate const& candidate,
                      std::span<I32 const> pitches, bool full) {
+    auto const [in_band, out_band] = bandsOf(pitches);
     CarryRanked ranked{.candidate = candidate};
     for (suit::SuitType const suit : suits) {
         for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
             if (carriersOf(suit, c) == 0) continue;
-            ranked.gaps.push_back({{suit, c}, carryGaps(suit, c, candidate, pitches, full)});
+            ranked.gaps.push_back({{suit, c}, carryGaps(suit, c, candidate, in_band, full)});
+            ranked.gaps_out.push_back({{suit, c}, carryGaps(suit, c, candidate, out_band, full)});
         }
     }
     RankKeys const keys = keysOf(ranked, std::nullopt);
     ranked.failing_pairs = keys.failing;
+    ranked.failing_pairs_out = keys.failing_out;
     ranked.unseen_pairs = keys.unseen;
     ranked.max_share = keys.share;
     ranked.min_hard_mm = keys.min_hard;
+    ranked.min_hard_mm_out = keys.min_hard_out;
     return ranked;
 }
 
@@ -701,7 +804,7 @@ std::vector<CarryRanked> measuredAll(std::span<suit::SuitType const> suits,
 
 /// \brief Whether `a` and `b` are the same candidate.
 bool sameCandidate(CarryCandidate const& a, CarryCandidate const& b) {
-    return a.drop_mm == b.drop_mm && a.back_mm == b.back_mm && a.tilt_deg == b.tilt_deg;
+    return candidateKey(a) == candidateKey(b);
 }
 
 /// \brief Seconds since `start`.
@@ -723,9 +826,13 @@ std::string weaponName(weapon::WeaponType w) { return std::string(weapon::descri
 void printRankLine(std::FILE* out, std::string const& label, CarryRanked const& ranked,
                    std::optional<suit::SuitType> only) {
     RankKeys const keys = keysOf(ranked, only);
-    std::fprintf(out, "%s: drop %.0f back %.0f tilt %.0f: fail %d unseen %d share %.3f min %.1f\n",
+    std::fprintf(out,
+                 "%s: drop %.0f back %.0f tilt %.0f lateral %.0f follow %.1f: fail %d fail_out %d "
+                 "unseen %d share %.3f min %.1f min_out %.1f\n",
                  label.c_str(), ranked.candidate.drop_mm, ranked.candidate.back_mm,
-                 ranked.candidate.tilt_deg, keys.failing, keys.unseen, keys.share, keys.min_hard);
+                 ranked.candidate.tilt_deg, ranked.candidate.lateral_mm, ranked.candidate.follow,
+                 keys.failing, keys.failing_out, keys.unseen, keys.share, keys.min_hard,
+                 keys.min_hard_out);
 }
 
 /// \brief `worst` as `<mm> (<weapon> pitch <p>)`.
@@ -754,20 +861,63 @@ std::string stowWorst(CarryWorst const& worst) {
     return text;
 }
 
-/// \brief Writes one line per (suit, hand carrier) of `ranked` over `only` (every suit when
-///   empty).
+/// \brief Writes the gap line of `g` for `suit` and `carrier` with the band prefix `band`.
+void printBandLine(std::FILE* out, char const* band, suit::SuitType suit, Category carrier,
+                   CarryGaps const& g) {
+    std::fprintf(out,
+                 "  %s %s %s worst body %s orb %s gun %s arm %s hang %s stow %s reach %s share "
+                 "%.3f visible %s\n",
+                 band, std::string(suit::name(suit)).c_str(), carrierName(carrier),
+                 plainWorst(g.body).c_str(), plainWorst(g.orb).c_str(),
+                 robotWorst(g.robot_gun).c_str(), robotWorst(g.robot_arm).c_str(),
+                 robotWorst(g.hang).c_str(), stowWorst(g.stow).c_str(), plainWorst(g.reach).c_str(),
+                 g.screen_share, g.visible ? "yes" : "no");
+}
+
+/// \brief Writes two lines per (suit, hand carrier) of `ranked` over `only` (every suit when
+///   empty): prefixed `in` with the in-band gaps, then `out` with the out-of-band ones.
 void printGapLines(std::FILE* out, CarryRanked const& ranked, std::optional<suit::SuitType> only) {
-    for (auto const& [key, g] : ranked.gaps) {
+    for (std::size_t i = 0; i < ranked.gaps.size(); ++i) {
+        auto const& [key, in_band] = ranked.gaps[i];
         if (only.has_value() && key.first != *only) continue;
-        std::fprintf(out,
-                     "  %s %s worst body %s orb %s gun %s arm %s hang %s stow %s reach %s share "
-                     "%.3f visible %s\n",
-                     std::string(suit::name(key.first)).c_str(), carrierName(key.second),
-                     plainWorst(g.body).c_str(), plainWorst(g.orb).c_str(),
-                     robotWorst(g.robot_gun).c_str(), robotWorst(g.robot_arm).c_str(),
-                     robotWorst(g.hang).c_str(), stowWorst(g.stow).c_str(),
-                     plainWorst(g.reach).c_str(), g.screen_share, g.visible ? "yes" : "no");
+        printBandLine(out, "in", key.first, key.second, in_band);
+        printBandLine(out, "out", key.first, key.second, ranked.gaps_out[i].second);
     }
+}
+
+/// \brief Writes the candidate block `label` of `ranked` (its rank line and gap lines over
+///   `only`), or `<label>: none` when `ranked` is null.
+void printBlock(std::FILE* out, std::string const& label, CarryRanked const* ranked,
+                std::optional<suit::SuitType> only) {
+    if (ranked == nullptr) {
+        std::fprintf(out, "%s: none\n", label.c_str());
+        return;
+    }
+    printRankLine(out, label, *ranked, only);
+    printGapLines(out, *ranked, only);
+}
+
+/// \brief Writes the identity line: the default candidate (the held pose) measured on full
+///   samples at pitch 0 for every hand carrier of each suit of `suits`; a suit reads `visible
+///   yes` when every carrier is visible, with the largest share.
+void printIdentityLine(std::FILE* out, std::span<suit::SuitType const> suits) {
+    constexpr std::array<I32, 1> k_level{0};
+    std::fprintf(out, "identity:");
+    char const* separator = " ";
+    for (suit::SuitType const suit : suits) {
+        bool visible = true;
+        double share = 0.0;
+        for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+            if (carriersOf(suit, c) == 0) continue;
+            CarryGaps const g = carryGaps(suit, c, CarryCandidate{}, k_level, true);
+            visible = visible && g.visible;
+            share = std::max(share, g.screen_share);
+        }
+        std::fprintf(out, "%s%s visible %s share %.3f", separator,
+                     std::string(suit::name(suit)).c_str(), visible ? "yes" : "no", share);
+        separator = "; ";
+    }
+    std::fprintf(out, "\n");
 }
 
 }  // namespace
@@ -792,6 +942,14 @@ std::vector<CarryRanked> carryProbe(std::span<suit::SuitType const> suits, int t
             picks, [&](CarryCandidate const& c) { return sameCandidate(c, best->candidate); });
         if (!present) picks.push_back(best->candidate);
     }
+    std::span<CarryRanked const> const all = stage1;
+    for (CarryRanked const* best : {bestWhere(all, clearAtEveryPitch, clearRanksBefore),
+                                    bestWhere(all, visibleEverywhere, visibleRanksBefore)}) {
+        if (best == nullptr) continue;
+        bool const present = std::ranges::any_of(
+            picks, [&](CarryCandidate const& c) { return sameCandidate(c, best->candidate); });
+        if (!present) picks.push_back(best->candidate);
+    }
     double const stage1_s = secondsSince(start1);
     auto const start2 = std::chrono::steady_clock::now();
     std::vector<CarryRanked> stage2 =
@@ -811,17 +969,20 @@ void printCarryReport(std::FILE* out, std::span<suit::SuitType const> suits,
     }
     std::fprintf(out, "; stage 1 %zu candidates (%.1f s); stage 2 %zu candidates (%.1f s)\n",
                  carryGrid().size(), stage1_s, ranked.size(), stage2_s);
+    printIdentityLine(out, suits);
     for (std::size_t i = 0; i < std::min(k_report_ranks, ranked.size()); ++i) {
-        printRankLine(out, "shared rank " + std::to_string(i + 1), ranked[i], std::nullopt);
-        printGapLines(out, ranked[i], std::nullopt);
+        printBlock(out, "shared rank " + std::to_string(i + 1), &ranked[i], std::nullopt);
     }
+    printBlock(out, "best clear at every pitch",
+               bestWhere(ranked, clearAtEveryPitch, clearRanksBefore), std::nullopt);
+    printBlock(out, "best visible", bestWhere(ranked, visibleEverywhere, visibleRanksBefore),
+               std::nullopt);
     for (suit::SuitType const suit : suits) {
         if (ranked.empty()) break;
         auto const best = std::ranges::min_element(
             ranked,
             [suit](CarryRanked const& a, CarryRanked const& b) { return ranksBefore(a, b, suit); });
-        printRankLine(out, "best " + std::string(suit::name(suit)), *best, suit);
-        printGapLines(out, *best, suit);
+        printBlock(out, "best " + std::string(suit::name(suit)), &*best, suit);
     }
 }
 
