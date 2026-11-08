@@ -20,6 +20,7 @@
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/ui/waiting_follow.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
 
@@ -63,6 +64,7 @@ struct CameraState {
     bool client_session_unclamped = false;  ///< the announced session has a free heading
     bool pending_backend_swap = false;      ///< the app swaps the backend at the next frame top
     std::vector<SpectatorCommand> pending_spectator_commands;  ///< this frame's spectator keys
+    ui::WaitingFollowState waiting_follow;  ///< the shootout auto-follow (ui/waiting_follow.hpp)
 };
 
 /// \brief What the death module asks of the cameras: the kill-cam's enter or leave (consumed by
@@ -311,6 +313,12 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///   - k_enter_killcam follows the viewer at once in first person; k_leave_killcam restores the
 ///     saved camera exactly (when one was saved) and resets the follow. It does not end
 ///     spectating by itself: spectating is recomputed from `context` in the step above.
+///   - The shootout auto-follow steps (ui::stepWaitingFollow on waiting_follow): waiting is no
+///     body with BodilessKind::k_waiting_turn; the camera is busy with a kill-cam, the death
+///     zoom-out or a highlight on; the team front is the front of
+///     view.match.shootout_lines[view.match.local_team] for team 1 or 2 with a non-empty line,
+///     with a body when an agent of view.others has its id; the camera's target() and awaiting()
+///     are passed. A returned agent is flown to (flyToAgent) in the third-person view.
 ///   - In a replay, the first frame spectating on a mouselook backend whose recorded viewer is
 ///     followable, the camera follows it at once in first person (once per session).
 ///   - With the spectator cameras on (spectatorCamerasOn) on a mouselook backend, over
