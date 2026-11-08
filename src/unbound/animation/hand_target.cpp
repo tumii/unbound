@@ -11,6 +11,16 @@
 
 namespace unbound {
 
+namespace {
+
+/// \brief `v` rotated by `angle` radians about the unit `axis` (Rodrigues, right-hand rule).
+Vec3<double> rotatedAbout(Vec3<double> const& v, Vec3<double> const& axis, double angle) {
+    double const c = std::cos(angle);
+    return v * c + cross(axis, v) * std::sin(angle) + axis * (dot(axis, v) * (1.0 - c));
+}
+
+}  // namespace
+
 namespace detail {
 
 Length fingerForwardReach(DigitGeometry const& finger, DigitCurl curl) {
@@ -96,6 +106,29 @@ HandTarget slerpedHand(HandTarget const& a, HandTarget const& b, double s,
     return HandTarget{.palm = a.palm + (b.palm - a.palm) * s,
                       .forward = forward,
                       .up = up,
+                      .grip = s >= 0.5 ? b.grip : a.grip};
+}
+
+HandTarget turnedHand(HandTarget const& a, HandTarget const& b, double s, Vec3<double> const& side,
+                      Vec3<double> const& outward) {
+    if (s <= 0.0) return a;
+    if (s >= 1.0) return b;
+    double const swing = std::acos(std::clamp(dot(a.forward, b.forward), -1.0, 1.0));
+    Vec3<double> const normal = cross(a.forward, b.forward);
+    Vec3<double> const axis = magnitude(normal) < 1e-9
+                                  ? normalized(side - a.forward * dot(side, a.forward))
+                                  : normalized(normal);
+    Vec3<double> const carried_end = rotatedAbout(a.up, axis, swing);
+    double roll = std::atan2(dot(cross(carried_end, b.up), b.forward), dot(carried_end, b.up));
+    if (std::abs(roll) > k_hand_turn_long_way &&
+        dot(rotatedAbout(carried_end, b.forward, roll / 2.0), outward) < 0.0) {
+        roll -= std::copysign(2.0 * std::numbers::pi, roll);
+    }
+    Vec3<double> const forward = rotatedAbout(a.forward, axis, s * swing);
+    Vec3<double> const carried = rotatedAbout(a.up, axis, s * swing);
+    return HandTarget{.palm = a.palm + (b.palm - a.palm) * s,
+                      .forward = forward,
+                      .up = rotatedAbout(carried, forward, s * roll),
                       .grip = s >= 0.5 ? b.grip : a.grip};
 }
 
