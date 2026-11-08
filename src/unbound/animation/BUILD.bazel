@@ -513,6 +513,18 @@ cc_library(
     ],
 )
 
+# The human arm's plain data (HandHold, HandGrip, DigitCurl, HumanArmPose(s), detail::HandTarget):
+# a leaf so neutral consumers can name it without the arm rules. //unbound/common only.
+cc_library(
+    name = "human_arm_types",
+    hdrs = ["human_arm_types.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
 # The suit's two human arms holding what the current carrier holds:
 # grips, the steadying hand, the laser arm, the melee hand; two-bone IK over :arm_chain. Must not
 # include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
@@ -521,6 +533,7 @@ cc_library(
     hdrs = ["human_arm_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":human_arm_types",
         ":speed_lance_pose",
         ":arm_chain",
         ":arm_ready",

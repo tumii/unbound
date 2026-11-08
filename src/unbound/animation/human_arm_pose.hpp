@@ -13,6 +13,7 @@
 #include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/grip_point.hpp"
 #include "src/unbound/animation/hand_carry.hpp"
+#include "src/unbound/animation/human_arm_types.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
@@ -48,38 +49,6 @@
 // Presentation only; no simulation code reads it. Pure, a function of state (plus a
 // caller-supplied aim and time) alone.
 namespace unbound {
-
-/// \brief What a human arm does: `k_ready` the static ready pose of `suitBody` (or a left arm less
-///   than halfway eased off a steady toward it, `settledHoldArms`); `k_grip` a hand
-///   on the held weapon's grip (the right hand; the left hand while it holds an outgoing gun on
-///   its way back to the left hip); `k_steady` left hand under the held weapon's left edge;
-///   `k_laser` left arm stretched along the aim (the wrist laser); `k_melee` the left hand takes,
-///   swings and puts back the melee weapon; `k_reload` left hand working a reload (the pistol's
-///   magazine, the shotgun's breech); `k_lance` a hand on the held-out speed lance (both arms);
-///   `k_buckler` the left fist holding the raised buckler's projector out along the aim.
-enum class HandHold : std::uint8_t {
-    k_ready,
-    k_grip,
-    k_steady,
-    k_laser,
-    k_melee,
-    k_reload,
-    k_lance,
-    k_buckler
-};
-
-/// \brief How a hand is closed: `k_open` flat; `k_relaxed` slightly curled (the ready hand);
-///   `k_fist` closed; `k_trigger` closed with the index finger half curled; `k_cradle` the fingers
-///   flat and the thumb raised at a right angle toward the palm side (the steadying hand: palm
-///   under the gun, thumb along its side).
-enum class HandGrip : std::uint8_t { k_open, k_relaxed, k_fist, k_trigger, k_cradle };
-
-/// \brief The curl of one digit's two segments, in radians: `proximal` about the knuckle,
-///   `distal` about the joint between the segments, relative to the proximal segment.
-struct DigitCurl {
-    double proximal;
-    double distal;
-};
 
 /// \brief The curl of `digit`'s two segments in `grip`, in radians, each in [0, pi/2].
 /// \pre `digit != Digit::k_count`.
@@ -150,30 +119,6 @@ namespace detail {
 }
 
 }  // namespace detail
-
-/// \brief One posed human arm in world space: shoulder joint centre, elbow, wrist joint; the
-///   hand's axes `hand_forward` (wrist toward knuckles) and `hand_up` (out of the back of the
-///   hand), unit and orthogonal; what it holds and how the hand is closed. The palm centre is
-///   `wrist + hand_forward * suitHand(suit).wrist_to_palm` (`palmCenter`). `open_share` in [0, 1]:
-///   how far the hand is opened from its `grip`'s curl toward `k_open`'s (`blendedDigitCurl`); 0
-///   for every arm except the right arm during a side-arm draw or put-away and the left arm in the
-///   melee grab and put-back (`humanArmPoses`).
-struct HumanArmPose {
-    Vec3<Length> shoulder;
-    Vec3<Length> elbow;
-    Vec3<Length> wrist;
-    Vec3<double> hand_forward{};
-    Vec3<double> hand_up{};
-    HandHold hold = HandHold::k_ready;
-    HandGrip grip = HandGrip::k_relaxed;
-    double open_share = 0.0;
-};
-
-/// \brief Both human arms.
-struct HumanArmPoses {
-    HumanArmPose left;
-    HumanArmPose right;
-};
 
 /// \brief Fraction of the arm's reach inside which the left hand may steady a weapon.
 inline constexpr double k_steady_reach_fraction = 19.0 / 20.0;
@@ -264,15 +209,6 @@ inline constexpr double k_steady_end_tolerance_mm = 1e-6;
 }
 
 namespace detail {
-
-/// \brief Where a hand goes: its palm centre `palm`, its axes `forward` and `up` (unit,
-///   orthogonal) and its `grip`.
-struct HandTarget {
-    Vec3<Length> palm;
-    Vec3<double> forward;
-    Vec3<double> up;
-    HandGrip grip = HandGrip::k_relaxed;
-};
 
 /// \brief `up` (world up unless given) made orthogonal to `forward` and normalised; when that is
 ///   shorter than 1e-6, `side` made orthogonal to `forward` and normalised.
@@ -890,8 +826,10 @@ namespace detail {
 
 /// \brief The put-back's progress at which the closed left hand is back at the grab pose: 1/2.
 inline constexpr double k_melee_stow_return_end = 1.0 / 2.0;
+
 /// \brief The put-back's progress at which the left hand is open: 3/5.
 inline constexpr double k_melee_stow_open_end = 3.0 / 5.0;
+
 /// \brief The put-back's progress at which the grip is back on its rail: 9/10.
 inline constexpr double k_melee_stow_slide_end = 9.0 / 10.0;
 
@@ -1570,7 +1508,6 @@ namespace detail {
 ///     the carry) or the side-arm put-away rule's carry case.
 ///   Nothing engages with the hands' slot the melee slot, with the lance out, or with an in-hand
 ///   slot current that was not raised out of the carry; then this rule changes nothing.
-
 ///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
 ///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
