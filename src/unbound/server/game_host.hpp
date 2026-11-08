@@ -129,13 +129,22 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///     body for k_ego_agent_id) as the ladder's first entrant (GameServer::joinQueue); bots never
 ///     enter it. A joiner enters it on its first non-reserve_only SpawnRequest (the one that
 ///     gives it an id, after its pending funnel team is applied), never on Hello; so after the
-///     ego the ladder holds joiners in the order of their first spawn. In a round-based mode
-///     joinQueue lands every new entrant in spectators until a warmup promotes it.
+///     ego the ladder holds joiners in the order of their first spawn. In a ladder mode (duel,
+///     slice wars) joinQueue lands every new entrant in spectators until a warmup promotes it.
 ///   - Spectate as forfeit: a joiner with an id whose k_team_request{k_spectate} arrives while
-///     GameServer::isDuelist holds for it goes to requestForfeit instead of assignSpectator.
+///     GameServer::isDuelist (ladder modes only, never shootout) holds for it goes to
+///     requestForfeit instead of assignSpectator; in shootout every spectate request goes to
+///     assignSpectator.
 ///     Accepted (warmup, someone waiting behind the duelists): it moves to the ladder's back and
 ///     the next tick's promotion spectates it. Refused: that joiner alone gets
 ///     k_forfeit_refused_line privately; its slot, team and body are kept.
+///   - Shootout fighters: in k_shootout every fighter, at a round start and as a mid-round
+///     replacement (a k_up_next), stands in a fresh body that replaces any body it has: full
+///     armor, shield and energy and a full pouch, at selectSpawn of its last requested spot, with
+///     the request's loadout, in the spawn factory's timed hold. A fighter that cannot get one (no
+///     request on record, an unknown id, a spawnRefusalFor refusal) is skipped through
+///     GameServer::skipFighter, which removes any body it holds. The survivor of a bout gets no
+///     k_up_next and stays untouched. The go-live respawn does not run.
 ///   - No body before a team: in a mode with teams, nobody gets a body before a team is picked.
 ///     A SpawnRequest from a joiner without an id and without a pending funnel team (no
 ///     k_team_request yet, or a k_spectate one last) while modeRules().team_count > 0 (in a
@@ -460,7 +469,11 @@ class GameHost {
     ///   that DamageTakenData as one k_damage_taken, both over its reliable stream, with pool_after
     ///   = its agent's post-tick shield + armor (0 when its agent is not in state(), i.e. severity
     ///   1); no other joiner gets them and neither ever reaches the record feed.
-    /// \detail Go-live respawn: on the tick whose server step moves the match from
+    /// \detail Fighter spawn: in k_shootout, every k_up_next of the tick's match events calls
+    ///   spawnPromoted(subject, true); when it returns false, GameServer::skipFighter(subject). In
+    ///   every other mode k_up_next calls spawnPromoted(subject, false).
+    /// \detail Go-live respawn: in every mode but k_shootout, on the tick whose server step moves
+    /// the match from
     ///   MatchPhase::k_warmup to k_live (never in roam, which has no warmup), after the k_up_next
     ///   promotions and before the tick's game events and snapshots, every agent with a body is
     ///   given a fresh one, in world order: the spawn factory's body for its current body's suit
@@ -762,18 +775,17 @@ class GameHost {
     // Sends every agent's loadout of the server state on `joiner`'s reliable stream as
     // k_agent_loadouts (at most 255 rows each, state order); nothing for an empty world.
     void queueAllLoadouts(Joiner& joiner);
-    // Spawn-on-promotion: `agent_id` was just handed a duelist slot (a
-    // k_up_next match event this tick) but promoteFromQueue built it no body
-    // -- replay its last requested spawn (the ego's own, or the owning
-    // joiner's) through the same selectSpawn placement a fresh SpawnRequest
-    // gets. A no-op if `agent_id` names neither the ego nor a known joiner.
-    // A joiner's agent that gets a body is sent one plain k_welcome (its id, the
-    // state after the reset, the current map generation).
-    // Refused by GameServer::spawnRefusalFor (its team and the request's suit): the marker is
-    // still recorded, no body is built and the entrant gets spawnRefusalLine privately.
-    void spawnPromoted(std::uint64_t agent_id);
-    // Go-live respawn (see tick()): every agent with a body gets a fresh spawn-factory body at a
-    // re-selected spawn point; a joiner's agent is sent a k_welcome.
+    // Gives `agent_id` (the ego or a joiner) a body from its last spawn request: selectSpawn of the
+    // request's spot, the spawn factory's body for the request's loadout (its timed hold, never
+    // hold_until_release), the spawn marker updated, a joiner sent one plain k_welcome. With
+    // `replace_body` false an agent that already has a body is left alone; with true its body is
+    // replaced. No request on record, an id that is neither the ego nor a joiner, or a
+    // spawnRefusalFor refusal (the marker still recorded, spawnRefusalLine sent privately) builds
+    // nothing. Returns whether this call built a body (resetAgent called and the agent has a body
+    // in state() afterwards); false for the replace_body=false early return and every case above.
+    bool spawnPromoted(std::uint64_t agent_id, bool replace_body);
+    // Go-live respawn (see tick(); not in k_shootout): every agent with a body gets a fresh
+    // spawn-factory body at a re-selected spawn point; a joiner's agent is sent a k_welcome.
     void respawnForLive();
     // Players occupying a slot right now: the local ego (listen-server only)
     // plus every connected joiner.
