@@ -1243,7 +1243,7 @@ namespace detail {
 ///   this is `humanArmPoses(state, aim, now, motion)` bit for bit at every `now` with
 ///   `slotSwitchProgress(state, now) == 1`, no reload engaged, no melee swing in flight and no
 ///   put-back running (`meleeStowProgress(state)` a value `< 1`), except the right arm while
-///   `carriedHandSlot(state, presentation)` is engaged (`humanArmPoses`' Carry rule: the right
+///   `carriedHandSlot(state, {})` is engaged (`humanArmPoses`' Carry rule: the right
 ///   hand keeps the hand gun in its carry while a robot-carried slot is current). Every
 ///   "Consequences" statement of `humanArmPoses` holds for the result. Pure.
 /// \detail The grip. For a `k_side_arm`, `k_small` or `k_medium` carrier the right arm holds the
@@ -1530,10 +1530,19 @@ namespace detail {
 ///   selected, lowering into it or raised out of it), `w_c` the weapon of `C.slot`:
 ///   - Right hand: it overrides every switch and hold rule above for the right hand (the lance
 ///     rule, which replaces both arms, still runs first): `k_grip` on `grip(C.box, w_c, right)`,
-///     `open_share` 0; its elbow hint is `detail::defaultElbowHint(K, k_right)` while
-///     `carriedHandSlot(state, presentation)` is engaged, and while raised out of the carry
-///     (`drawnFromCarry`, `t < 1`) `detail::blendedHint(that, right_default, t)` with
-///     `right_default` the settled hold's pole hint of the current slot.
+///     `open_share` 0. Its elbow hint, with `carry_hint = detail::defaultElbowHint(K, k_right)`:
+///     while lowering (`carriedHandSlot(state, presentation) == previous_slot` and `t_out' =
+///     slotStowProgress(state, presentation, now) < 1`) `detail::blendedHint(H_X, carry_hint,
+///     t_out')`, with `H_X` the right elbow hint of the kept gun's own settled hold (the hold
+///     `settledHoldArms` gives for the same state with `live.slots.current = previous_slot` and
+///     `held = firingWeaponPose(state, aim, previous_slot)`: the hold table's pole hint
+///     `poleBendHint(right shoulder, holdElbowPole(state, aim.frame, holdClassForSlot(suit,
+///     previous_slot, weapons)), K.right - K.up)`); `carry_hint` while carried (`carriedHandSlot`
+///     engaged, otherwise); and while raised out of the carry (`drawnFromCarry`, `t < 1`)
+///     `detail::blendedHint(carry_hint, right_default, t)` with `right_default` the settled hold's
+///     pole hint of the current slot. So at the lowering's first tick (`t_out' = 0`, the box
+///     `firingWeaponPose` of the kept slot) the right arm's target, grip and hint are those of the
+///     kept gun's settled hold, and the right arm is continuous there.
 ///   - Left hand while lowering (`carriedHandSlot(state, presentation) == previous_slot` and
 ///     `t_out' = slotStowProgress(state, presentation, now) < 1`): its target is `blend(S, T,
 ///     t_out')`, where `S` is the left target `settledHoldArms` gives for the same state with
@@ -1543,8 +1552,8 @@ namespace detail {
 ///     and `T`'s from there; the arm is solved toward the blend, not set to the ready pose,
 ///     whenever `S` or `T` is off the ready pose (a `k_steady`, `k_laser` or easing target).
 ///   - Otherwise the left hand keeps the rules above: settled on a robot-carried slot `k_laser`
-///     for the arm slot and `k_ready` for the large slot; raised out of the carry the "any other
-///     switch" left blend from the ready target.
+///     for the arm slot and `k_ready` for the large slot (`k_laser` while the laser shows); raised
+///     out of the carry the "any other switch" left blend from the ready target.
 ///   - Gating: the side-arm draw rule does not run while `drawnFromCarry`; the side-arm put-away
 ///     rule does not run while `previous_slot == carriedHandSlot`; the outgoing and incoming tube
 ///     rules follow `tubeSwitchPoses`, which engages neither for the kept or raised gun.
@@ -1903,6 +1912,8 @@ namespace detail {
                 steadyPitchInterval(suit, previous_weapon),
                 holdElbowPole(as_held, aim.frame,
                               holdClassForSlot(suit, previous, state.spawn.loadout.weapons)));
+            targets.right_hint =
+                detail::blendedHint(own.right_hint.value_or(carry_hint), carry_hint, stow_progress);
             bool const own_off_ready = own.left_hold != HandHold::k_ready || own.left_eased;
             bool const rules_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
             left = blend(own.left, left, stow_progress);
