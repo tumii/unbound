@@ -189,6 +189,11 @@ struct MatchHudView {
     int queue_position = 0;
     std::string up_next_name;
 
+    // Shootout intermission only: one row per team with a next-round line,
+    // ui::shootoutLineText's format, ascending team id; drawn under "next round" in the match
+    // strip. Empty in every other mode and phase.
+    std::vector<std::string> shootout_line_rows;
+
     // Transient banner, resolved from the newest match announcement still
     // within its hold+fade window (render/visuals.hpp owns the selection).
     std::string banner_text;
