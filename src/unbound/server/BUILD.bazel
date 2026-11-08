@@ -224,6 +224,7 @@ cc_test(
     deps = [
         "//src/unbound/net:messages",
         "//src/unbound/rules:match",
+        "//src/unbound/rules:shootout",
         ":game_server",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",

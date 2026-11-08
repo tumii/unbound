@@ -17,6 +17,7 @@
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/rules/match.hpp"
+#include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -6083,6 +6084,278 @@ TEST(GameServerGoLiveFlagSmokeTest, AWarmupCarrierIsFreedAtGoLiveAndCanGrabAgain
     EXPECT_EQ(r.body(r.a)->live.arm.item, armItemForWeapon(r.body(r.a)->spawn.arm_weapon));
     EXPECT_FALSE(flagIndexHeldBy(r.server.state().flags, r.a).has_value());
     EXPECT_TRUE(r.grabWithA()) << "team 2's flag is home and grabbable in live";
+}
+
+// --- Shootout on the server --------------------------------------------------
+// Two on team 1, one or two on team 2, entered with joinQueue + assignTeam, bodies from warmup.
+
+ModeRules serverShootoutRules(std::uint32_t time_limit_s, std::uint32_t intermission_s) {
+    ModeRules rules = rulesFor(ModeKind::k_shootout);
+    rules.warmup_s = 0;  // warmup holds until the humans ready, then counts down
+    rules.time_limit_s = time_limit_s;
+    rules.intermission_s = intermission_s;
+    return rules;
+}
+
+PlayerState fullBody(double x_mm) { return makeAgent(x_mm, 0.0); }
+
+struct ServerShootout {
+    GameServer server{makeFlatMap(), Slice{}, 1024};
+    std::uint64_t a1 = 0;
+    std::uint64_t a2 = 0;
+    std::uint64_t b1 = 0;
+    std::uint64_t b2 = 0;  // 0 when team 2 has a single member
+
+    ServerShootout(ModeRules const& rules, bool two_on_team_2,
+                   PlayerState (*body)(double) = fullBody) {
+        server.setModeRules(rules);
+        a1 = enter(body(0.0), 1);
+        a2 = enter(body(1000.0), 1);
+        b1 = enter(body(3000.0), 2);
+        if (two_on_team_2) b2 = enter(body(4000.0), 2);
+    }
+    std::uint64_t enter(PlayerState const& p, std::uint8_t team) {
+        std::uint64_t const id = server.addAgent(p);
+        server.joinQueue(id);
+        EXPECT_TRUE(server.assignTeam(id, team));
+        server.resetAgent(id, p);
+        return id;
+    }
+    [[nodiscard]] std::uint64_t fighter(std::uint8_t team) const {
+        return shootoutFighter(server.match(), team).value_or(0);
+    }
+    [[nodiscard]] std::uint64_t waiting1() const { return fighter(1) == a1 ? a2 : a1; }
+};
+
+TEST(GameServerShootoutTest, GoingLiveLeavesBodiesOnTheTwoFightersOnly) {
+    ServerShootout f(serverShootoutRules(0, 600), true);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    EXPECT_TRUE(hasAgent(f.server.state(), f.fighter(1)));
+    EXPECT_TRUE(hasAgent(f.server.state(), f.fighter(2)));
+    EXPECT_EQ(f.server.state().agents.size(), 2u);
+}
+
+TEST(GameServerShootoutTest, PastTheBoutClockFightersLoseArmorByTheDrainStepsAndKeepTheirShield) {
+    ServerShootout f(serverShootoutRules(1, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::array<std::uint64_t, 2> const ids{f.fighter(1), f.fighter(2)};
+    std::array<std::vector<std::int32_t>, 2> drops;
+    std::array<std::int32_t, 2> shield_before{};
+    for (std::size_t i = 0; i < 2; ++i) {
+        shield_before[i] = findAgent(f.server.state(), ids[i])->live.vitals.shield;
+    }
+    constexpr int k_ticks = 300;  // three bout clocks: well into the drain, far from empty
+    for (int t = 0; t < k_ticks; ++t) {
+        std::array<std::int32_t, 2> before{};
+        for (std::size_t i = 0; i < 2; ++i) {
+            before[i] = findAgent(f.server.state(), ids[i])->live.vitals.armor;
+        }
+        f.server.tick();
+        for (std::size_t i = 0; i < 2; ++i) {
+            PlayerState const* p = findAgent(f.server.state(), ids[i]);
+            ASSERT_NE(p, nullptr);
+            drops[i].push_back(before[i] - p->live.vitals.armor);
+            EXPECT_EQ(p->live.vitals.shield, shield_before[i]) << "tick " << t;
+        }
+    }
+    std::int32_t const max_armor = suit::describe(suit::SuitType::k_light).armor;
+    for (std::size_t i = 0; i < 2; ++i) {
+        std::int32_t total = 0;
+        for (std::int32_t const d : drops[i]) total += d;
+        EXPECT_GT(total, 0) << "the bout clock ran out, so the fighter drains";
+        // Some start tick o puts every tick's drop on shootoutDrainStep(max, t - o).
+        bool aligned = false;
+        for (int o = -1; o < k_ticks && !aligned; ++o) {
+            bool all = true;
+            for (std::size_t t = 0; t < drops[i].size() && all; ++t) {
+                all = drops[i][t] == shootoutDrainStep(max_armor, static_cast<std::int64_t>(t) - o);
+            }
+            aligned = all;
+        }
+        EXPECT_TRUE(aligned) << "fighter " << ids[i] << " is off the shootoutDrainStep sequence";
+    }
+}
+
+TEST(GameServerShootoutTest, AFighterDrainedFromOneArmorDiesByItsOwnHand) {
+    ServerShootout f(serverShootoutRules(1, 600), false, makeDuelist);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const victim = f.fighter(1);
+    bool died = false;
+    for (int t = 0; t < 1000 && !died; ++t) {
+        f.server.tick();
+        for (DeathEvent const& d : f.server.events().deaths) {
+            if (d.victim != victim) continue;
+            EXPECT_EQ(d.killer, victim);
+            died = true;
+        }
+    }
+    EXPECT_TRUE(died);
+    EXPECT_FALSE(hasAgent(f.server.state(), victim));
+}
+
+TEST(GameServerShootoutTest, InLiveOnlyAFighterIsRespawned) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const waiting = f.waiting1();
+    f.server.resetAgent(waiting, makeAgent(500.0, 0.0));
+    EXPECT_FALSE(hasAgent(f.server.state(), waiting));
+
+    PlayerState const moved = makeAgent(1500.0, 0.0);
+    f.server.resetAgent(f.fighter(1), moved);
+    PlayerState const* p = findAgent(f.server.state(), f.fighter(1));
+    ASSERT_NE(p, nullptr);
+    EXPECT_QUANTITY_EQ(p->live.body.position.x, moved.live.body.position.x);
+}
+
+TEST(GameServerShootoutTest, InTheIntermissionAWaitingMemberGetsNoBody) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const waiting = f.waiting1();
+    ASSERT_TRUE(f.server.killAgent(f.b1));
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_intermission, 10));
+    f.server.resetAgent(waiting, makeAgent(500.0, 0.0));
+    EXPECT_FALSE(hasAgent(f.server.state(), waiting));
+}
+
+TEST(GameServerShootoutTest, InWarmupEveryMemberGetsABody) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    f.server.tick();
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(f.server.killAgent(f.a2));
+    f.server.tick();
+    ASSERT_FALSE(hasAgent(f.server.state(), f.a2));
+    f.server.resetAgent(f.a2, makeAgent(1000.0, 0.0));
+    EXPECT_TRUE(hasAgent(f.server.state(), f.a2));
+}
+
+TEST(GameServerShootoutTest, DuelLiveStillRespawnsANonEliminatedDuelistButNotAnEliminatedOne) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    ModeRules rules = instantDuelRules(5);
+    rules.team_count = 3;  // three slots, so one elimination does not end the round
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    for (std::uint64_t const id : {a, b, c}) server.joinQueue(id);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    server.resetAgent(c, makeDuelist(6000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 90));
+    ASSERT_TRUE(server.isEliminated(b));
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live);
+
+    server.resetAgent(b, makeDuelist(3000.0));
+    EXPECT_FALSE(hasAgent(server.state(), b));
+    PlayerState const moved = makeDuelist(7000.0);
+    server.resetAgent(c, moved);
+    PlayerState const* p = findAgent(server.state(), c);
+    ASSERT_NE(p, nullptr);
+    EXPECT_QUANTITY_EQ(p->live.body.position.x, moved.live.body.position.x);
+}
+
+TEST(GameServerShootoutTest, NoShootoutEntrantIsADuelist) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_GE(f.server.queue().size(), 2u);
+    EXPECT_FALSE(f.server.isDuelist(f.server.queue()[0]));
+    EXPECT_FALSE(f.server.isDuelist(f.server.queue()[1]));
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    EXPECT_FALSE(f.server.isDuelist(f.fighter(1)));
+    EXPECT_FALSE(f.server.isDuelist(f.fighter(2)));
+}
+
+TEST(GameServerShootoutTest, TheFrontTwoDuelEntrantsAreDuelists) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(warmDuelRules());
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    EXPECT_TRUE(server.isDuelist(a));
+    EXPECT_TRUE(server.isDuelist(b));
+}
+
+TEST(GameServerShootoutTest, SkipFighterAcceptsACurrentFighterInLive) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const skipped = f.fighter(1);
+    std::uint64_t const next = f.waiting1();
+    EXPECT_TRUE(f.server.skipFighter(skipped));
+    f.server.tick();
+    std::vector<MatchEventData> const& ev = f.server.matchEvents();
+    auto const elim = std::find_if(ev.begin(), ev.end(), [&](MatchEventData const& e) {
+        return e.kind == MatchEventKind::k_elimination && e.subject_agent == skipped;
+    });
+    ASSERT_NE(elim, ev.end());
+    EXPECT_EQ(elim->other_agent, 0u);
+    EXPECT_TRUE(std::any_of(elim, ev.end(), [&](MatchEventData const& e) {
+        return e.kind == MatchEventKind::k_up_next && e.subject_agent == next;
+    }));
+    EXPECT_EQ(f.fighter(1), next);
+}
+
+TEST(GameServerShootoutTest, SkipFighterRefusesANonFighter) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    MatchState const before = f.server.match();
+    EXPECT_FALSE(f.server.skipFighter(f.waiting1()));
+    EXPECT_EQ(f.server.match(), before);
+}
+
+TEST(GameServerShootoutTest, SkipFighterIsRefusedInWarmup) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    f.server.tick();
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_warmup);
+    for (std::uint64_t const id : {f.a1, f.a2, f.b1}) EXPECT_FALSE(f.server.skipFighter(id));
+    EXPECT_TRUE(hasAgent(f.server.state(), f.a1));
+}
+
+TEST(GameServerShootoutTest, SkipFighterIsRefusedInDuel) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(5));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    EXPECT_FALSE(server.skipFighter(a));
+    EXPECT_TRUE(hasAgent(server.state(), a));
+}
+
+// Team 2's fighter downs both team 1 fighters; its teammate never fights, so the next round's
+// line (worst match k/d first) opens with that teammate.
+TEST(GameServerShootoutTest, TheNextRoundOpensWithTheTeammateOfTheWinningFighter) {
+    ServerShootout f(serverShootoutRules(0, 1), true);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const shooter = f.fighter(2);
+    std::uint64_t const mate = shooter == f.b1 ? f.b2 : f.b1;
+    f.server.resetAgent(shooter, makeDuelist(0.0));
+    for (int kill = 0; kill < 2; ++kill) {
+        std::uint64_t const victim = f.fighter(1);
+        ASSERT_NE(victim, 0u);
+        f.server.resetAgent(victim, makeDuelist(3000.0));
+        ASSERT_TRUE(hasAgent(f.server.state(), victim));
+        ASSERT_TRUE(tickUntilKilled(f.server, shooter, victim, 400)) << "kill " << kill;
+        if (kill == 0) {
+            ASSERT_EQ(f.server.match().phase, MatchPhase::k_live);
+        }
+    }
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_intermission);
+    StatsTable const& table = f.server.matchStats().match.base;
+    ASSERT_TRUE(table.contains(shooter));
+    EXPECT_GT(table.at(shooter).kills, 0);
+    EXPECT_EQ(table.contains(mate) ? table.at(mate).kills : 0, 0);
+
+    for (int t = 0; t < 400 && f.server.match().phase != MatchPhase::k_live; ++t) {
+        f.server.tick();
+    }
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_live);
+    EXPECT_EQ(f.server.match().round_index, 1u);
+    EXPECT_EQ(f.fighter(2), mate) << "worst k/d first";
 }
 
 }  // namespace
