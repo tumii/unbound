@@ -500,14 +500,21 @@ TEST(TubeSwitchPosesTest, ASingleGunSwitchRunsOnlyTheTubeGunsPath) {
                 AgentPresentation presentation;
                 presentation.previous_slot =
                     static_cast<std::uint8_t>(tube_incoming ? other.slot : *tube_slot);
+                if (!tube_incoming) presentation.hand_slot = presentation.previous_slot;
                 ASSERT_FALSE(tubeSlotOf(state, other.slot).has_value());
+                weapon::WeaponCategoryType const other_carrier =
+                    carrierClass(suit, weapons, other.slot);
+                // Switching to a robot-carried gun keeps the tube gun in the hand carry.
+                bool const kept =
+                    !tube_incoming && (other_carrier == weapon::WeaponCategoryType::k_arm ||
+                                       other_carrier == weapon::WeaponCategoryType::k_large);
                 WeaponAim const aim = aimAt(state, 0.0);
                 for (double const share : {0.0, 0.25, 0.5, 0.9}) {
                     TickPoint const now =
                         k_now + static_cast<std::int64_t>(share * switchNs(suit)) * ns;
                     TubeSwitchPoses const p = tubeSwitchPoses(state, aim, now, {}, presentation);
                     EXPECT_EQ(p.incoming.has_value(), tube_incoming) << share;
-                    EXPECT_EQ(p.outgoing.has_value(), !tube_incoming) << share;
+                    EXPECT_EQ(p.outgoing.has_value(), !tube_incoming && !kept) << share;
                     if (tube_incoming && p.incoming) {
                         EXPECT_EQ(p.incoming->holder,
                                   incomingHolder(tubeIncomingProgress(state, now)));

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -268,6 +269,29 @@ struct TubeEnd {
     bool attached;
 };
 
+/// \brief The stow slots of the guns a switch moves on the tube paths, before the progress test.
+struct TubeEngagement {
+    std::optional<StowSlot> incoming;
+    std::optional<StowSlot> outgoing;
+};
+
+/// \brief Which tube-stowed guns the latest switch of `state` moves: `incoming` is
+///   `tubeSlotOf(state, current)` unless `drawnFromCarry(state, presentation)` (the gun rises out
+///   of the hand carry); `outgoing` is `tubeSlotOf(state, previous)` when `previous_slot` differs
+///   from the current slot and is not `carriedHandSlot(state, presentation)` (the kept gun goes to
+///   the carry, not to its stow), else empty.
+TubeEngagement tubeEngagement(PlayerState const& state, AgentPresentation const& presentation) {
+    auto const current = static_cast<InventorySlot>(state.live.slots.current);
+    auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
+    TubeEngagement engagement;
+    if (!drawnFromCarry(state, presentation)) engagement.incoming = tubeSlotOf(state, current);
+    if (presentation.previous_slot != state.live.slots.current &&
+        carriedHandSlot(state, presentation) != previous) {
+        engagement.outgoing = tubeSlotOf(state, previous);
+    }
+    return engagement;
+}
+
 }  // namespace
 
 std::optional<StowSlot> tubeSlotOf(PlayerState const& state, InventorySlot slot) {
@@ -380,7 +404,8 @@ TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim
                                   AgentPresentation const& presentation) {
     TubeSwitchPoses result;
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
-    std::optional<StowSlot> const incoming_slot = tubeSlotOf(state, current);
+    TubeEngagement const engagement = tubeEngagement(state, presentation);
+    std::optional<StowSlot> const& incoming_slot = engagement.incoming;
     if (incoming_slot.has_value() && p_in < 1.0) {
         result.incoming = tubeIncomingPoseOn(
             state, aim, current,
@@ -389,9 +414,7 @@ TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim
             p_in, motion);
     }
     auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
-    std::optional<StowSlot> const outgoing_slot =
-        presentation.previous_slot != state.live.slots.current ? tubeSlotOf(state, previous)
-                                                               : std::nullopt;
+    std::optional<StowSlot> const& outgoing_slot = engagement.outgoing;
     if (outgoing_slot.has_value() && p_out < 1.0) {
         result.outgoing = tubeOutgoingPoseOn(
             state, aim, previous,
@@ -417,13 +440,9 @@ Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type, 
 
 double tubeLiftWeight(PlayerState const& state, TickPoint now,
                       AgentPresentation const& presentation) {
-    auto const current = static_cast<InventorySlot>(state.live.slots.current);
-    auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
-    bool const incoming =
-        tubeSlotOf(state, current).has_value() && tubeIncomingProgress(state, now) < 1.0;
-    bool const outgoing = presentation.previous_slot != state.live.slots.current &&
-                          tubeSlotOf(state, previous).has_value() &&
-                          tubeOutgoingProgress(state, now) < 1.0;
+    TubeEngagement const engagement = tubeEngagement(state, presentation);
+    bool const incoming = engagement.incoming.has_value() && tubeIncomingProgress(state, now) < 1.0;
+    bool const outgoing = engagement.outgoing.has_value() && tubeOutgoingProgress(state, now) < 1.0;
     if (!incoming && !outgoing) return 0.0;
     double const q = tubeOutgoingProgress(state, now);
     return std::clamp(std::min({1.0, q / k_switch_lift_blend, (1.0 - q) / k_switch_lift_blend}),
@@ -446,6 +465,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
     double const p_out = tubeOutgoingProgress(state, now);
     TubeSwitchPoses const poses = tubeSwitchPosesAt(state, aim, p_in, p_out, motion, presentation);
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
+    std::optional<InventorySlot> const kept = carriedHandSlot(state, presentation);
 
     for (std::size_t s = 0; s < k_stow_slot_count; ++s) {
         auto const stow_slot = static_cast<StowSlot>(s);
@@ -519,7 +539,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                         end = moving(rest, on(poses.outgoing->box),
                                      shareOf(p_out, k_hand_back_end, 1.0));
                     }
-                } else if (*gun_slot != current) {
+                } else if (*gun_slot != current && gun_slot != kept) {
                     end = on(tubeStowPose(state, aim, *gun_slot, motion));
                 }
             }

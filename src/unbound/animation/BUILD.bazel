@@ -468,6 +468,52 @@ cc_library(
     ],
 )
 
+# Where a hand grips a gun box: the trigger box centre, the fist point under it, the palm centre.
+cc_library(
+    name = "grip_point",
+    hdrs = ["grip_point.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
+# The hand gun's low carry while a robot-carried gun is selected: the kept slot, its carry box on
+# the chest, and its box while lowering and rising. Must not include tube_switch.hpp,
+# human_arm_pose.hpp or weapon_motion.hpp (:tube_switch, :human_arm and :weapon depend on it).
+cc_library(
+    name = "hand_carry",
+    srcs = ["hand_carry.cpp"],
+    hdrs = ["hand_carry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":grip_point",
+        ":skeleton_frame",
+        ":weapon_blend",
+        ":weapon_progress",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:hand_slot",
+        "//unbound/kinematics:left_hand",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
 # The suit's two human arms holding what the current carrier holds:
 # grips, the steadying hand, the laser arm, the melee hand; two-bone IK over :arm_chain. Must not
 # include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
@@ -481,6 +527,8 @@ cc_library(
         ":arm_ready",
         ":body_motion",
         ":forearm_mount",
+        ":grip_point",
+        ":hand_carry",
         ":skeleton_frame",
         ":tube_switch",
         ":weapon_blend",
@@ -515,6 +563,7 @@ cc_library(
         ":arm_ready",
         ":body_motion",
         ":forearm_mount",
+        ":hand_carry",
         ":weapon_blend",
         ":human_arm",
         ":skeleton_frame",
@@ -547,6 +596,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":body_motion",
+        ":hand_carry",
         ":skeleton_frame",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1380,6 +1430,7 @@ cc_test(
     deps = [
         ":arm_ready",
         ":arm_rig",
+        ":hand_carry",
         ":human_arm",
         ":skeleton_frame",
         ":tube_switch",
@@ -1998,6 +2049,7 @@ cc_test(
     deps = [
         ":body_motion",
         ":forearm_mount",
+        ":hand_carry",
         ":human_arm",
         ":skeleton",
         ":skeleton_frame",
