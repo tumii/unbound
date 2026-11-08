@@ -252,6 +252,13 @@ struct MatchStateData {
     /// teamPopulation per team id (index 0..k_max_teams), saturated at 255; k_max_teams + 1
     /// bytes after suit_cap_thirds.
     std::array<std::uint8_t, k_max_teams + 1> team_population{};
+    /// k_shootout only (GameServer::shootoutShownLines): per team id the line players are
+    /// shown, front first; empty for every other team id and mode. Encoded after
+    /// team_population as, for t = 1..k_max_teams in order, one count byte (lines longer than 255
+    /// are cut to their first 255 ids) and then that many u64le agent ids. Index 0 is never
+    /// encoded and decodes empty. A datagram that ends inside this field throws like any
+    /// truncated match state.
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> shootout_lines{};
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to
