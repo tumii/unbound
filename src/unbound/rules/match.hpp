@@ -114,9 +114,8 @@ struct ForgetAgent {
 };
 /// \brief Match action: a duelist gives up its slot during warmup (rules in applyMatchAction's
 ///   "Forfeit"); refused (accepted false, nothing changes) unless the mode runs the ladder
-///   (ladderRounds), the
-///   phase is warmup, the agent is one of the first team_count ladder entries and at least one
-///   entrant waits behind the duelists to take the slot.
+///   (ladderRounds), the phase is warmup, the agent is one of the first team_count ladder entries
+///   and at least one entrant waits behind the duelists to take the slot.
 struct Forfeit {
     std::uint64_t agent_id = 0;
 };
@@ -130,10 +129,11 @@ struct ForceReady {};
 /// \brief Match action: the server could not give shootout fighter `agent_id` a body (no spawn on
 ///   record, or refused).
 /// \detail Accepted iff rules.kind == k_shootout, phase live and agent_id is shootoutFighter of
-///   some team. Then agent_id is appended to `eliminated`, and a k_elimination (subject agent_id,
-///   other 0, winner_team 0, the current round index) goes to pending_events, so the next
-///   stepMatch moves that team's line on (or ends the round). Refused: accepted false,
-///   next == prev, no edits.
+///   some team. Then, unless agent_id is already in `eliminated` (a repeated SkipFighter, or a
+///   fighter a death already eliminated: accepted with no change), agent_id is appended to
+///   `eliminated` and a k_elimination (subject agent_id, other 0, winner_team 0, the current round
+///   index) goes to pending_events, so the next stepMatch moves that team's line on (or ends the
+///   round). Refused: accepted false, next == prev, no edits.
 struct SkipFighter {
     std::uint64_t agent_id = 0;
 };
@@ -203,15 +203,14 @@ struct MatchStep {
 ///   7. The phase clock, phase_ticks = (now - phase_start_tick) in physics ticks, seconds of
 ///      ModeRules converted at 1e9 / k_physics_tick_ns ticks per second:
 ///      - warmup: ladder modes (ladderRounds) promote the ladder (the front team_count entrants
-///        take teams 1..n in ladder order, everyone behind spectates; each change is an
-///        AssignTeam or
-///        AssignSpectator whose k_team_joined goes to next.pending_events, a promotion to a
+///        take teams 1..n in ladder order, everyone behind spectates; each change is an AssignTeam
+///        or AssignSpectator whose k_team_joined goes to next.pending_events, a promotion to a
 ///        numbered team also announces k_up_next now). The go-live gates are: the roster is
-///        non-empty and, ladder, every duelist slot (the ladder's first team_count entries;
-///        fewer entries than team_count fails) has a body; shootout, each of teams 1 and 2 has a
-///        ladder entrant recorded on it with a body. Without a counting human
-///        (readyTally(next) empty) and no countdown running, the phase goes live (see "round
-///        start") when phase_ticks >= warmup_s and the gates hold, with no countdown. With one:
+///        non-empty and, ladder, every duelist slot (the ladder's first team_count entries; fewer
+///        entries than team_count fails) has a body; shootout, each of teams 1 and 2 has a ladder
+///        entrant recorded on it with a body. Without a counting human (readyTally(next) empty) and
+///        no countdown running, the phase goes live (see "round start") when phase_ticks >=
+///        warmup_s and the gates hold, with no countdown. With one:
 ///        - no countdown running (countdown_left == 0): when readyPassed(next), the gates hold
 ///          and phase_ticks + k_ready_countdown_s >= warmup_s (both in ticks), countdown_left =
 ///          k_ready_countdown_s, countdown_start_tick = now and a k_countdown event with value
@@ -220,8 +219,9 @@ struct MatchStep {
 ///          countdown_start_tick in ticks, n = k_ready_countdown_s - floor(e / one second).
 ///          While 1 <= n < countdown_left: countdown_left = n and a k_countdown with value n
 ///          (one event per step at most). When e >= k_ready_countdown_s seconds and the gates
-///          hold: a continuous mode emits a k_countdown with value 0, then the phase goes live
-///          (a round-based mode's k_round_start follows as below; shootout included). When e >=
+///          hold: a continuous mode emits a k_countdown with value 0, then the phase goes live; a
+///          round-based mode (shootout included) emits no k_countdown 0 and goes live with its
+///          k_round_start as below. When e >=
 ///          k_ready_countdown_s seconds but the gates fail: the phase stays warmup with no
 ///          event until they hold.
 ///        Readiness is not read again once the countdown runs. Every k_countdown carries the
@@ -245,16 +245,15 @@ struct MatchStep {
 ///        that amount is > 0, team 1 first. A fighter change therefore drains nothing in its step.
 ///        The ladder's round clock (a round ends as a draw at time_limit_s) does not apply.
 ///      - live, ladder (ladderRounds): on a valid slice-wars layout a capture (sliceWarsCapturer)
-///        gives the capturer's team a point, round index + 1, k_round_end then k_match_end
-///        (subject the
-///        capturer), match over with that winner, intermission, eliminations cleared, then the
+///        gives the capturer's team a point, round index + 1, k_round_end then k_match_end (subject
+///        the capturer), match over with that winner, intermission, eliminations cleared, then the
 ///        slice-wars reset at the current front. Else the round ends when at most one duelist is
-///        not eliminated or time_limit_s > 0 has elapsed: one survivor scores for its team, none
-///        or several is a draw (no winner: nullopt, the event's subject 0; no score); round index +
-///        1; k_round_end; match over (k_match_end, match_winner, agent 0 included) when the
-///        winner's team reaches score_limit > 0; intermission; eliminations cleared; RefillPouches;
-///        on slice wars the reset at the front moved by sliceWarsFrontAfterRound. No duelist slots:
-///        nothing happens.
+///        not eliminated or time_limit_s > 0 has elapsed: one survivor scores for its team, none or
+///        several is a draw (no winner: nullopt, the event's subject 0; no score); round index + 1;
+///        k_round_end; match over (k_match_end, match_winner, agent 0 included) when the winner's
+///        team reaches score_limit > 0; intermission; eliminations cleared; RefillPouches; on slice
+///        wars the reset at the front moved by sliceWarsFrontAfterRound. No duelist slots: nothing
+///        happens.
 ///      - map level (ladder with match_limit > 0 or map_time_limit_s > 0; with both 0
 ///        nothing in this bullet happens): on each k_match_end of a round end (not slice wars'
 ///        capture) matches_played += 1 and match_wins[winner] += 1 (agent 0 included; nothing
@@ -300,7 +299,8 @@ struct MatchStep {
 ///        0 for every other end (k_ego_agent_id is 0 too, so a subject 0 alone does not tell
 ///        the ego's win from no winner; killLimitWinner does). GameServer::tick re-derives the
 ///        subject of a teamless k_match_end from killLimitWinner and the top scorer.
-///      - intermission, after intermission_s: ladder and not over -> promote; with at least
+///      - intermission, once phase_ticks >= intermission_s (in ticks; earlier the step does
+///        nothing in this bullet): ladder and not over -> promote; with at least
 ///        team_count entrants the next round starts once every duelist has a body (else it
 ///        waits); with fewer the match is abandoned (match_winner nullopt) and the same transition
 ///        as a finished match follows. Shootout and not over: when each of teams 1 and 2 has a
@@ -378,12 +378,11 @@ inline constexpr std::int32_t k_ready_countdown_s = 3;
 ///   - RecordTeam: team recorded (team 0 erases the record); no event, no edit.
 ///   - ForgetAgent: the team record erased; no event, no edit.
 ///   - Forfeit: accepted iff the mode runs the ladder (ladderRounds), the phase is warmup, the
-///     agent is one of the first team_count ladder entries and the ladder has more than
-///     team_count entries
-///     (someone waits to take the slot; with only the duelists it is refused); then it moves to the
-///     ladder's back and nothing else changes (the next stepMatch's warmup promotion re-slots the
-///     ladder: the forfeiter is AssignSpectator'd, the newcomer announced with k_up_next). Refused:
-///     accepted false, next == prev, no edits.
+///     agent is one of the first team_count ladder entries and the ladder has more than team_count
+///     entries (someone waits to take the slot; with only the duelists it is refused); then it
+///     moves to the ladder's back and nothing else changes (the next stepMatch's warmup promotion
+///     re-slots the ladder: the forfeiter is AssignSpectator'd, the newcomer announced with
+///     k_up_next). Refused: accepted false, next == prev, no edits.
 ///   - SetReady: accepted iff prev.phase is warmup and readyCounts(prev, agent_id). ready true
 ///     appends agent_id to `ready` unless it is there already; false erases it. Refused: accepted
 ///     false, next == prev. No events, no edits.
