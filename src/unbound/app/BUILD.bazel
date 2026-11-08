@@ -846,6 +846,7 @@ cc_binary(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:match_summary_layout",
         "//src/unbound/ui:session_derivations",
+        "//src/unbound/ui:shootout_line",
         "//src/unbound/ui:spawn_screen_exit",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",

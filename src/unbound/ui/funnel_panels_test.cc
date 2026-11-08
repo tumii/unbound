@@ -432,10 +432,15 @@ TEST(FunnelPanelsTest, SuitCountTextPrintsAZeroCapAsANumber) {
     EXPECT_EQ(suitCountText({0, 0}), "0 / 0");
 }
 
-TEST(FunnelPanelsTest, CompactScoreboardIsTheSameInEveryMode) {
+TEST(FunnelPanelsTest, CompactScoreboardIsTheSameInEveryModeBesideTheShootoutLine) {
     for (ModeKind const mode : k_all_mode_kinds) {
         SCOPED_TRACE(modeName(mode));
-        std::vector<ScoreboardColumn> const columns = compactScoreboardColumns(mode);
+        std::vector<ScoreboardColumn> columns = compactScoreboardColumns(mode);
+        if (mode == ModeKind::k_shootout) {
+            ASSERT_FALSE(columns.empty());
+            EXPECT_EQ(columns.front().id, ScoreboardColumnId::k_line);
+            columns.erase(columns.begin());
+        }
         ASSERT_EQ(columns.size(), 3U);
         EXPECT_EQ(columns[0].id, ScoreboardColumnId::k_kills);
         EXPECT_EQ(columns[1].id, ScoreboardColumnId::k_deaths);

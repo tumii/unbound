@@ -432,6 +432,11 @@ struct ScoreRow {
     // PlayerScore::present (default true): false draws this row grey, below the present rows of
     // its team block and above the total (ui::scoreRowBefore/layoutScoreboard).
     bool present = true;
+    // The 1-based place of this player in its team's shootout line as announced
+    // (MatchViewState::shootout_lines; ui/shootout_line.hpp shootoutLinePosition): 1 is the
+    // front. 0 = not in the shown line (eliminated, waiting for the next round, warmup, every
+    // other mode).
+    std::int64_t line_position = 0;
 };
 
 }  // namespace unbound

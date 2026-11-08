@@ -6,6 +6,7 @@
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
+#include "src/unbound/ui/shootout_line.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -143,7 +144,8 @@ std::vector<HudTextSegment> toHudSegments(std::vector<TextSegment> const& segmen
 std::vector<ScoreRow> scoreRowsFrom(
     std::vector<PlayerScore> const& stats, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
-    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory) {
+    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines) {
     std::vector<ScoreRow> rows;
     rows.reserve(stats.size());
     for (PlayerScore const& s : stats) {
@@ -153,7 +155,8 @@ std::vector<ScoreRow> scoreRowsFrom(
         std::string const name =
             s.name.empty() ? nameFor(s.agent_id, roster, others, bot_suit_memory) : s.name;
         rows.push_back(ScoreRow{name, s.team_id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                s.top_speed_mm_s, s.captures, s.returns, s.score, s.present});
+                                s.top_speed_mm_s, s.captures, s.returns, s.score, s.present,
+                                shootoutLinePosition(shootout_lines, s.team_id, s.agent_id)});
     }
     std::sort(rows.begin(), rows.end(), scoreRowBefore);
     return rows;

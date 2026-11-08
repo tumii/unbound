@@ -214,6 +214,27 @@ cc_library(
     ],
 )
 
+# Pure shootout line display helpers: a player's place in its team's announced line and one
+# team's next-round strip row.
+cc_library(
+    name = "shootout_line",
+    srcs = ["shootout_line.cpp"],
+    hdrs = ["shootout_line.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/game:game_mode"],
+)
+
+cc_test(
+    name = "shootout_line_test",
+    srcs = ["shootout_line_test.cc"],
+    deps = [
+        ":shootout_line",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure layout of the end-of-match / end-of-map summary screen (app/match_summary_screen draws it).
 cc_library(
     name = "match_summary_layout",
@@ -249,6 +270,7 @@ cc_test(
     srcs = ["scoreboard_layout_test.cc"],
     deps = [
         ":scoreboard_layout",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -362,6 +384,7 @@ cc_library(
         ":event_log",
         ":flag_announcement",
         ":scoreboard_layout",
+        ":shootout_line",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:team_palette",
@@ -385,6 +408,7 @@ cc_test(
         ":event_log",
         ":feed_timing",
         ":flag_announcement",
+        ":scoreboard_layout",
         ":session_derivations",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
