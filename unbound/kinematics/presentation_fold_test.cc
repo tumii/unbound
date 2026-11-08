@@ -2,10 +2,16 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/hand_slot.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/events.hpp"
@@ -239,6 +245,69 @@ TEST(PresentationOfTest, MissingEntriesAreDefault) {
     WorldPresentation const empty;
     expectSame(presentationOf(empty, 3), AgentPresentation{});
     EXPECT_FALSE(flagPresentationOf(empty, 0).grabbed_at.has_value());
+}
+
+// --- hand_slot -----------------------------------------------------------------------------------
+
+/// A light with sword, pistol, chaingun_s and the railgun in the arm slot, on `current`.
+PlayerState railLight(std::uint8_t current) {
+    PlayerState a = agent();
+    a.spawn.suit_type = suit::SuitType::k_light;
+    a.spawn.loadout.weapons = {weapon::WeaponType::k_sword,      weapon::WeaponType::k_pistol,
+                               weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_none,
+                               weapon::WeaponType::k_none,       weapon::WeaponType::k_railgun};
+    a.live.slots.current = current;
+    return a;
+}
+
+constexpr std::uint8_t k_small_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+constexpr std::uint8_t k_arm_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+
+TEST(FoldPresentationTest, NoSlotChangeKeepsTheHandSlotRecord) {
+    for (std::optional<std::uint8_t> const rec :
+         {std::optional<std::uint8_t>{}, std::optional<std::uint8_t>{std::uint8_t{1}}}) {
+        AgentPresentation prev = filled();
+        prev.hand_slot = rec;
+        for (std::uint8_t current : {k_small_slot, k_arm_slot}) {
+            PlayerState const s = railLight(current);
+            EXPECT_EQ(foldPresentation(prev, s, s, nullptr, tickAt(10)).hand_slot, rec);
+        }
+    }
+}
+
+TEST(FoldPresentationTest, ASlotChangeRecordsTheHandSlotOfBefore) {
+    PlayerState const gun = railLight(k_small_slot);
+    PlayerState const rail = railLight(k_arm_slot);
+    AgentPresentation const to_rail =
+        foldPresentation(AgentPresentation{}, gun, rail, nullptr, tickAt(10));
+    ASSERT_TRUE(to_rail.hand_slot.has_value());
+    EXPECT_EQ(*to_rail.hand_slot, handSlotOf(gun.spawn.suit_type, gun.spawn.loadout.weapons,
+                                             gun.live.slots.current, std::nullopt));
+    EXPECT_EQ(heldHandSlot(rail, to_rail), k_small_slot);
+    PlayerState const melee = railLight(0);
+    AgentPresentation const back = foldPresentation(to_rail, rail, melee, nullptr, tickAt(11));
+    EXPECT_EQ(back.hand_slot, std::optional<std::uint8_t>{k_small_slot});
+}
+
+TEST(FoldWorldPresentationTest, ANewAgentKeepsAnEmptyHandSlotRecord) {
+    WorldState before;
+    WorldState after;
+    after.tick = tickAt(5);
+    after.agents = {railLight(k_arm_slot)};
+    WorldPresentation const next =
+        foldWorldPresentation(WorldPresentation{}, before, after, WorldStepEvents{});
+    EXPECT_FALSE(presentationOf(next, k_id).hand_slot.has_value());
+}
+
+TEST(FoldPresentationTest, AValueInitialisedLoadoutBeforeWithoutASlotChangeKeepsTheRecord) {
+    PlayerState after = railLight(k_arm_slot);
+    PlayerState before = after;
+    before.spawn.loadout = AgentLoadout{};
+    AgentPresentation prev = filled();
+    prev.hand_slot = k_small_slot;
+    AgentPresentation const next = foldPresentation(prev, before, after, nullptr, tickAt(10));
+    EXPECT_EQ(next.hand_slot, std::optional<std::uint8_t>{k_small_slot});
+    EXPECT_EQ(heldHandSlot(after, next), k_small_slot);
 }
 
 }  // namespace

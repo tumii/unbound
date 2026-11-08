@@ -39,7 +39,7 @@ namespace unbound {
 ///   `RopePivot{}`. A flag record ends with `plant_normal` as three `i16` (each component times
 ///   `k_attach_normal_scale`, rounded), decoded as `i16 / k_attach_normal_scale` with no range
 ///   check.
-inline constexpr std::uint8_t k_snapshot_format_version = 78;
+inline constexpr std::uint8_t k_snapshot_format_version = 79;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
@@ -112,8 +112,8 @@ enum class SnapshotSections : std::uint8_t {
 /// count, then
 /// per entry in ascending agent id `u64 agent_id`, `ski_axis` (as `ski_normal`), the
 /// `ski_preparing`, `ski_lock_assisting` and `structure_supported` bytes, `last_dash_at` and
-/// `last_shield_block` (presence byte + tick), `u16 last_damage_yaw`, `u8 previous_slot`, the
-/// `spin_rising` byte; then `u32` flag
+/// `last_shield_block` (presence byte + tick), `u16 last_damage_yaw`, `u8 previous_slot`,
+/// `hand_slot` (presence byte, then `u8` when present), the `spin_rising` byte; then `u32` flag
 /// count and per flag `grabbed_at` (presence byte + tick) and `grabbed_from` (i64 per axis). No
 /// other section ever carries presentation.
 /// A projectile whose body is `k_shockwave` ends its record with its `ShockwaveHits`: `u8`
@@ -259,6 +259,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 ///     `kind` at/past `k_rope_pivot_kind_count`, `winding` outside {-1, 0, 1} or negative
 ///     `wrapped_urad`
 ///   - a presentation's `previous_slot` at/past `k_inventory_slot_count`
+///   - a presentation's `hand_slot` presence byte above 1 or its slot at/past
+///     `k_inventory_slot_count`
 ///   - a `DeployableSpawn::payload` other than `k_explosive`, `k_impulse` or `k_shock`
 ///     (`armThrowPayloads()`)
 ///   - a `AgentSpawn::arm_weapon` at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or
