@@ -17,8 +17,8 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 
 ## Current versions
 
-- Snapshot format `k_snapshot_format_version` = 78 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0x36b658b71a91a8c6` (`physics/kernel_identity_test.cc`). Changes only with sim behaviour or snapshot layout.
+- Snapshot format `k_snapshot_format_version` = 79 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
+- Kernel identity `k_kernel_identity_hash` = `0xa1e0ff80cac346f6` (`physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
 - Replay `k_replay_format_version` = 5 (`replay/replay_format.hpp`); the header stores the snapshot version, so a snapshot bump invalidates recordings.
 - `.fpsmap`: unversioned dev format; rebake all on change. Wire: no protocol version.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
@@ -27,7 +27,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 
 ### Simulation core and determinism
 - `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed point (int mm, mm/s), affine `TickPoint` at 100 Hz; ego, bots and joiners share it. `replay_test` pins two-run determinism.
-- State is pure data (`//unbound/state`); entities are `{spawn, live}` (projectiles add step-local `scratch`); `spawn` changes only by a server action between steps. Presentation is neither state nor wire: `stepWorld` emits `PresentationSample`s; a joined client derives remote presentation from snapshots (`GameClient::presentation`).
+- State is pure data (`//unbound/state`); entities are `{spawn, live}` (projectiles add step-local `scratch`); `spawn` changes only by a server action between steps. Presentation is neither state nor wire: `stepWorld` emits `PresentationSample`s; a joined client derives remote presentation from snapshots (`GameClient::presentation`). The fold keeps the hand record `AgentPresentation::hand_slot`: the in-hand slot current before a switch to a robot-carried slot (arm slot or the heavy's large carrier), kept across further robot-carried switches; `heldHandSlot` (`kinematics/hand_slot.hpp`) falls back to the best-ranked in-hand numbered slot, else melee. Replays carry it; nothing draws from it yet.
 - `WorldStepEvents` (`state/events.hpp`) is the deterministic side channel (damage, deaths, fire, explosions, deployables); not in snapshots; null on client and replay paths.
 - Re-applied after every `applySnapshot`, never serialized: `rules.constraint` (from `k_session_info`), `phase` and `rules.friendly_fire` (from `k_sim_rules`). Transient: `ProjectileScratch`, the tick's impact hitpoints, `prev_face`.
 - The world is a solid volume (`world/volume_sample.hpp`): layers by parity, then regions in order; regions are the only vertical faces. Structures are the shapes in `world/` (box, wedge, pipe, bend, frustum, sphere); deployables are solids. Play bounds (`world/play_bounds.hpp`) clamp suits, not projectiles.

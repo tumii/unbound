@@ -1266,6 +1266,8 @@ void putAgentPresentation(Bytes& b, std::uint64_t agent_id, AgentPresentation co
     putOptTick(b, p.last_shield_block);
     putU16(b, p.last_damage_yaw);
     putU8(b, p.previous_slot);
+    putU8(b, p.hand_slot.has_value() ? 1 : 0);
+    if (p.hand_slot.has_value()) putU8(b, *p.hand_slot);
     putBool(b, p.spin_rising);
 }
 AgentPresentation getAgentPresentation(Reader& r) {
@@ -1278,6 +1280,9 @@ AgentPresentation getAgentPresentation(Reader& r) {
     p.last_shield_block = getOptTick(r);
     p.last_damage_yaw = r.u16();
     p.previous_slot = checkedInventorySlot(r);
+    std::uint8_t const hand_slot_presence = r.u8();
+    if (hand_slot_presence > 1) throw std::runtime_error("deserialize: bad hand_slot presence");
+    if (hand_slot_presence == 1) p.hand_slot = checkedInventorySlot(r);
     p.spin_rising = r.boolean();
     return p;
 }
