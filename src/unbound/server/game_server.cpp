@@ -14,6 +14,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/rules/awards.hpp"
+#include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -152,6 +153,11 @@ void GameServer::applyEdits(std::vector<WorldEdit> const& edits) {
                 } else if constexpr (std::is_same_v<Edit, SetMatchSessionRules>) {
                     m_world.rules.friendly_fire = e.friendly_fire;
                     m_world.rules.flag_return_ns = e.flag_return_ns;
+                } else if constexpr (std::is_same_v<Edit, DrainArmor>) {
+                    for (PlayerState& agent : m_world.agents) {
+                        if (agent.spawn.agent_id != e.agent_id) continue;
+                        agent.live.vitals.armor = std::max(0, agent.live.vitals.armor - e.armor);
+                    }
                 }
             },
             edit);
@@ -294,8 +300,22 @@ bool GameServer::isReady(std::uint64_t agent_id) const {
 
 std::vector<ReadyTally> GameServer::readyTally() const { return unbound::readyTally(m_match); }
 
+bool GameServer::skipFighter(std::uint64_t agent_id) {
+    return actOnMatch(SkipFighter{agent_id}).accepted;
+}
+
+bool GameServer::withdrawWaitingBody(std::uint64_t agent_id) {
+    if (shootoutBodyAllowed(m_match, agent_id)) return false;
+    bool const has_body =
+        std::any_of(m_world.agents.begin(), m_world.agents.end(),
+                    [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
+    if (!has_body) return false;
+    removeBody(agent_id);
+    return true;
+}
+
 bool GameServer::isDuelist(std::uint64_t agent_id) const {
-    if (!roundBased(m_match)) return false;
+    if (!ladderRounds(m_match)) return false;
     std::size_t const slots = std::min<std::size_t>(m_match.rules.team_count, m_match.queue.size());
     return std::find(m_match.queue.begin(),
                      m_match.queue.begin() + static_cast<std::ptrdiff_t>(slots),
@@ -514,13 +534,16 @@ void GameServer::rejectAll(std::uint64_t agent_id, std::vector<AgentAction> cons
     }
 }
 
-void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
+bool GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     // A spectator is never spawned.
-    if (teamOf(agent_id) == k_spectator_team) return;
+    if (teamOf(agent_id) == k_spectator_team) return false;
     // Out for the rest of the round.
-    if (isEliminated(agent_id)) return;
+    if (isEliminated(agent_id)) return false;
+    // Waiting players of a shootout stay bodiless.
+    if (!shootoutBodyAllowed(m_match, agent_id)) return false;
     // Refused by the spawn gate: a k_lives team out of lives, or a suit over the team's cap.
-    if (spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type).has_value()) return;
+    if (spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type).has_value())
+        return false;
     if (!armCarriesMines(state.live.arm.item, state.spawn.arm_weapon)) {
         for (DeployableState& d : m_world.deployables) {
             if (d.spawn.kind == DeployableKind::k_mine && d.spawn.owner == agent_id &&
@@ -559,10 +582,11 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     for (PlayerState& agent : m_world.agents) {
         if (agent.spawn.agent_id == agent_id) {
             agent = std::move(state);
-            return;
+            return true;
         }
     }
     m_world.agents.push_back(std::move(state));
+    return true;
 }
 
 bool GameServer::setAgentWeapons(

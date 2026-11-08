@@ -3664,6 +3664,29 @@ TEST(ShootoutStepTest, SkipFighterEliminatesTheFighterOnTheNextStep) {
     EXPECT_EQ(ev[1], upNext(r.a2, 1, 0));
 }
 
+bool removesBodyOf(std::vector<WorldEdit> const& edits, std::uint64_t id) {
+    return std::any_of(edits.begin(), edits.end(), [&](WorldEdit const& e) {
+        RemoveBody const* rb = std::get_if<RemoveBody>(&e);
+        return rb != nullptr && rb->agent_id == id;
+    });
+}
+
+TEST(ShootoutStepTest, AnAcceptedSkipFighterEmitsOneRemoveBodyForTheFighter) {
+    ShootoutRound r(shootoutRules());
+    MatchStep const skip = r.apply(SkipFighter{r.a1}, {r.a1, r.b1});
+    ASSERT_TRUE(skip.accepted);
+    EXPECT_EQ(countEdits<RemoveBody>(skip.edits), 1u);
+    EXPECT_TRUE(removesBodyOf(skip.edits, r.a1));
+}
+
+TEST(ShootoutStepTest, AnAcceptedSkipFighterOfABodilessFighterStillEmitsItsRemoveBody) {
+    ShootoutRound r(shootoutRules());
+    MatchStep const skip = r.apply(SkipFighter{r.a1}, {r.b1});
+    ASSERT_TRUE(skip.accepted);
+    EXPECT_EQ(countEdits<RemoveBody>(skip.edits), 1u);
+    EXPECT_TRUE(removesBodyOf(skip.edits, r.a1));
+}
+
 TEST(ShootoutStepTest, SkipFighterIsRefusedForANonFighter) {
     ShootoutRound r(shootoutRules());
     MatchState const before = r.m;
