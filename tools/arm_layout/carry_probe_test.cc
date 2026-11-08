@@ -369,11 +369,12 @@ std::vector<CarryRanked> const& lightProbe(int threads) {
 }
 
 auto rankKey(CarryRanked const& r) {
-    return std::tuple(r.failing_pairs, r.unseen_pairs, r.max_share, -r.min_hard_mm,
+    return std::tuple(r.failing_pairs, r.unseen_pairs, r.failing_pairs_out, r.max_share,
+                      -r.min_hard_mm, r.candidate.follow, r.candidate.lateral_mm,
                       r.candidate.drop_mm, r.candidate.back_mm, r.candidate.tilt_deg);
 }
 
-TEST(CarryProbe, SortedByTheFiveKeys) {
+TEST(CarryProbe, SortedByThePlanKeys) {
     std::vector<CarryRanked> const& ranked = lightProbe(4);
     for (std::size_t i = 1; i < ranked.size(); ++i) {
         EXPECT_LT(rankKey(ranked[i - 1]), rankKey(ranked[i])) << "index " << i;

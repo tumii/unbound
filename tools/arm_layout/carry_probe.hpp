@@ -125,14 +125,22 @@ struct CarryGaps {
                                   CarryCandidate const& candidate, std::span<I32 const> pitches,
                                   bool full);
 
-/// \brief One ranked candidate: its gaps per (suit, hand carrier) and the rank keys.
+/// \brief One ranked candidate: its gaps per (suit, hand carrier) in band and out of band, and
+///   the rank keys.
 struct CarryRanked {
     CarryCandidate candidate;
+    /// In-band gaps (the measured pitches with `|pitch| <= k_arm_fire_band_deg`), per (suit, hand
+    /// carrier); their `visible` and `screen_share` are the candidate's view.
     std::vector<std::pair<std::pair<suit::SuitType, weapon::WeaponCategoryType>, CarryGaps>> gaps;
-    int failing_pairs = 0;  ///< (suit, gun) pairs with a hard gap < 0
-    int unseen_pairs = 0;   ///< (suit, gun) pairs not visible at pitch 0
-    double max_share = 0.0;
-    double min_hard_mm = 0.0;
+    /// Out-of-band gaps (the measured pitches with `|pitch| > k_arm_fire_band_deg`), same order.
+    std::vector<std::pair<std::pair<suit::SuitType, weapon::WeaponCategoryType>, CarryGaps>>
+        gaps_out;
+    int failing_pairs = 0;         ///< (suit, gun) pairs with an in-band hard gap < 0
+    int failing_pairs_out = 0;     ///< (suit, gun) pairs with an out-of-band hard gap < 0
+    int unseen_pairs = 0;          ///< (suit, gun) pairs not visible at pitch 0
+    double max_share = 0.0;        ///< the largest screen share
+    double min_hard_mm = 0.0;      ///< the smallest in-band hard gap
+    double min_hard_mm_out = 0.0;  ///< the smallest out-of-band hard gap
 };
 
 /// \brief The wall-clock seconds of the probe's two stages.
@@ -145,15 +153,22 @@ struct CarryStageTimes {
 ///   order.
 /// \detail Stage 1 measures every `carryGrid` candidate with `carryGaps` (coarse samples, the
 ///   pitches `k_arm_ready_pitches`) for every suit of `suits` and every hand carrier class
-///   (`k_side_arm`, `k_small`, `k_medium`) it has. Stage 2 measures again, on the full samples at
-///   `k_arm_layout_pitches`, the 10 best of stage 1's shared ranking plus each suit's best of
-///   stage 1 when not among them. The ranking compares, lexicographically: `failing_pairs`
-///   ascending, `unseen_pairs` ascending, `max_share` (the largest screen share) ascending,
-///   `min_hard_mm` (the smallest hard gap) descending, then `(drop_mm, back_mm, tilt_deg)`
-///   ascending; the shared ranking's keys run over every suit, a suit's ranking's over that
-///   suit's gaps alone. So a candidate with fewer failing pairs ranks first whatever its share
-///   or margin. `gaps` is in suit order of `suits`, then carrier order. When `times` is given it
-///   receives each stage's wall-clock time. Deterministic; independent of `threads`.
+///   (`k_side_arm`, `k_small`, `k_medium`) it has, calling `carryGaps` twice: once on the stage's
+///   in-band pitches (`|p| <= k_arm_fire_band_deg`) into `gaps`, once on its out-of-band pitches
+///   into `gaps_out`. Stage 2 measures the same way, on the full samples at
+///   `k_arm_layout_pitches`, the union of: the 10 best of stage 1's shared ranking; each suit's
+///   best of stage 1; stage 1's best "clear at every pitch" candidate (`failing_pairs +
+///   failing_pairs_out == 0`, ranked by `unseen_pairs` ascending, `max_share` ascending,
+///   `min_hard_mm` descending, then the candidate tuple); and stage 1's best "visible" candidate
+///   (`unseen_pairs == 0`, ranked by `failing_pairs`, `failing_pairs_out`, `max_share` ascending,
+///   `min_hard_mm` descending, then the candidate tuple), each when it exists. The ranking
+///   compares, lexicographically: `failing_pairs` ascending, `unseen_pairs` ascending,
+///   `failing_pairs_out` ascending, `max_share` ascending, `min_hard_mm` descending, then
+///   `(follow, lateral_mm, drop_mm, back_mm, tilt_deg)` ascending; the shared ranking's keys run
+///   over every suit, a suit's ranking's over that suit's gaps alone. So a candidate with fewer
+///   in-band failing pairs ranks first whatever its share or margin. `gaps` and `gaps_out` are in
+///   suit order of `suits`, then carrier order. When `times` is given it receives each stage's
+///   wall-clock time. Deterministic; independent of `threads`.
 /// \pre `suits` non-empty, each valid and distinct; `threads >= 1`.
 [[nodiscard]] std::vector<CarryRanked> carryProbe(std::span<suit::SuitType const> suits,
                                                   int threads, CarryStageTimes* times = nullptr);
