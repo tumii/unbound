@@ -212,11 +212,12 @@ bool GameHost::spawnPromoted(std::uint64_t agent_id, bool replace_body) {
         deliverPrivateChat(agent_id, std::span<std::string const>(&line, 1));
         return false;
     }
-    m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
+    bool const built =
+        m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
     if (Joiner* const joiner = joinerForAgent(agent_id); joiner != nullptr) {
         m_link->sendTo(joiner->peer, encodeWelcome(agent_id, m_server.state(), m_map_generation));
     }
-    return has_body();
+    return built;
 }
 
 // ISSUE 26-11-05-11 Going live from warmup does not clear what warmup left behind
