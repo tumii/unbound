@@ -13,9 +13,9 @@
 #include "unbound/state/agent.hpp"
 
 // Where a hand goes and how an arm reaches it: digit curls, the palm, hand targets and their blends
-// (blendedHand, slerpedHand), the ready arm, the two-bone arm solve and its elbow hints, the grip
-// and front-attach targets on a gun. Presentation only; pure.
-// ISSUE 26-11-09-01 Human-arm leaf headers cite names they cannot reach
+// (blendedHand, slerpedHand, turnedHand), the ready arm, the two-bone arm solve and its elbow
+// hints, the grip and front-attach targets on a gun. Presentation only; pure. ISSUE 26-11-09-01
+// Human-arm leaf headers cite names they cannot reach
 namespace unbound {
 
 /// \brief The curl of `digit`'s two segments in `grip`, in radians, each in [0, pi/2].
@@ -120,6 +120,44 @@ namespace detail {
 /// \pre `a`, `b` axes unit; `side` non-zero.
 [[nodiscard]] HandTarget slerpedHand(HandTarget const& a, HandTarget const& b, double s,
                                      Vec3<double> const& side);
+
+/// \brief The roll beyond which `turnedHand` turns the long way when the short way's half-way
+///   `up` faces away from its `outward`: 120 degrees, in radians. Engineering: above the largest
+///   roll of an even steady ease (about 115 degrees), below the half turns onto and off the
+///   steady (about 180).
+inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
+
+/// \brief `a` turned toward `b` by `s` as one forearm turn: the hand's `forward` swings along the
+///   great circle from `a.forward` to `b.forward`, carrying `a.up` with it, and the hand rolls
+///   about its `forward` at an even rate; a roll of more than `k_hand_turn_long_way` passes the
+///   back of the hand (`up`) toward `outward`. Pure.
+/// \pre `a.forward`, `a.up`, `b.forward`, `b.up` unit, each pair orthogonal (within 1e-9);
+///   `side` and `outward` non-zero; when `a.forward` and `b.forward` are antiparallel, `side` not
+///   parallel to `a.forward`.
+/// \detail `s <= 0` returns `a` and `s >= 1` returns `b`, exactly. Otherwise, with `R(k, x)` the
+///   rotation by angle `x` about the unit axis `k` (right-hand rule):
+///   - `Θ = acos(clamp(dot(a.forward, b.forward), -1, 1))`; `n = unit(cross(a.forward,
+///     b.forward))`, or `unit(side - a.forward * dot(side, a.forward))` when that cross product is
+///     shorter than 1e-9;
+///   - `forward = R(n, s Θ) a.forward`, equal to `slerpUnit(a.forward, b.forward, s, side)` within
+///     1e-9; the carried up `c(s) = R(n, s Θ) a.up`;
+///   - `φ0` in (-π, π], the signed angle about `b.forward` from `c(1)` to `b.up`:
+///     `atan2(dot(cross(c(1), b.up), b.forward), dot(c(1), b.up))`;
+///   - `φ = φ0`, except when `|φ0| > k_hand_turn_long_way` and `dot(R(b.forward, φ0 / 2) c(1),
+///     outward) < 0`: then `φ = φ0 - 2π sign(φ0)` (the long way, whose half-way `up` faces
+///     `outward`);
+///   - `up = R(forward, s φ) c(s)`; `palm = a.palm + (b.palm - a.palm) * s`; `grip` is `b.grip`
+///     for `s >= 1/2`, else `a.grip`.
+///   So `forward` and `up` are unit and orthogonal (within 1e-9) for every `s`, continuous in `s`
+///   and reach `b`'s axes as `s -> 1`; the swing angle is `s Θ` and the roll about `forward`
+///   relative to `c(s)` is `s φ`, both linear in `s`. With equal forwards the result is `a.up`
+///   rolled by `s φ` about `a.forward`. An exact half turn (`b.up = -c(1)`) with `outward`
+///   orthogonal to `b.forward` and `c(1)` has the half-way `up` equal to `outward`, normalised.
+///   The direction is chosen per pair `(a, b)`, so inputs that cross `|φ0| =
+///   k_hand_turn_long_way`, or move `R(b.forward, φ0 / 2) c(1)` across the plane orthogonal to
+///   `outward`, switch it.
+[[nodiscard]] HandTarget turnedHand(HandTarget const& a, HandTarget const& b, double s,
+                                    Vec3<double> const& side, Vec3<double> const& outward);
 
 /// \brief The ready pose of the arm on `side` carried by `torso` (a `torsoSkeletonPose`): the
 ///   origins of that side's upper arm, forearm and hand bones as shoulder, elbow and wrist (the
