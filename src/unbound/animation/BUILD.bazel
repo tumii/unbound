@@ -528,6 +528,7 @@ cc_library(
         ":body_motion",
         ":forearm_mount",
         ":grip_point",
+        ":hand_carry",
         ":skeleton_frame",
         ":tube_switch",
         ":weapon_blend",
@@ -2048,6 +2049,7 @@ cc_test(
     deps = [
         ":body_motion",
         ":forearm_mount",
+        ":hand_carry",
         ":human_arm",
         ":skeleton",
         ":skeleton_frame",

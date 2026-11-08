@@ -12,6 +12,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/grip_point.hpp"
+#include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
@@ -1241,7 +1242,9 @@ namespace detail {
 ///   `right_pole = holdElbowPole(state, aim.frame, holdClassForSlot(...))` (the overloads below)
 ///   this is `humanArmPoses(state, aim, now, motion)` bit for bit at every `now` with
 ///   `slotSwitchProgress(state, now) == 1`, no reload engaged, no melee swing in flight and no
-///   put-back running (`meleeStowProgress(state)` a value `< 1`). Every
+///   put-back running (`meleeStowProgress(state)` a value `< 1`), except the right arm while
+///   `carriedHandSlot(state, presentation)` is engaged (`humanArmPoses`' Carry rule: the right
+///   hand keeps the hand gun in its carry while a robot-carried slot is current). Every
 ///   "Consequences" statement of `humanArmPoses` holds for the result. Pure.
 /// \detail The grip. For a `k_side_arm`, `k_small` or `k_medium` carrier the right arm holds the
 ///   `k_grip` target `G = grip(B, weapon, right)` at every pitch (the palm `gripPalmPoint`, a fixed
@@ -1318,7 +1321,8 @@ namespace detail {
 }
 
 /// \brief Both human arms of `state` for `aim` at `now`, on the body moved by `motion`.
-/// \pre `aim.frame` unit; `state.live.slots.current < k_inventory_slot_count`;
+/// \pre `aim.frame` unit; `state.live.slots.current`, `presentation.previous_slot` and
+///   `*presentation.hand_slot` (when engaged) < `k_inventory_slot_count`;
 ///   `state.spawn.suit_type` valid; every field of `motion` finite.
 /// \detail Symbols. `R = upper_arm_length + forearm_length` of the suit; `(a, b, c) =
 ///   suitHand(suit).palm_half`, `o = suitHand(suit).wrist_to_palm`; `T = torsoSkeletonPose(state,
@@ -1428,15 +1432,18 @@ namespace detail {
 ///   weapon)` (with `w = min(steadyWeight(steadyMargin(...)), steadyPitchWeight(...))`, the
 ///   `k_steady` target on `B` at `w == 1`, the ready pose at
 ///   `w == 0`, `blend(ready_T, steady target, w)` between, hold `k_steady` from `w >= 1/2`);
-///   `k_large`/`k_arm` ->
-///   both `k_ready`; `k_melee`/`k_none` -> both `k_ready`. Then, whenever `laserShown(state)` or
-///   `c_class == k_arm`, the left arm instead holds `k_laser` for every carrier; the right arm
+///   `k_large`/`k_arm` -> left `k_ready` (the laser rule makes it `k_laser` for `k_arm`), right
+///   `k_ready`, except the Carry rule's right hand; `k_melee`/`k_none` -> both `k_ready`. Then,
+///   whenever `laserShown(state)` or `c_class == k_arm`, the left arm instead holds `k_laser` for
+///   every carrier; the right arm
 ///   keeps its carrier's rule (a side-arm, small or medium gun keeps its right grip while the left
 ///   arm points).
 ///   Settled hold. These two rules are `settledHoldArms`: whenever
 ///   `slotSwitchProgress(state, now) == 1`, no reload is engaged, no melee swing is in flight and
 ///   no put-back runs (`meleeStowProgress(state)` a value `< 1`), the result equals
-///   `settledHoldArms(state, aim, firingWeaponPose(state, aim, current), motion)` bit for bit. The
+///   `settledHoldArms(state, aim, firingWeaponPose(state, aim, current), motion)` bit for bit,
+///   except the right arm while `carriedHandSlot(state, presentation)` is engaged (the Carry
+///   rule). The
 ///   switch, reload and melee rules below start from its targets, so a switch's incoming left
 ///   target `T` is `settledHoldArms`' left target.
 ///
@@ -1456,7 +1463,8 @@ namespace detail {
 ///   - Any other switch in progress (`t < 1`, the current slot not tube-stowed): such a left target
 ///     blends as `blend(ready_T, T, t)`, a non-ready right target as `blend(ready_T, T, t)`, except
 ///     the side-arm draw's right hand below.
-///   - Side-arm draw (`c_class == k_side_arm`, `t < 1`; `ease = armReadyEase`): the right hand
+///   - Side-arm draw (`c_class == k_side_arm`, `t < 1`, not `drawnFromCarry(state,
+///     presentation)`; `ease = armReadyEase`): the right hand
 ///     `k_grip`, its target `detail::slerpedHand(R0, grip(B, weapon, right), ease(t /
 ///     k_sidearm_reach_end), K.right)` (the hand turns, it does not lerp) for
 ///     `t < k_sidearm_reach_end` (1/2) and `grip(B, weapon, right)` from there on, with `R0 =
@@ -1485,8 +1493,9 @@ namespace detail {
 ///     (`tubeSwitchPosesAt`). The left hand's part applies whatever the incoming slot (the side
 ///     arm, a large or an arm-slot gun included).
 ///   - Side-arm put-away (the just-left previous slot `presentation.previous_slot`, differing from
-///     `current` and occupied, on the side-arm carrier, `t_s = slotStowProgress(state,
-///     presentation, now) < 1`), overriding the rules above for the right hand: with `r =
+///     `current` and occupied, on the side-arm carrier, not `carriedHandSlot(state,
+///     presentation)`, `t_s = slotStowProgress(state, presentation, now) < 1`), overriding the
+///     rules above for the right hand: with `r =
 ///     k_sidearm_open_end` (1/15, where the hand is fully open and the gun starts its arc back), `e
 ///     = k_tube_in_end` when a tube gun is incoming (`P.incoming` engaged) and 1 otherwise, `B' =
 ///     firingWeaponPose(state, aim, previous)` and `T_in` the right hand-over grip `grip(H, weapon,
@@ -1512,8 +1521,35 @@ namespace detail {
 ///   - K.up)` stands in for the right default), except the right arm of an incoming tube gun, whose
 ///   hint turns from the default to `detail::keyElbowHint` (elbow straight back) by `t /
 ///   k_tube_in_end` and back to the default by `share(t, k_tube_in_end, 1)`
-///   (`detail::blendedHint`). Whether a wrist reaches its target on a switch leg is measured, not
-///   promised (animation/tube_layout.hpp's reach at the keys).
+///   (`detail::blendedHint`), and the Carry rule's right arm (below). Whether a wrist reaches its
+///   target on a switch leg is measured, not promised (animation/tube_layout.hpp's reach at the
+///   keys).
+///
+///   Carry. With `C = handCarryBox(state, aim, now, motion, presentation)` engaged
+///   (hand_carry.hpp: the gun the right hand keeps in a low carry while a robot-carried slot is
+///   selected, lowering into it or raised out of it), `w_c` the weapon of `C.slot`:
+///   - Right hand: it overrides every switch and hold rule above for the right hand (the lance
+///     rule, which replaces both arms, still runs first): `k_grip` on `grip(C.box, w_c, right)`,
+///     `open_share` 0; its elbow hint is `detail::defaultElbowHint(K, k_right)` while
+///     `carriedHandSlot(state, presentation)` is engaged, and while raised out of the carry
+///     (`drawnFromCarry`, `t < 1`) `detail::blendedHint(that, right_default, t)` with
+///     `right_default` the settled hold's pole hint of the current slot.
+///   - Left hand while lowering (`carriedHandSlot(state, presentation) == previous_slot` and
+///     `t_out' = slotStowProgress(state, presentation, now) < 1`): its target is `blend(S, T,
+///     t_out')`, where `S` is the left target `settledHoldArms` gives for the same state with
+///     `live.slots.current = previous_slot` and `held = firingWeaponPose(state, aim,
+///     previous_slot)` (the hand gun's own settled left: eased steady, ready, or laser) and `T` is
+///     the left target of the rules above; its hold (and elbow hint) is `S`'s for `t_out' < 1/2`
+///     and `T`'s from there; the arm is solved toward the blend, not set to the ready pose,
+///     whenever `S` or `T` is off the ready pose (a `k_steady`, `k_laser` or easing target).
+///   - Otherwise the left hand keeps the rules above: settled on a robot-carried slot `k_laser`
+///     for the arm slot and `k_ready` for the large slot; raised out of the carry the "any other
+///     switch" left blend from the ready target.
+///   - Gating: the side-arm draw rule does not run while `drawnFromCarry`; the side-arm put-away
+///     rule does not run while `previous_slot == carriedHandSlot`; the outgoing and incoming tube
+///     rules follow `tubeSwitchPoses`, which engages neither for the kept or raised gun.
+///   Nothing engages with the hands' slot the melee slot, with the lance out, or with an in-hand
+///   slot current that was not raised out of the carry; then this rule changes nothing.
 
 ///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
@@ -1656,9 +1692,10 @@ namespace detail {
 ///   held gun at any whole-degree view pitch, between the model's 5-degree samples too (asserted by
 ///   held_arm_report_test).
 ///   Pure.
-///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); only its
-///   `previous_slot` (the outgoing slot of a swap) is read, through the swap rules above. The
-///   default is the presentation of an agent that never switched (`previous_slot` 0).
+///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); its
+///   `previous_slot` (the outgoing slot of a swap) and `hand_slot` (the hands' slot, through the
+///   Carry rule) are read, through the swap and carry rules above. The default is the
+///   presentation of an agent that never switched (`previous_slot` 0, `hand_slot` empty).
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 /// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
 /// \todo ISSUE 26-09-30-11 Laser arm pops in first person
@@ -1733,11 +1770,15 @@ namespace detail {
     auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
     weapon::WeaponType const previous_weapon =
         state.spawn.loadout.weapons[static_cast<std::size_t>(previous)];
-    bool const drawing_sidearm = carrier == Category::k_side_arm && switch_progress < 1.0;
+    std::optional<InventorySlot> const kept = carriedHandSlot(state, presentation);
+    bool const raised = drawnFromCarry(state, presentation);
+    bool const drawing_sidearm =
+        carrier == Category::k_side_arm && switch_progress < 1.0 && !raised;
     bool const putting_away_sidearm =
         presentation.previous_slot != state.live.slots.current &&
         previous_weapon != weapon::WeaponType::k_none && stow_progress < 1.0 &&
-        carrierClass(suit, state.spawn.loadout.weapons, previous) == Category::k_side_arm;
+        carrierClass(suit, state.spawn.loadout.weapons, previous) == Category::k_side_arm &&
+        kept != previous;
     TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
     auto const share_of = [](double p, double from, double to) {
         return std::clamp((p - from) / (to - from), 0.0, 1.0);
@@ -1841,6 +1882,36 @@ namespace detail {
             right_hold = HandHold::k_grip;
             right = share <= 0.0 ? from : detail::slerpedHand(from, to, share, chest.right);
             targets.right_open_share = sidearmPutAwayOpenShare(stow_progress, end);
+        }
+    }
+    if (std::optional<HandCarryBox> const carry =
+            handCarryBox(state, aim, now, motion, presentation)) {
+        weapon::WeaponType const carry_weapon =
+            state.spawn.loadout.weapons[static_cast<std::size_t>(carry->slot)];
+        Vec3<double> const carry_hint = detail::defaultElbowHint(chest, BodySide::k_right);
+        right_hold = HandHold::k_grip;
+        right = grip_on(carry->box, carry_weapon, BodySide::k_right);
+        targets.right_open_share = 0.0;
+        targets.right_hint = kept.has_value()
+                                 ? carry_hint
+                                 : detail::blendedHint(carry_hint, right_default, switch_progress);
+        if (kept == previous && stow_progress < 1.0) {
+            PlayerState as_held = state;
+            as_held.live.slots.current = presentation.previous_slot;
+            detail::HoldTargets const own = detail::settledHoldTargets(
+                as_held, aim, firingWeaponPose(state, aim, previous), torso,
+                steadyPitchInterval(suit, previous_weapon),
+                holdElbowPole(as_held, aim.frame,
+                              holdClassForSlot(suit, previous, state.spawn.loadout.weapons)));
+            bool const own_off_ready = own.left_hold != HandHold::k_ready || own.left_eased;
+            bool const rules_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
+            left = blend(own.left, left, stow_progress);
+            if (stow_progress < 0.5) {
+                left_hold = own.left_hold;
+                targets.left_hint = own.left_hint;
+            }
+            targets.left_eased =
+                (own_off_ready || rules_off_ready) && left_hold == HandHold::k_ready;
         }
     }
     std::optional<ReloadMotion> const reload = reloadMotion(state, now);
