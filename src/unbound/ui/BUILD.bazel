@@ -372,6 +372,7 @@ cc_library(
         ":event_log",
         ":flag_announcement",
         ":scoreboard_layout",
+        ":shootout_line",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:team_palette",
