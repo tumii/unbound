@@ -664,12 +664,15 @@ constexpr std::size_t k_report_ranks = 5;
 /// \brief The rank keys of one candidate over a set of suits.
 struct RankKeys {
     int failing = 0;
+    int failing_out = 0;
     int unseen = 0;
     double share = 0.0;
     double min_hard = std::numeric_limits<double>::infinity();
+    double min_hard_out = std::numeric_limits<double>::infinity();
 };
 
-/// \brief The rank keys of `ranked` over `only` (every suit of its gaps when empty).
+/// \brief The rank keys of `ranked` over `only` (every suit of its gaps when empty): the in-band
+///   ones and the share from `gaps`, the out-of-band ones from `gaps_out`.
 RankKeys keysOf(CarryRanked const& ranked, std::optional<suit::SuitType> only) {
     RankKeys keys;
     for (auto const& [key, gaps] : ranked.gaps) {
@@ -679,19 +682,74 @@ RankKeys keysOf(CarryRanked const& ranked, std::optional<suit::SuitType> only) {
         keys.share = std::max(keys.share, gaps.screen_share);
         keys.min_hard = std::min(keys.min_hard, gaps.minHardMm());
     }
+    for (auto const& [key, gaps] : ranked.gaps_out) {
+        if (only.has_value() && key.first != *only) continue;
+        keys.failing_out += gaps.failing_guns;
+        keys.min_hard_out = std::min(keys.min_hard_out, gaps.minHardMm());
+    }
     return keys;
 }
 
-/// \brief Whether `a` ranks before `b` over `only` (every suit when empty): failing ascending,
-///   unseen ascending, share ascending, smallest hard gap descending, then the candidate's
-///   `(drop, back, tilt)` ascending.
+/// \brief The candidate's tie-break tuple `(follow, lateral, drop, back, tilt)`.
+auto candidateKey(CarryCandidate const& c) {
+    return std::tuple(c.follow, c.lateral_mm, c.drop_mm, c.back_mm, c.tilt_deg);
+}
+
+/// \brief Whether `a` ranks before `b` over `only` (every suit when empty): in-band failing
+///   ascending, unseen ascending, out-of-band failing ascending, share ascending, smallest
+///   in-band hard gap descending, then `candidateKey` ascending.
 bool ranksBefore(CarryRanked const& a, CarryRanked const& b, std::optional<suit::SuitType> only) {
     RankKeys const ka = keysOf(a, only);
     RankKeys const kb = keysOf(b, only);
-    return std::tuple(ka.failing, ka.unseen, ka.share, -ka.min_hard, a.candidate.drop_mm,
-                      a.candidate.back_mm, a.candidate.tilt_deg) <
-           std::tuple(kb.failing, kb.unseen, kb.share, -kb.min_hard, b.candidate.drop_mm,
-                      b.candidate.back_mm, b.candidate.tilt_deg);
+    return std::tuple(ka.failing, ka.unseen, ka.failing_out, ka.share, -ka.min_hard,
+                      candidateKey(a.candidate)) < std::tuple(kb.failing, kb.unseen, kb.failing_out,
+                                                              kb.share, -kb.min_hard,
+                                                              candidateKey(b.candidate));
+}
+
+/// \brief Whether `a` ranks before `b` in the "clear at every pitch" ranking: unseen ascending,
+///   share ascending, smallest in-band hard gap descending, then `candidateKey` ascending.
+bool clearRanksBefore(CarryRanked const& a, CarryRanked const& b) {
+    return std::tuple(a.unseen_pairs, a.max_share, -a.min_hard_mm, candidateKey(a.candidate)) <
+           std::tuple(b.unseen_pairs, b.max_share, -b.min_hard_mm, candidateKey(b.candidate));
+}
+
+/// \brief Whether `a` ranks before `b` in the "visible" ranking: in-band failing ascending,
+///   out-of-band failing ascending, share ascending, smallest in-band hard gap descending, then
+///   `candidateKey` ascending.
+bool visibleRanksBefore(CarryRanked const& a, CarryRanked const& b) {
+    return std::tuple(a.failing_pairs, a.failing_pairs_out, a.max_share, -a.min_hard_mm,
+                      candidateKey(a.candidate)) < std::tuple(b.failing_pairs, b.failing_pairs_out,
+                                                              b.max_share, -b.min_hard_mm,
+                                                              candidateKey(b.candidate));
+}
+
+/// \brief Whether `r` fails no hard gap in band or out of band.
+bool clearAtEveryPitch(CarryRanked const& r) {
+    return r.failing_pairs == 0 && r.failing_pairs_out == 0;
+}
+
+/// \brief Whether `r` is visible for every (suit, gun) pair.
+bool visibleEverywhere(CarryRanked const& r) { return r.unseen_pairs == 0; }
+
+/// \brief The best entry of `ranked` satisfying `keep` by `before`, or null when none does.
+template <typename Keep, typename Before>
+CarryRanked const* bestWhere(std::span<CarryRanked const> ranked, Keep keep, Before before) {
+    CarryRanked const* best = nullptr;
+    for (CarryRanked const& r : ranked) {
+        if (keep(r) && (best == nullptr || before(r, *best))) best = &r;
+    }
+    return best;
+}
+
+/// \brief `pitches` split into the in-band ones (`|p| <= k_arm_fire_band_deg`) and the others,
+///   each in the given order.
+std::pair<std::vector<I32>, std::vector<I32>> bandsOf(std::span<I32 const> pitches) {
+    std::pair<std::vector<I32>, std::vector<I32>> bands;
+    for (I32 const p : pitches) {
+        (std::abs(p) <= k_arm_fire_band_deg ? bands.first : bands.second).push_back(p);
+    }
+    return bands;
 }
 
 /// \brief The number of carriers of hand-held class `c` that `suit` has.
@@ -702,22 +760,26 @@ int carriersOf(suit::SuitType suit, Category c) {
     return capacity.medium;
 }
 
-/// \brief `candidate` measured for every suit of `suits` and every hand carrier it has, with its
-///   shared keys.
+/// \brief `candidate` measured for every suit of `suits` and every hand carrier it has, on the
+///   in-band and the out-of-band pitches of `pitches` apart, with its shared keys.
 CarryRanked measured(std::span<suit::SuitType const> suits, CarryCandidate const& candidate,
                      std::span<I32 const> pitches, bool full) {
+    auto const [in_band, out_band] = bandsOf(pitches);
     CarryRanked ranked{.candidate = candidate};
     for (suit::SuitType const suit : suits) {
         for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
             if (carriersOf(suit, c) == 0) continue;
-            ranked.gaps.push_back({{suit, c}, carryGaps(suit, c, candidate, pitches, full)});
+            ranked.gaps.push_back({{suit, c}, carryGaps(suit, c, candidate, in_band, full)});
+            ranked.gaps_out.push_back({{suit, c}, carryGaps(suit, c, candidate, out_band, full)});
         }
     }
     RankKeys const keys = keysOf(ranked, std::nullopt);
     ranked.failing_pairs = keys.failing;
+    ranked.failing_pairs_out = keys.failing_out;
     ranked.unseen_pairs = keys.unseen;
     ranked.max_share = keys.share;
     ranked.min_hard_mm = keys.min_hard;
+    ranked.min_hard_mm_out = keys.min_hard_out;
     return ranked;
 }
 
@@ -742,7 +804,7 @@ std::vector<CarryRanked> measuredAll(std::span<suit::SuitType const> suits,
 
 /// \brief Whether `a` and `b` are the same candidate.
 bool sameCandidate(CarryCandidate const& a, CarryCandidate const& b) {
-    return a.drop_mm == b.drop_mm && a.back_mm == b.back_mm && a.tilt_deg == b.tilt_deg;
+    return candidateKey(a) == candidateKey(b);
 }
 
 /// \brief Seconds since `start`.
@@ -829,6 +891,14 @@ std::vector<CarryRanked> carryProbe(std::span<suit::SuitType const> suits, int t
         auto const best = std::ranges::min_element(
             stage1,
             [suit](CarryRanked const& a, CarryRanked const& b) { return ranksBefore(a, b, suit); });
+        bool const present = std::ranges::any_of(
+            picks, [&](CarryCandidate const& c) { return sameCandidate(c, best->candidate); });
+        if (!present) picks.push_back(best->candidate);
+    }
+    std::span<CarryRanked const> const all = stage1;
+    for (CarryRanked const* best : {bestWhere(all, clearAtEveryPitch, clearRanksBefore),
+                                    bestWhere(all, visibleEverywhere, visibleRanksBefore)}) {
+        if (best == nullptr) continue;
         bool const present = std::ranges::any_of(
             picks, [&](CarryCandidate const& c) { return sameCandidate(c, best->candidate); });
         if (!present) picks.push_back(best->candidate);
