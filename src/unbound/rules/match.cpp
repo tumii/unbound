@@ -111,7 +111,6 @@ class MatchCall {
     void promoteFromQueue();
     void rotateQueue(std::optional<std::uint64_t> winner);
     void beginRound();
-    [[nodiscard]] std::vector<std::uint64_t> shootoutMembers() const;
     [[nodiscard]] bool shootoutTeamsPresent() const;
     [[nodiscard]] bool shootoutTeamsManned() const;
     void clearShootout();
@@ -392,17 +391,8 @@ void MatchCall::beginRound() {
     }
 }
 
-std::vector<std::uint64_t> MatchCall::shootoutMembers() const {
-    std::vector<std::uint64_t> members;
-    for (std::uint64_t const id : m_out.next.queue) {
-        std::uint8_t const team = teamOf(m_out.next, id);
-        if (team == 1 || team == 2) members.push_back(id);
-    }
-    return members;
-}
-
 bool MatchCall::shootoutTeamsPresent() const {
-    std::vector<std::uint64_t> const members = shootoutMembers();
+    std::vector<std::uint64_t> const members = shootoutMembers(m_out.next);
     for (std::uint8_t team = 1; team <= 2; ++team) {
         bool const bodied = std::ranges::any_of(members, [&](std::uint64_t id) {
             return teamOf(m_out.next, id) == team && hasBody(id);
@@ -413,7 +403,7 @@ bool MatchCall::shootoutTeamsPresent() const {
 }
 
 bool MatchCall::shootoutTeamsManned() const {
-    std::vector<std::uint64_t> const members = shootoutMembers();
+    std::vector<std::uint64_t> const members = shootoutMembers(m_out.next);
     for (std::uint8_t team = 1; team <= 2; ++team) {
         bool const manned = std::ranges::any_of(
             members, [&](std::uint64_t id) { return teamOf(m_out.next, id) == team; });
@@ -432,7 +422,7 @@ void MatchCall::clearShootout() {
 
 void MatchCall::beginShootoutRound() {
     MatchState& m = match();
-    std::vector<std::uint64_t> const members = shootoutMembers();
+    std::vector<std::uint64_t> const members = shootoutMembers(m_out.next);
     if (m.round_index == 0) {
         auto const seed = static_cast<std::uint64_t>(toNanos(m_now) / k_physics_tick_ns);
         m.shootout_draw = shootoutDraw(members, seed);
@@ -440,7 +430,7 @@ void MatchCall::beginShootoutRound() {
     } else {
         StatsTable const empty;
         StatsTable const& stats = m_ctx.match_stats != nullptr ? *m_ctx.match_stats : empty;
-        m.shootout_line = shootoutLineOrder(members, stats, m.shootout_draw);
+        m.shootout_line = shootoutNextLine(m, stats);
     }
     m.shootout_fighters.fill(std::nullopt);
     for (std::uint8_t team = 1; team <= 2; ++team) {
