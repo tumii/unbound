@@ -910,13 +910,14 @@ TEST(MessagesTest, MatchStateSuitCapsAndTeamPopulationsRoundTrip) {
     EXPECT_EQ(round.team_population, state.team_population);
 }
 
-// The three cap bytes sit right before the team populations, the last field.
+// The three cap bytes sit right before the team populations; with every shootout line empty only
+// one count byte per team follows.
 TEST(MessagesTest, MatchStateDecodeRejectsASuitCapByteAboveThree) {
     MatchStateData state;
     state.suit_cap_thirds = {3, 3, 3};
     std::vector<std::byte> const good = encodeMatchState(state);
     std::size_t const caps_at =
-        good.size() - state.team_population.size() - state.suit_cap_thirds.size();
+        good.size() - k_max_teams - state.team_population.size() - state.suit_cap_thirds.size();
     for (std::size_t i = 0; i < 3; ++i) {
         ASSERT_EQ(good[caps_at + i], std::byte{3}) << "test setup: cap byte " << i;
         std::vector<std::byte> ok = good;
@@ -931,13 +932,14 @@ TEST(MessagesTest, MatchStateDecodeRejectsASuitCapByteAboveThree) {
     }
 }
 
-// The overtime byte follows mode_changes; only the suit caps and team populations come after it.
+// The overtime byte follows mode_changes; only the suit caps, team populations and shootout line
+// counts come after it.
 TEST(MessagesTest, MatchStateDecodeRejectsAnOvertimeByteAtOrPastTheKindCount) {
     MatchStateData state;
     state.overtime = OvertimeKind::k_flag_held;
     std::vector<std::byte> good = encodeMatchState(state);
     std::size_t const overtime_at =
-        good.size() - 1 - state.suit_cap_thirds.size() - state.team_population.size();
+        good.size() - 1 - k_max_teams - state.suit_cap_thirds.size() - state.team_population.size();
     ASSERT_EQ(decodeMatchState(good).overtime, OvertimeKind::k_flag_held);
     ASSERT_EQ(good[overtime_at], static_cast<std::byte>(OvertimeKind::k_flag_held))
         << "test setup: the overtime byte must sit before the trailing fields";
