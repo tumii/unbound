@@ -481,6 +481,13 @@ class GameServer {
     /// \pre Between ticks.
     [[nodiscard]] bool skipFighter(std::uint64_t agent_id);
 
+    /// \brief Takes `agent_id`'s body out of the world (the body only: row, name, team, uid and
+    ///   ladder place stay, as for a team switch) when shootoutBodyAllowed(match(), agent_id) is
+    ///   false. Returns whether a body was removed: false for an agent without a body, and in every
+    ///   case shootoutBodyAllowed allows (every other mode, shootout warmup, a current fighter).
+    /// \pre Between ticks.
+    bool withdrawWaitingBody(std::uint64_t agent_id);
+
     /// \brief Whether `agent_id` is one of the first team_count ladder entries of a ladder mode
     ///   (ladderRounds: duel, slice wars), i.e. a current duelist; false in every other mode,
     ///   shootout included.
