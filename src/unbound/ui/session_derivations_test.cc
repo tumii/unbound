@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -15,6 +17,7 @@
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/feed_timing.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
+#include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -151,6 +154,97 @@ TEST(ScoreRowsFromTest, PresentIsCopiedFromPlayerScore) {
     }
     EXPECT_TRUE(found_present);
     EXPECT_TRUE(found_absent);
+}
+
+// ScoreRow carries no agent id; rows are told apart by the "agent <id>" fallback name.
+std::int64_t linePositionOf(std::vector<ScoreRow> const& rows, std::string const& name) {
+    for (ScoreRow const& row : rows) {
+        if (row.name == name) return row.line_position;
+    }
+    ADD_FAILURE() << "no row named " << name;
+    return -1;
+}
+
+TEST(ScoreRowsFromTest, LinePositionIsEachRowsPlaceInItsTeamsLine) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .team_id = 1},
+        PlayerScore{.agent_id = 2, .team_id = 1},
+        PlayerScore{.agent_id = 3, .team_id = 2},
+    };
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> lines{};
+    lines[1] = {1, 2};
+    lines[2] = {3};
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines);
+
+    ASSERT_EQ(rows.size(), 3u);
+    EXPECT_EQ(linePositionOf(rows, "agent 1"), 1);
+    EXPECT_EQ(linePositionOf(rows, "agent 2"), 2);
+    EXPECT_EQ(linePositionOf(rows, "agent 3"), 1);
+}
+
+TEST(ScoreRowsFromTest, RowNotInItsTeamsLineHasLinePositionZero) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .team_id = 1},
+        PlayerScore{.agent_id = 4, .team_id = 1},
+        PlayerScore{.agent_id = 5, .team_id = 1},
+    };
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> lines{};
+    lines[1] = {1};
+    lines[2] = {5};  // agent 5 is on team 1, so team 2's line does not place it
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines);
+
+    ASSERT_EQ(rows.size(), 3u);
+    EXPECT_EQ(linePositionOf(rows, "agent 1"), 1);
+    EXPECT_EQ(linePositionOf(rows, "agent 4"), 0);
+    EXPECT_EQ(linePositionOf(rows, "agent 5"), 0);
+}
+
+TEST(ScoreRowsFromTest, EmptyLinesGiveEveryRowLinePositionZero) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .team_id = 1},
+        PlayerScore{.agent_id = 2, .team_id = 2},
+    };
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {});
+
+    ASSERT_EQ(rows.size(), 2u);
+    for (ScoreRow const& row : rows) EXPECT_EQ(row.line_position, 0) << row.name;
+}
+
+TEST(ScoreRowsFromTest, SpectatorRowIsDroppedEvenWhenListedInALine) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .team_id = k_spectator_team},
+        PlayerScore{.agent_id = 2, .team_id = 1},
+    };
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> lines{};
+    lines[1] = {1, 2};
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines);
+
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].name, "agent 2");
+    EXPECT_EQ(rows[0].line_position, 2);
+}
+
+TEST(ScoreRowsFromTest, LinesDoNotChangeTheRowOrder) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .kills = 1, .score = 5, .team_id = 1},
+        PlayerScore{.agent_id = 2, .kills = 3, .score = 20, .team_id = 1},
+        PlayerScore{.agent_id = 3, .kills = 2, .score = 20, .team_id = 1, .present = false},
+    };
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> lines{};
+    lines[1] = {1, 3, 2};
+
+    std::vector<ScoreRow> const with_lines = scoreRowsFrom(stats, {}, {}, {}, lines);
+    std::vector<ScoreRow> const without = scoreRowsFrom(stats, {}, {}, {}, {});
+
+    ASSERT_EQ(with_lines.size(), without.size());
+    for (std::size_t i = 0; i < with_lines.size(); ++i) {
+        EXPECT_EQ(with_lines[i].name, without[i].name) << i;
+    }
+    EXPECT_TRUE(std::is_sorted(with_lines.begin(), with_lines.end(), scoreRowBefore));
 }
 
 // -- chatOverlayLinesFrom -------------------------------------------------------------------
