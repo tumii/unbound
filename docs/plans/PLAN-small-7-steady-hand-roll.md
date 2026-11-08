@@ -17,10 +17,11 @@ When the left hand moves onto a small- or medium-carrier gun's steady or off it,
 - In:
   - a new hand blend `detail::turnedHand` (`hand_target.{hpp,cpp}`): even swing and roll, the roll's direction chosen by an `outward` vector;
   - the left hand's blends whose one end is the steady or the outgoing gun's front attach use it: `settledHoldTargets`' eased steady, the incoming tube gun's left blend, the outgoing tube gun's two left legs, the carry lowering's left blend;
-  - the outgoing tube gun's left hand starts from the left target the put-away gun showed before the switch (its steady) instead of the new slot's.
+  - the outgoing tube gun's left hand starts from the left target the put-away gun showed before the switch (its steady) instead of the new slot's;
+  - the listed view-cover residual values that the left hand's turn moves (`k_hold_cover_residuals`), re-measured by the existing report tool.
 - Out:
   - the right hand, the reload hand, the melee hand, the side-arm rules (they keep `blendedHand` / `slerpedHand`);
-  - the non-tube switch's left blend (`human_arm_pose.cpp:243`): small and medium carriers always run the tube path (`human_arm_pose.hpp:321-323`), so no steady passes through it; the laser draw keeps it;
+  - the non-tube switch's left blend (`human_arm_pose.cpp:243`): small and medium carriers always run the tube path (`human_arm_pose.hpp:321-323`), so no steady passes through it. A non-tube carrier's laser draw keeps it; a small or medium gun's laser draw runs the incoming tube rule and so turns with `turnedHand` (site 3);
   - `blendedHand` and `slerpedHand` themselves;
   - the steady's position, reach margin, pitch interval and band;
   - the heavy's guns without a steady (probe: guns 20, 23, 26 never steady on the heavy).
@@ -49,7 +50,8 @@ When the left hand moves onto a small- or medium-carrier gun's steady or off it,
   - lines 361-368 (outgoing tube gun's left: `blend(T_left, F(O), ...)`, `blend(F(O(k_hand_back_end)), T_left, ...)`);
   - lines 426-433 (carry lowering's left: `blend(S, T, t_out')`).
 - `steady_hold.hpp:26-41`: the steady eases in over `k_steady_release_pitch_band = 5` degrees of view pitch by `e(s) = 3 s^2 - 2 s^3` (largest slope 1.5 per band). The reach-margin ease `steadyWeight` spans "about the pitch the reach band `k_steady_release_band` spans at a 0.6 m reach" (lines 26-28), the same 5 degrees.
-- Tests that replicate today's left blend: `app/human_arm_pose_test.cc` `blendHand` (line 178, "The blend rule of humanArmPoses' \detail"), used for the eased steady (line 542), the incoming tube gun's left (lines 738, 747, 799) and the laser draw (lines 1556, 1566; unchanged by this plan).
+- Tests that replicate today's left blend: `app/human_arm_pose_test.cc` `blendHand` (line 178, "The blend rule of humanArmPoses' \detail"), used for the eased steady (line 542), the incoming tube gun's left (lines 738, 799), a small gun's laser draw through the incoming tube rule (lines 1556, 1566), and a non-tube switch (line 747, unchanged by this plan).
+- `unbound/modelling/suit/hold_table.hpp` `k_hold_cover_residuals` (Doxygen lines 570-581): the measured view-cover residuals of the shipped hold curves, "as `search --hold --report` prints them", each rounded to thousandths. `tools/arm_layout:hold_search_test` (`HoldMatrixTest`, line 142) asserts each listed value equals the report's. Some medium-suit samples at view pitch -85 (and one at -80) are inside the steady's pitch ease, so the mid-blend left hand counts toward their cover. `search_main.cpp:431-489`: `--hold --report` reports the shipped curves without searching, then prints the curves table and the `k_hold_cover_residuals` array as C++. `//unbound/modelling:hold_table` has 402 dependents.
 - Blast radius: `hand_target.hpp` and `human_arm_pose.hpp` are in `//src/unbound/animation:human_arm`, 131 dependents (`bazel query 'rdeps(//..., //src/unbound/animation:human_arm)' | wc -l` on d43ef32).
 
 ## Probe (ran on `main` 0635680; result)
@@ -76,7 +78,7 @@ One module, `//src/unbound/animation`, target `:human_arm`. No new target, no ne
 1. Line 53: `targets.left = turnedHand(targets.left, steady_target, weight, chest.right, -chest.right);`
 2. In `humanArmPoses`, beside `blend` (line 169): `auto const turn = [&](HandTarget const& from, HandTarget const& to, double s) { return detail::turnedHand(from, to, s, chest.right, -chest.right); };`. The left hand's outside is `-chest.right`; with the thumb on the hand's `right`, rolling `up` toward `-right` lifts the thumb.
 3. Line 239: `left = turn(ready_left_hand, left, share_of(switch_progress, k_tube_in_end, 1.0));`
-4. A local lambda `own_targets(InventorySlot slot)` returns `detail::settledHoldTargets` for `state` with `live.slots.current = slot`, `held = firingWeaponPose(state, aim, slot)`, `steadyPitchInterval(suit, that slot's weapon)` and `holdElbowPole(that state, aim.frame, holdClassForSlot(suit, slot, state.spawn.loadout.weapons))`. This is exactly the computation of lines 346-352, which then call it with `previous`.
+4. A local lambda `own_targets(InventorySlot slot)` returns `detail::settledHoldTargets` for `state` with `live.slots.current = slot`, `held = firingWeaponPose(state, aim, slot)`, `steadyPitchInterval(suit, that slot's weapon)` and `holdElbowPole(that state, aim.frame, holdClassForSlot(suit, slot, state.spawn.loadout.weapons))`. This is exactly the computation of lines 346-352, which then call it with `previous`. `live.slots.current` is a `std::uint8_t`: assign `static_cast<std::uint8_t>(slot)`.
 5. Outgoing first leg (lines 277-281): `HandTarget const from = tube.outgoing->slot == previous ? own_targets(previous).left : left;` then `left = turn(from, detail::frontAttachTarget(box, outgoing_weapon, suit), outgoing_progress / k_take_over_end);`. Hold and hint handling are unchanged.
 6. Outgoing return leg (lines 285-288): `blend(` becomes `turn(`.
 7. Carry lowering (line 357): `left = turn(own.left, left, stow_progress);`
@@ -146,12 +148,14 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
 ### Blast radius
 
 - `hand_target.hpp` (new declaration and constant) and `human_arm_pose.hpp` (Doxygen): `//src/unbound/animation:human_arm`, 131 dependents each. Both edits sit in their own commit, so each recompiles the 131 once.
-- Files: `hand_target.hpp`, `hand_target.cpp`, `human_arm_pose.cpp`, `human_arm_pose.hpp`. One module, about 40 to 60 coder turns.
+- `unbound/modelling/suit/hold_table.hpp` (step 3, `.value` numbers only): `//unbound/modelling:hold_table`, 402 dependents; its own commit.
+- Files: `hand_target.hpp`, `hand_target.cpp`, `human_arm_pose.cpp`, `human_arm_pose.hpp`, `hold_table.hpp` (values only). Two modules (animation, modelling data), about 40 to 60 coder turns.
 
 ### Derived data
 
-- Hold table (`unbound/modelling/suit/hold_table.hpp`), steady intervals (`k_steady_pitch_intervals`), tube rows: unchanged and not regenerated. `turnedHand` keeps the palm path; only the axes between the ends, and through them the mid-blend wrist, change. The searches read settled holds and positions at keys (`tube_layout.hpp:63-68`).
-- Relation tests that must stay green: `tools/arm_layout:hold_search_test`, `animation:tube_switch_test`, `animation:tube_hold_test`, `animation:held_arm_model_test`, `animation:held_arm_report_test`, `app:hand_carry_test`, `app:motion_relations_test`. A failure at an eased-steady pitch is reported to the planner, not fixed by regenerating data.
+- Hold curves (`k_hold_curves`), steady intervals (`k_steady_pitch_intervals`), tube rows: unchanged and not regenerated. `turnedHand` keeps the palm path; only the axes between the ends, and through them the mid-blend wrist, change. The searches read settled holds and positions at keys (`tube_layout.hpp:63-68`).
+- View-cover residual values (`k_hold_cover_residuals` in `hold_table.hpp`): in scope, refreshed in step 3. With step 2, `hold_search_test` finds 20 listed `cover` values on the medium suit (classes small and medium, pitch -85, one at -80) 0.001 to 0.003 above the report's, because the eased steady's mid-blend left hand now covers slightly less of the view. These are measurements of the shipped curves, not promises; the residual set and the curves stay.
+- Relation tests that must stay green: `tools/arm_layout:hold_search_test` (after step 3), `animation:tube_switch_test`, `animation:tube_hold_test`, `animation:held_arm_model_test`, `animation:held_arm_report_test`, `app:hand_carry_test`, `app:motion_relations_test`.
 - Kernel hash, snapshot version, maps: untouched (presentation only).
 
 ## Acceptance criteria
@@ -166,7 +170,8 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
 3. The outgoing first leg starts from `own_targets(previous).left` when `tube.outgoing->slot == previous`, else from `left`; the carry lowering computes `own` through the same `own_targets` lambda.
 4. `human_arm_pose.hpp`'s Doxygen carries every edit listed under "Doxygen" and states no `blend(` for those five left-hand transitions.
 5. The tester's relations below hold on every suit for every small- or medium-slot gun `tubeLayoutState` returns (they fail on `BASE`, per the probe).
-6. `bazel build //...`, `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` pass.
+6. `git diff BASE -- unbound/modelling/suit/hold_table.hpp` changes only `.value = ` numbers inside `k_hold_cover_residuals`: the array size, every `(suit, cls, weapon, pitch_deg, kind)` and `k_hold_curves` are unchanged, and each new value is the one `search --hold --report` prints.
+7. `bazel build //...`, `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` pass.
 
 ## Test contract
 
@@ -196,7 +201,7 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
   - the left hand ends the draw at hold `k_steady` and the put-away at hold `k_ready`;
   - no 1 ms rotation exceeds 3 times its leg's mean;
   - the put-away's first tick continues the settled frame.
-- Replicated rule: `human_arm_pose_test.cc`'s `blendHand` stays for the right hand and the laser. The left-hand expectations at lines 542, 738, 747 and 799 use `detail::turnedHand(..., K.right, -K.right)`.
+- Replicated rule: `human_arm_pose_test.cc`'s `blendHand` stays for the right hand and the non-tube switch (line 747). The left-hand expectations at lines 542, 738, 799, 1556 and 1566 use `detail::turnedHand(..., K.right, -K.right)`.
 - Not tested: exact roll angles of the shipped poses, the threshold's value, the right hand.
 
 ## Playtest steps
@@ -213,7 +218,14 @@ P-ARM-49 (next free in `docs/PLAYTEST.md`; P-ARM-48 is the last used):
 1. `hand_target.hpp` / `.cpp`: `k_hand_turn_long_way`, `turnedHand` (declaration, Doxygen, body, the file-local `R` helper). Builds alone; nothing calls it yet. Commit `animation: turnedHand, a hand turn with an even roll and a chosen side`.
 2. `human_arm_pose.cpp`: the `turn` lambda, the `own_targets` lambda (the carry branch switched to it), the five call sites, the outgoing start; `human_arm_pose.hpp` Doxygen edits. Builds on step 1. Commit `animation: the left hand turns onto and off the steady with turnedHand`.
 
-`tools/run_tests.sh` after step 2. Disjoint from `PLAN-small-6` (no shared file).
+3. `unbound/modelling/suit/hold_table.hpp`: refresh the listed residual values.
+   - Run `bazel run //tools/arm_layout:search -- --hold --report > "$TMPDIR/hold_report.txt"`. This is report only, no search; it reads the shipped `k_hold_curves`.
+   - Check the output: every `summary` line says `hard 0`, and the printed array is `k_hold_cover_residuals` with the same size as the shipped one and the same `(suit, cls, weapon, pitch_deg, kind)` entries in the same order.
+   - If so, replace the shipped array's entries with the printed ones. Do not paste the printed `k_hold_curves` table.
+   - If a hard failure appears, or an entry appears or disappears, stop and report to the planner; do not edit the file.
+   - Commit `modelling: hold cover residuals re-measured with the left hand's turn`.
+
+`tools/run_tests.sh` after step 3. Disjoint from `PLAN-small-6` (no shared file).
 
 ## Out of scope / follow-ups
 
@@ -232,7 +244,7 @@ None.
 - [x] The orientation premise carries a probe result (`generated/probe/small-7-probe-output.txt`); derived data listed.
 - [x] P-ARM-49 is free (`grep -c P-ARM-49 docs/PLAYTEST.md` = 0); no issue IDs; no scene shots; no "with tests" in coder steps.
 - [x] No new dependency edge; no include cycle.
-- [x] Blast radius filled in; the two shared-header edits are each in their own commit; 4 files, one module.
+- [x] Blast radius filled in; the shared-header edits (`hand_target.hpp`, `human_arm_pose.hpp`, `hold_table.hpp`) are in three separate commits; 5 files, animation plus one modelling data file.
 - [x] Simulation invariants untouched (presentation only).
 - [x] Acceptance criteria and test contract cover every "In" line.
 - [x] Open questions empty.
