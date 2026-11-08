@@ -5643,7 +5643,8 @@ TEST(GameServerSuitCapTest, AResetOverTheTeamsSuitCapChangesNothing) {
     EXPECT_EQ(refusal->suit, suit::SuitType::k_heavy);
     EXPECT_EQ(refusal->cap, suitCap(1, 2));
 
-    f.server.resetAgent(f.c, makeAgent(6000.0, 0.0, 0, suit::SuitType::k_heavy));
+    EXPECT_FALSE(f.server.resetAgent(f.c, makeAgent(6000.0, 0.0, 0, suit::SuitType::k_heavy)))
+        << "a spawn refusal stores nothing";
     EXPECT_EQ(f.suitOf(f.c), suit::SuitType::k_light) << "the refused reset leaves c as it was";
 }
 
@@ -6197,11 +6198,11 @@ TEST(GameServerShootoutTest, InLiveOnlyAFighterIsRespawned) {
     ServerShootout f(serverShootoutRules(0, 600), false);
     ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
     std::uint64_t const waiting = f.waiting1();
-    f.server.resetAgent(waiting, makeAgent(500.0, 0.0));
+    EXPECT_FALSE(f.server.resetAgent(waiting, makeAgent(500.0, 0.0)));
     EXPECT_FALSE(hasAgent(f.server.state(), waiting));
 
     PlayerState const moved = makeAgent(1500.0, 0.0);
-    f.server.resetAgent(f.fighter(1), moved);
+    EXPECT_TRUE(f.server.resetAgent(f.fighter(1), moved));
     PlayerState const* p = findAgent(f.server.state(), f.fighter(1));
     ASSERT_NE(p, nullptr);
     EXPECT_QUANTITY_EQ(p->live.body.position.x, moved.live.body.position.x);
@@ -6213,7 +6214,7 @@ TEST(GameServerShootoutTest, InTheIntermissionAWaitingMemberGetsNoBody) {
     std::uint64_t const waiting = f.waiting1();
     ASSERT_TRUE(f.server.killAgent(f.b1));
     ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_intermission, 10));
-    f.server.resetAgent(waiting, makeAgent(500.0, 0.0));
+    EXPECT_FALSE(f.server.resetAgent(waiting, makeAgent(500.0, 0.0)));
     EXPECT_FALSE(hasAgent(f.server.state(), waiting));
 }
 
@@ -6224,7 +6225,7 @@ TEST(GameServerShootoutTest, InWarmupEveryMemberGetsABody) {
     ASSERT_TRUE(f.server.killAgent(f.a2));
     f.server.tick();
     ASSERT_FALSE(hasAgent(f.server.state(), f.a2));
-    f.server.resetAgent(f.a2, makeAgent(1000.0, 0.0));
+    EXPECT_TRUE(f.server.resetAgent(f.a2, makeAgent(1000.0, 0.0)));
     EXPECT_TRUE(hasAgent(f.server.state(), f.a2));
 }
 
@@ -6246,13 +6247,25 @@ TEST(GameServerShootoutTest, DuelLiveStillRespawnsANonEliminatedDuelistButNotAnE
     ASSERT_TRUE(server.isEliminated(b));
     ASSERT_EQ(server.match().phase, MatchPhase::k_live);
 
-    server.resetAgent(b, makeDuelist(3000.0));
+    EXPECT_FALSE(server.resetAgent(b, makeDuelist(3000.0))) << "eliminated";
     EXPECT_FALSE(hasAgent(server.state(), b));
     PlayerState const moved = makeDuelist(7000.0);
-    server.resetAgent(c, moved);
+    EXPECT_TRUE(server.resetAgent(c, moved));
     PlayerState const* p = findAgent(server.state(), c);
     ASSERT_NE(p, nullptr);
     EXPECT_QUANTITY_EQ(p->live.body.position.x, moved.live.body.position.x);
+}
+
+TEST(GameServerTest, ResetAgentOfASpectatorStoresNothingAndSaysSo) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const a = server.addAgent(makeAgent(0.0, 0.0));
+    server.assignSpectator(a);
+    EXPECT_FALSE(server.resetAgent(a, makeAgent(1000.0, 0.0)));
+    EXPECT_FALSE(hasAgent(server.state(), a));
+    ASSERT_TRUE(server.assignTeam(a, 1));
+    EXPECT_TRUE(server.resetAgent(a, makeAgent(1000.0, 0.0)));
+    EXPECT_TRUE(hasAgent(server.state(), a));
 }
 
 TEST(GameServerShootoutTest, NoShootoutEntrantIsADuelist) {
