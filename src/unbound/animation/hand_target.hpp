@@ -14,8 +14,9 @@
 
 // Where a hand goes and how an arm reaches it: digit curls, the palm, hand targets and their blends
 // (blendedHand, slerpedHand, turnedHand), the ready arm, the two-bone arm solve and its elbow
-// hints, the grip and front-attach targets on a gun. Presentation only; pure. ISSUE 26-11-09-01
-// Human-arm leaf headers cite names they cannot reach
+// hints, the grip and front-attach targets on a gun. Presentation only; pure.
+
+// ISSUE 26-11-09-01 Human-arm leaf headers cite names they cannot reach
 namespace unbound {
 
 /// \brief The curl of `digit`'s two segments in `grip`, in radians, each in [0, pi/2].
