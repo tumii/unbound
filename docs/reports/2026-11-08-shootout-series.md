@@ -72,6 +72,18 @@ MERGED f91ce0f, 635 test targets + 2 smoke green.
 - KEYS: unchanged: Tab already listed. MAP: touched ui (`shootout_line`).
 - plan: shootout-4 deleted; shootout-1 kept for the waiting-view follow-ups. Worktree and branch: removed. Journals: none.
 
+### PLAN-shootout-5-round-gates
+
+A round's end now keeps only its survivor as a fighter (none after a draw), so losers stay bodiless through the intermission; clients ask for no body while a shootout round runs and read "spectate" in shootout, all from the shared `game/round_roster.hpp`. One contract-gap round (the `resetAgent` doc sentence, plus two tester closure tests: survivor gets a body, nobody after a draw); the reviewer was not rerun on that doc-only change. Nits: the coder added a mode line to one existing forfeit test; `isLocalDuelist` reads the mode's default life rule; one server test gives the next fighter a body itself if the server has not built it within 10 ticks.
+
+MERGED ca7076d, 636 test targets + 2 smoke green.
+
+- STATUS: touched "Game modes, match flow" (intermission survivor, `round_roster` client mirrors).
+- issues: unchanged: nothing deferred.
+- PLAYTEST: touched MOD (P-MOD-64).
+- KEYS: unchanged: no binding. MAP: touched game (`round_roster`).
+- plan: shootout-5 deleted; shootout-6 unblocked. Worktree and branch: removed. Journals: none.
+
 ## Points of attention
 
 - Plans were amended or added while their coders ran (shootout-1's `SkipFighter`, shootout-2's Addendum B). Each amendment cost a round or an addendum; the planner finishing a plan before it is marked ready, or telling the orchestrator, avoids that.

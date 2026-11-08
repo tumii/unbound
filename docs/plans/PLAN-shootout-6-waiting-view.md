@@ -1,6 +1,6 @@
 # PLAN-shootout-6-waiting-view: a shootout player waiting for its turn watches the round
 
-Status: ready (blocked by PLAN-shootout-5-round-gates: start only after it has landed on `main`; it uses `//unbound/game:round_roster`)
+Status: ready
 Pair: normal. The shell's death and funnel state machine is intricate (ISSUE 26-09-30-35, 26-10-17-15 sit in it), so the coder needs judgement beyond literal steps; no sim, wire or threading change.
 Backlog source: none. The developer's draft (quoted in full in `docs/plans/PLAN-shootout-1-rules.md`):
 > If a player dies during a round, he stays dead until the next round and is in spectator view until the next round, where he spawns in a fresh body in spawn hold. Note that the player can use the screen to change loadout and spawn position while in this "waiting for next round" state.
