@@ -6218,6 +6218,25 @@ TEST(GameServerShootoutTest, InTheIntermissionAWaitingMemberGetsNoBody) {
     EXPECT_FALSE(hasAgent(f.server.state(), waiting));
 }
 
+TEST(GameServerShootoutTest, InTheIntermissionTheLosingTeamsLastFighterGetsNoBody) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const first = f.fighter(1);
+    ASSERT_TRUE(f.server.killAgent(first));
+    for (int t = 0; t < 10 && (f.fighter(1) == first || f.fighter(1) == 0); ++t) f.server.tick();
+    std::uint64_t const last = f.fighter(1);
+    ASSERT_NE(last, first);
+    ASSERT_NE(last, 0u);
+    for (int t = 0; t < 10 && !hasAgent(f.server.state(), last); ++t) f.server.tick();
+    if (!hasAgent(f.server.state(), last)) {
+        ASSERT_TRUE(f.server.resetAgent(last, makeAgent(500.0, 0.0))) << "setup: fighter body";
+    }
+    ASSERT_TRUE(f.server.killAgent(last));
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_intermission, 10));
+    EXPECT_FALSE(f.server.resetAgent(last, makeAgent(500.0, 0.0)));
+    EXPECT_FALSE(hasAgent(f.server.state(), last));
+}
+
 TEST(GameServerShootoutTest, InWarmupEveryMemberGetsABody) {
     ServerShootout f(serverShootoutRules(0, 600), false);
     f.server.tick();
