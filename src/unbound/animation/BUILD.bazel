@@ -485,6 +485,27 @@ cc_library(
     ],
 )
 
+# The hand gun's low carry while a robot-carried gun is selected: the kept slot, its carry box on
+# the chest, and its box while lowering and rising. Must not include tube_switch.hpp,
+# human_arm_pose.hpp or weapon_motion.hpp (:tube_switch, :human_arm and :weapon depend on it).
+cc_library(
+    name = "hand_carry",
+    srcs = ["hand_carry.cpp"],
+    hdrs = ["hand_carry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:hand_slot",
+        "//unbound/kinematics:left_hand",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
 # The suit's two human arms holding what the current carrier holds:
 # grips, the steadying hand, the laser arm, the melee hand; two-bone IK over :arm_chain. Must not
 # include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
