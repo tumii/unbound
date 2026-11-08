@@ -501,6 +501,17 @@ cc_library(
 )
 
 cc_test(
+    name = "waiting_follow_test",
+    srcs = ["waiting_follow_test.cc"],
+    deps = [
+        ":waiting_follow",
+        "//unbound/game:match_phase",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "spectator_camera_test",
     srcs = ["spectator_camera_test.cc"],
     deps = [
