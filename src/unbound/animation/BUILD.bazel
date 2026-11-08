@@ -468,6 +468,23 @@ cc_library(
     ],
 )
 
+# Where a hand grips a gun box: the trigger box centre, the fist point under it, the palm centre.
+cc_library(
+    name = "grip_point",
+    hdrs = ["grip_point.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # The suit's two human arms holding what the current carrier holds:
 # grips, the steadying hand, the laser arm, the melee hand; two-bone IK over :arm_chain. Must not
 # include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
@@ -481,6 +498,7 @@ cc_library(
         ":arm_ready",
         ":body_motion",
         ":forearm_mount",
+        ":grip_point",
         ":skeleton_frame",
         ":tube_switch",
         ":weapon_blend",
