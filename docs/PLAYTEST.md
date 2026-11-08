@@ -881,6 +881,14 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Drain: both fighters hide out of sight of each other. Correct: the bout clock counts 10 s down, then both fighters' armor bars fall steadily while shield stays; a heavy and a light both fall from full to empty in about 50 s. The first to empty dies, its teammate appears in a spawn orb at its own spot, the clock restarts, and the survivor's armor stays where the drain left it. Wrong: no drain; shield draining; the survivor healed or moved when the replacement appears; the drain continuing into the new bout.
   - Intermission: kill the last fighter of one team. Correct: no dead player gets a body during the 5 s intermission; at the next ROUND banner exactly one fighter per team stands in a spawn orb at full health, the last round's survivor included if it opens again. Wrong: bodies appearing in the intermission; the survivor starting the round damaged.
   - Spectate: one of the two players who joined first presses the spectate button in warmup. Correct: moved to spectators. Wrong: "forfeit refused".
+- P-MOD-62 Shootout line in the scoreboard and the intermission strip: setup as P-MOD-60 with `intermission_s = 8`.
+  - Live, hold Tab. Correct: the board's first column is LINE; on each team the fighter reads 1 and the waiting teammate 2. Kill a fighter: its row reads "-" and its teammate's 1 within about a tick. The spawn screen's compact board shows LINE too.
+  - Kill the last fighter of a team. Correct: for the 8 s intermission the top-centre strip shows "next round" and one row per team, e.g. "CORE: Ann > Bob", each team's next opener first; the next ROUND starts with exactly those players as fighters, and the board's LINE column agrees with the strip.
+  - Correct: no "next round" rows in live or warmup; no LINE column in tdm, duel or ctf.
+  - Wrong: the strip names a different opener than the one who spawns; LINE shows 0 instead of "-"; the totals row shows a number under LINE; the column appears in another mode.
+- P-MOD-63 Shootout strip width at both resolutions: setup as P-MOD-62, three players on one team with 32-character `player_name`s; run the host at 1280x720, then at 1920x1080.
+  - Correct: in the intermission that team's row ("CORE: <32 chars> > <32 chars> > <32 chars>") stays inside the window with margin, centred under the score element, overlapping neither the top-left fps/chat nor the top-right panel column.
+  - Wrong: the row clipped at a window edge; the strip covering the score element.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
