@@ -333,6 +333,7 @@ bool MatchCall::skipFighter(std::uint64_t agent_id) {
     if (shootoutFighter(m, 1) != agent_id && shootoutFighter(m, 2) != agent_id) return false;
     if (isEliminated(m, agent_id)) return true;
     m.eliminated.push_back(agent_id);
+    removeBody(agent_id);
     m.pending_events.push_back(
         MatchEventData{MatchEventKind::k_elimination, m.round_index, agent_id, 0, 0});
     return true;
