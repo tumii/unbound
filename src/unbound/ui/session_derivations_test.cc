@@ -53,7 +53,7 @@ TEST(ScoreRowsFromTest, RosterNameWinsOverBotNamingEvenWhenTheAgentIsAlsoInOther
     bot_shaped.spawn.suit_type = suit::SuitType::k_medium;
     std::vector<PlayerState> const others = {bot_shaped};
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, others, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, others, {}, {});
 
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].name, "Alice");
@@ -73,7 +73,7 @@ TEST(ScoreRowsFromTest, BotNamingFallsBackFromOthersToMemoryToAgentId) {
     std::vector<PlayerState> const others = {live_bot};
     std::unordered_map<std::uint64_t, suit::SuitType> const memory = {{3, suit::SuitType::k_heavy}};
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, others, memory);
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, others, memory, {});
 
     ASSERT_EQ(rows.size(), 3u);
     std::vector<std::string> names;
@@ -96,7 +96,7 @@ TEST(ScoreRowsFromTest, RowsAreOrderedByScoreDescending) {
         PlayerScore{.agent_id = 2, .score = 20},
     };
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {});
 
     ASSERT_EQ(rows.size(), 2u);
     EXPECT_EQ(rows[0].score, 20);
@@ -109,7 +109,7 @@ TEST(ScoreRowsFromTest, SpectatorRowsAreDropped) {
         PlayerScore{.agent_id = 2, .score = 1, .team_id = 1},
     };
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {});
 
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].score, 1);
@@ -123,7 +123,7 @@ TEST(ScoreRowsFromTest, ServerNameWinsOverARosterNameForTheSameId) {
     };
     std::vector<AgentIdentity> const roster = {AgentIdentity{.agent_id = 1, .name = "RosterName"}};
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, {}, {}, {});
 
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].name, "ServerName");
@@ -135,7 +135,7 @@ TEST(ScoreRowsFromTest, PresentIsCopiedFromPlayerScore) {
         PlayerScore{.agent_id = 2, .score = 5, .present = false},
     };
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {});
 
     ASSERT_EQ(rows.size(), 2u);
     bool found_present = false;

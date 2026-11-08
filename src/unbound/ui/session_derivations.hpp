@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -12,6 +13,7 @@
 #include "src/unbound/ui/feed_timing.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -60,11 +62,14 @@ struct ChatOverlayLine {
 ///   the caller's remembered suit for a bot no longer live (a killed-and-not-respawned bot has no
 ///   row in `others` this frame, so its name would otherwise fall through to "agent <id>"). A
 ///   row's name is `PlayerScore::name` when non-empty, else the chain above; `ScoreRow::present`
-///   is `PlayerScore::present`.
+///   is `PlayerScore::present`; `ScoreRow::line_position` is
+///   shootoutLinePosition(shootout_lines, the row's team_id, the row's agent_id), 0 for a row
+///   not in its team's line (and for every row when the lines are empty).
 [[nodiscard]] std::vector<ScoreRow> scoreRowsFrom(
     std::vector<PlayerScore> const& stats, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
-    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory);
+    std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines);
 
 /// \brief Chat overlay lines, oldest first (draw order), for every `chat` line whose age is not
 ///   yet fully faded: with `chat_input_open` true every line holds at alpha 1 regardless of age
