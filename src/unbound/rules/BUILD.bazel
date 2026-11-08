@@ -147,6 +147,21 @@ cc_library(
     ],
 )
 
+# Shootout's team duel from two lines: the first round's draw, the later rounds' line order, the
+# bout clock's armor drain, and the line/fighter/body-allowed queries over MatchState.
+cc_library(
+    name = "shootout",
+    srcs = ["shootout.cpp"],
+    hdrs = ["shootout.hpp"],
+    deps = [
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:match",
+        "//unbound/state:stats",
+    ],
+)
+
 # Whether the server refuses an agent a body now (a k_lives team out of lives), and its line.
 cc_library(
     name = "spawn_gate",
