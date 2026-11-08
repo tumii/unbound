@@ -20,6 +20,7 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/snapshot_baselines.hpp"
 #include "src/unbound/rules/match.hpp"
+#include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/server_command.hpp"
@@ -53,6 +54,7 @@
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -6104,6 +6106,295 @@ TEST(GameHostSmokeTest, DuelGoLiveWelcomesBothJoinersAndAJoinersFireEndsTheRound
     ASSERT_NE(round_end, a.match_events.end()) << "B's death never ended the round";
     EXPECT_EQ(round_end->winner_team, 1) << "the round must go to the shooter's team";
     EXPECT_EQ(round_end->subject_agent, a.agent_id);
+}
+
+// ============================================================================
+// Shootout through the host
+// ============================================================================
+
+ModeRules hostShootoutRules(std::uint32_t time_limit_s) {
+    ModeRules rules = rulesFor(ModeKind::k_shootout);
+    rules.warmup_s = 0;  // warmup holds until the humans ready
+    rules.time_limit_s = time_limit_s;
+    rules.intermission_s = 1;
+    return rules;
+}
+
+PlayerState const* bodyOf(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& p : world.agents) {
+        if (p.spawn.agent_id == id) return &p;
+    }
+    return nullptr;
+}
+
+std::optional<MatchEventData> firstEvent(std::vector<MatchEventData> const& events,
+                                         MatchEventKind kind) {
+    for (MatchEventData const& e : events) {
+        if (e.kind == kind) return e;
+    }
+    return std::nullopt;
+}
+
+// The ego (pre-composed body, so the first ladder entrant) and joiner A on team 1, joiner B
+// alone on team 2; every joiner spawned in warmup through its own spawn request.
+struct WireShootout {
+    GameMap map = makeFlatMap();
+    LoopbackLink link;
+    Channel& b_link = link.addClient();
+    GameHost host;
+    TestClient a{&link.client()};
+    TestClient b{&b_link};
+
+    explicit WireShootout(std::uint32_t time_limit_s, NanosecondI64 factory_hold = 0 * ns)
+        : host(
+              map,
+              [] {
+                  WorldState w;
+                  w.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+                  return w;
+              }(),
+              &link.server(),
+              [factory_hold](Loadout const& loadout, double x, double y) {
+                  PlayerState p = makeAgent(x, y, 0, loadout.suit);
+                  p.spawn.loadout.weapons = loadout.weapons;
+                  p.live.vitals.spawn_hold_remaining_ns = factory_hold;
+                  return p;
+              },
+              256, 5) {
+        host.setModeRules(hostShootoutRules(time_limit_s));
+        EXPECT_TRUE(host.requestLocalTeam(1));
+        a.agent_id =
+            handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_light, 1, &a.stream);
+        b.agent_id =
+            handshakeOn(host, link, *b.link, nullptr, suit::SuitType::k_light, 2, &b.stream);
+    }
+    void tick() { tickHost(host, link, {&a, &b}); }
+    [[nodiscard]] std::uint64_t fighter(std::uint8_t team) const {
+        return shootoutFighter(host.match(), team).value_or(k_unspawned_agent_id);
+    }
+    [[nodiscard]] std::uint64_t teamMateOf(std::uint64_t id) const {
+        return id == k_ego_agent_id ? a.agent_id : k_ego_agent_id;
+    }
+    void kill(std::uint64_t id) {
+        if (id == k_ego_agent_id) {
+            EXPECT_TRUE(host.killLocal());
+        } else {
+            a.stream.send(encodeSuicideRequest());
+        }
+    }
+    // Readies everyone and ticks to the go-live tick; false when it never comes.
+    bool goLive() {
+        host.forceReady(k_ego_agent_id);
+        for (int t = 0; t < 1000; ++t) {
+            tick();
+            if (host.match().phase == MatchPhase::k_live) return true;
+        }
+        return false;
+    }
+};
+
+void expectFreshFighterBody(WorldState const& world, std::uint64_t id) {
+    PlayerState const* p = bodyOf(world, id);
+    ASSERT_NE(p, nullptr) << "fighter " << id << " has a body";
+    EXPECT_FALSE(p->spawn.hold_until_release);
+    EXPECT_EQ(p->live.vitals.armor, suit::describe(p->spawn.suit_type).armor);
+}
+
+// Smoke: going live, a replacement mid-round, the round end and the next round's fresh bodies,
+// all through the host's own tick.
+TEST(GameHostShootoutTest, FightersStandFreshAtEachRoundAndAReplacementLeavesTheSurvivorAlone) {
+    WireShootout s(1);
+    ASSERT_NE(s.a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(s.b.agent_id, k_unspawned_agent_id);
+    s.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    s.tick();
+    ASSERT_EQ(s.host.match().phase, MatchPhase::k_warmup);
+    std::size_t const b_welcomes = s.b.welcomes.size();
+
+    // 1. Going live: exactly the two fighters stand, fresh and unheld.
+    ASSERT_TRUE(s.goLive());
+    std::uint64_t const first = s.fighter(1);
+    ASSERT_TRUE(first == k_ego_agent_id || first == s.a.agent_id);
+    ASSERT_EQ(s.fighter(2), s.b.agent_id);
+    EXPECT_EQ(s.host.state().agents.size(), 2u);
+    expectFreshFighterBody(s.host.state(), first);
+    expectFreshFighterBody(s.host.state(), s.b.agent_id);
+    for (int t = 0; t < 5; ++t) s.tick();
+    EXPECT_GT(s.b.welcomes.size(), b_welcomes) << "B got a body at go-live";
+
+    // 2. Let the bout clock drain B, then team 1's fighter falls and its mate replaces it.
+    std::int32_t const b_full = suit::describe(suit::SuitType::k_light).armor;
+    for (int t = 0; t < 2000 && bodyOf(s.host.state(), s.b.agent_id) != nullptr &&
+                    bodyOf(s.host.state(), s.b.agent_id)->live.vitals.armor == b_full;
+         ++t) {
+        s.tick();
+    }
+    ASSERT_NE(bodyOf(s.host.state(), s.b.agent_id), nullptr);
+    ASSERT_LT(bodyOf(s.host.state(), s.b.agent_id)->live.vitals.armor, b_full);
+    ASSERT_EQ(s.fighter(1), first);
+    std::uint64_t const second = s.teamMateOf(first);
+    std::size_t const a_welcomes = s.a.welcomes.size();
+    s.kill(first);
+    PlayerState b_before = *bodyOf(s.host.state(), s.b.agent_id);
+    for (int t = 0; t < 50 && hasAgent(s.host.state(), first); ++t) {
+        b_before = *bodyOf(s.host.state(), s.b.agent_id);
+        s.tick();
+    }
+    ASSERT_FALSE(hasAgent(s.host.state(), first));
+    for (int t = 0; t < 10 && !hasAgent(s.host.state(), second); ++t) s.tick();
+    ASSERT_EQ(s.fighter(1), second);
+    PlayerState const* replacement = bodyOf(s.host.state(), second);
+    ASSERT_NE(replacement, nullptr) << "the replacement fighter gets a body";
+    EXPECT_FALSE(replacement->spawn.hold_until_release);
+    PlayerState const* b_after = bodyOf(s.host.state(), s.b.agent_id);
+    ASSERT_NE(b_after, nullptr);
+    EXPECT_EQ(b_after->live.vitals.armor, b_before.live.vitals.armor)
+        << "the survivor is not healed";
+    EXPECT_QUANTITY_EQ(b_after->live.body.position.x, b_before.live.body.position.x);
+    EXPECT_QUANTITY_EQ(b_after->live.body.position.z, b_before.live.body.position.z);
+    if (second == s.a.agent_id) {
+        for (int t = 0; t < 5; ++t) s.tick();
+        EXPECT_GT(s.a.welcomes.size(), a_welcomes) << "A got a body, so a k_welcome";
+    }
+
+    // 3. Team 1's last fighter falls: the round goes to team 2.
+    s.kill(second);
+    std::optional<MatchEventData> round_end;
+    for (int t = 0; t < 50 && !round_end; ++t) {
+        s.tick();
+        round_end = firstEvent(s.host.matchEvents(), MatchEventKind::k_round_end);
+    }
+    ASSERT_TRUE(round_end.has_value());
+    EXPECT_EQ(round_end->winner_team, 2);
+    ASSERT_EQ(s.host.match().phase, MatchPhase::k_intermission);
+
+    // 4. Through the intermission: B opens the next round in a fresh, full body.
+    for (int t = 0; t < 1000 && s.host.match().phase != MatchPhase::k_live; ++t) s.tick();
+    ASSERT_EQ(s.host.match().phase, MatchPhase::k_live);
+    ASSERT_EQ(s.fighter(2), s.b.agent_id);
+    expectFreshFighterBody(s.host.state(), s.b.agent_id);
+    expectFreshFighterBody(s.host.state(), s.fighter(1));
+    EXPECT_EQ(s.host.state().agents.size(), 2u);
+}
+
+// The fighter spawn uses the factory's timed hold, never hold_until_release: at go-live and for
+// a mid-round replacement.
+TEST(GameHostShootoutTest, AFreshFighterBodyIsInTheSpawnFactorysTimedHold) {
+    WireShootout s(0, 250'000'000 * ns);
+    ASSERT_NE(s.b.agent_id, k_unspawned_agent_id);
+    s.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    ASSERT_TRUE(s.goLive());
+    for (std::uint64_t const id : {s.fighter(1), s.fighter(2)}) {
+        PlayerState const* p = bodyOf(s.host.state(), id);
+        ASSERT_NE(p, nullptr);
+        EXPECT_GT(toNanos(p->live.vitals.spawn_hold_remaining_ns), 0) << "fighter " << id;
+        EXPECT_FALSE(p->spawn.hold_until_release);
+    }
+    std::uint64_t const first = s.fighter(1);
+    std::uint64_t const second = s.teamMateOf(first);
+    for (int t = 0; t < 100; ++t) s.tick();  // the go-live hold runs out
+    s.kill(first);
+    for (int t = 0; t < 60 && !hasAgent(s.host.state(), second); ++t) s.tick();
+    PlayerState const* p = bodyOf(s.host.state(), second);
+    ASSERT_NE(p, nullptr) << "the replacement fighter gets a body";
+    EXPECT_GT(toNanos(p->live.vitals.spawn_hold_remaining_ns), 0);
+    EXPECT_FALSE(p->spawn.hold_until_release);
+}
+
+// A joiner's first spawn while the shootout is live gives it an id, its team and a ladder place,
+// but no body: it waits for its turn.
+TEST(GameHostShootoutTest, AJoinersFirstSpawnInLiveGetsAnIdButNoBody) {
+    WireShootout s(0);
+    ASSERT_NE(s.b.agent_id, k_unspawned_agent_id);
+    s.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    ASSERT_TRUE(s.goLive());
+    TestClient late{&s.link.addClient()};
+    late.agent_id =
+        handshakeOn(s.host, s.link, *late.link, nullptr, suit::SuitType::k_light, 1, &late.stream);
+    ASSERT_NE(late.agent_id, k_unspawned_agent_id) << "a k_welcome carried its new id";
+    ASSERT_EQ(s.host.match().phase, MatchPhase::k_live);
+    EXPECT_FALSE(hasAgent(s.host.state(), late.agent_id));
+    ASSERT_TRUE(s.host.match().teams.contains(late.agent_id));
+    EXPECT_EQ(s.host.match().teams.at(late.agent_id), 1);
+    std::vector<std::uint64_t> const& q = s.host.match().queue;
+    EXPECT_NE(std::find(q.begin(), q.end(), late.agent_id), q.end());
+}
+
+TEST(GameHostShootoutTest, AJoinersFirstSpawnInWarmupGetsABody) {
+    WireShootout s(0);
+    ASSERT_EQ(s.host.match().phase, MatchPhase::k_warmup);
+    TestClient late{&s.link.addClient()};
+    late.agent_id =
+        handshakeOn(s.host, s.link, *late.link, nullptr, suit::SuitType::k_light, 1, &late.stream);
+    ASSERT_NE(late.agent_id, k_unspawned_agent_id);
+    EXPECT_TRUE(hasAgent(s.host.state(), late.agent_id));
+}
+
+// The ego never asks for a spawn (its body is pre-composed and respawnLocal is never called),
+// so whenever it is called up it is skipped: eliminated with no killer and its body removed.
+TEST(GameHostShootoutTest, AFighterWithoutASpawnRequestIsSkippedAndLosesItsBody) {
+    WireShootout s(0);
+    ASSERT_NE(s.b.agent_id, k_unspawned_agent_id);
+    ASSERT_TRUE(hasAgent(s.host.state(), k_ego_agent_id)) << "setup: the warmup body";
+    s.host.forceReady(k_ego_agent_id);
+    bool a_killed = false;
+    bool ego_called = false;
+    for (int t = 0; t < 2000 && !ego_called; ++t) {
+        s.tick();
+        for (MatchEventData const& e : s.host.matchEvents()) {
+            if (e.kind == MatchEventKind::k_up_next && e.subject_agent == k_ego_agent_id &&
+                s.host.match().phase == MatchPhase::k_live) {
+                ego_called = true;
+            }
+        }
+        if (!ego_called && !a_killed && s.host.match().phase == MatchPhase::k_live &&
+            s.fighter(1) == s.a.agent_id) {
+            s.kill(s.a.agent_id);
+            a_killed = true;
+        }
+    }
+    ASSERT_TRUE(ego_called);
+
+    s.tick();
+    std::vector<MatchEventData> const& events = s.host.matchEvents();
+    auto const elim = std::find_if(events.begin(), events.end(), [](MatchEventData const& e) {
+        return e.kind == MatchEventKind::k_elimination && e.subject_agent == k_ego_agent_id;
+    });
+    ASSERT_NE(elim, events.end());
+    EXPECT_EQ(elim->other_agent, 0u);
+    auto const after = std::find_if(elim, events.end(), [](MatchEventData const& e) {
+        return e.kind == MatchEventKind::k_up_next || e.kind == MatchEventKind::k_round_end;
+    });
+    ASSERT_NE(after, events.end());
+    if (after->kind == MatchEventKind::k_up_next) {
+        EXPECT_EQ(after->subject_agent, s.a.agent_id);
+    } else {
+        EXPECT_TRUE(a_killed) << "the round ends only when A already fell";
+    }
+    EXPECT_FALSE(hasAgent(s.host.state(), k_ego_agent_id));
+}
+
+TEST(GameHostShootoutTest, AFrontEntrantsSpectateRequestIsAPlainSpectate) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(hostShootoutRules(0));
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    TestClient a{&link.client()};
+    a.agent_id = handshakeOn(host, link, *a.link, nullptr, suit::SuitType::k_light, 2, &a.stream);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    tickHost(host, link, {&a});
+    ASSERT_EQ(host.match().phase, MatchPhase::k_warmup);
+    ASSERT_GE(host.match().queue.size(), 2u);
+    ASSERT_TRUE(host.match().queue[0] == a.agent_id || host.match().queue[1] == a.agent_id)
+        << "setup: A is among the front two ladder entrants";
+
+    sendTeamRequest(a, TeamRequestKind::k_spectate, 0);
+    for (int t = 0; t < 20; ++t) tickHost(host, link, {&a});
+    EXPECT_EQ(host.match().teams.at(a.agent_id), k_spectator_team);
+    EXPECT_FALSE(clientHeard(a, std::string(k_forfeit_refused_line)));
 }
 
 }  // namespace

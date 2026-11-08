@@ -130,10 +130,12 @@ struct ForceReady {};
 ///   record, or refused).
 /// \detail Accepted iff rules.kind == k_shootout, phase live and agent_id is shootoutFighter of
 ///   some team. Then, unless agent_id is already in `eliminated` (a repeated SkipFighter, or a
-///   fighter a death already eliminated: accepted with no change), agent_id is appended to
-///   `eliminated` and a k_elimination (subject agent_id, other 0, winner_team 0, the current round
-///   index) goes to pending_events, so the next stepMatch moves that team's line on (or ends the
-///   round). Refused: accepted false, next == prev, no edits.
+///   fighter a death already eliminated: accepted with no change, no edit), agent_id is appended
+///   to `eliminated`, one RemoveBody{agent_id} edit is emitted (a body it still holds, e.g. from
+///   warmup, leaves the world; no body: a no-op on apply), and a k_elimination (subject agent_id,
+///   other 0, winner_team 0, the current round index) goes to pending_events, so the next
+///   stepMatch moves that team's line on (or ends the round). Refused: accepted false,
+///   next == prev, no edits.
 struct SkipFighter {
     std::uint64_t agent_id = 0;
 };
