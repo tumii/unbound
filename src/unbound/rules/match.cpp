@@ -16,6 +16,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/round_roster.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/flag.hpp"
@@ -477,6 +478,8 @@ void MatchCall::advanceShootout() {
         std::uint8_t winner_team = 0;
         if (up[1]) winner_team = 1;
         if (up[2]) winner_team = 2;
+        m.shootout_fighters[1] = up[1];
+        m.shootout_fighters[2] = up[2];
         finishRound(std::nullopt, winner_team);
         return;
     }
@@ -1219,7 +1222,7 @@ bool isEliminated(MatchState const& match, std::uint64_t agent_id) {
 bool roundBased(MatchState const& match) { return match.rules.life == LifeKind::k_round_based; }
 
 bool ladderRounds(MatchState const& match) {
-    return roundBased(match) && match.rules.kind != ModeKind::k_shootout;
+    return usesLadder(match.rules.kind, match.rules.life);
 }
 
 std::optional<std::uint8_t> sliceWarsFront(MatchState const& match) {
