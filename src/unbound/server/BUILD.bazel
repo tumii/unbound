@@ -318,8 +318,10 @@ cc_test(
     srcs = ["game_host_test.cc"],
     deps = [
         ":game_host",
+        "//unbound/test_support:quantity_matchers",
         ":server_command",
         "//src/unbound/rules:match",
+        "//src/unbound/rules:shootout",
         "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/client:game_client",
