@@ -2651,6 +2651,7 @@ struct TestClient {
     std::vector<ChatLine> chat;
     std::vector<MatchEventData> match_events;
     std::optional<MatchStateData> match_state;     // newest k_match_state broadcast
+    std::vector<std::int64_t> match_state_at;      // now_ticks at every k_match_state
     std::vector<MatchSummary> summaries;           // every k_match_summary received
     std::vector<std::vector<std::byte>> welcomes;  // every k_welcome received, raw
 };
@@ -2686,6 +2687,7 @@ void pumpClient(TestClient& client) {
                 break;
             case MessageType::k_match_state:
                 client.match_state = decodeMatchState(dg);
+                client.match_state_at.push_back(client.now_ticks);
                 break;
             case MessageType::k_match_summary:
                 client.summaries.push_back(decodeMatchSummary(dg));
@@ -6395,6 +6397,70 @@ TEST(GameHostShootoutTest, AFrontEntrantsSpectateRequestIsAPlainSpectate) {
     for (int t = 0; t < 20; ++t) tickHost(host, link, {&a});
     EXPECT_EQ(host.match().teams.at(a.agent_id), k_spectator_team);
     EXPECT_FALSE(clientHeard(a, std::string(k_forfeit_refused_line)));
+}
+
+// --- Shootout lines on k_match_state ------------------------------------------
+
+// Smoke (rules -> server -> wire -> decode): a fighter's death changes the shown lines, and the
+// k_match_state carrying the replacement at the front reaches the joiners at once, ahead of the
+// cadence re-broadcast.
+TEST(GameHostShootoutTest, AReplacementReachesTheJoinersOnKMatchStateAtOnce) {
+    WireShootout s(0);
+    ASSERT_NE(s.a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(s.b.agent_id, k_unspawned_agent_id);
+    s.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    ASSERT_TRUE(s.goLive());
+    for (int t = 0; t < 100; ++t) s.tick();  // the go-live hold runs out
+    std::uint64_t const first = s.fighter(1);
+    std::uint64_t const second = s.teamMateOf(first);
+    ASSERT_TRUE(s.a.match_state.has_value());
+    ASSERT_FALSE(s.a.match_state->shootout_lines[1].empty());
+    ASSERT_EQ(s.a.match_state->shootout_lines[1].front(), first);
+
+    s.kill(first);
+    for (int t = 0; t < 100 && s.fighter(1) != second; ++t) s.tick();
+    ASSERT_EQ(s.fighter(1), second) << "setup: the mate is called up";
+    std::int64_t const changed_at = s.a.now_ticks;
+    s.tick();  // the next tick: the send of the changing tick is delivered by now
+    ASSERT_FALSE(s.a.match_state_at.empty());
+    std::int64_t const last = s.a.match_state_at.back();
+    EXPECT_GE(last, changed_at - 1) << "no k_match_state since the line changed";
+    std::int64_t previous = -1;
+    for (std::int64_t const at : s.a.match_state_at) {
+        if (at < changed_at - 1) previous = at;
+    }
+    ASSERT_GE(previous, 0) << "setup: an earlier k_match_state arrived";
+    EXPECT_LT(last - previous, static_cast<std::int64_t>(k_roster_rebroadcast_ticks))
+        << "the update waited for the cadence";
+    ASSERT_FALSE(s.a.match_state->shootout_lines[1].empty());
+    EXPECT_EQ(s.a.match_state->shootout_lines[1].front(), second);
+    ASSERT_TRUE(s.b.match_state.has_value());
+    EXPECT_EQ(s.b.match_state->shootout_lines, s.a.match_state->shootout_lines)
+        << "every joiner gets the same broadcast";
+}
+
+// Outside shootout the lines are always empty, so k_match_state keeps to its cadence.
+TEST(GameHostTest, InTdmNoKMatchStateArrivesBetweenCadenceSends) {
+    WireShootout s(0);
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 0;
+    s.host.setModeRules(rules);
+    for (int t = 0; t < 300; ++t) s.tick();
+    MatchPhase const phase = s.host.match().phase;
+    std::size_t const from = s.a.match_state_at.size();
+    constexpr int k_window = 4 * static_cast<int>(k_roster_rebroadcast_ticks);
+    for (int t = 0; t < k_window; ++t) {
+        s.tick();
+        ASSERT_EQ(s.host.match().phase, phase) << "setup: no phase flip in the window";
+    }
+    std::vector<std::int64_t> const at(
+        s.a.match_state_at.begin() + static_cast<std::ptrdiff_t>(from), s.a.match_state_at.end());
+    ASSERT_GE(at.size(), 2u) << "setup: the cadence sends arrive";
+    for (std::size_t i = 1; i < at.size(); ++i) {
+        EXPECT_GE(at[i] - at[i - 1], static_cast<std::int64_t>(k_roster_rebroadcast_ticks) - 1)
+            << "an extra k_match_state between cadence sends";
+    }
+    for (auto const& line : s.a.match_state->shootout_lines) EXPECT_TRUE(line.empty());
 }
 
 }  // namespace

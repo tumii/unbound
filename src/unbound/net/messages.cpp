@@ -924,6 +924,12 @@ std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
     for (std::uint8_t const population : state.team_population) {
         payload.push_back(static_cast<std::byte>(population));
     }
+    for (std::size_t team = 1; team <= k_max_teams; ++team) {
+        std::vector<std::uint64_t> const& line = state.shootout_lines[team];
+        std::size_t const shown = std::min<std::size_t>(line.size(), 255);
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(shown)));
+        for (std::size_t i = 0; i < shown; ++i) putU64le(payload, line[i]);
+    }
     return withType(MessageType::k_match_state, std::move(payload));
 }
 
@@ -967,6 +973,13 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
             throw std::runtime_error("net message: invalid suit cap");
     }
     for (std::uint8_t& population : state.team_population) population = u8();
+    for (std::size_t team = 1; team <= k_max_teams; ++team) {
+        std::uint8_t const shown = u8();
+        state.shootout_lines[team].reserve(shown);
+        for (std::uint8_t i = 0; i < shown; ++i) {
+            state.shootout_lines[team].push_back(getU64le(datagram, &pos));
+        }
+    }
     return state;
 }
 

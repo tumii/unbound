@@ -6435,5 +6435,47 @@ TEST(GameServerShootoutTest, TheNextRoundOpensWithTheTeammateOfTheWinningFighter
     EXPECT_EQ(f.fighter(2), mate) << "worst k/d first";
 }
 
+// --- shootoutShownLines and matchStateData ------------------------------------
+
+TEST(GameServerShootoutTest, MatchStateDataCarriesTheShownLinesInLive) {
+    ServerShootout f(serverShootoutRules(0, 600), true);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    auto const lines = f.server.shootoutShownLines();
+    EXPECT_EQ(f.server.matchStateData().shootout_lines, lines);
+    for (std::uint8_t const t : {std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_EQ(lines[t], shootoutLine(f.server.match(), t)) << "team " << int{t};
+        ASSERT_FALSE(lines[t].empty());
+        EXPECT_EQ(lines[t].front(), f.fighter(t));
+    }
+    EXPECT_TRUE(lines[0].empty());
+    for (std::size_t t = 3; t < lines.size(); ++t) EXPECT_TRUE(lines[t].empty());
+}
+
+TEST(GameServerShootoutTest, MatchStateDataCarriesTheShownLinesInTheIntermission) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    ASSERT_TRUE(f.server.killAgent(f.b1));
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_intermission, 10));
+    ASSERT_FALSE(f.server.match().match_over);
+    auto const lines = f.server.shootoutShownLines();
+    EXPECT_EQ(f.server.matchStateData().shootout_lines, lines);
+    EXPECT_FALSE(lines[1].empty());
+    EXPECT_EQ(lines[2], (std::vector<std::uint64_t>{f.b1})) << "the eliminated member is shown";
+}
+
+TEST(GameServerShootoutTest, InDuelEveryShownLineIsEmpty) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(5));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    for (std::uint64_t const id : {a, b}) server.joinQueue(id);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    for (auto const& line : server.shootoutShownLines()) EXPECT_TRUE(line.empty());
+    for (auto const& line : server.matchStateData().shootout_lines) EXPECT_TRUE(line.empty());
+}
+
 }  // namespace
 }  // namespace unbound

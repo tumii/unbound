@@ -180,7 +180,17 @@ MatchStateData GameServer::matchStateData() const {
         data.team_population[team] = static_cast<std::uint8_t>(std::min<std::size_t>(
             ::unbound::teamPopulation(m_match, m_world, static_cast<std::uint8_t>(team)), 255));
     }
+    data.shootout_lines = shootoutShownLines();
     return data;
+}
+
+std::array<std::vector<std::uint64_t>, k_max_teams + 1> GameServer::shootoutShownLines() const {
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> lines;
+    for (std::size_t team = 1; team <= k_max_teams; ++team) {
+        lines[team] = ::unbound::shootoutShownLine(m_match, m_match_stats.match.base,
+                                                   static_cast<std::uint8_t>(team));
+    }
+    return lines;
 }
 
 std::uint64_t GameServer::addDeployable(DeployableState state) {

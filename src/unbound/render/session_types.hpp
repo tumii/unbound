@@ -106,6 +106,9 @@ struct MatchViewState {
     // GameServer::zoneOwners() (see MatchStateData::zone_owners): empty before the first
     // announcement (read as "authored owners", correct for every non-slice-wars mode).
     std::vector<std::uint8_t> zone_owners;
+    // as announced (MatchStateData::shootout_lines): per team id the shootout line players are
+    // shown, front first; empty outside shootout and before the first announcement.
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> shootout_lines{};
     std::vector<MatchEventTag> events;  // recent announcements, oldest first
     std::uint64_t local_agent_id = 0;
     std::uint8_t local_team = 0;

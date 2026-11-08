@@ -13,6 +13,7 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -1267,6 +1268,16 @@ TEST(RecordingTimeOfTickTest, ProbesStayWithinTheStatedBound) {
         (void)timeOf(linearTick(at(k_rt_start + (i * k_grid))), counting);
         EXPECT_LE(calls, bound) << i;
     }
+}
+
+TEST(MakeMatchViewTest, CopiesTheShootoutLines) {
+    MatchStateData state;
+    state.shootout_lines[1] = {11, 12};
+    state.shootout_lines[2] = {21};
+    MatchViewState const view = makeMatchView(state, 0, 11, 1, {});
+    EXPECT_EQ(view.shootout_lines, state.shootout_lines);
+    MatchViewState const empty = makeMatchView(MatchStateData{}, 0, 11, 1, {});
+    for (auto const& line : empty.shootout_lines) EXPECT_TRUE(line.empty());
 }
 
 }  // namespace
