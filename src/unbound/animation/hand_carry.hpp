@@ -54,6 +54,30 @@ inline constexpr double k_hand_carry_lateral_mm = -100.0;
 /// \pre as `heldHandSlot`; `presentation.previous_slot < k_inventory_slot_count`.
 [[nodiscard]] bool drawnFromCarry(PlayerState const& state, AgentPresentation const& presentation);
 
+/// \brief The kept hand gun being put away from the carry: engaged iff `!speedLanceOut(state)`,
+///   `presentation.previous_slot != current`, `robotCarried(suit, weapons, previous_slot)`,
+///   `presentation.hand_slot` engaged, numbered (`k_weapon_1..4`), `isHandSlot`, and
+///   `*presentation.hand_slot != current`; then `*presentation.hand_slot`.
+/// \detail Engaged from the switch tick of a robot-carried -> in-hand switch to a slot other than
+///   the kept gun (the melee slot included) until the next slot change, whatever the time (callers
+///   gate on `handPutAwayProgress < 1`). `nullopt` for a switch back to the kept gun
+///   (`drawnFromCarry`), for a switch between robot-carried slots (the gun stays carried), for
+///   every switch that starts from an in-hand slot, with the hand slot the melee slot, with the
+///   lance out, with a recorded hand slot that is now robot-carried or empty under the loadout, and
+///   for the presentation of an agent that never switched. Never equal to `carriedHandSlot` or to
+///   the current slot. Pure.
+/// \pre as `heldHandSlot`; `presentation.previous_slot < k_inventory_slot_count`.
+[[nodiscard]] std::optional<InventorySlot> carryPutAwaySlot(PlayerState const& state,
+                                                            AgentPresentation const& presentation);
+
+/// \brief The hand-held put-away's progress at `now`: 1 when `state.live.slots.switched_at` is
+///   empty, else `clamp((now - switched_at) / suit::describe(suit).slot_switch_duration, 0, 1)`.
+/// \detail The clock of every hand gun's put-away, whatever slot is drawn and whatever slot was
+///   left: a tube gun's (`tubeOutgoingProgress` returns this), a side arm's from the carry.
+///   Monotonically non-decreasing in `now`; 0 at `now == switched_at`. Pure.
+/// \pre `now >= *state.live.slots.switched_at` when set.
+[[nodiscard]] double handPutAwayProgress(PlayerState const& state, TickPoint now);
+
 /// \brief The carry box of the hand gun in `slot` for `aim`, on the body moved by `motion`.
 /// \pre `aim.frame` unit; `slot` numbered (`k_weapon_1..4`) and `isHandSlot`; every field of
 ///   `motion` finite.

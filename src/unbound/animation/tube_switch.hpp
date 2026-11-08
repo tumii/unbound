@@ -109,7 +109,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   empty, else `clamp((now - switched_at) / D, 0, 1)` with `D =
 ///   suit::describe(suit).slot_switch_duration` (a tube-stowed gun's put-away always runs on the
 ///   suit's duration, whatever slot is drawn). Equals `slotStowProgress(state, presentation, now)`
-///   whenever the previous slot is tube-stowed. Pure.
+///   whenever the previous slot is tube-stowed. Equals `handPutAwayProgress(state, now)`
+///   (hand_carry.hpp). Pure.
 /// \pre `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] double tubeOutgoingProgress(PlayerState const& state, TickPoint now);
 
