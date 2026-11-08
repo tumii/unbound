@@ -889,6 +889,10 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 - P-MOD-63 Shootout strip width at both resolutions: setup as P-MOD-62, three players on one team with 32-character `player_name`s; run the host at 1280x720, then at 1920x1080.
   - Correct: in the intermission that team's row ("CORE: <32 chars> > <32 chars> > <32 chars>") stays inside the window with margin, centred under the score element, overlapping neither the top-left fps/chat nor the top-right panel column.
   - Wrong: the row clipped at a window edge; the strip covering the score element.
+- P-MOD-64 Shootout losers stay bodiless in the intermission: `./play --host` on `drop`, server config `game_mode = shootout`, `intermission_s = 8`; one joiner on the other team, one player per team; both `/ready`.
+  - Kill the enemy fighter. Correct: through the 8 s intermission the dead player stays bodiless, gets no spawn orb and its client shows no "spawning" text; at the ROUND banner both players stand fresh in spawn orbs. Wrong: the dead player appears in a body during the intermission.
+  - Both players die in the same moment (both grenades, or both drained to 0 with `time_limit_s = 5`). Correct: neither has a body in the intermission.
+  - In warmup the spectate button reads "spectate" for both players, and pressing it moves the player to spectators. Wrong: it reads "forfeit".
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
