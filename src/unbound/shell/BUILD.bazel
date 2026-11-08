@@ -621,6 +621,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/state:agent",
         "//unbound/state:rules",
+        "//unbound/game:match_phase",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
