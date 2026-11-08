@@ -17,7 +17,8 @@ namespace unbound {
 
 /// \brief The spawn decision the ladder's promotion leaves to the client (ui/duel_spawn.hpp),
 ///   from the state each session thread holds: `{round-based life of state.mode, local_team,
-///   has_body, state.phase, state.round_index, has_confirmed_spawn}`.
+///   has_body, state.phase, state.round_index, has_confirmed_spawn,
+///   shootoutRoundRunning(state.mode, state.phase)}`.
 /// \detail `has_confirmed_spawn` is whether the join funnel has ever produced a real spawn this
 ///   session (see DuelSpawnState): whether the caller holds a funnel-confirmed spawn to replay,
 ///   not just any default. "Round-based" is `rulesFor(state.mode).life == LifeKind::k_round_based`.

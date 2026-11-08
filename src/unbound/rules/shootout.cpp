@@ -7,6 +7,7 @@
 
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/round_roster.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -154,10 +155,8 @@ std::optional<std::uint64_t> shootoutFighter(MatchState const& match, std::uint8
 }
 
 bool shootoutBodyAllowed(MatchState const& match, std::uint64_t agent_id) {
-    if (match.rules.kind != ModeKind::k_shootout || match.phase == MatchPhase::k_warmup) {
-        return true;
-    }
-    return shootoutFighter(match, 1) == agent_id || shootoutFighter(match, 2) == agent_id;
+    return !shootoutRoundRunning(match.rules.kind, match.phase) ||
+           shootoutFighter(match, 1) == agent_id || shootoutFighter(match, 2) == agent_id;
 }
 
 }  // namespace unbound

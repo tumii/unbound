@@ -394,6 +394,22 @@ TEST(JoinFlowTest, NobodyIsADuelistInAModeThatIsNotRoundBased) {
     EXPECT_EQ(spectateActionWord(m), "spectate");
 }
 
+TEST(JoinFlowTest, NobodyIsADuelistInShootoutAndTheButtonSpectates) {
+    MatchViewState m = duelView({4, 6, 8}, 4);
+    m.mode = ModeKind::k_shootout;
+    for (std::uint64_t const local : {std::uint64_t{4}, std::uint64_t{6}, std::uint64_t{8}}) {
+        m.local_agent_id = local;
+        EXPECT_FALSE(isLocalDuelist(m)) << local;
+        EXPECT_EQ(spectateActionWord(m), "spectate") << local;
+    }
+}
+
+TEST(JoinFlowTest, TheSecondOfTwoSliceWarsEntrantsIsADuelist) {
+    MatchViewState m = duelView({4, 6}, 6);
+    m.mode = ModeKind::k_slice_wars;
+    EXPECT_TRUE(isLocalDuelist(m));
+}
+
 TEST(JoinFlowTest, AShortLadderStillSlotsItsEntrants) {
     MatchViewState const m = duelView({4}, 4);
     EXPECT_TRUE(isLocalDuelist(m));

@@ -1347,6 +1347,7 @@ TEST_F(FunnelTest, ADuelistsForfeitClosesTheTeamPanelAndStaysOnTheScreen) {
     walkToSpawnStep();
     m_funnel.team_panel_open = true;
     auto view = freshView();
+    view->match.mode = ModeKind::k_duel;
     view->match.round_based = true;
     view->match.team_count = 2;
     view->match.local_agent_id = 7;
