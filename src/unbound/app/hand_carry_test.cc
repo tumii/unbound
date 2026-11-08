@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/grip_point.hpp"
@@ -350,18 +351,35 @@ TEST(DrawnFromCarryTest, IsFalseForOtherSwitchesTheMeleeSlotTheDefaultAndTheLanc
 TEST(HandCarryPoseTest, WithTheZeroMotionIsTheSameForEveryPitchOfOneHeading) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = loadoutOf(suit);
+        PlayerState state = stateOf(suit, weapons, Slot::k_arm);
+        for (Slot const x : handSlots(suit, weapons)) {
+            for (std::uint16_t const quantum : {std::uint16_t{0}, std::uint16_t{22'756}}) {
+                // The view yaw on the heading (a whole quantum, so the steep band's heading is the
+                // same as the level one's), so weaponAim's steep band keeps the heading.
+                state.live.look.view_yaw = quantum;
+                double const yaw = yawFromQuantum(quantum) / k_deg;
+                WeaponBoxPose const level = handCarryPose(state, aimOf(state, yaw, 0.0), x);
+                for (double const pitch : {-89.0, -60.0, 30.0, 89.0}) {
+                    SCOPED_TRACE(nameOf(suit) + " pitch " + std::to_string(pitch));
+                    expectBoxNear(level, handCarryPose(state, aimOf(state, yaw, pitch), x));
+                }
+            }
+        }
+    }
+}
+
+TEST(HandCarryPoseTest, DoesNotReadTheAimTarget) {
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = loadoutOf(suit);
         PlayerState const state = stateOf(suit, weapons, Slot::k_arm);
         for (Slot const x : handSlots(suit, weapons)) {
-            for (double const yaw : {0.0, 125.0}) {
-                // One target (the level look's); only the frame's pitch changes.
-                WeaponAim const level_aim = aimOf(state, yaw, 0.0);
-                WeaponBoxPose const level = handCarryPose(state, level_aim, x);
-                for (double const pitch : {-89.0, 89.0}) {
-                    SCOPED_TRACE(nameOf(suit) + " pitch " + std::to_string(pitch));
-                    WeaponAim const pitched{aimDirFromYawPitch(yaw * k_deg, pitch * k_deg),
-                                            level_aim.target};
-                    expectBoxNear(level, handCarryPose(state, pitched, x));
-                }
+            for (double const pitch : {-30.0, 0.0, 45.0}) {
+                SCOPED_TRACE(nameOf(suit) + " pitch " + std::to_string(pitch));
+                Vec3<double> const frame = aimDirFromYawPitch(70.0 * k_deg, pitch * k_deg);
+                WeaponAim const near{frame, eyePoint(state) + frame * (2'000.0 * mm)};
+                WeaponAim const far{
+                    frame, eyePoint(state) + Vec3<double>{0.0, -0.8, 0.6} * (25'000.0 * mm)};
+                EXPECT_TRUE(sameBox(handCarryPose(state, near, x), handCarryPose(state, far, x)));
             }
         }
     }
@@ -869,6 +887,105 @@ TEST(HumanArmPosesCarryTest, TheLeftHandBlendsOffTheLoweringGunsOwnSettledLeft) 
                         humanArmPoses(a.state, aim, at(t), {}, meleeHanded(a.presentation));
                     EXPECT_EQ(done.left.hold, rules.left.hold);
                     expectVecNear(palmCenter(suit, rules.left), palmCenter(suit, done.left), k_tol);
+                }
+            }
+        }
+    }
+}
+
+// The right arm the Carry rule gives while lowering, built from the header's pieces: `k_grip` on
+// `grip(C.box, w_x, right)` with the elbow hint `hint`, solved as `solvedHoldArms` solves it.
+HumanArmPose carryRightArm(Agent const& a, WeaponAim const& aim, TickPoint now, Slot x,
+                           Vec3<double> const& hint) {
+    std::optional<HandCarryBox> const c = handCarryBox(a.state, aim, now, {}, a.presentation);
+    EXPECT_TRUE(c.has_value());
+    if (!c.has_value()) return {};
+    detail::HoldTargets targets;
+    targets.right_hold = HandHold::k_grip;
+    targets.right = detail::gripTarget(c->box, weaponIn(a.state, x), a.state.spawn.suit_type,
+                                       BodySide::k_right);
+    targets.right_hint = hint;
+    SkeletonPose const torso = torsoSkeletonPose(a.state, aim.frame, {});
+    BoneFrame const chest = chestOf(torso);
+    return detail::solvedHoldArms(a.state, torso, targets, chest.right * -1.0 - chest.up, 0.0)
+        .right;
+}
+
+// `H_X`: the right elbow hint of the kept gun's own settled hold.
+Vec3<double> keptHint(Agent const& a, WeaponAim const& aim, Slot x) {
+    SkeletonPose const torso = torsoSkeletonPose(a.state, aim.frame, {});
+    BoneFrame const chest = chestOf(torso);
+    return poleBendHint(
+        detail::readyArmPose(torso, BodySide::k_right).shoulder,
+        holdElbowPole(a.state, aim.frame,
+                      holdClassForSlot(a.state.spawn.suit_type, x, a.state.spawn.loadout.weapons)),
+        chest.right - chest.up);
+}
+
+void expectArmNear(HumanArmPose const& want, HumanArmPose const& got, Length tol) {
+    EXPECT_EQ(want.hold, got.hold);
+    EXPECT_EQ(want.grip, got.grip);
+    expectVecNear(want.shoulder, got.shoulder, tol);
+    expectVecNear(want.elbow, got.elbow, tol);
+    expectVecNear(want.wrist, got.wrist, tol);
+    expectDirNear(want.hand_forward, got.hand_forward, 1e-6);
+    expectDirNear(want.hand_up, got.hand_up, 1e-6);
+}
+
+// "At the lowering's first tick the right arm's target, grip and hint are those of the kept gun's
+// settled hold, and the right arm is continuous there."
+TEST(HumanArmPosesCarryTest, AtTheLoweringsFirstTickTheRightArmIsTheKeptGunsSettledHold) {
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = loadoutOf(suit);
+        for (Slot const x : handSlots(suit, weapons)) {
+            for (Slot const r : robotSlots(suit, weapons)) {
+                Agent const before = settledOn(suit, weapons, x);
+                Agent const a = switchedTo(before, r);
+                for (double const pitch : {-45.0, 0.0, 30.0}) {
+                    SCOPED_TRACE(nameOf(suit) + " " + std::to_string(static_cast<int>(x)) + " -> " +
+                                 std::to_string(static_cast<int>(r)) + " pitch " +
+                                 std::to_string(pitch));
+                    WeaponAim const aim = aimOf(a.state, 90.0, pitch);
+                    HumanArmPoses const held =
+                        humanArmPoses(before.state, aim, at(-16 * k_ms), {}, before.presentation);
+                    HumanArmPoses const first =
+                        humanArmPoses(a.state, aim, at(0), {}, a.presentation);
+                    expectArmNear(held.right, first.right, k_on_target);
+                }
+            }
+        }
+    }
+}
+
+// While lowering the right hint is `blendedHint(H_X, carry_hint, t_out')`; from `t_out' == 1` on it
+// is `carry_hint`.
+TEST(HumanArmPosesCarryTest, TheRightElbowHintBlendsFromTheKeptHoldToTheCarryWhileLowering) {
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = loadoutOf(suit);
+        for (Slot const x : handSlots(suit, weapons)) {
+            for (Slot const r : robotSlots(suit, weapons)) {
+                Agent const a = switchedTo(settledOn(suit, weapons, x), r);
+                for (double const pitch : {-30.0, 0.0, 30.0}) {
+                    SCOPED_TRACE(nameOf(suit) + " " + std::to_string(static_cast<int>(x)) + " -> " +
+                                 std::to_string(static_cast<int>(r)) + " pitch " +
+                                 std::to_string(pitch));
+                    WeaponAim const aim = aimOf(a.state, 90.0, pitch);
+                    Vec3<double> const carry_hint = detail::defaultElbowHint(
+                        chestOf(torsoSkeletonPose(a.state, aim.frame, {})), BodySide::k_right);
+                    TickPoint const half = at(stowNs(a) / 2);
+                    double const t_out = slotStowProgress(a.state, a.presentation, half);
+                    ASSERT_GT(t_out, 0.0);
+                    ASSERT_LT(t_out, 1.0);
+                    expectArmNear(
+                        carryRightArm(a, aim, half, x,
+                                      detail::blendedHint(keptHint(a, aim, x), carry_hint, t_out)),
+                        humanArmPoses(a.state, aim, half, {}, a.presentation).right, k_tol);
+                    for (std::int64_t const t : {stowNs(a), stowNs(a) + 50 * k_ms}) {
+                        ASSERT_EQ(slotStowProgress(a.state, a.presentation, at(t)), 1.0);
+                        expectArmNear(carryRightArm(a, aim, at(t), x, carry_hint),
+                                      humanArmPoses(a.state, aim, at(t), {}, a.presentation).right,
+                                      k_tol);
+                    }
                 }
             }
         }
