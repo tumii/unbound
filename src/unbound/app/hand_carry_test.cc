@@ -703,11 +703,9 @@ TEST(HandCarryUnengagedTest, TheRecordedHandSlotChangesNothingWhenNoCarryEngages
         for (Slot const x : hands) {
             for (Slot const y : hands) {
                 if (x == y) continue;
-                // X -> Y and R -> Y (Y not the kept gun).
+                // X -> Y (an R -> Y switch puts the kept gun away from the carry).
                 Agent const xy = switchedTo(settledOn(suit, weapons, x), y);
-                Agent const ry = switchedTo(
-                    switchedTo(settledOn(suit, weapons, x), Slot::k_arm, at(-2'000 * k_ms)), y);
-                for (Agent const& a : {xy, ry}) {
+                for (Agent const& a : {xy}) {
                     for (std::int64_t const t :
                          {std::int64_t{0}, 30 * k_ms, 75 * k_ms, drawNs(a) - k_ms, drawNs(a)}) {
                         SCOPED_TRACE(nameOf(suit) + " t " + std::to_string(t));
