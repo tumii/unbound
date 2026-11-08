@@ -15,6 +15,7 @@
 #include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/hand_target.hpp"
 #include "src/unbound/animation/human_arm_types.hpp"
+#include "src/unbound/animation/reload_hand.hpp"
 #include "src/unbound/animation/sidearm_hand.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/speed_lance_pose.hpp"
@@ -62,91 +63,7 @@ inline constexpr double k_laser_reach_fraction = 49.0 / 50.0;
 ///   and buckler arms (`k_laser_reach_fraction`) are exempt: they point by design.
 inline constexpr double k_hold_reach_fraction = 19.0 / 20.0;
 
-/// \brief How far the pistol's magazine slides out of the grip, along the pistol's `-up`: twice
-///   the magazine's `k_pistol_magazine_half_extents.up` plus 20 mm, so the out magazine is wholly
-///   below the grip. Engineering.
-inline constexpr MilliMeterF64 k_pistol_magazine_out_mm =
-    (2.0 * MilliMeterF64{k_pistol_magazine_half_extents.up}) + (20.0 * mm);
-
-/// \brief How far the left hand drops (world `-z`) with the old magazine and brings the new one up
-///   from. Engineering.
-inline constexpr MilliMeterF64 k_pistol_magazine_drop_mm = 150.0 * mm;
-
-/// \brief The reload progress by which the left hand has reached its reload target (both
-///   reloads), and the length of each fifth of the pistol's magazine schedule.
-inline constexpr double k_reload_hand_in = 0.2;
-
-/// \brief The reload progress from which the left hand returns to its normal hold (both reloads).
-inline constexpr double k_reload_hand_out = 0.8;
-
-/// \brief The magazine reload progress from which the magazine is seated again (not drawn
-///   separately): `k_reload_hand_out`.
-inline constexpr double k_pistol_magazine_seated_from = k_reload_hand_out;
-
-/// \brief The shotgun break progress by which the barrels are fully open.
-inline constexpr double k_shotgun_break_open_at = 0.25;
-
-/// \brief The shotgun break progress from which the barrels close again.
-inline constexpr double k_shotgun_break_close_from = 0.75;
-
 namespace detail {
-
-/// \brief The shotgun break's open share at progress `p`, with `a =
-///   k_shotgun_break_open_at` (0.25) and `c = k_shotgun_break_close_from` (0.75): `p / a` on
-///   `[0, a)`, `1` on `[a, c)`, `(1 - p) / (1 - c)` on `[c, 1]`; `p` is clamped to `[0, 1]`
-///   first. In `[0, 1]`.
-[[nodiscard]] inline double shotgunBreakShare(double p) {
-    double const q = std::clamp(p, 0.0, 1.0);
-    if (q < k_shotgun_break_open_at) return q / k_shotgun_break_open_at;
-    if (q < k_shotgun_break_close_from) return 1.0;
-    return (1.0 - q) / (1.0 - k_shotgun_break_close_from);
-}
-
-/// \brief `k_shotgun_break_deg` in radians.
-[[nodiscard]] inline double shotgunBreakMaxRad() {
-    return mp_units::value_cast<double>(k_shotgun_break_deg)
-        .numerical_value_in(mp_units::si::radian);
-}
-
-/// \brief The centre of the loose pistol magazine on the held pistol `box` at magazine reload
-///   progress `p`, or `nullopt` from `k_pistol_magazine_seated_from` (0.8) on (seated, part of the
-///   gun). With `S = triggerGripPoint(box, k_pistol)` (seated), `O = S - box.up *
-///   k_pistol_magazine_out_mm` (out) and `D = O - (0, 0, k_pistol_magazine_drop_mm)` (dropped,
-///   world `-z`), linear within each fifth: `[0, 0.2)` S to O; `[0.2, 0.4)` O to D (the old
-///   magazine, gone at 0.4); `[0.4, 0.6)` D to O (the new one); `[0.6, 0.8)` O to S. `p` below 0
-///   counts as 0.
-/// \pre `box` a pose of the pistol's envelope with unit orthogonal axes.
-[[nodiscard]] inline std::optional<Vec3<Length>> pistolMagazineCenter(WeaponBoxPose const& box,
-                                                                      double p) {
-    double const q = std::max(p, 0.0);
-    if (q >= k_pistol_magazine_seated_from) return std::nullopt;
-    Vec3<Length> const seated = triggerGripPoint(box, weapon::WeaponType::k_pistol);
-    Vec3<Length> const out = seated - box.up * k_pistol_magazine_out_mm;
-    Vec3<Length> const dropped = out - Vec3<Length>{0.0 * mm, 0.0 * mm, k_pistol_magazine_drop_mm};
-    auto const lerp = [](Vec3<Length> const& a, Vec3<Length> const& b, double t) {
-        return a + (b - a) * t;
-    };
-    double const fifth = k_reload_hand_in;
-    if (q < fifth) return lerp(seated, out, q / fifth);
-    if (q < 2.0 * fifth) return lerp(out, dropped, (q - fifth) / fifth);
-    if (q < 3.0 * fifth) return lerp(dropped, out, (q - (2.0 * fifth)) / fifth);
-    return lerp(out, seated, (q - (3.0 * fifth)) / fifth);
-}
-
-/// \brief The shotgun's breech on the held shotgun `box` broken by `break_rad`: the mean of the
-///   centres of the rear faces (`centre - forward * half_extents.forward`) of the `breaks` parts
-///   of `weaponPartPoses(box, k_shotgun, 0, 0, break_rad)`, computed here from the modelling data
-///   (the envelope half extents `(x, y, z) = box.half_extents`, hinge `(0, -y, -z)`) as `box.center
-///   + box.up * (-y + y cos b) + box.forward * (-z + y sin b)` with `b = break_rad` (the barrels
-///   fill the envelope's height and length, centred on its `up`/`forward` axes).
-/// \pre `box` a pose of the shotgun's envelope (`half_extents` the envelope's) with unit
-///   orthogonal axes.
-[[nodiscard]] inline Vec3<Length> shotgunBreechPoint(WeaponBoxPose const& box, double break_rad) {
-    Length const y = box.half_extents.y;
-    Length const z = box.half_extents.z;
-    return box.center + box.up * (y * std::cos(break_rad) - y) +
-           box.forward * (y * std::sin(break_rad) - z);
-}
 
 /// \brief The direction of `state`'s latched melee swing at the arc's progress `arc_progress`
 ///   (`meleeArcProgress`): `meleeSwingDirection(yaw, pitch, h - 2*h*arc_progress)` with
