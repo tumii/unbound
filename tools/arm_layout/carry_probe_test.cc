@@ -11,10 +11,16 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
 #include <numbers>
 #include <set>
 #include <span>
+#include <sstream>
+#include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
@@ -232,6 +238,64 @@ TEST(CarryBox, PureTiltTurnsMuzzleDownAboutTheGrip) {
     }
 }
 
+TEST(CarryBox, PureLateralMovesAlongTheChestRight) {
+    for (suit::SuitType const suit : k_suits) {
+        Category const carrier = handCarriers(suit).front();
+        weapon::WeaponType const w = carrierGuns(carrier).front();
+        WeaponBoxPose const h0 = heldBox(suit, w, carrier);
+        Vec3<double> const right = chestBone(suit, 0.0).right;
+        for (double const lateral : {-100.0, 50.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " lateral " << lateral);
+            WeaponBoxPose const box =
+                carryBox(suit, w, carrier, CarryCandidate{.lateral_mm = lateral}, 0.0);
+            expectVecNear(h0.center + right * (lateral * mm), box.center);
+            expectDirNear(h0.forward, box.forward);
+            expectDirNear(h0.right, box.right);
+            expectDirNear(h0.up, box.up);
+        }
+    }
+}
+
+double angleDeg(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::acos(std::clamp(dot(a, b), -1.0, 1.0)) * 180.0 / std::numbers::pi;
+}
+
+TEST(CarryBox, FollowTurnsHalfThePitchAboutTheGrip) {
+    CarryCandidate const fixed{.drop_mm = 200, .back_mm = 50, .tilt_deg = 30, .lateral_mm = 50};
+    CarryCandidate half = fixed;
+    half.follow = 0.5;
+    for (suit::SuitType const suit : k_suits) {
+        for (Category const carrier : handCarriers(suit)) {
+            weapon::WeaponType const w = carrierGuns(carrier).front();
+            for (double const pitch : {-80.0, -40.0, 0.0, 30.0, 89.0}) {
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(suit) << " carrier " << static_cast<int>(carrier)
+                             << " pitch " << pitch);
+                WeaponBoxPose const a = carryBox(suit, w, carrier, fixed, pitch);
+                WeaponBoxPose const b = carryBox(suit, w, carrier, half, pitch);
+                expectVecNear(gripPalmPoint(a, w, suit, BodySide::k_right),
+                              gripPalmPoint(b, w, suit, BodySide::k_right));
+                // The turn is about the posed chest's right; the forward need not be square to
+                // it, so compare the forwards' projections on the plane square to that axis
+                // (signed, muzzle up for a positive pitch) and bound the 3D angle by the turn.
+                Vec3<double> const axis = chestBone(suit, pitch).right;
+                Vec3<double> const fa = a.forward - axis * dot(axis, a.forward);
+                Vec3<double> const fb = b.forward - axis * dot(axis, b.forward);
+                double const turned =
+                    std::atan2(dot(axis, cross(fa, fb)), dot(fa, fb)) * 180.0 / std::numbers::pi;
+                EXPECT_NEAR(turned, pitch / 2.0, 1e-6);
+                EXPECT_LE(angleDeg(a.forward, b.forward), std::abs(pitch) / 2.0 + 1e-5);
+                if (pitch == 0.0) {
+                    expectVecNear(a.center, b.center);
+                    expectDirNear(a.forward, b.forward);
+                    expectDirNear(a.right, b.right);
+                    expectDirNear(a.up, b.up);
+                }
+            }
+        }
+    }
+}
+
 // ---- carryGaps ----
 
 constexpr std::array<I32, 1> k_pitch_zero{0};
@@ -421,6 +485,114 @@ TEST(CarryProbe, IndependentOfThreadCount) {
             EXPECT_EQ(a.unseen_guns, b.unseen_guns);
         }
     }
+}
+
+using PairGaps = std::vector<std::pair<std::pair<suit::SuitType, Category>, CarryGaps>>;
+
+TEST(CarryProbe, InBandWorstCasesInsideTheFireBandOutOfBandOutside) {
+    for (CarryRanked const& r : lightProbe(4)) {
+        ASSERT_EQ(r.gaps_out.size(), r.gaps.size());
+        for (std::size_t k = 0; k < r.gaps.size(); ++k) {
+            EXPECT_EQ(r.gaps[k].first, r.gaps_out[k].first);
+            for (CarryWorst const* worst : hardGaps(r.gaps[k].second)) {
+                if (std::isinf(worst->gap_mm)) continue;
+                EXPECT_LE(std::abs(worst->pitch_deg), k_arm_fire_band_deg);
+            }
+            for (CarryWorst const* worst : hardGaps(r.gaps_out[k].second)) {
+                if (std::isinf(worst->gap_mm)) continue;
+                EXPECT_GT(std::abs(worst->pitch_deg), k_arm_fire_band_deg);
+            }
+        }
+    }
+}
+
+double smallestHard(PairGaps const& gaps) {
+    double out = std::numeric_limits<double>::infinity();
+    for (auto const& entry : gaps) out = std::min(out, entry.second.minHardMm());
+    return out;
+}
+
+TEST(CarryProbe, MinHardKeysAreTheSmallestGapOfTheirBand) {
+    for (CarryRanked const& r : lightProbe(4)) {
+        EXPECT_EQ(r.min_hard_mm, smallestHard(r.gaps));
+        EXPECT_EQ(r.min_hard_mm_out, smallestHard(r.gaps_out));
+        if (r.min_hard_mm_out >= 0.0) EXPECT_EQ(r.failing_pairs_out, 0);
+        if (r.min_hard_mm >= 0.0) EXPECT_EQ(r.failing_pairs, 0);
+    }
+}
+
+std::string lightReport() {
+    std::vector<CarryRanked> const& ranked = lightProbe(4);
+    char* data = nullptr;
+    std::size_t size = 0;
+    std::FILE* f = open_memstream(&data, &size);
+    if (f == nullptr) return {};
+    printCarryReport(f, k_light_only, ranked, 1.0, 2.0);
+    std::fclose(f);
+    std::string text(data, size);
+    std::free(data);
+    return text;
+}
+
+// The line starting with `prefix`, empty when none.
+std::string lineStarting(std::string const& text, std::string const& prefix) {
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        if (line.rfind(prefix, 0) == 0) return line;
+    }
+    return {};
+}
+
+// The integer following ` <key> ` in a rank line, -1 when absent.
+int rankField(std::string const& line, std::string const& key) {
+    std::size_t const at = line.find(" " + key + " ");
+    if (at == std::string::npos) return -1;
+    return std::stoi(line.substr(at + key.size() + 2));
+}
+
+TEST(CarryReport, ClearAtEveryPitchEntryHasNoFailingPairs) {
+    std::string const line = lineStarting(lightReport(), "best clear at every pitch");
+    ASSERT_FALSE(line.empty());
+    if (line.find("none") != std::string::npos && line.find("drop") == std::string::npos) return;
+    EXPECT_EQ(rankField(line, "fail"), 0) << line;
+    EXPECT_EQ(rankField(line, "fail_out"), 0) << line;
+}
+
+TEST(CarryReport, VisibleEntryHasNoUnseenPairs) {
+    std::string const line = lineStarting(lightReport(), "best visible");
+    ASSERT_FALSE(line.empty());
+    if (line.find("none") != std::string::npos && line.find("drop") == std::string::npos) return;
+    EXPECT_EQ(rankField(line, "unseen"), 0) << line;
+}
+
+TEST(CarryReport, IdentityLineShowsTheHeldPoseVisible) {
+    std::string const line = lineStarting(lightReport(), "identity:");
+    ASSERT_FALSE(line.empty());
+    EXPECT_NE(line.find("visible yes"), std::string::npos) << line;
+}
+
+/// Crafted entries (copies of probe entries with their keys rewritten so none qualifies): the
+/// clear and visible lines read `none`.
+TEST(CarryReport, ClearAndVisibleLinesNoneWhenNoEntryQualifies) {
+    std::vector<CarryRanked> crafted(lightProbe(4).begin(), lightProbe(4).begin() + 3);
+    for (CarryRanked& r : crafted) {
+        r.failing_pairs = 1;
+        r.failing_pairs_out = 1;
+        r.unseen_pairs = 1;
+    }
+    auto const report = [](std::vector<CarryRanked> const& ranked) {
+        char* data = nullptr;
+        std::size_t size = 0;
+        std::FILE* f = open_memstream(&data, &size);
+        printCarryReport(f, k_light_only, ranked, 1.0, 2.0);
+        std::fclose(f);
+        std::string text(data, size);
+        std::free(data);
+        return text;
+    };
+    std::string const none = report(crafted);
+    EXPECT_NE(lineStarting(none, "best clear at every pitch").find("none"), std::string::npos);
+    EXPECT_NE(lineStarting(none, "best visible").find("none"), std::string::npos);
 }
 
 }  // namespace
