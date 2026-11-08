@@ -206,11 +206,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // host.localTeam() alone cannot tell a deliberate watch from a fresh join, both of which sit on
     // k_spectator_team.
     bool watching_by_choice = false;
-    auto const current_bodiless_kind = [&] {
-        return host.localTeam() == k_spectator_team && watching_by_choice
-                   ? ui::BodilessKind::k_watching
-                   : ui::BodilessKind::k_owed;
-    };
     // The host ego is an ordinary ladder entrant: same spawn-on-promotion rule
     // as any joiner, just applied to its own server directly. Unset (never a
     // placeholder default) until the funnel actually confirms a spawn -- see
@@ -228,8 +223,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     MineSoundEdges mine_sound_edges;
     // Every agent's last observed position, where a k_kill's death cue is placed.
     std::map<std::uint64_t, SoundVec3> kill_positions;
-    session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
-                          host.localTeam());
+    session_view.setWorld(
+        host.state(), k_ego_agent_id, Vec3i{},
+        sessionBodilessKind(host.matchState(), host.localTeam(), /*has_id=*/true,
+                            worldHasAgent(host.state(), k_ego_agent_id), watching_by_choice),
+        host.localTeam());
     session_view.setPresentation(host.presentation());
     session_view.publish(session_view_buffer);
     LiveSpool spool;
@@ -434,8 +432,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                    spool.liveSounds());
         SoundScene live_scene =
             collectSoundScene(host.state(), TapeState{1.0, spool.live_epoch_ns}, host_now_ns);
-        session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
-                              local_team);
+        session_view.setWorld(
+            host.state(), k_ego_agent_id, Vec3i{},
+            sessionBodilessKind(host.matchState(), host.localTeam(), /*has_id=*/true,
+                                worldHasAgent(host.state(), k_ego_agent_id), watching_by_choice),
+            local_team);
         session_view.setPresentation(host.presentation());
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment
         // (session/local_session.cpp)): the live view, or the rewind buffer's while spooled.

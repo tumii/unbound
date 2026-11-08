@@ -5,6 +5,7 @@
 
 #include "src/unbound/shell/death_cause.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
 #include "unbound/common/types.hpp"
 
@@ -27,9 +28,17 @@ void enterPlay(DeathState& state, ScreenState& screen, FunnelState& funnel) {
     leaveSpawnPicks(funnel);
 }
 
-/// \brief Where a death lands once its kill-cam is gone (or when none runs).
-void landAfterDeath(DeathState& state, ScreenState& screen, FunnelState& funnel, bool has_body) {
-    if (!(has_body || state.ego_had_body_last_frame) &&
+/// \brief Whether the view's local player waits for its shootout turn: no body and
+///   BodilessKind::k_waiting_turn.
+bool waitingForTurn(LocalPlayerView const& local) {
+    return !local.has_body && local.bodiless_kind == ui::BodilessKind::k_waiting_turn;
+}
+
+/// \brief Where a death lands once its kill-cam is gone (or when none runs): play while
+///   `waiting_turn`, else the spawn screen or play as applyDeathCommand's "land" says.
+void landAfterDeath(DeathState& state, ScreenState& screen, FunnelState& funnel, bool has_body,
+                    bool waiting_turn) {
+    if (!waiting_turn && !(has_body || state.ego_had_body_last_frame) &&
         app::afterDeathView(state.death_respawn_published) == app::AfterDeathView::k_spawn_screen) {
         openSpawnScreen(state, screen, funnel);
         return;
@@ -122,7 +131,7 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
                 } else {
                     state.death_zoom.reset();
                 }
-                landAfterDeath(state, screen, funnel, has_body);
+                landAfterDeath(state, screen, funnel, has_body, waitingForTurn(view.local));
             } else if constexpr (std::is_same_v<T, KillCamMapKey>) {
                 // ISSUE 26-11-01-00 M during a kill-cam leaves reopen_with_spot false.
                 if (state.killcam_on) dismissKillcam(state, death_ns, ids, requests);
@@ -179,6 +188,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
     std::int64_t const now_ns = in.now_ns;
     bool const held = heldForRelease(local);
     bool const watching = funnel.join_funnel.watching;
+    bool const waiting_turn = waitingForTurn(local);
 
     bool const killcam_entering = state.killcam_on && !state.shown_killcam_death_ns.has_value();
     bool const killcam_leaving = !state.killcam_on && state.shown_killcam_death_ns.has_value();
@@ -193,7 +203,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         bool const left_by_shell = state.dismissed_killcam_death_ns == state.shown_killcam_death_ns;
         state.shown_killcam_death_ns.reset();
         if (killcam_ended_on_its_own && !left_by_shell) {
-            landAfterDeath(state, screen, funnel, local.has_body);
+            landAfterDeath(state, screen, funnel, local.has_body, waiting_turn);
         }
     }
 
@@ -203,7 +213,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
     if (death_edge) {
         funnel.map_edit_mode = false;
         bool const held_respawn =
-            state.had_real_spawn && funnel.remembered_spawn.has_value() &&
+            !waiting_turn && state.had_real_spawn && funnel.remembered_spawn.has_value() &&
             publishHeldRespawn(state, screen, funnel, in, context, ids, requests);
         if (held_respawn) noteRespawnPublished(state);
         state.automatic_respawn_in_flight = held_respawn;
@@ -214,7 +224,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
             if (held_respawn && killcam_can_follow) {
                 state.killcam_grace_until_ns = now_ns + app::k_killcam_start_grace_ns;
             } else {
-                landAfterDeath(state, screen, funnel, local.has_body);
+                landAfterDeath(state, screen, funnel, local.has_body, waiting_turn);
             }
         }
     }
@@ -264,6 +274,10 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         if (screen.app_mode != AppMode::k_playing && !funnel.map_edit_mode && !held) {
             screen.app_mode = AppMode::k_playing;
         }
+    } else if (waiting_turn) {
+        state.awaiting_respawn = false;
+        state.automatic_respawn_in_flight = false;
+        state.spawn_release_latched = false;
     } else if (!session.tutorial_active && screen.app_mode == AppMode::k_playing &&
                !state.awaiting_respawn && !state.automatic_respawn_in_flight && !watching &&
                !state.killcam_on && !state.killcam_grace_until_ns.has_value() &&
@@ -275,7 +289,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         now_ns >= *state.killcam_grace_until_ns) {
         state.killcam_grace_until_ns.reset();
         if (screen.app_mode == AppMode::k_playing) {
-            landAfterDeath(state, screen, funnel, local.has_body);
+            landAfterDeath(state, screen, funnel, local.has_body, waiting_turn);
         }
     }
 

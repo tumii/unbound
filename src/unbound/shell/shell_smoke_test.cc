@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -19,6 +20,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/shell.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -27,6 +29,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -245,6 +248,43 @@ TEST_F(ShellSmokeTest, HeldLoadoutKeyOnAReopenRespawnsWithTheNewLoadout) {
     EXPECT_FALSE(pick.requests.respawn->reserve_only);
     EXPECT_EQ(pick.requests.respawn->loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+}
+
+// A shootout fighter dies and waits for its turn: no held re-spawn, no spawn screen, no death
+// prompt, and the spectator camera goes to the teammate now at the front of the line.
+TEST_F(ShellSmokeTest, WaitingForAShootoutTurnWatchesTheTeamsFighter) {
+    constexpr std::uint64_t k_teammate = 5;
+    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    ASSERT_TRUE(frame(view(false), {press, release}).requests.respawn.has_value());
+    (void)frame(view(true));
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+
+    auto const waiting = [this] {
+        auto v = view(false);
+        v->local.server_team = 1;
+        v->local.bodiless_kind = ui::BodilessKind::k_waiting_turn;
+        v->match.phase = MatchPhase::k_live;
+        v->match.local_team = 1;
+        v->match.shootout_lines[1] = {k_teammate, 42};
+        PlayerState teammate;
+        teammate.spawn.agent_id = k_teammate;
+        teammate.spawn.team_id = 1;
+        teammate.live.vitals.armor = 500;
+        v->others =
+            std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{teammate});
+        return v;
+    };
+    for (int i = 0; i < 5; ++i) {
+        ShellOutputs const out = frame(waiting());
+        EXPECT_FALSE(out.requests.respawn.has_value()) << "frame " << i;
+        EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing) << "frame " << i;
+        EXPECT_FALSE(out.frame.death_prompt.has_value()) << "frame " << i;
+        EXPECT_FALSE(out.labels.spawning_in_flight) << "frame " << i;
+    }
+    EXPECT_EQ(m_state.cameras.spectator_camera.target(), std::optional<std::uint64_t>{k_teammate});
 }
 
 // V, G, S through stepShell in play, with the default voice-menu key (V) and move-back key (S):
