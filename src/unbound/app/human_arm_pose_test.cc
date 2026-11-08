@@ -691,8 +691,18 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
              {std::tuple{arms.left, settled.left, BodySide::k_left},
               std::tuple{arms.right, settled.right, BodySide::k_right}}) {
             EXPECT_EQ(arm.hold, done.hold);
-            // A right hand keeping the hand gun in its carry follows the Carry rule instead.
-            if (side == BodySide::k_right && carried) continue;
+            // A right hand keeping the hand gun in its carry follows the Carry rule instead: it
+            // grips the carry box's gun.
+            if (side == BodySide::k_right && carried) {
+                std::optional<HandCarryBox> const c =
+                    handCarryBox(state, aim, k_now, {}, AgentPresentation{});
+                ASSERT_TRUE(c.has_value());
+                EXPECT_EQ(arm.hold, HandHold::k_grip);
+                expectReachingFor(
+                    hc.suit, arm,
+                    gripHand(hc.suit, c->box, hc.weapons[static_cast<std::size_t>(c->slot)], side));
+                continue;
+            }
             if (done.hold == HandHold::k_ready) {
                 expectReadyArm(arm, body, side);
                 continue;
