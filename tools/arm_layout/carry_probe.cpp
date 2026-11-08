@@ -826,9 +826,13 @@ std::string weaponName(weapon::WeaponType w) { return std::string(weapon::descri
 void printRankLine(std::FILE* out, std::string const& label, CarryRanked const& ranked,
                    std::optional<suit::SuitType> only) {
     RankKeys const keys = keysOf(ranked, only);
-    std::fprintf(out, "%s: drop %.0f back %.0f tilt %.0f: fail %d unseen %d share %.3f min %.1f\n",
+    std::fprintf(out,
+                 "%s: drop %.0f back %.0f tilt %.0f lateral %.0f follow %.1f: fail %d fail_out %d "
+                 "unseen %d share %.3f min %.1f min_out %.1f\n",
                  label.c_str(), ranked.candidate.drop_mm, ranked.candidate.back_mm,
-                 ranked.candidate.tilt_deg, keys.failing, keys.unseen, keys.share, keys.min_hard);
+                 ranked.candidate.tilt_deg, ranked.candidate.lateral_mm, ranked.candidate.follow,
+                 keys.failing, keys.failing_out, keys.unseen, keys.share, keys.min_hard,
+                 keys.min_hard_out);
 }
 
 /// \brief `worst` as `<mm> (<weapon> pitch <p>)`.
@@ -857,20 +861,63 @@ std::string stowWorst(CarryWorst const& worst) {
     return text;
 }
 
-/// \brief Writes one line per (suit, hand carrier) of `ranked` over `only` (every suit when
-///   empty).
+/// \brief Writes the gap line of `g` for `suit` and `carrier` with the band prefix `band`.
+void printBandLine(std::FILE* out, char const* band, suit::SuitType suit, Category carrier,
+                   CarryGaps const& g) {
+    std::fprintf(out,
+                 "  %s %s %s worst body %s orb %s gun %s arm %s hang %s stow %s reach %s share "
+                 "%.3f visible %s\n",
+                 band, std::string(suit::name(suit)).c_str(), carrierName(carrier),
+                 plainWorst(g.body).c_str(), plainWorst(g.orb).c_str(),
+                 robotWorst(g.robot_gun).c_str(), robotWorst(g.robot_arm).c_str(),
+                 robotWorst(g.hang).c_str(), stowWorst(g.stow).c_str(), plainWorst(g.reach).c_str(),
+                 g.screen_share, g.visible ? "yes" : "no");
+}
+
+/// \brief Writes two lines per (suit, hand carrier) of `ranked` over `only` (every suit when
+///   empty): prefixed `in` with the in-band gaps, then `out` with the out-of-band ones.
 void printGapLines(std::FILE* out, CarryRanked const& ranked, std::optional<suit::SuitType> only) {
-    for (auto const& [key, g] : ranked.gaps) {
+    for (std::size_t i = 0; i < ranked.gaps.size(); ++i) {
+        auto const& [key, in_band] = ranked.gaps[i];
         if (only.has_value() && key.first != *only) continue;
-        std::fprintf(out,
-                     "  %s %s worst body %s orb %s gun %s arm %s hang %s stow %s reach %s share "
-                     "%.3f visible %s\n",
-                     std::string(suit::name(key.first)).c_str(), carrierName(key.second),
-                     plainWorst(g.body).c_str(), plainWorst(g.orb).c_str(),
-                     robotWorst(g.robot_gun).c_str(), robotWorst(g.robot_arm).c_str(),
-                     robotWorst(g.hang).c_str(), stowWorst(g.stow).c_str(),
-                     plainWorst(g.reach).c_str(), g.screen_share, g.visible ? "yes" : "no");
+        printBandLine(out, "in", key.first, key.second, in_band);
+        printBandLine(out, "out", key.first, key.second, ranked.gaps_out[i].second);
     }
+}
+
+/// \brief Writes the candidate block `label` of `ranked` (its rank line and gap lines over
+///   `only`), or `<label>: none` when `ranked` is null.
+void printBlock(std::FILE* out, std::string const& label, CarryRanked const* ranked,
+                std::optional<suit::SuitType> only) {
+    if (ranked == nullptr) {
+        std::fprintf(out, "%s: none\n", label.c_str());
+        return;
+    }
+    printRankLine(out, label, *ranked, only);
+    printGapLines(out, *ranked, only);
+}
+
+/// \brief Writes the identity line: the default candidate (the held pose) measured on full
+///   samples at pitch 0 for every hand carrier of each suit of `suits`; a suit reads `visible
+///   yes` when every carrier is visible, with the largest share.
+void printIdentityLine(std::FILE* out, std::span<suit::SuitType const> suits) {
+    constexpr std::array<I32, 1> k_level{0};
+    std::fprintf(out, "identity:");
+    char const* separator = " ";
+    for (suit::SuitType const suit : suits) {
+        bool visible = true;
+        double share = 0.0;
+        for (Category const c : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+            if (carriersOf(suit, c) == 0) continue;
+            CarryGaps const g = carryGaps(suit, c, CarryCandidate{}, k_level, true);
+            visible = visible && g.visible;
+            share = std::max(share, g.screen_share);
+        }
+        std::fprintf(out, "%s%s visible %s share %.3f", separator,
+                     std::string(suit::name(suit)).c_str(), visible ? "yes" : "no", share);
+        separator = "; ";
+    }
+    std::fprintf(out, "\n");
 }
 
 }  // namespace
@@ -922,17 +969,20 @@ void printCarryReport(std::FILE* out, std::span<suit::SuitType const> suits,
     }
     std::fprintf(out, "; stage 1 %zu candidates (%.1f s); stage 2 %zu candidates (%.1f s)\n",
                  carryGrid().size(), stage1_s, ranked.size(), stage2_s);
+    printIdentityLine(out, suits);
     for (std::size_t i = 0; i < std::min(k_report_ranks, ranked.size()); ++i) {
-        printRankLine(out, "shared rank " + std::to_string(i + 1), ranked[i], std::nullopt);
-        printGapLines(out, ranked[i], std::nullopt);
+        printBlock(out, "shared rank " + std::to_string(i + 1), &ranked[i], std::nullopt);
     }
+    printBlock(out, "best clear at every pitch",
+               bestWhere(ranked, clearAtEveryPitch, clearRanksBefore), std::nullopt);
+    printBlock(out, "best visible", bestWhere(ranked, visibleEverywhere, visibleRanksBefore),
+               std::nullopt);
     for (suit::SuitType const suit : suits) {
         if (ranked.empty()) break;
         auto const best = std::ranges::min_element(
             ranked,
             [suit](CarryRanked const& a, CarryRanked const& b) { return ranksBefore(a, b, suit); });
-        printRankLine(out, "best " + std::string(suit::name(suit)), *best, suit);
-        printGapLines(out, *best, suit);
+        printBlock(out, "best " + std::string(suit::name(suit)), &*best, suit);
     }
 }
 
