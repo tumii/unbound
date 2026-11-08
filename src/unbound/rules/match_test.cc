@@ -11,10 +11,13 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/flag.hpp"
@@ -27,6 +30,7 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/match.hpp"
+#include "unbound/state/stats.hpp"
 #include "unbound/state/world.hpp"
 
 // The match rules (rules/match.hpp) over hand-built worlds: every MatchState is built through
@@ -3271,6 +3275,670 @@ TEST(MapVerdictTest, TiedDuelistsIncludingAgentZeroPlayOutWithNoWinner) {
     MapVerdict const v = mapVerdict(ladderWithWins({k_ego_agent_id, 1}, {{0, 1}, {1, 1}}));
     EXPECT_TRUE(v.play_out);
     EXPECT_EQ(v.winner, std::nullopt);
+}
+
+// ============================================================================
+// Shootout (k_shootout): two lines, one fighter per team
+// ============================================================================
+
+constexpr std::uint64_t k_sa1 = 11;
+constexpr std::uint64_t k_sa2 = 12;
+constexpr std::uint64_t k_sb1 = 21;
+constexpr std::uint64_t k_sb2 = 22;
+
+std::int64_t ticksPerSecond() { return k_second_ns / k_physics_tick_ns; }
+TickPoint ticksAfter(TickPoint t, std::int64_t ticks) {
+    return atNs(toNanos(t) + ticks * k_physics_tick_ns);
+}
+TickPoint secondsAfter(TickPoint t, std::int64_t seconds) {
+    return atNs(toNanos(t) + seconds * k_second_ns);
+}
+
+std::uint8_t shootoutTeamOfId(std::uint64_t id) { return id < 20 ? 1 : 2; }
+
+PlayerState suitedBody(std::uint64_t id, suit::SuitType s = suit::SuitType::k_light) {
+    PlayerState p = body(id, shootoutTeamOfId(id));
+    p.spawn.suit_type = s;
+    return p;
+}
+
+std::vector<PlayerState> shootoutBodies(std::vector<std::uint64_t> const& ids) {
+    std::vector<PlayerState> out;
+    for (std::uint64_t id : ids) out.push_back(suitedBody(id));
+    return out;
+}
+
+DeathEvent killedBy(std::uint64_t victim, std::uint64_t killer) {
+    DeathEvent d;
+    d.killer = killer;
+    d.victim = victim;
+    d.cause = DamageSource::k_projectile;
+    return d;
+}
+
+// Shootout warmup that started at t = 0: 11 and 12 on team 1, 21 and 22 on team 2, each joined
+// (JoinQueue) and assigned (AssignTeam).
+MatchState shootoutWarmup(ModeRules const& rules, GameMap const& map) {
+    WorldState const w = worldAt(atSeconds(0), shootoutBodies({k_sa1, k_sa2, k_sb1, k_sb2}));
+    MatchState m = withRules(rules, map, w);
+    for (std::uint64_t id : {k_sa1, k_sa2, k_sb1, k_sb2}) {
+        m = act(m, JoinQueue{id}, map, w).next;
+        m = act(m, AssignTeam{id, shootoutTeamOfId(id)}, map, w).next;
+    }
+    return m;
+}
+
+std::vector<MatchEventData> onlyKinds(std::vector<MatchEventData> const& events,
+                                      std::vector<MatchEventKind> const& keep) {
+    std::vector<MatchEventData> out;
+    for (MatchEventData const& e : events) {
+        if (std::find(keep.begin(), keep.end(), e.kind) != keep.end()) out.push_back(e);
+    }
+    return out;
+}
+
+std::vector<std::uint64_t> removedIds(std::vector<WorldEdit> const& edits) {
+    std::vector<std::uint64_t> out;
+    for (WorldEdit const& e : edits) {
+        if (auto const* r = std::get_if<RemoveBody>(&e)) out.push_back(r->agent_id);
+    }
+    return out;
+}
+
+std::vector<DrainArmor> drains(std::vector<WorldEdit> const& edits) {
+    std::vector<DrainArmor> out;
+    for (WorldEdit const& e : edits) {
+        if (auto const* d = std::get_if<DrainArmor>(&e)) out.push_back(*d);
+    }
+    return out;
+}
+
+bool mentionsAgent(std::vector<WorldEdit> const& edits, std::uint64_t id) {
+    for (WorldEdit const& e : edits) {
+        if (auto const* r = std::get_if<RemoveBody>(&e); r && r->agent_id == id) return true;
+        if (auto const* t = std::get_if<SetBodyTeam>(&e); t && t->agent_id == id) return true;
+        if (auto const* d = std::get_if<DrainArmor>(&e); d && d->agent_id == id) return true;
+    }
+    return false;
+}
+
+MatchEventData upNext(std::uint64_t id, std::uint8_t team, std::uint32_t round) {
+    MatchEventData e;
+    e.kind = MatchEventKind::k_up_next;
+    e.round_index = round;
+    e.subject_agent = id;
+    e.winner_team = team;
+    return e;
+}
+
+// A shootout match taken live through the ready countdown with all four bodies in the world.
+// a1/b1 are the round's first fighters, a2/b2 their teammates (the draw decides who is who).
+struct ShootoutRound {
+    GameMap map = flatFloor();
+    MatchStep go_live;
+    MatchState m;
+    TickPoint now;
+    std::uint64_t a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+
+    explicit ShootoutRound(ModeRules const& rules,
+                           std::vector<PlayerState> const& extra_bodies = {}) {
+        std::vector<PlayerState> bodies = shootoutBodies({k_sa1, k_sa2, k_sb1, k_sb2});
+        bodies.insert(bodies.end(), extra_bodies.begin(), extra_bodies.end());
+        go_live = readyThroughCountdown(shootoutWarmup(rules, map), map, bodies);
+        m = go_live.next;
+        now = readyLiveTick(rules);
+        a1 = shootoutFighter(m, 1).value_or(0);
+        b1 = shootoutFighter(m, 2).value_or(0);
+        a2 = a1 == k_sa1 ? k_sa2 : k_sa1;
+        b2 = b1 == k_sb1 ? k_sb2 : k_sb1;
+    }
+
+    // Steps the match at `t` with `events` and bodies `bodied`, and keeps the result.
+    MatchStep stepAt(TickPoint t, WorldStepEvents const& events,
+                     std::vector<PlayerState> const& bodied, StatsTable const* stats = nullptr) {
+        MatchStep out = stepMatch(m, events, MatchContext{map, worldAt(t, bodied), stats});
+        m = out.next;
+        now = t;
+        return out;
+    }
+    MatchStep next(WorldStepEvents const& events, std::vector<std::uint64_t> const& bodied) {
+        return stepAt(oneTickAfter(now), events, shootoutBodies(bodied));
+    }
+    MatchStep apply(MatchAction const& action, std::vector<std::uint64_t> const& bodied) {
+        MatchStep out = act(m, action, map, worldAt(now, shootoutBodies(bodied)));
+        m = out.next;
+        return out;
+    }
+};
+
+ModeRules shootoutRules() { return rulesFor(ModeKind::k_shootout); }
+
+ModeRules shootoutRules(std::uint32_t time_limit_s, std::uint32_t score_limit) {
+    ModeRules r = rulesFor(ModeKind::k_shootout);
+    r.time_limit_s = time_limit_s;
+    r.score_limit = score_limit;
+    return r;
+}
+
+// Team 1's fighters both die to b1; team 2 wins the round.
+MatchStep team2WinsRound(ShootoutRound& r) {
+    std::uint64_t const first = *shootoutFighter(r.m, 1);
+    r.next(deaths({killedBy(first, r.b1)}), {r.b1});
+    std::uint64_t const second = *shootoutFighter(r.m, 1);
+    return r.next(deaths({killedBy(second, r.b1)}), {second, r.b1});
+}
+
+TickPoint afterIntermission(ShootoutRound const& r) {
+    return oneTickAfter(secondsAfter(r.now, r.m.rules.intermission_s));
+}
+
+TEST(LadderRoundsTest, OnlyDuelAndSliceWarsRunTheLadder) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        MatchState m;
+        m.rules = rulesFor(kind);
+        EXPECT_EQ(ladderRounds(m), kind == ModeKind::k_duel || kind == ModeKind::k_slice_wars)
+            << "mode " << static_cast<int>(kind);
+    }
+}
+
+TEST(ShootoutActionTest, JoinQueueKeepsTheAssignedTeam) {
+    GameMap const map = flatFloor();
+    WorldState const w = worldAt(atSeconds(0), shootoutBodies({k_sa1}));
+    MatchState m = withRules(shootoutRules(), map, w);
+    m = act(m, AssignTeam{k_sa1, 1}, map, w).next;
+    MatchStep const out = act(m, JoinQueue{k_sa1}, map, w);
+    EXPECT_EQ(teamOf(out.next, k_sa1), 1);
+    EXPECT_EQ(countEdits<RemoveBody>(out.edits), 0u);
+}
+
+TEST(ShootoutActionTest, SetModeRulesForcesTwoTeams) {
+    GameMap const map = flatFloor();
+    ModeRules rules = shootoutRules();
+    rules.team_count = 4;
+    EXPECT_EQ(withRules(rules, map, worldAt(atSeconds(0))).rules.team_count, 2);
+}
+
+TEST(ShootoutActionTest, ForfeitInWarmupIsRefused) {
+    GameMap const map = flatFloor();
+    MatchState const m = shootoutWarmup(shootoutRules(), map);
+    MatchStep const out = act(m, Forfeit{k_sa1}, map, worldAt(atSeconds(1)));
+    EXPECT_FALSE(out.accepted);
+    EXPECT_EQ(out.next, m);
+}
+
+TEST(ShootoutStepTest, ATeamWithoutBodiesKeepsTheWarmupWithEveryoneReady) {
+    GameMap const map = flatFloor();
+    ModeRules const rules = shootoutRules();
+    MatchState m = shootoutWarmup(rules, map);
+    for (std::uint64_t id : {k_sa1, k_sa2, k_sb1, k_sb2}) {
+        m = act(m, SetReady{id, true}, map, worldAt(atSeconds(0))).next;
+    }
+    std::vector<PlayerState> const team1_only = shootoutBodies({k_sa1, k_sa2});
+    std::int64_t const past = static_cast<std::int64_t>(rules.warmup_s) + k_ready_countdown_s + 5;
+    for (std::int64_t s = 1; s <= past; ++s) {
+        m = step(m, {}, map, worldAt(atSeconds(s), team1_only)).next;
+    }
+    EXPECT_EQ(m.phase, MatchPhase::k_warmup);
+
+    std::vector<PlayerState> const all = shootoutBodies({k_sa1, k_sa2, k_sb1, k_sb2});
+    for (std::int64_t s = past + 1; s <= past + k_ready_countdown_s + 1; ++s) {
+        m = step(m, {}, map, worldAt(atSeconds(s), all)).next;
+    }
+    EXPECT_EQ(m.phase, MatchPhase::k_live);
+}
+
+TEST(ShootoutStepTest, GoingLiveRemovesExactlyTheNonFightersAndATeamZeroBody) {
+    ShootoutRound const r(shootoutRules(), {body(99, 0)});
+    ASSERT_EQ(r.go_live.next.phase, MatchPhase::k_live);
+    std::vector<std::uint64_t> removed = removedIds(r.go_live.edits);
+    std::sort(removed.begin(), removed.end());
+    std::vector<std::uint64_t> expected{r.a2, r.b2, 99};
+    std::sort(expected.begin(), expected.end());
+    EXPECT_EQ(removed, expected);
+}
+
+TEST(ShootoutStepTest, GoingLiveAnnouncesTheRoundStartThenEachTeamsFighter) {
+    ShootoutRound const r(shootoutRules());
+    std::vector<MatchEventData> const ev =
+        onlyKinds(r.go_live.events, {MatchEventKind::k_round_start, MatchEventKind::k_up_next});
+    ASSERT_EQ(ev.size(), 3u);
+    EXPECT_EQ(ev[0].kind, MatchEventKind::k_round_start);
+    EXPECT_EQ(ev[0].subject_agent, r.a1);
+    EXPECT_EQ(ev[0].other_agent, r.b1);
+    EXPECT_EQ(ev[1], upNext(r.a1, 1, 0));
+    EXPECT_EQ(ev[2], upNext(r.b1, 2, 0));
+}
+
+TEST(ShootoutStepTest, TheFirstFightersAreTheFirstDrawnOfTheirTeams) {
+    ShootoutRound const r(shootoutRules());
+    std::vector<std::uint64_t> const draw = r.m.shootout_draw;
+    std::vector<std::uint64_t> sorted_draw = draw;
+    std::sort(sorted_draw.begin(), sorted_draw.end());
+    EXPECT_EQ(sorted_draw, (std::vector<std::uint64_t>{k_sa1, k_sa2, k_sb1, k_sb2}));
+    for (std::uint8_t t : {std::uint8_t{1}, std::uint8_t{2}}) {
+        auto first = std::find_if(draw.begin(), draw.end(),
+                                  [&](std::uint64_t id) { return teamOf(r.m, id) == t; });
+        ASSERT_NE(first, draw.end());
+        EXPECT_EQ(shootoutFighter(r.m, t), std::optional<std::uint64_t>{*first});
+    }
+}
+
+TEST(ShootoutStepTest, AFighterDeathEliminatesItAndCallsTheNextTeammate) {
+    ShootoutRound r(shootoutRules());
+    MatchStep const out = r.next(deaths({killedBy(r.a1, r.b1)}), {r.b1});
+    std::vector<MatchEventData> const ev =
+        onlyKinds(out.events, {MatchEventKind::k_elimination, MatchEventKind::k_up_next});
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_EQ(ev[0].kind, MatchEventKind::k_elimination);
+    EXPECT_EQ(ev[0].subject_agent, r.a1);
+    EXPECT_EQ(ev[0].other_agent, r.b1);
+    EXPECT_EQ(ev[1], upNext(r.a2, 1, 0));
+    EXPECT_FALSE(mentionsAgent(out.edits, r.b1));
+    EXPECT_EQ(out.next.bout_start_tick, r.now);
+    EXPECT_EQ(shootoutFighter(out.next, 1), std::optional<std::uint64_t>{r.a2});
+    EXPECT_EQ(shootoutFighter(out.next, 2), std::optional<std::uint64_t>{r.b1});
+    EXPECT_TRUE(isEliminated(out.next, r.a1));
+}
+
+TEST(ShootoutStepTest, ANonFighterDeathEliminatesNobody) {
+    ShootoutRound r(shootoutRules());
+    MatchStep const out = r.next(deaths({killedBy(r.a2, r.b1)}), {r.a1, r.b1});
+    EXPECT_FALSE(firstOf(out.events, MatchEventKind::k_elimination).has_value());
+    EXPECT_FALSE(isEliminated(out.next, r.a2));
+    EXPECT_EQ(shootoutLine(out.next, 1), (std::vector<std::uint64_t>{r.a1, r.a2}));
+}
+
+TEST(ShootoutStepTest, TheLastFighterDeathEndsTheRoundForTheOtherTeam) {
+    ShootoutRound r(shootoutRules());
+    r.next(deaths({killedBy(r.a1, r.b1)}), {r.b1});
+    std::int64_t const before = r.m.team_scores[2];
+    MatchStep const out = r.next(deaths({killedBy(r.a2, r.b1)}), {r.a2, r.b1});
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 0u);
+    EXPECT_EQ(end->winner_team, 2);
+    EXPECT_EQ(out.next.team_scores[2], before + 1);
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    EXPECT_FALSE(firstOf(out.events, MatchEventKind::k_up_next).has_value());
+    EXPECT_EQ(shootoutFighter(out.next, 2), std::optional<std::uint64_t>{r.b1});
+}
+
+TEST(ShootoutStepTest, SimultaneousFighterDeathsCallBothReplacementsInTeamOrder) {
+    ShootoutRound r(shootoutRules());
+    MatchStep const out = r.next(deaths({killedBy(r.b1, r.a1), killedBy(r.a1, r.b1)}), {});
+    std::vector<MatchEventData> const ups = onlyKinds(out.events, {MatchEventKind::k_up_next});
+    ASSERT_EQ(ups.size(), 2u);
+    EXPECT_EQ(ups[0], upNext(r.a2, 1, 0));
+    EXPECT_EQ(ups[1], upNext(r.b2, 2, 0));
+    EXPECT_EQ(out.next.phase, MatchPhase::k_live);
+}
+
+TEST(ShootoutStepTest, SimultaneousLastFighterDeathsAreADraw) {
+    ShootoutRound r(shootoutRules());
+    r.next(deaths({killedBy(r.a1, r.b1), killedBy(r.b1, r.a1)}), {});
+    auto const scores = r.m.team_scores;
+    MatchStep const out =
+        r.next(deaths({killedBy(r.a2, r.b2), killedBy(r.b2, r.a2)}), {r.a2, r.b2});
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->winner_team, 0);
+    EXPECT_EQ(out.next.team_scores, scores);
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+}
+
+TEST(ShootoutStepTest, TheNextRoundsLineFollowsTheMatchStats) {
+    ShootoutRound r(shootoutRules());
+    ASSERT_EQ(team2WinsRound(r).next.phase, MatchPhase::k_intermission);
+    StatsTable stats;
+    stats[r.b1].kills = 3;
+    stats[r.b2].deaths = 1;
+    MatchStep const out = r.stepAt(afterIntermission(r), {}, shootoutBodies({r.b1}), &stats);
+    EXPECT_EQ(out.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(out.next.round_index, 1u);
+    EXPECT_EQ(shootoutFighter(out.next, 2), std::optional<std::uint64_t>{r.b2});
+}
+
+TEST(ShootoutStepTest, IntermissionEndWithATeamGoneAbandonsTheMatch) {
+    ShootoutRound r(shootoutRules());
+    team2WinsRound(r);
+    r.apply(LeaveQueue{r.a1}, {r.b1});
+    r.apply(LeaveQueue{r.a2}, {r.b1});
+    MatchStep const out = r.stepAt(afterIntermission(r), {}, shootoutBodies({r.b1}));
+    EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(out.next.match_winner, std::nullopt);
+}
+
+TEST(ShootoutStepTest, ReachingTheScoreLimitEndsTheMatchAndClearsTheShootoutFields) {
+    ShootoutRound r(shootoutRules(0, 1));
+    MatchStep const end = team2WinsRound(r);
+    std::optional<MatchEventData> const m_end = firstOf(end.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(m_end.has_value());
+    EXPECT_EQ(m_end->subject_agent, 0u);
+    EXPECT_EQ(m_end->winner_team, 2);
+    MatchStep const out = r.stepAt(afterIntermission(r), {}, shootoutBodies({r.b1}));
+    EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(out.next.round_index, 0u);
+    EXPECT_TRUE(out.next.shootout_draw.empty());
+    EXPECT_TRUE(out.next.shootout_line.empty());
+    for (auto const& f : out.next.shootout_fighters) EXPECT_EQ(f, std::nullopt);
+}
+
+TEST(ShootoutStepTest, AFighterMovedToTheOtherTeamIsReplacedAndNeverFightsForIt) {
+    ShootoutRound r(shootoutRules());
+    ASSERT_TRUE(r.apply(AssignTeam{r.a1, 2}, {r.a1, r.b1}).accepted);
+    MatchStep const out = r.next({}, {r.b1});
+    EXPECT_EQ(onlyKinds(out.events, {MatchEventKind::k_up_next}),
+              (std::vector<MatchEventData>{upNext(r.a2, 1, 0)}));
+    std::vector<std::uint64_t> const line2 = shootoutLine(out.next, 2);
+    EXPECT_EQ(std::count(line2.begin(), line2.end(), r.a1), 0);
+    // Team 2's line runs out without a1: b1 then b2 fall and team 1 wins.
+    r.next(deaths({killedBy(r.b1, r.a2)}), {r.a2});
+    EXPECT_NE(shootoutFighter(r.m, 2), std::optional<std::uint64_t>{r.a1});
+    MatchStep const end = r.next(deaths({killedBy(r.b2, r.a2)}), {r.a2, r.b2});
+    std::optional<MatchEventData> const round_end =
+        firstOf(end.events, MatchEventKind::k_round_end);
+    ASSERT_TRUE(round_end.has_value());
+    EXPECT_EQ(round_end->winner_team, 1);
+}
+
+TEST(ShootoutStepTest, AFighterSentToSpectateIsReplaced) {
+    ShootoutRound r(shootoutRules());
+    r.apply(AssignSpectator{r.a1}, {r.a1, r.b1});
+    MatchStep const out = r.next({}, {r.b1});
+    EXPECT_EQ(onlyKinds(out.events, {MatchEventKind::k_up_next}),
+              (std::vector<MatchEventData>{upNext(r.a2, 1, 0)}));
+    EXPECT_EQ(shootoutFighter(out.next, 1), std::optional<std::uint64_t>{r.a2});
+}
+
+TEST(ShootoutStepTest, SkipFighterEliminatesTheFighterOnTheNextStep) {
+    ShootoutRound r(shootoutRules());
+    MatchStep const skip = r.apply(SkipFighter{r.a1}, {r.b1});
+    EXPECT_TRUE(skip.accepted);
+    MatchStep const out = r.next({}, {r.b1});
+    std::vector<MatchEventData> const ev =
+        onlyKinds(out.events, {MatchEventKind::k_elimination, MatchEventKind::k_up_next});
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_EQ(ev[0].kind, MatchEventKind::k_elimination);
+    EXPECT_EQ(ev[0].subject_agent, r.a1);
+    EXPECT_EQ(ev[0].other_agent, 0u);
+    EXPECT_EQ(ev[1], upNext(r.a2, 1, 0));
+}
+
+TEST(ShootoutStepTest, SkipFighterIsRefusedForANonFighter) {
+    ShootoutRound r(shootoutRules());
+    MatchState const before = r.m;
+    MatchStep const out = r.apply(SkipFighter{r.a2}, {r.a1, r.b1});
+    EXPECT_FALSE(out.accepted);
+    EXPECT_EQ(out.next, before);
+    EXPECT_TRUE(out.edits.empty());
+}
+
+TEST(ShootoutStepTest, SkipFighterIsRefusedInWarmup) {
+    GameMap const map = flatFloor();
+    MatchState const m = shootoutWarmup(shootoutRules(), map);
+    MatchStep const out = act(m, SkipFighter{k_sa1}, map, worldAt(atSeconds(1)));
+    EXPECT_FALSE(out.accepted);
+    EXPECT_EQ(out.next, m);
+}
+
+TEST(ShootoutStepTest, SkipFighterIsRefusedInDuel) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const bodies{body(1, 1), body(2, 2)};
+    MatchState const warm = roundBasedWithLadder(duelRules(), {1, 2}, map, worldAt(atSeconds(0)));
+    MatchState const live = readyThroughCountdown(warm, map, bodies).next;
+    ASSERT_EQ(live.phase, MatchPhase::k_live);
+    MatchStep const out = act(live, SkipFighter{1}, map, worldAt(atSeconds(20), bodies));
+    EXPECT_FALSE(out.accepted);
+    EXPECT_EQ(out.next, live);
+    EXPECT_TRUE(out.edits.empty());
+}
+
+TEST(ShootoutStepTest, TheMapClockDoesNotEndAShootoutMap) {
+    ModeRules rules = shootoutRules(0, 0);
+    rules.map_time_limit_s = 60;
+    ShootoutRound r(rules);
+    for (std::int64_t s : {30, 61, 90}) {
+        MatchStep const out = r.stepAt(atSeconds(s), {}, shootoutBodies({r.a1, r.b1}));
+        EXPECT_FALSE(firstOf(out.events, MatchEventKind::k_map_end).has_value()) << s;
+        EXPECT_FALSE(out.next.map_over);
+    }
+}
+
+// The bout clock: time_limit_s 1, team 1's fighter light, team 2's heavy.
+struct DrainingBout {
+    ShootoutRound r{shootoutRules(1, 0)};
+    std::vector<PlayerState> fighters() const {
+        return {suitedBody(r.a1, suit::SuitType::k_light),
+                suitedBody(r.b1, suit::SuitType::k_heavy)};
+    }
+    std::int32_t armorOf(std::uint64_t id) const {
+        return suit::describe(id == r.a1 ? suit::SuitType::k_light : suit::SuitType::k_heavy).armor;
+    }
+};
+
+TEST(ShootoutBoutClockTest, NoDrainWhileTheBoutClockRuns) {
+    DrainingBout b;
+    TickPoint const start = b.r.m.bout_start_tick;
+    for (TickPoint t :
+         {oneTickAfter(start), oneTickBefore(secondsAfter(start, 1)), secondsAfter(start, 1)}) {
+        MatchStep const out = b.r.stepAt(t, {}, b.fighters());
+        EXPECT_TRUE(drains(out.edits).empty()) << toNanos(t);
+    }
+}
+
+TEST(ShootoutBoutClockTest, TheFirstTickPastTheClockDrainsEachBodiedFighterOnce) {
+    DrainingBout b;
+    TickPoint const t = oneTickAfter(secondsAfter(b.r.m.bout_start_tick, 1));
+    MatchStep const out = b.r.stepAt(t, {}, b.fighters());
+    std::vector<DrainArmor> expected;
+    for (std::uint64_t id : {b.r.a1, b.r.b1}) {
+        std::int32_t const amount = shootoutDrainStep(b.armorOf(id), 1);
+        if (amount > 0) expected.push_back(DrainArmor{id, amount});
+    }
+    EXPECT_EQ(drains(out.edits), expected);
+}
+
+TEST(ShootoutBoutClockTest, TheDrainTracksTheCumulativeDrainStep) {
+    DrainingBout b;
+    TickPoint const clock_end = secondsAfter(b.r.m.bout_start_tick, 1);
+    std::int64_t const n = 2 * ticksPerSecond();
+    std::map<std::uint64_t, std::int64_t> drained;
+    for (std::int64_t e = 1; e <= n; ++e) {
+        MatchStep const out = b.r.stepAt(ticksAfter(clock_end, e), {}, b.fighters());
+        for (DrainArmor const& d : drains(out.edits)) {
+            EXPECT_GT(d.armor, 0);
+            drained[d.agent_id] += d.armor;
+        }
+    }
+    for (std::uint64_t id : {b.r.a1, b.r.b1}) {
+        std::int64_t expected = 0;
+        for (std::int64_t e = 1; e <= n; ++e) expected += shootoutDrainStep(b.armorOf(id), e);
+        EXPECT_GT(expected, 0);
+        EXPECT_EQ(drained[id], expected) << "agent " << id;
+    }
+}
+
+TEST(ShootoutBoutClockTest, AFighterChangeRestartsTheClock) {
+    DrainingBout b;
+    TickPoint const draining = secondsAfter(b.r.m.bout_start_tick, 3);
+    ASSERT_FALSE(drains(b.r.stepAt(draining, {}, b.fighters()).edits).empty());
+    MatchStep const change = b.r.stepAt(oneTickAfter(draining), deaths({killedBy(b.r.a1, b.r.b1)}),
+                                        {suitedBody(b.r.b1, suit::SuitType::k_heavy)});
+    ASSERT_EQ(shootoutFighter(change.next, 1), std::optional<std::uint64_t>{b.r.a2});
+    EXPECT_TRUE(drains(change.edits).empty());
+    MatchStep const after =
+        b.r.stepAt(ticksAfter(draining, 2), {},
+                   {suitedBody(b.r.a2), suitedBody(b.r.b1, suit::SuitType::k_heavy)});
+    EXPECT_TRUE(drains(after.edits).empty());
+}
+
+TEST(ShootoutBoutClockTest, NoDrainInTheIntermission) {
+    DrainingBout b;
+    TickPoint t = secondsAfter(b.r.m.bout_start_tick, 3);
+    b.r.stepAt(t, deaths({killedBy(b.r.a1, b.r.b1)}), {suitedBody(b.r.b1)});
+    t = secondsAfter(t, 3);
+    MatchStep const end = b.r.stepAt(t, deaths({killedBy(b.r.a2, b.r.b1)}), {suitedBody(b.r.b1)});
+    ASSERT_EQ(end.next.phase, MatchPhase::k_intermission);
+    EXPECT_TRUE(drains(end.edits).empty());
+    for (std::int64_t i = 1; i <= 3; ++i) {
+        MatchStep const out = b.r.stepAt(ticksAfter(t, i), {}, {suitedBody(b.r.b1)});
+        ASSERT_EQ(out.next.phase, MatchPhase::k_intermission);
+        EXPECT_TRUE(drains(out.edits).empty());
+    }
+}
+
+TEST(ShootoutBoutClockTest, AFighterWithoutABodyIsNotDrained) {
+    DrainingBout b;
+    MatchStep const out = b.r.stepAt(secondsAfter(b.r.m.bout_start_tick, 10), {},
+                                     {suitedBody(b.r.b1, suit::SuitType::k_heavy)});
+    std::vector<DrainArmor> const d = drains(out.edits);
+    ASSERT_EQ(d.size(), 1u);
+    EXPECT_EQ(d[0].agent_id, b.r.b1);
+}
+
+TEST(ShootoutBoutClockTest, PhaseEndsAtTheBoutEndThenZeroWhileDraining) {
+    DrainingBout b;
+    TickPoint const start = b.r.m.bout_start_tick;
+    EXPECT_EQ(phaseEndsNs(b.r.m, ticksAfter(start, 1)), toNanos(start) + k_second_ns);
+    EXPECT_EQ(phaseEndsNs(b.r.m, oneTickAfter(secondsAfter(start, 1))), 0);
+}
+
+// Smoke: a whole shootout match to score_limit 2 through stepMatch and applyMatchAction only.
+TEST(ShootoutSmokeTest, TwoRoundMatchFromWarmupBackToWarmup) {
+    using K = MatchEventKind;
+    ShootoutRound r(shootoutRules(0, 2));
+    // 1-2. Live through the countdown: one fighter per team, the others' bodies removed.
+    EXPECT_EQ(kinds(r.go_live.events),
+              (std::vector<K>{K::k_round_start, K::k_up_next, K::k_up_next}));
+    EXPECT_EQ(countEdits<ResetFlags>(r.go_live.edits), 1u);
+    EXPECT_EQ(countEdits<RefillPouches>(r.go_live.edits), 1u);
+    std::vector<std::uint64_t> removed = removedIds(r.go_live.edits);
+    std::sort(removed.begin(), removed.end());
+    std::vector<std::uint64_t> benched{r.a2, r.b2};
+    std::sort(benched.begin(), benched.end());
+    EXPECT_EQ(removed, benched);
+
+    // 3. Team 1's fighters fall one by one; team 2 takes round 1.
+    MatchStep s = r.next(deaths({killedBy(r.a1, r.b1)}), {r.b1});
+    EXPECT_EQ(kinds(s.events), (std::vector<K>{K::k_kill, K::k_elimination, K::k_up_next}));
+    EXPECT_TRUE(s.edits.empty());
+    s = r.next(deaths({killedBy(r.a2, r.b1)}), {r.a2, r.b1});
+    EXPECT_EQ(kinds(s.events), (std::vector<K>{K::k_kill, K::k_elimination, K::k_round_end}));
+    EXPECT_EQ(countEdits<RefillPouches>(s.edits), 1u);
+    EXPECT_EQ(s.edits.size(), 1u);
+    EXPECT_EQ(s.next.team_scores[2], 1);
+    EXPECT_FALSE(s.next.match_over);
+
+    // 4. Round 2 lines up from the supplied stats: a1 and b2 are their teams' weakest.
+    StatsTable stats;
+    stats[r.b1] = PlayerStats{.kills = 2};
+    stats[r.a2] = PlayerStats{.kills = 1, .deaths = 1};
+    stats[r.a1] = PlayerStats{.deaths = 1};
+    stats[r.b2] = PlayerStats{};
+    std::vector<std::uint64_t> const draw = r.m.shootout_draw;
+    s = r.stepAt(afterIntermission(r), {}, shootoutBodies({r.b1}), &stats);
+    EXPECT_EQ(s.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(s.next.round_index, 1u);
+    std::vector<std::uint64_t> const members{k_sa1, k_sa2, k_sb1, k_sb2};
+    EXPECT_EQ(s.next.shootout_line, shootoutLineOrder(members, stats, draw));
+    std::uint64_t const f1 = shootoutFighter(s.next, 1).value_or(0);
+    std::uint64_t const f2 = shootoutFighter(s.next, 2).value_or(0);
+    EXPECT_EQ(f1, r.a1);
+    EXPECT_EQ(f2, r.b2);
+    EXPECT_EQ(kinds(s.events), (std::vector<K>{K::k_round_start, K::k_up_next, K::k_up_next}));
+    EXPECT_EQ(removedIds(s.edits), (std::vector<std::uint64_t>{r.b1}));
+    EXPECT_EQ(countEdits<RefillPouches>(s.edits), 1u);
+
+    // 5. Team 2 wins round 2 and the match.
+    s = r.next(deaths({killedBy(f1, f2)}), {f2});
+    EXPECT_EQ(kinds(s.events), (std::vector<K>{K::k_kill, K::k_elimination, K::k_up_next}));
+    std::uint64_t const f1b = shootoutFighter(s.next, 1).value_or(0);
+    EXPECT_EQ(f1b, r.a2);
+    s = r.next(deaths({killedBy(f1b, f2)}), {f1b, f2});
+    EXPECT_EQ(kinds(s.events),
+              (std::vector<K>{K::k_kill, K::k_elimination, K::k_round_end, K::k_match_end}));
+    std::optional<MatchEventData> const match_end = firstOf(s.events, K::k_match_end);
+    ASSERT_TRUE(match_end.has_value());
+    EXPECT_EQ(match_end->winner_team, 2);
+    EXPECT_TRUE(s.next.match_over);
+
+    // 6. Back to warmup with the shootout fields cleared.
+    s = r.stepAt(afterIntermission(r), {}, shootoutBodies({f2}));
+    EXPECT_EQ(s.next.phase, MatchPhase::k_warmup);
+    EXPECT_TRUE(s.events.empty());
+    EXPECT_EQ(countEdits<RefillPouches>(s.edits), 1u);
+    EXPECT_EQ(s.edits.size(), 1u);
+    EXPECT_TRUE(s.next.shootout_draw.empty());
+    EXPECT_TRUE(s.next.shootout_line.empty());
+    for (auto const& f : s.next.shootout_fighters) EXPECT_EQ(f, std::nullopt);
+    EXPECT_FALSE(s.next.match_over);
+    EXPECT_EQ(s.next.round_index, 0u);
+}
+
+TEST(ShootoutStepTest, GoingLiveEmitsNoCountdownZero) {
+    ShootoutRound const r(shootoutRules());
+    for (MatchEventData const& e : r.go_live.events) {
+        EXPECT_FALSE(e.kind == MatchEventKind::k_countdown && e.value == 0);
+    }
+}
+
+TEST(ShootoutStepTest, TheFirstDrawIsShootoutDrawOfTheLadderSeededByTheGoLiveTick) {
+    ShootoutRound const r(shootoutRules());
+    std::uint64_t const seed =
+        static_cast<std::uint64_t>(toNanos(readyLiveTick(r.m.rules)) / k_physics_tick_ns);
+    std::vector<std::uint64_t> const members{k_sa1, k_sa2, k_sb1, k_sb2};  // ladder order
+    EXPECT_EQ(r.m.shootout_draw, shootoutDraw(members, seed));
+    EXPECT_EQ(r.m.shootout_line, r.m.shootout_draw);
+}
+
+TEST(ShootoutStepTest, TheIntermissionEndsExactlyAtIntermissionS) {
+    ShootoutRound r(shootoutRules());
+    team2WinsRound(r);
+    TickPoint const end = secondsAfter(r.now, r.m.rules.intermission_s);
+    MatchState const in_intermission = r.m;
+    MatchStep const early = r.stepAt(oneTickBefore(end), {}, shootoutBodies({r.b1}));
+    EXPECT_EQ(early.next.phase, MatchPhase::k_intermission);
+    r.m = in_intermission;
+    MatchStep const on_time = r.stepAt(end, {}, shootoutBodies({r.b1}));
+    EXPECT_EQ(on_time.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(on_time.next.round_index, 1u);
+}
+
+std::size_t eliminationsOf(std::vector<MatchEventData> const& events, std::uint64_t id) {
+    return static_cast<std::size_t>(std::count_if(events.begin(), events.end(), [&](auto const& e) {
+        return e.kind == MatchEventKind::k_elimination && e.subject_agent == id;
+    }));
+}
+
+TEST(ShootoutStepTest, ARepeatedSkipFighterIsAcceptedWithoutChange) {
+    ShootoutRound r(shootoutRules());
+    ASSERT_TRUE(r.apply(SkipFighter{r.a1}, {r.b1}).accepted);
+    MatchState const once = r.m;
+    MatchStep const again = r.apply(SkipFighter{r.a1}, {r.b1});
+    EXPECT_TRUE(again.accepted);
+    EXPECT_EQ(again.next, once);
+    EXPECT_TRUE(again.edits.empty());
+    MatchStep const out = r.next({}, {r.b1});
+    EXPECT_EQ(eliminationsOf(out.events, r.a1), 1u);
+    EXPECT_EQ(shootoutFighter(out.next, 1), std::optional<std::uint64_t>{r.a2});
+}
+
+TEST(ShootoutStepTest, SkipFighterOfAnAlreadyEliminatedFighterIsAcceptedWithoutChange) {
+    ShootoutRound r(shootoutRules());
+    r.m.eliminated.push_back(r.a1);  // a fighter a death already eliminated
+    MatchState const before = r.m;
+    MatchStep const skip = r.apply(SkipFighter{r.a1}, {r.b1});
+    EXPECT_TRUE(skip.accepted);
+    EXPECT_EQ(skip.next, before);
+    EXPECT_TRUE(skip.edits.empty());
+    EXPECT_EQ(eliminationsOf(r.next({}, {r.b1}).events, r.a1), 0u);
+}
+
+TEST(ShootoutStepTest, ASkippedFighterDyingInTheNextStepIsEliminatedOnce) {
+    ShootoutRound r(shootoutRules());
+    ASSERT_TRUE(r.apply(SkipFighter{r.a1}, {r.a1, r.b1}).accepted);
+    MatchStep const out = r.next(deaths({killedBy(r.a1, r.b1)}), {r.b1});
+    EXPECT_EQ(eliminationsOf(out.events, r.a1), 1u);
 }
 
 }  // namespace

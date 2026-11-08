@@ -61,6 +61,17 @@ struct MatchState {
     std::uint8_t countdown_left =
         0;  ///< seconds the ready countdown has left to announce; 0 = none running
     TickPoint countdown_start_tick = tickFromNanos(0);  ///< the tick the ready countdown began
+    /// k_shootout: this match's random draw (rules/shootout.hpp shootoutDraw at go-live), the
+    /// last tie-break of every later line; empty outside a shootout match.
+    std::vector<std::uint64_t> shootout_draw;
+    /// k_shootout: this round's line, both teams interleaved, front first (a team's part is
+    /// shootoutLine); empty outside a shootout round.
+    std::vector<std::uint64_t> shootout_line;
+    /// k_shootout: per team id, the agent fighting for it now; nullopt when none. Kept through
+    /// the intermission (the round's survivor); agent 0 is a valid fighter.
+    std::array<std::optional<std::uint64_t>, k_max_teams + 1> shootout_fighters{};
+    /// k_shootout: the tick the current bout began (the round start or the latest fighter change).
+    TickPoint bout_start_tick = tickFromNanos(0);
     [[nodiscard]] bool operator==(MatchState const&) const = default;
 };
 
