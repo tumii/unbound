@@ -77,6 +77,28 @@ cc_library(
     hdrs = ["match_phase.hpp"],
 )
 
+# The round-roster predicates shared by the server's rules and the client's mirrors of them.
+cc_library(
+    name = "round_roster",
+    hdrs = ["round_roster.hpp"],
+    deps = [
+        ":game_mode",
+        ":match_phase",
+    ],
+)
+
+cc_test(
+    name = "round_roster_test",
+    srcs = ["round_roster_test.cc"],
+    deps = [
+        ":game_mode",
+        ":match_phase",
+        ":round_roster",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "bot_name",
     hdrs = ["bot_name.hpp"],

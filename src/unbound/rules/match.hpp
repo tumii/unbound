@@ -237,7 +237,9 @@ struct MatchStep {
 ///        draw (winner_team 0, no score); round index + 1; k_round_end (subject 0, winner_team);
 ///        when the winning team reaches score_limit > 0, match_over with match_winner nullopt and
 ///        k_match_end (subject 0, winner_team); intermission; eliminations cleared; RefillPouches.
-///        shootout_fighters is kept (the survivor stays the fighter through the intermission).
+///        Each team's fighter becomes its front of this step: a surviving fighter stays the
+///        fighter through the intermission; a team whose line ran out has none (after a draw,
+///        neither has one).
 ///        Otherwise, for each t in ascending order whose f_t differs from shootout_fighters[t]:
 ///        shootout_fighters[t] = f_t and k_up_next (subject f_t, winner_team t); any change sets
 ///        bout_start_tick = now. Then the bout clock (only when the round did not end): with

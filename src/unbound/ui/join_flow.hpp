@@ -12,6 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/round_roster.hpp"
 #include "unbound/game/suit_cap.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -269,10 +270,11 @@ struct FunnelReopen {
     return !has_body && kind == BodilessKind::k_watching;
 }
 
-/// \brief Whether the local player is a current duelist: `match.round_based` and
-///   `match.local_agent_id` is among the first `match.team_count` entries of `match.queue`. Pure.
+/// \brief Whether the local player is a current duelist of a ladder mode (usesLadder; never in
+///   shootout): `match.mode` uses the ladder and `match.local_agent_id` is among the first
+///   `match.team_count` entries of `match.queue`. Pure.
 [[nodiscard]] inline bool isLocalDuelist(MatchViewState const& match) {
-    if (!match.round_based) return false;
+    if (!usesLadder(match.mode, rulesFor(match.mode).life)) return false;
     std::size_t const slots = std::min<std::size_t>(match.team_count, match.queue.size());
     for (std::size_t i = 0; i < slots; ++i) {
         if (match.queue[i] == match.local_agent_id) return true;

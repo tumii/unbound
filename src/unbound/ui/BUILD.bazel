@@ -93,6 +93,8 @@ cc_test(
     deps = [
         ":duel_spawn",
         "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/game:round_roster",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -118,6 +120,7 @@ cc_library(
         "//src/unbound/render:api",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:round_roster",
         "//unbound/game:suit_cap",
         "//unbound/common:suit",
         "//unbound/state:agent",
