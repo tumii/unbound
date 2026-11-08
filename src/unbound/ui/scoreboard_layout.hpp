@@ -36,8 +36,8 @@ enum class ScoreboardRowKind : std::uint8_t {
 ///   count that keeps meaning added up (kills, deaths, damage), `k_max` for a
 ///   quantity where the block's figure is its best single row (top speed --
 ///   summing every player's top speed is meaningless), `k_none` for a column
-///   layoutScoreboard leaves untouched (reserved for a future column with no
-///   sensible block-level figure at all).
+///   layoutScoreboard leaves untouched (the line column, which has no
+///   sensible block-level figure).
 enum class ScoreboardAggregate : std::uint8_t { k_sum, k_max, k_none };
 
 /// \brief A k_total row's column figures.
@@ -54,10 +54,13 @@ struct ScoreboardTotals {
     std::int64_t captures = 0;
     std::int64_t returns = 0;
     std::int64_t score = 0;
+    /// \brief Never filled: k_line aggregates as k_none, so this stays 0 in every block.
+    std::int64_t line_position = 0;
 };
 
 /// \brief Which stat a column shows, in the fixed table order (k_score always last).
 enum class ScoreboardColumnId : std::uint8_t {
+    k_line,
     k_kills,
     k_deaths,
     k_damage_dealt,
@@ -70,47 +73,55 @@ enum class ScoreboardColumnId : std::uint8_t {
 
 /// \brief One column's plain-old-data description: which stat it shows, where to read it from a
 ///   player row, where to write it in a block's totals, how those values aggregate into that
-///   total, and whether the column is ctf-only.
-/// \detail `ctf_only` columns (captures/returns) are the ones a non-ctf mode's board omits --
-///   see visibleScoreboardColumns.
+///   total, and whether the column is ctf-only or shootout-only.
+/// \detail `ctf_only` columns (captures/returns) are the ones a non-ctf mode's board omits,
+///   `shootout_only` columns (the line) the ones every other mode's board omits -- see
+///   visibleScoreboardColumns.
 struct ScoreboardColumn {
     ScoreboardColumnId id;
     std::int64_t unbound::ScoreRow::* field;
     std::int64_t ScoreboardTotals::* total_field;
     ScoreboardAggregate aggregate;
     bool ctf_only = false;
+    bool shootout_only = false;
 };
 
 /// \brief Every scoreboard column's aggregation rule, in one place: the
 ///   totals pass below walks this table instead of hand-summing each field,
 ///   so a column's aggregation is data attached to the column, not a rule
 ///   the algorithm special-cases per field.
-inline constexpr std::array<ScoreboardColumn, 8> k_scoreboard_columns{{
+inline constexpr std::array<ScoreboardColumn, 9> k_scoreboard_columns{{
+    {ScoreboardColumnId::k_line, &unbound::ScoreRow::line_position,
+     &ScoreboardTotals::line_position, ScoreboardAggregate::k_none, false, true},
     {ScoreboardColumnId::k_kills, &unbound::ScoreRow::kills, &ScoreboardTotals::kills,
-     ScoreboardAggregate::k_sum, false},
+     ScoreboardAggregate::k_sum, false, false},
     {ScoreboardColumnId::k_deaths, &unbound::ScoreRow::deaths, &ScoreboardTotals::deaths,
-     ScoreboardAggregate::k_sum, false},
+     ScoreboardAggregate::k_sum, false, false},
     {ScoreboardColumnId::k_damage_dealt, &unbound::ScoreRow::damage_dealt,
-     &ScoreboardTotals::damage_dealt, ScoreboardAggregate::k_sum, false},
+     &ScoreboardTotals::damage_dealt, ScoreboardAggregate::k_sum, false, false},
     {ScoreboardColumnId::k_damage_taken, &unbound::ScoreRow::damage_taken,
-     &ScoreboardTotals::damage_taken, ScoreboardAggregate::k_sum, false},
+     &ScoreboardTotals::damage_taken, ScoreboardAggregate::k_sum, false, false},
     {ScoreboardColumnId::k_top_speed, &unbound::ScoreRow::top_speed_mm_s,
-     &ScoreboardTotals::top_speed_mm_s, ScoreboardAggregate::k_max, false},
+     &ScoreboardTotals::top_speed_mm_s, ScoreboardAggregate::k_max, false, false},
     {ScoreboardColumnId::k_captures, &unbound::ScoreRow::captures, &ScoreboardTotals::captures,
-     ScoreboardAggregate::k_sum, true},
+     ScoreboardAggregate::k_sum, true, false},
     {ScoreboardColumnId::k_returns, &unbound::ScoreRow::returns, &ScoreboardTotals::returns,
-     ScoreboardAggregate::k_sum, true},
+     ScoreboardAggregate::k_sum, true, false},
     {ScoreboardColumnId::k_score, &unbound::ScoreRow::score, &ScoreboardTotals::score,
-     ScoreboardAggregate::k_sum, false},
+     ScoreboardAggregate::k_sum, false, false},
 }};
 
-/// \brief The columns to draw for `mode`, in table order: all eight for `ModeKind::k_ctf`, the
-///   six non-`ctf_only` ones (in the same relative order, `k_score` still last) otherwise. Pure.
+/// \brief The columns to draw for `mode`, in table order: a column is kept when it is not
+///   ctf_only or mode is k_ctf, and it is not shootout_only or mode is k_shootout (so k_line only
+///   in shootout, captures/returns only in ctf, k_score always last). Pure.
 [[nodiscard]] inline std::vector<ScoreboardColumn> visibleScoreboardColumns(ModeKind mode) {
     std::vector<ScoreboardColumn> visible;
     visible.reserve(k_scoreboard_columns.size());
     for (ScoreboardColumn const& column : k_scoreboard_columns) {
-        if (!column.ctf_only || mode == ModeKind::k_ctf) visible.push_back(column);
+        if ((!column.ctf_only || mode == ModeKind::k_ctf) &&
+            (!column.shootout_only || mode == ModeKind::k_shootout)) {
+            visible.push_back(column);
+        }
     }
     return visible;
 }
