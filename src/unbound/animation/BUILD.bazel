@@ -594,6 +594,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":body_motion",
+        ":hand_carry",
         ":skeleton_frame",
         "//unbound/common:enum",
         "//unbound/common:suit",
