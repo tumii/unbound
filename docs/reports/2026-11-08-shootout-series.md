@@ -1,4 +1,4 @@
-Next: D5, O2
+Next: D5, O3
 
 # Shootout series
 
@@ -14,6 +14,7 @@ Plans: `PLAN-shootout-1-rules`, then `PLAN-shootout-2-server`, `PLAN-shootout-3-
 ## Open points (O)
 
 - O1. `SkipFighter`'s header promises one `RemoveBody`, the shootout-2 test contract "exactly {RemoveBody}"; the code emits only that edit. Header wording or plan wording: a planner nit, not filed.
+- O2. `session/session_feed.hpp` `makeMatchView` doc: "`round_based` from the mode's rules (`shootout_lines` included)" reads as if the lines came from the rules; they are copied from the state. Doc nit from shootout-3's review, not sent to a round.
 
 ## Plans
 
@@ -43,5 +44,16 @@ MERGED 2aff260, 634 test targets + 2 smoke green.
 - KEYS: unchanged: no binding. MAP: unchanged: no header added or moved.
 - plan: shootout-2 deleted; shootout-1 kept (cited by shootout-3 and -4).
 - worktree and branch: removed. Journals: none.
+
+### PLAN-shootout-3-line-wire
+
+Every client now receives each team's shootout line in `k_match_state` (live: the remaining line, fighter first; intermission: the next round's line), and the host sends it at once when a line changes; replay format 5 → 6. No fix round. Nits: O2, and the host computes the shown lines twice on a changed tick.
+
+MERGED 0c06e94, 634 test targets + 2 smoke green.
+
+- STATUS: touched replay version line (6) and "Game modes, match flow" (the line on the wire).
+- issues: unchanged: nothing deferred. PLAYTEST: unchanged: the plan has no human-only check (shootout-4 covers the line).
+- KEYS: unchanged. MAP: unchanged: no header added or moved.
+- plan: shootout-3 deleted. Worktree and branch: removed. Journals: none.
 
 ## Points of attention
