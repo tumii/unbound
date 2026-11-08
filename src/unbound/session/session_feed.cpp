@@ -218,6 +218,7 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
     view.team_population = state.team_population;
     view.queue = state.queue;
     view.zone_owners = state.zone_owners;
+    view.shootout_lines = state.shootout_lines;
     view.events.assign(events.begin(), events.end());
     view.local_agent_id = local_agent_id;
     view.local_team = local_team;

@@ -3964,5 +3964,118 @@ TEST(ShootoutStepTest, ASkippedFighterDyingInTheNextStepIsEliminatedOnce) {
     EXPECT_EQ(eliminationsOf(out.events, r.a1), 1u);
 }
 
+// shootoutShownLine over stepped states
+
+std::vector<std::uint64_t> onTeam(MatchState const& m, std::vector<std::uint64_t> const& ids,
+                                  std::uint8_t team) {
+    std::vector<std::uint64_t> out;
+    for (std::uint64_t id : ids) {
+        if (teamOf(m, id) == team) out.push_back(id);
+    }
+    return out;
+}
+
+bool holds(std::vector<std::uint64_t> const& ids, std::uint64_t id) {
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+
+TEST(ShootoutShownLineTest, LiveIsTheRemainingLineWithTheFighterFirst) {
+    ShootoutRound r(shootoutRules());
+    r.next(deaths({killedBy(r.a1, r.b1)}), {r.b1});
+    StatsTable const stats;
+    for (std::uint8_t t : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::vector<std::uint64_t> const shown = shootoutShownLine(r.m, stats, t);
+        EXPECT_EQ(shown, shootoutLine(r.m, t)) << "team " << int{t};
+        ASSERT_FALSE(shown.empty());
+        EXPECT_EQ(std::optional<std::uint64_t>{shown.front()}, shootoutFighter(r.m, t));
+    }
+    EXPECT_FALSE(holds(shootoutShownLine(r.m, stats, 1), r.a1));
+}
+
+TEST(ShootoutShownLineTest, IntermissionIsTheNextLineFilteredToTheTeam) {
+    ShootoutRound r(shootoutRules());
+    ASSERT_EQ(team2WinsRound(r).next.phase, MatchPhase::k_intermission);
+    ASSERT_FALSE(r.m.match_over);
+    StatsTable stats;
+    stats[r.b1].kills = 2;
+    stats[r.a1].deaths = 1;
+    std::vector<std::uint64_t> const next = shootoutNextLine(r.m, stats);
+    for (std::uint8_t t : {std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_EQ(shootoutShownLine(r.m, stats, t), onTeam(r.m, next, t)) << "team " << int{t};
+    }
+}
+
+TEST(ShootoutShownLineTest, IntermissionKeepsTheMembersEliminatedInTheRoundJustPlayed) {
+    ShootoutRound r(shootoutRules());
+    team2WinsRound(r);
+    ASSERT_EQ(r.m.phase, MatchPhase::k_intermission);
+    std::vector<std::uint64_t> const shown = shootoutShownLine(r.m, StatsTable{}, 1);
+    EXPECT_TRUE(holds(shown, r.a1));
+    EXPECT_TRUE(holds(shown, r.a2));
+}
+
+TEST(ShootoutShownLineTest, AJoinerDuringTheIntermissionAppearsInItsTeamsLine) {
+    constexpr std::uint64_t k_late = 13;
+    ShootoutRound r(shootoutRules());
+    team2WinsRound(r);
+    ASSERT_EQ(r.m.phase, MatchPhase::k_intermission);
+    ASSERT_TRUE(r.apply(JoinQueue{k_late}, {r.b1, k_late}).accepted);
+    ASSERT_TRUE(r.apply(AssignTeam{k_late, 1}, {r.b1, k_late}).accepted);
+    EXPECT_TRUE(holds(shootoutShownLine(r.m, StatsTable{}, 1), k_late));
+    EXPECT_FALSE(holds(shootoutShownLine(r.m, StatsTable{}, 2), k_late));
+}
+
+TEST(ShootoutShownLineTest, EmptyInAnIntermissionThatEndsTheMatch) {
+    ShootoutRound r(shootoutRules(0, 1));
+    team2WinsRound(r);
+    ASSERT_EQ(r.m.phase, MatchPhase::k_intermission);
+    ASSERT_TRUE(r.m.match_over);
+    EXPECT_TRUE(shootoutShownLine(r.m, StatsTable{}, 1).empty());
+    EXPECT_TRUE(shootoutShownLine(r.m, StatsTable{}, 2).empty());
+}
+
+TEST(ShootoutShownLineTest, EmptyInWarmup) {
+    GameMap const map = flatFloor();
+    MatchState const m = shootoutWarmup(shootoutRules(), map);
+    ASSERT_EQ(m.phase, MatchPhase::k_warmup);
+    EXPECT_TRUE(shootoutShownLine(m, StatsTable{}, 1).empty());
+    EXPECT_TRUE(shootoutShownLine(m, StatsTable{}, 2).empty());
+}
+
+TEST(ShootoutShownLineTest, EmptyInDuel) {
+    ShootoutRound r(shootoutRules());
+    MatchState m = r.m;
+    m.rules = rulesFor(ModeKind::k_duel);
+    EXPECT_TRUE(shootoutShownLine(m, StatsTable{}, 1).empty());
+    EXPECT_TRUE(shootoutShownLine(m, StatsTable{}, 2).empty());
+}
+
+TEST(ShootoutShownLineTest, EmptyForTeamsZeroAndThree) {
+    ShootoutRound r(shootoutRules());
+    EXPECT_TRUE(shootoutShownLine(r.m, StatsTable{}, 0).empty());
+    EXPECT_TRUE(shootoutShownLine(r.m, StatsTable{}, 3).empty());
+    team2WinsRound(r);
+    ASSERT_EQ(r.m.phase, MatchPhase::k_intermission);
+    EXPECT_TRUE(shootoutShownLine(r.m, StatsTable{}, 0).empty());
+    EXPECT_TRUE(shootoutShownLine(r.m, StatsTable{}, 3).empty());
+}
+
+// What the intermission shows is the line the next round starts with.
+TEST(ShootoutShownLineTest, TheIntermissionLineIsTheNextRoundsLine) {
+    ShootoutRound r(shootoutRules());
+    team2WinsRound(r);
+    ASSERT_EQ(r.m.phase, MatchPhase::k_intermission);
+    StatsTable stats;
+    stats[r.b1].kills = 2;
+    stats[r.a2] = PlayerStats{.kills = 1, .deaths = 1};
+    stats[r.a1].deaths = 1;
+    std::vector<std::uint64_t> const shown1 = shootoutShownLine(r.m, stats, 1);
+    std::vector<std::uint64_t> const shown2 = shootoutShownLine(r.m, stats, 2);
+    MatchStep const out = r.stepAt(afterIntermission(r), {}, shootoutBodies({r.b1}), &stats);
+    ASSERT_EQ(out.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(onTeam(out.next, out.next.shootout_line, 1), shown1);
+    EXPECT_EQ(onTeam(out.next, out.next.shootout_line, 2), shown2);
+}
+
 }  // namespace
 }  // namespace unbound

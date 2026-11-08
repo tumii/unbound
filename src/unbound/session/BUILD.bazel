@@ -251,6 +251,7 @@ cc_test(
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
+        "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
         "//src/unbound/shell:playback_command",

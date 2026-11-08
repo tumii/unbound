@@ -297,5 +297,52 @@ TEST(ShootoutBodyAllowedTest, TrueForAFighterInLiveAndTheSurvivorInIntermission)
     EXPECT_FALSE(shootoutBodyAllowed(survivor, 1));
 }
 
+// ---------------------------------------------------------------------------------------------
+// shootoutMembers, shootoutNextLine
+// ---------------------------------------------------------------------------------------------
+
+TEST(ShootoutMembersTest, KeepsTheLadderOrder) {
+    MatchState m = shootoutRound();
+    m.queue = {4, 1, 3, 2};
+    EXPECT_EQ(shootoutMembers(m), (Ids{4, 1, 3, 2}));
+}
+
+TEST(ShootoutMembersTest, ExcludesTeamZeroSpectatorsAndTeamsPastTwo) {
+    MatchState m = shootoutRound();
+    m.teams[5] = 0;
+    m.teams[6] = k_spectator_team;
+    m.teams[7] = 3;
+    m.teams[8] = 4;
+    m.queue = {5, 1, 6, 3, 7, 8};
+    EXPECT_EQ(shootoutMembers(m), (Ids{1, 3}));
+}
+
+TEST(ShootoutMembersTest, ExcludesATeamedAgentOffTheLadder) {
+    MatchState m = shootoutRound();
+    m.queue = {1, 3, 4};
+    EXPECT_EQ(shootoutMembers(m), (Ids{1, 3, 4}));
+}
+
+TEST(ShootoutMembersTest, AnEmptyLadderGivesEmpty) {
+    MatchState m = shootoutRound();
+    m.queue.clear();
+    EXPECT_TRUE(shootoutMembers(m).empty());
+}
+
+TEST(ShootoutNextLineTest, IsTheLineOrderOfTheMembersUnderTheDraw) {
+    MatchState m = shootoutRound(MatchPhase::k_intermission);
+    m.teams[5] = 0;
+    m.queue = {1, 2, 5, 3, 4};
+    StatsTable const stats{{1, kd(0, 2)}, {2, kd(3, 1)}, {3, kd(1, 1)}, {4, kd(2, 0)}};
+    EXPECT_EQ(shootoutNextLine(m, stats),
+              shootoutLineOrder(shootoutMembers(m), stats, m.shootout_draw));
+}
+
+TEST(ShootoutNextLineTest, WithoutStatsTheMembersFollowTheDraw) {
+    MatchState m = shootoutRound(MatchPhase::k_intermission);
+    m.shootout_draw = {4, 2, 3, 1};
+    EXPECT_EQ(shootoutNextLine(m, StatsTable{}), (Ids{4, 2, 3, 1}));
+}
+
 }  // namespace
 }  // namespace unbound

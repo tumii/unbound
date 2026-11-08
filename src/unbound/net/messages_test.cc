@@ -910,13 +910,14 @@ TEST(MessagesTest, MatchStateSuitCapsAndTeamPopulationsRoundTrip) {
     EXPECT_EQ(round.team_population, state.team_population);
 }
 
-// The three cap bytes sit right before the team populations, the last field.
+// The three cap bytes sit right before the team populations; with every shootout line empty only
+// one count byte per team follows.
 TEST(MessagesTest, MatchStateDecodeRejectsASuitCapByteAboveThree) {
     MatchStateData state;
     state.suit_cap_thirds = {3, 3, 3};
     std::vector<std::byte> const good = encodeMatchState(state);
     std::size_t const caps_at =
-        good.size() - state.team_population.size() - state.suit_cap_thirds.size();
+        good.size() - k_max_teams - state.team_population.size() - state.suit_cap_thirds.size();
     for (std::size_t i = 0; i < 3; ++i) {
         ASSERT_EQ(good[caps_at + i], std::byte{3}) << "test setup: cap byte " << i;
         std::vector<std::byte> ok = good;
@@ -931,13 +932,14 @@ TEST(MessagesTest, MatchStateDecodeRejectsASuitCapByteAboveThree) {
     }
 }
 
-// The overtime byte follows mode_changes; only the suit caps and team populations come after it.
+// The overtime byte follows mode_changes; only the suit caps, team populations and shootout line
+// counts come after it.
 TEST(MessagesTest, MatchStateDecodeRejectsAnOvertimeByteAtOrPastTheKindCount) {
     MatchStateData state;
     state.overtime = OvertimeKind::k_flag_held;
     std::vector<std::byte> good = encodeMatchState(state);
     std::size_t const overtime_at =
-        good.size() - 1 - state.suit_cap_thirds.size() - state.team_population.size();
+        good.size() - 1 - k_max_teams - state.suit_cap_thirds.size() - state.team_population.size();
     ASSERT_EQ(decodeMatchState(good).overtime, OvertimeKind::k_flag_held);
     ASSERT_EQ(good[overtime_at], static_cast<std::byte>(OvertimeKind::k_flag_held))
         << "test setup: the overtime byte must sit before the trailing fields";
@@ -2334,6 +2336,55 @@ TEST(SnapshotPartTest, RejectsHasBaseZeroWithANonzeroBaseField) {
         std::vector<std::byte> patched = dg;
         patched.at(at) = std::byte{1};
         expectPartRejected(patched);
+    }
+}
+
+// --- shootout_lines -----------------------------------------------------------
+
+TEST(MessagesTest, MatchStateShootoutLinesRoundTrip) {
+    MatchStateData state;
+    state.mode = ModeKind::k_shootout;
+    state.shootout_lines[1] = {11, 12, 0};
+    state.shootout_lines[2] = {0xFFFF'FFFF'FFFF'FFFFull};
+    state.shootout_lines[k_max_teams] = {7};
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    EXPECT_EQ(round.shootout_lines, state.shootout_lines);
+}
+
+TEST(MessagesTest, MatchStateDefaultRoundTripsWithEveryLineEmpty) {
+    MatchStateData const round = decodeMatchState(encodeMatchState(MatchStateData{}));
+    for (auto const& line : round.shootout_lines) EXPECT_TRUE(line.empty());
+}
+
+TEST(MessagesTest, MatchStateShootoutLineIndexZeroIsNeverEncoded) {
+    MatchStateData state;
+    state.shootout_lines[0] = {5, 6};
+    state.shootout_lines[1] = {11};
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    EXPECT_TRUE(round.shootout_lines[0].empty());
+    EXPECT_EQ(round.shootout_lines[1], (std::vector<std::uint64_t>{11}));
+}
+
+TEST(MessagesTest, MatchStateShootoutLineLongerThan255IsCutToItsFirst255) {
+    MatchStateData state;
+    for (std::uint64_t id = 1; id <= 300; ++id) state.shootout_lines[2].push_back(id);
+    state.shootout_lines[1] = {42};
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    std::vector<std::uint64_t> const first255(state.shootout_lines[2].begin(),
+                                              state.shootout_lines[2].begin() + 255);
+    EXPECT_EQ(round.shootout_lines[2], first255);
+    EXPECT_EQ(round.shootout_lines[1], (std::vector<std::uint64_t>{42}));
+}
+
+TEST(MessagesTest, MatchStateTruncatedInsideTheShootoutLinesThrows) {
+    MatchStateData state;
+    state.shootout_lines[1] = {11, 12};
+    state.shootout_lines[2] = {21};
+    std::vector<std::byte> const good = encodeMatchState(state);
+    for (std::size_t cut = 1; cut <= 9; ++cut) {
+        std::vector<std::byte> bad = good;
+        bad.resize(good.size() - cut);
+        EXPECT_THROW(decodeMatchState(bad), std::runtime_error) << "cut " << cut;
     }
 }
 
