@@ -6,6 +6,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
@@ -106,6 +107,86 @@ TEST(DuelSpawnStateTest, TheFlagIsTheSharedPredicateForEveryModeAndPhase) {
              {MatchPhase::k_warmup, MatchPhase::k_live, MatchPhase::k_intermission}) {
             EXPECT_EQ(flagFor(kind, phase), shootoutRoundRunning(kind, phase))
                 << int(kind) << "/" << int(phase);
+        }
+    }
+}
+
+// --- sessionBodilessKind ------------------------------------------------------
+
+MatchStateData matchOf(ModeKind mode, MatchPhase phase) {
+    MatchStateData state;
+    state.mode = mode;
+    state.phase = phase;
+    return state;
+}
+
+// The \detail rule written out independently, to check the full grid against.
+ui::BodilessKind expectedKind(MatchStateData const& state, std::uint8_t team, bool has_id,
+                              bool has_body, bool by_choice) {
+    if (team == k_spectator_team && by_choice) return ui::BodilessKind::k_watching;
+    if (has_id && !has_body && (team == 1 || team == 2) &&
+        shootoutRoundRunning(state.mode, state.phase)) {
+        return ui::BodilessKind::k_waiting_turn;
+    }
+    return ui::BodilessKind::k_owed;
+}
+
+TEST(SessionBodilessKindTest, AJoinerWithoutAnIdOnTeamOneInShootoutLiveIsOwed) {
+    EXPECT_EQ(sessionBodilessKind(matchOf(ModeKind::k_shootout, MatchPhase::k_live), 1,
+                                  /*has_id=*/false, /*has_body=*/false,
+                                  /*watching_by_choice=*/false),
+              ui::BodilessKind::k_owed);
+}
+
+TEST(SessionBodilessKindTest, ABodilessTeamTwoPlayerInShootoutIntermissionWaitsForItsTurn) {
+    EXPECT_EQ(sessionBodilessKind(matchOf(ModeKind::k_shootout, MatchPhase::k_intermission), 2,
+                                  /*has_id=*/true, /*has_body=*/false,
+                                  /*watching_by_choice=*/false),
+              ui::BodilessKind::k_waiting_turn);
+}
+
+TEST(SessionBodilessKindTest, TheSamePlayerInShootoutWarmupIsOwed) {
+    EXPECT_EQ(sessionBodilessKind(matchOf(ModeKind::k_shootout, MatchPhase::k_warmup), 2,
+                                  /*has_id=*/true, /*has_body=*/false,
+                                  /*watching_by_choice=*/false),
+              ui::BodilessKind::k_owed);
+}
+
+TEST(SessionBodilessKindTest, ASpectatorWatchingByChoiceInShootoutLiveIsWatching) {
+    EXPECT_EQ(sessionBodilessKind(matchOf(ModeKind::k_shootout, MatchPhase::k_live),
+                                  k_spectator_team, /*has_id=*/true, /*has_body=*/false,
+                                  /*watching_by_choice=*/true),
+              ui::BodilessKind::k_watching);
+}
+
+TEST(SessionBodilessKindTest, ABodyIsNeverWaitingForItsTurn) {
+    EXPECT_EQ(sessionBodilessKind(matchOf(ModeKind::k_shootout, MatchPhase::k_live), 1,
+                                  /*has_id=*/true, /*has_body=*/true,
+                                  /*watching_by_choice=*/false),
+              ui::BodilessKind::k_owed);
+}
+
+TEST(SessionBodilessKindTest, FollowsItsDetailOverTheWholeGrid) {
+    MatchStateData const states[] = {
+        matchOf(ModeKind::k_shootout, MatchPhase::k_live),
+        matchOf(ModeKind::k_shootout, MatchPhase::k_intermission),
+        matchOf(ModeKind::k_shootout, MatchPhase::k_warmup),
+        matchOf(ModeKind::k_duel, MatchPhase::k_intermission),
+        matchOf(ModeKind::k_tdm, MatchPhase::k_live),
+    };
+    for (MatchStateData const& state : states) {
+        for (std::uint8_t const team : {k_spectator_team, std::uint8_t{1}, std::uint8_t{0}}) {
+            for (bool const by_choice : {false, true}) {
+                for (bool const has_id : {false, true}) {
+                    for (bool const has_body : {false, true}) {
+                        EXPECT_EQ(sessionBodilessKind(state, team, has_id, has_body, by_choice),
+                                  expectedKind(state, team, has_id, has_body, by_choice))
+                            << "mode " << int(state.mode) << " phase " << int(state.phase)
+                            << " team " << int(team) << " by_choice " << by_choice << " has_id "
+                            << has_id << " has_body " << has_body;
+                    }
+                }
+            }
         }
     }
 }

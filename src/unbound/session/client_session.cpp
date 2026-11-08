@@ -381,10 +381,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // so there is no round trip to wait out here) -- session_team alone
     // cannot tell a deliberate watch from "no k_stats row seen yet".
     bool watching_by_choice = false;
-    auto const current_bodiless_kind = [&] {
-        return session_team == k_spectator_team && watching_by_choice ? ui::BodilessKind::k_watching
-                                                                      : ui::BodilessKind::k_owed;
-    };
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
@@ -1212,8 +1208,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         smoother.decay();
         replay.clientWorld(render_world, client->presentation());
         session_view.setReplayStatus(replay.status());
-        session_view.setWorld(render_world, joiner_link.local_id, smoother.offsetMm(),
-                              current_bodiless_kind(), session_team);
+        session_view.setWorld(
+            render_world, joiner_link.local_id, smoother.offsetMm(),
+            sessionBodilessKind(announced_match_state.value_or(MatchStateData{}), session_team,
+                                joiner_link.local_id != k_unspawned_agent_id,
+                                worldHasAgent(render_world, joiner_link.local_id),
+                                watching_by_choice),
+            session_team);
         session_view.setPresentation(client->presentation());
         local_death.observeBody(session_view.current().local.has_body);
         session_view.setLocalDeath(local_death.view);

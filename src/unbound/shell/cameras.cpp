@@ -9,6 +9,7 @@
 #include "src/unbound/shell/mouselook_pitch.hpp"
 #include "src/unbound/shell/view_cycle.hpp"
 #include "src/unbound/shell/view_policy.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/rules.hpp"
@@ -461,6 +462,31 @@ WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequ
         }
         state.camera_before_killcam.reset();
         state.spectate = ui::SpectateState{};
+    }
+    std::uint8_t const local_team = view.match.local_team;
+    std::optional<std::uint64_t> team_front;
+    if ((local_team == 1 || local_team == 2) && !view.match.shootout_lines[local_team].empty()) {
+        team_front = view.match.shootout_lines[local_team].front();
+    }
+    bool const front_has_body =
+        team_front.has_value() && std::any_of(bots.begin(), bots.end(), [&](PlayerState const& a) {
+            return a.spawn.agent_id == *team_front;
+        });
+    std::optional<std::uint64_t> const fly_to = ui::stepWaitingFollow(
+        state.waiting_follow,
+        ui::WaitingFollowInputs{
+            .waiting_turn =
+                !local.has_body && local.bodiless_kind == ui::BodilessKind::k_waiting_turn,
+            .camera_busy =
+                context.killcam_on || context.death_zoom_active || context.highlight_active,
+            .phase = view.match.phase,
+            .team_front = team_front,
+            .front_has_body = front_has_body,
+            .camera_target = state.spectator_camera.target(),
+            .camera_awaiting = state.spectator_camera.awaiting(),
+        });
+    if (fly_to.has_value()) {
+        state.spectator_camera.flyToAgent(*fly_to, ui::FollowView::k_third);
     }
     if (in.session->replay_mode && !state.replay_follow_started && state.spectating &&
         context.supports_mouselook && view.replay_playback.viewer.has_value()) {

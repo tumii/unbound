@@ -23,6 +23,7 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -62,6 +63,20 @@ class CamerasTest : public ::testing::Test {
         view->local.bodiless_kind = kind;
         view->local.state = makeAgent(42);
         view->others = std::make_shared<std::vector<PlayerState> const>(std::move(others));
+        m_in.view = view;
+    }
+
+    // No body as `kind`, team 1 in shootout live with teammate 5 at its line's front; agents 9 and
+    // 5 on the field.
+    void setShootoutBodiless(ui::BodilessKind kind) {
+        auto view = std::make_shared<SessionView>();
+        view->local.has_body = false;
+        view->local.bodiless_kind = kind;
+        view->match.phase = MatchPhase::k_live;
+        view->match.local_team = 1;
+        view->match.shootout_lines[1] = {5, 42};
+        view->others = std::make_shared<std::vector<PlayerState> const>(
+            std::vector<PlayerState>{makeAgent(9), makeAgent(5)});
         m_in.view = view;
     }
 
@@ -393,6 +408,38 @@ TEST_F(CamerasTest, WatchingEdgeStartsTheSpectatorCamerasOnce) {
     EXPECT_TRUE(m_state.spectating);
     EXPECT_TRUE(m_state.watching_cameras);
     EXPECT_FALSE(watch({}, context).watch_started);
+}
+
+// --- the shootout auto-follow ---
+
+TEST_F(CamerasTest, WaitingInLiveFliesToTheTeamsFighter) {
+    (void)watch();  // a body last frame
+    setShootoutBodiless(ui::BodilessKind::k_waiting_turn);
+    (void)watch();
+    EXPECT_TRUE(m_state.spectating);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{5});
+}
+
+TEST_F(CamerasTest, AnOwedBodilessPlayerIsNotFlownToTheLineFront) {
+    (void)watch();
+    setShootoutBodiless(ui::BodilessKind::k_owed);
+    (void)watch();
+    EXPECT_NE(m_state.spectator_camera.target(), std::optional<std::uint64_t>{5});
+}
+
+TEST_F(CamerasTest, AKillCamOnAsWaitingBeginsHoldsTheFlightUntilItIsOff) {
+    (void)watch();
+    setShootoutBodiless(ui::BodilessKind::k_waiting_turn);
+
+    WatchContext on;
+    on.killcam_on = true;
+    (void)watch(CameraRequest{CameraRequest::Kind::k_enter_killcam, 9}, on);
+    EXPECT_NE(m_state.spectator_camera.target(), std::optional<std::uint64_t>{5});
+    (void)watch({}, on);
+    EXPECT_NE(m_state.spectator_camera.target(), std::optional<std::uint64_t>{5});
+
+    (void)watch(CameraRequest{CameraRequest::Kind::k_leave_killcam, 0}, WatchContext{});
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{5});
 }
 
 TEST_F(CamerasTest, KillCamEnterFollowsTheKillerAndLeaveRestoresTheCameraExactly) {
