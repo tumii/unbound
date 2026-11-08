@@ -15,6 +15,7 @@
 #include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/hand_target.hpp"
 #include "src/unbound/animation/human_arm_types.hpp"
+#include "src/unbound/animation/melee_hand.hpp"
 #include "src/unbound/animation/reload_hand.hpp"
 #include "src/unbound/animation/sidearm_hand.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
@@ -62,121 +63,6 @@ inline constexpr double k_laser_reach_fraction = 49.0 / 50.0;
 ///   own `k_steady_reach_fraction`, so neither arm locks straight. The laser
 ///   and buckler arms (`k_laser_reach_fraction`) are exempt: they point by design.
 inline constexpr double k_hold_reach_fraction = 19.0 / 20.0;
-
-namespace detail {
-
-/// \brief The direction of `state`'s latched melee swing at the arc's progress `arc_progress`
-///   (`meleeArcProgress`): `meleeSwingDirection(yaw, pitch, h - 2*h*arc_progress)` with
-///   `yaw`/`pitch` the latched swing angles (`state.live.melee.swing_yaw`,
-///   `state.live.melee.swing_pitch`) and `h` the melee half angle (as `meleeBladePose`: `acos` of
-///   `meleeOf(w).half_angle_cos`, clamped to [-1, 1], of the melee slot's occupant). Unit.
-/// \pre `arc_progress` in [0, 1]; the melee slot's occupant is a melee weapon.
-[[nodiscard]] inline Vec3<double> meleeHandDirection(PlayerState const& state,
-                                                     double arc_progress) {
-    weapon::WeaponType const melee_weapon =
-        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    weapon::Melee const& spec = meleeOf(melee_weapon);
-    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
-    double const sweep = half_angle - 2.0 * half_angle * arc_progress;
-    return meleeSwingDirection(yawFromQuantum(state.live.melee.swing_yaw),
-                               pitchFromQuantum(state.live.melee.swing_pitch), sweep);
-}
-
-}  // namespace detail
-
-/// \brief The left wrist at the arc's progress `arc_progress` (`meleeArcProgress`) of `state`'s
-///   latched melee swing, in the swing's own frame (heading from `state.live.melee.swing_yaw`,
-///   pitch 0).
-/// \pre `arc_progress` in [0, 1]; `state.spawn.suit_type` valid; every field of `motion` finite.
-/// \detail Target `pivot + detail::meleeHandDirection(state, arc_progress) * forearm_length` with
-///   `pivot = eyePoint(state) - (0, 0, k_melee_pivot_below_eye_mm)` (the direction is
-///   `meleeSwingDirection(yaw, pitch, h - 2*h*arc_progress)`, `h` the melee half angle as
-///   `meleeBladePose`, `yaw`/`pitch` the latched swing angles); the result is the `solveTwoBone`
-///   effector from the left shoulder joint centre of `T = torsoSkeletonPose(state, s, motion)`, `s
-///   = aimDirFromYawPitch(swing_yaw, 0)` (its left upper-arm origin; with the zero motion `feet -
-///   heading.right * shoulder_half_width + up * shoulder_up` at that heading), with
-///   `upper_arm_length`, `forearm_length` and hint `-C.right - C.up` (`C` the chest bone of `T`;
-///   `-right - up` of that heading with the zero motion). Its distance to that shoulder never
-///   exceeds `upper_arm_length + forearm_length`; it equals the target whenever the target is
-///   within reach.
-///   `motion`: the body's motion; body-attached points and directions follow
-///   `torsoSkeletonPose(state, s, motion)` (chest, or pelvis for the hip keys), world-referenced
-///   ones do not (the target is world-referenced). With the zero motion the result is the unmoved
-///   pose;
-///   every reach and clearance statement above
-///   is for the zero motion.
-[[nodiscard]] inline Vec3<Length> meleeHandPoint(PlayerState const& state, double arc_progress,
-                                                 BodyMotion const& motion = {}) {
-    BodyProportions const& p = suitGeometry(state.spawn.suit_type).body_proportions;
-    double const swing_yaw = yawFromQuantum(state.live.melee.swing_yaw);
-    SkeletonPose const torso = torsoSkeletonPose(state, aimDirFromYawPitch(swing_yaw, 0.0), motion);
-    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    HumanArmPose const ready = detail::readyArmPose(torso, BodySide::k_left);
-    Vec3<Length> const pivot =
-        eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    Vec3<Length> const target =
-        pivot + detail::meleeHandDirection(state, arc_progress) * MilliMeterF64{p.forearm_length};
-    TwoBonePosture const posture =
-        solveTwoBone(ready.shoulder, target, MilliMeterF64{p.upper_arm_length},
-                     MilliMeterF64{p.forearm_length}, -chest.right - chest.up);
-    return posture.effector;
-}
-
-/// \brief The melee grip of `w` closed in the left hand of `left_arm` (`f = hand_forward`, `u =
-///   hand_up`): `forward = cross(f, u)` (the left hand's thumb side), `up = -f`, `right =
-///   cross(forward, up)` (`== -u`), `center = palmCenter(suit, left_arm) - u *
-///   (suitHand(suit).palm_half.up + h.x)`, half extents `h =
-///   weaponFrameVec(weaponFoldedHalfExtents(w))`. Its face toward the palm lies on the palm's
-///   inner face. Moves rigidly with the hand. Pure.
-/// \pre `left_arm`'s hand axes unit and orthogonal; `suit` valid; `w` is a melee-category
-///   weapon.
-[[nodiscard]] inline WeaponBoxPose meleeGripInHandBox(suit::SuitType suit, weapon::WeaponType w,
-                                                      HumanArmPose const& left_arm) {
-    Vec3<double> const f = left_arm.hand_forward;
-    Vec3<double> const u = left_arm.hand_up;
-    Vec3<Length> const half = weaponFrameVec(weaponFoldedHalfExtents(w));
-    Vec3<double> const forward = cross(f, u);
-    Vec3<double> const up = f * -1.0;
-    return WeaponBoxPose{.center = palmCenter(suit, left_arm) -
-                                   u * (MilliMeterF64{suitHand(suit).palm_half.up} + half.x),
-                         .forward = forward,
-                         .right = cross(forward, up),
-                         .up = up,
-                         .half_extents = half};
-}
-
-/// \brief The put-back's progress at which the closed left hand is back at the grab pose: 1/2.
-inline constexpr double k_melee_stow_return_end = 1.0 / 2.0;
-
-/// \brief The put-back's progress at which the left hand is open: 3/5.
-inline constexpr double k_melee_stow_open_end = 3.0 / 5.0;
-
-/// \brief The put-back's progress at which the grip is back on its rail: 9/10.
-inline constexpr double k_melee_stow_slide_end = 9.0 / 10.0;
-
-/// \brief The grip's hand share in the put-back at progress `p` (`ease = armReadyEase`): 1 for `p
-///   <= 3/5` (`k_melee_stow_open_end`); `1 - ease((p - 3/5) / (9/10 - 3/5))` below 9/10
-///   (`k_melee_stow_slide_end`); 0 from 9/10. Continuous, non-increasing. Pure.
-[[nodiscard]] inline double meleeStowGripShare(double p) {
-    if (p <= k_melee_stow_open_end) return 1.0;
-    if (p >= k_melee_stow_slide_end) return 0.0;
-    return 1.0 - armReadyEase((p - k_melee_stow_open_end) /
-                              (k_melee_stow_slide_end - k_melee_stow_open_end));
-}
-
-/// \brief The left hand's open share in the put-back at `p` (`ease = armReadyEase`): 0 below 1/2
-///   (`k_melee_stow_return_end`); `ease((p - 1/2) / (3/5 - 1/2))` below 3/5
-///   (`k_melee_stow_open_end`); 1 below 9/10 (`k_melee_stow_slide_end`); `1 - ease((p - 9/10) / (1
-///   - 9/10))` below 1; 0 from 1. In [0, 1], continuous, 0 at 0 and 1. Pure.
-[[nodiscard]] inline double meleeStowOpenShare(double p) {
-    if (p < k_melee_stow_return_end || p >= 1.0) return 0.0;
-    if (p < k_melee_stow_open_end) {
-        return armReadyEase((p - k_melee_stow_return_end) /
-                            (k_melee_stow_open_end - k_melee_stow_return_end));
-    }
-    if (p < k_melee_stow_slide_end) return 1.0;
-    return 1.0 - armReadyEase((p - k_melee_stow_slide_end) / (1.0 - k_melee_stow_slide_end));
-}
 
 namespace detail {
 
