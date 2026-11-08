@@ -57,12 +57,37 @@ inline constexpr std::int32_t k_shootout_drain_percent_per_s = 2;
 ///   max_armor <= 0. Pure.
 [[nodiscard]] std::int32_t shootoutDrainStep(std::int32_t max_armor, std::int64_t drain_tick);
 
+/// \brief The shootout members: every ladder entrant (match.queue, in ladder order) whose team
+///   record (match.teams) is 1 or 2. Read whatever the mode. Pure.
+[[nodiscard]] std::vector<std::uint64_t> shootoutMembers(MatchState const& match);
+
+/// \brief The line the next round of the current shootout match starts with, as of now:
+///   shootoutLineOrder(shootoutMembers(match), stats, match.shootout_draw).
+/// \detail Every round after a match's first starts with exactly this line (rules/match.hpp
+///   round start), read at that tick. Stats change only while live, so during an intermission it
+///   is the next round's line for as long as the members stay the same. Pure.
+[[nodiscard]] std::vector<std::uint64_t> shootoutNextLine(MatchState const& match,
+                                                          StatsTable const& stats);
+
 /// \brief Team `team`'s remaining line this round: the ids of `match.shootout_line`, in order,
 ///   that are recorded on `team` (match.teams), on the ladder (match.queue) and not in
 ///   match.eliminated.
 /// \detail Empty when match.rules.kind != k_shootout, when team is outside
 ///   [1, match.rules.team_count], or when no round has built a line. Pure.
 [[nodiscard]] std::vector<std::uint64_t> shootoutLine(MatchState const& match, std::uint8_t team);
+
+/// \brief The line players are shown for `team` now, front first: the k_match_state field.
+/// \detail Empty unless match.rules.kind == k_shootout and team is 1 or 2. Then by phase:
+///   - live: shootoutLine(match, team), i.e. the fighter first, then the teammates still to
+///     come, with eliminated and departed members dropped;
+///   - intermission with !match.match_over: the ids of shootoutNextLine(match, stats) whose
+///     team record is `team`, in that order (the next round's line);
+///   - warmup, and an intermission that ends the match: empty (a match's first line is drawn at
+///     its go-live).
+///   Pure.
+[[nodiscard]] std::vector<std::uint64_t> shootoutShownLine(MatchState const& match,
+                                                           StatsTable const& stats,
+                                                           std::uint8_t team);
 
 /// \brief The agent fighting for `team` now: match.shootout_fighters[team]; nullopt for a team
 ///   outside [1, k_max_teams], outside k_shootout, or when the team has no fighter.

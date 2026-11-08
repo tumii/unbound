@@ -109,6 +109,43 @@ std::vector<std::uint64_t> shootoutLine(MatchState const& match, std::uint8_t te
     return out;
 }
 
+std::vector<std::uint64_t> shootoutMembers(MatchState const& match) {
+    std::vector<std::uint64_t> members;
+    for (std::uint64_t const id : match.queue) {
+        auto const rec = match.teams.find(id);
+        if (rec != match.teams.end() && (rec->second == 1 || rec->second == 2)) {
+            members.push_back(id);
+        }
+    }
+    return members;
+}
+
+std::vector<std::uint64_t> shootoutNextLine(MatchState const& match, StatsTable const& stats) {
+    std::vector<std::uint64_t> const members = shootoutMembers(match);
+    return shootoutLineOrder(members, stats, match.shootout_draw);
+}
+
+std::vector<std::uint64_t> shootoutShownLine(MatchState const& match, StatsTable const& stats,
+                                             std::uint8_t team) {
+    std::vector<std::uint64_t> out;
+    if (match.rules.kind != ModeKind::k_shootout || (team != 1 && team != 2)) {
+        return out;
+    }
+    if (match.phase == MatchPhase::k_live) {
+        return shootoutLine(match, team);
+    }
+    if (match.phase != MatchPhase::k_intermission || match.match_over) {
+        return out;
+    }
+    for (std::uint64_t const id : shootoutNextLine(match, stats)) {
+        auto const rec = match.teams.find(id);
+        if (rec != match.teams.end() && rec->second == team) {
+            out.push_back(id);
+        }
+    }
+    return out;
+}
+
 std::optional<std::uint64_t> shootoutFighter(MatchState const& match, std::uint8_t team) {
     if (match.rules.kind != ModeKind::k_shootout || team < 1 || team > k_max_teams) {
         return std::nullopt;
