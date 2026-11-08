@@ -196,8 +196,8 @@ class GameServer {
     ///   `refill_remaining_ns` is kept as given; a flag carrier's record is the empty pouch, so a
     ///   carrier's respawn starts from zero aged by the time dead. The record is not changed here.
     ///   Likewise a no-op while `shootoutBodyAllowed(match(), agent_id)` is false
-    ///   (rules/shootout.hpp): in a shootout's live phase and intermission, only the two current
-    ///   fighters get a body.
+    ///   (rules/shootout.hpp): in a shootout's live phase only the round's two fighters get a
+    ///   body; in its intermission only the round's surviving fighter does (none after a draw).
     ///   A fourth silent gate after the spectator, elimination and shootout gates:
     ///   spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type) has a value ->
     ///   nothing changes (a k_lives team out of lives gets no new body; a body over the team's
