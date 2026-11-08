@@ -1,5 +1,6 @@
 #include "src/unbound/animation/hand_carry.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -13,6 +14,7 @@
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -78,6 +80,34 @@ bool drawnFromCarry(PlayerState const& state, AgentPresentation const& presentat
            presentation.previous_slot != current &&
            robotCarried(suit, weapons, static_cast<InventorySlot>(presentation.previous_slot)) &&
            presentation.hand_slot == current;
+}
+
+std::optional<InventorySlot> carryPutAwaySlot(PlayerState const& state,
+                                              AgentPresentation const& presentation) {
+    if (speedLanceOut(state)) return std::nullopt;
+    std::uint8_t const current = state.live.slots.current;
+    auto const& weapons = state.spawn.loadout.weapons;
+    suit::SuitType const suit = state.spawn.suit_type;
+    if (presentation.previous_slot == current ||
+        robotCarried(suit, weapons, static_cast<InventorySlot>(current)) ||
+        !robotCarried(suit, weapons, static_cast<InventorySlot>(presentation.previous_slot)) ||
+        !presentation.hand_slot.has_value()) {
+        return std::nullopt;
+    }
+    std::uint8_t const kept = *presentation.hand_slot;
+    if (!numberedSlot(kept) || kept == current ||
+        !isHandSlot(suit, weapons, static_cast<InventorySlot>(kept))) {
+        return std::nullopt;
+    }
+    return static_cast<InventorySlot>(kept);
+}
+
+double handPutAwayProgress(PlayerState const& state, TickPoint now) {
+    if (!state.live.slots.switched_at.has_value()) return 1.0;
+    double const elapsed = static_cast<double>(toNanos(now - *state.live.slots.switched_at));
+    double const duration =
+        static_cast<double>(toNanos(suit::describe(state.spawn.suit_type).slot_switch_duration));
+    return std::clamp(elapsed / duration, 0.0, 1.0);
 }
 
 WeaponBoxPose handCarryPose(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,

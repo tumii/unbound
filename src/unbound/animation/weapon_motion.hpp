@@ -404,7 +404,11 @@ struct WeaponPartPoses {
 ///   left) and 0 after; any other slot 0. The slot `carriedHandSlot(state, presentation)`
 ///   (hand_carry.hpp: the gun kept in the right hand while a robot-carried gun is selected) is 1.
 ///   The current slot while `drawnFromCarry(state, presentation)` and `t < 1` is `reloadOpen` (it
-///   is already open). Both rules come before the current and previous rules. `reloadOpen` is 1
+///   is already open). Both rules come before the current and previous rules. The slot
+///   `carryPutAwaySlot(state, presentation)` (the kept gun put away from the carry) with `t_x =
+///   handPutAwayProgress(state, now) < 1` follows the previous-slot rule on its own clock: a
+///   tube-stowed slot `1 - t_x / k_take_over_end` while `t_x < k_take_over_end` and 0 after, the
+///   side arm `1 - t_x`; 0 from `t_x = 1` on. `reloadOpen` is 1
 ///   unless
 ///   `magazine_reload_remaining[slot] > 0` and `R = magazineReload(weapon) > 0`; then with `e = R -
 ///   remaining` and `k = k_fold_reload_fraction`: `1 - e/(kR)` for `e < kR`, 0 for `kR <= e <=
@@ -422,6 +426,12 @@ struct WeaponPartPoses {
     double const t_out = slotStowProgress(state, presentation, now);
     bool const tube_stowed = tubeSlotOf(state, slot).has_value();
     if (carriedHandSlot(state, presentation) == slot) return 1.0;
+    if (carryPutAwaySlot(state, presentation) == slot) {
+        double const t_x = handPutAwayProgress(state, now);
+        if (t_x >= 1.0) return 0.0;
+        if (!tube_stowed) return 1.0 - t_x;
+        return t_x < k_take_over_end ? 1.0 - (t_x / k_take_over_end) : 0.0;
+    }
     if (i == state.live.slots.current) {
         double reload_open = 1.0;
         std::int64_t const total_ns = toNanos(magazineReload(state.spawn.loadout.weapons[i]));
@@ -550,7 +560,9 @@ struct WeaponPartPoses {
 ///   current with `t = slotSwitchProgress(state, now) < 1` -> `sidearmDrawHandShare(t)`; current
 ///   and settled -> 1; the just-left previous slot (`presentation.previous_slot`, differing from
 ///   the current slot) with `t_out = slotStowProgress(state, presentation, now) < 1` ->
-///   `sidearmPutAwayHandShare(t_out)`; otherwise 0. 0 while `speedLanceOut(state)` (with a side
+///   `sidearmPutAwayHandShare(t_out)`; the side-arm slot equal to `carryPutAwaySlot(state,
+///   presentation)` (put away from the hand carry) with `t_x = handPutAwayProgress(state, now) <
+///   1` -> `sidearmPutAwayHandShare(t_x)`; otherwise 0. 0 while `speedLanceOut(state)` (with a side
 ///   arm); that rule comes first. Before the draw and put-away rules: 1 when the side-arm slot is
 ///   `carriedHandSlot(state, presentation)`, or is current with `drawnFromCarry(state,
 ///   presentation)` and `slotSwitchProgress < 1` (the gun is in the hand; the strap follows it).
@@ -573,6 +585,10 @@ struct WeaponPartPoses {
     if (i == presentation.previous_slot && presentation.previous_slot != state.live.slots.current &&
         t_out < 1.0) {
         return sidearmPutAwayHandShare(t_out);
+    }
+    if (carryPutAwaySlot(state, presentation) == *slot) {
+        double const t_x = handPutAwayProgress(state, now);
+        if (t_x < 1.0) return sidearmPutAwayHandShare(t_x);
     }
     return 0.0;
 }
@@ -741,12 +757,17 @@ struct WeaponPartPoses {
 ///   `k_side_arm`) instead rides its link: as the current slot `sidearmSnapPoseOf(state, aim, now,
 ///   motion, presentation)->gun` while `t < 1` (the gun's arc about the pin into the hand) and
 ///   exactly `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot (`t_out <
-///   1`) `sidearmSnapPoseOf(...)->gun` (the arc back onto the forearm); otherwise its idle pose
+///   1`), or as `carryPutAwaySlot(state, presentation)` with `handPutAwayProgress(state, now) < 1`
+///   (put away from the hand carry, starting on the carry's grip; at `handPutAwayProgress = 0`
+///   the box's centre and axes are the carry's, `handCarryPose(state, aim, slot, motion)`; its half
+///   extents are the rest box's, as everywhere on the snap path), `sidearmSnapPoseOf(...)->gun`
+///   (the arc back onto the forearm); otherwise its idle pose
 ///   (the rest on the right forearm armour). A tube-stowed slot (`tubeSlotOf(state,
 ///   slot)` engaged: a `k_small` or `k_medium` carrier; the same rule for both) runs its tube
 ///   switch path instead (`tubeSwitchPoses(state, aim, now, motion, presentation)`,
 ///   animation/tube_switch.hpp): as the current slot its `incoming` box while that is engaged (`t <
-///   1`), exactly `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot its
+///   1`), exactly `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot, or as
+///   `carryPutAwaySlot` (put away from the hand carry, its path starting at the carry), its
 ///   `outgoing` box while that is engaged (its put-away share `tubeOutgoingProgress < 1`, the
 ///   suit's `slot_switch_duration`), its idle pose (the stow) after. When the two durations are
 ///   equal (every switch except one to the side-arm carrier, from a hand-held slot to a
@@ -847,7 +868,9 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
             bool const drawing = i == state.live.slots.current && progress < 1.0;
             if (i == state.live.slots.current && !drawing) {
                 result[i] = heldWeaponPose(state, aim);
-            } else if (drawing || leaving) {
+            } else if (drawing || leaving ||
+                       (carryPutAwaySlot(state, presentation) == slot &&
+                        handPutAwayProgress(state, now) < 1.0)) {
                 result[i] = sidearmSnapPoseOf(state, aim, now, motion, presentation)->gun;
             } else {
                 result[i] = idleWeaponPose(state, aim, now, slot, motion, presentation);

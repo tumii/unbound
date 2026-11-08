@@ -109,7 +109,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   empty, else `clamp((now - switched_at) / D, 0, 1)` with `D =
 ///   suit::describe(suit).slot_switch_duration` (a tube-stowed gun's put-away always runs on the
 ///   suit's duration, whatever slot is drawn). Equals `slotStowProgress(state, presentation, now)`
-///   whenever the previous slot is tube-stowed. Pure.
+///   whenever the previous slot is tube-stowed. Equals `handPutAwayProgress(state, now)`
+///   (hand_carry.hpp). Pure.
 /// \pre `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] double tubeOutgoingProgress(PlayerState const& state, TickPoint now);
 
@@ -123,13 +124,18 @@ inline constexpr double k_switch_lift_blend = 0.03;
                                                InventorySlot slot, TubeSwitchKeys const& keys,
                                                double p, BodyMotion const& motion = {});
 
-/// \brief The outgoing gun of `slot` at switch progress `p` on the path of `keys`: the outgoing
-///   rule of `tubeSwitchPosesAt` with `keys` in place of the table's; `p >= 1` the end of the tube
-///   leg (the stow box of `keys.stow`).
-/// \pre as `tubeIncomingPoseOn`.
+/// \brief The outgoing gun of `slot` at switch progress `p` on the path of `keys`, starting from
+///   `start` (default `firingWeaponPose(state, aim, slot)`): the outgoing rule of
+///   `tubeSwitchPosesAt` with `keys` in place of the table's and `start` as the path's first key;
+///   `p >= 1` the end of the tube leg (the stow box of `keys.stow`).
+/// \detail At `p = 0` the box is `start` (centre and axes; the half extents the held envelope, as
+///   at the aim); the right hand's leg runs from `start` to `take_over`; every later leg is as
+///   without `start`. With `start` empty the path starts from the firing box.
+/// \pre as `tubeIncomingPoseOn`; `start`, when given, a box with unit orthogonal axes.
 [[nodiscard]] SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
                                                InventorySlot slot, TubeSwitchKeys const& keys,
-                                               double p, BodyMotion const& motion = {});
+                                               double p, BodyMotion const& motion = {},
+                                               std::optional<WeaponBoxPose> const& start = {});
 
 /// \brief The tube-switch poses at incoming progress `p_in` and outgoing progress `p_out` (see
 ///   `tubeSwitchPoses`, which passes `tubeIncomingProgress` and `tubeOutgoingProgress`).
@@ -145,8 +151,13 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   rises out of the hand carry, hand_carry.hpp). The outgoing gun is also not engaged while
 ///   `carriedHandSlot(state, presentation)` is the previous slot (the kept gun goes to the carry,
 ///   not to its stow).
-///   The outgoing gun (engaged iff `presentation.previous_slot` differs from the current slot,
-///   `tubeSlotOf(state, previous)` is engaged and `p_out < 1`; `outgoing.slot` the previous slot)
+///   The outgoing gun is engaged when `p_out < 1` and either (a) `presentation.previous_slot`
+///   differs from the current slot and `tubeSlotOf(state, previous)` is engaged (`outgoing.slot`
+///   the previous slot, the path starting at the firing box), or (b) `carryPutAwaySlot(state,
+///   presentation)` is engaged with a tube-stowed slot (`outgoing.slot` that slot, the path
+///   starting at `handCarryPose(state, aim, slot, motion)`: `tubeOutgoingPoseOn` with that
+///   `start`; at `p_out = 0` the box is the carry). (a) and (b) never both hold: in (b) the
+///   previous slot is robot-carried. It
 ///   runs `aim -> take_over -> hand_back -> swing_back -> stow`: the right hand over `[0,
 ///   k_take_over_end)` (`aim -> take_over`), the left hand over `[k_take_over_end,
 ///   k_hand_back_end)` (`take_over -> hand_back`), the left tube over `[k_hand_back_end, 1)`
@@ -173,7 +184,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   it is the muzzle face centre, so at every key the box is the key's box.
 ///   So: at `p_in = 0` the incoming box is its stow box, at `p_in = k_tube_in_end` its anchor is on
 ///   the right hand-over key and as `p_in -> 1` the box tends to `firingWeaponPose` exactly; at
-///   `p_out = 0` the outgoing box is `firingWeaponPose` of the previous slot, at `p_out =
+///   `p_out = 0` the outgoing box is `firingWeaponPose` of the previous slot (for a put-away from
+///   the carry, the carry `handCarryPose`), at `p_out =
 ///   k_take_over_end` its anchor is on `take_over`, at `k_hand_back_end` the box is the `hand_back`
 ///   key's box, and it tends to its stow box as `p_out -> 1`. The driven point is continuous in
 ///   `p_in` and `p_out`. A
@@ -191,7 +203,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   with no tube-stowed gun on either end returns both empty; a single-gun switch (the other end
 ///   empty, the side arm, melee, a large or an arm-slot gun) engages only the tube gun's path, on
 ///   the same timeline; none when that tube gun is lowered into or raised out of the hand carry
-///   (`tubeSwitchPosesAt`).
+///   (`tubeSwitchPosesAt`); a tube gun put away from the hand carry (`carryPutAwaySlot`) is the
+///   outgoing gun, starting from the carry.
 /// \pre as `tubeSwitchPosesAt`; `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim,
                                               TickPoint now, BodyMotion const& motion = {},
