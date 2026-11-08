@@ -11,7 +11,9 @@
 #include <variant>
 
 #include "src/unbound/rules/overtime.hpp"
+#include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -85,11 +87,16 @@ class MatchCall {
     void joinQueue(std::uint64_t agent_id);
     /// \brief Forfeit; returns whether it was accepted.
     bool forfeit(std::uint64_t agent_id);
+    /// \brief LeaveQueue.
+    void leaveQueue(std::uint64_t agent_id);
+    /// \brief SkipFighter; returns whether it was accepted.
+    bool skipFighter(std::uint64_t agent_id);
 
    private:
     MatchState& match() { return next(); }
     [[nodiscard]] bool roundBasedNow() const { return roundBased(m_out.next); }
     [[nodiscard]] bool ladderNow() const { return ladderRounds(m_out.next); }
+    [[nodiscard]] bool shootoutNow() const { return m_out.next.rules.kind == ModeKind::k_shootout; }
     [[nodiscard]] std::int64_t phaseTicks() const {
         return ticksBetween(m_out.next.phase_start_tick, m_now);
     }
@@ -104,6 +111,14 @@ class MatchCall {
     void promoteFromQueue();
     void rotateQueue(std::optional<std::uint64_t> winner);
     void beginRound();
+    [[nodiscard]] std::vector<std::uint64_t> shootoutMembers() const;
+    [[nodiscard]] bool shootoutTeamsPresent() const;
+    [[nodiscard]] bool shootoutTeamsManned() const;
+    void clearShootout();
+    void beginShootoutRound();
+    void eliminateShootoutFighters(WorldStepEvents const& events);
+    void advanceShootout();
+    void drainShootoutFighters();
     [[nodiscard]] std::vector<CarriedFlag> carriedFlags() const;
     [[nodiscard]] OvertimeKind currentOvertimeVerdict(bool sudden_death_spent) const;
     void enterOvertime(OvertimeKind kind);
@@ -187,14 +202,16 @@ void MatchCall::enterPhase(MatchPhase phase) {
 void MatchCall::setModeRules(ModeRules const& rules) {
     MatchState& m = match();
     m.rules = rules;
+    if (rules.kind == ModeKind::k_shootout) m.rules.team_count = 2;
     m.phase = rules.kind == ModeKind::k_roam ? MatchPhase::k_live : MatchPhase::k_warmup;
     m.phase_start_tick = m_now;
     m.round_start_tick = m_now;
     m.round_index = 0;
-    m.team_scores = startingScores(rules);
+    m.team_scores = startingScores(m.rules);
     m.agent_kills.clear();
     m.eliminated.clear();
     m.pending_events.clear();
+    clearShootout();
     m.ready.clear();
     m.ready_forced = false;
     m.countdown_left = 0;
@@ -231,6 +248,7 @@ bool MatchCall::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
     m.pending_events.push_back(
         MatchEventData{MatchEventKind::k_team_joined, m.round_index, agent_id, 0, team_id});
     if (switching) {
+        if (shootoutNow()) std::erase(m.shootout_line, agent_id);
         removeBody(agent_id);
     } else if (first) {
         setBodyTeam(agent_id, team_id);
@@ -242,6 +260,7 @@ void MatchCall::assignSpectator(std::uint64_t agent_id) {
     MatchState& m = match();
     m.teams[agent_id] = k_spectator_team;
     std::erase(m.ready, agent_id);
+    if (shootoutNow()) std::erase(m.shootout_line, agent_id);
     m.pending_events.push_back(MatchEventData{MatchEventKind::k_team_joined, m.round_index,
                                               agent_id, 0, k_spectator_team});
     removeBody(agent_id);
@@ -300,6 +319,24 @@ bool MatchCall::forfeit(std::uint64_t agent_id) {
     return true;
 }
 
+void MatchCall::leaveQueue(std::uint64_t agent_id) {
+    MatchState& m = match();
+    std::erase(m.queue, agent_id);
+    std::erase(m.eliminated, agent_id);
+    std::erase(m.ready, agent_id);
+    if (shootoutNow()) std::erase(m.shootout_line, agent_id);
+}
+
+bool MatchCall::skipFighter(std::uint64_t agent_id) {
+    MatchState& m = match();
+    if (!shootoutNow() || m.phase != MatchPhase::k_live) return false;
+    if (shootoutFighter(m, 1) != agent_id && shootoutFighter(m, 2) != agent_id) return false;
+    if (!isEliminated(m, agent_id)) m.eliminated.push_back(agent_id);
+    m.pending_events.push_back(
+        MatchEventData{MatchEventKind::k_elimination, m.round_index, agent_id, 0, 0});
+    return true;
+}
+
 void MatchCall::promoteFromQueue() {
     std::vector<std::uint64_t> const queue = match().queue;
     std::size_t const slots = std::min<std::size_t>(match().rules.team_count, queue.size());
@@ -336,6 +373,10 @@ void MatchCall::beginRound() {
     m.overtime_start_tick = tickFromNanos(0);
     m.eliminated.clear();
     m_out.edits.emplace_back(RefillPouches{});
+    if (shootoutNow()) {
+        beginShootoutRound();
+        return;
+    }
     if (!ladderNow()) return;
     std::vector<std::uint64_t> const front = duelists();
     m_out.events.push_back(MatchEventData{MatchEventKind::k_round_start, m.round_index,
@@ -346,6 +387,134 @@ void MatchCall::beginRound() {
         if (sliceWarsDefendingTeam(*slice_front, m_ctx.map.zones.size())) {
             m_out.edits.emplace_back(AddDeployable{sliceWarsProtector(m_ctx.map, *slice_front)});
         }
+    }
+}
+
+std::vector<std::uint64_t> MatchCall::shootoutMembers() const {
+    std::vector<std::uint64_t> members;
+    for (std::uint64_t const id : m_out.next.queue) {
+        std::uint8_t const team = teamOf(m_out.next, id);
+        if (team == 1 || team == 2) members.push_back(id);
+    }
+    return members;
+}
+
+bool MatchCall::shootoutTeamsPresent() const {
+    std::vector<std::uint64_t> const members = shootoutMembers();
+    for (std::uint8_t team = 1; team <= 2; ++team) {
+        bool const bodied = std::ranges::any_of(members, [&](std::uint64_t id) {
+            return teamOf(m_out.next, id) == team && hasBody(id);
+        });
+        if (!bodied) return false;
+    }
+    return true;
+}
+
+bool MatchCall::shootoutTeamsManned() const {
+    std::vector<std::uint64_t> const members = shootoutMembers();
+    for (std::uint8_t team = 1; team <= 2; ++team) {
+        bool const manned = std::ranges::any_of(
+            members, [&](std::uint64_t id) { return teamOf(m_out.next, id) == team; });
+        if (!manned) return false;
+    }
+    return true;
+}
+
+void MatchCall::clearShootout() {
+    MatchState& m = match();
+    m.shootout_draw.clear();
+    m.shootout_line.clear();
+    m.shootout_fighters.fill(std::nullopt);
+    m.bout_start_tick = m_now;
+}
+
+void MatchCall::beginShootoutRound() {
+    MatchState& m = match();
+    std::vector<std::uint64_t> const members = shootoutMembers();
+    if (m.round_index == 0) {
+        auto const seed = static_cast<std::uint64_t>(toNanos(m_now) / k_physics_tick_ns);
+        m.shootout_draw = shootoutDraw(members, seed);
+        m.shootout_line = m.shootout_draw;
+    } else {
+        StatsTable const empty;
+        StatsTable const& stats = m_ctx.match_stats != nullptr ? *m_ctx.match_stats : empty;
+        m.shootout_line = shootoutLineOrder(members, stats, m.shootout_draw);
+    }
+    m.shootout_fighters.fill(std::nullopt);
+    for (std::uint8_t team = 1; team <= 2; ++team) {
+        std::vector<std::uint64_t> const line = shootoutLine(m, team);
+        if (!line.empty()) m.shootout_fighters[team] = line.front();
+    }
+    m.bout_start_tick = m_now;
+    std::vector<std::uint64_t> doomed;
+    for (RosterBody const& body : m_roster) {
+        if (body.agent_id != m.shootout_fighters[1] && body.agent_id != m.shootout_fighters[2]) {
+            doomed.push_back(body.agent_id);
+        }
+    }
+    for (std::uint64_t const id : doomed) removeBody(id);
+    m_out.events.push_back(MatchEventData{MatchEventKind::k_round_start, m.round_index,
+                                          m.shootout_fighters[1].value_or(0),
+                                          m.shootout_fighters[2].value_or(0), 0});
+    for (std::uint8_t team = 1; team <= 2; ++team) {
+        if (!m.shootout_fighters[team]) continue;
+        m_out.events.push_back(MatchEventData{MatchEventKind::k_up_next, m.round_index,
+                                              *m.shootout_fighters[team], 0, team});
+    }
+}
+
+void MatchCall::eliminateShootoutFighters(WorldStepEvents const& events) {
+    MatchState& m = match();
+    for (DeathEvent const& e : events.deaths) {
+        bool const fighter = shootoutFighter(m, 1) == e.victim || shootoutFighter(m, 2) == e.victim;
+        if (!fighter || isEliminated(m, e.victim)) continue;
+        m.eliminated.push_back(e.victim);
+        m_out.events.push_back(
+            MatchEventData{MatchEventKind::k_elimination, m.round_index, e.victim, e.killer, 0});
+    }
+}
+
+void MatchCall::advanceShootout() {
+    MatchState& m = match();
+    std::array<std::optional<std::uint64_t>, 3> up{};
+    for (std::uint8_t team = 1; team <= 2; ++team) {
+        std::vector<std::uint64_t> const line = shootoutLine(m, team);
+        if (!line.empty()) up[team] = line.front();
+    }
+    if (!up[1] || !up[2]) {
+        std::uint8_t winner_team = 0;
+        if (up[1]) winner_team = 1;
+        if (up[2]) winner_team = 2;
+        finishRound(std::nullopt, winner_team);
+        return;
+    }
+    bool changed = false;
+    for (std::uint8_t team = 1; team <= 2; ++team) {
+        if (up[team] == m.shootout_fighters[team]) continue;
+        m.shootout_fighters[team] = up[team];
+        m_out.events.push_back(
+            MatchEventData{MatchEventKind::k_up_next, m.round_index, *up[team], 0, team});
+        changed = true;
+    }
+    if (changed) m.bout_start_tick = m_now;
+    drainShootoutFighters();
+}
+
+void MatchCall::drainShootoutFighters() {
+    MatchState const& m = m_out.next;
+    if (m.rules.time_limit_s == 0) return;
+    std::int64_t const drain_tick =
+        ticksBetween(m.bout_start_tick, m_now) - secondsToTicks(m.rules.time_limit_s);
+    if (drain_tick < 1) return;
+    for (std::uint8_t team = 1; team <= 2; ++team) {
+        std::optional<std::uint64_t> const fighter = m.shootout_fighters[team];
+        if (!fighter || !hasBody(*fighter)) continue;
+        auto const body = std::ranges::find_if(
+            m_ctx.world.agents, [&](PlayerState const& a) { return a.spawn.agent_id == *fighter; });
+        if (body == m_ctx.world.agents.end()) continue;
+        std::int32_t const amount =
+            shootoutDrainStep(suit::describe(body->spawn.suit_type).armor, drain_tick);
+        if (amount > 0) m_out.edits.emplace_back(DrainArmor{*fighter, amount});
     }
 }
 
@@ -586,7 +755,9 @@ void MatchCall::resetMap() {
 }
 
 bool MatchCall::goLiveGatesHold() const {
-    return !m_roster.empty() && (!ladderNow() || duelistsPresent());
+    if (m_roster.empty()) return false;
+    if (shootoutNow()) return shootoutTeamsPresent();
+    return !ladderNow() || duelistsPresent();
 }
 
 void MatchCall::announceCountdown(std::uint8_t seconds_left) {
@@ -710,6 +881,10 @@ void MatchCall::advanceClock() {
             break;
         case MatchPhase::k_live: {
             if (roundBasedNow()) {
+                if (shootoutNow()) {
+                    advanceShootout();
+                    break;
+                }
                 if (!ladderNow()) break;
                 if (m.slice_wars_active) {
                     if (auto const capturer =
@@ -788,6 +963,13 @@ void MatchCall::advanceClock() {
                 }
                 m.match_winner.reset();
             }
+            if (shootoutNow() && !m.match_over) {
+                if (shootoutTeamsManned()) {
+                    beginRound();
+                    break;
+                }
+                m.match_winner.reset();
+            }
             enterPhase(MatchPhase::k_warmup);
             m.ready.clear();
             m.ready_forced = false;
@@ -800,6 +982,7 @@ void MatchCall::advanceClock() {
                 m.match_over = false;
                 m.round_index = 0;
             }
+            if (shootoutNow()) clearShootout();
             if (m.map_over) resetMap();
             if (m.slice_wars_active) {
                 std::uint8_t const front = sliceWarsInitialFront(m_ctx.map.zones.size());
@@ -851,6 +1034,7 @@ void MatchCall::step(WorldStepEvents const& events) {
                                                   e.victim, e.killer, 0});
         }
     }
+    if (shootoutNow() && m.phase == MatchPhase::k_live) eliminateShootoutFighters(events);
     advanceClock();
 }
 
@@ -906,9 +1090,7 @@ MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
             } else if constexpr (std::is_same_v<Action, JoinQueue>) {
                 call.joinQueue(a.agent_id);
             } else if constexpr (std::is_same_v<Action, LeaveQueue>) {
-                std::erase(call.next().queue, a.agent_id);
-                std::erase(call.next().eliminated, a.agent_id);
-                std::erase(call.next().ready, a.agent_id);
+                call.leaveQueue(a.agent_id);
             } else if constexpr (std::is_same_v<Action, RecordTeam>) {
                 if (a.team_id != 0) {
                     call.next().teams[a.agent_id] = a.team_id;
@@ -933,7 +1115,7 @@ MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
                 accepted = prev.phase == MatchPhase::k_warmup;
                 if (accepted) call.next().ready_forced = true;
             } else if constexpr (std::is_same_v<Action, SkipFighter>) {
-                accepted = false;
+                accepted = call.skipFighter(a.agent_id);
             }
         },
         action);
@@ -1088,6 +1270,13 @@ std::int64_t phaseEndsNs(MatchState const& match, TickPoint now) {
                 std::int64_t const remaining = std::max<std::int64_t>(
                     0, overtime_ticks - ticksBetween(match.overtime_start_tick, now));
                 return toNanos(now) + remaining * k_physics_tick_ns;
+            }
+            if (match.rules.kind == ModeKind::k_shootout) {
+                if (match.rules.time_limit_s == 0) return 0;
+                std::int64_t const bout = ticksBetween(match.bout_start_tick, now);
+                std::int64_t const limit = secondsToTicks(match.rules.time_limit_s);
+                if (bout >= limit) return 0;
+                return toNanos(now) + (limit - bout) * k_physics_tick_ns;
             }
             if (ladderRounds(match) && match.rules.time_limit_s == 0 &&
                 match.rules.map_time_limit_s > 0 && !match.map_over) {
