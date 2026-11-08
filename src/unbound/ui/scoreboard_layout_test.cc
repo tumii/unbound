@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "unbound/game/game_mode.hpp"
+
 namespace unbound::ui {
 namespace {
 
@@ -133,9 +135,51 @@ TEST(ScoreboardLayoutTest, NoTeamGroupInsideATeamedBoardStillGetsANameRow) {
 
 // -- captures/returns columns -----------------------------------------------
 
-TEST(ScoreboardLayoutTest, HasEightColumnsIncludingCapturesReturnsAndScoreLast) {
-    EXPECT_EQ(k_scoreboard_columns.size(), 8u);
+TEST(ScoreboardLayoutTest, EveryColumnIdAppearsOnceWithLineFirstAndScoreLast) {
+    std::vector<ScoreboardColumnId> const ids{
+        ScoreboardColumnId::k_line,         ScoreboardColumnId::k_kills,
+        ScoreboardColumnId::k_deaths,       ScoreboardColumnId::k_damage_dealt,
+        ScoreboardColumnId::k_damage_taken, ScoreboardColumnId::k_top_speed,
+        ScoreboardColumnId::k_captures,     ScoreboardColumnId::k_returns,
+        ScoreboardColumnId::k_score,
+    };
+    for (ScoreboardColumnId const id : ids) {
+        EXPECT_EQ(std::count_if(k_scoreboard_columns.begin(), k_scoreboard_columns.end(),
+                                [id](ScoreboardColumn const& c) { return c.id == id; }),
+                  1)
+            << static_cast<int>(id);
+    }
+    EXPECT_EQ(k_scoreboard_columns.front().id, ScoreboardColumnId::k_line);
     EXPECT_EQ(k_scoreboard_columns.back().id, ScoreboardColumnId::k_score);
+}
+
+// -- line column ------------------------------------------------------------
+
+TEST(ScoreboardLayoutTest, LineTotalStaysZeroWhateverTheRowsHold) {
+    unbound::ScoreRow alice = makeRow("alice", 1, 1, 0, 0, 0, 0);
+    alice.line_position = 1;
+    unbound::ScoreRow bob = makeRow("bob", 1, 2, 0, 0, 0, 0);
+    bob.line_position = 2;
+    unbound::ScoreRow carol = makeRow("carol", 2, 0, 0, 0, 0, 0);
+    carol.line_position = 5;
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard({alice, bob, carol});
+
+    ASSERT_EQ(blocks.size(), 2U);
+    for (ScoreboardBlock const& block : blocks) {
+        ASSERT_EQ(block.rows.back().kind, ScoreboardRowKind::k_total);
+        EXPECT_EQ(block.rows.back().totals.line_position, 0) << static_cast<int>(block.team_id);
+    }
+    // The other columns still aggregate beside it.
+    EXPECT_EQ(blocks[0].rows.back().totals.kills, 3);
+}
+
+TEST(ScoreboardLayoutTest, LineColumnAggregatesAsNone) {
+    for (ScoreboardColumn const& column : k_scoreboard_columns) {
+        if (column.id != ScoreboardColumnId::k_line) continue;
+        EXPECT_EQ(column.aggregate, ScoreboardAggregate::k_none);
+        EXPECT_TRUE(column.shootout_only);
+        EXPECT_FALSE(column.ctf_only);
+    }
 }
 
 TEST(ScoreboardLayoutTest, CapturesAndReturnsSumIntoTheBlocksTotal) {
@@ -212,6 +256,39 @@ TEST(VisibleScoreboardColumnsTest, NonCtfModesOmitCapturesAndReturnsButKeepScore
             EXPECT_NE(c.id, ScoreboardColumnId::k_captures) << static_cast<int>(mode);
             EXPECT_NE(c.id, ScoreboardColumnId::k_returns) << static_cast<int>(mode);
         }
+    }
+}
+
+// One case per mode: LINE leads in shootout and appears nowhere else, captures/returns only in
+// ctf, SCORE last everywhere.
+TEST(VisibleScoreboardColumnsTest, LineOnlyInShootoutCtfColumnsOnlyInCtfScoreAlwaysLast) {
+    for (ModeKind const mode : k_all_mode_kinds) {
+        SCOPED_TRACE(modeName(mode));
+        std::vector<ScoreboardColumn> const columns = visibleScoreboardColumns(mode);
+        ASSERT_FALSE(columns.empty());
+        EXPECT_EQ(columns.back().id, ScoreboardColumnId::k_score);
+        auto const has = [&columns](ScoreboardColumnId id) {
+            return std::any_of(columns.begin(), columns.end(),
+                               [id](ScoreboardColumn const& c) { return c.id == id; });
+        };
+        if (mode == ModeKind::k_shootout) {
+            EXPECT_EQ(columns.front().id, ScoreboardColumnId::k_line);
+        } else {
+            EXPECT_FALSE(has(ScoreboardColumnId::k_line));
+        }
+        EXPECT_EQ(has(ScoreboardColumnId::k_captures), mode == ModeKind::k_ctf);
+        EXPECT_EQ(has(ScoreboardColumnId::k_returns), mode == ModeKind::k_ctf);
+        EXPECT_TRUE(has(ScoreboardColumnId::k_kills));
+        EXPECT_TRUE(has(ScoreboardColumnId::k_deaths));
+    }
+}
+
+TEST(VisibleScoreboardColumnsTest, ShootoutIsTheSharedColumnsWithLineInFront) {
+    std::vector<ScoreboardColumn> const shootout = visibleScoreboardColumns(ModeKind::k_shootout);
+    std::vector<ScoreboardColumn> const tdm = visibleScoreboardColumns(ModeKind::k_tdm);
+    ASSERT_EQ(shootout.size(), tdm.size() + 1);
+    for (std::size_t i = 0; i < tdm.size(); ++i) {
+        EXPECT_EQ(shootout[i + 1].id, tdm[i].id) << "column " << i;
     }
 }
 

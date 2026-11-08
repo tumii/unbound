@@ -125,6 +125,8 @@ struct ScoreboardBlockFrame {
 // The header label for one scoreboard column, in the exact word the column uses.
 char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
     switch (id) {
+        case ui::ScoreboardColumnId::k_line:
+            return "LINE";
         case ui::ScoreboardColumnId::k_kills:
             return "K";
         case ui::ScoreboardColumnId::k_deaths:
@@ -179,12 +181,14 @@ void drawScoreboardCellText(char const* text, bool right_aligned) {
     ImGui::TextUnformatted(text);
 }
 
-// One column's cell text for `value` -- top speed reads as m/s to one decimal, every other
-// column (including SCORE) as a plain integer.
+// One column's cell text for `value` -- top speed reads as m/s to one decimal, the line place as
+// "-" when not positive, every other column (including SCORE) as a plain integer.
 std::array<char, 32> scoreboardStatText(ui::ScoreboardColumnId id, std::int64_t value) {
     std::array<char, 32> text{};
     if (id == ui::ScoreboardColumnId::k_top_speed) {
         std::snprintf(text.data(), text.size(), "%.1f", static_cast<double>(value) / 1000.0);
+    } else if (id == ui::ScoreboardColumnId::k_line && value <= 0) {
+        std::snprintf(text.data(), text.size(), "-");
     } else {
         std::snprintf(text.data(), text.size(), "%lld", static_cast<long long>(value));
     }
@@ -214,6 +218,10 @@ std::vector<float> scoreboardCompactWidths(std::vector<unbound::ScoreRow> const&
             for (ui::ScoreboardRow const& row : block.rows) {
                 if (row.kind != ui::ScoreboardRowKind::k_player &&
                     row.kind != ui::ScoreboardRowKind::k_total) {
+                    continue;
+                }
+                if (row.kind == ui::ScoreboardRowKind::k_total &&
+                    column.aggregate == ui::ScoreboardAggregate::k_none) {
                     continue;
                 }
                 std::int64_t const value = row.kind == ui::ScoreboardRowKind::k_player
@@ -247,11 +255,12 @@ void drawScoreboardStatCells(std::span<ui::ScoreboardColumn const> columns,
 }
 
 // The k_total row's own counterpart: reads each visible column's aggregated figure off
-// `totals` instead of a player row.
+// `totals` instead of a player row; a k_none column's cell stays empty.
 void drawScoreboardTotalsCells(std::span<ui::ScoreboardColumn const> columns,
                                ui::ScoreboardTotals const& totals, bool right_aligned) {
     for (std::size_t i = 0; i < columns.size(); ++i) {
         ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
+        if (columns[i].aggregate == ui::ScoreboardAggregate::k_none) continue;
         drawScoreboardStatCell(columns[i].id, totals.*columns[i].total_field, right_aligned);
     }
 }
@@ -431,7 +440,8 @@ void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
 namespace {
 
 /// \brief The top-centre "Match" strip window: the slice-wars front label and the spectator
-///   queue line, auto-sized under the `score` element.
+///   queue line and, in a shootout intermission, the "next round" rows, auto-sized under the
+///   `score` element.
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Top CENTRE, below the default `score` HUD element (which draws the team scores/phase clock):
     // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
@@ -462,13 +472,19 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
             ImGui::TextUnformatted(match.up_next_name.c_str());
         }
     }
+    if (!match.shootout_line_rows.empty()) {
+        ImGui::TextUnformatted("next round");
+        for (std::string const& row : match.shootout_line_rows) {
+            ImGui::TextUnformatted(row.c_str());
+        }
+    }
     ImGui::End();
 }
 
 }  // namespace
 
 bool matchStripHasContent(unbound::MatchHudView const& match) {
-    return !match.front_label.empty() || match.spectating;
+    return !match.front_label.empty() || match.spectating || !match.shootout_line_rows.empty();
 }
 
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height) {
