@@ -525,13 +525,15 @@ cc_library(
     ],
 )
 
-# The suit's two human arms holding what the current carrier holds:
-# grips, the steadying hand, the laser arm, the melee hand; two-bone IK over :arm_chain. Must not
-# include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
+# The suit's two human arms holding what the current carrier holds: grips, the steadying hand, the
+# laser arm, the melee hand; two-bone IK over :arm_chain. human_arm_pose.hpp includes every other
+# header of the target. No file of the target may include body_pose.hpp or weapon_motion.hpp
+# (:body and :weapon depend on it).
 cc_library(
     name = "human_arm",
     srcs = [
         "hand_target.cpp",
+        "human_arm_pose.cpp",
         "melee_hand.cpp",
         "reload_hand.cpp",
         "sidearm_hand.cpp",
