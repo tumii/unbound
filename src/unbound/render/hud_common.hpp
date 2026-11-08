@@ -74,13 +74,15 @@ void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
                       float x, float y, float w, float h);
 
 /// \brief Whether the top-centre match strip has anything to show: a slice-wars front label
-///   (`!match.front_label.empty()`) or the spectator line (`match.spectating`). Ignores
+///   (`!match.front_label.empty()`), the spectator line (`match.spectating`) or the shootout
+///   next-round rows (`!match.shootout_line_rows.empty()`). Ignores
 ///   `match.show` and the banner fields. `drawMatchHud` draws no strip window when false. Pure.
 [[nodiscard]] bool matchStripHasContent(unbound::MatchHudView const& match);
 
 /// \brief Draws the always-on match HUD: the slice-wars front label at the top centre (below the
 ///   `score` HUD element, which draws the team scores and phase clock), a spectator's queue
-///   strip under it, and the transient round banner lower on screen.
+///   strip under it, the shootout "next round" caption with one row per
+///   `match.shootout_line_rows` entry under that, and the transient round banner lower on screen.
 /// \detail A `match.show`-false view draws nothing. The top-centre strip's window is drawn only
 ///   when `matchStripHasContent(match)`; the banner draws regardless.
 ///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
