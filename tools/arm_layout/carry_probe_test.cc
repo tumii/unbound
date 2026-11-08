@@ -197,6 +197,8 @@ TEST(CarryBox, PureDropMovesStraightDownAlongTheChestUp) {
     }
 }
 
+/// A turn about +x: the forwards' projections on the y-z plane are `tilt` apart; the held forward
+/// is not exactly along y, so the 3D angle is at most `tilt`.
 TEST(CarryBox, PureTiltTurnsMuzzleDownAboutTheGrip) {
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier : handCarriers(suit)) {
@@ -208,8 +210,6 @@ TEST(CarryBox, PureTiltTurnsMuzzleDownAboutTheGrip) {
                     carryBox(suit, w, carrier, CarryCandidate{.tilt_deg = tilt}, 0.0);
                 expectVecNear(gripPalmPoint(h0, w, suit, BodySide::k_right),
                               gripPalmPoint(box, w, suit, BodySide::k_right));
-                // A turn about +x: the forwards' projections on the y-z plane are `tilt` apart
-                // (the held forward is not exactly along y, so the 3D angle is slightly less).
                 double const angle = (std::atan2(h0.forward.z, h0.forward.y) -
                                       std::atan2(box.forward.z, box.forward.y)) *
                                      180.0 / std::numbers::pi;
@@ -272,6 +272,32 @@ TEST(CarryGaps, FarBelowTheFeetClearsEverythingButReachAndView) {
             EXPECT_EQ(gaps.failing_guns, n);
             EXPECT_EQ(gaps.unseen_guns, n);
         }
+    }
+}
+
+/// The identity carry is the held box (`carryBox`), which sits in front of the eye at pitch 0.
+TEST(CarryGaps, HeldBoxIsVisibleAndCoversPartOfTheScreen) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Category const carrier : handCarriers(suit)) {
+            CarryGaps const gaps = carryGaps(suit, carrier, CarryCandidate{}, k_pitch_zero, false);
+            EXPECT_TRUE(gaps.visible) << suit::name(suit) << " " << static_cast<int>(carrier);
+            EXPECT_EQ(gaps.unseen_guns, 0) << suit::name(suit);
+            EXPECT_GT(gaps.screen_share, 0.0) << suit::name(suit);
+            EXPECT_LE(gaps.screen_share, 1.0) << suit::name(suit);
+        }
+    }
+}
+
+/// A carry 3 m below the chest lies below the 45-degree lower edge of the pitch-0 frustum, so no
+/// pixel ray hits it, and it covers no more of the screen than the held box.
+TEST(CarryGaps, FarBelowCoversNoScreen) {
+    for (suit::SuitType const suit : k_suits) {
+        Category const carrier = handCarriers(suit).front();
+        CarryGaps const held = carryGaps(suit, carrier, CarryCandidate{}, k_pitch_zero, false);
+        CarryGaps const far =
+            carryGaps(suit, carrier, CarryCandidate{.drop_mm = 3000}, k_pitch_zero, false);
+        EXPECT_EQ(far.screen_share, 0.0) << suit::name(suit);
+        EXPECT_LE(far.screen_share, held.screen_share) << suit::name(suit);
     }
 }
 
