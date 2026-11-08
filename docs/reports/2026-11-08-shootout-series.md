@@ -2,7 +2,7 @@ Next: D8, O4
 
 # Shootout series
 
-Plans: `PLAN-shootout-1-rules`, then `PLAN-shootout-2-server`, `PLAN-shootout-3-line-wire` and `PLAN-shootout-4-line-hud` (all Pair low; written by the developer while the series ran). Then `PLAN-shootout-5-round-gates` (Pair low) and `PLAN-shootout-6-waiting-view` (Pair normal, blocked by shootout-5).
+Plans: `PLAN-shootout-1-rules`, then `PLAN-shootout-2-server`, `PLAN-shootout-3-line-wire` and `PLAN-shootout-4-line-hud` (all Pair low; written by the developer while the series ran). Then `PLAN-shootout-5-round-gates` (Pair low) and `PLAN-shootout-6-waiting-view` (Pair normal).
 
 ## Decisions (D)
 
@@ -83,6 +83,18 @@ MERGED ca7076d, 636 test targets + 2 smoke green.
 - PLAYTEST: touched MOD (P-MOD-64).
 - KEYS: unchanged: no binding. MAP: touched game (`round_roster`).
 - plan: shootout-5 deleted; shootout-6 unblocked. Worktree and branch: removed. Journals: none.
+
+### PLAN-shootout-6-waiting-view
+
+A shootout player waiting for its turn now watches through the spectator cameras, auto-followed to its team's fighter, with no forced spawn screen, death prompt or "spawning"; M still opens the spawn screen. No fix round. Merged without pictures (the scene viewer cannot stage a shootout round; backlog item D7). Nits: `host_session.cpp` keeps a dead `ui/bodiless_kind.hpp` include and BUILD dep; the session grid test's expected-value helper restates the implementation; the plan's "the kill-cam grace runs as today" does not hold for a waiting death (no held re-spawn, so no client grace), noted in P-MOD-65.
+
+MERGED fa31f86, 637 test targets + 2 smoke green.
+
+- STATUS: touched "Game modes, match flow" (the waiting state and auto-follow).
+- issues: touched: filed 26-11-08-02 local-play shootout (the plans' D8 follow-up), linked in `local_session.cpp`; bots in lines stay with 26-11-03-18.
+- PLAYTEST: touched MOD (P-MOD-65).
+- KEYS: unchanged: M and F7 already listed. MAP: touched ui (`waiting_follow`).
+- plan: shootout-6 and shootout-1 deleted (shootout-1's decisions live on in STATUS and the issue). Worktree and branch: removed. Journals: none.
 
 ## Points of attention
 

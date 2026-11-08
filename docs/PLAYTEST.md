@@ -893,6 +893,14 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Kill the enemy fighter. Correct: through the 8 s intermission the dead player stays bodiless, gets no spawn orb and its client shows no "spawning" text; at the ROUND banner both players stand fresh in spawn orbs. Wrong: the dead player appears in a body during the intermission.
   - Both players die in the same moment (both grenades, or both drained to 0 with `time_limit_s = 5`). Correct: neither has a body in the intermission.
   - In warmup the spectate button reads "spectate" for both players, and pressing it moves the player to spectators. Wrong: it reads "forfeit".
+- P-MOD-65 Waiting for your shootout turn: 3D, `./play --host` on `drop`, server config `game_mode = shootout`; three joiners, two per team; all `/ready`. Watch on a player who is not a fighter at round 1.
+  - Round start. Correct: the waiting player sees the round from a third-person camera behind its team's fighter; no spawn screen, no K/M prompt, no SPAWN NOW, no "spawning" text.
+  - Move the spectator camera (free fly, or F7 to the enemy). Correct: it stays where you put it, also when your fighter dies.
+  - Let your team's fighter die while the camera is still on it. Correct: after the top-view flight the camera flies to the next fighter (if that is you, you are simply in your fresh body in its spawn orb).
+  - While waiting, press M, pick another loadout and spot, leave with M. Correct: back in the spectator view; at your turn you spawn at the new spot with the new loadout.
+  - Get killed as the fighter while teammates still wait. Correct: the spectator view follows your team's next fighter and no spawn screen opens by itself. A waiting player's death starts no kill-cam grace on the client, so a kill-cam shows only if the server announces one; note whether it plays.
+  - Over-corrected: spectator view in warmup, or after a tdm or duel death; the camera snapping back to the fighter after you moved it; M not opening the spawn screen.
+  - Not yet there: no "waiting, #n in line" HUD line; say if it is missed.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
