@@ -342,11 +342,7 @@ double tubeIncomingProgress(PlayerState const& state, TickPoint now) {
 }
 
 double tubeOutgoingProgress(PlayerState const& state, TickPoint now) {
-    if (!state.live.slots.switched_at.has_value()) return 1.0;
-    double const elapsed = static_cast<double>(toNanos(now - *state.live.slots.switched_at));
-    double const duration =
-        static_cast<double>(toNanos(suit::describe(state.spawn.suit_type).slot_switch_duration));
-    return std::clamp(elapsed / duration, 0.0, 1.0);
+    return handPutAwayProgress(state, now);
 }
 
 SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
