@@ -224,6 +224,17 @@ cc_library(
     deps = ["//unbound/game:game_mode"],
 )
 
+cc_test(
+    name = "shootout_line_test",
+    srcs = ["shootout_line_test.cc"],
+    deps = [
+        ":shootout_line",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure layout of the end-of-match / end-of-map summary screen (app/match_summary_screen draws it).
 cc_library(
     name = "match_summary_layout",
@@ -259,6 +270,7 @@ cc_test(
     srcs = ["scoreboard_layout_test.cc"],
     deps = [
         ":scoreboard_layout",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
