@@ -273,13 +273,17 @@ struct TubeEnd {
 struct TubeEngagement {
     std::optional<StowSlot> incoming;
     std::optional<StowSlot> outgoing;
+    InventorySlot outgoing_slot = InventorySlot::k_melee;
+    bool outgoing_from_carry = false;
 };
 
 /// \brief Which tube-stowed guns the latest switch of `state` moves: `incoming` is
 ///   `tubeSlotOf(state, current)` unless `drawnFromCarry(state, presentation)` (the gun rises out
 ///   of the hand carry); `outgoing` is `tubeSlotOf(state, previous)` when `previous_slot` differs
 ///   from the current slot and is not `carriedHandSlot(state, presentation)` (the kept gun goes to
-///   the carry, not to its stow), else empty.
+///   the carry, not to its stow); else `tubeSlotOf(state, X)` with `X = carryPutAwaySlot(state,
+///   presentation)` when engaged (the kept gun is put away from the carry); else empty.
+///   `outgoing_slot` is the slot `outgoing` belongs to, `outgoing_from_carry` whether it is `X`.
 TubeEngagement tubeEngagement(PlayerState const& state, AgentPresentation const& presentation) {
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
     auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
@@ -288,6 +292,14 @@ TubeEngagement tubeEngagement(PlayerState const& state, AgentPresentation const&
     if (presentation.previous_slot != state.live.slots.current &&
         carriedHandSlot(state, presentation) != previous) {
         engagement.outgoing = tubeSlotOf(state, previous);
+        engagement.outgoing_slot = previous;
+    }
+    if (!engagement.outgoing.has_value()) {
+        if (std::optional<InventorySlot> const put_away = carryPutAwaySlot(state, presentation)) {
+            engagement.outgoing = tubeSlotOf(state, *put_away);
+            engagement.outgoing_slot = *put_away;
+            engagement.outgoing_from_carry = true;
+        }
     }
     return engagement;
 }
@@ -366,12 +378,13 @@ SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim,
 }
 
 SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
-                                 TubeSwitchKeys const& keys, double p, BodyMotion const& motion) {
+                                 TubeSwitchKeys const& keys, double p, BodyMotion const& motion,
+                                 std::optional<WeaponBoxPose> const& start) {
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     auto const key_box = [&](GunKey const& key) {
         return keyOf(tubeKeyPose(state, aim, slot, key, motion));
     };
-    std::array<Key, 5> const path{keyOf(firingWeaponPose(state, aim, slot)),
+    std::array<Key, 5> const path{keyOf(start.value_or(firingWeaponPose(state, aim, slot))),
                                   key_box(keys.take_over), key_box(keys.hand_back),
                                   key_box(keys.swing_back), key_box(keys.stow)};
     if (p < k_take_over_end) {
@@ -409,14 +422,16 @@ TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim
                             state.spawn.loadout.weapons[static_cast<std::size_t>(current)]),
             p_in, motion);
     }
-    auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
+    InventorySlot const leaving = engagement.outgoing_slot;
     std::optional<StowSlot> const& outgoing_slot = engagement.outgoing;
     if (outgoing_slot.has_value() && p_out < 1.0) {
+        std::optional<WeaponBoxPose> start;
+        if (engagement.outgoing_from_carry) start = handCarryPose(state, aim, leaving, motion);
         result.outgoing = tubeOutgoingPoseOn(
-            state, aim, previous,
+            state, aim, leaving,
             *tubeSwitchKeys(state.spawn.suit_type, *outgoing_slot,
-                            state.spawn.loadout.weapons[static_cast<std::size_t>(previous)]),
-            p_out, motion);
+                            state.spawn.loadout.weapons[static_cast<std::size_t>(leaving)]),
+            p_out, motion, start);
     }
     return result;
 }

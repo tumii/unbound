@@ -89,6 +89,7 @@ std::optional<InventorySlot> carryPutAwaySlot(PlayerState const& state,
     auto const& weapons = state.spawn.loadout.weapons;
     suit::SuitType const suit = state.spawn.suit_type;
     if (presentation.previous_slot == current ||
+        robotCarried(suit, weapons, static_cast<InventorySlot>(current)) ||
         !robotCarried(suit, weapons, static_cast<InventorySlot>(presentation.previous_slot)) ||
         !presentation.hand_slot.has_value()) {
         return std::nullopt;

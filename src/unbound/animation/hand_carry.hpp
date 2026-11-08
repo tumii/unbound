@@ -56,7 +56,8 @@ inline constexpr double k_hand_carry_lateral_mm = -100.0;
 
 /// \brief The kept hand gun being put away from the carry: engaged iff `!speedLanceOut(state)`,
 ///   `presentation.previous_slot != current`, `robotCarried(suit, weapons, previous_slot)`,
-///   `presentation.hand_slot` engaged, numbered (`k_weapon_1..4`), `isHandSlot`, and
+///   `!robotCarried(suit, weapons, current)`, `presentation.hand_slot` engaged, numbered
+///   (`k_weapon_1..4`), `isHandSlot`, and
 ///   `*presentation.hand_slot != current`; then `*presentation.hand_slot`.
 /// \detail Engaged from the switch tick of a robot-carried -> in-hand switch to a slot other than
 ///   the kept gun (the melee slot included) until the next slot change, whatever the time (callers
