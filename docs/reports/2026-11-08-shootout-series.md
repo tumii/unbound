@@ -1,8 +1,8 @@
-Next: D7, O4
+Next: D8, O4
 
 # Shootout series
 
-Plans: `PLAN-shootout-1-rules`, then `PLAN-shootout-2-server`, `PLAN-shootout-3-line-wire` and `PLAN-shootout-4-line-hud` (all Pair low; written by the developer while the series ran). The client plan for waiting players (spectator view, spawn-screen edits) is not yet written.
+Plans: `PLAN-shootout-1-rules`, then `PLAN-shootout-2-server`, `PLAN-shootout-3-line-wire` and `PLAN-shootout-4-line-hud` (all Pair low; written by the developer while the series ran). Then `PLAN-shootout-5-round-gates` (Pair low) and `PLAN-shootout-6-waiting-view` (Pair normal, blocked by shootout-5).
 
 ## Decisions (D)
 
@@ -12,12 +12,13 @@ Plans: `PLAN-shootout-1-rules`, then `PLAN-shootout-2-server`, `PLAN-shootout-3-
 - D4. Shootout-2's tester turned bare `resetAgent(...)` calls in existing server tests into `EXPECT_TRUE`/`EXPECT_FALSE` for its new bool return; accepted as a strictly tighter check, although the plan said existing tests pass unchanged.
 - D5. Shootout-4 changes the HUD but ran without pictures and without the art critic: the plan says "no scene shots", and the scene viewer cannot stage a shootout board or intermission strip (its `--match` view never sets a mode or phase, `sceneScoreRows` has no line positions). Its visible checks are P-MOD-62/63, at 720p and 1080p.
 - D6. Shootout-4's reviewer confirmed two contract gaps that sit in drawing code with no header function ("-" for no line place and the blank LINE total in `hud_common.cpp`; strip rows only in a shootout intermission in `app/main.cpp`). Not sent to a round: closing them would add helpers the plan did not ask for; P-MOD-62 covers both. The orchestrator checked that `match_view` is rebuilt every frame, so the strip rows cannot pile up.
+- D7. On the developer's word the orchestrator wrote `docs/backlog/scene-viewer-match-modes.md` (O3), an exception to backlog being human-owned.
 
 ## Open points (O)
 
 - O1. `SkipFighter`'s header promises one `RemoveBody`, the shootout-2 test contract "exactly {RemoveBody}"; the code emits only that edit. Header wording or plan wording: a planner nit, not filed.
 - O2. `session/session_feed.hpp` `makeMatchView` doc: "`round_based` from the mode's rules (`shootout_lines` included)" reads as if the lines came from the rules; they are copied from the state. Doc nit from shootout-3's review, not sent to a round.
-- O3. The scene viewer cannot show a shootout scoreboard or strip (see D5); extending it (`--match` mode and phase, line positions in `sceneScoreRows`, `shootout_line_rows`) would let later HUD work in this mode have a critic. A backlog item if wanted.
+- O3. The scene viewer cannot show a shootout scoreboard or strip (see D5); extending it (`--match` mode and phase, line positions in `sceneScoreRows`, `shootout_line_rows`) would let later HUD work in this mode have a critic. Filed as backlog item (D7).
 
 ## Plans
 
