@@ -89,6 +89,7 @@ class MatchCall {
    private:
     MatchState& match() { return next(); }
     [[nodiscard]] bool roundBasedNow() const { return roundBased(m_out.next); }
+    [[nodiscard]] bool ladderNow() const { return ladderRounds(m_out.next); }
     [[nodiscard]] std::int64_t phaseTicks() const {
         return ticksBetween(m_out.next.phase_start_tick, m_now);
     }
@@ -285,12 +286,12 @@ std::uint8_t MatchCall::chooseAutoTeam(std::vector<std::uint8_t> const& reserved
 void MatchCall::joinQueue(std::uint64_t agent_id) {
     if (isQueued(agent_id)) return;
     match().queue.push_back(agent_id);
-    if (roundBasedNow()) assignSpectator(agent_id);
+    if (ladderNow()) assignSpectator(agent_id);
 }
 
 bool MatchCall::forfeit(std::uint64_t agent_id) {
     MatchState& m = match();
-    if (!roundBasedNow() || m.phase != MatchPhase::k_warmup) return false;
+    if (!ladderNow() || m.phase != MatchPhase::k_warmup) return false;
     std::vector<std::uint64_t> const slots = duelists();
     if (std::ranges::find(slots, agent_id) == slots.end()) return false;
     if (m.queue.size() <= static_cast<std::size_t>(m.rules.team_count)) return false;
@@ -335,7 +336,7 @@ void MatchCall::beginRound() {
     m.overtime_start_tick = tickFromNanos(0);
     m.eliminated.clear();
     m_out.edits.emplace_back(RefillPouches{});
-    if (!roundBasedNow()) return;
+    if (!ladderNow()) return;
     std::vector<std::uint64_t> const front = duelists();
     m_out.events.push_back(MatchEventData{MatchEventKind::k_round_start, m.round_index,
                                           front.empty() ? 0 : front[0],
@@ -517,7 +518,7 @@ void MatchCall::finishRound(std::optional<std::uint64_t> winner, std::uint8_t wi
 
 bool MatchCall::mapLevel() const {
     ModeRules const& rules = m_out.next.rules;
-    return roundBasedNow() && (rules.match_limit > 0 || rules.map_time_limit_s > 0);
+    return ladderNow() && (rules.match_limit > 0 || rules.map_time_limit_s > 0);
 }
 
 void MatchCall::recordMatchEnd(std::optional<std::uint64_t> winner) {
@@ -585,7 +586,7 @@ void MatchCall::resetMap() {
 }
 
 bool MatchCall::goLiveGatesHold() const {
-    return !m_roster.empty() && (!roundBasedNow() || duelistsPresent());
+    return !m_roster.empty() && (!ladderNow() || duelistsPresent());
 }
 
 void MatchCall::announceCountdown(std::uint8_t seconds_left) {
@@ -704,11 +705,12 @@ void MatchCall::advanceClock() {
     if (advanceMapClock()) return;
     switch (m.phase) {
         case MatchPhase::k_warmup:
-            if (roundBasedNow()) promoteFromQueue();
+            if (ladderNow()) promoteFromQueue();
             advanceWarmup();
             break;
         case MatchPhase::k_live: {
             if (roundBasedNow()) {
+                if (!ladderNow()) break;
                 if (m.slice_wars_active) {
                     if (auto const capturer =
                             sliceWarsCapturer(m_ctx.map, m.zone_owners, m_ctx.world)) {
@@ -778,7 +780,7 @@ void MatchCall::advanceClock() {
         }
         case MatchPhase::k_intermission:
             if (phaseTicks() < secondsToTicks(m.rules.intermission_s)) break;
-            if (roundBasedNow() && !m.match_over) {
+            if (ladderNow() && !m.match_over) {
                 promoteFromQueue();
                 if (m.queue.size() >= static_cast<std::size_t>(m.rules.team_count)) {
                     if (duelistsPresent()) beginRound();
@@ -793,7 +795,7 @@ void MatchCall::advanceClock() {
             m.team_scores = startingScores(m.rules);
             m.agent_kills.clear();
             if (roundBasedNow()) {
-                rotateQueue(m.match_winner);
+                if (ladderNow()) rotateQueue(m.match_winner);
                 m.match_winner.reset();
                 m.match_over = false;
                 m.round_index = 0;
@@ -841,7 +843,7 @@ void MatchCall::step(WorldStepEvents const& events) {
             if (m.team_scores[team] > 0) m.team_scores[team] -= 1;
         }
     }
-    if (roundBasedNow() && m.phase == MatchPhase::k_live) {
+    if (ladderNow() && m.phase == MatchPhase::k_live) {
         for (DeathEvent const& e : events.deaths) {
             if (!isQueued(e.victim) || isEliminated(m, e.victim)) continue;
             m.eliminated.push_back(e.victim);
@@ -1087,7 +1089,7 @@ std::int64_t phaseEndsNs(MatchState const& match, TickPoint now) {
                     0, overtime_ticks - ticksBetween(match.overtime_start_tick, now));
                 return toNanos(now) + remaining * k_physics_tick_ns;
             }
-            if (roundBased(match) && match.rules.time_limit_s == 0 &&
+            if (ladderRounds(match) && match.rules.time_limit_s == 0 &&
                 match.rules.map_time_limit_s > 0 && !match.map_over) {
                 if (match.map_deciding) return 0;
                 std::int64_t const remaining =
