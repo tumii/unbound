@@ -766,7 +766,10 @@ cc_library(
 
 cc_library(
     name = "pose",
-    srcs = ["arm_reach.cpp"],
+    srcs = [
+        "arm_pose.cpp",
+        "arm_reach.cpp",
+    ],
     hdrs = [
         "arm_pose.hpp",
         "arm_reach.hpp",
