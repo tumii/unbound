@@ -677,6 +677,7 @@ cc_library(
         ":screen_state",
         ":session_datums",
         "//src/unbound/render:api",
+        "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:death_zoom",
         "//unbound/common:types",
         "//unbound/common:units",
