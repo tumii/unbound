@@ -129,7 +129,8 @@ void releaseSpawn(DeathState& state, ScreenState& screen, FunnelState& funnel,
 /// \detail "Dismiss" issues a KillCamRequest k_skip, records the kill-cam's death time as
 ///   dismissed and drops a waiting crater zoom. "Land" is where a death lands: the spawn screen
 ///   (openSpawnScreen) when the view has no body, state.ego_had_body_last_frame is false and
-///   app::afterDeathView(death_respawn_published) says so; otherwise play (the grace ends, the
+///   app::afterDeathView(death_respawn_published) says so and the view is not waiting for its
+///   turn (updateDeath's "waiting"); otherwise play (the grace ends, the
 ///   funnel's picks end (leaveSpawnPicks), k_playing). updateDeath sets ego_had_body_last_frame to
 ///   this frame's has_body before its own lands, so inside updateDeath, and in any call after it in
 ///   the same frame, the field means "a body this frame"; during routing (before updateDeath) and
@@ -165,7 +166,11 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   `context.make_body` are non-null.
 /// \detail It runs after the cameras' updateWatching and reads screen.app_mode and
 ///   funnel.map_edit_mode as the watching start left them (startWatching sets k_playing and ends
-///   map-edit mode). "Watching" is funnel.join_funnel.watching. "Publish the held re-spawn" ends
+///   map-edit mode). "Watching" is funnel.join_funnel.watching. "Waiting" for its turn is
+///   `!view.local.has_body && view.local.bodiless_kind == ui::BodilessKind::k_waiting_turn`. While
+///   waiting, the death edge publishes no held re-spawn; a landing enters play; and instead of the
+///   spawn screen opening, awaiting_respawn, automatic_respawn_in_flight and
+///   spawn_release_latched are cleared. "Publish the held re-spawn" ends
 ///   map-edit mode and, with a remembered spot, calls publishRespawn at it with
 ///   state.had_real_spawn; without one nothing is published. A loadout_repick_pending is consumed
 ///   here: a held body with a remembered spot, off map-edit mode, on the spawn screen or with
@@ -177,11 +182,12 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///     shown) clears the shown one and, when the view's kill-cam end count rose and the shell did
 ///     not dismiss it itself, lands.
 ///   - The death edge (a body last frame, none now; not in a tutorial nor watching) ends map-edit
-///     mode and, after a real spawn with a remembered spot, publishes the held re-spawn; a
-///     published respawn is noted (noteRespawnPublished) and becomes the automatic one in flight
-///     and death_respawn_published. In play with no kill-cam on, a published held re-spawn with
-///     in.session->killcam_possible and a positive app::killCamLead(context.respawn_hold) starts
-///     the grace (app::k_killcam_start_grace_ns); otherwise the death lands.
+///     mode and, not waiting, after a real spawn with a remembered spot, publishes the held
+///     re-spawn; a published respawn is noted (noteRespawnPublished) and becomes the automatic one
+///     in flight and death_respawn_published. In play with no kill-cam on, a published held
+///     re-spawn with in.session->killcam_possible and a positive
+///     app::killCamLead(context.respawn_hold) starts the grace (app::k_killcam_start_grace_ns);
+///     otherwise the death lands.
 ///   - A rise of the local death count, outside a tutorial, a replay and watching, with
 ///     in.supports_mouselook and app::deathZoomFollows(cause, kill_cam): a suicide starts the
 ///     zoom-out from ui::deathZoomStartPose(cameras.last_ego_pos_mm, cameras.last_body_yaw) at
@@ -195,7 +201,8 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///     (noted when published).
 ///   - A body sets had_real_spawn. A live body (armor above 0) clears awaiting_respawn and the
 ///     automatic respawn, and leaves a spawn screen for play unless in map-edit mode or held.
-///     Otherwise, outside a tutorial, in play, with nothing awaited, not watching, and no kill-cam,
+///     Otherwise, while waiting, those two and spawn_release_latched are cleared; else, outside a
+///     tutorial, in play, with nothing awaited, not watching, and no kill-cam,
 ///     grace, zoom-out or crater zoom, the spawn screen opens.
 ///   - A grace past `in.now_ns` with no kill-cam on ends, landing when in play.
 ///   - A waiting crater zoom with no kill-cam or grace, in play, starts (k_start_death_zoom).
