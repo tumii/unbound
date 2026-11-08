@@ -121,6 +121,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
+#include "src/unbound/ui/shootout_line.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/chat_rate.hpp"
@@ -1810,6 +1811,18 @@ int main(int argc, char** argv) {
             }
             if (match.queue.size() > match.team_count) {
                 match_view.up_next_name = name_for(match.queue[match.team_count]);
+            }
+            if (match.mode == unbound::ModeKind::k_shootout &&
+                match.phase == unbound::MatchPhase::k_intermission) {
+                for (std::uint8_t team = 1; team <= match.team_count; ++team) {
+                    std::vector<std::uint64_t> const& line = match.shootout_lines[team];
+                    if (line.empty()) continue;
+                    std::vector<std::string> names;
+                    names.reserve(line.size());
+                    for (std::uint64_t const id : line) names.push_back(name_for(id));
+                    match_view.shootout_line_rows.push_back(
+                        unbound::ui::shootoutLineText(unbound::teamDisplayName(team), names));
+                }
             }
             // Banners age on the session's own steady_clock epoch (nowNs).
             unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};

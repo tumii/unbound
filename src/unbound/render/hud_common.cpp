@@ -440,7 +440,8 @@ void drawScoreboardIn(std::vector<unbound::ScoreRow> const& rows,
 namespace {
 
 /// \brief The top-centre "Match" strip window: the slice-wars front label and the spectator
-///   queue line, auto-sized under the `score` element.
+///   queue line and, in a shootout intermission, the "next round" rows, auto-sized under the
+///   `score` element.
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Top CENTRE, below the default `score` HUD element (which draws the team scores/phase clock):
     // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
@@ -471,13 +472,19 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
             ImGui::TextUnformatted(match.up_next_name.c_str());
         }
     }
+    if (!match.shootout_line_rows.empty()) {
+        ImGui::TextUnformatted("next round");
+        for (std::string const& row : match.shootout_line_rows) {
+            ImGui::TextUnformatted(row.c_str());
+        }
+    }
     ImGui::End();
 }
 
 }  // namespace
 
 bool matchStripHasContent(unbound::MatchHudView const& match) {
-    return !match.front_label.empty() || match.spectating;
+    return !match.front_label.empty() || match.spectating || !match.shootout_line_rows.empty();
 }
 
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height) {
