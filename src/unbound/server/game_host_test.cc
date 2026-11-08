@@ -6301,6 +6301,35 @@ TEST(GameHostShootoutTest, AFreshFighterBodyIsInTheSpawnFactorysTimedHold) {
     EXPECT_FALSE(p->spawn.hold_until_release);
 }
 
+// A joiner's first spawn while the shootout is live gives it an id, its team and a ladder place,
+// but no body: it waits for its turn.
+TEST(GameHostShootoutTest, AJoinersFirstSpawnInLiveGetsAnIdButNoBody) {
+    WireShootout s(0);
+    ASSERT_NE(s.b.agent_id, k_unspawned_agent_id);
+    s.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    ASSERT_TRUE(s.goLive());
+    TestClient late{&s.link.addClient()};
+    late.agent_id =
+        handshakeOn(s.host, s.link, *late.link, nullptr, suit::SuitType::k_light, 1, &late.stream);
+    ASSERT_NE(late.agent_id, k_unspawned_agent_id) << "a k_welcome carried its new id";
+    ASSERT_EQ(s.host.match().phase, MatchPhase::k_live);
+    EXPECT_FALSE(hasAgent(s.host.state(), late.agent_id));
+    ASSERT_TRUE(s.host.match().teams.contains(late.agent_id));
+    EXPECT_EQ(s.host.match().teams.at(late.agent_id), 1);
+    std::vector<std::uint64_t> const& q = s.host.match().queue;
+    EXPECT_NE(std::find(q.begin(), q.end(), late.agent_id), q.end());
+}
+
+TEST(GameHostShootoutTest, AJoinersFirstSpawnInWarmupGetsABody) {
+    WireShootout s(0);
+    ASSERT_EQ(s.host.match().phase, MatchPhase::k_warmup);
+    TestClient late{&s.link.addClient()};
+    late.agent_id =
+        handshakeOn(s.host, s.link, *late.link, nullptr, suit::SuitType::k_light, 1, &late.stream);
+    ASSERT_NE(late.agent_id, k_unspawned_agent_id);
+    EXPECT_TRUE(hasAgent(s.host.state(), late.agent_id));
+}
+
 // The ego never asks for a spawn (its body is pre-composed and respawnLocal is never called),
 // so whenever it is called up it is skipped: eliminated with no killer and its body removed.
 TEST(GameHostShootoutTest, AFighterWithoutASpawnRequestIsSkippedAndLosesItsBody) {
