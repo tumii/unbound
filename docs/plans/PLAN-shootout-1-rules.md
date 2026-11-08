@@ -1,6 +1,6 @@
 # PLAN-shootout-1-rules: shootout as a sequential team duel in the match rules
 
-Status: ready
+Status: done (merged; kept for the developer decisions D1–D9, the API sketch and the shootout-3 follow-ups, which PLAN-shootout-2-server and the later client plan cite. The `SkipFighter` `RemoveBody` edit in the API sketch runs with shootout-2. Delete when shootout-3 exists as a plan.)
 Pair: normal (rules logic in one dense state machine plus two data-header edits; no sim, wire or threading change; the stepMatch rewrite needs judgement beyond literal steps, so not `low`)
 Backlog source: none. The developer gave the draft in the planning session, quoted verbatim:
 > Generate a plan to implement the game mode "shootout". It's a round based mode for n team (n >=2, 2 default). A match starts once all teams are >50% ready. Then we change from warmup to the next round. In the beginning of a round, all players spawn in their chosen starting position and loadout, at full health and with full pouches. If a player dies during a round, he stays dead until the next round and is in spectator view until the next round, where he spawns in a fresh body in spawn hold. Note that the player can use the screen to change loadout and spawn position while in this "waiting for next round" state. Scoring is round-win based (like duel)
@@ -289,10 +289,11 @@ using WorldEdit = std::variant<RemoveBody, SetBodyTeam, RefillPouches, ResetFlag
 /// \brief Match action: the server could not give shootout fighter `agent_id` a body (no spawn on
 ///   record, or refused).
 /// \detail Accepted iff rules.kind == k_shootout, phase live and agent_id is shootoutFighter of
-///   some team. Then agent_id is appended to `eliminated`, and a k_elimination (subject agent_id,
-///   other 0, winner_team 0, the current round index) goes to pending_events, so the next
-///   stepMatch moves that team's line on (or ends the round). Refused: accepted false,
-///   next == prev, no edits.
+///   some team. Then agent_id is appended to `eliminated`, one RemoveBody{agent_id} edit is
+///   emitted (a body it still holds, e.g. from warmup, leaves the world; no body: a no-op), and a
+///   k_elimination (subject agent_id, other 0, winner_team 0, the current round index) goes to
+///   pending_events, so the next stepMatch moves that team's line on (or ends the round).
+///   Refused: accepted false, next == prev, no edits.
 struct SkipFighter {
     std::uint64_t agent_id = 0;
 };
@@ -430,7 +431,7 @@ Tests are the tester's, from the headers and this sketch. Do not pin: the draw p
 - `AssignTeam` of fighter A1 to team 2 mid-round: the next step announces `k_up_next(A2, team 1)`, and A1 never appears in team 2's line this round.
 - `AssignSpectator` of a fighter: likewise.
 - `SkipFighter`:
-  - accepted for a fighter in live; the next step carries its `k_elimination` with other 0, then the replacement's `k_up_next`;
+  - accepted for a fighter in live: the step's edits are exactly `RemoveBody{fighter}`, and the next step carries its `k_elimination` with other 0, then the replacement's `k_up_next`;
   - refused for a non-fighter, in warmup, and in duel.
 - Bout clock: use `SetModeRules` with `time_limit_s` 1.
   - No `DrainArmor` at bout ticks ≤ 1 s.
