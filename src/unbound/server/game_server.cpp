@@ -524,15 +524,16 @@ void GameServer::rejectAll(std::uint64_t agent_id, std::vector<AgentAction> cons
     }
 }
 
-void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
+bool GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     // A spectator is never spawned.
-    if (teamOf(agent_id) == k_spectator_team) return;
+    if (teamOf(agent_id) == k_spectator_team) return false;
     // Out for the rest of the round.
-    if (isEliminated(agent_id)) return;
+    if (isEliminated(agent_id)) return false;
     // Waiting players of a shootout stay bodiless.
-    if (!shootoutBodyAllowed(m_match, agent_id)) return;
+    if (!shootoutBodyAllowed(m_match, agent_id)) return false;
     // Refused by the spawn gate: a k_lives team out of lives, or a suit over the team's cap.
-    if (spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type).has_value()) return;
+    if (spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type).has_value())
+        return false;
     if (!armCarriesMines(state.live.arm.item, state.spawn.arm_weapon)) {
         for (DeployableState& d : m_world.deployables) {
             if (d.spawn.kind == DeployableKind::k_mine && d.spawn.owner == agent_id &&
@@ -571,10 +572,11 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     for (PlayerState& agent : m_world.agents) {
         if (agent.spawn.agent_id == agent_id) {
             agent = std::move(state);
-            return;
+            return true;
         }
     }
     m_world.agents.push_back(std::move(state));
+    return true;
 }
 
 bool GameServer::setAgentWeapons(

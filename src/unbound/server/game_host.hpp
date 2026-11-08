@@ -473,18 +473,17 @@ class GameHost {
     ///   spawnPromoted(subject, true); when it returns false, GameServer::skipFighter(subject). In
     ///   every other mode k_up_next calls spawnPromoted(subject, false).
     /// \detail Go-live respawn: in every mode but k_shootout, on the tick whose server step moves
-    /// the match from
-    ///   MatchPhase::k_warmup to k_live (never in roam, which has no warmup), after the k_up_next
-    ///   promotions and before the tick's game events and snapshots, every agent with a body is
-    ///   given a fresh one, in world order: the spawn factory's body for its current body's suit
-    ///   and weapons (Loadout{suit_type, loadout.weapons}) at selectSpawn(map, its team, zone
-    ///   owners, hint, reservationsExcept(it), reservation distance, constraint plane), hint = the
-    ///   ego's last respawnLocal request, a joiner's last k_spawn_request, else its body's current
-    ///   x/y (bots). The agent keeps its id and team; the body has the factory's spawn hold and
-    ///   hold_until_release false. Its spawn marker becomes that point (bots have none). A joiner's
-    ///   agent is sent one plain k_welcome (its id, the state after its reset, the current map
-    ///   generation). An agent whose spawn spawnRefusalFor refuses keeps its body and is sent
-    ///   nothing. Agents without a body stay without one.
+    ///   the match from MatchPhase::k_warmup to k_live (never in roam, which has no warmup), after
+    ///   the k_up_next promotions and before the tick's game events and snapshots, every agent with
+    ///   a body is given a fresh one, in world order: the spawn factory's body for its current
+    ///   body's suit and weapons (Loadout{suit_type, loadout.weapons}) at selectSpawn(map, its
+    ///   team, zone owners, hint, reservationsExcept(it), reservation distance, constraint plane),
+    ///   hint = the ego's last respawnLocal request, a joiner's last k_spawn_request, else its
+    ///   body's current x/y (bots). The agent keeps its id and team; the body has the factory's
+    ///   spawn hold and hold_until_release false. Its spawn marker becomes that point (bots have
+    ///   none). A joiner's agent is sent one plain k_welcome (its id, the state after its reset,
+    ///   the current map generation). An agent whose spawn spawnRefusalFor refuses keeps its body
+    ///   and is sent nothing. Agents without a body stay without one.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -781,8 +780,9 @@ class GameHost {
     // `replace_body` false an agent that already has a body is left alone; with true its body is
     // replaced. No request on record, an id that is neither the ego nor a joiner, or a
     // spawnRefusalFor refusal (the marker still recorded, spawnRefusalLine sent privately) builds
-    // nothing. Returns whether this call built a body (resetAgent called and the agent has a body
-    // in state() afterwards); false for the replace_body=false early return and every case above.
+    // nothing. Returns whether this call built a body (resetAgent called and it stored one; a
+    // silent resetAgent gate leaves any old body and gives false); false for the
+    // replace_body=false early return and every case above.
     bool spawnPromoted(std::uint64_t agent_id, bool replace_body);
     // Go-live respawn (see tick(); not in k_shootout): every agent with a body gets a fresh
     // spawn-factory body at a re-selected spawn point; a joiner's agent is sent a k_welcome.

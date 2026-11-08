@@ -207,6 +207,8 @@ class GameServer {
     ///   (its LifeRecord: damagers, spotters, carried flag), because the fold ends a life only when
     ///   the agent is absent from a step's `after`; a reset that gives a dead agent a body starts a
     ///   new life.
+    ///   Returns whether `state` was stored as the agent's body: false when any of the silent gates
+    ///   above refused (nothing changed), true otherwise.
     /// \detail Round ids stay unique per agent across its bodies: the stored body's
     ///   `live.projectiles_spawned` is the largest of `state`'s own value, the value of the body it
     ///   replaces (if any), and one past the low half (`id & 0xFFFFFFFF`) of every round any
@@ -215,7 +217,7 @@ class GameServer {
     ///   the new body spawns has an id no earlier round of `agent_id` had in this world. resetWorld
     ///   forgets it; removeAgent forgets the agent's part. An id the server never stepped keeps
     ///   `state`'s value.
-    void resetAgent(std::uint64_t agent_id, PlayerState state);
+    bool resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
     ///   `slot_cooldown_remaining` zeroed, and every `magazine_rounds`/`magazine_reload_remaining`
