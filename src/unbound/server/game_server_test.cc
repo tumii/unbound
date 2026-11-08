@@ -6268,6 +6268,70 @@ TEST(GameServerTest, ResetAgentOfASpectatorStoresNothingAndSaysSo) {
     EXPECT_TRUE(hasAgent(server.state(), a));
 }
 
+std::ptrdiff_t queuePlace(GameServer const& server, std::uint64_t id) {
+    auto const& q = server.queue();
+    return std::find(q.begin(), q.end(), id) - q.begin();
+}
+
+TEST(GameServerShootoutTest, WithdrawWaitingBodyTakesALiveNonFightersBodyOnly) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const late = f.server.addAgent(makeAgent(500.0, 0.0));
+    f.server.joinQueue(late);
+    ASSERT_TRUE(f.server.assignTeam(late, 1));
+    ASSERT_TRUE(hasAgent(f.server.state(), late)) << "setup: addAgent has no gate";
+    std::ptrdiff_t const place = queuePlace(f.server, late);
+    ASSERT_LT(place, static_cast<std::ptrdiff_t>(f.server.queue().size()));
+
+    EXPECT_TRUE(f.server.withdrawWaitingBody(late));
+    EXPECT_FALSE(hasAgent(f.server.state(), late));
+    EXPECT_EQ(f.server.teamOf(late), 1);
+    EXPECT_EQ(queuePlace(f.server, late), place);
+    EXPECT_TRUE(f.server.isPresent(late));
+    EXPECT_FALSE(f.server.withdrawWaitingBody(late)) << "no body left to withdraw";
+}
+
+TEST(GameServerShootoutTest, WithdrawWaitingBodyKeepsAFightersBody) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    for (std::uint8_t const team : {1, 2}) {
+        EXPECT_FALSE(f.server.withdrawWaitingBody(f.fighter(team)));
+        EXPECT_TRUE(hasAgent(f.server.state(), f.fighter(team)));
+    }
+}
+
+TEST(GameServerShootoutTest, WithdrawWaitingBodyIsFalseForABodilessWaitingMember) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    ASSERT_FALSE(hasAgent(f.server.state(), f.waiting1()));
+    EXPECT_FALSE(f.server.withdrawWaitingBody(f.waiting1()));
+}
+
+TEST(GameServerShootoutTest, WithdrawWaitingBodyKeepsEveryBodyInShootoutWarmup) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    f.server.tick();
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_warmup);
+    for (std::uint64_t const id : {f.a1, f.a2, f.b1}) {
+        EXPECT_FALSE(f.server.withdrawWaitingBody(id));
+        EXPECT_TRUE(hasAgent(f.server.state(), id));
+    }
+}
+
+TEST(GameServerShootoutTest, WithdrawWaitingBodyKeepsABodyInDuelLive) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(5));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    EXPECT_FALSE(server.withdrawWaitingBody(a));
+    EXPECT_TRUE(hasAgent(server.state(), a));
+}
+
 TEST(GameServerShootoutTest, NoShootoutEntrantIsADuelist) {
     ServerShootout f(serverShootoutRules(0, 600), false);
     ASSERT_GE(f.server.queue().size(), 2u);
