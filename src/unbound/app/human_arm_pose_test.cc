@@ -22,6 +22,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -544,7 +545,16 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
         }
         case Category::k_large:
         case Category::k_arm:
-            expectReadyArm(arms.right, body, BodySide::k_right);
+            if (std::optional<HandCarryBox> const carry = handCarryBox(state, aim, k_now)) {
+                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                expectReachingFor(
+                    suit, arms.right,
+                    gripHand(suit, carry->box,
+                             state.spawn.loadout.weapons[static_cast<std::size_t>(carry->slot)],
+                             BodySide::k_right));
+            } else {
+                expectReadyArm(arms.right, body, BodySide::k_right);
+            }
             EXPECT_EQ(arms.left.hold, HandHold::k_laser);
             expectReachingFor(suit, arms.left, laserHand(suit, arms.left.shoulder, aim));
             break;
@@ -676,10 +686,23 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
         weapon::WeaponCategoryType const carrier =
             carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, hc.slot);
+        bool const carried = carriedHandSlot(state, AgentPresentation{}).has_value();
         for (auto const& [arm, done, side] :
              {std::tuple{arms.left, settled.left, BodySide::k_left},
               std::tuple{arms.right, settled.right, BodySide::k_right}}) {
             EXPECT_EQ(arm.hold, done.hold);
+            // A right hand keeping the hand gun in its carry follows the Carry rule instead: it
+            // grips the carry box's gun.
+            if (side == BodySide::k_right && carried) {
+                std::optional<HandCarryBox> const c =
+                    handCarryBox(state, aim, k_now, {}, AgentPresentation{});
+                ASSERT_TRUE(c.has_value());
+                EXPECT_EQ(arm.hold, HandHold::k_grip);
+                expectReachingFor(
+                    hc.suit, arm,
+                    gripHand(hc.suit, c->box, hc.weapons[static_cast<std::size_t>(c->slot)], side));
+                continue;
+            }
             if (done.hold == HandHold::k_ready) {
                 expectReadyArm(arm, body, side);
                 continue;
@@ -1136,7 +1159,9 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
             EXPECT_NEAR(slotSwitchProgress(*author, world.tick), 1.0, 1e-12);
             HumanArmPoses const arms = humanArmPoses(*author, aim, world.tick);
             EXPECT_EQ(arms.left.hold, HandHold::k_laser);
-            EXPECT_EQ(arms.right.hold, HandHold::k_ready);
+            EXPECT_EQ(arms.right.hold, carriedHandSlot(*author, AgentPresentation{}).has_value()
+                                           ? HandHold::k_grip
+                                           : HandHold::k_ready);
         }
     }
     EXPECT_TRUE(fired);
@@ -1731,6 +1756,7 @@ TEST(HumanArmPosesTest, AtSwitchProgressZeroEveryArmIsTheReadyArm) {
             state.live.look.laser_on = on;
             AgentPresentation presentation;
             presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            presentation.hand_slot = presentation.previous_slot;
             state.live.slots.switched_at = k_now;
             ASSERT_EQ(slotSwitchProgress(state, k_now), 0.0);
             for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
@@ -1797,8 +1823,11 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
                                  << " on " << on << " yaw " << yaw_deg << " pitch " << pitch_deg);
                     HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
                     if (arms.right.hold == HandHold::k_grip) {
+                        std::optional<HandCarryBox> const carry = handCarryBox(state, aim, k_now);
                         expectAtMostTheInnerReachTurn(
-                            hc.suit, arms.right, firingWeaponPose(state, aim, hc.slot).forward);
+                            hc.suit, arms.right,
+                            carry.has_value() ? carry->box.forward
+                                              : firingWeaponPose(state, aim, hc.slot).forward);
                     }
                     if (arms.left.hold == HandHold::k_steady) {
                         WeaponBoxPose const held = firingWeaponPose(state, aim, hc.slot);
@@ -1859,7 +1888,8 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
 // the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn
 // stays within the promised 15.5 degrees at every pitch in -45..45, on the suits of
 // `k_outgoing_turn_holds`; on the others the turn is measured, not promised
-// and the largest is logged.
+// and the largest is logged. A switch that keeps the gun in the hand carry has no outgoing path and
+// is skipped.
 TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAngle) {
     int held_samples = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1886,6 +1916,7 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
                     PlayerState state = holding(suit, weapons, current);
                     AgentPresentation presentation;
                     presentation.previous_slot = static_cast<std::uint8_t>(from);
+                    if (carriedHandSlot(state, presentation) == previous) continue;
                     std::int64_t const duration =
                         toNanos(suit::describe(suit).slot_switch_duration);
                     for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
@@ -2396,13 +2427,15 @@ TEST(SettledHoldArmsTest, TheDefaultIntervalIsTheSuitsOwnAndMatchesHumanArmPoses
             HumanArmPoses const explicit_own =
                 settledHoldArms(state, aim, held, steadyPitchInterval(hc.suit, w));
             HumanArmPoses const runtime = humanArmPoses(state, aim, k_now);
-            for (HumanArmPoses const& other : {explicit_own, runtime}) {
-                EXPECT_EQ(own.left.hold, other.left.hold);
-                EXPECT_EQ(own.right.hold, other.right.hold);
-                expectVecNear(own.left.wrist, other.left.wrist, k_tol);
-                expectVecNear(own.left.elbow, other.left.elbow, k_tol);
-                expectVecNear(own.right.wrist, other.right.wrist, k_tol);
-                expectVecNear(own.right.elbow, other.right.elbow, k_tol);
+            bool const carried = carriedHandSlot(state, AgentPresentation{}).has_value();
+            for (HumanArmPoses const* other : {&explicit_own, &runtime}) {
+                EXPECT_EQ(own.left.hold, other->left.hold);
+                expectVecNear(own.left.wrist, other->left.wrist, k_tol);
+                expectVecNear(own.left.elbow, other->left.elbow, k_tol);
+                if (other == &runtime && carried) continue;
+                EXPECT_EQ(own.right.hold, other->right.hold);
+                expectVecNear(own.right.wrist, other->right.wrist, k_tol);
+                expectVecNear(own.right.elbow, other->right.elbow, k_tol);
             }
         }
     }
@@ -2464,6 +2497,7 @@ TEST(SettledHoldArmsTest, OnTheFiringPoseIsHumanArmPosesAndPosedSkeletonBitForBi
                     HumanArmPoses const settled = settledHoldArms(state, aim, held, motion);
                     HumanArmPoses const runtime = humanArmPoses(state, aim, k_now, motion);
                     expectArmEq(settled.left, runtime.left);
+                    if (carriedHandSlot(state, AgentPresentation{}).has_value()) continue;
                     expectArmEq(settled.right, runtime.right);
                     SkeletonPose const a = detail::skeletonWithArms(state, aim, settled, motion);
                     SkeletonPose const b = posedSkeleton(state, aim, k_now, motion);

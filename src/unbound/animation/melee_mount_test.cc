@@ -12,6 +12,7 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
+#include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
@@ -592,7 +593,8 @@ TEST(HumanArmPosesMeleeTest, TheRightArmNeverDependsOnTheMeleeState) {
 }
 
 // Criterion 11: settled, no reload, no swing in flight and no put-back running, the arms are
-// settledHoldArms' bit for bit (a finished put-back with cooldown left included).
+// settledHoldArms' bit for bit (a finished put-back with cooldown left included); the right arm
+// only while no hand gun is kept in the carry.
 TEST(HumanArmPosesMeleeTest, AreTheSettledHoldArmsWheneverNoMeleeRuleApplies) {
     for (suit::SuitType const suit : k_suits) {
         for (HoldCase const& c : holdCases(suit, weapon::WeaponType::k_sword)) {
@@ -606,7 +608,9 @@ TEST(HumanArmPosesMeleeTest, AreTheSettledHoldArmsWheneverNoMeleeRuleApplies) {
                         s, aim,
                         firingWeaponPose(s, aim, static_cast<InventorySlot>(s.live.slots.current)));
                     expectSameArm(want.left, got.left);
-                    expectSameArm(want.right, got.right);
+                    if (!carriedHandSlot(s, settled(s)).has_value()) {
+                        expectSameArm(want.right, got.right);
+                    }
                 }
             }
         }

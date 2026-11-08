@@ -133,13 +133,18 @@ inline constexpr double k_switch_lift_blend = 0.03;
 
 /// \brief The tube-switch poses at incoming progress `p_in` and outgoing progress `p_out` (see
 ///   `tubeSwitchPoses`, which passes `tubeIncomingProgress` and `tubeOutgoingProgress`).
-/// \pre `aim.frame` unit; `state.live.slots.current`, `presentation.previous_slot` <
-///   `k_inventory_slot_count`; every field of `motion` finite; `p_in`, `p_out` in [0, 1].
+/// \pre `aim.frame` unit; `state.live.slots.current`, `presentation.previous_slot` and
+///   `*presentation.hand_slot` (when engaged) < `k_inventory_slot_count`; every field of `motion`
+///   finite; `p_in`, `p_out` in [0, 1].
 /// \detail The incoming gun (engaged iff `tubeSlotOf(state, current)` is engaged and `p_in < 1`;
 ///   `incoming.slot` the current slot) runs the path `stow -> swing -> hand_over -> aim` of its
 ///   slot's keys (`tubeSwitchKeys` of the slot's weapon), `aim` the held pose
 ///   `firingWeaponPose(state, aim, slot)`: the right tube over `p_in` in `[0, k_tube_in_end)`
 ///   (`stow -> swing -> hand_over`), the right hand over `[k_tube_in_end, 1)` (`hand_over -> aim`).
+///   The incoming gun is also not engaged while `drawnFromCarry(state, presentation)` (the gun
+///   rises out of the hand carry, hand_carry.hpp). The outgoing gun is also not engaged while
+///   `carriedHandSlot(state, presentation)` is the previous slot (the kept gun goes to the carry,
+///   not to its stow).
 ///   The outgoing gun (engaged iff `presentation.previous_slot` differs from the current slot,
 ///   `tubeSlotOf(state, previous)` is engaged and `p_out < 1`; `outgoing.slot` the previous slot)
 ///   runs `aim -> take_over -> hand_back -> swing_back -> stow`: the right hand over `[0,
@@ -185,7 +190,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   now), motion, presentation)`. With no switch (`switched_at` empty) both are empty; a switch
 ///   with no tube-stowed gun on either end returns both empty; a single-gun switch (the other end
 ///   empty, the side arm, melee, a large or an arm-slot gun) engages only the tube gun's path, on
-///   the same timeline.
+///   the same timeline; none when that tube gun is lowered into or raised out of the hand carry
+///   (`tubeSwitchPosesAt`).
 /// \pre as `tubeSwitchPosesAt`; `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim,
                                               TickPoint now, BodyMotion const& motion = {},
@@ -233,8 +239,10 @@ struct TubeCurve {
 ///   Its tubes' ends, with `B` the gun's current box (`tubeSwitchPoses` while on its path, its
 ///   stow box `tubeStowPose` when stowed) and `R(B)`/`F(B)` its rear/muzzle attach points
 ///   (`tubeAttachPoint`):
-///   - stowed (neither on a path nor the current slot): both attached, right on `R`, left on `F`;
-///   - drawn (the current slot, its path done): both free, at their rest ends;
+///   - stowed (neither on a path nor the current slot nor `carriedHandSlot(state, presentation)`):
+///     both attached, right on `R`, left on `F`;
+///   - drawn (the current slot, its path done, or the kept slot `carriedHandSlot`): both free, at
+///     their rest ends;
 ///   - incoming (`p_in = tubeIncomingProgress`): the right tube attached on `R(B)` while `p_in <
 ///     k_tube_in_end`, then free, its end moving from `R` of the hand-over box to its rest end over
 ///     `[k_tube_in_end, k_tube_in_end + k_tube_release_share]` along the quadratic Bezier through
