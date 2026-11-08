@@ -6237,6 +6237,44 @@ TEST(GameServerShootoutTest, InTheIntermissionTheLosingTeamsLastFighterGetsNoBod
     EXPECT_FALSE(hasAgent(f.server.state(), last));
 }
 
+// Kills team 1's first fighter and ticks until its replacement holds a body; returns it.
+std::uint64_t secondTeam1Fighter(ServerShootout& f) {
+    std::uint64_t const first = f.fighter(1);
+    EXPECT_TRUE(f.server.killAgent(first));
+    for (int t = 0; t < 10 && (f.fighter(1) == first || f.fighter(1) == 0); ++t) f.server.tick();
+    std::uint64_t const last = f.fighter(1);
+    for (int t = 0; t < 10 && !hasAgent(f.server.state(), last); ++t) f.server.tick();
+    if (!hasAgent(f.server.state(), last)) (void)f.server.resetAgent(last, makeAgent(500.0, 0.0));
+    return last;
+}
+
+TEST(GameServerShootoutTest, InTheIntermissionTheSurvivorStillGetsABody) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const last = secondTeam1Fighter(f);
+    ASSERT_TRUE(hasAgent(f.server.state(), last));
+    ASSERT_TRUE(f.server.killAgent(last));
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_intermission, 10));
+    ASSERT_EQ(f.fighter(2), f.b1);
+    EXPECT_TRUE(f.server.resetAgent(f.b1, makeAgent(3000.0, 0.0)));
+    EXPECT_TRUE(hasAgent(f.server.state(), f.b1));
+}
+
+TEST(GameServerShootoutTest, InTheIntermissionAfterADrawNobodyGetsABody) {
+    ServerShootout f(serverShootoutRules(0, 600), false);
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_live, 4));
+    std::uint64_t const last = secondTeam1Fighter(f);
+    ASSERT_TRUE(hasAgent(f.server.state(), last));
+    ASSERT_TRUE(hasAgent(f.server.state(), f.b1));
+    ASSERT_TRUE(f.server.killAgent(last));
+    ASSERT_TRUE(f.server.killAgent(f.b1));
+    ASSERT_TRUE(tickUntilPhase(f.server, MatchPhase::k_intermission, 10));
+    for (std::uint64_t const id : {f.a1, f.a2, f.b1}) {
+        EXPECT_FALSE(f.server.resetAgent(id, makeAgent(500.0, 0.0))) << id;
+        EXPECT_FALSE(hasAgent(f.server.state(), id)) << id;
+    }
+}
+
 TEST(GameServerShootoutTest, InWarmupEveryMemberGetsABody) {
     ServerShootout f(serverShootoutRules(0, 600), false);
     f.server.tick();
