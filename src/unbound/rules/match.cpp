@@ -930,6 +930,8 @@ MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
             } else if constexpr (std::is_same_v<Action, ForceReady>) {
                 accepted = prev.phase == MatchPhase::k_warmup;
                 if (accepted) call.next().ready_forced = true;
+            } else if constexpr (std::is_same_v<Action, SkipFighter>) {
+                accepted = false;
             }
         },
         action);
@@ -1039,6 +1041,10 @@ bool isEliminated(MatchState const& match, std::uint64_t agent_id) {
 }
 
 bool roundBased(MatchState const& match) { return match.rules.life == LifeKind::k_round_based; }
+
+bool ladderRounds(MatchState const& match) {
+    return roundBased(match) && match.rules.kind != ModeKind::k_shootout;
+}
 
 std::optional<std::uint8_t> sliceWarsFront(MatchState const& match) {
     if (!match.slice_wars_active) return std::nullopt;

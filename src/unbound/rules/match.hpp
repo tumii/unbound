@@ -14,6 +14,7 @@
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/match.hpp"
+#include "unbound/state/stats.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -57,9 +58,18 @@ struct SetMatchSessionRules {
     NanosecondI64 flag_return_ns{};
     [[nodiscard]] bool operator==(SetMatchSessionRules const&) const = default;
 };
+/// \brief World edit: lower the body's armor by `armor` (> 0), floored at 0; no body is a no-op.
+/// \detail A body left at 0 armor dies on the next world step through the ordinary death path
+///   (a DeathEvent with killer == victim), as GameServer::killAgent's does. Shield, energy and
+///   damage stamps are untouched; armor_damage_reduction does not apply.
+struct DrainArmor {
+    std::uint64_t agent_id = 0;
+    std::int32_t armor = 0;
+    [[nodiscard]] bool operator==(DrainArmor const&) const = default;
+};
 /// \brief A change to the world the match asks for; the server applies a list of them in order.
 using WorldEdit = std::variant<RemoveBody, SetBodyTeam, RefillPouches, ResetFlags, ClearDeployables,
-                               AddDeployable, SetMatchSessionRules>;
+                               AddDeployable, SetMatchSessionRules, DrainArmor>;
 
 /// \brief Match action: replace the mode rules (mode preset plus config overrides).
 struct SetModeRules {
@@ -115,16 +125,29 @@ struct SetReady {
 };
 /// \brief Match action: the warmup counts as ready whoever is ready (`/force ready`).
 struct ForceReady {};
+/// \brief Match action: the server could not give shootout fighter `agent_id` a body (no spawn on
+///   record, or refused).
+/// \detail Accepted iff rules.kind == k_shootout, phase live and agent_id is shootoutFighter of
+///   some team. Then agent_id is appended to `eliminated`, and a k_elimination (subject agent_id,
+///   other 0, winner_team 0, the current round index) goes to pending_events, so the next
+///   stepMatch moves that team's line on (or ends the round). Refused: accepted false,
+///   next == prev, no edits.
+struct SkipFighter {
+    std::uint64_t agent_id = 0;
+};
 /// \brief A between-tick change to the match.
-using MatchAction =
-    std::variant<SetModeRules, AssignTeam, AssignSpectator, AssignAutoTeam, ChooseAutoTeam,
-                 JoinQueue, LeaveQueue, RecordTeam, ForgetAgent, Forfeit, SetReady, ForceReady>;
+using MatchAction = std::variant<SetModeRules, AssignTeam, AssignSpectator, AssignAutoTeam,
+                                 ChooseAutoTeam, JoinQueue, LeaveQueue, RecordTeam, ForgetAgent,
+                                 Forfeit, SetReady, ForceReady, SkipFighter>;
 
 /// \brief What the match reads besides its own state: the map and the world as it is now (after
 ///   the step, for stepMatch; between steps, for applyMatchAction).
 struct MatchContext {
     GameMap const& map;
     WorldState const& world;
+    /// The current match's per-agent stats (shootout's later-round line order,
+    /// shootoutLineOrder); nullptr reads as an empty table.
+    StatsTable const* match_stats = nullptr;
 };
 
 /// \brief The result of stepMatch or applyMatchAction.
@@ -356,6 +379,10 @@ struct ReadyTally {
 [[nodiscard]] bool isEliminated(MatchState const& match, std::uint64_t agent_id);
 /// \brief Whether the mode is round-based (LifeKind::k_round_based).
 [[nodiscard]] bool roundBased(MatchState const& match);
+/// \brief Whether the mode runs duel's ladder: round-based (LifeKind::k_round_based) and not
+///   k_shootout, i.e. k_duel and k_slice_wars among the presets. The ladder's rules (promotion,
+///   duelists, rotation, Forfeit, map level) apply only then. Pure.
+[[nodiscard]] bool ladderRounds(MatchState const& match);
 /// \brief The slice-wars front (sliceWarsFrontOf the zone owners), nullopt unless
 ///   slice_wars_active.
 [[nodiscard]] std::optional<std::uint8_t> sliceWarsFront(MatchState const& match);
