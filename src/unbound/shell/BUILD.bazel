@@ -738,6 +738,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:loadout",
         "//unbound/state:agent",
+        "//src/unbound/ui:bodiless_kind",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

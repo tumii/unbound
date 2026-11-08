@@ -19,6 +19,7 @@
 #include "src/unbound/shell/screen_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -80,6 +81,22 @@ class DeathTest : public ::testing::Test {
     }
 
     void setNoBody() { (void)freshView(); }
+
+    // No body, published as `kind` (k_waiting_turn: a shootout player waiting for its turn).
+    void setBodiless(ui::BodilessKind kind) {
+        auto view = freshView();
+        view->local.bodiless_kind = kind;
+    }
+
+    // die() with the bodiless frame published as `kind`.
+    CameraRequest dieAs(ui::BodilessKind kind) {
+        setLiveBody();
+        (void)frame();
+        m_requests = {};
+        ++m_death_view.count;
+        setBodiless(kind);
+        return frame();
+    }
 
     // A body that waits for SPAWN NOW; `ready` says whether its hold has run out.
     void setHeldBody(bool ready) {
@@ -598,6 +615,72 @@ TEST_F(DeathTest, HeldBodyStaysOnTheSpawnScreen) {
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     (void)frame();
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+// --- waiting for a shootout turn ---
+
+TEST_F(DeathTest, WaitingDeathEdgePublishesNoHeldRespawn) {
+    (void)dieAs(ui::BodilessKind::k_waiting_turn);
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_FALSE(m_state.automatic_respawn_in_flight);
+    EXPECT_FALSE(m_state.death_respawn_published);
+}
+
+TEST_F(DeathTest, OwedDeathEdgeStillPublishesTheHeldRespawn) {
+    (void)dieAs(ui::BodilessKind::k_owed);
+    EXPECT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_state.automatic_respawn_in_flight);
+}
+
+TEST_F(DeathTest, WaitingDeathWithoutAKillCamLandsInPlay) {
+    m_session.killcam_possible = false;
+    m_funnel.remembered_spawn.reset();  // the k_owed path would open the spawn screen
+    (void)dieAs(ui::BodilessKind::k_waiting_turn);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(DeathTest, OwedDeathWithoutAHeldRespawnStillOpensTheSpawnScreen) {
+    m_session.killcam_possible = false;
+    m_funnel.remembered_spawn.reset();
+    (void)dieAs(ui::BodilessKind::k_owed);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(DeathTest, WaitingInPlayDoesNotOpenTheSpawnScreenOnLaterFrames) {
+    (void)dieAs(ui::BodilessKind::k_waiting_turn);
+    for (int i = 0; i < 5; ++i) {
+        (void)frame();
+        EXPECT_EQ(m_screen.app_mode, AppMode::k_playing) << "frame " << i;
+    }
+}
+
+TEST_F(DeathTest, OwedInPlayWithNothingAwaitedOpensTheSpawnScreen) {
+    setBodiless(ui::BodilessKind::k_owed);
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(DeathTest, WaitingClearsASpotPicksAwaitTheAutomaticRespawnAndTheLatch) {
+    setBodiless(ui::BodilessKind::k_waiting_turn);
+    (void)frame();
+    noteRespawnPublished(m_state);  // a spot pick on the spawn screen
+    m_state.automatic_respawn_in_flight = true;
+    m_state.spawn_release_latched = true;
+    (void)frame();
+    EXPECT_FALSE(m_state.awaiting_respawn);
+    EXPECT_FALSE(m_state.automatic_respawn_in_flight);
+    EXPECT_FALSE(m_state.spawn_release_latched);
+}
+
+TEST_F(DeathTest, WaitingOnTheSpawnScreenALiveBodyReturnsToPlay) {
+    (void)dieAs(ui::BodilessKind::k_waiting_turn);
+    openSpawnScreen(m_state, m_screen, m_funnel);  // M without a body: no map-edit mode
+    (void)frame();
+    ASSERT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn) << "the screen stays open";
+    setLiveBody();  // its turn came
+    (void)frame();
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 
 // --- the death zoom-out ---
