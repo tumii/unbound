@@ -100,13 +100,23 @@ cc_test(
     ],
 )
 
-# The two reasons a bodiless session is bodiless (owed vs. watching): plain
+# The reasons a bodiless session is bodiless (owed, watching, waiting its turn): plain
 # data, deliberately apart from the funnel algorithm and the session code that
 # produces it, so either can name it with no dependency on the other.
 cc_library(
     name = "bodiless_kind",
     hdrs = ["bodiless_kind.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# The shootout auto-follow: flies a waiting player's spectator camera to its team's fighter.
+# Pure, renderer-free.
+cc_library(
+    name = "waiting_follow",
+    srcs = ["waiting_follow.cpp"],
+    hdrs = ["waiting_follow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/game:match_phase"],
 )
 
 # The join funnel: joined-as-spectator -> team -> loadout -> spawn, the

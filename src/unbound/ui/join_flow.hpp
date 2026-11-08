@@ -261,13 +261,12 @@ struct FunnelReopen {
     return FunnelReopen{/*discard_body=*/false, /*preserve_body=*/has_body};
 }
 
-/// \brief Which camera set a bodiless session gets: the spectator follow/fly
-///   cameras (F6/F7) belong ONLY to a deliberate watch, never to a funnel step
-///   still owed -- that one belongs on the map screen instead.
-/// \detail A body makes the question moot (never called with has_body true by any
-///   real caller, but answering false keeps it total).
+/// \brief Which camera set a bodiless session gets: the spectator follow/fly cameras (F6/F7) for a
+///   deliberate watch (k_watching) and for a shootout player waiting for its turn
+///   (k_waiting_turn); never for a funnel step still owed (k_owed), which belongs on the map
+///   screen. False with a body. Pure.
 [[nodiscard]] constexpr bool usesSpectatorCameras(bool has_body, BodilessKind kind) {
-    return !has_body && kind == BodilessKind::k_watching;
+    return !has_body && (kind == BodilessKind::k_watching || kind == BodilessKind::k_waiting_turn);
 }
 
 /// \brief Whether the local player is a current duelist of a ladder mode (usesLadder; never in
