@@ -932,6 +932,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     // A joiner is a human entrant: on a ladder mode it lands in
                     // spectators until a warmup promotes it.
                     m_server.joinQueue(*joiner->agent_id);
+                    (void)m_server.withdrawWaitingBody(*joiner->agent_id);
                     sendTeamBacklog(*joiner);
                 } else {
                     spawn.spawn.hold_until_release = request.hold_until_release;

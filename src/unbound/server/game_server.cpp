@@ -304,6 +304,16 @@ bool GameServer::skipFighter(std::uint64_t agent_id) {
     return actOnMatch(SkipFighter{agent_id}).accepted;
 }
 
+bool GameServer::withdrawWaitingBody(std::uint64_t agent_id) {
+    if (shootoutBodyAllowed(m_match, agent_id)) return false;
+    bool const has_body =
+        std::any_of(m_world.agents.begin(), m_world.agents.end(),
+                    [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
+    if (!has_body) return false;
+    removeBody(agent_id);
+    return true;
+}
+
 bool GameServer::isDuelist(std::uint64_t agent_id) const {
     if (!ladderRounds(m_match)) return false;
     std::size_t const slots = std::min<std::size_t>(m_match.rules.team_count, m_match.queue.size());

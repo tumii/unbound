@@ -145,6 +145,9 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///     request on record, an unknown id, a spawnRefusalFor refusal) is skipped through
 ///     GameServer::skipFighter, which removes any body it holds. The survivor of a bout gets no
 ///     k_up_next and stays untouched. The go-live respawn does not run.
+///     A joiner's first spawn request while a shootout is live or in intermission adds its id
+///     (and team and ladder place) but GameServer::withdrawWaitingBody takes the new body out at
+///     once; the Welcome carries the id and no body for it.
 ///   - No body before a team: in a mode with teams, nobody gets a body before a team is picked.
 ///     A SpawnRequest from a joiner without an id and without a pending funnel team (no
 ///     k_team_request yet, or a k_spectate one last) while modeRules().team_count > 0 (in a
