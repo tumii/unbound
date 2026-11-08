@@ -714,8 +714,13 @@ class GameServer {
     ///   phaseEndsNs(), teamScores(), roundIndex(), queue(), zoneOwners() and overtime();
     ///   suit_cap_thirds from modeRules().suit_cap_thirds; team_population[t] =
     ///   teamPopulation(match(), state(), t) for every t in [0, k_max_teams], saturated at 255;
-    ///   mode_changes 0 (the host sets it).
+    ///   shootout_lines = shootoutShownLines(); mode_changes 0 (the host sets it).
     [[nodiscard]] MatchStateData matchStateData() const;
+
+    /// \brief shootoutShownLine(match(), the current match's stats table, t) for every team id t;
+    ///   index = team id, so index 0 and every team past 2 are always empty. Pure query.
+    [[nodiscard]] std::array<std::vector<std::uint64_t>, k_max_teams + 1> shootoutShownLines()
+        const;
     StateHistory const& history() const { return m_history; }
 
     /// \brief The presentation of `state()`: every tick() folds the step's samples into it

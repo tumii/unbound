@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -487,6 +488,10 @@ class GameHost {
     ///   none). A joiner's agent is sent one plain k_welcome (its id, the state after its reset,
     ///   the current map generation). An agent whose spawn spawnRefusalFor refuses keeps its body
     ///   and is sent nothing. Agents without a body stay without one.
+    /// \detail Shootout lines: on a tick whose GameServer::shootoutShownLines() differs from the
+    ///   lines the last k_match_state broadcast carried, a k_match_state goes out at once (to every
+    ///   joiner and the record feed), without waiting for the cadence; outside shootout the lines
+    ///   are always empty, so nothing extra is sent.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -857,6 +862,9 @@ class GameHost {
     // immediate update on a phase flip, on top of the cadence broadcast (a
     // late flip is a mispredicted tick).
     MatchPhase m_last_broadcast_phase = MatchPhase::k_live;
+    // The shootout lines the last k_match_state broadcast carried -- lets tick() send an
+    // immediate k_match_state when GameServer::shootoutShownLines() changes.
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> m_last_broadcast_lines{};
     // This tick's full match-event set: the underlying server's own, plus this host's own
     // k_player_joined/k_player_left -- see matchEvents(). Rebuilt every tick().
     std::vector<MatchEventData> m_match_events;
