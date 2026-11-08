@@ -256,6 +256,17 @@ TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
         << "a body makes the question moot";
 }
 
+TEST(JoinFlowTest, SpectatorCamerasCoverTheWholeBodyByKindGrid) {
+    EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_watching));
+    EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_waiting_turn))
+        << "a shootout player waiting for its turn watches the round";
+    EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_owed));
+    for (BodilessKind const kind :
+         {BodilessKind::k_owed, BodilessKind::k_watching, BodilessKind::k_waiting_turn}) {
+        EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/true, kind)) << int(kind);
+    }
+}
+
 // --- adoptForcedTeam / resetFunnelForMode ------------------------------
 
 JoinFunnel playingOn(std::uint8_t team) {
