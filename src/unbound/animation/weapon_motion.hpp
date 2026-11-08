@@ -758,7 +758,8 @@ struct WeaponPartPoses {
 ///   motion, presentation)->gun` while `t < 1` (the gun's arc about the pin into the hand) and
 ///   exactly `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot (`t_out <
 ///   1`), or as `carryPutAwaySlot(state, presentation)` with `handPutAwayProgress(state, now) < 1`
-///   (put away from the hand carry, starting on the carry's grip), `sidearmSnapPoseOf(...)->gun`
+///   (put away from the hand carry, starting on the carry's grip; at `handPutAwayProgress = 0`
+///   the box is the carry `handCarryPose(state, aim, slot, motion)`), `sidearmSnapPoseOf(...)->gun`
 ///   (the arc back onto the forearm); otherwise its idle pose
 ///   (the rest on the right forearm armour). A tube-stowed slot (`tubeSlotOf(state,
 ///   slot)` engaged: a `k_small` or `k_medium` carrier; the same rule for both) runs its tube

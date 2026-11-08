@@ -384,9 +384,9 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
     auto const key_box = [&](GunKey const& key) {
         return keyOf(tubeKeyPose(state, aim, slot, key, motion));
     };
-    std::array<Key, 5> const path{keyOf(start.value_or(firingWeaponPose(state, aim, slot))),
-                                  key_box(keys.take_over), key_box(keys.hand_back),
-                                  key_box(keys.swing_back), key_box(keys.stow)};
+    std::array<Key, 5> path{keyOf(start.value_or(firingWeaponPose(state, aim, slot))),
+                            key_box(keys.take_over), key_box(keys.hand_back),
+                            key_box(keys.swing_back), key_box(keys.stow)};
     if (p < k_take_over_end) {
         double const share = std::max(p, 0.0) / k_take_over_end;
         return SwitchGunPose{
@@ -394,6 +394,7 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
             .holder = Holder::k_right_hand,
             .slot = slot};
     }
+    if (start.has_value()) path[0] = keyOf(firingWeaponPose(state, aim, slot));
     if (p < k_hand_back_end) {
         return SwitchGunPose{
             .box = boxOn(legPose(path, 1, 2, shareOf(p, k_take_over_end, k_hand_back_end)),

@@ -150,13 +150,14 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   The incoming gun is also not engaged while `drawnFromCarry(state, presentation)` (the gun
 ///   rises out of the hand carry, hand_carry.hpp). The outgoing gun is also not engaged while
 ///   `carriedHandSlot(state, presentation)` is the previous slot (the kept gun goes to the carry,
-///   not to its stow). The outgoing gun is also engaged when `carryPutAwaySlot(state,
-///   presentation)` is engaged with a tube-stowed slot and `p_out < 1`: `outgoing.slot` is that
-///   slot, and the path starts from `handCarryPose(state, aim, slot, motion)` instead of the
-///   firing box (`tubeOutgoingPoseOn` with that `start`); at `p_out = 0` the box is the carry. The
-///   two outgoing clauses never both hold: on that switch the previous slot is robot-carried.
-///   The outgoing gun (engaged iff `presentation.previous_slot` differs from the current slot,
-///   `tubeSlotOf(state, previous)` is engaged and `p_out < 1`; `outgoing.slot` the previous slot)
+///   not to its stow).
+///   The outgoing gun is engaged when `p_out < 1` and either (a) `presentation.previous_slot`
+///   differs from the current slot and `tubeSlotOf(state, previous)` is engaged (`outgoing.slot`
+///   the previous slot, the path starting at the firing box), or (b) `carryPutAwaySlot(state,
+///   presentation)` is engaged with a tube-stowed slot (`outgoing.slot` that slot, the path
+///   starting at `handCarryPose(state, aim, slot, motion)`: `tubeOutgoingPoseOn` with that
+///   `start`; at `p_out = 0` the box is the carry). (a) and (b) never both hold: in (b) the
+///   previous slot is robot-carried. It
 ///   runs `aim -> take_over -> hand_back -> swing_back -> stow`: the right hand over `[0,
 ///   k_take_over_end)` (`aim -> take_over`), the left hand over `[k_take_over_end,
 ///   k_hand_back_end)` (`take_over -> hand_back`), the left tube over `[k_hand_back_end, 1)`
