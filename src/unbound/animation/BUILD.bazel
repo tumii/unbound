@@ -530,7 +530,11 @@ cc_library(
 # include body_pose.hpp or weapon_motion.hpp (:body and :weapon depend on it).
 cc_library(
     name = "human_arm",
-    hdrs = ["human_arm_pose.hpp"],
+    srcs = ["hand_target.cpp"],
+    hdrs = [
+        "hand_target.hpp",
+        "human_arm_pose.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":human_arm_types",
