@@ -9,6 +9,7 @@
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/round_roster.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/world.hpp"
@@ -82,6 +83,31 @@ TEST(DuelSpawnStateTest, ANonRoundBasedModeCarriesEveryFieldAndIsNotRoundBased) 
     std::optional<ModeKind> const mode = firstModeWhere(false);
     ASSERT_TRUE(mode.has_value()) << "test setup: some mode must not be round-based";
     expectFieldsCarryOver(*mode, false);
+}
+
+bool flagFor(ModeKind mode, MatchPhase phase) {
+    MatchStateData state;
+    state.mode = mode;
+    state.phase = phase;
+    return duelSpawnState(state, 1, /*has_body=*/false, /*has_confirmed_spawn=*/true)
+        .shootout_round_running;
+}
+
+TEST(DuelSpawnStateTest, AShootoutRoundRunsInLiveAndIntermissionButNotWarmup) {
+    EXPECT_TRUE(flagFor(ModeKind::k_shootout, MatchPhase::k_live));
+    EXPECT_TRUE(flagFor(ModeKind::k_shootout, MatchPhase::k_intermission));
+    EXPECT_FALSE(flagFor(ModeKind::k_shootout, MatchPhase::k_warmup));
+    EXPECT_FALSE(flagFor(ModeKind::k_duel, MatchPhase::k_intermission));
+}
+
+TEST(DuelSpawnStateTest, TheFlagIsTheSharedPredicateForEveryModeAndPhase) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        for (MatchPhase const phase :
+             {MatchPhase::k_warmup, MatchPhase::k_live, MatchPhase::k_intermission}) {
+            EXPECT_EQ(flagFor(kind, phase), shootoutRoundRunning(kind, phase))
+                << int(kind) << "/" << int(phase);
+        }
+    }
 }
 
 TEST(ToAgentIdentityTest, CarriesNameUidAndAgentId) {

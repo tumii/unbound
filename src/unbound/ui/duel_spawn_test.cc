@@ -2,7 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <vector>
+
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
+#include "unbound/game/round_roster.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -61,6 +66,36 @@ TEST(DuelSpawnTest, NeverAutoSpawnedWithoutAConfirmedSpawn) {
     state.has_confirmed_spawn = false;
     EXPECT_FALSE(wantsPromotionSpawn(state))
         << "a team landing on the server is not the same as the funnel confirming a spawn";
+}
+
+// Every state the rule asks a spawn for: warmup and intermission, each numbered team.
+std::vector<DuelSpawnState> askingStates() {
+    std::vector<DuelSpawnState> out;
+    for (MatchPhase const phase : {MatchPhase::k_warmup, MatchPhase::k_intermission}) {
+        for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+            DuelSpawnState s = promoted();
+            s.phase = phase;
+            s.team_id = team;
+            out.push_back(s);
+        }
+    }
+    return out;
+}
+
+TEST(DuelSpawnTest, ARunningShootoutRoundSilencesEveryAsk) {
+    for (DuelSpawnState state : askingStates()) {
+        ASSERT_FALSE(state.shootout_round_running);
+        EXPECT_TRUE(wantsPromotionSpawn(state));
+        state.shootout_round_running = true;
+        EXPECT_FALSE(wantsPromotionSpawn(state))
+            << "phase " << int(state.phase) << " team " << int(state.team_id);
+    }
+}
+
+TEST(DuelSpawnTest, ShootoutWarmupStillAsks) {
+    DuelSpawnState state = promoted();
+    state.shootout_round_running = shootoutRoundRunning(ModeKind::k_shootout, MatchPhase::k_warmup);
+    EXPECT_TRUE(wantsPromotionSpawn(state));
 }
 
 TEST(DuelSpawnTest, ExactlyOneIntentPerPromotion) {

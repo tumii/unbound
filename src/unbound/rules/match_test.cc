@@ -3598,6 +3598,65 @@ TEST(ShootoutStepTest, TheNextRoundsLineFollowsTheMatchStats) {
     EXPECT_EQ(shootoutFighter(out.next, 2), std::optional<std::uint64_t>{r.b2});
 }
 
+// Each team's k_up_next of `events`, in order, must name that team's fighter in `m` for `round`.
+void expectBothFightersAnnounced(std::vector<MatchEventData> const& events, MatchState const& m,
+                                 std::uint32_t round) {
+    std::vector<MatchEventData> const ups = onlyKinds(events, {MatchEventKind::k_up_next});
+    ASSERT_EQ(ups.size(), 2u);
+    for (std::uint8_t const t : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::optional<std::uint64_t> const fighter = shootoutFighter(m, t);
+        ASSERT_TRUE(fighter.has_value()) << "team " << int{t};
+        EXPECT_EQ(ups[t - 1], upNext(*fighter, t, round));
+    }
+}
+
+TEST(ShootoutStepTest, AfterTeam2WinsOnlyTheSurvivorKeepsAFighterSlotAndABodyPermit) {
+    ShootoutRound r(shootoutRules());
+    MatchStep const out = team2WinsRound(r);
+    ASSERT_EQ(out.next.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(shootoutFighter(out.next, 1), std::nullopt) << "team 1's line ran out";
+    EXPECT_EQ(shootoutFighter(out.next, 2), std::optional<std::uint64_t>{r.b1});
+    for (std::uint64_t const id : {r.a1, r.a2, r.b2}) {
+        EXPECT_FALSE(shootoutBodyAllowed(out.next, id)) << "non-survivor " << id;
+    }
+    EXPECT_TRUE(shootoutBodyAllowed(out.next, r.b1));
+}
+
+TEST(ShootoutStepTest, AfterADrawNeitherTeamHasAFighterOrABodyPermit) {
+    ShootoutRound r(shootoutRules());
+    r.next(deaths({killedBy(r.a1, r.b1), killedBy(r.b1, r.a1)}), {});
+    MatchStep const out =
+        r.next(deaths({killedBy(r.a2, r.b2), killedBy(r.b2, r.a2)}), {r.a2, r.b2});
+    ASSERT_EQ(out.next.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(shootoutFighter(out.next, 1), std::nullopt);
+    EXPECT_EQ(shootoutFighter(out.next, 2), std::nullopt);
+    for (std::uint64_t const id : {r.a1, r.a2, r.b1, r.b2}) {
+        EXPECT_FALSE(shootoutBodyAllowed(out.next, id)) << id;
+    }
+}
+
+TEST(ShootoutStepTest, AfterAWonRoundTheNextRoundStartAnnouncesBothFighters) {
+    ShootoutRound r(shootoutRules());
+    ASSERT_EQ(team2WinsRound(r).next.phase, MatchPhase::k_intermission);
+    MatchStep const out = r.stepAt(afterIntermission(r), {}, shootoutBodies({r.b1}));
+    ASSERT_EQ(out.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(out.next.round_index, 1u);
+    expectBothFightersAnnounced(out.events, out.next, 1);
+    for (std::uint8_t const t : {std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_TRUE(shootoutBodyAllowed(out.next, *shootoutFighter(out.next, t)));
+    }
+}
+
+TEST(ShootoutStepTest, AfterADrawTheNextRoundStartAnnouncesBothFighters) {
+    ShootoutRound r(shootoutRules());
+    r.next(deaths({killedBy(r.a1, r.b1), killedBy(r.b1, r.a1)}), {});
+    ASSERT_EQ(r.next(deaths({killedBy(r.a2, r.b2), killedBy(r.b2, r.a2)}), {r.a2, r.b2}).next.phase,
+              MatchPhase::k_intermission);
+    MatchStep const out = r.stepAt(afterIntermission(r), {}, shootoutBodies({}));
+    ASSERT_EQ(out.next.phase, MatchPhase::k_live);
+    expectBothFightersAnnounced(out.events, out.next, out.next.round_index);
+}
+
 TEST(ShootoutStepTest, IntermissionEndWithATeamGoneAbandonsTheMatch) {
     ShootoutRound r(shootoutRules());
     team2WinsRound(r);
