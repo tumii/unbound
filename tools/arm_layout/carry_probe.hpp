@@ -50,8 +50,9 @@ struct CarryCandidate {
 ///     pitch;
 ///   - after the chest map the box turns about the axis through its `gripPalmPoint` (right hand)
 ///     along the posed chest bone's right by `follow * pitch_deg` (muzzle up for a positive
-///     `follow * pitch_deg`), so its grip point stays put and its forward turns by
-///     `|follow * pitch_deg|`.
+///     `follow * pitch_deg`), so its grip point stays put; the turn is `follow * pitch_deg`
+///     about the chest's right through the grip (the forward is not square to that axis, so
+///     the 3D angle between the forwards before and after can be slightly smaller).
 ///   A zero tilt skips the tilt turn, a zero move skips the move, a chest bone equal to the rest
 ///   one skips the map and a zero `follow * pitch_deg` skips the follow turn, so the default
 ///   candidate at pitch 0 gives `H0` exactly, and `lateral_mm == 0` with `follow == 0` gives the
@@ -185,6 +186,10 @@ struct CarryStageTimes {
 ///   rank line `<label>: drop <mm> back <mm> tilt <deg> lateral <mm> follow <f>: fail <n>
 ///   fail_out <n> unseen <n> share <s> min <mm> min_out <mm>` followed by two lines per (suit,
 ///   hand carrier), prefixed `in` with the in-band gaps and `out` with the out-of-band ones.
+///   A rank line's printed fail, fail_out, unseen, share, min and min_out are recomputed from the
+///   entry's `gaps` and `gaps_out` over the block's suits (a per-suit block uses that suit's
+///   keys); the "best clear at every pitch" and "best visible" picks use the entries'
+///   `CarryRanked` fields, which equal the recomputed shared keys for `carryProbe`'s output.
 ///   Gaps in mm with one decimal, shares with three.
 /// \pre every suit of `suits` appears in every entry's `gaps`.
 void printCarryReport(std::FILE* out, std::span<suit::SuitType const> suits,
