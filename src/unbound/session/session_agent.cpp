@@ -4,6 +4,7 @@
 
 #include "unbound/common/color.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/round_roster.hpp"
 #include "unbound/state/agent.hpp"
 
 namespace unbound {
@@ -30,7 +31,8 @@ ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t loca
                               has_body,
                               state.phase,
                               state.round_index,
-                              has_confirmed_spawn};
+                              has_confirmed_spawn,
+                              shootoutRoundRunning(state.mode, state.phase)};
 }
 
 AgentIdentity toAgentIdentity(PlayerIdentity const& identity, std::uint64_t agent_id) {

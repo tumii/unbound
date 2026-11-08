@@ -30,6 +30,10 @@ struct DuelSpawnState {
     ///   whatever placeholder state the caller happened to be holding, skipping
     ///   loadout and spawn-point entirely.
     bool has_confirmed_spawn = false;
+    /// \brief shootoutRoundRunning(mode, phase) of the server's match (game/round_roster.hpp):
+    ///   while set the server builds every body itself (its fighters) and refuses all others,
+    ///   so the client never asks.
+    bool shootout_round_running = false;
 };
 
 /// \brief Whether the server has promoted us into a duelist slot and left us bodiless
@@ -38,10 +42,12 @@ struct DuelSpawnState {
 ///   design and the server refuses it a body until the round ends. Also excluded:
 ///   no confirmed spawn yet -- a promotion is only ever a REPLAY of a spawn the
 ///   funnel already produced, never a substitute for walking the funnel the first
-///   time.
+///   time. Also excluded: `shootout_round_running` -- in a running shootout round a bodiless
+///   player waits for its turn (shootout warmup asks as before, so a player out of the last
+///   round respawns at its last pick when the next match's warmup begins).
 [[nodiscard]] inline constexpr bool wantsPromotionSpawn(DuelSpawnState const& state) {
-    return state.round_based && state.has_confirmed_spawn && !state.has_body &&
-           state.phase != MatchPhase::k_live && state.team_id != 0 &&
+    return state.round_based && !state.shootout_round_running && state.has_confirmed_spawn &&
+           !state.has_body && state.phase != MatchPhase::k_live && state.team_id != 0 &&
            state.team_id != k_spectator_team;
 }
 
