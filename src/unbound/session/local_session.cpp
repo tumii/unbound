@@ -233,12 +233,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // spectate=true) rather than just never-yet-replaced -- the bit
     // session_team alone cannot carry, since a fresh join and a deliberate
     // watch both sit on k_spectator_team. Feeds the BodilessKind this thread
-    // publishes (see current_bodiless_kind below).
+    // publishes (see sessionBodilessKind, session/session_agent.hpp).
     bool watching_by_choice = false;
-    auto const current_bodiless_kind = [&] {
-        return session_team == k_spectator_team && watching_by_choice ? ui::BodilessKind::k_watching
-                                                                      : ui::BodilessKind::k_owed;
-    };
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;
     std::vector<PendingCommand> pending_commands;
@@ -302,8 +298,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     auto rendered_presentation = [&]() -> WorldPresentation const& {
         return k_networked ? client->presentation() : server.presentation();
     };
-    session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
-                          session_team);
+    session_view.setWorld(
+        rendered_world(), k_ego_agent_id, Vec3i{},
+        sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
+                            worldHasAgent(rendered_world(), k_ego_agent_id), watching_by_choice),
+        session_team);
     session_view.setPresentation(rendered_presentation());
     session_view.publish(session_view_buffer);
 
@@ -317,8 +316,12 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         scheduled_explosions.clear();
         kill_positions.clear();
         if (k_networked) rebuild_client();
-        session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
-                              session_team);
+        session_view.setWorld(
+            rendered_world(), k_ego_agent_id, Vec3i{},
+            sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
+                                worldHasAgent(rendered_world(), k_ego_agent_id),
+                                watching_by_choice),
+            session_team);
         session_view.setPresentation(rendered_presentation());
         session_view.setSession(
             SessionInfo{!session_constraint.clamped(), respawn_delay_s, 0.0, loaded_map_name},
@@ -660,8 +663,12 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // *start* of the next tick -- so an impact this tick is still published
         // (and rendered/trailed) at its true impact point first.
         smoother.decay();
-        session_view.setWorld(rendered_world(), k_ego_agent_id, smoother.offsetMm(),
-                              current_bodiless_kind(), session_team);
+        session_view.setWorld(
+            rendered_world(), k_ego_agent_id, smoother.offsetMm(),
+            sessionBodilessKind(server.matchStateData(), session_team, /*has_id=*/true,
+                                worldHasAgent(rendered_world(), k_ego_agent_id),
+                                watching_by_choice),
+            session_team);
         session_view.setPresentation(rendered_presentation());
         // Scoreboard from the in-process authoritative server (even in the
         // simulated-ping client path, the server exists locally).

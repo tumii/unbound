@@ -886,6 +886,7 @@ cc_library(
     deps = [
         "//src/unbound/net:messages",
         "//src/unbound/shell:session_datums",
+        "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:duel_spawn",
         "//unbound/common:color",
         "//unbound/game:game_mode",
