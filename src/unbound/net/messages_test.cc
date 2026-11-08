@@ -2339,5 +2339,54 @@ TEST(SnapshotPartTest, RejectsHasBaseZeroWithANonzeroBaseField) {
     }
 }
 
+// --- shootout_lines -----------------------------------------------------------
+
+TEST(MessagesTest, MatchStateShootoutLinesRoundTrip) {
+    MatchStateData state;
+    state.mode = ModeKind::k_shootout;
+    state.shootout_lines[1] = {11, 12, 0};
+    state.shootout_lines[2] = {0xFFFF'FFFF'FFFF'FFFFull};
+    state.shootout_lines[k_max_teams] = {7};
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    EXPECT_EQ(round.shootout_lines, state.shootout_lines);
+}
+
+TEST(MessagesTest, MatchStateDefaultRoundTripsWithEveryLineEmpty) {
+    MatchStateData const round = decodeMatchState(encodeMatchState(MatchStateData{}));
+    for (auto const& line : round.shootout_lines) EXPECT_TRUE(line.empty());
+}
+
+TEST(MessagesTest, MatchStateShootoutLineIndexZeroIsNeverEncoded) {
+    MatchStateData state;
+    state.shootout_lines[0] = {5, 6};
+    state.shootout_lines[1] = {11};
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    EXPECT_TRUE(round.shootout_lines[0].empty());
+    EXPECT_EQ(round.shootout_lines[1], (std::vector<std::uint64_t>{11}));
+}
+
+TEST(MessagesTest, MatchStateShootoutLineLongerThan255IsCutToItsFirst255) {
+    MatchStateData state;
+    for (std::uint64_t id = 1; id <= 300; ++id) state.shootout_lines[2].push_back(id);
+    state.shootout_lines[1] = {42};
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    std::vector<std::uint64_t> const first255(state.shootout_lines[2].begin(),
+                                              state.shootout_lines[2].begin() + 255);
+    EXPECT_EQ(round.shootout_lines[2], first255);
+    EXPECT_EQ(round.shootout_lines[1], (std::vector<std::uint64_t>{42}));
+}
+
+TEST(MessagesTest, MatchStateTruncatedInsideTheShootoutLinesThrows) {
+    MatchStateData state;
+    state.shootout_lines[1] = {11, 12};
+    state.shootout_lines[2] = {21};
+    std::vector<std::byte> const good = encodeMatchState(state);
+    for (std::size_t cut = 1; cut <= 9; ++cut) {
+        std::vector<std::byte> bad = good;
+        bad.resize(good.size() - cut);
+        EXPECT_THROW(decodeMatchState(bad), std::runtime_error) << "cut " << cut;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
