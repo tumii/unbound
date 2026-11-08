@@ -532,11 +532,13 @@ cc_library(
     name = "human_arm",
     srcs = [
         "hand_target.cpp",
+        "sidearm_hand.cpp",
         "steady_hold.cpp",
     ],
     hdrs = [
         "hand_target.hpp",
         "human_arm_pose.hpp",
+        "sidearm_hand.hpp",
         "steady_hold.hpp",
     ],
     visibility = ["//visibility:public"],
