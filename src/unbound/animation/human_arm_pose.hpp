@@ -159,15 +159,18 @@ struct HoldTargets {
 ///     `k_steady_release_pitch_band` inside the interval): the left target is exactly `steady_T`,
 ///     hold `k_steady`;
 ///   - `0 < w < 1`: the left target is `detail::turnedHand(ready_T, steady_T, w, K.right,
-///   -K.right)` (its
-///     grip `k_cradle` from `w >= 1/2`, `k_relaxed` below), solved like every non-ready arm (wrist
-///     on `P - f' * o` within reach, the left hint), hold `k_steady` when `w >= 1/2` and `k_ready`
-///     below. Such a `k_ready` arm is not the ready pose: its palm is on the blend.
+///     -K.right)` (its grip `k_cradle` from `w >= 1/2`, `k_relaxed` below), solved like every
+///     non-ready arm (wrist on `P - f' * o` within reach, the left hint), hold `k_steady` when
+///     `w >= 1/2` and `k_ready` below. Such a `k_ready` arm is not the ready pose: its palm is on
+///     the blend.
 ///   Should rounding make `leftSteadyPoint` give `nullopt` at a margin just above 0, the arm is the
-///   ready pose. `w` is continuous in the aim, the view pitch and the body motion, so the left hand
-///   eases out of the steady over about 50 mm of margin or 5 degrees of pitch instead of snapping;
-///   the interval is compile-time data (`k_steady_pitch_intervals`), nothing is checked at run
-///   time.
+///   ready pose. `w` is continuous in the aim, the view pitch and the body motion and eases over
+///   about 50 mm of margin or 5 degrees of pitch. The hand is continuous only while `turnedHand`
+///   keeps its turn direction, which can switch where `|φ0|` crosses `k_hand_turn_long_way` or the
+///   half-way `up` crosses the plane orthogonal to `outward`; the shipped holds keep one direction
+///   across the pitch ease (measured by the pitch-sweep relation test), which the code does not
+///   guarantee. The interval is compile-time data (`k_steady_pitch_intervals`), nothing is checked
+///   at run time.
 /// \pre as `humanArmPoses`; `held`'s axes unit and orthogonal.
 [[nodiscard]] HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
                                             WeaponBoxPose const& held,
