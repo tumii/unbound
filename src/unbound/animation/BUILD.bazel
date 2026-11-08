@@ -2246,3 +2246,31 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "left_hand_turn_test",
+    size = "large",
+    srcs = ["left_hand_turn_test.cc"],
+    deps = [
+        ":body_motion",
+        ":body_motion_drive",
+        ":human_arm",
+        ":human_arm_types",
+        ":tube_layout",
+        ":tube_switch",
+        ":weapon_progress",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
