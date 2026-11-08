@@ -1622,6 +1622,10 @@ TEST(CarryPutAwaySideArmTest, AtTheSwitchTickTheBoxIsTheCarry) {
                     expectVecNear(carry.center, boxes[xi]->center, k_tol);
                     expectDirNear(carry.forward, boxes[xi]->forward, 1e-6);
                     expectDirNear(carry.up, boxes[xi]->up, 1e-6);
+                    // The half extents are the rest box's, as on the whole snap path.
+                    expectVecNear(
+                        idleWeaponPose(a.state, aim, at(0), *x, {}, a.presentation).half_extents,
+                        boxes[xi]->half_extents, k_tol);
                 }
             }
         }
