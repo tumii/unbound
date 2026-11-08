@@ -130,7 +130,9 @@ cc_library(
     hdrs = ["match.hpp"],
     deps = [
         ":overtime",
+        ":shootout",
         ":slice_wars",
+        "//unbound/common:suit",
         "//src/unbound/world",
         "//unbound/common:units",
         "//unbound/game:flag",
