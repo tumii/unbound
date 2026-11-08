@@ -166,16 +166,17 @@ GameHost::Joiner* GameHost::joinerForAgent(std::uint64_t agent_id) {
     return nullptr;
 }
 
-void GameHost::spawnPromoted(std::uint64_t agent_id) {
+bool GameHost::spawnPromoted(std::uint64_t agent_id, bool replace_body) {
     // Never disturb a standing body. The ego is queued at CONSTRUCTION (see
     // GameHost::GameHost), long before any respawnLocal -- so a k_up_next can
     // fire for an entrant that already has one (a pre-composed world's ego,
     // still holding its initial spawn). resetAgent replaces wholesale; calling
     // it here would teleport/re-suit a body nobody asked to move.
-    bool const already_has_body =
-        std::any_of(m_server.state().agents.begin(), m_server.state().agents.end(),
-                    [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
-    if (already_has_body) return;
+    auto const has_body = [&] {
+        return std::any_of(m_server.state().agents.begin(), m_server.state().agents.end(),
+                           [&](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
+    };
+    if (!replace_body && has_body()) return false;
 
     std::optional<SpawnRequestData> request;
     if (agent_id == k_ego_agent_id) {
@@ -191,7 +192,7 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     // it bodyless: its team is already real, so the moment it actually sends a
     // SpawnRequest, resetAgent's spectator gate is open and the ordinary path
     // spawns it.
-    if (!request) return;
+    if (!request) return false;
     SpawnPoint const point = selectSpawn(
         m_server.map(), m_server.teamOf(agent_id), m_server.zoneOwners(),
         static_cast<double>(request->x_mm), static_cast<double>(request->y_mm),
@@ -209,12 +210,13 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
             m_server.spawnRefusalFor(agent_id, m_server.teamOf(agent_id), request->loadout.suit)) {
         std::string const line = spawnRefusalLine(*refusal);
         deliverPrivateChat(agent_id, std::span<std::string const>(&line, 1));
-        return;
+        return false;
     }
     m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
     if (Joiner* const joiner = joinerForAgent(agent_id); joiner != nullptr) {
         m_link->sendTo(joiner->peer, encodeWelcome(agent_id, m_server.state(), m_map_generation));
     }
+    return has_body();
 }
 
 // ISSUE 26-11-05-11 Going live from warmup does not clear what warmup left behind
@@ -1346,10 +1348,17 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     // promotion fires is what opens resetAgent's spectator gate and lets
     // warmup/intermission actually end -- without it duelistsPresent() can
     // never see a body and the round never goes live.
+    bool const shootout = m_server.modeRules().kind == ModeKind::k_shootout;
     for (MatchEventData const& event : m_match_events) {
-        if (event.kind == MatchEventKind::k_up_next) spawnPromoted(event.subject_agent);
+        if (event.kind != MatchEventKind::k_up_next) continue;
+        if (!shootout) {
+            std::ignore = spawnPromoted(event.subject_agent, false);
+        } else if (!spawnPromoted(event.subject_agent, true)) {
+            std::ignore = m_server.skipFighter(event.subject_agent);
+        }
     }
-    if (phase_before == MatchPhase::k_warmup && m_server.match().phase == MatchPhase::k_live) {
+    if (!shootout && phase_before == MatchPhase::k_warmup &&
+        m_server.match().phase == MatchPhase::k_live) {
         respawnForLive();
     }
     std::vector<NetGameEvent> const tick_events = toNetEvents(m_server.events());
