@@ -16,9 +16,9 @@ namespace unbound {
 // name a ModeKind or ModeRules without cycling through the server logic.
 
 /// \brief The playable modes.
-/// \detail Only k_roam and k_duel have server logic behind them; the rest
-/// are declared here so the data model
-/// and wire protocol are ready for them.
+/// \detail k_roam, k_duel, k_shootout, k_ffa, k_tdm, k_ctf and k_slice_wars have server logic
+/// behind them; k_control and k_roughball are declared here so the data model and wire protocol
+/// are ready for them.
 /// \todo ISSUE 26-08-04-10 Unimplemented game modes and open CTF/flag features
 enum class ModeKind : std::uint8_t {
     k_roam,
@@ -136,6 +136,8 @@ struct ModeRules {
     ScoringKind scoring = ScoringKind::k_none;
     LifeKind life = LifeKind::k_continuous;
     std::uint32_t score_limit = 0;
+    /// Seconds of the live clock: a continuous match's length, a ladder round's length (0 = none);
+    /// k_shootout: the bout clock (rules/match.hpp).
     std::uint32_t time_limit_s = 0;
     std::uint32_t warmup_s = 0;
     std::uint32_t intermission_s = 0;
@@ -169,7 +171,9 @@ struct ModeRules {
 /// score_limit rounds per set, match_limit sets or map_time_limit_s per map -- its spectator queue
 /// sits on k_spectator_team, which is never counted in team_count. k_slice_wars is duel's ladder
 /// with a moving front (rules/slice_wars.hpp) and score_limit 0. tdm counts team lives (k_lives,
-/// score_limit lives per team, untimed sudden death on a tie). The rest have no server logic yet.
+/// score_limit lives per team, untimed sudden death on a tie). k_shootout is a team duel from two
+/// lines (rules/shootout.hpp). roam, duel, shootout, ffa, tdm, ctf and slice_wars have server
+/// logic; control and roughball have none.
 [[nodiscard]] constexpr ModeRules rulesFor(ModeKind kind) {
     switch (kind) {
         case ModeKind::k_roam:
@@ -199,16 +203,19 @@ struct ModeRules {
                 .map_time_limit_s = 1200,
                 .suit_cap_thirds = {0, 3, 0},
             };
-        // Team-duel: like duel, but the survivor keeps their hitpoints and a
-        // downed player is replaced by the next teammate in line.
+        // Team duel: two teams send one fighter at a time from their lines (rules/shootout.hpp); a
+        // downed fighter is out for the round and the next teammate in line replaces it, the
+        // survivor fights on as it is; the last team with a fighter wins the round. time_limit_s
+        // is the bout clock, after which both fighters' armor drains. Always two teams
+        // (rules/match.hpp SetModeRules).
         case ModeKind::k_shootout:
             return ModeRules{
                 .kind = ModeKind::k_shootout,
                 .team_count = 2,
                 .scoring = ScoringKind::k_rounds,
                 .life = LifeKind::k_round_based,
-                .score_limit = 10,
-                .time_limit_s = 0,
+                .score_limit = 6,
+                .time_limit_s = 180,
                 .warmup_s = 10,
                 .intermission_s = 5,
                 .friendly_fire = false,
