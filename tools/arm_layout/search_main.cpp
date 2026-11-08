@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -9,11 +10,13 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
+#include "tools/arm_layout/carry_probe.hpp"
 #include "tools/arm_layout/hold_search.hpp"
 #include "tools/arm_layout/layout_search.hpp"
 #include "tools/arm_layout/tube_search.hpp"
@@ -44,6 +47,7 @@ int usage() {
                  "       search --hold [--suit light|medium|heavy] [--class side|small|medium|"
                  "large|arm] [--report] [--rows FILE]\n"
                  "       search --tubes [--suit light|medium|heavy] [--report]\n"
+                 "       search --carry [--suit light|medium|heavy]\n"
                  "Prints the searched arm fields of the row as C++ to paste\n"
                  "(the shortest arm that passes; with --l the stages at that segment length;\n"
                  "with --steady the left hand's steady intervals on the row's holds, read from\n"
@@ -51,7 +55,8 @@ int usage() {
                  "curves refined from the table's rows (or the rows of FILE) within their budget,\n"
                  "with --report only their report; with --tubes the tube switch keys refined\n"
                  "within their budget and their report, with --report only the report;\n"
-                 "with --verbose every violation of the result).\n");
+                 "with --verbose every violation of the result; with --carry the lowered\n"
+                 "hand-gun carry candidates ranked against body, robot guns, reach and view).\n");
     return 2;
 }
 
@@ -515,9 +520,24 @@ int runTubes(std::optional<suit::SuitType> only_suit, bool report_only) {
     return 0;
 }
 
+/// \brief The carry stage: `carryProbe` over every suit (or `only_suit`) on every hardware
+///   thread (at least one) and its report on stdout. Returns 0.
+int runCarry(std::optional<suit::SuitType> only_suit) {
+    std::vector<suit::SuitType> suits;
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        if (!only_suit.has_value() || *only_suit == type) suits.push_back(type);
+    }
+    int const threads = std::max(1, static_cast<int>(std::thread::hardware_concurrency()));
+    tools::CarryStageTimes times;
+    std::vector<tools::CarryRanked> const ranked = tools::carryProbe(suits, threads, &times);
+    tools::printCarryReport(stdout, suits, ranked, times.stage1_s, times.stage2_s);
+    return 0;
+}
+
 /// \brief `search --suit light|medium|heavy [--l <mm> | --steady] [--verbose]`, `search --hold
-/// [--suit S] [--class C] [--report] [--rows FILE]`, or `search
-///   --tubes [--suit S] [--report]`.
+/// [--suit S] [--class C] [--report] [--rows FILE]`, `search
+///   --tubes [--suit S] [--report]`, or `search --carry [--suit S]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
@@ -526,6 +546,7 @@ int main(int argc, char** argv) {
     bool steady = false;
     bool hold = false;
     bool tubes = false;
+    bool carry = false;
     bool report = false;
     std::optional<HoldClass> hold_class;
     std::optional<std::string> rows;
@@ -534,6 +555,8 @@ int main(int argc, char** argv) {
             verbose = true;
         } else if (args[i] == "--hold") {
             hold = true;
+        } else if (args[i] == "--carry") {
+            carry = true;
         } else if (args[i] == "--tubes") {
             tubes = true;
         } else if (args[i] == "--report") {
@@ -564,6 +587,13 @@ int main(int argc, char** argv) {
         } else {
             return usage();
         }
+    }
+    if (carry) {
+        if (tubes || hold || steady || length.has_value() || verbose || report ||
+            hold_class.has_value() || rows.has_value()) {
+            return usage();
+        }
+        return runCarry(type);
     }
     if (tubes) {
         if (hold || steady || length.has_value() || verbose || hold_class.has_value() ||
