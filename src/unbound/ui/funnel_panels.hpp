@@ -221,12 +221,12 @@ inline constexpr char const* k_no_lives_text = "No lives left: watching until th
 }
 
 /// \brief The compact scoreboard's columns: the entries of visibleScoreboardColumns(mode) whose
-///   id is k_kills, k_deaths or k_score, in that table's order (SCORE stays last). Pure.
+///   id is k_line, k_kills, k_deaths or k_score, in that table's order (SCORE stays last). Pure.
 [[nodiscard]] inline std::vector<ScoreboardColumn> compactScoreboardColumns(ModeKind mode) {
     std::vector<ScoreboardColumn> compact;
     for (ScoreboardColumn const& column : visibleScoreboardColumns(mode)) {
-        if (column.id == ScoreboardColumnId::k_kills || column.id == ScoreboardColumnId::k_deaths ||
-            column.id == ScoreboardColumnId::k_score) {
+        if (column.id == ScoreboardColumnId::k_line || column.id == ScoreboardColumnId::k_kills ||
+            column.id == ScoreboardColumnId::k_deaths || column.id == ScoreboardColumnId::k_score) {
             compact.push_back(column);
         }
     }

@@ -133,8 +133,8 @@ TEST(ScoreboardLayoutTest, NoTeamGroupInsideATeamedBoardStillGetsANameRow) {
 
 // -- captures/returns columns -----------------------------------------------
 
-TEST(ScoreboardLayoutTest, HasEightColumnsIncludingCapturesReturnsAndScoreLast) {
-    EXPECT_EQ(k_scoreboard_columns.size(), 8u);
+TEST(ScoreboardLayoutTest, HasNineColumnsIncludingLineCapturesReturnsAndScoreLast) {
+    EXPECT_EQ(k_scoreboard_columns.size(), 9u);
     EXPECT_EQ(k_scoreboard_columns.back().id, ScoreboardColumnId::k_score);
 }
 
