@@ -1260,6 +1260,7 @@ cc_test(
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:hand_carry",
         "//src/unbound/animation:human_arm",
         "//src/unbound/animation:skeleton",
         "//src/unbound/animation:tube_switch",
