@@ -50,7 +50,8 @@ HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
                 targets.left = steady_target;
                 break;
             }
-            targets.left = blendedHand(targets.left, steady_target, weight, chest.right);
+            targets.left =
+                turnedHand(targets.left, steady_target, weight, chest.right, -chest.right);
             targets.left_hold = weight >= 0.5 ? HandHold::k_steady : HandHold::k_ready;
             targets.left_eased = weight < 0.5;
             break;
@@ -169,6 +170,18 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     auto const blend = [&](HandTarget const& from, HandTarget const& to, double s) {
         return detail::blendedHand(from, to, s, chest.right);
     };
+    auto const turn = [&](HandTarget const& from, HandTarget const& to, double s) {
+        return detail::turnedHand(from, to, s, chest.right, -chest.right);
+    };
+    auto const own_targets = [&](InventorySlot slot) {
+        PlayerState as_held = state;
+        as_held.live.slots.current = static_cast<std::uint8_t>(slot);
+        return detail::settledHoldTargets(
+            as_held, aim, firingWeaponPose(state, aim, slot), torso,
+            steadyPitchInterval(suit, state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]),
+            holdElbowPole(as_held, aim.frame,
+                          holdClassForSlot(suit, slot, state.spawn.loadout.weapons)));
+    };
     auto const grip_on = [&](WeaponBoxPose const& box, weapon::WeaponType type, BodySide side) {
         return detail::gripTarget(box, type, suit, side);
     };
@@ -236,7 +249,7 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         } else {
             right = grip_on(tube.incoming->box, held_weapon, BodySide::k_right);
             if (left_off_ready) {
-                left = blend(ready_left_hand, left, share_of(switch_progress, k_tube_in_end, 1.0));
+                left = turn(ready_left_hand, left, share_of(switch_progress, k_tube_in_end, 1.0));
             }
         }
     } else if (switch_progress < 1.0) {
@@ -276,16 +289,18 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
         }
         if (outgoing_progress < k_take_over_end) {
-            left = blend(left, detail::frontAttachTarget(box, outgoing_weapon, suit),
-                         outgoing_progress / k_take_over_end);
+            HandTarget const from =
+                tube.outgoing->slot == previous ? own_targets(previous).left : left;
+            left = turn(from, detail::frontAttachTarget(box, outgoing_weapon, suit),
+                        outgoing_progress / k_take_over_end);
             left_hold = HandHold::k_grip;
         } else if (outgoing_progress < k_hand_back_end) {
             left = detail::frontAttachTarget(box, outgoing_weapon, suit);
             left_hold = HandHold::k_grip;
         } else {
-            left = blend(
-                detail::frontAttachTarget(outgoing_at(k_hand_back_end), outgoing_weapon, suit),
-                left, share_of(outgoing_progress, k_hand_back_end, 1.0));
+            left =
+                turn(detail::frontAttachTarget(outgoing_at(k_hand_back_end), outgoing_weapon, suit),
+                     left, share_of(outgoing_progress, k_hand_back_end, 1.0));
             if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
         }
         targets.left_hint.reset();
@@ -343,18 +358,12 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
                                  ? carry_hint
                                  : detail::blendedHint(carry_hint, right_default, switch_progress);
         if (kept == previous && stow_progress < 1.0) {
-            PlayerState as_held = state;
-            as_held.live.slots.current = presentation.previous_slot;
-            detail::HoldTargets const own = detail::settledHoldTargets(
-                as_held, aim, firingWeaponPose(state, aim, previous), torso,
-                steadyPitchInterval(suit, previous_weapon),
-                holdElbowPole(as_held, aim.frame,
-                              holdClassForSlot(suit, previous, state.spawn.loadout.weapons)));
+            detail::HoldTargets const own = own_targets(previous);
             targets.right_hint =
                 detail::blendedHint(own.right_hint.value_or(carry_hint), carry_hint, stow_progress);
             bool const own_off_ready = own.left_hold != HandHold::k_ready || own.left_eased;
             bool const rules_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
-            left = blend(own.left, left, stow_progress);
+            left = turn(own.left, left, stow_progress);
             if (stow_progress < 0.5) {
                 left_hold = own.left_hold;
                 targets.left_hint = own.left_hint;

@@ -23,6 +23,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/hand_carry.hpp"
+#include "src/unbound/animation/hand_target.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -182,6 +183,19 @@ Hand blendHand(Hand const& a, Hand const& b, double s) {
                 .forward = forward,
                 .up = normalized(mixed_up - forward * dot(mixed_up, forward)),
                 .grip = s >= 0.5 ? b.grip : a.grip};
+}
+
+// The left hand's turn rule of humanArmPoses' \detail: detail::turnedHand(a, b, s, K.right,
+// -K.right) with K the chest bone of the rest torso (no body motion).
+Hand turnHand(Hand const& a, Hand const& b, double s, PlayerState const& state,
+              WeaponAim const& aim) {
+    Vec3<double> const right =
+        torsoSkeletonPose(state, aim.frame, BodyMotion{}).bones[toUnderlying(Bone::k_chest)].right;
+    auto const target = [](Hand const& h) {
+        return detail::HandTarget{.palm = h.palm, .forward = h.forward, .up = h.up, .grip = h.grip};
+    };
+    detail::HandTarget const t = detail::turnedHand(target(a), target(b), s, right, right * -1.0);
+    return Hand{.palm = t.palm, .forward = t.forward, .up = t.up, .grip = t.grip};
 }
 
 bool isArmKind(BodyPartKind kind) {
@@ -538,8 +552,9 @@ void expectHoldTable(PlayerState const& state, WeaponAim const& aim, HumanArmPos
             } else {
                 ASSERT_TRUE(steady.has_value());
                 EXPECT_EQ(arms.left.hold, w >= 0.5 ? HandHold::k_steady : HandHold::k_ready);
-                expectReachingFor(suit, arms.left,
-                                  blendHand(readyHand(suit, body, BodySide::k_left), *steady, w));
+                expectReachingFor(
+                    suit, arms.left,
+                    turnHand(readyHand(suit, body, BodySide::k_left), *steady, w, state, aim));
             }
             break;
         }
@@ -735,7 +750,8 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                                  hc.weapons[static_cast<std::size_t>(hc.slot)], side));
                 } else {
                     double const share = (0.5 - k_tube_in_end) / (1.0 - k_tube_in_end);
-                    expectReachingFor(hc.suit, arm, blendHand(ready, full_target, share));
+                    expectReachingFor(hc.suit, arm,
+                                      turnHand(ready, full_target, share, state, aim));
                 }
                 continue;
             }
@@ -794,9 +810,10 @@ TEST(HumanArmPosesTest, ATubeStowedGunIsTakenByTheRightHandPerTheTubeSchedule) {
                 std::optional<Hand> const left_final =
                     steadyHand(state, aim, hc.slot, settled.left.shoulder);
                 ASSERT_TRUE(left_final.has_value());
-                expectReachingFor(
-                    hc.suit, arms.left,
-                    t < k_tube_in_end ? ready_left : blendHand(ready_left, *left_final, share));
+                expectReachingFor(hc.suit, arms.left,
+                                  t < k_tube_in_end
+                                      ? ready_left
+                                      : turnHand(ready_left, *left_final, share, state, aim));
             }
             if (settled.left.hold == HandHold::k_ready)
                 expectReadyArm(arms.left, body, BodySide::k_left);
@@ -1553,8 +1570,8 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
             HumanArmPoses const late = humanArmPoses(state, aim, k_now);
             EXPECT_EQ(late.left.hold, HandHold::k_laser);
             expectReachingFor(hc.suit, late.left,
-                              blendHand(ready, laserHand(hc.suit, late.left.shoulder, aim),
-                                        (0.75 - k_tube_in_end) / (1.0 - k_tube_in_end)));
+                              turnHand(ready, laserHand(hc.suit, late.left.shoulder, aim),
+                                       (0.75 - k_tube_in_end) / (1.0 - k_tube_in_end), state, aim));
             ++small;
             continue;
         }
