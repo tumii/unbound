@@ -5,7 +5,7 @@
 #include "src/unbound/render/renderer_api.hpp"
 
 // matchStripHasContent: the top-centre match strip has content only for a slice-wars front label
-// or a spectator's queue line; `show` and the banner fields do not count.
+// a spectator's queue line or shootout next-round rows; `show` and the banner fields do not count.
 namespace unbound::render {
 namespace {
 
@@ -34,6 +34,20 @@ TEST(MatchStripHasContentTest, BannerAloneIsNotContent) {
     match.show = true;
     match.banner_text = "round 1";
     match.banner_alpha = 1.0f;
+    EXPECT_FALSE(matchStripHasContent(match));
+}
+
+TEST(MatchStripHasContentTest, ShootoutLineRowsAreContent) {
+    MatchHudView match;
+    match.show = true;
+    match.shootout_line_rows = {"CORE: Ann > Bob"};
+    EXPECT_TRUE(matchStripHasContent(match));
+}
+
+TEST(MatchStripHasContentTest, EmptyShootoutLineRowsAreNotContent) {
+    MatchHudView match;
+    match.show = true;
+    match.shootout_line_rows.clear();
     EXPECT_FALSE(matchStripHasContent(match));
 }
 
