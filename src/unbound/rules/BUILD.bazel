@@ -139,6 +139,7 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/game:match_phase",
+        "//unbound/game:round_roster",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:deployable",
@@ -159,6 +160,7 @@ cc_library(
     deps = [
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:round_roster",
         "//unbound/kinematics:tuning",
         "//unbound/state:match",
         "//unbound/state:stats",

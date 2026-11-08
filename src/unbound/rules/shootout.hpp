@@ -98,7 +98,8 @@ inline constexpr std::int32_t k_shootout_drain_percent_per_s = 2;
 /// \brief Whether the server may give `agent_id` a body now.
 /// \detail True when match.rules.kind != k_shootout or match.phase == k_warmup. Otherwise
 ///   (shootout live or intermission) true exactly when agent_id is shootoutFighter of team 1
-///   or 2. The server's gate for shootout bodies; pure.
+///   or 2; in an intermission that is only a round's surviving fighter. The server's gate for
+///   shootout bodies; pure.
 [[nodiscard]] bool shootoutBodyAllowed(MatchState const& match, std::uint64_t agent_id);
 
 }  // namespace unbound
