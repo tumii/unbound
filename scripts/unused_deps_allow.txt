@@ -132,3 +132,4 @@
 //src/unbound/sync:deployed_at_wire_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:buckler_step_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:buckler_block_smoke_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim; stepWorld in the smoke test
+//src/unbound/physics:hand_slot_fold_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim
