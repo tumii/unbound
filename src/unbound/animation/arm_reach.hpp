@@ -20,6 +20,7 @@
 // pure.
 namespace unbound {
 
+// ISSUE 26-11-08-03 Two Doxygen briefs in arm_reach.hpp break mid-sentence
 /// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag
 /// (presentation only,
 ///   the grab radius is unchanged).
