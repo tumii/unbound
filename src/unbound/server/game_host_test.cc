@@ -6145,15 +6145,22 @@ struct WireShootout {
     TestClient a{&link.client()};
     TestClient b{&b_link};
 
-    explicit WireShootout(std::uint32_t time_limit_s)
-        : host(makeHost(
+    explicit WireShootout(std::uint32_t time_limit_s, NanosecondI64 factory_hold = 0 * ns)
+        : host(
               map,
               [] {
                   WorldState w;
                   w.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
                   return w;
               }(),
-              link)) {
+              &link.server(),
+              [factory_hold](Loadout const& loadout, double x, double y) {
+                  PlayerState p = makeAgent(x, y, 0, loadout.suit);
+                  p.spawn.loadout.weapons = loadout.weapons;
+                  p.live.vitals.spawn_hold_remaining_ns = factory_hold;
+                  return p;
+              },
+              256, 5) {
         host.setModeRules(hostShootoutRules(time_limit_s));
         EXPECT_TRUE(host.requestLocalTeam(1));
         a.agent_id =
@@ -6268,6 +6275,30 @@ TEST(GameHostShootoutTest, FightersStandFreshAtEachRoundAndAReplacementLeavesThe
     expectFreshFighterBody(s.host.state(), s.b.agent_id);
     expectFreshFighterBody(s.host.state(), s.fighter(1));
     EXPECT_EQ(s.host.state().agents.size(), 2u);
+}
+
+// The fighter spawn uses the factory's timed hold, never hold_until_release: at go-live and for
+// a mid-round replacement.
+TEST(GameHostShootoutTest, AFreshFighterBodyIsInTheSpawnFactorysTimedHold) {
+    WireShootout s(0, 250'000'000 * ns);
+    ASSERT_NE(s.b.agent_id, k_unspawned_agent_id);
+    s.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    ASSERT_TRUE(s.goLive());
+    for (std::uint64_t const id : {s.fighter(1), s.fighter(2)}) {
+        PlayerState const* p = bodyOf(s.host.state(), id);
+        ASSERT_NE(p, nullptr);
+        EXPECT_GT(toNanos(p->live.vitals.spawn_hold_remaining_ns), 0) << "fighter " << id;
+        EXPECT_FALSE(p->spawn.hold_until_release);
+    }
+    std::uint64_t const first = s.fighter(1);
+    std::uint64_t const second = s.teamMateOf(first);
+    for (int t = 0; t < 100; ++t) s.tick();  // the go-live hold runs out
+    s.kill(first);
+    for (int t = 0; t < 60 && !hasAgent(s.host.state(), second); ++t) s.tick();
+    PlayerState const* p = bodyOf(s.host.state(), second);
+    ASSERT_NE(p, nullptr) << "the replacement fighter gets a body";
+    EXPECT_GT(toNanos(p->live.vitals.spawn_hold_remaining_ns), 0);
+    EXPECT_FALSE(p->spawn.hold_until_release);
 }
 
 // The ego never asks for a spawn (its body is pre-composed and respawnLocal is never called),
