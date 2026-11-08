@@ -214,6 +214,16 @@ cc_library(
     ],
 )
 
+# Pure shootout line display helpers: a player's place in its team's announced line and one
+# team's next-round strip row.
+cc_library(
+    name = "shootout_line",
+    srcs = ["shootout_line.cpp"],
+    hdrs = ["shootout_line.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/game:game_mode"],
+)
+
 # Pure layout of the end-of-match / end-of-map summary screen (app/match_summary_screen draws it).
 cc_library(
     name = "match_summary_layout",
