@@ -532,6 +532,7 @@ cc_library(
     name = "human_arm",
     srcs = [
         "hand_target.cpp",
+        "melee_hand.cpp",
         "reload_hand.cpp",
         "sidearm_hand.cpp",
         "steady_hold.cpp",
@@ -539,6 +540,7 @@ cc_library(
     hdrs = [
         "hand_target.hpp",
         "human_arm_pose.hpp",
+        "melee_hand.hpp",
         "reload_hand.hpp",
         "sidearm_hand.hpp",
         "steady_hold.hpp",
