@@ -98,27 +98,34 @@ std::array<CarryWorst const*, 7> hardGaps(CarryGaps const& g) {
 
 // ---- carryGrid ----
 
-TEST(CarryGrid, HoldsEveryCombinationOnceDropOutermost) {
+TEST(CarryGrid, HoldsEveryCombinationOnceFollowOutermost) {
     std::vector<CarryCandidate> const grid = carryGrid();
-    ASSERT_EQ(grid.size(), 125U);
+    ASSERT_EQ(grid.size(), 1750U);
+    std::set<double> follows;
+    std::set<double> laterals;
     std::set<double> drops;
     std::set<double> backs;
     std::set<double> tilts;
-    std::set<std::tuple<double, double, double>> seen;
+    auto const key = [](CarryCandidate const& c) {
+        return std::tuple(c.follow, c.lateral_mm, c.drop_mm, c.back_mm, c.tilt_deg);
+    };
+    std::set<std::tuple<double, double, double, double, double>> seen;
     for (CarryCandidate const& c : grid) {
+        follows.insert(c.follow);
+        laterals.insert(c.lateral_mm);
         drops.insert(c.drop_mm);
         backs.insert(c.back_mm);
         tilts.insert(c.tilt_deg);
-        seen.insert({c.drop_mm, c.back_mm, c.tilt_deg});
+        seen.insert(key(c));
     }
-    EXPECT_EQ(drops, (std::set<double>{150, 200, 250, 300, 350}));
+    EXPECT_EQ(follows, (std::set<double>{0, 0.5}));
+    EXPECT_EQ(laterals, (std::set<double>{-100, -50, 0, 50, 100}));
+    EXPECT_EQ(drops, (std::set<double>{50, 100, 150, 200, 250, 300, 350}));
     EXPECT_EQ(backs, (std::set<double>{0, 50, 100, 150, 200}));
-    EXPECT_EQ(tilts, (std::set<double>{20, 30, 40, 50, 60}));
-    EXPECT_EQ(seen.size(), 125U);
+    EXPECT_EQ(tilts, (std::set<double>{0, 15, 30, 45, 60}));
+    EXPECT_EQ(seen.size(), 1750U);
     for (std::size_t i = 1; i < grid.size(); ++i) {
-        EXPECT_LT(std::tuple(grid[i - 1].drop_mm, grid[i - 1].back_mm, grid[i - 1].tilt_deg),
-                  std::tuple(grid[i].drop_mm, grid[i].back_mm, grid[i].tilt_deg))
-            << "index " << i;
+        EXPECT_LT(key(grid[i - 1]), key(grid[i])) << "index " << i;
     }
 }
 

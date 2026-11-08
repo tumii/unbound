@@ -41,10 +41,12 @@ namespace {
 using P = Vec3<double>;
 using Category = weapon::WeaponCategoryType;
 
-/// \brief The grid's drops, backs and tilts.
-constexpr double k_drops_mm[] = {150.0, 200.0, 250.0, 300.0, 350.0};
+/// \brief The grid's view follows, lateral offsets, drops, backs and tilts.
+constexpr double k_follows[] = {0.0, 0.5};
+constexpr double k_laterals_mm[] = {-100.0, -50.0, 0.0, 50.0, 100.0};
+constexpr double k_drops_mm[] = {50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 350.0};
 constexpr double k_backs_mm[] = {0.0, 50.0, 100.0, 150.0, 200.0};
-constexpr double k_tilts_deg[] = {20.0, 30.0, 40.0, 50.0, 60.0};
+constexpr double k_tilts_deg[] = {0.0, 15.0, 30.0, 45.0, 60.0};
 
 /// \brief `v` in untyped mm.
 P mmOf(Vec3<Length> const& v) {
@@ -93,6 +95,34 @@ P turnedAboutX(P const& v, double c, double s) {
     return P{v.x, (v.y * c) - (v.z * s), (v.y * s) + (v.z * c)};
 }
 
+/// \brief `v` turned about the unit axis `k` by the angle of cosine `c` and sine `s`
+///   (right-handed, Rodrigues).
+P turnedAbout(P const& v, P const& k, double c, double s) {
+    return (v * c) + (cross(k, v) * s) + (k * (dot(k, v) * (1.0 - c)));
+}
+
+/// \brief The rest carry `rest` of `w` for `suit` posed on the chest bone `to` (rest chest bone
+///   `from`) at view pitch `pitch_deg`: carried rigidly, then turned about the axis through its
+///   right-hand grip point along `to.right` by `follow * pitch_deg`; no turn when that angle is 0.
+WeaponBoxPose posedCarry(suit::SuitType suit, weapon::WeaponType w, WeaponBoxPose const& rest,
+                         BoneFrame const& from, BoneFrame const& to, double follow,
+                         double pitch_deg) {
+    WeaponBoxPose box = carriedBox(from, to, rest);
+    double const angle = follow * pitch_deg;
+    if (angle == 0.0) return box;
+    double const a = angle * std::numbers::pi / 180.0;
+    double const c = std::cos(a);
+    double const s = std::sin(a);
+    P const axis = to.right;
+    P const grip = mmOf(gripPalmPoint(box, w, suit, BodySide::k_right));
+    WeaponBoxPose turned = box;
+    turned.center = lengthOf(grip + turnedAbout(mmOf(box.center) - grip, axis, c, s));
+    turned.forward = turnedAbout(box.forward, axis, c, s);
+    turned.right = turnedAbout(box.right, axis, c, s);
+    turned.up = turnedAbout(box.up, axis, c, s);
+    return turned;
+}
+
 /// \brief The level held box of `w` on `carrier` for `suit` (`firingWeaponPose` at pitch 0).
 WeaponBoxPose levelHeldBox(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     auto const [weapons, slot] = placedOn(suit, w, carrier);
@@ -103,7 +133,7 @@ WeaponBoxPose levelHeldBox(suit::SuitType suit, weapon::WeaponType w, Category c
 }
 
 /// \brief The rest carry of `candidate` for the level held box `held` of `w` (plan construction:
-///   the turn about +x through the right grip, then the move back and down).
+///   the turn about +x through the right grip, then the move right, back and down).
 WeaponBoxPose restCarry(suit::SuitType suit, weapon::WeaponType w, WeaponBoxPose const& held,
                         CarryCandidate const& candidate) {
     WeaponBoxPose box = held;
@@ -117,8 +147,9 @@ WeaponBoxPose restCarry(suit::SuitType suit, weapon::WeaponType w, WeaponBoxPose
         box.right = turnedAboutX(held.right, c, s);
         box.up = turnedAboutX(held.up, c, s);
     }
-    if (candidate.back_mm != 0.0 || candidate.drop_mm != 0.0) {
-        box.center = lengthOf(mmOf(box.center) + P{0.0, -candidate.back_mm, -candidate.drop_mm});
+    if (candidate.lateral_mm != 0.0 || candidate.back_mm != 0.0 || candidate.drop_mm != 0.0) {
+        box.center = lengthOf(mmOf(box.center) +
+                              P{candidate.lateral_mm, -candidate.back_mm, -candidate.drop_mm});
     }
     return box;
 }
@@ -478,10 +509,10 @@ Solid carrySolid(WeaponBoxPose const& box, weapon::WeaponType w, Category carrie
     return solidOf({boxOf(box)}, k_coarse_grid, 0);
 }
 
-/// \brief The gaps of gun `w` on `carrier` for `suit` with the rest carry `rest` at `pitches`,
-///   and its view at pitch 0.
+/// \brief The gaps of gun `w` on `carrier` for `suit` with the rest carry `rest` and view follow
+///   `follow` at `pitches`, and its view at pitch 0.
 GunGaps gunGaps(suit::SuitType suit, weapon::WeaponType w, Category carrier,
-                WeaponBoxPose const& rest, std::span<I32 const> pitches, bool full) {
+                WeaponBoxPose const& rest, double follow, std::span<I32 const> pitches, bool full) {
     GunGaps g;
     CarryScene const& level_scene = sceneAt(suit, 0);
     BodyProportions const& proportions = suitGeometry(suit).body_proportions;
@@ -492,7 +523,8 @@ GunGaps gunGaps(suit::SuitType suit, weapon::WeaponType w, Category carrier,
     weapon::WeaponType const none = weapon::WeaponType::k_none;
     for (I32 const pitch : pitches) {
         CarryScene const& scene = sceneAt(suit, pitch);
-        WeaponBoxPose const box = carriedBox(level_scene.chest, scene.chest, rest);
+        WeaponBoxPose const box =
+            posedCarry(suit, w, rest, level_scene.chest, scene.chest, follow, pitch);
         Solid const carry = carrySolid(box, w, carrier, full);
         std::vector<P> const& samples = full ? carry.full : carry.coarse;
         for (P const& s : samples) {
@@ -564,10 +596,18 @@ std::vector<weapon::WeaponType> carrierGuns(Category carrier) {
 
 std::vector<CarryCandidate> carryGrid() {
     std::vector<CarryCandidate> grid;
-    for (double const drop : k_drops_mm) {
-        for (double const back : k_backs_mm) {
-            for (double const tilt : k_tilts_deg) {
-                grid.push_back({.drop_mm = drop, .back_mm = back, .tilt_deg = tilt});
+    for (double const follow : k_follows) {
+        for (double const lateral : k_laterals_mm) {
+            for (double const drop : k_drops_mm) {
+                for (double const back : k_backs_mm) {
+                    for (double const tilt : k_tilts_deg) {
+                        grid.push_back({.drop_mm = drop,
+                                        .back_mm = back,
+                                        .tilt_deg = tilt,
+                                        .lateral_mm = lateral,
+                                        .follow = follow});
+                    }
+                }
             }
         }
     }
@@ -579,7 +619,8 @@ WeaponBoxPose carryBox(suit::SuitType suit, weapon::WeaponType w, Category carri
     WeaponBoxPose const rest = restCarry(suit, w, levelHeldBox(suit, w, carrier), candidate);
     SkeletonPose const rest_torso = armLayoutTorso(suit, 0.0);
     SkeletonPose const torso = armLayoutTorso(suit, pitch_deg);
-    return carriedBox(chestOf(rest_torso), chestOf(torso), rest);
+    return posedCarry(suit, w, rest, chestOf(rest_torso), chestOf(torso), candidate.follow,
+                      pitch_deg);
 }
 
 double CarryGaps::minHardMm() const {
@@ -595,7 +636,7 @@ CarryGaps carryGaps(suit::SuitType suit, Category carrier, CarryCandidate const&
     gaps.visible = true;
     for (weapon::WeaponType const w : carrierGuns(carrier)) {
         WeaponBoxPose const rest = restCarry(suit, w, levelHeldBox(suit, w, carrier), candidate);
-        GunGaps const g = gunGaps(suit, w, carrier, rest, pitches, full);
+        GunGaps const g = gunGaps(suit, w, carrier, rest, candidate.follow, pitches, full);
         keepWorst(gaps.body, g.body);
         keepWorst(gaps.orb, g.orb);
         keepWorst(gaps.robot_gun, g.robot_gun);

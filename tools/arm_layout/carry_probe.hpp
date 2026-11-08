@@ -20,16 +20,20 @@
 namespace unbound::tools {
 
 /// \brief One lowered-carry candidate in the rest chest frame: the level held box turned muzzle
-///   down by `tilt_deg` about the chest's right through the right-hand grip, then moved
-///   `back_mm` back and `drop_mm` down.
+///   down by `tilt_deg` about the chest's right through the right-hand grip, moved `lateral_mm`
+///   right, `back_mm` back and `drop_mm` down; at a view pitch carried by the chest and turned
+///   by `follow` times that pitch about the chest's right through its grip.
 struct CarryCandidate {
     double drop_mm = 0.0;
     double back_mm = 0.0;
     double tilt_deg = 0.0;
+    double lateral_mm = 0.0;
+    double follow = 0.0;
 };
 
-/// \brief The 125 grid candidates: drop {150, 200, 250, 300, 350} x back {0, 50, 100, 150, 200}
-///   x tilt {20, 30, 40, 50, 60}, in that nesting order (drop outermost, tilt innermost).
+/// \brief The 1750 grid candidates: follow {0, 0.5} x lateral {-100, -50, 0, 50, 100} x drop
+///   {50, 100, 150, 200, 250, 300, 350} x back {0, 50, 100, 150, 200} x tilt {0, 15, 30, 45, 60},
+///   in that nesting order (follow outermost, tilt innermost).
 [[nodiscard]] std::vector<CarryCandidate> carryGrid();
 
 /// \brief The carry box of `w` on `carrier` for `suit` at view pitch `pitch_deg`, model frame of
@@ -38,13 +42,21 @@ struct CarryCandidate {
 ///   holding `weapons` with `slot` current, the level held box `H0 = firingWeaponPose(S0,
 ///   armLayoutAim(suit, 0), slot)` and `G0 = gripPalmPoint(H0, w, suit, k_right)`:
 ///   - the rest carry turns `H0` (centre and axes) about the axis through `G0` along +x (the rest
-///     chest's right) by `-tilt_deg` (muzzle down), then moves it by `(0, -back_mm, -drop_mm)`;
+///     chest's right) by `-tilt_deg` (muzzle down), then moves it by `(lateral_mm, -back_mm,
+///     -drop_mm)` (`lateral_mm` positive toward the chest's right);
 ///   - at `pitch_deg` it is the rest carry moved by the rigid map that takes the chest bone of
 ///     `armLayoutTorso(suit, 0)` onto the chest bone of `armLayoutTorso(suit, pitch_deg)`
 ///     (body-relative, not along the view): the same box relative to the chest bone at every
-///     pitch.
-///   A zero tilt skips the turn and a chest bone equal to the rest one skips the map, so
-///   `{0, 0, 0}` at pitch 0 gives `H0` exactly; `half_extents` is always `H0`'s. Pure.
+///     pitch;
+///   - after the chest map the box turns about the axis through its `gripPalmPoint` (right hand)
+///     along the posed chest bone's right by `follow * pitch_deg` (muzzle up for a positive
+///     `follow * pitch_deg`), so its grip point stays put and its forward turns by
+///     `|follow * pitch_deg|`.
+///   A zero tilt skips the tilt turn, a zero move skips the move, a chest bone equal to the rest
+///   one skips the map and a zero `follow * pitch_deg` skips the follow turn, so the default
+///   candidate at pitch 0 gives `H0` exactly, and `lateral_mm == 0` with `follow == 0` gives the
+///   box of the same `drop_mm`, `back_mm` and `tilt_deg` without those fields; `half_extents` is
+///   always `H0`'s. Pure.
 /// \pre `suit` valid; `carrier` a hand-held class `suit` has (`k_side_arm`, `k_small` or
 ///   `k_medium`); `placedOn(suit, w, carrier)`'s precondition; `pitch_deg` in [-89, 89].
 [[nodiscard]] WeaponBoxPose carryBox(suit::SuitType suit, weapon::WeaponType w,
