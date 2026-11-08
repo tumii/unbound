@@ -34,10 +34,9 @@ cc_library(
     ],
 )
 
-# ISSUE 26-09-30-21 Comments still say pose for the animation package
 # The utility arm's keyframes, forward kinematics and slerp blends, and the
 # two-segment weapon arm shared by the utility arm and the heavy's large carrier arm. Depends on no
-# other pose target except :arm_chain, :skeleton_frame and :body_motion.
+# other animation target except :arm_chain, :skeleton_frame and :body_motion.
 cc_library(
     name = "arm_rig",
     hdrs = ["arm_rig.hpp"],
@@ -766,8 +765,13 @@ cc_library(
 
 cc_library(
     name = "pose",
+    srcs = [
+        "arm_pose.cpp",
+        "arm_reach.cpp",
+    ],
     hdrs = [
         "arm_pose.hpp",
+        "arm_reach.hpp",
         "flag_grip.hpp",
         "flag_pose.hpp",
         "grapple_pose.hpp",
