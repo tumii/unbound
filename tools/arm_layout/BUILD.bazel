@@ -80,11 +80,41 @@ cc_library(
     ],
 )
 
+# The carry probe: ranks lowered hand-gun carry candidates against body, orbs, stows, robot guns
+# and arms, reach and view. Tool only; nothing in the game links it.
+cc_library(
+    name = "carry_probe",
+    srcs = ["carry_probe.cpp"],
+    hdrs = ["carry_probe.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:arm_ready",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:weapon",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+    ],
+)
+
 cc_binary(
     name = "search",
     srcs = ["search_main.cpp"],
     data = ["//src/unbound/animation:joint_limit_tables"],
     deps = [
+        ":carry_probe",
         ":hold_search",
         ":layout_search",
         ":tube_search",
@@ -183,6 +213,51 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/modelling:hold_table",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Test contract: the carry grid, the carry box (identity, rigid over pitch, pure drop and tilt),
+# the gap classes on crafted candidates and the probe's ranking (sorted, thread-independent).
+cc_test(
+    name = "carry_probe_test",
+    size = "small",
+    srcs = ["carry_probe_test.cc"],
+    # The probe evaluates its candidates on several threads; run alone.
+    tags = ["exclusive"],
+    deps = [
+        ":carry_probe",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:skeleton_frame",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: `search --carry --suit light` exits 0 and prints the report's header line first.
+cc_test(
+    name = "carry_probe_smoke_test",
+    size = "small",
+    srcs = ["carry_probe_smoke_test.cc"],
+    target_compatible_with = ["@platforms//os:linux"],
+    data = [":search"],
+    tags = ["exclusive"],
+    deps = [
+        "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
