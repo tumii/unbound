@@ -1,6 +1,6 @@
 # PLAN-shootout-1-rules: shootout as a sequential team duel in the match rules
 
-Status: done (merged; kept for the developer decisions D1–D9, the API sketch and the shootout-3 follow-ups, which PLAN-shootout-2-server and the later client plan cite. The `SkipFighter` `RemoveBody` edit in the API sketch runs with shootout-2. Delete when shootout-3 exists as a plan.)
+Status: done (merged; kept for the developer decisions D1–D9, the API sketch and the client follow-ups, which PLAN-shootout-3-line-wire, PLAN-shootout-4-line-hud and the later client plan cite. Delete when no plan cites it.)
 Pair: normal (rules logic in one dense state machine plus two data-header edits; no sim, wire or threading change; the stepMatch rewrite needs judgement beyond literal steps, so not `low`)
 Backlog source: none. The developer gave the draft in the planning session, quoted verbatim:
 > Generate a plan to implement the game mode "shootout". It's a round based mode for n team (n >=2, 2 default). A match starts once all teams are >50% ready. Then we change from warmup to the next round. In the beginning of a round, all players spawn in their chosen starting position and loadout, at full health and with full pouches. If a player dies during a round, he stays dead until the next round and is in spectator view until the next round, where he spawns in a fresh body in spawn hold. Note that the player can use the screen to change loadout and spawn position while in this "waiting for next round" state. Scoring is round-win based (like duel)

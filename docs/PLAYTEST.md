@@ -873,6 +873,14 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - `/force mode tdm` switches.
   - Then restart with `game_mode = control` in the server config: `/mode` answers "mode: control; modes: roam, duel, ...".
   - Wrong: a hidden mode listed or accepted; the running hidden mode not named.
+- P-MOD-60 Shootout rounds on a listen host: `./play --host` on map `drop`, server config `game_mode = shootout`, `time_limit_s = 20`. Three joiners with `./play --connect <host ip>`; two per team, each picks a loadout and a spawn spot in warmup; everyone types `/ready`.
+  - Correct: after 3, 2, 1 and the ROUND banner exactly one player per team stands in a spawn orb, the other two have no body. Killing the enemy fighter brings its next teammate in at its own picked spot in a spawn orb ("YOU ARE UP NEXT" on its screen) while the killer keeps its position and damage. Killing the last enemy shows ROUND WON / ROUND LOST by team and the score rises by one. The scoreboard clock counts the 20 s bout down. A fourth player joining mid-round gets no body until its turn.
+  - Wrong: more than one body per team in live; a dead fighter back in the same round; the survivor re-placed or healed when the enemy's replacement arrives; the round ending while a team still has a teammate waiting; a mid-round joiner standing in the world.
+  - Not yet expected: waiting players get no follow camera on their fighter and see no line on the HUD.
+- P-MOD-61 Shootout drain, intermission and spectate: as P-MOD-60 with `time_limit_s = 10`, `intermission_s = 5`.
+  - Drain: both fighters hide out of sight of each other. Correct: the bout clock counts 10 s down, then both fighters' armor bars fall steadily while shield stays; a heavy and a light both fall from full to empty in about 50 s. The first to empty dies, its teammate appears in a spawn orb at its own spot, the clock restarts, and the survivor's armor stays where the drain left it. Wrong: no drain; shield draining; the survivor healed or moved when the replacement appears; the drain continuing into the new bout.
+  - Intermission: kill the last fighter of one team. Correct: no dead player gets a body during the 5 s intermission; at the next ROUND banner exactly one fighter per team stands in a spawn orb at full health, the last round's survivor included if it opens again. Wrong: bodies appearing in the intermission; the survivor starting the round damaged.
+  - Spectate: one of the two players who joined first presses the spectate button in warmup. Correct: moved to spectators. Wrong: "forfeit refused".
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
