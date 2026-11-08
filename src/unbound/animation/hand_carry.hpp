@@ -46,8 +46,8 @@ inline constexpr double k_hand_carry_lateral_mm = -100.0;
 ///   `presentation.previous_slot != current`, `robotCarried(suit, weapons, previous_slot)` and
 ///   `presentation.hand_slot == current`.
 /// \detail True from the switch tick of a robot-carried -> in-hand switch back to the kept gun
-/// until
-///   the next slot change (also once the draw is over; callers gate on `slotSwitchProgress < 1`).
+///   until the next slot change (also once the draw is over; callers gate on `slotSwitchProgress
+///   < 1`).
 ///   False for a switch from a robot-carried slot to another in-hand slot (`hand_slot !=
 ///   current`), for every switch between in-hand slots, for the melee slot, and for the
 ///   presentation of an agent that never switched (`previous_slot` 0, the melee slot). Pure.
@@ -69,6 +69,8 @@ inline constexpr double k_hand_carry_lateral_mm = -100.0;
 ///   - the result is `K0` carried rigidly from `C0` onto `C`: centre `C.origin + M(K0.center -
 ///     C0.origin)` and axes `M(.)`, with `M(v) = C.right * dot(v, C0.right) + C.forward * dot(v,
 ///     C0.forward) + C.up * dot(v, C0.up)`; `half_extents` are `H0`'s.
+///   `aim.target` is not read (`firingWeaponPose` reads its aim only through `frame`): the result
+///   depends on `aim` only through the heading of `aim.frame`, and on `motion`.
 ///   So the carry is body-relative: with the zero motion it depends on `aim.frame` only through its
 ///   heading (any pitch gives the same box), and under a look pose it follows the chest, never the
 ///   view. `gripPalmPoint(result, w, suit, k_right)` is `G0 + C0.right * lateral - C0.forward *
