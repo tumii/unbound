@@ -1601,6 +1601,79 @@ TEST(CarryPutAwaySideArmTest, TheGunAtTheSwitchTickIsWhereTheCarryHeldIt) {
     }
 }
 
+TEST(CarryPutAwaySideArmTest, AtTheSwitchTickTheBoxIsTheCarry) {
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = loadoutOf(suit);
+        std::optional<Slot> const x = sideArmSlotOf(suit, weapons);
+        ASSERT_TRUE(x.has_value());
+        auto const xi = static_cast<std::size_t>(*x);
+        for (Slot const r : robotSlots(suit, weapons)) {
+            for (Slot const y : handSlots(suit, weapons)) {
+                if (y == *x) continue;
+                Agent const a = carriedThenTo(suit, weapons, *x, r, y);
+                ASSERT_EQ(handPutAwayProgress(a.state, at(0)), 0.0);
+                for (double const pitch : {-30.0, 0.0, 30.0}) {
+                    SCOPED_TRACE(nameOf(suit) + " -> " + std::to_string(static_cast<int>(y)) +
+                                 " pitch " + std::to_string(pitch));
+                    WeaponAim const aim = aimOf(a.state, 90.0, pitch);
+                    auto const boxes = weaponBoxPoses(a.state, aim, at(0), {}, a.presentation);
+                    ASSERT_TRUE(boxes[xi].has_value());
+                    WeaponBoxPose const carry = handCarryPose(a.state, aim, *x);
+                    expectVecNear(carry.center, boxes[xi]->center, k_tol);
+                    expectDirNear(carry.forward, boxes[xi]->forward, 1e-6);
+                    expectDirNear(carry.up, boxes[xi]->up, 1e-6);
+                }
+            }
+        }
+    }
+}
+
+// --- the two outgoing clauses of tubeSwitchPosesAt ---
+
+// (a) the previous slot tube-stowed and left, (b) a tube-stowed gun put away from the carry: never
+// both, and the outgoing gun's slot is the one of the clause that holds.
+TEST(TubeSwitchCarryTest, TheTwoOutgoingClausesNeverBothHold) {
+    int a_count = 0;
+    int b_count = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = loadoutOf(suit);
+        std::vector<Slot> occupied;
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            if (weapons[i] != W::k_none) occupied.push_back(static_cast<Slot>(i));
+        }
+        for (Slot const s0 : occupied) {
+            for (Slot const s1 : occupied) {
+                for (Slot const s2 : occupied) {
+                    Agent const ag = switchedTo(
+                        switchedTo(settledOn(suit, weapons, s0), s1, at(-2'000 * k_ms)), s2);
+                    auto const prev = static_cast<Slot>(ag.presentation.previous_slot);
+                    bool const a = prev != s2 && tubeSlotOf(ag.state, prev).has_value();
+                    std::optional<Slot> const put = carryPutAwaySlot(ag.state, ag.presentation);
+                    bool const b = put.has_value() && tubeSlotOf(ag.state, *put).has_value();
+                    EXPECT_FALSE(a && b) << nameOf(suit) << " " << static_cast<int>(s0) << " "
+                                         << static_cast<int>(s1) << " " << static_cast<int>(s2);
+                    if (!a && !b) continue;
+                    WeaponAim const aim = aimOf(ag.state, 90.0, 0.0);
+                    TubeSwitchPoses const p =
+                        tubeSwitchPosesAt(ag.state, aim, 1.0, 0.5, {}, ag.presentation);
+                    if (a && carriedHandSlot(ag.state, ag.presentation) != prev) {
+                        ASSERT_TRUE(p.outgoing.has_value());
+                        EXPECT_EQ(p.outgoing->slot, prev);
+                        ++a_count;
+                    }
+                    if (b) {
+                        ASSERT_TRUE(p.outgoing.has_value());
+                        EXPECT_EQ(p.outgoing->slot, *put);
+                        ++b_count;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(a_count, 0);
+    EXPECT_GT(b_count, 0);
+}
+
 // --- weaponOpenFraction of the gun put away from the carry ---
 
 TEST(CarryPutAwayOpenFractionTest, FoldsOnTheHandPutAwayClock) {
