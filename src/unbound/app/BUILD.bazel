@@ -1325,6 +1325,7 @@ cc_test(
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",

@@ -1469,15 +1469,18 @@ namespace detail {
 ///     k_sidearm_reach_end), K.right)` (the hand turns, it does not lerp) for
 ///     `t < k_sidearm_reach_end` (1/2) and `grip(B, weapon, right)` from there on, with `R0 =
 ///     grip(O(0), w', right)` (where the right hand was, `O(0)` the outgoing box at `p_out = 0`,
-///     the previous slot's `firingWeaponPose`) when a tube gun is outgoing and the ready target
-///     `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger` from
-///     there on (the grip changes only where the hand is fully open, so the curl is continuous);
-///     its `open_share` is `sidearmDrawOpenShare(t)` (opening while it reaches, open while the gun
-///     arcs in about its pin, closing over the last 1/10); its elbow hint the settled hold's (the
-///     side-arm pole) throughout. Whenever the current slot is on the side-arm carrier (during the
-///     draw and after it) the outgoing tube rule's right-hand part below is skipped (the right hand
-///     lets go of the outgoing gun at once; its left-hand part stands).
-///   - Outgoing tube gun (`P.outgoing` engaged, box `O`, its weapon `w'`; it overrides the rules
+///     the previous slot's `firingWeaponPose`, or the carry when the outgoing gun is put away from
+///     the hand carry; `w'` the outgoing slot's weapon) when a tube gun is outgoing and the ready
+///     target `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger`
+///     from there on (the grip changes only where the hand is fully open, so the curl is
+///     continuous); its `open_share` is `sidearmDrawOpenShare(t)` (opening while it reaches, open
+///     while the gun arcs in about its pin, closing over the last 1/10); its elbow hint the settled
+///     hold's (the side-arm pole) throughout. Whenever the current slot is on the side-arm carrier
+///     (during the draw and after it) the outgoing tube rule's right-hand part below is skipped
+///     (the right hand lets go of the outgoing gun at once; its left-hand part stands).
+///   - Outgoing tube gun (`P.outgoing` engaged, box `O`, its weapon `w'` the weapon of
+///     `P.outgoing.slot`, which is the previous slot or the gun put away from the hand carry,
+///     `carryPutAwaySlot`; it overrides the rules
 ///     above for the hand it needs): the right hand `k_grip` on `grip(O, w', right)` for `t_out <
 ///     k_take_over_end`; then it moves from `grip(O(k_take_over_end), w', right)` to its target
 ///     `T_right` of the rules above, `blend(that, T_right, share(t_out, k_take_over_end,
@@ -1494,24 +1497,30 @@ namespace detail {
 ///     arm, a large or an arm-slot gun included).
 ///   - Side-arm put-away (the just-left previous slot `presentation.previous_slot`, differing from
 ///     `current` and occupied, on the side-arm carrier, not `carriedHandSlot(state,
-///     presentation)`, `t_s = slotStowProgress(state, presentation, now) < 1`), overriding the
-///     rules above for the right hand: with `r =
+///     presentation)`, `t_s = slotStowProgress(state, presentation, now) < 1`; or the side arm
+///     put away from the hand carry, `carryPutAwaySlot(state, presentation)` on the side-arm
+///     carrier with `t_s = handPutAwayProgress(state, now) < 1`), overriding the rules above for
+///     the right hand: with `r =
 ///     k_sidearm_open_end` (1/15, where the hand is fully open and the gun starts its arc back), `e
 ///     = k_tube_in_end` when a tube gun is incoming (`P.incoming` engaged) and 1 otherwise, `B' =
-///     firingWeaponPose(state, aim, previous)` and `T_in` the right hand-over grip `grip(H, weapon,
-///     right)` (as the incoming rule) for an incoming tube gun, else the ready target `ready_T`:
-///     for `t_s < e` the right hand holds `k_grip` with target `grip(B', w_prev, right)` for `t_s <
-///     r` and `detail::slerpedHand(grip(B', w_prev, right), T_in, ease((t_s - r) / (e - r)),
-///     K.right)` after (the hand turns, it does not lerp, so it never flips between opposite
-///     forwards), and `open_share` `sidearmPutAwayOpenShare(t_s, e)` (opening on the grip, open on
-///     the way, closing over the last fifth of the blend; the blend's grip switch at its share 1/2
-///     falls where the hand is fully open, so the curl is continuous); from `t_s >= e` the rules
-///     above stand (the incoming tube gun's grip `grip(P.incoming.box, ...)`, equal to `T_in` at
-///     `e`). Its elbow hint turns by the same eased share from the side-arm hold's pole hint
+///     firingWeaponPose(state, aim, previous)` (for the carry case `handCarryPose(state, aim, X,
+///     motion)` with `X` that slot, `w_prev` its weapon) and `T_in` the right hand-over grip
+///     `grip(H, weapon, right)` (as the incoming rule) for an incoming tube gun, else the ready
+///     target `ready_T`: for `t_s < e` the right hand holds `k_grip` with target `grip(B', w_prev,
+///     right)` for `t_s < r` and `detail::slerpedHand(grip(B', w_prev, right), T_in, ease((t_s - r)
+///     / (e - r)), K.right)` after (the hand turns, it does not lerp, so it never flips between
+///     opposite forwards), and `open_share` `sidearmPutAwayOpenShare(t_s, e)` (opening on the grip,
+///     open on the way, closing over the last fifth of the blend; the blend's grip switch at its
+///     share 1/2 falls where the hand is fully open, so the curl is continuous); from `t_s >= e`
+///     the rules above stand (the incoming tube gun's grip `grip(P.incoming.box, ...)`, equal to
+///     `T_in` at `e`). Its elbow hint turns by the same eased share from the side-arm hold's pole
+///     hint
 ///     (`poleBendHint(right shoulder, holdElbowPole(state, aim.frame, holdClassForSlot(suit,
 ///     previous, weapons)), K.right - K.up)`) to the incoming one: the hint the incoming tube rule
 ///     gives for an incoming tube gun, else `detail::readyElbowHint(ready right arm, K.right -
-///     K.up)` (the elbow toward the ready elbow's side, so the arm meets the ready pose).
+///     K.up)` (the elbow toward the ready elbow's side, so the arm meets the ready pose). For the
+///     carry case the hint starts from the carry's hint `detail::defaultElbowHint(K, k_right)`
+///     instead of the side-arm hold's pole hint.
 ///   Open share: every arm's `open_share` is 0 except the right arm in the two side-arm rules and
 ///   the left arm in the melee grab and put-back; it is in [0, 1]. At `t == 1` (the side arm
 ///   settled) the right arm is `settledHoldArms`' right arm with `open_share` 0. Elbow: every arm
@@ -1556,7 +1565,9 @@ namespace detail {
 ///     out of the carry the "any other switch" left blend from the ready target.
 ///   - Gating: the side-arm draw rule does not run while `drawnFromCarry`; the side-arm put-away
 ///     rule does not run while `previous_slot == carriedHandSlot`; the outgoing and incoming tube
-///     rules follow `tubeSwitchPoses`, which engages neither for the kept or raised gun.
+///     rules follow `tubeSwitchPoses`, which engages neither for the kept or raised gun. A gun put
+///     away from the carry (`carryPutAwaySlot`) runs the outgoing tube rule (its path starts at
+///     the carry) or the side-arm put-away rule's carry case.
 ///   Nothing engages with the hands' slot the melee slot, with the lance out, or with an in-hand
 ///   slot current that was not raised out of the carry; then this rule changes nothing.
 
@@ -1788,6 +1799,11 @@ namespace detail {
         previous_weapon != weapon::WeaponType::k_none && stow_progress < 1.0 &&
         carrierClass(suit, state.spawn.loadout.weapons, previous) == Category::k_side_arm &&
         kept != previous;
+    std::optional<InventorySlot> const carry_put_away = carryPutAwaySlot(state, presentation);
+    double const carry_put_away_progress = handPutAwayProgress(state, now);
+    bool const putting_away_carried_sidearm =
+        carry_put_away.has_value() && carry_put_away_progress < 1.0 &&
+        carrierClass(suit, state.spawn.loadout.weapons, *carry_put_away) == Category::k_side_arm;
     TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
     auto const share_of = [](double p, double from, double to) {
         return std::clamp((p - from) / (to - from), 0.0, 1.0);
@@ -1821,7 +1837,9 @@ namespace detail {
                 tube.outgoing.has_value()
                     ? grip_on(tubeSwitchPosesAt(state, aim, 1.0, 0.0, motion, presentation)
                                   .outgoing->box,
-                              previous_weapon, BodySide::k_right)
+                              state.spawn.loadout
+                                  .weapons[static_cast<std::size_t>(tube.outgoing->slot)],
+                              BodySide::k_right)
                     : ready_right_hand;
             if (switch_progress < k_sidearm_reach_end) {
                 right = detail::slerpedHand(
@@ -1834,7 +1852,8 @@ namespace detail {
         }
     }
     if (tube.outgoing.has_value()) {
-        weapon::WeaponType const outgoing_weapon = previous_weapon;
+        weapon::WeaponType const outgoing_weapon =
+            state.spawn.loadout.weapons[static_cast<std::size_t>(tube.outgoing->slot)];
         auto const outgoing_at = [&](double p) {
             return tubeSwitchPosesAt(state, aim, 1.0, p, motion, presentation).outgoing->box;
         };
@@ -1862,26 +1881,36 @@ namespace detail {
         }
         targets.left_hint.reset();
     }
-    if (putting_away_sidearm) {
+    if (putting_away_sidearm || putting_away_carried_sidearm) {
+        InventorySlot const leaving = putting_away_sidearm ? previous : *carry_put_away;
+        weapon::WeaponType const leaving_weapon =
+            state.spawn.loadout.weapons[static_cast<std::size_t>(leaving)];
+        double const leaving_progress =
+            putting_away_sidearm ? stow_progress : carry_put_away_progress;
         double const end = tube.incoming.has_value() ? k_tube_in_end : 1.0;
-        if (stow_progress < end) {
+        if (leaving_progress < end) {
             HandTarget const from =
-                grip_on(firingWeaponPose(state, aim, previous), previous_weapon, BodySide::k_right);
+                grip_on(putting_away_sidearm ? firingWeaponPose(state, aim, leaving)
+                                             : handCarryPose(state, aim, leaving, motion),
+                        leaving_weapon, BodySide::k_right);
             HandTarget const to = tube.incoming.has_value()
                                       ? grip_on(tubeSwitchPosesAt(state, aim, k_tube_in_end, 1.0,
                                                                   motion, presentation)
                                                     .incoming->box,
                                                 held_weapon, BodySide::k_right)
                                       : ready_right_hand;
-            double const share = stow_progress < k_sidearm_open_end
+            double const share = leaving_progress < k_sidearm_open_end
                                      ? 0.0
-                                     : armReadyEase((stow_progress - k_sidearm_open_end) /
+                                     : armReadyEase((leaving_progress - k_sidearm_open_end) /
                                                     (end - k_sidearm_open_end));
-            Vec3<double> const sidearm_hint = poleBendHint(
-                ready_right.shoulder,
-                holdElbowPole(state, aim.frame,
-                              holdClassForSlot(suit, previous, state.spawn.loadout.weapons)),
-                detail::defaultElbowHint(chest, BodySide::k_right));
+            Vec3<double> const sidearm_hint =
+                putting_away_sidearm
+                    ? poleBendHint(ready_right.shoulder,
+                                   holdElbowPole(state, aim.frame,
+                                                 holdClassForSlot(suit, previous,
+                                                                  state.spawn.loadout.weapons)),
+                                   detail::defaultElbowHint(chest, BodySide::k_right))
+                    : detail::defaultElbowHint(chest, BodySide::k_right);
             Vec3<double> const incoming_hint =
                 tube.incoming.has_value()
                     ? targets.right_hint.value_or(right_default)
@@ -1890,7 +1919,7 @@ namespace detail {
             targets.right_hint = detail::blendedHint(sidearm_hint, incoming_hint, share);
             right_hold = HandHold::k_grip;
             right = share <= 0.0 ? from : detail::slerpedHand(from, to, share, chest.right);
-            targets.right_open_share = sidearmPutAwayOpenShare(stow_progress, end);
+            targets.right_open_share = sidearmPutAwayOpenShare(leaving_progress, end);
         }
     }
     if (std::optional<HandCarryBox> const carry =
