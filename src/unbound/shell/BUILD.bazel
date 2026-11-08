@@ -1210,6 +1210,8 @@ cc_test(
         "//unbound/game:voice_line",
         "//src/unbound/input:keymap",
         "//unbound/state:agent",
+        "//src/unbound/ui:bodiless_kind",
+        "//unbound/game:match_phase",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
