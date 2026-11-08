@@ -595,5 +595,45 @@ TEST(CarryReport, ClearAndVisibleLinesNoneWhenNoEntryQualifies) {
     EXPECT_NE(lineStarting(none, "best visible").find("none"), std::string::npos);
 }
 
+// The text of a rank line after its `<label>: `.
+std::string afterLabel(std::string const& line) {
+    std::size_t const at = line.find(": ");
+    return at == std::string::npos ? std::string{} : line.substr(at + 2);
+}
+
+/// Printed keys come from `gaps`/`gaps_out`, so rewritten fields leave them unchanged; the clear
+/// and visible picks follow the fields.
+TEST(CarryReport, PrintedKeysFromTheGapsPicksFromTheFields) {
+    std::vector<CarryRanked> const& probe = lightProbe(4);
+    ASSERT_GE(probe.size(), 3U);
+    std::vector<CarryRanked> crafted(probe.begin(), probe.begin() + 3);
+    for (CarryRanked& r : crafted) {
+        r.failing_pairs = 1;
+        r.failing_pairs_out = 1;
+        r.unseen_pairs = 1;
+    }
+    crafted[2].failing_pairs = 0;
+    crafted[2].failing_pairs_out = 0;
+    crafted[1].unseen_pairs = 0;
+    char* data = nullptr;
+    std::size_t size = 0;
+    std::FILE* f = open_memstream(&data, &size);
+    ASSERT_NE(f, nullptr);
+    printCarryReport(f, k_light_only, crafted, 1.0, 2.0);
+    std::fclose(f);
+    std::string const text(data, size);
+    std::free(data);
+    for (int i = 0; i < 3; ++i) {
+        std::string const line = lineStarting(text, "shared rank " + std::to_string(i + 1) + ":");
+        EXPECT_EQ(rankField(line, "fail"), probe[i].failing_pairs) << line;
+        EXPECT_EQ(rankField(line, "fail_out"), probe[i].failing_pairs_out) << line;
+        EXPECT_EQ(rankField(line, "unseen"), probe[i].unseen_pairs) << line;
+    }
+    EXPECT_EQ(afterLabel(lineStarting(text, "best clear at every pitch")),
+              afterLabel(lineStarting(text, "shared rank 3:")));
+    EXPECT_EQ(afterLabel(lineStarting(text, "best visible")),
+              afterLabel(lineStarting(text, "shared rank 2:")));
+}
+
 }  // namespace
 }  // namespace unbound::tools
