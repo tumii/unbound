@@ -19,6 +19,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The volume doctrine's contact rules, pinned on the geometric fundamentals
 // (testing/map_fixtures.hpp) rather than on coordinates of a shipped map.
@@ -494,6 +495,110 @@ TEST(VolumeContactPinch, ClipLandsOnTheCrossingHoldsTheStuckAndFreesTheEscaping)
     PinchClip const stuck = clipPinch(400.0 * mm, 900.0 * mm);
     EXPECT_TRUE(stuck.blocked);
     EXPECT_DOUBLE_EQ(stuck.travel, 0.0);
+}
+
+// --- pinchDepth's classes, one per \detail case -------------------------------
+
+// Where the body's lowest point is never changes the answer when the depth is
+// zero for want of a pair, or negative because the body fits.
+std::vector<double> const k_bottoms_mm = {-50'000.0, -1000.0, 0.0, 1000.0, 50'000.0};
+
+/// \brief A flat 16 m square on 2 m cells with flat layers at `heights_mm`, and, when
+///   `carve_slab_one` is set, a square void region (x, y in [-2000, 2000] mm, `k_layer_gap`,
+///   `base_layer` 1) that removes the slab between layers 1 and 2 over the middle.
+GameMap flatStack(std::vector<double> const& heights_mm, bool carve_slab_one) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    for (double const h : heights_mm) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [h](double, double) { return h; }));
+    }
+    if (carve_slab_one) {
+        Region carve;
+        carve.shape = RegionShape::k_polygon;
+        carve.sign = RegionSign::k_void;
+        carve.extent = RegionExtent::k_layer_gap;
+        carve.base_layer = 1;
+        carve.first_point = static_cast<std::uint32_t>(map.region_points.size());
+        carve.point_count = 4;
+        map.region_points.push_back(RegionPoint{-2000.0, -2000.0});
+        map.region_points.push_back(RegionPoint{2000.0, -2000.0});
+        map.region_points.push_back(RegionPoint{2000.0, 2000.0});
+        map.region_points.push_back(RegionPoint{-2000.0, 2000.0});
+        map.regions.push_back(carve);
+    }
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(VolumeContactPinch, NoUpperLayerIsExactlyZeroWhereverTheBodysBottomIs) {
+    MilliMeterF64 const height = lightHeight();
+    GameMap const gap = convergingGap();
+    GameMap const terrain = makeTerrainMap();
+    for (double const bottom : k_bottoms_mm) {
+        EXPECT_QUANTITY_EQ(0.0 * mm,
+                           pinchDepth(gap, 1, 6000.0 * mm, 0.0 * mm, height, bottom * mm));
+        EXPECT_QUANTITY_EQ(0.0 * mm,
+                           pinchDepth(terrain, 0, 0.0 * mm, 0.0 * mm, height, bottom * mm));
+    }
+}
+
+TEST(VolumeContactPinch, AVoidTallerThanTheBodyGivesTheNegativeRawDepth) {
+    GameMap const map = flatSlabWithShaft();
+    MilliMeterF64 const height = lightHeight();
+    for (double const bottom : k_bottoms_mm) {
+        EXPECT_QUANTITY_NEAR(
+            height - (k_slab_ceiling_mm - k_slab_floor_mm) * mm,
+            pinchDepth(map, 0, k_solid_x_mm * mm, k_solid_y_mm * mm, height, bottom * mm),
+            1e-6 * mm);
+    }
+}
+
+// The upper layer still bounds the void above the body, so the rule that frees
+// an enclosing-nothing pair never applies, however high or low the body is.
+TEST(VolumeContactPinch, AConvergingPairStaysPositiveWhateverTheBodysBottom) {
+    GameMap const map = convergingGap();
+    MilliMeterF64 const height = lightHeight();
+    MilliMeterF64 const reference = pinchDepth(map, 0, 6000.0 * mm, 0.0 * mm, height, 0.0 * mm);
+    EXPECT_GT(reference, 0.0 * mm);
+    for (double const bottom : k_bottoms_mm) {
+        EXPECT_QUANTITY_EQ(reference,
+                           pinchDepth(map, 0, 6000.0 * mm, 0.0 * mm, height, bottom * mm));
+    }
+}
+
+// Layers 0 and 1 coincide under layer 2: the merged rock's top is layer 2. The
+// pair encloses nothing for a body that reaches that top, and is the full body
+// height deep (the raw depth, the gap being zero) for one that does not.
+TEST(VolumeContactPinch, AMergedPairUnderATopLayerIsFreeOnlyWithinTheBodysReach) {
+    constexpr double k_top_mm = 500.0;
+    GameMap const map = flatStack({0.0, 0.0, k_top_mm}, false);
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        MilliMeterF64 const height = suitCapsule(type).heightMm();
+        double const h_mm = height.numerical_value_in(mm);
+        EXPECT_QUANTITY_EQ(0.0 * mm, pinchDepth(map, 0, 0.0 * mm, 0.0 * mm, height, k_top_mm * mm));
+        EXPECT_QUANTITY_EQ(
+            0.0 * mm, pinchDepth(map, 0, 0.0 * mm, 0.0 * mm, height, (k_top_mm - h_mm + 1.0) * mm));
+        EXPECT_QUANTITY_NEAR(
+            height, pinchDepth(map, 0, 0.0 * mm, 0.0 * mm, height, (k_top_mm - h_mm - 1.0) * mm),
+            1e-6 * mm);
+    }
+}
+
+// A void region carving slab 1..2 leaves layer 1 bounding nothing inside its
+// footprint, so a low ceiling there does not pinch; outside the footprint the
+// same layers still do.
+TEST(VolumeContactPinch, ASlabCarvedByAVoidRegionDoesNotPinchInsideItsFootprint) {
+    constexpr double k_low_ceiling_mm = 1000.0;
+    GameMap const map = flatStack({0.0, k_low_ceiling_mm, 4000.0}, true);
+    MilliMeterF64 const height = lightHeight();
+    ASSERT_GT(height, k_low_ceiling_mm * mm);
+    EXPECT_QUANTITY_EQ(0.0 * mm, pinchDepth(map, 0, 0.0 * mm, 0.0 * mm, height, 0.0 * mm));
+    EXPECT_QUANTITY_NEAR(height - k_low_ceiling_mm * mm,
+                         pinchDepth(map, 0, -6000.0 * mm, 0.0 * mm, height, 0.0 * mm), 1e-6 * mm);
 }
 
 // --- property: the pinch encloses ---------------------------------------------
@@ -1059,6 +1164,194 @@ TEST(VolumeContactAbuttingRegions, ABodyRisingAlongTheWallIntoTheLedgeStaysUnder
                   lightHeight().numerical_value_in(mm),
               k_ledge_bottom_mm + 1.0);
     EXPECT_LE(static_cast<double>(toMillimeters(state.live.body.position.x)), 0.0);
+}
+
+// --- a tunnel mouth: the floor rises through a carved trench onto a hillside ---
+
+namespace {
+
+// Where the trench's carve ends and the outside surface begins (a grid line).
+constexpr double k_mouth_x_mm = 2000.0;
+// West of here the tunnel has its own ceiling; the carve starts here (a grid line).
+constexpr double k_trench_start_x_mm = -2000.0;
+constexpr double k_tunnel_start_x_mm = -6000.0;
+// Far enough past the mouth that a body there is plainly outside on the hillside.
+constexpr double k_outside_x_mm = 5000.0;
+
+/// \brief Piecewise-linear in x through (xs[i], zs[i]), clamped at both ends.
+double rampMm(double x_mm, std::vector<double> const& xs, std::vector<double> const& zs) {
+    if (x_mm <= xs.front()) return zs.front();
+    for (std::size_t i = 1; i < xs.size(); ++i) {
+        if (x_mm <= xs[i]) {
+            double const t = (x_mm - xs[i - 1]) / (xs[i] - xs[i - 1]);
+            return zs[i - 1] + t * (zs[i] - zs[i - 1]);
+        }
+    }
+    return zs.back();
+}
+
+/// \brief A tunnel running east along y = 0 (32 m x 16 m, 2 m cells): its floor (layer 0) ramps up
+///   through a trench whose slab (layers 1..2) a `k_layer_gap` void region with `base_layer` 1
+///   carves away, and meets the outside surface at the mouth. East of the mouth layers 0 and 1 lie
+///   merged a little under layer 2, the hillside surface.
+GameMap trenchMouth() {
+    constexpr std::uint32_t k_nx = 17;
+    constexpr std::uint32_t k_ny = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_nx, k_ny, k_cell);
+    auto const layer = [&](std::vector<double> const& xs, std::vector<double> const& zs) {
+        return map_fixtures_detail::buildLayer(
+            k_nx, k_ny, k_cell, [xs, zs](double x_mm, double) { return rampMm(x_mm, xs, zs); });
+    };
+    map.layers.push_back(layer({k_trench_start_x_mm, k_mouth_x_mm}, {0.0, 1500.0}));
+    map.layers.push_back(layer({k_trench_start_x_mm, k_mouth_x_mm}, {3000.0, 1500.0}));
+    map.layers.push_back(
+        layer({k_trench_start_x_mm, k_mouth_x_mm, 8000.0}, {5000.0, 1500.0, 2100.0}));
+
+    Region trench;
+    trench.shape = RegionShape::k_polygon;
+    trench.sign = RegionSign::k_void;
+    trench.extent = RegionExtent::k_layer_gap;
+    trench.base_layer = 1;
+    trench.first_point = 0;
+    trench.point_count = 4;
+    map.region_points.push_back(RegionPoint{k_trench_start_x_mm, -2000.0});
+    map.region_points.push_back(RegionPoint{k_mouth_x_mm, -2000.0});
+    map.region_points.push_back(RegionPoint{k_mouth_x_mm, 2000.0});
+    map.region_points.push_back(RegionPoint{k_trench_start_x_mm, 2000.0});
+    map.regions.push_back(trench);
+    buildRegionIndex(&map);
+    return map;
+}
+
+PlayerState suitedAgent(suit::SuitType type, double x_mm, double z_mm) {
+    PlayerState s = makeAgent(x_mm, 0.0, z_mm);
+    s.spawn.suit_type = type;
+    s.live.vitals.energy = suit::describe(type).energy;
+    return s;
+}
+
+double outsideSurfaceMm(GameMap const& map, double x_mm, double y_mm) {
+    return layerSurfaceAt(map, 2, x_mm * mm, y_mm * mm).height_mm.numerical_value_in(mm);
+}
+
+// The capsule centre, half a body height above the feet.
+bool centreInsideSolid(GameMap const& map, PlayerState const& s) {
+    double const half_mm = 0.5 * suitCapsule(s.spawn.suit_type).heightMm().numerical_value_in(mm);
+    return insideSolid(map, xMm(s) * mm, yMm(s) * mm, (zMm(s) + half_mm) * mm,
+                       k_ground_epsilon_mm * mm);
+}
+
+constexpr suit::SuitType k_all_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                          suit::SuitType::k_heavy};
+
+// Drives `state` with `input` until it is k_outside_x_mm east or the ticks run out, then lets
+// it settle with no input; asserts it is never buried. Returns the settled state.
+PlayerState runOut(GameMap const& map, PlayerState state, PlayerInputState const& input,
+                   char const* what) {
+    for (int t = 0; t < 1500 && xMm(state) < k_outside_x_mm; ++t) {
+        state = stepAgent(state, input, map);
+        EXPECT_FALSE(centreInsideSolid(map, state))
+            << what << ": buried at tick " << t << " (" << xMm(state) << ", " << zMm(state) << ")";
+        if (::testing::Test::HasFailure()) return state;
+    }
+    for (int t = 0; t < 300; ++t) {
+        state = stepAgent(state, PlayerInputState{}, map);
+        EXPECT_FALSE(centreInsideSolid(map, state)) << what << ": buried settling, tick " << t;
+        if (::testing::Test::HasFailure()) return state;
+    }
+    return state;
+}
+
+void expectStandingOutside(GameMap const& map, PlayerState const& s, char const* what) {
+    EXPECT_GT(xMm(s), k_outside_x_mm - 1.0) << what << ": stopped at x " << xMm(s);
+    EXPECT_LT(xMm(s), map.width_m * 500.0) << what << ": left the map";
+    EXPECT_NEAR(zMm(s), outsideSurfaceMm(map, xMm(s), yMm(s)), 30.0) << what;
+    EXPECT_TRUE(s.live.body.grounded) << what;
+}
+
+}  // namespace
+
+// The fixture is what the plan says it is: the trench's raw pair depth at the
+// mouth exceeds every body, and the outside surface lies above the merged pair.
+TEST(VolumeContactTrenchMouth, TheMergedApronIsRawDeepForEveryBody) {
+    GameMap const map = trenchMouth();
+    double const apron_x_mm = 0.5 * (k_mouth_x_mm + k_outside_x_mm);
+    EXPECT_GT(outsideSurfaceMm(map, apron_x_mm, 0.0),
+              layerSurfaceAt(map, 1, apron_x_mm * mm, 0.0 * mm).height_mm.numerical_value_in(mm));
+    for (suit::SuitType const type : k_all_suits) {
+        MilliMeterF64 const height = suitCapsule(type).heightMm();
+        double const ground_mm = outsideSurfaceMm(map, apron_x_mm, 0.0);
+        EXPECT_QUANTITY_EQ(0.0 * mm,
+                           pinchDepth(map, 0, apron_x_mm * mm, 0.0 * mm, height, ground_mm * mm));
+    }
+}
+
+TEST(VolumeContactTrenchMouth, EverySuitWalksOutOfTheTunnelOntoTheHillside) {
+    GameMap const map = trenchMouth();
+    PlayerInputState walk;
+    walk.controls.move_forward = true;  // view_yaw 0 faces +x
+    for (suit::SuitType const type : k_all_suits) {
+        std::string const what = "walk, suit " + std::to_string(static_cast<int>(type));
+        PlayerState const end =
+            runOut(map, suitedAgent(type, k_tunnel_start_x_mm, 0.0), walk, what.c_str());
+        expectStandingOutside(map, end, what.c_str());
+    }
+}
+
+TEST(VolumeContactTrenchMouth, EverySuitSkisOutOfTheTunnelAtSpeed) {
+    GameMap const map = trenchMouth();
+    PlayerInputState ski;
+    ski.controls.ski_held = true;
+    ski.controls.move_forward = true;
+    for (suit::SuitType const type : k_all_suits) {
+        std::string const what = "ski, suit " + std::to_string(static_cast<int>(type));
+        PlayerState start = suitedAgent(type, k_tunnel_start_x_mm, 0.0);
+        setVelocity(start, 12'000.0, 0.0, 0.0);
+        PlayerState const end = runOut(map, start, ski, what.c_str());
+        expectStandingOutside(map, end, what.c_str());
+    }
+}
+
+// A round skimming up the trench floor crosses the mouth instead of stopping
+// where the merged pair's raw depth exceeds its diameter.
+TEST(VolumeContactTrenchMouth, ARoundLeavesTheTrenchAlongItsFloor) {
+    GameMap const map = trenchMouth();
+    for (weapon::ProjectileType const kind :
+         {weapon::ProjectileType::k_ball, weapon::ProjectileType::k_bullet_light}) {
+        double const radius_mm = projectileRadiusMm(kind);
+        constexpr double k_start_x_mm = 0.0;
+        double const floor_mm =
+            layerSurfaceAt(map, 0, k_start_x_mm * mm, 0.0 * mm).height_mm.numerical_value_in(mm);
+        ProjectileState state =
+            makeProjectile(kind, k_start_x_mm, 0.0, floor_mm + radius_mm + 50.0, 0.0);
+        // Along the ramp's own slope.
+        state.live.velocity.x = 30'000 * (mm / s);
+        state.live.velocity.z = 11'250 * (mm / s);
+        double furthest_mm = k_start_x_mm;
+        for (int t = 0; t < 200 && !state.live.should_despawn; ++t) {
+            state = stepProjectile(state, map, tickFromNanos(0));
+            if (state.live.left_map_at.has_value()) break;
+            furthest_mm =
+                std::max(furthest_mm, static_cast<double>(toMillimeters(state.live.position.x)));
+        }
+        EXPECT_GT(furthest_mm, k_outside_x_mm) << "kind " << static_cast<int>(kind);
+    }
+}
+
+// Smoke: the app's per-tick agent path, one agent holding forward from deep in
+// the tunnel, ends on the hillside.
+TEST(VolumeContactTrenchMouthSmoke, AnAgentHoldingForwardWalksOutOfTheTunnel) {
+    GameMap const map = trenchMouth();
+    PlayerState state = suitedAgent(suit::SuitType::k_medium, k_tunnel_start_x_mm, 0.0);
+    PlayerInputState walk;
+    walk.controls.move_forward = true;
+    for (int t = 0; t < 2000 && xMm(state) < k_outside_x_mm; ++t) {
+        state = step(state, walk, k_step_now, map, freeHeading()).state;
+    }
+    EXPECT_GT(xMm(state), k_mouth_x_mm);
+    EXPECT_FALSE(centreInsideSolid(map, state));
 }
 
 }  // namespace
