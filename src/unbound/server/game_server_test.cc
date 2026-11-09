@@ -6534,5 +6534,137 @@ TEST(GameServerShootoutTest, InDuelEveryShownLineIsEmpty) {
     for (auto const& line : server.matchStateData().shootout_lines) EXPECT_TRUE(line.empty());
 }
 
+// --- GameServer::scoreboardScore -----------------------------------------
+
+// The agent's banked teamless points, or 0 without an entry.
+std::int64_t bankedPoints(GameServer const& server, std::uint64_t id) {
+    auto const it = server.match().agent_kills.find(id);
+    return it == server.match().agent_kills.end() ? 0 : it->second;
+}
+
+// scoreFor over the agent's stats() row with the current mode's weights, or 0 without a row.
+std::int64_t statsScore(GameServer const& server, std::uint64_t id) {
+    auto const it = server.stats().find(id);
+    if (it == server.stats().end()) return 0;
+    PlayerStats const& st = it->second;
+    return scoreFor(st.kills, st.damage_dealt, st.captures, st.returns,
+                    scoreWeightsFor(server.modeRules().scoring));
+}
+
+// A server whose pre-composed world holds agent 0 (shooter) and agent 5 (victim), live in
+// `rules`, with the shooter's kill landed.
+struct KilledPair {
+    static constexpr std::uint64_t k_shooter = 0;
+    static constexpr std::uint64_t k_victim = 5;
+    explicit KilledPair(ModeRules const& rules) : server(makeFlatMap(), world(), 1024) {
+        server.setModeRules(rules);
+        live = tickUntilPhase(server, MatchPhase::k_live, 2000);
+        if (live) killed = tickUntilKilled(server, k_shooter, k_victim, 400);
+    }
+    static WorldState world() {
+        WorldState w;
+        w.rules.slice = Slice{};
+        w.agents = {makeDuelist(0.0), makeDuelist(3000.0)};
+        w.agents[0].spawn.agent_id = k_shooter;
+        w.agents[1].spawn.agent_id = k_victim;
+        return w;
+    }
+    GameServer server;
+    bool live = false;
+    bool killed = false;
+};
+
+constexpr std::uint64_t k_unknown_id = 999;
+
+TEST(GameServerScoreboardScoreTest, FfaIsTheBankedTallyForTheKillerAgentZero) {
+    KilledPair p(rulesFor(ModeKind::k_ffa));
+    ASSERT_TRUE(p.live);
+    ASSERT_TRUE(p.killed);
+    ASSERT_EQ(p.server.match().agent_kills.count(KilledPair::k_shooter), 1u)
+        << "a live ffa kill banks points";
+    EXPECT_GT(bankedPoints(p.server, KilledPair::k_shooter), 0);
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+              bankedPoints(p.server, KilledPair::k_shooter));
+}
+
+TEST(GameServerScoreboardScoreTest, FfaAgentWithStatsAndNoPointsIsZero) {
+    KilledPair p(rulesFor(ModeKind::k_ffa));
+    ASSERT_TRUE(p.killed);
+    ASSERT_EQ(p.server.stats().count(KilledPair::k_victim), 1u);
+    ASSERT_EQ(p.server.match().agent_kills.count(KilledPair::k_victim), 0u);
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_victim), 0);
+}
+
+TEST(GameServerScoreboardScoreTest, FfaUnknownIdIsZero) {
+    KilledPair p(rulesFor(ModeKind::k_ffa));
+    ASSERT_TRUE(p.killed);
+    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
+}
+
+TEST(GameServerScoreboardScoreTest, FfaIsNotTheStatsFormula) {
+    KilledPair p(rulesFor(ModeKind::k_ffa));
+    ASSERT_TRUE(p.killed);
+    // The killer has stats, so the stats formula is positive; SCORE still follows the tally.
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+              bankedPoints(p.server, KilledPair::k_shooter));
+    EXPECT_NE(p.server.scoreboardScore(KilledPair::k_shooter),
+              statsScore(p.server, KilledPair::k_shooter));
+}
+
+TEST(GameServerScoreboardScoreTest, FfaFollowsTheTallyWhenANewMatchEmptiesIt) {
+    KilledPair p(rulesFor(ModeKind::k_ffa));
+    ASSERT_TRUE(p.killed);
+    ASSERT_GT(p.server.scoreboardScore(KilledPair::k_shooter), 0);
+
+    p.server.setModeRules(rulesFor(ModeKind::k_ffa));  // back to warmup, tally emptied
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+              bankedPoints(p.server, KilledPair::k_shooter));
+    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 2000));
+    EXPECT_TRUE(p.server.match().agent_kills.empty()) << "go-live empties the tally";
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter), 0)
+        << "the killer's stats survive, its SCORE does not";
+    ASSERT_GT(p.server.stats().at(KilledPair::k_shooter).kills, 0);
+}
+
+TEST(GameServerScoreboardScoreTest, TeamModeIsTheStatsFormula) {
+    KilledPair p(rulesFor(ModeKind::k_tdm));
+    ASSERT_TRUE(p.killed);
+    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+              statsScore(p.server, KilledPair::k_shooter));
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_victim),
+              statsScore(p.server, KilledPair::k_victim));
+    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
+}
+
+TEST(GameServerScoreboardScoreTest, CtfUsesItsOwnWeights) {
+    KilledPair p(rulesFor(ModeKind::k_ctf));
+    ASSERT_TRUE(p.killed);
+    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+              statsScore(p.server, KilledPair::k_shooter));
+    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
+}
+
+TEST(GameServerScoreboardScoreTest, RoamIsTheStatsFormula) {
+    KilledPair p(rulesFor(ModeKind::k_roam));
+    ASSERT_TRUE(p.killed);
+    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+              statsScore(p.server, KilledPair::k_shooter));
+    EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
+}
+
+TEST(GameServerScoreboardScoreTest, TeamKillsRuleSetIsTheStatsFormulaNotTheTally) {
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    rules.team_count = 2;
+    ASSERT_EQ(rules.scoring, ScoringKind::k_kills);
+    KilledPair p(rules);
+    ASSERT_TRUE(p.killed);
+    ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
+    EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
+              statsScore(p.server, KilledPair::k_shooter));
+}
+
 }  // namespace
 }  // namespace unbound
