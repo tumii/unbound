@@ -20,7 +20,6 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
 #include "src/unbound/world/chat_rate.hpp"
-#include "src/unbound/world/score_rules.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -313,10 +312,8 @@ std::vector<SpawnMarkerEntryData> GameHost::spawnMarkersFor(PeerId peer) const {
 std::vector<ScoreEntryData> GameHost::scores() const {
     std::vector<ScoreEntryData> entries;
     entries.reserve(m_server.stats().size());
-    ScoreWeights const weights = scoreWeightsFor(m_server.modeRules().scoring);
     for (auto const& [id, s] : m_server.stats()) {
-        std::int64_t const score =
-            scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
+        std::int64_t const score = m_server.scoreboardScore(id);
         // encodeStats' own \pre: a name over k_max_player_name_bytes is truncated here, byte-wise
         // (names are already sanitised to that limit on k_player_info decode; bot names are
         // shorter still).

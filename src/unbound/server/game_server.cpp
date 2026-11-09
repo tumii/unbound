@@ -989,6 +989,18 @@ void GameServer::foldMatchStatsRows(std::uint64_t into, std::uint64_t from) {
     }
 }
 
+std::int64_t GameServer::scoreboardScore(std::uint64_t agent_id) const {
+    if (m_match.rules.team_count == 0 && m_match.rules.scoring == ScoringKind::k_kills) {
+        auto const it = m_match.agent_kills.find(agent_id);
+        return it == m_match.agent_kills.end() ? 0 : it->second;
+    }
+    auto const it = m_stats.find(agent_id);
+    if (it == m_stats.end()) return 0;
+    auto const& s = it->second;
+    return scoreFor(s.kills, s.damage_dealt, s.captures, s.returns,
+                    scoreWeightsFor(m_match.rules.scoring));
+}
+
 std::uint64_t GameServer::matchTopScorer() const {
     ScoreWeights const weights = scoreWeightsFor(m_match.rules.scoring);
     std::uint64_t best_id = 0;
