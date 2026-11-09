@@ -1,4 +1,4 @@
-Next: D10, O2
+Next: D10, O4
 
 # Unattended run 2026-11-08: anim-split, hand-carry-2b, small series
 
@@ -18,7 +18,9 @@ Scope from the developer: finish `PLAN-hand-carry-2b-put-away`; have the planner
 
 ## Open points (O)
 
-- O1: `PLAN-small-6-flag-reach-head-clearance` is parked for a decision: probes 1 and 2 (outputs in `generated/probe/`) show that neither an elbow hint nor a lifted elbow keeps the utility arm out of the helmet while it reaches for a flag. The plan's "Open questions" puts three shapes to the developer: A (recommended) the hand segment also pitches up to clear the helmet, pointing over it until the pull-in; B one raised ready pose beside the head, no flag tracking; C move the light's and medium's arm root outboard. A needs a probe 3 before the plan is ready.
+- O1: `PLAN-small-6-flag-reach-head-clearance` is parked for a decision: probes 1 and 2 (outputs in `generated/probe/`) show that neither an elbow hint nor a lifted elbow keeps the utility arm out of the helmet while it reaches for a flag. The plan's "Open questions" puts three shapes to the developer: A (recommended) the hand segment also pitches up to clear the helmet, pointing over it until the pull-in; B one raised ready pose beside the head, no flag tracking; C move the light's and medium's arm root outboard. A needs a probe 3 before the plan is ready. The plan is committed on main (it was untracked).
+- O2: The planner parked nothing else for a decision beyond what was parked before the run (`PLAN-stress-host-profile`, damage-model part 4); its full parked list sits in the planner session.
+- O3: The debt critic ran (`docs/reports/2026-11-09-debt-critic.md`): five draft backlog clusters and five implicit decisions await the developer; top item is that no playtest step has ever been confirmed and the rewritten netcode is unplayed on a real link.
 
 ## Plans
 
@@ -47,3 +49,9 @@ MERGED 8a03779 (639 unit, 2 smoke).
 Update: STATUS touched (pose rules bullet); issues touched (low-26-11-09-02 filed with code link, pre-existing); PLAYTEST touched (P-ARM-49); KEYS unchanged (no binding); MAP touched (hand_target line); plan deleted; worktree and branch removed; no journals.
 
 ## Points of attention
+
+- Probes the planner writes but cannot run work well when the orchestrator hands them to a throwaway `coder_low` worktree and extracts the table from the Bazel `test.log` (the agent's own copy under `.handover/` did not survive). small-6's first probe measured nothing useful (hint without effect, every margin negative); a planner sanity line beyond "matches armPose" (e.g. a known-clear case with a positive margin) would have caught it before a run.
+- Visible plans with no scene script cost an extra picture round: the critic's first batch missed the put-away turn and the medium suit. Plans that change a hand or arm pose should name the decisive camera (a front or quarter view framing the chest) and the steep pitch from the report.
+- The pre-commit formatter merges an `// ISSUE` line into the file comment above it unless a blank line separates them; twice in this run.
+- Agent reports name test lines from the plan's snapshot; after a helper is added the numbers shift, and plan text that cites test lines by number went stale mid-run (small-7 "line 1566").
+- Removing worktrees prints "could not lock config file .git/config" from a read-only zero-byte `.git/config.lock` stub; branches still delete and no config entry is left.
