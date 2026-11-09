@@ -91,6 +91,7 @@ namespace {
 //   uint32    skybox_face_size (0 = no skybox, and no bytes follow)
 //   6 * skybox_face_size * skybox_face_size * 4 bytes: RGBA8 cube faces,
 //     SDL_GPU cube layer order +X,-X,+Y,-Y,+Z,-Z
+//   uint8     skybox_stars (1 = the 3D view draws the star field; always written, last field)
 // Single unversioned DEV format -- the repo (git) is the version of record, so
 // no in-file version or backward-compat path is kept (a release pipeline, out
 // of scope here, would stamp a versioned magic). A cell's kind is explicit; a
@@ -377,6 +378,7 @@ void saveMap(GameMap const& map, std::string const& path) {
         out.write(reinterpret_cast<char const*>(map.skybox.rgba.data()),
                   static_cast<std::streamsize>(map.skybox.rgba.size()));
     }
+    writeRaw(out, static_cast<std::uint8_t>(map.skybox.stars ? 1 : 0));
 
     if (!out) throw std::runtime_error("SaveMap: write error for " + path);
 }
@@ -694,6 +696,9 @@ GameMap loadMap(std::string const& path) {
         in.read(reinterpret_cast<char*>(map.skybox.rgba.data()),
                 static_cast<std::streamsize>(byte_count));
     }
+    std::uint8_t skybox_stars = 0;
+    readRaw(in, skybox_stars);
+    map.skybox.stars = skybox_stars != 0;
 
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);
     return map;

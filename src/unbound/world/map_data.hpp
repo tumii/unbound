@@ -68,12 +68,16 @@ struct MapLayer {
     bool pair_bounded = false;
 };
 
-/// \brief A baked cubemap: six square RGBA8 faces in SDL_GPU layer order
-/// +X,-X,+Y,-Y,+Z,-Z, z-up world (+Z face is the zenith). `face_size == 0`
-/// means the map has no skybox and `rgba` is empty.
+/// \brief A map's sky: an optional baked cubemap and what the 3D view draws over it.
+/// \detail Six square RGBA8 faces in SDL_GPU layer order +X,-X,+Y,-Y,+Z,-Z, z-up world (+Z face is
+///   the zenith). `face_size == 0` means the map has no skybox and `rgba` is empty. `stars` says
+///   whether the 3D view draws its fixed star field over this sky; it is true for a default
+///   `Skybox` and independent of `face_size`. `saveMap` and `loadMap` keep all three: a loaded
+///   map's `skybox.stars` equals the saved map's, with and without faces.
 struct Skybox {
     std::uint32_t face_size = 0;
     std::vector<std::uint8_t> rgba;
+    bool stars = true;
 };
 
 /// \brief An entire map: physical extent + one or more height layers + the
@@ -89,7 +93,8 @@ struct GameMap {
     Skybox skybox;
 
     // Render-only: when set, the 3D sky is this one colour (no stars, no skybox). Not part of the
-    // map file format: loadMap leaves it empty, so every loaded map draws its stars and skybox.
+    // map file format: loadMap leaves it empty, so every loaded map draws its skybox, and its stars
+    // unless skybox.stars is false.
     std::optional<LayerRgba> sky_color;
 
     // Absent = the whole extent (see effectivePlayBounds); bounds_style is read by render only.
