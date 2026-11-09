@@ -40,6 +40,13 @@ inline constexpr MilliMeterF64 k_flag_swing_side_blend_mm = 200.0 * mm;
 ///   can start.
 inline constexpr NanosecondI64 k_flag_pull_in_ns = 300'000'000 * ns;
 
+/// \brief The lowest the utility arm's hand segment points while it reaches for a flag straight
+///   ahead of the chest, in degrees above the chest's horizontal (`detail::flagReachJoints`; the
+///   floor fades to 0 for a flag to the side). Engineering, sized by a throwaway probe of the
+///   head clearance: the smallest tried floor that keeps the reach out of the drawn head and jaw
+///   wherever the flag-carry pose is.
+inline constexpr double k_flag_reach_hand_floor_deg = 15.0;
+
 // unbound::detail rather than a nested pose detail: the helpers keep their `unbound::detail`
 // names, which headers outside the animation package already use.
 namespace detail {
@@ -54,16 +61,34 @@ namespace detail {
                                                          std::array<Length, 3> const& lengths,
                                                          Vec3<double> const& hint);
 
-/// \brief The utility arm from `root` reaching its hand for the flag grip `grip`:
-///   `armReachJoints(root, grip, lengths, chest.up)`, segments 1 and 2 in line and the elbow bent
-///   toward `chest.up`. `armPose` poses both flag reaches through it: the approach toward a
-///   standing or lying flag (blended in by the reach weight) and the pull-in of a grabbed one.
-///   Pure.
-/// \pre `lengths[0] == lengths[1]`; `chest.up` unit.
+/// \brief The utility arm from `root` reaching over the head for the flag grip `grip`: segments
+///   1 and 2 straight up the chest, `joint[1] = root + chest.up * l1`, `joint[2] = joint[1] +
+///   chest.up * l2` (the `k_flag_carry` keyframe's), and the hand segment from the elbow
+///   `joint[2]` toward `grip`, raised over the helmet while the grip is ahead and low. `armPose`
+///   poses both flag reaches through it. Pure.
+/// \pre `chest` orthonormal; `lengths` positive.
+/// \detail With `E = joint[2]`, `(l1, l2, l3) = lengths`, `t = unit(grip - E)`, `ρ = dot(t,
+///   chest.up)` and `ℓ = t - chest.up * ρ`, the hand direction `u` is:
+///   - `|grip - E| <= 1e-9 mm`: `-chest.forward` (the carry's);
+///   - `|ℓ| <= 1e-9` (the grip straight above or below the elbow): `t`;
+///   - otherwise, with `h = unit(ℓ)` and the floor `φ = k_flag_reach_hand_floor_deg` (as radians)
+///     `* max(0, dot(h, chest.forward))`: `t` when `ρ >= sin φ`, else `h cos φ + chest.up sin φ`;
+///   and `joint[3] = E + u * l3`. So in the last case the hand's level direction is always the
+///   grip's. A grip at or above the floor is pointed at exactly. Behind or on the chest's side
+///   plane (`dot(h, chest.forward) <= 0`) the floor is 0, so a grip below the elbow's horizontal
+///   gets a level hand toward it. A grip ahead and below the floor gets a hand at elevation `φ`. At
+///   `grip = FK(k_flag_carry)[3]` (the hand of `armForward(root, chest,
+///   armKeyframeDirections(k_flag_carry, suit, 1), lengths, 3)`) the result is that pose within
+///   1e-6 mm. `u` is continuous in `grip` except across the elbow's vertical line.
 [[nodiscard]] std::array<Vec3<Length>, 4> flagReachJoints(Vec3<Length> const& root,
                                                           Vec3<Length> const& grip,
                                                           std::array<Length, 3> const& lengths,
                                                           BoneFrame const& chest);
+
+/// \brief The pull-in share of a flag grabbed at `grabbed_at`: `clamp((now - grabbed_at) /
+///   k_flag_pull_in_ns, 0, 1)`, so 0 at and before the grab and 1 from `k_flag_pull_in_ns` after
+///   it on. `flagPullInGrip` and `armPose` read it. Pure.
+[[nodiscard]] double flagPullInShare(TickPoint now, TickPoint grabbed_at);
 
 /// \brief `point_mm` (untyped mm) as a sim length vector.
 [[nodiscard]] Vec3<Length> armMmToLength(Vec3<double> const& point_mm);
@@ -98,8 +123,9 @@ struct FlagReach {
 
 }  // namespace detail
 
-/// \brief Where the arm holds `flag` while pulling it in after a grab, or `nullopt` when it is not
-///   pulling it in. Engaged iff `flag.live.phase == k_carried`, `flag.live.holder ==
+/// \brief Where the drawn flag's grip travels while the arm pulls it in after a grab
+///   (`heldFlagPose`), meeting the carry pose's hand at the end of the pull-in, or `nullopt` when
+///   it is not pulling it in. Engaged iff `flag.live.phase == k_carried`, `flag.live.holder ==
 ///   state.spawn.agent_id`, `state.live.arm.item == k_flag`, `armMotion(state).phase == k_idle`,
 ///   `flag_presentation.grabbed_at` is set and `now - grabbed_at < k_flag_pull_in_ns` (a `now`
 ///   before
