@@ -339,6 +339,7 @@ cc_test(
     srcs = ["flag_test.cc"],
     deps = [
         ":flag",
+        "//unbound/game:game_mode",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
