@@ -168,17 +168,55 @@ GameMap const& skatepark() {
     return k_map;
 }
 
-constexpr double k_pipe_x_mm = 350'000.0;
-constexpr double k_pipe_start_y_mm = 395'000.0;
-constexpr double k_pipe_start_z_mm = 300'400.0;
-constexpr double k_pipe_low_end_y_mm = 100'000.0;
+// A plan point and the ride bottom height there.
+struct PipePoint {
+    double x_mm;
+    double y_mm;
+    double ride_bottom_mm;
+};
+
+// The map's start pipe in the north-east quadrant running along y: its high and low ends.
+struct MidlinePipe {
+    PipePoint high;
+    PipePoint low;
+};
+
+constexpr double k_start_pipe_min_z_mm = 100'000.0;
+
+std::optional<MidlinePipe> northEastMidlinePipe(GameMap const& map) {
+    for (StructurePrimitive const& s : map.structures) {
+        if (s.kind != StructureKind::k_arc || s.center_x_mm <= 0.0 || s.center_y_mm <= 0.0 ||
+            s.center_z_mm < k_start_pipe_min_z_mm) {
+            continue;
+        }
+        double const dx = -std::sin(s.yaw_rad);
+        double const dy = std::cos(s.yaw_rad);
+        if (std::abs(dy) <= std::abs(dx)) continue;
+        double const h = s.length_mm / 2.0;
+        PipePoint const plus{s.center_x_mm + dx * h, s.center_y_mm + dy * h,
+                             s.center_z_mm + s.slope * h - s.radius_mm};
+        PipePoint const minus{s.center_x_mm - dx * h, s.center_y_mm - dy * h,
+                              s.center_z_mm - s.slope * h - s.radius_mm};
+        if (plus.ride_bottom_mm > minus.ride_bottom_mm) return MidlinePipe{plus, minus};
+        return MidlinePipe{minus, plus};
+    }
+    return std::nullopt;
+}
+
+constexpr double k_pipe_start_along_mm = 5'000.0;
+constexpr double k_pipe_start_lift_mm = 400.0;
 constexpr int k_pipe_tick_cap = 3000;
 
 TEST(SkiTerminalSmokeTest, SkateparkMidlinePipeArrivesNearTheDragOnlyClosedForm) {
     GameMap const& map = skatepark();
+    std::optional<MidlinePipe> const pipe = northEastMidlinePipe(map);
+    ASSERT_TRUE(pipe.has_value());
+    double const run_y = pipe->low.y_mm - pipe->high.y_mm;
+    double const start_y = pipe->high.y_mm + std::copysign(k_pipe_start_along_mm, run_y);
     for (suit::SuitType const suit : k_suits) {
         Stepper stepper{map};
-        PlayerState agent = bodyAt(suit, k_pipe_x_mm, k_pipe_start_y_mm, k_pipe_start_z_mm);
+        PlayerState agent = bodyAt(suit, pipe->high.x_mm, start_y,
+                                   pipe->high.ride_bottom_mm + k_pipe_start_lift_mm);
         PlayerInputState const in = skiInput(k_yaw_along_ny, false);
         std::optional<Vec3<Length>> p0;
         Speed v0 = 0.0 * m / s;
@@ -192,7 +230,7 @@ TEST(SkiTerminalSmokeTest, SkateparkMidlinePipeArrivesNearTheDragOnlyClosedForm)
             } else if (p0 && !agent.live.body.skiing) {
                 skiing_since_p0 = false;
             }
-            if (feetOf(agent).y <= k_pipe_low_end_y_mm * mm) {
+            if (feetOf(agent).y <= pipe->low.y_mm * mm) {
                 arrived = true;
                 break;
             }
