@@ -176,7 +176,6 @@ cc_library(
         "//unbound/game:match_event",
         "//unbound/game:voice_line",
         "//unbound/kinematics:tuning",
-        "//src/unbound/world:score_rules",
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",

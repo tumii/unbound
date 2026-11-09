@@ -426,8 +426,8 @@ struct ScoreRow {
     std::int64_t top_speed_mm_s = 0;
     std::int64_t captures = 0;
     std::int64_t returns = 0;
-    // The mode's own SCORE column (world/score_rules.hpp's scoreFor), computed authoritatively
-    // server-side (or by the local session) from the stats above -- never recomputed here.
+    // The mode's own SCORE column (GameServer::scoreboardScore), computed authoritatively
+    // server-side (or by the local session) -- never recomputed here.
     std::int64_t score = 0;
     // PlayerScore::present (default true): false draws this row grey, below the present rows of
     // its team block and above the total (ui::scoreRowBefore/layoutScoreboard).
