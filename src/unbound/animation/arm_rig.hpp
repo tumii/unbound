@@ -40,6 +40,7 @@ enum class ArmKeyframe : std::uint8_t {
     k_fling_ready,
     k_release_level,
     k_follow_through_level,
+    // ISSUE 26-11-09-03 The flag-carry arm pose is inside the helmet looking level to up
     k_flag_carry,
     k_hold_in_view,
     k_weapon_idle,
