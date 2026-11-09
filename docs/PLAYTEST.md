@@ -1344,11 +1344,16 @@ Build first: `bazel build //...`.
   - Correct: green bowl with bright green grid and brown height lines under a blue sky; the apron around the hill is plain green. Walking or skiing into and out of all six trench mouths (also near their corners) never snags at the threshold; each mouth reads as a slot cut into the hill with brown walls (main tunnel) or the arm's hue (cross tunnels, matching the orb in that quadrant). The cavern is round with a smooth bowl floor and a ragged top, the MERC flag stand at its bottom; the shaft has yellow walls and shows sky. The halfpipe square in the south rides like a skate bowl around a grey podium; the grey wall floats 25 m up in the north. In ffa both spawn strips are offered. Frame rate comparable to `rolling_hills_1600x1600`.
   - Wrong: a stop or bump at any mouth, z-fighting on open ground, a gap where a trench wall meets the hill, structures floating or buried.
   - Over-corrected: tunnel side walls that let a suit climb out through the halfpipe rim into rock.
-  - Known: a sawtooth of small triangles along every trench rim (ISSUE 26-08-03-00); stars over the day sky; tunnels lit like open ground.
+  - Known: stars over the day sky; tunnels lit like open ground.
 - P-MAP-36 Trench mouth corners (`./play --host`, `/force map rabbit_hole`, roam, 3D, any suit): stand outside each of the six trench mouths and look along both side walls.
   - Correct: each side wall runs down to nothing exactly at the mouth corner, flush with the hillside; walking in over a corner does not snag.
   - Wrong: a trench with no walls or no slot at all, a triangular hole between wall and ground at a corner, a wall wedge standing proud of the hillside.
   - Over-corrected: a thin wall strip across the mouth itself.
+- P-MAP-37 Region rims (`./play --host`, 3D, any suit; `/force map rabbit_hole`, then `/force map skatepark`, then `/dev_test_map cave`): fly along every trench rim, the shaft rim, the skatepark canyon rims and stadium walls, and the cave shafts, from above and from inside.
+  - Correct: the ground ends in one clean line on top of each wall; trench corners are square; nothing flickers at a rim while moving.
+  - Wrong: saw teeth or dark triangles along a rim, a ground sheet hanging into a trench at a corner, a hole in the ground next to a rim, sky visible through a seam.
+  - Over-corrected: a strip of ground missing all along a rim (the cut made wider than the wall).
+  - Known: on skatepark's canyon a thin slit or dashed dark band between ceiling and the orange lip (ISSUE 26-08-03-04).
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
