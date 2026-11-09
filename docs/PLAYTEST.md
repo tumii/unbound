@@ -1086,6 +1086,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-FUNNEL-15 Spawn reservations before a joiner's first spawn (unphotographed: needs a networked join): machine A runs `./play --host` on `drop` and picks a spawn (reserved); machines B and C join and stay on the spawn screen without spawning. On B, pick a spot right next to A's reservation, then one next to C's (after C picks).
   - Correct: B's picks next to A's or C's reservation are refused on screen with the spawn veil; B's own marker shows where B picked, in B's colours; C's marker on B's screen is grey "player", not A's name; after B spawns, B's marker shows in B's roster colours.
   - Wrong: B's pick next to A's is accepted and B then spawns somewhere else; C's marker shows A's name.
+- P-FUNNEL-16 MERC spawn zones: `./play --host`, mode `ffa`, `/dev_test_map rolling_hills_1600x1600`, open the spawn screen (M). Not photographed.
+  - Correct: both the north and the south strip draw lit as yours (spawn screen and minimap); a pick in the middle of the map is refused with the outside-zone text; a pick in either strip is accepted and you spawn there. Same in mode `roam`.
+  - Wrong: only one strip lit, or a middle pick accepted.
+  - Over-corrected: in `tdm` a team-1 player can pick inside the team-2 strip.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 
