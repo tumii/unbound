@@ -177,6 +177,17 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# "rabbit_hole": a rolling-hill bowl around a central hill, a W-E tunnel through a cavern with a
+# MERC flag stand, a shaft from the hilltop and two N-S cross tunnels, all opening through sloped
+# trenches. See maps/rabbit_hole_source/gen_rabbit_hole.py.
+genrule(
+    name = "rabbit_hole_fpsmap_gen",
+    srcs = glob(["rabbit_hole_source/**"]),
+    outs = ["rabbit_hole.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location rabbit_hole_source/rabbit_hole.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # "pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
 # corners, and a straight with bowl ends. See maps/pipe_park_source/gen_pipe_park.py.
 genrule(
@@ -354,6 +365,12 @@ filegroup(
 )
 
 filegroup(
+    name = "rabbit_hole_fpsmap",
+    srcs = [":rabbit_hole.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "all",
     srcs = [
         ":arx_novena_ta.fpsmap",
@@ -367,6 +384,7 @@ filegroup(
         ":katabatic_t2.fpsmap",
         ":katabatic_ta.fpsmap",
         ":pipe_park.fpsmap",
+        ":rabbit_hole.fpsmap",
         ":raindance_t1.fpsmap",
         ":raindance_t2.fpsmap",
         ":raindance_ta.fpsmap",
