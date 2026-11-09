@@ -383,6 +383,38 @@ WorkBound layerBound(std::size_t layer_index, LayerSample const& s, bool upward)
     return b;
 }
 
+/// \brief Whether `r` is a footprint region of a bounded layer pair.
+/// \detail True for a k_solid, k_layer_gap region whose base layer is odd, has a layer above it
+///   and is flagged MapLayer::pair_bounded; such a region contributes through layer parity, not
+///   the region pass. On layer 0, an even layer or a top layer the flag is ignored.
+bool isPairFootprint(GameMap const& map, Region const& r) {
+    return r.sign == RegionSign::k_solid && r.extent == RegionExtent::k_layer_gap &&
+           r.base_layer % 2 == 1 && r.base_layer + 1 < map.layers.size() &&
+           map.layers[r.base_layer].pair_bounded;
+}
+
+/// \brief Whether the pair whose ceiling is `ceiling_layer` takes part in layer parity at (x, y).
+/// \detail Always true for a pair that is not bounded; a bounded pair is present only where
+///   (x, y) lies in the shape of one of its footprint regions, found through the per-cell region
+///   index. A point outside the map's extent
+///   is not clamped by the callers: its candidates come from the nearest border cell (as
+///   columnCellIndex clamps) and the unclamped point is tested against their shapes.
+/// \pre `ceiling_layer` < map.layers.size().
+bool pairPresentAt(GameMap const& map, std::size_t ceiling_layer, double x_mm, double y_mm) {
+    if (!map.layers[ceiling_layer].pair_bounded) return true;
+    std::optional<std::size_t> const cell = columnCellIndex(map, x_mm, y_mm);
+    if (!cell.has_value() || map.region_index_offsets.size() <= *cell + 1) return false;
+    for (std::uint32_t index = map.region_index_offsets[*cell];
+         index < map.region_index_offsets[*cell + 1]; ++index) {
+        Region const& r = map.regions[map.region_index_ids[index]];
+        if (r.base_layer == ceiling_layer && isPairFootprint(map, r) &&
+            pointInRegionShape(map, r, x_mm, y_mm)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void buildBaseParity(GameMap const& map, double x_mm, double y_mm,
                      std::vector<LayerSample>& samples, std::vector<WorkInterval>& intervals) {
     std::size_t const n = map.layers.size();
@@ -414,7 +446,8 @@ void buildBaseParity(GameMap const& map, double x_mm, double y_mm,
         if (has_partner) {
             LayerSample const& lo = samples[i];
             LayerSample const& hi = samples[i + 1];
-            if (lo.finite && hi.finite && lo.height_mm < hi.height_mm) {
+            if (lo.finite && hi.finite && lo.height_mm < hi.height_mm &&
+                pairPresentAt(map, i, x_mm, y_mm)) {
                 WorkInterval iv;
                 iv.lo_mm = lo.height_mm;
                 iv.hi_mm = hi.height_mm;
@@ -585,6 +618,7 @@ void solidWorkIntervals(GameMap const& map, double x, double y, std::vector<Laye
             std::uint32_t const region_id = map.region_index_ids[index];
             Region const& r = map.regions[region_id];
             if (!pointInRegionShape(map, r, x, y)) continue;
+            if (isPairFootprint(map, r)) continue;
             ResolvedSpan const span = resolveRegionSpan(map, r, x, y);
             if (!span.valid) continue;
             if (r.sign == RegionSign::k_void) {
@@ -628,7 +662,8 @@ bool pointInLayerParity(GameMap const& map, double x, double y, double z) {
         double const lo = height_at(i);
         if (i + 1 < n) {
             double const hi = height_at(i + 1);
-            if (std::isfinite(lo) && std::isfinite(hi) && lo < hi && z >= lo && z <= hi) {
+            if (std::isfinite(lo) && std::isfinite(hi) && lo < hi && z >= lo && z <= hi &&
+                pairPresentAt(map, i, x, y)) {
                 return true;
             }
         } else if (std::isfinite(lo) && z >= lo) {
