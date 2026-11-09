@@ -462,6 +462,19 @@ cc_test(
     ],
 )
 
+# The baked rabbit_hole map against its generator's map contract, every bullet as a relation.
+cc_test(
+    name = "rabbit_hole_map_test",
+    srcs = ["rabbit_hole_map_test.cc"],
+    data = ["//maps:rabbit_hole_fpsmap"],
+    deps = [
+        ":world",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # DEPRECATED: replaced by map_compile + the checked-in map source. Kept as
 # the reference generator the source was exported from; not in the map pipeline.
 cc_binary(

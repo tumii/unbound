@@ -44,8 +44,9 @@ team; (3) team 1's stand lies inside `zones[0]` and team 2's inside
 `zones[n-1]`; (4) every zone has a linked spawn zone for team 1 and for team 2.
 `slice_valley_source/gen_slice_valley.py` generates the reference map.
 
-Generated maps: `cave`, `cave_stress`, `testbed`, `drop`, `slice_valley` have
-`gen_*.py` scripts beside their source; `tutorial_source/tutorial.json` is
+Generated maps: `cave`, `cave_stress`, `testbed`, `drop`, `slice_valley`,
+`rabbit_hole` have `gen_*.py` scripts beside their source (`rabbit_hole`'s three
+terrain layers coincide everywhere outside its tunnels); `tutorial_source/tutorial.json` is
 edited in the map editor.
 
 ## ter_to_source.py
