@@ -30,11 +30,16 @@ enum class SoundKind : std::uint8_t {
     k_death,       ///< an agent died: placed at the victim, centred when the listener is the victim
     k_kill,        ///< the listener's agent killed another agent (never on a self-kill)
     k_voice_line,  ///< a voice line's recorded sample (SoundEvent::voice_line, voice_placement)
+    k_buckler_block,  ///< a raised buckler absorbed a hit: placed at the buckler, centred for the
+                      ///< wielder (source_id)
+    k_hit_blocked,    ///< the listener's shot was absorbed whole by another agent's buckler: plays
+                      ///< instead of the hit duo
 };
 
 /// \brief Per-cue one-shot volumes, linear [0,1], multiplied into the mix before the master gain.
-/// \detail `hit_local` scales k_hit_local, `hit_confirmed` k_hit_confirmed, k_hit_midair and
-///   k_kill, `hurt` k_hurt, `voice_line` k_voice_line. Every other kind plays at 1.
+/// \detail `hit_local` scales k_hit_local, `hit_confirmed` k_hit_confirmed, k_hit_midair,
+///   k_hit_blocked and k_kill, `hurt` k_hurt, `voice_line` k_voice_line. Every other kind plays
+///   at 1.
 struct SoundKindVolumes {
     float hit_local = 1.0F;
     float hit_confirmed = 1.0F;
@@ -78,18 +83,18 @@ struct TapeState {
 /// \brief One one-shot to play.
 /// \detail `weapon` selects the fire timbre, the explosion payload and the bounce body; producers
 ///   pass k_none where the kind names no weapon. `source_id`: the agent the sound belongs to
-///   (shooter for k_fire, swinger for k_melee_swing, round owner for k_explosion and k_bounce);
-///   nullopt when none (mine cues, feedback, announcer). `source_position` world mm.
-///   `source_velocity` mm/s: the shooter's body velocity for k_fire and k_melee_swing, the
-///   post-bounce velocity for k_bounce, zero otherwise. `intensity` [0,1]: severity for
-///   k_hurt/k_crash, impact strength for k_bounce, ignored for every other kind. `play_at_ns`
-///   steady_clock ns (0 or past = as soon as possible). `tape_epoch_ns` the TapeState::epoch_ns it
-///   was produced under. `reversed`: the cue plays backwards. Set by the producer from the tape it
-///   was produced under (playback at a negative rate); false for every live producer. The mixer
-///   reads this, never the tape rate at push time. `voice_line` and `voice_placement` are read by
-///   k_voice_line only: which sample plays and whether it is placed. For a k_voice_line,
-///   `source_id` is the speaker (nullopt when the producer does not know the speaker's body) and
-///   `source_position`/`source_velocity` the speaker's body at push time.
+///   (shooter for k_fire, swinger for k_melee_swing, round owner for k_explosion and k_bounce, the
+///   wielder for k_buckler_block); nullopt when none (mine cues, feedback, announcer).
+///   `source_position` world mm. `source_velocity` mm/s: the shooter's body velocity for k_fire and
+///   k_melee_swing, the post-bounce velocity for k_bounce, zero otherwise. `intensity` [0,1]:
+///   severity for k_hurt/k_crash, impact strength for k_bounce, ignored for every other kind.
+///   `play_at_ns` steady_clock ns (0 or past = as soon as possible). `tape_epoch_ns` the
+///   TapeState::epoch_ns it was produced under. `reversed`: the cue plays backwards. Set by the
+///   producer from the tape it was produced under (playback at a negative rate); false for every
+///   live producer. The mixer reads this, never the tape rate at push time. `voice_line` and
+///   `voice_placement` are read by k_voice_line only: which sample plays and whether it is placed.
+///   For a k_voice_line, `source_id` is the speaker (nullopt when the producer does not know the
+///   speaker's body) and `source_position`/`source_velocity` the speaker's body at push time.
 struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;

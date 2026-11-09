@@ -23,7 +23,7 @@ constexpr std::array k_all_kinds{
     SoundKind::k_hit_local,    SoundKind::k_hit_confirmed, SoundKind::k_hurt,
     SoundKind::k_crash,        SoundKind::k_flag_grab,     SoundKind::k_flag_drop,
     SoundKind::k_flag_capture, SoundKind::k_hit_midair,    SoundKind::k_death,
-    SoundKind::k_kill,
+    SoundKind::k_kill,         SoundKind::k_buckler_block, SoundKind::k_hit_blocked,
 };
 
 std::vector<WeaponType> allWeapons() {
@@ -414,6 +414,59 @@ TEST(CueRecipeTest, MineTonesMissEveryFireRecipe) {
     }
 }
 
+TEST(CueRecipeTest, BucklerBlockIsOneRecipeForEveryWeaponIntensityAndOrigin) {
+    SynthRecipe const block = cueRecipe(cue(SoundKind::k_buckler_block));
+    for (WeaponType const w : allWeapons()) {
+        for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+            for (double const intensity : {0.0, 1.0}) {
+                EXPECT_EQ(cueRecipe(cue(SoundKind::k_buckler_block, w, origin, intensity)), block)
+                    << static_cast<int>(w) << "/" << static_cast<int>(origin) << "/" << intensity;
+            }
+        }
+    }
+}
+
+TEST(CueRecipeTest, BucklerBlockDiffersFromEveryOtherKind) {
+    SynthRecipe const block = cueRecipe(cue(SoundKind::k_buckler_block));
+    for (SoundKind const kind : k_all_kinds) {
+        if (kind == SoundKind::k_buckler_block) continue;
+        for (WeaponType const w : allWeapons()) {
+            for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+                for (double const intensity : {0.0, 1.0}) {
+                    EXPECT_NE(cueRecipe(cue(kind, w, origin, intensity)), block)
+                        << static_cast<int>(kind) << "/" << static_cast<int>(w) << "/"
+                        << static_cast<int>(origin) << "/" << intensity;
+                }
+            }
+        }
+    }
+}
+
+TEST(CueRecipeTest, BucklerBlockFallsAndIsShort) {
+    SoundEvent const e = cue(SoundKind::k_buckler_block);
+    SynthRecipe const block = cueRecipe(e);
+    ASSERT_GE(block.layers.size(), 1u);
+    ASSERT_LE(block.layers.size(), k_max_synth_layers);
+    bool falling = false;
+    for (SynthLayer const& layer : block.layers) falling = falling || layer.end_hz < layer.start_hz;
+    EXPECT_TRUE(falling);
+    EXPECT_LE(cueDurationNs(e), 400'000'000);
+}
+
+TEST(CueRecipeTest, HitBlockedIsAnOctaveBelowTheConfirmationAndShorter) {
+    SoundEvent const e = cue(SoundKind::k_hit_blocked);
+    SynthRecipe const blocked = cueRecipe(e);
+    ASSERT_GE(blocked.layers.size(), 1u);
+    ASSERT_LE(blocked.layers.size(), k_max_synth_layers);
+    for (SoundKind const other : {SoundKind::k_hit_local, SoundKind::k_hit_confirmed,
+                                  SoundKind::k_hit_midair, SoundKind::k_kill}) {
+        EXPECT_NE(cueRecipe(cue(other)), blocked) << static_cast<int>(other);
+    }
+    SoundEvent const confirmed = cue(SoundKind::k_hit_confirmed);
+    EXPECT_DOUBLE_EQ(blocked.nominal_hz, 0.5 * cueRecipe(confirmed).nominal_hz);
+    EXPECT_LT(cueDurationNs(e), cueDurationNs(confirmed));
+}
+
 // ---- isPositional ---------------------------------------------------------------
 
 TEST(IsPositionalTest, FeedbackAndAnnouncerAreNeverPlaced) {
@@ -436,6 +489,24 @@ TEST(IsPositionalTest, OwnFireAndSwingAreCentredAnothersArePlaced) {
         EXPECT_TRUE(isPositional(e, 8));
         EXPECT_TRUE(isPositional(e, std::nullopt));
     }
+}
+
+TEST(IsPositionalTest, ABlockIsCentredForTheWielderAndPlacedForEveryoneElse) {
+    SoundEvent e = cue(SoundKind::k_buckler_block);
+    e.source_id = 7;
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_TRUE(isPositional(e, 8));
+    EXPECT_TRUE(isPositional(e, std::nullopt));
+}
+
+TEST(IsPositionalTest, HitBlockedIsNeverPlaced) {
+    SoundEvent e = cue(SoundKind::k_hit_blocked);
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_FALSE(isPositional(e, std::nullopt));
+    e.source_id = 9;
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_FALSE(isPositional(e, 9));
+    EXPECT_FALSE(isPositional(e, std::nullopt));
 }
 
 TEST(IsPositionalTest, OwnExplosionAndBounceArePlaced) {
@@ -498,6 +569,8 @@ TEST(VoiceClassTest, EachKindHasItsClass) {
     EXPECT_EQ(voiceClass(SoundKind::k_flag_capture), VoiceClass::k_announcer);
     EXPECT_EQ(voiceClass(SoundKind::k_death), VoiceClass::k_alert);
     EXPECT_EQ(voiceClass(SoundKind::k_kill), VoiceClass::k_feedback);
+    EXPECT_EQ(voiceClass(SoundKind::k_buckler_block), VoiceClass::k_impact);
+    EXPECT_EQ(voiceClass(SoundKind::k_hit_blocked), VoiceClass::k_feedback);
 }
 
 TEST(HasFlybyTest, FollowsTheProjectileType) {
