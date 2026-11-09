@@ -608,8 +608,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     MeleeTick const melee =
         takeMelee(prev, input, held, slots.current, now, authored, &late_energy_spent, &new_energy);
-    // ISSUE 26-11-07-02 Buckler: a throw under a raised buckler and the late-commit drain are
-    // untested
+    // ISSUE 26-11-07-02 Buckler: the late-commit drain is untested
     if (melee.deployed && melee.deployed_at.has_value() &&
         prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] ==
             weapon::WeaponType::k_buckler) {
