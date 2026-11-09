@@ -1,23 +1,117 @@
 #include "tools/scene_viewer/scene_fixtures.hpp"
 
+#include <algorithm>
 #include <set>
 #include <utility>
 
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/ui/shootout_line.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/match_phase.hpp"
 
 namespace unbound::tools {
 
-std::vector<ScoreRow> sceneScoreRows(WorldState const& world) {
+std::string sceneAgentName(SceneScript const& script, PlayerState const& agent) {
+    std::uint64_t const id = agent.spawn.agent_id;
+    if (id < script.agents.size() && script.agents[id].name.has_value()) {
+        return *script.agents[id].name;
+    }
+    return std::string(botDisplayName(agent.spawn.suit_type));
+}
+
+MatchEventData sceneMatchEvent(SceneMatchBanner banner, std::uint8_t ego_team) {
+    constexpr std::uint64_t k_ego = 0;
+    constexpr std::uint64_t k_rival = 1;
+    std::uint8_t const other = ego_team == 1 ? 2 : 1;
+    MatchEventData event;
+    event.round_index = k_scene_match_round_index;
+    auto const set = [&event](MatchEventKind kind, std::uint64_t subject, std::uint64_t other_agent,
+                              std::uint8_t winner) {
+        event.kind = kind;
+        event.subject_agent = subject;
+        event.other_agent = other_agent;
+        event.winner_team = winner;
+    };
+    switch (banner) {
+        case SceneMatchBanner::k_round_start:
+            set(MatchEventKind::k_round_start, k_ego, k_rival, 0);
+            break;
+        case SceneMatchBanner::k_round_won:
+            set(MatchEventKind::k_round_end, k_ego, 0, ego_team);
+            break;
+        case SceneMatchBanner::k_round_lost:
+            set(MatchEventKind::k_round_end, k_rival, 0, other);
+            break;
+        case SceneMatchBanner::k_round_draw:
+            set(MatchEventKind::k_round_end, 0, 0, 0);
+            break;
+        case SceneMatchBanner::k_match_won:
+            set(MatchEventKind::k_match_end, k_ego, 0, ego_team);
+            break;
+        case SceneMatchBanner::k_match_lost:
+            set(MatchEventKind::k_match_end, k_rival, 0, other);
+            break;
+        case SceneMatchBanner::k_up_next:
+            set(MatchEventKind::k_up_next, k_ego, 0, ego_team);
+            break;
+        case SceneMatchBanner::k_eliminated:
+            set(MatchEventKind::k_elimination, k_ego, k_rival, 0);
+            break;
+        case SceneMatchBanner::k_opponent_down:
+            set(MatchEventKind::k_elimination, k_rival, k_ego, 0);
+            break;
+        case SceneMatchBanner::k_overtime:
+            set(MatchEventKind::k_overtime, 0, 0, 0);
+            break;
+        case SceneMatchBanner::k_go:
+            set(MatchEventKind::k_countdown, 0, 0, 0);
+            break;
+    }
+    return event;
+}
+
+MatchViewState sceneMatchView(SceneScript const& script, WorldState const& world) {
+    MatchViewState match;
+    ModeRules const rules = rulesFor(script.match_mode);
+    match.mode = script.match_mode;
+    match.phase = script.match_phase;
+    match.round_based = rules.life == LifeKind::k_round_based;
+    match.team_count = rules.team_count;
+    match.phase_remaining_ns = k_scene_match_remaining_ns;
+    match.round_index = k_scene_match_round_index;
+    if (match.team_count >= 1) match.team_scores[1] = 1;
+    match.local_agent_id = 0;
+    match.local_team = static_cast<std::uint8_t>(script.agents[0].team);
+    if (match.mode == ModeKind::k_shootout && match.phase != MatchPhase::k_warmup) {
+        for (std::uint8_t team = 1; team <= 2; ++team) {
+            std::vector<std::uint64_t>& line = match.shootout_lines[team];
+            for (PlayerState const& agent : world.agents) {
+                if (agent.spawn.team_id == team) line.push_back(agent.spawn.agent_id);
+            }
+            std::sort(line.begin(), line.end());
+        }
+    }
+    if (script.match_banner.has_value()) {
+        match.events.push_back(MatchEventTag{
+            .event = sceneMatchEvent(*script.match_banner, match.local_team), .received_at_ns = 0});
+    }
+    return match;
+}
+
+std::vector<ScoreRow> sceneScoreRows(
+    SceneScript const& script, WorldState const& world,
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines) {
     std::vector<ScoreRow> rows;
     std::set<std::uint8_t> teams;
     for (PlayerState const& agent : world.agents) {
         ScoreRow row;
-        row.name = std::string(botDisplayName(agent.spawn.suit_type));
+        row.name = sceneAgentName(script, agent);
         row.team_id = agent.spawn.team_id;
         row.score = static_cast<std::int64_t>(agent.spawn.agent_id);
+        row.line_position =
+            ui::shootoutLinePosition(shootout_lines, agent.spawn.team_id, agent.spawn.agent_id);
         rows.push_back(std::move(row));
         teams.insert(agent.spawn.team_id);
     }
@@ -29,6 +123,10 @@ std::vector<ScoreRow> sceneScoreRows(WorldState const& world) {
         rows.push_back(std::move(row));
     }
     return rows;
+}
+
+std::vector<ScoreRow> sceneScoreRows(WorldState const& world) {
+    return sceneScoreRows(SceneScript{}, world, {});
 }
 
 DeathPromptView sceneDeathPrompt(SceneDeathPrompt const& prompt, bool blink,
