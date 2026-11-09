@@ -393,6 +393,7 @@ bool isPairFootprint(GameMap const& map, Region const& r) {
            map.layers[r.base_layer].pair_bounded;
 }
 
+// ISSUE 26-11-10-00 Bounded layer pair: comment and test leftovers
 /// \brief Whether the pair whose ceiling is `ceiling_layer` takes part in layer parity at (x, y).
 /// \detail Always true for a pair that is not bounded; a bounded pair is present only where
 ///   (x, y) lies in the shape of one of its footprint regions, found through the per-cell region

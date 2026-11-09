@@ -44,3 +44,8 @@ Update checklist: STATUS touched (Rendering 3D conventions); MAP touched (render
 Skatepark rebuilt at 536 m x 664 m with lower relief and a canyon from border to border; the generator reproduces the checked-in outputs byte for byte. One round of comment and docstring fixes (the canyon's maximum extent and the way-wall clearance now in the map contract; script e re-traced); critic mergeable after a second batch.
 MERGED 3c7b02a, 654 unit + 2 smoke.
 Update checklist: PLAYTEST touched (P-MOV-14, P-MOV-21, P-MOV-20, P-MAP-20, P-MAP-21, P-REN-20 coordinates; new P-MAP-40); issues touched (nit 26-10-11-16 trimmed, low 26-10-31-07 spawn updated, low 26-10-21-11 and 26-10-28-04 marked old-map numbers, new low 26-11-09-14 with its link in `gen_skatepark.py`); STATUS unchanged (names no skatepark layout); KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### layer-pair-bounded
+A ceiling layer flagged `pair_bounded` makes its slab exist only inside its `k_solid` `k_layer_gap` footprint regions; one byte per layer in `.fpsmap`, kernel hash unchanged. Two rounds: round 1 fixed a hole the plan's own sketch carried (the flag was honoured on layer 0 and even layers) and added two header sentences; round 2 corrected one of those sentences (outside the extent, footprints come from the nearest border cell and the unclamped point is tested against them).
+MERGED ecd9b42, 656 unit + 2 smoke.
+Update checklist: STATUS touched (Simulation core: bounded pair); STATUS version block unchanged (`.fpsmap` stays "rebake all"); issues: new nit 26-11-10-00; PLAYTEST, KEYS unchanged (no visible or bound change); MAP unchanged (no header added or moved); plan deleted; worktree removed.
