@@ -439,6 +439,28 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "match_hud_view_test",
+    srcs = ["match_hud_view_test.cc"],
+    deps = [
+        ":match_hud_view",
+        "//src/unbound/render:api",
+        "//src/unbound/render:visuals",
+        "//src/unbound/rules:slice_wars",
+        "//src/unbound/ui:shootout_line",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_event",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # unbound/game/loadout_stats.hpp's
 # readout.
 cc_library(
