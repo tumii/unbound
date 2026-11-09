@@ -99,6 +99,15 @@ void observeAgentPositions(std::vector<PlayerState> const& agents,
                                                        SoundOrigin origin, std::int64_t now_ns,
                                                        std::int64_t epoch_ns);
 
+/// \brief One k_buckler_block per wielder of `blocks`: for each BucklerBlockEvent whose
+///   target_agent no earlier element of `blocks` has, origin `origin`, weapon k_none, source_id
+///   the target_agent, source_position toSoundVec3(the event's position), source_velocity
+///   ownerVelocity(agents, target_agent), play_at now_ns, epoch `epoch_ns`; in order of first
+///   appearance. Empty in, empty out. Pure.
+[[nodiscard]] std::vector<SoundEvent> bucklerBlockSounds(
+    std::vector<BucklerBlockEvent> const& blocks, std::vector<PlayerState> const& agents,
+    SoundOrigin origin, std::int64_t now_ns, std::int64_t epoch_ns);
+
 /// \brief The body velocity (mm/s) of agent `owner` in `agents`; zero when absent.
 [[nodiscard]] SoundVec3 ownerVelocity(std::vector<PlayerState> const& agents, std::uint64_t owner);
 
@@ -127,8 +136,9 @@ class ShotCueFilter {
 ///   source rules); one k_explosion per ExplosionEvent whose projectile_id is not in
 ///   `scheduled_explosions` (an id found there is erased and yields nothing: the look-ahead
 ///   already queued it; source_id owner, zero velocity); one k_bounce per BounceEvent (source_id
-///   owner, position and velocity the event's, intensity bounceIntensity). Order: fires, swings,
-///   explosions, bounces.
+///   owner, position and velocity the event's, intensity bounceIntensity); then
+///   bucklerBlockSounds(events.buckler_blocks, agents, k_local, now_ns, epoch_ns). Order: fires,
+///   swings, explosions, bounces, blocks.
 /// \pre scheduled_explosions is non-null.
 [[nodiscard]] std::vector<SoundEvent> authoritativeEventSounds(
     WorldStepEvents const& events, std::vector<PlayerState> const& agents, std::int64_t now_ns,
@@ -231,7 +241,7 @@ class LedExplosions {
 /// \brief A feedback one-shot of `kind` at play_at_ns: origin k_local, no source_id, zero
 ///   position and velocity, the given epoch. A joined client calls it with k_hit_local when
 ///   PredictedTick::local_hit. Pure.
-/// \pre kind is k_hit_local, k_hit_confirmed or k_hit_midair.
+/// \pre kind is k_hit_local, k_hit_confirmed, k_hit_midair or k_hit_blocked.
 [[nodiscard]] SoundEvent hitSoundEvent(SoundKind kind, std::int64_t play_at_ns,
                                        std::int64_t epoch_ns);
 
@@ -241,9 +251,11 @@ class LedExplosions {
 [[nodiscard]] SoundEvent hitConfirmSoundEvent(HitConfirmData const& confirm,
                                               std::int64_t play_at_ns, std::int64_t epoch_ns);
 
-/// \brief The authoritative duo (local detection and confirmation are the same fact here): when
+/// \brief The authoritative feedback of the local agent's shots this tick: when
 ///   hitConfirmFor(events, local_agent) is set, {hitSoundEvent(k_hit_local, now_ns, epoch_ns),
-///   hitConfirmSoundEvent(that confirmation, now_ns, epoch_ns)}; empty otherwise. Pure.
+///   hitConfirmSoundEvent(that confirmation, now_ns, epoch_ns)} (local detection and confirmation
+///   are the same fact here); otherwise, when blockedHitFor(events, local_agent) is set,
+///   {hitSoundEvent(k_hit_blocked, now_ns, epoch_ns)}; empty otherwise. Pure.
 [[nodiscard]] std::vector<SoundEvent> authoritativeHitSounds(WorldStepEvents const& events,
                                                              std::uint64_t local_agent,
                                                              std::int64_t now_ns,

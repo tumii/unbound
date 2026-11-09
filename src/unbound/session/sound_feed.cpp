@@ -183,6 +183,25 @@ std::vector<SoundEvent> meleeSwingSounds(std::vector<MeleeSwingEvent> const& swi
     return out;
 }
 
+std::vector<SoundEvent> bucklerBlockSounds(std::vector<BucklerBlockEvent> const& blocks,
+                                           std::vector<PlayerState> const& agents,
+                                           SoundOrigin origin, std::int64_t now_ns,
+                                           std::int64_t epoch_ns) {
+    std::vector<SoundEvent> out;
+    std::unordered_set<std::uint64_t> wielders;
+    for (BucklerBlockEvent const& block : blocks) {
+        if (!wielders.insert(block.target_agent).second) continue;
+        out.push_back(SoundEvent{.kind = SoundKind::k_buckler_block,
+                                 .origin = origin,
+                                 .source_id = block.target_agent,
+                                 .source_position = toSoundVec3(block.position),
+                                 .source_velocity = ownerVelocity(agents, block.target_agent),
+                                 .play_at_ns = now_ns,
+                                 .tape_epoch_ns = epoch_ns});
+    }
+    return out;
+}
+
 void LedExplosions::lead(std::uint64_t projectile_id, SoundVec3 const& position,
                          std::int64_t now_ns) {
     m_leads[projectile_id] = Lead{position, now_ns};
@@ -261,6 +280,9 @@ std::vector<SoundEvent> authoritativeEventSounds(
     std::vector<SoundEvent> const bounces =
         bounceSoundEvents(events.bounces, SoundOrigin::k_local, now_ns, epoch_ns);
     out.insert(out.end(), bounces.begin(), bounces.end());
+    std::vector<SoundEvent> const blocks =
+        bucklerBlockSounds(events.buckler_blocks, agents, SoundOrigin::k_local, now_ns, epoch_ns);
+    out.insert(out.end(), blocks.begin(), blocks.end());
     return out;
 }
 
@@ -466,7 +488,12 @@ std::vector<SoundEvent> authoritativeHitSounds(WorldStepEvents const& events,
                                                std::uint64_t local_agent, std::int64_t now_ns,
                                                std::int64_t epoch_ns) {
     std::optional<HitConfirmData> const confirm = hitConfirmFor(events, local_agent);
-    if (!confirm) return {};
+    if (!confirm) {
+        if (blockedHitFor(events, local_agent)) {
+            return {hitSoundEvent(SoundKind::k_hit_blocked, now_ns, epoch_ns)};
+        }
+        return {};
+    }
     return {hitSoundEvent(SoundKind::k_hit_local, now_ns, epoch_ns),
             hitConfirmSoundEvent(*confirm, now_ns, epoch_ns)};
 }
