@@ -492,9 +492,40 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
             cy /= static_cast<double>(piece.size());
             if (insideAnyClip(clips, cx, cy)) continue;
 
+            Piece full;
+            full.reserve(piece.size());
+            for (std::size_t i = 0; i < piece.size(); ++i) {
+                XY const& u = piece[i];
+                XY const& w = piece[(i + 1) % piece.size()];
+                full.push_back(u);
+                double const edge_len = std::hypot(w.x - u.x, w.y - u.y);
+                if (edge_len <= k_clip_snap_mm) continue;
+                std::vector<std::pair<double, XY>> on_edge;
+                for (SegRef const& ref : segs) {
+                    for (std::size_t e = 0; e < 2; ++e) {
+                        XY const q = loopXY(clips[ref.clip], ref.seg + e);
+                        double const along =
+                            ((q.x - u.x) * (w.x - u.x) + (q.y - u.y) * (w.y - u.y)) / edge_len;
+                        if (along <= k_clip_snap_mm || along >= edge_len - k_clip_snap_mm) continue;
+                        if (std::abs(cross2d(u, w, q)) / edge_len > k_clip_snap_mm) continue;
+                        on_edge.emplace_back(along, q);
+                    }
+                }
+                std::sort(on_edge.begin(), on_edge.end(),
+                          [](std::pair<double, XY> const& l, std::pair<double, XY> const& r) {
+                              return l.first < r.first;
+                          });
+                double last_along = -1.0;
+                for (std::pair<double, XY> const& entry : on_edge) {
+                    if (entry.first - last_along <= k_clip_snap_mm) continue;
+                    full.push_back(entry.second);
+                    last_along = entry.first;
+                }
+            }
+
             std::vector<TerrainVertex> poly;
-            poly.reserve(piece.size());
-            for (XY const& p : piece) {
+            poly.reserve(full.size());
+            for (XY const& p : full) {
                 bool done = false;
                 for (std::size_t k = 0; k < 3 && !done; ++k) {
                     if (std::hypot(p.x - tp[k].x, p.y - tp[k].y) <= k_clip_snap_mm) {

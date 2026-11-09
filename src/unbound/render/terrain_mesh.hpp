@@ -117,9 +117,11 @@ struct TerrainChunk {
 ///     runs along a lattice line is drawn whole.
 ///   - In a cell a loop segment touches, every vertex is one of: a lattice vertex of the cell,
 ///     unchanged; a loop vertex, at the loop vertex's x and y with the layer's `layerSurfaceAt`
-///     height and normal there (the height the region wall's rim has at that vertex); or a point
-///     on one of the cell's two terrain triangles (the diagonal `terrainSquareSplit45` picks from
-///     the stored heights), carrying that triangle's linearly interpolated height and
+///     height and normal there (the height the region wall's rim has at that vertex): every loop
+///     vertex where the cut turns, and every loop vertex lying on an edge of a drawn part (within
+///     1e-4 mm of it), so the terrain's cut edge has a vertex where the wall's rim has one; or a
+///     point on one of the cell's two terrain triangles (the diagonal `terrainSquareSplit45` picks
+///     from the stored heights), carrying that triangle's linearly interpolated height and
 ///     renormalised normal. A vertex on a lattice edge therefore lies on the straight edge
 ///     between the two lattice vertices.
 ///   Chunk bounds cover every emitted vertex. Pure.
