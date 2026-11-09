@@ -16,6 +16,7 @@
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound::render {
@@ -32,17 +33,13 @@ void drawHitMarker(float center_x, float center_y, ImU32 color) {
     float const inner = k_hitmarker_gap_px;
     float const outer = k_hitmarker_gap_px + k_hitmarker_arm_px;
     draw_list->AddLine(ImVec2(center_x - outer, center_y - outer),
-                       ImVec2(center_x - inner, center_y - inner), k_hitmarker_color,
-                       k_hitmarker_thickness_px);
+                       ImVec2(center_x - inner, center_y - inner), color, k_hitmarker_thickness_px);
     draw_list->AddLine(ImVec2(center_x + inner, center_y + inner),
-                       ImVec2(center_x + outer, center_y + outer), k_hitmarker_color,
-                       k_hitmarker_thickness_px);
+                       ImVec2(center_x + outer, center_y + outer), color, k_hitmarker_thickness_px);
     draw_list->AddLine(ImVec2(center_x - outer, center_y + outer),
-                       ImVec2(center_x - inner, center_y + inner), k_hitmarker_color,
-                       k_hitmarker_thickness_px);
+                       ImVec2(center_x - inner, center_y + inner), color, k_hitmarker_thickness_px);
     draw_list->AddLine(ImVec2(center_x + inner, center_y - inner),
-                       ImVec2(center_x + outer, center_y - outer), k_hitmarker_color,
-                       k_hitmarker_thickness_px);
+                       ImVec2(center_x + outer, center_y - outer), color, k_hitmarker_thickness_px);
 }
 
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
