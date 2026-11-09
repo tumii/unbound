@@ -2,23 +2,34 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/shootout_line.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_event.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/profile/profile_data.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound::tools {
@@ -55,6 +66,302 @@ TEST(SceneScoreRowsTest, OnePresentRowPerAgentThenOneAbsentRowPerTeam) {
     EXPECT_EQ(rows[3].team_id, 1);
     EXPECT_FALSE(rows[4].present);
     EXPECT_EQ(rows[4].team_id, 2);
+}
+
+// -- staged match ---------------------------------------------------------------------------
+
+// The parsed script of `args` (after `--out`) and its world on the flat floor.
+struct ParsedScene {
+    SceneScript script;
+    WorldState world;
+};
+
+ParsedScene parsedScene(std::vector<std::string_view> args) {
+    args.insert(args.begin(), {"--out", "/tmp/s"});
+    auto const result = parseSceneArgs(args);
+    if (auto const* error = std::get_if<std::string>(&result)) {
+        ADD_FAILURE() << *error;
+        return {};
+    }
+    SceneScript const script = std::get<SceneScript>(result);
+    return {script, buildSceneSetup(script, flatFloor(), GameConfig{}).world};
+}
+
+// Ego on team 1, then agents on teams 2, 1, 0, 3, 2, 1 (ids 1..6), each its own column.
+std::vector<std::string_view> mixedTeams() {
+    return {"--ego-team", "1",
+            "--agent",    "team=2,x=2000,y=0",
+            "--agent",    "team=1,x=4000,y=0",
+            "--agent",    "team=0,x=6000,y=0",
+            "--agent",    "team=3,x=0,y=2000",
+            "--agent",    "team=2,x=2000,y=2000",
+            "--agent",    "team=1,x=4000,y=2000"};
+}
+
+ParsedScene mixedScene(std::vector<std::string_view> match_args) {
+    std::vector<std::string_view> args = mixedTeams();
+    args.insert(args.end(), match_args.begin(), match_args.end());
+    return parsedScene(args);
+}
+
+std::vector<std::uint64_t> idsOnTeam(WorldState const& world, std::uint8_t team) {
+    std::vector<std::uint64_t> ids;
+    for (PlayerState const& agent : world.agents) {
+        if (agent.spawn.team_id == team) ids.push_back(agent.spawn.agent_id);
+    }
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
+TEST(SceneAgentNameTest, ANamedAgentReadsItsScriptName) {
+    ParsedScene const scene =
+        parsedScene({"--name", "Ego Name", "--agent", "team=2,x=2000,y=0,name=Rival_Name"});
+    ASSERT_EQ(scene.world.agents.size(), 2u);
+    for (PlayerState const& agent : scene.world.agents) {
+        std::string const expected = agent.spawn.agent_id == 0 ? "Ego Name" : "Rival_Name";
+        EXPECT_EQ(sceneAgentName(scene.script, agent), expected);
+    }
+}
+
+TEST(SceneAgentNameTest, AnUnnamedAgentReadsItsSuitsBotName) {
+    ParsedScene const scene = parsedScene({"--agent", "team=2,x=2000,y=0,suit=heavy"});
+    ASSERT_EQ(scene.world.agents.size(), 2u);
+    for (PlayerState const& agent : scene.world.agents) {
+        EXPECT_EQ(sceneAgentName(scene.script, agent),
+                  std::string(botDisplayName(agent.spawn.suit_type)));
+    }
+}
+
+TEST(SceneAgentNameTest, AnIdBeyondTheScriptReadsItsSuitsBotName) {
+    ParsedScene const scene = parsedScene({"--name", "Ego"});
+    PlayerState stranger;
+    stranger.spawn.agent_id = scene.script.agents.size() + 3;
+    stranger.spawn.suit_type = suit::SuitType::k_medium;
+    EXPECT_EQ(sceneAgentName(scene.script, stranger),
+              std::string(botDisplayName(suit::SuitType::k_medium)));
+}
+
+struct EventTuple {
+    MatchEventKind kind;
+    std::uint64_t subject;
+    std::uint64_t other_agent;
+    std::uint8_t winner;
+};
+
+std::vector<std::pair<SceneMatchBanner, EventTuple>> documentedEvents(std::uint8_t own) {
+    std::uint8_t const other = own == 1 ? 2 : 1;
+    return {
+        {SceneMatchBanner::k_round_start, {MatchEventKind::k_round_start, 0, 1, 0}},
+        {SceneMatchBanner::k_round_won, {MatchEventKind::k_round_end, 0, 0, own}},
+        {SceneMatchBanner::k_round_lost, {MatchEventKind::k_round_end, 1, 0, other}},
+        {SceneMatchBanner::k_round_draw, {MatchEventKind::k_round_end, 0, 0, 0}},
+        {SceneMatchBanner::k_match_won, {MatchEventKind::k_match_end, 0, 0, own}},
+        {SceneMatchBanner::k_match_lost, {MatchEventKind::k_match_end, 1, 0, other}},
+        {SceneMatchBanner::k_up_next, {MatchEventKind::k_up_next, 0, 0, own}},
+        {SceneMatchBanner::k_eliminated, {MatchEventKind::k_elimination, 0, 1, 0}},
+        {SceneMatchBanner::k_opponent_down, {MatchEventKind::k_elimination, 1, 0, 0}},
+        {SceneMatchBanner::k_overtime, {MatchEventKind::k_overtime, 0, 0, 0}},
+        {SceneMatchBanner::k_go, {MatchEventKind::k_countdown, 0, 0, 0}},
+    };
+}
+
+TEST(SceneMatchEventTest, EachTokenGivesItsDocumentedEventForEgoTeamsOneAndTwo) {
+    for (std::uint8_t const own : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::vector<std::pair<SceneMatchBanner, EventTuple>> const table = documentedEvents(own);
+        ASSERT_EQ(table.size(), 11u);
+        for (auto const& [banner, tuple] : table) {
+            SCOPED_TRACE(testing::Message()
+                         << "team " << int{own} << " token " << static_cast<int>(banner));
+            MatchEventData const event = sceneMatchEvent(banner, own);
+            EXPECT_EQ(event.kind, tuple.kind);
+            EXPECT_EQ(event.subject_agent, tuple.subject);
+            EXPECT_EQ(event.other_agent, tuple.other_agent);
+            EXPECT_EQ(event.winner_team, tuple.winner);
+            EXPECT_EQ(event.round_index, k_scene_match_round_index);
+            EXPECT_EQ(event.detail, 0);
+            EXPECT_EQ(event.value, 0);
+        }
+    }
+}
+
+TEST(SceneMatchEventTest, TheLostTokensFlipToTheOtherTeam) {
+    EXPECT_EQ(sceneMatchEvent(SceneMatchBanner::k_round_lost, 1).winner_team, 2);
+    EXPECT_EQ(sceneMatchEvent(SceneMatchBanner::k_round_lost, 2).winner_team, 1);
+    EXPECT_EQ(sceneMatchEvent(SceneMatchBanner::k_match_lost, 1).winner_team, 2);
+    EXPECT_EQ(sceneMatchEvent(SceneMatchBanner::k_match_lost, 2).winner_team, 1);
+}
+
+TEST(SceneMatchEventTest, EveryTokenShowsTheEgoOnANumberedTeamABanner) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        for (auto const& [banner, tuple] : documentedEvents(team)) {
+            SCOPED_TRACE(testing::Message()
+                         << "team " << int{team} << " token " << static_cast<int>(banner));
+            EXPECT_NE(matchBannerFor(sceneMatchEvent(banner, team), {0, team}).kind,
+                      MatchBannerKind::k_none);
+        }
+    }
+}
+
+TEST(SceneMatchViewTest, RoundBasedAndTeamCountFollowTheModesRules) {
+    for (ModeKind const mode : k_all_mode_kinds) {
+        std::string const name(modeName(mode));
+        SCOPED_TRACE(name);
+        ParsedScene const scene = mixedScene({"--match", "--match-mode", name});
+        MatchViewState const match = sceneMatchView(scene.script, scene.world);
+        EXPECT_EQ(match.mode, mode);
+        EXPECT_EQ(match.round_based, rulesFor(mode).life == LifeKind::k_round_based);
+        EXPECT_EQ(match.team_count, rulesFor(mode).team_count);
+    }
+}
+
+TEST(SceneMatchViewTest, TheStagedClockScoresAndViewerAreTheDocumentedOnes) {
+    for (ModeKind const mode : {ModeKind::k_tdm, ModeKind::k_ffa}) {
+        SCOPED_TRACE(std::string(modeName(mode)));
+        ParsedScene const scene =
+            mixedScene({"--match", "--match-mode", modeName(mode), "--match-phase", "warmup"});
+        MatchViewState const match = sceneMatchView(scene.script, scene.world);
+        EXPECT_EQ(match.phase, MatchPhase::k_warmup);
+        EXPECT_EQ(match.phase_remaining_ns, k_scene_match_remaining_ns);
+        EXPECT_EQ(match.round_index, k_scene_match_round_index);
+        for (std::size_t team = 0; team < match.team_scores.size(); ++team) {
+            std::int64_t const expected = team == 1 && match.team_count >= 1 ? 1 : 0;
+            EXPECT_EQ(match.team_scores[team], expected) << team;
+        }
+        EXPECT_EQ(match.local_agent_id, 0u);
+        EXPECT_EQ(match.local_team, scene.script.agents[0].team);
+    }
+}
+
+TEST(SceneMatchViewTest, ShootoutOutsideWarmupLinesUpTeamsOneAndTwoByAscendingId) {
+    for (std::string_view const phase : {"live", "intermission"}) {
+        SCOPED_TRACE(phase);
+        ParsedScene const scene =
+            mixedScene({"--match", "--match-mode", "shootout", "--match-phase", phase});
+        MatchViewState const match = sceneMatchView(scene.script, scene.world);
+        std::vector<std::uint64_t> const team1 = idsOnTeam(scene.world, 1);
+        ASSERT_FALSE(team1.empty());
+        EXPECT_EQ(team1.front(), 0u);  // the ego is in its line
+        EXPECT_EQ(match.shootout_lines[1], team1);
+        EXPECT_EQ(match.shootout_lines[2], idsOnTeam(scene.world, 2));
+        EXPECT_FALSE(match.shootout_lines[2].empty());
+    }
+}
+
+TEST(SceneMatchViewTest, AgentsOnTeamZeroOrThreeAreInNoLine) {
+    ParsedScene const scene =
+        mixedScene({"--match", "--match-mode", "shootout", "--match-phase", "live"});
+    MatchViewState const match = sceneMatchView(scene.script, scene.world);
+    EXPECT_TRUE(match.shootout_lines[0].empty());
+    EXPECT_TRUE(match.shootout_lines[3].empty());
+    EXPECT_TRUE(match.shootout_lines[4].empty());
+    for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{3}}) {
+        for (std::uint64_t const id : idsOnTeam(scene.world, team)) {
+            for (auto const& line : match.shootout_lines) {
+                EXPECT_EQ(std::count(line.begin(), line.end(), id), 0) << id;
+            }
+        }
+    }
+}
+
+TEST(SceneMatchViewTest, ShootoutWarmupAndOtherModesHaveEmptyLines) {
+    std::vector<ParsedScene> scenes = {
+        mixedScene({"--match", "--match-mode", "shootout", "--match-phase", "warmup"})};
+    for (ModeKind const mode : k_all_mode_kinds) {
+        if (mode == ModeKind::k_shootout) continue;
+        for (std::string_view const phase : {"live", "intermission"}) {
+            scenes.push_back(
+                mixedScene({"--match", "--match-mode", modeName(mode), "--match-phase", phase}));
+        }
+    }
+    for (ParsedScene const& scene : scenes) {
+        MatchViewState const match = sceneMatchView(scene.script, scene.world);
+        for (auto const& line : match.shootout_lines) {
+            EXPECT_TRUE(line.empty()) << modeName(match.mode);
+        }
+    }
+}
+
+TEST(SceneMatchViewTest, EventsEmptyWithoutABanner) {
+    ParsedScene const scene = mixedScene({"--match"});
+    EXPECT_TRUE(sceneMatchView(scene.script, scene.world).events.empty());
+}
+
+TEST(SceneMatchViewTest, ABannerStagesExactlyItsEventAtZero) {
+    ParsedScene const scene = mixedScene({"--match", "--match-banner", "round_won"});
+    MatchViewState const match = sceneMatchView(scene.script, scene.world);
+    ASSERT_EQ(match.events.size(), 1u);
+    EXPECT_EQ(match.events[0].event,
+              sceneMatchEvent(SceneMatchBanner::k_round_won, match.local_team));
+    EXPECT_EQ(match.events[0].received_at_ns, 0);
+}
+
+// -- score rows with names and lines --------------------------------------------------------
+
+TEST(SceneScoreRowsTest, NamesComeFromTheScript) {
+    ParsedScene const scene =
+        parsedScene({"--name", "Ego One", "--agent", "team=2,x=2000,y=0,name=Two", "--agent",
+                     "team=2,x=4000,y=0"});
+    std::vector<ScoreRow> const rows = sceneScoreRows(scene.script, scene.world, {});
+    ASSERT_GE(rows.size(), scene.world.agents.size());
+    for (std::size_t i = 0; i < scene.world.agents.size(); ++i) {
+        EXPECT_TRUE(rows[i].present);
+        EXPECT_EQ(rows[i].name, sceneAgentName(scene.script, scene.world.agents[i]));
+    }
+}
+
+TEST(SceneScoreRowsTest, LinePositionsAreTheShootoutLinePlacesAndZeroForAbsentRows) {
+    ParsedScene const scene =
+        mixedScene({"--match", "--match-mode", "shootout", "--match-phase", "live"});
+    MatchViewState const match = sceneMatchView(scene.script, scene.world);
+    std::vector<ScoreRow> const rows =
+        sceneScoreRows(scene.script, scene.world, match.shootout_lines);
+    ASSERT_GT(rows.size(), scene.world.agents.size());
+    for (std::size_t i = 0; i < scene.world.agents.size(); ++i) {
+        PlayerState const& agent = scene.world.agents[i];
+        SCOPED_TRACE(agent.spawn.agent_id);
+        EXPECT_EQ(rows[i].line_position,
+                  ui::shootoutLinePosition(match.shootout_lines, agent.spawn.team_id,
+                                           agent.spawn.agent_id));
+        // The acceptance relation: 1-based place by ascending id on teams 1 and 2, else 0.
+        std::uint8_t const team = agent.spawn.team_id;
+        if (team == 1 || team == 2) {
+            std::vector<std::uint64_t> const ids = idsOnTeam(scene.world, team);
+            auto const place =
+                std::find(ids.begin(), ids.end(), agent.spawn.agent_id) - ids.begin();
+            EXPECT_EQ(rows[i].line_position, place + 1);
+        } else {
+            EXPECT_EQ(rows[i].line_position, 0);
+        }
+    }
+    for (std::size_t i = scene.world.agents.size(); i < rows.size(); ++i) {
+        EXPECT_FALSE(rows[i].present);
+        EXPECT_EQ(rows[i].line_position, 0);
+    }
+}
+
+TEST(SceneScoreRowsTest, EmptyLinesGiveZeroEverywhere) {
+    ParsedScene const scene = mixedScene({});
+    for (ScoreRow const& row : sceneScoreRows(scene.script, scene.world, {})) {
+        EXPECT_EQ(row.line_position, 0);
+    }
+}
+
+TEST(SceneScoreRowsTest, TheOneArgumentFormIsTheDefaultScriptWithEmptyLines) {
+    ParsedScene const scene =
+        parsedScene({"--name", "Ego One", "--agent", "team=2,x=2000,y=0,name=Two,suit=heavy",
+                     "--agent", "team=1,x=4000,y=0"});
+    std::vector<ScoreRow> const one = sceneScoreRows(scene.world);
+    std::vector<ScoreRow> const three = sceneScoreRows(SceneScript{}, scene.world, {});
+    ASSERT_EQ(one.size(), three.size());
+    for (std::size_t i = 0; i < one.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(one[i].name, three[i].name);
+        EXPECT_EQ(one[i].team_id, three[i].team_id);
+        EXPECT_EQ(one[i].score, three[i].score);
+        EXPECT_EQ(one[i].present, three[i].present);
+        EXPECT_EQ(one[i].line_position, 0);
+        EXPECT_EQ(three[i].line_position, 0);
+    }
 }
 
 TEST(SceneDeathPromptTest, ReadyAndTimedReadTheTimerTextOfTheirInputs) {
