@@ -117,6 +117,32 @@ struct DamageEvent {
     std::uint64_t projectile_id = 0;
 };
 
+/// \brief A raised buckler absorbed hitpoints of one weapon damage instance this tick.
+/// \detail Emitted once per damage instance whose `applyFrontalDamage` (physics/buckler_block.hpp)
+///   result has `absorbed > 0`. The emitters are `resolveProjectileCollisions` (a direct hit),
+///   `applyExplosionForce` (a blast's splash, of a round or a mine) and `applyShockwavePushes`
+///   (a shockwave part's push). Melee never reaches the buckler and never raises one.
+///   `source_owner` is credited as the same hit's `DamageEvent` would be: the round's owner, the
+///   blast's `source_owner`, the part's owner. It equals `target_agent` for one's own splash.
+///   `target_agent` is the wielder. `absorbed > 0` is the hitpoints the buckler took; the wielder
+///   paid `absorbed * k_buckler_energy_per_hitpoint` energy for them (game/buckler.hpp).
+///   `position` is the wielder's `bucklerCentreMm` (kinematics/buckler.hpp) rounded to whole mm,
+///   at the hit. `weapon` is what the same hit's `DamageEvent::weapon` names: the round's weapon,
+///   `Explosion::source_weapon`, or the part's weapon. `dropped` is true when this hit made the
+///   buckler fall (the rest reached the body, or the pool reached 0).
+///   A hit the buckler takes in part raises this event AND a `DamageEvent` for the hitpoints that
+///   reached the body. A hit it takes whole raises this event alone, unless the hit also forces
+///   a flag drop, which keeps its own zero-amount `DamageEvent`. A blocking buckler that absorbs
+///   0 (pool below `k_buckler_energy_per_hitpoint`) raises none.
+struct BucklerBlockEvent {
+    std::uint64_t source_owner = 0;
+    std::uint64_t target_agent = 0;
+    std::int32_t absorbed = 0;
+    Vec3Point<ExactLength> position;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    bool dropped = false;
+};
+
 /// \brief An agent's armor reached 0 this tick and it was pruned.
 /// \detail `killer` is the source of the fatal damage; it equals `victim` for a self-kill (only own
 ///   or environmental damage that tick). `cause`/`weapon` are copied from the DamageEvent that
@@ -302,6 +328,11 @@ struct WorldStepEvents {
     std::vector<PresentationSample> presentation;
     /// \brief One sample per flag grabbed this step, in grab order (see `FlagPresentationSample`).
     std::vector<FlagPresentationSample> flag_presentation;
+    /// \brief One BucklerBlockEvent per damage instance a raised buckler absorbed > 0 hitpoints
+    ///   of, in stepWorld's damage order: direct hits (`resolveProjectileCollisions`), then
+    ///   shockwave pushes (`applyShockwavePushes`), then round blasts, then mine blasts
+    ///   (`applyExplosionForce`). Never read by stepWorld.
+    std::vector<BucklerBlockEvent> buckler_blocks;
 };
 
 }  // namespace unbound

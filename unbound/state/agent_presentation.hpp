@@ -19,7 +19,9 @@ namespace unbound {
 ///   skis. `ski_lock_assisting`: the lock assist's automatic jets added speed.
 ///   `structure_supported`: the body stands on a walkable structure top.
 ///   `last_dash_at`/`last_shield_block`: the tick of the latest dash / shield block (empty until
-///   the first one). `last_damage_yaw`: the world yaw (common/angle.hpp quantum) from the agent
+///   the first one). `last_buckler_block`: the tick of the latest buckler block (a
+///   `BucklerBlockEvent` on this agent); empty until the first, and cleared while the agent is
+///   spawn-held. `last_damage_yaw`: the world yaw (common/angle.hpp quantum) from the agent
 ///   toward the source of the latest damage whose source had a horizontal offset. `previous_slot`:
 ///   the slot equipped before the latest slot change (the swap animation's outgoing slot).
 ///   `hand_slot`: the slot the hands held just before the latest slot change (empty until the
@@ -37,6 +39,7 @@ struct AgentPresentation {
     std::uint8_t previous_slot = 0;
     std::optional<std::uint8_t> hand_slot;
     bool spin_rising = false;
+    std::optional<TickPoint> last_buckler_block;
 };
 
 /// \brief What one step reports for one agent's presentation (`WorldStepEvents::presentation`).
@@ -44,7 +47,8 @@ struct AgentPresentation {
 ///   step's values. `dashed` is true on the step a dash impulse was applied, `shield_blocked` on
 ///   the step the agent's shield absorbed > 0 hitpoints, and `damage_yaw` holds the direction
 ///   toward the source of this step's last damage that had a horizontal offset of at least 1 mm
-///   (empty otherwise).
+///   (empty otherwise). `buckler_blocked` is true on the step the agent's raised buckler absorbed
+///   > 0 hitpoints (any `BucklerBlockEvent` with this `target_agent`).
 struct PresentationSample {
     std::uint64_t agent_id = 0;
     Vec3<double> ski_axis{};
@@ -54,6 +58,7 @@ struct PresentationSample {
     bool dashed = false;
     bool shield_blocked = false;
     std::optional<std::uint16_t> damage_yaw;
+    bool buckler_blocked = false;
 };
 
 /// \brief Per-flag values only presentation reads (the utility arm's pull-in of a grabbed flag).
