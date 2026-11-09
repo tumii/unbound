@@ -107,6 +107,14 @@ std::optional<HitConfirmData> hitConfirmFor(WorldStepEvents const& events, std::
     return confirm;
 }
 
+std::optional<std::uint64_t> blockedHitFor(WorldStepEvents const& events, std::uint64_t agent_id) {
+    if (hitConfirmFor(events, agent_id)) return std::nullopt;
+    for (BucklerBlockEvent const& b : events.buckler_blocks) {
+        if (b.source_owner == agent_id && b.target_agent != agent_id) return b.target_agent;
+    }
+    return std::nullopt;
+}
+
 std::vector<NetGameEvent> bounceNetEvents(std::vector<BounceEvent> const& bounces) {
     std::vector<NetGameEvent> out;
     out.reserve(bounces.size());
