@@ -24,12 +24,10 @@ TEST(SkyTest, AMapWithASkyColourIsClearedToIt) {
 }
 
 TEST(SkyTest, AMapWithASkyColourDrawsNoStarsOrSkybox) {
-    EXPECT_FALSE(drawsStarsAndSkybox(withSky(LayerRgba{0.1f, 0.1f, 0.1f, 1.0f})));
+    EXPECT_FALSE(drawsStars(withSky(LayerRgba{0.1f, 0.1f, 0.1f, 1.0f})));
 }
 
-TEST(SkyTest, AMapWithoutASkyColourDrawsStarsAndSkybox) {
-    EXPECT_TRUE(drawsStarsAndSkybox(GameMap{}));
-}
+TEST(SkyTest, AMapWithoutASkyColourDrawsStarsAndSkybox) { EXPECT_TRUE(drawsStars(GameMap{})); }
 
 // Without a sky colour the clear colour is one fixed default, whatever else the map carries.
 TEST(SkyTest, AMapWithoutASkyColourKeepsOneDefaultClearColour) {
