@@ -20,6 +20,7 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
@@ -585,6 +586,17 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
                       flagEventKindToken(event.kind).c_str(),
                       static_cast<unsigned long long>(event.agent),
                       static_cast<int>(event.flag_team), static_cast<int>(event.agent_team));
+        appendLine(out, line);
+    }
+    for (BucklerBlockEvent const& event : events.buckler_blocks) {
+        std::snprintf(line, sizeof(line), "event buckler_block %llu %llu %d %s %lld %lld %lld %d",
+                      static_cast<unsigned long long>(event.source_owner),
+                      static_cast<unsigned long long>(event.target_agent), event.absorbed,
+                      std::string(weapon::name(event.weapon)).c_str(),
+                      static_cast<long long>(toMillimeters(event.position.x)),
+                      static_cast<long long>(toMillimeters(event.position.y)),
+                      static_cast<long long>(toMillimeters(event.position.z)),
+                      event.dropped ? 1 : 0);
         appendLine(out, line);
     }
 }
