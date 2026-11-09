@@ -55,7 +55,7 @@ struct RegionWallMesh {
 
 /// \brief Builds the combined wall mesh for every region in `map.regions`, tessellated at
 ///   `arc_length_mm` (see regionBoundaryLoop).
-/// \detail A region whose loop is unresolvable (a degenerate span somewhere on its boundary)
+/// \detail A region whose loop is unresolvable (an unresolvable span somewhere on its boundary)
 ///   contributes no geometry. Regions with a `style` are drawn by buildStyledRegionWallMesh
 ///   (styled_region_wall_mesh.hpp) instead and contribute nothing here. Returns an empty mesh when
 ///   there are no unstyled regions.

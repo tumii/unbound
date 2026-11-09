@@ -352,14 +352,13 @@ BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMete
 [[nodiscard]] bool pointInOrOnPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
                                         double y_mm);
 
-/// \brief One vertex of a region's plan-view boundary loop: the point, the
-/// shape's own outward unit normal there (interior -> exterior, BEFORE any
-/// void/solid sign flip -- see BoundaryContact for that convention; a wall
-/// mesh extruding the visible face flips it per Region::sign itself), and
-/// the vertical span resolveRegionSpan resolves AT THAT EXACT POINT (not
-/// at the region's own plan-view center) -- what makes an extruded wall
-/// meet a curved slab exactly, the seam property this loop exists to give
-/// the renderer.
+/// \brief One vertex of a region's plan-view boundary loop: the point, the shape's own outward
+///   unit normal there (interior -> exterior, before any void/solid sign flip; see
+///   BoundaryContact), and the region's vertical span at that exact point.
+/// \detail `z_bottom_mm <= z_top_mm` always. For a k_layer_gap region the two are the heights of
+///   base_layer and base_layer + 1 at the point (layerSurfaceAt), lower first; where the two
+///   layers coincide there, `z_bottom_mm == z_top_mm` (a zero-height span: the wall has no height
+///   at this vertex). For k_layer_offset and k_z_span the span is always positive.
 struct BoundaryLoopVertex {
     MilliMeterF64 x_mm = 0.0 * mm;
     MilliMeterF64 y_mm = 0.0 * mm;
@@ -369,24 +368,23 @@ struct BoundaryLoopVertex {
     MilliMeterF64 z_top_mm = 0.0 * mm;
 };
 
-/// \brief Tessellates `region`'s plan-view boundary into a CLOSED loop
-/// (last vertex == first) at approximately `arc_length_mm` spacing along
-/// curved geometry.
-/// \detail Straight geometry (a wall shape's flat sides, a polygon's
-/// authored edges) is emitted as single segments, never resampled, since a
-/// straight edge has no curvature to refine. A circle emits
-/// max(3, ceil(2*pi*radius/arc_length_mm)) points around its
-/// circumference; a wall shape emits its two straight sides plus its two
-/// round caps tessellated the same way; a polygon emits its own vertices
-/// verbatim, one normal per outgoing edge (flat-faceted).
+/// \brief Tessellates `region`'s plan-view boundary into a closed loop (last vertex == first) at
+///   approximately `arc_length_mm` spacing along curved geometry.
+/// \detail Straight geometry (a wall shape's flat sides, a polygon's authored edges) is emitted
+///   as single segments, never resampled. A circle emits
+///   max(3, ceil(2*pi*radius/arc_length_mm)) points; a wall shape its two straight sides plus its
+///   two round caps tessellated the same way; a polygon its own vertices verbatim, one normal per
+///   outgoing edge. All loops run counter-clockwise in plan view.
 ///
-/// Every vertex's span is resolveRegionSpan evaluated AT THAT POINT, the
-/// same call the sim's solidIntervals/nearestBoundaries make. A
-/// degenerate/unresolvable span anywhere on the loop (see
-/// resolveRegionSpan) makes the whole loop unusable as a watertight seam,
-/// so this returns an EMPTY vector in that case rather than a loop with a
-/// placeholder height -- callers should treat empty as "nothing to draw
-/// for this region", not an error.
+///   Every vertex carries the region's span at that point (see BoundaryLoopVertex). A k_layer_gap
+///   span of zero height, at some or at all vertices, is a legal vertex and does not empty the
+///   loop. The result is EMPTY when the span is unresolvable at any vertex: a k_layer_gap or
+///   k_layer_offset region whose layer (base_layer, and base_layer + 1 for k_layer_gap) does not
+///   exist or has a non-finite height there, or a k_layer_offset / k_z_span region with
+///   z_min_mm == z_max_mm; and when the shape yields fewer than three distinct vertices (a
+///   polygon with point_count < 3). Callers treat empty as "nothing to draw for this region".
+///   The simulation queries (solidIntervals, nearestBoundaries, sweepBoundaries) are independent
+///   of this loop: a region has no effect on them at a point where its span is zero.
 /// \todo ISSUE 26-08-03-04 Region freeform path and straight-segment height resampling
 [[nodiscard]] std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map,
                                                                  Region const& region,

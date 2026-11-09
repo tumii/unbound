@@ -1341,6 +1341,10 @@ Build first: `bazel build //...`.
   - Wrong: a stop or bump at any mouth, z-fighting on open ground, a gap where a trench wall meets the hill, structures floating or buried.
   - Over-corrected: tunnel side walls that let a suit climb out through the halfpipe rim into rock.
   - Known: a sawtooth of small triangles along every trench rim (ISSUE 26-08-03-00); stars over the day sky; tunnels lit like open ground.
+- P-MAP-36 Trench mouth corners (`./play --host`, `/force map rabbit_hole`, roam, 3D, any suit): stand outside each of the six trench mouths and look along both side walls.
+  - Correct: each side wall runs down to nothing exactly at the mouth corner, flush with the hillside; walking in over a corner does not snag.
+  - Wrong: a trench with no walls or no slot at all, a triangular hole between wall and ground at a corner, a wall wedge standing proud of the hillside.
+  - Over-corrected: a thin wall strip across the mouth itself.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
