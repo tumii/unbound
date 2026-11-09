@@ -72,7 +72,7 @@ Must be empty before `Status: ready`. Resolve with the developer, record the dec
 - [ ] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
 - [ ] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
 - [ ] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan.
-- [ ] Geometric, manoeuvre or search premises carry a probe result; derived data is listed.
+- [ ] Geometric, manoeuvre or search premises carry a probe result (numbers, `generated/probe/<slug>-<n>/` path and `BASE`, not the probe source) with a passed sanity line; derived data is listed.
 - [ ] Playtest and issue IDs are free or exist; scene shot times are 10 ms multiples; no "with tests" in coder steps.
 - [ ] No new dependency edge violates MAP.md; no include cycle.
 - [ ] Blast radius filled in; shared-header edits are a step of their own; the plan fits the size limit.
