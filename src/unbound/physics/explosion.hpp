@@ -45,6 +45,9 @@ namespace unbound {
 ///   DamageEvent credited to `source_owner` with `explosion.source_weapon`, `shield_blocked` =
 ///   the agent's shield dropped, and `source_yaw = damageYawToward(` the horizontal vector from
 ///   the agent toward the centre`)`.
+///   `block_out` (optional) receives one `BucklerBlockEvent` (state/events.hpp) per hit whose
+///   `applyFrontalDamage` absorbed > 0, appended in the same order as its `DamageEvent`s; nullptr
+///   skips it. Never changes the agents.
 /// \detail Free projectiles: only `k_free` rounds without a running countdown
 ///   (`armed_remaining_ns == 0`) and whose body is not `k_shockwave` (a push wave part keeps its
 ///   flight) are pushed, by `f·peak_impulse / round mass`
@@ -82,6 +85,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out = nullptr, bool friendly_fire = false,
                          std::vector<DeployableState>* deployables = nullptr,
-                         std::vector<DeployableDamageEvent>* deployable_damage_out = nullptr);
+                         std::vector<DeployableDamageEvent>* deployable_damage_out = nullptr,
+                         std::vector<BucklerBlockEvent>* block_out = nullptr);
 
 }  // namespace unbound

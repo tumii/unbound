@@ -17,7 +17,8 @@ namespace unbound {
 /// \brief The presentation of an agent after one step.
 /// \detail Starts from `prev`. With `sample`: copies `ski_axis`, `ski_preparing`,
 ///   `ski_lock_assisting` and `structure_supported`; sets `last_dash_at = now` when `dashed`,
-///   `last_shield_block = now` when `shield_blocked`, `last_damage_yaw = *damage_yaw` when
+///   `last_shield_block = now` when `shield_blocked`, `last_buckler_block = now` when
+///   `buckler_blocked`, `last_damage_yaw = *damage_yaw` when
 ///   present. Without a sample all of those keep `prev`'s values. Then, from the two states:
 ///   `previous_slot =
 ///   before.live.slots.current` when `after.live.slots.current` differs from it, else `prev`'s;
@@ -32,7 +33,9 @@ namespace unbound {
 ///   previous life's shield flash); `last_dash_at` is cleared when
 ///   `after.live.vitals.spawn_hold_remaining_ns > 0` (a materialising body ignores the dash, so a
 ///   respawn within a dash flash's window does not show the previous life's flash; a body moved
-///   without a spawn hold keeps it). Pure.
+///   without a spawn hold keeps it); `last_buckler_block` is cleared when
+///   `after.live.vitals.spawn_hold_remaining_ns > 0` (a respawned body does not show the previous
+///   life's block). Pure.
 /// \pre `before` and `after` are the same agent (equal `spawn.agent_id`); `sample`, when given,
 ///   too (`sample->agent_id`).
 [[nodiscard]] inline AgentPresentation foldPresentation(AgentPresentation const& prev,
@@ -48,10 +51,14 @@ namespace unbound {
         next.structure_supported = sample->structure_supported;
         if (sample->dashed) next.last_dash_at = now;
         if (sample->shield_blocked) next.last_shield_block = now;
+        if (sample->buckler_blocked) next.last_buckler_block = now;
         if (sample->damage_yaw.has_value()) next.last_damage_yaw = *sample->damage_yaw;
     }
     if (!after.live.vitals.last_damage.has_value()) next.last_shield_block.reset();
-    if (after.live.vitals.spawn_hold_remaining_ns > 0 * ns) next.last_dash_at.reset();
+    if (after.live.vitals.spawn_hold_remaining_ns > 0 * ns) {
+        next.last_dash_at.reset();
+        next.last_buckler_block.reset();
+    }
     bool const slot_changed = after.live.slots.current != before.live.slots.current;
     if (slot_changed) {
         next.previous_slot = before.live.slots.current;

@@ -681,13 +681,17 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   of a direct hit carries `midair = removed > 0 && isMidairHit(HitDelivery::k_direct, round's
 ///   weapon, owner, the round's owner_team, the hit agent)` (physics/midair.hpp), read on the
 ///   agent as stepped this tick.
+/// \detail `block_out` (optional) receives one `BucklerBlockEvent` (state/events.hpp) per hit whose
+///   `applyFrontalDamage` absorbed > 0, appended in the same order as its `DamageEvent`s; nullptr
+///   skips it. Never changes the agents.
 /// \todo ISSUE 26-09-26-02 Projectile pair/flag passes: terrain clamp, ordering, tunnelling
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
                                  bool friendly_fire = false,
                                  std::vector<AttachEvent>* attach_out = nullptr,
-                                 std::span<FlagState const> flags = {});
+                                 std::span<FlagState const> flags = {},
+                                 std::vector<BucklerBlockEvent>* block_out = nullptr);
 
 /// \brief Moves every `k_attached` projectile with the agent it is attached to, or detaches it.
 /// \detail For each `p` with `p.live.motion == k_attached`: if `agents` holds an agent with

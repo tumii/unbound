@@ -24,6 +24,7 @@
 #include "unbound/game/direct_hit.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shock.hpp"
+#include "unbound/kinematics/buckler.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
@@ -722,7 +723,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out, bool friendly_fire,
                                  std::vector<AttachEvent>* attach_out,
-                                 std::span<FlagState const> flags) {
+                                 std::span<FlagState const> flags,
+                                 std::vector<BucklerBlockEvent>* block_out) {
     std::size_t const count = projectiles->size();
     std::vector<Vec3<Length>> prev_positions(count);
     std::vector<Vec3<Length>> positions(count);
@@ -914,8 +916,17 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             Vec3<double> const toward_shooter_mm{-impact_velocity.x.numerical_value_in(mm / s),
                                                  -impact_velocity.y.numerical_value_in(mm / s),
                                                  -impact_velocity.z.numerical_value_in(mm / s)};
-            std::int32_t const removed =
+            FrontalDamage const frontal =
                 applyFrontalDamage(agent, direct_hit_damage, toward_shooter_mm, now);
+            std::int32_t const removed = frontal.removed;
+            if (block_out != nullptr && frontal.absorbed > 0) {
+                Vec3<double> const centre = bucklerCentreMm(agent);
+                block_out->push_back(BucklerBlockEvent{
+                    owner, agent.spawn.agent_id, frontal.absorbed,
+                    Vec3Point<ExactLength>{std::llround(centre.x) * mm, std::llround(centre.y) * mm,
+                                           std::llround(centre.z) * mm},
+                    (*projectiles)[i].spawn.weapon, frontal.dropped});
+            }
             bool const shield_blocked = agent.live.vitals.shield < shield_before;
             // A direct grenade hit on someone OTHER than the shooter, not currently spawn-held
             // (invulnerable, materialising), forces a carried flag out of their arm -- k_conc for

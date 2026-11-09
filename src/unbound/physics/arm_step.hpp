@@ -113,6 +113,8 @@ struct ArmStep {
 /// \todo ISSUE 26-11-03-22 overcharge refund leftovers (late throw after a refund)
 /// \todo ISSUE 26-11-05-08 A late arm commit is gated on this tick's refilled pouch, an in-time
 ///   commit on the previous count
+/// \todo ISSUE 26-11-09-08 takeArm: how the throw key drives a release is not stated from the
+///   caller's side
 [[nodiscard]] ArmStep takeArm(PlayerState const& prev, PlayerInputState const& input, bool held,
                               bool overcharged, bool melee_locks_weapons, PouchTick const& pouch,
                               AuthoredActions& authored);

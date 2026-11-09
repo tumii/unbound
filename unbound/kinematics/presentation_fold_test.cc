@@ -50,6 +50,7 @@ AgentPresentation filled() {
     p.last_damage_yaw = 1234;
     p.previous_slot = 2;
     p.spin_rising = true;
+    p.last_buckler_block = tickAt(5);
     return p;
 }
 
@@ -71,6 +72,7 @@ void expectSame(AgentPresentation const& a, AgentPresentation const& b) {
     EXPECT_EQ(a.last_damage_yaw, b.last_damage_yaw);
     EXPECT_EQ(a.previous_slot, b.previous_slot);
     EXPECT_EQ(a.spin_rising, b.spin_rising);
+    EXPECT_EQ(a.last_buckler_block, b.last_buckler_block);
 }
 
 PresentationSample sampleOf() {
@@ -150,6 +152,55 @@ TEST(FoldPresentationTest, ABodyWithoutASpawnHoldKeepsTheDashStamp) {
     after.live.body.position = pointMm(50'000, 0, 0);  // moved, not respawned
     EXPECT_EQ(foldPresentation(filled(), before, after, nullptr, tickAt(10)).last_dash_at,
               filled().last_dash_at);
+}
+
+TEST(FoldPresentationTest, ABucklerBlockSampleStampsNow) {
+    PlayerState const s = agent();
+    PresentationSample sample = sampleOf();
+    sample.buckler_blocked = true;
+    EXPECT_EQ(foldPresentation(AgentPresentation{}, s, s, &sample, tickAt(10)).last_buckler_block,
+              tickAt(10));
+    EXPECT_EQ(foldPresentation(filled(), s, s, &sample, tickAt(10)).last_buckler_block, tickAt(10));
+}
+
+TEST(FoldPresentationTest, ALaterSampleWithoutABucklerBlockKeepsTheStamp) {
+    PlayerState const s = agent();
+    PresentationSample blocked = sampleOf();
+    blocked.buckler_blocked = true;
+    AgentPresentation const stamped =
+        foldPresentation(AgentPresentation{}, s, s, &blocked, tickAt(10));
+    PresentationSample const quiet = sampleOf();
+    EXPECT_EQ(foldPresentation(stamped, s, s, &quiet, tickAt(11)).last_buckler_block, tickAt(10));
+}
+
+TEST(FoldPresentationTest, NoSampleKeepsTheBucklerBlockStamp) {
+    PlayerState const s = agent();
+    EXPECT_EQ(foldPresentation(filled(), s, s, nullptr, tickAt(10)).last_buckler_block,
+              filled().last_buckler_block);
+}
+
+TEST(FoldPresentationTest, ASpawnHoldClearsTheBucklerBlockEvenOnABlockSample) {
+    PlayerState const before = agent();
+    PlayerState after = agent();
+    after.live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
+    EXPECT_FALSE(foldPresentation(filled(), before, after, nullptr, tickAt(10))
+                     .last_buckler_block.has_value());
+    PresentationSample sample = sampleOf();
+    sample.buckler_blocked = true;
+    EXPECT_FALSE(foldPresentation(filled(), before, after, &sample, tickAt(10))
+                     .last_buckler_block.has_value());
+}
+
+TEST(FoldPresentationTest, ABucklerBlockLeavesTheOtherFieldsAsWithout) {
+    PlayerState const s = agent();
+    PresentationSample with = sampleOf();
+    with.buckler_blocked = true;
+    PresentationSample const without = sampleOf();
+    AgentPresentation a = foldPresentation(filled(), s, s, &with, tickAt(10));
+    AgentPresentation const b = foldPresentation(filled(), s, s, &without, tickAt(10));
+    EXPECT_EQ(a.last_buckler_block, tickAt(10));
+    a.last_buckler_block = b.last_buckler_block;
+    expectSame(a, b);
 }
 
 TEST(FoldPresentationTest, SlotChangeSetsPreviousSlotToTheBeforeSlot) {
