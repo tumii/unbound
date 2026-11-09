@@ -12,8 +12,7 @@ Map contract:
 - Every sample satisfies L0 <= L1 <= L2; every layer is symmetric under x -> -x and y -> -y
   (within one quantisation step, 2 mm).
 - Exactly 7 regions, all void, layer_gap, base_layer 1, each with a style: a circle of radius
-  3000 mm at the origin (the shaft) and six axis-aligned rectangles (the trenches) with a vertex on
-  every 1 m sample of their side and portal edges.
+  3000 mm at the origin (the shaft) and six axis-aligned rectangles (the trenches).
 - Two spawn zones, each covering the full play-bounds width at every y of its strip: team 1 in
   y <= -90000 mm, team 2 in y >= 90000 mm.
 - One objective: a team 0 flag_stand at x = y = 0 on layer 0 (the cavern floor, z -9000 mm),
@@ -224,12 +223,6 @@ def on_portal(r, x, y):
     return (x == r[5]) if r[4] == "x" else (y == r[5])
 
 
-def mouth_value(r):
-    """The coordinate (on r's portal axis) of trench r's mouth edge, the edge opposite its portal."""
-    lo, hi = (r[0], r[1]) if r[4] == "x" else (r[2], r[3])
-    return hi if r[5] == lo else lo
-
-
 def coord(i):
     return -HALF_M + i * CELL_M
 
@@ -290,18 +283,9 @@ def darker(rgba):
 
 
 def trench_points_mm(r):
-    """The trench rectangle r counter-clockwise from (x0, y0): a vertex on every grid sample of its
-    two side edges and its portal edge, and only the two corners of its mouth edge."""
+    """The trench rectangle r as its four corners, counter-clockwise from (x0, y0)."""
     x0, x1, y0, y1 = r[0], r[1], r[2], r[3]
-    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-    m = mouth_value(r)
-    pts = []
-    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
-        mouth = (ax == bx == m) if r[4] == "x" else (ay == by == m)
-        # ISSUE 26-08-03-04 polygon edges are not resampled, so each grid sample is a vertex
-        n = 1 if mouth else int(round(max(abs(bx - ax), abs(by - ay)) / CELL_M))
-        pts += [[mm(ax + (bx - ax) * k / n), mm(ay + (by - ay) * k / n)] for k in range(n)]
-    return pts
+    return [[mm(x), mm(y)] for x, y in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]]
 
 
 def regions():
