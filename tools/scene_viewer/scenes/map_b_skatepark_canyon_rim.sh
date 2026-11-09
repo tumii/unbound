@@ -2,8 +2,9 @@
 # P-REN-65 Skatepark canyon rims seen from below the south rim. rim_straight/: free camera at
 # (125 m, -10 m, 25 m) looking at the rim at (125 m, 15 m, 48 m). rim_diagonal/: free camera at
 # (30 m, -58 m, 30 m) looking at (30 m, -40 m, 49 m).
-# Correct: the brown ceiling ends cleanly at the canyon wall's orange lip all along the rim.
-# Wrong: saw teeth anywhere along a rim; a gap between the ceiling and the wall.
+# Correct: the brown ceiling ends cleanly at the canyon wall with no gap.
+# Wrong: a gap, slit or dashed dark band between the ceiling and the wall; saw teeth anywhere
+# along a rim.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
