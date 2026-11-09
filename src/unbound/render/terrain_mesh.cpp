@@ -443,12 +443,15 @@ std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const&
 ///   pushCellDiagonalTriangles picks. Each of the two terrain triangles starts as one piece, and
 ///   every piece a segment runs through (segmentCrossesInterior) is split by that segment's line
 ///   (splitPiece); afterwards no piece straddles a loop. A piece with plan twice-area at most
-///   k_min_clip_area2_mm2, or whose vertex average lies inside any clip polygon, is dropped. A kept
-///   piece's vertex within k_clip_snap_mm of a cell corner is that lattice vertex; else within
-///   k_clip_snap_mm of an endpoint of a segment of `segs` it is vertexAt that loop vertex; else it
-///   is the barycentric blend of the terrain triangle's corners (height and normal, the normal
-///   renormalised). Each kept piece is ear-clipped, and a triangle with plan twice-area at most
-///   k_min_clip_area2_mm2 is not emitted. The bounds grow by every appended vertex.
+///   k_min_clip_area2_mm2, or whose vertex average lies inside any clip polygon, is dropped. Into
+///   each kept piece, every endpoint of a segment of `segs` lying on a piece edge (within
+///   k_clip_snap_mm of it, more than k_clip_snap_mm from both edge ends) is inserted, ordered along
+///   the edge, duplicates dropped. A kept piece's vertex within k_clip_snap_mm of a cell corner is
+///   that lattice vertex; else within k_clip_snap_mm of an endpoint of a segment of `segs` it is
+///   vertexAt that loop vertex; else it is the barycentric blend of the terrain triangle's corners
+///   (height and normal, the normal renormalised). Each kept piece is ear-clipped, and a triangle
+///   with plan twice-area at most k_min_clip_area2_mm2 is not emitted. The bounds grow by every
+///   appended vertex.
 void emitClippedCell(GameMap const& map, std::size_t layer_index,
                      std::vector<LayerClip> const& clips, std::vector<SegRef> const& segs,
                      std::array<TerrainVertex, 4> const& corners, bool split45, TerrainChunk* chunk,
@@ -492,9 +495,40 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
             cy /= static_cast<double>(piece.size());
             if (insideAnyClip(clips, cx, cy)) continue;
 
+            Piece full;
+            full.reserve(piece.size());
+            for (std::size_t i = 0; i < piece.size(); ++i) {
+                XY const& u = piece[i];
+                XY const& w = piece[(i + 1) % piece.size()];
+                full.push_back(u);
+                double const edge_len = std::hypot(w.x - u.x, w.y - u.y);
+                if (edge_len <= k_clip_snap_mm) continue;
+                std::vector<std::pair<double, XY>> on_edge;
+                for (SegRef const& ref : segs) {
+                    for (std::size_t e = 0; e < 2; ++e) {
+                        XY const q = loopXY(clips[ref.clip], ref.seg + e);
+                        double const along =
+                            ((q.x - u.x) * (w.x - u.x) + (q.y - u.y) * (w.y - u.y)) / edge_len;
+                        if (along <= k_clip_snap_mm || along >= edge_len - k_clip_snap_mm) continue;
+                        if (std::abs(cross2d(u, w, q)) / edge_len > k_clip_snap_mm) continue;
+                        on_edge.emplace_back(along, q);
+                    }
+                }
+                std::sort(on_edge.begin(), on_edge.end(),
+                          [](std::pair<double, XY> const& l, std::pair<double, XY> const& r) {
+                              return l.first < r.first;
+                          });
+                double last_along = -1.0;
+                for (std::pair<double, XY> const& entry : on_edge) {
+                    if (entry.first - last_along <= k_clip_snap_mm) continue;
+                    full.push_back(entry.second);
+                    last_along = entry.first;
+                }
+            }
+
             std::vector<TerrainVertex> poly;
-            poly.reserve(piece.size());
-            for (XY const& p : piece) {
+            poly.reserve(full.size());
+            for (XY const& p : full) {
                 bool done = false;
                 for (std::size_t k = 0; k < 3 && !done; ++k) {
                     if (std::hypot(p.x - tp[k].x, p.y - tp[k].y) <= k_clip_snap_mm) {
