@@ -1,6 +1,6 @@
 # Unattended series 2026-11-09
 
-Next: D7, O3
+Next: D8, O3
 
 Major chain: loop-resample, layer-pair-bounded, layer-bounded-manifest. Minor: py-init-warning, maps-housekeeping, view-cull, scene-viewer-match-modes, sky-stars, sky-sun, update-skatepark. PLAN-stress-host-profile is parked (draft) and not run.
 
@@ -12,6 +12,7 @@ Major chain: loop-resample, layer-pair-bounded, layer-bounded-manifest. Minor: p
 - D4: Playtest IDs a plan drafts that already exist in PLAYTEST.md are renumbered on landing (maps-housekeeping's P-MAP-37 became P-MAP-39).
 - D5: view-cull ran no art critic: the plan's two scene scripts plus four edge shots (bodies cut by the frame at 720p and 1080p, a body overflowing a close camera, first person) are pixel-identical to main, which answers its "shows every part main shows" criterion directly.
 - D6: update-skatepark merged without holding for the canyon-end look: the plan already hands that decision to the developer's playtest, and the critic agreed after a second batch. The stub is filed as low 26-11-09-14 and the plan's P-MAP-39 became P-MAP-40.
+- D7: scene-viewer-match-modes merged on my own look at the reshot strip (b_r1) instead of a second critic run: the critic's blocker named the exact corrected picture (the strip at `--at 0`), and the reshot frame shows it; the critic's other findings were pre-existing and are filed as low 26-11-10-01 and nit 26-11-10-02.
 
 ## Open points for the developer
 
@@ -49,3 +50,8 @@ Update checklist: PLAYTEST touched (P-MOV-14, P-MOV-21, P-MOV-20, P-MAP-20, P-MA
 A ceiling layer flagged `pair_bounded` makes its slab exist only inside its `k_solid` `k_layer_gap` footprint regions; one byte per layer in `.fpsmap`, kernel hash unchanged. Two rounds: round 1 fixed a hole the plan's own sketch carried (the flag was honoured on layer 0 and even layers) and added two header sentences; round 2 corrected one of those sentences (outside the extent, footprints come from the nearest border cell and the unclamped point is tested against them).
 MERGED ecd9b42, 656 unit + 2 smoke.
 Update checklist: STATUS touched (Simulation core: bounded pair); STATUS version block unchanged (`.fpsmap` stays "rebake all"); issues: new nit 26-11-10-00; PLAYTEST, KEYS unchanged (no visible or bound change); MAP unchanged (no header added or moved); plan deleted; worktree removed.
+
+### scene-viewer-match-modes
+The match HUD derivation moved from `main.cpp` into `app::matchHudViewFrom` statement for statement, and the scene viewer stages mode, phase, banner and named agents through it; three canned shootout scenes. One round: a warm-up frame for `--match` (the intermission strip was hidden on the first frame) and a split BUILD comment. The smoke's PNG half was run outside the sandbox and passes.
+MERGED 69e7e45, 657 unit + 2 smoke.
+Update checklist: STATUS touched (scene viewer bullet); MAP touched (app: `match_hud_view`; scene_viewer deps and fixtures); issues: new low 26-11-10-01 (HUD overlaps with long names, banner colours) and nit 26-11-10-02 (viewer fixture chatter); PLAYTEST unchanged (plan adds none; P-MOD-55 and P-MOD-62 stay); KEYS unchanged; plan deleted; worktree removed.

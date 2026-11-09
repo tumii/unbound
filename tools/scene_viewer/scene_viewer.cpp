@@ -453,6 +453,7 @@ int main(int argc, char** argv) {
         return segment;
     };
 
+    // ISSUE 26-11-10-02 Scene viewer: fixed kill feed and flag announcements clutter match shots
     // --match's own scripted `announce` feed: three lines at decreasing alpha, a team-1 viewer
     // watching team 2's flag taken, returned and captured by "guy" (team 1) -- "guy"'s name and the
     // tinted "flag" word are their own segments, exactly how app/main.cpp resolves a real line.
