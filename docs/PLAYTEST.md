@@ -582,6 +582,9 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Correct: every limb, backpack, pod, hand, flag and debris piece stays drawn until the last of it has left the picture, and is there again in the first frame it re-enters.
   - Wrong: a part disappears or pops in while some of it is still on screen, most likely the backpack or a leg at 2 m, or anything in the map select.
   - Over-corrected: not applicable to the picture; that culling does anything is step P-PERF-09.
+- P-REN-67 Stars only at night (`./play --host`, 3D, look at the sky on each map):
+  - `/force map rabbit_hole`, then `katabatic_ta`, `dangerous_crossing_t2`, `raindance_t2`: no white points anywhere in the sky. Wrong: stars over the blue or grey sky.
+  - `/force map katabatic_t2`, then `arx_novena_ta`, `skatepark`, `testbed` (`/dev_test_map testbed`): stars as before. Over-corrected: no stars on a night map or on a map without a skybox.
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
@@ -1361,7 +1364,7 @@ Build first: `bazel build //...`.
   - Correct: green bowl with bright green grid and brown height lines under a blue sky; the apron around the hill is plain green. Walking or skiing into and out of all six trench mouths (also near their corners) never snags at the threshold; each mouth reads as a slot cut into the hill with brown walls (main tunnel) or the arm's hue (cross tunnels, matching the orb in that quadrant). The cavern is round with a smooth bowl floor and a ragged top, the MERC flag stand at its bottom; the shaft has yellow walls and shows sky. The halfpipe square in the south rides like a skate bowl around a grey podium; the grey wall floats 25 m up in the north. In ffa both spawn strips are offered. Frame rate comparable to `rolling_hills_1600x1600`.
   - Wrong: a stop or bump at any mouth, z-fighting on open ground, a gap where a trench wall meets the hill, structures floating or buried.
   - Over-corrected: tunnel side walls that let a suit climb out through the halfpipe rim into rock.
-  - Known: stars over the day sky; tunnels lit like open ground.
+  - Known: tunnels lit like open ground.
 - P-MAP-36 Trench mouth corners (`./play --host`, `/force map rabbit_hole`, roam, 3D, any suit): stand outside each of the six trench mouths and look along both side walls.
   - Correct: each side wall runs down to nothing exactly at the mouth corner, flush with the hillside; walking in over a corner does not snag.
   - Wrong: a trench with no walls or no slot at all, a triangular hole between wall and ground at a corner, a wall wedge standing proud of the hillside.
@@ -1391,6 +1394,7 @@ Build first: `bazel build //...`.
   - Select layer 1: a "bounded" checkbox shows; on layers 0 and 2 it does not. Tick it, add a solid `layer_gap` region with base layer 1, save, and open the saved manifest: layer 1 has `"bounded": true`. Reload the bundle in the editor: the box is still ticked. Untick, save: the key is gone.
   - "Add layer above" twice on that map: neither new layer is bounded.
   - Wrong: the key missing after a save, the checkbox on an even layer, a new layer inheriting the flag.
+- P-MAP-42 Editor star switch (`./run_map_editor`, open `rabbit_hole`): the map panel shows "skybox stars" unchecked; check it, Save: `rabbit_hole.json` has no `stars` key; uncheck, Save: `"stars": false` is back. Revert the file afterwards (`git checkout maps/rabbit_hole_source`).
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
