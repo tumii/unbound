@@ -31,8 +31,12 @@ struct MatchState {
     std::uint32_t round_index = 0;
     std::array<std::int64_t, k_max_teams + 1> team_scores{};  ///< index = team id; 0 = FFA bucket
     std::map<std::uint64_t, std::int64_t>
-        agent_kills;  ///< teamless k_kills only: agent id -> non-self kills banked this phase
-                      ///< (stepMatch); empty in every other mode
+        agent_kills;  ///< teamless k_kills only: agent id -> points banked this phase (kills times
+                      ///< their flag multiplier plus flag hold points, stepMatch); empty in every
+                      ///< other mode
+    /// Teamless k_kills with flag_hold_score > 0 only: agent id -> physics ticks it carried a
+    /// flag since its last hold point, always below one second's ticks. Cleared with agent_kills.
+    std::map<std::uint64_t, std::uint32_t> flag_hold_ticks;
     OvertimeKind overtime = OvertimeKind::k_none;
     bool sudden_death_spent = false;  ///< a sudden death already ran in this live phase
     TickPoint overtime_start_tick = tickFromNanos(0);  ///< the tick the current sudden death began
