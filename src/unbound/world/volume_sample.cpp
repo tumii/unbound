@@ -384,11 +384,13 @@ WorkBound layerBound(std::size_t layer_index, LayerSample const& s, bool upward)
 }
 
 /// \brief Whether `r` is a footprint region of a bounded layer pair.
-/// \detail True for a k_solid, k_layer_gap region whose base layer exists and is flagged
-///   MapLayer::pair_bounded; such a region contributes through layer parity, not the region pass.
+/// \detail True for a k_solid, k_layer_gap region whose base layer is odd, has a layer above it
+///   and is flagged MapLayer::pair_bounded; such a region contributes through layer parity, not
+///   the region pass. On layer 0, an even layer or a top layer the flag is ignored.
 bool isPairFootprint(GameMap const& map, Region const& r) {
     return r.sign == RegionSign::k_solid && r.extent == RegionExtent::k_layer_gap &&
-           r.base_layer < map.layers.size() && map.layers[r.base_layer].pair_bounded;
+           r.base_layer % 2 == 1 && r.base_layer + 1 < map.layers.size() &&
+           map.layers[r.base_layer].pair_bounded;
 }
 
 /// \brief Whether the pair whose ceiling is `ceiling_layer` takes part in layer parity at (x, y).

@@ -57,7 +57,8 @@ struct MapLayer {
     /// \detail The pair's footprint regions are the regions with sign k_solid, extent k_layer_gap
     ///   and base_layer == i; a column is inside when it lies in the plan shape of at least one of
     ///   them (pointInPlanShape's rule per shape). Outside, neither layer bounds anything, whatever
-    ///   its samples hold; a bounded pair without a footprint region exists nowhere. The border is
+    ///   its samples hold; a bounded pair without a footprint region exists nowhere, and
+    ///   outside the map's extent a bounded pair is absent. The border is
     ///   a vertical face: the footprint region's boundary, from layer i's height to layer i + 1's
     ///   at each boundary point. Heights are interpolated per grid cell, so the two layers'
     ///   samples must be authored on every cell a footprint touches. Ignored on layer 0, on even
