@@ -51,6 +51,7 @@ AgentPresentation filled() {
     p.previous_slot = 2;
     p.spin_rising = true;
     p.last_buckler_block = tickAt(5);
+    p.last_buckler_break = tickAt(6);
     return p;
 }
 
@@ -73,6 +74,7 @@ void expectSame(AgentPresentation const& a, AgentPresentation const& b) {
     EXPECT_EQ(a.previous_slot, b.previous_slot);
     EXPECT_EQ(a.spin_rising, b.spin_rising);
     EXPECT_EQ(a.last_buckler_block, b.last_buckler_block);
+    EXPECT_EQ(a.last_buckler_break, b.last_buckler_break);
 }
 
 PresentationSample sampleOf() {
@@ -200,6 +202,68 @@ TEST(FoldPresentationTest, ABucklerBlockLeavesTheOtherFieldsAsWithout) {
     AgentPresentation const b = foldPresentation(filled(), s, s, &without, tickAt(10));
     EXPECT_EQ(a.last_buckler_block, tickAt(10));
     a.last_buckler_block = b.last_buckler_block;
+    expectSame(a, b);
+}
+
+TEST(FoldPresentationTest, ABucklerBreakSampleStampsBothNow) {
+    PlayerState const s = agent();
+    PresentationSample sample = sampleOf();
+    sample.buckler_blocked = true;
+    sample.buckler_broke = true;
+    for (AgentPresentation const& prev : {AgentPresentation{}, filled()}) {
+        AgentPresentation const next = foldPresentation(prev, s, s, &sample, tickAt(10));
+        EXPECT_EQ(next.last_buckler_block, tickAt(10));
+        EXPECT_EQ(next.last_buckler_break, tickAt(10));
+    }
+}
+
+TEST(FoldPresentationTest, ALaterBlockWithoutABreakMovesOnlyTheBlockStamp) {
+    PlayerState const s = agent();
+    PresentationSample broke = sampleOf();
+    broke.buckler_blocked = true;
+    broke.buckler_broke = true;
+    AgentPresentation const stamped =
+        foldPresentation(AgentPresentation{}, s, s, &broke, tickAt(10));
+    PresentationSample blocked = sampleOf();
+    blocked.buckler_blocked = true;
+    AgentPresentation const next = foldPresentation(stamped, s, s, &blocked, tickAt(12));
+    EXPECT_EQ(next.last_buckler_block, tickAt(12));
+    EXPECT_EQ(next.last_buckler_break, tickAt(10));
+}
+
+TEST(FoldPresentationTest, NoSampleKeepsBothBucklerStamps) {
+    PlayerState const s = agent();
+    AgentPresentation const next = foldPresentation(filled(), s, s, nullptr, tickAt(10));
+    EXPECT_EQ(next.last_buckler_block, filled().last_buckler_block);
+    EXPECT_EQ(next.last_buckler_break, filled().last_buckler_break);
+}
+
+TEST(FoldPresentationTest, ASpawnHoldClearsTheBreakStampEvenOnABreakSample) {
+    PlayerState const before = agent();
+    PlayerState after = agent();
+    after.live.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
+    EXPECT_FALSE(foldPresentation(filled(), before, after, nullptr, tickAt(10))
+                     .last_buckler_break.has_value());
+    PresentationSample sample = sampleOf();
+    sample.buckler_blocked = true;
+    sample.buckler_broke = true;
+    AgentPresentation const next = foldPresentation(filled(), before, after, &sample, tickAt(10));
+    EXPECT_FALSE(next.last_buckler_break.has_value());
+    EXPECT_FALSE(next.last_buckler_block.has_value());
+}
+
+TEST(FoldPresentationTest, ABucklerBreakLeavesTheOtherFieldsAsABlockAlone) {
+    PlayerState const s = agent();
+    PresentationSample with = sampleOf();
+    with.buckler_blocked = true;
+    with.buckler_broke = true;
+    PresentationSample without = sampleOf();
+    without.buckler_blocked = true;
+    AgentPresentation a = foldPresentation(filled(), s, s, &with, tickAt(10));
+    AgentPresentation const b = foldPresentation(filled(), s, s, &without, tickAt(10));
+    EXPECT_EQ(a.last_buckler_break, tickAt(10));
+    EXPECT_EQ(b.last_buckler_break, filled().last_buckler_break);
+    a.last_buckler_break = b.last_buckler_break;
     expectSame(a, b);
 }
 
