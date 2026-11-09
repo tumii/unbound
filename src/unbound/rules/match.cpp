@@ -17,6 +17,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/game/round_roster.hpp"
+#include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/flag.hpp"
@@ -209,6 +210,7 @@ void MatchCall::setModeRules(ModeRules const& rules) {
     m.round_index = 0;
     m.team_scores = startingScores(m.rules);
     m.agent_kills.clear();
+    m.flag_hold_ticks.clear();
     m.eliminated.clear();
     m.pending_events.clear();
     clearShootout();
@@ -797,6 +799,7 @@ void MatchCall::goLive() {
     m.countdown_left = 0;
     m.team_scores = startingScores(m.rules);
     m.agent_kills.clear();
+    m.flag_hold_ticks.clear();
     m_out.edits.emplace_back(ResetFlags{});
     beginRound();
 }
@@ -971,6 +974,7 @@ void MatchCall::advanceClock() {
             m.countdown_left = 0;
             m.team_scores = startingScores(m.rules);
             m.agent_kills.clear();
+            m.flag_hold_ticks.clear();
             if (roundBasedNow()) {
                 if (ladderNow()) rotateQueue(m.match_winner);
                 m.match_winner.reset();
@@ -1003,9 +1007,21 @@ void MatchCall::step(WorldStepEvents const& events) {
     if (m.rules.scoring == ScoringKind::k_kills) {
         for (DeathEvent const& e : events.deaths) {
             if (e.killer == e.victim) continue;
+            std::uint32_t const points = flagKillMultiplier(m.rules, m_ctx.world, e.killer);
+            if (points == 0) continue;
             std::uint8_t const team = teamOf(m, e.killer);
-            if (team < m.team_scores.size()) m.team_scores[team] += 1;
-            if (m.rules.team_count == 0) m.agent_kills[e.killer] += 1;
+            if (team < m.team_scores.size()) m.team_scores[team] += points;
+            if (m.rules.team_count == 0) m.agent_kills[e.killer] += points;
+        }
+        if (m.rules.team_count == 0 && m.rules.flag_hold_score > 0) {
+            for (FlagState const& flag : m_ctx.world.flags) {
+                if (flag.live.phase != FlagPhase::k_carried) continue;
+                std::uint32_t& ticks = m.flag_hold_ticks[flag.live.holder];
+                if (++ticks < k_ticks_per_second) continue;
+                ticks = 0;
+                m.agent_kills[flag.live.holder] += m.rules.flag_hold_score;
+                m.team_scores[0] += m.rules.flag_hold_score;
+            }
         }
     }
     if (m.rules.scoring == ScoringKind::k_captures) {
@@ -1018,7 +1034,10 @@ void MatchCall::step(WorldStepEvents const& events) {
         for (DeathEvent const& e : events.deaths) {
             std::uint8_t const team = teamOf(m, e.victim);
             if (team == 0 || team > m.rules.team_count || team >= m.team_scores.size()) continue;
-            if (m.team_scores[team] > 0) m.team_scores[team] -= 1;
+            std::int64_t const cost = e.killer != e.victim && teamOf(m, e.killer) != team
+                                          ? flagKillMultiplier(m.rules, m_ctx.world, e.killer)
+                                          : 1;
+            m.team_scores[team] = std::max<std::int64_t>(0, m.team_scores[team] - cost);
         }
     }
     if (ladderNow() && m.phase == MatchPhase::k_live) {
@@ -1034,6 +1053,12 @@ void MatchCall::step(WorldStepEvents const& events) {
 }
 
 }  // namespace
+
+std::uint32_t flagKillMultiplier(ModeRules const& rules, WorldState const& world,
+                                 std::uint64_t killer) {
+    return flagIndexHeldBy(world.flags, killer).has_value() ? rules.flag_kill_holder
+                                                            : rules.flag_kill_others;
+}
 
 std::optional<std::uint64_t> killLimitWinner(MatchState const& m) {
     if (m.rules.team_count != 0 || m.rules.scoring != ScoringKind::k_kills ||

@@ -162,6 +162,16 @@ struct ModeRules {
     /// {3, 2, 1}, every other mode {3, 3, 3}.
     std::array<std::uint8_t, static_cast<std::size_t>(suit::SuitType::k_count)> suit_cap_thirds{
         3, 3, 3};
+    /// What one kill by an agent that carries a flag is worth: points banked under
+    /// ScoringKind::k_kills, lives taken from the victim's team under k_lives
+    /// (rules/match.hpp stepMatch). 1 in every preset.
+    std::uint32_t flag_kill_holder = 1;
+    /// What one kill by an agent that carries no flag is worth, read like flag_kill_holder; 0
+    /// means only a flag carrier scores. 1 in every preset.
+    std::uint32_t flag_kill_others = 1;
+    /// Teamless k_kills only: points banked to a flag's carrier per full second carried
+    /// (rules/match.hpp stepMatch); 0 = none. Ignored in every other mode. 0 in every preset.
+    std::uint32_t flag_hold_score = 0;
     [[nodiscard]] bool operator==(ModeRules const&) const = default;
 };
 
