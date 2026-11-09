@@ -1,34 +1,58 @@
 #!/usr/bin/env python3
-"""Generates the "skatepark" CTF map: a two-floor neon skatepark, 800 m (x, west-east) by
-1000 m (y, south-north), team 1 south.
+"""Generates the "skatepark" CTF map: a two-floor neon skatepark, 536 m (x, west-east) by
+664 m (y, south-north) on 4 m cells, team 1 south. The play bounds are the extent.
 
-Layer doctrine (bottom-up), five layers bounding three solids:
-- layer 0 = pit floor (flat at 14 m) and layer 1 = its coincident twin: together the bottom of
-  the lower floor's own slab, so (-inf, layer 2] is solid wherever no pit is cut;
-- layer 2 = lower floor (flat at 20 m with four shallow dips);
-- layer 3 = cave ceiling (the upper slab's underside, a ragged 44-56 m);
-- layer 4 = upper floor (flowing hills, a 400 m central mountain ridge along x and four 300 m
-  corner hills), its terrain lowered along the start pipes so no hill rises into a pipe.
-Heights are total everywhere and the heightmaps are never holed; every opening is a region:
+Contract (what the map test may pin):
+- Flag stands at (0, -+298 m, 150 m): on the midline, 34 m from their map end, on the tunnel
+  floor.
+- Layers bottom-up: 0 and 1 the pit floor at 14 m, 2 the lower floor at 20 m (four dips of
+  radius 17 m centred (+-80 m, +-212 m), at most 2.25 m deep), 3 the cave ceiling (38 to 47 m),
+  4 the upper floor (60 to 300 m). At every grid node layer 0 equals layer 1 and the layers are
+  ordered; the slab between ceiling and upper floor is at least 13 m thick; inside the stadium
+  the cave is at least 18 m high (both to the 10 mm height step).
+- Stadium (the open cave): |x| <= 264 m and |y| <= 64 m, or within 264 m of (0, +-64 m); that
+  is 4 m inside the long sides and the map ends. Outside it the gap between lower floor and
+  ceiling is solid, also under the canyon.
+- Canyon: one void through the upper slab from the west border to the east border, centred on
+  y = 40 m * sin(pi * x / 268 m), 66 m wide normal to that line, so at least 65 m wide along y
+  at every x and within 73 m of y = 0. No column of it has
+  anything solid above the ceiling, so the upper floor's two halves do not touch.
+- Four round entrances through the upper slab, radius 17 m, centred (+-120 m, +-200 m).
+- Flag towers: 20 m square at the base, 10 % narrower at the top (roof at 166 m), a tunnel
+  12 m wide and 8 m high through each along x at flag height, an 8 m square shaft from the roof
+  to the flag.
+- Start pipes: eight half pipes of radius 12 m, 200 m long in plan, falling from 225 m to
+  150 m (ride surface). Flag pipes run along x at the flag's y and end 34 m from the flag;
+  midline pipes run along y at x = +-234 m and end at y = +-66 m.
+- Wall-run walls (boxes 0.5 m thick): along each side at x = 234 +- 5 m, five walls 20 m long
+  and 8 m high at y = -50, -25, 0, 25, 50 m, alternating left and right of the line, each 2 m
+  lower toward y = 0; from each tower toward the centre three lines (x = 0, +-10 m) of seven
+  walls of varied length, height and gap, every wall's bottom at least 3 m above the ground.
+- Lower course: pipes of radius 6 m sunk in pits so their rims are flush with the lower
+  floor; two straights with bowl ends, two U chains (bend radius 40 m), four L chains (bend
+  radius 20 m); the spine trench along y = 0 from side wall to side wall.
+- Spawn zones: per team two corner rectangles, each covering SPAWN_SHARE (20 %) of the full
+  extent along each axis from its map corner, every corner rounded with a quarter circle of
+  radius 27 m.
+
+Layer doctrine: five layers bounding three solids. Layer 1 is layer 0's coincident twin, so
+(-inf, layer 2] is solid wherever no pit is cut; the upper floor has flowing hills, a 300 m
+central mountain ridge along x and four 225 m corner hills, its terrain lowered along the start
+pipes so no hill rises into a pipe. Heights are total everywhere and the heightmaps are never
+holed; every opening is a region:
 - pits: `void`, `layer_gap`, base_layer 1 polygons cut the lower floor down to the pit floor
   under every course pipe, bowl and corner and under the spine, so every lower-floor element
   sits below the floor with its rim flush with it;
 - the round stadium ends and the long side walls: one `solid`, `layer_gap`, base_layer 2
   C-shaped polygon per map half (east, west), between the lower floor and the ceiling;
-- an S-shaped canyon splitting the mountain W-E and four round entrances: `void`, `layer_gap`,
+- an S-shaped canyon from border to border and four round entrances: `void`, `layer_gap`,
   base_layer 3 regions through the upper slab, the only places the lower floor sees sky.
 
-Upper floor: two flag towers (tapered, a tunnel cut through each at flag height 200 m and a shaft
-from the roof down to the flag, the grid in the muted team colour), four sloped flag pipes
-falling from the corner hills to 50 m before each flag, four sloped midline pipes falling toward
-y = 0, a line of seven alternating left/right wall-run walls per side across the midline, and
-from each tower roof a wall-run way of three irregular lines of walls toward the central
-mountain. Lower floor: a sunken spine (an E-W divider fin with a quarter pipe on each face, and a
-quarter pipe up to the floor on each side of the trench) and a half-pipe course (straights with
-bowl ends, U and L chains of straights and corners). Every course chain is authored
-counter-clockwise (seen from +z) through its corner, each arc yawed along that travel direction
-(yaw = heading - 90 degrees), so the bake's join pass joins every end and carries the grid across
-every join. The sky is a smoky grey equirect skybox.
+Lower floor: a sunken spine (an E-W divider fin with a quarter pipe on each face, and a quarter
+pipe up to the floor on each side of the trench) and the half-pipe course. Every course chain is
+authored counter-clockwise (seen from +z) through its corner, each arc yawed along that travel
+direction (yaw = heading - 90 degrees), so the bake's join pass joins every end and carries the
+grid across every join. The sky is a smoky grey equirect skybox.
 
 Everything is mirror-symmetric in x and in y except the canyon, which is 180-degree rotation
 symmetric. All structures are written explicitly ("mirror": "none").
@@ -43,41 +67,41 @@ import os
 import struct
 import zlib
 
-NX = 201
-NY = 251
+NX = 135
+NY = 167
 CELL_M = 4.0
-HALF_X = 400.0
-HALF_Y = 500.0
+HALF_X = 268.0
+HALF_Y = 332.0
 Z_STEP_MM = 10
 
 FLOOR_M = 20.0
 PIT_FLOOR_M = 14.0
-DIP_CENTER = (120.0, 320.0)
-DIP_DEPTH_M = 3.0
-DIP_RADIUS_M = 25.0
+DIP_CENTER = (80.0, 212.0)
+DIP_DEPTH_M = 2.25
+DIP_RADIUS_M = 17.0
 
-HILL_CENTER = (350.0, 440.0)
-HILL_HEIGHT_M = 300.0
-HILL_OUTER_M = 140.0
-HILL_SKIRT_M = 90.0
+HILL_CENTER = (234.0, 294.0)
+HILL_HEIGHT_M = 225.0
+HILL_OUTER_M = 93.0
+HILL_SKIRT_M = 60.0
 
 SIDE_WALL_M = 4.0
 STADIUM_RADIUS_M = HALF_X - SIDE_WALL_M
-STADIUM_STRAIGHT_M = 100.0
+STADIUM_STRAIGHT_M = HALF_Y - HALF_X
 STADIUM_ARC_STEP_DEG = 0.5
 STADIUM_OVERLAP_DEG = 2.0
 STADIUM_OVERLAP_BACK_M = 0.2
 CORNER_SLIVER_M = 0.01
 CORNER_TURN_DEG = 15.0
 
-TOWER_Y_M = 450.0
-TOWER_HALF_M = 15.0
-TOWER_TOP_M = 216.0
+TOWER_Y_M = 298.0
+TOWER_HALF_M = 10.0
+TOWER_TOP_M = 166.0
 TOWER_TOP_SCALE = 0.9
-TUNNEL_FLOOR_M = 200.0
+TUNNEL_FLOOR_M = 150.0
 TUNNEL_HEIGHT_M = 8.0
 TUNNEL_HALF_Y_M = 6.0
-TUNNEL_HALF_X_M = 16.0
+TUNNEL_HALF_X_M = 11.0
 ROOF_SHAFT_HALF_M = 4.0
 ROOF_SHAFT_OVERLAP_M = 1.0
 TOWER_GRID_ALPHA = 0.85
@@ -90,29 +114,29 @@ TEAM_HUES = {1: (0x35 / 255.0, 0xB6 / 255.0, 0xA4 / 255.0),
 
 UPPER_RADIUS_M = 12.0
 UPPER_WALL_M = 0.5
-UPPER_LENGTH_M = 300.0
-UPPER_HIGH_M = 300.0
-UPPER_LOW_M = 200.0
+UPPER_LENGTH_M = 200.0
+UPPER_HIGH_M = 225.0
+UPPER_LOW_M = 150.0
 UPPER_SLOPE = (UPPER_HIGH_M - UPPER_LOW_M) / UPPER_LENGTH_M
-FLAG_PIPE_FAR_M = 350.0
-FLAG_PIPE_NEAR_M = 50.0
-MIDLINE_X_M = 350.0
-MIDLINE_FAR_M = 400.0
-MIDLINE_NEAR_M = 100.0
+FLAG_PIPE_FAR_M = 234.0
+FLAG_PIPE_NEAR_M = 34.0
+MIDLINE_X_M = 234.0
+MIDLINE_FAR_M = 266.0
+MIDLINE_NEAR_M = 66.0
 START_CUT_MARGIN_M = 4.0
 START_CUT_BANK = 1.0
 START_CUT_CLEARANCE_M = 0.05
 
 WALL_HALF_M = (0.25, 10.0, 4.0)
-WALL_Y_M = [-75.0 + 25.0 * i for i in range(7)]
+WALL_Y_M = [-50.0 + 25.0 * i for i in range(5)]
 WALL_SIDE_OFFSET_M = 5.0
 WALL_STEP_M = 2.0
 
-WAY_START_Y_M = 430.0
-WAY_LINE_X_M = 14.0
-WAY_TOP_BOTTOM_M = 212.0
-WAY_END_BOTTOM_M = 196.0
-WAY_END_Y_M = 170.0
+WAY_START_Y_M = 283.0
+WAY_LINE_X_M = 10.0
+WAY_TOP_BOTTOM_M = 162.0
+WAY_END_BOTTOM_M = 147.0
+WAY_END_Y_M = 113.0
 WAY_CLEARANCE_M = 3.0
 WAY_CENTRE = ([16, 10, 20, 12, 18, 8, 14, 22, 10, 16],
               [8, 12, 6, 14, 9, 11, 7, 13, 10],
@@ -133,14 +157,15 @@ COURSE_WALL_M = 0.3
 COURSE_AXIS_Z_M = FLOOR_M
 COURSE_PIT_HALF_M = COURSE_RADIUS_M + COURSE_WALL_M
 
-CANYON_AMPLITUDE_M = 60.0
-CANYON_HALF_LENGTH_M = 250.0
-CANYON_HALF_WIDTH_M = 50.0
+CANYON_AMPLITUDE_M = 40.0
+CANYON_OVERHANG_M = 8.0
+CANYON_STEP_M = 8.0
+CANYON_HALF_WIDTH_M = 33.0
 
-ENTRANCE_RADIUS_M = 25.0
+ENTRANCE_RADIUS_M = 17.0
 
 SPAWN_SHARE = 0.2
-SPAWN_CORNER_RADIUS_M = 40.0
+SPAWN_CORNER_RADIUS_M = 27.0
 SPAWN_ARC_STEP_DEG = 10.0
 
 SKY_SIZE = (256, 128)
@@ -168,10 +193,10 @@ HOLE_FILL = [0.08, 0.08, 0.09, 1.0]
 CANYON_STYLE = {"fill_color": HOLE_FILL, "grid_color": [1.0, 0.75, 0.2, 0.5],
                 "outline_color": [1.0, 0.45, 0.05, 1.0]}
 ENTRANCES = [
-    ((-180.0, 300.0), (0.10, 0.55, 1.0)),
-    ((180.0, 300.0), (1.0, 0.90, 0.10)),
-    ((180.0, -300.0), (1.0, 0.15, 0.15)),
-    ((-180.0, -300.0), (0.20, 1.0, 0.35)),
+    ((-120.0, 200.0), (0.10, 0.55, 1.0)),
+    ((120.0, 200.0), (1.0, 0.90, 0.10)),
+    ((120.0, -200.0), (1.0, 0.15, 0.15)),
+    ((-120.0, -200.0), (0.20, 1.0, 0.35)),
 ]
 
 
@@ -194,20 +219,20 @@ def floor_m(x, y):
 def ceiling_m(x, y):
     x, y = abs(x), abs(y)
     tau = 2.0 * math.pi
-    return (50.0 + 4.0 * math.cos(tau * x / 97.0) * math.cos(tau * y / 83.0)
-            + 2.0 * math.cos(tau * x / 31.0) * math.cos(tau * y / 37.0))
+    return (42.5 + 3.0 * math.cos(tau * x / 65.0) * math.cos(tau * y / 55.0)
+            + 1.5 * math.cos(tau * x / 21.0) * math.cos(tau * y / 25.0))
 
 
 def upper_m(x, y):
     x, y = abs(x), abs(y)
     tau = 2.0 * math.pi
-    base = (120.0 + 14.0 * math.cos(tau * x / 220.0) * math.cos(tau * y / 260.0)
-            + 9.0 * math.cos(tau * x / 150.0) + 7.0 * math.cos(tau * y / 180.0))
-    if x <= 300.0:
-        ridge = 80.0 + 320.0 * smooth(1.0 - x / 300.0)
+    base = (90.0 + 10.5 * math.cos(tau * x / 147.0) * math.cos(tau * y / 173.0)
+            + 6.75 * math.cos(tau * x / 100.0) + 5.25 * math.cos(tau * y / 120.0))
+    if x <= 200.0:
+        ridge = 60.0 + 240.0 * smooth(1.0 - x / 200.0)
     else:
-        ridge = 80.0 + 20.0 * smooth((x - 300.0) / 100.0)
-    w = smooth(1.0 - y / 220.0)
+        ridge = 60.0 + 15.0 * smooth((x - 200.0) / 68.0)
+    w = smooth(1.0 - y / 147.0)
     u = base * (1.0 - w) + ridge * w
     d = math.hypot(x - HILL_CENTER[0], y - HILL_CENTER[1])
     h = smooth((HILL_OUTER_M - d) / HILL_SKIRT_M)
@@ -455,6 +480,8 @@ def way_line(x, sy, pattern, upper):
     out = []
     y = WAY_START_Y_M
     for i, length in enumerate(lengths):
+        if y - length < WAY_END_Y_M:
+            break
         centre = y - length / 2.0
         t = (centre - WAY_END_Y_M) / (WAY_START_Y_M - WAY_END_Y_M)
         bottom = round(2.0 * (WAY_END_BOTTOM_M + (WAY_TOP_BOTTOM_M - WAY_END_BOTTOM_M) * t)) / 2.0
@@ -497,15 +524,15 @@ def lower_structures():
 def course_paths():
     """Every course piece as ("straight", a, b) or ("chain", bowl_a, join_a, centre, join_b,
     bowl_b, bend_deg) in plan metres."""
-    out = [("straight", (-80.0, sy * 200.0), (80.0, sy * 200.0)) for sy in (-1, 1)]
+    out = [("straight", (-52.0, sy * 132.0), (52.0, sy * 132.0)) for sy in (-1, 1)]
     for sy in (-1, 1):
-        out.append(("chain", (40.0, sy * 300.0), (40.0, sy * 360.0), (0.0, sy * 360.0),
-                    (-40.0, sy * 360.0), (-40.0, sy * 300.0), 180))
+        out.append(("chain", (40.0, sy * 200.0), (40.0, sy * 240.0), (0.0, sy * 240.0),
+                    (-40.0, sy * 240.0), (-40.0, sy * 200.0), 180))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            out.append(("chain", (sx * 320.0, sy * 120.0), (sx * 320.0, sy * 220.0),
-                        (sx * 300.0, sy * 220.0), (sx * 300.0, sy * 240.0),
-                        (sx * 220.0, sy * 240.0), 90))
+            out.append(("chain", (sx * 212.0, sy * 80.0), (sx * 212.0, sy * 148.0),
+                        (sx * 192.0, sy * 148.0), (sx * 192.0, sy * 168.0),
+                        (sx * 148.0, sy * 168.0), 90))
     return out
 
 
@@ -569,7 +596,7 @@ def region_polygon(pts, sign, base_layer, style):
 
 
 def stadium_walls():
-    """One solid C-shaped polygon per map half: the round stadium ends (centre (0, +-100 m),
+    """One solid C-shaped polygon per map half: the round stadium ends (centre (0, +-STADIUM_STRAIGHT_M),
     radius STADIUM_RADIUS_M) joined by the straight side wall x = +-STADIUM_RADIUS_M, flush with
     the arcs, out to the map edge. Each half reaches STADIUM_OVERLAP_DEG past x = 0 into the
     other half, its arc there STADIUM_OVERLAP_BACK_M behind the other half's wall, so the round
@@ -661,50 +688,25 @@ def pits():
     return out
 
 
+def canyon_centre_m(x):
+    """Canyon centre line y (m) at x: one sine period over the map width."""
+    return CANYON_AMPLITUDE_M * math.sin(math.pi * x / HALF_X)
+
+
+def canyon_half_span_m(x):
+    """Half the canyon span along y (m) at x, for a constant width normal to the centre line."""
+    slope = CANYON_AMPLITUDE_M * math.pi / HALF_X * math.cos(math.pi * x / HALF_X)
+    return CANYON_HALF_WIDTH_M * math.hypot(1.0, slope)
+
+
 def canyon():
-    k = math.pi / (2.0 * CANYON_HALF_LENGTH_M)
-    amp = CANYON_AMPLITUDE_M
-
-    def centre(x):
-        return x, amp * math.sin(2.0 * k * x)
-
-    def normal(x):
-        slope = amp * 2.0 * k * math.cos(2.0 * k * x)
-        n = math.hypot(slope, 1.0)
-        return -slope / n, 1.0 / n
-
-    xs = [-CANYON_HALF_LENGTH_M + 10.0 * i for i in range(int(2 * CANYON_HALF_LENGTH_M / 10) + 1)]
-    r = CANYON_HALF_WIDTH_M
-    pts = []
-    for x in xs:
-        cx, cy = centre(x)
-        nx, ny = normal(x)
-        pts.append((cx - r * nx, cy - r * ny))
-
-    def cap(x, from_dir, to_dir):
-        cx, cy = centre(x)
-        a0 = math.atan2(from_dir[1], from_dir[0])
-        a1 = math.atan2(to_dir[1], to_dir[0])
-        while a1 <= a0:
-            a1 += 2.0 * math.pi
-        steps = max(1, int(math.ceil(math.degrees(a1 - a0) / 10.0)))
-        return [(cx + r * math.cos(a0 + (a1 - a0) * i / steps),
-                 cy + r * math.sin(a0 + (a1 - a0) * i / steps)) for i in range(1, steps)]
-
-    nx, ny = normal(xs[-1])
-    pts += cap(xs[-1], (-nx, -ny), (nx, ny))
-    for x in reversed(xs):
-        cx, cy = centre(x)
-        nx, ny = normal(x)
-        pts.append((cx + r * nx, cy + r * ny))
-    nx, ny = normal(xs[0])
-    pts += cap(xs[0], (nx, ny), (-nx, -ny))
-    region = {
-        "shape": "polygon", "sign": "void", "extent": "layer_gap", "base_layer": 3,
-        "points_mm": [[mm(x), mm(y)] for x, y in ccw(pts)],
-    }
-    region.update(CANYON_STYLE)
-    return region
+    """Canyon void region through the upper slab, CANYON_OVERHANG_M past both borders."""
+    reach = HALF_X + CANYON_OVERHANG_M
+    n = int(round(2.0 * reach / CANYON_STEP_M))
+    xs = [-reach + 2.0 * reach * i / n for i in range(n + 1)]
+    south = [(x, canyon_centre_m(x) - canyon_half_span_m(x)) for x in xs]
+    north = [(x, canyon_centre_m(x) + canyon_half_span_m(x)) for x in reversed(xs)]
+    return region_polygon(south + north, "void", 3, CANYON_STYLE)
 
 
 def entrances():
