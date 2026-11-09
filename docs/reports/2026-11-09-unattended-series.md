@@ -1,6 +1,6 @@
 # Unattended series 2026-11-09
 
-Next: D6, O1
+Next: D7, O3
 
 Major chain: loop-resample, layer-pair-bounded, layer-bounded-manifest. Minor: py-init-warning, maps-housekeeping, view-cull, scene-viewer-match-modes, sky-stars, sky-sun, update-skatepark. PLAN-stress-host-profile is parked (draft) and not run.
 
@@ -11,8 +11,12 @@ Major chain: loop-resample, layer-pair-bounded, layer-bounded-manifest. Minor: p
 - D3: Plans that change no public header and no code (py-init-warning, maps-housekeeping) skip the tester and go straight to reviewer_low.
 - D4: Playtest IDs a plan drafts that already exist in PLAYTEST.md are renumbered on landing (maps-housekeeping's P-MAP-37 became P-MAP-39).
 - D5: view-cull ran no art critic: the plan's two scene scripts plus four edge shots (bodies cut by the frame at 720p and 1080p, a body overflowing a close camera, first person) are pixel-identical to main, which answers its "shows every part main shows" criterion directly.
+- D6: update-skatepark merged without holding for the canyon-end look: the plan already hands that decision to the developer's playtest, and the critic agreed after a second batch. The stub is filed as low 26-11-09-14 and the plan's P-MAP-39 became P-MAP-40.
 
 ## Open points for the developer
+
+- O1: Skatepark canyon end (P-MAP-40, ISSUE 26-11-09-14): beyond each border the canyon's cut faces form an 8 m three-sided stub with no floor or top, closed by a level end wall; from the lower floor the canyon reads as walled shut. Accept the look, or have the renderer stop region walls at the extent. Shots: `generated/sv/update-skatepark/extra2/stub_from_above/100.png`, `map_b/rim_border/100.png`.
+- O2: A coder ran `/tmp/claude-1000/step3.py`, a leftover from an earlier session (3 Nov) at a fixed shared path, which edited four render files in its worktree; it reverted them before committing (diff kept in that worktree's `.handover/foreign-render-edits.patch`). Nothing was lost, but agent scratch files at fixed names under `/tmp/claude-1000/` can collide across sessions; the coder contract could require `$TMPDIR` or a per-run directory.
 
 ## Plans
 
@@ -35,3 +39,8 @@ Update checklist: PLAYTEST touched (P-MAP-39); STATUS unchanged (lists no intern
 Rigid mesh draws whose placed bounding sphere lies outside the view volume are skipped (`render/view_cull.hpp`, used by `EntityRenderer::addRigidDraw`). The plan wrongly said no dependency rule changes; the coder added three render-internal edges, which the reviewer accepted. Two comment nits filed rather than run as a round.
 MERGED 5fa3769, 654 unit + 2 smoke.
 Update checklist: STATUS touched (Rendering 3D conventions); MAP touched (render: `view_cull`); PLAYTEST touched (P-REN-66, P-PERF-09); KEYS unchanged; issues: new nit 26-11-09-13; plan deleted; worktree removed.
+
+### update-skatepark
+Skatepark rebuilt at 536 m x 664 m with lower relief and a canyon from border to border; the generator reproduces the checked-in outputs byte for byte. One round of comment and docstring fixes (the canyon's maximum extent and the way-wall clearance now in the map contract; script e re-traced); critic mergeable after a second batch.
+MERGED 3c7b02a, 654 unit + 2 smoke.
+Update checklist: PLAYTEST touched (P-MOV-14, P-MOV-21, P-MOV-20, P-MAP-20, P-MAP-21, P-REN-20 coordinates; new P-MAP-40); issues touched (nit 26-10-11-16 trimmed, low 26-10-31-07 spawn updated, low 26-10-21-11 and 26-10-28-04 marked old-map numbers, new low 26-11-09-14 with its link in `gen_skatepark.py`); STATUS unchanged (names no skatepark layout); KEYS, MAP unchanged; plan deleted; worktree removed.

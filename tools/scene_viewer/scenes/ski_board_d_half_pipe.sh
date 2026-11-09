@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The half-pipe: a medium suit skis along the straight course pipe at y = 200 m on `--map skatepark`
-# (pipe from x = -80 m to 80 m, radius 6 m, axis at z = 20 m, so its bottom is at z = 14 m), seen
+# The half-pipe: a medium suit skis along the straight course pipe at y = 132 m on `--map skatepark`
+# (pipe from x = -52 m to 52 m, radius 6 m, axis at z = 20 m, so its bottom is at z = 14 m), seen
 # from a world camera above the rim, looking down the pipe. Checked with `scene_trace`: the suit
-# rides the bottom, at about 7, 14 and 20 m/s at the three shots.
+# rides the bottom, at about 6.5, 13 and 19.3 m/s at the three shots.
 # Correct: the pipe's section reads as
 # a half circle with the suit on its floor. Wrong: the suit inside the pipe wall, or a sky frame
 # (camera outside the map). Run `bazel build //tools/scene_viewer` first; this only runs the
@@ -15,11 +15,11 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
     --map skatepark \
     --suit medium \
-    --spawn-xy -60000,200000,14500 \
+    --spawn-xy -40000,132000,14500 \
     --camera free \
     --camera-frame world \
-    --camera-at -68000,200000,22000 \
-    --look-at -45000,200000,14000 \
+    --camera-at -48000,132000,22000 \
+    --look-at -25000,132000,14000 \
     --size 1280x720 \
     --do "ski:3000@0,move:f:1500@0,jet:1500@0" \
     --at 500,1000,1500

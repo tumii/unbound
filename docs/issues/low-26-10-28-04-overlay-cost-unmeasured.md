@@ -7,3 +7,5 @@ Where: `tools/bench/scenarios/`, `src/unbound/app/world_overlays.cpp` (`buildAge
 - (b) Laser casts are no longer the hotspot: with the exact-shape region index, `overlays.parts` on `skatepark_laser` is about 14 ms mean (was about 42 ms), `knowledge.step` about 0.2 ms. The remaining top symbols are `capsuleBoxOverlap`, `probeVerticalSegVsPolygon`, `arcSectionNearest` and `hypot` (trajectory prediction).
 
 Done when (a) has a scenario with numbers.
+
+The timings above were taken on the older, larger skatepark layout; rebench before comparing.

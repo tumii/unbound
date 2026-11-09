@@ -31,8 +31,7 @@ namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-constexpr double k_m = 1000.0;                          // mm per m
-constexpr double k_upper_floor_split_mm = 100.0 * k_m;  // lower floor ~14-56 m, upper >= 80 m
+constexpr double k_m = 1000.0;  // mm per m
 
 // Layer roles: 0 and 1 the pit floor and its coincident twin, 2 the lower floor, 3 the ceiling,
 // 4 the upper floor.
@@ -45,6 +44,17 @@ constexpr std::size_t k_upper_layer = 4;
 GameMap const& skateparkMap() {
     static GameMap const k_map = loadMap("maps/skatepark.fpsmap");
     return k_map;
+}
+
+double halfXMm() { return skateparkMap().width_m * k_m / 2.0; }
+double halfYMm() { return skateparkMap().depth_m * k_m / 2.0; }
+
+// Half the flag's height: every lower-floor piece is below it, every upper-floor piece above it.
+double upperFloorSplitMm() {
+    for (MapObjective const& o : skateparkMap().objectives) {
+        if (o.kind == ObjectiveKind::k_flag_stand) return o.z_mm / 2.0;
+    }
+    return 0.0;
 }
 
 double layerAt(std::size_t layer, double x_mm, double y_mm) {
@@ -89,18 +99,20 @@ bool nearALayer(double x_mm, double y_mm, double z_mm, double band_mm) {
     return false;
 }
 
-// The open cave: |x| <= 396 m and |y| <= 100 m, or within 396 m of (0, +-100 m) (the stadium's
-// round ends, flush with its straight side walls).
+// The open cave: 4 m inside the long sides and the map ends, with round ends of radius
+// hx - 4 m centred (0, +-(hy - hx)) flush with its straight side walls.
 bool insideStadium(double x_mm, double y_mm, double tol_mm) {
-    return (std::abs(y_mm) <= 100.0 * k_m + tol_mm && std::abs(x_mm) <= 396.0 * k_m + tol_mm) ||
-           std::hypot(x_mm, std::abs(y_mm) - 100.0 * k_m) <= 396.0 * k_m + tol_mm;
+    double const r = halfXMm() - 4.0 * k_m;
+    double const straight = halfYMm() - halfXMm();
+    return (std::abs(y_mm) <= straight + tol_mm && std::abs(x_mm) <= r + tol_mm) ||
+           std::hypot(x_mm, std::abs(y_mm) - straight) <= r + tol_mm;
 }
 
 // 10 m sample grid, offset off the authored round numbers so no sample sits exactly on a face.
 template <typename F>
 void forEachSample(F&& f) {
-    for (double x = -399.63 * k_m; x <= 400.0 * k_m; x += 10.0 * k_m) {
-        for (double y = -499.63 * k_m; y <= 500.0 * k_m; y += 10.0 * k_m) f(x, y);
+    for (double x = -halfXMm() + 0.37 * k_m; x <= halfXMm(); x += 10.0 * k_m) {
+        for (double y = -halfYMm() + 0.37 * k_m; y <= halfYMm(); y += 10.0 * k_m) f(x, y);
     }
 }
 
@@ -130,7 +142,7 @@ PipeEnd lowEnd(StructurePrimitive const& s) {
 std::vector<StructurePrimitive> upperArcs(bool along_x) {
     std::vector<StructurePrimitive> out;
     for (StructurePrimitive const& s : skateparkMap().structures) {
-        if (s.kind != StructureKind::k_arc || s.center_z_mm < k_upper_floor_split_mm) continue;
+        if (s.kind != StructureKind::k_arc || s.center_z_mm < upperFloorSplitMm()) continue;
         auto const [dx, dy] = axisDir(s);
         if ((std::abs(dx) > std::abs(dy)) == along_x) out.push_back(s);
     }
@@ -152,19 +164,19 @@ TEST(SkateparkMapTest, LoadsWithFiveLayersAndTwoFlags) {
     EXPECT_EQ(map.objectives.size(), 2u);
 }
 
-TEST(SkateparkMapTest, ExtentIsEightHundredByOneThousandMetresAndBoundsAreTheExtent) {
+TEST(SkateparkMapTest, ExtentIs536By664MetresAndBoundsAreTheExtent) {
     GameMap const& map = skateparkMap();
-    EXPECT_NEAR(map.width_m, 800.0, 1e-6);
-    EXPECT_NEAR(map.depth_m, 1000.0, 1e-6);
+    EXPECT_NEAR(map.width_m, 536.0, 1e-6);
+    EXPECT_NEAR(map.depth_m, 664.0, 1e-6);
     PlayBoundsMm const b = effectivePlayBounds(map);
     EXPECT_EQ(b.shape, PlayBoundsShape::k_rectangle);
-    EXPECT_NEAR(b.min_x_mm, -400.0 * k_m, 1.0);
-    EXPECT_NEAR(b.max_x_mm, 400.0 * k_m, 1.0);
-    EXPECT_NEAR(b.min_y_mm, -500.0 * k_m, 1.0);
-    EXPECT_NEAR(b.max_y_mm, 500.0 * k_m, 1.0);
+    EXPECT_NEAR(b.min_x_mm, -268.0 * k_m, 1.0);
+    EXPECT_NEAR(b.max_x_mm, 268.0 * k_m, 1.0);
+    EXPECT_NEAR(b.min_y_mm, -332.0 * k_m, 1.0);
+    EXPECT_NEAR(b.max_y_mm, 332.0 * k_m, 1.0);
 }
 
-TEST(SkateparkMapTest, FlagsStandOnTheMidlineFiftyMetresFromTheirMapEndAtTunnelHeight) {
+TEST(SkateparkMapTest, FlagsStandOnTheMidlineThirtyFourMetresFromTheirMapEndAtTunnelHeight) {
     GameMap const& map = skateparkMap();
     MapObjective const* f1 = flagOf(1);
     MapObjective const* f2 = flagOf(2);
@@ -175,8 +187,8 @@ TEST(SkateparkMapTest, FlagsStandOnTheMidlineFiftyMetresFromTheirMapEndAtTunnelH
     EXPECT_GT(f2->y_mm, 0.0);
     for (MapObjective const* f : {f1, f2}) {
         EXPECT_NEAR(f->x_mm, 0.0, 1.0 * k_m);
-        EXPECT_NEAR(half_depth - std::abs(f->y_mm), 50.0 * k_m, 1.0 * k_m);
-        EXPECT_NEAR(f->z_mm, 200.0 * k_m, 0.5 * k_m);
+        EXPECT_NEAR(half_depth - std::abs(f->y_mm), 34.0 * k_m, 1.0 * k_m);
+        EXPECT_NEAR(f->z_mm, 150.0 * k_m, 0.5 * k_m);
     }
     double const d = std::hypot(f1->x_mm - f2->x_mm, f1->y_mm - f2->y_mm, f1->z_mm - f2->z_mm);
     EXPECT_GE(d, 400.0 * k_m);
@@ -196,7 +208,7 @@ TEST(SkateparkMapTest, AtEachFlagTheTunnelIsAirSevenMetresUpAndSolidOneMetreBelo
         EXPECT_TRUE(solidAt(f->x_mm, f->y_mm, f->z_mm - 1.0 * k_m)) << "team " << int{team};
         // The tower walls flank the tunnel (it runs along x through the tower).
         for (double const side : {-1.0, 1.0}) {
-            EXPECT_TRUE(structureSolid(f->x_mm, f->y_mm + side * 9.0 * k_m, f->z_mm + 4.0 * k_m))
+            EXPECT_TRUE(structureSolid(f->x_mm, f->y_mm + side * 7.5 * k_m, f->z_mm + 4.0 * k_m))
                 << "team " << int{team} << " side " << side;
         }
     }
@@ -251,8 +263,8 @@ TEST(SkateparkMapTest, EachFlagTowerIsTenPercentNarrowerAtItsTop) {
 TEST(SkateparkMapTest, TerrainIsMirrorSymmetricInXAndY) {
     int mismatches = 0;
     auto const each_node = [](auto&& f) {
-        for (double x = -400.0 * k_m; x <= 400.0 * k_m; x += 20.0 * k_m) {
-            for (double y = -500.0 * k_m; y <= 500.0 * k_m; y += 20.0 * k_m) f(x, y);
+        for (double x = -halfXMm(); x <= halfXMm() + 1.0; x += 20.0 * k_m) {
+            for (double y = -halfYMm(); y <= halfYMm() + 1.0; y += 20.0 * k_m) f(x, y);
         }
     };
     each_node([&](double x, double y) {
@@ -269,8 +281,8 @@ TEST(SkateparkMapTest, TerrainIsMirrorSymmetricInXAndY) {
     EXPECT_EQ(mismatches, 0);
 }
 
-constexpr double k_structure_heights_mm[] = {20.6 * k_m, 23.1 * k_m, 26.3 * k_m, 202.1 * k_m,
-                                             240.3 * k_m};
+constexpr double k_structure_heights_mm[] = {20.6 * k_m, 23.1 * k_m, 26.3 * k_m, 152.1 * k_m,
+                                             180.3 * k_m};
 
 TEST(SkateparkMapTest, StructuresAreMirrorSymmetricInXAndY) {
     int mismatches = 0;
@@ -288,12 +300,11 @@ TEST(SkateparkMapTest, StructuresAreMirrorSymmetricInXAndY) {
     EXPECT_EQ(mismatches, 0);
 }
 
-constexpr double k_volume_heights_mm[] = {20.7 * k_m, 35.2 * k_m, 52.1 * k_m, 120.4 * k_m,
-                                          205.3 * k_m};
+constexpr double k_volume_heights_mm[] = {20.7 * k_m, 30.2 * k_m, 44.1 * k_m, 90.4 * k_m,
+                                          155.3 * k_m};
 
-bool insideCanyonBox(double x, double y) {
-    return std::abs(x) <= 305.0 * k_m && std::abs(y) <= 115.0 * k_m;
-}
+// The band the canyon may occupy: the whole width, |y| <= 80 m.
+bool insideCanyonBox(double y) { return std::abs(y) <= 80.0 * k_m; }
 
 TEST(SkateparkMapTest,
      RegionSolidityIsMirrorSymmetricOutsideTheCanyonAndRotationSymmetricEverywhere) {
@@ -311,7 +322,7 @@ TEST(SkateparkMapTest,
             if (intervalsHold(rot, z) != s && ++rotation_mismatches <= 10) {
                 ADD_FAILURE() << "rotation: " << x << "," << y << "," << z;
             }
-            if (insideCanyonBox(x, y)) continue;
+            if (insideCanyonBox(y)) continue;
             if ((intervalsHold(mx, z) != s || intervalsHold(my, z) != s) &&
                 ++mirror_mismatches <= 10) {
                 ADD_FAILURE() << "mirror: " << x << "," << y << "," << z;
@@ -324,7 +335,7 @@ TEST(SkateparkMapTest,
 
 // --- Acceptance 5: slab and cave clearance, layer order ---
 
-TEST(SkateparkMapTest, SlabIsAtLeastTwentyMetresAndTheStadiumCaveAtLeastTwentyMetresHigh) {
+TEST(SkateparkMapTest, SlabIsAtLeastThirteenMetresAndTheStadiumCaveAtLeastEighteenMetresHigh) {
     GameMap const& map = skateparkMap();
     ASSERT_EQ(map.layers.size(), 5u);
     double const step = map.cell_size_m * k_m;
@@ -338,8 +349,9 @@ TEST(SkateparkMapTest, SlabIsAtLeastTwentyMetresAndTheStadiumCaveAtLeastTwentyMe
             double const f = layerAt(k_floor_layer, x, y);
             double const c = layerAt(k_ceiling_layer, x, y);
             double const u = layerAt(k_upper_layer, x, y);
-            bool ok = p == twin && twin <= f && f <= c && c <= u && u - c >= 20.0 * k_m;
-            if (insideStadium(x, y, 0.0)) ok = ok && c - f >= 20.0 * k_m;
+            // Both minima hold to the 10 mm height step.
+            bool ok = p == twin && twin <= f && f <= c && c <= u && u - c >= 13.0 * k_m - 10.0;
+            if (insideStadium(x, y, 0.0)) ok = ok && c - f >= 18.0 * k_m - 10.0;
             if (!ok && ++failures <= 10) {
                 ADD_FAILURE() << x << "," << y << ": F " << f << " C " << c << " U " << u;
             }
@@ -350,7 +362,7 @@ TEST(SkateparkMapTest, SlabIsAtLeastTwentyMetresAndTheStadiumCaveAtLeastTwentyMe
 
 // --- Acceptance 6: pipe ends ---
 
-TEST(SkateparkMapTest, FlagPipesEndFiftyMetresFromTheirFlagAtTunnelFloorHeight) {
+TEST(SkateparkMapTest, FlagPipesEndThirtyFourMetresFromTheirFlagAtTunnelFloorHeight) {
     std::vector<StructurePrimitive> const pipes = upperArcs(true);
     ASSERT_FALSE(pipes.empty());
     for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
@@ -361,27 +373,31 @@ TEST(SkateparkMapTest, FlagPipesEndFiftyMetresFromTheirFlagAtTunnelFloorHeight) 
         for (StructurePrimitive const& s : pipes) {
             if ((s.center_y_mm > 0.0) != (f->y_mm > 0.0)) continue;
             PipeEnd const e = lowEnd(s);
-            EXPECT_NEAR(std::abs(e.x_mm - f->x_mm), 50.0 * k_m, 1.0 * k_m);
+            EXPECT_NEAR(std::abs(e.x_mm - f->x_mm), 34.0 * k_m, 1.0 * k_m);
             EXPECT_NEAR(e.y_mm, f->y_mm, 1.0 * k_m);
-            EXPECT_NEAR(e.ride_bottom_mm, 200.0 * k_m, 0.5 * k_m);
+            EXPECT_NEAR(e.ride_bottom_mm, f->z_mm, 0.5 * k_m);
             (e.x_mm < f->x_mm ? west : east) = true;
         }
         EXPECT_TRUE(west && east) << "team " << int{team} << " flag has a pipe from each side";
     }
 }
 
-TEST(SkateparkMapTest, MidlinePipesLowEndsAreTwoHundredMetresApartPerSide) {
+TEST(SkateparkMapTest, MidlinePipesLowEndsMirrorEachOtherPerSideAtFlagHeight) {
     std::vector<StructurePrimitive> const pipes = upperArcs(false);
+    MapObjective const* f = flagOf(1);
+    ASSERT_NE(f, nullptr);
     for (double const side : {-1.0, 1.0}) {
-        std::optional<double> north;
-        std::optional<double> south;
+        std::optional<PipeEnd> north;
+        std::optional<PipeEnd> south;
         for (StructurePrimitive const& s : pipes) {
             if ((s.center_x_mm > 0.0) != (side > 0.0)) continue;
-            PipeEnd const e = lowEnd(s);
-            (s.center_y_mm > 0.0 ? north : south) = e.y_mm;
+            (s.center_y_mm > 0.0 ? north : south) = lowEnd(s);
         }
         ASSERT_TRUE(north.has_value() && south.has_value()) << "side " << side;
-        EXPECT_NEAR(*north - *south, 200.0 * k_m, 1.0 * k_m) << "side " << side;
+        EXPECT_GT(north->y_mm, 0.0) << "side " << side;
+        EXPECT_NEAR(north->y_mm, -south->y_mm, 1.0 * k_m) << "side " << side;
+        EXPECT_NEAR(north->ride_bottom_mm, f->z_mm, 0.5 * k_m) << "side " << side;
+        EXPECT_NEAR(south->ride_bottom_mm, f->z_mm, 0.5 * k_m) << "side " << side;
     }
 }
 
@@ -390,7 +406,7 @@ TEST(SkateparkMapTest, MidlinePipesLowEndsAreTwoHundredMetresApartPerSide) {
 TEST(SkateparkMapTest, EveryLowerCourseArcAndBendEndIsJoined) {
     int checked = 0;
     for (StructurePrimitive const& s : skateparkMap().structures) {
-        if (s.center_z_mm >= k_upper_floor_split_mm) continue;
+        if (s.center_z_mm >= upperFloorSplitMm()) continue;
         bool const course_arc =
             s.kind == StructureKind::k_arc && s.sweep_rad >= std::numbers::pi - 1e-6;
         if (!course_arc && s.kind != StructureKind::k_bend) continue;  // the spine's quarter pipes
@@ -424,12 +440,12 @@ TEST(SkateparkMapTest, EveryLowerStructureLiesInsideTheStadiumClearOfEntrancesAn
     }
     ASSERT_FALSE(entrances.empty());
     // ISSUE 26-10-11-16 Skatepark generator and test leftovers
-    // The four floor dips (layer 0), radius 25 m.
-    constexpr double k_dips[][2] = {{120, 320}, {-120, 320}, {120, -320}, {-120, -320}};
+    // The four floor dips (layer 2), radius 17 m.
+    constexpr double k_dips[][2] = {{80, 212}, {-80, 212}, {80, -212}, {-80, -212}};
     int failures = 0;
     int lower = 0;
     for (StructurePrimitive const& s : map.structures) {
-        if (s.center_z_mm >= k_upper_floor_split_mm) continue;
+        if (s.center_z_mm >= upperFloorSplitMm()) continue;
         ++lower;
         double const reach = planReach(s);
         for (double dx = -reach; dx <= reach; dx += 1.0 * k_m) {
@@ -444,7 +460,7 @@ TEST(SkateparkMapTest, EveryLowerStructureLiesInsideTheStadiumClearOfEntrancesAn
                                      std::abs(y - e->center_y_mm) < e->radius_mm + 5.0 * k_m);
                     }
                     for (auto const& d : k_dips) {
-                        ok = ok && std::hypot(x - d[0] * k_m, y - d[1] * k_m) >= 25.0 * k_m;
+                        ok = ok && std::hypot(x - d[0] * k_m, y - d[1] * k_m) >= 17.0 * k_m;
                     }
                     if (!ok && ++failures <= 10) {
                         ADD_FAILURE() << "structure at " << s.center_x_mm << "," << s.center_y_mm
@@ -478,8 +494,8 @@ TEST(SkateparkMapTest, CanyonAndEntrancesAreStyledVoidShaftsWithDistinctOutlines
     Region const& canyon = *canyons.front();
     EXPECT_TRUE(pointInRegionFootprint(map, canyon, 0.0, 0.0));
     RegionAabbMm const box = regionAabbMm(canyon, map.region_points);
-    EXPECT_TRUE(insideCanyonBox(box.min_x_mm, box.min_y_mm));
-    EXPECT_TRUE(insideCanyonBox(box.max_x_mm, box.max_y_mm));
+    EXPECT_TRUE(insideCanyonBox(box.min_y_mm));
+    EXPECT_TRUE(insideCanyonBox(box.max_y_mm));
     int quadrants = 0;
     for (std::size_t i = 0; i < entrances.size(); ++i) {
         Region const& e = *entrances[i];
@@ -518,14 +534,14 @@ TEST(SkateparkMapTest, StadiumLobesAreStyledSolidFillsOutsideTheCave) {
     EXPECT_EQ(halves, 0b11);
     // The side walls close the cave's long sides: solid at the edge, open just inside.
     for (double const side : {-1.0, 1.0}) {
-        double const wx = side * 398.0 * k_m;
-        double const ox = side * 390.0 * k_m;
+        double const wx = side * (halfXMm() - 2.0 * k_m);
+        double const ox = side * (halfXMm() - 10.0 * k_m);
         EXPECT_TRUE(volumeSolid(wx, 0.0, caveMid(wx, 0.0))) << "side " << side;
         EXPECT_FALSE(volumeSolid(ox, 50.0 * k_m, caveMid(ox, 50.0 * k_m))) << "side " << side;
     }
     // A map corner is filled between the floor and the ceiling; the cave centre is open.
-    double const x = 390.0 * k_m;
-    double const y = 490.0 * k_m;
+    double const x = halfXMm() - 10.0 * k_m;
+    double const y = halfYMm() - 10.0 * k_m;
     EXPECT_TRUE(volumeSolid(x, y, caveMid(x, y)));
     double const cx = 100.0 * k_m;
     double const cy = 150.0 * k_m;
@@ -544,8 +560,8 @@ TEST(SkateparkMapTest, ACaveColumnSpawnsOnTheLowerFloorUnderTheCeiling) {
 
 TEST(SkateparkMapTest, AFilledCornerColumnSpawnsOnTheUpperTerrain) {
     GameMap const& map = skateparkMap();
-    double const x = 390.0 * k_m;
-    double const y = 490.0 * k_m;
+    double const x = halfXMm() - 10.0 * k_m;
+    double const y = halfYMm() - 10.0 * k_m;
     EXPECT_NEAR(spawnSurfaceHeight(map, x * mm, y * mm).numerical_value_in(mm),
                 layerAt(k_upper_layer, x, y), 1.0);
 }
@@ -641,7 +657,7 @@ bool inAPit(double x_mm, double y_mm) {
 TEST(SkateparkMapTest, EveryLowerCoursePieceSitsInAPitBelowTheLowerFloor) {
     int checked = 0;
     for (StructurePrimitive const& s : skateparkMap().structures) {
-        if (s.center_z_mm >= k_upper_floor_split_mm) continue;
+        if (s.center_z_mm >= upperFloorSplitMm()) continue;
         double const bottom = s.kind == StructureKind::k_box ? s.center_z_mm - s.half_z_mm
                                                              : s.center_z_mm - s.radius_mm;
         for (auto const [x, y] : centrelineSamples(s)) {
@@ -688,7 +704,7 @@ TEST(SkateparkMapTest, StartPipesOuterShellsClearTheUpperTerrain) {
 }
 
 bool isThinUpperWall(StructurePrimitive const& s) {
-    return s.kind == StructureKind::k_box && s.center_z_mm >= k_upper_floor_split_mm &&
+    return s.kind == StructureKind::k_box && s.center_z_mm >= upperFloorSplitMm() &&
            s.half_x_mm < 1.0 * k_m && s.half_y_mm > 2.0 * s.half_x_mm;
 }
 
@@ -696,7 +712,8 @@ TEST(SkateparkMapTest, WallRunWallsAlongEachSideAlternateLeftAndRightOfTheirLine
     for (double const side : {-1.0, 1.0}) {
         std::vector<StructurePrimitive> walls;
         for (StructurePrimitive const& s : skateparkMap().structures) {
-            if (isThinUpperWall(s) && side * s.center_x_mm > 300.0 * k_m) walls.push_back(s);
+            if (isThinUpperWall(s) && side * s.center_x_mm > skateparkMap().width_m * k_m / 4.0)
+                walls.push_back(s);
         }
         ASSERT_GE(walls.size(), 3u) << "side " << side;
         std::ranges::sort(walls, {}, &StructurePrimitive::center_y_mm);
@@ -734,7 +751,7 @@ TEST(SkateparkMapTest, EachTowerHasThreeWallRunWayLinesTowardTheCentreWithVaried
         }
         ASSERT_EQ(lines.size(), 3u) << "team " << int{team};
         for (std::vector<StructurePrimitive>& l : lines) {
-            ASSERT_GE(l.size(), 3u);
+            ASSERT_EQ(l.size(), 7u) << "team " << int{team} << " line x " << l[0].center_x_mm;
             std::ranges::sort(l, {}, &StructurePrimitive::center_y_mm);
             bool varied_size = false;
             bool varied_gap = false;
@@ -771,9 +788,9 @@ TEST(SkateparkMapTest, EachTowerHasAShaftFromItsRoofDownToTheFlag) {
         // Above the tunnel the shaft is walled in by the tower on all four sides.
         double const mid = (f->z_mm + 8.0 * k_m + top) / 2.0;
         for (double const side : {-1.0, 1.0}) {
-            EXPECT_TRUE(structureSolid(f->x_mm + side * 9.0 * k_m, f->y_mm, mid))
+            EXPECT_TRUE(structureSolid(f->x_mm + side * 6.5 * k_m, f->y_mm, mid))
                 << "team " << int{team};
-            EXPECT_TRUE(structureSolid(f->x_mm, f->y_mm + side * 9.0 * k_m, mid))
+            EXPECT_TRUE(structureSolid(f->x_mm, f->y_mm + side * 6.5 * k_m, mid))
                 << "team " << int{team};
         }
     }
@@ -819,6 +836,122 @@ TEST(SkateparkMapTest, TheMapHasItsOwnGreySky) {
         if (std::max({r, g, b}) - std::min({r, g, b}) > 40) ++saturated;
     }
     EXPECT_EQ(saturated, 0);
+}
+
+// --- The canyon, the side walls under it, the side wall-run walls, the start pipes ---
+
+// The documented canyon centre line: y = 40 m * sin(pi * x / 268 m).
+double canyonCentreMm(double x_mm) {
+    return 40.0 * k_m * std::sin(std::numbers::pi * x_mm / (268.0 * k_m));
+}
+
+// Whether solidIntervals holds anything above the ceiling layer at (x, y) (one height step of
+// slack, so a merge touching the ceiling face does not count).
+bool solidAboveCeiling(double x_mm, double y_mm) {
+    double const c = layerAt(k_ceiling_layer, x_mm, y_mm) + 10.0;
+    for (SolidInterval const& iv : solidIntervals(skateparkMap(), x_mm * mm, y_mm * mm)) {
+        double const hi = iv.upper ? iv.upper->height_mm.numerical_value_in(mm)
+                                   : std::numeric_limits<double>::infinity();
+        if (hi > c) return true;
+    }
+    return false;
+}
+
+TEST(SkateparkMapTest, CanyonOpensOneSkyIntervalAtLeast65MetresWideFromBorderToBorder) {
+    // Columns every 4 m plus the two 1 mm inside each border; y scanned over the band between
+    // the entrances (|y| < 150 m), every 0.5 m.
+    std::vector<double> xs{-halfXMm() + 1.0, halfXMm() - 1.0};
+    for (double x = -halfXMm() + 4.0 * k_m; x < halfXMm(); x += 4.0 * k_m) xs.push_back(x);
+    for (double const x : xs) {
+        int runs = 0;
+        double lo = 0.0;
+        double hi = 0.0;
+        bool prev_open = false;
+        for (double y = -150.0 * k_m; y <= 150.0 * k_m; y += 0.5 * k_m) {
+            bool const open = !solidAboveCeiling(x, y);
+            if (open && !prev_open) {
+                ++runs;
+                lo = y;
+            }
+            if (open) hi = y;
+            prev_open = open;
+        }
+        ASSERT_EQ(runs, 1) << "x " << x;
+        EXPECT_GE(hi - lo, 65.0 * k_m - 1.0 * k_m) << "x " << x;  // one 0.5 m scan step each end
+        double const centre = canyonCentreMm(x);
+        EXPECT_LE(lo, centre) << "x " << x;
+        EXPECT_GE(hi, centre) << "x " << x;
+    }
+}
+
+TEST(SkateparkMapTest, UnderTheCanyonTheSideWallIsSolidOutsideTheStadiumAndOpenInside) {
+    for (double const side : {-1.0, 1.0}) {
+        for (double const ax : {264.5 * k_m, 266.0 * k_m, halfXMm() - 1.0}) {
+            double const x = side * ax;
+            double const y = canyonCentreMm(x);
+            EXPECT_TRUE(volumeSolid(x, y, caveMid(x, y))) << "x " << x;
+        }
+        double const x = side * 263.0 * k_m;
+        double const y = canyonCentreMm(x);
+        EXPECT_FALSE(volumeSolid(x, y, caveMid(x, y))) << "x " << x;
+    }
+}
+
+TEST(SkateparkMapTest, EachSideHasFiveAlternatingWallRunWallsEachTwoMetresLowerTowardTheMiddle) {
+    constexpr double k_tol = 20.0;
+    for (double const side : {-1.0, 1.0}) {
+        std::vector<StructurePrimitive> walls;
+        for (StructurePrimitive const& s : skateparkMap().structures) {
+            if (isThinUpperWall(s) && std::abs(s.center_x_mm - side * 234.0 * k_m) <= 6.0 * k_m)
+                walls.push_back(s);
+        }
+        ASSERT_EQ(walls.size(), 5u) << "side " << side;
+        std::ranges::sort(walls, {}, &StructurePrimitive::center_y_mm);
+        for (StructurePrimitive const& w : walls) {
+            EXPECT_NEAR(2.0 * w.half_x_mm, 0.5 * k_m, k_tol);
+            EXPECT_NEAR(2.0 * w.half_y_mm, 20.0 * k_m, k_tol);
+            EXPECT_NEAR(2.0 * w.half_z_mm, 8.0 * k_m, k_tol);
+            EXPECT_NEAR(std::abs(w.center_x_mm), 234.0 * k_m, 5.0 * k_m + k_tol);
+        }
+        for (std::size_t i = 0; i + 1 < walls.size(); ++i) {
+            EXPECT_LT((walls[i].center_x_mm - side * 234.0 * k_m) *
+                          (walls[i + 1].center_x_mm - side * 234.0 * k_m),
+                      0.0)
+                << "walls " << i << " and " << i + 1 << " on side " << side;
+        }
+        // Sorted by y: 0 and 4 outermost, 2 at y = 0.
+        EXPECT_NEAR(walls[0].center_z_mm - walls[1].center_z_mm, 2.0 * k_m, k_tol);
+        EXPECT_NEAR(walls[1].center_z_mm - walls[2].center_z_mm, 2.0 * k_m, k_tol);
+        EXPECT_NEAR(walls[4].center_z_mm - walls[3].center_z_mm, 2.0 * k_m, k_tol);
+        EXPECT_NEAR(walls[3].center_z_mm - walls[2].center_z_mm, 2.0 * k_m, k_tol);
+    }
+}
+
+TEST(SkateparkMapTest, EightStartPipesOfRadiusTwelveMetresAndTwoHundredMetresInPlan) {
+    std::vector<StructurePrimitive> pipes = upperArcs(true);
+    for (StructurePrimitive const& s : upperArcs(false)) pipes.push_back(s);
+    ASSERT_EQ(pipes.size(), 8u);
+    for (StructurePrimitive const& s : pipes) {
+        EXPECT_NEAR(s.radius_mm, 12.0 * k_m, 10.0) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_NEAR(s.length_mm, 200.0 * k_m, 0.5 * k_m) << s.center_x_mm << "," << s.center_y_mm;
+        PipeEnd const low = lowEnd(s);
+        double const h = s.length_mm / 2.0;
+        double const high =
+            std::max(s.center_z_mm + s.slope * h, s.center_z_mm - s.slope * h) - s.radius_mm;
+        EXPECT_NEAR(low.ride_bottom_mm, 150.0 * k_m, 0.5 * k_m);
+        EXPECT_NEAR(high, 225.0 * k_m, 0.5 * k_m);
+    }
+}
+
+TEST(SkateparkMapTest, MidlinePipesRunAlongTheSidesAndEndSixtySixMetresFromTheMiddle) {
+    std::vector<StructurePrimitive> const pipes = upperArcs(false);
+    ASSERT_EQ(pipes.size(), 4u);
+    for (StructurePrimitive const& s : pipes) {
+        PipeEnd const e = lowEnd(s);
+        EXPECT_NEAR(std::abs(s.center_x_mm), 234.0 * k_m, 0.5 * k_m);
+        EXPECT_NEAR(std::abs(e.y_mm), 66.0 * k_m, 1.0 * k_m);
+        EXPECT_LT(std::abs(e.y_mm), std::abs(s.center_y_mm)) << "the low end faces the middle";
+    }
 }
 
 }  // namespace
