@@ -141,6 +141,29 @@ TEST(RabbitHoleMapTest, HoldsSevenStyledLayerGapVoidRegionsOneShaftCircleAndSixT
     EXPECT_EQ(rectangles, 6);
 }
 
+// An empty loop means the region's walls have nothing to draw (an unresolvable span somewhere).
+TEST(RabbitHoleMapTest, EveryRegionHasADrawableBoundaryLoop) {
+    GameMap const& map = rabbitHole();
+    for (std::size_t i = 0; i < map.regions.size(); ++i) {
+        EXPECT_FALSE(regionBoundaryLoop(map, map.regions[i], 500.0).empty()) << "region " << i;
+    }
+}
+
+// The flat apron around the hill: inside the central ellipse, off the hill's foot and away from
+// every tunnel and trench, one point per quadrant, at +1000 mm on every layer.
+TEST(RabbitHoleMapTest, TheApronAroundTheHillLiesAtOneMetre) {
+    struct Pt {
+        double x_mm, y_mm;
+    };
+    for (Pt const p : {Pt{40000.0, 22000.0}, Pt{-40000.0, 22000.0}, Pt{40000.0, -22000.0},
+                       Pt{-40000.0, -22000.0}}) {
+        for (std::size_t li = 0; li < 3; ++li) {
+            EXPECT_NEAR(layerMm(li, p.x_mm, p.y_mm), 1000.0, k_quant_mm)
+                << "layer " << li << " at " << p.x_mm << "," << p.y_mm;
+        }
+    }
+}
+
 SpawnZone const* zoneOf(std::uint8_t team) {
     for (SpawnZone const& z : rabbitHole().spawn_zones) {
         if (z.team_id == team) return &z;
