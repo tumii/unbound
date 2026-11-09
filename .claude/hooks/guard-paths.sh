@@ -6,6 +6,10 @@
 #   GUARD_ALLOW_RE  extended regex; when set, the path must match it
 #   GUARD_DENY_RE   extended regex; when set, the path must NOT match it
 #   GUARD_LABEL     short name of the agent, for the refusal message
+#   GUARD_AGENT     agent name the guard belongs to; when set, a call made by
+#                   another agent (a subagent of this session, whose hook
+#                   input carries its own agent_type) passes, so a
+#                   main-session agent's rules never reach its subagents
 #
 # Exit 2 blocks the call and feeds stderr back to the agent as the reason.
 # Any other failure (no jq, no path) lets the call through: a broken guard
@@ -19,12 +23,17 @@ try:
     print(d.get("tool_name") or "")
     print(t.get("file_path") or t.get("notebook_path") or "")
     print(t.get("glob") or "")
+    print(d.get("agent_type") or "")
 except Exception:
-    print("\n\n")' 2>/dev/null)"
+    print("\n\n\n")' 2>/dev/null)"
 tool="$(printf '%s\n' "$parsed" | sed -n 1p)"
 path="$(printf '%s\n' "$parsed" | sed -n 2p)"
 glob="$(printf '%s\n' "$parsed" | sed -n 3p)"
+agent="$(printf '%s\n' "$parsed" | sed -n 4p)"
 label="${GUARD_LABEL:-this agent}"
+if [ -n "${GUARD_AGENT:-}" ] && [ -n "$agent" ] && [ "$agent" != "$GUARD_AGENT" ]; then
+  exit 0
+fi
 
 # Grep has no single target path; a header-only agent must narrow it by glob.
 if [ "$tool" = "Grep" ]; then
