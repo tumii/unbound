@@ -314,6 +314,92 @@ TEST(AuthoritativeEventSoundsTest, ABoomBlasterShotIsOneFireCue) {
 
 // ---- ShotCueFilter ----------------------------------------------------------------------
 
+TEST(AuthoritativeEventSoundsTest, ABlockComesAfterTheFire) {
+    std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
+                                          agentWith(2, WeaponType::k_none)};
+    WorldStepEvents events;
+    events.buckler_blocks.push_back(BucklerBlockEvent{
+        .source_owner = 2, .target_agent = 1, .absorbed = 10, .position = pointMm(3, 2, 1)});
+    events.fires.push_back(
+        FireEvent{.owner = 2, .projectile_id = 50, .weapon = WeaponType::k_pistol});
+    std::unordered_set<std::uint64_t> scheduled;
+    std::vector<SoundEvent> const out =
+        authoritativeEventSounds(events, agents, k_now, k_epoch, &scheduled);
+    ASSERT_EQ(out.size(), 2U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_fire);
+    EXPECT_EQ(out[1].kind, SoundKind::k_buckler_block);
+    expectCommon(out[1], SoundOrigin::k_local, k_now);
+    EXPECT_EQ(out[1].source_id, std::optional<std::uint64_t>{1});
+}
+
+// ---- bucklerBlockSounds ------------------------------------------------------------
+
+BucklerBlockEvent blockOn(std::uint64_t wielder, std::uint64_t shooter, Vec3Point<ExactLength> at) {
+    return BucklerBlockEvent{.source_owner = shooter,
+                             .target_agent = wielder,
+                             .absorbed = 12,
+                             .position = at,
+                             .weapon = WeaponType::k_pistol};
+}
+
+TEST(BucklerBlockSoundsTest, EmptyInEmptyOut) {
+    EXPECT_TRUE(bucklerBlockSounds({}, {agentWith(1, WeaponType::k_none)}, SoundOrigin::k_local,
+                                   k_now, k_epoch)
+                    .empty());
+}
+
+TEST(BucklerBlockSoundsTest, OneEventIsOneSoundAtTheBucklerOfItsWielder) {
+    std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
+                                          agentWith(2, WeaponType::k_none)};
+    for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+        std::vector<SoundEvent> const out = bucklerBlockSounds({blockOn(1, 2, pointMm(11, 22, 33))},
+                                                               agents, origin, k_now, k_epoch);
+        ASSERT_EQ(out.size(), 1U);
+        SoundEvent const& e = out[0];
+        EXPECT_EQ(e.kind, SoundKind::k_buckler_block);
+        expectCommon(e, origin, k_now);
+        EXPECT_EQ(e.weapon, WeaponType::k_none);
+        EXPECT_EQ(e.source_id, std::optional<std::uint64_t>{1});
+        expectVecEq(e.source_position, toSoundVec3(pointMm(11, 22, 33)));
+        expectVecEq(e.source_velocity, ownerVelocity(agents, 1));
+    }
+}
+
+TEST(BucklerBlockSoundsTest, TwoBlocksOnOneWielderAreOneSoundAtTheFirst) {
+    std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none)};
+    std::vector<SoundEvent> const out =
+        bucklerBlockSounds({blockOn(1, 2, pointMm(1, 1, 1)), blockOn(1, 3, pointMm(9, 9, 9))},
+                           agents, SoundOrigin::k_local, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{1});
+    expectVecEq(out[0].source_position, toSoundVec3(pointMm(1, 1, 1)));
+}
+
+TEST(BucklerBlockSoundsTest, TwoWieldersAreTwoSoundsInFirstAppearanceOrder) {
+    std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
+                                          agentWith(2, WeaponType::k_none)};
+    std::vector<SoundEvent> const out =
+        bucklerBlockSounds({blockOn(2, 3, pointMm(2, 0, 0)), blockOn(1, 3, pointMm(1, 0, 0)),
+                            blockOn(2, 3, pointMm(5, 0, 0))},
+                           agents, SoundOrigin::k_local, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 2U);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{2});
+    expectVecEq(out[0].source_position, toSoundVec3(pointMm(2, 0, 0)));
+    expectVecEq(out[0].source_velocity, ownerVelocity(agents, 2));
+    EXPECT_EQ(out[1].source_id, std::optional<std::uint64_t>{1});
+    expectVecEq(out[1].source_position, toSoundVec3(pointMm(1, 0, 0)));
+    expectVecEq(out[1].source_velocity, ownerVelocity(agents, 1));
+}
+
+TEST(BucklerBlockSoundsTest, AWielderMissingFromTheAgentsHasZeroVelocity) {
+    std::vector<SoundEvent> const out =
+        bucklerBlockSounds({blockOn(4, 2, pointMm(1, 2, 3))}, {agentWith(1, WeaponType::k_none)},
+                           SoundOrigin::k_local, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{4});
+    expectVecEq(out[0].source_velocity, k_zero);
+}
+
 TEST(ShotCueFilterTest, AdmitsOneCuePerOwnerAndTickForShockwaveWeaponsOnly) {
     ShotCueFilter filter;
     TickPoint const t0 = tickFromNanos(10'000'000);
@@ -576,8 +662,8 @@ TEST(HurtSoundEventTest, KindBySourceAndSeverityIntensity) {
 }
 
 TEST(HitSoundEventTest, CarriesItsFields) {
-    for (SoundKind const kind :
-         {SoundKind::k_hit_local, SoundKind::k_hit_confirmed, SoundKind::k_hit_midair}) {
+    for (SoundKind const kind : {SoundKind::k_hit_local, SoundKind::k_hit_confirmed,
+                                 SoundKind::k_hit_midair, SoundKind::k_hit_blocked}) {
         SoundEvent const e = hitSoundEvent(kind, k_now + 5, k_epoch);
         EXPECT_EQ(e.kind, kind);
         expectCommon(e, SoundOrigin::k_local, k_now + 5);
@@ -608,6 +694,41 @@ TEST(AuthoritativeHitSoundsTest, SelfZeroAndOthersHitsAreIgnored) {
     events.damage.push_back(damage(1, 2, 0));
     events.damage.push_back(damage(2, 1, 40));
     EXPECT_TRUE(authoritativeHitSounds(events, 1, k_now, k_epoch).empty());
+}
+
+BucklerBlockEvent blocked(std::uint64_t from, std::uint64_t wielder) {
+    return BucklerBlockEvent{.source_owner = from, .target_agent = wielder, .absorbed = 10};
+}
+
+TEST(AuthoritativeHitSoundsTest, ABlockedOnlyShotIsOneBlockedCue) {
+    WorldStepEvents events;
+    events.buckler_blocks.push_back(blocked(1, 2));
+    events.buckler_blocks.push_back(blocked(1, 3));
+    std::vector<SoundEvent> const out = authoritativeHitSounds(events, 1, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_hit_blocked);
+    expectCommon(out[0], SoundOrigin::k_local, k_now);
+    EXPECT_EQ(out[0].source_id, std::nullopt);
+}
+
+TEST(AuthoritativeHitSoundsTest, AConfirmedHitOutranksABlockInTheSameTick) {
+    WorldStepEvents events;
+    events.buckler_blocks.push_back(blocked(1, 2));
+    events.damage.push_back(damage(1, 3, 10));
+    std::vector<SoundEvent> const out = authoritativeHitSounds(events, 1, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 2U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_hit_local);
+    EXPECT_EQ(out[1].kind, SoundKind::k_hit_confirmed);
+}
+
+TEST(AuthoritativeHitSoundsTest, OwnSplashOnOwnBucklerAndOthersBlocksAreSilent) {
+    WorldStepEvents own;
+    own.buckler_blocks.push_back(blocked(1, 1));
+    EXPECT_TRUE(authoritativeHitSounds(own, 1, k_now, k_epoch).empty());
+    WorldStepEvents others;
+    others.buckler_blocks.push_back(blocked(2, 3));
+    EXPECT_TRUE(authoritativeHitSounds(others, 1, k_now, k_epoch).empty());
+    EXPECT_TRUE(authoritativeHitSounds(WorldStepEvents{}, 1, k_now, k_epoch).empty());
 }
 
 // The confirmation cue follows HitConfirmData::midair.
