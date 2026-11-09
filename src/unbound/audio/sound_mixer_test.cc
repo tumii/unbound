@@ -451,6 +451,19 @@ TEST(SoundMixerTest, HitConfirmedVolumeScalesTheKillNote) {
     EXPECT_NEAR(half / full, 0.5F, 1e-3F);
 }
 
+TEST(SoundMixerTest, HitConfirmedVolumeScalesTheBlockedCueAndNoOtherVolumeDoes) {
+    SoundEvent const blocked{.kind = SoundKind::k_hit_blocked};
+    std::vector<float> const full = renderAlone(blocked, SoundKindVolumes{});
+    float const half = peakOf(renderAlone(blocked, SoundKindVolumes{.hit_confirmed = 0.5F}));
+    ASSERT_GT(peakOf(full), 0.0F);
+    ASSERT_LT(peakOf(full), 1.0F);
+    EXPECT_NEAR(half / peakOf(full), 0.5F, 1e-3F);
+    std::vector<float> const others = renderAlone(
+        blocked, SoundKindVolumes{.hit_local = 0.25F, .hurt = 0.25F, .voice_line = 0.25F});
+    ASSERT_EQ(full.size(), others.size());
+    for (std::size_t i = 0; i < full.size(); ++i) ASSERT_FLOAT_EQ(full[i], others[i]) << i;
+}
+
 TEST(SoundMixerTest, DeathIgnoresEveryKindVolume) {
     SoundEvent const death{.kind = SoundKind::k_death};
     std::vector<float> const full = renderAlone(death, SoundKindVolumes{});
