@@ -138,8 +138,8 @@ inline constexpr std::size_t k_max_summary_rows = 64;
 ///   like the roster.
 /// \detail Never part of the sim/snapshot. Names/colors come from the roster;
 ///   this carries only the numbers, keyed by agent id. `score` is the mode's own SCORE column
-///   (world/score_rules.hpp's `scoreFor`), computed authoritatively by the host from these same
-///   stats -- a client never recomputes it.
+///   (`GameServer::scoreboardScore`), computed authoritatively by the host -- a client never
+///   recomputes it.
 struct ScoreEntryData {
     std::uint64_t agent_id = 0;
     std::int64_t kills = 0;

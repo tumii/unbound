@@ -6463,5 +6463,65 @@ TEST(GameHostTest, InTdmNoKMatchStateArrivesBetweenCadenceSends) {
     for (auto const& line : s.a.match_state->shootout_lines) EXPECT_TRUE(line.empty());
 }
 
+// Smoke: in ffa the k_stats rows' SCORE is the tally the score limit reads. The host's ego kills
+// a bot; scores() reports the killer's SCORE equal to its match().agent_kills entry, every row
+// matches its own entry (0 without one), and the other fields still carry the stats.
+TEST(GameHostTest, FfaScoresReportTheBankedTallyAsScore) {
+    std::uint64_t const victim = k_ego_agent_id + 1;
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id, suit::SuitType::k_medium),
+                      makeAgent(3000.0, 0.0, victim, suit::SuitType::k_medium)};
+    for (PlayerState& a : initial.agents) {
+        a.live.vitals.armor = 1;  // one hit decides it
+        a.live.vitals.shield = 0;
+    }
+    LoopbackLink link;
+    GameHost host(
+        makeFlatMap(), initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_ffa));
+
+    bool killed = false;
+    for (int t = 0; t < 20000 && !killed; ++t) {
+        if (host.match().phase == MatchPhase::k_warmup) host.forceReady(k_ego_agent_id);
+        PlayerInputState in;
+        in.controls.tick = host.state().tick;
+        if (host.match().phase == MatchPhase::k_live) {
+            in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+            in.controls.fire_held = true;
+            in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
+        }
+        host.setLocalInput(in);
+        host.tick();
+        killed = host.match().phase == MatchPhase::k_live && !hasAgent(host.state(), victim);
+    }
+    ASSERT_TRUE(killed);
+
+    auto const banked = [&](std::uint64_t id) -> std::int64_t {
+        auto const it = host.match().agent_kills.find(id);
+        return it == host.match().agent_kills.end() ? 0 : it->second;
+    };
+    ASSERT_GT(banked(k_ego_agent_id), 0) << "a live ffa kill banks points";
+    bool found_killer = false;
+    bool found_victim = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        EXPECT_EQ(e.score, banked(e.agent_id)) << "agent " << e.agent_id;
+        if (e.agent_id == k_ego_agent_id) {
+            found_killer = true;
+            EXPECT_GE(e.kills, 1);
+            EXPECT_GT(e.damage_dealt, 0);
+            EXPECT_TRUE(e.present);
+            EXPECT_FALSE(e.name.empty());
+        } else if (e.agent_id == victim) {
+            found_victim = true;
+            EXPECT_GE(e.deaths, 1);
+            EXPECT_EQ(e.kills, 0);
+            EXPECT_EQ(e.score, 0);
+        }
+    }
+    EXPECT_TRUE(found_killer);
+    EXPECT_TRUE(found_victim);
+}
+
 }  // namespace
 }  // namespace unbound

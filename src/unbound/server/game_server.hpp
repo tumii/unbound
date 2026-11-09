@@ -747,6 +747,15 @@ class GameServer {
     /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
     StatsTable const& stats() const { return m_stats; }
 
+    /// \brief The scoreboard's SCORE for `agent_id`.
+    /// \detail In a teamless kill-scoring match (modeRules().team_count == 0 and scoring ==
+    ///   ScoringKind::k_kills) it is the agent's entry in match().agent_kills, the tally the
+    ///   score limit is checked against, or 0 without an entry. In every other mode it is
+    ///   scoreFor(kills, damage_dealt, captures, returns, scoreWeightsFor(modeRules().scoring))
+    ///   over the agent's stats() entry (world/score_rules.hpp), or 0 for an id without one.
+    ///   Agent 0 is a valid id.
+    [[nodiscard]] std::int64_t scoreboardScore(std::uint64_t agent_id) const;
+
     /// \brief The stats this server recorded (rules/match_stats.hpp): the match table since warmup
     ///   last went live, the map table since setModeRules/resetWorld or the last k_map summary.
     /// \detail tick() folds a step only when the match was in k_live before the step and the mode
