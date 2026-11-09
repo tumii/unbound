@@ -416,8 +416,6 @@ cc_test(
     ],
 )
 
-# The in-game loadout screen (bind_loadout_screen, default N): an ImGui modal like config_menu's,
-# walking the nine named loadouts through the loadout_config bridge and
 # The match HUD view (phase, scores, ladder, shootout strip, banner, flag status) derived from the
 # render thread's match state.
 cc_library(
@@ -461,6 +459,8 @@ cc_test(
     ],
 )
 
+# The in-game loadout screen (bind_loadout_screen, default N): an ImGui modal like config_menu's,
+# walking the nine named loadouts through the loadout_config bridge and
 # unbound/game/loadout_stats.hpp's
 # readout.
 cc_library(
