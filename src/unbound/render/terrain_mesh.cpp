@@ -105,7 +105,7 @@ std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map) {
         std::size_t const hi = lo + 1;
         if (hi >= map.layers.size()) continue;
         std::vector<BoundaryLoopVertex> loop = regionBoundaryLoop(map, r, k_region_arc_length_mm);
-        if (loop.size() < 4) continue;  // degenerate span somewhere on the loop
+        if (loop.size() < 4) continue;  // unresolvable span somewhere on the loop
         LayerClip clip{&r, std::move(loop)};
         clips[lo].push_back(clip);
         clips[hi].push_back(clip);
