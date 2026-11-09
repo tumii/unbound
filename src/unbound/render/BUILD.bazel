@@ -3350,3 +3350,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "view_cull_test",
+    srcs = ["view_cull_test.cc"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":view_cull",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
