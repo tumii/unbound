@@ -1955,6 +1955,7 @@ int main(int argc, char** argv) {
         // k_hitmarker_duration_ns after a confirmed hit, on the session's steady_clock epoch.
         scene.show_hit_marker = playing && view->hit.available &&
                                 frame.epoch_now_ns - view->hit.hit_at_ns < k_hitmarker_duration_ns;
+        scene.hit_marker_blocked = view->hit.blocked;
 
         if (replay_mode || (view->replay_playback.active && view->replay_playback.live)) {
             // ISSUE 26-09-29-05 Fix time-scale label z-order and numpad notice position

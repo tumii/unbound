@@ -631,5 +631,73 @@ TEST(HitConfirmForTest, TwoPlainHitsNameTheFirstTarget) {
               (std::optional<HitConfirmData>{HitConfirmData{4, false}}));
 }
 
+// blockedHitFor.
+BucklerBlockEvent block(std::uint64_t source, std::uint64_t target) {
+    BucklerBlockEvent b;
+    b.source_owner = source;
+    b.target_agent = target;
+    b.absorbed = 10;
+    return b;
+}
+
+WorldStepEvents withBlocksAndDamage(std::vector<BucklerBlockEvent> blocks,
+                                    std::vector<DamageEvent> damage) {
+    WorldStepEvents e = withDamage(std::move(damage));
+    e.buckler_blocks = std::move(blocks);
+    return e;
+}
+
+TEST(BlockedHitForTest, NoBlocksGiveNothing) {
+    EXPECT_FALSE(blockedHitFor(WorldStepEvents{}, 1).has_value());
+    EXPECT_FALSE(blockedHitFor(withDamage({hit(1, 2, 10, false)}), 1).has_value());
+}
+
+TEST(BlockedHitForTest, OwnBlockOnAnotherAgentNamesTheTarget) {
+    EXPECT_EQ(blockedHitFor(withBlocksAndDamage({block(1, 2)}, {}), 1),
+              std::optional<std::uint64_t>{2});
+}
+
+TEST(BlockedHitForTest, OwnSplashBlockedByOwnBucklerGivesNothing) {
+    EXPECT_FALSE(blockedHitFor(withBlocksAndDamage({block(1, 1)}, {}), 1).has_value());
+}
+
+TEST(BlockedHitForTest, ABlockByAnotherAgentGivesNothing) {
+    EXPECT_FALSE(blockedHitFor(withBlocksAndDamage({block(3, 2)}, {}), 1).has_value());
+    EXPECT_FALSE(blockedHitFor(withBlocksAndDamage({block(3, 1)}, {}), 1).has_value())
+        << "a block of a shot at agent_id";
+}
+
+TEST(BlockedHitForTest, AConfirmedHitInTheSameTickOutranksTheBlock) {
+    EXPECT_FALSE(
+        blockedHitFor(withBlocksAndDamage({block(1, 2)}, {hit(1, 3, 10, false)}), 1).has_value())
+        << "hit on another target";
+    EXPECT_FALSE(
+        blockedHitFor(withBlocksAndDamage({block(1, 2)}, {hit(1, 2, 10, true)}), 1).has_value())
+        << "hit on the same target";
+}
+
+TEST(BlockedHitForTest, AZeroAmountDamageEventDoesNotSuppressTheBlock) {
+    EXPECT_EQ(blockedHitFor(withBlocksAndDamage({block(1, 2)}, {hit(1, 2, 0, false)}), 1),
+              std::optional<std::uint64_t>{2});
+}
+
+TEST(BlockedHitForTest, AnAmountOfOneSuppressesTheBlock) {
+    EXPECT_FALSE(
+        blockedHitFor(withBlocksAndDamage({block(1, 2)}, {hit(1, 2, 1, false)}), 1).has_value());
+}
+
+TEST(BlockedHitForTest, AnotherAgentsConfirmedHitDoesNotSuppressTheBlock) {
+    EXPECT_EQ(blockedHitFor(withBlocksAndDamage({block(1, 2)}, {hit(3, 2, 10, false)}), 1),
+              std::optional<std::uint64_t>{2});
+}
+
+TEST(BlockedHitForTest, TwoBlocksNameTheFirstTarget) {
+    EXPECT_EQ(blockedHitFor(withBlocksAndDamage({block(1, 4), block(1, 2)}, {}), 1),
+              std::optional<std::uint64_t>{4});
+    EXPECT_EQ(blockedHitFor(withBlocksAndDamage({block(3, 5), block(1, 1), block(1, 2)}, {}), 1),
+              std::optional<std::uint64_t>{2})
+        << "the first block that qualifies";
+}
+
 }  // namespace
 }  // namespace unbound

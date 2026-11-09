@@ -73,6 +73,16 @@ struct NetGameEvent {
 [[nodiscard]] std::optional<HitConfirmData> hitConfirmFor(WorldStepEvents const& events,
                                                           std::uint64_t agent_id);
 
+/// \brief The blocked hit `agent_id` earns in `events`: a BucklerBlockEvent with
+///   source_owner == agent_id and target_agent != agent_id, on a tick that confirms no hit.
+/// \detail nullopt when hitConfirmFor(events, agent_id) is set (a confirmed hit outranks a block
+///   in the same tick) or when `events.buckler_blocks` holds no such event; otherwise the
+///   target_agent of the first such event in `events.buckler_blocks` order. One per tick however
+///   many blocks. A zero-amount DamageEvent (a forced flag drop) confirms no hit, so it does not
+///   suppress the block. Pure.
+[[nodiscard]] std::optional<std::uint64_t> blockedHitFor(WorldStepEvents const& events,
+                                                         std::uint64_t agent_id);
+
 /// \brief One k_bounce NetGameEvent per element of `bounces`, in order (tick, owner,
 ///   projectile_id, weapon, position, velocity copied; attach fields zero). For recordings only.
 [[nodiscard]] std::vector<NetGameEvent> bounceNetEvents(std::vector<BounceEvent> const& bounces);
