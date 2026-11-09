@@ -188,6 +188,17 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# The checked-in rabbit_hole outputs are what gen_rabbit_hole.py writes, byte for byte, and its
+# layer-order, quantisation and slab guards pass.
+py_test(
+    name = "rabbit_hole_gen_check_test",
+    srcs = ["rabbit_hole_source/gen_rabbit_hole.py"],
+    args = ["--check"],
+    data = glob(["rabbit_hole_source/rabbit_hole*"]),
+    legacy_create_init = False,
+    main = "rabbit_hole_source/gen_rabbit_hole.py",
+)
+
 # "pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
 # corners, and a straight with bowl ends. See maps/pipe_park_source/gen_pipe_park.py.
 genrule(
