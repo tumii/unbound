@@ -13,6 +13,7 @@
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -388,6 +389,11 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
             auto const d = parseF64(std::string(val));
             if (!d) return "--agent: invalid z '" + std::string(val) + "'";
             spec.z_mm = *d;
+        } else if (key == "name") {
+            if (val.empty() || val.size() > k_scene_name_max_bytes) {
+                return "--agent: invalid name '" + std::string(val) + "'";
+            }
+            spec.name = std::string(val);
         } else if (key == "team") {
             auto const n = parseI64(std::string(val));
             if (!n || *n < 0 || *n > 4) {
@@ -425,6 +431,35 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
     return spec;
 }
 
+/// \brief The phase `--match-phase` names: "warmup", "live" or "intermission"; else nullopt.
+std::optional<MatchPhase> scenePhaseFromName(std::string_view name) {
+    if (name == "warmup") return MatchPhase::k_warmup;
+    if (name == "live") return MatchPhase::k_live;
+    if (name == "intermission") return MatchPhase::k_intermission;
+    return std::nullopt;
+}
+
+/// \brief The SceneMatchBanner whose enumerator name without `k_` equals `name`; else nullopt.
+std::optional<SceneMatchBanner> sceneBannerFromName(std::string_view name) {
+    static constexpr std::array<std::pair<std::string_view, SceneMatchBanner>, 11> k_tokens{{
+        {"round_start", SceneMatchBanner::k_round_start},
+        {"round_won", SceneMatchBanner::k_round_won},
+        {"round_lost", SceneMatchBanner::k_round_lost},
+        {"round_draw", SceneMatchBanner::k_round_draw},
+        {"match_won", SceneMatchBanner::k_match_won},
+        {"match_lost", SceneMatchBanner::k_match_lost},
+        {"up_next", SceneMatchBanner::k_up_next},
+        {"eliminated", SceneMatchBanner::k_eliminated},
+        {"opponent_down", SceneMatchBanner::k_opponent_down},
+        {"overtime", SceneMatchBanner::k_overtime},
+        {"go", SceneMatchBanner::k_go},
+    }};
+    for (auto const& [token, banner] : k_tokens) {
+        if (token == name) return banner;
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 std::optional<SceneColor> parseHexColor(std::string_view text) {
@@ -444,6 +479,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     SceneScript script;
     bool third_port_given = false;
     bool funnel_stage_given = false;
+    bool match_mode_given = false;
+    bool match_phase_given = false;
     bool have_out = false;
     // Agents[0] (the ego) is assembled from these plus the existing
     // suit/loadout/weapons/arm-item/ego-team fields only after the whole argv has been scanned
@@ -531,6 +568,25 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             std::optional<suit::SuitType> const parsed = suit::suitFromName(value);
             if (!parsed) return "unknown --suit '" + std::string(value) + "'";
             script.suit = *parsed;
+        } else if (flag == "--name") {
+            if (value.empty() || value.size() > k_scene_name_max_bytes) {
+                return "invalid --name '" + std::string(value) + "'";
+            }
+            script.name = std::string(value);
+        } else if (flag == "--match-mode") {
+            std::optional<ModeKind> const parsed = modeKindFromName(value);
+            if (!parsed) return "unknown --match-mode '" + std::string(value) + "'";
+            script.match_mode = *parsed;
+            match_mode_given = true;
+        } else if (flag == "--match-phase") {
+            std::optional<MatchPhase> const parsed = scenePhaseFromName(value);
+            if (!parsed) return "unknown --match-phase '" + std::string(value) + "'";
+            script.match_phase = *parsed;
+            match_phase_given = true;
+        } else if (flag == "--match-banner") {
+            std::optional<SceneMatchBanner> const parsed = sceneBannerFromName(value);
+            if (!parsed) return "unknown --match-banner '" + std::string(value) + "'";
+            script.match_banner = *parsed;
         } else if (flag == "--ego-team") {
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0 || *n > 4) return std::string("--ego-team must be 0..4");
@@ -962,6 +1018,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     if (script.death_prompt_blink && !script.death_prompt.has_value()) {
         return std::string("--death-prompt-blink needs --death-prompt");
     }
+    if (match_mode_given && !script.match) return std::string("--match-mode needs --match");
+    if (match_phase_given && !script.match) return std::string("--match-phase needs --match");
+    if (script.match_banner.has_value() && !script.match) {
+        return std::string("--match-banner needs --match");
+    }
     if (script.verify_determinism && script.trace_path == "-") {
         return std::string(
             "--verify-determinism together with --trace - would interleave the two runs on "
@@ -981,6 +1042,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     ego.team = script.ego_team;
     ego.body_color = script.body_color;
     ego.effect_color = script.effect_color;
+    ego.name = script.name;
     script.agents.clear();
     script.agents.push_back(ego);
     for (SceneAgentSpec const& agent : scripted_agents) script.agents.push_back(agent);
