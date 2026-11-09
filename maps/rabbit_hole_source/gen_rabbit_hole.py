@@ -341,7 +341,8 @@ def manifest():
     p = mm(PLAY_HALF_M)
     return {
         "name": NAME,
-        "skybox": {"equirect": "skybox/rabbit_hole_sky.png", "face_size": 512, "stars": False},
+        "skybox": {"equirect": "skybox/rabbit_hole_sky.png", "face_size": 512, "stars": False,
+                   "sun": {"azimuth_deg": 20, "elevation_deg": 50}},
         "cell_size_mm": mm(CELL_M),
         "layers": layers,
         "regions": regions(),
