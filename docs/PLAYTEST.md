@@ -417,6 +417,13 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), si
   - Wrong: the carried gun jumps to the aim or to its stow at the switch tick; it passes through the body on its first leg; the right hand is empty while the gun moves.
   - Over-corrected: a raise to the aim before the put-away.
   - Scene: `tools/scene_viewer/scenes/hand_carry_b_put_away.sh`.
+- P-ARM-49 Left hand turning onto and off the launcher: light suit, disc launcher S (`sword,disc_launcher_s`), first person, view 45 degrees down, then 75 down; switch to melee and back three times. Then a level view; then the medium suit with `impaler_m` (medium slot) at a level view.
+  - Correct: the left hand turns over once, evenly, back of the hand outward and thumb up, onto the underside of the launcher, and back the same way when it leaves; no jump when the put-away starts.
+  - Wrong: a quick quarter roll that snaps the palm toward the camera with the fingers up and holds it, or a jump on the first frame of the put-away. Passing through an edge-on, fingers-up pose for a few frames mid-turn is correct.
+  - Over-corrected: the hand turns more than half a turn, or keeps turning after it has arrived.
+  - Not seen in the scene viewer (out of frame): the put-away's turn onto the front attach and back, and the medium suit's turn; judge these by eye.
+  - Then hold the launcher and sweep the view slowly from level to straight down and back: the hand eases off the steady around -80 to -84 degrees without a flip.
+  - Shots: `generated/sv/small-7-steady-hand-roll/shots.sh`.
 - P-ARM-37 `./play`, local match, team DEEP (team 2), medium, default loadout; third person, `suit_model mesh`. Stand still, then switch weapons 1, 2, 1. Correct: auxiliary tubes are sleeves with thin rings in the player's hue at the joints, closer together on a folded tube and spreading as a tube carries a gun; the rings do not touch, since spacing follows path length, and the utility arm's length is fixed, so it does not compress; its gripper is unchanged. Wrong: sleeves kinked apart at bends, rings floating off the tube, a ring flickering through the pack, broken dashes at 5 m. Over-corrected: rings so bright or wide that the arm reads as a stack of discs from 20 m. Scene: `tools/scene_viewer/scenes/faction_c_tubes.sh`.
 - P-ARM-38 Heavy, DEEP: fire the mortar. The large arm telescopes from the pack to the gun, rings tighter than on the utility arm, no gap at the gun.
 - P-ARM-39 The same as CORE and MERC: their arms and tubes as before this telescope look.

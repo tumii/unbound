@@ -1,4 +1,4 @@
-Next: D7, O2
+Next: D10, O2
 
 # Unattended run 2026-11-08: anim-split, hand-carry-2b, small series
 
@@ -12,6 +12,9 @@ Scope from the developer: finish `PLAN-hand-carry-2b-put-away`; have the planner
 - D4: The critic's "first leg out of the carry may pop" was judged by the orchestrator from a 10 ms batch after the fix (in-between frames exist, about 20 ms for the leg); it became a judge line in P-ARM-48, not an issue.
 - D5: The reviewer's confirmed contract gap after round 1 (side-arm half extents at the switch tick) went back to the coder as a header-only gap round, not counted against the budget.
 - D6: The small-6 probe, which the plan assigns to the orchestrator, is run by a `coder_low` in a throwaway worktree (the orchestrator writes no code); its output goes to the planner verbatim and the branch is deleted unmerged.
+- D7: small-7 stopped at its own report point (hold_search_test: 20 listed view-cover residuals 0.001-0.003 above the re-measured values on the medium at -80/-85); the planner, unattended, added a step that refreshes only `k_hold_cover_residuals` values with `search --hold --report`, and the same coder continued.
+- D8: small-7's last fix round changed only comments and removed a claim (the steady-ease sentence) without adding one; the orchestrator read the diff and skipped both the reviewer and the tester rerun.
+- D9: The art critic's coverage gaps on small-7 (the put-away turn onto the front attach and the medium suit's turn were never in frame) went to P-ARM-49 as by-eye checks instead of another picture round.
 
 ## Open points (O)
 
@@ -36,5 +39,11 @@ Update: STATUS touched (hand carry bullet); issues touched (low-26-11-08-05 file
 `human_arm_pose.hpp` is now the umbrella of the hold rules with its bodies in `human_arm_pose.cpp`, over six leaf headers with their own `.cpp` files (`human_arm_types`, `hand_target`, `steady_hold`, `sidearm_hand`, `reload_hand`, `melee_hand`). Behaviour-preserving, verified verbatim by the reviewer; no test changed; three pre-existing Doxygen nits filed as one issue.
 MERGED d43ef32 (637 unit, 2 smoke).
 Update: STATUS unchanged (no behaviour change); issues touched (nit-26-11-09-01); PLAYTEST, KEYS unchanged; MAP touched (Arms and Weapons lines); plan deleted; worktree and branch removed; coder helper scripts in its `.handover/` deleted with the worktree.
+
+### small-7-steady-hand-roll
+
+The left hand now turns onto and off a gun with an even roll, back of the hand outward (`turnedHand`), at the eased steady, the tube hand-overs and the carry lowering, and a put-away starts from the settled left hold; the reported snap when grabbing or leaving the disc launcher while looking down is gone in the scene viewer at -45 and -75. A probe (run by a throwaway coder) fixed the design; the planner added a step mid-run to re-measure 16 listed view-cover residuals; one comment-only fix round; reviewer and art critic mergeable.
+MERGED 8a03779 (639 unit, 2 smoke).
+Update: STATUS touched (pose rules bullet); issues touched (low-26-11-09-02 filed with code link, pre-existing); PLAYTEST touched (P-ARM-49); KEYS unchanged (no binding); MAP touched (hand_target line); plan deleted; worktree and branch removed; no journals.
 
 ## Points of attention
