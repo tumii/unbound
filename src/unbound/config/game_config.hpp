@@ -457,6 +457,9 @@ struct GameConfig {
     Binding bind_marker_laser{"Mouse Middle", ""};
     bool trajectory_preview_toggle = false;
     bool marker_laser_toggle = false;
+    // Whether the melee key toggles the speed lance or the buckler (one press raises, the next
+    // lowers; the latch clears when the weapon drops) instead of holding it out while held.
+    bool melee_deploy_toggle = false;
     // Whether the down action (elemental bind_down, or bind_ski_down while
     // jetting) thrusts downward; off leaves ski/attach engagement itself
     // untouched.
