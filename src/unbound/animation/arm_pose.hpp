@@ -277,8 +277,8 @@ namespace detail {
 ///   (`bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion), BodyLayer::k_drawn)`)
 ///   grown by `segment_radius` than the deepest point of `FK(k_flag_carry)` at the same aim and
 ///   motion, and none lies inside them where `FK(k_flag_carry)` lies outside. Segments 1 and 2
-///   are the carry's from the reach weight 1/2 on. The carry itself is inside the light's and
-///   medium's helmet from a level aim up (measured, not promised).
+///   are the carry's from the reach weight 1/2 on. The carry itself is inside the light's helmet
+///   from a level aim up and the medium's from about 20 degrees up (measured, not promised).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
