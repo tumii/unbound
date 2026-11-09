@@ -196,6 +196,59 @@ TEST(SpawnZoneMesh, PolygonZoneKeepsItsAuthoredVertices) {
     EXPECT_NEAR(signedPlanArea(fills[0]), 4000.0 * 4000.0, 1.0);
 }
 
+// Undulating layer 0: every cell has its own slope and diagonal, so a resampled outline would gain
+// vertices at lattice and diagonal crossings.
+GameMap undulatingMap() {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_grid, k_grid, k_cell_mm);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_grid, k_grid, k_cell_mm, [](double x, double y) {
+            return 400.0 * std::sin(x / 2300.0) + 300.0 * std::cos(y / 1700.0);
+        }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SpawnZoneMesh, PolygonZoneOnUndulatingTerrainKeepsItsAuthoredVertices) {
+    GameMap map = undulatingMap();
+    std::vector<RegionPoint> const pts = {
+        {-5300.0, -4700.0}, {5100.0, -3900.0}, {4700.0, 5200.0}, {-4100.0, 4300.0}};
+    map.region_points = pts;
+    SpawnZone zone;
+    zone.footprint.shape = RegionShape::k_polygon;
+    zone.footprint.first_point = 0;
+    zone.footprint.point_count = static_cast<std::uint32_t>(pts.size());
+    zone.team_id = 1;
+    map.spawn_zones.push_back(zone);
+
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map);
+    ASSERT_EQ(fills.size(), 1u);
+    std::vector<std::array<double, 2>> const& loop = fills[0].boundary_xy_mm;
+    ASSERT_EQ(loop.size(), pts.size() + 1);
+    EXPECT_EQ(loop.front(), loop.back());
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        EXPECT_DOUBLE_EQ(loop[i][0], pts[i].x_mm) << i;
+        EXPECT_DOUBLE_EQ(loop[i][1], pts[i].y_mm) << i;
+    }
+}
+
+TEST(SpawnZoneMesh, CircleZoneOnUndulatingTerrainHasEveryBoundaryPointOnTheCircle) {
+    GameMap map = undulatingMap();
+    constexpr double k_radius_mm = 4100.0;
+    constexpr double k_cx_mm = 700.0;
+    constexpr double k_cy_mm = -300.0;
+    map.spawn_zones.push_back(circleZone(k_cx_mm, k_cy_mm, k_radius_mm, /*team=*/2));
+
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, /*arc_length_mm=*/300.0);
+    ASSERT_EQ(fills.size(), 1u);
+    std::vector<std::array<double, 2>> const& loop = fills[0].boundary_xy_mm;
+    ASSERT_GE(loop.size(), 4u);
+    for (std::array<double, 2> const& p : loop) {
+        EXPECT_NEAR(std::hypot(p[0] - k_cx_mm, p[1] - k_cy_mm), k_radius_mm, 1e-6)
+            << p[0] << "," << p[1];
+    }
+}
+
 TEST(SpawnZoneMesh, WallZoneFillsItsCapsuleFootprint) {
     GameMap map = slopedMap();
     SpawnZone zone;

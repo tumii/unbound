@@ -12,16 +12,16 @@ namespace unbound::render3d {
 namespace {
 
 // A zone's bare footprint carried into the ONE tessellator, which speaks
-// Region. The span is a nominal millimetre above layer 0 purely so every
-// vertex resolves (regionBoundaryLoop drops a loop with any unresolvable
-// span); only x/y are read back out -- the draped height comes from
-// sampleGround below, the same surface the spawn markers sit on.
+// Region. The carrier is a k_z_span region that names no layer, so its loop
+// is the footprint's own curve and vertices, never resampled onto a terrain;
+// the nominal millimetre span only lets every vertex resolve. Only x/y are
+// read back out -- the draped height comes from sampleGround below, the same
+// surface the spawn markers sit on.
 [[nodiscard]] Region footprintCarrier(PlanShape const& shape) {
     Region r;
     setPlanShape(&r, shape);
     r.sign = RegionSign::k_solid;
-    r.extent = RegionExtent::k_layer_offset;
-    r.base_layer = 0;
+    r.extent = RegionExtent::k_z_span;
     r.z_min_mm = 0.0;
     r.z_max_mm = 1.0;
     return r;
