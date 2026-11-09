@@ -576,6 +576,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          BoolField{&GameConfig::trajectory_preview_toggle}},
         {"marker_laser_toggle", ConfigSection::k_input,
          BoolField{&GameConfig::marker_laser_toggle}},
+        {"melee_deploy_toggle", ConfigSection::k_input,
+         BoolField{&GameConfig::melee_deploy_toggle}},
         {"jet_down_enabled", ConfigSection::k_input, BoolField{&GameConfig::jet_down_enabled}},
         {"attach_with_ski", ConfigSection::k_input, BoolField{&GameConfig::attach_with_ski}},
         {"attach_with_direction", ConfigSection::k_input,

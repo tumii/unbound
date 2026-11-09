@@ -5,6 +5,7 @@
 
 #include "unbound/common/angle.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/speed_lance.hpp"
 
 namespace unbound {
 
@@ -109,9 +110,30 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     }
 
     out.controls.fire_held = at(InputAction::k_fire);
-    out.controls.melee_held = at(InputAction::k_melee_attack);
+    bool const melee_level = at(InputAction::k_melee_attack);
+    bool const melee_rose = risingEdge(melee_level, m_prev_melee);
+    bool const melee_toggles =
+        settings.melee_deploy_toggle &&
+        holdsToDeploy(ego.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    if (!melee_toggles) {
+        out.controls.melee_held = melee_level;
+        out.intents.melee_pressed = melee_rose;
+        m_melee_toggled = false;
+    } else {
+        if (m_prev_melee_deployed && !ego.melee_deployed) m_melee_toggled = false;
+        if (melee_rose && ego.melee_deployed) {
+            m_melee_toggled = false;
+            out.intents.melee_pressed = false;
+        } else if (melee_rose) {
+            m_melee_toggled = true;
+            out.intents.melee_pressed = true;
+        } else {
+            out.intents.melee_pressed = false;
+        }
+        out.controls.melee_held = m_melee_toggled;
+    }
+    m_prev_melee_deployed = ego.melee_deployed;
     out.intents.fire_pressed = risingEdge(out.controls.fire_held, m_prev_fire);
-    out.intents.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
     out.intents.reload_pressed = risingEdge(at(InputAction::k_reload), m_prev_reload);
     bool const arm_is_weapon =
         ego.arm_item == ArmItem::k_weapon &&
@@ -216,6 +238,8 @@ void KeyMapper::reset() {
     m_prev_jet = true;
     m_prev_fire = true;
     m_prev_melee = true;
+    m_melee_toggled = false;
+    m_prev_melee_deployed = false;
     m_prev_reload = true;
     m_prev_engage = true;
     m_prev_attached = false;

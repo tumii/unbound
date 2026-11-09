@@ -93,6 +93,22 @@ TEST(EgoContextFromTest, ArmItemComesFromTheState) {
     EXPECT_EQ(ego.arm_item, ArmItem::k_weapon);
 }
 
+TEST(EgoContextFromTest, MeleeDeployedMirrorsTheState) {
+    for (bool deployed : {false, true}) {
+        SessionView view;
+        view.local.has_body = true;
+        view.local.state.live.melee.deployed = deployed;
+        EXPECT_EQ(egoContextFrom(view, std::nullopt).melee_deployed, deployed);
+    }
+}
+
+TEST(EgoContextFromTest, MeleeDeployedIsFalseWithoutABody) {
+    SessionView view;
+    view.local.has_body = false;
+    view.local.state.live.melee.deployed = true;
+    EXPECT_FALSE(egoContextFrom(view, std::nullopt).melee_deployed);
+}
+
 TEST(EgoContextFromTest, GivenNormalPassesThroughUnchangedWhenThereIsABody) {
     SessionView view;
     view.local.has_body = true;
