@@ -153,9 +153,12 @@ void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_a
                             std::int64_t now_ns, SessionViewBuilder* session_view) {
     for (DamageEvent const& e : events.damage) {
         if (isLocalConfirmedHit(e, local_agent_id)) {
-            session_view->setHit(HitConfirmation{true, now_ns});
+            session_view->setHit(HitConfirmation{true, now_ns, false});
             return;
         }
+    }
+    if (blockedHitFor(events, local_agent_id)) {
+        session_view->setHit(HitConfirmation{true, now_ns, true});
     }
 }
 
