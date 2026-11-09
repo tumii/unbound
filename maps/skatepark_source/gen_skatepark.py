@@ -699,6 +699,7 @@ def canyon_half_span_m(x):
     return CANYON_HALF_WIDTH_M * math.hypot(1.0, slope)
 
 
+# ISSUE 26-11-09-14 Skatepark canyon end stub beyond the border reads as a floating open box
 def canyon():
     """Canyon void region through the upper slab, CANYON_OVERHANG_M past both borders."""
     reach = HALF_X + CANYON_OVERHANG_M

@@ -1,0 +1,6 @@
+# Skatepark canyon end stub beyond the border reads as a floating open box
+
+Area: render-3d, maps
+Where: region walls outside the map extent (`render/region_wall_mesh.cpp`, `render/styled_region_wall_mesh.cpp`); `maps/skatepark_source/gen_skatepark.py` `canyon()` (runs 8 m past each border)
+
+At both canyon ends the region's cut faces continue 8 m past the play bounds, and an end wall closes them at the border's layer heights (`gridAxis` clamps a query outside the extent to the border column). The result has no floor and no top: from above you see the background through it, from the upper floor it sticks out past the terrain edge as a fin, and from the lower floor the canyon reads as walled shut with a level top edge instead of running off the map. Evidence: `generated/sv/update-skatepark/extra2/stub_from_above/100.png`, `extra2/upper_east_border/100.png`, `map_b/rim_border/100.png`, `extra/overview_top/100.png`. The fix belongs to the renderer (region walls outside the extent), not the map data. Done when the cut faces end at the border line, with sky or the bounds grid where the end wall is now and nothing drawn outside the extent, or when the developer accepts the look in playtest step P-MAP-40.
