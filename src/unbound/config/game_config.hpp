@@ -332,6 +332,15 @@ struct GameConfig {
     // -1 unlimited sudden death, 0 none (the match always ends at the time limit), N > 0 minutes.
     // Always applied for ctf (no "0 keeps the preset": 0 is meaningful). Range -1..600.
     int ctf_overtime_min = 5;
+    // ModeRules::flag_kill_holder: what a kill by a flag carrier is worth (points in ffa, lives
+    // taken in tdm). Always applied; 0 is meaningful. Range 0..1000.
+    int flag_kill_holder = 1;
+    // ModeRules::flag_kill_others: what a kill by anyone else is worth; 0 means only the flag
+    // carrier scores. Always applied. Range 0..1000.
+    int flag_kill_others = 1;
+    // ModeRules::flag_hold_score: points per second for carrying a flag, ffa only; 0 = none.
+    // Always applied. Range 0..1000.
+    int flag_hold_score = 0;
     // Test-bot count for local play/serving. The default is 0; 0 means no bots at all.
     // Suits cycle light/medium/heavy past 3.
     int bots = 0;
@@ -936,8 +945,17 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
 ///   reads the same way -- 1 turns it on, 0 leaves the preset alone. match_limit and
 ///   map_time_limit_s: N > 0 overrides, -1 sets the rule to 0 (off), 0 keeps the preset.
 ///   suit_cap_light, suit_cap_medium, suit_cap_heavy: 0..3 set suit_cap_thirds at that suit's
-///   index (0 closes the suit), -1 keeps the preset.
+///   index (0 closes the suit), -1 keeps the preset. flag_kill_holder, flag_kill_others and
+///   flag_hold_score are copied into the rules of the same name for every game_mode, whatever
+///   their value (0 is meaningful and never "keep the preset").
 [[nodiscard]] ModeRules modeRulesFromConfig(GameConfig const& config);
+
+/// \brief The warning a server config earns for a flag hold score that does nothing: when
+///   `config.game_mode` is "tdm" and `config.flag_hold_score > 0`, the one line
+///   "flag_hold_score is ignored in tdm (it scores in ffa only)"; nullopt in every other case.
+/// \detail Pure. loadGameConfigFromDomains and loadGameConfigNamedSet append it to `warnings`
+///   (when non-null) after the server domain is parsed; the loaded config is not changed.
+[[nodiscard]] std::optional<std::string> flagHoldScoreWarning(GameConfig const& config);
 
 /// \brief The domain token `section` serializes as in the schema, file suffixes and active.cfg
 ///   keys: "player", "game", "graphics", "sound", "hud", "input", "loadouts", "recording",

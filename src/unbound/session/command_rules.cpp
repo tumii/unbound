@@ -23,6 +23,9 @@ ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
     ModeRules rules = rulesFor(kind);
     rules.friendly_fire = configured.friendly_fire;
     rules.flag_return_s = configured.flag_return_s;
+    rules.flag_kill_holder = configured.flag_kill_holder;
+    rules.flag_kill_others = configured.flag_kill_others;
+    rules.flag_hold_score = configured.flag_hold_score;
     if (kind == ModeKind::k_ctf) rules.overtime_min = ctf_overtime_min;
     return rules;
 }
