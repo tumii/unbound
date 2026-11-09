@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -467,6 +468,62 @@ TEST(StyledRegionWallMeshTest, CapLocalPositionIsCentredInPlanAndUpFromLowestRim
     // The divider's footprint is point-symmetric about the origin, so its vertex centroid is there.
     EXPECT_NEAR(*off_x, 0.0f, 1.0f);
     EXPECT_NEAR(*off_y, 0.0f, 1.0f);
+}
+
+// --- zero-span k_layer_gap regions --------------------------------------------
+
+// 9x9 cells, 2000 mm apart: a flat floor at 0 and a layer 1 at max(0, -x), coinciding with the
+// floor over x >= 0. [0] a void circle wholly east of x = 0 (zero span at every vertex), [1] a
+// void circle straddling x = 0 (height on its west side).
+GameMap zeroAndPartialGapMap() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell, [](double x_mm, double) { return std::max(0.0, -x_mm); }));
+    Region zero;
+    zero.shape = RegionShape::k_circle;
+    zero.sign = RegionSign::k_void;
+    zero.extent = RegionExtent::k_layer_gap;
+    zero.base_layer = 0;
+    zero.center_x_mm = 4000.0;
+    zero.radius_mm = 2000.0;
+    Region partial = zero;
+    partial.center_x_mm = 0.0;
+    map.regions = {zero, partial};
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(RegionWallMeshTest, ZeroSpanEverywhereRegionAddsNothing) {
+    GameMap const map = zeroAndPartialGapMap();
+    ASSERT_FALSE(regionBoundaryLoop(map, map.regions[0], 300.0).empty());
+    EXPECT_TRUE(buildRegionWallMesh(onlyRegionUnstyled(map, 0)).indices.empty());
+    RegionWallMesh const both = buildRegionWallMesh(map);
+    RegionWallMesh const partial_only = buildRegionWallMesh(onlyRegionUnstyled(map, 1));
+    ASSERT_FALSE(partial_only.indices.empty());
+    ASSERT_EQ(both.indices.size(), partial_only.indices.size());
+    for (std::size_t k = 0; k < both.indices.size(); ++k) {
+        TerrainVertex const& a = both.vertices[both.indices[k]];
+        TerrainVertex const& p = partial_only.vertices[partial_only.indices[k]];
+        for (std::size_t c = 0; c < 3; ++c) EXPECT_NEAR(a.position[c], p.position[c], 1e-3f) << k;
+    }
+}
+
+TEST(StyledRegionWallMeshTest, ZeroSpanEverywhereRegionKeepsAnEmptyBatch) {
+    GameMap map = zeroAndPartialGapMap();
+    map.regions[0].style = styleA();
+    map.regions[1].style = styleB();
+    StructureMesh const mesh = buildStyledRegionWallMesh(map);
+    ASSERT_EQ(mesh.batches.size(), 2u);
+    EXPECT_EQ(mesh.batches[0].style, styleA());
+    EXPECT_EQ(mesh.batches[0].index_count, 0u);
+    EXPECT_EQ(mesh.batches[1].style, styleB());
+    EXPECT_GT(mesh.batches[1].index_count, 0u);
+    EXPECT_EQ(mesh.batches[0].index_count + mesh.batches[1].index_count, mesh.indices.size());
 }
 
 }  // namespace

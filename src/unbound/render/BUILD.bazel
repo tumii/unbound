@@ -1033,6 +1033,22 @@ cc_test(
     ],
 )
 
+# Region walls and terrain carving on the real compiled rabbit_hole map, whose trenches have
+# zero-span boundary vertices at their mouths.
+cc_test(
+    name = "region_wall_rabbit_hole_test",
+    srcs = ["region_wall_rabbit_hole_test.cc"],
+    data = ["//maps:rabbit_hole_fpsmap"],
+    deps = [
+        ":structure_mesh",
+        ":styled_region_wall_mesh",
+        ":terrain_mesh",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure structure mesh builder: turns a GameMap's structure primitives into one
 # flat-shaded vertex/index buffer in its own StructureVertex layout (position +
 # normal + per-face crease-edge distance), batched one run per structure.
