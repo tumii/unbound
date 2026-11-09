@@ -4136,5 +4136,450 @@ TEST(ShootoutShownLineTest, TheIntermissionLineIsTheNextRoundsLine) {
     EXPECT_EQ(onTeam(out.next, out.next.shootout_line, 2), shown2);
 }
 
+// ============================================================================
+// flagKillMultiplier and the flag score rules in stepMatch
+// ============================================================================
+
+ModeRules flagRules(ModeRules r, std::uint32_t holder, std::uint32_t others,
+                    std::uint32_t hold = 0) {
+    r.flag_kill_holder = holder;
+    r.flag_kill_others = others;
+    r.flag_hold_score = hold;
+    return r;
+}
+
+FlagState flagIn(FlagPhase phase, std::uint64_t holder, std::uint8_t team = 1) {
+    FlagState f;
+    f.spawn.team_id = team;
+    f.live.phase = phase;
+    f.live.holder = holder;
+    return f;
+}
+
+FlagState carriedBy(std::uint64_t holder, std::uint8_t team = 1) {
+    return flagIn(FlagPhase::k_carried, holder, team);
+}
+
+// One second's ticks, as stepMatch counts them (1e9 / k_physics_tick_ns).
+std::uint32_t holdSecondTicks() { return static_cast<std::uint32_t>(ticksPerSecond()); }
+
+std::uint32_t holdTicksOf(MatchState const& m, std::uint64_t id) {
+    auto const it = m.flag_hold_ticks.find(id);
+    return it == m.flag_hold_ticks.end() ? 0 : it->second;
+}
+
+TEST(ModeRulesFlagScoreTest, EveryPresetDefaultsToOneOneZero) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        ModeRules const r = rulesFor(kind);
+        EXPECT_EQ(r.flag_kill_holder, 1u) << static_cast<int>(kind);
+        EXPECT_EQ(r.flag_kill_others, 1u) << static_cast<int>(kind);
+        EXPECT_EQ(r.flag_hold_score, 0u) << static_cast<int>(kind);
+    }
+}
+
+TEST(FlagKillMultiplierTest, ACarryingKillerGetsTheHolderValue) {
+    ModeRules const rules = flagRules(teamlessKillsRules(100), 7, 3);
+    WorldState world = worldAt(atSeconds(0), {body(1, 0), body(2, 0)});
+    world.flags = {carriedBy(1)};
+    EXPECT_EQ(flagKillMultiplier(rules, world, 1), 7u);
+}
+
+TEST(FlagKillMultiplierTest, AKillerWithABodyAndNoFlagGetsTheOthersValue) {
+    ModeRules const rules = flagRules(teamlessKillsRules(100), 7, 3);
+    WorldState world = worldAt(atSeconds(0), {body(1, 0), body(2, 0)});
+    world.flags = {carriedBy(2)};
+    EXPECT_EQ(flagKillMultiplier(rules, world, 1), 3u) << "the flag is carried by someone else";
+}
+
+TEST(FlagKillMultiplierTest, AKillerWithNoBodyIsANonHolder) {
+    ModeRules const rules = flagRules(teamlessKillsRules(100), 7, 3);
+    WorldState const world = worldAt(atSeconds(0), {body(2, 0)});
+    EXPECT_EQ(flagKillMultiplier(rules, world, 1), 3u);
+}
+
+TEST(FlagKillMultiplierTest, AWorldWithoutFlagsGivesTheOthersValue) {
+    ModeRules const rules = flagRules(teamlessKillsRules(100), 7, 3);
+    WorldState const world = worldAt(atSeconds(0), {body(1, 0)});
+    EXPECT_EQ(flagKillMultiplier(rules, world, 1), 3u);
+}
+
+TEST(FlagKillMultiplierTest, AgentZeroCarryingIsAHolder) {
+    ModeRules const rules = flagRules(teamlessKillsRules(100), 7, 3);
+    WorldState world = worldAt(atSeconds(0), {body(0, 0), body(1, 0)});
+    world.flags = {carriedBy(0)};
+    EXPECT_EQ(flagKillMultiplier(rules, world, 0), 7u);
+    EXPECT_EQ(flagKillMultiplier(rules, world, 1), 3u);
+}
+
+TEST(FlagKillMultiplierTest, OnlyACarriedFlagCountsWhateverItsHolderField) {
+    ModeRules const rules = flagRules(teamlessKillsRules(100), 7, 3);
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_dropped, FlagPhase::k_flying}) {
+        WorldState world = worldAt(atSeconds(0), {body(1, 0)});
+        world.flags = {flagIn(phase, 1)};
+        EXPECT_EQ(flagKillMultiplier(rules, world, 1), 3u) << static_cast<int>(phase);
+    }
+}
+
+// --- teamless k_kills ------------------------------------------------------
+
+TEST(StepMatchFlagScoreTest, AHolderKillBanksTheHolderValueToTallyAndFfaBucket) {
+    Teamless f(flagRules(teamlessKillsRules(100), 10, 0));
+    f.world.flags = {carriedBy(1)};
+    std::int64_t const bucket = f.match.team_scores[0];
+    f.kills({DeathEvent{.killer = 1, .victim = 2}});
+    EXPECT_EQ(killsOf(f.match, 1), 10);
+    EXPECT_EQ(f.match.team_scores[0], bucket + 10);
+}
+
+TEST(StepMatchFlagScoreTest, ANonHolderKillBanksTheOthersValue) {
+    Teamless f(flagRules(teamlessKillsRules(100), 10, 2));
+    f.world.flags = {carriedBy(3)};
+    f.kills({DeathEvent{.killer = 1, .victim = 2}});
+    EXPECT_EQ(killsOf(f.match, 1), 2);
+}
+
+TEST(StepMatchFlagScoreTest, AZeroMultiplierBanksNothingAndCreatesNoEntry) {
+    Teamless f(flagRules(teamlessKillsRules(100), 10, 0));
+    f.world.flags = {carriedBy(3)};
+    std::int64_t const bucket = f.match.team_scores[0];
+    f.kills({DeathEvent{.killer = 1, .victim = 2}});
+    EXPECT_EQ(f.match.agent_kills.count(1), 0u);
+    EXPECT_EQ(f.match.team_scores[0], bucket);
+}
+
+TEST(StepMatchFlagScoreTest, AHolderSelfKillNeverBanks) {
+    Teamless f(flagRules(teamlessKillsRules(100), 10, 1));
+    f.world.flags = {carriedBy(1)};
+    std::int64_t const bucket = f.match.team_scores[0];
+    f.kills({DeathEvent{.killer = 1, .victim = 1}});
+    EXPECT_EQ(killsOf(f.match, 1), 0);
+    EXPECT_EQ(f.match.team_scores[0], bucket);
+}
+
+TEST(StepMatchFlagScoreTest, TwoKillsInOneStepByTheCarrierBothBank) {
+    Teamless f(flagRules(teamlessKillsRules(100), 4, 1));
+    f.world.flags = {carriedBy(1)};
+    f.kills({DeathEvent{.killer = 1, .victim = 2}, DeathEvent{.killer = 1, .victim = 3}});
+    EXPECT_EQ(killsOf(f.match, 1), 8);
+}
+
+TEST(StepMatchFlagScoreTest, AHolderKillBanksInWarmup) {
+    GameMap const map = flatFloor();
+    ModeRules rules = flagRules(teamlessKillsRules(100), 4, 1);
+    rules.warmup_s = 1000;
+    WorldState world = worldAt(atSeconds(0), {body(1, 0), body(2, 0)});
+    MatchState const warm = withRules(rules, map, world);
+    ASSERT_EQ(warm.phase, MatchPhase::k_warmup);
+    world.flags = {carriedBy(1)};
+    MatchStep const out = step(warm, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world);
+    ASSERT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(killsOf(out.next, 1), 4);
+}
+
+TEST(StepMatchFlagScoreTest, AHolderKillBanksInIntermission) {
+    Teamless f(flagRules(teamlessKillsRules(1), 4, 1));
+    f.kills({DeathEvent{.killer = 2, .victim = 3}});
+    ASSERT_EQ(f.match.phase, MatchPhase::k_intermission);
+    std::int64_t const before = killsOf(f.match, 1);
+    f.world.flags = {carriedBy(1)};
+    f.kills({DeathEvent{.killer = 1, .victim = 2}});
+    ASSERT_EQ(f.match.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(killsOf(f.match, 1), before + 4);
+}
+
+TEST(StepMatchFlagScoreTest, ACarrierKillJumpingPastTheLimitEndsTheMatchNamingIt) {
+    Teamless f(flagRules(teamlessKillsRules(3), 5, 1));
+    f.world.flags = {carriedBy(2)};
+    MatchStep const out = f.kills({DeathEvent{.killer = 2, .victim = 1}});
+    ASSERT_GT(killsOf(out.next, 2), 3) << "the tally passes the limit without equalling it";
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(killLimitWinner(out.next), std::optional<std::uint64_t>{2});
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 2u);
+}
+
+// --- team k_kills ------------------------------------------------------------
+
+TEST(StepMatchFlagScoreTest, TeamKillScoringGrowsByTheMultiplierAndKeepsTheTallyEmpty) {
+    GameMap const map = flatFloor();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const prev = liveContinuous(flagRules(teamKillsRules(), 3, 2), map, world);
+    world.flags = {carriedBy(1, 2)};
+    MatchStep const out = step(
+        prev, deaths({DeathEvent{.killer = 1, .victim = 2}, DeathEvent{.killer = 2, .victim = 1}}),
+        map, world);
+    EXPECT_EQ(out.next.team_scores[1], prev.team_scores[1] + 3);
+    EXPECT_EQ(out.next.team_scores[2], prev.team_scores[2] + 2);
+    EXPECT_TRUE(out.next.agent_kills.empty());
+}
+
+// --- hold score --------------------------------------------------------------
+
+// Steps `f` `n` times with no events.
+void idle(Teamless& f, std::uint32_t n) {
+    for (std::uint32_t i = 0; i < n; ++i) f.kills({});
+}
+
+TEST(StepMatchFlagHoldTest, OneTickShortOfASecondScoresNothing) {
+    Teamless f(flagRules(teamlessKillsRules(100), 1, 1, 2));
+    f.world.flags = {carriedBy(1)};
+    idle(f, holdSecondTicks() - 1);
+    EXPECT_EQ(killsOf(f.match, 1), 0);
+}
+
+TEST(StepMatchFlagHoldTest, ExactlyASecondScoresTheHoldValueOnce) {
+    Teamless f(flagRules(teamlessKillsRules(100), 1, 1, 2));
+    std::int64_t const bucket = f.match.team_scores[0];
+    f.world.flags = {carriedBy(1)};
+    idle(f, holdSecondTicks());
+    EXPECT_EQ(killsOf(f.match, 1), 2);
+    EXPECT_EQ(f.match.team_scores[0], bucket + 2);
+    EXPECT_LT(holdTicksOf(f.match, 1), holdSecondTicks());
+}
+
+TEST(StepMatchFlagHoldTest, NSecondsScoreNTimesTheHoldValue) {
+    Teamless f(flagRules(teamlessKillsRules(100), 1, 1, 2));
+    f.world.flags = {carriedBy(1)};
+    idle(f, 3 * holdSecondTicks());
+    EXPECT_EQ(killsOf(f.match, 1), 6);
+}
+
+TEST(StepMatchFlagHoldTest, TicksAddUpAcrossAGapWithoutTheFlag) {
+    Teamless f(flagRules(teamlessKillsRules(100), 1, 1, 1));
+    f.world.flags = {carriedBy(1)};
+    idle(f, holdSecondTicks() - 1);
+    f.world.flags = {flagIn(FlagPhase::k_dropped, 1)};
+    idle(f, 5);
+    ASSERT_EQ(killsOf(f.match, 1), 0);
+    f.world.flags = {carriedBy(1)};
+    idle(f, 1);
+    EXPECT_EQ(killsOf(f.match, 1), 1);
+}
+
+TEST(StepMatchFlagHoldTest, TwoCarriersEachBankOnTheirOwn) {
+    Teamless f(flagRules(teamlessKillsRules(100), 1, 1, 1));
+    f.world.flags = {carriedBy(1, 1), carriedBy(2, 2)};
+    idle(f, holdSecondTicks());
+    EXPECT_EQ(killsOf(f.match, 1), 1);
+    EXPECT_EQ(killsOf(f.match, 2), 1);
+    EXPECT_EQ(killsOf(f.match, 3), 0);
+}
+
+TEST(StepMatchFlagHoldTest, AHoldPointReachingTheLimitEndsTheMatch) {
+    Teamless f(flagRules(teamlessKillsRules(1), 1, 1, 1));
+    f.world.flags = {carriedBy(3)};
+    idle(f, holdSecondTicks() - 1);
+    ASSERT_EQ(f.match.phase, MatchPhase::k_live);
+    MatchStep const out = f.kills({});
+    EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 3u);
+}
+
+TEST(StepMatchFlagHoldTest, AZeroHoldScoreKeepsTheHoldTicksEmpty) {
+    Teamless f(flagRules(teamlessKillsRules(100), 1, 1, 0));
+    f.world.flags = {carriedBy(1)};
+    idle(f, holdSecondTicks());
+    EXPECT_TRUE(f.match.flag_hold_ticks.empty());
+    EXPECT_EQ(killsOf(f.match, 1), 0);
+}
+
+TEST(StepMatchFlagHoldTest, ATeamModeIgnoresTheHoldScore) {
+    GameMap const map = flatFloor();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState m = liveContinuous(flagRules(teamKillsRules(), 1, 1, 5), map, world);
+    auto const scores = m.team_scores;
+    world.flags = {carriedBy(1, 2)};
+    for (std::uint32_t i = 0; i < holdSecondTicks(); ++i) {
+        world.tick = oneTickAfter(world.tick);
+        m = step(m, {}, map, world).next;
+    }
+    EXPECT_EQ(m.team_scores, scores);
+    EXPECT_TRUE(m.flag_hold_ticks.empty());
+    EXPECT_TRUE(m.agent_kills.empty());
+}
+
+TEST(StepMatchFlagHoldTest, SetModeRulesEmptiesTheHoldTicks) {
+    ModeRules const rules = flagRules(teamlessKillsRules(100), 1, 1, 1);
+    Teamless f(rules);
+    f.world.flags = {carriedBy(1)};
+    idle(f, 1);
+    ASSERT_FALSE(f.match.flag_hold_ticks.empty());
+    MatchState const reset = act(f.match, SetModeRules{rules}, f.map, f.world).next;
+    EXPECT_TRUE(reset.flag_hold_ticks.empty());
+    EXPECT_TRUE(reset.agent_kills.empty());
+}
+
+TEST(StepMatchFlagHoldTest, GoingLiveEmptiesTheHoldTicksAndTheTally) {
+    GameMap const map = flatFloor();
+    ModeRules rules = flagRules(teamlessKillsRules(100), 1, 1, 1);
+    rules.warmup_s = 1000;
+    std::vector<PlayerState> const bodies = {body(1, 0), body(2, 0)};
+    WorldState world = worldAt(atSeconds(0), bodies);
+    MatchState m = withRules(rules, map, world);
+    ASSERT_EQ(m.phase, MatchPhase::k_warmup);
+    world.flags = {carriedBy(1)};
+    for (std::uint32_t i = 0; i < holdSecondTicks() + 1; ++i) {
+        m = step(m, {}, map, world).next;
+        world.tick = oneTickAfter(world.tick);
+    }
+    ASSERT_EQ(m.phase, MatchPhase::k_warmup);
+    ASSERT_FALSE(m.flag_hold_ticks.empty());
+    ASSERT_FALSE(m.agent_kills.empty()) << "hold points bank in warmup";
+    world.flags = {};
+    world.tick = atSeconds(1000);
+    MatchStep const live = step(m, {}, map, world);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    EXPECT_TRUE(live.next.flag_hold_ticks.empty());
+    EXPECT_TRUE(live.next.agent_kills.empty());
+}
+
+// --- k_lives -----------------------------------------------------------------
+
+// Lives rules `holder : others`, live, agents 1 on team 1, 2 and 3 on team 2, 4 on team 0, 5 on
+// team 3 (above team_count 2).
+struct LivesFixture {
+    GameMap map = flatFloor();
+    WorldState world =
+        worldAt(atSeconds(0), {body(1, 1), body(2, 2), body(3, 2), body(4, 0), body(5, 3)});
+    MatchState match;
+    LivesFixture(std::uint32_t holder, std::uint32_t others, std::uint32_t lives = 20) {
+        ModeRules rules = flagRules(teamLivesRules(), holder, others);
+        rules.score_limit = lives;
+        match = recordTeams(withRules(rules, map, world), {{1, 1}, {2, 2}, {3, 2}}, map, world);
+        match = step(match, {}, map, world).next;
+        EXPECT_EQ(match.phase, MatchPhase::k_live);
+    }
+    MatchStep death(std::uint64_t killer, std::uint64_t victim) {
+        world.tick = oneTickAfter(world.tick);
+        return step(match, deaths({DeathEvent{.killer = killer, .victim = victim}}), map, world);
+    }
+};
+
+TEST(StepMatchFlagLivesTest, AnEnemyCarriersKillCostsTheHolderValue) {
+    LivesFixture f(5, 2);
+    f.world.flags = {carriedBy(1, 2)};
+    MatchStep const out = f.death(1, 2);
+    EXPECT_EQ(out.next.team_scores[2], f.match.team_scores[2] - 5);
+    EXPECT_EQ(out.next.team_scores[1], f.match.team_scores[1]);
+}
+
+TEST(StepMatchFlagLivesTest, AnEnemyNonCarriersKillCostsTheOthersValue) {
+    LivesFixture f(5, 2);
+    f.world.flags = {carriedBy(3, 1)};
+    MatchStep const out = f.death(1, 2);
+    EXPECT_EQ(out.next.team_scores[2], f.match.team_scores[2] - 2);
+}
+
+TEST(StepMatchFlagLivesTest, ASelfKillCostsOneEvenForACarrier) {
+    LivesFixture f(5, 2);
+    f.world.flags = {carriedBy(2, 1)};
+    MatchStep const out = f.death(2, 2);
+    EXPECT_EQ(out.next.team_scores[2], f.match.team_scores[2] - 1);
+}
+
+TEST(StepMatchFlagLivesTest, ATeamKillCostsOneWithOrWithoutAFlag) {
+    {
+        LivesFixture f(5, 2);
+        f.world.flags = {carriedBy(3, 1)};
+        EXPECT_EQ(f.death(3, 2).next.team_scores[2], f.match.team_scores[2] - 1) << "carrier";
+    }
+    {
+        LivesFixture f(5, 2);
+        EXPECT_EQ(f.death(3, 2).next.team_scores[2], f.match.team_scores[2] - 1) << "no flag";
+    }
+}
+
+TEST(StepMatchFlagLivesTest, AVictimOutsideTheNumberedTeamsChangesNoLives) {
+    for (std::uint64_t const victim : {std::uint64_t{4}, std::uint64_t{5}}) {
+        LivesFixture f(5, 2);
+        f.world.flags = {carriedBy(1, 2)};
+        EXPECT_EQ(f.death(1, victim).next.team_scores, f.match.team_scores) << victim;
+    }
+}
+
+TEST(StepMatchFlagLivesTest, ACostAboveTheLivesLeftLeavesZero) {
+    LivesFixture f(5, 1, 3);
+    f.world.flags = {carriedBy(1, 2)};
+    EXPECT_EQ(f.death(1, 2).next.team_scores[2], 0);
+}
+
+TEST(StepMatchFlagLivesTest, AZeroMultiplierLeavesTheLivesUnchanged) {
+    LivesFixture f(0, 0);
+    f.world.flags = {carriedBy(1, 2)};
+    EXPECT_EQ(f.death(1, 2).next.team_scores[2], f.match.team_scores[2]);
+    f.world.flags = {};
+    EXPECT_EQ(f.death(1, 2).next.team_scores[2], f.match.team_scores[2]);
+}
+
+TEST(StepMatchFlagLivesTest, AWarmupCarrierKillCostsNoLife) {
+    GameMap const map = flatFloor();
+    ModeRules rules = flagRules(teamLivesRules(), 3, 2);
+    rules.warmup_s = 100;
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const warm = recordTeams(withRules(rules, map, world), {{1, 1}, {2, 2}}, map, world);
+    world.flags = {carriedBy(1, 2)};
+    MatchStep const out = step(warm, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world);
+    ASSERT_EQ(out.next.phase, MatchPhase::k_warmup);
+    EXPECT_EQ(out.next.team_scores, warm.team_scores);
+}
+
+// stepMatch step 5 gates k_lives on prev.phase: a death in the step that turns warmup into live
+// costs no life, and the new live phase starts from startingScores.
+TEST(StepMatchFlagLivesTest, ADeathInTheGoLiveStepCostsNoLife) {
+    GameMap const map = flatFloor();
+    ModeRules rules = flagRules(teamLivesRules(), 1, 1);
+    rules.warmup_s = 1;
+    std::vector<PlayerState> const bodies = {body(1, 1), body(2, 2)};
+    WorldState const world0 = worldAt(atSeconds(0), bodies);
+    MatchState const warm =
+        recordTeams(withRules(rules, map, world0), {{1, 1}, {2, 2}}, map, world0);
+    ASSERT_EQ(warm.phase, MatchPhase::k_warmup);
+    MatchStep const live = step(warm, deaths({DeathEvent{.killer = 1, .victim = 2}}), map,
+                                worldAt(atSeconds(1), bodies));
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(live.next.team_scores, startingScores(rules));
+}
+
+// prev.phase again: a death in the step whose time limit ends the live phase still costs.
+TEST(StepMatchFlagLivesTest, ADeathInTheStepTheTimeLimitEndsStillCosts) {
+    LivesFixture f(3, 2);
+    ModeRules rules = f.match.rules;
+    rules.time_limit_s = 1;
+    f.match = act(f.match, SetModeRules{rules}, f.map, f.world).next;
+    f.match = step(f.match, {}, f.map, f.world).next;
+    ASSERT_EQ(f.match.phase, MatchPhase::k_live);
+    f.world.flags = {carriedBy(1, 2)};
+    f.world.tick = atSeconds(1);
+    MatchStep const out =
+        step(f.match, deaths({DeathEvent{.killer = 1, .victim = 2}}), f.map, f.world);
+    ASSERT_NE(out.next.phase, MatchPhase::k_live) << "the time limit ends the live phase";
+    EXPECT_EQ(out.next.team_scores[2], f.match.team_scores[2] - 3);
+}
+
+// --- smoke ---------------------------------------------------------------------
+
+TEST(StepMatchFlagScoreSmokeTest, FfaHoldThenKillsReachTheLimitForTheCarrier) {
+    // ffa 10 : 0, hold 1: A (1) holds for two seconds, B (2) kills for nothing, A kills for ten.
+    Teamless f(flagRules(teamlessKillsRules(12), 10, 0, 1));
+    f.world.flags = {carriedBy(1)};
+    idle(f, 2 * holdSecondTicks());
+    EXPECT_EQ(killsOf(f.match, 1), 2);
+    EXPECT_EQ(f.match.phase, MatchPhase::k_live);
+    f.world.flags = {flagIn(FlagPhase::k_dropped, 1)};
+    MatchStep const b = f.kills({DeathEvent{.killer = 2, .victim = 3}});
+    EXPECT_EQ(b.next.agent_kills.count(2), 0u);
+    EXPECT_EQ(b.next.phase, MatchPhase::k_live);
+    f.world.flags = {carriedBy(1)};
+    MatchStep const a = f.kills({DeathEvent{.killer = 1, .victim = 2}});
+    EXPECT_GE(killsOf(a.next, 1), 12);
+    EXPECT_EQ(a.next.phase, MatchPhase::k_intermission);
+    std::optional<MatchEventData> const end = firstOf(a.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 1u);
+}
+
 }  // namespace
 }  // namespace unbound

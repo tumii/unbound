@@ -189,13 +189,21 @@ struct MatchStep {
 ///      0 dropped) for every agent, 0 included. Subject the agent, winner_team the flag's team.
 ///      Steps 2 and 3 run in every mode, with the round index of `prev`.
 ///   4. k_roam: phase live, phase_start_tick = now, return (nothing scores, no clock).
-///   5. Scoring: ScoringKind::k_kills banks every non-self kill into teamOf(killer) (team 0 for
-///      a teamless mode); in a teamless mode (team_count == 0) the same kill also adds 1 to
-///      agent_kills[killer]. k_captures banks every k_captured into the event's agent_team; both
-///      kinds bank in every phase (warmup and intermission included); the warmup -> live
-///      transition resets team_scores to startingScores and empties agent_kills. k_lives: in live
-///      only (prev.phase), each DeathEvent whose victim's team (teamOf) is in [1, team_count]
-///      lowers that team's score by 1, never below 0. No other scoring kind banks anything.
+///   5. Scoring, with m(killer) = flagKillMultiplier(rules, ctx.world, killer).
+///      ScoringKind::k_kills banks m(killer) for every non-self kill into teamOf(killer) (team 0
+///      for a teamless mode); in a teamless mode (team_count == 0) the same kill also adds
+///      m(killer) to agent_kills[killer]; a kill with m(killer) == 0 banks nothing and creates no
+///      agent_kills entry. Then, teamless k_kills with flag_hold_score > 0 only: for each flag of
+///      ctx.world.flags in vector order that is k_carried, flag_hold_ticks[holder] grows by 1;
+///      when it reaches one second's ticks (1e9 / k_physics_tick_ns) it returns to 0 and
+///      flag_hold_score is added to agent_kills[holder] and to team_scores[0]. A carrier's count
+///      is kept while it carries nothing. k_captures banks every k_captured into the event's
+///      agent_team. All of these bank in every phase (warmup and intermission included); the
+///      warmup -> live transition resets team_scores to startingScores and empties agent_kills
+///      and flag_hold_ticks, as every other reset of agent_kills does. k_lives: in live only
+///      (prev.phase), each DeathEvent whose victim's team v (teamOf) is in [1, team_count] lowers
+///      team_scores[v] by the death's cost, never below 0: the cost is m(killer) when
+///      killer != victim and teamOf(killer) != v, else 1. No other scoring kind banks anything.
 ///   6. Ladder (ladderRounds) and live (prev.phase): every victim on the ladder not yet
 ///      eliminated is eliminated, with a k_elimination event (subject victim, other killer).
 ///      Shootout (k_shootout) and live (prev.phase) instead: every DeathEvent victim that is a
@@ -457,12 +465,20 @@ struct ReadyTally {
 ///   index in [1, team_count] and 0 elsewhere; for every other kind all 0. Pure.
 [[nodiscard]] std::array<std::int64_t, k_max_teams + 1> startingScores(ModeRules const& rules);
 
-/// \brief The agent whose kills reached a teamless score limit: with team_count == 0,
+/// \brief The agent whose points reached a teamless score limit: with team_count == 0,
 ///   ScoringKind::k_kills and score_limit > 0, the one agent holding the highest agent_kills
 ///   value when that value is >= score_limit and no other agent holds it. nullopt in every other
 ///   case (another mode, score_limit 0, top tally below the limit, a shared top tally). Agent 0
 ///   (k_ego_agent_id) is a valid result. Pure.
 [[nodiscard]] std::optional<std::uint64_t> killLimitWinner(MatchState const& match);
+
+/// \brief What a kill by `killer` is worth under `rules`: `rules.flag_kill_holder` when `killer`
+///   carries a flag in `world` (`flagIndexHeldBy(world.flags, killer)` has a value), else
+///   `rules.flag_kill_others`.
+/// \detail Reads only `world.flags`: a killer with no body, or one whose flag left it earlier in
+///   the same step (death, forced drop, throw), is a non-holder. Agent 0 is a valid killer. Pure.
+[[nodiscard]] std::uint32_t flagKillMultiplier(ModeRules const& rules, WorldState const& world,
+                                               std::uint64_t killer);
 
 /// \brief Each team's standing in a k_lives match: team_scores[t] plus the bodies in `world` on
 ///   t, for t in [1, team_count] with teamPopulation(match, world, t) > 0; 0 for every other
