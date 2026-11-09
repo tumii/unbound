@@ -531,7 +531,9 @@ TEST(TerrainClipTest, LoopEdgeHalfAMillimetreInsideALatticeCorner) {
 
 // --- Loop vertices on a drawn part's edge -------------------------------------------------------
 
-constexpr double k_on_edge_mm = 0.01;  // float triangle positions; the contract's own band is 1e-4
+// The contract's 1e-4 mm band is judged on the exact edge before rounding to float; measured on
+// the emitted float positions, the test needs a wider band.
+constexpr double k_on_edge_mm = 0.01;
 constexpr double k_loop_neighbour_mm = 1.0;
 constexpr double k_mesh_vertex_xy_mm = 0.05;
 

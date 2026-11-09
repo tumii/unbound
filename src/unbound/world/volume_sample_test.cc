@@ -1577,23 +1577,18 @@ double distanceToSegmentMm(BoundaryLoopVertex const& p, BoundaryLoopVertex const
     return std::hypot(px - (ax + dx * t), py - (ay + dy * t));
 }
 
-// Positions in `loop` (closing repeat excluded) of `base`'s vertices, found in order going round
-// the loop from the first base vertex. A missing or out-of-order base vertex fails the test.
+// Positions in `loop` (closing repeat excluded) of `base`'s vertices, found in order. A resampled
+// loop starts at the first base vertex; a missing or out-of-order base vertex fails the test.
 std::vector<std::size_t> basePositions(std::vector<BoundaryLoopVertex> const& loop,
                                        std::vector<BoundaryLoopVertex> const& base) {
     std::size_t const n = loop.size() - 1;
     std::size_t const m = base.size() - 1;
-    std::size_t start = n;
-    for (std::size_t i = 0; i < n && start == n; ++i) {
-        if (sameXY(loop[i], base[0], k_on_mm)) start = i;
-    }
-    if (start == n) {
-        ADD_FAILURE() << "first base vertex not in the loop";
+    if (!sameXY(loop[0], base[0], k_on_mm)) {
+        ADD_FAILURE() << "the loop does not start at the first base vertex";
         return {};
     }
     std::vector<std::size_t> out;
-    for (std::size_t step = 0; step < n && out.size() < m; ++step) {
-        std::size_t const i = (start + step) % n;
+    for (std::size_t i = 0; i < n && out.size() < m; ++i) {
         if (sameXY(loop[i], base[out.size()], k_on_mm)) out.push_back(i);
     }
     EXPECT_EQ(out.size(), m) << "base vertices missing from the loop or out of order";
@@ -1604,11 +1599,12 @@ std::size_t uniqueCount(std::vector<BoundaryLoopVertex> const& loop) {
     return loop.empty() ? 0 : loop.size() - 1;
 }
 
-// The regionBoundaryLoop contract for a resampled loop: closed, counter-clockwise, no repeated
-// consecutive vertex, unit normals, its base vertices (the k_z_span loop of the same footprint)
-// all present in order, every inserted vertex on its base segment and on a lattice line or a
-// followed layer's split diagonal (with the edge's normal on a polygon), and the straight line
-// between consecutive vertices' z_bottom / z_top equal to the region's span along the segment.
+// The regionBoundaryLoop contract for a resampled loop: closed, counter-clockwise, unit normals,
+// starting at its first base vertex with all base vertices (the k_z_span loop of the same
+// footprint) present in order, no inserted vertex coinciding with a neighbour, every inserted
+// vertex on its base segment and on a lattice line or a followed layer's split diagonal (with the
+// edge's normal on a polygon), and the straight line between consecutive vertices' z_bottom / z_top
+// equal to the region's span along the segment.
 void expectResampledLoop(GameMap const& map, Region const& r,
                          std::vector<BoundaryLoopVertex> const& loop) {
     ASSERT_GE(loop.size(), 4u);
@@ -1622,7 +1618,6 @@ void expectResampledLoop(GameMap const& map, Region const& r,
         BoundaryLoopVertex const& b = loop[i + 1];
         twice_area += a.x_mm.numerical_value_in(mm) * b.y_mm.numerical_value_in(mm) -
                       b.x_mm.numerical_value_in(mm) * a.y_mm.numerical_value_in(mm);
-        EXPECT_FALSE(sameXY(a, b, k_on_mm)) << "vertices " << i << " and " << i + 1 << " coincide";
         EXPECT_LE(a.z_bottom_mm, a.z_top_mm) << "vertex " << i;
         EXPECT_NEAR(std::hypot(a.normal_x, a.normal_y), 1.0, 1e-9) << "vertex " << i;
     }
@@ -1632,6 +1627,13 @@ void expectResampledLoop(GameMap const& map, Region const& r,
     ASSERT_GE(base.size(), 4u);
     std::vector<std::size_t> const pos = basePositions(loop, base);
     std::vector<std::size_t> const layers = followedLayers(r);
+    std::vector<bool> is_base(n, false);
+    for (std::size_t const i : pos) is_base[i] = true;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (is_base[i] && is_base[(i + 1) % n]) continue;  // base vertices may coincide
+        EXPECT_FALSE(sameXY(loop[i], loop[i + 1], k_on_mm))
+            << "inserted vertex coincides with a neighbour at " << i << ", " << i + 1;
+    }
     for (std::size_t k = 0; k < pos.size(); ++k) {
         std::size_t const next = pos[(k + 1) % pos.size()];
         BoundaryLoopVertex const& a = loop[pos[k]];
