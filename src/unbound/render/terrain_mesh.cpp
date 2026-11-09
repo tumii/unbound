@@ -263,6 +263,7 @@ using Piece = std::vector<XY>;
 constexpr double k_clip_eps_mm = 1e-6;
 /// \brief Distance in millimetres within which a piece vertex is taken as a cell corner or a loop
 ///   vertex; below the float step of a world coordinate (about 0.016 mm at 200 m).
+// ISSUE 26-11-09-12 Terrain clip: a few loop vertices on a drawn edge get no terrain vertex
 constexpr double k_clip_snap_mm = 1e-4;
 /// \brief Distance in millimetres by which a loop segment may miss a cell's square and still mark
 ///   the cell; above the float step of a world coordinate, so float lattice positions cannot hide a
