@@ -79,7 +79,7 @@ TEST(ApplyFrontalDamageTest, ZeroAndNegativeDamageLeaveTheStateUntouched) {
         for (std::int32_t const d : {0, -5}) {
             PlayerState const before = blocker(row.type, suit::describe(row.type).energy);
             PlayerState p = before;
-            EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now), 0) << row.name << " " << d;
+            EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now).removed, 0) << row.name << " " << d;
             expectSameVitals(p, before, row.name);
             EXPECT_EQ(p.live.vitals.energy, before.live.vitals.energy) << row.name;
             EXPECT_TRUE(p.live.melee.deployed) << row.name;
@@ -92,7 +92,7 @@ TEST(ApplyFrontalDamageTest, ASpawnHeldBodyTakesNothingAndTheBucklerPaysNothing)
         PlayerState before = blocker(row.type, suit::describe(row.type).energy);
         before.live.vitals.spawn_hold_remaining_ns = k_tick * 10;
         PlayerState p = before;
-        EXPECT_EQ(applyFrontalDamage(p, 50, k_front, k_now), 0) << row.name;
+        EXPECT_EQ(applyFrontalDamage(p, 50, k_front, k_now).removed, 0) << row.name;
         expectSameVitals(p, before, row.name);
         EXPECT_EQ(p.live.vitals.energy, before.live.vitals.energy) << row.name;
         EXPECT_TRUE(p.live.melee.deployed) << row.name;
@@ -108,7 +108,7 @@ void expectPlainApplyDamage(PlayerState const& before, Vec3<double> const& towar
     std::int32_t const expected = applyDamage(plain, d, now);
     ASSERT_GT(expected, 0) << what;
     PlayerState p = before;
-    EXPECT_EQ(applyFrontalDamage(p, d, toward, now), expected) << what;
+    EXPECT_EQ(applyFrontalDamage(p, d, toward, now).removed, expected) << what;
     expectSameVitals(p, plain, what);
     EXPECT_EQ(p.live.vitals.energy, before.live.vitals.energy) << what;
     EXPECT_EQ(p.live.melee.deployed, before.live.melee.deployed) << what;
@@ -158,7 +158,7 @@ TEST(ApplyFrontalDamageTest, AFullPoolAbsorbsTheWholeHitAtTheFactor) {
         std::int32_t const d = hitOverShield();
         PlayerState const before = blocker(row.type, d * k_per_hp + 1);
         PlayerState p = before;
-        EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now), 0) << row.name;
+        EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now).removed, 0) << row.name;
         EXPECT_EQ(p.live.vitals.energy, 1) << row.name;
         EXPECT_TRUE(p.live.melee.deployed) << row.name;
         expectSameVitals(p, before, row.name);
@@ -170,7 +170,7 @@ TEST(ApplyFrontalDamageTest, APoolOfExactlyTheCostAbsorbsAllAndTheBucklerFalls) 
         std::int32_t const d = hitOverShield();
         PlayerState const before = blocker(row.type, d * k_per_hp);
         PlayerState p = before;
-        EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now), 0) << row.name;
+        EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now).removed, 0) << row.name;
         EXPECT_EQ(p.live.vitals.energy, 0) << row.name;
         EXPECT_FALSE(p.live.melee.deployed) << row.name;
         expectSameVitals(p, before, row.name);
@@ -185,7 +185,8 @@ void expectOverflow(suit::SuitType suit, std::int32_t energy, std::string_view w
     PlayerState plain = before;
     std::int32_t const expected = applyDamage(plain, d - absorbed, k_now);
     PlayerState p = before;
-    EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now), expected) << what << " E=" << energy;
+    EXPECT_EQ(applyFrontalDamage(p, d, k_front, k_now).removed, expected)
+        << what << " E=" << energy;
     EXPECT_EQ(p.live.vitals.energy, energy - absorbed * k_per_hp) << what << " E=" << energy;
     EXPECT_LT(p.live.vitals.energy, k_per_hp) << what;
     EXPECT_FALSE(p.live.melee.deployed) << what << " E=" << energy;
@@ -209,7 +210,8 @@ TEST(ApplyFrontalDamageTest, AnEmptyOrNearEmptyPoolAbsorbsNothingAndTheBucklerFa
 TEST(ApplyFrontalDamageTest, IsDeterministic) {
     PlayerState a = blocker(suit::SuitType::k_medium, 77);
     PlayerState b = a;
-    EXPECT_EQ(applyFrontalDamage(a, 90, k_front, k_now), applyFrontalDamage(b, 90, k_front, k_now));
+    EXPECT_EQ(applyFrontalDamage(a, 90, k_front, k_now).removed,
+              applyFrontalDamage(b, 90, k_front, k_now).removed);
     EXPECT_EQ(a.live.vitals.energy, b.live.vitals.energy);
     expectSameVitals(a, b, "twin");
 }
