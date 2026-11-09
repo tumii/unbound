@@ -912,6 +912,7 @@ cc_library(
         "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:spawn_marker",
         "//src/unbound/ui:tutorial_view",
+        "//unbound/common:color",
         "//unbound/common:weapon",
         "//unbound/game:game_mode",
         "//third_party/sdl3",
