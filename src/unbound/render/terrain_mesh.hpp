@@ -61,26 +61,11 @@
 //
 // ---------------------------------------------------------------------------
 // ISSUE 26-10-26-16 A z-span void region near the terrain draws closed, and its walls are not
-// clipped at the terrain Region surface clipping (world/region.hpp, world/volume_sample.hpp):
+// clipped at the terrain
 //
-// A `k_void`, `k_layer_gap` region (a shaft through a slab) carves a hole in
-// BOTH slab faces it connects -- base_layer's top and base_layer+1's bottom.
-// A cell straddling the region's plan-view boundary is clipped against that
-// boundary rather than dropped or drawn whole. A cell that one loop edge
-// crosses, with no loop vertex inside the cell, is clipped along that edge.
-// Otherwise the cell polygon is walked
-// corner to corner, and wherever the walk crosses the boundary it detours
-// through the region's OWN tessellated boundary loop (region_wall_mesh.hpp)
-// rather than a straight chord, so the clipped surface's edge and the
-// boundary loop's wall extrusion are built from the identical vertices --
-// one source for both, the watertightness mitigation. A cell whose boundary
-// crossings are not a single simple entry/exit pair (the loop biting the same
-// cell more than once) is never dropped: `emitClippedCell` halves it into 4
-// and recurses, so any crossing pattern eventually lands in a cell simple
-// enough to clip exactly. At a fixed recursion depth it FAILS CLOSED --
-// drawing the sub-cell unclipped (an overhang past the true boundary) rather
-// than attempting one more clip that keeps proving ambiguous, so no cell's
-// area can ever silently vanish.
+// Region surface clipping (world/region.hpp, world/volume_sample.hpp): a `k_void`,
+// `k_layer_gap` region (a shaft through a slab) carves a hole in both slab faces it connects;
+// what the clipped layers emit is stated on buildTerrainChunks.
 // ---------------------------------------------------------------------------
 
 namespace unbound::render3d {
@@ -110,9 +95,34 @@ struct TerrainChunk {
 
 /// \brief Builds the terrain mesh for every layer of `map`, each layer split into chunks of at
 ///   most `cells_per_chunk` x `cells_per_chunk` grid cells.
-/// \detail Ordered by layer, then row, then column; chunks that would carry no triangles (an
-///   all-hole tile) are dropped rather than emitted empty. Returns an empty vector if the map has
-///   no layers, or if no layer has a grid of at least 2x2 samples (i.e. no cells to triangulate).
+/// \detail Ordered by layer, then row, then column; a chunk without triangles is not returned.
+///   Empty when the map has no layers, `cells_per_chunk <= 0`, or no layer has a grid of at
+///   least 2x2 samples. A cell with a hole or non-finite corner draws nothing; a cell whose four
+///   corners all lie within 0.1 mm of the layer directly below (a layer with the same grid size
+///   and a surface at those corners) draws nothing on the upper layer.
+///
+///   Region clipping. A region clips a layer when it is k_void and k_layer_gap, `base_layer + 1`
+///   is a layer, the layer is `base_layer` or `base_layer + 1`, and
+///   `regionBoundaryLoop(map, region, 300.0)` is not empty. Its clip polygon is the polygon of
+///   that loop's vertices (a circle's chord polygon, not the circle). On a clipped layer:
+///   - No emitted triangle overlaps the interior of a clip polygon, and the emitted triangles of
+///     the cells that draw cover those cells minus the union of the clip polygons, except for
+///     dropped slivers: a part or triangle with plan twice-area of at most 1 mm^2 is not drawn.
+///   - Every emitted triangle is wound counter-clockwise seen from +z and, in a cell a loop
+///     segment touches, has plan twice-area above 1 mm^2.
+///   - A cell that no loop segment comes within 0.1 mm of is drawn exactly as on an unclipped
+///     layer (its two triangles on the chunk's shared lattice vertices) when its centre lies
+///     outside every clip polygon, and not at all when its centre lies inside one. So a clip
+///     polygon lying wholly inside one cell still cuts it, and a cell beside a loop edge that
+///     runs along a lattice line is drawn whole.
+///   - In a cell a loop segment touches, every vertex is one of: a lattice vertex of the cell,
+///     unchanged; a loop vertex, at the loop vertex's x and y with the layer's `layerSurfaceAt`
+///     height and normal there (the height the region wall's rim has at that vertex); or a point
+///     on one of the cell's two terrain triangles (the diagonal `terrainSquareSplit45` picks from
+///     the stored heights), carrying that triangle's linearly interpolated height and
+///     renormalised normal. A vertex on a lattice edge therefore lies on the straight edge
+///     between the two lattice vertices.
+///   Chunk bounds cover every emitted vertex. Pure.
 [[nodiscard]] std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map,
                                                            int cells_per_chunk = 64);
 
