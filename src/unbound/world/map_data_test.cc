@@ -138,6 +138,37 @@ TEST(MapDataTest, RoundTripPreservesSkyboxStarsWithAndWithoutFaces) {
     }
 }
 
+// skybox.sun keeps its presence and its three values exactly, with and without faces, and
+// leaves skybox.stars as saved.
+TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
+    SkySun const sun{-2.718281828459045, 0.1234567890123, 0.0092502450355};
+    for (bool const has_sun : {false, true}) {
+        for (std::uint32_t const face_size : {0u, 4u}) {
+            for (bool const stars : {true, false}) {
+                GameMap map = makeMap();
+                map.skybox.stars = stars;
+                map.skybox.face_size = face_size;
+                map.skybox.rgba.assign(6u * face_size * face_size * 4u, 77);
+                if (has_sun) map.skybox.sun = sun;
+                std::string const path = tempPath("sun.fpsmap");
+                saveMap(map, path);
+                GameMap const loaded = loadMap(path);
+                SCOPED_TRACE(::testing::Message() << "has_sun " << has_sun << " face_size "
+                                                  << face_size << " stars " << stars);
+                EXPECT_EQ(loaded.skybox.stars, stars);
+                EXPECT_EQ(loaded.skybox.face_size, face_size);
+                EXPECT_EQ(loaded.skybox.rgba, map.skybox.rgba);
+                ASSERT_EQ(loaded.skybox.sun.has_value(), has_sun);
+                if (has_sun) {
+                    EXPECT_EQ(loaded.skybox.sun->azimuth_rad, sun.azimuth_rad);
+                    EXPECT_EQ(loaded.skybox.sun->elevation_rad, sun.elevation_rad);
+                    EXPECT_EQ(loaded.skybox.sun->diameter_rad, sun.diameter_rad);
+                }
+            }
+        }
+    }
+}
+
 TEST(MapDataTest, RoundTripPreservesKinds) {
     GameMap map = makeMap();
     MapLayer& layer = map.layers[0];
