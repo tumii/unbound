@@ -217,13 +217,15 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
     // tick start. A void bounded by a REGION needs none of this: a region's
     // boundary is a vertical face the sweep above already blocks. A single-layer
     // map has no layer above the bearing one, so both depths are zero and this
-    // never engages.
+    // never engages. Nor does a pair that encloses nothing: where the upper layer
+    // is carved away by a region or merged into the rock under it, and that rock
+    // tops out within the body's height above its feet, the pair is ground to
+    // walk onto, not a wedge.
     if (start_face.has_value() && start_face->origin == FaceOrigin::k_layer) {
-        // ISSUE 26-10-27-02 pinchDepth treats a zero gap to the next layer as a wall at any height
-        MilliMeterF64 const depth_start =
-            pinchDepth(map, start_face->index, start_feet.x, start_feet.y, volume.heightMm());
-        MilliMeterF64 const depth_end =
-            pinchDepth(map, start_face->index, new_pos.x, new_pos.y, volume.heightMm());
+        MilliMeterF64 const depth_start = pinchDepth(map, start_face->index, start_feet.x,
+                                                     start_feet.y, volume.heightMm(), start_feet.z);
+        MilliMeterF64 const depth_end = pinchDepth(map, start_face->index, new_pos.x, new_pos.y,
+                                                   volume.heightMm(), start_feet.z);
         PinchClip const clip = clipPinch(depth_start, depth_end);
         if (clip.blocked) {
             Length const lateral_x = new_pos.x - start_feet.x;
