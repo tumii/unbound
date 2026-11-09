@@ -1317,6 +1317,7 @@
       var top = model.layers[model.layers.length - 1];
       var newLayer = Object.assign({}, top, {
         samples: new Uint16Array(top.samples),
+        bounded: false,
         zZeroMm: top.zZeroMm + 5000,
         heightmapName: "layer" + model.layers.length + ".png",
         kindMaskName: null,
@@ -1441,6 +1442,11 @@
     var activeLayer = state.model.layers[state.model.editor.activeLayer];
     addNumberField("layer z_zero_mm", activeLayer.zZeroMm, function (v) { updateLayerField("zZeroMm", v); });
     addNumberField("layer z_step_mm", activeLayer.zStepMm, function (v) { updateLayerField("zStepMm", v); });
+    if (state.model.editor.activeLayer % 2 === 1) {
+      addCheckboxField("bounded (pair exists only inside its solid layer_gap regions)", activeLayer.bounded === true, function (v) {
+        updateLayerField("bounded", v);
+      });
+    }
     addColorField("fill_color", activeLayer.fillColor, Editor.model.DEFAULT_FILL_COLOR, function (v) { updateLayerField("fillColor", v); });
     addColorField("grid_color", activeLayer.gridColor, Editor.model.DEFAULT_GRID_COLOR, function (v) { updateLayerField("gridColor", v); });
     addColorField("height_line_color", activeLayer.heightLineColor, Editor.model.DEFAULT_HEIGHT_LINE_COLOR, function (v) {
@@ -1645,7 +1651,7 @@
       name: "", manifestFileName: "map.json", cellSizeMm: cellSizeMm, mirror: "none", flipX: false, rotateQuarterTurns: 0,
       layers: [{
         heightmapName: "layer0.png", kindMaskName: null, width: width, height: height, samples: samples,
-        kindMask: null, zZeroMm: 0, zStepMm: 1, fillColor: null, gridColor: null, heightLineColor: null,
+        kindMask: null, zZeroMm: 0, zStepMm: 1, bounded: false, fillColor: null, gridColor: null, heightLineColor: null,
       }],
       structures: [], regions: [], zones: [], spawnZones: [], objectives: [],
       skybox: null, playBounds: null, boundsColor: null, boundsGridSpacingMm: null,

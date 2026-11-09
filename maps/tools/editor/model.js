@@ -343,6 +343,7 @@
     if (layer.kindMaskName) out.kind_mask = layer.kindMaskName;
     out.z_zero_mm = Math.round(layer.zZeroMm);
     out.z_step_mm = Math.round(layer.zStepMm);
+    if (layer.bounded) out.bounded = true;
     addColorIfSet(out, "fill_color", layer.fillColor, DEFAULT_FILL_COLOR);
     addColorIfSet(out, "grid_color", layer.gridColor, DEFAULT_GRID_COLOR);
     addColorIfSet(out, "height_line_color", layer.heightLineColor, DEFAULT_HEIGHT_LINE_COLOR);
@@ -473,6 +474,7 @@
         kindMask: kindMask,
         zZeroMm: lj.z_zero_mm,
         zStepMm: lj.z_step_mm,
+        bounded: lj.bounded === true,
         fillColor: lj.fill_color ? lj.fill_color.slice() : null,
         gridColor: lj.grid_color ? lj.grid_color.slice() : null,
         heightLineColor: lj.height_line_color ? lj.height_line_color.slice() : null,
