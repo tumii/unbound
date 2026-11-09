@@ -13,6 +13,8 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound::shell {
@@ -441,6 +443,49 @@ TEST_F(ControlsTest, BodilessEgoTurnsUpJumpJetIntoJetUp) {
     EXPECT_TRUE(out.input.controls.jet_held);
     EXPECT_EQ(out.input.controls.thrust_z, 1);
     EXPECT_FALSE(out.input.intents.jump_pressed);
+}
+
+// --- melee deploy toggle ---
+
+TEST_F(ControlsTest, MeleeDeployToggleRaisesLowersAndFollowsASimDrop) {
+    m_context.keymap_settings.melee_deploy_toggle = true;
+    auto set_view = [this](bool deployed) {
+        auto view = std::make_shared<SessionView>();
+        view->local.has_body = true;
+        view->local.state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+            weapon::WeaponType::k_buckler;
+        view->local.state.live.melee.deployed = deployed;
+        m_in.view = view;
+    };
+    set_view(false);
+    (void)frame();
+
+    // 1. Press and release: the latch holds the buckler out.
+    hold(InputAction::k_melee_attack);
+    EXPECT_TRUE(frame().input.controls.melee_held);
+    hold(InputAction::k_melee_attack, false);
+    EXPECT_TRUE(frame().input.controls.melee_held);
+
+    // 2. The view shows the raise, then a press lowers.
+    set_view(true);
+    EXPECT_TRUE(frame().input.controls.melee_held);
+    hold(InputAction::k_melee_attack);
+    EXPECT_FALSE(frame().input.controls.melee_held);
+    hold(InputAction::k_melee_attack, false);
+    set_view(false);
+    EXPECT_FALSE(frame().input.controls.melee_held);
+
+    // 3. Press again: raised.
+    hold(InputAction::k_melee_attack);
+    EXPECT_TRUE(frame().input.controls.melee_held);
+    hold(InputAction::k_melee_attack, false);
+    EXPECT_TRUE(frame().input.controls.melee_held);
+
+    // 4. A sim drop (deployed true, then false, no key) clears the latch.
+    set_view(true);
+    EXPECT_TRUE(frame().input.controls.melee_held);
+    set_view(false);
+    EXPECT_FALSE(frame().input.controls.melee_held);
 }
 
 // --- masked_keys (the voice menu's captured keys) ---
