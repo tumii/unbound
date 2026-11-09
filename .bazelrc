@@ -1,5 +1,10 @@
 common --enable_platform_specific_config
 
+# rules_python: no implicit __init__.py in a py_binary's or py_test's runfiles. No Python target
+# here needs one, and the default prints a deprecation warning per target, third-party tools
+# (rules_pkg's zip builder) included, which only this flag reaches.
+build --incompatible_default_to_explicit_init_py
+
 build:linux --cxxopt=-std=c++20
 build:linux --host_cxxopt=-std=c++20
 build:linux --copt=-O2
