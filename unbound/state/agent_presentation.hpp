@@ -21,12 +21,14 @@ namespace unbound {
 ///   `last_dash_at`/`last_shield_block`: the tick of the latest dash / shield block (empty until
 ///   the first one). `last_buckler_block`: the tick of the latest buckler block (a
 ///   `BucklerBlockEvent` on this agent); empty until the first, and cleared while the agent is
-///   spawn-held. `last_damage_yaw`: the world yaw (common/angle.hpp quantum) from the agent
-///   toward the source of the latest damage whose source had a horizontal offset. `previous_slot`:
-///   the slot equipped before the latest slot change (the swap animation's outgoing slot).
-///   `hand_slot`: the slot the hands held just before the latest slot change (empty until the
-///   first change); read through `heldHandSlot` (kinematics/hand_slot.hpp), which ignores a
-///   record that is not an in-hand slot of the loadout as it is now. `spin_rising`: the current
+///   spawn-held. `last_buckler_break`: the tick of the latest block that broke the buckler (a
+///   `BucklerBlockEvent` on this agent with `dropped`); empty until the first, and cleared while
+///   the agent is spawn-held. `last_damage_yaw`: the world yaw (common/angle.hpp quantum) from
+///   the agent toward the source of the latest damage whose source had a horizontal offset.
+///   `previous_slot`: the slot equipped before the latest slot change (the swap animation's
+///   outgoing slot). `hand_slot`: the slot the hands held just before the latest slot change (empty
+///   until the first change); read through `heldHandSlot` (kinematics/hand_slot.hpp), which ignores
+///   a record that is not an in-hand slot of the loadout as it is now. `spin_rising`: the current
 ///   weapon's spin is growing or held at full (barrels turn forward), false while it winds down.
 struct AgentPresentation {
     Vec3<double> ski_axis{};
@@ -40,6 +42,7 @@ struct AgentPresentation {
     std::optional<std::uint8_t> hand_slot;
     bool spin_rising = false;
     std::optional<TickPoint> last_buckler_block;
+    std::optional<TickPoint> last_buckler_break;
 };
 
 /// \brief What one step reports for one agent's presentation (`WorldStepEvents::presentation`).
@@ -49,6 +52,8 @@ struct AgentPresentation {
 ///   toward the source of this step's last damage that had a horizontal offset of at least 1 mm
 ///   (empty otherwise). `buckler_blocked` is true on the step the agent's raised buckler absorbed
 ///   > 0 hitpoints (any `BucklerBlockEvent` with this `target_agent`).
+///   `buckler_broke` is true on the step a `BucklerBlockEvent` with this `target_agent` and
+///   `dropped` set lands (so `buckler_blocked` is true too).
 struct PresentationSample {
     std::uint64_t agent_id = 0;
     Vec3<double> ski_axis{};
@@ -59,6 +64,7 @@ struct PresentationSample {
     bool shield_blocked = false;
     std::optional<std::uint16_t> damage_yaw;
     bool buckler_blocked = false;
+    bool buckler_broke = false;
 };
 
 /// \brief Per-flag values only presentation reads (the utility arm's pull-in of a grabbed flag).
