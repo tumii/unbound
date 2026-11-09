@@ -10,20 +10,28 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/state/flag.hpp"
 
 // The flag rules over the flag datum that the sim and presentation both read: who may handle a
 // flag, the touch test, the carried flag's drag on its carrier and the held-flag lookup.
 namespace unbound {
 
-/// \brief Whether an agent on `agent_team` may grab or return `flag` by touch: `k_home` or
-///   `k_dropped` of another team (team 0 is another team to every flag), or `k_dropped` of its
-///   own team. False for `k_carried` and `k_flying`. The GRAB-or-RETURN target rule of
+/// \brief Whether `flag` is the own flag of an agent on `agent_team`: `agent_team` is a numbered
+///   team (not `k_merc_team`) and equals `flag.spawn.team_id`. A team 0 agent has no own flag: to
+///   it every flag, a team 0 flag included, is another team's. Pure; ignores phase.
+[[nodiscard]] constexpr bool flagIsOwn(FlagState const& flag, std::uint8_t agent_team) {
+    return agent_team != k_merc_team && flag.spawn.team_id == agent_team;
+}
+
+/// \brief Whether an agent on `agent_team` may grab or return `flag` by touch: a flag that is not
+///   its own (`!flagIsOwn`) while `k_home` or `k_dropped`; its own flag while `k_dropped`. False
+///   for `k_carried` and `k_flying` whatever the team. The GRAB-or-RETURN target rule of
 ///   `resolveFlagTouches`. Pure.
 [[nodiscard]] constexpr bool flagHandleable(FlagState const& flag, std::uint8_t agent_team) {
     bool const free =
         flag.live.phase == FlagPhase::k_home || flag.live.phase == FlagPhase::k_dropped;
-    if (flag.spawn.team_id != agent_team) return free;
+    if (!flagIsOwn(flag, agent_team)) return free;
     return flag.live.phase == FlagPhase::k_dropped;
 }
 
