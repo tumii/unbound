@@ -1506,6 +1506,194 @@ TEST(MapCompileSmoke, StarsOffSurvivesParseBakeSaveLoad) {
     EXPECT_EQ(loaded.skybox.rgba, baked.skybox.rgba);
 }
 
+// --- skybox.sun -----------------------------------------------------------------
+
+double degToRad(double deg) { return deg * k_pi / 180.0; }
+
+// Distance between two angles on the circle, in [0, pi].
+double angleDistance(double a, double b) { return std::abs(std::remainder(a - b, 2.0 * k_pi)); }
+
+std::string manifestWithSun(std::string const& sun_body) {
+    return manifestWithSkybox(R"("equirect": "sky.jpg", "sun": { )" + sun_body + " }");
+}
+
+TEST(MapCompileParse, SkyboxWithoutSunHasNoSun) {
+    ManifestSpec const spec = parseManifest(manifestWithSkybox(R"("equirect": "sky.jpg")"));
+    ASSERT_TRUE(spec.skybox.has_value());
+    EXPECT_FALSE(spec.skybox->sun.has_value());
+}
+
+TEST(MapCompileParse, SunWithTheRequiredKeysTakesTheDefaultDiameter) {
+    ManifestSpec const spec =
+        parseManifest(manifestWithSun(R"("azimuth_deg": 20, "elevation_deg": 50)"));
+    ASSERT_TRUE(spec.skybox.has_value());
+    ASSERT_TRUE(spec.skybox->sun.has_value());
+    EXPECT_DOUBLE_EQ(spec.skybox->sun->azimuth_deg, 20.0);
+    EXPECT_DOUBLE_EQ(spec.skybox->sun->elevation_deg, 50.0);
+    EXPECT_DOUBLE_EQ(spec.skybox->sun->diameter_deg, k_default_sun_diameter_deg);
+}
+
+TEST(MapCompileParse, SunWithAnExplicitDiameterKeepsIt) {
+    ManifestSpec const spec = parseManifest(
+        manifestWithSun(R"("azimuth_deg": 20, "elevation_deg": 50, "diameter_deg": 2.5)"));
+    ASSERT_TRUE(spec.skybox->sun.has_value());
+    EXPECT_DOUBLE_EQ(spec.skybox->sun->diameter_deg, 2.5);
+}
+
+TEST(MapCompileParse, SunAcceptsTheRangeBoundsAndAnyFiniteAzimuth) {
+    for (char const* body :
+         {R"("azimuth_deg": 0, "elevation_deg": 0)", R"("azimuth_deg": 0, "elevation_deg": 90)",
+          R"("azimuth_deg": 0, "elevation_deg": 10, "diameter_deg": 10)",
+          R"("azimuth_deg": -135, "elevation_deg": 10)",
+          R"("azimuth_deg": 725.5, "elevation_deg": 10)"}) {
+        EXPECT_NO_THROW(parseManifest(manifestWithSun(body))) << body;
+    }
+    ManifestSpec const spec =
+        parseManifest(manifestWithSun(R"("azimuth_deg": 725.5, "elevation_deg": 10)"));
+    EXPECT_DOUBLE_EQ(spec.skybox->sun->azimuth_deg, 725.5);
+}
+
+TEST(MapCompileParse, RejectsASunThatBreaksItsRules) {
+    for (char const* body : {
+             R"("elevation_deg": 10)",                                          // no azimuth
+             R"("azimuth_deg": 10)",                                            // no elevation
+             R"("azimuth_deg": 10, "elevation_deg": 10, "size_deg": 1)",        // unknown key
+             R"("azimuth_deg": "10", "elevation_deg": 10)",                     // string
+             R"("azimuth_deg": 10, "elevation_deg": "10")",                     // string
+             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": "1")",  // string
+             R"("azimuth_deg": 10, "elevation_deg": -0.001)",
+             R"("azimuth_deg": 10, "elevation_deg": 90.001)",
+             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 0)",
+             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 10.001)",
+         }) {
+        EXPECT_THROW(parseManifest(manifestWithSun(body)), std::runtime_error) << body;
+    }
+}
+
+ManifestSpec specWithSun(SkySunSource const& sun) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src;
+    src.equirect_path = "sky.jpg";
+    src.face_size = 64;
+    src.sun = sun;
+    spec.skybox = src;
+    return spec;
+}
+
+TEST(MapCompileExport, SerializeOmitsTheDefaultSunDiameter) {
+    SkySunSource sun;
+    sun.azimuth_deg = 20.0;
+    sun.elevation_deg = 50.0;
+    std::string const json = serializeManifest(specWithSun(sun));
+    EXPECT_EQ(json.find("diameter_deg"), std::string::npos) << json;
+    ManifestSpec const p = parseManifest(json);
+    ASSERT_TRUE(p.skybox.has_value());
+    ASSERT_TRUE(p.skybox->sun.has_value());
+    EXPECT_DOUBLE_EQ(p.skybox->sun->azimuth_deg, 20.0);
+    EXPECT_DOUBLE_EQ(p.skybox->sun->elevation_deg, 50.0);
+    EXPECT_DOUBLE_EQ(p.skybox->sun->diameter_deg, k_default_sun_diameter_deg);
+}
+
+TEST(MapCompileExport, SerializeRoundTripsASunWithAnotherDiameter) {
+    SkySunSource sun;
+    sun.azimuth_deg = -37.25;
+    sun.elevation_deg = 12.5;
+    sun.diameter_deg = 1.5;
+    ManifestSpec const p = parseManifest(serializeManifest(specWithSun(sun)));
+    ASSERT_TRUE(p.skybox->sun.has_value());
+    EXPECT_DOUBLE_EQ(p.skybox->sun->azimuth_deg, -37.25);
+    EXPECT_DOUBLE_EQ(p.skybox->sun->elevation_deg, 12.5);
+    EXPECT_DOUBLE_EQ(p.skybox->sun->diameter_deg, 1.5);
+}
+
+TEST(OrientedAzimuthTest, NoFlipNoTurnReturnsTheInput) {
+    for (double const a : {0.0, 0.3, -1.2, 3.0, -3.0}) {
+        EXPECT_NEAR(angleDistance(orientedAzimuthRad(a, false, 0), a), 0.0, 1e-9) << a;
+    }
+}
+
+TEST(OrientedAzimuthTest, FlipMirrorsX) {
+    EXPECT_NEAR(angleDistance(orientedAzimuthRad(0.0, true, 0), k_pi), 0.0, 1e-9);
+    EXPECT_NEAR(angleDistance(orientedAzimuthRad(k_pi / 2, true, 0), k_pi / 2), 0.0, 1e-9);
+}
+
+TEST(OrientedAzimuthTest, EachQuarterTurnAddsAQuarter) {
+    for (double const a : {0.0, 0.7, -2.5}) {
+        for (bool const flip : {false, true}) {
+            for (int turns = 0; turns < 3; ++turns) {
+                double const step = orientedAzimuthRad(a, flip, turns + 1);
+                double const here = orientedAzimuthRad(a, flip, turns);
+                EXPECT_NEAR(angleDistance(step, here + k_pi / 2), 0.0, 1e-9)
+                    << a << " flip " << flip << " turns " << turns;
+            }
+        }
+    }
+}
+
+TEST(OrientedAzimuthTest, TheFlipComesBeforeTheTurns) {
+    EXPECT_NEAR(angleDistance(orientedAzimuthRad(0.0, true, 1), -k_pi / 2), 0.0, 1e-9);
+}
+
+TEST(OrientedAzimuthTest, ResultsStayWithinPlusMinusPi) {
+    for (double a = -20.0; a <= 20.0; a += 0.37) {
+        for (bool const flip : {false, true}) {
+            for (int turns = 0; turns <= 3; ++turns) {
+                double const r = orientedAzimuthRad(a, flip, turns);
+                EXPECT_GE(r, -k_pi);
+                EXPECT_LE(r, k_pi);
+            }
+        }
+    }
+}
+
+TEST(MapCompileBake, BakedSunIsTheOrientedAzimuthWithTheAuthoredElevationAndDiameter) {
+    SkySunSource sun;
+    sun.azimuth_deg = 25.0;
+    sun.elevation_deg = 40.0;
+    sun.diameter_deg = 1.5;
+    ManifestSpec spec = specWithSun(sun);
+    spec.flip_x = true;
+    spec.rotate_quarter_turns = 1;
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    ASSERT_TRUE(map.skybox.sun.has_value());
+    EXPECT_NEAR(
+        angleDistance(map.skybox.sun->azimuth_rad, orientedAzimuthRad(degToRad(25.0), true, 1)),
+        0.0, 1e-9);
+    EXPECT_NEAR(map.skybox.sun->elevation_rad, degToRad(40.0), 1e-12);
+    EXPECT_NEAR(map.skybox.sun->diameter_rad, degToRad(1.5), 1e-12);
+}
+
+TEST(MapCompileBake, SkyboxYawDoesNotMoveTheSun) {
+    SkySunSource sun;
+    sun.azimuth_deg = -90.0;
+    sun.elevation_deg = 40.0;
+    ManifestSpec spec = specWithSun(sun);
+    spec.rotate_quarter_turns = 1;
+    GameMap const plain = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    spec.skybox->yaw_deg = 73.0;
+    GameMap const yawed = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    ASSERT_TRUE(plain.skybox.sun.has_value());
+    ASSERT_TRUE(yawed.skybox.sun.has_value());
+    EXPECT_NEAR(angleDistance(plain.skybox.sun->azimuth_rad, 0.0), 0.0, 1e-9);
+    EXPECT_NEAR(angleDistance(yawed.skybox.sun->azimuth_rad, plain.skybox.sun->azimuth_rad), 0.0,
+                1e-12);
+    EXPECT_EQ(yawed.skybox.sun->elevation_rad, plain.skybox.sun->elevation_rad);
+    EXPECT_EQ(yawed.skybox.sun->diameter_rad, plain.skybox.sun->diameter_rad);
+}
+
+TEST(MapCompileBake, ASpecWithoutASunBakesNone) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src;
+    src.equirect_path = "sky.jpg";
+    src.face_size = 64;
+    spec.skybox = src;
+    GameMap const with_sky = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    EXPECT_FALSE(with_sky.skybox.sun.has_value());
+    GameMap const no_sky =
+        bakeMap(specWithLayers(4000.0, {{0.0, 1.0}}), {makeImage(2, 2, {0, 0, 0, 0})});
+    EXPECT_FALSE(no_sky.skybox.sun.has_value());
+}
+
 TEST(MapCompileParse, ParsesMirrorAndPlacementFlags) {
     constexpr char const* k_text = R"json(
     { "cell_size_mm": 1000, "mirror": "ne",
