@@ -203,20 +203,23 @@ namespace detail {
 ///   - `k_idle`, item `k_flag`: for the first flag of `flags` the agent carries (`phase ==
 ///     k_carried`, `holder == state.spawn.agent_id`), while `flagPullInGrip(state, aim, now, flag,
 ///     its presentation)`
-///     is set: `detail::flagReachJoints(R, that grip, lengths, Q)` (the hand on the travelling flag
-///     when it is within reach, straight toward it otherwise; at the end of the pull-in the grip is
-///     `FK(k_flag_carry)`'s hand and the reach pose is `FK(k_flag_carry)` within 1e-6 mm with the
-///     zero motion); otherwise exactly `FK(k_flag_carry)`.
+///     is set: `blend(detail::flagReachJoints(R, G0, lengths, Q), FK(k_flag_carry), s)` with `G0 =
+///     detail::standingFlagGrip(grabbed_from)` and `s = detail::flagPullInShare(now, grabbed_at)`
+///     of that flag's presentation (the reach at the grab turns into the carry while the flag
+///     travels to the hand on `flagPullInGrip`'s path; at `s = 0` the reach toward where the flag
+///     stood); otherwise exactly `FK(k_flag_carry)`.
 ///   - `k_idle`, any other item: the idle pose `I = blend(FK(k_idle), FK(k_switch_lift), L)` with
 ///     `L = tubeLiftWeight(state, now, presentation)` (animation/tube_switch.hpp: 0 unless a
 ///     tube-stowed gun is on its switch path, then up over the first 3 % of the switch and down
 ///     over the last 3 %; exactly `FK(k_idle)` at `L == 0` and `FK(k_switch_lift)` at `L == 1`).
-///     `armCanHandleFlag(item)` with reach weight `w > 0` (below): `blend(I,
-///     detail::flagReachJoints(R, G, lengths, Q), w)` with `G =
-///     flagGripPoint(flagPoseAt(f.live.position))` of the reached flag `f` (exactly the reach pose
-///     at `w == 1`). Every other idle case: exactly `I`. A windup, throw or return in progress
-///     never lifts (those phases ignore `L`), nor does a carried flag or the arm-slot gun's or the
-///     grapple's ready pose.
+///     `armCanHandleFlag(item)` with reach weight `w > 0` (below), through the carry: with `T =
+///     detail::flagReachJoints(R, G, lengths, Q)` and `G =
+///     flagGripPoint(flagPoseAt(f.live.position))` of the reached flag `f`, `blend(I,
+///     FK(k_flag_carry), 2w)` for `w < 1/2` and `blend(FK(k_flag_carry), T, 2w - 1)` from `w = 1/2`
+///     on (exactly `FK(k_flag_carry)` at `w == 1/2` and the reach pose `T` at `w == 1`). Every
+///     other idle case: exactly `I`. A windup, throw or return in progress never lifts (those
+///     phases ignore `L`), nor does a carried flag or the arm-slot gun's or the grapple's ready
+///     pose.
 ///   - `k_windup`: `start` = `FK(k_flag_carry)` for `k_flag`, `FK(k_idle)` otherwise; throwing
 ///     -> `blend(start, FK(k_fling_ready), p)`; placing -> `via(start, FK(k_hold_in_view), p)`.
 ///   - `k_throw` (the swing; the sim launches the projectile on the tick it ends, which is the
@@ -265,6 +268,17 @@ namespace detail {
 ///   measured, not promised (the root rests on the yoke): the yoke and the chest (up to 18.13 and
 ///   1.78 mm deep on the light, 17.34 and 0 mm on the medium, 1.81 and 0 mm on the heavy, measured
 ///   on the shipped rows) and the head on the light and medium (8.37 and 1.17 mm).
+///   Flag reach: with `flags` holding one handleable flag at horizontal distance `d` in
+///   (`k_flag_grab_radius_mm`, `k_flag_grab_radius_mm + k_flag_reach_lead_mm`) and `|dz| <=
+///   k_flag_grab_half_height_mm / 2` from the body (the approach), or during the pull-in of a flag
+///   grabbed at any horizontal distance up to `k_flag_grab_radius_mm` with that `|dz|`, at any
+///   bearing, aim pitch in [-80, +45] degrees and `motion` zero or `bodyMotionTarget(state, aim)`:
+///   no point of any segment axis lies deeper inside the drawn `k_head` and `k_jaw`
+///   (`bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion), BodyLayer::k_drawn)`)
+///   grown by `segment_radius` than the deepest point of `FK(k_flag_carry)` at the same aim and
+///   motion, and none lies inside them where `FK(k_flag_carry)` lies outside. Segments 1 and 2
+///   are the carry's from the reach weight 1/2 on. The carry itself is inside the light's and
+///   medium's helmet from a level aim up (measured, not promised).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;

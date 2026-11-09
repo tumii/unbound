@@ -166,7 +166,11 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::optional<Vec3<Length>> const grip =
                     flagPullInGrip(state, aim, now, *carried, carried_presentation, motion);
                 if (grip.has_value()) {
-                    joints = detail::flagReachJoints(root, *grip, lengths, chest);
+                    joints = blend(
+                        detail::flagReachJoints(
+                            root, detail::standingFlagGrip(carried_presentation.grabbed_from),
+                            lengths, chest),
+                        joints, detail::flagPullInShare(now, *carried_presentation.grabbed_at));
                 }
                 break;
             }
@@ -176,11 +180,16 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
             if (!armCanHandleFlag(state.live.arm.item)) break;
             std::optional<detail::FlagReach> const reach = detail::flagReach(state, flags);
             if (!reach.has_value() || !(reach->weight > 0.0)) break;
-            joints = blend(joints,
-                           detail::flagReachJoints(
-                               root, detail::standingFlagGrip(flags[reach->index].live.position),
-                               lengths, chest),
-                           reach->weight);
+            std::array<Vec3<Length>, 4> const carry = forward_pose(ArmKeyframe::k_flag_carry);
+            double const w = reach->weight;
+            joints =
+                w < 0.5
+                    ? blend(joints, carry, 2.0 * w)
+                    : blend(carry,
+                            detail::flagReachJoints(
+                                root, detail::standingFlagGrip(flags[reach->index].live.position),
+                                lengths, chest),
+                            2.0 * w - 1.0);
             break;
         }
         case ArmPhase::k_windup: {
