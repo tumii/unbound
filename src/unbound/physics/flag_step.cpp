@@ -276,7 +276,7 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
         if (agent.live.arm.item == ArmItem::k_flag) {
             std::optional<std::size_t> own_index;
             for (std::size_t i = 0; i < next->flags.size(); ++i) {
-                if (next->flags[i].spawn.team_id == agent.spawn.team_id) {
+                if (flagIsOwn(next->flags[i], agent.spawn.team_id)) {
                     own_index = i;
                     break;
                 }
@@ -310,7 +310,7 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
         if (!acted && armCanHandleFlag(agent.live.arm.item)) {
             for (std::size_t flag_index = 0; flag_index < next->flags.size(); ++flag_index) {
                 FlagState& flag = next->flags[flag_index];
-                if (flag.spawn.team_id == agent.spawn.team_id) continue;
+                if (flagIsOwn(flag, agent.spawn.team_id)) continue;
                 if (!flagTakeable(*next, flag_index, agent.spawn.team_id, agent.spawn.agent_id))
                     continue;
                 if (!flagTouches(flag, agent.live.body.position)) continue;
@@ -346,7 +346,7 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
         if (!acted && armCanHandleFlag(agent.live.arm.item)) {
             for (std::size_t flag_index = 0; flag_index < next->flags.size(); ++flag_index) {
                 FlagState& flag = next->flags[flag_index];
-                if (flag.spawn.team_id != agent.spawn.team_id) continue;
+                if (!flagIsOwn(flag, agent.spawn.team_id)) continue;
                 if (!flagTakeable(*next, flag_index, agent.spawn.team_id, agent.spawn.agent_id))
                     continue;
                 if (!flagTouches(flag, agent.live.body.position)) continue;
