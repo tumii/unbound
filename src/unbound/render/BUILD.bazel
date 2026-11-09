@@ -2724,6 +2724,7 @@ cc_library(
         ":primitives",
         ":ski_dish_tuning",
         ":terrain_mesh",
+        ":view_cull",
         "//third_party/sdl3",
     ],
 )
@@ -2811,6 +2812,19 @@ cc_library(
     srcs = ["camera3d.cpp"],
     hdrs = ["camera3d.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# Pure view-volume culling math: mesh bounding sphere, the six planes of a view-projection matrix
+# and the sphere-outside test. Standard library only.
+cc_library(
+    name = "view_cull",
+    srcs = ["view_cull.cpp"],
+    hdrs = ["view_cull.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+    ],
 )
 
 cc_test(
@@ -3332,6 +3346,18 @@ cc_test(
         ":mail_pattern",
         "//unbound/common:units",
         "//unbound/game:flag",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "view_cull_test",
+    srcs = ["view_cull_test.cc"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":view_cull",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -216,6 +216,7 @@ render:entity_renderer -> render:entity_vert
 render:entity_renderer -> render:entity_vertex
 render:entity_renderer -> render:primitives
 render:entity_renderer -> render:terrain_mesh
+render:entity_renderer -> render:view_cull
 
 # The buckler flash timing leaf reads the dome's base alphas and the rim glow levels for its
 # static_asserts, and the presentation stamps; entity_effects (3D) and backend_2d (2D) draw by it.
@@ -396,6 +397,11 @@ render:terrain_renderer -> render:terrain_frag
 render:terrain_renderer -> render:terrain_mesh
 render:terrain_renderer -> render:terrain_vert
 render:terrain_renderer -> world
+
+# view_cull: pure view-volume math (planes from a view-projection matrix, mesh bounding spheres) the
+# entity renderer uses to skip rigid draws outside the view.
+render:view_cull -> render:camera3d
+render:view_cull -> render:entity_vertex
 
 render:view_cameras -> kinematics
 render:view_cameras -> render:camera3d

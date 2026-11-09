@@ -16,10 +16,16 @@
 #include "src/unbound/render/primitives.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
+#include "src/unbound/render/view_cull.hpp"
 
 namespace unbound::render3d {
 
 namespace {
+
+// Margin added to a rigid draw's bounding radius before the view test: covers the float32
+// narrowing of the matrix and the vertices (below 0.1 mm at 1 km from the origin), so the
+// double-precision test never drops a triangle the GPU would rasterise.
+constexpr double k_rigid_cull_slack_mm = 1.0;
 
 // Mesh tessellation -- visual smoothness only (collision uses the physics
 // shapes, never these meshes). Chosen so the largest on-screen entities (a
@@ -234,6 +240,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         ranges.outward.vertex_offset = static_cast<std::int32_t>(vertices.size());
         vertices.insert(vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
         indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
+        ranges.bound = meshBoundingSphere(mesh);
         ranges.reversed = ranges.outward;
         ranges.reversed.first_index = static_cast<std::uint32_t>(indices.size());
         for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
@@ -425,6 +432,7 @@ EntityRenderer::~EntityRenderer() {
 void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
                            Vec3 const& camera_forward, bool emissive) {
     m_view_proj = view_proj;
+    m_frustum = viewFrustum(view_proj);
     m_emissive = emissive;
     m_camera_pos_mm = camera_pos_mm;
     m_camera_forward = normalized(camera_forward);
@@ -777,6 +785,10 @@ void EntityRenderer::addRigidDraw(std::vector<PendingDraw>* list, std::size_t me
     if (mesh_index >= m_rigid_meshes.size()) return;
     RigidMeshRanges const& ranges = m_rigid_meshes[mesh_index];
     if (ranges.outward.num_indices == 0) return;
+    BoundingSphere const placed = placedSphere(ranges.bound, origin_mm, right, up, forward);
+    if (sphereOutside(m_frustum, placed.center_mm, placed.radius_mm + k_rigid_cull_slack_mm)) {
+        return;
+    }
     bool const left_handed = dot(right, cross(up, forward)) < 0.0;
     Mat4 const model = basisModel(right, up, forward, origin_mm);
     addDraw(list, left_handed ? ranges.reversed : ranges.outward, model, model, palette[0],
