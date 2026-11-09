@@ -12,6 +12,7 @@
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
+#include "src/unbound/render/view_cull.hpp"
 
 // Entity draw pass for the 3D render path.
 //
@@ -68,6 +69,10 @@
 // palette sent with the draw; every built-in mesh is tone 0 and every other add* sends four copies
 // of its one colour, so those draws look the same as with one colour.
 //
+// Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh) whose bounding sphere lies wholly
+// outside the view volume of begin()'s `view_proj` are not recorded; every other add* records
+// always.
+//
 // Every draw carries the lighting (render/entity_shader_uniforms.hpp EntityLighting) that was
 // current when it was recorded -- k_flat_entity_lighting unless setLighting chose another since
 // begin() -- and the unit direction from its centre to the camera, which the highlight uses.
@@ -119,8 +124,9 @@ class EntityRenderer {
     /// \brief Starts a frame: stores the view-projection matrix (double math, narrowed to float32
     ///   per draw at upload -- camera3d.hpp) and the camera position/forward (world mm; `forward`
     ///   need not be unit length, it is normalized here) used for the translucent back-to-front
-    ///   sort, the rim falloff's view direction and each draw's highlight direction, clears the
-    ///   submit lists and resets the lighting to `k_flat_entity_lighting`.
+    ///   sort, the rim falloff's view direction and each draw's highlight direction, takes the
+    ///   view volume of `view_proj` (`viewFrustum`, render/view_cull.hpp) for the rigid-mesh adds,
+    ///   clears the submit lists and resets the lighting to `k_flat_entity_lighting`.
     /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
     ///   this frame, whatever their add* call passed (the `glow_percent` 0 path). It applies until
     ///   the next begin().
@@ -394,7 +400,10 @@ class EntityRenderer {
     /// \detail Each fragment takes `palette[tone]` of its vertex (alpha ignored, opaque
     ///   pipeline); faces of tone `MeshTone::k_emissive` add the emissive term at `emissive_glow`
     ///   (as every add*'s `glow`), the other tones none (`tone_glow = (0, 0, 0, 1)`).
-    ///   `mesh_index` out of range or an empty mesh draws nothing. `skin`: the pattern
+    ///   `mesh_index` out of range or an empty mesh draws nothing, and so does a mesh whose
+    ///   bounding sphere (`meshBoundingSphere`) placed on this basis (`placedSphere`) and grown by
+    ///   1 mm is outside the view volume of the last `begin()` (`sphereOutside`); before the first
+    ///   `begin()` nothing is outside. `skin`: the pattern
     ///   drawn on the mesh's mail-toned vertices (`mailTone`), pushed as
     ///   `EntityFragUniforms::view[3] = skinPatternSwitch(skin)`; `SkinPattern::k_none` draws them
     ///   as their palette tone; `k_milk_shell` and `k_glass_orb` shade every fragment of the draw,
@@ -481,7 +490,9 @@ class EntityRenderer {
                  double radius_start_mm = 1.0, double radius_end_mm = 1.0);
 
     /// \brief Appends a rigid draw of extra mesh `mesh_index` to `list` (see `addRigidMesh`):
-    ///   nothing for an index out of range or an empty mesh; the reversed-winding range for a
+    ///   nothing for an index out of range, an empty mesh, or a mesh whose bounding sphere on this
+    ///   basis, grown by 1 mm, is outside the view volume of `begin()`; the reversed-winding range
+    ///   for a
     ///   left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0, 1)`,
     ///   `skin` stored on the draw.
     void addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index, Vec3 const& origin_mm,
@@ -528,11 +539,13 @@ class EntityRenderer {
     struct RigidMeshRanges {
         MeshRange outward;
         MeshRange reversed;
+        BoundingSphere bound;
     };
     std::vector<RigidMeshRanges> m_rigid_meshes;
 
     // Per-frame state (begin() resets).
     Mat4 m_view_proj = Mat4::identity();
+    ViewFrustum m_frustum{};
     Vec3 m_camera_pos_mm{};
     Vec3 m_camera_forward{1.0, 0.0, 0.0};
     bool m_emissive = true;

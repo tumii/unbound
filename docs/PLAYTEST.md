@@ -577,6 +577,11 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-REN-63 Faction flag models (`./play --host`, 1280x720, `/force mode ctf`, `/force map dangerous_crossing_t2`): look at each home flag from 5 m and 50 m: CORE's is a dark slate grown tube with a rough skin and cyan stripes (six on the pole, three on each arm), its two arms leave the pole's top side by side with a small gap and bend out into the bar, in front of the cloth; DEEP's is a grey rod with ringed, narrowing bar arms glowing at the rings and a downward chevron plate front and back whose inside glows; cloths as before. Grab the enemy flag and look at it carried in first and third person. Wrong: grey cylinders as before; a mark in the wrong colour; the bar not level with the cloth's top; plates or the arms detached from the pole; the flag turned 90 degrees against its cloth. MERC flags (teams 3 and 4) appear only in `tools/scene_viewer/scenes/flag_d_faction_lineup.sh`.
 - P-REN-64 Heavy faces (`./play`, 1280x720, a heavy in each team colour; model viewer or third-person front view at 1.5 m and 5 m): DEEP, MERC and CORE heavies show helmet and eyes only, like their mediums; no plates on the chin, no milky dome on the CORE chin; MERC keeps its four visor stitch marks. Wrong: a hole, gap or leftover part where the chin parts were. Known: CORE's eyes unlit and DEEP's chin guard not reading (issue 26-11-04-03).
 - P-REN-65 Skatepark canyon rims (`./play --host`, `/force map skatepark`; on the lower floor walk under the canyon and look up at its rims at 10 m and 40 m): the brown ceiling ends cleanly at the canyon wall along both rims, with no gap. Wrong: saw teeth anywhere along a rim; a gap, slit or dashed dark band between the ceiling and the wall; ceiling reaching into the canyon.
+- P-REN-66 Nothing vanishes at the screen edge (`./play --host`, server cfg `game_mode = tdm`, `map_path = maps/skatepark.fpsmap`, graphics `suit_model = mesh`, 1280x720; chat `/force bot spawn 1 8 h` and `/force bot spawn 2 8 h`):
+  - Turn slowly so agents leave across the left, right, top and bottom edges, at about 2 m and at about 30 m; repeat at the narrowest FOV and in third person; look down at your own body in first person; watch a planted flag and a dying agent's debris cross an edge; open the top-down map select with agents near its border; fly the spectator camera through a group.
+  - Correct: every limb, backpack, pod, hand, flag and debris piece stays drawn until the last of it has left the picture, and is there again in the first frame it re-enters.
+  - Wrong: a part disappears or pops in while some of it is still on screen, most likely the backpack or a leg at 2 m, or anything in the map select.
+  - Over-corrected: not applicable to the picture; that culling does anything is step P-PERF-09.
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
@@ -1369,6 +1374,11 @@ Build first: `bazel build //...`.
   - Correct: every wall's top and foot sit on the ground or ceiling along their whole length; no sky or wall back shows between ceiling and lip; nothing sparkles along a rim while moving.
   - Wrong: a slit or dashed dark band between wall and terrain, a wall edge floating above or sunk below the surface between two corners.
   - Over-corrected: walls visibly faceted or kinked in plan where they were straight or round before.
+- P-MAP-39 Pipe park is internal (`./play --host`, default server config):
+  - `/map`: the list does not name `pipe_park`. Wrong: it is listed.
+  - `/force map pipe_park`: refused like any unknown map; the map stays. Wrong: the map changes.
+  - `/dev_test_map pipe_park`: the pipe park loads.
+  - `./play --configure`, host tab: the `map_path` choices do not offer `pipe_park`.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
@@ -1409,6 +1419,11 @@ Build first: `bazel build //...`.
   - Windows (clang-cl build): the same; additionally `vsync` off with cap 100 gives a steady ~100 fps (not jumping between 64 and 100).
   - Tutorial 2D section: toggle `vsync` and the cap, fps follows; switch to 3D with the view key: the setting holds.
   - Wrong: fps does not move until a relaunch. Over-corrected: tearing with `vsync` on, or new stutter at a cap below the refresh rate.
+- P-PERF-09 Mesh cost and culling, measured (target machine, 1920x1080, same server cfg as P-REN-66; chat `/force bot spawn 1 16 h`; F3 Profile window):
+  - Note the `main` frame time and `render.acquire` in three cases: `suit_model = mesh` facing the 16 CORE heavies at about 10 m; the same with your back to all of them; `suit_model = body` facing them. Repeat the three with `/force bot spawn 2 16 h` (DEEP, a light head) after a restart.
+  - Correct: with your back to the group, the mesh figures are close to the body figures.
+  - Wrong: back-turned and facing figures are the same while facing is over the 16.7 ms budget.
+  - Report all figures. If facing the CORE group holds the budget, mesh detail levels are good practice only; if not, they are the next plan.
 
 ## VGS Voice commands
 Settings: a fresh player set or `./play --config default` (personal input files keep their old keys; one that still binds V to the marker laser now also opens the voice menu on V). Default window 1920x1080 unless a step says otherwise.
