@@ -181,12 +181,19 @@ struct MidlinePipe {
     PipePoint low;
 };
 
-constexpr double k_start_pipe_min_z_mm = 100'000.0;
+// Half the flag's height: every start pipe is above it, every lower-floor piece below it.
+double upperFloorSplitMm(GameMap const& map) {
+    for (MapObjective const& o : map.objectives) {
+        if (o.kind == ObjectiveKind::k_flag_stand) return o.z_mm / 2.0;
+    }
+    return 0.0;
+}
 
 std::optional<MidlinePipe> northEastMidlinePipe(GameMap const& map) {
+    double const split_mm = upperFloorSplitMm(map);
     for (StructurePrimitive const& s : map.structures) {
         if (s.kind != StructureKind::k_arc || s.center_x_mm <= 0.0 || s.center_y_mm <= 0.0 ||
-            s.center_z_mm < k_start_pipe_min_z_mm) {
+            s.center_z_mm < split_mm) {
             continue;
         }
         double const dx = -std::sin(s.yaw_rad);

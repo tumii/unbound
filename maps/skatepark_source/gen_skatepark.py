@@ -14,7 +14,8 @@ Contract (what the map test may pin):
   is 4 m inside the long sides and the map ends. Outside it the gap between lower floor and
   ceiling is solid, also under the canyon.
 - Canyon: one void through the upper slab from the west border to the east border, centred on
-  y = 40 m * sin(pi * x / 268 m), at least 65 m wide along y at every x. No column of it has
+  y = 40 m * sin(pi * x / 268 m), 66 m wide normal to that line, so at least 65 m wide along y
+  at every x and within 73 m of y = 0. No column of it has
   anything solid above the ceiling, so the upper floor's two halves do not touch.
 - Four round entrances through the upper slab, radius 17 m, centred (+-120 m, +-200 m).
 - Flag towers: 20 m square at the base, 10 % narrower at the top (roof at 166 m), a tunnel
@@ -26,7 +27,7 @@ Contract (what the map test may pin):
 - Wall-run walls (boxes 0.5 m thick): along each side at x = 234 +- 5 m, five walls 20 m long
   and 8 m high at y = -50, -25, 0, 25, 50 m, alternating left and right of the line, each 2 m
   lower toward y = 0; from each tower toward the centre three lines (x = 0, +-10 m) of seven
-  walls of varied length, height and gap, every wall at least 3 m above the ground.
+  walls of varied length, height and gap, every wall's bottom at least 3 m above the ground.
 - Lower course: pipes of radius 6 m sunk in pits so their rims are flush with the lower
   floor; two straights with bowl ends, two U chains (bend radius 40 m), four L chains (bend
   radius 20 m); the spine trench along y = 0 from side wall to side wall.
@@ -595,7 +596,7 @@ def region_polygon(pts, sign, base_layer, style):
 
 
 def stadium_walls():
-    """One solid C-shaped polygon per map half: the round stadium ends (centre (0, +-100 m),
+    """One solid C-shaped polygon per map half: the round stadium ends (centre (0, +-STADIUM_STRAIGHT_M),
     radius STADIUM_RADIUS_M) joined by the straight side wall x = +-STADIUM_RADIUS_M, flush with
     the arcs, out to the map edge. Each half reaches STADIUM_OVERLAP_DEG past x = 0 into the
     other half, its arc there STADIUM_OVERLAP_BACK_M behind the other half's wall, so the round

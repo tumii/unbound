@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bench scenario: 16 agents on skatepark, two lines 264 m apart (outside the 250 m vision range)
-# on the straight course pipes' floor, every agent on slot 1, nobody moving. Exercises the map cost of 16 agents: the sim's volume
-# queries and the knowledge gates without vision rays. Look at the sim frame mean/p99 and its
+# on the straight course pipes' floor, every agent on slot 1, nobody moving. Exercises the map
+# cost of 16 agents: the sim's volume queries and the knowledge gates without vision rays. Look at the sim frame mean/p99 and its
 # sim.* split, and main.knowledge (which should stay cheap here). All 16 agents end alive.
 # usage: tools/bench/scenarios/skatepark_baseline.sh [out_dir] [extra scene flags...]
 # Env: MAP (skatepark), UNTIL_MS (10000), BENCH_WRAP (a command prefix, e.g. from tools/profile.sh).
