@@ -60,7 +60,9 @@ Z_ZERO_MM = -20000
 Z_STEP_MM = 2
 PLAY_HALF_M = 150.0
 TAU = 2.0 * math.pi
+# ISSUE 26-11-09-05 Height lines flood a flat surface that lies exactly on a contour level
 LIFT_M = 1.0
+# ISSUE 26-11-09-06 A layer-gap region with a zero-height span anywhere on its boundary draws nothing
 MOUTH_RAISE_M = 0.002
 
 
