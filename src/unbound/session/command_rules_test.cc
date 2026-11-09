@@ -97,6 +97,26 @@ TEST(RulesForCommandedModeTest, OvertimeIsTheCtfSettingOnlyForCtf) {
     }
 }
 
+TEST(RulesForCommandedModeTest, TheConfiguredFlagScoreValuesAreKeptForEveryMode) {
+    ModeRules configured = configuredRules();
+    configured.flag_kill_holder = 10;
+    configured.flag_kill_others = 0;
+    configured.flag_hold_score = 3;
+    std::int32_t const ctf_overtime_min = 7;
+    for (ModeKind const kind : k_all_mode_kinds) {
+        ModeRules expected = rulesFor(kind);
+        expected.friendly_fire = configured.friendly_fire;
+        expected.flag_return_s = configured.flag_return_s;
+        expected.flag_kill_holder = configured.flag_kill_holder;
+        expected.flag_kill_others = configured.flag_kill_others;
+        expected.flag_hold_score = configured.flag_hold_score;
+        if (kind == ModeKind::k_ctf) expected.overtime_min = ctf_overtime_min;
+
+        EXPECT_EQ(rulesForCommandedMode(kind, configured, ctf_overtime_min), expected)
+            << modeName(kind);
+    }
+}
+
 // -- botLimitLine --------------------------------------------------------------
 
 TEST(BotLimitLineTest, NamesTheCapAndThePresentCountInTheDocumentedFormat) {

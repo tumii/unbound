@@ -76,6 +76,7 @@ cc_test(
     data = ["//configs:default_cfgs"],
     deps = [
         ":config",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
