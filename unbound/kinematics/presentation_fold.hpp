@@ -18,24 +18,22 @@ namespace unbound {
 /// \detail Starts from `prev`. With `sample`: copies `ski_axis`, `ski_preparing`,
 ///   `ski_lock_assisting` and `structure_supported`; sets `last_dash_at = now` when `dashed`,
 ///   `last_shield_block = now` when `shield_blocked`, `last_buckler_block = now` when
-///   `buckler_blocked`, `last_damage_yaw = *damage_yaw` when
-///   present. Without a sample all of those keep `prev`'s values. Then, from the two states:
-///   `previous_slot =
-///   before.live.slots.current` when `after.live.slots.current` differs from it, else `prev`'s;
-///   `hand_slot = handSlotOf(before.spawn.suit_type, before.spawn.loadout.weapons,
-///   before.live.slots.current, prev.hand_slot)` (kinematics/hand_slot.hpp) when the current
-///   slot changed, else `prev`'s;
-///   `spin_rising`: when the current slot changed, `after.live.slots.spin_ns > 0` (a switch
-///   restarts the spin from 0); otherwise `after.live.slots.spin_ns > before.live.slots.spin_ns`
-///   when the two differ, else `prev`'s; `last_shield_block` is cleared when
-///   `after.live.vitals.last_damage` is empty (every shield block stamps `last_damage`, so a life
-///   that never took damage blocked nothing: a body respawned in place does not inherit the
-///   previous life's shield flash); `last_dash_at` is cleared when
-///   `after.live.vitals.spawn_hold_remaining_ns > 0` (a materialising body ignores the dash, so a
-///   respawn within a dash flash's window does not show the previous life's flash; a body moved
-///   without a spawn hold keeps it); `last_buckler_block` is cleared when
-///   `after.live.vitals.spawn_hold_remaining_ns > 0` (a respawned body does not show the previous
-///   life's block). Pure.
+///   `buckler_blocked`, `last_buckler_break = now` when `buckler_broke`, `last_damage_yaw =
+///   *damage_yaw` when present. Without a sample all of those keep `prev`'s values. Then, from the
+///   two states: `previous_slot = before.live.slots.current` when `after.live.slots.current`
+///   differs from it, else `prev`'s; `hand_slot = handSlotOf(before.spawn.suit_type,
+///   before.spawn.loadout.weapons, before.live.slots.current, prev.hand_slot)`
+///   (kinematics/hand_slot.hpp) when the current slot changed, else `prev`'s; `spin_rising`: when
+///   the current slot changed, `after.live.slots.spin_ns > 0` (a switch restarts the spin from 0);
+///   otherwise `after.live.slots.spin_ns > before.live.slots.spin_ns` when the two differ, else
+///   `prev`'s; `last_shield_block` is cleared when `after.live.vitals.last_damage` is empty (every
+///   shield block stamps `last_damage`, so a life that never took damage blocked nothing: a body
+///   respawned in place does not inherit the previous life's shield flash); `last_dash_at` is
+///   cleared when `after.live.vitals.spawn_hold_remaining_ns > 0` (a materialising body ignores the
+///   dash, so a respawn within a dash flash's window does not show the previous life's flash; a
+///   body moved without a spawn hold keeps it); `last_buckler_block` and `last_buckler_break` are
+///   cleared when `after.live.vitals.spawn_hold_remaining_ns > 0` (a respawned body does not show
+///   the previous life's block or break). Pure.
 /// \pre `before` and `after` are the same agent (equal `spawn.agent_id`); `sample`, when given,
 ///   too (`sample->agent_id`).
 [[nodiscard]] inline AgentPresentation foldPresentation(AgentPresentation const& prev,
@@ -52,12 +50,14 @@ namespace unbound {
         if (sample->dashed) next.last_dash_at = now;
         if (sample->shield_blocked) next.last_shield_block = now;
         if (sample->buckler_blocked) next.last_buckler_block = now;
+        if (sample->buckler_broke) next.last_buckler_break = now;
         if (sample->damage_yaw.has_value()) next.last_damage_yaw = *sample->damage_yaw;
     }
     if (!after.live.vitals.last_damage.has_value()) next.last_shield_block.reset();
     if (after.live.vitals.spawn_hold_remaining_ns > 0 * ns) {
         next.last_dash_at.reset();
         next.last_buckler_block.reset();
+        next.last_buckler_break.reset();
     }
     bool const slot_changed = after.live.slots.current != before.live.slots.current;
     if (slot_changed) {

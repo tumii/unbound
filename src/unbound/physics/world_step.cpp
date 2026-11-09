@@ -804,7 +804,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
         for (BucklerBlockEvent const& block : local_blocks) {
             for (PresentationSample& sample : samples) {
-                if (sample.agent_id == block.target_agent) sample.buckler_blocked = true;
+                if (sample.agent_id != block.target_agent) continue;
+                sample.buckler_blocked = true;
+                sample.buckler_broke = sample.buckler_broke || block.dropped;
             }
         }
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
