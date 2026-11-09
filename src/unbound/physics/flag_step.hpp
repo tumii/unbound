@@ -112,17 +112,19 @@ inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 250'000'000 * ns;
 ///   this same tick) is already excluded here, one tick sooner than `step()`'s own arm gates
 ///   (which read `prev` and so only bite from the NEXT tick): (1) CAPTURE -- an agent with
 ///   `arm_item == k_flag` touching
-///   (`flagTouches`) the first flag of ITS OWN team while that flag is `k_home` returns the flag it
-///   carries and releases the arm (`k_captured`); an agent on team 0 has no own flag and never
-///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching (`flagTouches`) a
-///   flag of another team (team 0 is another team to every flag) that is `k_home`, `k_dropped`, or
-///   `k_flying` and catchable by it carries it: `k_carried`, `holder`, the arm becomes `k_flag`
+///   (`flagTouches`) the first flag that is its own (`flagIsOwn`) while that flag is `k_home`
+///   returns the flag it carries and releases the arm (`k_captured`); a team 0 agent has no own
+///   flag and never captures, also on a map with two team 0 flags; (2) GRAB -- an agent with
+///   `armCanHandleFlag(arm_item)` touching (`flagTouches`) a flag that is not its own
+///   (`!flagIsOwn`: any flag for a team 0 agent) that is `k_home`, `k_dropped`, or `k_flying` and
+///   catchable by it carries it: `k_carried`, `holder`, the arm becomes `k_flag`
 ///   (`arm_weapon` is untouched and still names the loadout's arm), `arm.items_ready = 1`,
 ///   charge/cooldown/refill zeroed (`k_grabbed`, `origin` k_stand for a k_home flag, k_ground for
 ///   a k_dropped one, k_air for a k_flying one); (3) RETURN -- an agent with
-///   `armCanHandleFlag(arm_item)` touching a flag of its own team that is `k_dropped`, or
+///   `armCanHandleFlag(arm_item)` touching its own flag (`flagIsOwn`) that is `k_dropped`, or
 ///   `k_flying` and catchable by it, returns it home (`k_returned` with `agent` set, `origin`
-///   k_ground for a k_dropped flag, k_air for a k_flying one). A `k_flying` flag is catchable by
+///   k_ground for a k_dropped flag, k_air for a k_flying one); a team 0 agent never returns a
+///   flag. A `k_flying` flag is catchable by
 ///   an agent unless that agent is its flying projectile's `spawn.owner` and
 ///   `next->tick - spawn_timestamp` is under `k_flag_owner_catch_grace_ns`. Taking a `k_flying`
 ///   flag (catch or intercept) first erases its projectile (`flagProjectileId(flag index,
