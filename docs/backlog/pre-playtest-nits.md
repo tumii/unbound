@@ -13,16 +13,12 @@ Map Skatepark update:
 - flying vertical walls shall not be scaled down but be fewer in numbers 
 - pipes keep their radii but lose length
 
-
 - The terrain-paint backlog draft is yours to write.
-- maps/tools/README.md says ground_relative defaults to true, but the compiler's default is false.
-- Stars are drawn over the blue day sky.
 - The tutorial's tunnel-exit workaround could be simplified once the pinch fix lands.
 
-  * pipe park -> dev map
+
   * add flag-kill modifier for free4all/tdm (tuple, multiplier if hasFlag() and if !hasFlag()  to allow also rabbit mode)
   * minor: linux distributable (assumptions on new-ish distribution)
   * major: meshing: adaptive? (issue with head brings the question: do we always draw all vertices at all distances? if so, then we need to adapt this...)
-  * major: re-visit multi layer maps (transitions) -> should we fundamentally model them differently (more efficient (I do not want to DOUBLE layers, can't they just stop somewhere with a border hinting at: here comes the other layers?))
 
 * go through all menus and reorder/hide etc.
