@@ -408,6 +408,11 @@ struct BoundaryLoopVertex {
 ///   (a polygon with point_count < 3). Callers treat empty as "nothing to draw for this region".
 ///   The simulation queries (solidIntervals, nearestBoundaries, sweepBoundaries) are independent
 ///   of this loop: a region has no effect on them at a point where its span is zero.
+///   A footprint region of a bounded pair (MapLayer::pair_bounded) is no exception: its loop here
+///   and its contacts in nearestBoundaries and sweepBoundaries come from the raw samples of
+///   layers i and i + 1 (the flag does not apply), while the column queries add the slab only
+///   where h(i) < h(i + 1); where the samples are left inverted inside a footprint, a wall is
+///   reported with no solid behind it.
 [[nodiscard]] std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map,
                                                                  Region const& region,
                                                                  double arc_length_mm);
