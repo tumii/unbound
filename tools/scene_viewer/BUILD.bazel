@@ -271,6 +271,7 @@ cc_binary(
         ":scene_runner",
         ":scene_script",
         "//src/unbound/app:ballistic_tilt",
+        "//src/unbound/app:match_hud_view",
         "//src/unbound/app:config_menu",
         "//src/unbound/shell:frame_scene",
         "//src/unbound/shell:hud_state",
