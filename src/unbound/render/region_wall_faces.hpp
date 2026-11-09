@@ -38,15 +38,18 @@ struct RegionFaces {
     std::vector<CapTriangle> triangles;
 };
 
-/// \brief Every face of one region's walls and caps: one WallQuad per non-degenerate loop
-///   segment, then the top cap's triangles, then the bottom cap's (each only where the region
-///   needs that cap).
+/// \brief Every face of one region's walls and caps: one WallQuad per loop segment that has
+///   height at one endpoint or both, then the top cap's triangles, then the bottom cap's (each only
+///   where the region needs that cap).
 /// \pre `loop` is a closed boundary loop from regionBoundaryLoop with at least 4 vertices (last
 ///   vertex == first).
-/// \detail A segment whose either endpoint has a non-positive span (top <= bottom) is skipped.
-///   A k_void region's walls face inward, a k_solid region's outward. Caps exist only for
-///   k_solid regions: k_layer_gap none; k_layer_offset a top always and a bottom when z_min_mm
-///   is not 0; k_z_span both. A cap whose centre height is unresolvable is omitted. Pure.
+/// \detail A segment whose both endpoints have a zero span (top <= bottom) emits nothing. A
+///   segment with exactly one zero-span endpoint emits a quad whose two corners at that endpoint
+///   coincide (corners 0 and 3, or corners 1 and 2), i.e. a triangle. Each corner's z is its own
+///   loop vertex's z_bottom_mm or z_top_mm. A k_void region's walls face inward, a k_solid region's
+///   outward. Caps exist only for k_solid regions: k_layer_gap none; k_layer_offset a top always
+///   and a bottom when z_min_mm is not 0; k_z_span both. A cap whose centre height is unresolvable
+///   is omitted. Pure.
 /// \todo ISSUE 26-10-11-13 Polygon region walls shaded with the next edge's normal
 [[nodiscard]] RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
                                           std::vector<BoundaryLoopVertex> const& loop);
