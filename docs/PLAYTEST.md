@@ -1207,6 +1207,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - server_clamp. Correct: no `server_clamp` row until "advanced options" is ticked; then it shows with none/y0/no_slice.
   - Arm picker: loadouts page, any card, Arm = Weapon. Correct: the picker lists Railgun and the small guns, no "none". A card whose file says `loadout_1_arm_item = weapon` and `loadout_1_arm_weapon = none` shows Railgun with the railgun's stat lines; Save writes `loadout_1_arm_weapon = railgun`. The model page's arm-weapon row behaves the same.
   - Wrong: internal maps listed; a hand-set map lost on save; "none" still offered; Railgun missing.
+- P-CFG-38 Melee toggle (`./play`, `testbed`, `bots 1`, tdm; Esc → settings → input: `melee_deploy_toggle` on; loadout melee Buckler, weapon 1 disc launcher; then melee Speed Lance; then Sword):
+  - Buckler: tap E. Correct: the buckler rises and stays up with E released. Tap E again: it lowers.
+  - Raise it and fire: it drops on the shot; tap E after about a second: it rises with one tap.
+  - Raise it and jet until the energy is empty: it drops; one tap later (with energy back) raises it.
+  - Speed lance: tap E: held out; tap again: put away. A lance hit retracts it; the next tap raises it.
+  - Sword: each tap swings, as with the option off. Option off: E holds as before.
+  - Wrong: a tap that lowers then instantly raises again (a flicker); needing two taps after the sim dropped it; the sword stops swinging.
+  - Over-corrected: fire with the melee slot drawn (slot key, then click) starts toggling too.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
