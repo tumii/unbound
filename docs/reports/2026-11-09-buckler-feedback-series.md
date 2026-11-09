@@ -1,4 +1,4 @@
-Next: D6, O3
+Next: D7, O4
 
 # Buckler feedback series
 
@@ -12,11 +12,13 @@ Continued with the block feedback plans: `PLAN-buckler-break-stamp` (low) and `P
 - D3. Block-event's criterion "an own disc blast at the feet while looking down gives a `BucklerBlockEvent`" can no longer be reached by firing, since shot-drop (merged first) drops the buckler on the wielder's own shot. The tester covers own-splash attribution at the emitter level instead. P-WPN-69's disc-jump-under-the-buckler line was deleted for the same reason.
 - D4. No art critic for block-marker: the scene viewer has no hit-confirmation path and cannot draw the hit marker, so the blue X is unphotographed; P-HUD-37 is its visual check.
 - D5. Block-marker's round-1 fix (drawHitMarker now draws in its `color` argument; `color.hpp` include and dep) was judged from the diff by the orchestrator, without a second reviewer run.
+- D6. Block-flash: the round-1 fix replaced the first-person view dome's 18 flat bands with one per-fragment ramp (a shader branch), going beyond the plan's file list, to clear the art critic's ring blocker; round 2 only recompiled the stale checked-in `entity.frag.spv`. Issue 26-11-07-03 item (a) closed with it.
 
 ## Open points (O)
 
-- O1. Block-event is the first of three block-feedback plans; the next two (PLAN-buckler-block-feedback: dome flash, attacker marker, block sounds; PLAN-buckler-block-net: reliable event and `HitConfirmData::blocked` for joiners) are to be planned from its API. Their outline is in the deleted plan's "Out of scope / follow-ups" (`git show 20ebf43^2:docs/plans/PLAN-buckler-block-event.md`).
+- O1. The dome flash, marker and sounds are merged; PLAN-buckler-block-net (`NetEventKind::k_buckler_block` carrying `dropped`, `HitConfirmData::blocked`, joiner and replay sounds) is still to be planned. Its outline is in the deleted plans' "Out of scope / follow-ups" (`git show f4b448a^2:docs/plans/PLAN-buckler-block-flash.md`, `cb0db4b^2:docs/plans/PLAN-buckler-block-sounds.md`).
 - O2. The `KeyMapper` class Doxygen in `src/unbound/input/keymap.hpp` reads run-on after the formatter reflowed the toggle rule (item (1) starts mid-line, one verbless sentence). Content is complete; a hand tidy is optional, not filed.
+- O3. Art-critic taste items on the flash for the developer: the break pop is the block flash brighter and shorter, same shape and colour, and in third person under a chaingun stream the dome is already bright just before the break; the break dome washes the wielder to cyan for about 80 ms; the first-person break tint covers about 55% of the periphery for 150 ms (maybe dimmable for competitive play); the projector over the fist, the biggest shell in first person, never flares (out of scope by plan). P-WPN-73 asks the lengths question.
 
 ## Plans
 
@@ -65,9 +67,19 @@ A buckler block plays a short falling ping per wielder per tick (centred for the
 MERGED cb0db4b, 647 unit + 2 smoke.
 Update: STATUS touched (Audio, buckler bullet); issues unchanged; PLAYTEST touched (P-AUD-17 added, P-WPN-69 setup note); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
 
+### PLAN-buckler-block-flash
+
+The buckler dome flares for 400 ms on each block and pops brighter for 150 ms on the breaking block although the buckler is down, in 3D outside, first person and 2D. Coder, tester, reviewer_low mergeable; art critic blocked on hard rings in the first-person tint (the flat 5-degree bands times the flash gain) and a one-tick-late shot timing. Round 1 replaced the bands with a per-fragment ramp (D6) but left the checked-in `.spv` stale, so the second batch still showed four bands; round 2 recompiled it. Tester follow-up pinned the CPU ramp; re-review and re-critique both mergeable. Pictures in `generated/sv/buckler-block-flash/r3/`.
+MERGED f4b448a, 649 unit + 2 smoke.
+Update: STATUS touched (buckler bullet: flash, first-person ramp); issues touched (26-11-07-03 item (a) closed by the coder, items (b) and (c) extended with the reviewer's two nits; low-26-10-12-01 extended with the view-dome draw gap; low-26-11-09-09 filed: a blocked round's tracer runs through the dome); PLAYTEST touched (P-WPN-73 added, P-WPN-69 setup note); KEYS unchanged; MAP touched (render `buckler_flash.hpp`, `addTranslucentHemisphereRamp`); plan deleted; worktree and branch removed; no journals.
+
 ## Points of attention
 
 - A plan's criterion can be overtaken by a sibling plan in the same series: block-event's own-splash scenario became unreachable once shot-drop merged (D3). The planner could cross-check sibling plans' criteria when writing a series meant to run in parallel.
 - Testers miss criteria that sit in "Acceptance criteria" but not in the "Test contract" list (block-event's two-event disc, own splash, every suit); the reviewer caught all three. Briefing the tester with both sections as the must-write list would save a round.
 - `FrameInputs::keymap_settings` versus `ControlsContext::keymap_settings` misled the tester; both are real, the shell copies one into the other.
 - STATUS sat at its 45 KB cap before the series; every new behaviour now needs an equal trim elsewhere.
+- A shader edit is invisible until `tools/shaders/recompile.sh` regenerates the checked-in `.spv`, and no merge gate runs `recompile.sh --check`: a coder without a display cannot see it, and the tests stay green. Adding `--check` to the gate (or to `tools/run_tests.sh`) would have saved a round.
+- The scene viewer's shot at m ms draws world tick m+10; the plan's "T-10" baseline shot therefore landed on the event. Plans that time shots from a trace should subtract 20, not 10, for the last pre-event frame.
+- The art critic found what reviewer and tester could not (pixels excluded by the plan); both block-marker's ignored colour argument and block-flash's stale shader passed a green suite.
+- Two sibling plans' test smokes needed the same `unused_deps_allow.txt` link line for `physics:sim`; a planner hint ("a smoke that calls `stepWorld` needs this allow line") would spare the coder a resume.
