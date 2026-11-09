@@ -12,13 +12,16 @@ Map contract:
 - Every sample satisfies L0 <= L1 <= L2; every layer is symmetric under x -> -x and y -> -y
   (within one quantisation step, 2 mm).
 - Exactly 7 regions, all void, layer_gap, base_layer 1, each with a style: a circle of radius
-  3000 mm at the origin (the shaft) and six axis-aligned rectangles (the trenches).
-- Two spawn zones over the play-bounds width: team 1 in y <= -90000 mm, team 2 in y >= 90000 mm.
-- One objective: a team 0 flag_stand at x = y = 0 on layer 0 (the cavern floor, z -10000 mm),
+  3000 mm at the origin (the shaft) and six axis-aligned rectangles (the trenches) with a vertex on
+  every 1 m sample of their side and portal edges.
+- Two spawn zones, each covering the full play-bounds width at every y of its strip: team 1 in
+  y <= -90000 mm, team 2 in y >= 90000 mm.
+- One objective: a team 0 flag_stand at x = y = 0 on layer 0 (the cavern floor, z -9000 mm),
   more than 30 m below layer 2 there.
 - Along y = 0 for 12 < |x| < 32 m and along x = +-25 m for 5 < |y| < 13 m the column holds a void
   under a slab at least 1 m thick; at the origin the column above the cavern floor is open.
-- Outside the central ellipse and away from structures, layers 0, 1 and 2 coincide.
+- Outside the central ellipse (x/62)^2 + (y/36)^2 > 1, layers 0, 1 and 2 coincide; the flat
+  apron around the hill lies at z = +1000 mm, halfway between two 2 m height lines.
 - 19 structures (2 podium boxes, 4 frustums, 4 arcs, 4 bends, 1 floating wall box, 4 spheres);
   only the 4 spheres carry colour keys.
 
@@ -29,6 +32,10 @@ Layer rule per sample (grid):
 | covered tunnel or trench portal line | floor | ceiling | surface |
 | trench side line | floor | floor | surface |
 | trench interior and mouth line | floor | surface | surface |
+| trench mouth corner | floor | surface | surface + 2 mm |
+
+Every layer is then lifted by LIFT_M (1 m), as is every absolute z (structures, flag stand). The
+mouth corners' 2 mm keep each trench polygon's corners inside a valid layer gap.
 
 The generator exits 1 without writing when a sample breaks the layer order, a height does not fit
 the 16-bit quantisation, or the thinnest covered slab is under 1 m.
@@ -53,6 +60,8 @@ Z_ZERO_MM = -20000
 Z_STEP_MM = 2
 PLAY_HALF_M = 150.0
 TAU = 2.0 * math.pi
+LIFT_M = 1.0
+MOUTH_RAISE_M = 0.002
 
 
 def ss(t):
@@ -217,6 +226,19 @@ def on_portal(r, x, y):
     return (x == r[5]) if r[4] == "x" else (y == r[5])
 
 
+def mouth_value(r):
+    """The coordinate (on r's portal axis) of trench r's mouth edge, the edge opposite its portal."""
+    lo, hi = (r[0], r[1]) if r[4] == "x" else (r[2], r[3])
+    return hi if r[5] == lo else lo
+
+
+def on_mouth_corner(r, x, y):
+    """Whether (x, y) is one of the two corners of trench r's mouth edge."""
+    if r[4] == "x":
+        return x == mouth_value(r) and y in (r[2], r[3])
+    return y == mouth_value(r) and x in (r[0], r[1])
+
+
 def coord(i):
     return -HALF_M + i * CELL_M
 
@@ -246,7 +268,9 @@ def grid():
                     l0, l1, l2 = f, s, s
             if not (l0 <= l1 + 1e-9 and l1 <= l2 + 1e-9):
                 stats["order_violations"] += 1
-            layers[0][iy][ix], layers[1][iy][ix], layers[2][iy][ix] = l0, l1, l2
+            if r is not None and on_mouth_corner(r, x, y):
+                l2 += MOUTH_RAISE_M
+            layers[0][iy][ix], layers[1][iy][ix], layers[2][iy][ix] = l0 + LIFT_M, l1 + LIFT_M, l2 + LIFT_M
     return layers, stats
 
 
@@ -276,12 +300,25 @@ def darker(rgba):
     return [round(rgba[0] * 0.8, 3), round(rgba[1] * 0.8, 3), round(rgba[2] * 0.8, 3), 1.0]
 
 
+def trench_points_mm(r):
+    """The trench rectangle r counter-clockwise from (x0, y0): a vertex on every grid sample of its
+    two side edges and its portal edge, and only the two corners of its mouth edge."""
+    x0, x1, y0, y1 = r[0], r[1], r[2], r[3]
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    m = mouth_value(r)
+    pts = []
+    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
+        mouth = (ax == bx == m) if r[4] == "x" else (ay == by == m)
+        # ISSUE 26-08-03-04 polygon edges are not resampled, so each grid sample is a vertex
+        n = 1 if mouth else int(round(max(abs(bx - ax), abs(by - ay)) / CELL_M))
+        pts += [[mm(ax + (bx - ax) * k / n), mm(ay + (by - ay) * k / n)] for k in range(n)]
+    return pts
+
+
 def regions():
     out = []
     for r in RECTS:
-        x0, x1, y0, y1 = r[0], r[1], r[2], r[3]
-        out.append({"shape": "polygon",
-                    "points_mm": [[mm(x0), mm(y0)], [mm(x1), mm(y0)], [mm(x1), mm(y1)], [mm(x0), mm(y1)]],
+        out.append({"shape": "polygon", "points_mm": trench_points_mm(r),
                     "sign": "void", "extent": "layer_gap", "base_layer": 1,
                     "fill_color": r[7], "grid_color": darker(r[7])})
     out.append({"shape": "circle", "center_mm": [0, 0], "radius_mm": 3000, "sign": "void",
@@ -310,13 +347,13 @@ def halfpipe_square(cx, cy, z0):
 
 
 def structures():
-    out = halfpipe_square(HALFPIPE_C[0], HALFPIPE_C[1], PAD_H[0])
-    out.append({"kind": "box", "center_mm": [0, mm(WALL_C[1]), mm(PAD_H[1] + 27.5)],
+    out = halfpipe_square(HALFPIPE_C[0], HALFPIPE_C[1], PAD_H[0] + LIFT_M)
+    out.append({"kind": "box", "center_mm": [0, mm(WALL_C[1]), mm(PAD_H[1] + LIFT_M + 27.5)],
                 "half_mm": [25000, 250, 2500]})
     d = 220.0 / math.sqrt(2.0)
     for name, sx, sy in (("NE", 1, 1), ("NW", -1, 1), ("SW", -1, -1), ("SE", 1, -1)):
         x, y = sx * d, sy * d
-        out.append({"kind": "sphere", "center_mm": [mm(x), mm(y), mm(surface_m(x, y) + 35.0)],
+        out.append({"kind": "sphere", "center_mm": [mm(x), mm(y), mm(surface_m(x, y) + LIFT_M + 35.0)],
                     "radius_mm": 8000, "fill_color": HUES[name], "grid_color": darker(HUES[name])})
     return out
 
@@ -340,7 +377,7 @@ def manifest():
             {"shape": "polygon", "points_mm": [[-p, -p], [p, -p], [p, -90000], [-p, -90000]], "team": 1},
             {"shape": "polygon", "points_mm": [[-p, 90000], [p, 90000], [p, p], [-p, p]], "team": 2},
         ],
-        "objectives": [{"kind": "flag_stand", "team": 0, "position_mm": [0, 0, -10000]}],
+        "objectives": [{"kind": "flag_stand", "team": 0, "position_mm": [0, 0, mm(-10.0 + LIFT_M)]}],
         "play_bounds": {"shape": "rectangle", "x_mm": [-p, p], "y_mm": [-p, p],
                         "color": [1.0, 0.88, 0.10, 1.0], "grid_spacing_mm": 5000},
     }
