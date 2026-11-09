@@ -1102,17 +1102,22 @@ TEST(ArmPoseFlagReachTest, AFlagWithinTheGrabRadiusGivesTheFullReachPose) {
     }
 }
 
-TEST(ArmPoseFlagReachTest, InsideTheLeadTheArmIsTheIdleBlendedTowardTheReachByTheWeight) {
+TEST(ArmPoseFlagReachTest, InsideTheLeadTheArmBlendsFromTheIdleThroughTheCarryToTheReach) {
     Vec3<double> const aim{0.0, 1.0, 0.0};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = reacher(suit);
         for (double const w : {0.25, 0.5, 0.9}) {
             double const d = leadEdgeMm() - w * k_flag_reach_lead_mm.numerical_value_in(mm);
             std::array<FlagState, 1> const flags{flagAhead(d)};
+            std::array<Vec3<Length>, 4> const carry =
+                keyframe(state, aim, ArmKeyframe::k_flag_carry);
             std::array<Vec3<Length>, 4> const expected =
-                blendArmJoints(keyframe(state, aim, ArmKeyframe::k_idle),
-                               reachPose(state, aim, flags[0].live.position),
-                               detail::armSegmentLengths(suit), 3, w, restChest(state, aim));
+                w < 0.5 ? blendArmJoints(keyframe(state, aim, ArmKeyframe::k_idle), carry,
+                                         detail::armSegmentLengths(suit), 3, 2.0 * w,
+                                         restChest(state, aim))
+                        : blendArmJoints(carry, reachPose(state, aim, flags[0].live.position),
+                                         detail::armSegmentLengths(suit), 3, 2.0 * w - 1.0,
+                                         restChest(state, aim));
             expectJointsNear(expected, armPose(state, along(state, aim), k_now, flags), 1e-6 * mm);
         }
     }
@@ -1172,9 +1177,9 @@ TEST(ArmPoseFlagReachTest, IneligibleFlagsItemsAndPhasesGiveThePlainPhasePose) {
 
 // --- pull-in ---
 
-// The pull-in: the arm reaches for the flag's grip travelling in a straight line from where the
-// flag stood (grabbed_from) to the carry grip; at its start that is the reach toward grabbed_from,
-// from its end on the flag carry keyframe. A render time before grabbed_at counts as the start.
+// The pull-in: the reach toward where the flag stood (grabbed_from) blended into the flag carry
+// keyframe by the pull-in share; at its start that is the reach toward grabbed_from, from its end
+// on the flag carry keyframe. A render time before grabbed_at counts as the start.
 TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCarry) {
     for (suit::SuitType const suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
@@ -1208,11 +1213,8 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
                 std::array<Vec3<Length>, 4> const expected =
                     t >= 1.0   ? carry
                     : t <= 0.0 ? start
-                               : detail::flagReachJoints(
-                                     expectedRoot(suit, aim),
-                                     *flagPullInGrip(state, along(state, aim), k_now, flag,
-                                                     flag_presentation),
-                                     detail::armSegmentLengths(suit), restChest(state, aim));
+                               : blendArmJoints(start, carry, detail::armSegmentLengths(suit), 3, t,
+                                                restChest(state, aim));
                 SCOPED_TRACE(dt);
                 expectJointsNear(expected, pose, 1e-6 * mm);
             }
