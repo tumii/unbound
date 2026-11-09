@@ -386,8 +386,10 @@ TEST(BucklerBlockEventTest, ADiscDirectHitIsBlockedBeforeItsOwnContactBlast) {
 }
 
 // A full pool takes the direct hit and its contact blast whole: two events, the direct hit's
-// first. The reference run turns the buckler away and holds its shield above both hits, so its
-// first DamageEvent amount is the direct hit's hitpoints with no armour reduction.
+// first. In the reference run (buckler turned away) the shield covers the direct hit whole, so
+// its first DamageEvent amount is the direct hit's hitpoints unreduced; the blast meets what is
+// left of the shield and the rest is armour-reduced, so the second event is checked through the
+// energy sum instead.
 TEST(BucklerBlockEventTest, AFullPoolBlocksADiscDirectHitThenItsContactBlast) {
     Scenario const full = discDirect();
     Scenario quiet = full;
