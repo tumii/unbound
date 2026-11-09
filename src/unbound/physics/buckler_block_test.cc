@@ -216,6 +216,101 @@ TEST(ApplyFrontalDamageTest, IsDeterministic) {
     expectSameVitals(a, b, "twin");
 }
 
+// --- The FrontalDamage fields: the buckler's share and whether it fell ---
+
+void expectNothing(FrontalDamage const& r, std::string_view what) {
+    EXPECT_EQ(r.removed, 0) << what;
+    EXPECT_EQ(r.absorbed, 0) << what;
+    EXPECT_FALSE(r.dropped) << what;
+}
+
+TEST(FrontalDamageTest, NoDamageOrASpawnHoldReportsNothing) {
+    for (std::int32_t const d : {0, -5}) {
+        PlayerState p = blocker(suit::SuitType::k_medium, 500);
+        expectNothing(applyFrontalDamage(p, d, k_front, k_now), "no damage");
+    }
+    PlayerState held = blocker(suit::SuitType::k_medium, 500);
+    held.live.vitals.spawn_hold_remaining_ns = k_tick * 10;
+    expectNothing(applyFrontalDamage(held, 50, k_front, k_now), "spawn-held");
+}
+
+// Not blocking or not covered: the body share is applyDamage's, the buckler none, nothing falls.
+void expectNoBlock(PlayerState const& before, Vec3<double> const& toward, TickPoint now,
+                   std::string_view what) {
+    std::int32_t const d = hitOverShield();
+    PlayerState plain = before;
+    std::int32_t const expected = applyDamage(plain, d, now);
+    PlayerState p = before;
+    FrontalDamage const r = applyFrontalDamage(p, d, toward, now);
+    EXPECT_EQ(r.removed, expected) << what;
+    EXPECT_EQ(r.absorbed, 0) << what;
+    EXPECT_FALSE(r.dropped) << what;
+}
+
+TEST(FrontalDamageTest, NotBlockingOrNotCoveredAbsorbsNothingAndDropsNothing) {
+    std::int32_t const e = hitOverShield() * k_per_hp * 2;
+    PlayerState down = blocker(suit::SuitType::k_medium, e);
+    down.live.melee.deployed = false;
+    expectNoBlock(down, k_front, k_now, "buckler down");
+    expectNoBlock(blocker(suit::SuitType::k_medium, e), k_front,
+                  k_deploy + k_buckler_setup - k_tick, "during the setup");
+    expectNoBlock(blocker(suit::SuitType::k_medium, e), k_behind, k_now, "from behind");
+    expectNoBlock(blocker(suit::SuitType::k_medium, e), {0.5, 0.0, 0.0}, k_now,
+                  "toward_source shorter than 1 mm");
+}
+
+TEST(FrontalDamageTest, APoolAboveTheCostAbsorbsTheWholeHitAndStaysUp) {
+    std::int32_t const d = hitOverShield();
+    PlayerState p = blocker(suit::SuitType::k_medium, d * k_per_hp + 1);
+    FrontalDamage const r = applyFrontalDamage(p, d, k_front, k_now);
+    EXPECT_EQ(r.absorbed, d);
+    EXPECT_EQ(r.removed, 0);
+    EXPECT_FALSE(r.dropped);
+    EXPECT_TRUE(p.live.melee.deployed);
+}
+
+TEST(FrontalDamageTest, APoolOfExactlyTheCostAbsorbsTheWholeHitAndDrops) {
+    std::int32_t const d = hitOverShield();
+    PlayerState p = blocker(suit::SuitType::k_medium, d * k_per_hp);
+    FrontalDamage const r = applyFrontalDamage(p, d, k_front, k_now);
+    EXPECT_EQ(r.absorbed, d);
+    EXPECT_EQ(r.removed, 0);
+    EXPECT_TRUE(r.dropped);
+    EXPECT_EQ(p.live.vitals.energy, 0);
+    EXPECT_FALSE(p.live.melee.deployed);
+}
+
+TEST(FrontalDamageTest, APoolOneShortOfTheCostAbsorbsWhatItAffordsAndDrops) {
+    std::int32_t const d = hitOverShield();
+    std::int32_t const energy = d * k_per_hp - 1;
+    PlayerState p = blocker(suit::SuitType::k_medium, energy);
+    FrontalDamage const r = applyFrontalDamage(p, d, k_front, k_now);
+    EXPECT_EQ(r.absorbed, energy / k_per_hp);
+    EXPECT_LT(r.absorbed, d);
+    EXPECT_GT(r.removed, 0) << "the rest reaches a body with shield";
+    EXPECT_TRUE(r.dropped);
+    EXPECT_FALSE(p.live.melee.deployed);
+}
+
+TEST(FrontalDamageTest, APoolBelowOneHitpointsCostAbsorbsNothingAndDrops) {
+    ASSERT_LT(1, k_per_hp) << "test setup: a pool of 1 is below one hitpoint's cost";
+    PlayerState p = blocker(suit::SuitType::k_medium, 1);
+    FrontalDamage const r = applyFrontalDamage(p, hitOverShield(), k_front, k_now);
+    EXPECT_EQ(r.absorbed, 0);
+    EXPECT_GT(r.removed, 0);
+    EXPECT_TRUE(r.dropped);
+    EXPECT_FALSE(p.live.melee.deployed);
+}
+
+TEST(FrontalDamageTest, TheAbsorbedHitpointsCostTheFactorInEnergy) {
+    std::int32_t const d = hitOverShield();
+    for (std::int32_t const energy : {d * k_per_hp + 7, d * k_per_hp, d * k_per_hp - 1}) {
+        PlayerState p = blocker(suit::SuitType::k_medium, energy);
+        FrontalDamage const r = applyFrontalDamage(p, d, k_front, k_now);
+        EXPECT_EQ(energy - p.live.vitals.energy, r.absorbed * k_per_hp) << "E=" << energy;
+    }
+}
+
 // --- Call site: applyExplosionForce's splash ---
 
 enum class Guard { k_none, k_facing, k_away };
