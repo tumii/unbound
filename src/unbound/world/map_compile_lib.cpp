@@ -577,7 +577,7 @@ std::optional<SkyboxSource> parseSkybox(json const& doc) {
     json const& s = doc.at("skybox");
     if (!s.is_object()) fail("manifest.skybox must be an object");
     for (auto const& [key, value] : s.items()) {
-        if (key != "equirect" && key != "face_size" && key != "yaw_deg") {
+        if (key != "equirect" && key != "face_size" && key != "yaw_deg" && key != "stars") {
             fail("manifest.skybox: unknown field \"" + key + "\"");
         }
     }
@@ -592,6 +592,7 @@ std::optional<SkyboxSource> parseSkybox(json const& doc) {
     }
     out.face_size = static_cast<std::uint32_t>(face_size);
     out.yaw_deg = optNumber(s, "yaw_deg", 0.0, "manifest.skybox.yaw_deg");
+    out.stars = optBool(s, "stars", true, "manifest.skybox.stars");
     return out;
 }
 
@@ -2874,6 +2875,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     if (spec.skybox.has_value()) {
         double const yaw_deg = spec.skybox->yaw_deg + 90.0 * spec.rotate_quarter_turns;
         map.skybox = bakeSkybox(*skybox_image, spec.skybox->face_size, yaw_deg);
+        map.skybox.stars = spec.skybox->stars;
     }
 
     return map;
@@ -3058,6 +3060,7 @@ std::string serializeManifest(ManifestSpec const& spec) {
         sb["equirect"] = spec.skybox->equirect_path;
         sb["face_size"] = static_cast<std::int64_t>(spec.skybox->face_size);
         if (spec.skybox->yaw_deg != 0.0) sb["yaw_deg"] = spec.skybox->yaw_deg;
+        if (!spec.skybox->stars) sb["stars"] = false;
         doc["skybox"] = sb;
     }
     if (spec.flip_x) doc["flip_x"] = true;
