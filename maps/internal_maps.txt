@@ -2,6 +2,7 @@
 # not offered by the host tab. Reachable through the server config (map_path) and /dev_test_map.
 # One map stem per line (the .fpsmap file name without extension).
 cave_stress
+pipe_park
 rolling_hills_1600x1600
 testbed
 tutorial
