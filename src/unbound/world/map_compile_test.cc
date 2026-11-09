@@ -4743,5 +4743,29 @@ TEST(MapCompileSigns, SerializeWritesNoPrefixForAnUnprefixedSign) {
     EXPECT_EQ(back.signs[0].content, spec.signs[0].content);
 }
 
+// Every flip and quarter turn keeps each layer's pair_bounded on the same layer index.
+TEST(MapCompileOrientation, EveryFlipAndQuarterTurnKeepsEachLayersPairBounded) {
+    GameMap map = threeByTwoMap();
+    MapLayer const base = map.layers[0];
+    map.layers.clear();
+    std::vector<bool> const flags = {false, true, false, true, true};
+    for (bool const flag : flags) {
+        MapLayer layer = base;
+        layer.pair_bounded = flag;
+        map.layers.push_back(layer);
+    }
+    buildRegionIndex(&map);
+    for (bool const flip : {false, true}) {
+        for (int turns = 0; turns < 4; ++turns) {
+            GameMap const result = transformMapOrientation(map, flip, turns);
+            ASSERT_EQ(result.layers.size(), flags.size());
+            for (std::size_t i = 0; i < flags.size(); ++i) {
+                EXPECT_EQ(result.layers[i].pair_bounded, flags[i])
+                    << "flip " << flip << " turns " << turns << " layer " << i;
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

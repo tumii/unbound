@@ -38,6 +38,7 @@ namespace {
 //       float height_m, float normal_x, float normal_y, float normal_z
 //     grid_width*grid_height bytes: uint8 cell_kind (0 surface, 1 hole)
 //     12x float  style: fill r/g/b/a, grid r/g/b/a, height-line r/g/b/a
+//     uint8      pair_bounded
 //   uint32    structure_count
 //   per structure:
 //     uint8   kind
@@ -214,6 +215,7 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, layer.style.height_line_color.g);
         writeRaw(out, layer.style.height_line_color.b);
         writeRaw(out, layer.style.height_line_color.a);
+        writeRaw(out, static_cast<std::uint8_t>(layer.pair_bounded ? 1 : 0));
     }
 
     writeRaw(out, static_cast<std::uint32_t>(map.structures.size()));
@@ -462,6 +464,9 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, layer.style.height_line_color.g);
         readRaw(in, layer.style.height_line_color.b);
         readRaw(in, layer.style.height_line_color.a);
+        std::uint8_t pair_bounded = 0;
+        readRaw(in, pair_bounded);
+        layer.pair_bounded = pair_bounded != 0;
     }
 
     std::uint32_t structure_count = 0;

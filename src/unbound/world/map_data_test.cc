@@ -6,6 +6,7 @@
 #include <fstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -944,6 +945,28 @@ TEST(SpawnSurfaceClimbTest, AHigherStructureTopStillBeatsTheClimbedGround) {
     box.half_z_mm = 500.0;
     map.structures.push_back(box);
     EXPECT_DOUBLE_EQ(spawnAt(map, 0.0, 0.0), 4500.0);
+}
+
+// Every layer's pair_bounded comes back from the file, in a mix of set and clear over five layers.
+TEST(MapDataTest, RoundTripPreservesEveryLayersPairBounded) {
+    GameMap map = makeMap();
+    MapLayer const base = map.layers[0];
+    map.layers.clear();
+    std::vector<bool> const flags = {false, true, true, false, true};
+    for (bool const flag : flags) {
+        MapLayer layer = base;
+        layer.pair_bounded = flag;
+        map.layers.push_back(std::move(layer));
+    }
+
+    std::string const path = tempPath("pair_bounded.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    ASSERT_EQ(loaded.layers.size(), flags.size());
+    for (std::size_t i = 0; i < flags.size(); ++i) {
+        EXPECT_EQ(loaded.layers[i].pair_bounded, flags[i]) << "layer " << i;
+    }
 }
 
 }  // namespace
