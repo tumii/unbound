@@ -1935,6 +1935,7 @@ cc_library(
     deps = [
         ":api",
         ":bounds_grid_tuning",
+        ":buckler_flash",
         ":entity_visual_tuning",
         ":hover_mine_pose",
         ":hud",
