@@ -618,6 +618,17 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "map_compile_bounded_test",
+    srcs = ["map_compile_bounded_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":world",
+        "//unbound/common:units",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # End-to-end smoke (manifest -> bakeMap -> saveMap/loadMap ->
 # buildStructureMesh -> mergeStructureBatches): the same entry points the map_compile tool and the
 # running game use. Lives here rather than under render/ so it can depend on :map_compile_lib
