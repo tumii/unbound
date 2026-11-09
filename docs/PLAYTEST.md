@@ -1369,6 +1369,11 @@ Build first: `bazel build //...`.
   - Correct: every wall's top and foot sit on the ground or ceiling along their whole length; no sky or wall back shows between ceiling and lip; nothing sparkles along a rim while moving.
   - Wrong: a slit or dashed dark band between wall and terrain, a wall edge floating above or sunk below the surface between two corners.
   - Over-corrected: walls visibly faceted or kinked in plan where they were straight or round before.
+- P-MAP-39 Pipe park is internal (`./play --host`, default server config):
+  - `/map`: the list does not name `pipe_park`. Wrong: it is listed.
+  - `/force map pipe_park`: refused like any unknown map; the map stays. Wrong: the map changes.
+  - `/dev_test_map pipe_park`: the pipe park loads.
+  - `./play --configure`, host tab: the `map_path` choices do not offer `pipe_park`.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).

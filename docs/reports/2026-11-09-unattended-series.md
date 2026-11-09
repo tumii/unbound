@@ -1,6 +1,6 @@
 # Unattended series 2026-11-09
 
-Next: D4, O1
+Next: D5, O1
 
 Major chain: loop-resample, layer-pair-bounded, layer-bounded-manifest. Minor: py-init-warning, maps-housekeeping, view-cull, scene-viewer-match-modes, sky-stars, sky-sun, update-skatepark. PLAN-stress-host-profile is parked (draft) and not run.
 
@@ -9,6 +9,7 @@ Major chain: loop-resample, layer-pair-bounded, layer-bounded-manifest. Minor: p
 - D1: Order of the minor lane: maps-housekeeping before sky-stars before sky-sun (their plans demand it); py-init-warning and maps-housekeeping first because they are `Pair: low` and independent of the major chain.
 - D2: The developer's untracked plans are committed on main one by one, right before their coder starts.
 - D3: Plans that change no public header and no code (py-init-warning, maps-housekeeping) skip the tester and go straight to reviewer_low.
+- D4: Playtest IDs a plan drafts that already exist in PLAYTEST.md are renumbered on landing (maps-housekeeping's P-MAP-37 became P-MAP-39).
 
 ## Open points for the developer
 
@@ -23,3 +24,8 @@ Update checklist: STATUS touched (Maps bullet); issues touched (26-08-03-04 trim
 `.bazelrc` sets `--incompatible_default_to_explicit_init_py`; the implicit `__init__.py` warning is gone on Linux.
 MERGED 5eddce7, 653 unit + 2 smoke.
 Update checklist: PLAYTEST touched (P-WIN-07); STATUS, KEYS, MAP, issues unchanged (build flag only); plan deleted; worktree removed.
+
+### maps-housekeeping
+`pipe_park` is an internal map, and the map README states that `ground_relative` defaults to false; issue 26-11-09-07 is closed.
+MERGED 2d6992e, 653 unit + 2 smoke.
+Update checklist: PLAYTEST touched (P-MAP-39); STATUS unchanged (lists no internal map by name); KEYS, MAP unchanged; issues: 26-11-09-07 deleted by the coder, no dangling link; plan deleted; worktree removed.
