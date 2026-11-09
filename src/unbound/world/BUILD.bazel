@@ -408,6 +408,7 @@ cc_test(
     srcs = ["spawn_zone_test.cc"],
     deps = [
         ":world",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
