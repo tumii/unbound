@@ -34,7 +34,7 @@ struct PlayerScore {
     std::int32_t top_speed_mm_s = 0;
     std::int64_t captures = 0;
     std::int64_t returns = 0;
-    // The mode's own SCORE column (world/score_rules.hpp's scoreFor) -- computed
+    // The mode's own SCORE column (GameServer::scoreboardScore) -- computed
     // authoritatively (the local session, or the host/wire for a networked client), never
     // recomputed by a renderer.
     std::int64_t score = 0;
