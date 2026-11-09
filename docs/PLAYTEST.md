@@ -269,7 +269,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Hold melee and press the laser key: no laser. Release melee: the laser warms up.
   - Switch to the pistol, fire one round with the buckler down, then hold melee and press reload: at the reload start the buckler drops (the energy bar refills again), and holding melee does not raise it again; press melee again once the reload ends.
   - Jet with melee held until the bar is empty: the buckler drops at 0. Wrong: it stays up at 0 or comes back while the key is held.
-- P-WPN-69 Buckler block (`testbed`, tdm, 3D; `./play --host` for the buckler player, a second `./play --connect 127.0.0.1` on the other team as the shooter with a disc launcher; buckler player light, then heavy; melee Buckler, weapon 1 disc; a block shows no flash or sound yet, so watch the bars):
+- P-WPN-69 Buckler block (`testbed`, tdm, 3D; `./play --host` for the buckler player, a second `./play --connect 127.0.0.1` on the other team as the shooter with a disc launcher; buckler player light, then heavy; melee Buckler, weapon 1 disc; a block shows no flash or sound yet and the joined shooter gets no hit marker for it, so watch the bars):
   - Raise the buckler and face the shooter: discs hit you but your shield and armour bars do not move, and the energy bar drops instead. On the light it loses the same share of its length as the shield bar loses to the same disc with the buckler down (energy 1000 at 2 per hitpoint, shield 500); on the heavy a quarter of that share. Turn your back: the shield takes the hit as usual.
   - Stay raised under fire until the energy is gone: the buckler falls, and the hit that broke it reaches the shield.
   - Raise it and take a hit at once (within a fifth of a second): the shield takes that one. Wrong: blocked from the first instant.
@@ -660,6 +660,11 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 - P-HUD-35 Highlights after a rebuild (`./play --host` + `./play --connect <ip>`, `game_mode = duel`, `score_limit = 1`; 1280x720 and 1920x1080): play one set and confirm an award highlight plays on both machines. Then `/force mode tdm` and `/force mode duel` (or `/vote drop ffa` on drop), play a set (an ffa match to its limit): on both machines the awards with a moment are clickable and replay the right moment. Also after `/force restart`.
   - Wrong: an award not clickable, or a highlight showing the world from before the rebuild.
 - P-HUD-36 Melee kills name the weapon (`./play --host` with a bot or second client on a flat map, 1280x720 then 1920x1080): kill an enemy with the sword (E), then with the shock baton, then with the speed lance (loadout L, melee slot). Correct: the right-hand event log reads "<you> killed <them> with Sword" (Sword in light grey), "with Shock Baton" (cyan), "with Speed Lance" (white); the longest line ("... midaired ... with Shock Baton") is not clipped. Wrong: "with melee" for any of them, or the weapon word untinted. Unphotographed: the scene viewer's event log is scripted.
+- P-HUD-37 Blocked hit marker (`./play --host` as the shooter, weapon 1 disc launcher, side arm pistol; a second `./play --connect 127.0.0.1` on the other team as the buckler player, melee Buckler; testbed, tdm, 3D, 1280x720 and again 1920x1080; unphotographed: the scene viewer cannot draw the hit marker):
+  - The joiner raises the buckler and faces the host. Each disc or pistol round the host lands on it shows the X in blue (the buckler's colour), at the usual place and for the usual half second.
+  - The joiner turns their back or lowers the buckler: the X is red again.
+  - Hold the joiner under fire until the buckler breaks: the breaking hit shows red, since part of it reached the shield.
+  - Wrong: no X on a blocked hit; a red X on a blocked hit; a blue X on a hit from behind. Over-corrected: a blue X when the shot missed entirely.
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 

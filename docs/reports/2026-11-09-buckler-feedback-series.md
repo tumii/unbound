@@ -1,14 +1,17 @@
-Next: D4, O3
+Next: D6, O3
 
 # Buckler feedback series
 
 Plans: `PLAN-buckler-block-event` and `PLAN-buckler-shot-drop` (both Pair normal, run in parallel, disjoint files in `physics`), then `PLAN-melee-toggle` (Pair low).
+Continued with the block feedback plans: `PLAN-buckler-break-stamp` (low) and `PLAN-buckler-block-marker` (normal) in parallel, then `PLAN-buckler-block-flash` (low, after break-stamp) and `PLAN-buckler-block-sounds` (low, after marker).
 
 ## Decisions (D)
 
 - D1. No art critic for any of the three: block-event changes nothing on screen, shot-drop is a sim rule with no render change, melee-toggle is an input option. Their visible checks are the playtest steps.
 - D2. Shot-drop's tester round (commit proof in the same-tick and smoke tests, inline comments removed) was judged from the diff by the orchestrator, without a second reviewer run.
 - D3. Block-event's criterion "an own disc blast at the feet while looking down gives a `BucklerBlockEvent`" can no longer be reached by firing, since shot-drop (merged first) drops the buckler on the wielder's own shot. The tester covers own-splash attribution at the emitter level instead. P-WPN-69's disc-jump-under-the-buckler line was deleted for the same reason.
+- D4. No art critic for block-marker: the scene viewer has no hit-confirmation path and cannot draw the hit marker, so the blue X is unphotographed; P-HUD-37 is its visual check.
+- D5. Block-marker's round-1 fix (drawHitMarker now draws in its `color` argument; `color.hpp` include and dep) was judged from the diff by the orchestrator, without a second reviewer run.
 
 ## Open points (O)
 
@@ -43,6 +46,18 @@ MERGED 96b508e (645 unit + 2 smoke).
 - touched: KEYS melee row; PLAYTEST P-CFG-38 added.
 - unchanged: STATUS (input toggles live in KEYS), MAP (no new header), issues (none), journals (none).
 - plan file deleted; worktree and branch removed at series end.
+
+### PLAN-buckler-break-stamp
+
+`AgentPresentation::last_buckler_break` is stamped on the step a `BucklerBlockEvent` with `dropped` lands and cleared on spawn hold, from `PresentationSample::buckler_broke` set in `stepWorld`; nothing draws it yet. One coder pass, one tester pass, reviewer_low mergeable with three test nits (an energy literal in the kill-on-break setup, only the default suit in the sample tests, trailing inline comments).
+MERGED 30a324e, 645 unit + 2 smoke.
+Update: STATUS touched (buckler bullet); issues unchanged (none filed or closed); PLAYTEST unchanged (nothing visible; block-flash carries it); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
+
+### PLAN-buckler-block-marker
+
+On a tick whose only hit on another agent the buckler absorbed whole, the attacker's hit-marker X draws in the buckler's colour (local play and listen host). Review round 1 found `drawHitMarker` ignoring its new colour argument (an X still red); fixed and judged from the diff (D5). No art critic (D4).
+MERGED 917546b, 646 unit + 2 smoke.
+Update: STATUS touched (buckler bullet, hit marker); issues unchanged; PLAYTEST touched (P-HUD-37 added, P-WPN-69 setup note); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
 
 ## Points of attention
 
