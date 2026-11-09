@@ -1087,12 +1087,17 @@ TEST(RegionBoundaryLoopTest, CircleLoopCloses) {
     EXPECT_EQ(loop.front().y_mm, loop.back().y_mm);
 }
 
-// Halving the arc length should roughly double the vertex count -- curvature
+// Halving the arc length should roughly double the vertex count of a k_z_span
+// circle (never resampled onto the terrain) -- curvature
 // tessellation is resolution-independent, not tied to the grid.
 TEST(RegionBoundaryLoopTest, CircleVertexCountScalesWithArcLength) {
     GameMap const map = flatSlabWithShaft();
-    std::vector<BoundaryLoopVertex> const coarse = regionBoundaryLoop(map, map.regions[0], 1000.0);
-    std::vector<BoundaryLoopVertex> const fine = regionBoundaryLoop(map, map.regions[0], 500.0);
+    Region shaft = map.regions[0];
+    shaft.extent = RegionExtent::k_z_span;
+    shaft.z_min_mm = 0.0;
+    shaft.z_max_mm = 1000.0;
+    std::vector<BoundaryLoopVertex> const coarse = regionBoundaryLoop(map, shaft, 1000.0);
+    std::vector<BoundaryLoopVertex> const fine = regionBoundaryLoop(map, shaft, 500.0);
     ASSERT_GE(coarse.size(), 4u);
     ASSERT_GE(fine.size(), 4u);
     EXPECT_NEAR(static_cast<double>(fine.size() - 1) / static_cast<double>(coarse.size() - 1), 2.0,
