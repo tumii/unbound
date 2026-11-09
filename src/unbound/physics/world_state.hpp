@@ -197,9 +197,9 @@ struct WorldStepTiming {
 ///   `shield_blocked` = the OR of `shield_blocked` over this tick's `DamageEvent`s on it (false
 ///   when it took none), and `damage_yaw` = the `source_yaw` of the last of those events, in
 ///   `events_out->damage` order, that has one (empty when none has), and `buckler_blocked` = this
-///   tick's `events_out->buckler_blocks` hold one with that `target_agent`. An agent that died
-///   this step (pruned) gets no sample, whatever it took.
-///   `events_out->buckler_blocks` receives every emitter's `BucklerBlockEvent`s in the order
+///   tick's `events_out->buckler_blocks` hold one with that `target_agent`, and `buckler_broke` =
+///   one of them has `dropped`. An agent that died this step (pruned) gets no sample, whatever it
+///   took. `events_out->buckler_blocks` receives every emitter's `BucklerBlockEvent`s in the order
 ///   `WorldStepEvents::buckler_blocks` states.
 ///   `events_out->flag_presentation` receives one `FlagPresentationSample` per flag grab
 ///   (`resolveFlagTouches`). stepWorld never reads presentation; neither output affects the
