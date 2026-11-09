@@ -311,6 +311,8 @@ ResolvedSpan resolveRegionSpan(GameMap const& map, Region const& r, double x_mm,
                 out.z0_layer = hi_layer;
                 out.z1_layer = r.base_layer;
             }
+            // ISSUE 26-11-09-06 A layer-gap region with a zero-height span anywhere on its boundary
+            // draws nothing
             out.valid = out.z0_mm < out.z1_mm;
             return out;
         }
