@@ -11,6 +11,9 @@ SDL_FColor skyClearColor(GameMap const& map) {
 }
 
 /// \brief True iff the map has no sky colour.
-bool drawsStarsAndSkybox(GameMap const& map) { return !map.sky_color.has_value(); }
+bool drawsSkybox(GameMap const& map) { return !map.sky_color.has_value(); }
+
+/// \brief True iff the map has no sky colour and its skybox keeps the stars.
+bool drawsStars(GameMap const& map) { return !map.sky_color.has_value() && map.skybox.stars; }
 
 }  // namespace unbound::render
