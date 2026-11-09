@@ -134,6 +134,8 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         Vec3<double> const hint = boneDirection(
             chest, armKeyframeDirections(ArmKeyframe::k_release_level, state.spawn.suit_type, 1.0)
                        .segment[0]);
+        // ISSUE 26-11-09-04 armPose's throw bullet bounds the release reach by arm lengths the
+        // arm does not have
         return detail::armReachJoints(root, throwOrigin(state, aim.frame), lengths, hint);
     };
     auto const follow_pose = [&](std::array<Vec3<Length>, 4> const& release) {

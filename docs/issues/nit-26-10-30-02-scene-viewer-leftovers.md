@@ -14,3 +14,4 @@ Small edges, each to fix or accept.
 - [ ] (g) The Profile window's first line is cut at "over budg" with a horizontal scrollbar (`--debug-panel --debug-tab timing --profile-fixture`).
 - [ ] (h) Test gaps: the stderr line of a failed `writeSceneTrace("-")`; `--loadout 1` through `scene_trace` on a populated loadouts file.
 - [ ] (i) `grapple_e_pole_wrap` has no close shot at 3800 ms and the suit hides behind the pole at 4400 ms; `hud_a_minimap.sh`'s literal 18 repeats the count of seeded hud defaults.
+- [ ] (j) `SceneScript::flag_ahead_mm`'s Doxygen says the ego reaches for the flag "within grab radius + 1 m"; the reach starts `k_flag_reach_lead_mm` (3 m) outside the grab radius.
