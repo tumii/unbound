@@ -14,6 +14,7 @@ EgoContext egoContextFrom(SessionView const& view, std::optional<Vec3d> nearest_
     ego.weapons = local.state.spawn.loadout.weapons;
     ego.current_slot = local.state.live.slots.current;
     ego.arm_item = local.state.live.arm.item;
+    ego.melee_deployed = local.state.live.melee.deployed;
     ego.suit_type = local.state.spawn.suit_type;
     ego.facing_face_normal = nearest_face_normal;
     return ego;
