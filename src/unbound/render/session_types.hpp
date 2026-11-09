@@ -149,17 +149,20 @@ struct SpawnMarkerTag {
     suit::SuitType suit = suit::SuitType::k_light;
 };
 
-/// \brief The local player's last CONFIRMED hit -- their own shot damaged another agent,
-///   per a tick's WorldStepEvents.damage -- published by the authoritative session paths
-///   (local play, listen host) for the render thread's hit-marker overlay.
+/// \brief The local player's last hit confirmation, for the render thread's hit-marker overlay:
+///   their own shot damaged another agent, or (`blocked`) another agent's raised buckler absorbed
+///   it whole.
 /// \detail `hit_at_ns` follows nowNs()'s steady_clock convention (session/session_feed.hpp);
-/// `available`
-///   distinguishes "never yet" from an honest 0ns sample, same as NetworkPing. A networked
-///   CLIENT has no per-hit damage events (not sent over the wire) so this buffer never
-///   publishes there.
+///   `available` distinguishes "never yet" from an honest 0ns sample, same as NetworkPing. The
+///   authoritative paths (local play, listen host) publish it per tick from WorldStepEvents
+///   (publishHitConfirmation, session/session_sounds.hpp). A joined client publishes it on each
+///   k_hit_confirm, with `blocked` false.
 struct HitConfirmation {
     bool available = false;
     std::int64_t hit_at_ns = 0;
+    /// The confirmation was a blocked hit (`blockedHitFor`): the marker draws in
+    /// `render::hitMarkerColor(true)`.
+    bool blocked = false;
 };
 
 }  // namespace unbound
