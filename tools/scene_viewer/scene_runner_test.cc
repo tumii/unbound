@@ -35,6 +35,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
@@ -688,6 +689,57 @@ TEST(AppendTraceTest, TheSkiColumnsAreTheFlagsAndTheAxisInThousandths) {
     b_sample.ski_axis = Vec3<double>{-0.0004, 0.0, -0.9996};
     EXPECT_EQ(ski_columns(b, b_sample),
               (std::vector<std::string>{"0", "1", "0", "1", "0", "0", "-1000"}));
+}
+
+// One `event buckler_block <source_owner> <target_agent> <absorbed> <weapon> <x> <y> <z> <dropped>`
+// line per BucklerBlockEvent, in order, after every other event line (flag included).
+TEST(AppendTraceTest, BucklerBlocksAreTheLastEventLinesWithTheDocumentedFields) {
+    WorldState world;
+    WorldStepEvents events;
+    DamageEvent damage;
+    damage.source_owner = 1;
+    damage.target_agent = 0;
+    damage.amount = 5;
+    damage.source = DamageSource::k_projectile;
+    events.damage.push_back(damage);
+    unbound::FlagEvent flag_event;
+    flag_event.agent = 0;
+    flag_event.flag_team = 2;
+    flag_event.agent_team = 1;
+    events.flags.push_back(flag_event);
+    unbound::BucklerBlockEvent first;
+    first.source_owner = 1;
+    first.target_agent = 0;
+    first.absorbed = 12;
+    first.position = Vec3Point<ExactLength>{100 * mm, -200 * mm, 300 * mm};
+    first.weapon = WeaponType::k_chaingun_s;
+    first.dropped = false;
+    unbound::BucklerBlockEvent second;
+    second.source_owner = 2;
+    second.target_agent = 3;
+    second.absorbed = 40;
+    second.position = Vec3Point<ExactLength>{-7 * mm, 8 * mm, 9 * mm};
+    second.weapon = WeaponType::k_disc_launcher_s;
+    second.dropped = true;
+    events.buckler_blocks = {first, second};
+
+    std::string trace;
+    appendTrace(&trace, world, events);
+    std::vector<std::string> event_lines;
+    std::istringstream stream(trace);
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (line.rfind("event ", 0) == 0) event_lines.push_back(line);
+    }
+    ASSERT_EQ(event_lines.size(), 4u);
+    EXPECT_EQ(event_lines[0].rfind("event damage", 0), 0u);
+    EXPECT_EQ(event_lines[1].rfind("event flag", 0), 0u);
+    EXPECT_EQ(event_lines[2], "event buckler_block 1 0 12 " +
+                                  std::string(unbound::weapon::name(WeaponType::k_chaingun_s)) +
+                                  " 100 -200 300 0");
+    EXPECT_EQ(event_lines[3],
+              "event buckler_block 2 3 40 " +
+                  std::string(unbound::weapon::name(WeaponType::k_disc_launcher_s)) + " -7 8 9 1");
 }
 
 // -- firstDivergingTick / firstDivergingSignature ------------------------------------------------
