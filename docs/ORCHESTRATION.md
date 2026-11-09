@@ -26,6 +26,7 @@ The orchestrator alone writes `guidance/deviation-*.md` and `guidance/under-play
 Nobody pushes to main; denied in `.claude/settings.json`.
 
 The guards are `.claude/hooks/guard-paths.sh` and `guard-bash.sh`, wired as `PreToolUse` hooks in each agent's frontmatter.
+A main-session agent's frontmatter hooks also fire on its subagents' tool calls, so the planner's guards carry `GUARD_AGENT=planner` and pass any call whose hook input names another `agent_type`; the prober then answers only to its own guards.
 The three coders share one contract and the three reviewers another, written once as the skills `.claude/skills/coder-contract/SKILL.md` and `.claude/skills/reviewer-contract/SKILL.md` and preloaded through each agent's `skills:` frontmatter; the agent files carry only what differs.
 They block the ordinary ways of doing the wrong thing and tell the agent why; they are not a security boundary.
 

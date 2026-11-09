@@ -12,16 +12,27 @@
 #   GUARD_DENY_MSG     reason appended to a GUARD_DENY_RE refusal; defaults
 #                      to the header-only wording used by the tester
 #   GUARD_LABEL        short name of the agent, for the refusal message
+#   GUARD_AGENT        agent name the guard belongs to; when set, a call made
+#                      by another agent (a subagent of this session, whose
+#                      hook input carries its own agent_type) passes, so a
+#                      main-session agent's rules never reach its subagents
 #
 # Heuristic by design: it stops the ordinary ways of writing, not a determined
 # adversary. Exit 2 blocks the call with the stderr text as the reason.
 set -u
 command -v python3 >/dev/null 2>&1 || exit 0
-cmd="$(python3 -c 'import json,sys
+parsed="$(python3 -c 'import json,sys
 try:
-    print((json.load(sys.stdin).get("tool_input") or {}).get("command") or "")
+    d = json.load(sys.stdin)
+    print(d.get("agent_type") or "")
+    print((d.get("tool_input") or {}).get("command") or "")
 except Exception:
     print("")' 2>/dev/null)"
+agent="$(printf '%s\n' "$parsed" | sed -n 1p)"
+cmd="$(printf '%s\n' "$parsed" | sed 1d)"
+if [ -n "${GUARD_AGENT:-}" ] && [ -n "$agent" ] && [ "$agent" != "$GUARD_AGENT" ]; then
+  exit 0
+fi
 [ -n "$cmd" ] || exit 0
 label="${GUARD_LABEL:-this agent}"
 

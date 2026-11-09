@@ -10,11 +10,11 @@ hooks:
     - matcher: "Write|Edit|NotebookEdit"
       hooks:
         - type: command
-          command: "GUARD_LABEL=planner GUARD_ALLOW_RE='(^|/)docs/plans/PLAN-[A-Za-z0-9._-]+\\.md$' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
+          command: "GUARD_LABEL=planner GUARD_AGENT=planner GUARD_ALLOW_RE='(^|/)docs/plans/PLAN-[A-Za-z0-9._-]+\\.md$' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
     - matcher: "Bash"
       hooks:
         - type: command
-          command: "GUARD_LABEL=planner GUARD_READONLY=1 bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.sh\""
+          command: "GUARD_LABEL=planner GUARD_AGENT=planner GUARD_READONLY=1 bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.sh\""
 ---
 
 You are the planner for `unbound`, a C++20/Bazel jetpack-shooter prototype in the Starsiege: Tribes lineage.
