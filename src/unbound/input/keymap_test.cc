@@ -1288,5 +1288,226 @@ TEST(KeyMapperSkiForwardAttachTest, HoldReleasingForwardWhileAttachedReArmsOnThe
         << "forward pressed again lifts the block and engages";
 }
 
+// --------------------------------------------------------------------------
+// Melee deploy toggle: KeymapSettings::melee_deploy_toggle and the KeyMapper
+// rule for hold-to-deploy melee weapons (buckler, speed lance).
+// --------------------------------------------------------------------------
+
+using weapon::WeaponType;
+
+EgoContext meleeEgo(WeaponType melee, bool deployed) {
+    EgoContext ego = defaultEgo();
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = melee;
+    ego.melee_deployed = deployed;
+    return ego;
+}
+
+KeymapSettings toggleSettings(bool on) {
+    KeymapSettings settings;
+    settings.melee_deploy_toggle = on;
+    return settings;
+}
+
+// Drives one KeyMapper frame by frame with a non-decreasing clock.
+class MeleeDriver {
+   public:
+    MeleeDriver(WeaponType melee, bool toggle)
+        : m_melee(melee), m_settings(toggleSettings(toggle)) {}
+
+    PlayerInputState step(bool key, bool deployed) {
+        ActionLevels const levels = key ? with({InputAction::k_melee_attack}) : ActionLevels{};
+        PlayerInputState out =
+            mapAt(m_mapper, levels, meleeEgo(m_melee, deployed), m_settings, m_ms);
+        m_ms += 10;
+        return out;
+    }
+
+    void setMelee(WeaponType melee) { m_melee = melee; }
+    KeyMapper& mapper() { return m_mapper; }
+
+   private:
+    KeyMapper m_mapper;
+    WeaponType m_melee;
+    KeymapSettings m_settings;
+    std::int64_t m_ms = 0;
+};
+
+constexpr WeaponType k_deploy_weapons[] = {WeaponType::k_buckler, WeaponType::k_speed_lance};
+constexpr WeaponType k_swung_weapons[] = {WeaponType::k_sword, WeaponType::k_shock_baton};
+constexpr WeaponType k_all_melee[] = {WeaponType::k_sword, WeaponType::k_shock_baton,
+                                      WeaponType::k_buckler, WeaponType::k_speed_lance};
+
+// Hold behaviour: held is the level, pressed the rising edge, whatever the view's deployed says.
+void expectHoldBehaviour(WeaponType melee, bool toggle) {
+    MeleeDriver d(melee, toggle);
+    struct Frame {
+        bool key;
+        bool deployed;
+        bool held;
+        bool pressed;
+    };
+    Frame const frames[] = {{false, false, false, false}, {true, false, true, true},
+                            {true, true, true, false},    {false, true, false, false},
+                            {true, true, true, true},     {false, false, false, false}};
+    int i = 0;
+    for (Frame const& f : frames) {
+        PlayerInputState const out = d.step(f.key, f.deployed);
+        EXPECT_EQ(out.controls.melee_held, f.held) << static_cast<int>(melee) << " frame " << i;
+        EXPECT_EQ(out.intents.melee_pressed, f.pressed)
+            << static_cast<int>(melee) << " frame " << i;
+        ++i;
+    }
+}
+
+TEST(KeyMapperMeleeToggleTest, SettingOffEveryMeleeWeaponHolds) {
+    for (WeaponType w : k_all_melee) expectHoldBehaviour(w, false);
+}
+
+TEST(KeyMapperMeleeToggleTest, SettingOnSwungWeaponsStillHold) {
+    for (WeaponType w : k_swung_weapons) expectHoldBehaviour(w, true);
+}
+
+TEST(KeyMapperMeleeToggleTest, PressRaisesAndTheLatchStaysUpAfterRelease) {
+    for (WeaponType w : k_deploy_weapons) {
+        MeleeDriver d(w, true);
+        PlayerInputState out = d.step(true, false);
+        EXPECT_TRUE(out.controls.melee_held);
+        EXPECT_TRUE(out.intents.melee_pressed);
+        out = d.step(false, false);
+        EXPECT_TRUE(out.controls.melee_held) << "released before the view shows the raise";
+        EXPECT_FALSE(out.intents.melee_pressed);
+        for (int i = 0; i < 4; ++i) {
+            out = d.step(false, true);
+            EXPECT_TRUE(out.controls.melee_held) << static_cast<int>(w) << " " << i;
+            EXPECT_FALSE(out.intents.melee_pressed);
+        }
+    }
+}
+
+TEST(KeyMapperMeleeToggleTest, PressWhileDeployedLowersWithoutPressed) {
+    for (WeaponType w : k_deploy_weapons) {
+        MeleeDriver d(w, true);
+        (void)d.step(true, false);
+        (void)d.step(false, true);
+        PlayerInputState out = d.step(true, true);
+        EXPECT_FALSE(out.controls.melee_held) << static_cast<int>(w);
+        EXPECT_FALSE(out.intents.melee_pressed);
+        out = d.step(true, true);
+        EXPECT_FALSE(out.controls.melee_held) << "held key: no second toggle";
+        EXPECT_FALSE(out.intents.melee_pressed);
+        out = d.step(false, false);
+        EXPECT_FALSE(out.controls.melee_held);
+    }
+}
+
+TEST(KeyMapperMeleeToggleTest, SimDropClearsTheLatchAndTheNextPressRaises) {
+    for (WeaponType w : k_deploy_weapons) {
+        MeleeDriver d(w, true);
+        (void)d.step(true, false);
+        ASSERT_TRUE(d.step(false, true).controls.melee_held);
+        PlayerInputState out = d.step(false, false);
+        EXPECT_FALSE(out.controls.melee_held) << static_cast<int>(w);
+        EXPECT_FALSE(out.intents.melee_pressed);
+        out = d.step(true, false);
+        EXPECT_TRUE(out.controls.melee_held);
+        EXPECT_TRUE(out.intents.melee_pressed);
+    }
+}
+
+TEST(KeyMapperMeleeToggleTest, RefusedRaiseKeepsTheLatchAndTheNextPressRaisesAgain) {
+    for (WeaponType w : k_deploy_weapons) {
+        MeleeDriver d(w, true);
+        ASSERT_TRUE(d.step(true, false).intents.melee_pressed);
+        for (int i = 0; i < 4; ++i) {
+            EXPECT_TRUE(d.step(false, false).controls.melee_held)
+                << static_cast<int>(w) << " " << i;
+        }
+        PlayerInputState const out = d.step(true, false);
+        EXPECT_TRUE(out.controls.melee_held);
+        EXPECT_TRUE(out.intents.melee_pressed) << "another raising press";
+    }
+}
+
+TEST(KeyMapperMeleeToggleTest, DropAndPressOnTheSameFrameIsARaisingPress) {
+    for (WeaponType w : k_deploy_weapons) {
+        MeleeDriver d(w, true);
+        (void)d.step(true, false);
+        ASSERT_TRUE(d.step(false, true).controls.melee_held);
+        PlayerInputState const out = d.step(true, false);
+        EXPECT_TRUE(out.controls.melee_held) << static_cast<int>(w);
+        EXPECT_TRUE(out.intents.melee_pressed);
+    }
+}
+
+TEST(KeyMapperMeleeToggleTest, KeyHeldAcrossFramesTogglesOnce) {
+    for (WeaponType w : k_deploy_weapons) {
+        MeleeDriver d(w, true);
+        ASSERT_TRUE(d.step(true, false).intents.melee_pressed);
+        for (int i = 0; i < 5; ++i) {
+            PlayerInputState const out = d.step(true, i > 0);
+            EXPECT_TRUE(out.controls.melee_held) << static_cast<int>(w) << " " << i;
+            EXPECT_FALSE(out.intents.melee_pressed);
+        }
+    }
+}
+
+TEST(KeyMapperMeleeToggleTest, ResetClearsTheLatchAndAHeldKeyNeedsANewPress) {
+    for (WeaponType w : k_deploy_weapons) {
+        MeleeDriver d(w, true);
+        ASSERT_TRUE(d.step(true, false).controls.melee_held);
+        d.mapper().reset();
+        PlayerInputState out = d.step(true, false);
+        EXPECT_FALSE(out.controls.melee_held) << static_cast<int>(w);
+        EXPECT_FALSE(out.intents.melee_pressed) << "a still-held key is no edge";
+        out = d.step(false, false);
+        EXPECT_FALSE(out.controls.melee_held);
+        out = d.step(true, false);
+        EXPECT_TRUE(out.controls.melee_held);
+        EXPECT_TRUE(out.intents.melee_pressed);
+    }
+}
+
+TEST(KeyMapperMeleeToggleTest, SwitchingToASwungWeaponWhileLatchedHoldsAndClearsTheLatch) {
+    MeleeDriver d(WeaponType::k_buckler, true);
+    (void)d.step(true, false);
+    ASSERT_TRUE(d.step(false, true).controls.melee_held);
+    d.setMelee(WeaponType::k_sword);
+    EXPECT_FALSE(d.step(false, false).controls.melee_held) << "hold behaviour: key up";
+    PlayerInputState out = d.step(true, false);
+    EXPECT_TRUE(out.controls.melee_held);
+    EXPECT_TRUE(out.intents.melee_pressed);
+    (void)d.step(false, false);
+    d.setMelee(WeaponType::k_buckler);
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_FALSE(d.step(false, false).controls.melee_held) << "latch cleared " << i;
+    }
+    out = d.step(true, false);
+    EXPECT_TRUE(out.controls.melee_held);
+    EXPECT_TRUE(out.intents.melee_pressed);
+}
+
+TEST(KeyMapperMeleeToggleTest, FireIsIdenticalWithToggleOnAndOff) {
+    for (WeaponType w : k_all_melee) {
+        KeyMapper on;
+        KeyMapper off;
+        bool const fire_levels[] = {false, true, true, false, true, false};
+        bool const melee_levels[] = {true, false, true, true, false, true};
+        std::int64_t ms = 0;
+        for (std::size_t i = 0; i < 6; ++i) {
+            ActionLevels levels{};
+            levels[static_cast<std::size_t>(InputAction::k_fire)] = fire_levels[i];
+            levels[static_cast<std::size_t>(InputAction::k_melee_attack)] = melee_levels[i];
+            EgoContext const ego = meleeEgo(w, i % 2 == 1);
+            PlayerInputState const a = mapAt(on, levels, ego, toggleSettings(true), ms);
+            PlayerInputState const b = mapAt(off, levels, ego, toggleSettings(false), ms);
+            EXPECT_EQ(a.controls.fire_held, b.controls.fire_held)
+                << static_cast<int>(w) << " " << i;
+            EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed)
+                << static_cast<int>(w) << " " << i;
+            ms += 10;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

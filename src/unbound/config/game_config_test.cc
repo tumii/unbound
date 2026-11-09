@@ -632,6 +632,26 @@ TEST(GameConfigTest, DashWhileCarryingSerializesAndRoundTripsThroughTheInputDoma
     EXPECT_TRUE(result.config.dash_while_carrying);
 }
 
+TEST(GameConfigTest, MeleeDeployToggleMissingMeansFalse) {
+    std::vector<std::string> warnings;
+    EXPECT_FALSE(parseGameConfig("", &warnings).melee_deploy_toggle);
+    EXPECT_TRUE(warnings.empty());
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_input, "");
+    EXPECT_FALSE(result.config.melee_deploy_toggle);
+}
+
+TEST(GameConfigTest, MeleeDeployToggleRoundTripsThroughTheInputDomain) {
+    for (bool value : {true, false}) {
+        GameConfig custom;
+        custom.melee_deploy_toggle = value;
+        std::string const text = serializeGameConfigDomain(ConfigSection::k_input, custom);
+        DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_input, text);
+        EXPECT_TRUE(result.ok());
+        EXPECT_TRUE(result.warnings.empty());
+        EXPECT_EQ(result.config.melee_deploy_toggle, value);
+    }
+}
+
 TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     // Unbound by default; the player binds the side-switch key.
