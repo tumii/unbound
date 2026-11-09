@@ -226,6 +226,18 @@ class EntityRenderer {
                                   std::array<SDL_FColor, 4> const& palette, float glow = 0.0f,
                                   float rim_exponent = 0.0f);
 
+    /// \brief Submits the camera-centred buckler view dome: the hemisphere of
+    ///   `addTranslucentHemisphere` (same placement, same ghost-shell list) as one unlit draw with
+    ///   `SkinPattern::k_view_ramp`: every fragment shows `palette[0]`'s rgb at the alpha of the
+    ///   continuous piecewise-linear ramp through `(0, 0)`, `(15, palette[0].a)`, `(30,
+    ///   palette[1].a)`, `(45, palette[2].a)`, `(60, palette[3].a)` (polar angle from the pole in
+    ///   degrees, alpha), held at `palette[3].a` beyond 60. The alpha has no step at any ring edge
+    ///   of the mesh; with no glow and no rim falloff.
+    /// \pre `pole` unit.
+    /// \detail `radius_mm <= 0`, or every palette alpha `<= 0`, draws nothing.
+    void addTranslucentHemisphereRamp(Vec3 const& center_mm, Vec3 const& pole, double radius_mm,
+                                      std::array<SDL_FColor, 4> const& palette);
+
     /// \brief Submits one ring band of the hemisphere of `addTranslucentHemisphere` (same
     ///   placement, same ghost-shell list): only the triangles of `hemisphereRingBand(band)`
     ///   (render/hemisphere_mesh.hpp; band 0 the cap around the pole, band `k` the strip from `5k`
