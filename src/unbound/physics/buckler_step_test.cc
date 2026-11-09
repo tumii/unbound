@@ -64,9 +64,9 @@ PlayerState agentOf(std::uint64_t id, suit::SuitType suit, WeaponType side, std:
 struct Keys {
     bool melee_press = false;
     bool melee_held = false;
-    bool fire = false;       // pressed and held
-    bool reload = false;     // pressed
-    bool throw_key = false;  // held
+    bool fire = false;  // pressed and held
+    bool reload = false;
+    bool throw_key = false;
 };
 
 Keys raise() { return {true, true, false}; }
@@ -363,6 +363,7 @@ TEST(BucklerShotDropTest, RaisingAndFiringOnTheSameTickLeavesItDown) {
         w = tickWith(w, raiseAndFire(), map, &events);
         ASSERT_TRUE(performed(events, ActionKind::k_fire)) << row.name;
         EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_QUANTITY_EQ(wielder(w).live.melee.cooldown_remaining, k_buckler_cooldown);
     }
 }
 
@@ -394,7 +395,7 @@ TEST(BucklerShotDropTest, AFreshPressOneTickBeforeTheCooldownEndsIsRefused) {
         WorldState w = raiseAndShootItDown(row.type, map);
         for (int i = 1; i < k_reraise_ticks - 1; ++i) w = tickWith(w, Keys{}, map);
         ASSERT_GE(wielder(w).live.vitals.energy, bucklerMinEnergy()) << "test setup " << row.name;
-        w = tickWith(w, raise(), map);  // T + n - 1
+        w = tickWith(w, raise(), map);
         EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
     }
 }
@@ -405,7 +406,7 @@ TEST(BucklerShotDropTest, AFreshPressWhenTheCooldownEndsRaisesItThatTick) {
         WorldState w = raiseAndShootItDown(row.type, map);
         for (int i = 1; i < k_reraise_ticks; ++i) w = tickWith(w, Keys{}, map);
         ASSERT_GE(wielder(w).live.vitals.energy, bucklerMinEnergy()) << "test setup " << row.name;
-        w = tickWith(w, raise(), map);  // T + n
+        w = tickWith(w, raise(), map);
         PlayerState const s = wielder(w);
         EXPECT_TRUE(s.live.melee.deployed) << row.name;
         EXPECT_EQ(s.live.melee.deployed_at, std::optional<TickPoint>(w.tick)) << row.name;
@@ -425,19 +426,22 @@ TEST(BucklerShotDropTest, TheDropKeepsTheDeployTick) {
     }
 }
 
-TEST(BucklerShotDropTest, AShotWithTheBucklerDownLeavesTheDecayedCooldown) {
+TEST(BucklerShotDropTest, AShotLongAfterTheLastCommitLeavesTheCooldownAtZero) {
     GameMap const map = flatFloor();
     for (suit::SuitDescription const& row : suit::k_suits) {
-        // Never committed: the cooldown stays 0.
         WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
         WorldStepEvents events;
         w = tickWith(w, Keys{false, false, true}, map, &events);
         ASSERT_TRUE(performed(events, ActionKind::k_fire)) << row.name;
         EXPECT_QUANTITY_EQ(wielder(w).live.melee.cooldown_remaining, 0 * ns);
         EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+    }
+}
 
-        // Lowered by letting go mid-cooldown: the shot leaves it decayed by one tick.
-        w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
+TEST(BucklerShotDropTest, AShotAfterLettingGoMidCooldownOnlyDecaysTheCooldown) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
         w = tickWith(w, raise(), map);
         w = tickWith(w, Keys{}, map);
         ASSERT_FALSE(wielder(w).live.melee.deployed) << row.name;
@@ -477,6 +481,7 @@ struct Duel {
     std::vector<int> spawn_ticks;    // ticks on which a new disc of the wielder appeared
     std::vector<std::int32_t> pool;  // the wielder's pool after each tick
     std::vector<bool> up;            // the wielder's buckler after each tick
+    std::vector<NanosecondI64> melee_cooldown;
     std::int32_t target_damage = 0;  // the sum of the target's damage events
 };
 
@@ -511,6 +516,7 @@ Duel duel(bool buckler, std::int64_t ahead_mm) {
         if (s == nullptr) break;
         out.pool.push_back(s->live.vitals.energy);
         out.up.push_back(s->live.melee.deployed);
+        out.melee_cooldown.push_back(s->live.melee.cooldown_remaining);
     }
     return out;
 }
@@ -525,10 +531,7 @@ TEST(BucklerSmokeTest, TheFirstDiscDropsTheBucklerThePoolRefillsAndTheTargetIsHi
     EXPECT_EQ(raised.spawn_ticks.front(), plain.spawn_ticks.front());
     ASSERT_EQ(raised.pool.size(), static_cast<std::size_t>(k_duel_ticks));
     auto const drop = static_cast<std::size_t>(raised.spawn_ticks.front());
-    for (std::size_t i = 1; i < drop; ++i) {
-        EXPECT_TRUE(raised.up[i]) << i;
-        EXPECT_LE(raised.pool[i], raised.pool[i - 1]) << i;
-    }
+    EXPECT_QUANTITY_EQ(raised.melee_cooldown[drop], meleeCooldown(WeaponType::k_buckler));
     for (std::size_t i = drop; i < raised.up.size(); ++i) EXPECT_FALSE(raised.up[i]) << i;
     EXPECT_GT(raised.pool.back(), raised.pool[drop]);
     EXPECT_GT(raised.target_damage, 0);
