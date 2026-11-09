@@ -6,6 +6,7 @@
 #include <limits>
 #include <optional>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -1157,6 +1158,225 @@ TEST(RegionBoundaryLoopTest, WallShapeLoopCloses) {
     for (BoundaryLoopVertex const& v : loop) {
         double const len = std::hypot(v.normal_x, v.normal_y);
         EXPECT_NEAR(len, 1.0, 1e-6);
+    }
+}
+
+// -- regionBoundaryLoop: zero-span k_layer_gap vertices --------------------------------------
+
+// 9x9 cells, 2000 mm apart: a flat floor at 0 and a layer 1 at max(0, -x) + gap_mm, so with
+// gap_mm == 0 the two layers coincide over x >= 0 and part from each other west of it.
+GameMap pinchedGapMap(double gap_mm = 0.0) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell, [gap_mm](double x_mm, double) { return std::max(0.0, -x_mm) + gap_mm; }));
+    return map;
+}
+
+enum class Coverage { k_some_zero, k_all_zero };
+
+// A k_layer_gap region (base_layer 0) of `shape` straddling x = 0 (some vertices zero-span) or
+// lying wholly east of it (all zero-span). Polygon points are appended to `map`.
+Region gapRegion(GameMap* map, RegionShape shape, RegionSign sign, Coverage coverage) {
+    double const x0 = coverage == Coverage::k_some_zero ? 0.0 : 4000.0;
+    Region r;
+    r.shape = shape;
+    r.sign = sign;
+    r.extent = RegionExtent::k_layer_gap;
+    r.base_layer = 0;
+    switch (shape) {
+        case RegionShape::k_circle:
+            r.center_x_mm = x0;
+            r.radius_mm = coverage == Coverage::k_some_zero ? 3000.0 : 2000.0;
+            break;
+        case RegionShape::k_wall:
+            r.ax_mm = x0 - 2000.0;
+            r.bx_mm = x0 + 2000.0;
+            r.half_width_mm = 1000.0;
+            break;
+        case RegionShape::k_polygon: {
+            double const h = 2000.0;
+            r.first_point = static_cast<std::uint32_t>(map->region_points.size());
+            map->region_points.push_back({.x_mm = x0 - h, .y_mm = -h});
+            map->region_points.push_back({.x_mm = x0 + h, .y_mm = -h});
+            map->region_points.push_back({.x_mm = x0 + h, .y_mm = h});
+            map->region_points.push_back({.x_mm = x0 - h, .y_mm = h});
+            r.point_count = 4;
+            break;
+        }
+    }
+    return r;
+}
+
+// The BoundaryLoopVertex contract for a k_layer_gap loop; returns its zero-span vertex count
+// (over the unique vertices, the closing duplicate excluded).
+std::size_t expectGapLoopFollowsLayers(GameMap const& map, Region const& region,
+                                       std::vector<BoundaryLoopVertex> const& loop) {
+    EXPECT_GE(loop.size(), 4u);
+    if (loop.size() < 4) return 0;
+    EXPECT_EQ(loop.front().x_mm, loop.back().x_mm);
+    EXPECT_EQ(loop.front().y_mm, loop.back().y_mm);
+    std::size_t zero = 0;
+    for (std::size_t i = 0; i < loop.size(); ++i) {
+        BoundaryLoopVertex const& v = loop[i];
+        double const a =
+            layerSurfaceAt(map, region.base_layer, v.x_mm, v.y_mm).height_mm.numerical_value_in(mm);
+        double const b = layerSurfaceAt(map, region.base_layer + 1, v.x_mm, v.y_mm)
+                             .height_mm.numerical_value_in(mm);
+        double const bottom = v.z_bottom_mm.numerical_value_in(mm);
+        double const top = v.z_top_mm.numerical_value_in(mm);
+        EXPECT_LE(bottom, top) << "vertex " << i;
+        EXPECT_NEAR(bottom, std::min(a, b), 1e-6) << "vertex " << i;
+        EXPECT_NEAR(top, std::max(a, b), 1e-6) << "vertex " << i;
+        EXPECT_EQ(bottom == top, a == b) << "vertex " << i;
+        if (i + 1 < loop.size() && bottom == top) ++zero;
+    }
+    return zero;
+}
+
+constexpr RegionShape k_all_shapes[] = {RegionShape::k_circle, RegionShape::k_wall,
+                                        RegionShape::k_polygon};
+constexpr RegionSign k_both_signs[] = {RegionSign::k_void, RegionSign::k_solid};
+
+TEST(RegionBoundaryLoopZeroSpan, ZeroAtSomeVerticesKeepsTheLoopForEveryShapeAndSign) {
+    for (RegionShape const shape : k_all_shapes) {
+        for (RegionSign const sign : k_both_signs) {
+            GameMap map = pinchedGapMap();
+            Region const r = gapRegion(&map, shape, sign, Coverage::k_some_zero);
+            std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, 500.0);
+            SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape) << " sign "
+                                            << static_cast<int>(sign));
+            ASSERT_FALSE(loop.empty());
+            std::size_t const zero = expectGapLoopFollowsLayers(map, r, loop);
+            EXPECT_GT(zero, 0u);
+            EXPECT_LT(zero, loop.size() - 1);
+        }
+    }
+}
+
+TEST(RegionBoundaryLoopZeroSpan, ZeroAtAllVerticesKeepsTheLoopForEveryShapeAndSign) {
+    for (RegionShape const shape : k_all_shapes) {
+        for (RegionSign const sign : k_both_signs) {
+            GameMap map = pinchedGapMap();
+            Region const r = gapRegion(&map, shape, sign, Coverage::k_all_zero);
+            std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, 500.0);
+            SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape) << " sign "
+                                            << static_cast<int>(sign));
+            ASSERT_FALSE(loop.empty());
+            EXPECT_EQ(expectGapLoopFollowsLayers(map, r, loop), loop.size() - 1);
+        }
+    }
+}
+
+TEST(RegionBoundaryLoopZeroSpan, PositiveEverywhereFollowsBothLayersForEveryShape) {
+    for (RegionShape const shape : k_all_shapes) {
+        GameMap map = pinchedGapMap(1000.0);
+        Region const r = gapRegion(&map, shape, RegionSign::k_void, Coverage::k_some_zero);
+        std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, 500.0);
+        SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape));
+        ASSERT_FALSE(loop.empty());
+        EXPECT_EQ(expectGapLoopFollowsLayers(map, r, loop), 0u);
+    }
+}
+
+// Coincident layers against layers one millimetre apart at the same vertices: zero span in the
+// first, positive in the second, and the loop is the same size either way.
+TEST(RegionBoundaryLoopZeroSpan, CoincidentLayersAndLayersOneQuantumApartGiveSameSizeLoops) {
+    for (RegionShape const shape : k_all_shapes) {
+        GameMap coincident = pinchedGapMap(0.0);
+        GameMap apart = pinchedGapMap(1.0);
+        Region const rc = gapRegion(&coincident, shape, RegionSign::k_void, Coverage::k_all_zero);
+        Region const ra = gapRegion(&apart, shape, RegionSign::k_void, Coverage::k_all_zero);
+        std::vector<BoundaryLoopVertex> const lc = regionBoundaryLoop(coincident, rc, 500.0);
+        std::vector<BoundaryLoopVertex> const la = regionBoundaryLoop(apart, ra, 500.0);
+        SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape));
+        ASSERT_FALSE(lc.empty());
+        ASSERT_FALSE(la.empty());
+        EXPECT_EQ(lc.size(), la.size());
+        EXPECT_EQ(expectGapLoopFollowsLayers(coincident, rc, lc), lc.size() - 1);
+        EXPECT_EQ(expectGapLoopFollowsLayers(apart, ra, la), 0u);
+        for (BoundaryLoopVertex const& v : la) EXPECT_LT(v.z_bottom_mm, v.z_top_mm);
+    }
+}
+
+TEST(RegionBoundaryLoopEmpty, LayerAboveBaseMissing) {
+    GameMap map = pinchedGapMap(1000.0);
+    Region r = gapRegion(&map, RegionShape::k_circle, RegionSign::k_void, Coverage::k_some_zero);
+    r.base_layer = 1;  // base_layer + 1 == 2, beyond the last layer
+    EXPECT_TRUE(regionBoundaryLoop(map, r, 500.0).empty());
+}
+
+TEST(RegionBoundaryLoopEmpty, NonFiniteHeightUnderAVertex) {
+    GameMap map = pinchedGapMap(1000.0);
+    MapLayer& upper = map.layers[1];
+    for (std::uint32_t iy = 0; iy < upper.grid_height; ++iy) {
+        for (std::uint32_t ix = 6; ix < upper.grid_width; ++ix) {  // x >= 4000 mm
+            upper.heights_m[static_cast<std::size_t>(iy) * upper.grid_width + ix] =
+                std::numeric_limits<float>::quiet_NaN();
+        }
+    }
+    for (RegionShape const shape : k_all_shapes) {
+        Region const r = gapRegion(&map, shape, RegionSign::k_void, Coverage::k_all_zero);
+        EXPECT_TRUE(regionBoundaryLoop(map, r, 500.0).empty()) << static_cast<int>(shape);
+    }
+}
+
+TEST(RegionBoundaryLoopEmpty, ZSpanAndLayerOffsetWithEqualMinAndMax) {
+    GameMap map = pinchedGapMap(1000.0);
+    for (RegionExtent const extent : {RegionExtent::k_z_span, RegionExtent::k_layer_offset}) {
+        Region r =
+            gapRegion(&map, RegionShape::k_circle, RegionSign::k_solid, Coverage::k_some_zero);
+        r.extent = extent;
+        r.z_min_mm = 500.0;
+        r.z_max_mm = 500.0;
+        EXPECT_TRUE(regionBoundaryLoop(map, r, 500.0).empty()) << static_cast<int>(extent);
+        r.z_max_mm = 600.0;  // the same region with a real span is drawn
+        EXPECT_FALSE(regionBoundaryLoop(map, r, 500.0).empty()) << static_cast<int>(extent);
+    }
+}
+
+TEST(RegionBoundaryLoopEmpty, PolygonWithFewerThanThreePoints) {
+    GameMap map = pinchedGapMap(1000.0);
+    Region r = gapRegion(&map, RegionShape::k_polygon, RegionSign::k_void, Coverage::k_some_zero);
+    for (std::uint32_t count : {0u, 1u, 2u}) {
+        r.point_count = count;
+        EXPECT_TRUE(regionBoundaryLoop(map, r, 500.0).empty()) << count;
+    }
+}
+
+void expectSameIntervals(std::vector<SolidInterval> const& a, std::vector<SolidInterval> const& b) {
+    ASSERT_EQ(a.size(), b.size());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        using Bound = std::optional<IntervalBound>;
+        for (auto const& [x, y] : {std::pair<Bound, Bound>{a[i].lower, b[i].lower},
+                                   std::pair<Bound, Bound>{a[i].upper, b[i].upper}}) {
+            ASSERT_EQ(x.has_value(), y.has_value()) << i;
+            if (!x) continue;
+            EXPECT_EQ(x->height_mm, y->height_mm) << i;
+            EXPECT_EQ(x->face, y->face) << i;
+        }
+    }
+}
+
+// A void k_layer_gap region has no effect on solidIntervals where its span is zero.
+TEST(RegionBoundaryLoopZeroSpan, SolidIntervalsIgnoreTheRegionWhereItsSpanIsZero) {
+    GameMap without = pinchedGapMap();
+    buildRegionIndex(&without);
+    GameMap with = pinchedGapMap();
+    with.regions.push_back(
+        gapRegion(&with, RegionShape::k_circle, RegionSign::k_void, Coverage::k_some_zero));
+    buildRegionIndex(&with);
+    for (double const x : {500.0, 1000.0, 2000.0}) {
+        for (double const y : {-1000.0, 0.0, 1000.0}) {
+            ASSERT_TRUE(pointInRegionFootprint(with, with.regions[0], x, y));
+            SCOPED_TRACE(testing::Message() << x << "," << y);
+            expectSameIntervals(solidIntervals(with, x * mm, y * mm),
+                                solidIntervals(without, x * mm, y * mm));
+        }
     }
 }
 

@@ -991,6 +991,19 @@ cc_library(
     deps = ["//src/unbound/world"],
 )
 
+cc_test(
+    name = "region_wall_faces_test",
+    srcs = ["region_wall_faces_test.cc"],
+    deps = [
+        ":region_wall_faces",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Styled region walls in the StructureVertex layout, one batch per styled region.
 cc_library(
     name = "styled_region_wall_mesh",
@@ -1015,6 +1028,22 @@ cc_test(
         "//src/unbound/world",
         "//unbound/common:units",
         "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Region walls and terrain carving on the real compiled rabbit_hole map, whose trenches have
+# zero-span boundary vertices at their mouths.
+cc_test(
+    name = "region_wall_rabbit_hole_test",
+    srcs = ["region_wall_rabbit_hole_test.cc"],
+    data = ["//maps:rabbit_hole_fpsmap"],
+    deps = [
+        ":structure_mesh",
+        ":styled_region_wall_mesh",
+        ":terrain_mesh",
+        "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
