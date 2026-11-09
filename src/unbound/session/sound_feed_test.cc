@@ -312,8 +312,6 @@ TEST(AuthoritativeEventSoundsTest, ABoomBlasterShotIsOneFireCue) {
     EXPECT_EQ(pistol, 2);
 }
 
-// ---- ShotCueFilter ----------------------------------------------------------------------
-
 TEST(AuthoritativeEventSoundsTest, ABlockComesAfterTheFire) {
     std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
                                           agentWith(2, WeaponType::k_none)};
@@ -399,6 +397,8 @@ TEST(BucklerBlockSoundsTest, AWielderMissingFromTheAgentsHasZeroVelocity) {
     EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{4});
     expectVecEq(out[0].source_velocity, k_zero);
 }
+
+// ---- ShotCueFilter ----------------------------------------------------------------------
 
 TEST(ShotCueFilterTest, AdmitsOneCuePerOwnerAndTickForShockwaveWeaponsOnly) {
     ShotCueFilter filter;
