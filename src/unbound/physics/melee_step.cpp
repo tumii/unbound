@@ -110,4 +110,15 @@ MeleeTick takeMelee(PlayerState const& prev, PlayerInputState const& input, bool
     return melee;
 }
 
+MeleeTick bucklerAfterShot(MeleeTick const& melee, weapon::WeaponType melee_weapon,
+                           bool shot_or_throw) {
+    if (melee_weapon != weapon::WeaponType::k_buckler || !melee.deployed || !shot_or_throw) {
+        return melee;
+    }
+    MeleeTick out = melee;
+    out.deployed = false;
+    out.cooldown = std::max(melee.cooldown, meleeCooldown(weapon::WeaponType::k_buckler));
+    return out;
+}
+
 }  // namespace unbound
