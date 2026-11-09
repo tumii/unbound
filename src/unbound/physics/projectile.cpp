@@ -454,9 +454,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // only ever run on a column the round fits as well as it did at tick start.
     if (start_contact.face.has_value() && start_contact.face->origin == FaceOrigin::k_layer) {
         MilliMeterF64 const body_height = radius * 2.0;
-        PinchClip const clip = clipPinch(
-            pinchDepth(map, start_contact.face->index, prev_pos.x, prev_pos.y, body_height),
-            pinchDepth(map, start_contact.face->index, new_pos.x, new_pos.y, body_height));
+        PinchClip const clip = clipPinch(pinchDepth(map, start_contact.face->index, prev_pos.x,
+                                                    prev_pos.y, body_height, prev_pos.z - radius),
+                                         pinchDepth(map, start_contact.face->index, new_pos.x,
+                                                    new_pos.y, body_height, prev_pos.z - radius));
         if (clip.blocked) {
             Length const lateral_x = new_pos.x - prev_pos.x;
             Length const lateral_y = new_pos.y - prev_pos.y;
