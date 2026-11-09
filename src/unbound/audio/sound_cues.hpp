@@ -53,6 +53,12 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///     k_hit_confirmed nominal_hz; at least one layer with delay_ms == 0 and at least one with
 ///     delay_ms > 0 whose start_hz is above every delay-0 layer's start_hz (a rising two-note);
 ///     recipeDurationNs <= 500 ms.
+///   - k_buckler_block: fixed (weapon, intensity and origin ignored); differs from every other
+///     kind's recipe; at least one layer with end_hz < start_hz (falling);
+///     recipeDurationNs <= 400 ms.
+///   - k_hit_blocked: differs from k_hit_local, k_hit_confirmed, k_hit_midair and k_kill;
+///     nominal_hz = 0.5 x the k_hit_confirmed nominal_hz; recipeDurationNs below
+///     k_hit_confirmed's.
 ///   - k_death: differs from every other kind's recipe; every layer's end_hz <= its start_hz and
 ///     at least one layer's end_hz < its start_hz (falling).
 ///   origin k_remote on k_fire, k_explosion, k_melee_swing, k_bounce: nominal_hz and gain strictly
@@ -68,17 +74,17 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 [[nodiscard]] std::int64_t cueDurationNs(SoundEvent const& event);
 
 /// \brief Whether `event` is placed in the world.
-/// \detail false for k_hit_local, k_hit_confirmed, k_hit_midair, k_hurt, k_crash, k_flag_grab,
-///   k_flag_drop, k_flag_capture and k_kill; false for k_fire, k_melee_swing and k_death whose
-///   source_id is set and equals `listener_agent`; false for k_death without a source_id; true
-///   otherwise (origin plays no part). k_voice_line: true exactly when voice_placement is
-///   k_positional, source_id is set and source_id != listener_agent. Pure.
+/// \detail false for k_hit_local, k_hit_confirmed, k_hit_midair, k_hit_blocked, k_hurt, k_crash,
+///   k_flag_grab, k_flag_drop, k_flag_capture and k_kill; false for k_fire, k_melee_swing,
+///   k_buckler_block and k_death whose source_id is set and equals `listener_agent`; false for
+///   k_death without a source_id; true otherwise (origin plays no part). k_voice_line: true exactly
+///   when voice_placement is k_positional, source_id is set and source_id != listener_agent. Pure.
 [[nodiscard]] bool isPositional(SoundEvent const& event,
                                 std::optional<std::uint64_t> listener_agent);
 
-/// \brief k_bounce, k_melee_swing -> k_impact; k_fire -> k_fire; k_explosion -> k_explosion;
-///   mine cues, k_death -> k_alert; hit duo, k_hit_midair, k_hurt, k_crash, k_kill -> k_feedback;
-///   flag cues, k_voice_line -> k_announcer.
+/// \brief k_bounce, k_melee_swing, k_buckler_block -> k_impact; k_fire -> k_fire; k_explosion ->
+///   k_explosion; mine cues, k_death -> k_alert; hit duo, k_hit_midair, k_hit_blocked, k_hurt,
+///   k_crash, k_kill -> k_feedback; flag cues, k_voice_line -> k_announcer.
 [[nodiscard]] VoiceClass voiceClass(SoundKind kind);
 
 /// \brief Whether rounds of `weapon` have a fly-by loop: true when weapon::projectile(weapon) is
