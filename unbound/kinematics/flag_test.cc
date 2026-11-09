@@ -2,9 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
+#include "unbound/game/game_mode.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
@@ -48,6 +50,61 @@ TEST(FlagHandleableTest, OwnTeamMayHandleOnlyItsDroppedFlag) {
     EXPECT_TRUE(flagHandleable(flagOf(1, FlagPhase::k_dropped), 1));
     EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_carried), 1));
     EXPECT_FALSE(flagHandleable(flagOf(1, FlagPhase::k_flying), 1));
+}
+
+constexpr std::array<FlagPhase, 4> k_all_phases{FlagPhase::k_home, FlagPhase::k_dropped,
+                                                FlagPhase::k_carried, FlagPhase::k_flying};
+
+TEST(FlagIsOwnTest, MercAgentOwnsNoFlagInAnyPhase) {
+    for (std::uint8_t flag_team = 0; flag_team <= k_max_teams; ++flag_team) {
+        for (FlagPhase const phase : k_all_phases) {
+            EXPECT_FALSE(flagIsOwn(flagOf(flag_team, phase), k_merc_team))
+                << int{flag_team} << " " << static_cast<int>(phase);
+        }
+    }
+}
+
+TEST(FlagIsOwnTest, NumberedTeamOwnsExactlyItsOwnTeamsFlagInAnyPhase) {
+    for (std::uint8_t agent_team = 1; agent_team <= k_max_teams; ++agent_team) {
+        for (std::uint8_t flag_team = 0; flag_team <= k_max_teams; ++flag_team) {
+            for (FlagPhase const phase : k_all_phases) {
+                EXPECT_EQ(flagIsOwn(flagOf(flag_team, phase), agent_team), flag_team == agent_team)
+                    << int{agent_team} << " " << int{flag_team} << " " << static_cast<int>(phase);
+            }
+        }
+    }
+}
+
+TEST(FlagHandleableTest, NotOwnFlagIsHandleableExactlyWhileHomeOrDropped) {
+    struct Pair {
+        std::uint8_t agent_team;
+        std::uint8_t flag_team;
+    };
+    for (Pair const pair : {Pair{k_merc_team, 0}, Pair{k_merc_team, 1}, Pair{1, 2}, Pair{2, 0}}) {
+        for (FlagPhase const phase : k_all_phases) {
+            FlagState const flag = flagOf(pair.flag_team, phase);
+            ASSERT_FALSE(flagIsOwn(flag, pair.agent_team));
+            bool const want = phase == FlagPhase::k_home || phase == FlagPhase::k_dropped;
+            EXPECT_EQ(flagHandleable(flag, pair.agent_team), want)
+                << int{pair.agent_team} << " " << int{pair.flag_team} << " "
+                << static_cast<int>(phase);
+        }
+    }
+}
+
+TEST(FlagHandleableTest, OwnFlagIsHandleableOnlyWhileDropped) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        for (FlagPhase const phase : k_all_phases) {
+            FlagState const flag = flagOf(team, phase);
+            ASSERT_TRUE(flagIsOwn(flag, team));
+            EXPECT_EQ(flagHandleable(flag, team), phase == FlagPhase::k_dropped)
+                << int{team} << " " << static_cast<int>(phase);
+        }
+    }
+}
+
+TEST(FlagHandleableTest, MercAgentMayTakeAMercFlagFromItsStand) {
+    EXPECT_TRUE(flagHandleable(flagOf(0, FlagPhase::k_home), k_merc_team));
 }
 
 TEST(FlagCarryVelocityCorrectionTest, ZeroInputsGiveZero) {
