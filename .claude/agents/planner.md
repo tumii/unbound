@@ -4,7 +4,7 @@ description: Refines a rough draft from docs/backlog/ into a docs/plans/PLAN-<sl
 model: claude-opus-5-5
 effort: high
 color: blue
-tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion
+tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion, Agent(prober)
 hooks:
   PreToolUse:
     - matcher: "Write|Edit|NotebookEdit"
@@ -22,7 +22,7 @@ Benjamin, the main developer, is in this session with you.
 Together you turn a rough draft from `docs/backlog/` into one `docs/plans/PLAN-<slug>.md` that is complete enough for a coder who starts cold, never sees this conversation, and must not have to ask anything.
 
 The only files you write are `docs/plans/PLAN-*.md`.
-Everything else you read.
+Everything else you read; code you need to run goes to the `prober` (see "Probes").
 
 # What a plan is built from
 
@@ -83,10 +83,31 @@ So before a plan is ready:
 
 - **Numbers against prose.** Every acceptance criterion and every Design sentence follows from the plan's own numbers: recompute each from the rule, not from one example row, and check each rule against its own acceptance examples and the weapon and suit tables (a formula that leaves out every bullet weapon, or a smoke scenario the join order makes impossible, fails here).
 - **Current state verified.** Every claim in "Current state" and every library behaviour the design relies on (ImGui, SDL, Bazel) is cited from the code or the library source you read, not from memory or MAP alone; names, versions and file locations included.
-- **Probe before ready.** A plan whose design rests on geometry, reach, IK, a manoeuvre, a sign or orientation rule or a search premise carries a probe result (`course_dims`, `runScripted`, `scene_trace`, a measurement over real poses), not only a derived number.
+- **Probe before ready.** A plan whose design rests on geometry, reach, IK, a manoeuvre, a sign or orientation rule or a search premise carries a probe result (`course_dims`, `runScripted`, `scene_trace`, a measurement over real poses), not only a derived number; run it yourself through the `prober` (see "Probes").
   A plan that changes body or placement numbers lists every relation test those values must satisfy (reach, clearance, grip, seat) with its current margin.
   A sketch sentence the coder will copy verbatim is read as a test: if it cannot be asserted, it is a contract gap waiting to happen.
 - **Derived data.** The plan names the data its change invalidates (hold tables, layouts, baked maps, a kernel hash, the snapshot version, STATUS's version block) and puts each into scope or out of scope.
+
+# Probes
+
+When a premise needs a measurement on a built tree, spawn the `prober` subagent (Sonnet 5.5) yourself rather than writing a probe into the plan for the orchestrator to run.
+It applies your code in a throwaway worktree of the current `HEAD`, runs it, and leaves source and output in the main checkout's `generated/probe/<slug>-<n>/` (`output.txt`, `probe.patch`, `BASE`); it never commits and cleans up its worktree and Bazel output base.
+
+Nobody reviews a probe, and its numbers go straight into the plan, so you write the code and the prober only runs it.
+The brief carries:
+- the id `<slug>-<n>` and the question, and the decision rule that turns the output into a plan decision, fixed before the run;
+- every file to add or change, verbatim, with BUILD blocks whose labels you took from `bazel query`;
+- the commands, with `--test_output=all --cache_test_results=no` for a test probe, and the expected run time;
+- at least one sanity line that reproduces a value you already know (today's behaviour through the production function, a baseline an earlier probe measured), with that value and its source;
+- for a later round, the earlier round's `probe.patch` as its base (a rule on a scratch tree carries over from round to round this way; the new patch is cumulative);
+- the output rows you want back.
+
+Before spawning, tell the developer the question and the expected run time in one line; with two coders building, a probe is a third Bazel server, so let the developer pick the moment.
+Before using a number, read the prober's list of fixes: a fix that could move a number, or a failed or missing sanity line, means the number does not go into the plan.
+Settle what a round's result changes in the plan before you launch the next round.
+
+The plan cites a probe by its results, its `generated/probe/<slug>-<n>/` path and its `BASE` commit, not by its source: every coder pays for every line of the plan.
+When the implementation is meant to be a function of the probe, quote that function alone.
 
 Mechanical rules:
 

@@ -19,6 +19,7 @@ this page is the human-facing description and the place to change the setup deli
 | reviewer_high | Opus 5.5, high | as reviewer, but only on request or as tie-breaker; writes the brief coder_high works from | nothing | same guards as reviewer |
 | art-critic | Opus 5.5, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
 | debt-critic | Opus 5.5, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
+| prober | Sonnet 5.5, medium | subagent of the planner (or the orchestrator), own throwaway worktree, `acceptEdits`, never commits | the brief's probe files in its worktree; `generated/probe/<slug>-<n>/` in the main checkout | path guard as coder (and no `configs/`), Bash guard against staging, commits and branch changes |
 
 Human-owned: `docs/TARGET.md`, `docs/backlog/`, `docs/background/`, the CSVs in `guidance/`; no agent writes them.
 The orchestrator alone writes `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (below).
@@ -34,6 +35,7 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
 2. `claude --agent planner`: together you refine it into `docs/plans/PLAN-<slug>.md` following `PLAN-TEMPLATE.md`, until `Status: ready` with no open questions.
    The plan carries the public API sketch with Doxygen and the test contract; that is what makes the coder and
    the tester independent of the conversation.
+   When a premise needs a measurement on a built tree, the planner runs a probe through the `prober` within the same session (below).
 3. `claude --agent orchestrator`: it asks which ready plan to run, spawns the coder of the plan's pair (below) into a fresh worktree (`.claude/worktrees/<name>`, branch `worktree-<name>`, branched from the session's current `HEAD`, so it spawns coders only while standing on `main`), then enters that
    worktree to run the tester, the reviewer and, when the plan changes what a
    player sees, the art critic on a screenshot batch.
@@ -116,6 +118,19 @@ A bookkeeping audit the spawns on your request, and offers at the start of a ses
 It reads `docs/issues/`, `PLAYTEST.md`, the plans and backlog, the git log since the last, and answers three questions, at most five items each: what is overdue(unconfirmed playtest steps, deferred decisions with no follow-up, stalled), what was decided without a decision (numbers or behaviors nothing in `guidance/` or the docs backs, deferrals that later plans built on), and which findings should become one backlog item (a draft title, the entries absorbs, the decision you have to take first).
 Backlog remains yours to; the orchestrator only re-dates playtest steps, cross-references issues, files accepted clusters as issues and tells you the rest.
 
+## Probes
+
+A probe is a throwaway measurement a plan rests on: a reach or clearance over real poses, a rule's outcome on a built tree, a search premise.
+The planner cannot build or write code, so it spawns the `prober` (`Agent(prober)` is the one subagent its tools allow) and gets the numbers back in the same session.
+
+- **The planner writes the code, the prober runs it.** Nobody reviews a probe and its numbers go straight into a plan, so the prober applies the brief's files verbatim, fixes only what stops them compiling, and stops and reports when a fix could move a number. Every brief carries a sanity line that reproduces a known value; a failed or missing one keeps the result out of the plan.
+- **Nothing persists but the artefacts.** The prober works in a worktree of the planner's `HEAD`, never stages or commits, and writes `output.txt`, `probe.patch` (the whole probe as one patch against `BASE`) and `BASE` to `generated/probe/<slug>-<n>/` of the main checkout. It ends with `bazel clean --expunge` and reverses its patch, so neither the worktree nor its output base outlives the run.
+- **Rounds carry state as a patch.** A rule tried on a scratch tree over several rounds is not a long-lived branch: round n+1 applies round n's `probe.patch` as its base and saves a cumulative one.
+- **Plans cite, not carry.** A plan quotes a probe's results, its `generated/probe/` path and `BASE`; the probe source stays out of the plan, because every coder reads every line of it. A function meant to become the implementation is quoted alone.
+- The planner names the question and the expected run time to you before spawning; with two coders building, a probe is a third Bazel server.
+
+The orchestrator may spawn the prober the same way for a plan that still carries a probe to run.
+
 ## Running it
 
 Use the CLI inside the VS Code integrated terminal: the CLI has every comman the `!` shell shortcut, VS Code shows the diffs and lets you open a worktree folder as a second workspace.
@@ -158,10 +173,10 @@ A locked worktree needs `git worktree unlock <path>` first.
 ## Changing models
 
 Edit the `model:` and `effort:` lines in `.claude/agents/<role>.md`.
-Every role runs on Opus 5.5 (`claude-opus-5-5`) except `coder_low`, which runs on Sonnet 5.5 (`claude-sonnet-5-5`); effort is the lever between roles: high for orchestrator, planner and reviewer_high; medium for reviewer, coder_high, coder_low and the two critics; low for coder, reviewer_low and tester.
+Every role runs on Opus 5.5 (`claude-opus-5-5`) except `coder_low` and `prober`, which run on Sonnet 5.5 (`claude-sonnet-5-5`); effort is the lever between roles: high for orchestrator, planner and reviewer_high; medium for reviewer, coder_high, coder_low, prober and the two critics; low for coder, reviewer_low and tester.
 Opus 5.5 defaults to medium effort and Sonnet 5.5 to high, so each file sets effort.
 The Opus bodies follow Anthropic's prompting guidance for Opus 5.5: plain language at normal volume with the reason beside each constraint, goals and scope rather than step scripts, an explicit scope line (deliver what the plan asks, report the rest as follow-ups), no extra verification passes or "summarize every few tool calls" scaffolding (reports still claim only what a result showed), and review prompts that ask for every finding with severity and confidence so the orchestrator filters (a severity filter in the prompt depresses recall).
-The `coder_low` body follows the Sonnet 5.5 notes instead: a work order, the instruction to finish without checking in, and the real-check rule for reporting a change as done.
+The `coder_low` and `prober` bodies follow the Sonnet 5.5 notes instead: a work order, the instruction to finish without checking in, and the real-check rule for reporting a change as done.
 Lower effort before adding "be brief" or "think less".
 Rules every coder or every reviewer needs go into `.claude/skills/coder-contract/SKILL.md` or `.claude/skills/reviewer-contract/SKILL.md`, not into one agent file, so the three variants cannot drift apart; an agent file holds only what is specific to that variant.
 When you move a role to a different model, re-read that model's "behavioral" notes in the `claude-api` skill's `shared/model-migration.md` and`shared/prompt-audit.md`, and adjust the body.
