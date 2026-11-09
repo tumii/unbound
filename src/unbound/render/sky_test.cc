@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/structure/layer_style.hpp"
 
@@ -23,11 +25,57 @@ TEST(SkyTest, AMapWithASkyColourIsClearedToIt) {
     EXPECT_FLOAT_EQ(clear.a, sky.a);
 }
 
-TEST(SkyTest, AMapWithASkyColourDrawsNoStarsOrSkybox) {
-    EXPECT_FALSE(drawsStars(withSky(LayerRgba{0.1f, 0.1f, 0.1f, 1.0f})));
+GameMap withStars(bool stars) {
+    GameMap map;
+    map.skybox.stars = stars;
+    return map;
 }
 
-TEST(SkyTest, AMapWithoutASkyColourDrawsStarsAndSkybox) { EXPECT_TRUE(drawsStars(GameMap{})); }
+GameMap withSkyAndStars(bool stars) {
+    GameMap map = withSky(LayerRgba{0.1f, 0.1f, 0.1f, 1.0f});
+    map.skybox.stars = stars;
+    return map;
+}
+
+TEST(SkyTest, AMapWithASkyColourDrawsNoStarsOrSkyboxEvenWithStarsOn) {
+    GameMap const map = withSkyAndStars(true);
+    EXPECT_FALSE(drawsStars(map));
+    EXPECT_FALSE(drawsSkybox(map));
+}
+
+TEST(SkyTest, AMapWithASkyColourAndStarsOffDrawsNoStarsOrSkybox) {
+    GameMap const map = withSkyAndStars(false);
+    EXPECT_FALSE(drawsStars(map));
+    EXPECT_FALSE(drawsSkybox(map));
+}
+
+TEST(SkyTest, AMapWithoutASkyColourDrawsStarsAndSkybox) {
+    GameMap const map = withStars(true);
+    EXPECT_TRUE(drawsStars(map));
+    EXPECT_TRUE(drawsSkybox(map));
+}
+
+TEST(SkyTest, AMapWithStarsOffDrawsTheSkyboxButNoStars) {
+    GameMap const map = withStars(false);
+    EXPECT_FALSE(drawsStars(map));
+    EXPECT_TRUE(drawsSkybox(map));
+}
+
+TEST(SkyTest, ADefaultMapDrawsStars) { EXPECT_TRUE(drawsStars(GameMap{})); }
+
+TEST(SkyTest, DrawsStarsDoesNotDependOnFaceSize) {
+    GameMap without = withStars(true);
+    without.skybox.face_size = 0;
+    GameMap with = withStars(true);
+    with.skybox.face_size = 4;
+    with.skybox.rgba.assign(6u * 4u * 4u * 4u, 128);
+    EXPECT_TRUE(drawsStars(without));
+    EXPECT_TRUE(drawsStars(with));
+    without.skybox.stars = false;
+    with.skybox.stars = false;
+    EXPECT_FALSE(drawsStars(without));
+    EXPECT_FALSE(drawsStars(with));
+}
 
 // Without a sky colour the clear colour is one fixed default, whatever else the map carries.
 TEST(SkyTest, AMapWithoutASkyColourKeepsOneDefaultClearColour) {
