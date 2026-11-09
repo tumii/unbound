@@ -1421,20 +1421,75 @@ std::vector<SpawnZone> placeSpawnZones(ManifestSpec const& spec, MirrorAxes cons
 // magnitude deeper.
 constexpr double k_layer_cross_slack_m = 1e-4;
 
+/// \brief Whether grid sample (ix, iy) carries meaning for the bounded pair opened by
+///   `ceiling_layer`: some lattice vertex in its 3x3 neighbourhood lists a solid layer-gap region
+///   with that base layer in the per-cell region index.
+/// \pre buildRegionIndex has run on `map`.
+bool pairSampleMatters(GameMap const& map, std::size_t ceiling_layer, std::uint32_t ix,
+                       std::uint32_t iy) {
+    MapLayer const& grid = map.layers[0];
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            std::int64_t const nx = static_cast<std::int64_t>(ix) + dx;
+            std::int64_t const ny = static_cast<std::int64_t>(iy) + dy;
+            if (nx < 0 || ny < 0 || nx >= grid.grid_width || ny >= grid.grid_height) continue;
+            std::size_t const cell =
+                static_cast<std::size_t>(ny) * grid.grid_width + static_cast<std::size_t>(nx);
+            if (map.region_index_offsets.size() <= cell + 1) continue;
+            for (std::uint32_t index = map.region_index_offsets[cell];
+                 index < map.region_index_offsets[cell + 1]; ++index) {
+                Region const& r = map.regions[map.region_index_ids[index]];
+                if (r.sign == RegionSign::k_solid && r.extent == RegionExtent::k_layer_gap &&
+                    r.base_layer == ceiling_layer) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+/// \brief Fails when a present layer lies more than k_layer_cross_slack_m under the present
+///   layer below it at some sample.
+/// \detail Present at a sample: layer 0, then each odd layer with the layer above it (a trailing
+///   ceiling alone), except a bounded pair whose sample does not matter (pairSampleMatters).
+///   Every sample of a cell a footprint touches matters to its pair, so a footprint never rests on
+///   inverted samples, whose wall would have no solid behind it. Non-finite samples are skipped.
+///   Layers of differing grid size are left to the dimension check.
+/// \pre buildRegionIndex has run on `map`.
 void validateLayerOrder(GameMap const& map) {
-    for (std::size_t li = 1; li < map.layers.size(); ++li) {
-        MapLayer const& below = map.layers[li - 1];
-        MapLayer const& layer = map.layers[li];
-        if (layer.grid_width != below.grid_width) continue;  // dimensions fail earlier
-        for (std::size_t i = 0; i < layer.heights_m.size() && i < below.heights_m.size(); ++i) {
-            float const lower = below.heights_m[i];
-            float const upper = layer.heights_m[i];
-            if (!std::isfinite(lower) || !std::isfinite(upper)) continue;  // a hole is no face
+    std::size_t const n = map.layers.size();
+    if (n < 2) return;
+    MapLayer const& grid = map.layers[0];
+    for (std::size_t li = 1; li < n; ++li) {
+        if (map.layers[li].grid_width != grid.grid_width ||
+            map.layers[li].heights_m.size() != grid.heights_m.size()) {
+            return;
+        }
+    }
+    std::vector<std::size_t> present;
+    for (std::size_t i = 0; i < grid.heights_m.size(); ++i) {
+        std::uint32_t const ix = static_cast<std::uint32_t>(i % grid.grid_width);
+        std::uint32_t const iy = static_cast<std::uint32_t>(i / grid.grid_width);
+        present.clear();
+        present.push_back(0);
+        for (std::size_t li = 1; li < n; li += 2) {
+            bool const paired = li + 1 < n;
+            if (paired && map.layers[li].pair_bounded && !pairSampleMatters(map, li, ix, iy)) {
+                continue;
+            }
+            present.push_back(li);
+            if (paired) present.push_back(li + 1);
+        }
+        for (std::size_t k = 1; k < present.size(); ++k) {
+            float const lower = map.layers[present[k - 1]].heights_m[i];
+            float const upper = map.layers[present[k]].heights_m[i];
+            if (!std::isfinite(lower) || !std::isfinite(upper)) continue;
             if (upper >= lower - k_layer_cross_slack_m) continue;
-            fail("bake: layer " + std::to_string(li) + " dips below layer " +
-                 std::to_string(li - 1) + " at pixel (" + std::to_string(i % layer.grid_width) +
-                 ", " + std::to_string(i / layer.grid_width) + "): " + std::to_string(upper) +
-                 " m under " + std::to_string(lower) + " m");
+            fail("bake: layer " + std::to_string(present[k]) + " dips below layer " +
+                 std::to_string(present[k - 1]) + " at pixel (" + std::to_string(ix) + ", " +
+                 std::to_string(iy) + "): " + std::to_string(upper) + " m under " +
+                 std::to_string(lower) + " m");
         }
     }
 }
@@ -2137,6 +2192,10 @@ ManifestSpec parseManifest(std::string const& json_text) {
         src.z_step_mm = readNumber(requireMember(l, "z_step_mm", "layer"), "layer.z_step_mm");
         if (src.z_step_mm <= 0.0) fail("layer.z_step_mm must be > 0");
         src.style = parseLayerStyle(l);
+        src.bounded = optBool(l, "bounded", false, "layer.bounded");
+        if (src.bounded && spec.layers.size() % 2 == 0) {
+            fail("layer.bounded: only a ceiling layer (odd index) can be bounded");
+        }
         spec.layers.push_back(std::move(src));
     }
 
@@ -2736,6 +2795,11 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         layer.normals_xyz_m.resize(heights_mm.size() * 3);
         layer.kinds = final_kinds;
         layer.style = src.style;
+        layer.pair_bounded = src.bounded;
+        if (src.bounded && (li % 2 == 0 || li + 1 >= images.size())) {
+            fail("bake: layer " + std::to_string(li) +
+                 " is bounded but is not a ceiling layer with a ground layer above it");
+        }
         for (std::uint32_t fy = 0; fy < fh; ++fy) {
             for (std::uint32_t fx = 0; fx < fw; ++fx) {
                 std::size_t const idx = static_cast<std::size_t>(fy) * fw + fx;
@@ -2768,13 +2832,27 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         map.layers.push_back(std::move(layer));
     }
 
-    validateLayerOrder(map);
     map.structures = placeStructures(map, spec, axes, warnings);
     markJoinedPipeEnds(&map.structures);
 
     map.region_points = spec.region_points;
     map.regions = placeRegions(spec, axes, &map.region_points, warnings);
     validateRegions(map, warnings);
+    for (std::size_t li = 1; li < map.layers.size(); li += 2) {
+        if (!map.layers[li].pair_bounded) continue;
+        bool has_footprint = false;
+        for (Region const& r : map.regions) {
+            has_footprint =
+                has_footprint || (r.sign == RegionSign::k_solid &&
+                                  r.extent == RegionExtent::k_layer_gap && r.base_layer == li);
+        }
+        if (!has_footprint) {
+            fail("bake: layer " + std::to_string(li) +
+                 " is bounded but no solid layer_gap region has base_layer " + std::to_string(li));
+        }
+    }
+    buildRegionIndex(&map);
+    validateLayerOrder(map);
     map.zones = spec.zones;
     map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
     map.objectives = spec.objectives;
@@ -2923,6 +3001,7 @@ std::string serializeManifest(ManifestSpec const& spec) {
         if (!l.kind_mask_path.empty()) lj["kind_mask"] = l.kind_mask_path;
         lj["z_zero_mm"] = static_cast<std::int64_t>(std::llround(l.z_zero_mm));
         lj["z_step_mm"] = static_cast<std::int64_t>(std::llround(l.z_step_mm));
+        if (l.bounded) lj["bounded"] = true;
         layerStyleToJson(l.style, &lj);
         layers.push_back(lj);
     }
@@ -3007,6 +3086,7 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
         src.z_zero_mm = q.z_zero_mm;
         src.z_step_mm = q.z_step_mm;
         src.style = layer.style;
+        src.bounded = layer.pair_bounded;
 
         // A hole round-trips via its own kind-mask PNG -- heights are total,
         // so there is no sentinel value to carry it.

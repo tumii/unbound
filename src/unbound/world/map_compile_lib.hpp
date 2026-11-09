@@ -49,6 +49,9 @@ struct LayerSource {
         kind_mask_path;  // optional per-cell hole mask (0 surface, nonzero hole); empty = none
     double z_zero_mm = 0.0;
     double z_step_mm = 1.0;
+    /// \brief The manifest's "bounded": this ceiling layer and the layer above it form a slab
+    ///   that exists only inside the pair's footprint regions (MapLayer::pair_bounded).
+    bool bounded = false;
     LayerStyle style;  // parsed from the layer's optional colour keys; bakeMap copies it verbatim
 };
 
@@ -262,6 +265,9 @@ struct LayerImage {
 /// [-180, 0] degrees (1e-9 rad slack) fails `structure: a bowl (bend_radius_mm 0) needs its
 /// cross-section on one side of its axis (sweep_start_deg to sweep_start_deg + sweep_deg within
 /// [0, 180] or [-180, 0])`. A bend accepts the common keys like every kind.
+/// A layer entry may carry `"bounded"` (boolean, default false; a non-boolean value fails like
+/// every other boolean key). It is accepted only on an odd layer index, else
+/// `layer.bounded: only a ceiling layer (odd index) can be bounded`.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -416,6 +422,22 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// `outline_color`) overlaid on top. Non-fatal authoring warnings ("map_compile: warning: ..."
 /// lines: a structure or circle region on a mirror seam, a void region entirely inside another
 /// of the same interval) are written to `warnings`, which defaults to std::cerr. No file I/O.
+/// Each layer's `pair_bounded` is its LayerSource::bounded. A bounded layer N must be a ceiling
+/// layer with a layer above (`bake: layer N is bounded but is not a ceiling layer with a ground
+/// layer above it`) and at least one region with sign k_solid, extent k_layer_gap and base_layer
+/// N must exist after mirror expansion (`bake: layer N is bounded but no solid layer_gap region
+/// has base_layer N`).
+/// Layer order. At every grid sample the layers present are compared bottom to top, each with
+/// the next present one; the upper may lie at most 1e-4 m under the lower, else
+/// `bake: layer U dips below layer L at pixel (x, y): ...` with U and L the two compared.
+/// Non-finite samples are skipped. Every layer is present at every sample, except the two layers
+/// of a bounded pair at a sample farther than two grid cells (in x or in y) from every footprint
+/// region of that pair, which are left out there; a sample within one cell of a footprint always
+/// counts, one between one and two cells away may or may not. Every sample of a cell a footprint
+/// touches counts, so inverted pair samples under a footprint fail the bake. So a bounded pair's
+/// samples are unconstrained far from its footprints, and the layers above and below it must be
+/// ordered against each other there. The check runs after regions are placed and validated, so a
+/// region error is reported before a layer-order error.
 /// \throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
@@ -560,7 +582,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   none of the three. Each `spec.zones[i]` emits its footprint keys, `"kind"`, `"name"`, and
 ///   `"owner"` only when non-zero, `"kind"` as `"capture"` or `"course"`, and `"z_span_mm"` `[min,
 ///   max]` only when set; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
-///   `"team"`, and every spawn zone emits `"z_span_mm"` only when set.
+///   `"team"`, and every spawn zone emits `"z_span_mm"` only when set. A layer whose
+///   LayerSource::bounded is set writes `"bounded": true` (after `"z_step_mm"`); an unbounded
+///   layer writes nothing for it.
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
@@ -592,7 +616,8 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// "show" for a weapon or suit, "prefix" for a weapon or suit name sign with non-empty text,
 /// "position_mm", "height_mm", "yaw_deg" when set (yaw_rad in
 /// degrees), "color" and "max_distance_mm"); re-baking the export gives back the same signs, the
-/// yaw within floating-point rounding of the degree conversion.
+/// yaw within floating-point rounding of the degree conversion. Each layer's `pair_bounded`
+/// becomes its entry's `bounded`.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 
