@@ -3096,6 +3096,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":camera3d",
+        ":sky",
         ":skybox_frag",
         ":skybox_vert",
         "//src/unbound/world",

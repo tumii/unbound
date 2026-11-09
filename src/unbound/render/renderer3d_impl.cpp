@@ -1823,7 +1823,7 @@ class Renderer3d final : public Renderer {
             render::skyClearColor(*m_map), render::glowStrength(s.glow_percent),
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
                 if (render::drawsSkybox(*m_map) && m_skybox) {
-                    m_skybox->render(cmd, pass, skybox_view, proj);
+                    m_skybox->render(cmd, pass, skybox_view, proj, render::sunDisc(*m_map));
                 }
                 if (render::drawsStars(*m_map)) {
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
