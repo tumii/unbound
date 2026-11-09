@@ -12,6 +12,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
+        "//unbound/game:speed_lance",
         "//unbound/kinematics:weapon",
         "//unbound/state:controls",
     ],
