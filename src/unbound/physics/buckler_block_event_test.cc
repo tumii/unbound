@@ -67,6 +67,8 @@ struct Scenario {
     std::int64_t apart_mm = 2500;
     double b_pitch_rad = 0.0;
     bool b_fires = true;
+    // B keeps the trigger held from the fire tick on (a stream).
+    bool b_holds_fire = false;
     int fire_tick = k_fire_after_setup;
     // An armed explosive mine owned by B appears touching A's front on the fire tick.
     bool mine = false;
@@ -197,7 +199,7 @@ Trace runOf(Scenario const& r) {
                     in.controls.aim_target = roundedMm(bucklerCentreMm(*a));
                 bool const fire = r.b_fires && i == r.fire_tick;
                 in.intents.fire_pressed = fire;
-                in.controls.fire_held = fire;
+                in.controls.fire_held = fire || (r.b_fires && r.b_holds_fire && i >= r.fire_tick);
             }
             input.agent_inputs.push_back(AgentInput(in));
         }
@@ -513,6 +515,132 @@ TEST(BucklerBlockEventSmokeTest, APistolRoundAtAFacingBucklerIsOneBlockEventAndA
               t.blocks.front().absorbed * k_per_hp);
     EXPECT_EQ(presentationOf(facing.presentation, k_a).last_buckler_block, t.now);
     EXPECT_FALSE(presentationOf(quiet.presentation, k_a).last_buckler_block.has_value());
+}
+
+// --- buckler_broke: the pool against the hit ---
+
+// The hitpoints one pistol round takes off a raised buckler with pool to spare.
+std::int32_t pistolAbsorbed() {
+    Trace const full = runOf({});
+    std::optional<std::size_t> const i = firstBlockTick(full);
+    EXPECT_TRUE(i.has_value());
+    if (!i.has_value()) return 0;
+    EXPECT_EQ(full.ticks[*i].blocks.size(), 1U);
+    EXPECT_FALSE(full.ticks[*i].blocks.front().dropped) << "test setup: a full pool holds";
+    return full.ticks[*i].blocks.front().absorbed;
+}
+
+// Whether any step of `run` gave A a sample with buckler_broke, and whether each sample's flag is
+// the OR of `dropped` over that step's events on A.
+bool brokeAndMatchesDropped(Trace const& run, std::string_view what) {
+    bool broke = false;
+    for (std::size_t i = 0; i < run.ticks.size(); ++i) {
+        Tick const& t = run.ticks[i];
+        if (!t.a_sample.has_value()) continue;
+        bool dropped = false;
+        for (BucklerBlockEvent const& e : t.blocks)
+            dropped = dropped || (e.target_agent == k_a && e.dropped);
+        EXPECT_EQ(t.a_sample->buckler_broke, dropped) << what << " tick " << i;
+        if (t.a_sample->buckler_broke) EXPECT_TRUE(t.a_sample->buckler_blocked) << what;
+        broke = broke || t.a_sample->buckler_broke;
+    }
+    return broke;
+}
+
+TEST(BucklerBrokeSampleTest, APoolAboveTheHitsCostDoesNotBreak) {
+    std::int32_t const d = pistolAbsorbed();
+    ASSERT_GT(d, 0);
+    // A second's passive drain of margin: the tick's own drain cannot bring the pool down to the
+    // hit's cost.
+    Trace const run = runOf({.a_energy = d * k_per_hp + k_buckler_drain_per_second});
+    ASSERT_TRUE(firstBlockTick(run).has_value());
+    EXPECT_FALSE(brokeAndMatchesDropped(run, "above"));
+}
+
+TEST(BucklerBrokeSampleTest, APoolExactlyTheHitsCostBreaks) {
+    std::int32_t const d = pistolAbsorbed();
+    ASSERT_GT(d, 0);
+    Trace const run = runOf({.a_energy = d * k_per_hp});
+    ASSERT_TRUE(firstBlockTick(run).has_value());
+    EXPECT_TRUE(brokeAndMatchesDropped(run, "exact"));
+}
+
+TEST(BucklerBrokeSampleTest, APoolOneBelowTheHitsCostBreaks) {
+    std::int32_t const d = pistolAbsorbed();
+    ASSERT_GT(d, 0);
+    Trace const run = runOf({.a_energy = d * k_per_hp - 1});
+    ASSERT_TRUE(firstBlockTick(run).has_value());
+    EXPECT_TRUE(brokeAndMatchesDropped(run, "one below"));
+}
+
+TEST(BucklerBrokeSampleTest, APoolOfOneDoesNotBreak) {
+    Trace const run = runOf({.a_energy = 1});
+    EXPECT_FALSE(brokeAndMatchesDropped(run, "pool of one"));
+}
+
+TEST(BucklerBrokeSampleTest, ADiscWhoseBlastBreaksAfterACoveredDirectHitBreaks) {
+    Trace const full = runOf(discDirect());
+    std::optional<std::size_t> const i = firstBlockTick(full);
+    ASSERT_TRUE(i.has_value());
+    ASSERT_EQ(full.ticks[*i].blocks.size(), 2U) << "test setup: direct hit then contact blast";
+    std::int32_t const direct = full.ticks[*i].blocks[0].absorbed;
+    ASSERT_GT(full.ticks[*i].blocks[1].absorbed, 1) << "test setup: the blast costs > 1 hitpoint";
+    Scenario s = discDirect();
+    s.a_energy = (direct + 1) * k_per_hp;  // covers the direct hit, not the blast
+    Trace const run = runOf(s);
+    std::optional<std::size_t> const j = firstBlockTick(run);
+    ASSERT_TRUE(j.has_value());
+    Tick const& t = run.ticks[*j];
+    ASSERT_EQ(t.blocks.size(), 2U);
+    EXPECT_FALSE(t.blocks[0].dropped) << "the direct hit is covered";
+    EXPECT_TRUE(t.blocks[1].dropped) << "the blast breaks it";
+    ASSERT_TRUE(t.a_sample.has_value());
+    EXPECT_TRUE(t.a_sample->buckler_broke);
+    EXPECT_TRUE(brokeAndMatchesDropped(run, "disc"));
+}
+
+TEST(BucklerBrokeSampleTest, AWielderKilledByTheBreakingHitHasNoSample) {
+    Scenario s = discDirect();
+    s.a_energy = 3 * k_per_hp;
+    s.a_fragile = true;
+    Trace const run = runOf(s);
+    std::optional<std::size_t> const i = firstBlockTick(run);
+    ASSERT_TRUE(i.has_value());
+    bool dropped = false;
+    for (BucklerBlockEvent const& e : run.ticks[*i].blocks) dropped = dropped || e.dropped;
+    ASSERT_TRUE(dropped) << "test setup: the hit breaks the buckler";
+    EXPECT_FALSE(run.ticks[*i].a_after.has_value()) << "test setup: the rest kills A";
+    EXPECT_FALSE(run.ticks[*i].a_sample.has_value());
+}
+
+// --- Smoke: a chaingun stream breaks a light wielder's buckler ---
+
+TEST(BucklerBrokeSmokeTest, AChaingunStreamBreaksALightBucklerAndTheFoldStampsThatTick) {
+    Trace const run = runOf({.a_suit = suit::SuitType::k_light,
+                             .b_weapon = WeaponType::k_chaingun_s,
+                             .b_holds_fire = true,
+                             .ticks = 600});
+    std::optional<std::size_t> brk;
+    for (std::size_t i = 0; i < run.ticks.size() && !brk; ++i)
+        for (BucklerBlockEvent const& e : run.ticks[i].blocks)
+            if (e.target_agent == k_a && e.dropped) brk = i;
+    ASSERT_TRUE(brk.has_value()) << "the stream breaks the buckler";
+    Tick const& t = run.ticks[*brk];
+    ASSERT_TRUE(t.a_sample.has_value()) << "test setup: A survives the break";
+    EXPECT_TRUE(t.a_sample->buckler_broke);
+    EXPECT_TRUE(t.a_sample->buckler_blocked);
+    for (std::size_t i = 0; i < *brk; ++i)
+        if (run.ticks[i].a_sample.has_value())
+            EXPECT_FALSE(run.ticks[i].a_sample->buckler_broke) << "tick " << i;
+    // Fold only up to the break so later blocks cannot move the stamp.
+    Scenario cut{.a_suit = suit::SuitType::k_light,
+                 .b_weapon = WeaponType::k_chaingun_s,
+                 .b_holds_fire = true,
+                 .ticks = static_cast<int>(*brk) + 1};
+    Trace const upto = runOf(cut);
+    EXPECT_EQ(presentationOf(upto.presentation, k_a).last_buckler_break, t.now);
+    EXPECT_FALSE(
+        presentationOf(runOf({.b_fires = false}).presentation, k_a).last_buckler_break.has_value());
 }
 
 }  // namespace
