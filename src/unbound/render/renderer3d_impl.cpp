@@ -680,9 +680,11 @@ class Renderer3d final : public Renderer {
         }
         if (s.show_hit_marker) {
             if (s.view_mode == ViewMode::k_side) {
-                render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale);
+                render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale,
+                                      render::hitMarkerColor(s.hit_marker_blocked));
             } else {
-                render::drawHitMarker(m_ui.width * 0.5f, m_ui.height * 0.5f);
+                render::drawHitMarker(m_ui.width * 0.5f, m_ui.height * 0.5f,
+                                      render::hitMarkerColor(s.hit_marker_blocked));
             }
         }
         if (s.show_scoreboard)

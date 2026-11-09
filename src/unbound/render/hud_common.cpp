@@ -16,10 +16,18 @@
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound::render {
 
-void drawHitMarker(float center_x, float center_y) {
+ImU32 hitMarkerColor(bool blocked) {
+    if (!blocked) return k_hitmarker_color;
+    Color const buckler = weapon::color(weapon::WeaponType::k_buckler);
+    return IM_COL32(buckler.r, buckler.g, buckler.b,
+                    (k_hitmarker_color >> IM_COL32_A_SHIFT) & 0xFF);
+}
+
+void drawHitMarker(float center_x, float center_y, ImU32 color) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     float const inner = k_hitmarker_gap_px;
     float const outer = k_hitmarker_gap_px + k_hitmarker_arm_px;
