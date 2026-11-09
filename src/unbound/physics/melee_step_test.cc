@@ -447,5 +447,84 @@ TEST(TakeMeleeBucklerTest, TheLanceAndTheSwordStillLockTheWeapons) {
     EXPECT_TRUE(run(withMelee(WeaponType::k_sword), meleePress()).tick.locks_weapons);
 }
 
+// --- bucklerAfterShot ---
+
+// A raised buckler mid-hold with every field set to something recognizable.
+MeleeTick raisedMelee(NanosecondI64 cooldown) {
+    MeleeTick m;
+    m.swing = 3 * k_tick;
+    m.cooldown = cooldown;
+    m.swing_yaw = 1234;
+    m.swing_pitch = -321;
+    m.swings = 1;
+    m.commits = true;
+    m.deployed = true;
+    m.deployed_at = tickFromNanos(k_now_ns - 7 * k_physics_tick_ns);
+    m.locks_weapons = true;
+    return m;
+}
+
+void expectSameExceptDeployAndCooldown(MeleeTick const& got, MeleeTick const& in) {
+    EXPECT_QUANTITY_EQ(got.swing, in.swing);
+    EXPECT_EQ(got.swing_yaw, in.swing_yaw);
+    EXPECT_EQ(got.swing_pitch, in.swing_pitch);
+    EXPECT_EQ(got.swings, in.swings);
+    EXPECT_EQ(got.commits, in.commits);
+    EXPECT_EQ(got.deployed_at, in.deployed_at);
+    EXPECT_EQ(got.locks_weapons, in.locks_weapons);
+}
+
+void expectSame(MeleeTick const& got, MeleeTick const& in) {
+    expectSameExceptDeployAndCooldown(got, in);
+    EXPECT_EQ(got.deployed, in.deployed);
+    EXPECT_QUANTITY_EQ(got.cooldown, in.cooldown);
+}
+
+TEST(BucklerAfterShotTest, AShotDropsARaisedBucklerAndRaisesTheCooldownToTheBucklers) {
+    NanosecondI64 const c = meleeCooldown(WeaponType::k_buckler);
+    ASSERT_GT(c, k_tick);
+    MeleeTick const in = raisedMelee(c - k_tick);
+    MeleeTick const out = bucklerAfterShot(in, WeaponType::k_buckler, true);
+    EXPECT_FALSE(out.deployed);
+    EXPECT_QUANTITY_EQ(out.cooldown, c);
+    expectSameExceptDeployAndCooldown(out, in);
+}
+
+TEST(BucklerAfterShotTest, AShotKeepsALongerCooldownThanTheBucklers) {
+    NanosecondI64 const above = meleeCooldown(WeaponType::k_buckler) + k_tick;
+    MeleeTick const in = raisedMelee(above);
+    MeleeTick const out = bucklerAfterShot(in, WeaponType::k_buckler, true);
+    EXPECT_FALSE(out.deployed);
+    EXPECT_QUANTITY_EQ(out.cooldown, above);
+    expectSameExceptDeployAndCooldown(out, in);
+}
+
+TEST(BucklerAfterShotTest, ARaisedBucklerWithoutAShotIsUnchanged) {
+    MeleeTick const in = raisedMelee(k_tick);
+    expectSame(bucklerAfterShot(in, WeaponType::k_buckler, false), in);
+}
+
+TEST(BucklerAfterShotTest, ALoweredBucklerIsUnchangedByAShotCooldownIncluded) {
+    MeleeTick in = raisedMelee(k_tick);
+    in.deployed = false;
+    expectSame(bucklerAfterShot(in, WeaponType::k_buckler, true), in);
+    in.cooldown = 0 * ns;
+    expectSame(bucklerAfterShot(in, WeaponType::k_buckler, true), in);
+}
+
+TEST(BucklerAfterShotTest, OtherMeleeWeaponsAreUnchangedByAShot) {
+    MeleeTick const lance = raisedMelee(k_tick);
+    expectSame(bucklerAfterShot(lance, WeaponType::k_speed_lance, true), lance);
+    MeleeTick sword = raisedMelee(k_tick);
+    sword.deployed = false;
+    expectSame(bucklerAfterShot(sword, WeaponType::k_sword, true), sword);
+    expectSame(bucklerAfterShot(raisedMelee(k_tick), WeaponType::k_sword, true),
+               raisedMelee(k_tick));
+    for (bool const shot : {false, true}) {
+        MeleeTick const baton = raisedMelee(k_tick);
+        expectSame(bucklerAfterShot(baton, WeaponType::k_shock_baton, shot), baton);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

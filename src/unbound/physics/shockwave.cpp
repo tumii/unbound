@@ -16,6 +16,7 @@
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/kinematics/buckler.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/suit.hpp"
 
@@ -104,7 +105,8 @@ Vec3<Length> movedBack(Vec3<Length> const& point, Vec3d const& velocity, SecondF
 /// \brief One sweep's pushes on the agents (see `applyShockwavePushes`).
 void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerState>& agents,
                 std::vector<std::size_t> const& agent_order, SessionRules const& rules,
-                TickPoint now, std::vector<DamageEvent>& damage_out) {
+                TickPoint now, std::vector<DamageEvent>& damage_out,
+                std::vector<BucklerBlockEvent>* block_out) {
     ShockwaveHits& hits = part.live.shockwave_hits;
     Vec3d const centre = toVec3d(sweep.end);
     Vec3d const velocity = toVec3d(part.live.velocity);
@@ -150,8 +152,18 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
             static_cast<std::int32_t>(std::llround(bluntHitpoints(sweep.impulse)));
         std::int32_t const shield_before = agent.live.vitals.shield;
         Vec3d const toward_part = centre - toVec3d(capsule_centre);
-        std::int32_t const removed = applyFrontalDamage(
+        FrontalDamage const frontal = applyFrontalDamage(
             agent, demanded, Vec3<double>{toward_part.x, toward_part.y, toward_part.z}, now);
+        std::int32_t const removed = frontal.removed;
+        if (block_out != nullptr && frontal.absorbed > 0) {
+            Vec3<double> const buckler_centre = bucklerCentreMm(agent);
+            block_out->push_back(
+                BucklerBlockEvent{part.spawn.owner, agent.spawn.agent_id, frontal.absorbed,
+                                  Vec3Point<ExactLength>{std::llround(buckler_centre.x) * mm,
+                                                         std::llround(buckler_centre.y) * mm,
+                                                         std::llround(buckler_centre.z) * mm},
+                                  part.spawn.weapon, frontal.dropped});
+        }
         if (removed <= 0) continue;
         damage_out.push_back(DamageEvent{
             part.spawn.owner, id, removed, agent.live.body.position, part.live.velocity,
@@ -224,8 +236,9 @@ void judgeSweep(ProjectileState& part, Sweep const& sweep,
                 std::span<FlagState const> flags, std::vector<std::size_t> const& round_order,
                 std::vector<std::size_t> const& agent_order, SessionRules const& rules,
                 TickPoint now, std::vector<DamageEvent>& damage_out,
-                std::vector<PlantedFlagPush>& planted_out) {
-    pushAgents(part, sweep, agents, agent_order, rules, now, damage_out);
+                std::vector<PlantedFlagPush>& planted_out,
+                std::vector<BucklerBlockEvent>* block_out) {
+    pushAgents(part, sweep, agents, agent_order, rules, now, damage_out, block_out);
     pushFlagRounds(part, sweep, projectiles, round_order);
     pushPlantedFlags(part, sweep, flags, planted_out);
 }
@@ -247,7 +260,8 @@ void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           std::span<LateShockwaveSweep const> late_sweeps,
                           std::span<ShotRecoil const> shot_recoils,
                           std::vector<DamageEvent>& damage_out,
-                          std::vector<PlantedFlagPush>& planted_out) {
+                          std::vector<PlantedFlagPush>& planted_out,
+                          std::vector<BucklerBlockEvent>* block_out) {
     std::vector<std::size_t> const round_order =
         orderBy(projectiles, [](ProjectileState const& p) { return p.spawn.id; });
     std::vector<std::size_t> const agent_order =
@@ -286,7 +300,7 @@ void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                               .agent_velocities = agent_velocities,
                               .round_velocities = round_velocities};
             judgeSweep(part, sweep, projectiles, agents, flags, round_order, agent_order, rules,
-                       now, damage_out, planted_out);
+                       now, damage_out, planted_out, block_out);
         }
         if (part.live.motion != ProjectileMotion::k_free || part.live.should_despawn ||
             part.live.left_map_at.has_value()) {
@@ -301,7 +315,7 @@ void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           .agent_velocities = agent_velocities,
                           .round_velocities = round_velocities};
         judgeSweep(part, sweep, projectiles, agents, flags, round_order, agent_order, rules, now,
-                   damage_out, planted_out);
+                   damage_out, planted_out, block_out);
     }
 }
 

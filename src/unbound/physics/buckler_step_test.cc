@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <set>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/physics/physics_world.hpp"
@@ -18,6 +20,8 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/buckler.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -26,6 +30,7 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -60,6 +65,8 @@ struct Keys {
     bool melee_press = false;
     bool melee_held = false;
     bool fire = false;  // pressed and held
+    bool reload = false;
+    bool throw_key = false;
 };
 
 Keys raise() { return {true, true, false}; }
@@ -84,6 +91,8 @@ WorldState tickWith(WorldState const& w, Keys keys, GameMap const& map,
             in.controls.melee_held = keys.melee_held;
             in.intents.fire_pressed = keys.fire;
             in.controls.fire_held = keys.fire;
+            in.intents.reload_pressed = keys.reload;
+            in.intents.throw_held = keys.throw_key;
         }
         input.agent_inputs.push_back(AgentInput(in));
     }
@@ -182,25 +191,19 @@ TEST(BucklerStepTest, AnEmptyPoolRetractsItAndOnlyAFreshPressRaisesItAgain) {
 TEST(BucklerStepTest, APistolMagazineChangeRetractsItOnTheTickTheReloadStarts) {
     GameMap const map = flatFloor();
     for (suit::SuitDescription const& row : suit::k_suits) {
-        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_pistol));
+        PlayerState a = agentOf(k_wielder, row.type, WeaponType::k_pistol);
+        ASSERT_GT(a.live.slots.magazine_rounds[k_side], 0U) << row.name;
+        --a.live.slots.magazine_rounds[k_side];
+        WorldState w = worldOf(a);
         w = tickWith(w, raise(), map);
         ASSERT_TRUE(wielder(w).live.melee.deployed) << row.name;
-        bool reload_seen = false;
-        bool fired = false;
-        for (int i = 0; i < 2000 && !reload_seen; ++i) {
-            std::uint8_t const rounds_before = wielder(w).live.slots.magazine_rounds[k_side];
-            w = tickWith(w, holdAndFire(), map);
-            PlayerState const s = wielder(w);
-            fired = fired || s.live.slots.magazine_rounds[k_side] < rounds_before;
-            if (s.live.slots.magazine_reload_remaining[k_side] > 0 * ns) {
-                reload_seen = true;
-                EXPECT_FALSE(s.live.melee.deployed) << row.name << " tick " << i;
-            } else {
-                ASSERT_TRUE(s.live.melee.deployed) << row.name << " tick " << i;
-            }
-        }
-        EXPECT_TRUE(fired) << row.name << ": the pistol fired under the raised buckler";
-        EXPECT_TRUE(reload_seen) << row.name;
+        ASSERT_EQ(wielder(w).live.slots.magazine_reload_remaining[k_side], 0 * ns) << row.name;
+        w = tickWith(w, Keys{false, true, false, true}, map);
+        PlayerState const s = wielder(w);
+        ASSERT_GT(s.live.slots.magazine_reload_remaining[k_side], 0 * ns) << row.name;
+        EXPECT_EQ(s.live.slots.magazine_rounds[k_side], a.live.slots.magazine_rounds[k_side])
+            << row.name << ": no round fired";
+        EXPECT_FALSE(s.live.melee.deployed) << row.name;
     }
 }
 
@@ -217,7 +220,7 @@ TEST(BucklerStepTest, OneShotgunShotRetractsItThatTick) {
     }
 }
 
-TEST(BucklerStepTest, ADiscLauncherFiresUnderTheRaisedBucklerAndItStaysUp) {
+TEST(BucklerStepTest, ADiscLauncherFiresUnderTheRaisedBucklerAndItDrops) {
     GameMap const map = flatFloor();
     for (suit::SuitDescription const& row : suit::k_suits) {
         WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
@@ -226,7 +229,249 @@ TEST(BucklerStepTest, ADiscLauncherFiresUnderTheRaisedBucklerAndItStaysUp) {
         ASSERT_EQ(projectilesOf(w, k_wielder), 0U) << row.name;
         w = tickWith(w, holdAndFire(), map);
         EXPECT_GT(projectilesOf(w, k_wielder), 0U) << row.name;
-        EXPECT_TRUE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_EQ(wielder(w).live.melee.cooldown_remaining, meleeCooldown(WeaponType::k_buckler))
+            << row.name;
+    }
+}
+
+// --- The drop on a shot, a throw or a grapple cast (bucklerAfterShot through step()) ---
+
+constexpr auto k_arm = static_cast<std::size_t>(InventorySlot::k_arm);
+NanosecondI64 const k_buckler_cooldown = meleeCooldown(WeaponType::k_buckler);
+// Ticks from a drop to the earliest fresh press that raises it again (melee_step.hpp).
+int const k_reraise_ticks = static_cast<int>(k_buckler_cooldown / k_tick);
+
+Keys raiseAndFire() { return {true, true, true}; }
+Keys holdAndThrow() { return {false, true, false, false, true}; }
+
+bool performed(WorldStepEvents const& events, ActionKind kind) {
+    return std::any_of(events.actions.begin(), events.actions.end(),
+                       [kind](AgentActionRecord const& r) {
+                           return r.agent_id == k_wielder && r.action.kind == kind;
+                       });
+}
+
+// agentOf with `arm` in the arm slot, its item in hand and a full pouch.
+PlayerState armedAgent(suit::SuitType suit, WeaponType side, WeaponType arm) {
+    PlayerState p = agentOf(k_wielder, suit, side);
+    p.spawn.loadout.weapons[k_arm] = arm;
+    p.spawn.arm_weapon = arm;
+    p.live.arm.item = armItemForWeapon(arm);
+    p.live.arm.items_ready = armCapacity(suit, p.live.arm.item);
+    return p;
+}
+
+// Raises on one tick, then holds melee and fire until the first k_fire; returns that tick's world.
+// The buckler must stay up on every tick before the shot.
+WorldState raiseThenFireUntilTheFirstShot(WorldState w, GameMap const& map, std::string_view name) {
+    w = tickWith(w, raise(), map);
+    EXPECT_TRUE(wielder(w).live.melee.deployed) << name;
+    for (int i = 0; i < 1000; ++i) {
+        WorldStepEvents events;
+        w = tickWith(w, holdAndFire(), map, &events);
+        if (performed(events, ActionKind::k_fire)) return w;
+        EXPECT_TRUE(wielder(w).live.melee.deployed)
+            << name << " before the first round, tick " << i;
+    }
+    ADD_FAILURE() << name << ": never fired";
+    return w;
+}
+
+TEST(BucklerShotDropTest, AHeldChaingunDropsItOnTheTickItsFirstRoundLeaves) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_chaingun_s));
+        w = raiseThenFireUntilTheFirstShot(w, map, row.name);
+        EXPECT_GT(projectilesOf(w, k_wielder), 0U) << row.name;
+        EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_QUANTITY_EQ(wielder(w).live.melee.cooldown_remaining, k_buckler_cooldown);
+    }
+}
+
+TEST(BucklerShotDropTest, APistolDropsItOnTheFirstShotBeforeAnyMagazineChange) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_pistol));
+        w = raiseThenFireUntilTheFirstShot(w, map, row.name);
+        PlayerState const s = wielder(w);
+        EXPECT_LT(s.live.slots.magazine_rounds[k_side], magazineRounds(WeaponType::k_pistol))
+            << row.name;
+        EXPECT_EQ(s.live.slots.magazine_reload_remaining[k_side], 0 * ns) << row.name;
+        EXPECT_FALSE(s.live.melee.deployed) << row.name;
+        EXPECT_QUANTITY_EQ(s.live.melee.cooldown_remaining, k_buckler_cooldown);
+    }
+}
+
+TEST(BucklerShotDropTest, AShotFromTheArmWeaponSlotDropsIt) {
+    WeaponType const arm = WeaponType::k_chaingun_s;
+    ASSERT_TRUE(fitsArmSlot(arm));
+    ASSERT_EQ(armItemForWeapon(arm), ArmItem::k_weapon);
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        PlayerState p = armedAgent(row.type, WeaponType::k_shotgun, arm);
+        p.live.slots.current = static_cast<std::uint8_t>(k_arm);
+        p.live.slots.magazine_rounds[k_arm] = magazineRounds(arm);
+        WorldState w = worldOf(p);
+        w = raiseThenFireUntilTheFirstShot(w, map, row.name);
+        EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_QUANTITY_EQ(wielder(w).live.melee.cooldown_remaining, k_buckler_cooldown);
+    }
+}
+
+// Raises, then holds melee throughout and the throw key until the charge is spun up (then lets go)
+// until `release` is performed: the buckler stays up on every earlier tick, the commit tick
+// included, and is down on the release tick.
+void expectTheReleaseTickDropsIt(WeaponType arm, ActionKind release) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(armedAgent(row.type, WeaponType::k_shotgun, arm));
+        w = tickWith(w, raise(), map);
+        ASSERT_TRUE(wielder(w).live.melee.deployed) << row.name;
+        bool committed = false;
+        bool released = false;
+        for (int i = 0; i < 1000 && !released; ++i) {
+            WorldStepEvents events;
+            bool const spun_up =
+                wielder(w).live.arm.charge_ns >= armSpinupNs(armItemForWeapon(arm));
+            w = tickWith(w, spun_up ? hold() : holdAndThrow(), map, &events);
+            committed = committed || performed(events, ActionKind::k_arm_commit);
+            released = performed(events, release);
+            if (!released) ASSERT_TRUE(wielder(w).live.melee.deployed) << row.name << " tick " << i;
+        }
+        ASSERT_TRUE(committed) << row.name;
+        ASSERT_TRUE(released) << row.name;
+        EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_QUANTITY_EQ(wielder(w).live.melee.cooldown_remaining, k_buckler_cooldown);
+    }
+}
+
+TEST(BucklerShotDropTest, AGrenadeDropsItOnTheReleaseTickNotOnTheCommitTick) {
+    ASSERT_EQ(armItemForWeapon(weapon::k_default_arm_throw), ArmItem::k_grenade);
+    expectTheReleaseTickDropsIt(weapon::k_default_arm_throw, ActionKind::k_arm_throw);
+}
+
+TEST(BucklerShotDropTest, AGrappleCastDropsIt) {
+    expectTheReleaseTickDropsIt(WeaponType::k_grapple, ActionKind::k_grapple_cast);
+}
+
+TEST(BucklerShotDropTest, RaisingAndFiringOnTheSameTickLeavesItDown) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
+        WorldStepEvents events;
+        w = tickWith(w, raiseAndFire(), map, &events);
+        ASSERT_TRUE(performed(events, ActionKind::k_fire)) << row.name;
+        EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_QUANTITY_EQ(wielder(w).live.melee.cooldown_remaining, k_buckler_cooldown);
+    }
+}
+
+// Raises, then drops it with a disc on the next tick (T); returns the world after T.
+WorldState raiseAndShootItDown(suit::SuitType suit, GameMap const& map) {
+    WorldState w = worldOf(agentOf(k_wielder, suit, WeaponType::k_disc_launcher_s));
+    w = tickWith(w, raise(), map);
+    EXPECT_TRUE(wielder(w).live.melee.deployed);
+    w = tickWith(w, holdAndFire(), map);
+    EXPECT_FALSE(wielder(w).live.melee.deployed);
+    return w;
+}
+
+TEST(BucklerShotDropTest, AHeldKeyNeverRaisesItAgainAfterAShotDrop) {
+    ASSERT_GT(k_reraise_ticks, 1);
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = raiseAndShootItDown(row.type, map);
+        for (int i = 1; i <= 3 * k_reraise_ticks; ++i) {
+            w = tickWith(w, hold(), map);
+            ASSERT_FALSE(wielder(w).live.melee.deployed) << row.name << " tick T+" << i;
+        }
+    }
+}
+
+TEST(BucklerShotDropTest, AFreshPressOneTickBeforeTheCooldownEndsIsRefused) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = raiseAndShootItDown(row.type, map);
+        for (int i = 1; i < k_reraise_ticks - 1; ++i) w = tickWith(w, Keys{}, map);
+        ASSERT_GE(wielder(w).live.vitals.energy, bucklerMinEnergy()) << "test setup " << row.name;
+        w = tickWith(w, raise(), map);
+        EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+    }
+}
+
+TEST(BucklerShotDropTest, AFreshPressWhenTheCooldownEndsRaisesItThatTick) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = raiseAndShootItDown(row.type, map);
+        for (int i = 1; i < k_reraise_ticks; ++i) w = tickWith(w, Keys{}, map);
+        ASSERT_GE(wielder(w).live.vitals.energy, bucklerMinEnergy()) << "test setup " << row.name;
+        w = tickWith(w, raise(), map);
+        PlayerState const s = wielder(w);
+        EXPECT_TRUE(s.live.melee.deployed) << row.name;
+        EXPECT_EQ(s.live.melee.deployed_at, std::optional<TickPoint>(w.tick)) << row.name;
+    }
+}
+
+TEST(BucklerShotDropTest, TheDropKeepsTheDeployTick) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
+        w = tickWith(w, raise(), map);
+        std::optional<TickPoint> const at = wielder(w).live.melee.deployed_at;
+        ASSERT_TRUE(at.has_value()) << row.name;
+        w = tickWith(w, holdAndFire(), map);
+        ASSERT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_EQ(wielder(w).live.melee.deployed_at, at) << row.name;
+    }
+}
+
+TEST(BucklerShotDropTest, AShotLongAfterTheLastCommitLeavesTheCooldownAtZero) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
+        WorldStepEvents events;
+        w = tickWith(w, Keys{false, false, true}, map, &events);
+        ASSERT_TRUE(performed(events, ActionKind::k_fire)) << row.name;
+        EXPECT_QUANTITY_EQ(wielder(w).live.melee.cooldown_remaining, 0 * ns);
+        EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+    }
+}
+
+TEST(BucklerShotDropTest, AShotAfterLettingGoMidCooldownOnlyDecaysTheCooldown) {
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
+        w = tickWith(w, raise(), map);
+        w = tickWith(w, Keys{}, map);
+        ASSERT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        NanosecondI64 const before = wielder(w).live.melee.cooldown_remaining;
+        ASSERT_GT(before, k_tick) << row.name;
+        WorldStepEvents fire;
+        w = tickWith(w, Keys{false, false, true}, map, &fire);
+        ASSERT_TRUE(performed(fire, ActionKind::k_fire)) << row.name;
+        EXPECT_QUANTITY_EQ(wielder(w).live.melee.cooldown_remaining, before - k_tick);
+    }
+}
+
+TEST(BucklerShotDropTest, TheDropTickPaysThatTicksDrainAndNothingElse) {
+    constexpr int k_held = 5;
+    GameMap const map = flatFloor();
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
+        w = tickWith(w, raise(), map);
+        for (int i = 0; i < k_held; ++i) w = tickWith(w, hold(), map);
+        PlayerState const before = wielder(w);
+        ASSERT_TRUE(before.live.melee.deployed) << row.name;
+        ASSERT_TRUE(before.live.melee.deployed_at.has_value()) << row.name;
+        w = tickWith(w, holdAndFire(), map);
+        PlayerState const after = wielder(w);
+        ASSERT_FALSE(after.live.melee.deployed) << row.name;
+        NanosecondI64 const e = w.tick - *before.live.melee.deployed_at;
+        EXPECT_EQ(after.live.vitals.energy,
+                  before.live.vitals.energy -
+                      (game::bucklerDrainSince(e) - game::bucklerDrainSince(e - k_tick)))
+            << row.name;
     }
 }
 
@@ -236,6 +481,7 @@ struct Duel {
     std::vector<int> spawn_ticks;    // ticks on which a new disc of the wielder appeared
     std::vector<std::int32_t> pool;  // the wielder's pool after each tick
     std::vector<bool> up;            // the wielder's buckler after each tick
+    std::vector<NanosecondI64> melee_cooldown;
     std::int32_t target_damage = 0;  // the sum of the target's damage events
 };
 
@@ -270,30 +516,24 @@ Duel duel(bool buckler, std::int64_t ahead_mm) {
         if (s == nullptr) break;
         out.pool.push_back(s->live.vitals.energy);
         out.up.push_back(s->live.melee.deployed);
+        out.melee_cooldown.push_back(s->live.melee.cooldown_remaining);
     }
     return out;
 }
 
 constexpr std::int64_t k_ahead_mm = 8000;
 
-TEST(BucklerSmokeTest, DiscsFlyOnTheirCooldownThePoolOnlyFallsAndTheTargetIsHit) {
+TEST(BucklerSmokeTest, TheFirstDiscDropsTheBucklerThePoolRefillsAndTheTargetIsHit) {
     Duel const raised = duel(true, k_ahead_mm);
     Duel const plain = duel(false, k_ahead_mm);
-    ASSERT_GE(raised.spawn_ticks.size(), 2U);
-    // The raised buckler does not change when the discs leave.
-    EXPECT_EQ(raised.spawn_ticks, plain.spawn_ticks);
-    for (std::size_t i = 1; i < raised.spawn_ticks.size(); ++i) {
-        EXPECT_EQ(raised.spawn_ticks[i] - raised.spawn_ticks[i - 1],
-                  raised.spawn_ticks[1] - raised.spawn_ticks[0])
-            << i;
-    }
+    ASSERT_FALSE(raised.spawn_ticks.empty());
+    ASSERT_FALSE(plain.spawn_ticks.empty());
+    EXPECT_EQ(raised.spawn_ticks.front(), plain.spawn_ticks.front());
     ASSERT_EQ(raised.pool.size(), static_cast<std::size_t>(k_duel_ticks));
-    ASSERT_TRUE(raised.up[0]);
-    for (std::size_t i = 1; i < raised.pool.size(); ++i) {
-        EXPECT_LE(raised.pool[i], raised.pool[i - 1]) << i;
-        if (raised.pool[i] > 0) EXPECT_TRUE(raised.up[i]) << i;
-    }
-    EXPECT_LT(raised.pool.back(), raised.pool.front());
+    auto const drop = static_cast<std::size_t>(raised.spawn_ticks.front());
+    EXPECT_QUANTITY_EQ(raised.melee_cooldown[drop], meleeCooldown(WeaponType::k_buckler));
+    for (std::size_t i = drop; i < raised.up.size(); ++i) EXPECT_FALSE(raised.up[i]) << i;
+    EXPECT_GT(raised.pool.back(), raised.pool[drop]);
     EXPECT_GT(raised.target_damage, 0);
 }
 

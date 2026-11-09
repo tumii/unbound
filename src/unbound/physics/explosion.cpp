@@ -70,7 +70,8 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out, bool friendly_fire,
                          std::vector<DeployableState>* deployables,
-                         std::vector<DeployableDamageEvent>* deployable_damage_out) {
+                         std::vector<DeployableDamageEvent>* deployable_damage_out,
+                         std::vector<BucklerBlockEvent>* block_out) {
     double const centre_hitpoints = bluntHitpoints(peak_impulse) + explosive_damage;
     bool const shock = explosionPayload(explosion) == weapon::PayloadType::k_shock;
     for (PlayerState& agent : *agents) {
@@ -97,9 +98,18 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
         Vec3<double> const toward_blast_mm =
             Vec3<double>{blast.x, blast.y, blast.z} - bucklerCentreMm(agent);
         std::int32_t const shield_before = agent.live.vitals.shield;
-        std::int32_t const removed =
+        FrontalDamage const frontal =
             applyFrontalDamage(agent, static_cast<std::int32_t>(std::llround(damage)),
                                toward_blast_mm, explosion.spawn_timestamp);
+        std::int32_t const removed = frontal.removed;
+        if (block_out != nullptr && frontal.absorbed > 0) {
+            Vec3<double> const centre = bucklerCentreMm(agent);
+            block_out->push_back(BucklerBlockEvent{
+                source_owner, agent.spawn.agent_id, frontal.absorbed,
+                Vec3Point<ExactLength>{std::llround(centre.x) * mm, std::llround(centre.y) * mm,
+                                       std::llround(centre.z) * mm},
+                explosion.source_weapon, frontal.dropped});
+        }
         Vec3d const toward_blast = toVec3d(explosion.position) - agent_position;
         Vec3<double> const toward_blast_flat{toward_blast.x, toward_blast.y, 0.0};
         if (damage_out != nullptr && removed > 0) {

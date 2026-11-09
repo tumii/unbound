@@ -608,8 +608,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     MeleeTick const melee =
         takeMelee(prev, input, held, slots.current, now, authored, &late_energy_spent, &new_energy);
-    // ISSUE 26-11-07-02 Buckler: a throw under a raised buckler and the late-commit drain are
-    // untested
+    // ISSUE 26-11-07-02 Buckler: the late-commit drain is untested
     if (melee.deployed && melee.deployed_at.has_value() &&
         prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] ==
             weapon::WeaponType::k_buckler) {
@@ -627,6 +626,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     PouchTick const pouch = refillPouch(prev, live_owned_placed_count, fire.railgun_rounds_spent);
     ArmStep const arm =
         takeArm(prev, input, held, overcharged, melee.locks_weapons, pouch, authored);
+    MeleeTick const melee_out = bucklerAfterShot(
+        melee, prev.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+        fire.fired_weapon != weapon::WeaponType::k_none || arm.releases || arm.launches_grapple);
 
     PlayerState out;
     // Identity/bookkeeping the physics never touches but that must survive
@@ -701,12 +703,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.arm.items_ready = arm.items_ready;
     out.live.arm.refill_remaining_ns = pouch.refill_remaining;
     out.live.grapple = carriedGrapple(prev, arm.grapple_cut);
-    out.live.melee.swing_remaining_ns = melee.swing;
-    out.live.melee.cooldown_remaining = melee.cooldown;
-    out.live.melee.swing_yaw = melee.swing_yaw;
-    out.live.melee.swing_pitch = melee.swing_pitch;
-    out.live.melee.deployed = melee.deployed;
-    out.live.melee.deployed_at = melee.deployed_at;
+    out.live.melee.swing_remaining_ns = melee_out.swing;
+    out.live.melee.cooldown_remaining = melee_out.cooldown;
+    out.live.melee.swing_yaw = melee_out.swing_yaw;
+    out.live.melee.swing_pitch = melee_out.swing_pitch;
+    out.live.melee.deployed = melee_out.deployed;
+    out.live.melee.deployed_at = melee_out.deployed_at;
     if (bucklerUp(out) && (out.live.vitals.energy == 0 || leftHandReloading(out, now))) {
         out.live.melee.deployed = false;
     }
