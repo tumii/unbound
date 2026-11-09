@@ -798,6 +798,19 @@ cc_test(
     ],
 )
 
+# The buckler block and break flash timing.
+cc_library(
+    name = "buckler_flash",
+    visibility = ["//visibility:public"],
+    hdrs = ["buckler_flash.hpp"],
+    deps = [
+        ":entity_visual_tuning",
+        ":glow_tuning",
+        "//unbound/common:units",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
 # The shield flash's pure timing/alpha leaf: state + //unbound/common only, no ImGui, so the fade curve
 # behind "the shield shows only at the instant it blocks a hit" is unit-testable without a GPU.
 # renderer.cpp (2D) and suit_render.cpp/renderer3d_impl.cpp (3D) draw the shell/border on top of
