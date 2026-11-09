@@ -3,10 +3,11 @@
 # (134 m, -13 m, 25 m) looking at the rim at (134 m, 12 m, 42 m). rim_diagonal/: free camera at
 # (30 m, -40 m, 28 m) looking at (30 m, -22 m, 42 m). rim_border/: free camera at (230 m, 0, 24 m)
 # looking east and up at the canyon's end at the east border (268 m, 0, 60 m).
-# Correct: the brown ceiling ends cleanly at the canyon wall with no gap; at the border the cut
-# faces reach the border with sky above (note the short wall stub beyond the border).
+# Correct: the brown ceiling ends cleanly at the canyon wall with no gap.
 # Wrong: a gap, slit or dashed dark band between the ceiling and the wall; saw teeth anywhere
 # along a rim.
+# P-MAP-40 canyon end, rim_border/: correct: the cut faces reach the border with sky above; judge
+# the short wall stub beyond the border.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

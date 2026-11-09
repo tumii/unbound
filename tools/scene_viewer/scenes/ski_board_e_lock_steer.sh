@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Steering a ski lock on the straight half-pipe of `--map skatepark` (see ski_board_d_half_pipe.sh):
 # a medium suit, viewing along +x with the wall at +y, jets onto the wall and locks; the right key
-# then steers away from the wall, down off the lock and across the pipe floor, and momentum carries
-# it up the far wall. Checked with `scene_trace` (the same arguments plus `--out /dev/null --trace
-# -`): z is about 19.3 m at 3000 ms, 15.4 m at 4000 ms and 14.4 m at 5500 ms.
-# `move:l` at 4500 ms is the away key on that far wall, so 5500 ms is a steered descent there.
+# then steers away from the wall, down off the lock and across the pipe floor. Checked with
+# `scene_trace` (the same arguments plus `--out /dev/null --trace -`): z is about 19.3 m at 3000 ms,
+# 15.4 m at 4000 ms, 14.0 m at 4500 ms on the floor, 14.9 m at 5000 ms a little way up the far wall
+# and 14.4 m at 5500 ms back near the floor. `move:l` at 4500 ms is the away key on that far wall.
 # ski_board_f_lock_tilt.sh shows a settled tilt on a flat wall.
-# Correct: the suit level on the wall, then low in the pipe, then higher, with the board along its
-# line and no part of the suit or board inside the pipe. Wrong: the same height in all three shots.
+# Correct: the suit high on the wall, then lower in the pipe, then on the pipe floor, with the board
+# along its line and no part of the suit or board inside the pipe. Wrong: the same height in all
+# three shots.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
