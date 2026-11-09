@@ -28,6 +28,7 @@
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
+#include "src/unbound/render/buckler_flash.hpp"
 #include "src/unbound/render/course_prop.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
@@ -657,34 +658,69 @@ std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect) {
     return tonePalette(effect, {a, a, a, a});
 }
 
-std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open) {
-    auto const a = static_cast<float>(static_cast<double>(k_buckler_dome_alpha) * open);
+std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open, double flash) {
+    auto const a =
+        static_cast<float>(std::lerp(static_cast<double>(k_buckler_dome_alpha) * open,
+                                     static_cast<double>(k_buckler_flash_dome_alpha), flash));
     return tonePalette(effect, {a, a, a, a});
 }
 
-std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open) {
+float bucklerDomeGlow(double open, double flash) {
+    double const alpha = std::lerp(static_cast<double>(k_buckler_dome_alpha) * open,
+                                   static_cast<double>(k_buckler_flash_dome_alpha), flash);
+    if (alpha <= 0.0) return 0.0f;
+    double const rim = std::lerp(static_cast<double>(k_glow_peak_buckler_rim) * open,
+                                 static_cast<double>(k_glow_peak_buckler_flash_rim), flash);
+    return static_cast<float>(rim / alpha);
+}
+
+std::array<SDL_FColor, 4> bucklerBreakPalette(SDL_FColor effect, double flash) {
+    auto const a = static_cast<float>(static_cast<double>(k_buckler_break_dome_alpha) * flash);
+    return tonePalette(effect, {a, a, a, a});
+}
+
+float bucklerBreakGlow(double flash) {
+    if (flash <= 0.0) return 0.0f;
+    return k_glow_peak_buckler_break_rim / k_buckler_break_dome_alpha;
+}
+
+std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open, double flash) {
+    double const gain = 1.0 + ((static_cast<double>(k_buckler_flash_view_gain) - 1.0) * flash);
     std::array<float, 4> alphas{};
     for (std::size_t i = 0; i < alphas.size(); ++i) {
-        alphas[i] = static_cast<float>(static_cast<double>(k_buckler_view_dome_alphas[i]) * open);
+        alphas[i] =
+            static_cast<float>(static_cast<double>(k_buckler_view_dome_alphas[i]) * open * gain);
     }
     return tonePalette(effect, alphas);
 }
 
-float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band) {
-    double const step = unbound::render3d::k_hemisphere_ring_step_deg;
-    double const theta = step * (static_cast<double>(band) + 0.5);
+std::array<SDL_FColor, 4> bucklerBreakViewPalette(SDL_FColor effect, double flash) {
+    std::array<float, 4> alphas{};
+    for (std::size_t i = 0; i < alphas.size(); ++i) {
+        alphas[i] = static_cast<float>(static_cast<double>(k_buckler_view_dome_alphas[i]) *
+                                       static_cast<double>(k_buckler_break_view_gain) * flash);
+    }
+    return tonePalette(effect, alphas);
+}
+
+float bucklerViewDomeRampAlpha(std::array<SDL_FColor, 4> const& palette, double theta_deg) {
     double const anchor_step = 15.0;
     double previous = 0.0;
     for (std::size_t i = 0; i < palette.size(); ++i) {
         double const end = anchor_step * static_cast<double>(i + 1);
         double const alpha = palette[i].a;
-        if (theta < end) {
-            double const t = (theta - (end - anchor_step)) / anchor_step;
+        if (theta_deg < end) {
+            double const t = (theta_deg - (end - anchor_step)) / anchor_step;
             return static_cast<float>(previous + ((alpha - previous) * t));
         }
         previous = alpha;
     }
     return palette.back().a;
+}
+
+float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band) {
+    double const step = unbound::render3d::k_hemisphere_ring_step_deg;
+    return bucklerViewDomeRampAlpha(palette, step * (static_cast<double>(band) + 0.5));
 }
 
 void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
@@ -700,29 +736,45 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::TickPoint now,
+                    unbound::PlayerState const& state,
+                    unbound::AgentPresentation const& presentation, unbound::TickPoint now,
                     SDL_FColor effect_color) {
     std::optional<unbound::BucklerShell> const shell = unbound::bucklerDomeShell(state, now);
-    if (!shell.has_value()) return;
-    addBucklerShell(entity_renderer, *shell, bucklerDomePalette(effect_color, shell->open),
-                    k_glow_peak_buckler_rim / k_buckler_dome_alpha, k_glow_buckler_rim_exponent);
+    if (shell.has_value()) {
+        double const flash = bucklerFlash(presentation, now);
+        addBucklerShell(entity_renderer, *shell,
+                        bucklerDomePalette(effect_color, shell->open, flash),
+                        bucklerDomeGlow(shell->open, flash), k_glow_buckler_rim_exponent);
+        return;
+    }
+    double const broken = bucklerBreakFlash(presentation, now);
+    if (broken <= 0.0) return;
+    addBucklerShell(entity_renderer, unbound::bucklerFullDomeShell(state),
+                    bucklerBreakPalette(effect_color, broken), bucklerBreakGlow(broken),
+                    k_glow_buckler_rim_exponent);
 }
 
-// ISSUE 26-11-07-03 Buckler view dome: faint residual steps and an unused per-tone draw path
+// ISSUE 26-11-07-03 Buckler view dome: an unused per-tone draw path
 void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
-                        unbound::PlayerState const& state, unbound::TickPoint now,
+                        unbound::PlayerState const& state,
+                        unbound::AgentPresentation const& presentation, unbound::TickPoint now,
                         unbound::render3d::Camera3D const& camera, SDL_FColor effect_color) {
     std::optional<unbound::BucklerShell> const shell = unbound::bucklerDomeShell(state, now);
-    if (!shell.has_value()) return;
-    std::array<SDL_FColor, 4> const palette = bucklerViewDomePalette(effect_color, shell->open);
-    unbound::render3d::Vec3 const forward = unbound::render3d::cameraBasis(camera).forward;
-    double const radius_mm = shell->radius.numerical_value_in(unbound::mm);
-    for (int band = 0; band < unbound::render3d::k_hemisphere_ring_bands; ++band) {
-        SDL_FColor color = effect_color;
-        color.a = bucklerViewDomeBandAlpha(palette, band);
-        entity_renderer.addTranslucentHemisphereBand(camera.position, forward, radius_mm, band,
-                                                     color);
+    std::array<SDL_FColor, 4> palette{};
+    unbound::Length radius{};
+    if (shell.has_value()) {
+        palette =
+            bucklerViewDomePalette(effect_color, shell->open, bucklerFlash(presentation, now));
+        radius = shell->radius;
+    } else {
+        double const broken = bucklerBreakFlash(presentation, now);
+        if (broken <= 0.0) return;
+        palette = bucklerBreakViewPalette(effect_color, broken);
+        radius = unbound::bucklerFullDomeShell(state).radius;
     }
+    unbound::render3d::Vec3 const forward = unbound::render3d::cameraBasis(camera).forward;
+    entity_renderer.addTranslucentHemisphereRamp(camera.position, forward,
+                                                 radius.numerical_value_in(unbound::mm), palette);
 }
 
 void addCourseProp(unbound::render3d::EntityRenderer& entity_renderer,

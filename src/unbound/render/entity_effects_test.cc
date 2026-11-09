@@ -26,8 +26,10 @@
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
+#include "src/unbound/render/buckler_flash.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
@@ -2055,6 +2057,245 @@ TEST(BucklerViewDomeBandAlphaTest,
             if (mid > 60.0) EXPECT_FLOAT_EQ(alpha, palette[3].a) << open << " " << band;
             previous_mid = mid;
             previous = alpha;
+        }
+    }
+}
+
+// --- the block flash and the break flash on the dome palettes ---
+
+constexpr std::array<double, 3> k_shares{0.0, 0.5, 1.0};
+
+TEST(BucklerFlashPaletteTest, TheDomePaletteAtNoFlashIsTheTwoArgumentPalette) {
+    for (double const open : k_shares) {
+        auto const flashed = bucklerDomePalette(k_buckler_effect, open, 0.0);
+        auto const plain = bucklerDomePalette(k_buckler_effect, open);
+        for (std::size_t i = 0; i < flashed.size(); ++i) EXPECT_FLOAT_EQ(flashed[i].a, plain[i].a);
+    }
+}
+
+TEST(BucklerFlashPaletteTest, TheDomePaletteAtFullFlashIsTheFlashAlphaForEveryOpen) {
+    for (double const open : k_shares) {
+        auto const palette = bucklerDomePalette(k_buckler_effect, open, 1.0);
+        expectEffectRgb(palette);
+        for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, k_buckler_flash_dome_alpha);
+    }
+}
+
+TEST(BucklerFlashPaletteTest, TheDomePaletteIsNonDecreasingInFlashAndKeepsTheRgb) {
+    for (double const open : k_shares) {
+        float previous = 0.0f;
+        for (int k = 0; k <= 10; ++k) {
+            double const flash = k / 10.0;
+            auto const palette = bucklerDomePalette(k_buckler_effect, open, flash);
+            expectEffectRgb(palette);
+            expectEqualAlphas(palette);
+            EXPECT_GE(palette[0].a, previous) << open << " " << flash;
+            previous = palette[0].a;
+        }
+    }
+}
+
+TEST(BucklerDomeGlowTest, AlphaTimesGlowIsTheRimsEmissivePeak) {
+    for (double const open : {0.25, 0.5, 1.0}) {
+        for (double const flash : k_shares) {
+            float const a = bucklerDomePalette(k_buckler_effect, open, flash)[0].a;
+            double const rim = std::lerp(static_cast<double>(k_glow_peak_buckler_rim) * open,
+                                         static_cast<double>(k_glow_peak_buckler_flash_rim), flash);
+            EXPECT_NEAR(a * bucklerDomeGlow(open, flash), rim, 1e-5) << open << " " << flash;
+        }
+    }
+}
+
+TEST(BucklerDomeGlowTest, WithoutAFlashItIsTheSteadyRimsGlow) {
+    for (double const open : {0.25, 0.5, 1.0}) {
+        EXPECT_FLOAT_EQ(bucklerDomeGlow(open, 0.0), k_glow_peak_buckler_rim / k_buckler_dome_alpha)
+            << open;
+    }
+}
+
+TEST(BucklerDomeGlowTest, AtFullFlashTheRimPeaksBelowTheBloomThreshold) {
+    for (double const open : {0.25, 0.5, 1.0}) {
+        float const a = bucklerDomePalette(k_buckler_effect, open, 1.0)[0].a;
+        float const peak = a * bucklerDomeGlow(open, 1.0);
+        EXPECT_NEAR(peak, k_glow_peak_buckler_flash_rim, 1e-5) << open;
+        EXPECT_LT(peak, k_bloom_threshold) << open;
+    }
+}
+
+TEST(BucklerDomeGlowTest, ClosedWithoutAFlashIsZero) { EXPECT_EQ(bucklerDomeGlow(0.0, 0.0), 0.0f); }
+
+TEST(BucklerBreakPaletteTest, TheAlphaIsTheBreakAlphaTimesTheFlashInTheEffectRgb) {
+    for (double const flash : k_shares) {
+        auto const palette = bucklerBreakPalette(k_buckler_effect, flash);
+        expectEffectRgb(palette);
+        for (SDL_FColor const& c : palette) {
+            EXPECT_NEAR(c.a, k_buckler_break_dome_alpha * flash, 1e-6) << flash;
+        }
+    }
+}
+
+TEST(BucklerBreakPaletteTest, ThePeakIsAboveTheBlockFlashsPeak) {
+    EXPECT_GT(bucklerBreakPalette(k_buckler_effect, 1.0)[0].a,
+              bucklerDomePalette(k_buckler_effect, 1.0, 1.0)[0].a);
+}
+
+TEST(BucklerBreakGlowTest, ZeroWithoutAFlash) { EXPECT_EQ(bucklerBreakGlow(0.0), 0.0f); }
+
+TEST(BucklerBreakGlowTest, AlphaTimesGlowIsTheBreakRimTimesTheFlash) {
+    for (double const flash : {0.5, 1.0}) {
+        float const a = bucklerBreakPalette(k_buckler_effect, flash)[0].a;
+        EXPECT_NEAR(a * bucklerBreakGlow(flash), k_glow_peak_buckler_break_rim * flash, 1e-5)
+            << flash;
+    }
+    float const peak = bucklerBreakPalette(k_buckler_effect, 1.0)[0].a * bucklerBreakGlow(1.0);
+    EXPECT_GT(peak, k_glow_peak_buckler_flash_rim);
+}
+
+TEST(BucklerFlashViewPaletteTest, AtNoFlashItIsTheTwoArgumentPalette) {
+    for (double const open : k_shares) {
+        auto const flashed = bucklerViewDomePalette(k_buckler_effect, open, 0.0);
+        auto const plain = bucklerViewDomePalette(k_buckler_effect, open);
+        for (std::size_t i = 0; i < flashed.size(); ++i) EXPECT_FLOAT_EQ(flashed[i].a, plain[i].a);
+    }
+}
+
+TEST(BucklerFlashViewPaletteTest, EveryToneIsTheUnflashedToneTimesTheGainRamp) {
+    for (double const open : {0.5, 1.0}) {
+        auto const plain = bucklerViewDomePalette(k_buckler_effect, open, 0.0);
+        for (double const flash : {0.5, 1.0}) {
+            auto const flashed = bucklerViewDomePalette(k_buckler_effect, open, flash);
+            expectEffectRgb(flashed);
+            float const factor = 1.0f + ((k_buckler_flash_view_gain - 1.0f) * flash);
+            for (std::size_t i = 0; i < flashed.size(); ++i) {
+                EXPECT_NEAR(flashed[i].a, plain[i].a * factor, 1e-6) << open << " " << flash;
+            }
+        }
+    }
+}
+
+TEST(BucklerFlashViewPaletteTest, TonesStrictlyIncreaseForEveryFlash) {
+    for (double const open : {0.5, 1.0}) {
+        for (double const flash : k_shares) {
+            auto const palette = bucklerViewDomePalette(k_buckler_effect, open, flash);
+            for (std::size_t i = 1; i < palette.size(); ++i) {
+                EXPECT_LT(palette[i - 1].a, palette[i].a) << open << " " << flash << " " << i;
+            }
+        }
+    }
+}
+
+TEST(BucklerFlashViewPaletteTest, TheBandRampRisesThroughBandTwelveUnderAFlash) {
+    for (double const flash : {0.5, 1.0}) {
+        auto const palette = bucklerViewDomePalette(k_buckler_effect, 1.0, flash);
+        float previous = 0.0f;
+        for (int band = 0; band <= 12; ++band) {
+            float const alpha = bucklerViewDomeBandAlpha(palette, band);
+            EXPECT_GT(alpha, previous) << flash << " " << band;
+            previous = alpha;
+        }
+    }
+}
+
+TEST(BucklerBreakViewPaletteTest, EveryToneIsTheViewAnchorTimesTheBreakGainAndTheFlash) {
+    for (double const flash : k_shares) {
+        auto const palette = bucklerBreakViewPalette(k_buckler_effect, flash);
+        expectEffectRgb(palette);
+        for (std::size_t i = 0; i < palette.size(); ++i) {
+            EXPECT_NEAR(palette[i].a,
+                        k_buckler_view_dome_alphas[i] * k_buckler_break_view_gain * flash, 1e-6)
+                << flash << " " << i;
+        }
+    }
+}
+
+TEST(BucklerBreakViewPaletteTest, TonesStrictlyIncreaseUnderAFlash) {
+    for (double const flash : {0.25, 0.5, 1.0}) {
+        auto const palette = bucklerBreakViewPalette(k_buckler_effect, flash);
+        for (std::size_t i = 1; i < palette.size(); ++i) {
+            EXPECT_LT(palette[i - 1].a, palette[i].a) << flash << " " << i;
+        }
+    }
+}
+
+TEST(BucklerBreakViewPaletteTest, EveryToneAtThePeakIsAboveTheBlockFlashsPeakTone) {
+    auto const broken = bucklerBreakViewPalette(k_buckler_effect, 1.0);
+    auto const blocked = bucklerViewDomePalette(k_buckler_effect, 1.0, 1.0);
+    for (std::size_t i = 0; i < broken.size(); ++i) EXPECT_GT(broken[i].a, blocked[i].a) << i;
+}
+
+// --- bucklerViewDomeRampAlpha ---
+
+std::array<std::array<SDL_FColor, 4>, 4> rampPalettes() {
+    return {bucklerViewDomePalette(k_buckler_effect, 1.0),
+            bucklerViewDomePalette(k_buckler_effect, 0.5, 0.5),
+            bucklerViewDomePalette(k_buckler_effect, 1.0, 1.0),
+            bucklerBreakViewPalette(k_buckler_effect, 0.5)};
+}
+
+TEST(BucklerViewDomeRampAlphaTest, PassesThroughZeroAndTheFourAnchors) {
+    for (auto const& palette : rampPalettes()) {
+        EXPECT_FLOAT_EQ(bucklerViewDomeRampAlpha(palette, 0.0), 0.0f);
+        for (std::size_t i = 0; i < palette.size(); ++i) {
+            EXPECT_NEAR(bucklerViewDomeRampAlpha(palette, 15.0 * static_cast<double>(i + 1)),
+                        palette[i].a, 1e-6)
+                << i;
+        }
+    }
+}
+
+TEST(BucklerViewDomeRampAlphaTest, LinearBetweenAnchors) {
+    for (auto const& palette : rampPalettes()) {
+        std::array<float, 5> const anchors{0.0f, palette[0].a, palette[1].a, palette[2].a,
+                                           palette[3].a};
+        for (std::size_t i = 0; i + 1 < anchors.size(); ++i) {
+            double const mid = (15.0 * static_cast<double>(i)) + 7.5;
+            EXPECT_NEAR(bucklerViewDomeRampAlpha(palette, mid),
+                        (anchors[i] + anchors[i + 1]) / 2.0f, 1e-6)
+                << i;
+        }
+    }
+}
+
+TEST(BucklerViewDomeRampAlphaTest, StrictlyRisingToSixtyThenHeld) {
+    for (auto const& palette : rampPalettes()) {
+        float previous = bucklerViewDomeRampAlpha(palette, 0.0);
+        for (double t = 0.5; t <= 60.0; t += 0.5) {
+            float const alpha = bucklerViewDomeRampAlpha(palette, t);
+            EXPECT_GT(alpha, previous) << t;
+            previous = alpha;
+        }
+        for (double const t : {60.5, 75.0, 89.9, 90.0}) {
+            EXPECT_FLOAT_EQ(bucklerViewDomeRampAlpha(palette, t), palette[3].a) << t;
+        }
+    }
+}
+
+// No step anywhere, ring edges (multiples of the ring step) and anchors included.
+TEST(BucklerViewDomeRampAlphaTest, ContinuousAtRingEdgesAndAnchors) {
+    double const eps = 1e-4;
+    for (auto const& palette : rampPalettes()) {
+        float largest_slope = 0.0f;  // alpha per degree, the steepest anchor segment
+        std::array<float, 5> const anchors{0.0f, palette[0].a, palette[1].a, palette[2].a,
+                                           palette[3].a};
+        for (std::size_t i = 1; i < anchors.size(); ++i) {
+            largest_slope = std::max(largest_slope, (anchors[i] - anchors[i - 1]) / 15.0f);
+        }
+        for (int edge = 1; edge * render3d::k_hemisphere_ring_step_deg <= 90; ++edge) {
+            double const t = static_cast<double>(edge * render3d::k_hemisphere_ring_step_deg);
+            float const jump = std::abs(bucklerViewDomeRampAlpha(palette, t + eps) -
+                                        bucklerViewDomeRampAlpha(palette, t - eps));
+            EXPECT_LE(jump, (2.0 * eps * largest_slope) + 1e-6) << t;
+        }
+    }
+}
+
+TEST(BucklerViewDomeBandAlphaTest, IsTheRampAtTheBandsMidAngle) {
+    for (auto const& palette : rampPalettes()) {
+        for (int band = 0; band < render3d::k_hemisphere_ring_bands; ++band) {
+            double const mid = render3d::k_hemisphere_ring_step_deg * (band + 0.5);
+            EXPECT_FLOAT_EQ(bucklerViewDomeBandAlpha(palette, band),
+                            bucklerViewDomeRampAlpha(palette, mid))
+                << band;
         }
     }
 }

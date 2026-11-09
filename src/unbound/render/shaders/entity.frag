@@ -94,6 +94,7 @@ const int k_skin_hex_lattice = 2;
 const int k_skin_rough_skin = 3;
 const int k_skin_milk_shell = 4;
 const int k_skin_glass_orb = 5;
+const int k_skin_view_ramp = 6;
 // The k_milk_* and k_orb_* looks exist only in this shader; they have no CPU source.
 const float k_orb_base = 0.03;
 const float k_orb_shade = 0.1;
@@ -302,6 +303,21 @@ void main() {
     color.rgb *= ember;
     vec3 n = normalize(v_normal);
     int skin_pattern = int(u.view.w + 0.5);
+    if (skin_pattern == k_skin_view_ramp) {
+        float theta = degrees(acos(clamp(v_model_position.z / max(length(v_model_position), 1e-6), -1.0, 1.0)));
+        float a = u.palette[3].a;
+        if (theta < 15.0) {
+            a = u.palette[0].a * (theta / 15.0);
+        } else if (theta < 30.0) {
+            a = mix(u.palette[0].a, u.palette[1].a, (theta - 15.0) / 15.0);
+        } else if (theta < 45.0) {
+            a = mix(u.palette[1].a, u.palette[2].a, (theta - 30.0) / 15.0);
+        } else if (theta < 60.0) {
+            a = mix(u.palette[2].a, u.palette[3].a, (theta - 45.0) / 15.0);
+        }
+        out_color = vec4(u.palette[0].rgb, a);
+        return;
+    }
     if (skin_pattern == k_skin_milk_shell) {
         vec3 pale = mix(color.rgb, vec3(1.0), k_milk_pale_share);
         vec3 milk_half = halfVector(normalize(k_light_dir), u.view.xyz);

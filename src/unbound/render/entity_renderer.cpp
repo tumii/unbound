@@ -580,6 +580,24 @@ void EntityRenderer::addTranslucentHemisphere(Vec3 const& center_mm, Vec3 const&
     applyRimFalloff(&draw, center_mm, rim_exponent);
 }
 
+void EntityRenderer::addTranslucentHemisphereRamp(Vec3 const& center_mm, Vec3 const& pole,
+                                                  double radius_mm,
+                                                  std::array<SDL_FColor, 4> const& palette) {
+    if (radius_mm <= 0.0) return;
+    if (std::ranges::none_of(palette, [](SDL_FColor const& c) { return c.a > 0.0f; })) return;
+    Mat4 const model = hemisphereModel(center_mm, pole, radius_mm);
+    addDraw(&m_ghost_shell, m_hemisphere_mesh, model, model, palette[0], 0.0f);
+    PendingDraw& draw = m_ghost_shell.back();
+    for (std::size_t tone = 0; tone < palette.size(); ++tone) {
+        draw.palette[tone * 4 + 0] = palette[tone].r;
+        draw.palette[tone * 4 + 1] = palette[tone].g;
+        draw.palette[tone * 4 + 2] = palette[tone].b;
+        draw.palette[tone * 4 + 3] = palette[tone].a;
+    }
+    draw.lighting = k_unlit_entity_lighting;
+    draw.skin = SkinPattern::k_view_ramp;
+}
+
 void EntityRenderer::addTranslucentHemisphereBand(Vec3 const& center_mm, Vec3 const& pole,
                                                   double radius_mm, int band,
                                                   SDL_FColor const& color) {

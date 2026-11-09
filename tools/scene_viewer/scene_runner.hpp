@@ -176,8 +176,11 @@ struct SceneTick {
 ///   thousandths, rounded), one `projectile` line per `world.projectiles` entry, one
 ///   `deployable` line per `world.deployables` entry, one `flag` line per `world.flags` entry, then
 ///   the tick's events in the order damage, deaths, fires, explosions, despawns, melee,
-///   deployable_damage, deployable_destroyed, flag. Every line ends with `'\n'`; every field is a
-///   plain integer (mm, mm/s, ns) or a lowercase token
+///   deployable_damage, deployable_destroyed, flag, buckler_block. A block is one
+///   `event buckler_block <source_owner> <target_agent> <absorbed> <weapon> <x> <y> <z> <dropped>`
+///   line per `events.buckler_blocks` entry in its order: `<weapon>` is `weapon::name(weapon)`,
+///   x/y/z are the event's `position` in mm, `<dropped>` is 0 or 1. Every line ends with `'\n'`;
+///   every field is a plain integer (mm, mm/s, ns) or a lowercase token
 ///   (`weapon::name`/`armItemToken`/`weapon::name`), so the whole trace is `grep`/`awk`-parseable.
 /// \detail Pure; `*out` is only ever appended to, never cleared.
 /// \pre `out` non-null.
