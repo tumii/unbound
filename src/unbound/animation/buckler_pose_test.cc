@@ -388,6 +388,48 @@ TEST(BucklerDomeShell, SameHalfAsTheBlock) {
     }
 }
 
+// --- bucklerFullDomeShell ---
+
+void expectSameShell(BucklerShell const& a, BucklerShell const& b) {
+    expectSamePoint(a.center, b.center);
+    expectSameDir(a.pole, b.pole, 1e-12);
+    EXPECT_QUANTITY_NEAR(a.radius, b.radius, 1e-9 * mm);
+    EXPECT_DOUBLE_EQ(a.open, b.open);
+}
+
+TEST(BucklerFullDomeShell, EqualsTheDomeOfAnUpBucklerPastTheSetup) {
+    for (suit::SuitType suit : k_suits) {
+        for (double pitch : {-60.0, 0.0, 45.0}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "suit " << static_cast<int>(suit) << " pitch " << pitch);
+            PlayerState state = agent(suit);
+            look(state, 1.0, pitch);
+            for (TickPoint now : {k_deploy + k_buckler_setup, k_now}) {
+                std::optional<BucklerShell> const dome = bucklerDomeShell(state, now);
+                ASSERT_TRUE(dome.has_value());
+                expectSameShell(bucklerFullDomeShell(state), *dome);
+            }
+        }
+    }
+}
+
+TEST(BucklerFullDomeShell, SetWhenTheBucklerIsDownAtFullOpenFacingTheView) {
+    for (suit::SuitType suit : k_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit));
+        PlayerState up = agent(suit);
+        look(up, -0.5, 20.0);
+        PlayerState down = agent(suit, false);
+        look(down, -0.5, 20.0);
+        EXPECT_FALSE(bucklerDomeShell(down, k_now).has_value());
+        BucklerShell const full = bucklerFullDomeShell(down);
+        EXPECT_DOUBLE_EQ(full.open, 1.0);
+        std::optional<BucklerShell> const up_dome = bucklerDomeShell(up, k_now);
+        ASSERT_TRUE(up_dome.has_value());
+        EXPECT_QUANTITY_NEAR(full.radius, up_dome->radius, 1e-9 * mm);
+        expectSameDir(full.pole, aimDirFromViewAngles(down), 1e-12);
+    }
+}
+
 // --- bucklerSliceArc ---
 
 Slice sliceAlong(Vec3<double> const& d) {

@@ -707,9 +707,11 @@ cc_test(
     srcs = ["entity_effects_test.cc"],
     deps = [
         ":api",
+        ":buckler_flash",
         ":entity_effects",
         ":entity_visual_tuning",
         ":faction_style",
+        ":glow_tuning",
         ":hemisphere_mesh",
         ":helmet_style_mesh",
         ":mail_pattern",
@@ -808,6 +810,18 @@ cc_library(
         ":glow_tuning",
         "//unbound/common:units",
         "//unbound/state:agent_presentation",
+    ],
+)
+
+cc_test(
+    name = "buckler_flash_test",
+    srcs = ["buckler_flash_test.cc"],
+    deps = [
+        ":buckler_flash",
+        "//unbound/common:units",
+        "//unbound/state:agent_presentation",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
