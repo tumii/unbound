@@ -740,5 +740,78 @@ TEST(SpawnPickRefusalTest, CircleJustOutsideIsOutsideBoundsAndJustInsideIsNot) {
               SpawnPickRefusal::k_outside_bounds);
 }
 
+// --- MERC (team 0) on a map with only numbered zones ------------------------
+
+TEST(SpawnSelectMerc, KeepsARequestInsideAnotherTeamsZone) {
+    GameMap const map = twoTeamZoneMap();
+    SpawnPoint const point =
+        selectSpawn(map, k_merc_team, {}, 6300.0, -200.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(point.x_mm, 6300.0);
+    EXPECT_DOUBLE_EQ(point.y_mm, -200.0);
+}
+
+TEST(SpawnSelectMerc, ARequestOutsideEveryZoneLandsInsideOne) {
+    GameMap const map = twoTeamZoneMap();
+    SpawnPoint const point =
+        selectSpawn(map, k_merc_team, {}, 500.0, 4000.0, {}, k_separation_mm, std::nullopt);
+    bool const inside =
+        pointInPlanShape(map, map.spawn_zones[0].footprint, point.x_mm, point.y_mm) ||
+        pointInPlanShape(map, map.spawn_zones[1].footprint, point.x_mm, point.y_mm);
+    EXPECT_TRUE(inside) << point.x_mm << ", " << point.y_mm;
+}
+
+TEST(SpawnPickRefusalMerc, OutsideEveryZoneIsRefusedAsOutsideZone) {
+    GameMap const map = twoTeamZoneMap();
+    EXPECT_EQ(spawnPickRefusal(map, k_merc_team, {}, 500.0, 4000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+TEST(SpawnPickRefusalMerc, InsideEitherNumberedZoneIsNotRefusedForTheZone) {
+    GameMap const map = twoTeamZoneMap();
+    EXPECT_NE(spawnPickRefusal(map, k_merc_team, {}, -6000.0, 0.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+    EXPECT_NE(spawnPickRefusal(map, k_merc_team, {}, 6000.0, 0.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+TEST(SpawnSelectMerc, AClosedLinkedZoneDoesNotServeMercWhileOthersAreOpen) {
+    GameMap const map = twoTeamZoneMapPlusLinkedZone();
+    std::uint8_t const owners[] = {k_zone_closed};
+    EXPECT_EQ(spawnPickRefusal(map, k_merc_team, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+    SpawnPoint const point =
+        selectSpawn(map, k_merc_team, owners, 0.0, 6000.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_FALSE(pointInPlanShape(map, map.spawn_zones[2].footprint, point.x_mm, point.y_mm));
+    bool const in_open =
+        pointInPlanShape(map, map.spawn_zones[0].footprint, point.x_mm, point.y_mm) ||
+        pointInPlanShape(map, map.spawn_zones[1].footprint, point.x_mm, point.y_mm);
+    EXPECT_TRUE(in_open) << point.x_mm << ", " << point.y_mm;
+}
+
+TEST(SpawnSelectMerc, AClosedOnlyZoneLeavesMercThePlayBounds) {
+    GameMap const map = oneLinkedZoneMap();
+    std::uint8_t const owners[] = {k_zone_closed};
+    // A request away from the closed zone is not pulled into it: no zone serves MERC.
+    SpawnPoint const point =
+        selectSpawn(map, k_merc_team, owners, -4000.0, -3000.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(point.x_mm, -4000.0);
+    EXPECT_DOUBLE_EQ(point.y_mm, -3000.0);
+    // And the picker accepts it rather than refusing it as outside a zone.
+    EXPECT_EQ(spawnPickRefusal(map, k_merc_team, owners, -4000.0, -3000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_none);
+}
+
+// Smoke: the FFA spawn path below the server -- a default request from a MERC agent on a map
+// that authors only team strips lands inside one of them.
+TEST(SpawnSelectMerc, SmokeDefaultFfaRequestLandsInAZone) {
+    GameMap const map = twoTeamZoneMap();
+    SpawnPoint const point =
+        selectSpawn(map, k_merc_team, {}, 0, 0, {}, k_separation_mm, std::nullopt);
+    bool const inside =
+        pointInPlanShape(map, map.spawn_zones[0].footprint, point.x_mm, point.y_mm) ||
+        pointInPlanShape(map, map.spawn_zones[1].footprint, point.x_mm, point.y_mm);
+    EXPECT_TRUE(inside) << point.x_mm << ", " << point.y_mm;
+}
+
 }  // namespace
 }  // namespace unbound
