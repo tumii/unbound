@@ -52,18 +52,26 @@ VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& dis
                                     MilliMeterF64 z_mm,
                                     std::optional<FaceId> prev_face = std::nullopt);
 
-/// \brief How much taller a body of `body_height` is than the void between layer `floor_layer` and
-///   the layer directly above it at one column: positive means the body does not fit there and the
-///   column blocks it laterally.
-/// \detail Read from the two layers' own heights, never from the merged solid intervals: layer
-///   heights are total, so this stays continuous -- and keeps growing -- past the column where the
-///   two faces cross and the merged model has no bounds left to report. A column with no layer
-///   above `floor_layer` (or a non-finite one) is unbounded above and reports exactly zero: it
-///   fits, but it can never open a column that does not. A single-layer map therefore reports zero
-///   everywhere and provably never enters the pinch path.
+/// \brief How much taller a body of `body_height`, whose lowest point is at `bottom_z_mm`, is than
+///   the void between layer `floor_layer` and the layer directly above it at one column. Positive
+///   means the body does not fit there and the column blocks it laterally.
+/// \detail Read from the two layers' own heights (`body_height - (h[k+1] - h[k])`), never from the
+///   merged solid intervals, so it stays continuous -- and keeps growing -- past the column where
+///   the two faces cross. Exactly zero in each of these cases:
+///   (1) there is no layer `floor_layer + 1`, or either height is non-finite (a hole); a
+///   single-layer map therefore reports zero everywhere and never enters the pinch path;
+///   (2) the raw depth is not positive: the body fits, and the negative raw depth is returned, not
+///   zero;
+///   (3) the raw depth is positive, but at this column `solidIntervals` holds no interval whose
+///   lower bound is layer `floor_layer + 1` (a void region carved it, or it merged into the rock
+///   below), AND the solid interval holding layer `floor_layer`'s height (within
+///   `k_ground_epsilon_mm`) has a finite top at or below `bottom_z_mm + body_height`. Such a pair
+///   encloses nothing the body could be in.
+///   Otherwise the positive raw depth. Pure -- a function of (map, query) only.
+/// \pre `body_height > 0`.
 [[nodiscard]] MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer,
                                        MilliMeterF64 x_mm, MilliMeterF64 y_mm,
-                                       MilliMeterF64 body_height);
+                                       MilliMeterF64 body_height, MilliMeterF64 bottom_z_mm);
 
 /// \brief The lateral block a converging column imposes on one tick's horizontal motion.
 /// \detail A wedge cannot be resolved by a push-out along a face normal -- a push-out still leaves

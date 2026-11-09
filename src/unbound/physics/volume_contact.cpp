@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <vector>
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -21,6 +23,32 @@ constexpr double k_boundary_touch_mm = 1e-3;
 
 Vec3<double> toNormal(IntervalBound const& bound) {
     return Vec3<double>{bound.normal_x, bound.normal_y, bound.normal_z};
+}
+
+// Whether layer floor_layer + 1 bounds no void from below at this column (carved or merged), and
+// the solid run holding floor_mm tops out at or below reach_mm.
+bool pairOpenOver(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_mm,
+                  MilliMeterF64 y_mm, double floor_mm, double reach_mm) {
+    auto const ceiling_index = static_cast<std::uint32_t>(floor_layer + 1);
+    std::vector<SolidInterval> const intervals = solidIntervals(map, x_mm, y_mm);
+    for (SolidInterval const& interval : intervals) {
+        if (interval.lower.has_value() && interval.lower->face.origin == FaceOrigin::k_layer &&
+            interval.lower->face.index == ceiling_index) {
+            return false;
+        }
+    }
+    for (SolidInterval const& interval : intervals) {
+        double const bottom = interval.lower.has_value()
+                                  ? interval.lower->height_mm.numerical_value_in(mm)
+                                  : -std::numeric_limits<double>::infinity();
+        double const top = interval.upper.has_value()
+                               ? interval.upper->height_mm.numerical_value_in(mm)
+                               : std::numeric_limits<double>::infinity();
+        if (floor_mm >= bottom - k_ground_epsilon_mm && floor_mm <= top + k_ground_epsilon_mm) {
+            return top <= reach_mm;
+        }
+    }
+    return false;
 }
 
 }  // namespace
@@ -58,7 +86,7 @@ VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& dis
 }
 
 MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_mm,
-                         MilliMeterF64 y_mm, MilliMeterF64 body_height) {
+                         MilliMeterF64 y_mm, MilliMeterF64 body_height, MilliMeterF64 bottom_z_mm) {
     std::size_t const ceiling_layer = floor_layer + 1;
     if (ceiling_layer >= map.layers.size()) return 0.0 * mm;
     double const floor_mm =
@@ -66,7 +94,11 @@ MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer, MilliMeter
     double const ceiling_mm =
         layerSurfaceAt(map, ceiling_layer, x_mm, y_mm).height_mm.numerical_value_in(mm);
     if (!std::isfinite(floor_mm) || !std::isfinite(ceiling_mm)) return 0.0 * mm;
-    return body_height - (ceiling_mm - floor_mm) * mm;
+    MilliMeterF64 const depth = body_height - (ceiling_mm - floor_mm) * mm;
+    if (depth <= 0.0 * mm) return depth;
+    double const reach_mm = (bottom_z_mm + body_height).numerical_value_in(mm);
+    if (pairOpenOver(map, floor_layer, x_mm, y_mm, floor_mm, reach_mm)) return 0.0 * mm;
+    return depth;
 }
 
 PinchClip clipPinch(MilliMeterF64 start_depth, MilliMeterF64 end_depth) {
