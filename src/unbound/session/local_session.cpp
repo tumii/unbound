@@ -48,7 +48,6 @@
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/world/map_catalog.hpp"
-#include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -107,10 +106,8 @@ std::vector<CommandPlayer> localCommandPlayers(GameServer const& server) {
 std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
     std::vector<PlayerScore> out;
     out.reserve(server.stats().size());
-    ScoreWeights const weights = scoreWeightsFor(server.modeRules().scoring);
     for (auto const& [id, s] : server.stats()) {
-        std::int64_t const score =
-            scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
+        std::int64_t const score = server.scoreboardScore(id);
         out.push_back(PlayerScore{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
                                   s.top_speed_mm_s, s.captures, s.returns, score, server.teamOf(id),
                                   server.nameOf(id), server.isPresent(id)});
