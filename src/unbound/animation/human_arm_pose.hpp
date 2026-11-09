@@ -158,15 +158,19 @@ struct HoldTargets {
 ///   - `w == 1` (the margin `>= k_steady_release_band` and the view pitch at least
 ///     `k_steady_release_pitch_band` inside the interval): the left target is exactly `steady_T`,
 ///     hold `k_steady`;
-///   - `0 < w < 1`: the left target is `detail::blendedHand(ready_T, steady_T, w, K.right)` (its
-///     grip `k_cradle` from `w >= 1/2`, `k_relaxed` below), solved like every non-ready arm (wrist
-///     on `P - f' * o` within reach, the left hint), hold `k_steady` when `w >= 1/2` and `k_ready`
-///     below. Such a `k_ready` arm is not the ready pose: its palm is on the blend.
+///   - `0 < w < 1`: the left target is `detail::turnedHand(ready_T, steady_T, w, K.right,
+///     -K.right)` (its grip `k_cradle` from `w >= 1/2`, `k_relaxed` below), solved like every
+///     non-ready arm (wrist on `P - f' * o` within reach, the left hint), hold `k_steady` when
+///     `w >= 1/2` and `k_ready` below. Such a `k_ready` arm is not the ready pose: its palm is on
+///     the blend.
 ///   Should rounding make `leftSteadyPoint` give `nullopt` at a margin just above 0, the arm is the
-///   ready pose. `w` is continuous in the aim, the view pitch and the body motion, so the left hand
-///   eases out of the steady over about 50 mm of margin or 5 degrees of pitch instead of snapping;
-///   the interval is compile-time data (`k_steady_pitch_intervals`), nothing is checked at run
-///   time.
+///   ready pose. `w` is continuous in the aim, the view pitch and the body motion and eases over
+///   about 50 mm of margin or 5 degrees of pitch. The hand is continuous only while `turnedHand`
+///   keeps its turn direction, which can switch where `|φ0|` crosses `k_hand_turn_long_way` or the
+///   half-way `up` crosses the plane orthogonal to `outward`; the shipped holds keep one direction
+///   across the pitch ease (measured by the pitch-sweep relation test), which the code does not
+///   guarantee. The interval is compile-time data (`k_steady_pitch_intervals`), nothing is checked
+///   at run time.
 /// \pre as `humanArmPoses`; `held`'s axes unit and orthogonal.
 [[nodiscard]] HumanArmPoses settledHoldArms(PlayerState const& state, WeaponAim const& aim,
                                             WeaponBoxPose const& held,
@@ -293,7 +297,10 @@ struct HoldTargets {
 ///   Blends. `blend(A, B, s)` of two hand targets: `P = P_A + (P_B - P_A) * s`; `f = f_A + (f_B -
 ///   f_A) * s` normalised (`f_A` when shorter than 1e-6); `u = u_A + (u_B - u_A) * s` made
 ///   orthogonal to `f` and normalised (`levelUp(f, heading.right)` when shorter than 1e-6); the
-///   grip is `B`'s when `s >= 1/2`, else `A`'s. `ready_T` below is that side's `k_ready` target.
+///   grip is `B`'s when `s >= 1/2`, else `A`'s. `turn(A, B, s) = detail::turnedHand(A, B, s,
+///   K.right, -K.right)`: the left hand's turn between the ready pose, the steady and a front
+///   attach (one even swing and roll; a near half turn passes the back of the hand outward,
+///   `-K.right`). `ready_T` below is that side's `k_ready` target.
 ///
 ///   Holds from `c_class`: `k_side_arm` -> right `k_grip` on `grip(B, weapon, right)` at every
 ///   pitch, its elbow bent toward the hold's pole (`settledHoldArms`' grip, `holdElbowPole`), left
@@ -302,7 +309,7 @@ struct HoldTargets {
 ///   eased steady of `settledHoldArms` with the gun's steady interval `steadyPitchInterval(suit,
 ///   weapon)` (with `w = min(steadyWeight(steadyMargin(...)), steadyPitchWeight(...))`, the
 ///   `k_steady` target on `B` at `w == 1`, the ready pose at
-///   `w == 0`, `blend(ready_T, steady target, w)` between, hold `k_steady` from `w >= 1/2`);
+///   `w == 0`, `turn(ready_T, steady target, w)` between, hold `k_steady` from `w >= 1/2`);
 ///   `k_large`/`k_arm` -> left `k_ready` (the laser rule makes it `k_laser` for `k_arm`), right
 ///   `k_ready`, except the Carry rule's right hand; `k_melee`/`k_none` -> both `k_ready`. Then,
 ///   whenever `laserShown(state)` or `c_class == k_arm`, the left arm instead holds `k_laser` for
@@ -330,7 +337,7 @@ struct HoldTargets {
 ///     `k_tube_in_end` on `grip(P.incoming.box, weapon, right)`. A left target `T` that is not the
 ///     ready pose (`k_steady`, `k_laser`, or an easing steady whose hold is `k_ready`) is the ready
 ///     target while `t < k_tube_in_end` (an easing steady is then the ready pose itself) and
-///     `blend(ready_T, T, share(t, k_tube_in_end, 1))` after, keeping its hold.
+///     `turn(ready_T, T, share(t, k_tube_in_end, 1))` after, keeping its hold.
 ///   - Any other switch in progress (`t < 1`, the current slot not tube-stowed): such a left target
 ///     blends as `blend(ready_T, T, t)`, a non-ready right target as `blend(ready_T, T, t)`, except
 ///     the side-arm draw's right hand below.
@@ -359,11 +366,16 @@ struct HoldTargets {
 ///     gun it is on the right hand-over grip at `k_tube_in_end`); never with the side-arm carrier
 ///     current (above).
 ///     The left hand (`k_grip`) moves
-///     from its target `T_left` of the rules above onto the gun's front attach,
-///     `blend(T_left, F(O), t_out / k_take_over_end)` for `t_out < k_take_over_end` with `F =
-///     detail::frontAttachTarget(., w', suit)`, holds `F(O)` until `k_hand_back_end`, then returns:
-///     `blend(F(O(k_hand_back_end)), T_left, share(t_out, k_hand_back_end, 1))` (`k_grip` while
-///     its own hold is `k_ready`). `O(p)` is the outgoing box at `p_out = p`
+///     from `S_out` onto the gun's front attach, `turn(S_out, F(O), t_out / k_take_over_end)` for
+///     `t_out < k_take_over_end` with `F = detail::frontAttachTarget(., w', suit)`, where `S_out`
+///     is the left target `settledHoldArms` gives for the same state with `live.slots.current =
+///     P.outgoing.slot` and `held = firingWeaponPose(state, aim, P.outgoing.slot)` (what the hand
+///     showed before the switch: the eased steady, ready or laser) when `P.outgoing.slot ==
+///     presentation.previous_slot`, else its target `T_left` of the rules above; so the left
+///     hand's first tick of a put-away is the settled hold's left target of the gun put away. It
+///     holds `F(O)` until `k_hand_back_end`, then returns: `turn(F(O(k_hand_back_end)), T_left,
+///     share(t_out, k_hand_back_end, 1))` (`k_grip` while its own hold is `k_ready`). `O(p)` is the
+///     outgoing box at `p_out = p`
 ///     (`tubeSwitchPosesAt`). The left hand's part applies whatever the incoming slot (the side
 ///     arm, a large or an arm-slot gun included).
 ///   - Side-arm put-away (the just-left previous slot `presentation.previous_slot`, differing from
@@ -424,7 +436,7 @@ struct HoldTargets {
 ///     `firingWeaponPose` of the kept slot) the right arm's target, grip and hint are those of the
 ///     kept gun's settled hold, and the right arm is continuous there.
 ///   - Left hand while lowering (`carriedHandSlot(state, presentation) == previous_slot` and
-///     `t_out' = slotStowProgress(state, presentation, now) < 1`): its target is `blend(S, T,
+///     `t_out' = slotStowProgress(state, presentation, now) < 1`): its target is `turn(S, T,
 ///     t_out')`, where `S` is the left target `settledHoldArms` gives for the same state with
 ///     `live.slots.current = previous_slot` and `held = firingWeaponPose(state, aim,
 ///     previous_slot)` (the hand gun's own settled left: eased steady, ready, or laser) and `T` is
