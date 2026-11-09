@@ -1389,6 +1389,123 @@ TEST(MapCompileBake, RejectsSkyboxImageWithoutSpec) {
     EXPECT_THROW(bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img), std::runtime_error);
 }
 
+// --- skybox.stars ---------------------------------------------------------------
+
+std::string manifestWithSkybox(std::string const& skybox_body) {
+    return R"json({ "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { )json" +
+           skybox_body + " } }";
+}
+
+SkyboxImage smallSkyImage() {
+    SkyboxImage img;
+    img.width = 4;
+    img.height = 2;
+    img.rgba.assign(4 * 2 * 4, 128);
+    return img;
+}
+
+TEST(MapCompileParse, SkyboxStarsAbsentMeansTrue) {
+    ManifestSpec const spec = parseManifest(manifestWithSkybox(R"("equirect": "sky.jpg")"));
+    ASSERT_TRUE(spec.skybox.has_value());
+    EXPECT_TRUE(spec.skybox->stars);
+}
+
+TEST(MapCompileParse, SkyboxStarsTrueParses) {
+    ManifestSpec const spec =
+        parseManifest(manifestWithSkybox(R"("equirect": "sky.jpg", "stars": true)"));
+    ASSERT_TRUE(spec.skybox.has_value());
+    EXPECT_TRUE(spec.skybox->stars);
+}
+
+TEST(MapCompileParse, SkyboxStarsFalseParses) {
+    ManifestSpec const spec =
+        parseManifest(manifestWithSkybox(R"("equirect": "sky.jpg", "stars": false)"));
+    ASSERT_TRUE(spec.skybox.has_value());
+    EXPECT_FALSE(spec.skybox->stars);
+}
+
+TEST(MapCompileParse, RejectsSkyboxStarsThatIsNotABool) {
+    for (char const* value : {"0", "1", "\"false\"", "null", "[]"}) {
+        std::string const body = std::string(R"("equirect": "sky.jpg", "stars": )") + value;
+        EXPECT_THROW(parseManifest(manifestWithSkybox(body)), std::runtime_error) << value;
+    }
+}
+
+TEST(MapCompileParse, RejectsSkyboxStarsWithoutEquirect) {
+    try {
+        parseManifest(manifestWithSkybox(R"("stars": false)"));
+        FAIL() << "expected a throw for the missing equirect";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("equirect"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileExport, SerializeRoundTripsSkyboxStarsOff) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src;
+    src.equirect_path = "sky.jpg";
+    src.stars = false;
+    spec.skybox = src;
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_TRUE(p.skybox.has_value());
+    EXPECT_FALSE(p.skybox->stars);
+    EXPECT_EQ(p.skybox->equirect_path, "sky.jpg");
+}
+
+TEST(MapCompileExport, SerializeOmitsSkyboxStarsWhenOn) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src;
+    src.equirect_path = "sky.jpg";
+    spec.skybox = src;
+    std::string const json = serializeManifest(spec);
+    EXPECT_EQ(json.find("stars"), std::string::npos) << json;
+    ManifestSpec const p = parseManifest(json);
+    ASSERT_TRUE(p.skybox.has_value());
+    EXPECT_TRUE(p.skybox->stars);
+}
+
+TEST(MapCompileBake, BakedSkyboxTakesTheSpecsStars) {
+    for (bool const stars : {true, false}) {
+        ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+        SkyboxSource src;
+        src.equirect_path = "sky.jpg";
+        src.face_size = 64;
+        src.stars = stars;
+        spec.skybox = src;
+        GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+        EXPECT_EQ(map.skybox.stars, stars);
+        EXPECT_GT(map.skybox.face_size, 0u);
+    }
+}
+
+TEST(MapCompileBake, ASpecWithoutASkyboxBakesStarsOn) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
+    EXPECT_TRUE(map.skybox.stars);
+}
+
+// End to end through the compile pipeline and the file format. render::drawsStars/drawsSkybox
+// cannot be linked from this package (render depends on world), so this asserts their documented
+// inputs: a loaded map has no sky colour, a skybox, and stars off.
+TEST(MapCompileSmoke, StarsOffSurvivesParseBakeSaveLoad) {
+    std::string const text = R"json({ "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "equirect": "sky.jpg", "face_size": 64, "stars": false } })json";
+    ManifestSpec const spec = parseManifest(text);
+    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    char const* dir = std::getenv("TEST_TMPDIR");
+    std::string const path = std::string(dir != nullptr ? dir : ".") + "/stars_smoke.fpsmap";
+    saveMap(baked, path);
+    GameMap const loaded = loadMap(path);
+    EXPECT_FALSE(loaded.sky_color.has_value());
+    EXPECT_FALSE(loaded.skybox.stars);
+    EXPECT_EQ(loaded.skybox.face_size, baked.skybox.face_size);
+    EXPECT_GT(loaded.skybox.face_size, 0u);
+    EXPECT_EQ(loaded.skybox.rgba, baked.skybox.rgba);
+}
+
 TEST(MapCompileParse, ParsesMirrorAndPlacementFlags) {
     constexpr char const* k_text = R"json(
     { "cell_size_mm": 1000, "mirror": "ne",

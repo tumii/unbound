@@ -33,7 +33,7 @@ Manifest keys (see `world/map_compile_lib.cpp` for the full grammar):
 - `regions` (circle, wall, polygon; `z_span`, `layer_offset`), `spawn_zones`, `zones` (named, team-owned `capture` or `course` areas, `owner` in [0, 4], unique names), `objectives` (`flag_stand`; `ground_relative` false by default, true makes `position_mm` z an offset from the terrain under it).
 - `signs`: text drawn in the 3D view only. Each entry has exactly one of `text` (printable ASCII, `\n` breaks lines), `weapon` (a weapon token) or `suit` (`light` / `medium` / `heavy`); `weapon` and `suit` need `show`: `name` or `stats`, worded from the game's tables when drawn. Then `position_mm` (the text block's centre, inside the map), `height_mm` (cap height, > 0), optional `yaw_deg` (the direction the readable face looks toward, CCW from +x; absent = turns to face the camera), `color` (`[r, g, b, a]` in 0..1, default opaque white) and `max_distance_mm` (>= 0, 0 = always drawn).
 - `play_bounds`: the area suits are confined to. `shape` is `rectangle` (default; `x_mm` and `y_mm`, each `[min, max]`) or `circle` (`center_mm` and `radius_mm` > 0); neither shape accepts the other's keys. `color` and `grid_spacing_mm` (> 0) style the boundary wall. A circle's bounding square must lie inside the map extent.
-- `skybox` (`equirect` path relative to the source directory, `face_size`).
+- `skybox` (`equirect` path relative to the source directory, `face_size`, `yaw_deg`, `stars`: false leaves the star field out, default true).
 - `flip_x` (bool) and `rotate_quarter_turns` (0..3, CCW seen from +z, applied after the flip): bake-time orientation of the whole map (grid, structures, regions, zones, objectives, signs, skybox yaw). When changing the flag axis, re-derive `k = argmax over {dy, dx, -dy, -dx}` on `flag2 - flag1` so the baked map has team 1 south, team 2 north, `|dy| >= |dx|`.
 - A linked spawn zone (`"zone": i`) means: team 0 = follow the zone's owner, else serve that team while the zone is open.
 
@@ -177,6 +177,7 @@ These live only in the checked-in sources and are lost by a re-conversion:
 - Moved `_ta` bases: `dangerous_crossing_ta`, `drydock_ta`, `raindance_ta` and `arx_novena_ta` carry authored base sites (base-to-base 1232 / 910 / 904 / 728 m) with flag axes and `rotate_quarter_turns` re-derived; `drydock_ta` has one absolute-z building (the dock floor); `dangerous_crossing_ta` and `arx_novena_ta` have a bridge deck; `arx_novena_ta` has two aqueduct arcs that are exact 180-degree partners (`classic_maps_test` requires every arc to have an opposite-centre, opposite-yaw partner, because the map is point-symmetric).
 - `dangerous_crossing_t2` spawn zones: full map width, from 51 m behind each flag to the map edge behind it.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
+- `"stars": false` on the day and overcast skies.
 
 Unresolved: `katabatic_ta` keeps stub flags (its two base-like hills are only 351 m apart at the assumed 4 m/cell, below `classic_maps_test`'s 400 m floor) and the generic fallback buildings. The terrain orientation of `raindance_t1` and `dangerous_crossing_t1` (`--flip-rows`) could not be confirmed against their T2 twins.
 
@@ -184,7 +185,8 @@ Unresolved: `katabatic_ta` keeps stub flags (its two base-like hills are only 35
 
 `python3 maps/tools/gen_sky.py [name ...]` writes each classic map's small
 procedural equirect sky PNG (256x128, pure stdlib, deterministic, gradient
-only: stars are drawn by `render/star_renderer.hpp`). Row 0 is the zenith, no
+only: stars are drawn by `render/star_renderer.hpp` unless the manifest's
+`skybox.stars` is false). Row 0 is the zenith, no
 flip. Raindance / Riverdance (T2, T1, T:A) get a rainy grey, Katabatic T2 a cold
 blue-black night, the other T:A and T1 maps a table-driven two-colour gradient
 (`SKIES` in the script). It only (re)writes PNGs; each manifest's

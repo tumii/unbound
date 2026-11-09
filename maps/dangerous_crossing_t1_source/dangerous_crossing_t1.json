@@ -214,7 +214,8 @@
   "skybox": {
     "equirect": "skybox/dangerous_crossing_t1_sky.png",
     "face_size": 512,
-    "yaw_deg": 0.0
+    "yaw_deg": 0.0,
+    "stars": false
   },
   "rotate_quarter_turns": 1
 }

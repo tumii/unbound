@@ -1822,8 +1822,10 @@ class Renderer3d final : public Renderer {
         m_gpu->renderFrame(
             render::skyClearColor(*m_map), render::glowStrength(s.glow_percent),
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-                if (render::drawsStarsAndSkybox(*m_map)) {
-                    if (m_skybox) m_skybox->render(cmd, pass, skybox_view, proj);
+                if (render::drawsSkybox(*m_map) && m_skybox) {
+                    m_skybox->render(cmd, pass, skybox_view, proj);
+                }
+                if (render::drawsStars(*m_map)) {
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
                 }
                 m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber);
