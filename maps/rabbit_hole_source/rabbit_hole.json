@@ -2,7 +2,8 @@
   "name": "rabbit_hole",
   "skybox": {
     "equirect": "skybox/rabbit_hole_sky.png",
-    "face_size": 512
+    "face_size": 512,
+    "stars": false
   },
   "cell_size_mm": 1000,
   "layers": [

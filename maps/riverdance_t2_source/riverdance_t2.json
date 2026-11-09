@@ -242,6 +242,7 @@
   "skybox": {
     "equirect": "skybox/riverdance_t2_sky.png",
     "face_size": 512,
-    "yaw_deg": 0.0
+    "yaw_deg": 0.0,
+    "stars": false
   }
 }
