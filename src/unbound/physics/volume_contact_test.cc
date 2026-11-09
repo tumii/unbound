@@ -464,14 +464,19 @@ TEST(VolumeContactPinch, DepthIsBodyHeightLessTheVoidAndZeroWhereNothingClosesIt
     GameMap const map = convergingGap();
     MilliMeterF64 const height = lightHeight();
     double const pinch_x_mm = convergingPinchXMm(height.numerical_value_in(mm));
-    EXPECT_NEAR(pinchDepth(map, 0, pinch_x_mm * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0,
-                1e-6);
-    EXPECT_LT(pinchDepth(map, 0, -7000.0 * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0);
-    EXPECT_GT(pinchDepth(map, 0, 6000.0 * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0);
+    EXPECT_NEAR(
+        pinchDepth(map, 0, pinch_x_mm * mm, 0.0 * mm, height, 0.0 * mm).numerical_value_in(mm), 0.0,
+        1e-6);
+    EXPECT_LT(pinchDepth(map, 0, -7000.0 * mm, 0.0 * mm, height, 0.0 * mm).numerical_value_in(mm),
+              0.0);
+    EXPECT_GT(pinchDepth(map, 0, 6000.0 * mm, 0.0 * mm, height, 0.0 * mm).numerical_value_in(mm),
+              0.0);
     // Layer 1 is the topmost, and a single-layer map has no pair at all.
-    EXPECT_DOUBLE_EQ(pinchDepth(map, 1, 6000.0 * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0);
     EXPECT_DOUBLE_EQ(
-        pinchDepth(makeTerrainMap(), 0, 0.0 * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0);
+        pinchDepth(map, 1, 6000.0 * mm, 0.0 * mm, height, 0.0 * mm).numerical_value_in(mm), 0.0);
+    EXPECT_DOUBLE_EQ(pinchDepth(makeTerrainMap(), 0, 0.0 * mm, 0.0 * mm, height, 0.0 * mm)
+                         .numerical_value_in(mm),
+                     0.0);
 }
 
 // The clip is closed form on the two endpoint depths: it lands exactly on the
