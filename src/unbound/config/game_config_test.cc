@@ -3176,5 +3176,213 @@ TEST(GameConfigTest, UiScalePercentDescriptorIsAGraphicsIntWithTheDocumentedRang
     FAIL() << "ui_scale_percent missing from the descriptor table";
 }
 
+// -- flag_kill_holder / flag_kill_others / flag_hold_score -----------
+
+struct FlagScoreKey {
+    char const* key;
+    int GameConfig::* member;
+};
+
+std::array<FlagScoreKey, 3> const k_flag_score_keys{{
+    {"flag_kill_holder", &GameConfig::flag_kill_holder},
+    {"flag_kill_others", &GameConfig::flag_kill_others},
+    {"flag_hold_score", &GameConfig::flag_hold_score},
+}};
+
+DomainParseResult parseServerLine(std::string const& key, std::string const& value) {
+    return parseGameConfigDomain(ConfigSection::k_server, key + " = " + value + "\n");
+}
+
+TEST(FlagScoreConfigTest, AnAbsentKeyReadsAsItsDefault) {
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_server, "bots = 0\n");
+    ASSERT_TRUE(parsed.ok());
+    EXPECT_TRUE(parsed.warnings.empty());
+    for (FlagScoreKey const& k : k_flag_score_keys) {
+        EXPECT_EQ(parsed.config.*k.member, GameConfig{}.*k.member) << k.key;
+    }
+}
+
+TEST(FlagScoreConfigTest, TheDefaultsGiveEveryPresetItsOwnFlagScoreValues) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        GameConfig config;
+        config.game_mode = std::string(modeName(kind));
+        ModeRules const rules = modeRulesFromConfig(config);
+        EXPECT_EQ(rules.flag_kill_holder, rulesFor(kind).flag_kill_holder) << modeName(kind);
+        EXPECT_EQ(rules.flag_kill_others, rulesFor(kind).flag_kill_others) << modeName(kind);
+        EXPECT_EQ(rules.flag_hold_score, rulesFor(kind).flag_hold_score) << modeName(kind);
+    }
+}
+
+TEST(FlagScoreConfigTest, EachKeyAcceptsTheBoundsAndAValueInside) {
+    for (FlagScoreKey const& k : k_flag_score_keys) {
+        for (int const value : {0, 37, 1000}) {
+            DomainParseResult const parsed = parseServerLine(k.key, std::to_string(value));
+            EXPECT_TRUE(parsed.ok()) << k.key << " " << value;
+            EXPECT_TRUE(parsed.warnings.empty()) << k.key << " " << value;
+            EXPECT_EQ(parsed.config.*k.member, value) << k.key;
+        }
+    }
+}
+
+TEST(FlagScoreConfigTest, EachKeyJustOutsideTheRangeWarnsAndKeepsTheDefault) {
+    for (FlagScoreKey const& k : k_flag_score_keys) {
+        for (std::string const value : {"-1", "1001"}) {
+            DomainParseResult const parsed = parseServerLine(k.key, value);
+            EXPECT_EQ(parsed.config.*k.member, GameConfig{}.*k.member) << k.key << " " << value;
+            ASSERT_EQ(parsed.warnings.size(), 1u) << k.key << " " << value;
+            EXPECT_NE(parsed.warnings[0].find(k.key), std::string::npos) << parsed.warnings[0];
+        }
+    }
+}
+
+TEST(FlagScoreConfigTest, EachKeyWithANonNumberWarnsAndKeepsTheDefault) {
+    for (FlagScoreKey const& k : k_flag_score_keys) {
+        DomainParseResult const parsed = parseServerLine(k.key, "lots");
+        EXPECT_EQ(parsed.config.*k.member, GameConfig{}.*k.member) << k.key;
+        ASSERT_EQ(parsed.warnings.size(), 1u) << k.key;
+        EXPECT_NE(parsed.warnings[0].find(k.key), std::string::npos) << parsed.warnings[0];
+    }
+}
+
+TEST(FlagScoreConfigTest, ServerDomainSerializeThenParseIsAFixedPoint) {
+    GameConfig custom;
+    custom.flag_kill_holder = 10;
+    custom.flag_kill_others = 0;
+    custom.flag_hold_score = 1000;
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_server, custom);
+    DomainParseResult const round = parseGameConfigDomain(ConfigSection::k_server, text);
+    ASSERT_TRUE(round.ok());
+    EXPECT_TRUE(round.warnings.empty());
+    for (FlagScoreKey const& k : k_flag_score_keys) {
+        EXPECT_EQ(round.config.*k.member, custom.*k.member) << k.key;
+    }
+    EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_server, round.config), text);
+}
+
+TEST(FlagScoreConfigTest, TheKeysAreVisibleServerIntFieldsRangedZeroToAThousand) {
+    for (FlagScoreKey const& k : k_flag_score_keys) {
+        auto const it =
+            std::find_if(fieldDescriptors().begin(), fieldDescriptors().end(),
+                         [&](FieldDescriptor const& field) { return field.key == k.key; });
+        ASSERT_NE(it, fieldDescriptors().end()) << k.key;
+        EXPECT_EQ(it->section, ConfigSection::k_server) << k.key;
+        EXPECT_FALSE(it->hidden) << k.key;
+        EXPECT_FALSE(it->advanced) << k.key;
+        IntField const* field = std::get_if<IntField>(&it->spec);
+        ASSERT_NE(field, nullptr) << k.key;
+        EXPECT_EQ(field->member, k.member) << k.key;
+        EXPECT_EQ(field->min, 0) << k.key;
+        EXPECT_EQ(field->max, 1000) << k.key;
+    }
+}
+
+TEST(FlagScoreConfigTest, ModeRulesFromConfigCopiesTheThreeForEveryMode) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        GameConfig config;
+        config.game_mode = std::string(modeName(kind));
+        config.flag_kill_holder = 10;
+        config.flag_kill_others = 3;
+        config.flag_hold_score = 2;
+        ModeRules const rules = modeRulesFromConfig(config);
+        EXPECT_EQ(rules.flag_kill_holder, 10u) << modeName(kind);
+        EXPECT_EQ(rules.flag_kill_others, 3u) << modeName(kind);
+        EXPECT_EQ(rules.flag_hold_score, 2u) << modeName(kind);
+    }
+}
+
+TEST(FlagScoreConfigTest, ModeRulesFromConfigCopiesZeroAsZeroNotAsKeepThePreset) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        GameConfig config;
+        config.game_mode = std::string(modeName(kind));
+        config.flag_kill_holder = 0;
+        config.flag_kill_others = 0;
+        config.flag_hold_score = 0;
+        ModeRules const rules = modeRulesFromConfig(config);
+        EXPECT_EQ(rules.flag_kill_holder, 0u) << modeName(kind);
+        EXPECT_EQ(rules.flag_kill_others, 0u) << modeName(kind);
+        EXPECT_EQ(rules.flag_hold_score, 0u) << modeName(kind);
+    }
+}
+
+TEST(FlagScoreConfigTest, ModeRulesFromConfigLeavesEveryOtherRuleAlone) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        GameConfig plain;
+        plain.game_mode = std::string(modeName(kind));
+        plain.score_limit = 77;
+        plain.friendly_fire = 1;
+        GameConfig flagged = plain;
+        flagged.flag_kill_holder = 9;
+        flagged.flag_kill_others = 0;
+        flagged.flag_hold_score = 4;
+
+        ModeRules got = modeRulesFromConfig(flagged);
+        ModeRules const expected = modeRulesFromConfig(plain);
+        got.flag_kill_holder = expected.flag_kill_holder;
+        got.flag_kill_others = expected.flag_kill_others;
+        got.flag_hold_score = expected.flag_hold_score;
+        EXPECT_EQ(got, expected) << modeName(kind);
+    }
+}
+
+std::optional<std::string> holdWarningFor(std::string const& mode, int hold) {
+    GameConfig config;
+    config.game_mode = mode;
+    config.flag_hold_score = hold;
+    return flagHoldScoreWarning(config);
+}
+
+TEST(FlagHoldScoreWarningTest, TdmWithAPositiveHoldScoreEarnsTheLine) {
+    EXPECT_EQ(
+        holdWarningFor("tdm", 1),
+        std::optional<std::string>("flag_hold_score is ignored in tdm (it scores in ffa only)"));
+}
+
+TEST(FlagHoldScoreWarningTest, TdmWithoutAHoldScoreEarnsNone) {
+    EXPECT_EQ(holdWarningFor("tdm", 0), std::nullopt);
+}
+
+TEST(FlagHoldScoreWarningTest, FfaWithAHoldScoreEarnsNone) {
+    EXPECT_EQ(holdWarningFor("ffa", 1), std::nullopt);
+}
+
+TEST(FlagHoldScoreWarningTest, EveryOtherModeWithAHoldScoreEarnsNone) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (kind == ModeKind::k_tdm) continue;
+        EXPECT_EQ(holdWarningFor(std::string(modeName(kind)), 1), std::nullopt) << modeName(kind);
+    }
+}
+
+TEST(FlagHoldScoreWarningTest, AnUnknownModeStringEarnsNone) {
+    EXPECT_EQ(holdWarningFor("teamdeathmatch", 1), std::nullopt);
+}
+
+TEST(FlagHoldScoreWarningTest, LoadGameConfigNamedSetPassesItOnOnceAndKeepsTheValue) {
+    std::string const dir = freshNamedSetDir("named_set_flag_hold_tdm");
+    GameConfig custom;
+    custom.game_mode = "tdm";
+    custom.flag_hold_score = 3;
+    writeNamedSet(dir, "holdy", custom);
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigNamedSet(dir, "holdy", &warnings);
+    std::string const line = *flagHoldScoreWarning(custom);
+    EXPECT_EQ(std::count(warnings.begin(), warnings.end(), line), 1);
+    EXPECT_EQ(loaded.flag_hold_score, 3);
+    EXPECT_EQ(loaded.game_mode, "tdm");
+}
+
+TEST(FlagHoldScoreWarningTest, LoadGameConfigNamedSetAddsNothingForAnFfaHoldScore) {
+    std::string const dir = freshNamedSetDir("named_set_flag_hold_ffa");
+    GameConfig custom;
+    custom.game_mode = "ffa";
+    custom.flag_hold_score = 3;
+    writeNamedSet(dir, "holdy", custom);
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigNamedSet(dir, "holdy", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
+    EXPECT_EQ(loaded.flag_hold_score, 3);
+}
+
 }  // namespace
 }  // namespace unbound
