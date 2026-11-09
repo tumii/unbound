@@ -189,6 +189,8 @@ struct ResolvedSpan {
     double z0_mm = 0.0;
     double z1_mm = 0.0;
     bool valid = false;
+    // Both bounds exist, are finite and z0_mm <= z1_mm; `valid` additionally needs z0_mm < z1_mm.
+    bool resolved = false;
     // Set only for k_layer_gap, where z0/z1 are a real layer's own surface --
     // nullopt means this bound is an analytic flat cut, not a layer.
     std::optional<std::size_t> z0_layer;
@@ -313,6 +315,7 @@ ResolvedSpan resolveRegionSpan(GameMap const& map, Region const& r, double x_mm,
             }
             // ISSUE 26-11-09-06 A layer-gap region with a zero-height span anywhere on its boundary
             // draws nothing
+            out.resolved = true;
             out.valid = out.z0_mm < out.z1_mm;
             return out;
         }
@@ -337,6 +340,7 @@ ResolvedSpan resolveRegionSpan(GameMap const& map, Region const& r, double x_mm,
     ResolvedSpan out;
     out.z0_mm = z0;
     out.z1_mm = z1;
+    out.resolved = true;
     out.valid = true;
     return out;
 }
@@ -1144,7 +1148,7 @@ constexpr double k_pi = std::numbers::pi;
 void pushLoopVertex(GameMap const& map, Region const& r, double x, double y, double nx, double ny,
                     std::vector<BoundaryLoopVertex>* out, bool* any_invalid) {
     ResolvedSpan const span = resolveRegionSpan(map, r, x, y);
-    if (!span.valid) {
+    if (!span.resolved) {
         *any_invalid = true;
         return;
     }
