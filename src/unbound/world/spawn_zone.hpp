@@ -55,6 +55,7 @@ struct MapZone {
 /// picked point alone. `zone_index >= 0` links it to `GameMap::zones[zone_index]`: the zone gates
 ///   it (a closed zone serves nobody) and, when `team_id == 0`, the zone's owner is the team it
 ///   serves; a numbered `team_id` serves that team while the zone is open (effectiveSpawnZoneTeam).
+///   MERC (team 0) may use every zone that is not closed (zoneTeamServes).
 ///   `k_spawn_zone_unlinked` keeps today's meaning of `team_id` alone. `z_span` present: a spawn
 ///   standing anywhere in this footprint stands on the highest spawnSurfaceHeight candidate (the
 ///   climbed layer-0 ground or a structure top) that lies in the span. Absent: the highest
@@ -67,17 +68,19 @@ struct SpawnZone {
     std::optional<ZSpanMm> z_span;
 };
 
-/// \brief Whether `team_id` may spawn in a zone bound to `zone_team`.
-/// \detail An unbound zone (`zone_team == 0`) serves everyone, a bound one
-/// only its own team. THE rule -- the server's selectSpawn and the picker's
-/// zone overlay must never disagree about which zones are yours. The team-id
-/// form is what a renderer holding a zone's colour (but not its footprint)
-/// asks.
+/// \brief Whether an agent of `team_id` may spawn in a zone currently serving `zone_team`.
+/// \detail THE rule; the server's selectSpawn, the picker and the zone overlays must never
+///   disagree about which zones are yours. A closed zone (`zone_team == k_zone_closed`) serves
+///   nobody. An unbound zone (`zone_team == 0`) serves every team. MERC (`team_id ==
+///   k_merc_team`, every agent of a teamless mode: ffa, roam) is served by every zone that is not
+///   closed. Otherwise a zone serves only its own team. The team-id form is what a renderer
+///   holding a zone's colour (but not its footprint) asks.
 [[nodiscard]] constexpr bool zoneTeamServes(std::uint8_t zone_team, std::uint8_t team_id) {
-    return zone_team == 0 || zone_team == team_id;
+    if (zone_team == k_zone_closed) return false;
+    return zone_team == 0 || team_id == k_merc_team || zone_team == team_id;
 }
 
-/// \brief Whether `team_id` may spawn in `zone`.
+/// \brief Whether `team_id` may spawn in `zone`: zoneTeamServes(zone.team_id, team_id).
 [[nodiscard]] constexpr bool zoneServesTeam(SpawnZone const& zone, std::uint8_t team_id) {
     return zoneTeamServes(zone.team_id, team_id);
 }
