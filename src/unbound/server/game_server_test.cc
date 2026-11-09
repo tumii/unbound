@@ -6601,6 +6601,7 @@ TEST(GameServerScoreboardScoreTest, FfaUnknownIdIsZero) {
     EXPECT_EQ(p.server.scoreboardScore(k_unknown_id), 0);
 }
 
+// ISSUE 26-11-09-11 Scoreboard score test pins the score weights
 TEST(GameServerScoreboardScoreTest, FfaIsNotTheStatsFormula) {
     KilledPair p(rulesFor(ModeKind::k_ffa));
     ASSERT_TRUE(p.killed);
