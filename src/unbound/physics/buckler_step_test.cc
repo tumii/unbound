@@ -59,7 +59,8 @@ PlayerState agentOf(std::uint64_t id, suit::SuitType suit, WeaponType side, std:
 struct Keys {
     bool melee_press = false;
     bool melee_held = false;
-    bool fire = false;  // pressed and held
+    bool fire = false;    // pressed and held
+    bool reload = false;  // pressed
 };
 
 Keys raise() { return {true, true, false}; }
@@ -84,6 +85,7 @@ WorldState tickWith(WorldState const& w, Keys keys, GameMap const& map,
             in.controls.melee_held = keys.melee_held;
             in.intents.fire_pressed = keys.fire;
             in.controls.fire_held = keys.fire;
+            in.intents.reload_pressed = keys.reload;
         }
         input.agent_inputs.push_back(AgentInput(in));
     }
@@ -182,25 +184,19 @@ TEST(BucklerStepTest, AnEmptyPoolRetractsItAndOnlyAFreshPressRaisesItAgain) {
 TEST(BucklerStepTest, APistolMagazineChangeRetractsItOnTheTickTheReloadStarts) {
     GameMap const map = flatFloor();
     for (suit::SuitDescription const& row : suit::k_suits) {
-        WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_pistol));
+        PlayerState a = agentOf(k_wielder, row.type, WeaponType::k_pistol);
+        ASSERT_GT(a.live.slots.magazine_rounds[k_side], 0U) << row.name;
+        --a.live.slots.magazine_rounds[k_side];
+        WorldState w = worldOf(a);
         w = tickWith(w, raise(), map);
         ASSERT_TRUE(wielder(w).live.melee.deployed) << row.name;
-        bool reload_seen = false;
-        bool fired = false;
-        for (int i = 0; i < 2000 && !reload_seen; ++i) {
-            std::uint8_t const rounds_before = wielder(w).live.slots.magazine_rounds[k_side];
-            w = tickWith(w, holdAndFire(), map);
-            PlayerState const s = wielder(w);
-            fired = fired || s.live.slots.magazine_rounds[k_side] < rounds_before;
-            if (s.live.slots.magazine_reload_remaining[k_side] > 0 * ns) {
-                reload_seen = true;
-                EXPECT_FALSE(s.live.melee.deployed) << row.name << " tick " << i;
-            } else {
-                ASSERT_TRUE(s.live.melee.deployed) << row.name << " tick " << i;
-            }
-        }
-        EXPECT_TRUE(fired) << row.name << ": the pistol fired under the raised buckler";
-        EXPECT_TRUE(reload_seen) << row.name;
+        ASSERT_EQ(wielder(w).live.slots.magazine_reload_remaining[k_side], 0 * ns) << row.name;
+        w = tickWith(w, Keys{false, true, false, true}, map);
+        PlayerState const s = wielder(w);
+        ASSERT_GT(s.live.slots.magazine_reload_remaining[k_side], 0 * ns) << row.name;
+        EXPECT_EQ(s.live.slots.magazine_rounds[k_side], a.live.slots.magazine_rounds[k_side])
+            << row.name << ": no round fired";
+        EXPECT_FALSE(s.live.melee.deployed) << row.name;
     }
 }
 
@@ -217,7 +213,7 @@ TEST(BucklerStepTest, OneShotgunShotRetractsItThatTick) {
     }
 }
 
-TEST(BucklerStepTest, ADiscLauncherFiresUnderTheRaisedBucklerAndItStaysUp) {
+TEST(BucklerStepTest, ADiscLauncherFiresUnderTheRaisedBucklerAndItDrops) {
     GameMap const map = flatFloor();
     for (suit::SuitDescription const& row : suit::k_suits) {
         WorldState w = worldOf(agentOf(k_wielder, row.type, WeaponType::k_disc_launcher_s));
@@ -226,7 +222,9 @@ TEST(BucklerStepTest, ADiscLauncherFiresUnderTheRaisedBucklerAndItStaysUp) {
         ASSERT_EQ(projectilesOf(w, k_wielder), 0U) << row.name;
         w = tickWith(w, holdAndFire(), map);
         EXPECT_GT(projectilesOf(w, k_wielder), 0U) << row.name;
-        EXPECT_TRUE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_FALSE(wielder(w).live.melee.deployed) << row.name;
+        EXPECT_EQ(wielder(w).live.melee.cooldown_remaining, meleeCooldown(WeaponType::k_buckler))
+            << row.name;
     }
 }
 
@@ -276,24 +274,20 @@ Duel duel(bool buckler, std::int64_t ahead_mm) {
 
 constexpr std::int64_t k_ahead_mm = 8000;
 
-TEST(BucklerSmokeTest, DiscsFlyOnTheirCooldownThePoolOnlyFallsAndTheTargetIsHit) {
+TEST(BucklerSmokeTest, TheFirstDiscDropsTheBucklerThePoolRefillsAndTheTargetIsHit) {
     Duel const raised = duel(true, k_ahead_mm);
     Duel const plain = duel(false, k_ahead_mm);
-    ASSERT_GE(raised.spawn_ticks.size(), 2U);
-    // The raised buckler does not change when the discs leave.
-    EXPECT_EQ(raised.spawn_ticks, plain.spawn_ticks);
-    for (std::size_t i = 1; i < raised.spawn_ticks.size(); ++i) {
-        EXPECT_EQ(raised.spawn_ticks[i] - raised.spawn_ticks[i - 1],
-                  raised.spawn_ticks[1] - raised.spawn_ticks[0])
-            << i;
-    }
+    ASSERT_FALSE(raised.spawn_ticks.empty());
+    ASSERT_FALSE(plain.spawn_ticks.empty());
+    EXPECT_EQ(raised.spawn_ticks.front(), plain.spawn_ticks.front());
     ASSERT_EQ(raised.pool.size(), static_cast<std::size_t>(k_duel_ticks));
-    ASSERT_TRUE(raised.up[0]);
-    for (std::size_t i = 1; i < raised.pool.size(); ++i) {
+    auto const drop = static_cast<std::size_t>(raised.spawn_ticks.front());
+    for (std::size_t i = 1; i < drop; ++i) {
+        EXPECT_TRUE(raised.up[i]) << i;
         EXPECT_LE(raised.pool[i], raised.pool[i - 1]) << i;
-        if (raised.pool[i] > 0) EXPECT_TRUE(raised.up[i]) << i;
     }
-    EXPECT_LT(raised.pool.back(), raised.pool.front());
+    for (std::size_t i = drop; i < raised.up.size(); ++i) EXPECT_FALSE(raised.up[i]) << i;
+    EXPECT_GT(raised.pool.back(), raised.pool[drop]);
     EXPECT_GT(raised.target_damage, 0);
 }
 
