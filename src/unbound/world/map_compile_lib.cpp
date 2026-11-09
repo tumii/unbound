@@ -650,8 +650,6 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     out.center_z_mm = center[2];
     out.yaw_rad = optNumber(s, "yaw_deg", 0.0, "structure.yaw_deg") * k_deg_to_rad;
 
-    // ISSUE 26-11-09-07 The map README says structures default to ground_relative true; the
-    // compiler defaults to false
     placement->ground_relative = optBool(s, "ground_relative", false, "structure.ground_relative");
     placement->mirror = optBool(s, "mirror", true, "structure.mirror");
     if (s.contains("fill_color")) {
