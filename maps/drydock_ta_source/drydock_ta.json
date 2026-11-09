@@ -273,6 +273,10 @@
     "equirect": "skybox/drydock_ta_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0,
-    "stars": false
+    "stars": false,
+    "sun": {
+      "azimuth_deg": 160,
+      "elevation_deg": 35
+    }
   }
 }
