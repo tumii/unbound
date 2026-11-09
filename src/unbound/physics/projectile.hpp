@@ -685,6 +685,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   `applyFrontalDamage` absorbed > 0, appended in the same order as its `DamageEvent`s; nullptr
 ///   skips it. Never changes the agents.
 /// \todo ISSUE 26-09-26-02 Projectile pair/flag passes: terrain clamp, ordering, tunnelling
+/// \todo ISSUE 26-11-09-09 A blocked round's tracer runs through the buckler dome to the body
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
