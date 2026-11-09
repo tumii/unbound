@@ -743,3 +743,33 @@ TEST(SceneViewerSmokeTest, HudWithAMissingCrosshairFileLogsCannotReadAndStillExi
     std::string const shot = out_dir + "/0.png";
     EXPECT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
 }
+
+// The staged shootout intermission end to end: mode, phase, banner, the Tab board and two
+// 32-byte names through the binary's own grammar and drawing path.
+TEST(SceneViewerSmokeTest, StagedShootoutIntermissionWithBannerAndBoardWritesAShot) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_match_modes";
+    std::filesystem::remove_all(out_dir);
+    std::string const ego_name = "Core_Player_With_A_Long_Name_001";
+    std::string const rival_name = "Deep_Player_With_A_Long_Name_001";
+    ASSERT_EQ(ego_name.size(), 32u);
+    ASSERT_EQ(rival_name.size(), 32u);
+
+    int const status = runSceneViewer(
+        {"--out", out_dir, "--match", "--match-mode", "shootout", "--match-phase", "intermission",
+         "--match-banner", "round_won", "--scoreboard", "--name", ego_name, "--agent",
+         "team=2,x=2000,y=0,name=" + rival_name, "--hud", "default", "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+    std::string const shot = out_dir + "/0.png";
+    ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+    EXPECT_GT(std::filesystem::file_size(shot), 0u);
+}
+
+// A match flag without --match is a parse error, caught before SDL init: never skipped.
+TEST(SceneViewerSmokeTest, MatchModeWithoutMatchExitsWithArgumentError) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_match_mode_alone";
+    EXPECT_EQ(runSceneViewer({"--out", out_dir, "--match-mode", "shootout", "--at", "0"}), 2);
+}

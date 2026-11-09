@@ -17,6 +17,7 @@
 #include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
+#include "src/unbound/app/match_hud_view.hpp"
 #include "src/unbound/app/offscreen_renderer.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -286,8 +287,9 @@ struct HudLayoutResolution {
                           static_cast<std::uint8_t>(c.b), 255};
 }
 
-// A roster tag for every non-ego scripted agent with a `body=` or `effect=` key; the role it does
-// not set takes the bot default the palette resolves for that agent without configured colours.
+// A roster tag for every non-ego scripted agent with a `body=`, `effect=` or `name=` key, named
+// by sceneAgentName; a colour role it does not set takes the bot default the palette resolves for
+// that agent without configured colours.
 [[nodiscard]] std::vector<unbound::AgentIdentity> sceneRoster(
     SceneScript const& script, unbound::WorldState const& world,
     unbound::ColorPalette const& palette) {
@@ -296,12 +298,12 @@ struct HudLayoutResolution {
         std::uint64_t const id = agent.spawn.agent_id;
         if (id == 0 || id >= script.agents.size()) continue;
         unbound::tools::SceneAgentSpec const& spec = script.agents[id];
-        if (!spec.body_color && !spec.effect_color) continue;
+        if (!spec.body_color && !spec.effect_color && !spec.name) continue;
         unbound::ResolvedColors const bot = unbound::paletteAgent(
             palette, unbound::ColorIdentity{id, agent.spawn.team_id, std::nullopt, std::nullopt});
         unbound::AgentIdentity tag;
         tag.agent_id = id;
-        tag.name = std::string(unbound::botDisplayName(agent.spawn.suit_type));
+        tag.name = unbound::tools::sceneAgentName(script, agent);
         tag.body_color = spec.body_color ? colorOf(*spec.body_color) : bot.player;
         tag.effect_color = spec.effect_color ? colorOf(*spec.effect_color) : bot.effect;
         roster.push_back(tag);
@@ -427,34 +429,8 @@ int main(int argc, char** argv) {
         scene_flag_stands.push_back(home_stand);
     }
 
-    // --match: a scripted MatchHudView for the `score` HUD element -- two team scores, phase "live"
-    // with 4:20 remaining, and (with --flags) the carried team-2 flag shown held by "guy". Built
-    // once, outside render_tick, since nothing about it changes per tick.
     unbound::ColorPalette const palette = unbound::buildColorPalette(
         unbound::ColorSettings{}, unbound::ColorViewer{std::nullopt, unbound::k_spectator_team});
-
-    unbound::MatchHudView scripted_match;
-    if (script.match) {
-        scripted_match.show = true;
-        scripted_match.phase_name = "live";
-        scripted_match.phase_remaining_s = 4.0 * 60.0 + 20.0;
-        scripted_match.round_based = false;
-        scripted_match.team_scores = {1, 0};
-        for (unbound::FlagState const& f : world.flags) {
-            unbound::FlagStatusView status;
-            status.team_id = f.spawn.team_id;
-            status.phase = f.live.phase;
-            if (f.live.phase == unbound::FlagPhase::k_carried) {
-                status.carrier_name = "guy";
-                status.carrier_team = world.agents.empty() ? 0 : world.agents.front().spawn.team_id;
-            } else if (f.live.phase == unbound::FlagPhase::k_flying ||
-                       f.live.phase == unbound::FlagPhase::k_dropped) {
-                status.return_remaining_s =
-                    static_cast<double>(unbound::toNanos(f.live.return_remaining_ns)) / 1e9;
-            }
-            scripted_match.flags.push_back(status);
-        }
-    }
 
     // A team's resolved effect colour in the scene's palette (white for a team that is not
     // numbered): what a scripted "flag" word is tinted in.
@@ -660,10 +636,10 @@ int main(int argc, char** argv) {
                                    static_cast<double>(unbound::toMillimeters(aim->z))};
             }
         }
-        // Every scripted agent past the ego (`--agent`) draws as a bot body; one with a `body=` or
-        // `effect=` key gets a roster tag with those colours, every other one falls back to the
-        // bot default tint + bot name for its suit (FrameSceneInput::bots' own doc). Empty for a
-        // single-agent scene.
+        // Every scripted agent past the ego (`--agent`) draws as a bot body; one with a `body=`,
+        // `effect=` or `name=` key gets a roster tag with those colours and its scene name, every
+        // other one falls back to the bot default tint + bot name for its suit
+        // (FrameSceneInput::bots' own doc). Empty for a single-agent scene.
         if (world.agents.size() > 1) {
             scene_input.bots.assign(world.agents.begin() + 1, world.agents.end());
         }
@@ -691,7 +667,34 @@ int main(int argc, char** argv) {
         // ISSUE 26-11-05-02 bodies drawn at the tick's end hide a moving shooter's muzzle alignment
         scene_input.agent_frac = 1.0;
 
+        // --match: the staged match state (scene_fixtures.hpp's sceneMatchView) through the game's
+        // own derivation, once per rendered tick, for the `score` element, the match strip, the
+        // banner, the Tab board's mode and the map-select column.
+        unbound::MatchViewState const match_state =
+            script.match ? unbound::tools::sceneMatchView(script, world)
+                         : unbound::MatchViewState{};
+        unbound::MatchHudView scripted_match;
+        if (script.match) {
+            auto const name_for = [&](std::uint64_t id) -> std::string {
+                for (unbound::PlayerState const& agent : world.agents) {
+                    if (agent.spawn.agent_id == id) {
+                        return unbound::tools::sceneAgentName(script, agent);
+                    }
+                }
+                return "agent " + std::to_string(id);
+            };
+            scripted_match = unbound::app::matchHudViewFrom(match_state,
+                                                            {.allowed = true,
+                                                             .spectating = false,
+                                                             .now_ns = scene_input.now_ns,
+                                                             .flags = world.flags,
+                                                             .ego = nullptr,
+                                                             .others = world.agents},
+                                                            name_for);
+        }
+
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input, palette);
+        if (script.match) scene.match = scripted_match;
         scene.ego_attach_face =
             scene_input.ego_has_body
                 ? unbound::skiLockFaceNear(scene_input.ego, map,
@@ -765,7 +768,8 @@ int main(int argc, char** argv) {
             scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
         if (script.scoreboard) {
             scene.show_scoreboard = true;
-            scene.scoreboard = unbound::tools::sceneScoreRows(world);
+            scene.scoreboard =
+                unbound::tools::sceneScoreRows(script, world, match_state.shootout_lines);
         }
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
@@ -914,7 +918,7 @@ int main(int argc, char** argv) {
                      unbound::render::k_loadout_panel_margin_px},
                     join_funnel.team_count);
                 column.funnel = join_funnel;
-                unbound::MatchViewState const match;
+                unbound::MatchViewState const& match = match_state;
                 column.match = &match;
                 column.config = &config;
                 column.palette = &palette;
@@ -934,9 +938,10 @@ int main(int argc, char** argv) {
                     std::vector<unbound::ui::ScoreboardColumn> const board_columns =
                         unbound::ui::compactScoreboardColumns(match.mode);
                     unbound::render::drawScoreboardIn(
-                        unbound::tools::sceneScoreRows(world), board_columns, palette,
-                        column.layout.scoreboard.x, column.layout.scoreboard.y,
-                        column.layout.scoreboard.w, column.layout.scoreboard.h);
+                        unbound::tools::sceneScoreRows(script, world, match_state.shootout_lines),
+                        board_columns, palette, column.layout.scoreboard.x,
+                        column.layout.scoreboard.y, column.layout.scoreboard.w,
+                        column.layout.scoreboard.h);
                 }
                 break;
             }
@@ -973,9 +978,11 @@ int main(int argc, char** argv) {
     // rendered (every single-shot script) would otherwise create it and hide it in the same frame.
     // One throwaway frame here (no screenshot requested, discarded output) lets the window exist
     // before the real tick loop's first render_tick call, so it always draws from that call on.
-    // The scoreboard is such a window too; a forced Player Debug tab needs a second frame for the
-    // auto-resize to fit the tab's contents.
-    if (script.debug_panel || script.scoreboard || script.menu != SceneMenu::k_none) {
+    // The scoreboard, the menus and `--match`'s auto-resizing "Match" strip window are such
+    // windows too; a forced Player Debug tab needs a second frame for the auto-resize to fit the
+    // tab's contents.
+    if (script.debug_panel || script.scoreboard || script.match ||
+        script.menu != SceneMenu::k_none) {
         render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false, 0);
     }
     if (script.debug_tab.has_value()) {
