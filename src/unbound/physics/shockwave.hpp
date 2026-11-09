@@ -95,6 +95,9 @@ struct ShotRecoil {
 ///     drop, not midair, shield blocked, yaw toward the part}. At 0 no hitpoints, no `DamageEvent`;
 ///     a hit a blocking buckler absorbs whole removes no hitpoints, so it raises none either,
 ///     while the push applies as without the buckler. A push never forces a flag drop.
+///     `block_out` (optional) receives one `BucklerBlockEvent` (state/events.hpp) per hit whose
+///     `applyFrontalDamage` absorbed > 0, appended in the same order as its `DamageEvent`s; nullptr
+///     skips it. Never changes the agents.
 ///   - Free flag rounds (body `k_flag`, `k_free`, not `should_despawn`), in ascending `spawn.id`
 ///     order while the list holds fewer than `k_max_teams` flags: one whose hit volume (pole base
 ///     swept from `prev_position` to `position`, each lowered by the flag body radius) the swept
@@ -122,6 +125,7 @@ void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           std::span<LateShockwaveSweep const> late_sweeps,
                           std::span<ShotRecoil const> shot_recoils,
                           std::vector<DamageEvent>& damage_out,
-                          std::vector<PlantedFlagPush>& planted_out);
+                          std::vector<PlantedFlagPush>& planted_out,
+                          std::vector<BucklerBlockEvent>* block_out = nullptr);
 
 }  // namespace unbound
