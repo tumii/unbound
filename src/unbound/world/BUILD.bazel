@@ -435,6 +435,17 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "layer_pair_bounded_test",
+    srcs = ["layer_pair_bounded_test.cc"],
+    deps = [
+        ":world",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The baked integration fixture: an in-test builder of the testbed
 # map's own geometry, checked against the actual compiled maps/testbed.fpsmap.
 cc_test(
