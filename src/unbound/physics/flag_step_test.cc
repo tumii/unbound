@@ -3733,5 +3733,287 @@ TEST(FlagProjectileFromStateTest, AServerThrowLeavesTheProjectileTheHelperBuilds
     EXPECT_EQ(stored->spawn.spawn_timestamp, world.tick) << "launched on this tick";
 }
 
+// --- resolveFlagTouches: a team 0 (MERC) agent and a team 0 flag. A team 0 agent has no own flag,
+// so a team 0 flag is another team's to it. ---
+
+constexpr std::uint8_t k_merc = 0;
+
+std::vector<ArmItem> flagHandlingArms() {
+    std::vector<ArmItem> out;
+    for (ArmItem const item :
+         {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret,
+          ArmItem::k_weapon, ArmItem::k_grapple, ArmItem::k_flag}) {
+        if (armCanHandleFlag(item)) out.push_back(item);
+    }
+    return out;
+}
+
+PlayerState mercAt(std::uint64_t id, double x_mm, double y_mm, double z_mm, ArmItem item) {
+    PlayerState p = agentAt(id, x_mm, y_mm, z_mm);
+    p.spawn.team_id = k_merc;
+    p.live.arm.item = item;
+    return p;
+}
+
+// A team 0 flag whose stand is far away, lying where `phase` puts it at the origin.
+FlagState mercFlagAwayAtOrigin(FlagPhase phase) {
+    FlagState flag = homeFlag(k_merc, 9000.0, 9000.0, 0.0);
+    flag.live.phase = phase;
+    flag.live.position = pointAt(0.0, 0.0, 0.0);
+    return flag;
+}
+
+// A team 0 flag launched by `launcher` from (0, 0, 1000) at `launch_tick`; `next->tick` is `now`.
+WorldState launchedMercFlagWorld(std::uint64_t launcher, TickPoint launch_tick, TickPoint now) {
+    WorldState world;
+    world.rules.flag_return_ns = 30'000'000'000 * ns;
+    world.tick = launch_tick;
+    world.flags = {homeFlag(k_merc, 9000.0, 9000.0, 0.0)};
+    launchFlagProjectile(&world, 0, pointAt(0.0, 0.0, 1000.0),
+                         Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)}, launcher);
+    world.tick = now;
+    return world;
+}
+
+void expectMercGrab(WorldState const& next, WorldStepEvents const& events, std::uint64_t id,
+                    FlagEventOrigin origin, ArmItem item) {
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried) << static_cast<int>(item);
+    EXPECT_EQ(next.flags[0].live.holder, id) << static_cast<int>(item);
+    EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag) << static_cast<int>(item);
+    ASSERT_EQ(events.flags.size(), 1u) << static_cast<int>(item);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed) << static_cast<int>(item);
+    EXPECT_EQ(events.flags[0].agent, id) << static_cast<int>(item);
+    EXPECT_EQ(events.flags[0].origin, origin) << static_cast<int>(item);
+}
+
+TEST(ResolveFlagTouchesMercTest, EveryFlagHandlingArmTakesAMercFlagFromItsStand) {
+    ASSERT_FALSE(flagHandlingArms().empty());
+    for (ArmItem const item : flagHandlingArms()) {
+        WorldState next;
+        next.agents = {mercAt(3, 0.0, 0.0, 0.0, item)};
+        next.flags = {homeFlag(k_merc, 0.0, 0.0, 0.0)};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        expectMercGrab(next, events, 3, FlagEventOrigin::k_stand, item);
+    }
+}
+
+TEST(ResolveFlagTouchesMercTest, EveryFlagHandlingArmTakesADroppedMercFlagFromTheGround) {
+    for (ArmItem const item : flagHandlingArms()) {
+        WorldState next;
+        next.agents = {mercAt(3, 0.0, 0.0, 0.0, item)};
+        next.flags = {mercFlagAwayAtOrigin(FlagPhase::k_dropped)};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        expectMercGrab(next, events, 3, FlagEventOrigin::k_ground, item);
+    }
+}
+
+TEST(ResolveFlagTouchesMercTest, EveryFlagHandlingArmCatchesAMercFlagAnotherAgentThrew) {
+    for (ArmItem const item : flagHandlingArms()) {
+        WorldState next = launchedMercFlagWorld(k_launcher_id, launchTick(), launchTick() + k_dt);
+        next.agents = {mercAt(3, 0.0, 0.0, 1000.0, item)};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        expectMercGrab(next, events, 3, FlagEventOrigin::k_air, item);
+        EXPECT_EQ(flagProjectileCount(next), 0u) << static_cast<int>(item);
+    }
+}
+
+TEST(ResolveFlagTouchesMercTest, TheLauncherCannotCatchItsMercFlagOneTickBeforeTheGraceEnds) {
+    WorldState next = launchedMercFlagWorld(k_launcher_id, launchTick(),
+                                            launchTick() + k_flag_owner_catch_grace_ns - k_dt);
+    next.agents = {mercAt(k_launcher_id, 0.0, 0.0, 1000.0, ArmItem::k_grenade)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying);
+    EXPECT_EQ(flagProjectileCount(next), 1u);
+    EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_grenade);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+TEST(ResolveFlagTouchesMercTest, TheLauncherCatchesItsMercFlagOnceTheGraceHasPassed) {
+    WorldState next = launchedMercFlagWorld(k_launcher_id, launchTick(),
+                                            launchTick() + k_flag_owner_catch_grace_ns);
+    next.agents = {mercAt(k_launcher_id, 0.0, 0.0, 1000.0, ArmItem::k_grenade)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    expectMercGrab(next, events, k_launcher_id, FlagEventOrigin::k_air, ArmItem::k_grenade);
+    EXPECT_EQ(flagProjectileCount(next), 0u);
+}
+
+TEST(ResolveFlagTouchesMercTest, AMercAgentNeverReturnsAMercFlag) {
+    for (FlagPhase const phase : {FlagPhase::k_dropped, FlagPhase::k_flying}) {
+        WorldState next;
+        next.agents = {mercAt(3, 0.0, 0.0, 0.0, ArmItem::k_grenade)};
+        next.flags = {mercFlagAwayAtOrigin(phase)};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        EXPECT_NE(next.flags[0].live.phase, FlagPhase::k_home) << static_cast<int>(phase);
+        for (FlagEvent const& e : events.flags) {
+            EXPECT_NE(e.kind, FlagEventKind::k_returned) << static_cast<int>(phase);
+        }
+    }
+}
+
+TEST(ResolveFlagTouchesMercTest, AMercCarrierAtASecondMercFlagsStandNeverCaptures) {
+    WorldState next;
+    PlayerState carrier = mercAt(4, 0.0, 0.0, 0.0, ArmItem::k_flag);
+    carrier.live.arm.items_ready = 1;
+    next.agents = {carrier};
+    FlagState carried = homeFlag(k_merc, 5000.0, 5000.0, 0.0);
+    carried.live.phase = FlagPhase::k_carried;
+    carried.live.holder = 4;
+    next.flags = {homeFlag(k_merc, 0.0, 0.0, 0.0), carried};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
+    EXPECT_EQ(next.flags[1].live.phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[1].live.holder, 4u);
+    EXPECT_EQ(next.agents[0].live.arm.item, ArmItem::k_flag);
+    for (FlagEvent const& e : events.flags) EXPECT_NE(e.kind, FlagEventKind::k_captured);
+}
+
+TEST(ResolveFlagTouchesMercTest, TheActingGatesStillHoldForAMercAgentAtAMercFlag) {
+    struct Gate {
+        char const* name;
+        void (*apply)(PlayerState*);
+    };
+    Gate const gates[] = {
+        {"armor 0", [](PlayerState* p) { p->live.vitals.armor = 0; }},
+        {"spawn hold",
+         [](PlayerState* p) { p->live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns; }},
+        {"overcharge",
+         [](PlayerState* p) { p->live.vitals.overcharge_remaining_ns = k_overcharge_ns; }},
+        {"weapon arm", [](PlayerState* p) { p->live.arm.item = ArmItem::k_weapon; }},
+        {"grapple arm", [](PlayerState* p) { p->live.arm.item = ArmItem::k_grapple; }},
+    };
+    for (Gate const& gate : gates) {
+        for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_dropped}) {
+            WorldState next;
+            PlayerState agent = mercAt(3, 0.0, 0.0, 0.0, ArmItem::k_grenade);
+            gate.apply(&agent);
+            next.agents = {agent};
+            next.flags = {phase == FlagPhase::k_home ? homeFlag(k_merc, 0.0, 0.0, 0.0)
+                                                     : mercFlagAwayAtOrigin(phase)};
+            WorldStepEvents events;
+            resolveFlagTouches(&next, &events);
+            EXPECT_EQ(next.flags[0].live.phase, phase) << gate.name;
+            EXPECT_TRUE(events.flags.empty()) << gate.name;
+        }
+    }
+}
+
+// Numbered teams keep their rules, shown on teams 3 and 4: capture, grab and return.
+TEST(ResolveFlagTouchesMercTest, NumberedTeamsStillCaptureGrabAndReturn) {
+    {
+        WorldState next;
+        PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
+        carrier.spawn.team_id = 3;
+        carrier.live.arm.item = ArmItem::k_flag;
+        carrier.live.arm.items_ready = 1;
+        next.agents = {carrier};
+        FlagState enemy = homeFlag(4, 5000.0, 5000.0, 0.0);
+        enemy.live.phase = FlagPhase::k_carried;
+        enemy.live.holder = 4;
+        next.flags = {homeFlag(3, 0.0, 0.0, 0.0), enemy};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        EXPECT_EQ(next.flags[1].live.phase, FlagPhase::k_home);
+        ASSERT_EQ(events.flags.size(), 1u);
+        EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
+    }
+    {
+        WorldState next;
+        PlayerState agent = agentAt(4, 0.0, 0.0, 0.0);
+        agent.spawn.team_id = 3;
+        agent.live.arm.item = ArmItem::k_grenade;
+        next.agents = {agent};
+        next.flags = {homeFlag(4, 0.0, 0.0, 0.0)};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_carried);
+        ASSERT_EQ(events.flags.size(), 1u);
+        EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
+    }
+    {
+        WorldState next;
+        PlayerState agent = agentAt(4, 0.0, 0.0, 0.0);
+        agent.spawn.team_id = 3;
+        agent.live.arm.item = ArmItem::k_grenade;
+        next.agents = {agent};
+        FlagState own = homeFlag(3, 9000.0, 9000.0, 0.0);
+        own.live.phase = FlagPhase::k_dropped;
+        own.live.position = pointAt(0.0, 0.0, 0.0);
+        next.flags = {own};
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+        EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_home);
+        ASSERT_EQ(events.flags.size(), 1u);
+        EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
+    }
+}
+
+PlayerState const* agentById(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& p : world.agents) {
+        if (p.spawn.agent_id == id) return &p;
+    }
+    return nullptr;
+}
+
+// Smoke: one team 0 flag and two team 0 agents through stepWorld. The first stands on the stand
+// and takes the flag; it dies and the flag falls; the second is put on the fallen flag and takes
+// it. The flag never goes home in between.
+TEST(StepWorldFlagIntegrationTest, TwoMercAgentsPassAMercFlagByDeathWithoutItGoingHome) {
+    GameMap const map = flatFloor();  // 16 m square (+/- 8000 mm)
+    WorldState world;
+    world.rules.flag_return_ns = 60'000'000'000 * ns;
+    world.flags = {homeFlag(k_merc, -6000.0, 0.0, 0.0)};
+    world.agents = {mercAt(1, -6000.0, 0.0, 0.0, ArmItem::k_grenade),
+                    mercAt(2, 5000.0, 5000.0, 0.0, ArmItem::k_grenade)};
+    WorldInput input;
+    input.agent_inputs = {PlayerInputState{}, PlayerInputState{}};
+
+    world = stepWorld(world, input, map);
+    ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_carried) << "the first agent took nothing";
+    ASSERT_EQ(world.flags[0].live.holder, 1u);
+
+    for (PlayerState& p : world.agents) {
+        if (p.spawn.agent_id == 1) p.live.vitals.armor = 0;
+    }
+    bool fallen = false;
+    for (int t = 0; t < 1000 && !fallen; ++t) {
+        input.agent_inputs.resize(world.agents.size());
+        world = stepWorld(world, input, map);
+        ASSERT_NE(world.flags[0].live.phase, FlagPhase::k_home) << "tick " << t;
+        fallen = world.flags[0].live.phase == FlagPhase::k_dropped;
+    }
+    ASSERT_TRUE(fallen) << "the dead carrier's flag never came to rest";
+
+    for (PlayerState& p : world.agents) {
+        if (p.spawn.agent_id != 2) continue;
+        p.live.body.position = world.flags[0].live.position;
+        p.live.body.prev_position = p.live.body.position;
+    }
+    bool taken = false;
+    for (int t = 0; t < 10 && !taken; ++t) {
+        input.agent_inputs.resize(world.agents.size());
+        world = stepWorld(world, input, map);
+        ASSERT_NE(world.flags[0].live.phase, FlagPhase::k_home) << "tick " << t;
+        taken = world.flags[0].live.phase == FlagPhase::k_carried;
+    }
+    ASSERT_TRUE(taken) << "the second agent never took the fallen flag";
+    EXPECT_EQ(world.flags[0].live.holder, 2u);
+    PlayerState const* second = agentById(world, 2);
+    ASSERT_NE(second, nullptr);
+    EXPECT_EQ(second->live.arm.item, ArmItem::k_flag);
+}
+
 }  // namespace
 }  // namespace unbound
