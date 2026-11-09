@@ -518,7 +518,6 @@ TEST(BucklerAfterShotTest, OtherMeleeWeaponsAreUnchangedByAShot) {
     MeleeTick sword = raisedMelee(k_tick);
     sword.deployed = false;
     expectSame(bucklerAfterShot(sword, WeaponType::k_sword, true), sword);
-    // Even a (nonsensical) deployed flag on a swung weapon is left alone.
     expectSame(bucklerAfterShot(raisedMelee(k_tick), WeaponType::k_sword, true),
                raisedMelee(k_tick));
     for (bool const shot : {false, true}) {
