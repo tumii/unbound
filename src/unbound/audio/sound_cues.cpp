@@ -30,6 +30,7 @@ constexpr double k_mine_armed_hz = 740.0;
 constexpr double k_kill_ratio = 0.75;
 constexpr double k_duo_ratio = 32.0;
 constexpr double k_midair_ratio = 48.0;
+constexpr double k_blocked_ratio = 0.5;
 
 /// \brief One sine/other layer with the most used fields set.
 SynthLayer tone(Waveform wave, double start_hz, double end_hz, double sweep_ms, double decay_ms,
@@ -351,6 +352,24 @@ SynthRecipe killRecipe() {
                        fundamental};
 }
 
+/// \brief The blocked cue: a dull clack an octave below the pling.
+SynthRecipe hitBlockedRecipe() {
+    double const fundamental = hitConfirmedRecipe().nominal_hz * k_blocked_ratio;
+    return SynthRecipe{{tone(Waveform::k_triangle, fundamental, fundamental, 0.0, 90.0, 1.0, 1.0),
+                        noise(FilterKind::k_bandpass, 2500.0, 2500.0, 0.0, 25.0, 0.5, 1.5, 0.5)},
+                       0.22,
+                       fundamental};
+}
+
+/// \brief The buckler block cue: a falling energy ping over a short high-passed hiss.
+SynthRecipe bucklerBlockRecipe() {
+    SynthLayer ping = tone(Waveform::k_sine, 1800.0, 1200.0, 80.0, 220.0, 1.0, 1.0);
+    ping.fm_ratio = 2.0;
+    ping.fm_index = 0.8;
+    return SynthRecipe{
+        {ping, noise(FilterKind::k_highpass, 5000.0, 5000.0, 0.0, 40.0, 0.4)}, 0.3, 1800.0};
+}
+
 /// \brief The death cue: a heavy falling triangle over a low-passed thud.
 SynthRecipe deathRecipe() {
     return SynthRecipe{{tone(Waveform::k_triangle, 300.0, 90.0, 450.0, 500.0, 1.0),
@@ -492,6 +511,12 @@ SynthRecipe cueRecipe(SoundEvent const& event) {
             break;
         case SoundKind::k_voice_line:
             break;
+        case SoundKind::k_buckler_block:
+            recipe = bucklerBlockRecipe();
+            break;
+        case SoundKind::k_hit_blocked:
+            recipe = hitBlockedRecipe();
+            break;
     }
     if (event.origin == SoundOrigin::k_remote && hasRemoteTimbre(event.kind)) {
         scaleFrequencies(&recipe, k_remote_freq_scale);
@@ -507,6 +532,7 @@ bool isPositional(SoundEvent const& event, std::optional<std::uint64_t> listener
         case SoundKind::k_hit_local:
         case SoundKind::k_hit_confirmed:
         case SoundKind::k_hit_midair:
+        case SoundKind::k_hit_blocked:
         case SoundKind::k_hurt:
         case SoundKind::k_crash:
         case SoundKind::k_flag_grab:
@@ -523,6 +549,7 @@ bool isPositional(SoundEvent const& event, std::optional<std::uint64_t> listener
                    !(listener_agent && *event.source_id == *listener_agent);
         case SoundKind::k_fire:
         case SoundKind::k_melee_swing:
+        case SoundKind::k_buckler_block:
             return !(event.source_id && listener_agent && *event.source_id == *listener_agent);
         default:
             return true;
@@ -533,6 +560,7 @@ VoiceClass voiceClass(SoundKind kind) {
     switch (kind) {
         case SoundKind::k_bounce:
         case SoundKind::k_melee_swing:
+        case SoundKind::k_buckler_block:
             return VoiceClass::k_impact;
         case SoundKind::k_fire:
             return VoiceClass::k_fire;
@@ -545,6 +573,7 @@ VoiceClass voiceClass(SoundKind kind) {
         case SoundKind::k_hit_local:
         case SoundKind::k_hit_confirmed:
         case SoundKind::k_hit_midair:
+        case SoundKind::k_hit_blocked:
         case SoundKind::k_hurt:
         case SoundKind::k_crash:
         case SoundKind::k_kill:
