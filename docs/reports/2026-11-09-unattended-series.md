@@ -60,3 +60,8 @@ Update checklist: STATUS touched (scene viewer bullet); MAP touched (app: `match
 A manifest sets a bounded pair with `"bounded": true` on a ceiling layer; the bake rejects it on layers the sim ignores and without a footprint, checks layer order only where it matters to the pair (which also rejects inverted samples inside a footprint), and serialise, export and the map editor keep the key. No round; reviewer mergeable with nits. The planner revised the plan after the coder started; the coder got the changes as notes. The editor checkbox is unphotographed (browser tool): P-MAP-41.
 MERGED a97c05a, 658 unit + 2 smoke.
 Update checklist: STATUS touched (Simulation core: manifest key and two-cell rule); PLAYTEST touched (P-MAP-41); issues unchanged (no leftovers worth a file: the reviewer's nits are an unreachable early return and test distance wording); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed.
+
+### sky-stars
+A map's skybox has a `stars` switch (manifest `skybox.stars`, last byte of `.fpsmap`, editor checkbox); the eleven day and overcast maps turn it off. No round; reviewer and critic mergeable (critic checked the night map's 348 star pixels against the day skies: none left). The plan's P-REN-66 and P-MAP-38 were taken and became P-REN-67 and P-MAP-42.
+MERGED f5252a3, 658 unit + 2 smoke.
+Update checklist: MAP touched (render `sky.hpp`); PLAYTEST touched (P-REN-67, P-MAP-42; P-MAP-35's known "stars over the day sky" removed); STATUS unchanged (no bullet names the sky; `.fpsmap` stays "rebake all"); KEYS unchanged; issues unchanged; plan deleted; worktree removed.
