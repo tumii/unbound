@@ -14,6 +14,8 @@
 
 // The left hand steadying a held gun: its reach, release bands and pitch weight, the steady box
 // and edge, the steady point and margin. Presentation only; pure.
+
+// ISSUE 26-11-09-02 Left fingers pass through the impaler's fin on the steady
 namespace unbound {
 
 /// \brief Fraction of the arm's reach inside which the left hand may steady a weapon.
