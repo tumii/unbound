@@ -954,6 +954,10 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Correct: two teams with 50 lives each; an enemy killed by the flag carrier costs its team 2 lives, by anyone else 1; your own suicide costs your team 1.
   - Wrong: every kill costs 1, or carrying the flag changes the lives by itself.
   - Over-corrected: a team kill or suicide by the carrier costs 2.
+- P-MOD-69 Rabbit points on the board: `server = rabbit` in `configs/active.cfg`, `./play --host`, `/force bot spawn 0 3`, ready up, hold Tab; at 1280x720 and 1920x1080.
+  - Correct: while you carry the flag your SCORE rises by 1 each second and by 10 per kill; without the flag it stays; the first SCORE to reach 300 ends the match and that row is on top.
+  - Wrong: SCORE jumps by 100 per kill or moves with damage in ffa.
+  - Over-corrected: SCORE in `/force mode tdm` or `ctf` shows small tallies instead of the hundreds and thousands it showed before.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
