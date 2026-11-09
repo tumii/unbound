@@ -508,8 +508,15 @@ TEST(LayerPairBounded, TheFlagIsIgnoredOnLayerZero) {
     expectFlagIgnored(ignoredFlagBase(), 0, "layer 0");
 }
 
+// Four layers, so layer 2 has a layer 3 above it and its solid layer-gap region fills [h2, h3]:
+// flagging the even layer must leave that region and every column unchanged.
 TEST(LayerPairBounded, TheFlagIsIgnoredOnAnEvenLayer) {
-    expectFlagIgnored(ignoredFlagBase(), 2, "even layer");
+    GameMap map = ignoredFlagBase();
+    map.layers.push_back(
+        layerOf([](double x, double y) { return authored(x, y) ? 6000.0 : 25'000.0; }));
+    buildRegionIndex(&map);
+    ASSERT_TRUE(pointInSolidColumn(map, 0.0 * mm, 0.0 * mm, 5000.0 * mm));
+    expectFlagIgnored(map, 2, "even layer");
 }
 
 TEST(LayerPairBounded, TheFlagIsIgnoredOnTheTopLayerOfAnEvenCountStack) {
@@ -519,6 +526,44 @@ TEST(LayerPairBounded, TheFlagIsIgnoredOnTheTopLayerOfAnEvenCountStack) {
     even_count.regions.push_back(footprintRegion(&even_count, Shape::k_circle, 3));
     buildRegionIndex(&even_count);
     expectFlagIgnored(even_count, 3, "top of an even-count stack");
+}
+
+// A footprint reaching past the map's edge: beyond the extent the pair is absent, though the
+// column is inside the footprint.
+TEST(LayerPairBounded, OutsideTheMapExtentTheBoundedPairIsAbsent) {
+    GameMap map = singlePair(Shape::k_polygon, true, false);
+    map.regions.push_back(polygonRegion(&map, -20'000.0, -20'000.0, 20'000.0, 20'000.0, 1));
+    buildRegionIndex(&map);
+    GameMap const ground_only = withoutPair(map, 1);
+    for (auto const& [x, y] :
+         {std::pair{19'000.0, 0.0}, std::pair{0.0, -19'000.0}, std::pair{-18'000.0, 18'000.0}}) {
+        ASSERT_TRUE(pointInRegionFootprint(map, map.regions[0], x, y));
+        EXPECT_TRUE(sameIntervals(at(map, x, y), at(ground_only, x, y), true))
+            << "(" << x << ", " << y << ")";
+        EXPECT_FALSE(pointInSolidColumn(map, x * mm, y * mm, 1000.0 * mm));
+    }
+    // Inside the extent the same footprint keeps the slab.
+    EXPECT_TRUE(pointInSolidColumn(map, -5000.0 * mm, 0.0 * mm, 3500.0 * mm));
+}
+
+// A footprint region's boundary loop comes from the raw samples, so the flag does not change it.
+TEST(LayerPairBounded, AFootprintsBoundaryLoopIsTheSameWithTheFlagOnAndOff) {
+    for (Shape const shape : {Shape::k_polygon, Shape::k_circle, Shape::k_wall}) {
+        GameMap const on = singlePair(shape, true);
+        GameMap const off = singlePair(shape, false);
+        std::vector<BoundaryLoopVertex> const a = regionBoundaryLoop(on, on.regions[0], 500.0);
+        std::vector<BoundaryLoopVertex> const b = regionBoundaryLoop(off, off.regions[0], 500.0);
+        ASSERT_FALSE(a.empty());
+        ASSERT_EQ(a.size(), b.size());
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            EXPECT_EQ(a[i].x_mm, b[i].x_mm) << i;
+            EXPECT_EQ(a[i].y_mm, b[i].y_mm) << i;
+            EXPECT_EQ(a[i].normal_x, b[i].normal_x) << i;
+            EXPECT_EQ(a[i].normal_y, b[i].normal_y) << i;
+            EXPECT_EQ(a[i].z_bottom_mm, b[i].z_bottom_mm) << i;
+            EXPECT_EQ(a[i].z_top_mm, b[i].z_top_mm) << i;
+        }
+    }
 }
 
 // --- nearestBoundaries / sweepBoundaries ------------------------------------------
