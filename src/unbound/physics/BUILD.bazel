@@ -1874,6 +1874,40 @@ cc_test(
     ],
 )
 
+# stepWorld's BucklerBlockEvents and buckler_blocked samples, per emitter, on the flat floor.
+cc_test(
+    name = "buckler_block_event_test",
+    srcs = ["buckler_block_event_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:buckler",
+        "//unbound/game:deployable",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:buckler",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # applyFrontalDamage's branches and its splash and shockwave-part call sites.
 cc_test(
     name = "buckler_block_test",
