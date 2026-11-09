@@ -162,6 +162,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // events_out, if present, once nothing later in this tick still needs them.
     std::vector<DamageEvent> local_damage;
     std::vector<DamageEvent>* damage_out = &local_damage;
+    std::vector<BucklerBlockEvent> local_blocks;
     std::vector<ExplosionEvent> local_explosions;
 
     WorldState next;
@@ -553,10 +554,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(
         &next.agents, next.tick, &next.projectiles, damage_out, next.rules.friendly_fire,
-        events_out != nullptr ? &events_out->attaches : nullptr, next.flags);
+        events_out != nullptr ? &events_out->attaches : nullptr, next.flags, &local_blocks);
     std::vector<PlantedFlagPush> shockwave_flag_pushes;
     applyShockwavePushes(next.projectiles, next.agents, next.flags, next.rules, next.tick,
-                         late_sweeps, shot_recoils, *damage_out, shockwave_flag_pushes);
+                         late_sweeps, shot_recoils, *damage_out, shockwave_flag_pushes,
+                         &local_blocks);
     // ISSUE 26-10-18-15 Idle agent moves below the floor on the first tick
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
                            next.rules.friendly_fire);
@@ -631,10 +633,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::uint64_t const owner = p.spawn.owner;
         std::uint8_t const owner_team = p.spawn.owner_team;
         weapon::WeaponType const fired_by = p.spawn.weapon;
-        applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                            yield_props.explosion_explosive_damage, p.spawn.owner,
-                            p.spawn.owner_team, &next.agents, &next.projectiles, damage_out,
-                            next.rules.friendly_fire, &next.deployables, deployable_damage_out);
+        applyExplosionForce(
+            explosion, yield_props.explosion_peak_impulse, yield_props.explosion_explosive_damage,
+            p.spawn.owner, p.spawn.owner_team, &next.agents, &next.projectiles, damage_out,
+            next.rules.friendly_fire, &next.deployables, deployable_damage_out, &local_blocks);
         if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {
             next.rubber_patches.push_back(
                 RubberPatch{explosion.position, explosion.source_weapon, next.tick});
@@ -686,10 +688,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 yieldPropertiesForWeapon(explosion.source_weapon);
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
-            applyExplosionForce(explosion, mine_yield.explosion_peak_impulse,
-                                mine_yield.explosion_explosive_damage, mine.spawn.owner,
-                                mine.spawn.team_id, &next.agents, &next.projectiles, damage_out,
-                                next.rules.friendly_fire, &next.deployables, deployable_damage_out);
+            applyExplosionForce(
+                explosion, mine_yield.explosion_peak_impulse, mine_yield.explosion_explosive_damage,
+                mine.spawn.owner, mine.spawn.team_id, &next.agents, &next.projectiles, damage_out,
+                next.rules.friendly_fire, &next.deployables, deployable_damage_out, &local_blocks);
             if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {
                 next.rubber_patches.push_back(
                     RubberPatch{explosion.position, explosion.source_weapon, next.tick});
@@ -800,12 +802,18 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 if (damage.source_yaw.has_value()) sample.damage_yaw = damage.source_yaw;
             }
         }
+        for (BucklerBlockEvent const& block : local_blocks) {
+            for (PresentationSample& sample : samples) {
+                if (sample.agent_id == block.target_agent) sample.buckler_blocked = true;
+            }
+        }
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
             if (next.agents[i].live.vitals.armor > 0) {
                 events_out->presentation.push_back(samples[i]);
             }
         }
         events_out->damage = std::move(local_damage);
+        events_out->buckler_blocks = std::move(local_blocks);
         events_out->explosions = std::move(local_explosions);
     }
     if (debug_out != nullptr) {
