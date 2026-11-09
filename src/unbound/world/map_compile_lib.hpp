@@ -100,12 +100,18 @@ struct ObjectivePlacement {
     bool ground_relative = false;  // z_mm is an offset from terrain at (x, y), like a structure's
 };
 
-/// \brief The equirectangular source image + bake parameters for a map's
-/// static skybox.
+/// \brief The manifest's `skybox` object: the equirectangular source image, its bake parameters
+///   and whether the star field is drawn over it.
+/// \detail `stars` is the key `skybox.stars`: absent means true; a value that is not a JSON bool
+///   makes `parseManifest` throw. `serializeManifest` writes `"stars": false` when it is false and
+///   no `stars` key when it is true, so `parseManifest(serializeManifest(spec))` keeps it.
+///   `bakeMap` copies it to `GameMap::skybox.stars`; a spec without a skybox bakes
+///   `skybox.stars == true`.
 struct SkyboxSource {
     std::string equirect_path;  // resolved relative to the manifest's directory
     std::uint32_t face_size = 512;
     double yaw_deg = 0.0;
+    bool stars = true;
 };
 
 /// \brief A parsed manifest: geometry and per-layer decode parameters, no
@@ -168,8 +174,9 @@ struct LayerImage {
 /// message; height, distance and position are checked by bakeMap. A top-level "skybox" object
 /// (optional; absent leaves `spec.skybox` empty) is read as
 /// `{ "equirect": <path>, "face_size": <int, default 512>,
-/// "yaw_deg": <number, default 0> }`; a missing "equirect", a "face_size"
-/// that is not a power of two in [64, 2048], or an unknown key fails.
+/// "yaw_deg": <number, default 0>, "stars": <bool, default true> }`; a missing "equirect", a
+/// "face_size" that is not a power of two in [64, 2048], a "stars" that is not a bool, or an
+/// unknown key fails.
 /// Each layer object may carry `fill_color`, `grid_color`, `height_line_color`: an array of
 /// exactly four numbers, each in [0, 1] (`layer.<key>: expected [r, g, b, a] in [0, 1]`
 /// otherwise); a missing key keeps LayerStyle's default. The top level may carry `flip_x`
@@ -385,7 +392,8 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// against the final (mirrored) extent. `skybox_image`, when set, pairs
 /// with `spec.skybox` (both present or both absent -- a mismatch fails
 /// loudly) and is baked via `bakeSkybox` into `GameMap::skybox`; absent
-/// leaves `GameMap::skybox` at its default (`face_size 0`). After
+/// leaves `GameMap::skybox` at its default (`face_size 0`, `stars` true); a baked skybox takes
+/// `spec.skybox->stars`. After
 /// validateSpawnZones the map passes through
 /// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the skybox is then baked
 /// with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with the world

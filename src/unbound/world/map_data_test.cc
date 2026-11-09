@@ -117,6 +117,27 @@ TEST(MapDataTest, LoadLeavesTheSkyColourEmptyEvenWhenTheSavedMapHadOne) {
     EXPECT_FALSE(loaded.sky_color.has_value());
 }
 
+// skybox.stars round-trips beside the faces, whether or not the map has any.
+TEST(MapDataTest, RoundTripPreservesSkyboxStarsWithAndWithoutFaces) {
+    for (bool const stars : {true, false}) {
+        for (std::uint32_t const face_size : {0u, 4u}) {
+            GameMap map = makeMap();
+            map.skybox.stars = stars;
+            map.skybox.face_size = face_size;
+            map.skybox.rgba.clear();
+            for (std::uint32_t i = 0; i < 6u * face_size * face_size * 4u; ++i) {
+                map.skybox.rgba.push_back(static_cast<std::uint8_t>(i * 7u));
+            }
+            std::string const path = tempPath("stars.fpsmap");
+            saveMap(map, path);
+            GameMap const loaded = loadMap(path);
+            EXPECT_EQ(loaded.skybox.stars, stars) << "face_size " << face_size;
+            EXPECT_EQ(loaded.skybox.face_size, face_size);
+            EXPECT_EQ(loaded.skybox.rgba, map.skybox.rgba);
+        }
+    }
+}
+
 TEST(MapDataTest, RoundTripPreservesKinds) {
     GameMap map = makeMap();
     MapLayer& layer = map.layers[0];
