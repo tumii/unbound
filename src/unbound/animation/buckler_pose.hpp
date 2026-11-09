@@ -106,6 +106,22 @@ struct BucklerShell {
                         .open = s};
 }
 
+/// \brief The dome in front of `state`'s body at full setup, whether or not the buckler is up:
+///   `center = bucklerCentreMm(state)` (as lengths in mm), `pole = aimDirFromViewAngles(state)`,
+///   `radius = bucklerDomeRadius(state.spawn.suit_type)`, `open = 1`.
+/// \pre `state.spawn.suit_type` valid.
+/// \detail Equals `bucklerDomeShell(state, now)` wherever that is set and its `open` is 1; the
+///   break flash draws it after the buckler fell. Reads the committed look (a caller drawing the
+///   ego on the frame's look passes `stateWithLook(...)`). Pure.
+[[nodiscard]] inline BucklerShell bucklerFullDomeShell(PlayerState const& state) {
+    Vec3<double> const c = bucklerCentreMm(state);
+    return BucklerShell{.center = Vec3<Length>{MilliMeterF64{c.x * mm}, MilliMeterF64{c.y * mm},
+                                               MilliMeterF64{c.z * mm}},
+                        .pole = aimDirFromViewAngles(state),
+                        .radius = bucklerDomeRadius(state.spawn.suit_type),
+                        .open = 1.0};
+}
+
 /// \brief The dome in front of `state`'s body: `nullopt` when `s = bucklerOpenShare(state, now)`
 ///   is 0; else `center = bucklerCentreMm(state)` (kinematics/buckler.hpp, as lengths in mm),
 ///   `pole = aimDirFromViewAngles(state)`, `radius = bucklerDomeRadius(state.spawn.suit_type)`,
@@ -119,12 +135,9 @@ struct BucklerShell {
                                                                   TickPoint now) {
     double const s = bucklerOpenShare(state, now);
     if (s <= 0.0) return std::nullopt;
-    Vec3<double> const c = bucklerCentreMm(state);
-    return BucklerShell{.center = Vec3<Length>{MilliMeterF64{c.x * mm}, MilliMeterF64{c.y * mm},
-                                               MilliMeterF64{c.z * mm}},
-                        .pole = aimDirFromViewAngles(state),
-                        .radius = bucklerDomeRadius(state.spawn.suit_type),
-                        .open = s};
+    BucklerShell shell = bucklerFullDomeShell(state);
+    shell.open = s;
+    return shell;
 }
 
 /// \brief The angles of the half disc in which a half-orb with pole `pole`, centred on the slice
