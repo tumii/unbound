@@ -88,6 +88,7 @@ SKIES = {
     "dangerous_crossing_ta": gradient_pixel((110, 120, 135), (170, 178, 190)),
     "arx_novena_ta": gradient_pixel((60, 70, 110), (200, 150, 110)),
     "drydock_ta": gradient_pixel((70, 110, 180), (190, 200, 210)),
+    "rabbit_hole": gradient_pixel((40, 95, 200), (150, 195, 240)),
 }
 
 

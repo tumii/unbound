@@ -1276,6 +1276,28 @@ cc_test(
     ],
 )
 
+# Every suit through the rabbit_hole tunnels and down its shaft on the real compiled map, plus
+# the stepWorld smoke walk.
+cc_test(
+    name = "rabbit_hole_map_test",
+    srcs = ["rabbit_hole_map_test.cc"],
+    data = ["//maps:rabbit_hole_fpsmap"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The weapon is the projectile's, the blast's and the arm's
 # identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
 cc_test(
