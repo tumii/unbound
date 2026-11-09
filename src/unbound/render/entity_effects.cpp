@@ -703,21 +703,24 @@ std::array<SDL_FColor, 4> bucklerBreakViewPalette(SDL_FColor effect, double flas
     return tonePalette(effect, alphas);
 }
 
-float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band) {
-    double const step = unbound::render3d::k_hemisphere_ring_step_deg;
-    double const theta = step * (static_cast<double>(band) + 0.5);
+float bucklerViewDomeRampAlpha(std::array<SDL_FColor, 4> const& palette, double theta_deg) {
     double const anchor_step = 15.0;
     double previous = 0.0;
     for (std::size_t i = 0; i < palette.size(); ++i) {
         double const end = anchor_step * static_cast<double>(i + 1);
         double const alpha = palette[i].a;
-        if (theta < end) {
-            double const t = (theta - (end - anchor_step)) / anchor_step;
+        if (theta_deg < end) {
+            double const t = (theta_deg - (end - anchor_step)) / anchor_step;
             return static_cast<float>(previous + ((alpha - previous) * t));
         }
         previous = alpha;
     }
     return palette.back().a;
+}
+
+float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band) {
+    double const step = unbound::render3d::k_hemisphere_ring_step_deg;
+    return bucklerViewDomeRampAlpha(palette, step * (static_cast<double>(band) + 0.5));
 }
 
 void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
@@ -751,7 +754,7 @@ void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     k_glow_buckler_rim_exponent);
 }
 
-// ISSUE 26-11-07-03 Buckler view dome: faint residual steps and an unused per-tone draw path
+// ISSUE 26-11-07-03 Buckler view dome: an unused per-tone draw path
 void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state,
                         unbound::AgentPresentation const& presentation, unbound::TickPoint now,
@@ -770,13 +773,8 @@ void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
         radius = unbound::bucklerFullDomeShell(state).radius;
     }
     unbound::render3d::Vec3 const forward = unbound::render3d::cameraBasis(camera).forward;
-    double const radius_mm = radius.numerical_value_in(unbound::mm);
-    for (int band = 0; band < unbound::render3d::k_hemisphere_ring_bands; ++band) {
-        SDL_FColor color = effect_color;
-        color.a = bucklerViewDomeBandAlpha(palette, band);
-        entity_renderer.addTranslucentHemisphereBand(camera.position, forward, radius_mm, band,
-                                                     color);
-    }
+    entity_renderer.addTranslucentHemisphereRamp(camera.position, forward,
+                                                 radius.numerical_value_in(unbound::mm), palette);
 }
 
 void addCourseProp(unbound::render3d::EntityRenderer& entity_renderer,

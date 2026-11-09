@@ -558,11 +558,21 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 ///   the block flash's peak tone (`bucklerViewDomePalette(effect, 1, 1)`). Pure.
 [[nodiscard]] std::array<SDL_FColor, 4> bucklerBreakViewPalette(SDL_FColor effect, double flash);
 
+/// \brief The first-person dome's alpha at polar angle `theta_deg` from the view axis: the
+///   continuous piecewise-linear ramp through `(0, 0)`, `(15, palette[0].a)`, `(30,
+///   palette[1].a)`, `(45, palette[2].a)` and `(60, palette[3].a)` (degrees from the pole, alpha),
+///   held at `palette[3].a` beyond 60. The entity shader draws exactly this function per fragment
+///   (`SkinPattern::k_view_ramp`). Pure.
+/// \pre `theta_deg >= 0`.
+/// \detail Continuous in `theta_deg`: 0 at 0, `palette[i].a` at `15 * (i + 1)`. For `open > 0`
+///   palettes (`bucklerViewDomePalette`, `bucklerBreakViewPalette` at `flash > 0`) it is strictly
+///   increasing up to 60 degrees and constant beyond.
+[[nodiscard]] float bucklerViewDomeRampAlpha(std::array<SDL_FColor, 4> const& palette,
+                                             double theta_deg);
+
 /// \brief The first-person dome's alpha on ring band `band` of the hemisphere mesh
-///   (render/hemisphere_mesh.hpp): the piecewise-linear ramp through `(0, 0)`, `(15,
-///   palette[0].a)`, `(30, palette[1].a)`, `(45, palette[2].a)` and `(60, palette[3].a)` (degrees
-///   from the pole, alpha), held at `palette[3].a` beyond 60, evaluated at the band's mid angle
-///   `k_hemisphere_ring_step_deg * (band + 1/2)`. Pure.
+///   (render/hemisphere_mesh.hpp): `bucklerViewDomeRampAlpha(palette, k_hemisphere_ring_step_deg *
+///   (band + 1/2))`, the ramp at the band's mid angle. Pure.
 /// \pre `0 <= band < k_hemisphere_ring_bands`.
 /// \detail With the alphas of `bucklerViewDomePalette(effect, open)` for `open > 0` it is positive,
 ///   strictly increasing in `band` up to and including band 12 (the first whose mid angle, 62.5
@@ -602,15 +612,16 @@ void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     SDL_FColor effect_color);
 
 /// \brief `state`'s dome as seen from inside its own head (the ego in first person, or a spectator
-///   following it in first person). With `D`, `f` and `b` as in `addBucklerDome`, for every ring
-///   band `k` of the hemisphere mesh, `addTranslucentHemisphereBand(camera.position,
-///   cameraBasis(camera).forward, R (mm), k, effect_color's rgb at bucklerViewDomeBandAlpha(P,
-///   k))`:
+///   following it in first person). With `D`, `f` and `b` as in `addBucklerDome`, one
+///   `addTranslucentHemisphereRamp(camera.position, cameraBasis(camera).forward, R (mm), P)`, so
+///   the alpha of effect_color's rgb at polar angle `t` from the view axis is
+///   `bucklerViewDomeRampAlpha(P, t)`, continuous in `t` (no step at any ring edge) at every flash
+///   level:
 ///   - when `D` is set: `R = D.radius` and `P = bucklerViewDomePalette(effect_color, D.open, f)`;
 ///   - when `D` is `nullopt` and `b > 0`: `R = bucklerFullDomeShell(state).radius` and
 ///     `P = bucklerBreakViewPalette(effect_color, b)`;
 ///   - otherwise nothing.
-///   Unlit, no glow, a smooth ramp from clear at the crosshair to a tint toward the screen edges.
+///   Unlit, no glow, a ramp from clear at the crosshair to a tint toward the screen edges.
 ///   Centred on the camera, so its pole is the crosshair and its rim is never on screen at any
 ///   field of view the game allows.
 void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,

@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # The raised buckler's block flash and break flash, per suit. The ego raises the buckler (`melee_hold`)
-# and agent 1 (light, team 2, 4240 mm ahead) fires chaingun_s at it. Block run: one burst whose single
-# round lands at 750 ms (the trace's only `event buckler_block` line, dropped 0). Shots at 740, 760,
-# 950 and 1250 ms in first person, third person, front and 2D: 740 the dome as without a hit; 760 the
-# dome (outside) and the half disc (2D) clearly brighter, in first person the screen edges tinted
-# more strongly while the image centre stays clear; 950 in between; 1250 the same as 740. Break run:
-# a held burst until the buckler breaks at B (the first `event buckler_block` line ending in 1: 1730
-# ms light, 2780 ms medium, 4880 ms heavy). Shots at B-10, B+10, B+80 and B+160: B-10 the dome as
-# without a hit or at a block flash; B+10 the dome is drawn although the buckler is down, brighter
-# than the block run's 760 shot, the rim glowing; B+80 fainter; B+160 no dome. Wrong: no flare; the
-# crosshair area clouded in first person; a flare lingering at 1250; no dome at B+10; a dome at
-# B+160; a flare on the shooter. Run `bazel build //tools/scene_viewer` first; this only runs the
-# already-built binary (run it outside the sandbox).
+# and agent 1 (light, team 2, 4240 mm ahead) fires chaingun_s at it. A shot at m ms draws the world
+# at tick m + 10 ms. Block run: one burst whose single round lands at world tick 750 ms (the trace's
+# only `event buckler_block` line, dropped 0). Shots at 730, 750, 950 and 1250 ms in first person,
+# third person, front and 2D: 730 the dome as without a hit (the last frame before the block); 750
+# the peak, the dome (outside) and the half disc (2D) clearly brighter, in first person the screen
+# edges tinted more strongly, smoothly (no rings) while the image centre stays clear; 950 in
+# between; 1250 the same as 730. Break run: a held burst until the buckler breaks at world tick B
+# (the first `event buckler_block` line ending in 1: 1730 ms light, 2780 ms medium, 4880 ms heavy).
+# Shots at B-20, B-10, B+70 and B+150: B-20 the dome as without a hit or at a block flash; B-10 the
+# break peak, the dome drawn although the buckler is down, brighter than the block run's 750 shot,
+# the rim glowing; B+70 fainter; B+150 no dome. Wrong: no flare; the crosshair area clouded or
+# ringed in first person; a flare lingering at 1250; no dome at B-10; a dome at B+150; a flare on
+# the shooter. Run `bazel build //tools/scene_viewer` first; this only runs the already-built
+# binary (run it outside the sandbox).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -31,11 +33,11 @@ run() {
         "$V" --out "$out/$suit/block/$view" --map flat --ego-team 1 --suit "$suit" \
             --weapons "$weapons" --slot "$slot" --agent "$shooter" "${args[@]}" \
             --do "melee_hold:1500@100,1:aim_at:0@0,1:switch:1@0,1:fire_hold:260@500" \
-            --at 740,760,950,1250 --size 1280x720 "${@:5}"
+            --at 730,750,950,1250 --size 1280x720 "${@:5}"
         "$V" --out "$out/$suit/break/$view" --map flat --ego-team 1 --suit "$suit" \
             --weapons "$weapons" --slot "$slot" --agent "$shooter" "${args[@]}" \
             --do "melee_hold:7000@100,1:aim_at:0@0,1:switch:1@0,1:fire_hold:6000@500" \
-            --at "$((break_ms - 10)),$((break_ms + 10)),$((break_ms + 80)),$((break_ms + 160))" \
+            --at "$((break_ms - 20)),$((break_ms - 10)),$((break_ms + 70)),$((break_ms + 150))" \
             --size 1280x720 "${@:5}"
     done
 }
