@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <span>
 
 #include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/arm_rig.hpp"
 
 namespace unbound {
 
@@ -23,7 +25,30 @@ std::array<Vec3<Length>, 4> armReachJoints(Vec3<Length> const& root, Vec3<Length
 std::array<Vec3<Length>, 4> flagReachJoints(Vec3<Length> const& root, Vec3<Length> const& grip,
                                             std::array<Length, 3> const& lengths,
                                             BoneFrame const& chest) {
-    return armReachJoints(root, grip, lengths, chest.up);
+    double const floor_rad = detail::armRadians(k_flag_reach_hand_floor_deg);
+    Vec3<Length> const joint1 = root + chest.up * lengths[0];
+    Vec3<Length> const elbow = joint1 + chest.up * lengths[1];
+    if (magnitude(grip - elbow).numerical_value_in(mm) <= 1e-9) {
+        return {root, joint1, elbow, elbow - chest.forward * lengths[2]};
+    }
+    Vec3<double> const toward = normalized(grip - elbow);
+    double const rise = dot(toward, chest.up);
+    Vec3<double> const level = toward - chest.up * rise;
+    double const level_length = magnitude(level);
+    Vec3<double> hand = toward;
+    if (level_length > 1e-9) {
+        Vec3<double> const h = level * (1.0 / level_length);
+        double const floor = floor_rad * std::max(0.0, dot(h, chest.forward));
+        if (rise < std::sin(floor)) hand = h * std::cos(floor) + chest.up * std::sin(floor);
+    }
+    return {root, joint1, elbow, elbow + hand * lengths[2]};
+}
+
+double flagPullInShare(TickPoint now, TickPoint grabbed_at) {
+    NanosecondI64 const elapsed = now - grabbed_at;
+    return std::clamp(
+        static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(k_flag_pull_in_ns)),
+        0.0, 1.0);
 }
 
 Vec3<Length> armMmToLength(Vec3<double> const& point_mm) {
@@ -84,9 +109,7 @@ std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state, WeaponAim c
     if (armMotion(state).phase != ArmPhase::k_idle) return std::nullopt;
     NanosecondI64 const elapsed = now - *flag_presentation.grabbed_at;
     if (!(elapsed < k_flag_pull_in_ns)) return std::nullopt;
-    double const share = std::clamp(
-        static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(k_flag_pull_in_ns)),
-        0.0, 1.0);
+    double const share = detail::flagPullInShare(now, *flag_presentation.grabbed_at);
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     FrameOffsetMm const arm_root = suitGeometry(state.spawn.suit_type).arm.root;
     auto const carry_hand_from = [&](Vec3<Length> const& root, SkeletonPose const& torso) {
