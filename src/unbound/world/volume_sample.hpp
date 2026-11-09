@@ -386,7 +386,10 @@ struct BoundaryLoopVertex {
 ///   arc); on a polygon they carry the edge's normal, elsewhere the renormalised blend of the
 ///   segment's two base normals. A segment along a lattice line gets a vertex at every grid
 ///   sample on it. A crossing that coincides with a base vertex adds nothing. A k_z_span loop
-///   is never resampled: it holds exactly the base vertices.
+///   is never resampled: it holds exactly the base vertices. A resampled loop starts at the first
+///   base vertex. Resampling never adds a vertex coinciding with a neighbour: crossings within
+///   1e-9 grid units of each other or of a segment end merge (the base vertices themselves may
+///   still coincide, e.g. a wall shape with half_width_mm == 0 or a polygon with repeated points).
 ///
 ///   Every vertex carries the region's span at that point (see BoundaryLoopVertex). A k_layer_gap
 ///   span of zero height, at some or at all vertices, is a legal vertex and does not empty the

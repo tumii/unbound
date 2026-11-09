@@ -443,12 +443,15 @@ std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const&
 ///   pushCellDiagonalTriangles picks. Each of the two terrain triangles starts as one piece, and
 ///   every piece a segment runs through (segmentCrossesInterior) is split by that segment's line
 ///   (splitPiece); afterwards no piece straddles a loop. A piece with plan twice-area at most
-///   k_min_clip_area2_mm2, or whose vertex average lies inside any clip polygon, is dropped. A kept
-///   piece's vertex within k_clip_snap_mm of a cell corner is that lattice vertex; else within
-///   k_clip_snap_mm of an endpoint of a segment of `segs` it is vertexAt that loop vertex; else it
-///   is the barycentric blend of the terrain triangle's corners (height and normal, the normal
-///   renormalised). Each kept piece is ear-clipped, and a triangle with plan twice-area at most
-///   k_min_clip_area2_mm2 is not emitted. The bounds grow by every appended vertex.
+///   k_min_clip_area2_mm2, or whose vertex average lies inside any clip polygon, is dropped. Into
+///   each kept piece, every endpoint of a segment of `segs` lying on a piece edge (within
+///   k_clip_snap_mm of it, more than k_clip_snap_mm from both edge ends) is inserted, ordered along
+///   the edge, duplicates dropped. A kept piece's vertex within k_clip_snap_mm of a cell corner is
+///   that lattice vertex; else within k_clip_snap_mm of an endpoint of a segment of `segs` it is
+///   vertexAt that loop vertex; else it is the barycentric blend of the terrain triangle's corners
+///   (height and normal, the normal renormalised). Each kept piece is ear-clipped, and a triangle
+///   with plan twice-area at most k_min_clip_area2_mm2 is not emitted. The bounds grow by every
+///   appended vertex.
 void emitClippedCell(GameMap const& map, std::size_t layer_index,
                      std::vector<LayerClip> const& clips, std::vector<SegRef> const& segs,
                      std::array<TerrainVertex, 4> const& corners, bool split45, TerrainChunk* chunk,

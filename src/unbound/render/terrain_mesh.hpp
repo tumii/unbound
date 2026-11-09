@@ -119,11 +119,12 @@ struct TerrainChunk {
 ///     unchanged; a loop vertex, at the loop vertex's x and y with the layer's `layerSurfaceAt`
 ///     height and normal there (the height the region wall's rim has at that vertex): every loop
 ///     vertex where the cut turns, and every loop vertex lying on an edge of a drawn part (within
-///     1e-4 mm of it), so the terrain's cut edge has a vertex where the wall's rim has one; or a
-///     point on one of the cell's two terrain triangles (the diagonal `terrainSquareSplit45` picks
-///     from the stored heights), carrying that triangle's linearly interpolated height and
-///     renormalised normal. A vertex on a lattice edge therefore lies on the straight edge
-///     between the two lattice vertices.
+///     1e-4 mm of the exact double-precision edge, judged before positions are rounded to float,
+///     so an emitted float position can lie further off than 1e-4 mm), so the terrain's cut edge
+///     has a vertex where the wall's rim has one; or a point on one of the cell's two terrain
+///     triangles (the diagonal `terrainSquareSplit45` picks from the stored heights), carrying that
+///     triangle's linearly interpolated height and renormalised normal. A vertex on a lattice edge
+///     therefore lies on the straight edge between the two lattice vertices.
 ///   Chunk bounds cover every emitted vertex. Pure.
 [[nodiscard]] std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map,
                                                            int cells_per_chunk = 64);
