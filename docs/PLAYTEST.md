@@ -942,6 +942,10 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Get killed as the fighter while teammates still wait. Correct: the spectator view follows your team's next fighter and no spawn screen opens by itself. A waiting player's death starts no kill-cam grace on the client, so a kill-cam shows only if the server announces one; note whether it plays.
   - Over-corrected: spectator view in warmup, or after a tdm or duel death; the camera snapping back to the fighter after you moved it; M not opening the spawn screen.
   - Not yet there: no "waiting, #n in line" HUD line; say if it is missed.
+- P-MOD-66 MERC flag in ffa: `./play --host`, `/force map rabbit_hole`, `/force mode ffa`, `/force bot spawn 0 2`; once with each suit.
+  - Correct: walking onto the stand in the cavern picks the flag up and the arm reaches for it on approach; after your death the flag stays where it fell, and you or a bot can pick it up there; a thrown flag can be caught again by you after a moment and by a bot at once; left alone it goes home after `flag_return_s` (60 s).
+  - Wrong: the flag stays on the stand when touched, or a touch on the fallen flag sends it home.
+  - Over-corrected: in `/force mode ctf` on `skatepark` a player returns the enemy flag or captures without its own flag at home.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
