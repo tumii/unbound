@@ -508,18 +508,55 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `k_buckler_projector_alpha`. Pure.
 [[nodiscard]] std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect);
 
-/// \brief The dome's palette seen from outside: four copies of `effect`'s rgb at
-///   `k_buckler_dome_alpha * open`.
-/// \pre `open` in [0, 1]. Pure.
-[[nodiscard]] std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open);
+/// \brief The dome's palette seen from outside: four copies of `effect`'s rgb at alpha
+///   `std::lerp(k_buckler_dome_alpha * open, k_buckler_flash_dome_alpha, flash)`.
+/// \pre `open` and `flash` in [0, 1].
+/// \detail `flash == 0` gives `k_buckler_dome_alpha * open` (the dome without a block);
+///   `flash == 1` gives `k_buckler_flash_dome_alpha` for every `open`; non-decreasing in `flash`
+///   and in `open`. Pure.
+[[nodiscard]] std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open,
+                                                           double flash = 0.0);
+
+/// \brief The outside dome's per-draw glow (EntityRenderer's `glow`): `R / a`, with `a` the alpha
+///   of `bucklerDomePalette(effect, open, flash)` and `R = std::lerp(k_glow_peak_buckler_rim *
+///   open, k_glow_peak_buckler_flash_rim, flash)` the rim's emissive peak; 0 when `a <= 0`.
+/// \pre `open` and `flash` in [0, 1].
+/// \detail So `a * bucklerDomeGlow(open, flash) == R`: at `flash == 0` and `open > 0` it equals
+///   `k_glow_peak_buckler_rim / k_buckler_dome_alpha` (the rim without a block); at
+///   `flash == 1` the rim's emissive peak is `k_glow_peak_buckler_flash_rim`, below
+///   `k_bloom_threshold`, for every `open`. Pure.
+[[nodiscard]] float bucklerDomeGlow(double open, double flash);
+
+/// \brief The broken dome's palette seen from outside: four copies of `effect`'s rgb at
+///   `k_buckler_break_dome_alpha * flash`.
+/// \pre `flash` in [0, 1].
+/// \detail 0 alpha at `flash == 0`, `k_buckler_break_dome_alpha` at 1, linear between. Pure.
+[[nodiscard]] std::array<SDL_FColor, 4> bucklerBreakPalette(SDL_FColor effect, double flash);
+
+/// \brief The broken dome's per-draw glow: `k_glow_peak_buckler_break_rim /
+///   k_buckler_break_dome_alpha` for `flash > 0`, 0 otherwise.
+/// \pre `flash` in [0, 1].
+/// \detail So the alpha of `bucklerBreakPalette(effect, flash)` times it is
+///   `k_glow_peak_buckler_break_rim * flash`. Pure.
+[[nodiscard]] float bucklerBreakGlow(double flash);
 
 /// \brief The first-person dome's palette: tone `i` is `effect`'s rgb at
-///   `k_buckler_view_dome_alphas[i] * open`, the ramp anchors `bucklerViewDomeBandAlpha` reads.
-/// \pre `open` in [0, 1].
+///   `k_buckler_view_dome_alphas[i] * open * (1 + (k_buckler_flash_view_gain - 1) * flash)`, the
+///   ramp anchors `bucklerViewDomeBandAlpha` reads.
+/// \pre `open` and `flash` in [0, 1].
 /// \detail For `open > 0` the alphas strictly increase with the tone (clear at the view centre,
-///   strongest toward the edges), and at `open == 1` the largest stays below
-///   `bucklerDomePalette(effect, 1)`'s. Pure.
-[[nodiscard]] std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open);
+///   strongest toward the edges) for every `flash`; at `open == 1` and `flash == 0` the largest
+///   stays below `bucklerDomePalette(effect, 1)`'s. Every alpha at `flash` equals the one at
+///   `flash == 0` times `1 + (k_buckler_flash_view_gain - 1) * flash`. Pure.
+[[nodiscard]] std::array<SDL_FColor, 4> bucklerViewDomePalette(SDL_FColor effect, double open,
+                                                               double flash = 0.0);
+
+/// \brief The broken first-person dome's palette: tone `i` is `effect`'s rgb at
+///   `k_buckler_view_dome_alphas[i] * k_buckler_break_view_gain * flash`.
+/// \pre `flash` in [0, 1].
+/// \detail For `flash > 0` the alphas strictly increase with the tone, and every tone is above
+///   the block flash's peak tone (`bucklerViewDomePalette(effect, 1, 1)`). Pure.
+[[nodiscard]] std::array<SDL_FColor, 4> bucklerBreakViewPalette(SDL_FColor effect, double flash);
 
 /// \brief The first-person dome's alpha on ring band `band` of the hemisphere mesh
 ///   (render/hemisphere_mesh.hpp): the piecewise-linear ramp through `(0, 0)`, `(15,
@@ -546,25 +583,39 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
                          unbound::WeaponAim const& aim, SDL_FColor effect_color,
                          unbound::BodyMotion const& motion);
 
-/// \brief `state`'s dome as others see it: with `D = bucklerDomeShell(state, now)`, nothing when
-///   it is `nullopt`, else `addTranslucentHemisphere(D.center, D.pole, D.radius (mm),
-///   bucklerDomePalette(effect_color, D.open), k_glow_peak_buckler_rim / k_buckler_dome_alpha,
-///   k_glow_buckler_rim_exponent)`: the half the block covers, fading in over the setup, a thin
-///   unbloomed rim glowing at its edge.
+/// \brief `state`'s dome as others see it. With `D = bucklerDomeShell(state, now)`,
+///   `f = bucklerFlash(presentation, now)` and `b = bucklerBreakFlash(presentation, now)`
+///   (render/buckler_flash.hpp):
+///   - when `D` is set: `addTranslucentHemisphere(D.center, D.pole, D.radius (mm),
+///     bucklerDomePalette(effect_color, D.open, f), bucklerDomeGlow(D.open, f),
+///     k_glow_buckler_rim_exponent)`. That is the half the block covers, fading in over the
+///     setup, a thin unbloomed rim at its edge, flaring for `k_buckler_flash_duration_ns` after
+///     a block;
+///   - when `D` is `nullopt` and `b > 0`: with `F = bucklerFullDomeShell(state)`,
+///     `addTranslucentHemisphere(F.center, F.pole, F.radius (mm), bucklerBreakPalette(
+///     effect_color, b), bucklerBreakGlow(b), k_glow_buckler_rim_exponent)`. That is the broken
+///     dome's bright pop, fading to nothing over `k_buckler_break_flash_duration_ns`;
+///   - otherwise nothing.
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::TickPoint now,
+                    unbound::PlayerState const& state,
+                    unbound::AgentPresentation const& presentation, unbound::TickPoint now,
                     SDL_FColor effect_color);
 
 /// \brief `state`'s dome as seen from inside its own head (the ego in first person, or a spectator
-///   following it in first person): with `D = bucklerDomeShell(state, now)`, nothing when it is
-///   `nullopt`, else for every ring band `k` of the hemisphere mesh
-///   `addTranslucentHemisphereBand(camera.position, cameraBasis(camera).forward, D.radius (mm), k,
-///   effect_color's rgb at bucklerViewDomeBandAlpha(bucklerViewDomePalette(effect_color, D.open),
-///   k))`: unlit, no glow, a smooth ramp from clear at the crosshair to a faint tint toward the
-///   screen edges. Centred on the camera, so its pole is the crosshair and its rim is never on
-///   screen at any field of view the game allows.
+///   following it in first person). With `D`, `f` and `b` as in `addBucklerDome`, for every ring
+///   band `k` of the hemisphere mesh, `addTranslucentHemisphereBand(camera.position,
+///   cameraBasis(camera).forward, R (mm), k, effect_color's rgb at bucklerViewDomeBandAlpha(P,
+///   k))`:
+///   - when `D` is set: `R = D.radius` and `P = bucklerViewDomePalette(effect_color, D.open, f)`;
+///   - when `D` is `nullopt` and `b > 0`: `R = bucklerFullDomeShell(state).radius` and
+///     `P = bucklerBreakViewPalette(effect_color, b)`;
+///   - otherwise nothing.
+///   Unlit, no glow, a smooth ramp from clear at the crosshair to a tint toward the screen edges.
+///   Centred on the camera, so its pole is the crosshair and its rim is never on screen at any
+///   field of view the game allows.
 void addBucklerViewDome(unbound::render3d::EntityRenderer& entity_renderer,
-                        unbound::PlayerState const& state, unbound::TickPoint now,
+                        unbound::PlayerState const& state,
+                        unbound::AgentPresentation const& presentation, unbound::TickPoint now,
                         unbound::render3d::Camera3D const& camera, SDL_FColor effect_color);
 
 /// \brief One tutorial booth item, by `render/course_prop.hpp`'s coursePropFigure(prop):
