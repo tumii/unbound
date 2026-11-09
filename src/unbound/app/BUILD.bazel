@@ -1884,3 +1884,27 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Smoke test: the shipped rabbit server preset, loaded as a named set, runs on rabbit_hole as a
+# teamless kill-scoring match with the preset's limit and flag score values.
+cc_test(
+    name = "rabbit_preset_smoke_test",
+    srcs = ["rabbit_preset_smoke_test.cc"],
+    data = [
+        "//configs:default_cfgs",
+        "//maps:rabbit_hole_fpsmap",
+    ],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/net:messages",
+        "//src/unbound/server:game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:types",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:match",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

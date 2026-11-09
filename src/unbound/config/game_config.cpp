@@ -47,10 +47,19 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
     if (config.flag_return_s > 0)
         rules.flag_return_s = static_cast<std::uint32_t>(config.flag_return_s);
     if (kind == ModeKind::k_ctf) rules.overtime_min = config.ctf_overtime_min;
+    rules.flag_kill_holder = static_cast<std::uint32_t>(config.flag_kill_holder);
+    rules.flag_kill_others = static_cast<std::uint32_t>(config.flag_kill_others);
+    rules.flag_hold_score = static_cast<std::uint32_t>(config.flag_hold_score);
     // bots/bot_team are plumbed straight from GameConfig to spawnBots at the
     // app layer -- not a mode option, since bot_team's resolution NEEDS
     // team_count from the rules this function just built.
     return rules;
+}
+
+std::optional<std::string> flagHoldScoreWarning(GameConfig const& config) {
+    if (config.game_mode == "tdm" && config.flag_hold_score > 0)
+        return "flag_hold_score is ignored in tdm (it scores in ffa only)";
+    return std::nullopt;
 }
 
 std::string_view configSectionName(ConfigSection section) {
@@ -905,6 +914,10 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
         for (std::string& w : result.warnings) warn(warnings, std::move(w));
         for (std::string& e : result.errors) warn(warnings, std::move(e));
         config = std::move(result.config);
+        if (domain == ConfigSection::k_server) {
+            if (std::optional<std::string> line = flagHoldScoreWarning(config))
+                warn(warnings, std::move(*line));
+        }
     }
 
     // A uid missing from the player file, or inherited through the default
@@ -942,6 +955,10 @@ GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& nam
         for (std::string& w : result.warnings) warn(warnings, std::move(w));
         for (std::string& e : result.errors) warn(warnings, std::move(e));
         config = std::move(result.config);
+        if (domain == ConfigSection::k_server) {
+            if (std::optional<std::string> line = flagHoldScoreWarning(config))
+                warn(warnings, std::move(*line));
+        }
     }
     return config;
 }

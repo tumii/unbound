@@ -24,14 +24,15 @@ class LayoutTest(unittest.TestCase):
         expected_configs = {
             "unbound/configs/" + name
             for name in os.listdir("configs")
-            if name.startswith("default.") and name.endswith(".cfg")
+            if (name.startswith("default.") and name.endswith(".cfg"))
+            or name in ("rabbit.server.cfg", "ftdm.server.cfg")
         }
         expected_sounds = {
             "unbound/sounds/voice/" + name for name in os.listdir("sounds/voice") if name.endswith(".wav")
         }
         self.assertTrue(expected_maps, "maps/ data dep produced no .fpsmap files")
         self.assertTrue(expected_sounds, "sounds/ data dep produced no .wav files")
-        self.assertTrue(expected_configs, "configs/ data dep produced no default.*.cfg files")
+        self.assertTrue(expected_configs, "configs/ data dep produced no config files")
 
         expected = expected_maps | expected_sounds | expected_configs | {"unbound/README.txt", "unbound/unbound.portable"}
         self.assertEqual(entries, expected)

@@ -26,7 +26,7 @@ pkg_files(
     strip_prefix = strip_prefix.from_pkg(),
 )
 
-# Only the shared default.*.cfg files -- personal configs (tester*, mr_spec*)
+# Only the shared default.*.cfg files and the shipped rabbit and ftdm server presets -- personal configs (tester*, mr_spec*)
 # and any active.cfg selection are never inputs to this filegroup, so they
 # can never end up in a shipped zip; see configs/BUILD.bazel's :default_cfgs.
 pkg_files(
