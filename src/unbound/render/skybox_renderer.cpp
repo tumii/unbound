@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -18,6 +19,12 @@ namespace {
 struct VertUniforms {
     float view_rotation[16];  // column-major, upload-ready (camera3d.hpp)
     float projection[16];
+};
+
+// skybox.frag's FragParams (std140): xyz direction + w sin radius, then rgb colour + a on/off.
+struct FragUniforms {
+    float sun_dir_sin_radius[4];
+    float sun_color[4];
 };
 
 struct SkyboxVertex {
@@ -264,7 +271,7 @@ SkyboxRenderer::SkyboxRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
                                        k_skybox_vert_spv_len, /*num_uniform_buffers=*/1,
                                        /*num_samplers=*/0);
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_skybox_frag_spv,
-                                       k_skybox_frag_spv_len, /*num_uniform_buffers=*/0,
+                                       k_skybox_frag_spv_len, /*num_uniform_buffers=*/1,
                                        /*num_samplers=*/1);
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
@@ -320,7 +327,8 @@ SkyboxRenderer::~SkyboxRenderer() {
 }
 
 void SkyboxRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
-                            Mat4 const& view_rotation, Mat4 const& projection) {
+                            Mat4 const& view_rotation, Mat4 const& projection,
+                            std::optional<render::SunDisc> const& sun) {
     if (m_pipeline == nullptr) return;
 
     VertUniforms uniforms;
@@ -329,6 +337,19 @@ void SkyboxRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
         uniforms.projection[i] = static_cast<float>(projection.data[i]);
     }
     SDL_PushGPUVertexUniformData(cmd, 0, &uniforms, sizeof(uniforms));
+
+    FragUniforms frag_uniforms = {};
+    if (sun.has_value()) {
+        frag_uniforms.sun_dir_sin_radius[0] = sun->direction[0];
+        frag_uniforms.sun_dir_sin_radius[1] = sun->direction[1];
+        frag_uniforms.sun_dir_sin_radius[2] = sun->direction[2];
+        frag_uniforms.sun_dir_sin_radius[3] = sun->sin_radius;
+        frag_uniforms.sun_color[0] = sun->color[0];
+        frag_uniforms.sun_color[1] = sun->color[1];
+        frag_uniforms.sun_color[2] = sun->color[2];
+        frag_uniforms.sun_color[3] = 1.0f;
+    }
+    SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
 
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     SDL_GPUBufferBinding vbind = {};
