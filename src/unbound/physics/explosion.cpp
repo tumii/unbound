@@ -97,9 +97,10 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
         Vec3<double> const toward_blast_mm =
             Vec3<double>{blast.x, blast.y, blast.z} - bucklerCentreMm(agent);
         std::int32_t const shield_before = agent.live.vitals.shield;
-        std::int32_t const removed =
+        FrontalDamage const frontal =
             applyFrontalDamage(agent, static_cast<std::int32_t>(std::llround(damage)),
                                toward_blast_mm, explosion.spawn_timestamp);
+        std::int32_t const removed = frontal.removed;
         Vec3d const toward_blast = toVec3d(explosion.position) - agent_position;
         Vec3<double> const toward_blast_flat{toward_blast.x, toward_blast.y, 0.0};
         if (damage_out != nullptr && removed > 0) {
