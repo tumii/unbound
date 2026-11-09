@@ -638,6 +638,19 @@ double triangleAreaXY(TerrainVertex const& a, TerrainVertex const& b, TerrainVer
     return 0.5 * std::abs(ux * vy - uy * vx);
 }
 
+// The documented sliver threshold: a clipped layer draws no triangle of plan twice-area at or
+// below 1 mm^2 in a cell a loop segment touches.
+constexpr double k_sliver_twice_area_mm2 = 1.0;
+
+// Signed plan (x, y) twice-area of a triangle, positive when counter-clockwise seen from +z.
+double planTwiceArea(TerrainVertex const& a, TerrainVertex const& b, TerrainVertex const& c) {
+    double const ux = static_cast<double>(b.position[0]) - a.position[0];
+    double const uy = static_cast<double>(b.position[1]) - a.position[1];
+    double const vx = static_cast<double>(c.position[0]) - a.position[0];
+    double const vy = static_cast<double>(c.position[1]) - a.position[1];
+    return ux * vy - uy * vx;
+}
+
 double chunkAreaXY(TerrainChunk const& chunk) {
     double area = 0.0;
     for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
@@ -870,15 +883,9 @@ TEST(TerrainMeshTest, NoHeightCrackAlongClippedLayerGridEdges) {
             }
         }
     }
-    // NOT asserted > 0: straddling detection is corner-based (ISSUE 26-08-03-00), so
-    // a shaft small enough to graze an edge without ever containing a
-    // lattice corner is currently invisible to the clip entirely (a
-    // different, wider gap than this test targets) -- this fixture is
-    // sized to attempt exactly that graze, so checked_edges legitimately
-    // reads 0 today. The check above stands as a regression guard: the
-    // moment corner-only straddling detection is fixed to see this shape,
-    // any height disagreement at the new split points fails here.
-    (void)checked_edges;
+    // The shaft grazes the lattice row without containing a lattice corner and still cuts both
+    // cells beside it, so at least one split point lands on that row.
+    EXPECT_GT(checked_edges, 0);
 }
 
 // --- Region surface clip: winding survives clipping -------------------------
@@ -907,27 +914,18 @@ TEST(TerrainMeshTest, ClippedTrianglesWindConsistentlyWithStoredNormals) {
 
 // --- Region surface clip: no degenerate slivers -----------------------------
 
-// ISSUE 26-11-04-01 Terrain clip tests disagree on what a degenerate triangle is.
 TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
     GameMap const map = hillyGroundWithRoundShaft();
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
-
-    // Smallest legitimate triangle here is a subdivided (depth-4) cell corner:
-    // cell size 2000mm halved 4 times is 125mm, so a triangle far smaller than
-    // that (mm^2) can only be a sliver, not real geometry.
-    constexpr double k_min_area_mm2 = 1.0;
     int checked = 0;
     for (TerrainChunk const& chunk : chunks) {
         if (chunk.layer != 1 && chunk.layer != 2) continue;
         for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
-            TerrainVertex const& a = chunk.vertices[chunk.indices[t]];
-            TerrainVertex const& b = chunk.vertices[chunk.indices[t + 1]];
-            TerrainVertex const& c = chunk.vertices[chunk.indices[t + 2]];
-            Vec3f const pa = toVec3f(a.position), pb = toVec3f(b.position),
-                        pc = toVec3f(c.position);
-            Vec3f const cr = crossV(sub(pb, pa), sub(pc, pa));
-            double const area2 = std::sqrt(dotV(cr, cr));  // 2x true 3D triangle area
-            EXPECT_GT(area2, k_min_area_mm2) << "layer " << chunk.layer << " triangle " << (t / 3);
+            EXPECT_GT(planTwiceArea(chunk.vertices[chunk.indices[t]],
+                                    chunk.vertices[chunk.indices[t + 1]],
+                                    chunk.vertices[chunk.indices[t + 2]]),
+                      k_sliver_twice_area_mm2)
+                << "layer " << chunk.layer << " triangle " << (t / 3);
             ++checked;
         }
     }
@@ -1040,18 +1038,15 @@ double layerAreaXY(std::vector<TerrainChunk> const& chunks, std::size_t layer) {
     return total;
 }
 
-// Smallest 3D triangle area (x2) over `layer`, mm^2. Degenerate means zero area: a chord passing
-// close to a cell corner can leave a sub-mm^2 sliver, which the contract allows.
-double smallestTriangleArea2(std::vector<TerrainChunk> const& chunks, std::size_t layer) {
+// Smallest signed plan twice-area over `layer`, mm^2.
+double smallestPlanTwiceArea(std::vector<TerrainChunk> const& chunks, std::size_t layer) {
     double smallest = std::numeric_limits<double>::infinity();
     for (TerrainChunk const& chunk : chunks) {
         if (chunk.layer != layer) continue;
         for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
-            Vec3f const pa = toVec3f(chunk.vertices[chunk.indices[t]].position);
-            Vec3f const pb = toVec3f(chunk.vertices[chunk.indices[t + 1]].position);
-            Vec3f const pc = toVec3f(chunk.vertices[chunk.indices[t + 2]].position);
-            Vec3f const cr = crossV(sub(pb, pa), sub(pc, pa));
-            smallest = std::min(smallest, std::sqrt(dotV(cr, cr)));
+            smallest = std::min(smallest, planTwiceArea(chunk.vertices[chunk.indices[t]],
+                                                        chunk.vertices[chunk.indices[t + 1]],
+                                                        chunk.vertices[chunk.indices[t + 2]]));
         }
     }
     return smallest;
@@ -1096,7 +1091,8 @@ TEST(TerrainMeshTest, RotatedSparsePolygonVoidEmitsNoDegenerateTriangles) {
     std::vector<TerrainChunk> const chunks =
         buildTerrainChunks(flatMapWithPolygonVoid(rotatedSparseSquare()), 64);
     for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
-        EXPECT_GT(smallestTriangleArea2(chunks, layer), 0.0) << "layer " << layer;
+        EXPECT_GT(smallestPlanTwiceArea(chunks, layer), k_sliver_twice_area_mm2)
+            << "layer " << layer;
     }
 }
 
@@ -1124,7 +1120,8 @@ TEST(TerrainMeshTest, AxisAlignedSparsePolygonVoidEmitsNoDegenerateTriangles) {
     std::vector<TerrainChunk> const chunks =
         buildTerrainChunks(flatMapWithPolygonVoid(axisAlignedSparseSquareThroughCellCentres()), 64);
     for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
-        EXPECT_GT(smallestTriangleArea2(chunks, layer), 0.0) << "layer " << layer;
+        EXPECT_GT(smallestPlanTwiceArea(chunks, layer), k_sliver_twice_area_mm2)
+            << "layer " << layer;
     }
 }
 
