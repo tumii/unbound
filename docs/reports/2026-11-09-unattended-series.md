@@ -55,3 +55,8 @@ Update checklist: STATUS touched (Simulation core: bounded pair); STATUS version
 The match HUD derivation moved from `main.cpp` into `app::matchHudViewFrom` statement for statement, and the scene viewer stages mode, phase, banner and named agents through it; three canned shootout scenes. One round: a warm-up frame for `--match` (the intermission strip was hidden on the first frame) and a split BUILD comment. The smoke's PNG half was run outside the sandbox and passes.
 MERGED 69e7e45, 657 unit + 2 smoke.
 Update checklist: STATUS touched (scene viewer bullet); MAP touched (app: `match_hud_view`; scene_viewer deps and fixtures); issues: new low 26-11-10-01 (HUD overlaps with long names, banner colours) and nit 26-11-10-02 (viewer fixture chatter); PLAYTEST unchanged (plan adds none; P-MOD-55 and P-MOD-62 stay); KEYS unchanged; plan deleted; worktree removed.
+
+### layer-bounded-manifest
+A manifest sets a bounded pair with `"bounded": true` on a ceiling layer; the bake rejects it on layers the sim ignores and without a footprint, checks layer order only where it matters to the pair (which also rejects inverted samples inside a footprint), and serialise, export and the map editor keep the key. No round; reviewer mergeable with nits. The planner revised the plan after the coder started; the coder got the changes as notes. The editor checkbox is unphotographed (browser tool): P-MAP-41.
+MERGED a97c05a, 658 unit + 2 smoke.
+Update checklist: STATUS touched (Simulation core: manifest key and two-cell rule); PLAYTEST touched (P-MAP-41); issues unchanged (no leftovers worth a file: the reviewer's nits are an unreachable early return and test distance wording); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed.
