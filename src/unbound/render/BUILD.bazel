@@ -2724,6 +2724,7 @@ cc_library(
         ":primitives",
         ":ski_dish_tuning",
         ":terrain_mesh",
+        ":view_cull",
         "//third_party/sdl3",
     ],
 )
