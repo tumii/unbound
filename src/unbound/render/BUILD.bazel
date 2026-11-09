@@ -991,6 +991,19 @@ cc_library(
     deps = ["//src/unbound/world"],
 )
 
+cc_test(
+    name = "region_wall_faces_test",
+    srcs = ["region_wall_faces_test.cc"],
+    deps = [
+        ":region_wall_faces",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Styled region walls in the StructureVertex layout, one batch per styled region.
 cc_library(
     name = "styled_region_wall_mesh",
