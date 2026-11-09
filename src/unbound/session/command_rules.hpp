@@ -24,8 +24,9 @@ namespace unbound {
 ///   none. Empty for a count of 0 or less.
 [[nodiscard]] std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command);
 
-/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire and
-///   flag_return_s kept, and overtime_min = ctf_overtime_min (GameConfig) when kind is k_ctf.
+/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire,
+///   flag_return_s, flag_kill_holder, flag_kill_others and flag_hold_score kept, and overtime_min =
+///   ctf_overtime_min (GameConfig) when kind is k_ctf.
 [[nodiscard]] ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
                                               std::int32_t ctf_overtime_min);
 

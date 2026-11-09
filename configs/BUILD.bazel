@@ -2,5 +2,8 @@ package(default_visibility = ["//visibility:public"])
 
 filegroup(
     name = "default_cfgs",
-    srcs = glob(["default.*.cfg"]),
+    srcs = glob(["default.*.cfg"]) + [
+        "rabbit.server.cfg",
+        "ftdm.server.cfg",
+    ],
 )

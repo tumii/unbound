@@ -971,7 +971,6 @@ cc_library(
         "//src/unbound/world",
         "//unbound/game:game_mode",
         "//src/unbound/world:map_catalog",
-        "//src/unbound/world:score_rules",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/kinematics:tuning",

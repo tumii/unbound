@@ -946,6 +946,18 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Correct: walking onto the stand in the cavern picks the flag up and the arm reaches for it on approach; after your death the flag stays where it fell, and you or a bot can pick it up there; a thrown flag can be caught again by you after a moment and by a bot at once; left alone it goes home after `flag_return_s` (60 s).
   - Wrong: the flag stays on the stand when touched, or a touch on the fallen flag sends it home.
   - Over-corrected: in `/force mode ctf` on `skatepark` a player returns the enemy flag or captures without its own flag at home.
+- P-MOD-67 Rabbit preset: `server = rabbit` in `configs/active.cfg`, `./play --host`, `/force bot spawn 0 3`, ready up.
+  - Correct: free-for-all on Rabbit Hole; killing a bot without the flag never ends the match however often; with the flag the match ends after 30 kills, or after 5 minutes of carrying, or sooner with both; the end banner names the carrier who reached the limit; the SCORE column shows those points.
+  - Wrong: two teams appear, the match ends at 30 kills without the flag, or holding the flag alone never ends it.
+  - Over-corrected: points keep a dead carrier ahead (a carrier that dies must stop earning until it holds the flag again).
+- P-MOD-68 Flag tdm preset: `server = ftdm` in `configs/active.cfg`, `./play --host`, `/force bot spawn 2 3`, ready up.
+  - Correct: two teams with 50 lives each; an enemy killed by the flag carrier costs its team 2 lives, by anyone else 1; your own suicide costs your team 1.
+  - Wrong: every kill costs 1, or carrying the flag changes the lives by itself.
+  - Over-corrected: a team kill or suicide by the carrier costs 2.
+- P-MOD-69 Rabbit points on the board: `server = rabbit` in `configs/active.cfg`, `./play --host`, `/force bot spawn 0 3`, ready up, hold Tab; at 1280x720 and 1920x1080.
+  - Correct: while you carry the flag your SCORE rises by 1 each second and by 10 per kill; without the flag it stays; the first SCORE to reach 300 ends the match and that row is on top.
+  - Wrong: SCORE jumps by 100 per kill or moves with damage in ffa.
+  - Over-corrected: SCORE in `/force mode tdm` or `ctf` shows small tallies instead of the hundreds and thousands it showed before.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.

@@ -1,5 +1,6 @@
 #include <cctype>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -9,6 +10,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // Pins the shipped configs/default.<domain>.cfg files against the live schema
 // (game_config_fields.hpp's fieldDescriptors()): every descriptor key of a
@@ -216,6 +218,60 @@ TEST(DefaultConfigFileTest, ServerFileHostsTheDefaultDuelOnDropWithNoBots) {
     EXPECT_EQ(server.config.map_path, d.map_path);
     EXPECT_EQ(server.config.game_mode, d.game_mode);
     EXPECT_EQ(server.config.bots, d.bots);
+}
+
+// The shipped server presets: each lists exactly the server descriptor keys once and parses with
+// no warning (flagHoldScoreWarning included), the same as default.server.cfg.
+class ShippedServerPresetTest : public ::testing::TestWithParam<char const*> {};
+
+TEST_P(ShippedServerPresetTest, ListsEveryServerKeyExactlyOnceAndParsesCleanly) {
+    std::string const path = std::string("configs/") + GetParam() + ".server.cfg";
+    std::string const text = readFile(path);
+    ASSERT_FALSE(text.empty()) << "missing or empty " << path;
+
+    std::vector<std::string> const keys_in_file = keysInText(text);
+    std::set<std::string> const unique_keys(keys_in_file.begin(), keys_in_file.end());
+    EXPECT_EQ(keys_in_file.size(), unique_keys.size()) << "a key repeats in " << path;
+    EXPECT_EQ(unique_keys, descriptorKeysFor(ConfigSection::k_server)) << path;
+
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_server, text);
+    EXPECT_TRUE(parsed.ok());
+    EXPECT_TRUE(parsed.warnings.empty())
+        << (parsed.warnings.empty() ? std::string{} : parsed.warnings.front());
+    EXPECT_EQ(flagHoldScoreWarning(parsed.config), std::nullopt) << path;
+}
+
+INSTANTIATE_TEST_SUITE_P(Presets, ShippedServerPresetTest,
+                         ::testing::Values("default", "rabbit", "ftdm"));
+
+ModeRules presetRules(char const* name) {
+    DomainParseResult const parsed = parseGameConfigDomain(
+        ConfigSection::k_server, readFile(std::string("configs/") + name + ".server.cfg"));
+    EXPECT_TRUE(parsed.ok()) << name;
+    return modeRulesFromConfig(parsed.config);
+}
+
+// The preset numbers are the documented contract of the shipped files.
+TEST(ShippedServerPresetTest, RabbitIsTeamlessFfaToThreeHundredWithTheHolderScoring) {
+    ModeRules expected = rulesFor(ModeKind::k_ffa);
+    expected.score_limit = 300;
+    expected.flag_kill_holder = 10;
+    expected.flag_kill_others = 0;
+    expected.flag_hold_score = 1;
+    ModeRules const got = presetRules("rabbit");
+    EXPECT_EQ(got, expected);
+    EXPECT_EQ(got.team_count, 0);
+}
+
+TEST(ShippedServerPresetTest, FtdmIsTwoTeamTdmOnFiftyLivesWithTheHolderDoubled) {
+    ModeRules expected = rulesFor(ModeKind::k_tdm);
+    expected.score_limit = 50;
+    expected.flag_kill_holder = 2;
+    expected.flag_kill_others = 1;
+    expected.flag_hold_score = 0;
+    ModeRules const got = presetRules("ftdm");
+    EXPECT_EQ(got, expected);
+    EXPECT_EQ(got.team_count, 2);
 }
 
 }  // namespace
