@@ -1403,6 +1403,14 @@
           return Object.assign({}, model, { skybox: Object.assign({}, model.skybox, { yaw_deg: v }) });
         });
       });
+      addCheckboxField("skybox stars", state.model.skybox.stars !== false, function (v) {
+        commitChange(function (model) {
+          var skybox = Object.assign({}, model.skybox);
+          if (v) delete skybox.stars;
+          else skybox.stars = false;
+          return Object.assign({}, model, { skybox: skybox });
+        });
+      });
     }
 
     addColorField("bounds color", state.model.boundsColor, Editor.model.DEFAULT_BOUNDS_COLOR, function (v) {
