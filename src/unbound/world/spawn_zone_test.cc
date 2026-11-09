@@ -6,6 +6,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 namespace {
@@ -150,6 +151,57 @@ TEST(MapZoneContains, WithoutASpanExtremeZBothCount) {
     MapZone const zone = circleZone(500.0);
     EXPECT_TRUE(mapZoneContains(map, zone, 1000.0, -2000.0, -1.0e9));
     EXPECT_TRUE(mapZoneContains(map, zone, 1000.0, -2000.0, 1.0e9));
+}
+
+// --- zoneTeamServes: the class matrix (zone_team x team_id) ----------------
+
+// The numbered team boundaries [1, k_max_teams] each predicate row is checked at.
+constexpr std::uint8_t k_numbered_teams[] = {1, k_max_teams};
+
+// A numbered zone team other than `team`, still inside [1, k_max_teams].
+constexpr std::uint8_t otherNumbered(std::uint8_t team) { return team == 1 ? k_max_teams : 1; }
+
+TEST(ZoneTeamServes, UnboundZoneServesMercAndEveryNumberedTeam) {
+    EXPECT_TRUE(zoneTeamServes(0, k_merc_team));
+    for (std::uint8_t team : k_numbered_teams) {
+        EXPECT_TRUE(zoneTeamServes(0, team)) << "team " << int{team};
+    }
+}
+
+TEST(ZoneTeamServes, MercIsServedByEveryNumberedZone) {
+    for (std::uint8_t zone = 1; zone <= k_max_teams; ++zone) {
+        EXPECT_TRUE(zoneTeamServes(zone, k_merc_team)) << "zone " << int{zone};
+    }
+}
+
+TEST(ZoneTeamServes, ANumberedZoneServesItsOwnTeam) {
+    for (std::uint8_t team : k_numbered_teams) {
+        EXPECT_TRUE(zoneTeamServes(team, team)) << "team " << int{team};
+    }
+}
+
+TEST(ZoneTeamServes, ANumberedZoneDoesNotServeAnotherNumberedTeam) {
+    for (std::uint8_t team : k_numbered_teams) {
+        EXPECT_FALSE(zoneTeamServes(otherNumbered(team), team)) << "team " << int{team};
+    }
+}
+
+TEST(ZoneTeamServes, AClosedZoneServesNobody) {
+    EXPECT_FALSE(zoneTeamServes(k_zone_closed, k_merc_team));
+    for (std::uint8_t team : k_numbered_teams) {
+        EXPECT_FALSE(zoneTeamServes(k_zone_closed, team)) << "team " << int{team};
+    }
+}
+
+TEST(ZoneServesTeam, ForwardsTheZonesTeamToZoneTeamServes) {
+    SpawnZone zone;
+    for (std::uint8_t zone_team : {std::uint8_t{0}, std::uint8_t{1}, k_max_teams, k_zone_closed}) {
+        zone.team_id = zone_team;
+        for (std::uint8_t team : {k_merc_team, std::uint8_t{1}, k_max_teams}) {
+            EXPECT_EQ(zoneServesTeam(zone, team), zoneTeamServes(zone_team, team))
+                << "zone " << int{zone_team} << " team " << int{team};
+        }
+    }
 }
 
 }  // namespace
