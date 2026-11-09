@@ -74,9 +74,10 @@ namespace detail {
 ///   - otherwise, with `h = unit(ℓ)` and the floor `φ = k_flag_reach_hand_floor_deg` (as radians)
 ///     `* max(0, dot(h, chest.forward))`: `t` when `ρ >= sin φ`, else `h cos φ + chest.up sin φ`;
 ///   and `joint[3] = E + u * l3`. So in the last case the hand's level direction is always the
-///   grip's. A grip behind the chest's side plane (`dot(h, chest.forward) <= 0`) or above the
-///   floor is pointed at exactly; a grip ahead and below the floor is pointed over, at elevation
-///   `φ`. At `grip = FK(k_flag_carry)[3]` (the hand of `armForward(root, chest,
+///   grip's. A grip at or above the floor is pointed at exactly. Behind or on the chest's side
+///   plane (`dot(h, chest.forward) <= 0`) the floor is 0, so a grip below the elbow's horizontal
+///   gets a level hand toward it. A grip ahead and below the floor gets a hand at elevation `φ`. At
+///   `grip = FK(k_flag_carry)[3]` (the hand of `armForward(root, chest,
 ///   armKeyframeDirections(k_flag_carry, suit, 1), lengths, 3)`) the result is that pose within
 ///   1e-6 mm. `u` is continuous in `grip` except across the elbow's vertical line.
 [[nodiscard]] std::array<Vec3<Length>, 4> flagReachJoints(Vec3<Length> const& root,
@@ -122,8 +123,9 @@ struct FlagReach {
 
 }  // namespace detail
 
-/// \brief Where the arm holds `flag` while pulling it in after a grab, or `nullopt` when it is not
-///   pulling it in. Engaged iff `flag.live.phase == k_carried`, `flag.live.holder ==
+/// \brief Where the drawn flag's grip travels while the arm pulls it in after a grab
+///   (`heldFlagPose`), meeting the carry pose's hand at the end of the pull-in, or `nullopt` when
+///   it is not pulling it in. Engaged iff `flag.live.phase == k_carried`, `flag.live.holder ==
 ///   state.spawn.agent_id`, `state.live.arm.item == k_flag`, `armMotion(state).phase == k_idle`,
 ///   `flag_presentation.grabbed_at` is set and `now - grabbed_at < k_flag_pull_in_ns` (a `now`
 ///   before
