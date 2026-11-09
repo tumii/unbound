@@ -22,28 +22,30 @@ static_assert(sizeof(TerrainVertex) == 6 * sizeof(float),
               "TerrainVertex must be a tightly packed 6-float interleaved layout");
 static_assert(std::is_standard_layout_v<TerrainVertex>);
 
-// No vertex was emitted for this lattice point (a hole, or a non-finite
-// height); every quad touching it is dropped.
+/// \brief Marks a lattice point that emitted no vertex (a hole, or a non-finite height); every
+///   cell touching it is dropped.
 constexpr std::uint32_t k_no_vertex = std::numeric_limits<std::uint32_t>::max();
 
-// Two layers are allowed to touch -- that is how a cavern closes -- and where
-// they do, the upper one's quad is the lower one's quad, vertex for vertex. Both
-// drawn, they z-fight. This is the height difference below which a lattice point
-// counts as shared; a float height in metres carries far more precision than
-// this over any map extent, so nothing genuinely separate is swallowed.
+/// \brief Height difference in metres below which a lattice point counts as shared with the
+///   layer directly below.
+/// \detail Two layers are allowed to touch (that is how a cavern closes), and where they do the
+///   upper one's cell is the lower one's, vertex for vertex; drawn twice they z-fight. A float
+///   height in metres carries far more precision than this over any map extent, so nothing
+///   genuinely separate is swallowed.
 constexpr float k_coincident_height_m = 1e-4F;
 
-// A region boundary loop's arc-length tessellation for surface clipping and
-// the wall extrusion (region_wall_mesh.cpp uses this same value): fine enough
-// relative to typical map cell sizes (2-4 m) that a straddling cell's boundary
-// crossing is almost always a single simple entry/exit pair.
+/// \brief Arc length in millimetres of the region boundary loop that both the terrain clip and the
+///   region wall extrusion use (region_wall_mesh.cpp uses this same value), so the terrain's cut
+///   edge and the wall's rim share their loop vertices.
 constexpr double k_region_arc_length_mm = 300.0;
 
-// An empty kind vector means the layer is all surface (see MapLayer).
+/// \brief The kind of lattice sample `cell` of `layer`; an empty kind vector means the layer is
+///   all surface (see MapLayer).
 CellKind cellKind(MapLayer const& layer, std::size_t cell) {
     return cell < layer.kinds.size() ? layer.kinds[cell] : CellKind::k_surface;
 }
 
+/// \brief Widens the horizontal bounds `[*min_x, *max_x] x [*min_y, *max_y]` to contain `v`.
 void growBounds(TerrainVertex const& v, float* min_x, float* max_x, float* min_y, float* max_y) {
     *min_x = std::min(*min_x, v.position[0]);
     *max_x = std::max(*max_x, v.position[0]);
@@ -51,22 +53,22 @@ void growBounds(TerrainVertex const& v, float* min_x, float* max_x, float* min_y
     *max_y = std::max(*max_y, v.position[1]);
 }
 
+/// \brief The number of chunks of `cells_per_chunk` cells that cover `total_cells` cells, the last
+///   one possibly partial.
+/// \pre `cells_per_chunk > 0`.
 std::uint32_t numChunks(std::uint32_t total_cells, std::uint32_t cells_per_chunk) {
     return (total_cells + cells_per_chunk - 1) / cells_per_chunk;
 }
 
-// Pushes the two triangles for one whole (unclipped) cell whose four corner
-// vertex indices are `idx` (bl, br, tr, tl order, matching corners[]'s own
-// convention throughout this file) and whose corner heights are `corner_z`
-// in the same order, splitting on the least-deviation diagonal
-// (world/terrain_square.hpp)
-// instead of a fixed bl-tr diagonal. Both diagonals keep the file's CCW-
-// from-+z winding convention. terrainSquareSplit45 only compares relative
-// deviation, so `corner_z` may be in any consistent unit -- callers that can
-// (buildTerrainChunks' fast path) pass the SAME raw heights_m samples the
-// sim's layerSurfaceAt/sampleGround compare, unrounded by the float-mm
-// conversion, so a near-tie deviation can never pick a different diagonal
-// here than in the sim for the same grid cell.
+/// \brief Pushes the two triangles of one whole cell whose four corner vertex indices are `idx`
+///   (bl, br, tr, tl order, the corner order used throughout this file) and whose corner heights
+///   are `corner_z` in the same order.
+/// \detail Splits on the least-deviation diagonal (world/terrain_square.hpp) instead of a fixed
+///   bl-tr diagonal; both diagonals keep the file's CCW-from-+z winding. terrainSquareSplit45 only
+///   compares relative deviation, so `corner_z` may be in any consistent unit; buildTerrainChunks
+///   passes the same raw heights_m samples the sim's layerSurfaceAt/sampleGround compare, unrounded
+///   by the float-mm conversion, so a near-tie can never pick a different diagonal here than in the
+///   sim for the same grid cell.
 void pushCellDiagonalTriangles(std::array<std::uint32_t, 4> const& idx,
                                std::array<double, 4> const& corner_z,
                                std::vector<std::uint32_t>* indices) {
@@ -90,13 +92,21 @@ void pushCellDiagonalTriangles(std::array<std::uint32_t, 4> const& idx,
 
 // --- Region surface clipping -------------------------------------------------
 
-// A void, layer_gap region carves a hole in both slab faces it connects. One
-// entry per (layer, region) pair that clips that layer.
+/// \brief One void, layer_gap region clipping one layer: its closed boundary loop and that loop's
+///   axis-aligned plan bounds. The region carves a hole in both slab faces it connects.
 struct LayerClip {
     Region const* region = nullptr;
     std::vector<BoundaryLoopVertex> loop;  // closed (front == back); empty if unresolvable
+    double min_x = 0.0;
+    double max_x = 0.0;
+    double min_y = 0.0;
+    double max_y = 0.0;
 };
 
+/// \brief The clips of every layer of `map`, indexed by layer.
+/// \detail A region clips layers `base_layer` and `base_layer + 1` when it is k_void and
+///   k_layer_gap, `base_layer + 1` is a layer, and its boundary loop at k_region_arc_length_mm is
+///   not empty; every other region clips nothing.
 std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map) {
     std::vector<std::vector<LayerClip>> clips(map.layers.size());
     for (Region const& r : map.regions) {
@@ -107,26 +117,37 @@ std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map) {
         std::vector<BoundaryLoopVertex> loop = regionBoundaryLoop(map, r, k_region_arc_length_mm);
         if (loop.size() < 4) continue;  // unresolvable span somewhere on the loop
         LayerClip clip{&r, std::move(loop)};
+        clip.min_x = clip.max_x = clip.loop.front().x_mm.numerical_value_in(mm);
+        clip.min_y = clip.max_y = clip.loop.front().y_mm.numerical_value_in(mm);
+        for (BoundaryLoopVertex const& v : clip.loop) {
+            clip.min_x = std::min(clip.min_x, v.x_mm.numerical_value_in(mm));
+            clip.max_x = std::max(clip.max_x, v.x_mm.numerical_value_in(mm));
+            clip.min_y = std::min(clip.min_y, v.y_mm.numerical_value_in(mm));
+            clip.max_y = std::max(clip.max_y, v.y_mm.numerical_value_in(mm));
+        }
         clips[lo].push_back(clip);
         clips[hi].push_back(clip);
     }
     return clips;
 }
 
+/// \brief A plan point in world millimetres.
 struct XY {
     double x = 0.0;
     double y = 0.0;
 };
 
-// Standard Liang-Barsky: the parameter sub-range of segment p0->p1 lying
-// inside [xlo,xhi]x[ylo,yhi]. `valid` is false when the segment misses the
-// box entirely.
+/// \brief The parameter sub-range `[t0, t1]` of a segment lying inside a box; `valid` is false when
+///   the segment misses the box entirely.
 struct BoxClipRange {
     bool valid = false;
     double t0 = 0.0;
     double t1 = 1.0;
 };
 
+/// \brief Liang-Barsky clip of segment `p0`->`p1` against the closed box
+///   `[xlo, xhi] x [ylo, yhi]`.
+/// \detail A segment touching the box only on its boundary is valid with `t0 == t1`.
 BoxClipRange clipSegmentToBox(XY p0, XY p1, double xlo, double xhi, double ylo, double yhi) {
     double t0 = 0.0, t1 = 1.0;
     double const dx = p1.x - p0.x, dy = p1.y - p0.y;
@@ -150,20 +171,8 @@ BoxClipRange clipSegmentToBox(XY p0, XY p1, double xlo, double xhi, double ylo, 
     return {true, t0, t1};
 }
 
-// This cell's perimeter parameter (in [0, 4)) for a point known to lie exactly
-// on its boundary: 0..1 south edge, 1..2 east, 2..3 north, 3..4 west (CCW).
-// -1 if the point is not on the boundary (a caller bug, never a valid clip).
-double perimeterParam(double x, double y, double x0, double x1, double y0, double y1) {
-    constexpr double k_eps = 1e-6;
-    double const w = std::max(x1 - x0, 1e-9);
-    double const h = std::max(y1 - y0, 1e-9);
-    if (std::abs(y - y0) < k_eps && x >= x0 - k_eps && x <= x1 + k_eps) return (x - x0) / w;
-    if (std::abs(x - x1) < k_eps && y >= y0 - k_eps && y <= y1 + k_eps) return 1.0 + (y - y0) / h;
-    if (std::abs(y - y1) < k_eps && x >= x0 - k_eps && x <= x1 + k_eps) return 2.0 + (x1 - x) / w;
-    if (std::abs(x - x0) < k_eps && y >= y0 - k_eps && y <= y1 + k_eps) return 3.0 + (y1 - y) / h;
-    return -1.0;
-}
-
+/// \brief The terrain vertex of layer `layer_index` at plan point (`x_mm`, `y_mm`): that x and y,
+///   the `layerSurfaceAt` height and normal there.
 TerrainVertex vertexAt(GameMap const& map, std::size_t layer_index, double x_mm, double y_mm) {
     LayerSurface const s = layerSurfaceAt(map, layer_index, x_mm * mm, y_mm * mm);
     TerrainVertex v;
@@ -174,244 +183,12 @@ TerrainVertex vertexAt(GameMap const& map, std::size_t layer_index, double x_mm,
     return v;
 }
 
-// A point known (via `perimeterParam`) to lie exactly on the cell's own
-// straight edge `s` in [0,4): linear interpolation between that edge's two
-// corner vertices, position AND height/normal alike. This is deliberately
-// NOT the true sampled surface height at that (x, y) -- it is what an
-// UNCLIPPED neighbour cell sharing that same edge draws (a plain straight
-// edge between the same two corners), and GPU rasterization of that
-// neighbour's triangle produces exactly this linear blend at every point
-// along it. Using the true surface height here instead would put this
-// clipped cell's edge at a different height than the neighbour's for any
-// curved (non-planar) surface, cracking the mesh open along the seam -- a
-// crack invisible on a flat fixture and only areas or watertightness catch.
-TerrainVertex edgeLerpVertex(std::array<TerrainVertex, 4> const& corners, double s) {
-    int const edge = static_cast<int>(std::floor(s)) & 3;
-    double const t = s - std::floor(s);
-    TerrainVertex const& a = corners[static_cast<std::size_t>(edge)];
-    TerrainVertex const& b = corners[static_cast<std::size_t>((edge + 1) & 3)];
-    TerrainVertex out;
-    for (int c = 0; c < 3; ++c) {
-        out.position[static_cast<std::size_t>(c)] = static_cast<float>(
-            a.position[static_cast<std::size_t>(c)] +
-            (b.position[static_cast<std::size_t>(c)] - a.position[static_cast<std::size_t>(c)]) *
-                t);
-        out.normal[static_cast<std::size_t>(c)] = static_cast<float>(
-            a.normal[static_cast<std::size_t>(c)] +
-            (b.normal[static_cast<std::size_t>(c)] - a.normal[static_cast<std::size_t>(c)]) * t);
-    }
-    return out;
-}
-
-// Clips a straddling cell's quad against `clip`'s boundary loop, detouring
-// through the loop's OWN vertices (region_wall_mesh's wall extrudes the same
-// ones) wherever the walk crosses the boundary, instead of a straight chord.
-// A cell with no loop vertex inside, crossed by exactly one loop edge, is
-// clipped along that edge (an empty run between the two crossings).
-// Returns nullopt when the loop's crossing pattern through this cell is not a
-// single simple entry/exit run -- ambiguous at this cell/tessellation size --
-// so the caller can fall back to the coarse whole-cell test.
-std::optional<std::vector<TerrainVertex>> clipCellAgainstLoop(
-    GameMap const& map, std::size_t layer_index, LayerClip const& clip,
-    std::array<TerrainVertex, 4> const& corners, std::array<bool, 4> const& corner_inside,
-    double x0, double x1, double y0, double y1) {
-    std::vector<BoundaryLoopVertex> const& loop = clip.loop;
-    std::size_t const n = loop.size() - 1;  // unique vertex count (loop is closed)
-    auto const loop_xy = [&](std::size_t i) {
-        return XY{loop[i].x_mm.numerical_value_in(mm), loop[i].y_mm.numerical_value_in(mm)};
-    };
-    auto const inside_box = [&](XY p) {
-        constexpr double k_eps = 1e-6;
-        return p.x >= x0 - k_eps && p.x <= x1 + k_eps && p.y >= y0 - k_eps && p.y <= y1 + k_eps;
-    };
-
-    std::vector<bool> vin(n);
-    for (std::size_t i = 0; i < n; ++i) vin[i] = inside_box(loop_xy(i));
-
-    std::size_t start_scan = n;
-    for (std::size_t i = 0; i < n; ++i) {
-        if (!vin[i]) {
-            start_scan = i;
-            break;
-        }
-    }
-    if (start_scan == n) return std::nullopt;  // every loop vertex inside the box: ambiguous
-
-    std::vector<std::pair<std::size_t, std::size_t>> runs;
-    std::size_t i = start_scan;
-    std::size_t visited = 0;
-    while (visited < n) {
-        while (!vin[i] && visited < n) {
-            i = (i + 1) % n;
-            ++visited;
-        }
-        if (visited >= n) break;
-        std::size_t const run_start = i;
-        while (vin[i] && visited < n) {
-            i = (i + 1) % n;
-            ++visited;
-        }
-        std::size_t const run_end = (i + n - 1) % n;
-        runs.emplace_back(run_start, run_end);
-    }
-    if (runs.size() > 1) return std::nullopt;  // multiple bites through one cell: bail
-
-    bool const has_run = runs.size() == 1;
-    std::size_t run_start = 0;
-    std::size_t run_end = 0;
-    XY entry_pt{};
-    XY exit_pt{};
-    if (has_run) {
-        run_start = runs[0].first;
-        run_end = runs[0].second;
-        std::size_t const prev_idx = (run_start + n - 1) % n;
-        std::size_t const next_idx = (run_end + 1) % n;
-
-        BoxClipRange const enter =
-            clipSegmentToBox(loop_xy(prev_idx), loop_xy(run_start), x0, x1, y0, y1);
-        BoxClipRange const exit =
-            clipSegmentToBox(loop_xy(run_end), loop_xy(next_idx), x0, x1, y0, y1);
-        if (!enter.valid || !exit.valid) return std::nullopt;
-
-        XY const p_prev = loop_xy(prev_idx), p_enter = loop_xy(run_start);
-        XY const p_exit = loop_xy(run_end), p_next = loop_xy(next_idx);
-        entry_pt = {p_prev.x + (p_enter.x - p_prev.x) * enter.t0,
-                    p_prev.y + (p_enter.y - p_prev.y) * enter.t0};
-        exit_pt = {p_exit.x + (p_next.x - p_exit.x) * exit.t1,
-                   p_exit.y + (p_next.y - p_exit.y) * exit.t1};
-    } else {
-        // No loop vertex in the box: exactly one loop edge through the box's
-        // interior is a straight chord of the true boundary here, so the cell
-        // is clipped along it with an empty block between the two crossings.
-        std::size_t crossing_edges = 0;
-        for (std::size_t k = 0; k < n; ++k) {
-            XY const a = loop_xy(k), b = loop_xy((k + 1) % n);
-            BoxClipRange const r = clipSegmentToBox(a, b, x0, x1, y0, y1);
-            if (!r.valid || !(r.t0 < r.t1)) continue;
-            if (++crossing_edges > 1) return std::nullopt;
-            entry_pt = {a.x + (b.x - a.x) * r.t0, a.y + (b.y - a.y) * r.t0};
-            exit_pt = {a.x + (b.x - a.x) * r.t1, a.y + (b.y - a.y) * r.t1};
-        }
-        if (crossing_edges != 1) return std::nullopt;
-    }
-
-    double const s_entry = perimeterParam(entry_pt.x, entry_pt.y, x0, x1, y0, y1);
-    double const s_exit = perimeterParam(exit_pt.x, exit_pt.y, x0, x1, y0, y1);
-    if (s_entry < 0.0 || s_exit < 0.0) return std::nullopt;
-
-    // entry_pt sits next to run_start, exit_pt next to run_end, but the
-    // loop's OWN forward (run_start -> run_end) direction is CCW around the
-    // region's own shape -- correct for a hole's own interior, but the
-    // OPPOSITE handedness from what this cell's kept (non-hole) polygon
-    // needs along the shared arc (a hole spliced into an outer boundary must
-    // read backward relative to its own CCW, same convention polygon-with-
-    // hole tessellation always uses). Splicing the arc in its forward
-    // direction on the wrong side of the entry/exit pair folds the polygon
-    // back on itself -- same total (shoelace) area, since the fold's two
-    // triangle sets cancel, but wound backward locally, which is exactly the
-    // "missing triangle" backface cull.
-    //
-    // Which side is "wrong" depends on where the excluded corners actually
-    // are, not just which of s_entry/s_exit is numerically smaller: the
-    // excluded run can straddle the box's own s=0 seam (a corner near s=0
-    // excluded together with one near s=3), in which case the gap is the
-    // WRAPAROUND arc past the highest kept corner, not the direct
-    // [s_lo, s_hi] interval. Locate the gap by checking which excluded
-    // corner, if any, actually falls strictly inside the direct interval.
-    double const s_lo = std::min(s_entry, s_exit);
-    double const s_hi = std::max(s_entry, s_exit);
-    bool gap_is_direct = false;
-    for (int c = 0; c < 4; ++c) {
-        if (corner_inside[static_cast<std::size_t>(c)] && static_cast<double>(c) > s_lo &&
-            static_cast<double>(c) < s_hi) {
-            gap_is_direct = true;
-            break;
-        }
-    }
-    // Direct gap: splice from the lower crossing to the higher one. Wraparound
-    // gap: splice from the higher crossing to the lower one (closing past the
-    // marker list's own wrap from its last entry back to its first).
-    bool const reversed = gap_is_direct ? (s_exit < s_entry) : (s_exit >= s_entry);
-    double const block_key = gap_is_direct ? s_lo : s_hi;
-
-    // Marker list: kept corners at their fixed s in {0,1,2,3}, plus one block
-    // (the loop's own in-box run between the two box-edge crossings) at
-    // whichever crossing comes first walking the box CCW.
-    struct Marker {
-        double s = 0.0;
-        bool is_block = false;
-    };
-    std::vector<Marker> markers;
-    for (int c = 0; c < 4; ++c) {
-        if (!corner_inside[static_cast<std::size_t>(c)])
-            markers.push_back({static_cast<double>(c), false});
-    }
-    markers.push_back({block_key, true});
-    std::stable_sort(markers.begin(), markers.end(),
-                     [](Marker const& a, Marker const& b) { return a.s < b.s; });
-
-    std::vector<TerrainVertex> out;
-    out.reserve(4 + (run_end + n - run_start) % n + 3);
-    std::array<TerrainVertex, 4> const corner_vertex = {corners[0], corners[1], corners[2],
-                                                        corners[3]};
-    for (Marker const& m : markers) {
-        if (!m.is_block) {
-            out.push_back(corner_vertex[static_cast<std::size_t>(m.s)]);
-            continue;
-        }
-        if (!reversed) {
-            out.push_back(edgeLerpVertex(corners, s_entry));
-            for (std::size_t k = run_start; has_run; k = (k + 1) % n) {
-                XY const p = loop_xy(k);
-                out.push_back(vertexAt(map, layer_index, p.x, p.y));
-                if (k == run_end) break;
-            }
-            out.push_back(edgeLerpVertex(corners, s_exit));
-        } else {
-            out.push_back(edgeLerpVertex(corners, s_exit));
-            for (std::size_t k = run_end; has_run; k = (k + n - 1) % n) {
-                XY const p = loop_xy(k);
-                out.push_back(vertexAt(map, layer_index, p.x, p.y));
-                if (k == run_start) break;
-            }
-            out.push_back(edgeLerpVertex(corners, s_entry));
-        }
-    }
-    if (out.size() < 3) return std::nullopt;
-
-    // The box's own corners are listed CCW (see the corners[] comment at the
-    // call site), but splicing in the loop's own run -- always walked in the
-    // loop's own forward/CCW-around-ITS-shape order, the direction
-    // region_wall_mesh needs for the wall's normal -- does not always keep
-    // the SPLICED polygon's own net winding CCW: which corners survive versus
-    // which arc direction gets stitched in depends on the straddling
-    // pattern, and can go either way. Rather than re-derive the sign
-    // analytically per shape, measure it: a polygon with negative XY signed
-    // area is wound CW, so reverse it. This is what a fixed-vertex/centroid
-    // fan needs to emit consistently CCW (up-facing, matching the stored
-    // normal) triangles -- its own winding, independent of area, is what a
-    // backface cull sees.
-    double signed_area2 = 0.0;
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        TerrainVertex const& a = out[i];
-        TerrainVertex const& b = out[(i + 1) % out.size()];
-        signed_area2 += a.position[0] * b.position[1] - b.position[0] * a.position[1];
-    }
-    if (signed_area2 < 0.0) std::reverse(out.begin(), out.end());
-    return out;
-}
-
-// Ear-clip triangulation of a simple CCW polygon (indices into `poly`,
-// triples ready to offset by a vertex base). A clipped cell's kept region can
-// be CONCAVE -- a thin crescent when the loop's bite is deep -- so neither a
-// fixed-vertex nor a centroid fan is safe: both can pick an apex that is
-// locally reflex against some edge, flipping that triangle's winding even
-// though the whole polygon's net (shoelace) area is positive. Ear-clipping is
-// the general correct answer and this polygon is always small (a handful to
-// a few dozen vertices), so its O(n^2) cost is a non-issue run once per map
-// load. Falls back to a plain fan for a polygon this fails to fully reduce
-// (should not happen for a simple polygon; fails closed rather than dropping
-// triangles).
+/// \brief Ear-clip triangulation of a simple CCW polygon in plan, as index triples into `poly`.
+/// \detail Fewer than 3 vertices give no triangle. An ear needs a strictly convex apex (plan
+///   twice-area above 1e-9) and no other remaining vertex inside or on it. When no ear is left
+///   before the polygon is reduced to a triangle (a near-degenerate collinear run), the remainder
+///   is fanned from its first vertex rather than dropped. O(n^2); the polygons are a handful of
+///   vertices.
 std::vector<std::array<std::size_t, 3>> earClipTriangulate(std::vector<TerrainVertex> const& poly) {
     std::size_t const n = poly.size();
     std::vector<std::array<std::size_t, 3>> tris;
@@ -471,123 +248,311 @@ std::vector<std::array<std::size_t, 3>> earClipTriangulate(std::vector<TerrainVe
     return tris;
 }
 
-// A cell the loop crosses more than once (its own tessellation weaving in and
-// out of one grid cell, or more than one region straddling it at once) halves
-// the rectangle into 4 and recurses on each -- so no fixed cell granularity
-// can ever hide area. Bottoms out at `k_max_clip_subdivision_depth`: if a
-// sub-rectangle is STILL ambiguous there, it is emitted UNCLIPPED (an
-// overhang past the true boundary, never a hole) rather than attempting one
-// more clip that keeps failing. A cell fully inside the shape's footprint is
-// dropped (nothing to draw); fully outside/no straddling region draws whole.
-constexpr int k_max_clip_subdivision_depth = 4;
+/// \brief One loop segment of a layer's clips: segment `seg` (loop vertices `seg` and `seg + 1`) of
+///   clip `clip`.
+struct SegRef {
+    std::uint32_t clip = 0;
+    std::uint32_t seg = 0;
+};
 
-// ISSUE 26-08-03-00 Fix region clipping and polygon fan edge cases
-void emitClippedCell(GameMap const& map, std::size_t layer_index,
-                     std::vector<LayerClip> const& clips,
-                     std::array<TerrainVertex, 4> const& corners, double x0, double x1, double y0,
-                     double y1, int depth, TerrainChunk* chunk, float* min_x, float* max_x,
-                     float* min_y, float* max_y) {
-    std::array<bool, 4> corner_inside{};
-    LayerClip const* straddling = nullptr;
-    bool fully_inside = false;
-    int straddling_count = 0;
-    for (LayerClip const& clip : clips) {
-        std::array<bool, 4> inside{};
-        int in_count = 0;
-        for (int c = 0; c < 4; ++c) {
-            inside[static_cast<std::size_t>(c)] = pointInRegionFootprint(
-                map, *clip.region, corners[static_cast<std::size_t>(c)].position[0],
-                corners[static_cast<std::size_t>(c)].position[1]);
-            if (inside[static_cast<std::size_t>(c)]) ++in_count;
-        }
-        if (in_count == 4) {
-            fully_inside = true;
-            break;
-        }
-        if (in_count > 0) {
-            ++straddling_count;
-            straddling = &clip;
-            corner_inside = inside;
+/// \brief A convex plan polygon, counter-clockwise, cut from one terrain triangle.
+using Piece = std::vector<XY>;
+
+/// \brief Geometric tolerance in millimetres of the clip: double rounding noise at map scale.
+constexpr double k_clip_eps_mm = 1e-6;
+/// \brief Distance in millimetres within which a piece vertex is taken as a cell corner or a loop
+///   vertex; below the float step of a world coordinate (about 0.016 mm at 200 m).
+constexpr double k_clip_snap_mm = 1e-4;
+/// \brief Distance in millimetres by which a loop segment may miss a cell's square and still mark
+///   the cell; above the float step of a world coordinate, so float lattice positions cannot hide a
+///   touching segment. A wrongly marked cell costs time only.
+constexpr double k_clip_mark_margin_mm = 0.1;
+/// \brief Plan twice-area in mm^2 at or below which a clipped piece or triangle is not drawn: the
+///   one sliver threshold of the clip.
+constexpr double k_min_clip_area2_mm2 = 1.0;
+
+/// \brief Twice the signed plan area of triangle (`a`, `b`, `p`): positive when `p` lies left of
+///   the directed line `a`->`b`.
+double cross2d(XY a, XY b, XY p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
+
+/// \brief Plan position of loop vertex `i` of `clip`.
+/// \pre `i < clip.loop.size()`.
+XY loopXY(LayerClip const& clip, std::size_t i) {
+    return XY{clip.loop[i].x_mm.numerical_value_in(mm), clip.loop[i].y_mm.numerical_value_in(mm)};
+}
+
+/// \brief Twice the signed plan area of `piece` (shoelace), positive for counter-clockwise.
+double pieceArea2(Piece const& piece) {
+    double area2 = 0.0;
+    for (std::size_t i = 0; i < piece.size(); ++i) {
+        XY const& a = piece[i];
+        XY const& b = piece[(i + 1) % piece.size()];
+        area2 += a.x * b.y - b.x * a.y;
+    }
+    return area2;
+}
+
+/// \brief Whether plan point (`x`, `y`) lies inside the polygon of `clip`'s loop vertices.
+/// \detail Even-odd crossing test over the loop's segments, after a reject by the loop's bounds.
+///   Only ever asked about a point strictly inside a piece or a cell, never one on the loop, so
+///   the half-open rule on the polygon's edges does not matter.
+bool pointInLoop(LayerClip const& clip, double x, double y) {
+    if (x < clip.min_x || x > clip.max_x || y < clip.min_y || y > clip.max_y) return false;
+    bool inside = false;
+    for (std::size_t i = 0; i + 1 < clip.loop.size(); ++i) {
+        XY const a = loopXY(clip, i);
+        XY const b = loopXY(clip, i + 1);
+        if ((a.y > y) != (b.y > y) && x < a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) {
+            inside = !inside;
         }
     }
-    if (fully_inside) return;  // wholly the shaft's own opening -- nothing to draw
+    return inside;
+}
 
-    auto const emit_whole = [&]() {
-        std::uint32_t const base = static_cast<std::uint32_t>(chunk->vertices.size());
-        for (TerrainVertex const& v : corners) {
-            growBounds(v, min_x, max_x, min_y, max_y);
-            chunk->vertices.push_back(v);
+/// \brief Whether plan point (`x`, `y`) lies inside the polygon of any of `clips` (pointInLoop).
+bool insideAnyClip(std::vector<LayerClip> const& clips, double x, double y) {
+    for (LayerClip const& clip : clips) {
+        if (pointInLoop(clip, x, y)) return true;
+    }
+    return false;
+}
+
+/// \brief Whether segment `a`->`b` runs through the interior of the convex CCW `piece`.
+/// \detail True when the part of the segment inside the piece is longer than k_clip_eps_mm and its
+///   midpoint lies more than k_clip_eps_mm inside every edge of the piece. A segment that only
+///   touches the piece, runs along one of its edges, or ends at its boundary is false. Edges
+///   shorter than k_clip_eps_mm are ignored.
+bool segmentCrossesInterior(Piece const& piece, XY a, XY b) {
+    double t0 = 0.0;
+    double t1 = 1.0;
+    std::size_t const n = piece.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        XY const& u = piece[i];
+        XY const& v = piece[(i + 1) % n];
+        double const len = std::hypot(v.x - u.x, v.y - u.y);
+        if (len < k_clip_eps_mm) continue;
+        double const da = cross2d(u, v, a) / len;
+        double const db = cross2d(u, v, b) / len;
+        if (da < 0.0 && db < 0.0) return false;
+        if (da < 0.0) {
+            t0 = std::max(t0, da / (da - db));
+        } else if (db < 0.0) {
+            t1 = std::min(t1, da / (da - db));
         }
-        // `corners` here is a subdivided sub-cell's synthesized quad (see
-        // emitClippedCell's recursion), not raw lattice samples, so there is
-        // no matching raw heights_m to feed -- corners[*].position[2] (itself
-        // computed via layerSurfaceAt, same as the sim would for this exact
-        // point) is the correct source.
-        pushCellDiagonalTriangles({base + 0, base + 1, base + 2, base + 3},
-                                  {static_cast<double>(corners[0].position[2]),
-                                   static_cast<double>(corners[1].position[2]),
-                                   static_cast<double>(corners[2].position[2]),
-                                   static_cast<double>(corners[3].position[2])},
-                                  &chunk->indices);
-    };
+    }
+    if (!(t1 > t0)) return false;
+    if ((t1 - t0) * std::hypot(b.x - a.x, b.y - a.y) <= k_clip_eps_mm) return false;
+    double const tm = 0.5 * (t0 + t1);
+    XY const m{a.x + (b.x - a.x) * tm, a.y + (b.y - a.y) * tm};
+    for (std::size_t i = 0; i < n; ++i) {
+        XY const& u = piece[i];
+        XY const& v = piece[(i + 1) % n];
+        double const len = std::hypot(v.x - u.x, v.y - u.y);
+        if (len < k_clip_eps_mm) continue;
+        if (cross2d(u, v, m) / len <= k_clip_eps_mm) return false;
+    }
+    return true;
+}
 
-    if (straddling_count == 0) {
-        emit_whole();
+/// \brief Splits the convex CCW `piece` by the infinite line through `a` and `b`, appending the
+///   parts to `*out`.
+/// \detail A vertex within k_clip_eps_mm of the line goes to both parts; an edge crossing the line
+///   adds its intersection point to both. When no vertex lies more than k_clip_eps_mm on one of
+///   the two sides, `piece` is appended unchanged. A part with fewer than 3 vertices is dropped.
+///   Both parts stay convex and counter-clockwise.
+/// \pre `a` and `b` are at least k_clip_eps_mm apart.
+void splitPiece(Piece const& piece, XY a, XY b, std::vector<Piece>* out) {
+    double const len = std::hypot(b.x - a.x, b.y - a.y);
+    std::size_t const n = piece.size();
+    std::vector<double> d(n);
+    bool pos = false;
+    bool neg = false;
+    for (std::size_t i = 0; i < n; ++i) {
+        d[i] = cross2d(a, b, piece[i]) / len;
+        if (d[i] > k_clip_eps_mm) pos = true;
+        if (d[i] < -k_clip_eps_mm) neg = true;
+    }
+    if (!pos || !neg) {
+        out->push_back(piece);
         return;
     }
+    Piece left;
+    Piece right;
+    for (std::size_t i = 0; i < n; ++i) {
+        std::size_t const j = (i + 1) % n;
+        if (d[i] >= -k_clip_eps_mm) left.push_back(piece[i]);
+        if (d[i] <= k_clip_eps_mm) right.push_back(piece[i]);
+        if ((d[i] > k_clip_eps_mm && d[j] < -k_clip_eps_mm) ||
+            (d[i] < -k_clip_eps_mm && d[j] > k_clip_eps_mm)) {
+            double const t = d[i] / (d[i] - d[j]);
+            XY const x{piece[i].x + (piece[j].x - piece[i].x) * t,
+                       piece[i].y + (piece[j].y - piece[i].y) * t};
+            left.push_back(x);
+            right.push_back(x);
+        }
+    }
+    if (left.size() >= 3) out->push_back(std::move(left));
+    if (right.size() >= 3) out->push_back(std::move(right));
+}
 
-    if (straddling_count == 1) {
-        std::optional<std::vector<TerrainVertex>> const clipped = clipCellAgainstLoop(
-            map, layer_index, *straddling, corners, corner_inside, x0, x1, y0, y1);
-        if (clipped.has_value()) {
-            std::vector<TerrainVertex> const& poly = *clipped;
-            // Ear-clip, not a fixed-vertex/centroid fan: the clipped shape (a
-            // cell corner minus the loop's inward bite) is frequently
-            // CONCAVE -- a thin crescent when the bite is deep -- and ANY
-            // single fan apex can be locally reflex against some edge,
-            // flipping that triangle's winding even though the whole
-            // polygon's net area is positive (invisible to the
-            // area-conservation test, but a backface cull sees it as the
-            // "missing triangle" notches around a shaft rim).
+/// \brief Per lattice cell (row-major, `cells_x` by `cells_y`, cell (0, 0) with its lower corner at
+///   (`origin_x`, `origin_y`), square of side `cell_mm`), every loop segment of `clips` that
+///   comes within k_clip_mark_margin_mm of the cell's square.
+/// \detail Segments shorter than k_clip_eps_mm are skipped. All lists are empty when `cell_mm` is
+///   not positive.
+std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const& clips,
+                                                   double origin_x, double origin_y, double cell_mm,
+                                                   std::uint32_t cells_x, std::uint32_t cells_y) {
+    std::vector<std::vector<SegRef>> cells(static_cast<std::size_t>(cells_x) * cells_y);
+    if (!(cell_mm > 0.0) || cells_x == 0 || cells_y == 0) return cells;
+    double const m = k_clip_mark_margin_mm;
+    auto const cell_of = [&](double world, double origin, std::uint32_t count) {
+        double const pos = std::floor((world - origin) / cell_mm);
+        return static_cast<std::uint32_t>(std::clamp(pos, 0.0, static_cast<double>(count - 1)));
+    };
+    for (std::size_t c = 0; c < clips.size(); ++c) {
+        LayerClip const& clip = clips[c];
+        for (std::size_t k = 0; k + 1 < clip.loop.size(); ++k) {
+            XY const a = loopXY(clip, k);
+            XY const b = loopXY(clip, k + 1);
+            if (std::hypot(b.x - a.x, b.y - a.y) < k_clip_eps_mm) continue;
+            std::uint32_t const ix_lo = cell_of(std::min(a.x, b.x) - m, origin_x, cells_x);
+            std::uint32_t const ix_hi = cell_of(std::max(a.x, b.x) + m, origin_x, cells_x);
+            std::uint32_t const iy_lo = cell_of(std::min(a.y, b.y) - m, origin_y, cells_y);
+            std::uint32_t const iy_hi = cell_of(std::max(a.y, b.y) + m, origin_y, cells_y);
+            for (std::uint32_t iy = iy_lo; iy <= iy_hi; ++iy) {
+                for (std::uint32_t ix = ix_lo; ix <= ix_hi; ++ix) {
+                    double const x0 = origin_x + ix * cell_mm;
+                    double const y0 = origin_y + iy * cell_mm;
+                    BoxClipRange const r =
+                        clipSegmentToBox(a, b, x0 - m, x0 + cell_mm + m, y0 - m, y0 + cell_mm + m);
+                    if (!r.valid) continue;
+                    cells[static_cast<std::size_t>(iy) * cells_x + ix].push_back(
+                        SegRef{static_cast<std::uint32_t>(c), static_cast<std::uint32_t>(k)});
+                }
+            }
+        }
+    }
+    return cells;
+}
+
+/// \brief Appends to `*chunk` the parts of one cell lying outside every clip polygon, for a cell
+///   that the loop segments `segs` of `clips` mark.
+/// \detail `corners` are the cell's lattice vertices (bl, br, tr, tl) and `split45` the diagonal
+///   pushCellDiagonalTriangles picks. Each of the two terrain triangles starts as one piece, and
+///   every piece a segment runs through (segmentCrossesInterior) is split by that segment's line
+///   (splitPiece); afterwards no piece straddles a loop. A piece with plan twice-area at most
+///   k_min_clip_area2_mm2, or whose vertex average lies inside any clip polygon, is dropped. A kept
+///   piece's vertex within k_clip_snap_mm of a cell corner is that lattice vertex; else within
+///   k_clip_snap_mm of an endpoint of a segment of `segs` it is vertexAt that loop vertex; else it
+///   is the barycentric blend of the terrain triangle's corners (height and normal, the normal
+///   renormalised). Each kept piece is ear-clipped, and a triangle with plan twice-area at most
+///   k_min_clip_area2_mm2 is not emitted. The bounds grow by every appended vertex.
+void emitClippedCell(GameMap const& map, std::size_t layer_index,
+                     std::vector<LayerClip> const& clips, std::vector<SegRef> const& segs,
+                     std::array<TerrainVertex, 4> const& corners, bool split45, TerrainChunk* chunk,
+                     float* min_x, float* max_x, float* min_y, float* max_y) {
+    std::array<std::array<std::size_t, 3>, 2> const tris =
+        split45 ? std::array<std::array<std::size_t, 3>, 2>{{{0, 1, 2}, {0, 2, 3}}}
+                : std::array<std::array<std::size_t, 3>, 2>{{{0, 1, 3}, {1, 2, 3}}};
+    for (std::array<std::size_t, 3> const& tri : tris) {
+        std::array<TerrainVertex, 3> const tv = {corners[tri[0]], corners[tri[1]], corners[tri[2]]};
+        std::array<XY, 3> const tp = {XY{tv[0].position[0], tv[0].position[1]},
+                                      XY{tv[1].position[0], tv[1].position[1]},
+                                      XY{tv[2].position[0], tv[2].position[1]}};
+        double const denom = cross2d(tp[0], tp[1], tp[2]);
+        if (!(denom > 0.0)) continue;
+
+        std::vector<Piece> pieces{Piece{tp[0], tp[1], tp[2]}};
+        for (SegRef const& ref : segs) {
+            XY const a = loopXY(clips[ref.clip], ref.seg);
+            XY const b = loopXY(clips[ref.clip], ref.seg + 1);
+            std::vector<Piece> next;
+            next.reserve(pieces.size() + 1);
+            for (Piece const& piece : pieces) {
+                if (segmentCrossesInterior(piece, a, b)) {
+                    splitPiece(piece, a, b, &next);
+                } else {
+                    next.push_back(piece);
+                }
+            }
+            pieces = std::move(next);
+        }
+
+        for (Piece const& piece : pieces) {
+            if (pieceArea2(piece) <= k_min_clip_area2_mm2) continue;
+            double cx = 0.0;
+            double cy = 0.0;
+            for (XY const& p : piece) {
+                cx += p.x;
+                cy += p.y;
+            }
+            cx /= static_cast<double>(piece.size());
+            cy /= static_cast<double>(piece.size());
+            if (insideAnyClip(clips, cx, cy)) continue;
+
+            std::vector<TerrainVertex> poly;
+            poly.reserve(piece.size());
+            for (XY const& p : piece) {
+                bool done = false;
+                for (std::size_t k = 0; k < 3 && !done; ++k) {
+                    if (std::hypot(p.x - tp[k].x, p.y - tp[k].y) <= k_clip_snap_mm) {
+                        poly.push_back(tv[k]);
+                        done = true;
+                    }
+                }
+                for (std::size_t s = 0; s < segs.size() && !done; ++s) {
+                    for (std::size_t e = 0; e < 2 && !done; ++e) {
+                        XY const q = loopXY(clips[segs[s].clip], segs[s].seg + e);
+                        if (std::hypot(p.x - q.x, p.y - q.y) <= k_clip_snap_mm) {
+                            poly.push_back(vertexAt(map, layer_index, q.x, q.y));
+                            done = true;
+                        }
+                    }
+                }
+                if (done) continue;
+                double const w0 = cross2d(tp[1], tp[2], p) / denom;
+                double const w1 = cross2d(tp[2], tp[0], p) / denom;
+                double const w2 = 1.0 - w0 - w1;
+                TerrainVertex v;
+                v.position = {static_cast<float>(p.x), static_cast<float>(p.y),
+                              static_cast<float>(w0 * tv[0].position[2] + w1 * tv[1].position[2] +
+                                                 w2 * tv[2].position[2])};
+                std::array<double, 3> nrm{};
+                for (std::size_t c = 0; c < 3; ++c) {
+                    nrm[c] = w0 * tv[0].normal[c] + w1 * tv[1].normal[c] + w2 * tv[2].normal[c];
+                }
+                double const nlen = std::sqrt(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
+                if (nlen > 1e-9) {
+                    v.normal = {static_cast<float>(nrm[0] / nlen),
+                                static_cast<float>(nrm[1] / nlen),
+                                static_cast<float>(nrm[2] / nlen)};
+                } else {
+                    v.normal = tv[0].normal;
+                }
+                poly.push_back(v);
+            }
+
             std::uint32_t const base = static_cast<std::uint32_t>(chunk->vertices.size());
             for (TerrainVertex const& v : poly) {
                 growBounds(v, min_x, max_x, min_y, max_y);
                 chunk->vertices.push_back(v);
             }
-            for (std::array<std::size_t, 3> const& tri : earClipTriangulate(poly)) {
-                chunk->indices.push_back(base + static_cast<std::uint32_t>(tri[0]));
-                chunk->indices.push_back(base + static_cast<std::uint32_t>(tri[1]));
-                chunk->indices.push_back(base + static_cast<std::uint32_t>(tri[2]));
+            for (std::array<std::size_t, 3> const& t : earClipTriangulate(poly)) {
+                TerrainVertex const& p0 = poly[t[0]];
+                TerrainVertex const& p1 = poly[t[1]];
+                TerrainVertex const& p2 = poly[t[2]];
+                double const area2 = (static_cast<double>(p1.position[0]) - p0.position[0]) *
+                                         (static_cast<double>(p2.position[1]) - p0.position[1]) -
+                                     (static_cast<double>(p2.position[0]) - p0.position[0]) *
+                                         (static_cast<double>(p1.position[1]) - p0.position[1]);
+                if (area2 <= k_min_clip_area2_mm2) continue;
+                chunk->indices.push_back(base + static_cast<std::uint32_t>(t[0]));
+                chunk->indices.push_back(base + static_cast<std::uint32_t>(t[1]));
+                chunk->indices.push_back(base + static_cast<std::uint32_t>(t[2]));
             }
-            return;
         }
-        // Ambiguous crossing pattern (more than one entry/exit run through this
-        // cell): fall through to subdivision instead of a coarse center test.
     }
-
-    if (depth >= k_max_clip_subdivision_depth) {
-        emit_whole();  // fail closed: an overhang, never a silently dropped cell
-        return;
-    }
-
-    double const xm = (x0 + x1) * 0.5, ym = (y0 + y1) * 0.5;
-    TerrainVertex const v_bottom = vertexAt(map, layer_index, xm, y0);
-    TerrainVertex const v_top = vertexAt(map, layer_index, xm, y1);
-    TerrainVertex const v_left = vertexAt(map, layer_index, x0, ym);
-    TerrainVertex const v_right = vertexAt(map, layer_index, x1, ym);
-    TerrainVertex const v_center = vertexAt(map, layer_index, xm, ym);
-
-    // corners[] is (00,10,11,01) = lower-left, lower-right, upper-right,
-    // upper-left (clipCellAgainstLoop's own convention) -- every sub-quad below
-    // follows the same order.
-    emitClippedCell(map, layer_index, clips, {corners[0], v_bottom, v_center, v_left}, x0, xm, y0,
-                    ym, depth + 1, chunk, min_x, max_x, min_y, max_y);
-    emitClippedCell(map, layer_index, clips, {v_bottom, corners[1], v_right, v_center}, xm, x1, y0,
-                    ym, depth + 1, chunk, min_x, max_x, min_y, max_y);
-    emitClippedCell(map, layer_index, clips, {v_center, v_right, corners[2], v_top}, xm, x1, ym, y1,
-                    depth + 1, chunk, min_x, max_x, min_y, max_y);
-    emitClippedCell(map, layer_index, clips, {v_left, v_center, v_top, corners[3]}, x0, xm, ym, y1,
-                    depth + 1, chunk, min_x, max_x, min_y, max_y);
 }
 
 }  // namespace
@@ -643,6 +608,11 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
         std::uint32_t const total_cells_y = gh - 1;
         std::uint32_t const chunks_x = numChunks(total_cells_x, cpc);
         std::uint32_t const chunks_y = numChunks(total_cells_y, cpc);
+        std::vector<std::vector<SegRef>> cell_segs;
+        if (!clips.empty()) {
+            cell_segs = buildCellSegments(clips, -width_mm / 2.0, -depth_mm / 2.0, cell_size_mm,
+                                          total_cells_x, total_cells_y);
+        }
 
         for (std::uint32_t cy = 0; cy < chunks_y; ++cy) {
             std::uint32_t const iy_start = cy * cpc;
@@ -723,57 +693,38 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                             continue;
                         }
 
-                        // Cheap membership pre-check on the lattice corners:
-                        // when no clip touches this cell at all (the common
-                        // case -- most of the map), keep the plain fast path
-                        // sharing the lattice's own vertices, unchanged from
-                        // before region clipping existed.
-                        bool any_touch = false;
-                        for (LayerClip const& clip : clips) {
-                            if (pointInRegionFootprint(map, *clip.region, lattice[c00].position[0],
-                                                       lattice[c00].position[1]) ||
-                                pointInRegionFootprint(map, *clip.region,
-                                                       lattice[c00 + 1].position[0],
-                                                       lattice[c00 + 1].position[1]) ||
-                                pointInRegionFootprint(map, *clip.region,
-                                                       lattice[c00 + verts_x + 1].position[0],
-                                                       lattice[c00 + verts_x + 1].position[1]) ||
-                                pointInRegionFootprint(map, *clip.region,
-                                                       lattice[c00 + verts_x].position[0],
-                                                       lattice[c00 + verts_x].position[1])) {
-                                any_touch = true;
-                                break;
+                        std::vector<SegRef> const* cell_refs = nullptr;
+                        if (!clips.empty()) {
+                            cell_refs =
+                                &cell_segs[static_cast<std::size_t>(iy) * total_cells_x + ix];
+                            if (cell_refs->empty()) {
+                                double const mid_x =
+                                    (static_cast<double>(lattice[c00].position[0]) +
+                                     lattice[c00 + verts_x + 1].position[0]) *
+                                    0.5;
+                                double const mid_y =
+                                    (static_cast<double>(lattice[c00].position[1]) +
+                                     lattice[c00 + verts_x + 1].position[1]) *
+                                    0.5;
+                                if (insideAnyClip(clips, mid_x, mid_y)) continue;
                             }
                         }
-                        if (!any_touch) {
-                            // Feed the diagonal choice the SAME raw heights_m
-                            // samples (unscaled, unrounded through the mm
-                            // conversion) the sim's layerSurfaceAt/sampleGround
-                            // compare -- not the vertex positions' float-mm
-                            // round trip -- so a near-tie deviation can never
-                            // pick a different diagonal here than in the sim.
-                            pushCellDiagonalTriangles(
-                                {i00, i10, i11, i01},
-                                {static_cast<double>(layer.heights_m[sample_index(ix, iy)]),
-                                 static_cast<double>(layer.heights_m[sample_index(ix + 1, iy)]),
-                                 static_cast<double>(layer.heights_m[sample_index(ix + 1, iy + 1)]),
-                                 static_cast<double>(layer.heights_m[sample_index(ix, iy + 1)])},
-                                &chunk.indices);
+                        std::array<double, 4> const raw_z = {
+                            static_cast<double>(layer.heights_m[sample_index(ix, iy)]),
+                            static_cast<double>(layer.heights_m[sample_index(ix + 1, iy)]),
+                            static_cast<double>(layer.heights_m[sample_index(ix + 1, iy + 1)]),
+                            static_cast<double>(layer.heights_m[sample_index(ix, iy + 1)])};
+                        if (cell_refs == nullptr || cell_refs->empty()) {
+                            pushCellDiagonalTriangles({i00, i10, i11, i01}, raw_z, &chunk.indices);
                             continue;
                         }
-
-                        double const cx0 = world_x(ix), cx1 = world_x(ix + 1);
-                        double const cy0 = world_y(iy), cy1 = world_y(iy + 1);
                         std::array<TerrainVertex, 4> const corners = {
                             lattice[c00], lattice[c00 + 1], lattice[c00 + verts_x + 1],
                             lattice[c00 + verts_x]};
-
-                        // Region surface clipping: a straddling cell against any
-                        // void/layer_gap region touching this layer. Recurses
-                        // (never drops a cell) when the crossing pattern is
-                        // ambiguous -- see emitClippedCell.
-                        emitClippedCell(map, li, clips, corners, cx0, cx1, cy0, cy1, 0, &chunk,
-                                        &min_x, &max_x, &min_y, &max_y);
+                        emitClippedCell(
+                            map, li, clips, *cell_refs, corners,
+                            terrainSquareSplit45(raw_z[0], raw_z[1], raw_z[3], raw_z[2]), &chunk,
+                            &min_x, &max_x, &min_y, &max_y);
                     }
                 }
 
