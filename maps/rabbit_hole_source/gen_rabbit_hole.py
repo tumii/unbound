@@ -32,10 +32,8 @@ Layer rule per sample (grid):
 | covered tunnel or trench portal line | floor | ceiling | surface |
 | trench side line | floor | floor | surface |
 | trench interior and mouth line | floor | surface | surface |
-| trench mouth corner | floor | surface | surface + 2 mm |
 
-Every layer is then lifted by LIFT_M (1 m), as is every absolute z (structures, flag stand). The
-mouth corners' 2 mm keep each trench polygon's corners inside a valid layer gap.
+Every layer is then lifted by LIFT_M (1 m), as is every absolute z (structures, flag stand).
 
 The generator exits 1 without writing when a sample breaks the layer order, a height does not fit
 the 16-bit quantisation, or the thinnest covered slab is under 1 m.
@@ -62,8 +60,6 @@ PLAY_HALF_M = 150.0
 TAU = 2.0 * math.pi
 # ISSUE 26-11-09-05 Height lines flood a flat surface that lies exactly on a contour level
 LIFT_M = 1.0
-# ISSUE 26-11-09-06 A layer-gap region with a zero-height span anywhere on its boundary draws nothing
-MOUTH_RAISE_M = 0.002
 
 
 def ss(t):
@@ -234,13 +230,6 @@ def mouth_value(r):
     return hi if r[5] == lo else lo
 
 
-def on_mouth_corner(r, x, y):
-    """Whether (x, y) is one of the two corners of trench r's mouth edge."""
-    if r[4] == "x":
-        return x == mouth_value(r) and y in (r[2], r[3])
-    return y == mouth_value(r) and x in (r[0], r[1])
-
-
 def coord(i):
     return -HALF_M + i * CELL_M
 
@@ -270,8 +259,6 @@ def grid():
                     l0, l1, l2 = f, s, s
             if not (l0 <= l1 + 1e-9 and l1 <= l2 + 1e-9):
                 stats["order_violations"] += 1
-            if r is not None and on_mouth_corner(r, x, y):
-                l2 += MOUTH_RAISE_M
             layers[0][iy][ix], layers[1][iy][ix], layers[2][iy][ix] = l0 + LIFT_M, l1 + LIFT_M, l2 + LIFT_M
     return layers, stats
 
