@@ -418,6 +418,27 @@ cc_test(
 
 # The in-game loadout screen (bind_loadout_screen, default N): an ImGui modal like config_menu's,
 # walking the nine named loadouts through the loadout_config bridge and
+# The match HUD view (phase, scores, ladder, shootout strip, banner, flag status) derived from the
+# render thread's match state.
+cc_library(
+    name = "match_hud_view",
+    srcs = ["match_hud_view.cpp"],
+    hdrs = ["match_hud_view.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:visuals",
+        "//src/unbound/rules:slice_wars",
+        "//src/unbound/ui:shootout_line",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+    ],
+)
+
 # unbound/game/loadout_stats.hpp's
 # readout.
 cc_library(
@@ -785,6 +806,7 @@ cc_binary(
         ":launch",
         "//src/unbound/config:loadout_config",
         ":loadout_screen",
+        ":match_hud_view",
         ":match_summary_screen",
         ":model_shot",
         "//src/unbound/render:speed_unit",
@@ -846,7 +868,6 @@ cc_binary(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:match_summary_layout",
         "//src/unbound/ui:session_derivations",
-        "//src/unbound/ui:shootout_line",
         "//src/unbound/ui:spawn_screen_exit",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",

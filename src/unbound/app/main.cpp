@@ -41,6 +41,7 @@
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
+#include "src/unbound/app/match_hud_view.hpp"
 #include "src/unbound/app/match_summary_screen.hpp"
 #include "src/unbound/app/model_shot.hpp"
 #include "src/unbound/app/overlays_worker.hpp"
@@ -121,7 +122,6 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
-#include "src/unbound/ui/shootout_line.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/chat_rate.hpp"
@@ -1766,112 +1766,22 @@ int main(int argc, char** argv) {
         }
 
         // The match HUD view: every number is the server's own (render/session_types.hpp's
-        // MatchViewState, from session/session_feed.hpp's makeMatchView); the app resolves the team
-        // colours and the banners from render/visuals.hpp (SDL), so it fills this part of the
-        // shell's frame in itself.
+        // MatchViewState, from session/session_feed.hpp's makeMatchView); app/match_hud_view.hpp
+        // resolves the team names, the shootout strip and the banners, so the app fills this part
+        // of the shell's frame in itself.
         auto const name_for = [&](std::uint64_t id) -> std::string {
             return unbound::shell::displayName(shell.assembly, roster, bots, id);
         };
-        unbound::MatchHudView match_view;
-        {
-            unbound::MatchViewState const& match = view->match;
-            match_view.mode = match.mode;
-            match_view.show = (match.round_based || match.team_count > 0) &&
-                              (!tutorial_active || tutorial_view.show_teams);
-            switch (match.phase) {
-                case unbound::MatchPhase::k_warmup:
-                    match_view.phase_name = "warmup";
-                    break;
-                case unbound::MatchPhase::k_live:
-                    match_view.phase_name = "live";
-                    break;
-                case unbound::MatchPhase::k_intermission:
-                    match_view.phase_name = "intermission";
-                    break;
-            }
-            match_view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
-            match_view.round_index = match.round_index;
-            match_view.round_based = match.round_based;
-            match_view.overtime = match.overtime != unbound::OvertimeKind::k_none &&
-                                  match.phase == unbound::MatchPhase::k_live;
-            if (match.mode == unbound::ModeKind::k_slice_wars && !match.zone_owners.empty()) {
-                if (auto const front = unbound::sliceWarsFrontOf(match.zone_owners)) {
-                    match_view.front_label = "front: slice " + std::to_string(*front + 1) + "/" +
-                                             std::to_string(match.zone_owners.size());
-                }
-            }
-            for (std::uint8_t team = 1; team <= match.team_count; ++team) {
-                match_view.team_scores.push_back(match.team_scores[team]);
-            }
-            match_view.spectating = shell.cameras.spectating && !shell.death.killcam_on &&
-                                    !shell.death.death_zoom.has_value();
-            for (std::size_t i = 0; i < match.queue.size(); ++i) {
-                if (match.queue[i] != match.local_agent_id) continue;
-                match_view.queue_position = static_cast<int>(i) + 1;
-                break;
-            }
-            if (match.queue.size() > match.team_count) {
-                match_view.up_next_name = name_for(match.queue[match.team_count]);
-            }
-            if (match.mode == unbound::ModeKind::k_shootout &&
-                match.phase == unbound::MatchPhase::k_intermission) {
-                for (std::uint8_t team = 1; team <= match.team_count; ++team) {
-                    std::vector<std::uint64_t> const& line = match.shootout_lines[team];
-                    if (line.empty()) continue;
-                    std::vector<std::string> names;
-                    names.reserve(line.size());
-                    for (std::uint64_t const id : line) names.push_back(name_for(id));
-                    match_view.shootout_line_rows.push_back(
-                        unbound::ui::shootoutLineText(unbound::teamDisplayName(team), names));
-                }
-            }
-            // Banners age on the session's own steady_clock epoch (nowNs).
-            unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
-            for (unbound::MatchEventTag const& tag : match.events) {
-                double const age_s =
-                    static_cast<double>(frame.epoch_now_ns - tag.received_at_ns) / 1e9;
-                unbound::MatchBanner const banner = unbound::matchBannerFor(tag.event, viewer);
-                if (banner.kind == unbound::MatchBannerKind::k_none) continue;
-                double const fade = age_s <= unbound::k_match_banner_hold_s
-                                        ? 1.0
-                                        : 1.0 - (age_s - unbound::k_match_banner_hold_s) /
-                                                    unbound::k_match_banner_fade_s;
-                if (fade <= 0.0) continue;
-                // Newest wins: later entries simply overwrite earlier ones.
-                match_view.banner_text = banner.text;
-                if (banner.shows_round) {
-                    match_view.banner_text += " " + std::to_string(tag.event.round_index + 1);
-                }
-                match_view.banner_color =
-                    unbound::RenderColor{banner.color.r, banner.color.g, banner.color.b, 1.0f};
-                match_view.banner_alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
-            }
-            // One FlagStatusView per `flags`, same order, for the `score` element's side columns.
-            for (unbound::FlagState const& flag : flags) {
-                unbound::FlagStatusView status;
-                status.team_id = flag.spawn.team_id;
-                status.phase = flag.live.phase;
-                if (flag.live.phase == unbound::FlagPhase::k_carried) {
-                    status.carrier_name = name_for(flag.live.holder);
-                    status.carrier_team = 0;
-                    if (local_view.has_body && snapshot.spawn.agent_id == flag.live.holder) {
-                        status.carrier_team = snapshot.spawn.team_id;
-                    } else {
-                        for (unbound::PlayerState const& b : bots) {
-                            if (b.spawn.agent_id == flag.live.holder) {
-                                status.carrier_team = b.spawn.team_id;
-                                break;
-                            }
-                        }
-                    }
-                } else if (flag.live.phase == unbound::FlagPhase::k_flying ||
-                           flag.live.phase == unbound::FlagPhase::k_dropped) {
-                    status.return_remaining_s =
-                        static_cast<double>(unbound::toNanos(flag.live.return_remaining_ns)) / 1e9;
-                }
-                match_view.flags.push_back(status);
-            }
-        }
+        unbound::MatchHudView const match_view = unbound::app::matchHudViewFrom(
+            view->match,
+            {.allowed = !tutorial_active || tutorial_view.show_teams,
+             .spectating = shell.cameras.spectating && !shell.death.killcam_on &&
+                           !shell.death.death_zoom.has_value(),
+             .now_ns = frame.epoch_now_ns,
+             .flags = flags,
+             .ego = local_view.has_body ? &snapshot : nullptr,
+             .others = bots},
+            name_for);
         out.frame.hud.match = &match_view;
         out.frame.overlays.match = match_view;
 
