@@ -368,24 +368,38 @@ struct BoundaryLoopVertex {
     MilliMeterF64 z_top_mm = 0.0 * mm;
 };
 
-/// \brief Tessellates `region`'s plan-view boundary into a closed loop (last vertex == first) at
-///   approximately `arc_length_mm` spacing along curved geometry.
-/// \detail Straight geometry (a wall shape's flat sides, a polygon's authored edges) is emitted
-///   as single segments, never resampled. A circle emits
-///   max(3, ceil(2*pi*radius/arc_length_mm)) points; a wall shape its two straight sides plus its
-///   two round caps tessellated the same way; a polygon its own vertices verbatim, one normal per
-///   outgoing edge. All loops run counter-clockwise in plan view.
+/// \brief Tessellates `region`'s plan-view boundary into a closed loop (last vertex == first),
+///   counter-clockwise in plan view, with a vertex wherever the boundary crosses an edge of a
+///   terrain triangle its span follows.
+/// \detail Base vertices: a circle emits max(3, ceil(2*pi*radius/arc_length_mm)) points; a wall
+///   shape its two straight sides plus its two round caps tessellated the same way; a polygon its
+///   own vertices, one normal per outgoing edge.
+///
+///   Resampling: the span of a k_layer_gap region follows layers base_layer and base_layer + 1,
+///   that of a k_layer_offset region layer base_layer, that of a k_z_span region no layer. On
+///   every segment between two base vertices a vertex is inserted where the segment crosses a
+///   lattice line of the map grid (x or y of a grid sample) or, within a grid cell, the diagonal
+///   on which a followed layer splits that cell (terrainSquareSplit45 of its four heights). So
+///   between two consecutive loop vertices each followed layer's surface is one plane, and the
+///   straight line between their z_bottom_mm (and z_top_mm) values is the region's exact span
+///   along the segment. Inserted vertices lie on the straight segment (a circle's chord, not its
+///   arc); on a polygon they carry the edge's normal, elsewhere the renormalised blend of the
+///   segment's two base normals. A segment along a lattice line gets a vertex at every grid
+///   sample on it. A crossing that coincides with a base vertex adds nothing. A k_z_span loop
+///   is never resampled: it holds exactly the base vertices. A resampled loop starts at the first
+///   base vertex. Resampling never adds a vertex coinciding with a neighbour: crossings within
+///   1e-9 grid units of each other or of a segment end merge (the base vertices themselves may
+///   still coincide, e.g. a wall shape with half_width_mm == 0 or a polygon with repeated points).
 ///
 ///   Every vertex carries the region's span at that point (see BoundaryLoopVertex). A k_layer_gap
 ///   span of zero height, at some or at all vertices, is a legal vertex and does not empty the
-///   loop. The result is EMPTY when the span is unresolvable at any vertex: a k_layer_gap or
-///   k_layer_offset region whose layer (base_layer, and base_layer + 1 for k_layer_gap) does not
-///   exist or has a non-finite height there, or a k_layer_offset / k_z_span region with
-///   z_min_mm == z_max_mm; and when the shape yields fewer than three distinct vertices (a
-///   polygon with point_count < 3). Callers treat empty as "nothing to draw for this region".
+///   loop. The result is EMPTY when the span is unresolvable at any vertex, base or inserted: a
+///   k_layer_gap or k_layer_offset region whose layer (base_layer, and base_layer + 1 for
+///   k_layer_gap) does not exist or has a non-finite height there, or a k_layer_offset / k_z_span
+///   region with z_min_mm == z_max_mm; and when the shape yields fewer than three distinct vertices
+///   (a polygon with point_count < 3). Callers treat empty as "nothing to draw for this region".
 ///   The simulation queries (solidIntervals, nearestBoundaries, sweepBoundaries) are independent
 ///   of this loop: a region has no effect on them at a point where its span is zero.
-/// \todo ISSUE 26-08-03-04 Region freeform path and straight-segment height resampling
 [[nodiscard]] std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map,
                                                                  Region const& region,
                                                                  double arc_length_mm);

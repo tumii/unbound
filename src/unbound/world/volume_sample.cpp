@@ -1250,6 +1250,145 @@ std::vector<BoundaryLoopVertex> polygonLoop(GameMap const& map, Region const& r,
     return out;
 }
 
+/// \brief The layers whose surfaces `r`'s span follows: base_layer and base_layer + 1 for
+///   k_layer_gap, base_layer for k_layer_offset, none for k_z_span.
+std::vector<std::size_t> spanLayers(Region const& r) {
+    switch (r.extent) {
+        case RegionExtent::k_layer_gap:
+            return {r.base_layer, static_cast<std::size_t>(r.base_layer) + 1};
+        case RegionExtent::k_layer_offset:
+            return {r.base_layer};
+        case RegionExtent::k_z_span:
+            return {};
+    }
+    return {};
+}
+
+/// \brief The sorted parameters t in (0, 1) at which segment (ax, ay) -> (bx, by) (world mm)
+///   crosses an edge of a terrain triangle of any of `layers`.
+/// \detail Edges are the lattice lines x = const and y = const of the shared map grid and, inside
+///   each grid cell the segment passes, the diagonal terrainSquareSplit45 picks for a layer there.
+///   Works in grid units; crossings closer than 1e-9 grid units to each other or to an endpoint
+///   collapse, so a segment ending on a lattice line gains no vertex there. A segment running
+///   along a lattice line gets the lattice points on it. Layers that do not exist or whose grid
+///   differs from layer 0's are skipped; empty `layers` or a map without a usable grid gives none.
+std::vector<double> triangleEdgeCrossings(GameMap const& map,
+                                          std::vector<std::size_t> const& layers, double ax,
+                                          double ay, double bx, double by) {
+    std::vector<double> out;
+    if (layers.empty() || map.layers.empty()) return out;
+    MapLayer const& grid = map.layers[0];
+    if (grid.grid_width < 2 || grid.grid_height < 2) return out;
+    double const cell = map.cell_size_m * 1000.0;
+    if (!(cell > 0.0)) return out;
+    double const gax = (ax + map.width_m * 500.0) / cell;
+    double const gay = (ay + map.depth_m * 500.0) / cell;
+    double const gbx = (bx + map.width_m * 500.0) / cell;
+    double const gby = (by + map.depth_m * 500.0) / cell;
+    constexpr double k_eps = 1e-9;
+
+    std::vector<double> ts{0.0, 1.0};
+    auto const add_axis = [&](double ga, double gb, std::uint32_t count) {
+        double const lo = std::min(ga, gb);
+        double const hi = std::max(ga, gb);
+        if (hi - lo < k_eps) return;
+        int const first = std::max(0, static_cast<int>(std::ceil(lo - k_eps)));
+        int const last =
+            std::min(static_cast<int>(count) - 1, static_cast<int>(std::floor(hi + k_eps)));
+        for (int i = first; i <= last; ++i) ts.push_back((static_cast<double>(i) - ga) / (gb - ga));
+    };
+    add_axis(gax, gbx, grid.grid_width);
+    add_axis(gay, gby, grid.grid_height);
+    std::sort(ts.begin(), ts.end());
+    std::vector<double> cuts;
+    for (double const t : ts) {
+        if (t < 0.0 || t > 1.0) continue;
+        if (cuts.empty() || t - cuts.back() > k_eps) cuts.push_back(t);
+    }
+
+    for (std::size_t k = 0; k + 1 < cuts.size(); ++k) {
+        double const t0 = cuts[k];
+        double const t1 = cuts[k + 1];
+        if (k > 0) out.push_back(t0);
+        double const tm = 0.5 * (t0 + t1);
+        int const ix = std::clamp(static_cast<int>(std::floor(gax + (gbx - gax) * tm)), 0,
+                                  static_cast<int>(grid.grid_width) - 2);
+        int const iy = std::clamp(static_cast<int>(std::floor(gay + (gby - gay) * tm)), 0,
+                                  static_cast<int>(grid.grid_height) - 2);
+        double const u0 = gax + (gbx - gax) * t0 - ix;
+        double const v0 = gay + (gby - gay) * t0 - iy;
+        double const u1 = gax + (gbx - gax) * t1 - ix;
+        double const v1 = gay + (gby - gay) * t1 - iy;
+        for (std::size_t const li : layers) {
+            if (li >= map.layers.size()) continue;
+            MapLayer const& layer = map.layers[li];
+            if (layer.grid_width != grid.grid_width || layer.grid_height != grid.grid_height) {
+                continue;
+            }
+            std::size_t const i00 =
+                static_cast<std::size_t>(iy) * layer.grid_width + static_cast<std::size_t>(ix);
+            std::size_t const i01 = i00 + layer.grid_width;
+            bool const split45 =
+                terrainSquareSplit45(layer.heights_m[i00], layer.heights_m[i00 + 1],
+                                     layer.heights_m[i01], layer.heights_m[i01 + 1]);
+            double const d0 = split45 ? u0 - v0 : u0 + v0 - 1.0;
+            double const d1 = split45 ? u1 - v1 : u1 + v1 - 1.0;
+            if ((d0 > k_eps && d1 < -k_eps) || (d0 < -k_eps && d1 > k_eps)) {
+                out.push_back(t0 + (t1 - t0) * (d0 / (d0 - d1)));
+            }
+        }
+    }
+    std::sort(out.begin(), out.end());
+    std::vector<double> unique;
+    for (double const t : out) {
+        if (t < k_eps || t > 1.0 - k_eps) continue;
+        if (unique.empty() || t - unique.back() > k_eps) unique.push_back(t);
+    }
+    return unique;
+}
+
+/// \brief Copies closed `loop` and inserts, on every segment, a vertex at each
+///   triangleEdgeCrossings parameter of `r`'s span layers, its span resolved by pushLoopVertex.
+/// \detail An inserted vertex of a polygon carries its segment's start normal (one normal per
+///   edge); elsewhere the renormalised linear blend of the two endpoint normals. A region with no
+///   span layers (k_z_span) is returned unchanged. Sets `*any_invalid` when an inserted vertex's
+///   span is unresolvable.
+std::vector<BoundaryLoopVertex> resampleLoop(GameMap const& map, Region const& r,
+                                             std::vector<BoundaryLoopVertex> const& loop,
+                                             bool* any_invalid) {
+    std::vector<std::size_t> const layers = spanLayers(r);
+    if (layers.empty() || loop.size() < 2) return loop;
+    bool const flat_edges = r.shape == RegionShape::k_polygon;
+    std::vector<BoundaryLoopVertex> out;
+    out.reserve(loop.size());
+    for (std::size_t i = 0; i + 1 < loop.size(); ++i) {
+        BoundaryLoopVertex const& a = loop[i];
+        BoundaryLoopVertex const& b = loop[i + 1];
+        out.push_back(a);
+        double const ax = a.x_mm.numerical_value_in(mm);
+        double const ay = a.y_mm.numerical_value_in(mm);
+        double const bx = b.x_mm.numerical_value_in(mm);
+        double const by = b.y_mm.numerical_value_in(mm);
+        for (double const t : triangleEdgeCrossings(map, layers, ax, ay, bx, by)) {
+            double nx = a.normal_x;
+            double ny = a.normal_y;
+            if (!flat_edges) {
+                double const lx = a.normal_x + (b.normal_x - a.normal_x) * t;
+                double const ly = a.normal_y + (b.normal_y - a.normal_y) * t;
+                double const len = std::hypot(lx, ly);
+                if (len > 1e-9) {
+                    nx = lx / len;
+                    ny = ly / len;
+                }
+            }
+            pushLoopVertex(map, r, ax + (bx - ax) * t, ay + (by - ay) * t, nx, ny, &out,
+                           any_invalid);
+        }
+    }
+    out.push_back(loop.back());
+    return out;
+}
+
 }  // namespace
 
 std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map, Region const& region,
@@ -1268,6 +1407,8 @@ std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map, Region co
             break;
     }
     if (any_invalid || loop.size() < 4) return {};
+    loop = resampleLoop(map, region, loop, &any_invalid);
+    if (any_invalid) return {};
     return loop;
 }
 
