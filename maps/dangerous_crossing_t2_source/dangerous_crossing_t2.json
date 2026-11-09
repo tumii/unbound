@@ -248,7 +248,8 @@
   "skybox": {
     "equirect": "skybox/kloofendal_overcast_puresky.jpg",
     "face_size": 512,
-    "yaw_deg": 0.0
+    "yaw_deg": 0.0,
+    "stars": false
   },
   "rotate_quarter_turns": 1
 }
