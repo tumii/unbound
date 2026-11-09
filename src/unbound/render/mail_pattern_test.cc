@@ -202,14 +202,16 @@ TEST(SkinPatternSwitchTest, EachPatternMapsToItsEnumeratorValue) {
     EXPECT_EQ(skinPatternSwitch(SkinPattern::k_rough_skin), 3.0f);
     EXPECT_EQ(skinPatternSwitch(SkinPattern::k_milk_shell), 4.0f);
     EXPECT_EQ(skinPatternSwitch(SkinPattern::k_glass_orb), 5.0f);
+    EXPECT_EQ(skinPatternSwitch(SkinPattern::k_view_ramp), 6.0f);
 }
 
 TEST(SkinPatternSwitchTest, ThePatternsHaveDifferentSwitches) {
     std::set<float> const switches{
         skinPatternSwitch(SkinPattern::k_none),        skinPatternSwitch(SkinPattern::k_plate_mail),
         skinPatternSwitch(SkinPattern::k_hex_lattice), skinPatternSwitch(SkinPattern::k_rough_skin),
-        skinPatternSwitch(SkinPattern::k_milk_shell),  skinPatternSwitch(SkinPattern::k_glass_orb)};
-    EXPECT_EQ(switches.size(), 6u);
+        skinPatternSwitch(SkinPattern::k_milk_shell),  skinPatternSwitch(SkinPattern::k_glass_orb),
+        skinPatternSwitch(SkinPattern::k_view_ramp)};
+    EXPECT_EQ(switches.size(), 7u);
 }
 
 // The shader's mirror of the enum, read from its source.
@@ -226,7 +228,8 @@ TEST(SkinPatternSwitchTest, TheShaderDeclaresTheSameValues) {
                                         std::pair{"k_skin_hex_lattice", SkinPattern::k_hex_lattice},
                                         std::pair{"k_skin_rough_skin", SkinPattern::k_rough_skin},
                                         std::pair{"k_skin_milk_shell", SkinPattern::k_milk_shell},
-                                        std::pair{"k_skin_glass_orb", SkinPattern::k_glass_orb}}) {
+                                        std::pair{"k_skin_glass_orb", SkinPattern::k_glass_orb},
+                                        std::pair{"k_skin_view_ramp", SkinPattern::k_view_ramp}}) {
         SCOPED_TRACE(name);
         std::string const declaration = std::string("const int ") + name + " = ";
         std::size_t const at = text.find(declaration);

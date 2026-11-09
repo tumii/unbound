@@ -707,9 +707,11 @@ cc_test(
     srcs = ["entity_effects_test.cc"],
     deps = [
         ":api",
+        ":buckler_flash",
         ":entity_effects",
         ":entity_visual_tuning",
         ":faction_style",
+        ":glow_tuning",
         ":hemisphere_mesh",
         ":helmet_style_mesh",
         ":mail_pattern",
@@ -793,6 +795,31 @@ cc_test(
     deps = [
         ":hurt_ring",
         "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The buckler block and break flash timing.
+cc_library(
+    name = "buckler_flash",
+    visibility = ["//visibility:public"],
+    hdrs = ["buckler_flash.hpp"],
+    deps = [
+        ":entity_visual_tuning",
+        ":glow_tuning",
+        "//unbound/common:units",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
+cc_test(
+    name = "buckler_flash_test",
+    srcs = ["buckler_flash_test.cc"],
+    deps = [
+        ":buckler_flash",
+        "//unbound/common:units",
+        "//unbound/state:agent_presentation",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1922,6 +1949,7 @@ cc_library(
     deps = [
         ":api",
         ":bounds_grid_tuning",
+        ":buckler_flash",
         ":entity_visual_tuning",
         ":hover_mine_pose",
         ":hud",
@@ -2837,6 +2865,7 @@ cc_library(
     deps = [
         ":api",
         ":arm_mesh",
+        ":buckler_flash",
         ":camera3d",
         ":debris",
         ":entity_renderer",

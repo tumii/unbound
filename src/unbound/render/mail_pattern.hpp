@@ -16,19 +16,24 @@ namespace unbound::render3d {
 ///   `k_rough_skin`: `roughSkinAt`. `k_milk_shell`: the draw is a dome shell, every vertex a
 ///   luminous pale body of its palette entry with a soft edge (`EntityFragUniforms`).
 ///   `k_glass_orb`: the draw is a `k_twin_domes` eye, a dark glossy sphere with the hue of its
-///   palette entry as an inner glow (`EntityFragUniforms`).
+///   palette entry as an inner glow (`EntityFragUniforms`). `k_view_ramp`: the draw is the
+///   camera-centred buckler view dome, every fragment unlit in `palette[0]`'s rgb at an alpha that
+///   is the continuous piecewise-linear function of its polar angle from the pole through the
+///   anchors `(0, 0)`, `(15, palette[0].a)`, `(30, palette[1].a)`, `(45, palette[2].a)`, `(60,
+///   palette[3].a)` (degrees, alpha), held beyond 60 (`EntityFragUniforms`).
 enum class SkinPattern : std::uint8_t {
     k_none = 0,
     k_plate_mail = 1,
     k_hex_lattice = 2,
     k_rough_skin = 3,
     k_milk_shell = 4,
-    k_glass_orb = 5
+    k_glass_orb = 5,
+    k_view_ramp = 6
 };
 
 /// \brief The value `shaders/entity.frag` reads from `EntityFragUniforms::view[3]` for `pattern`:
 ///   the enumerator's integer value as a float (`k_none` 0, `k_plate_mail` 1, `k_hex_lattice` 2,
-///   `k_rough_skin` 3, `k_milk_shell` 4, `k_glass_orb` 5). Pure.
+///   `k_rough_skin` 3, `k_milk_shell` 4, `k_glass_orb` 5, `k_view_ramp` 6). Pure.
 [[nodiscard]] constexpr float skinPatternSwitch(SkinPattern pattern) {
     return static_cast<float>(pattern);
 }
