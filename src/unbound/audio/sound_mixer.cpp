@@ -178,6 +178,7 @@ float kindVolume(SoundKindVolumes const& volumes, SoundKind kind) {
             return volumes.hit_local;
         case SoundKind::k_hit_confirmed:
         case SoundKind::k_hit_midair:
+        case SoundKind::k_hit_blocked:
         case SoundKind::k_kill:
             return volumes.hit_confirmed;
         case SoundKind::k_hurt:
