@@ -67,6 +67,9 @@ VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& dis
 ///   below), AND the solid interval holding layer `floor_layer`'s height (within
 ///   `k_ground_epsilon_mm`) has a finite top at or below `bottom_z_mm + body_height`. Such a pair
 ///   encloses nothing the body could be in.
+///   Outside the footprints of a bounded pair (MapLayer::pair_bounded) whose ceiling is
+///   `floor_layer + 1`, that layer bounds no void, so the result is 0 by the same rule as for a
+///   carved or merged pair.
 ///   Otherwise the positive raw depth. Pure -- a function of (map, query) only.
 /// \pre `body_height > 0`.
 [[nodiscard]] MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer,

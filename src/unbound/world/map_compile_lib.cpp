@@ -2432,6 +2432,7 @@ MapLayer turnLayerOnce(MapLayer const& layer) {
     out.grid_width = h;
     out.grid_height = w;
     out.style = layer.style;
+    out.pair_bounded = layer.pair_bounded;
     out.heights_m.resize(layer.heights_m.size());
     out.normals_xyz_m.resize(layer.normals_xyz_m.size());
     if (!layer.kinds.empty()) out.kinds.resize(layer.kinds.size());

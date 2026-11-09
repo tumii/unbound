@@ -112,6 +112,13 @@ struct SolidInterval {
 /// keeps twoStackedGaps' and flatSlabWithShaft's topmost ground exposed to
 /// open sky while an unclosed cave roof stays buried.
 ///
+/// A pair whose ceiling layer is `pair_bounded` (MapLayer) contributes its slab only at a column
+/// inside one of the pair's footprint regions; elsewhere the pair is left out and every other
+/// layer keeps its own role. A footprint region adds no span of its own in the region pass, so
+/// it never re-fills what a k_void region listed before it carved; every other region acts on
+/// the result in stored order as described below. Bounds of a bounded pair's slab are layer
+/// faces, as for any pair.
+///
 /// Regions then override that base set inside their plan-view footprint,
 /// over the vertical span their extent resolves to at THIS column
 /// (k_layer_gap / k_layer_offset read the relevant layer's height here, not
@@ -141,7 +148,8 @@ std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm
 ///   Out-of-order slabs (a map failing the precondition) can also differ, since the merge assumes
 ///   sorted input. In a column with regions it runs the full interval build and tests its merged
 ///   result, matching `solidIntervals` exactly; the layer-sample and interval scratch buffers are
-///   reused per thread, but the span subtraction and merge still allocate. Pure in its result.
+///   reused per thread, but the span subtraction and merge still allocate. A bounded pair follows
+///   the same rule in both paths. Pure in its result.
 [[nodiscard]] bool pointInSolidColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
                                       MilliMeterF64 z_mm);
 
@@ -400,6 +408,11 @@ struct BoundaryLoopVertex {
 ///   (a polygon with point_count < 3). Callers treat empty as "nothing to draw for this region".
 ///   The simulation queries (solidIntervals, nearestBoundaries, sweepBoundaries) are independent
 ///   of this loop: a region has no effect on them at a point where its span is zero.
+///   A footprint region of a bounded pair (MapLayer::pair_bounded) is no exception: its loop here
+///   and its contacts in nearestBoundaries and sweepBoundaries come from the raw samples of
+///   layers i and i + 1 (the flag does not apply), while the column queries add the slab only
+///   where h(i) < h(i + 1); where the samples are left inverted inside a footprint, a wall is
+///   reported with no solid behind it.
 [[nodiscard]] std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map,
                                                                  Region const& region,
                                                                  double arc_length_mm);
