@@ -529,6 +529,116 @@ TEST(TerrainClipTest, LoopEdgeHalfAMillimetreInsideALatticeCorner) {
     expectClipContract(map);
 }
 
+// --- Loop vertices on a drawn part's edge -------------------------------------------------------
+
+constexpr double k_on_edge_mm = 0.01;  // float triangle positions; the contract's own band is 1e-4
+constexpr double k_loop_neighbour_mm = 1.0;
+constexpr double k_mesh_vertex_xy_mm = 0.05;
+
+// One layer's triangles bucketed by the map cell holding their centroid, so a point's nearby
+// triangles are those of its own and the eight surrounding cells.
+class TriangleGrid {
+   public:
+    TriangleGrid(GameMap const& map, std::vector<Tri> tris)
+        : m_tris(std::move(tris)),
+          m_cell_mm(map.cell_size_m * 1000.0),
+          m_origin_x_mm(-map.width_m * 500.0),
+          m_origin_y_mm(-map.depth_m * 500.0) {
+        for (std::size_t i = 0; i < m_tris.size(); ++i)
+            m_buckets[cellAt(centroid(m_tris[i]))].push_back(i);
+    }
+
+    template <typename F>
+    void forNear(Vec2 p, F const& f) const {
+        Cell const c = cellAt(p);
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                auto const it = m_buckets.find({c.first + dx, c.second + dy});
+                if (it == m_buckets.end()) continue;
+                for (std::size_t const i : it->second) f(m_tris[i]);
+            }
+        }
+    }
+
+   private:
+    Cell cellAt(Vec2 p) const {
+        return {static_cast<int>(std::floor((p.x - m_origin_x_mm) / m_cell_mm)),
+                static_cast<int>(std::floor((p.y - m_origin_y_mm) / m_cell_mm))};
+    }
+
+    std::vector<Tri> m_tris;
+    double m_cell_mm;
+    double m_origin_x_mm;
+    double m_origin_y_mm;
+    std::map<Cell, std::vector<std::size_t>> m_buckets;
+};
+
+struct EdgeVertexCount {
+    std::size_t on_edge = 0;  // loop vertices on an edge of a drawn triangle
+    std::size_t missing = 0;  // of those, the ones without a mesh vertex at their x, y and height
+};
+
+// Over every clip loop of `layer`: the loop vertices not within 1 mm of another vertex of their
+// loop that lie on an edge of a drawn triangle, and how many of those lack a mesh vertex of the
+// layer at their x, y (0.05 mm) with the layer's layerSurfaceAt height. `fail_each` reports every
+// missing one as a test failure.
+EdgeVertexCount loopVerticesOnDrawnEdges(GameMap const& map,
+                                         std::vector<TerrainChunk> const& chunks, std::size_t layer,
+                                         bool fail_each) {
+    EdgeVertexCount count;
+    TriangleGrid const grid(map, layerTriangles(chunks, layer));
+    for (Poly const& poly : clipPolygons(map, layer)) {
+        for (std::size_t k = 0; k < poly.size(); ++k) {
+            Vec2 const p{poly[k].x_mm, poly[k].y_mm};
+            bool crowded = false;
+            for (std::size_t j = 0; j < poly.size() && !crowded; ++j) {
+                crowded = j != k &&
+                          std::hypot(poly[j].x_mm - p.x, poly[j].y_mm - p.y) <= k_loop_neighbour_mm;
+            }
+            if (crowded) continue;
+            bool on_edge = false;
+            grid.forNear(p, [&](Tri const& t) {
+                for (std::size_t e = 0; e < 3; ++e) {
+                    Vec2 const a{t[e].position[0], t[e].position[1]};
+                    Vec2 const b{t[(e + 1) % 3].position[0], t[(e + 1) % 3].position[1]};
+                    on_edge = on_edge || segmentSegmentDistance(p, p, a, b) <= k_on_edge_mm;
+                }
+            });
+            if (!on_edge) continue;
+            ++count.on_edge;
+            double const h = layerSurfaceAt(map, layer, milliMetersF64(p.x), milliMetersF64(p.y))
+                                 .height_mm.numerical_value_in(mm);
+            bool found = false;
+            grid.forNear(p, [&](Tri const& t) {
+                for (TerrainVertex const& v : t) {
+                    found = found || (std::abs(v.position[0] - p.x) <= k_mesh_vertex_xy_mm &&
+                                      std::abs(v.position[1] - p.y) <= k_mesh_vertex_xy_mm &&
+                                      std::abs(v.position[2] - h) <= k_height_tolerance_mm);
+                }
+            });
+            if (found) continue;
+            ++count.missing;
+            if (fail_each) {
+                ADD_FAILURE() << "layer " << layer << " loop vertex " << p.x << "," << p.y
+                              << " lies on a drawn edge without a mesh vertex";
+            }
+        }
+    }
+    return count;
+}
+
+TEST(TerrainClipTest, LoopVerticesOnADrawnEdgeOfAnObliquePolygonAreMeshVertices) {
+    GameMap map = hillySlab();
+    addPolygon(&map, rotatedSquare(300.0, 500.0, 7000.0, 0.4));
+    expectClipContract(map);
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 3);
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        EdgeVertexCount const count = loopVerticesOnDrawnEdges(map, chunks, layer, true);
+        EXPECT_GT(count.on_edge, 0u) << "layer " << layer;
+        EXPECT_EQ(count.missing, 0u) << "layer " << layer;
+    }
+}
+
 // --- Unchanged behaviour ----------------------------------------------------------------------
 
 void expectSameMesh(std::vector<TerrainChunk> const& got, std::vector<TerrainChunk> const& want) {
@@ -601,6 +711,85 @@ TEST(TerrainClipSmoke, RabbitHoleClippedLayersStayOutOfEveryClipFootprint) {
 
 TEST(TerrainClipSmoke, SkateparkClippedLayersStayOutOfEveryClipFootprint) {
     expectBakedMapClipped("maps/skatepark.fpsmap");
+}
+
+// The span a region's extent resolves to at (x, y), from layerSurfaceAt (regionBoundaryLoop's
+// BoundaryLoopVertex contract).
+std::pair<double, double> regionSpanMm(GameMap const& map, Region const& r, double x, double y) {
+    auto const h = [&](std::size_t layer) {
+        return layerSurfaceAt(map, layer, milliMetersF64(x), milliMetersF64(y))
+            .height_mm.numerical_value_in(mm);
+    };
+    switch (r.extent) {
+        case RegionExtent::k_layer_gap: {
+            double const a = h(r.base_layer);
+            double const b = h(r.base_layer + 1);
+            return {std::min(a, b), std::max(a, b)};
+        }
+        case RegionExtent::k_layer_offset: {
+            double const s = h(r.base_layer);
+            return {s + r.z_min_mm, s + r.z_max_mm};
+        }
+        case RegionExtent::k_z_span:
+            break;
+    }
+    return {r.z_min_mm, r.z_max_mm};
+}
+
+// Every region's loop: the straight line between consecutive vertices' z_bottom and z_top is the
+// region's span along the segment (1e-3 mm), and fewer than 1 in 100 loop vertices of a clipped
+// layer lie on a drawn triangle's edge without a mesh vertex there.
+void expectBakedMapSeams(char const* path) {
+    GameMap const map = loadMap(path);
+    std::size_t loops = 0;
+    for (std::size_t ri = 0; ri < map.regions.size(); ++ri) {
+        Region const& r = map.regions[ri];
+        std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, 300.0);
+        if (loop.empty()) continue;
+        ++loops;
+        double worst = 0.0;
+        for (std::size_t i = 0; i + 1 < loop.size(); ++i) {
+            BoundaryLoopVertex const& a = loop[i];
+            BoundaryLoopVertex const& b = loop[i + 1];
+            for (int step = 1; step < 4; ++step) {
+                double const t = 0.25 * step;
+                double const x =
+                    std::lerp(a.x_mm.numerical_value_in(mm), b.x_mm.numerical_value_in(mm), t);
+                double const y =
+                    std::lerp(a.y_mm.numerical_value_in(mm), b.y_mm.numerical_value_in(mm), t);
+                auto const [bottom, top] = regionSpanMm(map, r, x, y);
+                worst =
+                    std::max(worst, std::abs(std::lerp(a.z_bottom_mm.numerical_value_in(mm),
+                                                       b.z_bottom_mm.numerical_value_in(mm), t) -
+                                             bottom));
+                worst = std::max(worst, std::abs(std::lerp(a.z_top_mm.numerical_value_in(mm),
+                                                           b.z_top_mm.numerical_value_in(mm), t) -
+                                                 top));
+            }
+        }
+        EXPECT_LE(worst, 1e-3) << path << " region " << ri;
+    }
+    EXPECT_GT(loops, 0u) << path;
+
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map);
+    EdgeVertexCount total;
+    for (std::size_t layer = 0; layer < map.layers.size(); ++layer) {
+        EdgeVertexCount const c = loopVerticesOnDrawnEdges(map, chunks, layer, false);
+        total.on_edge += c.on_edge;
+        total.missing += c.missing;
+    }
+    EXPECT_GT(total.on_edge, 0u) << path;
+    EXPECT_LT(total.missing * 100, total.on_edge)
+        << path << ": " << total.missing << " of " << total.on_edge
+        << " loop vertices on a drawn edge have no mesh vertex";
+}
+
+TEST(TerrainClipSmoke, RabbitHoleLoopsMeetTheirSpanAndTheTerrainCut) {
+    expectBakedMapSeams("maps/rabbit_hole.fpsmap");
+}
+
+TEST(TerrainClipSmoke, SkateparkLoopsMeetTheirSpanAndTheTerrainCut) {
+    expectBakedMapSeams("maps/skatepark.fpsmap");
 }
 
 }  // namespace
