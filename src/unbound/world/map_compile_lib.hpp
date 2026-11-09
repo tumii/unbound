@@ -327,7 +327,8 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 [[nodiscard]] RegionPoint rotatePointQuarterTurns(RegionPoint p, int quarter_turns);
 
 /// \brief The whole baked map reflected east<->west when `flip_x`, then turned `quarter_turns`
-///   times as rotatePointQuarterTurns turns a point: every layer's grid, normals and kinds,
+///   times as rotatePointQuarterTurns turns a point: every layer's grid, normals, kinds and
+///   pair_bounded,
 ///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
 ///   std::remainder(yaw, 2*pi) into [-pi, pi]; a flip goes through reflectStructureX, so a box
 ///   also swaps its top_inset_neg_y_mm and top_inset_pos_y_mm and a tapered box's containment
