@@ -156,12 +156,13 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
             agent, demanded, Vec3<double>{toward_part.x, toward_part.y, toward_part.z}, now);
         std::int32_t const removed = frontal.removed;
         if (block_out != nullptr && frontal.absorbed > 0) {
-            Vec3<double> const centre = bucklerCentreMm(agent);
-            block_out->push_back(BucklerBlockEvent{
-                part.spawn.owner, agent.spawn.agent_id, frontal.absorbed,
-                Vec3Point<ExactLength>{std::llround(centre.x) * mm, std::llround(centre.y) * mm,
-                                       std::llround(centre.z) * mm},
-                part.spawn.weapon, frontal.dropped});
+            Vec3<double> const buckler_centre = bucklerCentreMm(agent);
+            block_out->push_back(
+                BucklerBlockEvent{part.spawn.owner, agent.spawn.agent_id, frontal.absorbed,
+                                  Vec3Point<ExactLength>{std::llround(buckler_centre.x) * mm,
+                                                         std::llround(buckler_centre.y) * mm,
+                                                         std::llround(buckler_centre.z) * mm},
+                                  part.spawn.weapon, frontal.dropped});
         }
         if (removed <= 0) continue;
         damage_out.push_back(DamageEvent{
