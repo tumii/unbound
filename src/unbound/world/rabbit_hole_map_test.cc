@@ -111,22 +111,28 @@ TEST(RabbitHoleMapTest, HoldsSevenStyledLayerGapVoidRegionsOneShaftCircleAndSixT
             EXPECT_DOUBLE_EQ(r.radius_mm, 3000.0);
         } else if (r.shape == RegionShape::k_polygon) {
             ++rectangles;
-            ASSERT_EQ(r.point_count, 4u);
-            // Axis-aligned rectangle: two distinct x values and two distinct y values, each used
-            // by exactly two corners.
-            std::vector<double> xs, ys;
+            ASSERT_GE(r.point_count, 4u);
+            // Axis-aligned rectangle: every vertex on its bounding box's edges, the box with two
+            // distinct x and two distinct y, and all four box corners among the vertices.
+            double lo_x = 1e300, hi_x = -1e300, lo_y = 1e300, hi_y = -1e300;
             for (std::uint32_t i = 0; i < r.point_count; ++i) {
-                xs.push_back(map.region_points[r.first_point + i].x_mm);
-                ys.push_back(map.region_points[r.first_point + i].y_mm);
+                RegionPoint const& v = map.region_points[r.first_point + i];
+                lo_x = std::min(lo_x, v.x_mm);
+                hi_x = std::max(hi_x, v.x_mm);
+                lo_y = std::min(lo_y, v.y_mm);
+                hi_y = std::max(hi_y, v.y_mm);
             }
-            std::ranges::sort(xs);
-            std::ranges::sort(ys);
-            EXPECT_DOUBLE_EQ(xs[0], xs[1]);
-            EXPECT_DOUBLE_EQ(xs[2], xs[3]);
-            EXPECT_LT(xs[1], xs[2]);
-            EXPECT_DOUBLE_EQ(ys[0], ys[1]);
-            EXPECT_DOUBLE_EQ(ys[2], ys[3]);
-            EXPECT_LT(ys[1], ys[2]);
+            EXPECT_LT(lo_x, hi_x);
+            EXPECT_LT(lo_y, hi_y);
+            int corners = 0;
+            for (std::uint32_t i = 0; i < r.point_count; ++i) {
+                RegionPoint const& v = map.region_points[r.first_point + i];
+                bool const on_x = v.x_mm == lo_x || v.x_mm == hi_x;
+                bool const on_y = v.y_mm == lo_y || v.y_mm == hi_y;
+                EXPECT_TRUE(on_x || on_y) << "vertex " << v.x_mm << "," << v.y_mm << " off the box";
+                if (on_x && on_y) ++corners;
+            }
+            EXPECT_EQ(corners, 4);
         } else {
             ADD_FAILURE() << "unexpected region shape " << static_cast<int>(r.shape);
         }
@@ -153,22 +159,16 @@ TEST(RabbitHoleMapTest, EachTeamsSpawnZoneSpansTheWidthInsideItsTwentyPercentStr
         SpawnZone const* zone = zoneOf(team);
         ASSERT_NE(zone, nullptr) << "team " << int{team};
         double const side = team == 2 ? 1.0 : -1.0;
-        bool spans_width = false;
         int inside = 0;
         for (double y = b.min_y_mm; y <= b.max_y_mm; y += 1000.0) {
-            bool whole_row = true;
+            bool const in_strip = side * y >= strip;
             for (double x = b.min_x_mm; x <= b.max_x_mm; x += 1000.0) {
                 bool const in = pointInOrOnPlanShape(map, zone->footprint, x, y);
-                whole_row = whole_row && in;
-                if (in) {
-                    ++inside;
-                    EXPECT_GE(side * y, strip) << "team " << int{team} << " at " << x << "," << y;
-                }
+                inside += in ? 1 : 0;
+                EXPECT_EQ(in, in_strip) << "team " << int{team} << " at " << x << "," << y;
             }
-            spans_width = spans_width || whole_row;
         }
         EXPECT_GT(inside, 0) << "team " << int{team};
-        EXPECT_TRUE(spans_width) << "team " << int{team};
     }
 }
 
@@ -181,6 +181,7 @@ TEST(RabbitHoleMapTest, OneNeutralFlagStandOnTheCavernFloorFarBelowTheHilltop) {
     EXPECT_DOUBLE_EQ(flag.x_mm, 0.0);
     EXPECT_DOUBLE_EQ(flag.y_mm, 0.0);
     EXPECT_NEAR(flag.z_mm, layerMm(0, 0.0, 0.0), k_quant_mm);
+    EXPECT_NEAR(flag.z_mm, -9000.0, k_quant_mm);
     EXPECT_GT(layerMm(2, 0.0, 0.0) - flag.z_mm, 30000.0);
 }
 
@@ -223,9 +224,8 @@ TEST(RabbitHoleMapTest, TheShaftOpensTheCavernFloorToTheSky) {
     EXPECT_NEAR(iv[0].upper->height_mm.numerical_value_in(mm), layerMm(0, 0.0, 0.0), k_quant_mm);
 }
 
-// The contract does not size the central ellipse; everything beyond 90 m from the axes' crossing
-// in either axis is well clear of every tunnel and trench the contract describes.
-TEST(RabbitHoleMapTest, AwayFromTheCentreAllThreeLayersCoincide) {
+// Outside the central ellipse (x / 62 m)^2 + (y / 36 m)^2 > 1 the three layers are one surface.
+TEST(RabbitHoleMapTest, OutsideTheCentralEllipseAllThreeLayersCoincide) {
     GameMap const& map = rabbitHole();
     ASSERT_EQ(map.layers.size(), 3u);
     std::uint32_t const w = map.layers[0].grid_width, h = map.layers[0].grid_height;
@@ -234,7 +234,7 @@ TEST(RabbitHoleMapTest, AwayFromTheCentreAllThreeLayersCoincide) {
     for (std::uint32_t iy = 0; iy < h; ++iy) {
         for (std::uint32_t ix = 0; ix < w; ++ix) {
             double const x_m = ix - half, y_m = iy - half;
-            if (std::max(std::abs(x_m), std::abs(y_m)) < 90.0) continue;
+            if ((x_m / 62.0) * (x_m / 62.0) + (y_m / 36.0) * (y_m / 36.0) <= 1.0) continue;
             ++checked;
             double const l0 = heightMm(map.layers[0], ix, iy);
             ASSERT_NEAR(heightMm(map.layers[1], ix, iy), l0, 1e-3) << x_m << "," << y_m;
