@@ -528,22 +528,46 @@ TEST(LayerPairBounded, TheFlagIsIgnoredOnTheTopLayerOfAnEvenCountStack) {
     expectFlagIgnored(even_count, 3, "top of an even-count stack");
 }
 
-// A footprint reaching past the map's edge: beyond the extent the pair is absent, though the
-// column is inside the footprint.
-TEST(LayerPairBounded, OutsideTheMapExtentTheBoundedPairIsAbsent) {
+// Beyond the east edge (x = 16 m) the column reads the nearest border column's heights and
+// candidate footprints, and the point itself is tested against their shapes. `footprint_east_mm`
+// is where a footprint over the border column (16 m, 0) ends.
+GameMap edgeFootprint(double footprint_east_mm) {
     GameMap map = singlePair(Shape::k_polygon, true, false);
-    map.regions.push_back(polygonRegion(&map, -20'000.0, -20'000.0, 20'000.0, 20'000.0, 1));
+    map.regions.push_back(polygonRegion(&map, 10'000.0, -2000.0, footprint_east_mm, 2000.0, 1));
     buildRegionIndex(&map);
-    GameMap const ground_only = withoutPair(map, 1);
-    for (auto const& [x, y] :
-         {std::pair{19'000.0, 0.0}, std::pair{0.0, -19'000.0}, std::pair{-18'000.0, 18'000.0}}) {
-        ASSERT_TRUE(pointInRegionFootprint(map, map.regions[0], x, y));
-        EXPECT_TRUE(sameIntervals(at(map, x, y), at(ground_only, x, y), true))
-            << "(" << x << ", " << y << ")";
-        EXPECT_FALSE(pointInSolidColumn(map, x * mm, y * mm, 1000.0 * mm));
+    return map;
+}
+
+constexpr double k_beyond_x_mm = 19'000.0;
+constexpr double k_border_column_x_mm = 16'000.0;
+
+TEST(LayerPairBounded, BeyondTheExtentInsideAFootprintAtTheBorderColumnThePairIsPresent) {
+    GameMap const map = edgeFootprint(22'000.0);
+    ASSERT_TRUE(pointInRegionFootprint(map, map.regions[0], k_border_column_x_mm - 1.0, 0.0));
+    ASSERT_TRUE(pointInRegionFootprint(map, map.regions[0], k_beyond_x_mm, 0.0));
+    std::vector<SolidInterval> const border = at(map, k_border_column_x_mm - 1.0, 0.0);
+    ASSERT_GT(border.size(), 1U) << describe(border);
+    EXPECT_TRUE(sameIntervals(at(map, k_beyond_x_mm, 0.0), border, true));
+    for (double z = -733.0; z <= 31'000.0; z += 377.0) {
+        EXPECT_EQ(pointInSolidColumn(map, k_beyond_x_mm * mm, 0.0 * mm, z * mm),
+                  contains(border, z))
+            << z;
     }
-    // Inside the extent the same footprint keeps the slab.
-    EXPECT_TRUE(pointInSolidColumn(map, -5000.0 * mm, 0.0 * mm, 3500.0 * mm));
+}
+
+TEST(LayerPairBounded, BeyondTheExtentOutsideEveryFootprintShapeThePairIsAbsent) {
+    GameMap const map = edgeFootprint(17'000.0);
+    ASSERT_TRUE(pointInRegionFootprint(map, map.regions[0], k_border_column_x_mm - 1.0, 0.0));
+    ASSERT_FALSE(pointInRegionFootprint(map, map.regions[0], k_beyond_x_mm, 0.0));
+    ASSERT_GT(at(map, k_border_column_x_mm - 1.0, 0.0).size(), 1U);
+    std::vector<SolidInterval> const beyond = at(map, k_beyond_x_mm, 0.0);
+    EXPECT_TRUE(sameIntervals(beyond, at(withoutPair(map, 1), k_beyond_x_mm, 0.0), true))
+        << describe(beyond);
+    for (double z = -733.0; z <= 31'000.0; z += 377.0) {
+        EXPECT_EQ(pointInSolidColumn(map, k_beyond_x_mm * mm, 0.0 * mm, z * mm),
+                  contains(beyond, z))
+            << z;
+    }
 }
 
 // A footprint region's boundary loop comes from the raw samples, so the flag does not change it.
