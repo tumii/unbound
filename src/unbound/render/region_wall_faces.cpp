@@ -118,8 +118,9 @@ void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopV
     }
 }
 
-// Every face of one region's walls and caps, in emission order: one WallQuad per non-degenerate
-// loop segment, then the top cap's triangles, then the bottom cap's (each when needsCap).
+// Every face of one region's walls and caps, in emission order: one WallQuad per loop segment
+// with height at one endpoint or both, then the top cap's triangles, then the bottom cap's (each
+// when needsCap).
 // `loop` is closed (last vertex == first), so it has loop.size() - 1 unique vertices.
 }  // namespace
 
@@ -145,7 +146,7 @@ RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
         // z, never a value shared/flattened across the segment, so a wall
         // over undulating terrain follows it instead of cutting a flat
         // chord that gaps below the low end or clips above the high one.
-        if (!(a_top > a_bottom) || !(b_top > b_bottom)) continue;  // degenerate endpoint span
+        if (!(a_top > a_bottom) && !(b_top > b_bottom)) continue;  // no height at either endpoint
 
         // Flat-shaded: both vertices of this quad share one segment normal
         // (the average of the two loop vertices' shape normals, which agree
