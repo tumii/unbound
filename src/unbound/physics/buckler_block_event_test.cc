@@ -59,6 +59,7 @@ std::uint16_t const k_yaw_plus_x = yawToQuantum(0.0);
 std::uint16_t const k_yaw_minus_x = yawToQuantum(std::numbers::pi);
 
 struct Scenario {
+    suit::SuitType a_suit = suit::SuitType::k_heavy;
     WeaponType a_melee = WeaponType::k_buckler;
     bool a_faces_b = true;
     std::uint8_t a_team = 1;
@@ -75,6 +76,8 @@ struct Scenario {
     bool a_held = false;
     // From the fire tick until the first hit: A has no shield and 1 armour.
     bool a_fragile = false;
+    // From the fire tick until the first hit: A's shield is held at this value.
+    std::optional<std::int32_t> a_shield;
     bool with_events = true;
     int ticks = 200;
 };
@@ -114,10 +117,11 @@ void armB(PlayerState& p, WeaponType w) {
     p.live.slots.current = static_cast<std::uint8_t>(k_side);
 }
 
-PlayerState agentOf(std::uint64_t id, WeaponType melee, std::uint8_t team, std::int64_t x_mm) {
+PlayerState agentOf(std::uint64_t id, WeaponType melee, std::uint8_t team, std::int64_t x_mm,
+                    suit::SuitType suit = suit::SuitType::k_heavy) {
     PlayerState p;
     p.spawn.agent_id = id;
-    p.spawn.suit_type = suit::SuitType::k_heavy;
+    p.spawn.suit_type = suit;
     p.spawn.team_id = team;
     p.spawn.loadout.weapons[k_melee] = melee;
     p.live.vitals.energy = suit::describe(p.spawn.suit_type).energy;
@@ -155,11 +159,13 @@ DeployableState armedMineTouching(PlayerState const& a) {
     return mine;
 }
 
+Vec3Point<ExactLength> roundedMm(Vec3<double> const& v);
+
 Trace runOf(Scenario const& r) {
     GameMap const map = flatFloor();
     WorldState w;
     w.rules.friendly_fire = false;
-    w.agents = {agentOf(k_a, r.a_melee, r.a_team, 0),
+    w.agents = {agentOf(k_a, r.a_melee, r.a_team, 0, r.a_suit),
                 agentOf(k_b, WeaponType::k_sword, 2, r.apart_mm)};
     armB(w.agents[1], r.b_weapon);
     Trace run;
@@ -168,6 +174,7 @@ Trace runOf(Scenario const& r) {
         if (PlayerState* a = findAgent(w, k_a); a != nullptr && i >= r.fire_tick) {
             if (r.a_held) a->live.vitals.spawn_hold_remaining_ns = k_tick * 1000;
             if (!hit && r.a_energy) a->live.vitals.energy = *r.a_energy;
+            if (!hit && r.a_shield) a->live.vitals.shield = *r.a_shield;
             if (!hit && r.a_fragile) {
                 a->live.vitals.shield = 0;
                 a->live.vitals.armor = 1;
@@ -185,6 +192,9 @@ Trace runOf(Scenario const& r) {
             } else {
                 in.controls.view_yaw = k_yaw_minus_x;
                 in.controls.view_pitch = pitchToQuantum(r.b_pitch_rad);
+                // A level shot aims at A's capsule centre, whatever A's suit.
+                if (PlayerState* a = findAgent(w, k_a); a != nullptr && r.b_pitch_rad == 0.0)
+                    in.controls.aim_target = roundedMm(bucklerCentreMm(*a));
                 bool const fire = r.b_fires && i == r.fire_tick;
                 in.intents.fire_pressed = fire;
                 in.controls.fire_held = fire;
@@ -267,22 +277,29 @@ constexpr double k_disc_floor_pitch_rad = -0.3;
 // --- Each emitter, facing and past the setup ---
 
 TEST(BucklerBlockEventTest, APistolDirectHitRaisesOneEventWithTheDocumentedFields) {
-    Trace const run = runOf({});
-    Trace const sword = runOf({.a_melee = WeaponType::k_sword});
-    EXPECT_EQ(blockCount(run), 1U);
-    expectFieldsAsDocumented(run, sword, "pistol");
-    EXPECT_EQ(sword.ticks[*firstDamageTick(sword)].damage_on_a.front().source_owner, k_b);
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        Trace const run = runOf({.a_suit = row.type});
+        Trace const sword = runOf({.a_suit = row.type, .a_melee = WeaponType::k_sword});
+        EXPECT_EQ(blockCount(run), 1U) << row.name;
+        expectFieldsAsDocumented(run, sword, row.name);
+        std::optional<std::size_t> const ref = firstDamageTick(sword);
+        ASSERT_TRUE(ref.has_value()) << row.name;
+        EXPECT_EQ(sword.ticks[*ref].damage_on_a.front().source_owner, k_b) << row.name;
+    }
 }
 
 TEST(BucklerBlockEventTest, ADiscSplashRaisesOneEventWithTheDocumentedFields) {
-    Scenario const s{.b_weapon = WeaponType::k_disc_launcher_s,
-                     .apart_mm = 10'000,
-                     .b_pitch_rad = k_disc_floor_pitch_rad};
-    Scenario sw = s;
-    sw.a_melee = WeaponType::k_sword;
-    Trace const run = runOf(s);
-    EXPECT_EQ(blockCount(run), 1U);
-    expectFieldsAsDocumented(run, runOf(sw), "disc splash");
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        Scenario const s{.a_suit = row.type,
+                         .b_weapon = WeaponType::k_disc_launcher_s,
+                         .apart_mm = 10'000,
+                         .b_pitch_rad = k_disc_floor_pitch_rad};
+        Scenario sw = s;
+        sw.a_melee = WeaponType::k_sword;
+        Trace const run = runOf(s);
+        EXPECT_EQ(blockCount(run), 1U) << row.name;
+        expectFieldsAsDocumented(run, runOf(sw), row.name);
+    }
 }
 
 TEST(BucklerBlockEventTest, AMineBlastRaisesOneEventWithTheDocumentedFields) {
@@ -295,12 +312,14 @@ TEST(BucklerBlockEventTest, AMineBlastRaisesOneEventWithTheDocumentedFields) {
 }
 
 TEST(BucklerBlockEventTest, BoomBlasterPartsRaiseEventsWithTheDocumentedFields) {
-    Scenario const s{.b_weapon = WeaponType::k_boom_blaster};
-    Scenario sw = s;
-    sw.a_melee = WeaponType::k_sword;
-    Trace const run = runOf(s);
-    EXPECT_GE(blockCount(run), 1U);
-    expectFieldsAsDocumented(run, runOf(sw), "boom blaster");
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        Scenario const s{.a_suit = row.type, .b_weapon = WeaponType::k_boom_blaster};
+        Scenario sw = s;
+        sw.a_melee = WeaponType::k_sword;
+        Trace const run = runOf(s);
+        EXPECT_GE(blockCount(run), 1U) << row.name;
+        expectFieldsAsDocumented(run, runOf(sw), row.name);
+    }
 }
 
 // --- No event ---
@@ -320,11 +339,13 @@ TEST(BucklerBlockEventTest, AHitDuringTheSetupRaisesNoEvent) {
 }
 
 TEST(BucklerBlockEventTest, ATeammateWithFriendlyFireOffRaisesNoEvent) {
+    ASSERT_EQ(blockCount(runOf({})), 1U) << "test setup: the same round from an enemy is blocked";
     Trace const run = runOf({.a_team = 2});
     EXPECT_EQ(blockCount(run), 0U);
 }
 
 TEST(BucklerBlockEventTest, ASpawnHeldTargetRaisesNoEvent) {
+    ASSERT_EQ(blockCount(runOf({})), 1U) << "test setup: the same round on a live A is blocked";
     Trace const run = runOf({.a_held = true});
     EXPECT_EQ(blockCount(run), 0U);
 }
@@ -362,6 +383,41 @@ TEST(BucklerBlockEventTest, ADiscDirectHitIsBlockedBeforeItsOwnContactBlast) {
     std::optional<std::int32_t> const direct = amount_of(run.ticks[*i], DamageSource::k_projectile);
     ASSERT_TRUE(direct.has_value());
     EXPECT_LT(*direct, *amount_of(sword.ticks[*j], DamageSource::k_projectile));
+}
+
+// A full pool takes the direct hit and its contact blast whole: two events, the direct hit's
+// first. The reference run turns the buckler away and holds its shield above both hits, so its
+// first DamageEvent amount is the direct hit's hitpoints with no armour reduction.
+TEST(BucklerBlockEventTest, AFullPoolBlocksADiscDirectHitThenItsContactBlast) {
+    Scenario const full = discDirect();
+    Scenario quiet = full;
+    quiet.b_fires = false;
+    Scenario down = full;
+    down.a_faces_b = false;
+    down.a_shield = 100 * PlayerState{}.live.vitals.shield;
+    Trace const run = runOf(full);
+    Trace const still = runOf(quiet);
+    Trace const sword = runOf(down);
+    std::optional<std::size_t> const i = firstBlockTick(run);
+    ASSERT_TRUE(i.has_value());
+    std::optional<std::size_t> const j = firstDamageTick(sword);
+    ASSERT_TRUE(j.has_value());
+    ASSERT_EQ(*i, *j) << "the same impact tick";
+    std::vector<DamageEvent> const& ref = sword.ticks[*j].damage_on_a;
+    ASSERT_EQ(ref.size(), 2U) << "test setup: a direct hit and its contact blast";
+    ASSERT_EQ(ref[0].source, DamageSource::k_projectile);
+    ASSERT_EQ(ref[1].source, DamageSource::k_explosion);
+    std::vector<BucklerBlockEvent> const& blocks = run.ticks[*i].blocks;
+    ASSERT_EQ(blocks.size(), 2U);
+    EXPECT_EQ(blocks[0].absorbed, ref[0].amount) << "the direct hit first";
+    EXPECT_GT(blocks[1].absorbed, 0) << "then its contact blast";
+    EXPECT_FALSE(blocks[0].dropped);
+    EXPECT_TRUE(run.ticks[*i].damage_on_a.empty());
+    ASSERT_TRUE(run.ticks[*i].a_after.has_value());
+    ASSERT_TRUE(still.ticks[*i].a_after.has_value());
+    EXPECT_EQ(
+        still.ticks[*i].a_after->live.vitals.energy - run.ticks[*i].a_after->live.vitals.energy,
+        (blocks[0].absorbed + blocks[1].absorbed) * k_per_hp);
 }
 
 TEST(BucklerBlockEventTest, APartialBlockRaisesTheEventAndADamageEventAndDrops) {
