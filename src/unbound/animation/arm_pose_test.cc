@@ -1209,7 +1209,6 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
                 double const t = std::clamp(
                     static_cast<double>(dt) / static_cast<double>(toNanos(k_flag_pull_in_ns)), 0.0,
                     1.0);
-                Vec3<Length> const from = detail::standingFlagGrip(flag_presentation.grabbed_from);
                 std::array<Vec3<Length>, 4> const expected =
                     t >= 1.0   ? carry
                     : t <= 0.0 ? start
@@ -1217,6 +1216,83 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
                                                 restChest(state, aim));
                 SCOPED_TRACE(dt);
                 expectJointsNear(expected, pose, 1e-6 * mm);
+            }
+        }
+    }
+}
+
+// The pull-in's documented points: 1 ns before its end within 0.01 mm of the carry, from its end
+// on the carry exactly; segments 1 and 2 are the carry's throughout.
+TEST(ArmPoseFlagPullInTest, SegmentsOneAndTwoAreTheCarrysAndTheEndMeetsTheCarry) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState state = reacher(suit);
+            state.live.arm.item = ArmItem::k_flag;
+            FlagState flag = flagAhead(0.0);
+            flag.live.phase = FlagPhase::k_carried;
+            flag.live.holder = state.spawn.agent_id;
+            std::array<Vec3<Length>, 4> const carry =
+                keyframe(state, aim, ArmKeyframe::k_flag_carry);
+            std::int64_t const end = toNanos(k_flag_pull_in_ns);
+            for (std::int64_t dt = -end / 10; dt <= end * 2; dt += end / 10) {
+                FlagPresentation presentation;
+                presentation.grabbed_from = pointMm(-700.0, 1100.0, 600.0);
+                presentation.grabbed_at = k_now - dt * ns;
+                std::array<FlagState, 1> const flags{flag};
+                std::array<FlagPresentation, 1> const presentations{presentation};
+                ArmPose const pose =
+                    armPose(state, along(state, aim), k_now, flags, {}, {}, presentations);
+                SCOPED_TRACE(dt);
+                expectJointsNear(carry, pose, 1e-6 * mm, 3);
+                if (dt >= end) expectJointsNear(carry, pose, 1e-9 * mm);
+            }
+            FlagPresentation last;
+            last.grabbed_from = pointMm(900.0, -400.0, 0.0);
+            last.grabbed_at = k_now - (end - 1) * ns;
+            std::array<FlagState, 1> const flags{flag};
+            std::array<FlagPresentation, 1> const presentations{last};
+            ArmPose const pose =
+                armPose(state, along(state, aim), k_now, flags, {}, {}, presentations);
+            for (std::size_t i = 0; i < 4; ++i) {
+                EXPECT_LT(magnitude(pose.joint[i] - carry[i]), 0.01 * mm) << "joint " << i;
+            }
+        }
+    }
+}
+
+// The approach's documented weight classes: w = 1/4 (3750 mm) is halfway from the idle to the
+// carry, w = 1/2 (3000 mm) the carry exactly, w = 3/4 (2250 mm) halfway from the carry to the
+// reach; from w = 1/2 on segments 1 and 2 are the carry's.
+TEST(ArmPoseFlagReachTest, TheApproachWeightClassesPassThroughTheCarry) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState const state = reacher(suit);
+            detail::HeadingBasis const h = detail::headingBasis(aim);
+            auto const flag_at = [&](double d) {
+                FlagState flag = flagAhead(0.0);
+                flag.spawn.stand = pointMm(h.horizontal.x * d, h.horizontal.y * d, 0.0);
+                flag.live.position = flag.spawn.stand;
+                return flag;
+            };
+            auto const pose_at = [&](FlagState const& flag) {
+                std::array<FlagState, 1> const flags{flag};
+                return armPose(state, along(state, aim), k_now, flags);
+            };
+            std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
+            BoneFrame const chest = restChest(state, aim);
+            std::array<Vec3<Length>, 4> const carry =
+                keyframe(state, aim, ArmKeyframe::k_flag_carry);
+            std::array<Vec3<Length>, 4> const idle = keyframe(state, aim, ArmKeyframe::k_idle);
+            SCOPED_TRACE(static_cast<int>(suit));
+            expectJointsNear(blendArmJoints(idle, carry, lengths, 3, 0.5, chest),
+                             pose_at(flag_at(3750.0)), 1e-6 * mm);
+            expectJointsNear(carry, pose_at(flag_at(3000.0)), 1e-9 * mm);
+            FlagState const near = flag_at(2250.0);
+            std::array<Vec3<Length>, 4> const reach = reachPose(state, aim, near.live.position);
+            expectJointsNear(blendArmJoints(carry, reach, lengths, 3, 0.5, chest), pose_at(near),
+                             1e-6 * mm);
+            for (double const d : {3000.0, 2250.0, 1800.0, 1500.0}) {
+                expectJointsNear(carry, pose_at(flag_at(d)), 1e-6 * mm, 3);
             }
         }
     }
