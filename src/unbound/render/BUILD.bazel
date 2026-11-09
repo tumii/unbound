@@ -2850,6 +2850,7 @@ cc_library(
     deps = [
         ":api",
         ":arm_mesh",
+        ":buckler_flash",
         ":camera3d",
         ":debris",
         ":entity_renderer",
