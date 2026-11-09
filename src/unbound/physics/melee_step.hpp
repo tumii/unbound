@@ -8,6 +8,7 @@
 
 #include "src/unbound/physics/authored_actions.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 
@@ -71,10 +72,11 @@ struct MeleeTick {
 ///   otherwise and always false for a swung weapon. `heldInput` clears the level, so a held body
 ///   is never deployed. A held key never re-deploys by itself: the next deploy needs a new press
 ///   after the cooldown. A landing hit retracts the lance (`resolveSpeedLanceHits`); step()
-///   retracts the buckler at an empty pool or a left-hand reload. `locks_weapons` is `swing > 0 ||
-///   (deployed && w != k_buckler)`, the commit tick included: a raised buckler locks neither the
-///   hand's fire nor the arm. Buckler: every commit path also needs `bucklerDeployGate` (through
-///   `meleeGate` on the deciding and in-time paths; with the START-of-tick energy less
+///   retracts the buckler at an empty pool or a left-hand reload, and `bucklerAfterShot` retracts
+///   it on a tick its wielder fires or throws. `locks_weapons` is `swing > 0 || (deployed && w !=
+///   k_buckler)`, the commit tick included: a raised buckler locks neither the hand's fire nor the
+///   arm. Buckler: every commit path also needs `bucklerDeployGate` (through `meleeGate` on the
+///   deciding and in-time paths; with the START-of-tick energy less
 ///   `*late_energy_spent` on the late path), so the deciding and applied steps refuse a deploy on
 ///   the same inputs. Deploy tick: `deployed_at` starts from `prev.live.melee.deployed_at`. When
 ///   `holdsToDeploy(w)`, every admitted commit overwrites it in admission order: a deciding commit
@@ -88,5 +90,24 @@ struct MeleeTick {
                                   std::uint8_t current_slot, TickPoint now,
                                   AuthoredActions& authored, std::int32_t* late_energy_spent,
                                   std::int32_t* energy);
+
+/// \brief The melee after this tick's shots and throws: a raised buckler falls when its wielder
+///   fires or throws.
+/// \detail Returns `melee` unchanged unless all three hold: `melee_weapon == k_buckler`,
+///   `melee.deployed`, and `shot_or_throw`. Then the result has `deployed == false` and
+///   `cooldown == max(melee.cooldown, meleeCooldown(k_buckler))` (melee_table.hpp); every other
+///   field (`deployed_at`, `swing`, `swing_yaw`, `swing_pitch`, `swings`, `commits`,
+///   `locks_weapons`) is `melee`'s. A buckler that is not deployed, the speed lance, every swung
+///   weapon and `shot_or_throw == false` leave `melee` as it is, cooldown included.
+///   step() passes `melee_weapon = prev.spawn.loadout.weapons[k_melee]` and `shot_or_throw` as
+///   follows: `takeFire` fired a round this tick (`fired_weapon != k_none`: any slot, the
+///   arm-weapon slot included, late or in time), OR `takeArm` released an arm item (`releases`: a
+///   grenade, mine, turret or flag leaves the hand), OR cast the grapple (`launches_grapple`). The
+///   cooldown counts from the tick step() applies the shot, also for a late one. Since a deploy
+///   needs a fresh press once the decayed cooldown is at or below 0 (`takeMelee`), a buckler
+///   dropped on tick `T` can be raised by a press on tick `T + meleeCooldown(k_buckler) /
+///   k_physics_tick` at the earliest; a held key never raises it again. Pure.
+[[nodiscard]] MeleeTick bucklerAfterShot(MeleeTick const& melee, weapon::WeaponType melee_weapon,
+                                         bool shot_or_throw);
 
 }  // namespace unbound

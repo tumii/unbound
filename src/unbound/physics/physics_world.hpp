@@ -170,7 +170,10 @@ struct AgentStep {
 ///   (hand_weapons.hpp); melee: `takeMelee` (melee_step.hpp). Buckler: after the melee phase,
 ///   while the melee slot's `k_buckler` is deployed with `deployed_at` set, the passive drain
 ///   `bucklerDrainSince(e) - bucklerDrainSince(e - k_physics_tick)` (game/buckler.hpp,
-///   `e = now - deployed_at`) leaves the pool, floored at 0 (0 on the commit tick). After the step,
+///   `e = now - deployed_at`) leaves the pool, floored at 0 (0 on the commit tick). After
+///   `takeFire` and `takeArm`, `bucklerAfterShot` (melee_step.hpp) retracts a deployed buckler on a
+///   tick a round is fired or an arm item released or the grapple cast, and restarts the melee
+///   cooldown at `meleeCooldown(k_buckler)`; the drain of that tick is still paid. After the step,
 ///   a buckler that is up (`bucklerUp`, kinematics/buckler.hpp) retracts (`deployed` false,
 ///   `deployed_at` kept) when the pool is 0 or `leftHandReloading(out, now)`. Energy and
 ///   shield: `stepEnergy`, `stepShield`, `overchargeAfter` (vitals_step.hpp). Arm and grapple:
