@@ -1,0 +1,52 @@
+Next: D4, O3
+
+# Buckler feedback series
+
+Plans: `PLAN-buckler-block-event` and `PLAN-buckler-shot-drop` (both Pair normal, run in parallel, disjoint files in `physics`), then `PLAN-melee-toggle` (Pair low).
+
+## Decisions (D)
+
+- D1. No art critic for any of the three: block-event changes nothing on screen, shot-drop is a sim rule with no render change, melee-toggle is an input option. Their visible checks are the playtest steps.
+- D2. Shot-drop's tester round (commit proof in the same-tick and smoke tests, inline comments removed) was judged from the diff by the orchestrator, without a second reviewer run.
+- D3. Block-event's criterion "an own disc blast at the feet while looking down gives a `BucklerBlockEvent`" can no longer be reached by firing, since shot-drop (merged first) drops the buckler on the wielder's own shot. The tester covers own-splash attribution at the emitter level instead. P-WPN-69's disc-jump-under-the-buckler line was deleted for the same reason.
+
+## Open points (O)
+
+- O1. Block-event is the first of three block-feedback plans; the next two (PLAN-buckler-block-feedback: dome flash, attacker marker, block sounds; PLAN-buckler-block-net: reliable event and `HitConfirmData::blocked` for joiners) are to be planned from its API. Their outline is in the deleted plan's "Out of scope / follow-ups" (`git show 20ebf43^2:docs/plans/PLAN-buckler-block-event.md`).
+- O2. The `KeyMapper` class Doxygen in `src/unbound/input/keymap.hpp` reads run-on after the formatter reflowed the toggle rule (item (1) starts mid-line, one verbless sentence). Content is complete; a hand tidy is optional, not filed.
+
+## Plans
+
+### PLAN-buckler-shot-drop
+
+Every round fired, arm release or grapple cast drops a raised buckler and restarts its 700 ms melee cooldown. One coder pass, one tester pass and one tester fix round from the review (verdict mergeable); the coder also rewrote the pistol reload-retract test, which the plan did not name. The tester's throw-sequence contract gap in `arm_step.hpp` is pre-existing and filed as ISSUE 26-11-09-08.
+
+MERGED 40aecfc (644 unit + 2 smoke).
+- touched: STATUS weapons bullet (buckler); PLAYTEST P-WPN-68 rewritten, P-WPN-69 disc-jump line deleted, P-WPN-72 added; issue 26-11-07-02 reduced to item (b), renamed, code link retitled.
+- unchanged: KEYS (no binding), MAP (no new header), journals (none).
+- plan file deleted; worktree and branch removed at series end.
+
+### PLAN-buckler-block-event
+
+Every damage instance a raised buckler absorbs now raises a `BucklerBlockEvent` and stamps the wielder's presentation; nothing consumes it yet. One coder pass and one tester pass; review round 1 had no code defect but sent five test items to the tester (two-event disc order, own splash at emitter level per D3, every suit, positive controls, full determinism check) and one shadowed name to the coder; the re-review found the 500/496 blast gap to be the reference run's shield clamp, not the emitter, and the false test comment was corrected.
+
+MERGED 20ebf43 (645 unit + 2 smoke).
+- touched: STATUS weapons bullet (buckler; also trimmed to stay under the 45 KB cap).
+- unchanged: PLAYTEST (nothing visible), KEYS (no binding), MAP (no new header), issues (none filed or closed), journals (none).
+- plan file deleted (follow-ups in O1); worktree and branch removed at series end.
+
+### PLAN-melee-toggle
+
+Input setting `melee_deploy_toggle` (default off): the melee key toggles the buckler and speed lance, and the latch clears when the sim drops the weapon. One coder_low pass, one tester pass, review mergeable with one Doxygen nit (O2); no fix round. The reviewer confirmed that the setting reaches the mapper at runtime through the shell, which the tester had doubted.
+
+MERGED 96b508e (645 unit + 2 smoke).
+- touched: KEYS melee row; PLAYTEST P-CFG-38 added.
+- unchanged: STATUS (input toggles live in KEYS), MAP (no new header), issues (none), journals (none).
+- plan file deleted; worktree and branch removed at series end.
+
+## Points of attention
+
+- A plan's criterion can be overtaken by a sibling plan in the same series: block-event's own-splash scenario became unreachable once shot-drop merged (D3). The planner could cross-check sibling plans' criteria when writing a series meant to run in parallel.
+- Testers miss criteria that sit in "Acceptance criteria" but not in the "Test contract" list (block-event's two-event disc, own splash, every suit); the reviewer caught all three. Briefing the tester with both sections as the must-write list would save a round.
+- `FrameInputs::keymap_settings` versus `ControlsContext::keymap_settings` misled the tester; both are real, the shell copies one into the other.
+- STATUS sat at its 45 KB cap before the series; every new behaviour now needs an equal trim elsewhere.
