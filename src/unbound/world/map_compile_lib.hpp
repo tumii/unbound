@@ -100,18 +100,36 @@ struct ObjectivePlacement {
     bool ground_relative = false;  // z_mm is an offset from terrain at (x, y), like a structure's
 };
 
+/// \brief Default of `skybox.sun.diameter_deg`: the sun's apparent diameter from Earth.
+inline constexpr double k_default_sun_diameter_deg = 0.53;
+
+/// \brief The manifest's `skybox.sun` object, in the authored map's frame.
+/// \detail `parseManifest` requires `azimuth_deg` (any finite number) and `elevation_deg` in
+///   [0, 90]; `diameter_deg` is optional, in (0, 10], default `k_default_sun_diameter_deg`. A
+///   missing required key, a key other than these three, a non-number or a value outside its
+///   range throws std::runtime_error. `serializeManifest` writes `azimuth_deg` and
+///   `elevation_deg` always and `diameter_deg` only when it differs from the default, so
+///   `parseManifest(serializeManifest(spec))` keeps all three.
+struct SkySunSource {
+    double azimuth_deg = 0.0;
+    double elevation_deg = 0.0;
+    double diameter_deg = k_default_sun_diameter_deg;
+};
+
 /// \brief The manifest's `skybox` object: the equirectangular source image, its bake parameters
 ///   and whether the star field is drawn over it.
 /// \detail `stars` is the key `skybox.stars`: absent means true; a value that is not a JSON bool
 ///   makes `parseManifest` throw. `serializeManifest` writes `"stars": false` when it is false and
 ///   no `stars` key when it is true, so `parseManifest(serializeManifest(spec))` keeps it.
 ///   `bakeMap` copies it to `GameMap::skybox.stars`; a spec without a skybox bakes
-///   `skybox.stars == true`.
+///   `skybox.stars == true`. `sun` is the optional key `skybox.sun` (absent = no sun), see
+///   `SkySunSource`.
 struct SkyboxSource {
     std::string equirect_path;  // resolved relative to the manifest's directory
     std::uint32_t face_size = 512;
     double yaw_deg = 0.0;
     bool stars = true;
+    std::optional<SkySunSource> sun;
 };
 
 /// \brief A parsed manifest: geometry and per-layer decode parameters, no
@@ -174,9 +192,9 @@ struct LayerImage {
 /// message; height, distance and position are checked by bakeMap. A top-level "skybox" object
 /// (optional; absent leaves `spec.skybox` empty) is read as
 /// `{ "equirect": <path>, "face_size": <int, default 512>,
-/// "yaw_deg": <number, default 0>, "stars": <bool, default true> }`; a missing "equirect", a
-/// "face_size" that is not a power of two in [64, 2048], a "stars" that is not a bool, or an
-/// unknown key fails.
+/// "yaw_deg": <number, default 0>, "stars": <bool, default true>, "sun": <optional object> }`; a
+/// missing "equirect", a "face_size" that is not a power of two in [64, 2048], a "stars" that is
+/// not a bool, a "sun" that breaks `SkySunSource`'s rules, or an unknown key fails.
 /// Each layer object may carry `fill_color`, `grid_color`, `height_line_color`: an array of
 /// exactly four numbers, each in [0, 1] (`layer.<key>: expected [r, g, b, a] in [0, 1]`
 /// otherwise); a missing key keeps LayerStyle's default. The top level may carry `flip_x`
@@ -364,6 +382,14 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   layer 0's dimensions (bakeMap guarantees it; violated -> std::invalid_argument).
 [[nodiscard]] GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns);
 
+/// \brief The azimuth of a horizontal direction after the map's bake-time orientation.
+/// \pre `quarter_turns` in [0, 3]; `azimuth_rad` finite.
+/// \detail The flip comes first and mirrors x (azimuth a becomes pi - a), then each quarter turn
+///   adds pi / 2 (counter-clockwise seen from +z). The result is wrapped into [-pi, pi]. With no
+///   flip and no turn it returns the input wrapped. A sign's yaw and a sun's azimuth both go
+///   through this function.
+[[nodiscard]] double orientedAzimuthRad(double azimuth_rad, bool flip_x, int quarter_turns);
+
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (a kind-mask hole becomes a NaN height;
 /// heights are otherwise total on every layer), bakes normals by central
@@ -397,16 +423,19 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// validateSpawnZones the map passes through
 /// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the skybox is then baked
 /// with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with the world
-/// (a flip leaves the sky as authored). Layer styles are copied from spec.layers[i].style.
-/// `map.zones = spec.zones` (copied verbatim -- never mirror-expanded, unlike spawn zones), then
-/// validated (`validateZones`): `owner` in [0, k_max_teams] (else "bake: zone N names team M,
-/// outside [0, k_max_teams]"), a well-formed footprint reaching the map (validatePlanShape), its
-/// anchor inside its own footprint (else "bake: zone N has its anchor outside its own footprint"),
-/// a name unique among `spec.zones` (else "bake: zone N duplicates the name \"...\""), and a set
-/// z_span with min < max (else "bake: zone N z_span_mm needs min < max"; spawn zones likewise,
-/// "bake: spawn_zone N z_span_mm needs min < max", checked in validateSpawnZones; a mirrored
-/// spawn-zone copy keeps its span). Each
-/// spawn zone's `zone_index` is then checked against `map.zones.size()` (unlinked
+/// (a flip leaves the sky as authored). With `spec.skybox->sun`, the baked
+/// `GameMap::skybox.sun` holds `orientedAzimuthRad(azimuth, spec.flip_x,
+/// spec.rotate_quarter_turns)`, the elevation and the diameter, all in radians; `skybox.yaw_deg`
+/// does not move it. Without it, `skybox.sun` is empty. Layer styles are copied from
+/// spec.layers[i].style. `map.zones = spec.zones` (copied verbatim -- never mirror-expanded, unlike
+/// spawn zones), then validated (`validateZones`): `owner` in [0, k_max_teams] (else "bake: zone N
+/// names team M, outside [0, k_max_teams]"), a well-formed footprint reaching the map
+/// (validatePlanShape), its anchor inside its own footprint (else "bake: zone N has its anchor
+/// outside its own footprint"), a name unique among `spec.zones` (else "bake: zone N duplicates the
+/// name \"...\""), and a set z_span with min < max (else "bake: zone N z_span_mm needs min < max";
+/// spawn zones likewise, "bake: spawn_zone N z_span_mm needs min < max", checked in
+/// validateSpawnZones; a mirrored spawn-zone copy keeps its span). Each spawn zone's `zone_index`
+/// is then checked against `map.zones.size()` (unlinked
 /// (`k_spawn_zone_unlinked`) always passes; else "bake: spawn_zone N links zone M, but the map
 /// declares K zones" when out of range) alongside its existing team/footprint/anchor checks.
 /// `spec.play_bounds`/`spec.bounds_style` are copied onto the map (bounds_style verbatim); when
