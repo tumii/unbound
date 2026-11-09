@@ -1387,6 +1387,10 @@ Build first: `bazel build //...`.
   - Towers at 20 m square: the tunnel walls are about 3 m thick; nothing shows through; the shaft drop still lands on the flag.
   - Wall-run lines: chain the 5 side walls across the canyon and the 7-wall ways from each roof (as P-MAP-21 and P-MAP-22). Report whether the first side wall, 6 m from the pipe end, is reachable at pipe-exit speed.
   - Lower floor (as P-MAP-23): the U and L corners ride as before; the shorter straights still give room to build speed; the 18 m cave is never hit from a pipe rim.
+- P-MAP-41 Editor keeps a bounded layer (`./run_map_editor`, any three-layer map such as `testbed`):
+  - Select layer 1: a "bounded" checkbox shows; on layers 0 and 2 it does not. Tick it, add a solid `layer_gap` region with base layer 1, save, and open the saved manifest: layer 1 has `"bounded": true`. Reload the bundle in the editor: the box is still ticked. Untick, save: the key is gone.
+  - "Add layer above" twice on that map: neither new layer is bounded.
+  - Wrong: the key missing after a save, the checkbox on an even layer, a new layer inheriting the flag.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
