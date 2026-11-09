@@ -94,6 +94,7 @@ void pushCellDiagonalTriangles(std::array<std::uint32_t, 4> const& idx,
 
 /// \brief One void, layer_gap region clipping one layer: its closed boundary loop and that loop's
 ///   axis-aligned plan bounds. The region carves a hole in both slab faces it connects.
+// ISSUE 26-11-09-10 Terrain clip: Doxygen and test leftovers
 struct LayerClip {
     Region const* region = nullptr;
     std::vector<BoundaryLoopVertex> loop;  // closed (front == back); empty if unresolvable
