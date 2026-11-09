@@ -15,7 +15,9 @@
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/controls.hpp"
 
@@ -39,6 +41,7 @@ using unbound::tools::SceneColor;
 using unbound::tools::SceneDeathPrompt;
 using unbound::tools::SceneDebugTab;
 using unbound::tools::SceneFunnelStage;
+using unbound::tools::SceneMatchBanner;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
@@ -2155,6 +2158,197 @@ TEST(ParseSceneArgsTest, MeleeHoldNeedsADuration) {
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("melee_hold needs a duration"), std::string::npos)
         << std::get<std::string>(result);
+}
+
+// -- match staging flags ------------------------------------------------
+
+std::variant<SceneScript, std::string> matchParse(std::vector<std::string> const& extra) {
+    std::vector<std::string_view> args{"--out", "/tmp/s"};
+    for (std::string const& arg : extra) args.emplace_back(arg);
+    return parseSceneArgs(args);
+}
+
+SceneScript matchParsed(std::vector<std::string> const& extra) {
+    auto const result = matchParse(extra);
+    if (auto const* error = std::get_if<std::string>(&result)) {
+        ADD_FAILURE() << *error;
+        return SceneScript{};
+    }
+    return std::get<SceneScript>(result);
+}
+
+std::string matchError(std::vector<std::string> const& extra) {
+    auto const result = matchParse(extra);
+    if (!std::holds_alternative<std::string>(result)) {
+        ADD_FAILURE() << "parsed, expected an error";
+        return {};
+    }
+    return std::get<std::string>(result);
+}
+
+TEST(ParseSceneArgsMatchTest, PlainMatchKeepsTheDefaults) {
+    SceneScript const script = matchParsed({"--match"});
+    EXPECT_TRUE(script.match);
+    EXPECT_EQ(script.match_mode, unbound::ModeKind::k_tdm);
+    EXPECT_EQ(script.match_phase, unbound::MatchPhase::k_live);
+    EXPECT_FALSE(script.match_banner.has_value());
+    EXPECT_FALSE(script.name.has_value());
+    ASSERT_FALSE(script.agents.empty());
+    EXPECT_FALSE(script.agents[0].name.has_value());
+}
+
+TEST(ParseSceneArgsMatchTest, EveryModeNameIsAccepted) {
+    for (unbound::ModeKind const mode : unbound::k_all_mode_kinds) {
+        std::string const name(unbound::modeName(mode));
+        SCOPED_TRACE(name);
+        EXPECT_EQ(matchParsed({"--match", "--match-mode", name}).match_mode, mode);
+    }
+}
+
+TEST(ParseSceneArgsMatchTest, AnUnknownOrMiscasedModeIsAnError) {
+    EXPECT_EQ(matchError({"--match", "--match-mode", "arena"}), "unknown --match-mode 'arena'");
+    EXPECT_EQ(matchError({"--match", "--match-mode", "Shootout"}),
+              "unknown --match-mode 'Shootout'");
+}
+
+TEST(ParseSceneArgsMatchTest, EveryPhaseIsAccepted) {
+    EXPECT_EQ(matchParsed({"--match", "--match-phase", "warmup"}).match_phase,
+              unbound::MatchPhase::k_warmup);
+    EXPECT_EQ(matchParsed({"--match", "--match-phase", "live"}).match_phase,
+              unbound::MatchPhase::k_live);
+    EXPECT_EQ(matchParsed({"--match", "--match-phase", "intermission"}).match_phase,
+              unbound::MatchPhase::k_intermission);
+}
+
+TEST(ParseSceneArgsMatchTest, AnUnknownPhaseIsAnError) {
+    EXPECT_EQ(matchError({"--match", "--match-phase", "overtime"}),
+              "unknown --match-phase 'overtime'");
+}
+
+TEST(ParseSceneArgsMatchTest, EveryBannerTokenIsAccepted) {
+    std::vector<std::pair<std::string, SceneMatchBanner>> const tokens = {
+        {"round_start", SceneMatchBanner::k_round_start},
+        {"round_won", SceneMatchBanner::k_round_won},
+        {"round_lost", SceneMatchBanner::k_round_lost},
+        {"round_draw", SceneMatchBanner::k_round_draw},
+        {"match_won", SceneMatchBanner::k_match_won},
+        {"match_lost", SceneMatchBanner::k_match_lost},
+        {"up_next", SceneMatchBanner::k_up_next},
+        {"eliminated", SceneMatchBanner::k_eliminated},
+        {"opponent_down", SceneMatchBanner::k_opponent_down},
+        {"overtime", SceneMatchBanner::k_overtime},
+        {"go", SceneMatchBanner::k_go},
+    };
+    for (auto const& [token, banner] : tokens) {
+        SCOPED_TRACE(token);
+        EXPECT_EQ(matchParsed({"--match", "--match-banner", token}).match_banner, banner);
+    }
+}
+
+TEST(ParseSceneArgsMatchTest, AnUnknownBannerIsAnError) {
+    EXPECT_EQ(matchError({"--match", "--match-banner", "k_go"}), "unknown --match-banner 'k_go'");
+}
+
+TEST(ParseSceneArgsMatchTest, EachMatchFlagNeedsMatch) {
+    EXPECT_EQ(matchError({"--match-mode", "shootout"}), "--match-mode needs --match");
+    EXPECT_EQ(matchError({"--match-phase", "warmup"}), "--match-phase needs --match");
+    EXPECT_EQ(matchError({"--match-banner", "go"}), "--match-banner needs --match");
+}
+
+TEST(ParseSceneArgsMatchTest, NeedsMatchFiresEvenForTheDefaultValue) {
+    EXPECT_EQ(matchError({"--match-mode", "tdm"}), "--match-mode needs --match");
+    EXPECT_EQ(matchError({"--match-phase", "live"}), "--match-phase needs --match");
+}
+
+TEST(ParseSceneArgsMatchTest, NeedsChecksRunModeThenPhaseThenBanner) {
+    EXPECT_EQ(matchError({"--match-banner", "go", "--match-phase", "live", "--match-mode", "duel"}),
+              "--match-mode needs --match");
+    EXPECT_EQ(matchError({"--match-banner", "go", "--match-phase", "live"}),
+              "--match-phase needs --match");
+}
+
+TEST(ParseSceneArgsMatchTest, MatchGivenLastIsAccepted) {
+    SceneScript const script =
+        matchParsed({"--match-mode", "shootout", "--match-phase", "intermission", "--match-banner",
+                     "round_won", "--match"});
+    EXPECT_EQ(script.match_mode, unbound::ModeKind::k_shootout);
+    EXPECT_EQ(script.match_phase, unbound::MatchPhase::k_intermission);
+    EXPECT_EQ(script.match_banner, SceneMatchBanner::k_round_won);
+}
+
+TEST(ParseSceneArgsMatchTest, RepeatedFlagsLastWins) {
+    SceneScript const script =
+        matchParsed({"--match", "--match-mode", "duel", "--match-mode", "ctf", "--match-phase",
+                     "warmup", "--match-phase", "intermission", "--match-banner", "go",
+                     "--match-banner", "overtime", "--name", "first", "--name", "second"});
+    EXPECT_EQ(script.match_mode, unbound::ModeKind::k_ctf);
+    EXPECT_EQ(script.match_phase, unbound::MatchPhase::k_intermission);
+    EXPECT_EQ(script.match_banner, SceneMatchBanner::k_overtime);
+    EXPECT_EQ(script.name, "second");
+    ASSERT_FALSE(script.agents.empty());
+    EXPECT_EQ(script.agents[0].name, "second");
+}
+
+// -- names --------------------------------------------------------------
+
+TEST(ParseSceneArgsNameTest, NameOfOneAndOfTheMaximumBytesIsKept) {
+    std::string const longest(unbound::tools::k_scene_name_max_bytes, 'n');
+    for (std::string const& name : {std::string("x"), longest}) {
+        SceneScript const script = matchParsed({"--name", name});
+        EXPECT_EQ(script.name, name);
+        ASSERT_FALSE(script.agents.empty());
+        EXPECT_EQ(script.agents[0].name, name);
+    }
+}
+
+TEST(ParseSceneArgsNameTest, NameTooLongOrEmptyIsAnError) {
+    std::string const too_long(unbound::tools::k_scene_name_max_bytes + 1, 'n');
+    EXPECT_EQ(matchError({"--name", too_long}), "invalid --name '" + too_long + "'");
+    EXPECT_EQ(matchError({"--name", ""}), "invalid --name ''");
+}
+
+TEST(ParseSceneArgsNameTest, NameLengthIsCountedInBytes) {
+    std::string const two_byte = "\xC3\xA9";  // U+00E9, two UTF-8 bytes
+    std::string fits;
+    while (fits.size() + two_byte.size() <= unbound::tools::k_scene_name_max_bytes) {
+        fits += two_byte;
+    }
+    EXPECT_EQ(matchParsed({"--name", fits}).name, fits);
+    std::string const over = fits + two_byte;
+    EXPECT_EQ(matchError({"--name", over}), "invalid --name '" + over + "'");
+}
+
+TEST(ParseSceneArgsNameTest, NameWithSpacesIsKeptAsGiven) {
+    EXPECT_EQ(matchParsed({"--name", "  two  words "}).name, "  two  words ");
+}
+
+TEST(ParseSceneArgsNameTest, AgentNameOfOneAndOfTheMaximumBytesIsKept) {
+    std::string const longest(unbound::tools::k_scene_name_max_bytes, 'a');
+    for (std::string const& name : {std::string("y"), longest}) {
+        SceneScript const script = matchParsed({"--agent", "team=2,name=" + name});
+        ASSERT_EQ(script.agents.size(), 2u);
+        EXPECT_EQ(script.agents[1].name, name);
+    }
+}
+
+TEST(ParseSceneArgsNameTest, AgentNameTooLongOrEmptyIsAnError) {
+    std::string const too_long(unbound::tools::k_scene_name_max_bytes + 1, 'a');
+    EXPECT_EQ(matchError({"--agent", "name=" + too_long}),
+              "--agent: invalid name '" + too_long + "'");
+    EXPECT_EQ(matchError({"--agent", "name="}), "--agent: invalid name ''");
+}
+
+TEST(ParseSceneArgsNameTest, AgentNameWithSpacesIsKeptAsGiven) {
+    SceneScript const script = matchParsed({"--agent", "name=Ann Bee,team=1"});
+    ASSERT_EQ(script.agents.size(), 2u);
+    EXPECT_EQ(script.agents[1].name, "Ann Bee");
+}
+
+TEST(ParseSceneArgsNameTest, WithoutNameKeysNoAgentIsNamed) {
+    SceneScript const script = matchParsed({"--agent", "team=2"});
+    ASSERT_EQ(script.agents.size(), 2u);
+    EXPECT_FALSE(script.agents[0].name.has_value());
+    EXPECT_FALSE(script.agents[1].name.has_value());
 }
 
 }  // namespace

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -13,7 +14,9 @@
 #include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
 
@@ -27,6 +30,29 @@ namespace unbound::tools {
 
 /// \brief Milliseconds per sim tick: the one definition the scene tools share.
 inline constexpr std::int64_t k_scene_tick_ms = k_physics_tick_ns / 1'000'000;
+
+/// \brief Longest `--name` / `--agent name=` in bytes: the value of the wire's
+///   k_max_player_name_bytes (net/messages.hpp), which the viewer cannot include.
+inline constexpr std::size_t k_scene_name_max_bytes = 32;
+
+/// \brief `--match-banner <token>`: the one match event `--match` stages, as the ego sees it.
+/// \detail Tokens are the enumerator names without `k_` (`round_start`, `round_won`,
+///   `round_lost`, `round_draw`, `match_won`, `match_lost`, `up_next`, `eliminated`,
+///   `opponent_down`, `overtime`, `go`); any other value is the parse error
+///   `"unknown --match-banner '<v>'"`. The event of each token: `sceneMatchEvent`.
+enum class SceneMatchBanner {
+    k_round_start,
+    k_round_won,
+    k_round_lost,
+    k_round_draw,
+    k_match_won,
+    k_match_lost,
+    k_up_next,
+    k_eliminated,
+    k_opponent_down,
+    k_overtime,
+    k_go,
+};
 
 /// \brief Which renderer `--backend 2d|3d` boots. Any other value is the parse error
 ///   `"unknown --backend '<v>'"`. Default 3D.
@@ -254,6 +280,10 @@ struct SceneAgentSpec {
     ///   colour. Unset = the bot default tint for that role. For `agents[0]` (the ego) it is always
     ///   set, from `SceneScript::effect_color`.
     std::optional<SceneColor> effect_color;
+    /// `name=<text>`: the agent's display name, 1..k_scene_name_max_bytes bytes, else
+    ///   `"--agent: invalid name '<v>'"`; kept as given, spaces included (a `,` ends the pair).
+    ///   nullopt: `botDisplayName` of its suit. For `agents[0]` it is `SceneScript::name`.
+    std::optional<std::string> name;
 };
 
 /// \brief A fully parsed scene_viewer invocation: the scene to build (map/suit/loadout/camera/
@@ -417,20 +447,37 @@ struct SceneScript {
     /// and would-be CAPTURE markers are suppressed only because the ego itself is the holder
     /// (flagHighlights' own "not held by the viewer" clause).
     int ego_team = 1;
-    /// `--match`: scene_viewer.cpp fills a scripted `MatchHudView` for the `score` HUD element --
-    /// two team scores (1, 0), phase "live" with 4:20 remaining, and (with `--flags`) the team-2
-    /// flag shown carried by "guy" -- off by default (`HudState::match` stays null, so `score`
-    /// draws nothing). Also fills `HudStateInput::announcements` with three scripted feed lines at
-    /// alphas 1.0/0.6/0.2, seen by a team-1 viewer, "flag" always team-2-tinted and "guy" its own
-    /// team-1-coloured segment: "the flag was taken by guy" (k_good), "the flag was returned"
-    /// (k_bad, no name), "the flag was captured by guy" (k_good) -- a team-1 player capturing team
-    /// 2's flag. And `HudStateInput::event_log` with four scripted lines at alphas
+    /// `--match`: scene_viewer.cpp stages `sceneMatchView` (scene_fixtures.hpp: `match_mode`,
+    /// `match_phase`, shootout lines from the scene's agents, the `match_banner` event) and derives
+    /// its `MatchHudView` with `app::matchHudViewFrom`, the game's own derivation, for the `score`
+    /// HUD element, the match strip, the banner and the Tab board's mode; with `--flags` a carried
+    /// flag reads its carrier's scene name. Off by default (`HudState::match` stays null, so
+    /// `score` draws nothing). Also fills `HudStateInput::announcements` with three scripted feed
+    /// lines at alphas 1.0/0.6/0.2, seen by a team-1 viewer, "flag" always team-2-tinted and "guy"
+    /// its own team-1-coloured segment: "the flag was taken by guy" (k_good), "the flag was
+    /// returned" (k_bad, no name), "the flag was captured by guy" (k_good) -- a team-1 player
+    /// capturing team 2's flag. And `HudStateInput::event_log` with four scripted lines at alphas
     /// 1.0/0.75/0.5/0.25, one per ui/event_log.hpp text shape: "guy killed bot_medium with disc"
     /// (k_neutral, "guy" team 1 / "bot_medium" team 2, each its own coloured segment), "bot_medium
     /// k-ed out" (k_bad), "guy grabbed the flag with 143 km/h" ("flag" tinted) (k_good), "bot_light
     /// joined <k_team_names[2]>" (k_neutral, "bot_light" team 2) -- so `--hud default --match`
     /// shows player-coloured names in both feeds at once.
     bool match = false;
+    /// `--match-mode <mode>`: the staged match's mode, a `modeName` (`modeKindFromName`); any
+    ///   other value is `"unknown --match-mode '<v>'"`. Needs `--match`, else
+    ///   `"--match-mode needs --match"`. Repeated: the last wins. Default k_tdm.
+    ModeKind match_mode = ModeKind::k_tdm;
+    /// `--match-phase warmup|live|intermission`; any other value is
+    ///   `"unknown --match-phase '<v>'"`. Needs `--match`, else `"--match-phase needs --match"`.
+    ///   Repeated: the last wins. Default k_live.
+    MatchPhase match_phase = MatchPhase::k_live;
+    /// `--match-banner <token>`: see SceneMatchBanner. Needs `--match`, else
+    ///   `"--match-banner needs --match"`. Repeated: the last wins. nullopt: no event.
+    std::optional<SceneMatchBanner> match_banner;
+    /// `--name <text>`: the ego's display name, 1..k_scene_name_max_bytes bytes, else
+    ///   `"invalid --name '<v>'"`; kept as given, spaces included. Copied into `agents[0].name`.
+    ///   Repeated: the last wins.
+    std::optional<std::string> name;
     /// `--flag-dropped`: with `--flags`, seeds a THIRD flag -- team 1, `k_dropped`, 6m ahead and
     /// 2.5m to the left of the spawn (mirroring the team-2 home flag's own ahead-right offset),
     /// `return_remaining_ns` = 42s -- so the `score` element's own team-1 column reads "dropped" /
@@ -562,15 +609,17 @@ struct SceneScript {
 ///   including `--agent <k=v>[,<k=v>...]` (repeatable; the i-th occurrence becomes `agents[i]`, i
 ///   >= 1 -- keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v`
 ///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>`
-///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/`slot`/ `body`/`effect`, all optional, see
-///   `SceneAgentSpec`), `--camera free` with `--camera-at`,
+///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/`slot`/ `body`/`effect`/`name`, all optional,
+///   see `SceneAgentSpec`), `--camera free` with `--camera-at`,
 ///   `--look-at`, `--camera-frame` and `--camera-agent`, `--body-color`, `--effect-color` (see
 ///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>[,<z_mm>]`
 ///   (`agents[0]`'s x/y and, with a third value, its exact feet z as `--agent z=`, which wins over
 ///   `--spawn`; two or three finite numbers, else `"invalid --spawn-xy '<v>'"`), `--slot`,
 ///   `--structure`, `--backend`, `--scoreboard`, `--connect-seconds`, `--menu-advanced`,
 ///   `--funnel-stage`, `--funnel-hover`, `--debug-tab`, `--profile-fixture`, `--death-prompt`,
-///   `--death-prompt-blink`,
+///   `--death-prompt-blink`, `--name`, `--match-mode`, `--match-phase`, `--match-banner` (the three
+///   match flags each need `--match`, checked after the whole argv in the order mode, phase,
+///   banner, so flag order does not matter),
 ///   `--killcam-label` (see the `SceneScript` fields), the `aim_point` action (see
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
@@ -585,7 +634,8 @@ struct SceneScript {
 ///   `agents[0]`) and the `aim_at:<i>` action. On success, `shots_ms` comes back sorted ascending
 ///   and deduplicated, `agents[0]` is always present (built from
 ///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade <chassis>:<payload>`/`--ego-team`/
-///   `--spawn-xy`/`--spawn`), and every field `args` did not set keeps `SceneScript`'s own default.
+///   `--spawn-xy`/`--spawn`/`--name`), and every field `args` did not set keeps `SceneScript`'s own
+///   default.
 ///   `--suit <v>` and `--agent suit=<v>` accept exactly a `suit::name` value (case-sensitive, via
 ///   `suit::suitFromName`: `light`/`medium`/`heavy`); any other value, e.g. `Heavy`, fails with
 ///   `"unknown --suit '<v>'"` or `"--agent: unknown suit

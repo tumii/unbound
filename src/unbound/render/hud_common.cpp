@@ -447,6 +447,7 @@ namespace {
 /// \brief The top-centre "Match" strip window: the slice-wars front label and the spectator
 ///   queue line and, in a shootout intermission, the "next round" rows, auto-sized under the
 ///   `score` element.
+// ISSUE 26-11-10-01 Match HUD: long names and banners overlap or truncate
 void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Top CENTRE, below the default `score` HUD element (which draws the team scores/phase clock):
     // the top-left corner belongs to the fps/ping readout and the chat stack under it, the
