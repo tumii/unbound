@@ -118,6 +118,7 @@ void main() {
     float grid_mask = max(grid_x, grid_y);
     lit = mix(lit, u.grid_color.rgb, grid_mask * u.grid_color.a);
 
+    // ISSUE 26-11-09-05 Height lines flood a flat surface that lies exactly on a contour level
     float contour_mask =
         lineMask(v_world_pos.z, k_contour_spacing_mm, k_contour_line_width_px);
     lit = mix(lit, u.height_line_color.rgb, contour_mask * u.height_line_color.a);
