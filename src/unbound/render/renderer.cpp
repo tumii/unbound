@@ -21,6 +21,7 @@
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
+#include "src/unbound/render/buckler_flash.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/melee_trail.hpp"
@@ -1696,21 +1697,34 @@ void drawBucklerShell(SDL_Renderer* renderer, Camera const& camera, Slice const&
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-/// \brief The raised buckler (2D): the dome's half disc (bucklerDomeShell) in `effect_color` at
-///   k_buckler_dome_2d_alpha times its setup share, clipped at the capsule's lowest point (the
-///   feet, the ground line while standing), and the projector's half disc
-///   (bucklerProjectorShell over humanArmPoses' left arm with BodyMotion{}) at
-///   k_buckler_projector_2d_alpha. Nothing while the buckler is not up.
+/// \brief The buckler (2D). With the dome up (bucklerDomeShell `D`): its half disc in
+/// `effect_color`
+///   at `std::lerp(k_buckler_dome_2d_alpha * D.open, k_buckler_flash_dome_2d_alpha,
+///   bucklerFlash(presentation, now))`, clipped at the capsule's lowest point (the feet, the
+///   ground line while standing), then the projector's half disc (bucklerProjectorShell over
+///   humanArmPoses' left arm with BodyMotion{}) at k_buckler_projector_2d_alpha. With the buckler
+///   down and `b = bucklerBreakFlash(presentation, now) > 0`: bucklerFullDomeShell's half disc at
+///   `k_buckler_break_dome_2d_alpha * b`, clipped the same way, without the projector. Otherwise
+///   nothing.
 void drawBuckler(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                  PlayerState const& state, AgentPresentation const& presentation,
                  WeaponAim const& aim, TickPoint now, SDL_FColor const& effect_color) {
+    double const feet_z_mm = state.live.body.position.z.numerical_value_in(mm);
     std::optional<BucklerShell> const dome = bucklerDomeShell(state, now);
-    if (!dome.has_value()) return;
     SDL_FColor dome_color = effect_color;
-    dome_color.a =
-        static_cast<float>(static_cast<double>(render::k_buckler_dome_2d_alpha) * dome->open);
-    drawBucklerShell(renderer, camera, slice, *dome, dome_color,
-                     state.live.body.position.z.numerical_value_in(mm));
+    if (!dome.has_value()) {
+        float const broken = render::bucklerBreakFlash(presentation, now);
+        if (broken <= 0.0F) return;
+        dome_color.a = render::k_buckler_break_dome_2d_alpha * broken;
+        drawBucklerShell(renderer, camera, slice, bucklerFullDomeShell(state), dome_color,
+                         feet_z_mm);
+        return;
+    }
+    dome_color.a = static_cast<float>(
+        std::lerp(static_cast<double>(render::k_buckler_dome_2d_alpha) * dome->open,
+                  static_cast<double>(render::k_buckler_flash_dome_2d_alpha),
+                  static_cast<double>(render::bucklerFlash(presentation, now))));
+    drawBucklerShell(renderer, camera, slice, *dome, dome_color, feet_z_mm);
     std::optional<BucklerShell> const projector = bucklerProjectorShell(
         state, humanArmPoses(state, aim, now, BodyMotion{}, presentation).left, now);
     if (!projector.has_value()) return;
