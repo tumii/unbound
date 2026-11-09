@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <random>
@@ -13,6 +14,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/terrain_square.hpp"
 
 namespace unbound {
 namespace {
@@ -1087,29 +1089,56 @@ TEST(RegionBoundaryLoopTest, CircleLoopCloses) {
     EXPECT_EQ(loop.front().y_mm, loop.back().y_mm);
 }
 
-// Halving the arc length should roughly double the vertex count -- curvature
-// tessellation is resolution-independent, not tied to the grid.
+// A k_z_span loop is never resampled, so a circle's loop is exactly its base tessellation:
+// max(3, ceil(2*pi*radius / arc_length_mm)) points plus the closing repeat, and halving the arc
+// length roughly doubles it -- curvature tessellation is resolution-independent, not tied to the
+// grid.
+std::size_t circleBaseCount(double radius_mm, double arc_length_mm) {
+    return static_cast<std::size_t>(
+        std::max(3.0, std::ceil(2.0 * 3.14159265358979323846 * radius_mm / arc_length_mm)));
+}
+
+Region asZSpan(Region r) {
+    r.extent = RegionExtent::k_z_span;
+    r.z_min_mm = 0.0;
+    r.z_max_mm = 1000.0;
+    return r;
+}
+
 TEST(RegionBoundaryLoopTest, CircleVertexCountScalesWithArcLength) {
     GameMap const map = flatSlabWithShaft();
-    std::vector<BoundaryLoopVertex> const coarse = regionBoundaryLoop(map, map.regions[0], 1000.0);
-    std::vector<BoundaryLoopVertex> const fine = regionBoundaryLoop(map, map.regions[0], 500.0);
+    Region const shaft = asZSpan(map.regions[0]);
+    std::vector<BoundaryLoopVertex> const coarse = regionBoundaryLoop(map, shaft, 1000.0);
+    std::vector<BoundaryLoopVertex> const fine = regionBoundaryLoop(map, shaft, 500.0);
     ASSERT_GE(coarse.size(), 4u);
     ASSERT_GE(fine.size(), 4u);
+    EXPECT_EQ(coarse.size() - 1, circleBaseCount(shaft.radius_mm, 1000.0));
+    EXPECT_EQ(fine.size() - 1, circleBaseCount(shaft.radius_mm, 500.0));
     EXPECT_NEAR(static_cast<double>(fine.size() - 1) / static_cast<double>(coarse.size() - 1), 2.0,
                 0.25);
 }
 
 // A larger radius at the same arc length needs more vertices.
 TEST(RegionBoundaryLoopTest, CircleVertexCountScalesWithRadius) {
-    GameMap map = flatSlabWithShaft();
-    Region small = map.regions[0];
+    GameMap const map = flatSlabWithShaft();
+    Region const small = asZSpan(map.regions[0]);
     Region big = small;
     big.radius_mm = small.radius_mm * 4.0;
     std::vector<BoundaryLoopVertex> const small_loop = regionBoundaryLoop(map, small, 500.0);
     std::vector<BoundaryLoopVertex> const big_loop = regionBoundaryLoop(map, big, 500.0);
     ASSERT_GE(small_loop.size(), 4u);
     ASSERT_GE(big_loop.size(), 4u);
+    EXPECT_EQ(small_loop.size() - 1, circleBaseCount(small.radius_mm, 500.0));
+    EXPECT_EQ(big_loop.size() - 1, circleBaseCount(big.radius_mm, 500.0));
     EXPECT_GT(big_loop.size(), small_loop.size());
+}
+
+TEST(RegionBoundaryLoopTest, TinyCircleStillHasThreeBaseVertices) {
+    GameMap const map = flatSlabWithShaft();
+    Region tiny = asZSpan(map.regions[0]);
+    tiny.radius_mm = 10.0;
+    std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, tiny, 500.0);
+    EXPECT_EQ(loop.size(), 4u);
 }
 
 // The seam property: a wall extruded between a boundary loop vertex's
@@ -1378,6 +1407,426 @@ TEST(RegionBoundaryLoopZeroSpan, SolidIntervalsIgnoreTheRegionWhereItsSpanIsZero
                                 solidIntervals(without, x * mm, y * mm));
         }
     }
+}
+
+// -- regionBoundaryLoop: resampling onto the followed layers' terrain triangles ---------------
+
+constexpr std::uint32_t k_rs_n = 9;  // 8 x 8 cells
+constexpr double k_rs_cell_mm = 2000.0;
+constexpr double k_rs_half_mm = (k_rs_n - 1) * k_rs_cell_mm / 2.0;
+constexpr double k_rs_arc_mm = 500.0;
+constexpr double k_on_mm = 1e-6;    // "lies on" a line, a segment or a base vertex
+constexpr double k_seam_mm = 1e-3;  // the seam relation's tolerance
+
+double rsLowerMm(double x, double y) {
+    return 3000.0 + 400.0 * std::sin(x / 2300.0) + 300.0 * std::cos(y / 1700.0);
+}
+
+// Undulates independently of the lower layer, so the two split cells on different diagonals.
+double rsUpperMm(double x, double y) {
+    return rsLowerMm(x, y) + 1500.0 + 600.0 * std::sin((x + y) / 3100.0) +
+           350.0 * std::cos(x / 1300.0 - y / 2100.0);
+}
+
+GameMap layerPair(std::function<double(double, double)> const& lower,
+                  std::function<double(double, double)> const& upper) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_rs_n, k_rs_n, k_rs_cell_mm);
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_rs_n, k_rs_n, k_rs_cell_mm, lower));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_rs_n, k_rs_n, k_rs_cell_mm, upper));
+    return map;
+}
+
+GameMap undulatingPair() { return layerPair(rsLowerMm, rsUpperMm); }
+
+GameMap flatPair() {
+    return layerPair([](double, double) { return 0.0; }, [](double, double) { return 1000.0; });
+}
+
+Region polygonRegion(GameMap* map, std::vector<RegionPoint> const& points, RegionExtent extent) {
+    Region r;
+    r.shape = RegionShape::k_polygon;
+    r.sign = RegionSign::k_void;
+    r.extent = extent;
+    r.base_layer = 0;
+    r.z_min_mm = -500.0;
+    r.z_max_mm = 2500.0;
+    r.first_point = static_cast<std::uint32_t>(map->region_points.size());
+    r.point_count = static_cast<std::uint32_t>(points.size());
+    map->region_points.insert(map->region_points.end(), points.begin(), points.end());
+    return r;
+}
+
+// Counter-clockwise, every edge oblique to the grid; one vertex sits on lattice point
+// (-4000, 4000) and one ends exactly on lattice line x = 6000 between two samples.
+std::vector<RegionPoint> obliquePolygon() {
+    return {{-5300.0, -4700.0}, {6000.0, -3900.0}, {4700.0, 5200.0}, {-4000.0, 4000.0}};
+}
+
+// A region of `shape` spanning many cells, base_layer 0, with oblique segments.
+Region resampleRegion(GameMap* map, RegionShape shape, RegionExtent extent) {
+    if (shape == RegionShape::k_polygon) return polygonRegion(map, obliquePolygon(), extent);
+    Region r;
+    r.shape = shape;
+    r.sign = RegionSign::k_void;
+    r.extent = extent;
+    r.base_layer = 0;
+    r.z_min_mm = -500.0;
+    r.z_max_mm = 2500.0;
+    if (shape == RegionShape::k_circle) {
+        r.center_x_mm = 300.0;
+        r.center_y_mm = -200.0;
+        r.radius_mm = 5100.0;
+    } else {
+        r.ax_mm = -4700.0;
+        r.ay_mm = -3100.0;
+        r.bx_mm = 4300.0;
+        r.by_mm = 3900.0;
+        r.half_width_mm = 1300.0;
+    }
+    return r;
+}
+
+// The span the region's extent resolves to at (x, y), from layerSurfaceAt.
+std::pair<double, double> expectedSpanMm(GameMap const& map, Region const& r, double x, double y) {
+    auto const h = [&](std::size_t layer) {
+        return layerSurfaceAt(map, layer, x * mm, y * mm).height_mm.numerical_value_in(mm);
+    };
+    switch (r.extent) {
+        case RegionExtent::k_layer_gap: {
+            double const a = h(r.base_layer);
+            double const b = h(r.base_layer + 1);
+            return {std::min(a, b), std::max(a, b)};
+        }
+        case RegionExtent::k_layer_offset: {
+            double const s = h(r.base_layer);
+            return {s + r.z_min_mm, s + r.z_max_mm};
+        }
+        case RegionExtent::k_z_span:
+            break;
+    }
+    return {r.z_min_mm, r.z_max_mm};
+}
+
+std::vector<std::size_t> followedLayers(Region const& r) {
+    switch (r.extent) {
+        case RegionExtent::k_layer_gap:
+            return {r.base_layer, r.base_layer + 1};
+        case RegionExtent::k_layer_offset:
+            return {r.base_layer};
+        case RegionExtent::k_z_span:
+            break;
+    }
+    return {};
+}
+
+double storedMm(GameMap const& map, std::size_t layer, std::uint32_t ix, std::uint32_t iy) {
+    MapLayer const& l = map.layers[layer];
+    return static_cast<double>(l.heights_m[static_cast<std::size_t>(iy) * l.grid_width + ix]) *
+           1000.0;
+}
+
+bool onLatticeLine(double x, double y) {
+    for (double const v : {x, y}) {
+        double const f = (v + k_rs_half_mm) / k_rs_cell_mm;
+        if (std::abs(f - std::round(f)) * k_rs_cell_mm <= k_on_mm) return true;
+    }
+    return false;
+}
+
+std::pair<std::uint32_t, std::uint32_t> cellIndex(double x, double y) {
+    auto const index = [](double v) {
+        double const f = std::floor((v + k_rs_half_mm) / k_rs_cell_mm);
+        return static_cast<std::uint32_t>(std::clamp(f, 0.0, static_cast<double>(k_rs_n - 2)));
+    };
+    return {index(x), index(y)};
+}
+
+bool split45At(GameMap const& map, std::size_t layer, double x, double y) {
+    auto const [ix, iy] = cellIndex(x, y);
+    return terrainSquareSplit45(storedMm(map, layer, ix, iy), storedMm(map, layer, ix + 1, iy),
+                                storedMm(map, layer, ix, iy + 1),
+                                storedMm(map, layer, ix + 1, iy + 1));
+}
+
+// (x, y) lies on the diagonal on which `layer` splits the cell containing it.
+bool onSplitDiagonal(GameMap const& map, std::size_t layer, double x, double y) {
+    auto const [ix, iy] = cellIndex(x, y);
+    double const u = (x + k_rs_half_mm) / k_rs_cell_mm - ix;
+    double const v = (y + k_rs_half_mm) / k_rs_cell_mm - iy;
+    double const off = split45At(map, layer, x, y) ? u - v : u + v - 1.0;
+    return std::abs(off) * k_rs_cell_mm <= k_on_mm;
+}
+
+bool sameXY(BoundaryLoopVertex const& a, BoundaryLoopVertex const& b, double tol_mm) {
+    return std::abs((a.x_mm - b.x_mm).numerical_value_in(mm)) <= tol_mm &&
+           std::abs((a.y_mm - b.y_mm).numerical_value_in(mm)) <= tol_mm;
+}
+
+double distanceToSegmentMm(BoundaryLoopVertex const& p, BoundaryLoopVertex const& a,
+                           BoundaryLoopVertex const& b) {
+    double const px = p.x_mm.numerical_value_in(mm);
+    double const py = p.y_mm.numerical_value_in(mm);
+    double const ax = a.x_mm.numerical_value_in(mm);
+    double const ay = a.y_mm.numerical_value_in(mm);
+    double const dx = b.x_mm.numerical_value_in(mm) - ax;
+    double const dy = b.y_mm.numerical_value_in(mm) - ay;
+    double const len2 = dx * dx + dy * dy;
+    double const t =
+        len2 > 0.0 ? std::clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0.0, 1.0) : 0.0;
+    return std::hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+
+// Positions in `loop` (closing repeat excluded) of `base`'s vertices, found in order. A resampled
+// loop starts at the first base vertex; a missing or out-of-order base vertex fails the test.
+std::vector<std::size_t> basePositions(std::vector<BoundaryLoopVertex> const& loop,
+                                       std::vector<BoundaryLoopVertex> const& base) {
+    std::size_t const n = loop.size() - 1;
+    std::size_t const m = base.size() - 1;
+    if (!sameXY(loop[0], base[0], k_on_mm)) {
+        ADD_FAILURE() << "the loop does not start at the first base vertex";
+        return {};
+    }
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < n && out.size() < m; ++i) {
+        if (sameXY(loop[i], base[out.size()], k_on_mm)) out.push_back(i);
+    }
+    EXPECT_EQ(out.size(), m) << "base vertices missing from the loop or out of order";
+    return out;
+}
+
+std::size_t uniqueCount(std::vector<BoundaryLoopVertex> const& loop) {
+    return loop.empty() ? 0 : loop.size() - 1;
+}
+
+// The regionBoundaryLoop contract for a resampled loop: closed, counter-clockwise, unit normals,
+// starting at its first base vertex with all base vertices (the k_z_span loop of the same
+// footprint) present in order, no inserted vertex coinciding with a neighbour, every inserted
+// vertex on its base segment and on a lattice line or a followed layer's split diagonal (with the
+// edge's normal on a polygon), and the straight line between consecutive vertices' z_bottom / z_top
+// equal to the region's span along the segment.
+void expectResampledLoop(GameMap const& map, Region const& r,
+                         std::vector<BoundaryLoopVertex> const& loop) {
+    ASSERT_GE(loop.size(), 4u);
+    std::size_t const n = loop.size() - 1;
+    EXPECT_EQ(loop.front().x_mm, loop.back().x_mm);
+    EXPECT_EQ(loop.front().y_mm, loop.back().y_mm);
+
+    double twice_area = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        BoundaryLoopVertex const& a = loop[i];
+        BoundaryLoopVertex const& b = loop[i + 1];
+        twice_area += a.x_mm.numerical_value_in(mm) * b.y_mm.numerical_value_in(mm) -
+                      b.x_mm.numerical_value_in(mm) * a.y_mm.numerical_value_in(mm);
+        EXPECT_LE(a.z_bottom_mm, a.z_top_mm) << "vertex " << i;
+        EXPECT_NEAR(std::hypot(a.normal_x, a.normal_y), 1.0, 1e-9) << "vertex " << i;
+    }
+    EXPECT_GT(twice_area, 0.0) << "loop is not counter-clockwise";
+
+    std::vector<BoundaryLoopVertex> const base = regionBoundaryLoop(map, asZSpan(r), k_rs_arc_mm);
+    ASSERT_GE(base.size(), 4u);
+    std::vector<std::size_t> const pos = basePositions(loop, base);
+    std::vector<std::size_t> const layers = followedLayers(r);
+    std::vector<bool> is_base(n, false);
+    for (std::size_t const i : pos) is_base[i] = true;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (is_base[i] && is_base[(i + 1) % n]) continue;  // base vertices may coincide
+        EXPECT_FALSE(sameXY(loop[i], loop[i + 1], k_on_mm))
+            << "inserted vertex coincides with a neighbour at " << i << ", " << i + 1;
+    }
+    for (std::size_t k = 0; k < pos.size(); ++k) {
+        std::size_t const next = pos[(k + 1) % pos.size()];
+        BoundaryLoopVertex const& a = loop[pos[k]];
+        BoundaryLoopVertex const& b = loop[next];
+        for (std::size_t i = (pos[k] + 1) % n; i != next; i = (i + 1) % n) {
+            BoundaryLoopVertex const& v = loop[i];
+            double const x = v.x_mm.numerical_value_in(mm);
+            double const y = v.y_mm.numerical_value_in(mm);
+            SCOPED_TRACE(testing::Message() << "inserted vertex " << i << " at " << x << "," << y);
+            EXPECT_LE(distanceToSegmentMm(v, a, b), k_on_mm);
+            bool on_line = onLatticeLine(x, y);
+            for (std::size_t const layer : layers) {
+                on_line = on_line || onSplitDiagonal(map, layer, x, y);
+            }
+            EXPECT_TRUE(on_line) << "neither on a lattice line nor on a followed diagonal";
+            if (r.shape == RegionShape::k_polygon) {
+                EXPECT_NEAR(v.normal_x, a.normal_x, 1e-9);
+                EXPECT_NEAR(v.normal_y, a.normal_y, 1e-9);
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < n; ++i) {
+        BoundaryLoopVertex const& a = loop[i];
+        BoundaryLoopVertex const& b = loop[i + 1];
+        for (int step = 1; step < 10; ++step) {
+            double const t = 0.1 * step;
+            double const x =
+                std::lerp(a.x_mm.numerical_value_in(mm), b.x_mm.numerical_value_in(mm), t);
+            double const y =
+                std::lerp(a.y_mm.numerical_value_in(mm), b.y_mm.numerical_value_in(mm), t);
+            auto const [want_bottom, want_top] = expectedSpanMm(map, r, x, y);
+            SCOPED_TRACE(testing::Message()
+                         << "segment " << i << " t " << t << " at " << x << "," << y);
+            EXPECT_NEAR(std::lerp(a.z_bottom_mm.numerical_value_in(mm),
+                                  b.z_bottom_mm.numerical_value_in(mm), t),
+                        want_bottom, k_seam_mm);
+            EXPECT_NEAR(
+                std::lerp(a.z_top_mm.numerical_value_in(mm), b.z_top_mm.numerical_value_in(mm), t),
+                want_top, k_seam_mm);
+        }
+    }
+}
+
+TEST(RegionBoundaryLoopResample, LayerGapSpanIsExactAlongEverySegmentForEveryShape) {
+    for (RegionShape const shape : k_all_shapes) {
+        GameMap map = undulatingPair();
+        Region const r = resampleRegion(&map, shape, RegionExtent::k_layer_gap);
+        std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, k_rs_arc_mm);
+        SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape));
+        ASSERT_FALSE(loop.empty());
+        // The class needs the two followed layers to split some cell under the loop differently.
+        bool differ = false;
+        for (BoundaryLoopVertex const& v : loop) {
+            double const x = v.x_mm.numerical_value_in(mm);
+            double const y = v.y_mm.numerical_value_in(mm);
+            differ = differ || split45At(map, 0, x, y) != split45At(map, 1, x, y);
+        }
+        ASSERT_TRUE(differ);
+        EXPECT_GT(uniqueCount(loop), uniqueCount(regionBoundaryLoop(map, asZSpan(r), k_rs_arc_mm)));
+        expectResampledLoop(map, r, loop);
+    }
+}
+
+TEST(RegionBoundaryLoopResample, LayerOffsetSpanIsExactAlongEverySegmentForEveryShape) {
+    for (RegionShape const shape : k_all_shapes) {
+        GameMap map = undulatingPair();
+        Region const r = resampleRegion(&map, shape, RegionExtent::k_layer_offset);
+        std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, k_rs_arc_mm);
+        SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape));
+        ASSERT_FALSE(loop.empty());
+        EXPECT_GT(uniqueCount(loop), uniqueCount(regionBoundaryLoop(map, asZSpan(r), k_rs_arc_mm)));
+        expectResampledLoop(map, r, loop);
+    }
+}
+
+// A k_z_span loop holds exactly its base vertices, whatever the terrain under it.
+TEST(RegionBoundaryLoopResample, ZSpanLoopIsTheBaseVerticesOnAnyTerrain) {
+    for (RegionShape const shape : k_all_shapes) {
+        GameMap hilly = undulatingPair();
+        GameMap flat = flatPair();
+        Region const rh = resampleRegion(&hilly, shape, RegionExtent::k_z_span);
+        Region const rf = resampleRegion(&flat, shape, RegionExtent::k_z_span);
+        std::vector<BoundaryLoopVertex> const lh = regionBoundaryLoop(hilly, rh, k_rs_arc_mm);
+        std::vector<BoundaryLoopVertex> const lf = regionBoundaryLoop(flat, rf, k_rs_arc_mm);
+        SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape));
+        ASSERT_FALSE(lh.empty());
+        ASSERT_EQ(lh.size(), lf.size());
+        for (std::size_t i = 0; i < lh.size(); ++i) {
+            EXPECT_EQ(lh[i].x_mm, lf[i].x_mm) << i;
+            EXPECT_EQ(lh[i].y_mm, lf[i].y_mm) << i;
+            EXPECT_EQ(lh[i].z_bottom_mm.numerical_value_in(mm), rh.z_min_mm) << i;
+            EXPECT_EQ(lh[i].z_top_mm.numerical_value_in(mm), rh.z_max_mm) << i;
+        }
+        if (shape == RegionShape::k_circle) {
+            EXPECT_EQ(uniqueCount(lh), circleBaseCount(rh.radius_mm, k_rs_arc_mm));
+        }
+        if (shape == RegionShape::k_polygon) {
+            std::vector<RegionPoint> const pts = obliquePolygon();
+            ASSERT_EQ(uniqueCount(lh), pts.size());
+            for (std::size_t i = 0; i < pts.size(); ++i) {
+                EXPECT_DOUBLE_EQ(lh[i].x_mm.numerical_value_in(mm), pts[i].x_mm) << i;
+                EXPECT_DOUBLE_EQ(lh[i].y_mm.numerical_value_in(mm), pts[i].y_mm) << i;
+            }
+        }
+    }
+}
+
+// A polygon wholly inside one terrain triangle of both followed layers crosses no lattice line and
+// no diagonal, so its loop is its base vertices.
+TEST(RegionBoundaryLoopResample, SegmentsInsideOneTerrainTriangleGainNoVertex) {
+    GameMap map = undulatingPair();
+    // In cell [0, 2000] x [0, 2000], at fractions u in [0.5, 0.7], v in [0.05, 0.2]: below both
+    // the u == v and the u + v == 1 diagonals, so inside one triangle whichever way a layer splits.
+    std::vector<RegionPoint> const pts = {{1000.0, 100.0}, {1400.0, 100.0}, {1200.0, 400.0}};
+    for (RegionExtent const extent : {RegionExtent::k_layer_gap, RegionExtent::k_layer_offset}) {
+        Region const r = polygonRegion(&map, pts, extent);
+        std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, k_rs_arc_mm);
+        SCOPED_TRACE(testing::Message() << "extent " << static_cast<int>(extent));
+        ASSERT_EQ(uniqueCount(loop), pts.size());
+        expectResampledLoop(map, r, loop);
+    }
+}
+
+// A segment running along lattice line x = 2000 from sample to sample gets a vertex at every grid
+// sample on it and nothing else (no diagonal crosses a lattice line between samples).
+TEST(RegionBoundaryLoopResample, SegmentAlongALatticeLineHasOneVertexPerSample) {
+    GameMap map = undulatingPair();
+    Region const r = polygonRegion(
+        &map, {{-3300.0, -4700.0}, {2000.0, -4000.0}, {2000.0, 4000.0}, {-2700.0, 3500.0}},
+        RegionExtent::k_layer_gap);
+    std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, k_rs_arc_mm);
+    ASSERT_FALSE(loop.empty());
+    expectResampledLoop(map, r, loop);
+
+    std::size_t const n = loop.size() - 1;
+    std::size_t start = n;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (std::abs(loop[i].x_mm.numerical_value_in(mm) - 2000.0) <= k_on_mm &&
+            std::abs(loop[i].y_mm.numerical_value_in(mm) + 4000.0) <= k_on_mm) {
+            start = i;
+        }
+    }
+    ASSERT_LT(start, n);
+    std::vector<double> ys;
+    for (std::size_t step = 1; step < n; ++step) {
+        BoundaryLoopVertex const& v = loop[(start + step) % n];
+        if (std::abs(v.x_mm.numerical_value_in(mm) - 2000.0) > k_on_mm) break;
+        ys.push_back(v.y_mm.numerical_value_in(mm));
+    }
+    // Samples -2000, 0 and 2000, then the base vertex at 4000.
+    ASSERT_EQ(ys.size(), 4u);
+    for (std::size_t k = 0; k < ys.size(); ++k) {
+        EXPECT_NEAR(ys[k], -2000.0 + 2000.0 * static_cast<double>(k), k_on_mm) << k;
+    }
+}
+
+// Loop vertices on a flat map are still inserted at lattice and diagonal crossings, and the span
+// is the same everywhere.
+TEST(RegionBoundaryLoopResample, FlatMapStillInsertsAndKeepsTheSpanConstant) {
+    for (RegionShape const shape : k_all_shapes) {
+        GameMap map = flatPair();
+        Region const r = resampleRegion(&map, shape, RegionExtent::k_layer_gap);
+        std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, k_rs_arc_mm);
+        SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape));
+        ASSERT_FALSE(loop.empty());
+        EXPECT_GT(uniqueCount(loop), uniqueCount(regionBoundaryLoop(map, asZSpan(r), k_rs_arc_mm)));
+        expectResampledLoop(map, r, loop);
+        for (BoundaryLoopVertex const& v : loop) {
+            EXPECT_NEAR(v.z_bottom_mm.numerical_value_in(mm), 0.0, 1e-9);
+            EXPECT_NEAR(v.z_top_mm.numerical_value_in(mm), 1000.0, 1e-9);
+        }
+    }
+}
+
+// A NaN sample whose triangles hold an inserted vertex but no base vertex still empties the loop.
+TEST(RegionBoundaryLoopEmpty, NonFiniteHeightUnderOnlyAnInsertedVertex) {
+    std::vector<RegionPoint> const square = {
+        {-5000.0, -5000.0}, {5000.0, -5000.0}, {5000.0, 5000.0}, {-5000.0, 5000.0}};
+    GameMap map = undulatingPair();
+    Region const r = polygonRegion(&map, square, RegionExtent::k_layer_offset);
+    ASSERT_FALSE(regionBoundaryLoop(map, r, k_rs_arc_mm).empty());
+
+    // Sample (0, -4000): the south edge crosses lattice line x = 0 at (0, -5000), half way between
+    // it and sample (0, -6000).
+    MapLayer& base = map.layers[0];
+    base.heights_m[static_cast<std::size_t>(2) * base.grid_width + 4] =
+        std::numeric_limits<float>::quiet_NaN();
+    for (RegionPoint const& p : square) {
+        ASSERT_TRUE(std::isfinite(
+            layerSurfaceAt(map, 0, p.x_mm * mm, p.y_mm * mm).height_mm.numerical_value_in(mm)));
+    }
+    EXPECT_TRUE(regionBoundaryLoop(map, r, k_rs_arc_mm).empty());
 }
 
 TEST(PointInRegionFootprintTest, MatchesCircleMembership) {

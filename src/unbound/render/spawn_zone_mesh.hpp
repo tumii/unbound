@@ -45,7 +45,10 @@ struct SpawnZoneFill {
     std::vector<std::uint32_t> indices;
 
     // The footprint's own closed plan-view outline (world mm x/y, last point ==
-    // first) -- what a 2D path strokes to keep the edge crisp.
+    // first) -- what a 2D path strokes to keep the edge crisp. It is
+    // regionBoundaryLoop of the footprint on a k_z_span carrier: a polygon zone
+    // keeps exactly its authored vertices, a circle or wall zone its arc
+    // tessellation, whatever the terrain under it.
     std::vector<std::array<double, 2>> boundary_xy_mm;
 };
 
