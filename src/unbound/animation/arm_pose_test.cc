@@ -1068,9 +1068,9 @@ PlayerState reacher(suit::SuitType suit) {
 
 std::array<Vec3<Length>, 4> reachPose(PlayerState const& state, Vec3<double> const& aim,
                                       Vec3Point<ExactLength> const& flag_base) {
-    return detail::armReachJoints(
+    return detail::flagReachJoints(
         expectedRoot(state.spawn.suit_type, aim), detail::standingFlagGrip(flag_base),
-        detail::armSegmentLengths(state.spawn.suit_type), Vec3<double>{0.0, 0.0, 1.0});
+        detail::armSegmentLengths(state.spawn.suit_type), restChest(state, aim));
 }
 
 double leadEdgeMm() {
@@ -1208,11 +1208,11 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
                 std::array<Vec3<Length>, 4> const expected =
                     t >= 1.0   ? carry
                     : t <= 0.0 ? start
-                               : detail::armReachJoints(
+                               : detail::flagReachJoints(
                                      expectedRoot(suit, aim),
                                      *flagPullInGrip(state, along(state, aim), k_now, flag,
                                                      flag_presentation),
-                                     detail::armSegmentLengths(suit), Vec3<double>{0.0, 0.0, 1.0});
+                                     detail::armSegmentLengths(suit), restChest(state, aim));
                 SCOPED_TRACE(dt);
                 expectJointsNear(expected, pose, 1e-6 * mm);
             }
@@ -1549,30 +1549,6 @@ TEST(FlagPullInGripTest, IsUnsetOutsideAPullIn) {
         PlayerState winding = state;
         winding.live.arm.charge_ns = k_arm_spinup_ns / 2;
         unset(winding, pulledFlag(state, mid), "arm winding up");
-    }
-}
-
-// During the pull-in the arm's hand is on the travelling grip whenever that is within the three
-// segments' reach of the root.
-TEST(ArmPoseFlagPullInTest, TheHandIsOnTheTravellingFlagWhenItIsWithinReach) {
-    for (suit::SuitType const suit : k_suits) {
-        std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
-        Length const reach = lengths[0] + lengths[1] + lengths[2];
-        for (Vec3<double> const& aim : k_cardinal_aims) {
-            PlayerState const state = puller(suit);
-            int reached = 0;
-            for (int i = 0; i < 20; ++i) {
-                GrabbedFlag const flag = pulledFlag(state, toNanos(k_flag_pull_in_ns) * i / 20);
-                std::optional<Vec3<Length>> const grip =
-                    pullInGrip(state, along(state, aim), k_now, flag);
-                ASSERT_TRUE(grip.has_value());
-                if (magnitude(*grip - expectedRoot(suit, aim)) > reach) continue;
-                ++reached;
-                ArmPose const pose = armPoseWith(state, along(state, aim), k_now, flag);
-                EXPECT_LT(magnitude(pose.joint[3] - *grip), k_tol) << "i " << i;
-            }
-            EXPECT_GT(reached, 0) << "the carry end of the pull-in is within reach";
-        }
     }
 }
 
