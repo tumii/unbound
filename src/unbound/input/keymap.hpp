@@ -98,6 +98,9 @@ struct KeymapSettings {
     /// so drops it) -- false (the default) suppresses `dash_pressed`
     /// entirely while `ego.arm_item == ArmItem::k_flag`.
     bool dash_while_carrying = false;
+    /// Whether `k_melee_attack` toggles a hold-to-deploy melee weapon (`holdsToDeploy`: speed
+    /// lance, buckler) instead of holding it out while held. See `KeyMapper` for the rule.
+    bool melee_deploy_toggle = false;
 };
 
 /// \brief What the mapper knows about the ego this frame (from the last published view; a frame
@@ -117,6 +120,9 @@ struct EgoContext {
     /// The ego's own arm item (AgentLive::arm.item): when this is
     /// `ArmItem::k_weapon`, F/k_weapon_slot_arm select the arm slot instead of throwing.
     ArmItem arm_item = ArmItem::k_grenade;
+    /// The ego's melee weapon is out (AgentLive::melee.deployed): a raised buckler or a held-out
+    /// speed lance. False without a body.
+    bool melee_deployed = false;
     suit::SuitType suit_type = suit::SuitType::k_light;
     /// The outward normal of the lock face within the ski field's reach (physics/ski_field.hpp's
     /// `skiLockFaceNear`), empty when there is none.
@@ -159,23 +165,35 @@ struct MouseLookAngles {
 ///   has `dot(n_h, stored) < k_rearm_face_min_cos`, or the engage level rises; the lift is judged
 ///   before the frame's set, so a rising engage both lifts and engages. In `k_hold`, `attach_held =
 ///   engage && !block`; in `k_toggle`, setting the block clears the toggle, and the toggle edge
-///   that lifts the block also toggles. `reset()` clears toggle and block. `melee_pressed` is the
-///   rising edge of `k_melee_attack`, independent of `fire_pressed`/`select_slot` -- the direct-use
-///   melee shortcut (physics_world.hpp's step() also treats a `fire_pressed` edge as a melee
-///   request when the melee slot is equipped, so this is the ADDITIONAL always-ready key, not the
-///   only way to swing). `controls.melee_held` is the level of `k_melee_attack` this frame (true on
-///   every frame the key is down, including the frame of its rising edge), independent of
-///   `fire_held`. `reload_pressed` is the rising edge of `k_reload`, independent of every other
-///   action. `intents.select_slot` is an EDGE: set only on the tick a slot-select key, the arm
-///   weapon-select or a cycle key resolves, empty on every other tick, including while such a key
-///   stays held. It follows `k_weapon_slot_1..4`'s rising edge via `nthWeaponSlot(ego.weapons, n)`
-///   (n = 1..4) -- no selection when that returns nullopt (no n-th occupied non-melee, non-arm
-///   slot) -- `k_weapon_slot_melee`'s rising edge selecting 0 unconditionally (the melee slot is
-///   never empty), `k_weapon_next`/`k_weapon_prev` cycling (against `ego.current_slot`) to the
-///   next/previous slot `ego.weapons` has occupied (wrapping, skipping empty slots -- this can
-///   land on the arm slot too, when it holds a weapon), `k_weapon_last` recalling the slot
-///   equipped just before the most recent change to `ego.current_slot`. With
-///   `bool const arm_is_weapon = ego.arm_item == ArmItem::k_weapon &&
+///   that lifts the block also toggles. `reset()` clears toggle and block. `controls.melee_held`
+///   and `intents.melee_pressed`. While the toggle is inactive (`!settings.melee_deploy_toggle`, or
+///   the ego's melee weapon `ego.weapons[k_melee]` is not `holdsToDeploy`, game/speed_lance.hpp),
+///   `melee_held` is the level of `k_melee_attack` this frame (true on every frame the key is down,
+///   the edge frame included) and `melee_pressed` its rising edge, the direct-use melee shortcut
+///   (physics_world.hpp's step() also treats a `fire_pressed` edge as a melee request when the
+///   melee slot is equipped, so this is the ADDITIONAL always-ready key, not the only way to
+///   swing); the toggle latch is cleared. While the toggle is active, in this order: (1) the latch
+///   clears on a frame where `ego.melee_deployed` is false after being true the
+///       previous frame (the weapon dropped, whoever dropped it);
+///   (2) a rising edge of `k_melee_attack` with `ego.melee_deployed` true clears the latch and sets
+///       no `melee_pressed` (a lowering press);
+///   (3) any other rising edge sets the latch and `melee_pressed` (a raising press);
+///   (4) `melee_held` is the latch, whatever the key's level.
+///   So one press raises and the next press lowers. After the sim drops the weapon, the next press
+///   raises again. A raising press the sim refuses leaves the latch set; the next press is again a
+///   raising press. A press made before the view shows the raise is another raising press. Both
+///   fields are independent of `fire_pressed`/`fire_held`: fire with the melee slot drawn is never
+///   toggled. `reset()` clears the latch. `reload_pressed` is the rising edge of `k_reload`,
+///   independent of every other action. `intents.select_slot` is an EDGE: set only on the tick a
+///   slot-select key, the arm weapon-select or a cycle key resolves, empty on every other tick,
+///   including while such a key stays held. It follows `k_weapon_slot_1..4`'s rising edge via
+///   `nthWeaponSlot(ego.weapons, n)` (n = 1..4) -- no selection when that returns nullopt (no n-th
+///   occupied non-melee, non-arm slot) -- `k_weapon_slot_melee`'s rising edge selecting 0
+///   unconditionally (the melee slot is never empty), `k_weapon_next`/`k_weapon_prev` cycling
+///   (against `ego.current_slot`) to the next/previous slot `ego.weapons` has occupied (wrapping,
+///   skipping empty slots -- this can land on the arm slot too, when it holds a weapon),
+///   `k_weapon_last` recalling the slot equipped just before the most recent change to
+///   `ego.current_slot`. With `bool const arm_is_weapon = ego.arm_item == ArmItem::k_weapon &&
 ///   ego.weapons[InventorySlot::k_arm]
 ///   != weapon::WeaponType::k_none`, a rising edge of EITHER `k_throw` or `k_weapon_slot_arm`
 ///   additionally selects `InventorySlot::k_arm` (a weapon-select event) when
@@ -222,6 +240,8 @@ class KeyMapper {
     bool m_prev_jet = false;
     bool m_prev_fire = false;
     bool m_prev_melee = false;
+    bool m_melee_toggled = false;
+    bool m_prev_melee_deployed = false;
     bool m_prev_reload = false;
     bool m_prev_engage = false;
     bool m_prev_attached = false;
