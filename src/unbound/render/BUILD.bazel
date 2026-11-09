@@ -925,6 +925,11 @@ cc_test(
     deps = [
         ":api",
         ":hud_common",
+        ":hud_overlay_tuning",
+        "//unbound/common:color",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@imgui",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
