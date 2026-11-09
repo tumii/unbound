@@ -638,9 +638,8 @@ int main(int argc, char** argv) {
         }
         // Every scripted agent past the ego (`--agent`) draws as a bot body; one with a `body=`,
         // `effect=` or `name=` key gets a roster tag with those colours and its scene name, every
-        // other one falls back to the
-        // bot default tint + bot name for its suit (FrameSceneInput::bots' own doc). Empty for a
-        // single-agent scene.
+        // other one falls back to the bot default tint + bot name for its suit
+        // (FrameSceneInput::bots' own doc). Empty for a single-agent scene.
         if (world.agents.size() > 1) {
             scene_input.bots.assign(world.agents.begin() + 1, world.agents.end());
         }
@@ -979,9 +978,11 @@ int main(int argc, char** argv) {
     // rendered (every single-shot script) would otherwise create it and hide it in the same frame.
     // One throwaway frame here (no screenshot requested, discarded output) lets the window exist
     // before the real tick loop's first render_tick call, so it always draws from that call on.
-    // The scoreboard is such a window too; a forced Player Debug tab needs a second frame for the
-    // auto-resize to fit the tab's contents.
-    if (script.debug_panel || script.scoreboard || script.menu != SceneMenu::k_none) {
+    // The scoreboard, the menus and `--match`'s auto-resizing "Match" strip window are such
+    // windows too; a forced Player Debug tab needs a second frame for the auto-resize to fit the
+    // tab's contents.
+    if (script.debug_panel || script.scoreboard || script.match ||
+        script.menu != SceneMenu::k_none) {
         render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false, 0);
     }
     if (script.debug_tab.has_value()) {
