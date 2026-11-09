@@ -142,11 +142,12 @@ void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& 
                                std::map<std::uint64_t, SoundVec3>* last_positions,
                                SoundQueue* queue);
 
-/// \brief Publishes the hit marker when this tick confirms the local player's own shot: at the
-///   first DamageEvent of `events.damage` for which isLocalConfirmedHit(event, local_agent_id)
-///   holds, one `session_view->setHit(HitConfirmation{true, now_ns})`. With no such event,
-///   nothing is called (the builder keeps its last HitConfirmation, which the render thread
-///   ages out by its time).
+/// \brief Publishes the hit marker of this tick for `local_agent_id`: at the first DamageEvent
+///   of `events.damage` for which isLocalConfirmedHit(event, local_agent_id) holds, one
+///   `session_view->setHit(HitConfirmation{true, now_ns, false})`; otherwise, when
+///   `blockedHitFor(events, local_agent_id)` (net/game_events.hpp) is set, one
+///   `session_view->setHit(HitConfirmation{true, now_ns, true})`. With neither, nothing is called
+///   (the builder keeps its last HitConfirmation, which the render thread ages out by its time).
 /// \pre session_view is non-null.
 void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_agent_id,
                             std::int64_t now_ns, SessionViewBuilder* session_view);

@@ -487,6 +487,9 @@ struct FrameScene {
 
     // Hit-confirmation marker this frame (placed at the aim point).
     bool show_hit_marker = false;
+    // The hit marker draws in render::hitMarkerColor(true): the confirmed hit was blocked
+    // (HitConfirmation::blocked). Read only while show_hit_marker.
+    bool hit_marker_blocked = false;
 
     // Tab scoreboard (already joined + sorted by the shell).
     bool show_scoreboard = false;

@@ -2,6 +2,7 @@
 #define UNBOUND_APP_HUD_OVERLAYS_COMMON_HPP
 
 #include <SDL3/SDL.h>
+#include <imgui.h>
 
 #include <span>
 #include <vector>
@@ -20,9 +21,15 @@
 // and 3D backends draw them without either pulling the other's package.
 namespace unbound::render {
 
+/// \brief The hit marker's colour: `k_hitmarker_color` when `blocked` is false; when true, the
+///   rgb of `weapon::color(weapon::WeaponType::k_buckler)` at `k_hitmarker_color`'s alpha.
+/// \detail The two colours differ. Pure.
+[[nodiscard]] ImU32 hitMarkerColor(bool blocked);
+
 /// \brief Draws the hit-confirmation X over the aim point (screen center in mouselook, else the
-///   mouse cursor).
-void drawHitMarker(float center_x, float center_y);
+///   mouse cursor) in `color`.
+/// \pre An ImGui frame is open.
+void drawHitMarker(float center_x, float center_y, ImU32 color);
 
 /// \brief Draws the spawn-selection marker on the ImGui background list: a filled disc in `fill`
 /// (primary color) outlined by a

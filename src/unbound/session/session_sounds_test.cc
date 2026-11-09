@@ -498,6 +498,62 @@ TEST(PublishHitConfirmationTest, AConfirmingEventPublishesAHitAtNow) {
     EXPECT_EQ(hit.hit_at_ns, k_now);
 }
 
+TEST(PublishHitConfirmationTest, AConfirmedHitPublishesAnUnblockedHitAtNow) {
+    SessionViewBuilder builder;
+    builder.setHit(HitConfirmation{true, 123, true});
+    WorldStepEvents events;
+    events.damage.push_back(damage(0, 5, 10));
+    publishHitConfirmation(events, /*local_agent_id=*/0, k_now, &builder);
+    HitConfirmation const hit = publishedHit(builder);
+    EXPECT_TRUE(hit.available);
+    EXPECT_EQ(hit.hit_at_ns, k_now);
+    EXPECT_FALSE(hit.blocked);
+}
+
+BucklerBlockEvent blockOf(std::uint64_t source, std::uint64_t target) {
+    BucklerBlockEvent b;
+    b.source_owner = source;
+    b.target_agent = target;
+    b.absorbed = 10;
+    return b;
+}
+
+TEST(PublishHitConfirmationTest, ABlockedOnlyTickPublishesABlockedHitAtNow) {
+    SessionViewBuilder builder;
+    WorldStepEvents events;
+    events.buckler_blocks.push_back(blockOf(0, 5));
+    publishHitConfirmation(events, /*local_agent_id=*/0, k_now, &builder);
+    HitConfirmation const hit = publishedHit(builder);
+    EXPECT_TRUE(hit.available);
+    EXPECT_EQ(hit.hit_at_ns, k_now);
+    EXPECT_TRUE(hit.blocked);
+}
+
+TEST(PublishHitConfirmationTest, AHitAndABlockInOneTickPublishAnUnblockedHit) {
+    SessionViewBuilder builder;
+    WorldStepEvents events;
+    events.buckler_blocks.push_back(blockOf(0, 5));
+    events.damage.push_back(damage(0, 6, 10));
+    publishHitConfirmation(events, /*local_agent_id=*/0, k_now, &builder);
+    HitConfirmation const hit = publishedHit(builder);
+    EXPECT_TRUE(hit.available);
+    EXPECT_EQ(hit.hit_at_ns, k_now);
+    EXPECT_FALSE(hit.blocked);
+}
+
+TEST(PublishHitConfirmationTest, NeitherLeavesABlockedLastHitUnchanged) {
+    SessionViewBuilder builder;
+    builder.setHit(HitConfirmation{true, 123, true});
+    WorldStepEvents events;
+    events.buckler_blocks.push_back(blockOf(3, 5));  // someone else's block
+    events.buckler_blocks.push_back(blockOf(0, 0));  // own splash
+    publishHitConfirmation(events, /*local_agent_id=*/0, k_now, &builder);
+    HitConfirmation const hit = publishedHit(builder);
+    EXPECT_TRUE(hit.available);
+    EXPECT_EQ(hit.hit_at_ns, 123);
+    EXPECT_TRUE(hit.blocked);
+}
+
 // ---- produceAuthoritativeSounds ----------------------------------------------------------
 
 TEST(ProduceAuthoritativeSoundsTest, NothingAloftAndNoEventsPushNothing) {
