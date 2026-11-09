@@ -59,6 +59,12 @@ On a tick whose only hit on another agent the buckler absorbed whole, the attack
 MERGED 917546b, 646 unit + 2 smoke.
 Update: STATUS touched (buckler bullet, hit marker); issues unchanged; PLAYTEST touched (P-HUD-37 added, P-WPN-69 setup note); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
 
+### PLAN-buckler-block-sounds
+
+A buckler block plays a short falling ping per wielder per tick (centred for the wielder, placed for others), and a tick whose only hit by the local agent was blocked plays a lower "blocked" cue in place of the hit duo; local play and listen host only. One coder pass, one tester pass (one allowlist line back to the coder), reviewer_low mergeable with no defects; the reviewer read only the size of the unit-test diffs, not each contract bullet.
+MERGED cb0db4b, 647 unit + 2 smoke.
+Update: STATUS touched (Audio, buckler bullet); issues unchanged; PLAYTEST touched (P-AUD-17 added, P-WPN-69 setup note); KEYS unchanged; MAP unchanged (headers modified only); plan deleted; worktree and branch removed; no journals.
+
 ## Points of attention
 
 - A plan's criterion can be overtaken by a sibling plan in the same series: block-event's own-splash scenario became unreachable once shot-drop merged (D3). The planner could cross-check sibling plans' criteria when writing a series meant to run in parallel.
