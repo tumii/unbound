@@ -1,6 +1,6 @@
 # HUD series run log
 
-Next: D8, O1
+Next: D9, O1
 
 Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll-wire, eventlog-lines, poll-session, vote-hud.
 
@@ -13,6 +13,7 @@ Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll
 - D5 event-distances' round 1 was one deleted line (the uncallable `EventOrigins::operator==`) plus a doc sentence, as the reviewer prescribed; diff read by the orchestrator, no reviewer rerun; the tester added the two missing acceptance tests in the same round.
 - D6 eventlog-lines: the flag symbol did not fade with its line (the plan asked for both `drawOverviewFlagSymbol` and the line's alpha); decided as must-fix: `drawOverviewFlagSymbol` got an alpha parameter defaulting to opaque.
 - D7 eventlog-lines' round 1 (flag alpha plus three nits) was judged by the orchestrator from the diff, without reviewer, critic or tester reruns: the fix matches the finding exactly, drawing has no testable seam, and the viewer cannot age the staged log (the faded flag is a P-HUD-40 check).
+- D8 The run continues past the HUD series on every ready plan (developer's word: unattended until no ready plan remains). Lanes by file overlap: poll-session with flag-team-zero (snapshot 80); config-bool-fields waits on poll-session (`app/main.cpp`), roof-walk on flag-team-zero (`map_fixtures.hpp`), configure-page on config-bool-fields, vote-hud on poll-session; hud-offset-default and loadout-id-scopes fill free slots.
 
 ## Open points for the developer
 
@@ -41,3 +42,8 @@ Checklist: STATUS touched (flag/kill events bullet; match bullet trimmed for the
 The host sends each joiner its vote and ready standing (`k_poll_state`, on change) and takes `k_poll_action` (ballots, ready toggle) without the chat cooldown; clients ignore it until poll-session. One fix round (switch routing that sent server-authored types into the poll-action decoder; missing acceptance tests); reviewer rechecked.
 MERGED 2875b94, 687 unit + 2 smoke.
 Checklist: STATUS touched (chat commands/vote bullet; snapshot bullet trimmed for the cap); issues unchanged (none left over); PLAYTEST unchanged (P-HUD-41 comes with vote-hud); KEYS unchanged (no binding yet); MAP touched (game: poll_state); plan deleted; worktree and branch removed; journals none.
+
+### flag-team-zero
+The snapshot decoder accepts a team 0 (MERC) flag, so Rabbit Hole loads in local play; snapshot format 80, both kernel identity hashes re-pinned. No fix round; one stale test comment removed before merge.
+MERGED ef5ba2f, 687 unit + 2 smoke.
+Checklist: STATUS touched (versions: snapshot 80, both hashes); issues unchanged; PLAYTEST touched (P-NET-38); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
