@@ -1530,6 +1530,7 @@ cc_library(
         ":ski_dish_tuning",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/world",
+        "//src/unbound/world:floor_under",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
