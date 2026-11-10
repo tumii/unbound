@@ -311,6 +311,7 @@ cc_binary(
         "//src/unbound/shell:time_scale",
         "//src/unbound/ui:funnel_panels",
         "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:spectator_rows",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/visibility:knowledge",
