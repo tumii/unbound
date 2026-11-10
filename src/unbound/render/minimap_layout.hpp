@@ -92,6 +92,21 @@ struct OverviewScreenPoint {
 [[nodiscard]] OverviewScreenPoint overviewToScreen(OverviewView const& view, double x_mm,
                                                    double y_mm);
 
+/// \brief The rect the `minimap` element `e` draws its background, border, clip and map in.
+/// \detail With `R = resolveHudRect(e, viewport_w, viewport_h, 0, 0)`:
+///   - `e.range_m > 0`: `R`.
+///   - otherwise the largest rect of the map's aspect `map_width_mm : map_depth_mm` inside
+///     `R`: when `R.w / map_width_mm <= R.h / map_depth_mm` its width is exactly `R.w` and its
+///     height `map_depth_mm * R.w / map_width_mm`, else its height is exactly `R.h` and its
+///     width `map_width_mm * R.h / map_depth_mm`. It is placed like `R`: the point of the
+///     rect at `e.pivot` coincides with the same point of `R` (a top-left pivot keeps the
+///     top-left corner, a centre pivot the centre).
+///   A square map in a square element gives `R`. Pure.
+/// \pre viewport_w > 0 && viewport_h > 0; e.width > 0 && e.height > 0; map_width_mm > 0 &&
+///   map_depth_mm > 0.
+[[nodiscard]] HudRect minimapDrawRect(HudElement const& e, float viewport_w, float viewport_h,
+                                      double map_width_mm, double map_depth_mm);
+
 /// \brief The symbol scale for a view: `clamp(min(width, height) / k_overview_reference_px,
 ///   k_overview_symbol_scale_min, k_overview_symbol_scale_max)`, so a 180 px element draws at 1.
 [[nodiscard]] float overviewSymbolScale(OverviewView const& view);

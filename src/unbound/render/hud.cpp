@@ -755,7 +755,7 @@ void drawWeaponKeyCap(ImDrawList* draw_list, ImVec2 row_top_left, float column_w
 // Every weapons row the current snapshot occupies (weapon slots not `k_none`, minus the melee
 // slot while `hide_melee_slot` hides it), plus the fixed arm row (skipped while `hide_arm_slot`
 // hides it) -- the single source of truth drawWeaponsElement's own row stack and
-// growWeaponsBackdropRect's panel-height math both read, so they always agree on how many rows
+// the weapons backdrop panel's height both read, so they always agree on how many rows
 // are on screen. `has_player_state == false` reads as 1 (or 0 with `hide_arm_slot`) rather than
 // crashing on a stale snapshot.
 std::size_t weaponsRowCount(HudState const& hud_state) {
@@ -1057,23 +1057,6 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     }
     if (hud_state.hide_arm_slot) return;
     draw_arm_row(occupied_count);
-}
-
-/// \brief Grows a `panel` element's resolved `rect` upward, keeping its BOTTOM edge fixed, to at
-///   least the height `weaponsRowCount(hud_state)` rows need at `k_hud_row_pitch_px` each plus
-///   `k_hud_row_backdrop_margin_px` top and bottom (drawWeaponsElement's own bottom-anchored row
-///   math) -- so a `weapons_box`-style backdrop panel still covers every row once a loadout has
-///   more slots than the panel was authored for. `rect` unchanged when it is already tall enough,
-///   or when `hud_state` has no player state (drawWeaponsElement itself then draws nothing).
-render::HudRect growWeaponsBackdropRect(HudState const& hud_state, render::HudRect rect) {
-    if (!hud_state.has_player_state) return rect;
-    float const needed_h =
-        static_cast<float>(weaponsRowCount(hud_state)) * render::k_hud_row_pitch_px +
-        2.0f * render::k_hud_row_backdrop_margin_px;
-    if (needed_h <= rect.h) return rect;
-    rect.y -= needed_h - rect.h;
-    rect.h = needed_h;
-    return rect;
 }
 
 void drawFpsElement(HudState const& hud_state, render::HudRect const& rect,
@@ -1411,9 +1394,12 @@ void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
 
 // ISSUE 26-09-05-02 Fix minimap terrain, aspect, structure contrast and heading
 void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
-                        render::HudRect const& rect, render::HudElement const& e) {
+                        render::HudRect const& configured_rect, render::HudElement const& e,
+                        float viewport_w, float viewport_h) {
     if (!hud_state.world_hud || hud_state.overview == nullptr) return;
     OverviewFrame const& frame = *hud_state.overview;
+    render::HudRect const rect =
+        render::minimapDrawRect(e, viewport_w, viewport_h, frame.map_width_mm, frame.map_depth_mm);
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
@@ -1431,7 +1417,9 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
     double const center_y_mm = viewer != nullptr ? static_cast<double>(viewer->y_mm) : 0.0;
     render::OverviewView const view = render::fitOverviewView(
         rect, frame.map_width_mm, frame.map_depth_mm, e.range_m, center_x_mm, center_y_mm);
-    float const scale = render::overviewSymbolScale(view);
+    float const scale = render::overviewSymbolScale(
+        render::fitOverviewView(configured_rect, frame.map_width_mm, frame.map_depth_mm, e.range_m,
+                                center_x_mm, center_y_mm));
 
     if (e.terrain && hud_state.overview_terrain != nullptr) {
         drawMinimapTerrain(draw_list, view, *hud_state.overview_terrain);
@@ -2285,7 +2273,7 @@ void drawOverviewStructureSymbol(ImDrawList* draw_list, std::array<ImVec2, 4> co
 
 // True when `layout` carries an enabled `weapons` element sharing `panel`'s own (non-empty)
 // `group` -- the data-driven link a `panel` uses to know it is that weapons element's own
-// backdrop, so growWeaponsBackdropRect only grows a panel actually meant to cover a row stack
+// backdrop, so only a panel actually meant to cover a row stack is sized to its drawn rows
 // (the `status` group's panel, or any group-less panel, is left at its authored size).
 bool panelBackdropsAWeaponsElement(render::HudLayout const& layout,
                                    render::HudElement const& panel) {
@@ -2390,8 +2378,11 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
         switch (element.type) {
             case render::HudElementType::k_panel:
                 if (panelBackdropsAWeaponsElement(*hud_state.layout, element)) {
-                    drawPanelElement(hud_state, palette, growWeaponsBackdropRect(hud_state, rect),
-                                     element);
+                    render::HudRect const backdrop =
+                        hud_state.has_player_state
+                            ? render::weaponsBackdropRect(rect, weaponsRowCount(hud_state))
+                            : rect;
+                    if (backdrop.h > 0.0f) drawPanelElement(hud_state, palette, backdrop, element);
                 } else {
                     drawPanelElement(hud_state, palette, rect, element);
                 }
@@ -2425,7 +2416,7 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                                   hud_state.slice_view);
                 break;
             case render::HudElementType::k_minimap:
-                drawMinimapElement(hud_state, palette, rect, element);
+                drawMinimapElement(hud_state, palette, rect, element, viewport_w, viewport_h);
                 break;
             case render::HudElementType::k_crosshair:
                 drawCrosshairElement(hud_state, rect, viewport_w, viewport_h);

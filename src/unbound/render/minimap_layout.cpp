@@ -29,6 +29,24 @@ OverviewView fitOverviewView(HudRect const& rect, double map_width_mm, double ma
     return view;
 }
 
+HudRect minimapDrawRect(HudElement const& e, float viewport_w, float viewport_h,
+                        double map_width_mm, double map_depth_mm) {
+    HudRect const r = resolveHudRect(e, viewport_w, viewport_h, 0.0f, 0.0f);
+    if (e.range_m > 0.0f) return r;
+    bool const width_bound =
+        static_cast<double>(r.w) / map_width_mm <= static_cast<double>(r.h) / map_depth_mm;
+    float const w =
+        width_bound ? r.w
+                    : static_cast<float>(map_width_mm * static_cast<double>(r.h) / map_depth_mm);
+    float const h = width_bound
+                        ? static_cast<float>(map_depth_mm * static_cast<double>(r.w) / map_width_mm)
+                        : r.h;
+    HudElement placed = e;
+    placed.width = 0.0f;
+    placed.height = 0.0f;
+    return resolveHudRect(placed, viewport_w, viewport_h, w, h);
+}
+
 OverviewScreenPoint overviewToScreen(OverviewView const& view, double x_mm, double y_mm) {
     float const cx = view.left + view.width / 2.0f;
     float const cy = view.top + view.height / 2.0f;

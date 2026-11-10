@@ -193,6 +193,7 @@ cc_test(
         "//src/unbound/config",
         ":hud_row_geometry",
         ":ui_scale",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
