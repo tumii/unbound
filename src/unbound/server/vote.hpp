@@ -4,10 +4,9 @@
 #include <map>
 #include <span>
 
-namespace unbound {
+#include "unbound/game/poll_state.hpp"
 
-/// \brief A vote closes as failed this long after its last ballot (the call counts as one).
-inline constexpr std::int64_t k_vote_idle_close_ns = 30'000'000'000;
+namespace unbound {
 
 /// \brief The ballots of one running vote.
 struct VoteBallots {

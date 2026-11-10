@@ -62,11 +62,12 @@ cc_library(
     ],
 )
 
-# A running vote's ballots, counts and verdict; pure, no deps beyond std.
+# A running vote's ballots, counts and verdict; pure.
 cc_library(
     name = "vote",
     srcs = ["vote.cpp"],
     hdrs = ["vote.hpp"],
+    deps = ["//unbound/game:poll_state"],
     visibility = ["//visibility:public"],
 )
 

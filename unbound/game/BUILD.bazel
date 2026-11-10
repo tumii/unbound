@@ -518,6 +518,12 @@ cc_test(
     ],
 )
 
+# A viewer's vote and ready standing and the actions on it; data shared by net and server.
+cc_library(
+    name = "poll_state",
+    hdrs = ["poll_state.hpp"],
+)
+
 cc_library(
     name = "voice_line",
     hdrs = ["voice_line.hpp"],
