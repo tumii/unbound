@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -1211,6 +1212,51 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
     // winner_team sits before the trailing detail (1 byte) + value (8 bytes) + distance (8 bytes).
     bad_team[bad_team.size() - 8 - 1 - 8 - 1] = static_cast<std::byte>(k_spectator_team);
     EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
+}
+
+TEST(MessagesTest, MatchEventDistanceRoundTripsForEveryKind) {
+    for (std::uint8_t k = 0; k <= static_cast<std::uint8_t>(MatchEventKind::k_countdown); ++k) {
+        for (std::int32_t const distance : {0, 1, std::numeric_limits<std::int32_t>::max()}) {
+            MatchEventData const sent{.kind = static_cast<MatchEventKind>(k),
+                                      .round_index = 2,
+                                      .subject_agent = 5,
+                                      .other_agent = 6,
+                                      .winner_team = 1,
+                                      .detail = 2,
+                                      .value = 0,
+                                      .distance_mm = distance};
+            EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(sent)), sent)
+                << "kind " << int{k} << " distance " << distance;
+        }
+    }
+}
+
+TEST(MessagesTest, MatchEventDistanceAboveInt32MaxIsRejected) {
+    MatchEventData const sent{.kind = MatchEventKind::k_kill,
+                              .subject_agent = 5,
+                              .other_agent = 6,
+                              .winner_team = 1,
+                              .distance_mm = 1};
+    std::vector<std::byte> datagram = encodeMatchEvent(sent);
+    ASSERT_GE(datagram.size(), 8u);
+    // The payload ends with distance_mm as u64 LE: write INT32_MAX + 1 there.
+    std::uint64_t const too_far =
+        static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) + 1;
+    for (std::size_t i = 0; i < 8; ++i) {
+        datagram[datagram.size() - 8 + i] = static_cast<std::byte>((too_far >> (8 * i)) & 0xFF);
+    }
+    EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error);
+}
+
+TEST(MessagesTest, MatchEventOneByteShortIsRejected) {
+    MatchEventData const sent{.kind = MatchEventKind::k_flag_taken,
+                              .subject_agent = 5,
+                              .winner_team = 1,
+                              .detail = 2,
+                              .distance_mm = 12345};
+    std::vector<std::byte> datagram = encodeMatchEvent(sent);
+    datagram.pop_back();
+    EXPECT_THROW(decodeMatchEvent(datagram), std::runtime_error);
 }
 
 // MatchEventKind has three flag kinds (5/6/7) -- all three round-trip, and decode
