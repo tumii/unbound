@@ -52,3 +52,8 @@ Checklist: STATUS touched (versions: snapshot 80, both hashes); issues unchanged
 `SessionView::poll` carries the vote and ready standing on client and host (local play: empty), and `ShellRequests::poll` sends ballots and ready toggles; nothing drawn until vote-hud. No fix round. Commit ae6718a lacks the attribution trailer (hook hiccup; history not rewritten).
 MERGED 2f24211, 688 unit + 2 smoke.
 Checklist: STATUS touched (vote bullet); issues touched (26-11-11-02 joiner spawn order undocumented, with link); PLAYTEST unchanged (P-HUD-41 with vote-hud); KEYS unchanged; MAP unchanged (types in existing headers); plan deleted; worktree and branch removed; journals none.
+
+### hud-offset-default
+A HUD or crosshair line without `offset=` parses with offset 0,0 (draws at its anchor) instead of failing; the config page's drag inserts the offset after `anchor=`. No fix round; reviewer nit on the JS token match (plan code verbatim) left for the planner.
+MERGED e907f40, 688 unit + 2 smoke.
+Checklist: STATUS touched (HUD bullet); issues unchanged; PLAYTEST touched (P-HUD-42); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
