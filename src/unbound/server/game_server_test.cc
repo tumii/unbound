@@ -4055,7 +4055,7 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
     }
 }
 
-TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
+TEST(GameServerTest, FallDeathReadsCraterAndCreditsNoKill) {
     constexpr std::uint64_t k_faller = 3;
     WorldState initial;
     initial.rules.slice = Slice{};
@@ -4070,7 +4070,7 @@ TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
     EXPECT_FALSE(hasAgent(server.state(), k_faller));
     ASSERT_EQ(kills.size(), 1u);
     EXPECT_EQ(kills[0].subject_agent, k_faller);
-    EXPECT_EQ(kills[0].detail, k_kill_detail_environment);
+    EXPECT_EQ(kills[0].detail, k_kill_detail_crater);
     ASSERT_EQ(server.stats().count(k_faller), 1u);
     EXPECT_EQ(server.stats().at(k_faller).kills, 0);
     EXPECT_EQ(server.stats().at(k_faller).deaths, 1);

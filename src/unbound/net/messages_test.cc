@@ -1208,8 +1208,8 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
 
     // k_spectator_team is not a team a k_elimination event can name (only k_team_joined may).
     std::vector<std::byte> bad_team = datagram;
-    // winner_team sits before the trailing detail (1 byte) + value (8 bytes).
-    bad_team[bad_team.size() - 1 - 8 - 1] = static_cast<std::byte>(k_spectator_team);
+    // winner_team sits before the trailing detail (1 byte) + value (8 bytes) + distance (8 bytes).
+    bad_team[bad_team.size() - 8 - 1 - 8 - 1] = static_cast<std::byte>(k_spectator_team);
     EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
 }
 
