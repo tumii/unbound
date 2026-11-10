@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <vector>
 
@@ -8,7 +9,8 @@
 #include "src/unbound/world/volume_sample.hpp"
 
 // Plan-view clip polygons of the layers a shaft, a bounded pair's footprint or a void z-span region
-// cuts, shared by the terrain mesh and the region wall builders. Pure; no SDL, no I/O.
+// cuts, and the convex plan pieces they are cut with, shared by the terrain mesh and the region
+// wall builders. Pure; no SDL, no I/O.
 
 namespace unbound::render3d {
 
@@ -39,6 +41,48 @@ struct XY {
     double x = 0.0;
     double y = 0.0;
 };
+
+/// \brief Geometric tolerance in millimetres of the plan clip: double rounding noise at map scale.
+inline constexpr double k_clip_eps_mm = 1e-6;
+
+/// \brief A convex plan polygon, counter-clockwise: a part of a terrain triangle or of a grid cell.
+using Piece = std::vector<XY>;
+
+/// \brief Twice the signed plan area of triangle (`a`, `b`, `p`): positive when `p` lies left of
+///   the directed line `a`->`b`.
+[[nodiscard]] double cross2d(XY a, XY b, XY p);
+
+/// \brief Twice the signed plan area of `piece` (shoelace), positive for counter-clockwise.
+[[nodiscard]] double pieceArea2(Piece const& piece);
+
+/// \brief Whether segment `a`->`b` runs through the interior of the convex CCW `piece`.
+/// \detail True when the part of the segment inside the piece is longer than k_clip_eps_mm and its
+///   midpoint lies more than k_clip_eps_mm inside every edge of the piece. A segment that only
+///   touches the piece, runs along one of its edges, or ends at its boundary is false. Edges
+///   shorter than k_clip_eps_mm are ignored.
+[[nodiscard]] bool segmentCrossesInterior(Piece const& piece, XY a, XY b);
+
+/// \brief Splits the convex CCW `piece` by the infinite line through `a` and `b`, appending the
+///   parts to `*out`.
+/// \detail A vertex within k_clip_eps_mm of the line goes to both parts; an edge crossing the line
+///   adds its intersection point to both. When no vertex lies more than k_clip_eps_mm on one of
+///   the two sides, `piece` is appended unchanged. A part with fewer than 3 vertices is dropped.
+///   Both parts stay convex and counter-clockwise.
+/// \pre `a` and `b` are at least k_clip_eps_mm apart.
+void splitPiece(Piece const& piece, XY a, XY b, std::vector<Piece>* out);
+
+/// \brief The vertex average of `piece`.
+/// \pre `piece` is not empty.
+[[nodiscard]] XY pieceCenter(Piece const& piece);
+
+/// \brief Splits every piece of `*pieces` by the line on which the plane of the triangle with
+///   plan corners `tp` and heights `tz` has height `z_mm`.
+/// \detail The line is given by the points of the triangle's boundary at that height (a corner at
+///   it, or a point on an edge whose ends lie on opposite sides). Fewer than two such points at
+///   least k_clip_eps_mm apart (the triangle does not reach that height, touches it at one corner
+///   only, or is level) split nothing.
+void splitAtHeight(std::array<XY, 3> const& tp, std::array<double, 3> const& tz, double z_mm,
+                   std::vector<Piece>* pieces);
 
 /// \brief The clips of every layer of `map`, indexed by layer.
 /// \detail A region clips layers `base_layer` and `base_layer + 1` when it is a shaft (k_void and
