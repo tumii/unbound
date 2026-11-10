@@ -62,14 +62,17 @@ struct SpawnZoneFill {
 ///   `spawnSurfaceHeight(map, x, y) + lift_mm`: the surface a spawn at that point stands on,
 ///   structure tops and the covering zone's `z_span` included. Its normal is `sampleGround`'s
 ///   there when that spawn surface is within 1 mm of `sampleGround`'s height, and (0, 0, 1)
-///   otherwise. `radial_rings` subdivides centroid -> boundary so the fill follows the surface
-///   instead of cutting one flat chord across the whole footprint; `lift_mm` floats it above the
-///   surface, the same ~1 m clearance the map screen's own markers take. Clearance only: the 3D
-///   pass draws the fill as an always-on-top overlay (spawn_zone_renderer.hpp), so no height here
-///   could make it visible or hide it. A zone whose footprint is degenerate (a boundary loop that
-///   will not resolve) contributes nothing. Star-shaped-from-the-centroid footprints only --
-///   circles and walls always are; a concave polygon's fan can wind wrong on a reflex corner, the
-///   same known gap as region_wall_mesh's caps.
+///   otherwise. Height and normal are taken at the exact double plan point; the stored
+///   `TerrainVertex` position is that point rounded to float, so re-querying at the stored float
+///   point can give a different height near a zone rim or a structure edge. `radial_rings`
+///   subdivides centroid -> boundary so the fill follows the surface instead of cutting one flat
+///   chord across the whole footprint; `lift_mm` floats it above the surface, the same ~1 m
+///   clearance the map screen's own markers take. Clearance only: the 3D pass draws the fill as an
+///   always-on-top overlay (spawn_zone_renderer.hpp), so no height here could make it visible or
+///   hide it. A zone whose footprint is degenerate (a boundary loop that will not resolve)
+///   contributes nothing. Star-shaped-from-the-centroid footprints only -- circles and walls always
+///   are; a concave polygon's fan can wind wrong on a reflex corner, the same known gap as
+///   region_wall_mesh's caps.
 /// \todo ISSUE 26-08-03-00 Fix region clipping and polygon fan edge cases
 [[nodiscard]] std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map,
                                                              double arc_length_mm = 400.0,
