@@ -1200,15 +1200,17 @@ std::vector<BoundaryLoopVertex> polygonLoop(GameMap const& map, Region const& r,
     bool const ccw = area2 > 0.0;
 
     for (std::size_t i = 0; i <= n; ++i) {
-        RegionPoint const& a = map.region_points[r.first_point + (i % n)];
-        RegionPoint const& b = map.region_points[r.first_point + ((i + 1) % n)];
+        std::size_t const ia = ccw ? i % n : (n - i % n) % n;
+        std::size_t const ib = ccw ? (i + 1) % n : (n - (i + 1) % n) % n;
+        RegionPoint const& a = map.region_points[r.first_point + ia];
+        RegionPoint const& b = map.region_points[r.first_point + ib];
         double const ex = b.x_mm - a.x_mm;
         double const ey = b.y_mm - a.y_mm;
         double const elen = std::hypot(ex, ey);
         double nx = 1.0, ny = 0.0;
         if (elen > 1e-9) {
-            nx = ccw ? ey / elen : -ey / elen;
-            ny = ccw ? -ex / elen : ex / elen;
+            nx = ey / elen;
+            ny = -ex / elen;
         }
         pushLoopVertex(map, r, a.x_mm, a.y_mm, nx, ny, &out, any_invalid);
     }
