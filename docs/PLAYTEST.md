@@ -590,6 +590,10 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - `/force map katabatic_ta`, then `drydock_ta`: a sun on each; from either base, looking at the enemy base, the sun is to the side, not ahead or behind.
   - `/force map katabatic_t2`, `dangerous_crossing_t2`: no added disc.
   - Report: is the real size (about 10 px at 1080p, 90 degree FOV) large enough to read as a sun, or should the three maps set `diameter_deg` (try 1.5); is the colour right against the blue.
+- P-REN-69 Ceilings from below and above (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, `./play --host`, `bots 0`, 3D, 1280x720; `/force map cave`, then `rabbit_hole`, `skatepark`, `testbed`):
+  - Stand in each cave, tunnel and under each slab and look up: the ceiling is drawn everywhere, in its own colours, with no hole to the sky and no flicker at its edges.
+  - Fly above each map and look down, also straight down shafts and trench mouths: no dark or oddly coloured pixels or triangles on the ground around shafts and where tunnels end; the ground looks as before.
+  - Wrong: a ceiling missing from below (sky or the clear colour where rock should be); single dark pixels on the ground above a tunnel or along a shaft's rim. Over-corrected: a ground face missing from below where a tunnel ends (the ground above a mouth seen from inside).
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
