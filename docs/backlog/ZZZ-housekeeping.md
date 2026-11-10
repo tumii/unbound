@@ -10,6 +10,7 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
 * minor: 
   * evaluate: how much work would an arm server (raspi/android) be? -- and: measure the performance the current server has first (does it do superfluous work?)
   * evaluate: how to release for linux (without building there) in the best way (as portable as possible)
+  * maps should be automatically copyied to bazel-bin/maps on building `//...`
 
 * features:
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
