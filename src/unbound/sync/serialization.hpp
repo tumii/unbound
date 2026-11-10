@@ -39,7 +39,7 @@ namespace unbound {
 ///   `RopePivot{}`. A flag record ends with `plant_normal` as three `i16` (each component times
 ///   `k_attach_normal_scale`, rounded), decoded as `i16 / k_attach_normal_scale` with no range
 ///   check.
-inline constexpr std::uint8_t k_snapshot_format_version = 79;
+inline constexpr std::uint8_t k_snapshot_format_version = 80;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
@@ -246,6 +246,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 ///     `SessionRules::flag_return_ns`, with a message naming the field
 ///   - an out-of-range team byte (the `checkedTeam` check shared by `AgentSpawn::team_id`,
 ///     `DeployableSpawn::team_id` and `ProjectileSpawn::owner_team`)
+///   - a flag `FlagSpawn::team_id` byte above `k_max_teams` (0, the MERC flag, is valid; 255 is
+///     not), message "deserialize: bad flag team_id"
 ///   - a `AgentLive::look.aim_target` presence byte other than 0/1
 ///   - a `AgentLive::look.laser_mark` presence byte other than 0/1
 ///   - a decoded `AgentLive::look.view_pitch` or `AgentLive::melee.swing_pitch` outside

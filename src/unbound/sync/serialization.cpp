@@ -236,11 +236,12 @@ FlagPhase checkedFlagPhase(Reader& r) {
     if (raw >= k_flag_phase_count) throw std::runtime_error("deserialize: bad FlagPhase");
     return static_cast<FlagPhase>(raw);
 }
-// FlagSpawn::team_id is the owning stand's team -- unlike AgentSpawn::team_id/DeployableState::
-// team_id, 0 (no team) is never valid for a flag.
+/// \brief Reads a `FlagSpawn::team_id` byte: the owning stand's team in [0, k_max_teams], where 0
+///        is the MERC flag; any byte above `k_max_teams`, the spectator byte 255 included, throws
+///        `std::runtime_error("deserialize: bad flag team_id")`.
 std::uint8_t checkedFlagTeam(Reader& r) {
-    std::uint8_t const team = checkedTeam(r);
-    if (team == 0) throw std::runtime_error("deserialize: bad flag team_id");
+    std::uint8_t const team = r.u8();
+    if (team > k_max_teams) throw std::runtime_error("deserialize: bad flag team_id");
     return team;
 }
 

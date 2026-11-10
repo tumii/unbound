@@ -266,6 +266,7 @@ cc_test(
         ":snapshot_records",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
         "//unbound/game:game_mode",
         "//unbound/common:angle",
