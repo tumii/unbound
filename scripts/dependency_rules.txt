@@ -191,6 +191,9 @@ render:bounds_grid_renderer -> world
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
 
+# The pixel-scale leaf reads the camera's Vec3 and length.
+render:detail_level -> render:camera3d
+
 render:disc_pose -> kinematics
 render:disc_pose -> state
 
@@ -215,6 +218,7 @@ render:entity_effects -> world
 render:entity_lighting -> render:entity_shader_uniforms
 
 render:entity_renderer -> render:camera3d
+render:entity_renderer -> render:detail_level
 render:entity_renderer -> render:entity_frag
 render:entity_renderer -> render:entity_shader_uniforms
 render:entity_renderer -> render:entity_vert

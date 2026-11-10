@@ -1405,6 +1405,12 @@ class Renderer3d final : public Renderer {
         float const bounds_focus_z = static_cast<float>(bounds_focus.z);
 
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward, s.glow_percent > 0);
+        m_entity->setDetailScale(render3d::DetailScale{
+            .px_per_radian =
+                cam.orthographic ? 0.0 : static_cast<double>(m_height) / cam.vertical_fov,
+            .ortho_px_per_mm =
+                cam.orthographic ? static_cast<double>(m_height) / (2.0 * cam.ortho_half_height_mm)
+                                 : 0.0});
         std::optional<profile::Scope> phase;
         if (playing) {
             phase.emplace("render.deployables_flags");
