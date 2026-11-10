@@ -106,7 +106,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
         indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
     }
 
-    // Every region's vertical face, drawn through this same pass: it is the
+    // Every region's vertical face, drawn through the wall pipeline: it is the
     // extrusion of the region's own boundary loop, the analytic curve the sim
     // and terrain_mesh's surface clip both consume (see region_wall_mesh.hpp).
     // Always unbiased -- it reaches layer surfaces (biased or not) at their
@@ -117,6 +117,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
         draw.first_index = static_cast<std::uint32_t>(indices.size());
         draw.num_indices = static_cast<std::uint32_t>(walls.indices.size());
         draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
+        draw.wall = true;
         m_chunks.push_back(draw);
         vertices.insert(vertices.end(), walls.vertices.begin(), walls.vertices.end());
         indices.insert(indices.end(), walls.indices.begin(), walls.indices.end());
@@ -217,10 +218,13 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     // Cull NONE: a wrongly-configured cull would silently blank the frame,
-    // and ground layers are seen from both sides. Ceilings are the exception
-    // (m_pipeline_ceiling below): every terrain triangle is counter-clockwise
-    // seen from +z and front_face is counter-clockwise, so FRONT is a
-    // ceiling's upper side, which lies inside its slab. (No winding inversion to
+    // and ground layers are seen from both sides. Ceilings and region walls
+    // are the exceptions. Every terrain triangle is counter-clockwise seen
+    // from +z and front_face is counter-clockwise, so FRONT is a ceiling's
+    // upper side, which lies inside its slab (m_pipeline_ceiling below). A
+    // region wall or cap is counter-clockwise seen from its stored normal's
+    // side, the side open to air, so BACK is the side in rock
+    // (m_pipeline_walls below). (No winding inversion to
     // worry about -- SDL_GPU NDC is y-up and the projection bakes no flip,
     // so world-space CCW stays CCW on screen; EntityRenderer's closed solids
     // do enable back-face culling.)
@@ -239,22 +243,32 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
 
     m_pipeline = SDL_CreateGPUGraphicsPipeline(device, &pipe);
 
+    // Region-wall pipeline: the unbiased one with the back side culled (see
+    // header comment). A wall's back side lies in rock; drawn, it would take
+    // pixels beside a shared edge from a ceiling that ends at the wall.
+    SDL_GPUGraphicsPipelineCreateInfo pipe_walls = pipe;
+    pipe_walls.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+    m_pipeline_walls = SDL_CreateGPUGraphicsPipeline(device, &pipe_walls);
+
+    // ISSUE 26-11-10-12 this comment and the header's opening one predate the wall pipeline
     // Second pipeline, identical but for a rasterizer depth bias (see header
     // comment): layer>0 chunks draw through this one instead of moving any
     // geometry. Built from the same shader handles as m_pipeline -- every
     // pipeline must exist before the handles are released below.
     SDL_GPUGraphicsPipelineCreateInfo pipe_biased = pipe;
     pipe_biased.rasterizer_state.enable_depth_bias = true;
-    pipe_biased.rasterizer_state.depth_bias_constant_factor = k_layer_depth_bias_constant_factor;
+    pipe_biased.rasterizer_state.depth_bias_constant_factor = layerDepthBiasConstantFactor(2);
     pipe_biased.rasterizer_state.depth_bias_slope_factor = 0.0f;  // seam is near-parallel, no
                                                                   // slope-scaling needed
     pipe_biased.rasterizer_state.depth_bias_clamp = 0.0f;  // 0 means unclamped (Vulkan dbclamp),
                                                            // not "no bias"
     m_pipeline_biased = SDL_CreateGPUGraphicsPipeline(device, &pipe_biased);
 
-    // Third pipeline for ceiling layers: the biased one with the upper
-    // (front) side culled (see header comment).
+    // Third pipeline for ceiling layers: the biased one with the bias
+    // reversed (away from the camera) and the upper (front) side culled (see
+    // header comment).
     SDL_GPUGraphicsPipelineCreateInfo pipe_ceiling = pipe_biased;
+    pipe_ceiling.rasterizer_state.depth_bias_constant_factor = layerDepthBiasConstantFactor(1);
     pipe_ceiling.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_FRONT;
     m_pipeline_ceiling = SDL_CreateGPUGraphicsPipeline(device, &pipe_ceiling);
 
@@ -262,6 +276,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, frag);
     if (m_pipeline == nullptr) fail("SDL_CreateGPUGraphicsPipeline failed");
+    if (m_pipeline_walls == nullptr) fail("SDL_CreateGPUGraphicsPipeline (walls) failed");
     if (m_pipeline_biased == nullptr) fail("SDL_CreateGPUGraphicsPipeline (biased) failed");
     if (m_pipeline_ceiling == nullptr) fail("SDL_CreateGPUGraphicsPipeline (ceiling) failed");
 }
@@ -269,6 +284,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
 TerrainRenderer::~TerrainRenderer() {
     if (m_device == nullptr) return;
     if (m_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline);
+    if (m_pipeline_walls != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_walls);
     if (m_pipeline_biased != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_biased);
     if (m_pipeline_ceiling != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_ceiling);
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
@@ -311,20 +327,28 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
     // No culling yet -- draws every chunk (TerrainChunk's per-chunk bounds
-    // are the hook for future frustum/distance culling). Three passes, one
-    // pipeline bind each, rather than binding per draw: unbiased first
-    // (layer 0 + region walls), then ceiling layers through the ceiling
+    // are the hook for future frustum/distance culling). Four passes, one
+    // pipeline bind each, rather than binding per draw: layer 0, the region
+    // walls with their back side culled, ceiling layers through the ceiling
     // pipeline, then the other layers above 0 through the depth-biased
-    // pipeline (see header comment). Ceilings come before the ground above
-    // them so that, seen from below, a ceiling wins a depth tie against that
-    // ground's underside. Vertex/index buffer bindings
-    // above persist across the pipeline switch within this render pass.
+    // pipeline (see header comment). Ties are decided by the biases and the
+    // culls, not by this order. Vertex/index buffer bindings above persist
+    // across the pipeline switch within this render pass.
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     std::optional<std::size_t> last_unbiased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
-        if (chunk.biased) continue;
+        if (chunk.biased || chunk.wall) continue;
         push_for_layer(&last_unbiased_layer, chunk.layer);
+        SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
+                                     chunk.vertex_offset, 0);
+    }
+    SDL_BindGPUGraphicsPipeline(pass, m_pipeline_walls);
+    SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
+    std::optional<std::size_t> last_wall_layer;
+    for (ChunkDraw const& chunk : m_chunks) {
+        if (!chunk.wall) continue;
+        push_for_layer(&last_wall_layer, chunk.layer);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
@@ -337,6 +361,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
+    // ISSUE 26-11-10-13 a slab of no thickness shows this pass's underside from below
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_biased);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     std::optional<std::size_t> last_biased_layer;

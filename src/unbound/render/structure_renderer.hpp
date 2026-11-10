@@ -13,7 +13,8 @@
 
 // Structure draw pass for the 3D render path.
 //
-// Owns the structure graphics pipeline plus one vertex + one index GPU buffer
+// Owns two structure graphics pipelines (structures drawn from both sides;
+// styled region walls after them with the back side culled) plus one vertex + one index GPU buffer
 // holding the whole buildStructureMesh(map) followed by buildStyledRegionWallMesh(map)
 // (structures and styled regions are few -- no chunking), uploaded once at construction. render()
 // records one indexed draw per run of equal style (mergeStructureBatches) into a caller-provided
@@ -64,9 +65,10 @@ static_assert(sizeof(StructureFragUniforms) == 80);
 class StructureRenderer {
    public:
     /// \brief Builds the structure mesh and the styled region wall mesh from `map` (the walls'
-    ///   batches after the structures'), uploads them, and creates the pipeline matching
-    ///   `color_format`/`depth_format`. A map with no structures and no styled region yields an
-    ///   empty renderer whose render() is a no-op.
+    ///   batches after the structures'), uploads them, and creates two pipelines matching
+    ///   `color_format`/`depth_format`: one drawing structures from both sides, one drawing the
+    ///   styled region walls and caps with their back side (the side in rock) culled. A map with no
+    ///   structures and no styled region yields an empty renderer whose render() is a no-op.
     /// \pre `device` must outlive this renderer.
     /// \throws std::runtime_error on any GPU-object failure.
     StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
@@ -78,7 +80,9 @@ class StructureRenderer {
     StructureRenderer(StructureRenderer&&) = delete;
     StructureRenderer& operator=(StructureRenderer&&) = delete;
 
-    /// \brief Records the structure draw into `pass`: one indexed draw per run of equal style.
+    /// \brief Records the structure draws into `pass`: one indexed draw per run of equal style,
+    ///   structures first through the double-sided pipeline, then the styled region walls through
+    ///   the back-culled one. A map with styled walls and no structure still draws its walls.
     /// \detail `mvp` is 16 floats, column-major (projection * view). `camera_x_mm`/`camera_y_mm`/
     ///   `camera_z_mm` is the camera world position for fog. `overview` selects the shadeless
     ///   grayscale-by-height, fog-free look for the map-select camera (matches TerrainRenderer);
@@ -93,10 +97,12 @@ class StructureRenderer {
 
    private:
     SDL_GPUDevice* m_device = nullptr;
-    SDL_GPUGraphicsPipeline* m_pipeline = nullptr;
+    SDL_GPUGraphicsPipeline* m_pipeline = nullptr;        // structures: both sides
+    SDL_GPUGraphicsPipeline* m_pipeline_walls = nullptr;  // styled region walls: back culled
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
-    std::vector<StructureBatch> m_draws;  // mergeStructureBatches(mesh.batches)
+    std::vector<StructureBatch> m_draws;       // mergeStructureBatches(structure batches)
+    std::vector<StructureBatch> m_wall_draws;  // mergeStructureBatches(styled wall batches)
 
     // Terrain height range in mm, for the shared height palette (from the map).
     float m_min_height_mm = 0.0f;

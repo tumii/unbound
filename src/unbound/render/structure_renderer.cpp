@@ -106,11 +106,14 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     std::uint32_t const index_offset = static_cast<std::uint32_t>(mesh.indices.size());
     mesh.vertices.insert(mesh.vertices.end(), walls.vertices.begin(), walls.vertices.end());
     for (std::uint32_t i : walls.indices) mesh.indices.push_back(vertex_offset + i);
+    std::vector<StructureBatch> wall_batches;
+    wall_batches.reserve(walls.batches.size());
     for (StructureBatch b : walls.batches) {
         b.first_index += index_offset;
-        mesh.batches.push_back(b);
+        wall_batches.push_back(b);
     }
     m_draws = mergeStructureBatches(mesh.batches);
+    m_wall_draws = mergeStructureBatches(wall_batches);
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(mesh.vertices.size() * sizeof(StructureVertex));
@@ -211,6 +214,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.vertex_input_state.num_vertex_attributes = 4;
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    // ISSUE 26-11-10-12 "this phase" below reads as history
     // Cull NONE: structures are inert scenery this phase (you pass through
     // them), so both sides of a face should draw -- an arc's concave ride and
     // its back are equally visible while there is no solidity to imply.
@@ -225,14 +229,27 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.target_info.has_depth_stencil_target = true;
 
     m_pipeline = SDL_CreateGPUGraphicsPipeline(device, &pipe);
+
+    // Styled region walls: the same pipeline with the back side culled. A
+    // region wall or cap is counter-clockwise seen from its stored normal's
+    // side, the side open to air (styled_region_wall_mesh.hpp), so BACK is the
+    // side in rock; drawn, it would take pixels beside a shared edge from a
+    // terrain ceiling that ends at the wall. Built before the shader handles
+    // are released below.
+    SDL_GPUGraphicsPipelineCreateInfo pipe_walls = pipe;
+    pipe_walls.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+    m_pipeline_walls = SDL_CreateGPUGraphicsPipeline(device, &pipe_walls);
+
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, frag);
     if (m_pipeline == nullptr) fail("SDL_CreateGPUGraphicsPipeline failed");
+    if (m_pipeline_walls == nullptr) fail("SDL_CreateGPUGraphicsPipeline (walls) failed");
 }
 
 StructureRenderer::~StructureRenderer() {
     if (m_device == nullptr) return;
     if (m_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline);
+    if (m_pipeline_walls != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_walls);
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
@@ -241,14 +258,12 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                float const mvp[16], float camera_x_mm, float camera_y_mm,
                                float camera_z_mm, bool overview,
                                render::RubberPatchFragUniforms const& rubber) {
-    if (m_pipeline == nullptr || m_draws.empty()) return;
+    if (m_pipeline == nullptr || (m_draws.empty() && m_wall_draws.empty())) return;
 
     VertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
     SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
 
-    SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
-    SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_GPUBufferBinding vbind = {};
     vbind.buffer = m_vertex_buffer;
     vbind.offset = 0;
@@ -259,12 +274,23 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
     HeightRangeMm const range{m_min_height_mm, m_max_height_mm};
-    for (StructureBatch const& draw : m_draws) {
-        StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
-            camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style);
-        SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
-        SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
-    }
+    // Two passes over the one buffer pair: structures from both sides, then
+    // the styled region walls with their back side culled. A pipeline with
+    // nothing to draw is not bound.
+    auto const draw_runs = [&](SDL_GPUGraphicsPipeline* pipeline,
+                               std::vector<StructureBatch> const& draws) {
+        if (draws.empty()) return;
+        SDL_BindGPUGraphicsPipeline(pass, pipeline);
+        SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
+        for (StructureBatch const& draw : draws) {
+            StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
+                camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style);
+            SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+            SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
+        }
+    };
+    draw_runs(m_pipeline, m_draws);
+    draw_runs(m_pipeline_walls, m_wall_draws);
 }
 
 }  // namespace unbound::render3d

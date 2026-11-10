@@ -608,6 +608,11 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: a tube is black, hollow or missing from some angle (inside out), shows a gap at a ball, a twist of the stripes that flips between frames, or shimmer; a tube visibly pops or flickers when you cross a distance; the stalks lose their glow at a distance where you still noticed it before.
   - Known: an upright tentacle arm seen from behind at about 10 m shows its stripes only as a short stub (ISSUE 26-11-02-02 (f)); say whether that matters in play, and whether the stripes read too wide at 2 m.
   - Over-corrected: tubes visibly fatter or thinner than before, stripes so wide they read as panels, or tubes visibly angular or stripeless within about 5 m at 1080p.
+- P-REN-72 Ceilings lose depth ties, walls from their visible side (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, `./play --host`, `bots 0`, 3D, 1280x720; `/force map skatepark`, then `cave`, `rabbit_hole`, `testbed`, and the tutorial):
+  - Skatepark lower floor, under each canyon rim and each round entrance: look up along the ceiling to where it ends at the wall, standing still and strafing. The ceiling ends in a clean line; the wall's neon outline is seen only on the wall.
+  - Walk and fly over the ground above each tunnel and cave and look at it from the side at eye height: no single pixels in the ceiling's colours on the ground.
+  - Fly through every shaft, canyon, trench and round every divider and floating wall: every wall and cap is there from every side a player can reach.
+  - Correct: clean ground from outside; ceilings and walls from inside as before. Wrong: dark or grid-coloured single pixels along a line on the ground (the ceiling is still biased towards the camera); orange dots that move while strafing on the ceiling beside a rim (wall backs still drawn); a wall or cap missing from a side you can stand on (culled the wrong way). Over-corrected: sky through a ceiling.
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
