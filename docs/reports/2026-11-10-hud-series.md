@@ -42,3 +42,8 @@ Checklist: STATUS touched (flag/kill events bullet; match bullet trimmed for the
 The host sends each joiner its vote and ready standing (`k_poll_state`, on change) and takes `k_poll_action` (ballots, ready toggle) without the chat cooldown; clients ignore it until poll-session. One fix round (switch routing that sent server-authored types into the poll-action decoder; missing acceptance tests); reviewer rechecked.
 MERGED 2875b94, 687 unit + 2 smoke.
 Checklist: STATUS touched (chat commands/vote bullet; snapshot bullet trimmed for the cap); issues unchanged (none left over); PLAYTEST unchanged (P-HUD-41 comes with vote-hud); KEYS unchanged (no binding yet); MAP touched (game: poll_state); plan deleted; worktree and branch removed; journals none.
+
+### flag-team-zero
+The snapshot decoder accepts a team 0 (MERC) flag, so Rabbit Hole loads in local play; snapshot format 80, both kernel identity hashes re-pinned. No fix round; one stale test comment removed before merge.
+MERGED ef5ba2f, 687 unit + 2 smoke.
+Checklist: STATUS touched (versions: snapshot 80, both hashes); issues unchanged; PLAYTEST touched (P-NET-38); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
