@@ -321,7 +321,10 @@ inline constexpr float k_event_log_line_gap_px = 6.0f;
 /// \brief A HUD layout re-fitted to a viewport, plus what could not be fitted.
 struct HudFit {
     std::array<std::string, 64> lines;  ///< the input lines with only fitted elements rewritten
-    std::vector<std::string> warnings;  ///< one "<name>: no room at <w>x<h>" per skipped element
+    /// \brief One "<name>: no room at <w>x<h>" per rule that left an element's length unchanged:
+    ///   at most one per element, except `eventlog`, which can get two (height rule and
+    ///   centre-column width rule).
+    std::vector<std::string> warnings;
 };
 
 /// \brief Re-sizes and re-places the named elements of a player HUD layout so they fill the free
@@ -353,14 +356,17 @@ struct HudFit {
 ///     never changes.
 ///   - Centre column: with an enabled element named `score` (rect S), after chat's move its
 ///     width becomes `min(w, S.x - g - chat.x)`, and the event log's width becomes
-///     `min(w, eventlog.x + eventlog.w - (S.x + S.w + g))`, keeping its right edge. A width
+///     `min(w, eventlog.x + eventlog.w - (S.x + S.w + g))`, its offset and pivot unchanged (with a
+///     right-edge pivot that keeps its right edge). A width
 ///     this step would make below 32 leaves that width unchanged and appends "<name>: no room
 ///     at <w>x<h>". Without `score` neither width changes.
 ///   Anything a rule names but the layout lacks or has disabled is skipped silently. Compass and
 ///   bar lengths are computed from the input layout. A computed length below 32 px leaves that
 ///   element unchanged (for the bars: both bars) and appends "<name>: no room at <w>x<h>" (w, h
-///   the viewport rounded to integers), one per element left unchanged; chat and the event log
-///   are then placed against the unchanged bar. An element whose fitted values equal its input
+///   the viewport rounded to integers), one per rule that left a length unchanged: at most one per
+///   element, except the event log, which can get two (its height rule and the centre-column width
+///   rule). Chat is then placed against the unchanged `speed_l` bar, and the event log's height
+///   rule uses the unchanged `speed_r` bar. An element whose fitted values equal its input
 ///   values keeps its input line; a changed one is rewritten as `serializeHudElement` of the
 ///   changed element at its own line index. Every other line, including empty and unparsable
 ///   ones, is returned byte for byte. Idempotent: fitting the result again at the same viewport
