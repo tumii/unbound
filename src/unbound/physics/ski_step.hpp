@@ -76,7 +76,8 @@ struct SkiStart {
 ///      attach held and the view down, up, into or away from a lock face is not a lock: the body
 ///      skis the face. Clamped sessions never lock. The clearance term
 ///      asks for room for the leaned board when the lock would form: the feet at least
-///      `skiLockMinHeight` above the layer-0 terrain under the board's outer, low edge. A terrain
+///      `skiLockMinHeight` above the floor under the board's outer, low edge
+///      (`skiLockBoardClearance`). A terrain
 ///      lock face is exempt: it is itself the ground the board rides, so a terrain half pipe is
 ///      not affected. `skiLiftToLockLine` keeps a held lock above that height. With no side key
 ///      steering it, a lock holds its height once upward momentum is spent and while the assist of
