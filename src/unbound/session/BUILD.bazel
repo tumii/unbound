@@ -1236,6 +1236,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:loadout",
+        "//unbound/game:poll_state",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
