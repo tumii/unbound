@@ -13,6 +13,7 @@
 
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/chat_commands.hpp"
@@ -769,6 +770,69 @@ void GameHost::forceReady(std::uint64_t agent) {
         ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(name + " forced ready")});
 }
 
+namespace {
+std::uint8_t saturatedByte(std::uint32_t count) {
+    return static_cast<std::uint8_t>(std::min<std::uint32_t>(count, 255U));
+}
+}  // namespace
+
+PollState GameHost::pollStateFor(std::uint64_t agent) const {
+    PollState state;
+    if (m_vote) {
+        std::int64_t const now_ns =
+            static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+        std::vector<std::uint64_t> const eligible = voteEligible(commandPlayers());
+        VoteCount const count = countVote(m_vote->ballots, eligible);
+        VotePoll vote;
+        vote.question = m_vote->question;
+        vote.yes = saturatedByte(count.yes);
+        vote.no = saturatedByte(count.no);
+        vote.eligible = saturatedByte(count.eligible);
+        vote.needed = saturatedByte(count.needed);
+        auto const ballot = m_vote->ballots.ballots.find(agent);
+        if (ballot != m_vote->ballots.ballots.end() &&
+            std::ranges::find(eligible, agent) != eligible.end()) {
+            vote.own = ballot->second ? PollBallot::k_yes : PollBallot::k_no;
+        }
+        std::int64_t const remaining_ns = std::max<std::int64_t>(
+            0, k_vote_idle_close_ns - (now_ns - m_vote->ballots.last_ballot_ns));
+        vote.idle_remaining_ms = static_cast<std::uint32_t>(remaining_ns / 1'000'000);
+        state.vote = std::move(vote);
+    }
+    if (m_server.match().phase == MatchPhase::k_warmup) {
+        std::vector<ReadyTally> const tally = m_server.readyTally();
+        if (!tally.empty()) {
+            ReadyPoll ready;
+            for (ReadyTally const& row : tally) {
+                ready.rows.push_back(
+                    ReadyPollRow{row.team_id, saturatedByte(row.humans), saturatedByte(row.ready)});
+            }
+            ready.own_ready = m_server.isReady(agent);
+            ready.own_counts = readyCounts(m_server.match(), agent);
+            state.ready = std::move(ready);
+        }
+    }
+    return state;
+}
+
+bool GameHost::applyPollAction(std::uint64_t agent, PollAction action) {
+    if (action == PollAction::k_toggle_ready) {
+        toggleReady(agent);
+        return true;
+    }
+    bool const yes = action == PollAction::k_vote_yes;
+    if (m_vote) {
+        auto const ballot = m_vote->ballots.ballots.find(agent);
+        if (ballot != m_vote->ballots.ballots.end() && ballot->second == yes) return false;
+    }
+    handleVoteCommand(CastVoteCommand{agent, yes});
+    return true;
+}
+
+void GameHost::localPollAction(PollAction action) {
+    std::ignore = applyPollAction(k_ego_agent_id, action);
+}
+
 /// \brief Sends every agent's `{agent_id, spawn.loadout}` of the server state, in state order,
 ///   as k_agent_loadouts messages of at most 255 rows each on `joiner`'s reliable stream; an
 ///   empty world sends nothing.
@@ -810,6 +874,7 @@ void GameHost::onHello(PeerId peer) {
     joiner->sent.clear();
     joiner->pending_events.clear();
     joiner->reliable.reset();
+    joiner->last_poll = PollState{};
     joiner->snapshots_sent = 0;
     queueAllLoadouts(*joiner);
     // Register the connection; do NOT spawn a body -- the client chooses a
@@ -1091,9 +1156,20 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_action_verdicts:
         case MessageType::k_voice_line:
         case MessageType::k_match_summary:
+        case MessageType::k_poll_action: {
+            if (!joiner->agent_id) break;
+            PollAction const action = decodePollAction(datagram);
+            std::int64_t const now_ns =
+                static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+            if (joiner->last_poll_action_ns &&
+                now_ns - *joiner->last_poll_action_ns < k_poll_action_min_interval_ns) {
+                break;
+            }
+            if (applyPollAction(*joiner->agent_id, action)) joiner->last_poll_action_ns = now_ns;
+            break;
+        }
         case MessageType::k_snapshot_part:
         case MessageType::k_poll_state:
-        case MessageType::k_poll_action:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:
@@ -1417,6 +1493,11 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             if (std::optional<DamageTakenData> const taken =
                     damageTakenBy(m_server.events(), *joiner.agent_id, pool_after)) {
                 joiner.reliable.send(encodeDamageTaken(*taken));
+            }
+            PollState poll = pollStateFor(*joiner.agent_id);
+            if (!samePollStanding(poll, joiner.last_poll)) {
+                joiner.reliable.send(encodePollState(poll));
+                joiner.last_poll = std::move(poll);
             }
         }
         // Feed this tick's events into EVERY joiner's event backlog --
