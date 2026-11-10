@@ -357,6 +357,7 @@ cc_library(
     deps = [
         ":feed_timing",
         "//src/unbound/render:api",
+        "//src/unbound/render:feed_glyph",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:team_palette",
         "//unbound/game:game_mode",

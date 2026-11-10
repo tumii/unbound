@@ -123,7 +123,8 @@ std::vector<HudTextSegment> toHudSegments(std::vector<TextSegment> const& segmen
     for (TextSegment const& segment : segments) {
         if (segment.agent == 0) {
             out.push_back(HudTextSegment{segment.text,
-                                         tintColorFor(segment.tint, segment.tint_value, palette)});
+                                         tintColorFor(segment.tint, segment.tint_value, palette),
+                                         std::nullopt, segment.glyph});
             continue;
         }
         std::optional<ResolvedColors> const colors =
