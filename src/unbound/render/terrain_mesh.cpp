@@ -219,9 +219,6 @@ constexpr double k_clip_snap_mm = 1e-4;
 ///   the cell; above the float step of a world coordinate, so float lattice positions cannot hide a
 ///   touching segment. A wrongly marked cell costs time only.
 constexpr double k_clip_mark_margin_mm = 0.1;
-/// \brief Plan twice-area in mm^2 at or below which a clipped piece or triangle is not drawn: the
-///   one sliver threshold of the clip.
-constexpr double k_min_clip_area2_mm2 = 1.0;
 
 /// \brief Twice the signed plan area of triangle (`a`, `b`, `p`): positive when `p` lies left of
 ///   the directed line `a`->`b`.
@@ -333,6 +330,7 @@ std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const&
     };
     for (std::size_t c = 0; c < clips.size(); ++c) {
         LayerClip const& clip = clips[c];
+        if (clip.span) continue;
         for (std::size_t k = 0; k + 1 < clip.loop.size(); ++k) {
             XY const a = loopXY(clip, k);
             XY const b = loopXY(clip, k + 1);
