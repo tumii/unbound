@@ -1,6 +1,7 @@
 #include "src/unbound/render/layer_clip.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "src/unbound/world/layer_pair.hpp"
@@ -95,6 +96,120 @@ bool drawnAtHeight(std::vector<LayerClip> const& clips, bool bounded, double x, 
         if (z_mm > zlo && z_mm < zhi && pointInLoop(clip, x, y)) return false;
     }
     return true;
+}
+
+double cross2d(XY a, XY b, XY p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
+
+double pieceArea2(Piece const& piece) {
+    double area2 = 0.0;
+    for (std::size_t i = 0; i < piece.size(); ++i) {
+        XY const& a = piece[i];
+        XY const& b = piece[(i + 1) % piece.size()];
+        area2 += a.x * b.y - b.x * a.y;
+    }
+    return area2;
+}
+
+bool segmentCrossesInterior(Piece const& piece, XY a, XY b) {
+    double t0 = 0.0;
+    double t1 = 1.0;
+    std::size_t const n = piece.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        XY const& u = piece[i];
+        XY const& v = piece[(i + 1) % n];
+        double const len = std::hypot(v.x - u.x, v.y - u.y);
+        if (len < k_clip_eps_mm) continue;
+        double const da = cross2d(u, v, a) / len;
+        double const db = cross2d(u, v, b) / len;
+        if (da < 0.0 && db < 0.0) return false;
+        if (da < 0.0) {
+            t0 = std::max(t0, da / (da - db));
+        } else if (db < 0.0) {
+            t1 = std::min(t1, da / (da - db));
+        }
+    }
+    if (!(t1 > t0)) return false;
+    if ((t1 - t0) * std::hypot(b.x - a.x, b.y - a.y) <= k_clip_eps_mm) return false;
+    double const tm = 0.5 * (t0 + t1);
+    XY const m{a.x + (b.x - a.x) * tm, a.y + (b.y - a.y) * tm};
+    for (std::size_t i = 0; i < n; ++i) {
+        XY const& u = piece[i];
+        XY const& v = piece[(i + 1) % n];
+        double const len = std::hypot(v.x - u.x, v.y - u.y);
+        if (len < k_clip_eps_mm) continue;
+        if (cross2d(u, v, m) / len <= k_clip_eps_mm) return false;
+    }
+    return true;
+}
+
+void splitPiece(Piece const& piece, XY a, XY b, std::vector<Piece>* out) {
+    double const len = std::hypot(b.x - a.x, b.y - a.y);
+    std::size_t const n = piece.size();
+    std::vector<double> d(n);
+    bool pos = false;
+    bool neg = false;
+    for (std::size_t i = 0; i < n; ++i) {
+        d[i] = cross2d(a, b, piece[i]) / len;
+        if (d[i] > k_clip_eps_mm) pos = true;
+        if (d[i] < -k_clip_eps_mm) neg = true;
+    }
+    if (!pos || !neg) {
+        out->push_back(piece);
+        return;
+    }
+    Piece left;
+    Piece right;
+    for (std::size_t i = 0; i < n; ++i) {
+        std::size_t const j = (i + 1) % n;
+        if (d[i] >= -k_clip_eps_mm) left.push_back(piece[i]);
+        if (d[i] <= k_clip_eps_mm) right.push_back(piece[i]);
+        if ((d[i] > k_clip_eps_mm && d[j] < -k_clip_eps_mm) ||
+            (d[i] < -k_clip_eps_mm && d[j] > k_clip_eps_mm)) {
+            double const t = d[i] / (d[i] - d[j]);
+            XY const x{piece[i].x + (piece[j].x - piece[i].x) * t,
+                       piece[i].y + (piece[j].y - piece[i].y) * t};
+            left.push_back(x);
+            right.push_back(x);
+        }
+    }
+    if (left.size() >= 3) out->push_back(std::move(left));
+    if (right.size() >= 3) out->push_back(std::move(right));
+}
+
+XY pieceCenter(Piece const& piece) {
+    double cx = 0.0;
+    double cy = 0.0;
+    for (XY const& p : piece) {
+        cx += p.x;
+        cy += p.y;
+    }
+    return XY{cx / static_cast<double>(piece.size()), cy / static_cast<double>(piece.size())};
+}
+
+void splitAtHeight(std::array<XY, 3> const& tp, std::array<double, 3> const& tz, double z_mm,
+                   std::vector<Piece>* pieces) {
+    std::vector<XY> on_level;
+    for (std::size_t i = 0; i < 3; ++i) {
+        std::size_t const j = (i + 1) % 3;
+        double const di = tz[i] - z_mm;
+        double const dj = tz[j] - z_mm;
+        if (di == 0.0) on_level.push_back(tp[i]);
+        if ((di > 0.0 && dj < 0.0) || (di < 0.0 && dj > 0.0)) {
+            double const t = di / (di - dj);
+            on_level.push_back(
+                XY{tp[i].x + (tp[j].x - tp[i].x) * t, tp[i].y + (tp[j].y - tp[i].y) * t});
+        }
+    }
+    for (std::size_t k = 1; k < on_level.size(); ++k) {
+        XY const a = on_level[0];
+        XY const b = on_level[k];
+        if (std::hypot(b.x - a.x, b.y - a.y) < k_clip_eps_mm) continue;
+        std::vector<Piece> next;
+        next.reserve(pieces->size() + 1);
+        for (Piece const& piece : *pieces) splitPiece(piece, a, b, &next);
+        *pieces = std::move(next);
+        return;
+    }
 }
 
 }  // namespace unbound::render3d

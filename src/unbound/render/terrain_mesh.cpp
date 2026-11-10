@@ -206,11 +206,6 @@ struct SegRef {
     std::uint32_t seg = 0;
 };
 
-/// \brief A convex plan polygon, counter-clockwise, cut from one terrain triangle.
-using Piece = std::vector<XY>;
-
-/// \brief Geometric tolerance in millimetres of the clip: double rounding noise at map scale.
-constexpr double k_clip_eps_mm = 1e-6;
 /// \brief Distance in millimetres within which a piece vertex is taken as a cell corner or a loop
 ///   vertex; below the float step of a world coordinate (about 0.016 mm at 200 m).
 // ISSUE 26-11-09-12 Terrain clip: a few loop vertices on a drawn edge get no terrain vertex
@@ -219,99 +214,6 @@ constexpr double k_clip_snap_mm = 1e-4;
 ///   the cell; above the float step of a world coordinate, so float lattice positions cannot hide a
 ///   touching segment. A wrongly marked cell costs time only.
 constexpr double k_clip_mark_margin_mm = 0.1;
-
-/// \brief Twice the signed plan area of triangle (`a`, `b`, `p`): positive when `p` lies left of
-///   the directed line `a`->`b`.
-double cross2d(XY a, XY b, XY p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
-
-/// \brief Twice the signed plan area of `piece` (shoelace), positive for counter-clockwise.
-double pieceArea2(Piece const& piece) {
-    double area2 = 0.0;
-    for (std::size_t i = 0; i < piece.size(); ++i) {
-        XY const& a = piece[i];
-        XY const& b = piece[(i + 1) % piece.size()];
-        area2 += a.x * b.y - b.x * a.y;
-    }
-    return area2;
-}
-
-/// \brief Whether segment `a`->`b` runs through the interior of the convex CCW `piece`.
-/// \detail True when the part of the segment inside the piece is longer than k_clip_eps_mm and its
-///   midpoint lies more than k_clip_eps_mm inside every edge of the piece. A segment that only
-///   touches the piece, runs along one of its edges, or ends at its boundary is false. Edges
-///   shorter than k_clip_eps_mm are ignored.
-bool segmentCrossesInterior(Piece const& piece, XY a, XY b) {
-    double t0 = 0.0;
-    double t1 = 1.0;
-    std::size_t const n = piece.size();
-    for (std::size_t i = 0; i < n; ++i) {
-        XY const& u = piece[i];
-        XY const& v = piece[(i + 1) % n];
-        double const len = std::hypot(v.x - u.x, v.y - u.y);
-        if (len < k_clip_eps_mm) continue;
-        double const da = cross2d(u, v, a) / len;
-        double const db = cross2d(u, v, b) / len;
-        if (da < 0.0 && db < 0.0) return false;
-        if (da < 0.0) {
-            t0 = std::max(t0, da / (da - db));
-        } else if (db < 0.0) {
-            t1 = std::min(t1, da / (da - db));
-        }
-    }
-    if (!(t1 > t0)) return false;
-    if ((t1 - t0) * std::hypot(b.x - a.x, b.y - a.y) <= k_clip_eps_mm) return false;
-    double const tm = 0.5 * (t0 + t1);
-    XY const m{a.x + (b.x - a.x) * tm, a.y + (b.y - a.y) * tm};
-    for (std::size_t i = 0; i < n; ++i) {
-        XY const& u = piece[i];
-        XY const& v = piece[(i + 1) % n];
-        double const len = std::hypot(v.x - u.x, v.y - u.y);
-        if (len < k_clip_eps_mm) continue;
-        if (cross2d(u, v, m) / len <= k_clip_eps_mm) return false;
-    }
-    return true;
-}
-
-/// \brief Splits the convex CCW `piece` by the infinite line through `a` and `b`, appending the
-///   parts to `*out`.
-/// \detail A vertex within k_clip_eps_mm of the line goes to both parts; an edge crossing the line
-///   adds its intersection point to both. When no vertex lies more than k_clip_eps_mm on one of
-///   the two sides, `piece` is appended unchanged. A part with fewer than 3 vertices is dropped.
-///   Both parts stay convex and counter-clockwise.
-/// \pre `a` and `b` are at least k_clip_eps_mm apart.
-void splitPiece(Piece const& piece, XY a, XY b, std::vector<Piece>* out) {
-    double const len = std::hypot(b.x - a.x, b.y - a.y);
-    std::size_t const n = piece.size();
-    std::vector<double> d(n);
-    bool pos = false;
-    bool neg = false;
-    for (std::size_t i = 0; i < n; ++i) {
-        d[i] = cross2d(a, b, piece[i]) / len;
-        if (d[i] > k_clip_eps_mm) pos = true;
-        if (d[i] < -k_clip_eps_mm) neg = true;
-    }
-    if (!pos || !neg) {
-        out->push_back(piece);
-        return;
-    }
-    Piece left;
-    Piece right;
-    for (std::size_t i = 0; i < n; ++i) {
-        std::size_t const j = (i + 1) % n;
-        if (d[i] >= -k_clip_eps_mm) left.push_back(piece[i]);
-        if (d[i] <= k_clip_eps_mm) right.push_back(piece[i]);
-        if ((d[i] > k_clip_eps_mm && d[j] < -k_clip_eps_mm) ||
-            (d[i] < -k_clip_eps_mm && d[j] > k_clip_eps_mm)) {
-            double const t = d[i] / (d[i] - d[j]);
-            XY const x{piece[i].x + (piece[j].x - piece[i].x) * t,
-                       piece[i].y + (piece[j].y - piece[i].y) * t};
-            left.push_back(x);
-            right.push_back(x);
-        }
-    }
-    if (left.size() >= 3) out->push_back(std::move(left));
-    if (right.size() >= 3) out->push_back(std::move(right));
-}
 
 /// \brief Per lattice cell (row-major, `cells_x` by `cells_y`, cell (0, 0) with its lower corner at
 ///   (`origin_x`, `origin_y`), square of side `cell_mm`), every loop segment of `clips` that
@@ -384,18 +286,6 @@ SpanCover spanCoverAt(std::vector<LayerClip> const& clips, double x, double y,
     return mixed ? SpanCover::k_mixed : SpanCover::k_none;
 }
 
-/// \brief The vertex average of `piece`.
-/// \pre `piece` is not empty.
-XY pieceCenter(Piece const& piece) {
-    double cx = 0.0;
-    double cy = 0.0;
-    for (XY const& p : piece) {
-        cx += p.x;
-        cy += p.y;
-    }
-    return XY{cx / static_cast<double>(piece.size()), cy / static_cast<double>(piece.size())};
-}
-
 /// \brief The height at plan point `p` of the plane through the triangle with plan corners `tp`
 ///   (counter-clockwise) and heights `tz`.
 /// \pre The triangle's plan twice-area `denom` is positive.
@@ -404,38 +294,6 @@ double planeHeightAt(std::array<XY, 3> const& tp, std::array<double, 3> const& t
     double const w0 = cross2d(tp[1], tp[2], p) / denom;
     double const w1 = cross2d(tp[2], tp[0], p) / denom;
     return w0 * tz[0] + w1 * tz[1] + (1.0 - w0 - w1) * tz[2];
-}
-
-/// \brief Splits every piece of `*pieces` by the line on which the plane of the triangle with
-///   plan corners `tp` and heights `tz` has height `z_mm`.
-/// \detail The line is given by the points of the triangle's boundary at that height (a corner at
-///   it, or a point on an edge whose ends lie on opposite sides). Fewer than two such points at
-///   least k_clip_eps_mm apart (the triangle does not reach that height, touches it at one corner
-///   only, or is level) split nothing.
-void splitAtHeight(std::array<XY, 3> const& tp, std::array<double, 3> const& tz, double z_mm,
-                   std::vector<Piece>* pieces) {
-    std::vector<XY> on_level;
-    for (std::size_t i = 0; i < 3; ++i) {
-        std::size_t const j = (i + 1) % 3;
-        double const di = tz[i] - z_mm;
-        double const dj = tz[j] - z_mm;
-        if (di == 0.0) on_level.push_back(tp[i]);
-        if ((di > 0.0 && dj < 0.0) || (di < 0.0 && dj > 0.0)) {
-            double const t = di / (di - dj);
-            on_level.push_back(
-                XY{tp[i].x + (tp[j].x - tp[i].x) * t, tp[i].y + (tp[j].y - tp[i].y) * t});
-        }
-    }
-    for (std::size_t k = 1; k < on_level.size(); ++k) {
-        XY const a = on_level[0];
-        XY const b = on_level[k];
-        if (std::hypot(b.x - a.x, b.y - a.y) < k_clip_eps_mm) continue;
-        std::vector<Piece> next;
-        next.reserve(pieces->size() + 1);
-        for (Piece const& piece : *pieces) splitPiece(piece, a, b, &next);
-        *pieces = std::move(next);
-        return;
-    }
 }
 
 /// \brief Appends to `*chunk` the parts of one cell lying in the layer's drawn area (drawnAtHeight
