@@ -130,7 +130,14 @@ struct TerrainChunk {
 ///   are all <= zlo or all >= zhi (the cut removes nothing of it); there it does not count as a
 ///   loop segment near the cell, so over terrain lying wholly at or below zlo, or wholly at or
 ///   above zhi, the span cut changes no cell (the region still selects the second hidden-face
-///   rule where the region index lists it, see Hidden faces).
+///   rule where the region index lists it, see Hidden faces). One addition keeps the cut
+///   watertight: where a vertex of a span loop lies on (within 0.1 mm of) a lattice edge between
+///   a cell the loop spares and a neighbour it does not spare, the spared cell carries that
+///   vertex too, as a loop vertex (x and y of the loop vertex, `layerSurfaceAt` height and
+///   normal), on the edge it shares with that neighbour. The spared cell's drawn area and its two
+///   terrain triangles' planes stay as without the region; it is only triangulated with the extra
+///   vertex instead of as its two lattice triangles. Over terrain lying wholly at or below zlo
+///   or wholly at or above zhi the loop spares every cell, so no cell carries such a vertex.
 ///   All statements of "On a clipped layer" hold for this drawn area, with "loop segment"
 ///   covering the span loop segments that do not spare the cell, and with one more vertex kind: a
 ///   point on a terrain triangle where its height is zlo or zhi (third class, height within
