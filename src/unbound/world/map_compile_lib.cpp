@@ -22,6 +22,7 @@
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
+#include "src/unbound/world/top_surface.hpp"
 #include "stb_image.h"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -681,6 +682,19 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
 
     placement->ground_relative = optBool(s, "ground_relative", false, "structure.ground_relative");
     placement->mirror = optBool(s, "mirror", true, "structure.mirror");
+    placement->carve_terrain = optBool(s, "carve_terrain", false, "structure.carve_terrain");
+    if (s.contains("carve_bottom_mm") && !placement->carve_terrain) {
+        fail("structure.carve_bottom_mm needs carve_terrain");
+    }
+    if (s.contains("carve_inset_mm") && !placement->carve_terrain) {
+        fail("structure.carve_inset_mm needs carve_terrain");
+    }
+    placement->carve_bottom_mm = optNumber(s, "carve_bottom_mm", 0.0, "structure.carve_bottom_mm");
+    placement->carve_inset_mm = optNumber(s, "carve_inset_mm", 0.0, "structure.carve_inset_mm");
+    if (placement->carve_inset_mm < 0.0) fail("structure.carve_inset_mm must be >= 0");
+    if (placement->carve_terrain && (kind == "arc" || kind == "bend")) {
+        fail("structure.carve_terrain: not supported for an arc or bend");
+    }
     if (s.contains("fill_color")) {
         placement->fill_color = parseLayerRgba(s.at("fill_color"), "structure.fill_color");
     }
@@ -1260,12 +1274,22 @@ void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures) {
 
 namespace {
 
-// Resolve ground_relative z against the (already mirror-expanded) terrain at the host's centre,
+// A structure whose placement has carve_terrain, resolved (style, ground_relative z) but
+// neither cut nor mirrored, with its authored index.
+struct CarveHost {
+    std::size_t index = 0;
+    StructurePrimitive host;
+};
+
+// Resolve ground_relative z against the top surface (topSurfaceHeight of the mirror-expanded
+// layers and authored regions) at the host's centre,
 // split a cut box into its pieces (expandBoxCuts, named by the authored index), then emit each
 // piece followed by its reflected copies across the active seams.
-// ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
+// A carving structure's resolved host (before cuts and mirror copies) is appended to
+// *carve_hosts with its authored index.
 std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec const& spec,
-                                                MirrorAxes const& axes, std::ostream& warnings) {
+                                                MirrorAxes const& axes, std::ostream& warnings,
+                                                std::vector<CarveHost>* carve_hosts) {
     constexpr double k_seam_eps_mm = 1.0;
     std::vector<StructurePrimitive> out;
     for (std::size_t i = 0; i < spec.structures.size(); ++i) {
@@ -1276,12 +1300,13 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
         if (placement.grid_color) s.style.grid_color = *placement.grid_color;
         if (placement.outline_color) s.style.outline_color = *placement.outline_color;
         if (placement.ground_relative) {
-            s.center_z_mm += sampleGround(map, s.center_x_mm * mm, s.center_y_mm * mm)
-                                 .height_mm.numerical_value_in(mm);
+            s.center_z_mm += topSurfaceHeight(map, s.center_x_mm * mm, s.center_y_mm * mm)
+                                 .numerical_value_in(mm);
         }
         if (s.kind != StructureKind::k_box && !placement.cuts.empty()) {
             fail("structure.cuts: only a box can be cut");
         }
+        if (placement.carve_terrain) carve_hosts->push_back({i, s});
         std::vector<StructurePrimitive> pieces = s.kind == StructureKind::k_box
                                                      ? expandBoxCuts(s, placement.cuts, i)
                                                      : std::vector<StructurePrimitive>{s};
@@ -1405,6 +1430,170 @@ std::vector<Region> placeRegions(ManifestSpec const& spec, MirrorAxes const& axe
         if (axes.x && axes.y) out.push_back(reflectRegionY(rx, points));
     }
     return out;
+}
+
+// The highest finite height sample of any layer of `map` (heights_m times 1000), in mm; lowest()
+// for a map without one.
+double highestLayerSampleMm(GameMap const& map) {
+    double top = std::numeric_limits<double>::lowest();
+    for (MapLayer const& layer : map.layers) {
+        for (float const h_m : layer.heights_m) {
+            if (std::isfinite(h_m)) top = std::max(top, static_cast<double>(h_m) * 1000.0);
+        }
+    }
+    return top;
+}
+
+// The lowest and highest finite layer sample heights (mm, any layer) over every grid cell the
+// axis-aligned bounding rectangle of the bottom outline of `s` touches (a box's yaw-rotated bottom
+// rectangle, a frustum's bottom circle, a sphere's equator circle), corners of those cells
+// included and clamped to the grid; so the terrain interpolated anywhere under the outline lies
+// in between. Both are clamped to [z_bottom_mm, z_top_mm].
+std::array<double, 2> terrainSpanUnderMm(GameMap const& map, StructurePrimitive const& s,
+                                         double z_bottom_mm, double z_top_mm) {
+    double const cell_mm = map.cell_size_m * 1000.0;
+    double const x0_mm = -map.width_m * 500.0;
+    double const y0_mm = -map.depth_m * 500.0;
+    double reach_x = s.radius_mm;
+    double reach_y = s.radius_mm;
+    if (s.kind == StructureKind::k_box) {
+        double const c = std::abs(std::cos(s.yaw_rad));
+        double const n = std::abs(std::sin(s.yaw_rad));
+        reach_x = s.half_x_mm * c + s.half_y_mm * n;
+        reach_y = s.half_x_mm * n + s.half_y_mm * c;
+    }
+    double lo = std::numeric_limits<double>::max();
+    double hi = std::numeric_limits<double>::lowest();
+    for (MapLayer const& layer : map.layers) {
+        if (layer.grid_width == 0 || layer.grid_height == 0) continue;
+        auto const index = [&](double v_mm, double v0_mm, std::uint32_t n, bool up) {
+            double const f = (v_mm - v0_mm) / cell_mm;
+            double const i = up ? std::ceil(f) : std::floor(f);
+            return static_cast<std::uint32_t>(std::clamp(i, 0.0, static_cast<double>(n - 1)));
+        };
+        std::uint32_t const ix0 = index(s.center_x_mm - reach_x, x0_mm, layer.grid_width, false);
+        std::uint32_t const ix1 = index(s.center_x_mm + reach_x, x0_mm, layer.grid_width, true);
+        std::uint32_t const iy0 = index(s.center_y_mm - reach_y, y0_mm, layer.grid_height, false);
+        std::uint32_t const iy1 = index(s.center_y_mm + reach_y, y0_mm, layer.grid_height, true);
+        for (std::uint32_t iy = iy0; iy <= iy1; ++iy) {
+            for (std::uint32_t ix = ix0; ix <= ix1; ++ix) {
+                double const h =
+                    static_cast<double>(layer.heights_m[iy * layer.grid_width + ix]) * 1000.0;
+                if (!std::isfinite(h)) continue;
+                lo = std::min(lo, h);
+                hi = std::max(hi, h);
+            }
+        }
+    }
+    if (lo > hi) return {z_bottom_mm, z_bottom_mm};
+    return {std::clamp(lo, z_bottom_mm, z_top_mm), std::clamp(hi, z_bottom_mm, z_top_mm)};
+}
+
+// Appends one void z-span region per carve host (the footprint and span bakeMap documents),
+// each followed by its mirror copies as placeRegions emits them for an authored region.
+void appendCarveRegions(GameMap* map, ManifestSpec const& spec, MirrorAxes const& axes,
+                        std::vector<CarveHost> const& carve_hosts) {
+    double const z_max_mm = highestLayerSampleMm(*map) + k_carve_sky_margin_mm;
+    for (CarveHost const& c : carve_hosts) {
+        StructurePrimitive const& s = c.host;
+        StructurePlacement const& placement = spec.placements[c.index];
+        double const inset = placement.carve_inset_mm;
+        Region r;
+        r.sign = RegionSign::k_void;
+        r.extent = RegionExtent::k_z_span;
+        r.base_layer = 0;
+        double lowest_mm = s.center_z_mm - s.half_z_mm;
+        switch (s.kind) {
+            case StructureKind::k_box:
+            case StructureKind::k_wedge: {
+                double pos_x = s.half_x_mm;
+                double neg_x = s.half_x_mm;
+                double pos_y = s.half_y_mm;
+                double neg_y = s.half_y_mm;
+                if (s.kind == StructureKind::k_box && boxIsTapered(s)) {
+                    double const bottom = s.center_z_mm - s.half_z_mm;
+                    std::array<double, 2> const span =
+                        terrainSpanUnderMm(*map, s, bottom, s.center_z_mm + s.half_z_mm);
+                    double const t_lo = (span[0] - bottom) / (2.0 * s.half_z_mm);
+                    double const t_hi = (span[1] - bottom) / (2.0 * s.half_z_mm);
+                    auto const narrowing = [&](double top_inset_mm) {
+                        return std::max(t_lo * top_inset_mm, t_hi * top_inset_mm);
+                    };
+                    pos_x -= narrowing(s.top_inset_pos_x_mm);
+                    neg_x -= narrowing(s.top_inset_neg_x_mm);
+                    pos_y -= narrowing(s.top_inset_pos_y_mm);
+                    neg_y -= narrowing(s.top_inset_neg_y_mm);
+                }
+                pos_x -= inset;
+                neg_x -= inset;
+                pos_y -= inset;
+                neg_y -= inset;
+                if (!(pos_x + neg_x > 0.0 && pos_y + neg_y > 0.0)) {
+                    fail("structure.carve_inset_mm leaves no footprint");
+                }
+                double const cos_yaw = std::cos(s.yaw_rad);
+                double const sin_yaw = std::sin(s.yaw_rad);
+                r.shape = RegionShape::k_polygon;
+                r.first_point = static_cast<std::uint32_t>(map->region_points.size());
+                r.point_count = 4;
+                std::array<std::array<double, 2>, 4> const corners = {
+                    {{pos_x, pos_y}, {-neg_x, pos_y}, {-neg_x, -neg_y}, {pos_x, -neg_y}}};
+                for (std::array<double, 2> const& p : corners) {
+                    map->region_points.push_back({s.center_x_mm + p[0] * cos_yaw - p[1] * sin_yaw,
+                                                  s.center_y_mm + p[0] * sin_yaw + p[1] * cos_yaw});
+                }
+                break;
+            }
+            case StructureKind::k_frustum: {
+                double const bottom = s.center_z_mm - s.half_z_mm;
+                std::array<double, 2> const span =
+                    terrainSpanUnderMm(*map, s, bottom, s.center_z_mm + s.half_z_mm);
+                auto const radius_at = [&](double z_mm) {
+                    return s.radius_mm +
+                           (s.top_radius_mm - s.radius_mm) * (z_mm - bottom) / (2.0 * s.half_z_mm);
+                };
+                r.shape = RegionShape::k_circle;
+                r.center_x_mm = s.center_x_mm;
+                r.center_y_mm = s.center_y_mm;
+                r.radius_mm = std::min(radius_at(span[0]), radius_at(span[1])) - inset;
+                if (!(r.radius_mm > 0.0)) fail("structure.carve_inset_mm leaves no footprint");
+                break;
+            }
+            case StructureKind::k_sphere: {
+                lowest_mm = s.center_z_mm - s.radius_mm;
+                std::array<double, 2> const span =
+                    terrainSpanUnderMm(*map, s, lowest_mm, s.center_z_mm + s.radius_mm);
+                auto const radius_at = [&](double z_mm) {
+                    double const dz = z_mm - s.center_z_mm;
+                    return std::sqrt(std::max(0.0, s.radius_mm * s.radius_mm - dz * dz));
+                };
+                r.shape = RegionShape::k_circle;
+                r.center_x_mm = s.center_x_mm;
+                r.center_y_mm = s.center_y_mm;
+                r.radius_mm = std::min(radius_at(span[0]), radius_at(span[1])) - inset;
+                if (!(r.radius_mm > 0.0)) fail("structure.carve_inset_mm leaves no footprint");
+                break;
+            }
+            case StructureKind::k_arc:
+            case StructureKind::k_bend:
+                fail("structure.carve_terrain: not supported for an arc or bend");
+        }
+        r.z_min_mm = lowest_mm + placement.carve_bottom_mm;
+        r.z_max_mm = z_max_mm;
+        if (r.z_min_mm >= r.z_max_mm) {
+            fail("bake: structure " + std::to_string(c.index) +
+                 " carves nothing: its carve bottom lies above the terrain");
+        }
+        map->regions.push_back(r);
+        if (!placement.mirror) continue;
+        Region rx = r;
+        if (axes.x) {
+            rx = reflectRegionX(r, &map->region_points);
+            map->regions.push_back(rx);
+        }
+        if (axes.y) map->regions.push_back(reflectRegionY(r, &map->region_points));
+        if (axes.x && axes.y) map->regions.push_back(reflectRegionY(rx, &map->region_points));
+    }
 }
 
 // Spawn zones follow the region convention across a mirror seam, with the
@@ -1927,6 +2116,9 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
     }
     if (placement.ground_relative) j["ground_relative"] = true;
     if (!placement.mirror) j["mirror"] = false;
+    if (placement.carve_terrain) j["carve_terrain"] = true;
+    if (placement.carve_bottom_mm != 0.0) j["carve_bottom_mm"] = placement.carve_bottom_mm;
+    if (placement.carve_inset_mm != 0.0) j["carve_inset_mm"] = placement.carve_inset_mm;
     if (placement.fill_color) j["fill_color"] = layerRgbaToJson(*placement.fill_color);
     if (placement.grid_color) j["grid_color"] = layerRgbaToJson(*placement.grid_color);
     if (placement.outline_color) j["outline_color"] = layerRgbaToJson(*placement.outline_color);
@@ -2812,9 +3004,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         map.layers.push_back(std::move(layer));
     }
 
-    map.structures = placeStructures(map, spec, axes, warnings);
-    markJoinedPipeEnds(&map.structures);
-
     map.region_points = spec.region_points;
     map.regions = placeRegions(spec, axes, &map.region_points, warnings);
     validateRegions(map, warnings);
@@ -2832,6 +3021,14 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         }
     }
     buildRegionIndex(&map);
+    std::vector<CarveHost> carve_hosts;
+    map.structures = placeStructures(map, spec, axes, warnings, &carve_hosts);
+    markJoinedPipeEnds(&map.structures);
+    if (!carve_hosts.empty()) {
+        appendCarveRegions(&map, spec, axes, carve_hosts);
+        validateRegions(map, warnings);
+        buildRegionIndex(&map);
+    }
     validateLayerOrder(map);
     rebakeNormalsAroundBoundedPairs(&map, all_heights_mm, cell_mm);
     map.zones = spec.zones;
@@ -2840,7 +3037,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     for (std::size_t i = 0; i < map.objectives.size(); ++i) {
         if (!spec.objective_placements[i].ground_relative) continue;
         MapObjective& o = map.objectives[i];
-        o.z_mm += sampleGround(map, o.x_mm * mm, o.y_mm * mm).height_mm.numerical_value_in(mm);
+        o.z_mm += topSurfaceHeight(map, o.x_mm * mm, o.y_mm * mm).numerical_value_in(mm);
     }
     validateZones(map);
     validateSpawnZones(map);

@@ -65,7 +65,7 @@ struct BoxCut {
 /// ManifestSpec::structures.
 /// \detail Applied by bakeMap.
 struct StructurePlacement {
-    bool ground_relative = false;         // center z is an offset from terrain at (x, y)
+    bool ground_relative = false;         // center z is an offset from the top surface at (x, y)
     bool mirror = true;                   // false opts this structure out of mirror copying
     std::optional<LayerRgba> fill_color;  // "fill_color": overrides ManifestSpec::structure_style
     std::optional<LayerRgba> grid_color;  // "grid_color"
@@ -73,6 +73,9 @@ struct StructurePlacement {
     std::vector<BoxCut> cuts;                // "cuts": subtracted at bake (expandBoxCuts)
     bool bowl_start = false;                 // arc "bowl_ends" start|both: bowlEndsFor at bake
     bool bowl_end = false;                   // arc "bowl_ends" end|both
+    bool carve_terrain = false;    // "carve_terrain": the bake emits a carve region (bakeMap)
+    double carve_bottom_mm = 0.0;  // "carve_bottom_mm": added to the structure's lowest z
+    double carve_inset_mm = 0.0;   // "carve_inset_mm": the carve lies this far inside the footprint
 };
 
 /// \brief One region record's placement flags, parallel to
@@ -95,7 +98,8 @@ struct ZonePlacement {
 /// \brief One objective record's placement flag, parallel to
 /// ManifestSpec::objectives.
 struct ObjectivePlacement {
-    bool ground_relative = false;  // z_mm is an offset from terrain at (x, y), like a structure's
+    bool ground_relative =
+        false;  // z_mm is an offset from the top surface at (x, y), like a structure's
 };
 
 /// \brief Default of `skybox.sun.diameter_deg`: the sun's apparent diameter from Earth.
@@ -256,6 +260,16 @@ struct LayerImage {
 /// frustum
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
+/// A structure may carry "carve_terrain" (bool, default false), "carve_bottom_mm" (number,
+/// default 0) and "carve_inset_mm" (number >= 0, default 0), stored in StructurePlacement.
+/// "carve_bottom_mm" or "carve_inset_mm" on a structure without `"carve_terrain": true` fails
+/// `structure.carve_bottom_mm needs carve_terrain` / `structure.carve_inset_mm needs
+/// carve_terrain`; a negative inset fails `structure.carve_inset_mm must be >= 0`;
+/// "carve_terrain": true on an arc or bend fails `structure.carve_terrain: not supported for an
+/// arc or bend`. A non-bool "carve_terrain" fails `structure.carve_terrain: expected a boolean`;
+/// a non-number bottom or inset fails `structure.carve_bottom_mm: expected a number` (likewise
+/// inset). The checks run in this order: carve_terrain's type, bottom without carve, inset
+/// without carve, the two number types, negative inset, arc or bend.
 /// A box may carry either `"top_inset_mm": [neg_x, pos_x, neg_y, pos_y]` (mapped to the four
 /// top_inset_* fields; not an array of 4 -> `structure.top_inset_mm must be an array of 4
 /// numbers`) or `"top_scale": s` (`0 < s`, else `structure.top_scale must be > 0`), which sets
@@ -386,12 +400,16 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   through this function.
 [[nodiscard]] double orientedAzimuthRad(double azimuth_rad, bool flip_x, int quarter_turns);
 
+/// \brief Height in millimetres by which a carve region's top lies above the map's highest
+///   layer sample.
+inline constexpr double k_carve_sky_margin_mm = 1000.0;
+
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (finite at every sample of every layer), bakes normals, validates
 /// layer dimensions and order, and copies the flat structure list (absolute z).
 /// \detail `images[i]` pairs with `spec.layers[i]`. Every vertical face is a region's boundary
 /// (world/region.hpp). A box whose placement has `cuts` is first replaced by expandBoxCuts(host,
-/// cuts, authored index) -- after its style and ground_relative z (sampled at the host's centre)
+/// cuts, authored index) -- after its style and ground_relative z (see ground_relative below)
 /// are resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
 /// non-box placement fail `structure.cuts: only a box can be cut`. An arc whose placement has
 /// bowl_start / bowl_end is followed, after its own z is resolved, by bowlEndsFor(arc, bowl_start,
@@ -482,6 +500,48 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// So no slope is taken across a footprint's border: a pair's layers take their border normals
 /// from inside the footprint, every other layer takes them from outside, and a map without a
 /// bounded pair bakes exactly the first paragraph.
+/// ground_relative. A structure's or objective's ground_relative z is its authored z plus
+/// `topSurfaceHeight` at its (x, y): for a structure on the map with its authored regions and
+/// without any carve region, for an objective on the finished map (carve regions included). In a
+/// column with one layer and no region this is layer 0's height, bit for bit.
+/// Carve regions. For every structure whose placement has `carve_terrain`, in authored order,
+/// one region is appended to `map.regions` after all authored regions and their mirror copies,
+/// followed by its own mirror copies when the structure's `mirror` is true (the same copies, in
+/// the same order, as an authored region gets). The region is k_void, k_z_span, base_layer 0,
+/// unstyled, with
+/// - footprint: plain box or wedge: the k_polygon of the four corners (+hx, +hy), (-hx, +hy),
+///   (-hx, -hy), (+hx, -hy) of the yaw-local frame rotated by yaw about the centre (world =
+///   centre + (lx cos yaw - ly sin yaw, lx sin yaw + ly cos yaw)), hx = half_x_mm -
+///   carve_inset_mm, hy = half_y_mm - carve_inset_mm (a cut box: its host's rectangle).
+///   Frustum, tapered box (boxIsTapered) and sphere: the footprint lies inside the structure's
+///   horizontal cross-section at every terrain height under it. Let [lo, hi] be the lowest and
+///   highest finite sample height (MapLayer::heights_m times 1000, every layer) over the samples
+///   of every grid cell that the axis-aligned bounding rectangle of the bottom outline touches
+///   (sample x = -width_m * 500 + ix * cell_size_m * 1000, likewise y; the index range is the
+///   floor of the rectangle's low edge to the ceiling of its high edge, clamped to the grid), the
+///   bottom outline being a box's yaw-rotated bottom rectangle, a frustum's bottom circle and a
+///   sphere's circle of radius radius_mm; lo and hi are then clamped to the structure's own z
+///   range (a sphere's centre z -+ radius_mm). Frustum: the k_circle about the centre of radius
+///   min(r(lo), r(hi)) - carve_inset_mm, r the radius interpolated linearly from radius_mm at the
+///   bottom to top_radius_mm at the top. Sphere: likewise with r(z) = sqrt(radius_mm^2 - (z -
+///   centre z)^2). Tapered box: the yaw-rotated k_polygon, corners in the same order, with
+///   local sides at x = +(half_x_mm - n(top_inset_pos_x_mm) - carve_inset_mm), x = -(half_x_mm -
+///   n(top_inset_neg_x_mm) - carve_inset_mm), likewise y, where n(inset) = max(t(lo) * inset,
+///   t(hi) * inset) and t(z) = (z - bottom z) / (2 half_z_mm). Frustum and sphere ignore
+///   yaw;
+/// - z_min_mm: the structure's lowest z (centre z - half_z_mm, a sphere's centre z - radius_mm,
+///   after ground_relative) + carve_bottom_mm;
+/// - z_max_mm: the highest finite height of any layer sample of the map (MapLayer::heights_m
+///   times 1000), + k_carve_sky_margin_mm.
+/// A reduced radius <= 0, or a polygon whose width along a local axis is <= 0, fails
+/// `structure.carve_inset_mm leaves no footprint`;
+/// z_min_mm >= z_max_mm fails `bake: structure <i> carves nothing: its carve bottom lies above
+/// the terrain` (<i> the authored index); a carving arc or bend fails `structure.carve_terrain:
+/// not supported for an arc or bend`. Carve regions pass the same validation as authored ones
+/// (validateRegions runs again when any was added; its warnings may repeat), and the region index
+/// covers them. A cut box emits one carve for the host, none per piece. A ground_relative
+/// structure is placed before any carve exists, so it stands on the uncut surface. Like every
+/// region, carves go through transformMapOrientation. exportMap writes a carve as a plain region.
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
@@ -613,7 +673,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   placement asks for bowls; a bend writes "kind": "bend", "center_mm", "radius_mm",
 ///   "sweep_deg", "bend_radius_mm" and "bend_deg" always and "sweep_start_deg", "concave",
 ///   "thickness_mm", "edge" when not the default (as an arc); all re-parse to equal fields (angles
-///   up to the degree round trip).
+///   up to the degree round trip). A placement with `carve_terrain` writes `"carve_terrain":
+///   true`, and `carve_bottom_mm` / `carve_inset_mm` when not 0; all three re-parse to equal
+///   values.
 ///   The
 ///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of

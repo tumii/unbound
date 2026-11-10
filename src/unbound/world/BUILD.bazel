@@ -663,6 +663,7 @@ cc_library(
         ":layer_pair",
         ":structure_reflect",
         ":map_data",
+        ":top_surface",
         "//third_party/json",
         "//third_party/stb:stb_image",
         "//unbound/common:suit",
@@ -773,6 +774,20 @@ cc_test(
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Test contract: the carve keys (parse, serialize), the carve regions bakeMap appends (footprint,
+# z range, order, mirror, orientation, rejections) and ground_relative on the top surface.
+cc_test(
+    name = "map_compile_carve_test",
+    srcs = ["map_compile_carve_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
