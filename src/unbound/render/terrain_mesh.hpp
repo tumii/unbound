@@ -101,18 +101,28 @@ struct TerrainChunk {
 ///   corners all lie within 0.1 mm of the layer directly below (a layer with the same grid size
 ///   and a surface at those corners) draws nothing on the upper layer.
 ///
-///   Region clipping. A region clips a layer when it is k_void and k_layer_gap, `base_layer + 1`
-///   is a layer, the layer is `base_layer` or `base_layer + 1`, and
-///   `regionBoundaryLoop(map, region, 300.0)` is not empty. Its clip polygon is the polygon of
-///   that loop's vertices (a circle's chord polygon, not the circle). On a clipped layer:
-///   - No emitted triangle overlaps the interior of a clip polygon, and the emitted triangles of
-///     the cells that draw cover those cells minus the union of the clip polygons, except for
+///   Region clipping. A region gives a layer a cut polygon when `base_layer + 1` is a layer, the
+///   layer is `base_layer` or `base_layer + 1`, `regionBoundaryLoop(map, region, 300.0)` is not
+///   empty, and the region is either a shaft (k_void and k_layer_gap) or a footprint of a bounded
+///   pair (`isBoundedPairFootprint`). The polygon is that of the loop's vertices (a circle's
+///   chord polygon, not the circle). The drawn area of a layer is: for a layer outside every
+///   bounded pair, everything outside every shaft polygon; for a layer of a bounded pair
+///   (`boundedPairCeiling`), the union of its footprint polygons minus every shaft polygon, and
+///   nothing at all when it has no footprint polygon. Shafts and footprints are both "clip
+///   polygons" below; "outside the drawn area" replaces "inside a clip polygon".
+///
+///   A layer of a bounded pair reads only its samples in use (`pairSampleInUse`): no vertex is
+///   emitted for any other sample, whatever it holds.
+///
+///   On a clipped layer:
+///   - No emitted triangle overlaps the area outside the layer's drawn area, and the emitted
+///     triangles of the cells that draw cover those cells' part of the drawn area, except for
 ///     dropped slivers: a part or triangle with plan twice-area of at most 1 mm^2 is not drawn.
 ///   - Every emitted triangle is wound counter-clockwise seen from +z and, in a cell a loop
 ///     segment touches, has plan twice-area above 1 mm^2.
 ///   - A cell that no loop segment comes within 0.1 mm of is drawn exactly as on an unclipped
 ///     layer (its two triangles on the chunk's shared lattice vertices) when its centre lies
-///     outside every clip polygon, and not at all when its centre lies inside one. So a clip
+///     in the drawn area, and not at all otherwise. So a clip
 ///     polygon lying wholly inside one cell still cuts it, and a cell beside a loop edge that
 ///     runs along a lattice line is drawn whole.
 ///   - In a cell a loop segment touches, every vertex is one of: a lattice vertex of the cell,
@@ -126,6 +136,7 @@ struct TerrainChunk {
 ///     triangle's linearly interpolated height and renormalised normal. A vertex on a lattice edge
 ///     therefore lies on the straight edge between the two lattice vertices.
 ///   Chunk bounds cover every emitted vertex. Pure.
+/// \pre Every layer of a bounded pair has layer 0's grid size, and `buildRegionIndex` has run.
 [[nodiscard]] std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map,
                                                            int cells_per_chunk = 64);
 
@@ -137,8 +148,10 @@ struct HeightRangeMm {
 };
 /// \brief Min/max height over EVERY layer of `map`, in millimetres, for the shading palette both
 ///   the terrain and structure passes normalize against.
-/// \detail Non-finite heights (`k_hole` cells) are skipped, so a hole cannot collapse the range; a
-///   map with no finite sample at all yields `{0, 0}`.
+/// \detail Non-finite heights (`k_hole` cells) are skipped, and so is every sample of a bounded
+///   pair's two layers that is not in use (`pairSampleInUse`), so neither a hole nor an unauthored
+///   sample can move the range; a map with no counted sample yields `{0, 0}`.
+/// \pre As buildTerrainChunks.
 [[nodiscard]] HeightRangeMm heightRangeMm(GameMap const& map);
 
 }  // namespace unbound::render3d
