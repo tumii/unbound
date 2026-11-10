@@ -1966,8 +1966,7 @@ TEST(FitHudLinesTest, UnparsableAndEmptyLinesPassThroughByteForByte) {
     for (std::size_t i = 40; i <= 43; ++i) EXPECT_EQ(fit.lines[i], input[i]) << i;
 }
 
-// The compass's length rule warns once per element left unchanged. The event log may be warned
-// by both its height rule and the centre-column width rule, so only the compass is counted.
+// At most one warning per element, except the event log (height rule and centre-column rule).
 TEST(FitHudLinesTest, TooSmallViewportLeavesTheCompassAndWarnsOnceByName) {
     std::array<std::string, 64> const input = fileHudLines();
     std::size_t const compass = *indexOfName(input, "compass");
@@ -1976,6 +1975,15 @@ TEST(FitHudLinesTest, TooSmallViewportLeavesTheCompassAndWarnsOnceByName) {
     EXPECT_EQ(std::count(fit.warnings.begin(), fit.warnings.end(),
                          std::string("compass: no room at 400x300")),
               1);
+    std::string const eventlog = "eventlog: no room at 400x300";
+    for (std::string const& warning : fit.warnings) {
+        long const n = std::count(fit.warnings.begin(), fit.warnings.end(), warning);
+        if (warning == eventlog) {
+            EXPECT_LE(n, 2);
+        } else {
+            EXPECT_EQ(n, 1) << warning;
+        }
+    }
 }
 
 TEST(FitHudLinesTest, TooShortBarsAreBothLeftAndEachWarnedOnce) {
@@ -2302,6 +2310,46 @@ TEST(FitHudLinesEventLogTest, TheScoreWidthRuleStillAppliesAfterTheHeightStep) {
                     std::min(before.w, before.x + before.w - (score.x + score.w + k_fit_gap_px)));
     EXPECT_LT(log.w, before.w);
     EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px);
+}
+
+// A top-left pivot keeps the log's offset and left edge when the score narrows it.
+TEST(FitHudLinesEventLogTest, ATopLeftPivotLogShrunkByTheScoreKeepsItsOffsetAndLeftEdge) {
+    std::array<std::string, 64> input = withLog(logLine("top-left", -480, 8, 472, 100));
+    input[3] = "type=score name=score anchor=top offset=0,8 size=440,56";
+    HudFit const fit = fitHudLines(input, k_vw, k_vh);
+    EXPECT_TRUE(fit.warnings.empty());
+    HudRect const before = rectOfName(input, "eventlog", k_vw, k_vh);
+    HudRect const score = rectOfName(fit.lines, "score", k_vw, k_vh);
+    HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
+    EXPECT_FLOAT_EQ(log.x, before.x);
+    EXPECT_FLOAT_EQ(log.w,
+                    std::min(before.w, before.x + before.w - (score.x + score.w + k_fit_gap_px)));
+    EXPECT_LT(log.w, before.w);
+    HudElement const in = parseOk(input[2]);
+    HudElement const out = parseOk(fit.lines[2]);
+    EXPECT_EQ(out.pivot, HudAnchor::k_top_left);
+    EXPECT_FLOAT_EQ(out.offset_x, in.offset_x);
+    EXPECT_FLOAT_EQ(out.offset_y, in.offset_y);
+}
+
+// Bars too short to fit stay as authored; chat and the event log are placed against them.
+TEST(FitHudLinesEventLogTest, UnfittableBarsLeaveChatAndTheLogPlacedAgainstTheUnchangedBars) {
+    float const w = 1280.0f;
+    float const h = 400.0f;
+    std::array<std::string, 64> input = withLog(logLine("top-right", -8, 8, 300, 300));
+    input[3] = "type=bar name=speed_l anchor=left offset=8,0 size=28,100 orientation=v stat=speed";
+    input[4] = "type=chat name=chat anchor=top-left offset=300,204 size=200,100";
+    HudFit const fit = fitHudLines(input, w, h);
+    EXPECT_EQ(fit.lines[1], input[1]);
+    EXPECT_EQ(fit.lines[3], input[3]);
+    EXPECT_EQ(std::count(fit.warnings.begin(), fit.warnings.end(),
+                         std::string("speed_r: no room at 1280x400")),
+              1);
+    HudRect const bar_l = rectOfName(input, "speed_l", w, h);
+    HudRect const bar_r = rectOfName(input, "speed_r", w, h);
+    EXPECT_FLOAT_EQ(rectOfName(fit.lines, "chat", w, h).x, bar_l.x + bar_l.w + k_fit_gap_px);
+    HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
+    EXPECT_FLOAT_EQ(log.y + log.h, bar_r.y - k_fit_gap_px);
 }
 
 TEST(FitHudLinesEventLogTest, IsIdempotentForEveryCaseAtEachSize) {
