@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/rules/event_distances.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -152,6 +153,9 @@ struct MatchContext {
     /// The current match's per-agent stats (shootout's later-round line order,
     /// shootoutLineOrder); nullptr reads as an empty table.
     StatsTable const* match_stats = nullptr;
+    /// This step's distances from foldEventOrigins, aligned with the `events` given to
+    /// stepMatch; nullptr or a shorter list reads as 0 for the missing entries.
+    StepDistances const* distances = nullptr;
 };
 
 /// \brief The result of stepMatch or applyMatchAction.
@@ -174,19 +178,23 @@ struct MatchStep {
 ///   applied. Every other world read (flags, velocities) reads `ctx.world` as given. In order:
 ///   1. `events` starts with `prev.pending_events`; `next.pending_events` is cleared.
 ///   2. One k_kill per DeathEvent, in event order: subject victim, other killer, winner_team =
-///      teamOf(killer), detail k_kill_detail_environment for a self-kill (killer == victim), else
+///      teamOf(killer), detail for a self-kill (killer == victim) k_kill_detail_crater when the
+///      last DamageEvent of `events.damage` on the victim with amount > 0 has source
+///      k_environment, k_kill_detail_environment for every other self-kill (no such event, or
+///      another source), else
 ///      by cause: k_melee -> the `DeathEvent::weapon` byte when `weapon::isMeleeWeapon` of it
 ///      (a sword, shock-baton or speed-lance kill names its weapon), else k_kill_detail_melee;
 ///      k_environment -> k_kill_detail_environment, k_collision -> k_kill_detail_collision,
 ///      k_projectile/k_explosion -> the weapon byte; value k_kill_value_midair when `midair`, else
-///      0.
+///      0; distance_mm = ctx.distances->death_mm[i] for the i-th death, 0 without it.
 ///   3. Per FlagEvent: k_grabbed -> k_flag_taken (value = the grabber's speed, llround of
 ///      |velocity| in mm/s, from ctx.world; 0 if it has no body; detail 0 for origin k_stand,
 ///      1 for k_ground, 2 for k_air); k_returned -> k_flag_returned (detail 1 for origin k_timer,
 ///      which also sets subject 0; detail 2 for k_air; detail 0 for any other return by an agent,
 ///      whose id is the subject, 0 included);
 ///      k_captured -> k_flag_captured; k_dropped/k_thrown -> k_flag_dropped (detail 1 thrown,
-///      0 dropped) for every agent, 0 included. Subject the agent, winner_team the flag's team.
+///      0 dropped) for every agent, 0 included. Subject the agent, winner_team the flag's team,
+///      distance_mm = ctx.distances->flag_mm[i] for the i-th flag event, 0 without it.
 ///      Steps 2 and 3 run in every mode, with the round index of `prev`.
 ///   4. k_roam: phase live, phase_start_tick = now, return (nothing scores, no clock).
 ///   5. Scoring, with m(killer) = flagKillMultiplier(rules, ctx.world, killer).
