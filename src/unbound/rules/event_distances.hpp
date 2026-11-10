@@ -18,7 +18,6 @@ struct EventOrigins {
     std::map<std::uint64_t, Vec3Point<ExactLength>> round_muzzle;  ///< projectile id -> muzzle
     /// Indexed by flag team id: where that flag's last throw started, while it is still out.
     std::array<std::optional<Vec3Point<ExactLength>>, k_max_teams + 1> flag_throw;
-    [[nodiscard]] bool operator==(EventOrigins const&) const = default;
 };
 
 /// \brief One step's distances, aligned with that step's event lists.
