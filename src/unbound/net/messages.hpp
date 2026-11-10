@@ -15,6 +15,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -93,6 +94,8 @@ enum class MessageType : std::uint8_t {
     k_voice_line = 43,     ///< server -> one recipient: one VoiceDelivery (reliable)
     k_match_summary = 44,  ///< server -> clients: one MatchSummary (reliable)
     k_snapshot_part = 45,  ///< server -> client: one part of a snapshot tick (record delta)
+    k_poll_state = 46,     ///< server -> one client: its PollState (reliable)
+    k_poll_action = 47,    ///< client -> server: one PollAction (reliable)
     k_num_messages,        ///< always keep unnumbered at back
 };
 
@@ -465,6 +468,28 @@ VoiceCall decodeVoiceCall(std::vector<std::byte> const& datagram);
 /// \brief The VoiceDelivery encodeVoiceLine wrote; the same rules with a payload of at least
 ///   8 + 3 bytes. Round trip identity for every valid delivery.
 VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram);
+/// \brief k_poll_state (server -> client, reliable): the recipient's PollState.
+/// \detail Payload: one flags byte (bit 0 vote present, bit 1 ready present; other bits 0).
+///   Vote: question as a short string (one length byte, then the bytes) of at most
+///   k_max_chat_text_bytes (a longer question is cut to that many bytes), then yes, no, eligible,
+///   needed, own (0..2) as bytes, idle_remaining_ms as u32 LE. Ready: own_ready and own_counts as
+///   bytes (0 or 1), a row count byte, then per row team_id, humans, ready. \pre a present ready
+///   has 1..k_max_teams + 1 rows, each with team_id <= k_max_teams and ready <= humans, and a
+///   present vote has idle_remaining_ms <= k_vote_idle_close_ns in ms (else the decoder refuses the
+///   datagram).
+[[nodiscard]] std::vector<std::byte> encodePollState(PollState const& state);
+/// \brief Decodes k_poll_state; decodePollState(encodePollState(s)) == s for every valid s.
+/// \detail Throws std::runtime_error("net message: …") on a wrong type, a truncated payload, a
+///   flags byte with unknown bits, a question longer than k_max_chat_text_bytes, own > 2, a bool
+///   byte above 1, a row count of 0 or above k_max_teams + 1, a team id above k_max_teams,
+///   ready > humans, or idle_remaining_ms above k_vote_idle_close_ns in ms. Bytes after the
+///   payload are ignored.
+[[nodiscard]] PollState decodePollState(std::vector<std::byte> const& datagram);
+/// \brief k_poll_action (client -> server, reliable): one byte, the PollAction.
+[[nodiscard]] std::vector<std::byte> encodePollAction(PollAction action);
+/// \brief Decodes k_poll_action; throws std::runtime_error("net message: …") on a wrong type, a
+///   missing byte or a byte that is no PollAction. Bytes after it are ignored.
+[[nodiscard]] PollAction decodePollAction(std::vector<std::byte> const& datagram);
 /// GameServer's match state; see MatchStateData.
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to

@@ -875,6 +875,128 @@ VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram) {
     return delivery;
 }
 
+namespace {
+
+constexpr std::uint8_t k_poll_flag_vote = 1U;
+constexpr std::uint8_t k_poll_flag_ready = 2U;
+constexpr std::uint32_t k_poll_idle_max_ms =
+    static_cast<std::uint32_t>(k_vote_idle_close_ns / 1'000'000);
+
+std::uint8_t pollByte(std::vector<std::byte> const& datagram, std::size_t* pos) {
+    if (*pos >= datagram.size()) throw std::runtime_error("net message: poll state: truncated");
+    return static_cast<std::uint8_t>(datagram[(*pos)++]);
+}
+
+bool pollBool(std::vector<std::byte> const& datagram, std::size_t* pos) {
+    std::uint8_t const b = pollByte(datagram, pos);
+    if (b > 1) throw std::runtime_error("net message: poll state: bad bool byte");
+    return b == 1;
+}
+
+}  // namespace
+
+std::vector<std::byte> encodePollState(PollState const& state) {
+    std::vector<std::byte> payload;
+    std::uint8_t flags = 0;
+    if (state.vote.has_value()) flags |= k_poll_flag_vote;
+    if (state.ready.has_value()) flags |= k_poll_flag_ready;
+    payload.push_back(static_cast<std::byte>(flags));
+    if (state.vote.has_value()) {
+        VotePoll const& vote = *state.vote;
+        putShortString(payload, vote.question, k_max_chat_text_bytes);
+        payload.push_back(static_cast<std::byte>(vote.yes));
+        payload.push_back(static_cast<std::byte>(vote.no));
+        payload.push_back(static_cast<std::byte>(vote.eligible));
+        payload.push_back(static_cast<std::byte>(vote.needed));
+        payload.push_back(static_cast<std::byte>(vote.own));
+        for (int i = 0; i < 4; ++i) {
+            payload.push_back(static_cast<std::byte>((vote.idle_remaining_ms >> (8 * i)) & 0xFFU));
+        }
+    }
+    if (state.ready.has_value()) {
+        ReadyPoll const& ready = *state.ready;
+        payload.push_back(static_cast<std::byte>(ready.own_ready ? 1U : 0U));
+        payload.push_back(static_cast<std::byte>(ready.own_counts ? 1U : 0U));
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(ready.rows.size())));
+        for (ReadyPollRow const& row : ready.rows) {
+            payload.push_back(static_cast<std::byte>(row.team_id));
+            payload.push_back(static_cast<std::byte>(row.humans));
+            payload.push_back(static_cast<std::byte>(row.ready));
+        }
+    }
+    return withType(MessageType::k_poll_state, std::move(payload));
+}
+
+PollState decodePollState(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_poll_state);
+    std::size_t pos = 1;
+    std::uint8_t const flags = pollByte(datagram, &pos);
+    if ((flags & ~(k_poll_flag_vote | k_poll_flag_ready)) != 0) {
+        throw std::runtime_error("net message: poll state: unknown flag bits");
+    }
+    PollState state;
+    if ((flags & k_poll_flag_vote) != 0) {
+        VotePoll vote;
+        vote.question = getShortString(datagram, &pos, k_max_chat_text_bytes);
+        vote.yes = pollByte(datagram, &pos);
+        vote.no = pollByte(datagram, &pos);
+        vote.eligible = pollByte(datagram, &pos);
+        vote.needed = pollByte(datagram, &pos);
+        std::uint8_t const own = pollByte(datagram, &pos);
+        if (own > static_cast<std::uint8_t>(PollBallot::k_no)) {
+            throw std::runtime_error("net message: poll state: bad ballot byte");
+        }
+        vote.own = static_cast<PollBallot>(own);
+        std::uint32_t idle = 0;
+        for (int i = 0; i < 4; ++i) {
+            idle |= static_cast<std::uint32_t>(pollByte(datagram, &pos)) << (8 * i);
+        }
+        if (idle > k_poll_idle_max_ms) {
+            throw std::runtime_error("net message: poll state: idle time out of range");
+        }
+        vote.idle_remaining_ms = idle;
+        state.vote = std::move(vote);
+    }
+    if ((flags & k_poll_flag_ready) != 0) {
+        ReadyPoll ready;
+        ready.own_ready = pollBool(datagram, &pos);
+        ready.own_counts = pollBool(datagram, &pos);
+        std::uint8_t const count = pollByte(datagram, &pos);
+        if (count == 0 || count > k_max_teams + 1) {
+            throw std::runtime_error("net message: poll state: bad row count");
+        }
+        for (std::uint8_t i = 0; i < count; ++i) {
+            ReadyPollRow row;
+            row.team_id = pollByte(datagram, &pos);
+            row.humans = pollByte(datagram, &pos);
+            row.ready = pollByte(datagram, &pos);
+            if (row.team_id > k_max_teams) {
+                throw std::runtime_error("net message: poll state: bad team id");
+            }
+            if (row.ready > row.humans) {
+                throw std::runtime_error("net message: poll state: more ready than humans");
+            }
+            ready.rows.push_back(row);
+        }
+        state.ready = std::move(ready);
+    }
+    return state;
+}
+
+std::vector<std::byte> encodePollAction(PollAction action) {
+    return withType(MessageType::k_poll_action, {static_cast<std::byte>(action)});
+}
+
+PollAction decodePollAction(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_poll_action);
+    if (datagram.size() < 2) throw std::runtime_error("net message: poll action: truncated");
+    auto const b = static_cast<std::uint8_t>(datagram[1]);
+    if (b > static_cast<std::uint8_t>(PollAction::k_toggle_ready)) {
+        throw std::runtime_error("net message: poll action: bad action byte");
+    }
+    return static_cast<PollAction>(b);
+}
+
 std::vector<std::byte> encodeSuicideRequest() {
     return {static_cast<std::byte>(MessageType::k_suicide_request)};
 }
