@@ -245,16 +245,18 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     // pipeline must exist before the handles are released below.
     SDL_GPUGraphicsPipelineCreateInfo pipe_biased = pipe;
     pipe_biased.rasterizer_state.enable_depth_bias = true;
-    pipe_biased.rasterizer_state.depth_bias_constant_factor = k_layer_depth_bias_constant_factor;
+    pipe_biased.rasterizer_state.depth_bias_constant_factor = layerDepthBiasConstantFactor(2);
     pipe_biased.rasterizer_state.depth_bias_slope_factor = 0.0f;  // seam is near-parallel, no
                                                                   // slope-scaling needed
     pipe_biased.rasterizer_state.depth_bias_clamp = 0.0f;  // 0 means unclamped (Vulkan dbclamp),
                                                            // not "no bias"
     m_pipeline_biased = SDL_CreateGPUGraphicsPipeline(device, &pipe_biased);
 
-    // Third pipeline for ceiling layers: the biased one with the upper
-    // (front) side culled (see header comment).
+    // Third pipeline for ceiling layers: the biased one with the bias
+    // reversed (away from the camera) and the upper (front) side culled (see
+    // header comment).
     SDL_GPUGraphicsPipelineCreateInfo pipe_ceiling = pipe_biased;
+    pipe_ceiling.rasterizer_state.depth_bias_constant_factor = layerDepthBiasConstantFactor(1);
     pipe_ceiling.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_FRONT;
     m_pipeline_ceiling = SDL_CreateGPUGraphicsPipeline(device, &pipe_ceiling);
 
@@ -315,10 +317,9 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     // pipeline bind each, rather than binding per draw: unbiased first
     // (layer 0 + region walls), then ceiling layers through the ceiling
     // pipeline, then the other layers above 0 through the depth-biased
-    // pipeline (see header comment). Ceilings come before the ground above
-    // them so that, seen from below, a ceiling wins a depth tie against that
-    // ground's underside. Vertex/index buffer bindings
-    // above persist across the pipeline switch within this render pass.
+    // pipeline (see header comment). The order of the two biased passes does
+    // not decide ties: their biases differ by twice the magnitude. Vertex/index
+    // buffer bindings above persist across the pipeline switch within this render pass.
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     std::optional<std::size_t> last_unbiased_layer;
