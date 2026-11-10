@@ -1,6 +1,6 @@
 # Unattended series 2026-11-09
 
-Next: D8, O3
+Next: D8, O4
 
 Major chain: loop-resample, layer-pair-bounded, layer-bounded-manifest. Minor: py-init-warning, maps-housekeeping, view-cull, scene-viewer-match-modes, sky-stars, sky-sun, update-skatepark. PLAN-stress-host-profile is parked (draft) and not run.
 
@@ -18,6 +18,7 @@ Major chain: loop-resample, layer-pair-bounded, layer-bounded-manifest. Minor: p
 
 - O1: Skatepark canyon end (P-MAP-40, ISSUE 26-11-09-14): beyond each border the canyon's cut faces form an 8 m three-sided stub with no floor or top, closed by a level end wall; from the lower floor the canyon reads as walled shut. Accept the look, or have the renderer stop region walls at the extent. Shots: `generated/sv/update-skatepark/extra2/stub_from_above/100.png`, `map_b/rim_border/100.png`.
 - O2: A coder ran `/tmp/claude-1000/step3.py`, a leftover from an earlier session (3 Nov) at a fixed shared path, which edited four render files in its worktree; it reverted them before committing (diff kept in that worktree's `.handover/foreign-render-edits.patch`). Nothing was lost, but agent scratch files at fixed names under `/tmp/claude-1000/` can collide across sessions; the coder contract could require `$TMPDIR` or a per-run directory.
+- O3: Sun size (P-REN-68): the three shipped suns use the true 0.53 degrees, about 6 px at 720p and 10 px at 1080p. The critic reads that as a point, not a sun: it competes with real targets in the sky and nearly vanishes on the hazy photo skies of katabatic_ta and drydock_ta. It recommends `"diameter_deg": 1.5` on all three maps (one manifest line each, no plan needed). Shots: `generated/sv/sky-sun/extra/katabatic_ta/500.png`, `extra/rabbit_hole_1080/500.png`.
 
 ## Plans
 
@@ -65,3 +66,8 @@ Update checklist: STATUS touched (Simulation core: manifest key and two-cell rul
 A map's skybox has a `stars` switch (manifest `skybox.stars`, last byte of `.fpsmap`, editor checkbox); the eleven day and overcast maps turn it off. No round; reviewer and critic mergeable (critic checked the night map's 348 star pixels against the day skies: none left). The plan's P-REN-66 and P-MAP-38 were taken and became P-REN-67 and P-MAP-42.
 MERGED f5252a3, 658 unit + 2 smoke.
 Update checklist: MAP touched (render `sky.hpp`); PLAYTEST touched (P-REN-67, P-MAP-42; P-MAP-35's known "stars over the day sky" removed); STATUS unchanged (no bullet names the sky; `.fpsmap` stays "rebake all"); KEYS unchanged; issues unchanged; plan deleted; worktree removed.
+
+### sky-sun
+A map's skybox can carry a sun (`skybox.sun`: azimuth, elevation, optional diameter), oriented with the map at bake and drawn per fragment by the skybox shader; rabbit_hole, katabatic_ta and drydock_ta ship one at the true 0.53 degrees. One round: a header sentence on error messages and a layout comment; the tester had opened the map compiler's visibility to the render package for its smoke, which the reviewer rejected (json/stb would have been linkable into the game) and the tester moved the smoke into world. Critic: disc round and on its predicted pixel within half a pixel on all three maps; size left to the developer (O3).
+MERGED b987047, 658 unit + 2 smoke.
+Update checklist: MAP touched (render `sky.hpp`: `sunDisc`); PLAYTEST touched (P-REN-68, renumbered from the plan's P-REN-67); issues: new low 26-11-10-03 (white triangle in the sky, no code locus yet); STATUS unchanged (no bullet names the sky; `.fpsmap` stays "rebake all"); KEYS unchanged; plan deleted; worktree removed.
