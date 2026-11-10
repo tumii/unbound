@@ -1,36 +1,46 @@
-// Kernel identity: a fixed 1,000-tick, six-agent, two-team scenario on a flat floor with a
-// structure, two flag stands, a seeded box, a seeded mine and a seeded marker turret, whose every
-// tick's full serialized state (SnapshotSections::k_full | k_loadouts) is folded into one FNV-1a 64
-// hash and compared with k_kernel_identity_hash. It turns "the kernel did not change" into a
-// checked fact.
+// Kernel identity: two fixed scenarios whose every tick's full serialized state
+// (SnapshotSections::k_full | k_loadouts) is folded into an FNV-1a 64 hash and compared with a
+// committed constant. They turn "the kernel did not change" into a checked fact.
 //
-// Only two kinds of plan may edit k_kernel_identity_hash, and each names the change in its commit
-// message: a plan that intends to change simulation behaviour, and a plan that changes the
-// snapshot serialization / wire layout (sync/serialization.hpp) the hash is taken over.
-// Extraction plans never edit it.
+// The first, k_kernel_identity_hash, is a 1,000-tick, six-agent, two-team scenario on a flat floor
+// with a structure, two flag stands, a seeded box, a seeded mine and a seeded marker turret.
+// The second, k_ski_lock_identity_hash, is a 450-tick, three-suit scenario on a stacked map: each
+// suit locks onto a region wall standing on a pair-bounded slab, rides, climbs, descends onto the
+// lock line, jumps off and falls into a shaft.
 //
-// The hash covers double arithmetic and is pinned for the Linux clang toolchain only (BUILD
+// Both constants follow one edit rule. Only two kinds of plan may edit either, and each names the
+// change in its commit message: a plan that intends to change simulation behaviour, and a plan
+// that changes the snapshot serialization / wire layout (sync/serialization.hpp) the hashes are
+// taken over. Extraction plans never edit them.
+//
+// The hashes cover double arithmetic and is pinned for the Linux clang toolchain only (BUILD
 // restricts the target to Linux).
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -38,9 +48,11 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/suit.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
@@ -470,6 +482,250 @@ TEST(KernelIdentityTest, ScenarioHashMatchesCommittedHash) {
 }
 
 TEST(KernelIdentityTest, ScenarioHashIsReproducible) { EXPECT_EQ(run().hash, run().hash); }
+
+constexpr std::uint64_t k_ski_lock_identity_hash = 0x46c126380c48820aULL;
+
+constexpr std::array<suit::SuitType, 3> k_ski_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+constexpr std::array<std::int64_t, 3> k_ski_lane_y_mm = {-70'000, -20'000, 30'000};
+constexpr double k_ski_slab_top_mm = 4000.0;
+constexpr double k_ski_face_x_mm = 6000.0;
+constexpr int k_ski_ticks = 450;
+constexpr int k_ski_gate_ticks = 10;
+constexpr int k_ski_climb_from = 110;
+constexpr int k_ski_descend_from = 160;
+constexpr int k_ski_coast_from = 260;
+constexpr int k_ski_jump_tick = 350;
+constexpr std::uint16_t k_ski_yaw_into_wall = 0;
+constexpr std::uint16_t k_ski_yaw_along_wall = 16384;
+constexpr std::uint16_t k_ski_yaw_away = 32768;
+
+/// \brief A 160 m square map with flat layers at 0, 3000 and 4000 mm, a pair-bounded slab
+/// between the upper two inside a polygon footprint, a wall region standing on the slab with its
+/// -x face at x = 6000 mm, and one void shaft through the slab per lane.
+GameMap makeSkiLockMap() {
+    constexpr std::uint32_t k_n = 81;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    for (double const h : {0.0, 3000.0, k_ski_slab_top_mm}) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [h](double, double) { return h; }));
+    }
+    map.layers[1].pair_bounded = true;
+
+    Region footprint;
+    footprint.shape = RegionShape::k_polygon;
+    footprint.sign = RegionSign::k_solid;
+    footprint.extent = RegionExtent::k_layer_gap;
+    footprint.base_layer = 1;
+    footprint.first_point = static_cast<std::uint32_t>(map.region_points.size());
+    footprint.point_count = 4;
+    map.region_points.push_back(RegionPoint{-30'000.0, -78'000.0});
+    map.region_points.push_back(RegionPoint{40'000.0, -78'000.0});
+    map.region_points.push_back(RegionPoint{40'000.0, 78'000.0});
+    map.region_points.push_back(RegionPoint{-30'000.0, 78'000.0});
+    map.regions.push_back(footprint);
+
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_layer_offset;
+    wall.base_layer = 2;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 8000.0;
+    wall.half_width_mm = 200.0;
+    wall.ax_mm = k_ski_face_x_mm + wall.half_width_mm;
+    wall.ay_mm = -76'000.0;
+    wall.bx_mm = wall.ax_mm;
+    wall.by_mm = 76'000.0;
+    map.regions.push_back(wall);
+
+    for (std::int64_t const lane : k_ski_lane_y_mm) {
+        Region shaft;
+        shaft.shape = RegionShape::k_circle;
+        shaft.sign = RegionSign::k_void;
+        shaft.extent = RegionExtent::k_layer_gap;
+        shaft.base_layer = 1;
+        shaft.center_x_mm = 1000.0;
+        shaft.center_y_mm = static_cast<double>(lane) + 35'000.0;
+        shaft.radius_mm = 3000.0;
+        map.regions.push_back(shaft);
+    }
+    buildRegionIndex(&map);
+    return map;
+}
+
+/// \brief The ski-lock scenario's agent for `suit`: full armor and energy, in the wall's fade
+/// band on the slab one lock height plus 800 mm above its top, moving along +y.
+PlayerState makeSkiLockAgent(std::uint64_t id, suit::SuitType suit, std::int64_t lane_y_mm) {
+    namespace si = mp_units::si::unit_symbols;
+    Length const radius = suitCapsule(suit).radiusMm();
+    double const x_mm = k_ski_face_x_mm - radius.numerical_value_in(si::mm) -
+                        Length{k_ski_layer}.numerical_value_in(si::mm) -
+                        Length{k_ski_layer_ramp}.numerical_value_in(si::mm) / 2.0;
+    double const z_mm =
+        k_ski_slab_top_mm + skiLockMinHeight(radius).numerical_value_in(si::mm) + 800.0;
+    PlayerState p;
+    p.spawn.agent_id = id;
+    p.spawn.suit_type = suit;
+    p.live.vitals.armor = suit::describe(suit).armor;
+    p.live.vitals.energy = suit::describe(suit).energy;
+    p.live.body.position =
+        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), exactLengthFromMm(lane_y_mm),
+                               exactLengthFromMm(std::llround(z_mm))};
+    p.live.body.prev_position = p.live.body.position;
+    p.live.body.velocity =
+        Vec3<ExactSpeed>{0 * si::mm / si::s, 8000 * si::mm / si::s, 0 * si::mm / si::s};
+    return p;
+}
+
+/// \brief The ski-lock scenario's input for tick `t`: ski held throughout; attach held up to and
+/// including the jump tick; view into the wall for the first ticks, then along +y with a climb, a
+/// descent and a coast; a jump press on the jump tick; released and facing -x afterwards.
+PlayerInputState skiLockInput(int t) {
+    PlayerInputState in;
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t + 1) * k_physics_tick_ns);
+    in.controls.ski_held = true;
+    if (t <= k_ski_jump_tick) {
+        in.controls.attach_held = true;
+        in.controls.view_yaw = t < k_ski_gate_ticks ? k_ski_yaw_into_wall : k_ski_yaw_along_wall;
+        if (t >= k_ski_climb_from && t < k_ski_descend_from) in.controls.move_right = true;
+        if (t >= k_ski_descend_from && t < k_ski_coast_from) in.controls.move_left = true;
+        if (t == k_ski_jump_tick) in.intents.jump_pressed = true;
+    } else {
+        in.controls.view_yaw = k_ski_yaw_away;
+    }
+    return in;
+}
+
+/// \brief What one agent of the ski-lock scenario did, one flag per manoeuvre.
+struct SkiLockFlags {
+    bool gate_refused = true;
+    bool face_in_gate = false;
+    bool locked = false;
+    bool fade_band = false;
+    bool costed_lock = false;
+    bool climbed = false;
+    bool on_line = false;
+    bool jumped_off = false;
+    bool skied_after = false;
+    bool in_shaft = false;
+    double z_before_climb_mm = 0.0;
+    double z_after_climb_mm = 0.0;
+};
+
+/// \brief The ski-lock scenario's folded hash, per-suit flags and surviving agent count.
+struct SkiLockResult {
+    std::uint64_t hash = k_fnv_offset_basis;
+    std::array<SkiLockFlags, 3> flags;
+    std::size_t alive = 0;
+};
+
+/// \brief The agent of `w` with `agent_id` `id`; the first agent if none matches.
+PlayerState const& agentById(WorldState const& w, std::uint64_t id) {
+    for (PlayerState const& a : w.agents) {
+        if (a.spawn.agent_id == id) return a;
+    }
+    return w.agents.front();
+}
+
+/// \brief The feet position of `p` as a floating-point vector.
+Vec3<Length> feetOf(PlayerState const& p) {
+    return Vec3<Length>{Length{p.live.body.position.x}, Length{p.live.body.position.y},
+                        Length{p.live.body.position.z}};
+}
+
+/// \brief Runs the ski-lock scenario for `k_ski_ticks` ticks through `stepWorld`, folding every
+/// tick's serialized state into one FNV-1a 64 hash and collecting the observation flags.
+SkiLockResult runSkiLock() {
+    namespace si = mp_units::si::unit_symbols;
+    GameMap const map = makeSkiLockMap();
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    for (std::size_t i = 0; i < k_ski_suits.size(); ++i) {
+        world.agents.push_back(makeSkiLockAgent(i, k_ski_suits[i], k_ski_lane_y_mm[i]));
+    }
+    double const layer_mm = Length{k_ski_layer}.numerical_value_in(si::mm);
+    double const ramp_mm = Length{k_ski_layer_ramp}.numerical_value_in(si::mm);
+    SkiLockResult result;
+    for (int t = 0; t < k_ski_ticks; ++t) {
+        WorldState const before = world;
+        WorldInput input;
+        for (std::size_t i = 0; i < world.agents.size(); ++i) {
+            input.agent_inputs.emplace_back(skiLockInput(t));
+        }
+        world = stepWorld(world, input, map);
+        result.hash = foldFnv1a(
+            result.hash,
+            serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts));
+        for (std::size_t i = 0; i < k_ski_suits.size(); ++i) {
+            PlayerState const& prev = agentById(before, i);
+            PlayerState const& now = agentById(world, i);
+            SkiLockFlags& f = result.flags[i];
+            Length const radius = suitCapsule(k_ski_suits[i]).radiusMm();
+            SkiSurface const surface = skiSurface(map, map.structures, feetOf(prev),
+                                                  suitCapsule(k_ski_suits[i]), skiUp(prev));
+            double const d = surface.distance.numerical_value_in(si::mm);
+            if (surface.found && d > layer_mm && d < layer_mm + ramp_mm) f.fade_band = true;
+            if (t < k_ski_gate_ticks) {
+                if (now.live.body.ski_locked) f.gate_refused = false;
+                if (surface.found && isSkiLockFace(surface.normal, skiUp(prev))) {
+                    f.face_in_gate = true;
+                }
+            }
+            if (now.live.body.ski_locked) {
+                f.locked = true;
+                if (now.live.vitals.energy < prev.live.vitals.energy) f.costed_lock = true;
+                if (skiLockBoardClearance(map, feetOf(now), now.live.body.ski_normal, radius)
+                        .numerical_value_in(si::mm) < 1.0) {
+                    f.on_line = true;
+                }
+            }
+            double const z =
+                static_cast<double>(now.live.body.position.z.numerical_value_in(si::mm));
+            if (t == k_ski_climb_from - 1) f.z_before_climb_mm = z;
+            if (t == k_ski_descend_from - 1) f.z_after_climb_mm = z;
+            if (t == k_ski_jump_tick && prev.live.body.ski_locked && !now.live.body.ski_locked &&
+                now.live.body.velocity.x < prev.live.body.velocity.x - 500 * si::mm / si::s) {
+                f.jumped_off = true;
+            }
+            if (t > k_ski_jump_tick) {
+                if (now.live.body.skiing && !now.live.body.ski_locked) f.skied_after = true;
+                if (z < k_ski_slab_top_mm - 1.0) f.in_shaft = true;
+            }
+        }
+    }
+    for (SkiLockFlags& f : result.flags) {
+        f.climbed = f.z_after_climb_mm > f.z_before_climb_mm + 100.0;
+    }
+    result.alive = world.agents.size();
+    return result;
+}
+
+TEST(KernelIdentityTest, SkiLockScenarioHashMatchesCommittedHash) {
+    SkiLockResult const first = runSkiLock();
+    for (std::size_t i = 0; i < k_ski_suits.size(); ++i) {
+        SkiLockFlags const& f = first.flags[i];
+        EXPECT_TRUE(f.gate_refused) << "suit " << i << " locked while looking into the wall";
+        EXPECT_TRUE(f.face_in_gate) << "suit " << i << " found no lock face at the gate";
+        EXPECT_TRUE(f.locked) << "suit " << i << " never locked";
+        EXPECT_TRUE(f.fade_band) << "suit " << i << " never entered the fade band";
+        EXPECT_TRUE(f.costed_lock) << "suit " << i << " never paid for a lock";
+        EXPECT_TRUE(f.climbed) << "suit " << i << " did not climb";
+        EXPECT_TRUE(f.on_line) << "suit " << i << " never reached the lock line";
+        EXPECT_TRUE(f.jumped_off) << "suit " << i << " did not jump off the lock";
+        EXPECT_TRUE(f.skied_after) << "suit " << i << " did not ski after the jump";
+        EXPECT_TRUE(f.in_shaft) << "suit " << i << " did not fall into the shaft";
+    }
+    EXPECT_EQ(first.alive, k_ski_suits.size());
+    EXPECT_EQ(first.hash, k_ski_lock_identity_hash)
+        << "computed ski lock identity hash: 0x" << std::hex << first.hash;
+}
+
+TEST(KernelIdentityTest, SkiLockScenarioHashIsReproducible) {
+    EXPECT_EQ(runSkiLock().hash, runSkiLock().hash);
+}
 
 }  // namespace
 }  // namespace unbound
