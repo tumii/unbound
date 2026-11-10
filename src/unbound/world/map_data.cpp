@@ -10,8 +10,8 @@
 
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/terrain_square.hpp"
-#include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
 
