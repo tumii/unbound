@@ -2860,6 +2860,8 @@ cc_library(
         ":primitives",
         ":ski_dish_tuning",
         ":terrain_mesh",
+        ":tube_skin",
+        ":tube_vert",
         ":view_cull",
         "//third_party/sdl3",
     ],

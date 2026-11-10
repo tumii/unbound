@@ -225,6 +225,8 @@ render:entity_renderer -> render:entity_vert
 render:entity_renderer -> render:entity_vertex
 render:entity_renderer -> render:primitives
 render:entity_renderer -> render:terrain_mesh
+render:entity_renderer -> render:tube_skin
+render:entity_renderer -> render:tube_vert
 render:entity_renderer -> render:view_cull
 
 # The tube skin leaf reads the camera's Vec3 and Mat4 and builds an EntityMeshData.
