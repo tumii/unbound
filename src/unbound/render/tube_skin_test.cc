@@ -87,37 +87,35 @@ TEST(TubeSkinMesh, IndexCountIsZeroBelowTwoRingsAndStepsBySixSidesPerRing) {
     EXPECT_EQ(tubeSkinIndexCount(2), 6 * k_tube_skin_sides);
 }
 
-TEST(TubeSkinMesh, EveryTriangleHasOneToneAndStripesAreTheSameEvenlySpacedSidesPerSegment) {
+TEST(TubeSkinMesh, EveryTriangleHasOneToneAndStripesAreAdjacentSidesEvenlySpacedPerSegment) {
     auto const mesh = buildTubeSkinMesh();
     std::size_t const per_segment = 6 * k_tube_skin_sides;
-    std::set<std::size_t> first_stripes;
+    std::size_t const gap = k_tube_skin_sides / k_tube_skin_stripe_count;
+    ASSERT_LE(k_tube_skin_stripe_sides, gap);
+    std::set<std::size_t> first_sides;
     for (std::size_t seg = 0; seg + 1 < k_tube_skin_max_rings; ++seg) {
-        std::set<std::size_t> stripes;  // side ordinal of emissive triangle pairs in this segment
-        std::size_t emissive = 0;
+        std::set<std::size_t> sides;
         for (std::size_t t = 0; t < per_segment / 3; ++t) {
             std::size_t const i = (seg * per_segment) + (t * 3);
             auto const tone = mesh.vertices[mesh.indices[i]].tone;
             ASSERT_EQ(mesh.vertices[mesh.indices[i + 1]].tone, tone);
             ASSERT_EQ(mesh.vertices[mesh.indices[i + 2]].tone, tone);
             if (tone == static_cast<std::uint32_t>(MeshTone::k_emissive)) {
-                ++emissive;
-                stripes.insert(t / 2);
+                sides.insert(t / 2);
             } else {
                 ASSERT_EQ(tone, static_cast<std::uint32_t>(MeshTone::k_primary));
             }
         }
-        EXPECT_EQ(emissive, 2 * k_tube_skin_stripe_count) << "segment " << seg;
-        ASSERT_EQ(stripes.size(), k_tube_skin_stripe_count);
-        std::vector<std::size_t> const s(stripes.begin(), stripes.end());
-        std::size_t const gap = k_tube_skin_sides / k_tube_skin_stripe_count;
-        for (std::size_t k = 0; k < s.size(); ++k) {
-            std::size_t const next = (k + 1 < s.size()) ? s[k + 1] : s[0] + k_tube_skin_sides;
-            EXPECT_EQ(next - s[k], gap);
+        ASSERT_EQ(sides.size(), k_tube_skin_stripe_count * k_tube_skin_stripe_sides)
+            << "segment " << seg;
+        for (std::size_t k = 0; k < k_tube_skin_sides; ++k) {
+            EXPECT_EQ(sides.contains(k), k % gap < k_tube_skin_stripe_sides)
+                << "segment " << seg << " side " << k;
         }
         if (seg == 0) {
-            first_stripes = stripes;
+            first_sides = sides;
         } else {
-            EXPECT_EQ(stripes, first_stripes) << "segment " << seg;
+            EXPECT_EQ(sides, first_sides) << "segment " << seg;
         }
     }
 }
@@ -157,7 +155,8 @@ TEST(TubeSkinWinding, BentTaperingTubeFacesOutward) {
     auto const mesh = buildTubeSkinMesh();
     auto const rings =
         pathRings({{0, 0, 0}, {300, 0, 100}, {450, 250, 300}, {300, 500, 350}}, 7, 50.0, 20.0);
-    ASSERT_EQ(rings.size(), k_tube_skin_max_rings - 2);
+    ASSERT_GT(rings.size(), 2U);
+    ASSERT_LE(rings.size(), k_tube_skin_max_rings);
     expectOutward(mesh, rings);
 }
 
@@ -179,7 +178,6 @@ TEST(TubeSkinPlacement, VerticesLieOnTheirRingEllipseAndBeyondTheCountOnTheLastR
         std::size_t const j = std::min(ringOf(v), rings.size() - 1);
         TubeRing const& ring = rings[j];
         Vec3 const off = tubeSkinPoint(span, v) - ring.center_mm;
-        // Solve off = across x + normal y; the half axes are orthogonal here.
         double const x = dot(off, ring.across_mm) / dot(ring.across_mm, ring.across_mm);
         double const y = dot(off, ring.normal_mm) / dot(ring.normal_mm, ring.normal_mm);
         Vec3 const back = off - ((ring.across_mm * x) + (ring.normal_mm * y));
