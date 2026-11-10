@@ -512,8 +512,6 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/structure:structure_primitive",
     ],
-    # render's sky_sun_smoke_test drives a manifest sun through the compiler into sunDisc.
-    visibility = ["//src/unbound/render:__pkg__"],
 )
 
 cc_binary(

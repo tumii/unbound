@@ -1570,6 +1570,30 @@ TEST(MapCompileParse, RejectsASunThatBreaksItsRules) {
     }
 }
 
+// A rejected sun's message names the offending key.
+TEST(MapCompileParse, ARejectedSunNamesTheOffendingKey) {
+    struct Case {
+        char const* body;
+        char const* key;
+    };
+    for (Case const& c : {
+             Case{R"("elevation_deg": 10)", "azimuth_deg"},
+             Case{R"("azimuth_deg": 10)", "elevation_deg"},
+             Case{R"("azimuth_deg": 10, "elevation_deg": 10, "size_deg": 1)", "size_deg"},
+             Case{R"("azimuth_deg": "10", "elevation_deg": 10)", "azimuth_deg"},
+             Case{R"("azimuth_deg": 10, "elevation_deg": 90.001)", "elevation_deg"},
+             Case{R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 0)", "diameter_deg"},
+         }) {
+        try {
+            (void)parseManifest(manifestWithSun(c.body));
+            ADD_FAILURE() << "expected a throw for " << c.body;
+        } catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find(c.key), std::string::npos)
+                << c.body << " -> " << e.what();
+        }
+    }
+}
+
 ManifestSpec specWithSun(SkySunSource const& sun) {
     ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
     SkyboxSource src;
@@ -1679,6 +1703,27 @@ TEST(MapCompileBake, SkyboxYawDoesNotMoveTheSun) {
                 1e-12);
     EXPECT_EQ(yawed.skybox.sun->elevation_rad, plain.skybox.sun->elevation_rad);
     EXPECT_EQ(yawed.skybox.sun->diameter_rad, plain.skybox.sun->diameter_rad);
+}
+
+// End to end: a manifest sun with a flip and a quarter turn survives parse, bake, save and load.
+TEST(MapCompileSmoke, SunSurvivesParseBakeSaveLoad) {
+    std::string const text = R"json({ "cell_size_mm": 4000, "flip_x": true,
+      "rotate_quarter_turns": 1,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "equirect": "sky.jpg", "face_size": 64,
+                  "sun": { "azimuth_deg": 25, "elevation_deg": 40 } } })json";
+    ManifestSpec const spec = parseManifest(text);
+    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    char const* dir = std::getenv("TEST_TMPDIR");
+    std::string const path = std::string(dir != nullptr ? dir : ".") + "/sun_smoke.fpsmap";
+    saveMap(baked, path);
+    GameMap const loaded = loadMap(path);
+    ASSERT_TRUE(loaded.skybox.sun.has_value());
+    EXPECT_NEAR(
+        angleDistance(loaded.skybox.sun->azimuth_rad, orientedAzimuthRad(degToRad(25.0), true, 1)),
+        0.0, 1e-9);
+    EXPECT_NEAR(loaded.skybox.sun->elevation_rad, degToRad(40.0), 1e-12);
+    EXPECT_NEAR(loaded.skybox.sun->diameter_rad, degToRad(k_default_sun_diameter_deg), 1e-12);
 }
 
 TEST(MapCompileBake, ASpecWithoutASunBakesNone) {

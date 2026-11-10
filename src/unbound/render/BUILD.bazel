@@ -1457,19 +1457,6 @@ cc_test(
     ],
 )
 
-# A manifest sun through parse, bake, save, load and sunDisc.
-cc_test(
-    name = "sky_sun_smoke_test",
-    srcs = ["sky_sun_smoke_test.cc"],
-    deps = [
-        ":sky",
-        "//src/unbound/world",
-        "//src/unbound/world:map_compile_lib",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # The death-debris field stepped on its own thread; the 3D backend runs it while debris is on.
 cc_library(
     name = "debris_worker",
