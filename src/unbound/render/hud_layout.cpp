@@ -886,6 +886,7 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
         }();
         float const cy =
             anchorPoint(input[speed_l.value_or(*speed_r)].element, viewport_w, viewport_h).y;
+        // ISSUE 26-11-10-20 Speed-bar captions sit outside the 16 px fit gap
         float const height =
             (2.0f * std::min(cy - top_limit, groups_top - cy)) - (2.0f * k_hud_fit_gap_px);
         for (std::optional<std::size_t> const bar : {speed_l, speed_r}) {

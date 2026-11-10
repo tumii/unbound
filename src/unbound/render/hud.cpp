@@ -1171,6 +1171,7 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
 }
 
 // ISSUE 26-10-29-15 Player sets with the old 230x90 keymap rect cut every caption
+// ISSUE 26-11-10-21 Compass labels and keymap captions are about 6 px glyphs at 720p
 void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
                        HudKeyLevels const& levels, HudKeyLabels const& labels, bool slice_view) {
     render::HudKeySet const resolved_set = render::resolveKeySet(e.keyset, slice_view);
@@ -1663,6 +1664,7 @@ void drawScoreElement(HudState const& hud_state, ColorPalette const& palette,
     }
 }
 
+// ISSUE 26-11-10-21 Compass labels and keymap captions are about 6 px glyphs at 720p
 void drawCompassElement(HudState const& hud_state, ColorPalette const& palette,
                         render::HudRect const& rect, render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
