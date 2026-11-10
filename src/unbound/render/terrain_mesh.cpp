@@ -293,23 +293,80 @@ SpanCover spanCoverAt(std::vector<LayerClip> const& clips, double x, double y,
     return mixed ? SpanCover::k_mixed : SpanCover::k_none;
 }
 
-/// \brief Removes from every cell's list of `cell_segs` (row-major, `cells_x` wide) the segments
-///   of span clips of `clips` that spare the cell (spanSpares) on `layer`.
+/// \brief Removes from every cell's list of `cell_segs` (row-major, `cells_x` by `cells_y`, cell
+///   (0, 0) with its lower corner at (`origin_x`, `origin_y`), square of side `cell_mm`) the
+///   segments of span clips of `clips` that spare the cell (spanSpares) on `layer`, and lists in
+///   `*cell_points` the loop vertices the cell still has to carry on its edges.
 /// \detail A cell with a non-finite corner height keeps its list. So such a span loop neither
-///   marks the cell nor splits its terrain.
-/// \pre `layer` has a grid of `cells_x + 1` samples per row and `cell_segs` one list per cell.
+///   marks the cell nor splits its terrain. An endpoint of a removed segment lying within
+///   k_clip_mark_margin_mm of one of the cell's four edges, between its two corners, is listed
+///   for the cell when the cell across that edge has finite corner heights and is not spared by
+///   the same clip: that neighbour is cut along the loop and inserts the vertex on the shared
+///   edge, so the spared cell carries it too and the edge stays watertight. Duplicates (within
+///   k_clip_snap_mm) are listed once.
+/// \pre `layer` has a grid of `cells_x + 1` by `cells_y + 1` samples, and `cell_segs` holds one
+///   list per cell.
 void dropSparingSpanSegments(std::vector<LayerClip> const& clips, MapLayer const& layer,
-                             std::uint32_t cells_x, std::vector<std::vector<SegRef>>* cell_segs) {
+                             double origin_x, double origin_y, double cell_mm,
+                             std::uint32_t cells_x, std::uint32_t cells_y,
+                             std::vector<std::vector<SegRef>>* cell_segs,
+                             std::vector<std::vector<XY>>* cell_points) {
+    cell_points->assign(cell_segs->size(), {});
+    auto const corner_z = [&](std::uint32_t ix, std::uint32_t iy) {
+        std::size_t const i00 = static_cast<std::size_t>(iy) * layer.grid_width + ix;
+        std::size_t const i01 = i00 + layer.grid_width;
+        return std::array<double, 4>{static_cast<double>(layer.heights_m[i00]) * 1000.0,
+                                     static_cast<double>(layer.heights_m[i00 + 1]) * 1000.0,
+                                     static_cast<double>(layer.heights_m[i01 + 1]) * 1000.0,
+                                     static_cast<double>(layer.heights_m[i01]) * 1000.0};
+    };
+    auto const finite = [](std::array<double, 4> const& z) {
+        return std::all_of(z.begin(), z.end(), [](double v) { return std::isfinite(v); });
+    };
+    double const m = k_clip_mark_margin_mm;
     for (std::size_t cell = 0; cell < cell_segs->size(); ++cell) {
         std::vector<SegRef>& refs = (*cell_segs)[cell];
         if (refs.empty()) continue;
-        std::size_t const i00 = cell / cells_x * layer.grid_width + cell % cells_x;
-        std::size_t const i01 = i00 + layer.grid_width;
-        std::array<double, 4> const z = {static_cast<double>(layer.heights_m[i00]) * 1000.0,
-                                         static_cast<double>(layer.heights_m[i00 + 1]) * 1000.0,
-                                         static_cast<double>(layer.heights_m[i01 + 1]) * 1000.0,
-                                         static_cast<double>(layer.heights_m[i01]) * 1000.0};
-        if (!std::all_of(z.begin(), z.end(), [](double v) { return std::isfinite(v); })) continue;
+        std::uint32_t const ix = static_cast<std::uint32_t>(cell % cells_x);
+        std::uint32_t const iy = static_cast<std::uint32_t>(cell / cells_x);
+        std::array<double, 4> const z = corner_z(ix, iy);
+        if (!finite(z)) continue;
+        double const x0 = origin_x + ix * cell_mm;
+        double const y0 = origin_y + iy * cell_mm;
+        double const x1 = x0 + cell_mm;
+        double const y1 = y0 + cell_mm;
+        std::vector<XY>& points = (*cell_points)[cell];
+        auto const add_if_neighbour_cut = [&](LayerClip const& clip, XY q, bool in_grid,
+                                              std::uint32_t nx, std::uint32_t ny) {
+            if (!in_grid) return;
+            std::array<double, 4> const nz = corner_z(nx, ny);
+            if (!finite(nz) || spanSpares(clip, nz)) return;
+            for (XY const& p : points) {
+                if (std::hypot(p.x - q.x, p.y - q.y) <= k_clip_snap_mm) return;
+            }
+            points.push_back(q);
+        };
+        for (SegRef const& ref : refs) {
+            LayerClip const& clip = clips[ref.clip];
+            if (!clip.span || !spanSpares(clip, z)) continue;
+            for (std::size_t e = 0; e < 2; ++e) {
+                XY const q = loopXY(clip, ref.seg + e);
+                bool const along_x = q.x >= x0 && q.x <= x1;
+                bool const along_y = q.y >= y0 && q.y <= y1;
+                if (along_x && std::abs(q.y - y0) <= m) {
+                    add_if_neighbour_cut(clip, q, iy > 0, ix, iy - 1);
+                }
+                if (along_x && std::abs(q.y - y1) <= m) {
+                    add_if_neighbour_cut(clip, q, iy + 1 < cells_y, ix, iy + 1);
+                }
+                if (along_y && std::abs(q.x - x0) <= m) {
+                    add_if_neighbour_cut(clip, q, ix > 0, ix - 1, iy);
+                }
+                if (along_y && std::abs(q.x - x1) <= m) {
+                    add_if_neighbour_cut(clip, q, ix + 1 < cells_x, ix + 1, iy);
+                }
+            }
+        }
         std::erase_if(refs, [&](SegRef const& ref) {
             return clips[ref.clip].span && spanSpares(clips[ref.clip], z);
         });
@@ -338,19 +395,26 @@ double planeHeightAt(std::array<XY, 3> const& tp, std::array<double, 3> const& t
 ///   has the smaller and the larger height of each such clip's z span (splitAtHeight). A piece
 ///   with plan twice-area at most k_min_clip_area2_mm2, or whose vertex average is not
 ///   drawnAtHeight with the triangle's height there, is dropped. Into
-///   each kept piece, every endpoint of a segment of `segs` lying on a piece edge (within
-///   k_clip_snap_mm of it, more than k_clip_snap_mm from both edge ends) is inserted, ordered along
-///   the edge, duplicates dropped. A kept piece's vertex within k_clip_snap_mm of a cell corner is
-///   that lattice vertex; else within k_clip_snap_mm of an endpoint of a segment of `segs` it is
-///   vertexAt that loop vertex; else it is the barycentric blend of the terrain triangle's corners
+///   each kept piece, every endpoint of a segment of `segs`, and every point of `edge_points`,
+///   lying on a piece edge (within k_clip_snap_mm of it, more than k_clip_snap_mm from both edge
+///   ends) is inserted, ordered along the edge, duplicates dropped. A kept piece's vertex within
+///   k_clip_snap_mm of a cell corner is that lattice vertex; else within k_clip_snap_mm of an
+///   endpoint of a segment of `segs` or a point of `edge_points` it is vertexAt that loop vertex;
+///   else it is the barycentric blend of the terrain triangle's corners
 ///   (height from `corner_z_mm`, normal renormalised). Each kept piece is ear-clipped, and a
 ///   triangle with plan twice-area at most k_min_clip_area2_mm2 is not emitted. The bounds grow by
 ///   every appended vertex.
 void emitClippedCell(GameMap const& map, std::size_t layer_index,
                      std::vector<LayerClip> const& clips, std::vector<SegRef> const& segs,
-                     bool bounded, std::array<TerrainVertex, 4> const& corners,
+                     std::vector<XY> const& edge_points, bool bounded,
+                     std::array<TerrainVertex, 4> const& corners,
                      std::array<double, 4> const& corner_z_mm, bool split45, TerrainChunk* chunk,
                      float* min_x, float* max_x, float* min_y, float* max_y) {
+    std::vector<XY> loop_points = edge_points;
+    for (SegRef const& ref : segs) {
+        loop_points.push_back(loopXY(clips[ref.clip], ref.seg));
+        loop_points.push_back(loopXY(clips[ref.clip], ref.seg + 1));
+    }
     std::array<std::array<std::size_t, 3>, 2> const tris =
         split45 ? std::array<std::array<std::size_t, 3>, 2>{{{0, 1, 2}, {0, 2, 3}}}
                 : std::array<std::array<std::size_t, 3>, 2>{{{0, 1, 3}, {1, 2, 3}}};
@@ -412,15 +476,12 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
                 double const edge_len = std::hypot(w.x - u.x, w.y - u.y);
                 if (edge_len <= k_clip_snap_mm) continue;
                 std::vector<std::pair<double, XY>> on_edge;
-                for (SegRef const& ref : segs) {
-                    for (std::size_t e = 0; e < 2; ++e) {
-                        XY const q = loopXY(clips[ref.clip], ref.seg + e);
-                        double const along =
-                            ((q.x - u.x) * (w.x - u.x) + (q.y - u.y) * (w.y - u.y)) / edge_len;
-                        if (along <= k_clip_snap_mm || along >= edge_len - k_clip_snap_mm) continue;
-                        if (std::abs(cross2d(u, w, q)) / edge_len > k_clip_snap_mm) continue;
-                        on_edge.emplace_back(along, q);
-                    }
+                for (XY const& q : loop_points) {
+                    double const along =
+                        ((q.x - u.x) * (w.x - u.x) + (q.y - u.y) * (w.y - u.y)) / edge_len;
+                    if (along <= k_clip_snap_mm || along >= edge_len - k_clip_snap_mm) continue;
+                    if (std::abs(cross2d(u, w, q)) / edge_len > k_clip_snap_mm) continue;
+                    on_edge.emplace_back(along, q);
                 }
                 std::sort(on_edge.begin(), on_edge.end(),
                           [](std::pair<double, XY> const& l, std::pair<double, XY> const& r) {
@@ -444,13 +505,11 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
                         done = true;
                     }
                 }
-                for (std::size_t s = 0; s < segs.size() && !done; ++s) {
-                    for (std::size_t e = 0; e < 2 && !done; ++e) {
-                        XY const q = loopXY(clips[segs[s].clip], segs[s].seg + e);
-                        if (std::hypot(p.x - q.x, p.y - q.y) <= k_clip_snap_mm) {
-                            poly.push_back(vertexAt(map, layer_index, q.x, q.y));
-                            done = true;
-                        }
+                for (std::size_t k = 0; k < loop_points.size() && !done; ++k) {
+                    XY const q = loop_points[k];
+                    if (std::hypot(p.x - q.x, p.y - q.y) <= k_clip_snap_mm) {
+                        poly.push_back(vertexAt(map, layer_index, q.x, q.y));
+                        done = true;
                     }
                 }
                 if (done) continue;
@@ -525,6 +584,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
     std::uint32_t const cells_y0 = same_grid ? grid0.grid_height - 1 : 0;
     std::vector<bool> layer_bounded(layer_count);
     std::vector<std::vector<std::vector<SegRef>>> all_cell_segs(layer_count);
+    std::vector<std::vector<std::vector<XY>>> all_cell_points(layer_count);
     for (std::size_t j = 0; j < layer_count; ++j) {
         layer_bounded[j] = boundedPairCeiling(map, j).has_value();
         MapLayer const& lj = map.layers[j];
@@ -532,7 +592,9 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
             all_cell_segs[j] =
                 buildCellSegments(layer_clips[j], -width_mm / 2.0, -depth_mm / 2.0, cell_size_mm,
                                   lj.grid_width - 1, lj.grid_height - 1);
-            dropSparingSpanSegments(layer_clips[j], lj, lj.grid_width - 1, &all_cell_segs[j]);
+            dropSparingSpanSegments(layer_clips[j], lj, -width_mm / 2.0, -depth_mm / 2.0,
+                                    cell_size_mm, lj.grid_width - 1, lj.grid_height - 1,
+                                    &all_cell_segs[j], &all_cell_points[j]);
         }
     }
     // The stored heights in millimetres of layer j at the corners of cell (ix, iy), bl, br, tr, tl.
@@ -797,7 +859,13 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                                 clipped = cover == SpanCover::k_mixed;
                             }
                         }
-                        if (!clipped) {
+                        std::vector<XY> const no_points;
+                        std::vector<XY> const& edge_points =
+                            cell_refs != nullptr
+                                ? all_cell_points[li]
+                                                 [static_cast<std::size_t>(iy) * total_cells_x + ix]
+                                : no_points;
+                        if (!clipped && edge_points.empty()) {
                             pushCellDiagonalTriangles({i00, i10, i11, i01}, raw_z, &chunk.indices);
                             continue;
                         }
@@ -806,8 +874,8 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                             lattice[c00 + verts_x]};
                         std::vector<SegRef> const no_segs;
                         emitClippedCell(
-                            map, li, clips, cell_refs != nullptr ? *cell_refs : no_segs, bounded,
-                            corners, corner_z_mm,
+                            map, li, clips, cell_refs != nullptr ? *cell_refs : no_segs,
+                            edge_points, bounded, corners, corner_z_mm,
                             terrainSquareSplit45(raw_z[0], raw_z[1], raw_z[3], raw_z[2]), &chunk,
                             &min_x, &max_x, &min_y, &max_y);
                     }
