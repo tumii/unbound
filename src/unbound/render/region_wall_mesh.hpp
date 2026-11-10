@@ -43,6 +43,10 @@
 // a k_z_span solid needs both. Valid for any convex footprint (circle,
 // wall/capsule); a concave polygon's fan could wind wrong on a reflex corner,
 // the same known gap as polygon clipping end-to-end (ISSUE 26-08-03-00).
+//
+// A k_void k_z_span region (a cut into the terrain) contributes the walls of the rock standing
+// outside its loop within its span, its floor where it opens solid ground (facing up) and its
+// ceiling where it opens rock above it (facing down); see emitRegionFaces.
 
 namespace unbound::render3d {
 
@@ -60,7 +64,9 @@ struct RegionWallMesh {
 ///   (styled_region_wall_mesh.hpp) instead and contribute nothing here. Returns an empty mesh when
 ///   there are no unstyled regions. A k_layer_gap region on a bounded pair's ceiling layer
 ///   contributes only the wall segments where the pair's slab ends (emitRegionFaces with the pair's
-///   clips).
+///   clips). A k_void k_z_span region contributes the walls, floor and ceiling of emitRegionFaces:
+///   walls only where rock stands outside its loop within its span, the floor facing up and the
+///   ceiling facing down.
 ///   Winding: every triangle with area is counter-clockwise seen from the side its vertices'
 ///   stored normal points to, and that side is the one open to air: a k_void region's walls face
 ///   its interior, a k_solid region's walls face outward, a top cap faces up, a bottom cap down.

@@ -4,10 +4,13 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/terrain_square.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound::render3d {
@@ -20,6 +23,10 @@ constexpr double k_wall_side_probe_mm = 1.0;
 
 /// \brief Length in millimetres below which a segment has no usable perpendicular.
 constexpr double k_min_side_segment_mm = 1e-6;
+
+/// \brief Height in millimetres a void z-span wall must have at one end of its segment to be
+///   emitted: rounding noise of a loop vertex placed where a layer crosses a span height.
+constexpr double k_min_wall_height_mm = 1e-6;
 
 /// \brief Whether the slab of the bounded pair with `pair_clips` is drawn on exactly one side of
 ///   plan segment (`ax`, `ay`)->(`bx`, `by`) (drawnAt 1 mm either side of its midpoint); false for
@@ -194,10 +201,210 @@ void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopV
     }
 }
 
-// Every face of one region's walls and caps, in emission order: one WallQuad per loop segment
-// with height at one endpoint or both, then the top cap's triangles, then the bottom cap's (each
-// when needsCap).
-// `loop` is closed (last vertex == first), so it has loop.size() - 1 unique vertices.
+/// \brief Whether `region` is a k_void k_z_span region, whose faces are the rock outside its loop
+///   and the floor and ceiling it opens (emitRegionFaces).
+bool isVoidZSpan(Region const& region) {
+    return region.sign == RegionSign::k_void && region.extent == RegionExtent::k_z_span;
+}
+
+/// \brief The heights at plan points `a` and `b` of one bound of a solid interval probed between
+///   them: a layer face's `layerSurfaceAt` at each point (the probed height where that is not
+///   finite), a region face's probed height at both, `missing` at both for an absent bound.
+std::array<double, 2> boundHeights(GameMap const& map, std::optional<IntervalBound> const& bound,
+                                   double missing, XY a, XY b) {
+    if (!bound.has_value()) return {missing, missing};
+    double const probed = bound->height_mm.numerical_value_in(mm);
+    if (bound->face.origin != FaceOrigin::k_layer) return {probed, probed};
+    std::array<double, 2> out{};
+    std::array<XY, 2> const at{a, b};
+    for (std::size_t k = 0; k < 2; ++k) {
+        double const h = layerSurfaceAt(map, bound->face.index, at[k].x * mm, at[k].y * mm)
+                             .height_mm.numerical_value_in(mm);
+        out[k] = std::isfinite(h) ? h : probed;
+    }
+    return out;
+}
+
+/// \brief Appends the walls of void z-span region `region_id` (span [`zlo`, `zhi`]) along closed
+///   `loop` with distances `along`: per segment, one inward quad per solid interval of the column
+///   composed without the region (solidIntervalsWithout) at the segment's midpoint, its bounds
+///   taken at both ends (boundHeights) and clamped to the span, where the clamped interval has
+///   height at one end or both.
+void emitVoidSpanWalls(GameMap const& map, Region const& region, std::uint32_t region_id,
+                       std::vector<BoundaryLoopVertex> const& loop,
+                       std::vector<double> const& along, double zlo, double zhi,
+                       std::vector<WallQuad>* out) {
+    double const inf = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i + 1 < loop.size(); ++i) {
+        BoundaryLoopVertex const& va = loop[i];
+        BoundaryLoopVertex const& vb = loop[i + 1];
+        XY const a{va.x_mm.numerical_value_in(mm), va.y_mm.numerical_value_in(mm)};
+        XY const b{vb.x_mm.numerical_value_in(mm), vb.y_mm.numerical_value_in(mm)};
+        if (std::hypot(b.x - a.x, b.y - a.y) <= k_min_side_segment_mm) continue;
+        WallQuad q;
+        visibleNormal(region, (va.normal_x + vb.normal_x) * 0.5, (va.normal_y + vb.normal_y) * 0.5,
+                      &q.nx, &q.ny);
+        q.along_mm = {along[i + 1], along[i], along[i], along[i + 1]};
+        for (SolidInterval const& iv : solidIntervalsWithout(map, (a.x + b.x) * 0.5 * mm,
+                                                             (a.y + b.y) * 0.5 * mm, region_id)) {
+            std::array<double, 2> bottom = boundHeights(map, iv.lower, -inf, a, b);
+            std::array<double, 2> top = boundHeights(map, iv.upper, inf, a, b);
+            for (std::size_t k = 0; k < 2; ++k) {
+                bottom[k] = std::clamp(bottom[k], zlo, zhi);
+                top[k] = std::max(bottom[k], std::clamp(top[k], zlo, zhi));
+            }
+            if (!(top[0] - bottom[0] > k_min_wall_height_mm) &&
+                !(top[1] - bottom[1] > k_min_wall_height_mm)) {
+                continue;
+            }
+            q.position = {loopPoint(vb, bottom[1]), loopPoint(va, bottom[0]), loopPoint(va, top[0]),
+                          loopPoint(vb, top[1])};
+            out->push_back(q);
+        }
+    }
+}
+
+/// \brief The pieces of the polygon `poly` (a void z-span region's loop) within grid cell
+///   (`ix`, `iy`) of layer 0, split by every same-grid layer's terrain diagonal there and by the
+///   line on each of that layer's two triangles where its height is `z_mm`.
+/// \detail The cell's square is split by every loop segment running through a piece's interior
+///   (segmentCrossesInterior, splitPiece), and the pieces whose vertex average lies outside the
+///   polygon (pointInLoop) are dropped. A layer with a non-finite corner height in the cell adds
+///   no split. Every piece is convex and counter-clockwise.
+std::vector<Piece> capPieces(GameMap const& map, LayerClip const& poly, std::uint32_t ix,
+                             std::uint32_t iy, double z_mm) {
+    MapLayer const& grid = map.layers[0];
+    double const cell = map.cell_size_m * 1000.0;
+    double const x0 = -map.width_m * 500.0 + ix * cell;
+    double const y0 = -map.depth_m * 500.0 + iy * cell;
+    double const x1 = x0 + cell;
+    double const y1 = y0 + cell;
+    std::vector<Piece> pieces{Piece{XY{x0, y0}, XY{x1, y0}, XY{x1, y1}, XY{x0, y1}}};
+    for (std::size_t k = 0; k + 1 < poly.loop.size(); ++k) {
+        XY const a = loopXY(poly, k);
+        XY const b = loopXY(poly, k + 1);
+        if (std::hypot(b.x - a.x, b.y - a.y) < k_clip_eps_mm) continue;
+        if (std::max(a.x, b.x) < x0 || std::min(a.x, b.x) > x1 || std::max(a.y, b.y) < y0 ||
+            std::min(a.y, b.y) > y1) {
+            continue;
+        }
+        std::vector<Piece> next;
+        next.reserve(pieces.size() + 1);
+        for (Piece const& piece : pieces) {
+            if (segmentCrossesInterior(piece, a, b)) {
+                splitPiece(piece, a, b, &next);
+            } else {
+                next.push_back(piece);
+            }
+        }
+        pieces = std::move(next);
+    }
+    std::vector<Piece> inside;
+    for (Piece const& piece : pieces) {
+        XY const c = pieceCenter(piece);
+        if (pointInLoop(poly, c.x, c.y)) inside.push_back(piece);
+    }
+    pieces = std::move(inside);
+
+    XY const bl{x0, y0};
+    XY const br{x1, y0};
+    XY const tr{x1, y1};
+    XY const tl{x0, y1};
+    for (MapLayer const& layer : map.layers) {
+        if (layer.grid_width != grid.grid_width || layer.grid_height != grid.grid_height) continue;
+        std::size_t const i00 = static_cast<std::size_t>(iy) * layer.grid_width + ix;
+        std::size_t const i01 = i00 + layer.grid_width;
+        std::array<double, 4> const h = {static_cast<double>(layer.heights_m[i00]) * 1000.0,
+                                         static_cast<double>(layer.heights_m[i00 + 1]) * 1000.0,
+                                         static_cast<double>(layer.heights_m[i01 + 1]) * 1000.0,
+                                         static_cast<double>(layer.heights_m[i01]) * 1000.0};
+        if (!std::all_of(h.begin(), h.end(), [](double v) { return std::isfinite(v); })) continue;
+        bool const split45 = terrainSquareSplit45(h[0], h[1], h[3], h[2]);
+        XY const da = split45 ? bl : br;
+        XY const db = split45 ? tr : tl;
+        std::vector<Piece> halves;
+        for (Piece const& piece : pieces) splitPiece(piece, da, db, &halves);
+        std::vector<Piece> next;
+        for (Piece const& piece : halves) {
+            bool const left = cross2d(da, db, pieceCenter(piece)) > 0.0;
+            std::array<XY, 3> tp{};
+            std::array<double, 3> tz{};
+            if (split45) {
+                tp = left ? std::array<XY, 3>{bl, tr, tl} : std::array<XY, 3>{bl, br, tr};
+                tz = left ? std::array<double, 3>{h[0], h[2], h[3]}
+                          : std::array<double, 3>{h[0], h[1], h[2]};
+            } else {
+                tp = left ? std::array<XY, 3>{bl, br, tl} : std::array<XY, 3>{br, tr, tl};
+                tz = left ? std::array<double, 3>{h[0], h[1], h[3]}
+                          : std::array<double, 3>{h[1], h[2], h[3]};
+            }
+            std::vector<Piece> parts{piece};
+            splitAtHeight(tp, tz, z_mm, &parts);
+            next.insert(next.end(), parts.begin(), parts.end());
+        }
+        pieces = std::move(next);
+    }
+    return pieces;
+}
+
+/// \brief Appends the floor (`floor`, at `zlo`, facing up) or the ceiling (at `zhi`, facing down)
+///   of void z-span region `region_id` with closed `loop`: every capPieces piece over the grid
+///   cells the loop's bounds overlap with plan twice-area above k_min_clip_area2_mm2 whose vertex
+///   average's column (solidIntervals) has an upper (floor) or lower (ceiling) bound of this
+///   region, fanned from its first vertex.
+void emitVoidSpanCap(GameMap const& map, Region const& region, std::uint32_t region_id,
+                     std::vector<BoundaryLoopVertex> const& loop, double zlo, double zhi,
+                     bool floor, std::vector<CapTriangle>* out) {
+    if (map.layers.empty()) return;
+    MapLayer const& grid = map.layers[0];
+    double const cell = map.cell_size_m * 1000.0;
+    if (grid.grid_width < 2 || grid.grid_height < 2 || !(cell > 0.0)) return;
+    LayerClip poly{&region, loop};
+    poly.min_x = poly.max_x = loop.front().x_mm.numerical_value_in(mm);
+    poly.min_y = poly.max_y = loop.front().y_mm.numerical_value_in(mm);
+    for (BoundaryLoopVertex const& v : loop) {
+        poly.min_x = std::min(poly.min_x, v.x_mm.numerical_value_in(mm));
+        poly.max_x = std::max(poly.max_x, v.x_mm.numerical_value_in(mm));
+        poly.min_y = std::min(poly.min_y, v.y_mm.numerical_value_in(mm));
+        poly.max_y = std::max(poly.max_y, v.y_mm.numerical_value_in(mm));
+    }
+    auto const cell_of = [&](double world, double origin, std::uint32_t samples) {
+        double const pos = std::floor((world - origin) / cell);
+        return static_cast<std::uint32_t>(std::clamp(pos, 0.0, static_cast<double>(samples - 2)));
+    };
+    double const ox = -map.width_m * 500.0;
+    double const oy = -map.depth_m * 500.0;
+    double const z = floor ? zlo : zhi;
+    FaceId const own{FaceOrigin::k_region, region_id};
+    for (std::uint32_t iy = cell_of(poly.min_y, oy, grid.grid_height);
+         iy <= cell_of(poly.max_y, oy, grid.grid_height); ++iy) {
+        for (std::uint32_t ix = cell_of(poly.min_x, ox, grid.grid_width);
+             ix <= cell_of(poly.max_x, ox, grid.grid_width); ++ix) {
+            for (Piece const& piece : capPieces(map, poly, ix, iy, z)) {
+                if (pieceArea2(piece) <= k_min_clip_area2_mm2) continue;
+                XY const c = pieceCenter(piece);
+                bool opened = false;
+                for (SolidInterval const& iv : solidIntervals(map, c.x * mm, c.y * mm)) {
+                    std::optional<IntervalBound> const& bound = floor ? iv.upper : iv.lower;
+                    if (bound.has_value() && bound->face == own) opened = true;
+                }
+                if (!opened) continue;
+                auto const at = [&](XY p) {
+                    return std::array<float, 3>{static_cast<float>(p.x), static_cast<float>(p.y),
+                                                static_cast<float>(z)};
+                };
+                for (std::size_t k = 1; k + 1 < piece.size(); ++k) {
+                    CapTriangle t;
+                    t.nz = floor ? 1.0f : -1.0f;
+                    t.position = floor ? std::array{at(piece[0]), at(piece[k]), at(piece[k + 1])}
+                                       : std::array{at(piece[0]), at(piece[k + 1]), at(piece[k])};
+                    out->push_back(t);
+                }
+            }
+        }
+    }
+}
+
 }  // namespace
 
 RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
@@ -210,6 +417,15 @@ RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
         double const dx = (loop[i + 1].x_mm - loop[i].x_mm).numerical_value_in(mm);
         double const dy = (loop[i + 1].y_mm - loop[i].y_mm).numerical_value_in(mm);
         along[i + 1] = along[i] + std::hypot(dx, dy);
+    }
+    if (isVoidZSpan(region)) {
+        std::uint32_t const region_id = static_cast<std::uint32_t>(&region - map.regions.data());
+        double const zlo = std::min(region.z_min_mm, region.z_max_mm);
+        double const zhi = std::max(region.z_min_mm, region.z_max_mm);
+        emitVoidSpanWalls(map, region, region_id, loop, along, zlo, zhi, &faces.quads);
+        emitVoidSpanCap(map, region, region_id, loop, zlo, zhi, true, &faces.triangles);
+        emitVoidSpanCap(map, region, region_id, loop, zlo, zhi, false, &faces.triangles);
+        return faces;
     }
     for (std::size_t i = 0; i < n; ++i) {
         BoundaryLoopVertex const& a = loop[i];
