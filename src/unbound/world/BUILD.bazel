@@ -546,6 +546,20 @@ cc_test(
     ],
 )
 
+# regionBoundaryLoop of a void z-span region (layer-following, zlo/zhi crossings);
+# solidIntervalsWithout.
+cc_test(
+    name = "void_span_loop_test",
+    srcs = ["void_span_loop_test.cc"],
+    deps = [
+        ":map_data",
+        ":volume_sample",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # regionBoundaryLoop on polygons authored either way: counter-clockwise, outward edge normals.
 cc_test(
     name = "polygon_loop_winding_test",
