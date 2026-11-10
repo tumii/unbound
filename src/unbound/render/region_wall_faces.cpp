@@ -1,5 +1,6 @@
 #include "src/unbound/render/region_wall_faces.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -12,6 +13,66 @@
 namespace unbound::render3d {
 
 namespace {
+
+/// \brief Distance in millimetres from a wall segment's midpoint, along its perpendicular, of the
+///   two plan points that decide whether a bounded pair's slab ends at the segment.
+constexpr double k_wall_side_probe_mm = 1.0;
+
+/// \brief Length in millimetres below which a segment has no usable perpendicular.
+constexpr double k_min_side_segment_mm = 1e-6;
+
+/// \brief Whether the slab of the bounded pair with `pair_clips` is drawn on exactly one side of
+///   plan segment (`ax`, `ay`)->(`bx`, `by`) (drawnAt 1 mm either side of its midpoint); false for
+///   a segment shorter than k_min_side_segment_mm.
+bool slabEndsAt(std::vector<LayerClip> const& pair_clips, double ax, double ay, double bx,
+                double by) {
+    double const dx = bx - ax;
+    double const dy = by - ay;
+    double const len = std::hypot(dx, dy);
+    if (len < k_min_side_segment_mm) return false;
+    double const mx = ax + dx * 0.5;
+    double const my = ay + dy * 0.5;
+    double const nx = -dy / len * k_wall_side_probe_mm;
+    double const ny = dx / len * k_wall_side_probe_mm;
+    return drawnAt(pair_clips, true, mx - nx, my - ny) !=
+           drawnAt(pair_clips, true, mx + nx, my + ny);
+}
+
+/// \brief The sorted parameters `t` in (0, 1) along plan segment (`ax`, `ay`)->(`bx`, `by`) where
+///   it crosses a loop segment of `pair_clips`, framed by 0 and 1.
+/// \detail A crossing counts when the two segments are not parallel, it lies on the other
+///   segment (its parameter there in [0, 1]), and it is farther than k_min_side_segment_mm from
+///   both ends of `a`->`b`; so the loop's own segments, which meet `a`->`b` only at its ends, add
+///   nothing.
+std::vector<double> crossingParams(std::vector<LayerClip> const& pair_clips, double ax, double ay,
+                                   double bx, double by) {
+    std::vector<double> ts{0.0, 1.0};
+    double const dx = bx - ax;
+    double const dy = by - ay;
+    double const len = std::hypot(dx, dy);
+    if (len < k_min_side_segment_mm) return ts;
+    double const t_margin = k_min_side_segment_mm / len;
+    for (LayerClip const& clip : pair_clips) {
+        if (clip.max_x < std::min(ax, bx) || clip.min_x > std::max(ax, bx) ||
+            clip.max_y < std::min(ay, by) || clip.min_y > std::max(ay, by)) {
+            continue;
+        }
+        for (std::size_t k = 0; k + 1 < clip.loop.size(); ++k) {
+            XY const c = loopXY(clip, k);
+            XY const d = loopXY(clip, k + 1);
+            double const ex = d.x - c.x;
+            double const ey = d.y - c.y;
+            double const denom = dx * ey - dy * ex;
+            if (denom == 0.0) continue;
+            double const t = ((c.x - ax) * ey - (c.y - ay) * ex) / denom;
+            double const u = ((c.x - ax) * dy - (c.y - ay) * dx) / denom;
+            if (u < 0.0 || u > 1.0 || t <= t_margin || t >= 1.0 - t_margin) continue;
+            ts.push_back(t);
+        }
+    }
+    std::sort(ts.begin(), ts.end());
+    return ts;
+}
 
 // The visible-face normal for a segment: the loop's own shape-outward normal,
 // flipped inward for a k_void region (rock outside, wall faces the interior)
@@ -78,6 +139,20 @@ std::array<float, 3> loopPoint(BoundaryLoopVertex const& p, double z) {
             static_cast<float>(p.y_mm.numerical_value_in(mm)), static_cast<float>(z)};
 }
 
+/// \brief One end of a wall piece: plan position, rim heights and distance along the loop.
+struct PieceEnd {
+    double x = 0.0;
+    double y = 0.0;
+    double bottom = 0.0;
+    double top = 0.0;
+    double along = 0.0;
+};
+
+/// \brief Corner position of `e` at height `z`.
+std::array<float, 3> piecePoint(PieceEnd const& e, double z) {
+    return {static_cast<float>(e.x), static_cast<float>(e.y), static_cast<float>(z)};
+}
+
 // Fan-triangulates `loop` (already CCW in plan view, regionBoundaryLoop's own
 // contract) from its centroid into a horizontal cap at `top`'s resolved
 // height, sharing the loop's own vertices (and hence its exact z) with the
@@ -125,7 +200,8 @@ void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopV
 }  // namespace
 
 RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
-                            std::vector<BoundaryLoopVertex> const& loop) {
+                            std::vector<BoundaryLoopVertex> const& loop,
+                            std::vector<LayerClip> const* pair_clips) {
     RegionFaces faces;
     std::size_t const n = loop.size() - 1;
     std::vector<double> along(n + 1, 0.0);
@@ -161,16 +237,50 @@ RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
         // vertex traversal direction (a->b vs b->a) must flip with it too,
         // or the winding-based front face would disagree with the normal
         // the shading uses.
-        if (region.sign == RegionSign::k_solid) {
-            q.position = {loopPoint(a, a_bottom), loopPoint(b, b_bottom), loopPoint(b, b_top),
-                          loopPoint(a, a_top)};
-            q.along_mm = {along[i], along[i + 1], along[i + 1], along[i]};
-        } else {
-            q.position = {loopPoint(b, b_bottom), loopPoint(a, a_bottom), loopPoint(a, a_top),
-                          loopPoint(b, b_top)};
-            q.along_mm = {along[i + 1], along[i], along[i], along[i + 1]};
+        if (pair_clips == nullptr) {
+            if (region.sign == RegionSign::k_solid) {
+                q.position = {loopPoint(a, a_bottom), loopPoint(b, b_bottom), loopPoint(b, b_top),
+                              loopPoint(a, a_top)};
+                q.along_mm = {along[i], along[i + 1], along[i + 1], along[i]};
+            } else {
+                q.position = {loopPoint(b, b_bottom), loopPoint(a, a_bottom), loopPoint(a, a_top),
+                              loopPoint(b, b_top)};
+                q.along_mm = {along[i + 1], along[i], along[i], along[i + 1]};
+            }
+            faces.quads.push_back(q);
+            continue;
         }
-        faces.quads.push_back(q);
+
+        // A bounded pair's wall: split at every crossing with another loop of the pair, keep
+        // each piece where the slab ends, heights linear along the segment.
+        PieceEnd const pa{a.x_mm.numerical_value_in(mm), a.y_mm.numerical_value_in(mm), a_bottom,
+                          a_top, along[i]};
+        PieceEnd const pb{b.x_mm.numerical_value_in(mm), b.y_mm.numerical_value_in(mm), b_bottom,
+                          b_top, along[i + 1]};
+        auto const at = [&](double t) {
+            if (t <= 0.0) return pa;
+            if (t >= 1.0) return pb;
+            return PieceEnd{pa.x + (pb.x - pa.x) * t, pa.y + (pb.y - pa.y) * t,
+                            pa.bottom + (pb.bottom - pa.bottom) * t, pa.top + (pb.top - pa.top) * t,
+                            pa.along + (pb.along - pa.along) * t};
+        };
+        std::vector<double> const ts = crossingParams(*pair_clips, pa.x, pa.y, pb.x, pb.y);
+        for (std::size_t k = 0; k + 1 < ts.size(); ++k) {
+            PieceEnd const e0 = at(ts[k]);
+            PieceEnd const e1 = at(ts[k + 1]);
+            if (!slabEndsAt(*pair_clips, e0.x, e0.y, e1.x, e1.y)) continue;
+            if (!(e0.top > e0.bottom) && !(e1.top > e1.bottom)) continue;
+            if (region.sign == RegionSign::k_solid) {
+                q.position = {piecePoint(e0, e0.bottom), piecePoint(e1, e1.bottom),
+                              piecePoint(e1, e1.top), piecePoint(e0, e0.top)};
+                q.along_mm = {e0.along, e1.along, e1.along, e0.along};
+            } else {
+                q.position = {piecePoint(e1, e1.bottom), piecePoint(e0, e0.bottom),
+                              piecePoint(e0, e0.top), piecePoint(e1, e1.top)};
+                q.along_mm = {e1.along, e0.along, e0.along, e1.along};
+            }
+            faces.quads.push_back(q);
+        }
     }
 
     if (needsCap(region, true)) emitCap(map, region, loop, true, faces.triangles);

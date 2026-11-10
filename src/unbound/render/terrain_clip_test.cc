@@ -250,11 +250,55 @@ GameMap withoutRegions(GameMap map) {
     return map;
 }
 
+// The area of `poly` inside cell `c` (Sutherland-Hodgman against the cell's four sides).
+double areaInCell(Poly const& poly, Cell c) {
+    Vec2 const centre = cellCentre(c);
+    double const lo_x = centre.x - k_cell_mm / 2.0;
+    double const hi_x = centre.x + k_cell_mm / 2.0;
+    double const lo_y = centre.y - k_cell_mm / 2.0;
+    double const hi_y = centre.y + k_cell_mm / 2.0;
+    Poly cur = poly;
+    for (int side = 0; side < 4 && !cur.empty(); ++side) {
+        auto const inside = [&](RegionPoint const& p) {
+            switch (side) {
+                case 0:
+                    return p.x_mm >= lo_x;
+                case 1:
+                    return p.x_mm <= hi_x;
+                case 2:
+                    return p.y_mm >= lo_y;
+                default:
+                    return p.y_mm <= hi_y;
+            }
+        };
+        auto const cut = [&](RegionPoint const& a, RegionPoint const& b) {
+            double const t = side == 0   ? (lo_x - a.x_mm) / (b.x_mm - a.x_mm)
+                             : side == 1 ? (hi_x - a.x_mm) / (b.x_mm - a.x_mm)
+                             : side == 2 ? (lo_y - a.y_mm) / (b.y_mm - a.y_mm)
+                                         : (hi_y - a.y_mm) / (b.y_mm - a.y_mm);
+            return RegionPoint{a.x_mm + (b.x_mm - a.x_mm) * t, a.y_mm + (b.y_mm - a.y_mm) * t};
+        };
+        Poly next;
+        for (std::size_t i = 0; i < cur.size(); ++i) {
+            RegionPoint const& a = cur[i];
+            RegionPoint const& b = cur[(i + 1) % cur.size()];
+            if (inside(b)) {
+                if (!inside(a)) next.push_back(cut(a, b));
+                next.push_back(b);
+            } else if (inside(a)) {
+                next.push_back(cut(a, b));
+            }
+        }
+        cur = std::move(next);
+    }
+    return cur.size() < 3 ? 0.0 : shoelaceArea(cur);
+}
+
 // Every relation buildTerrainChunks' Doxygen states for the clipped layers 1 and 2 of `map`.
-// `upper_area` false skips the area relation on layer 2 (where it coincides with layer 1, the
-// unclipped layer itself is partly undrawn, so the polygon's full area is not what clipping
-// removes).
-void expectClipContract(GameMap const& map, bool upper_area = true) {
+// `slab_area` false replaces the whole-layer area relation on layers 1 and 2 by a per-cell one over
+// the cells the unclipped mesh draws: where the two layers enclose a slab of no thickness neither
+// draws a whole cell, so the polygon's full area is not what clipping removes there.
+void expectClipContract(GameMap const& map, bool slab_area = true) {
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 3);
     std::vector<TerrainChunk> const plain = buildTerrainChunks(withoutRegions(map), 3);
     ASSERT_FALSE(chunks.empty());
@@ -379,7 +423,18 @@ void expectClipContract(GameMap const& map, bool upper_area = true) {
             }
         }
 
-        if (layer == 2 && !upper_area) continue;
+        if (!slab_area) {
+            for (auto const& [c, plain_tris_in_cell] : plain_cells) {
+                double removed_here = 0.0;
+                for (Poly const& poly : polys) removed_here += areaInCell(poly, c);
+                auto const it = cells.find(c);
+                double const got = it == cells.end() ? 0.0 : planArea(it->second);
+                EXPECT_NEAR(got, planArea(plain_tris_in_cell) - removed_here,
+                            k_area_tolerance_per_cell_mm2)
+                    << "cell " << c.first << "," << c.second;
+            }
+            continue;
+        }
         int touched_cells = 0;
         for (int iy = 0; iy + 1 < static_cast<int>(k_n); ++iy) {
             for (int ix = 0; ix + 1 < static_cast<int>(k_n); ++ix) {
@@ -464,7 +519,7 @@ TEST(TerrainClipTest, TwoClipRegionsTouchingTheSameCell) {
 TEST(TerrainClipTest, LoopWithAZeroSpanStretch) {
     GameMap map = hillySlab(/*zero_span_west=*/true);
     addPolygon(&map, rotatedSquare(-1000.0, 300.0, 5000.0, 0.3));
-    expectClipContract(map, /*upper_area=*/false);
+    expectClipContract(map, /*slab_area=*/false);
 }
 
 // --- Boundaries -------------------------------------------------------------------------------

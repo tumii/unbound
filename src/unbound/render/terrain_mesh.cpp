@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/render/layer_clip.hpp"
 #include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/terrain_square.hpp"
@@ -92,58 +93,6 @@ void pushCellDiagonalTriangles(std::array<std::uint32_t, 4> const& idx,
 }
 
 // --- Region surface clipping -------------------------------------------------
-
-/// \brief One region clipping one layer: its closed boundary loop and that loop's axis-aligned plan
-///   bounds. A shaft (void, layer_gap) carves a hole in both slab faces it connects; a bounded
-///   pair's footprint (`keep`) marks where the pair's two layers are drawn at all.
-// ISSUE 26-11-09-10 Terrain clip: Doxygen and test leftovers
-struct LayerClip {
-    Region const* region = nullptr;
-    std::vector<BoundaryLoopVertex> loop;  // closed (front == back); empty if unresolvable
-    double min_x = 0.0;
-    double max_x = 0.0;
-    double min_y = 0.0;
-    double max_y = 0.0;
-    bool keep = false;
-};
-
-/// \brief The clips of every layer of `map`, indexed by layer.
-/// \detail A region clips layers `base_layer` and `base_layer + 1` when it is a shaft (k_void and
-///   k_layer_gap) or a bounded pair's footprint (isBoundedPairFootprint, which sets `keep`),
-///   `base_layer + 1` is a layer, and its boundary loop at k_region_arc_length_mm is
-///   not empty; every other region clips nothing.
-std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map) {
-    std::vector<std::vector<LayerClip>> clips(map.layers.size());
-    for (Region const& r : map.regions) {
-        bool const footprint = isBoundedPairFootprint(map, r);
-        bool const shaft = r.sign == RegionSign::k_void && r.extent == RegionExtent::k_layer_gap;
-        if (!footprint && !shaft) continue;
-        std::size_t const lo = r.base_layer;
-        std::size_t const hi = lo + 1;
-        if (hi >= map.layers.size()) continue;
-        std::vector<BoundaryLoopVertex> loop = regionBoundaryLoop(map, r, k_region_arc_length_mm);
-        if (loop.size() < 4) continue;  // unresolvable span somewhere on the loop
-        LayerClip clip{&r, std::move(loop)};
-        clip.keep = footprint;
-        clip.min_x = clip.max_x = clip.loop.front().x_mm.numerical_value_in(mm);
-        clip.min_y = clip.max_y = clip.loop.front().y_mm.numerical_value_in(mm);
-        for (BoundaryLoopVertex const& v : clip.loop) {
-            clip.min_x = std::min(clip.min_x, v.x_mm.numerical_value_in(mm));
-            clip.max_x = std::max(clip.max_x, v.x_mm.numerical_value_in(mm));
-            clip.min_y = std::min(clip.min_y, v.y_mm.numerical_value_in(mm));
-            clip.max_y = std::max(clip.max_y, v.y_mm.numerical_value_in(mm));
-        }
-        clips[lo].push_back(clip);
-        clips[hi].push_back(clip);
-    }
-    return clips;
-}
-
-/// \brief A plan point in world millimetres.
-struct XY {
-    double x = 0.0;
-    double y = 0.0;
-};
 
 /// \brief The parameter sub-range `[t0, t1]` of a segment lying inside a box; `valid` is false when
 ///   the segment misses the box entirely.
@@ -284,12 +233,6 @@ constexpr double k_min_clip_area2_mm2 = 1.0;
 ///   the directed line `a`->`b`.
 double cross2d(XY a, XY b, XY p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
 
-/// \brief Plan position of loop vertex `i` of `clip`.
-/// \pre `i < clip.loop.size()`.
-XY loopXY(LayerClip const& clip, std::size_t i) {
-    return XY{clip.loop[i].x_mm.numerical_value_in(mm), clip.loop[i].y_mm.numerical_value_in(mm)};
-}
-
 /// \brief Twice the signed plan area of `piece` (shoelace), positive for counter-clockwise.
 double pieceArea2(Piece const& piece) {
     double area2 = 0.0;
@@ -299,36 +242,6 @@ double pieceArea2(Piece const& piece) {
         area2 += a.x * b.y - b.x * a.y;
     }
     return area2;
-}
-
-/// \brief Whether plan point (`x`, `y`) lies inside the polygon of `clip`'s loop vertices.
-/// \detail Even-odd crossing test over the loop's segments, after a reject by the loop's bounds.
-///   Only ever asked about a point strictly inside a piece or a cell, never one on the loop, so
-///   the half-open rule on the polygon's edges does not matter.
-bool pointInLoop(LayerClip const& clip, double x, double y) {
-    if (x < clip.min_x || x > clip.max_x || y < clip.min_y || y > clip.max_y) return false;
-    bool inside = false;
-    for (std::size_t i = 0; i + 1 < clip.loop.size(); ++i) {
-        XY const a = loopXY(clip, i);
-        XY const b = loopXY(clip, i + 1);
-        if ((a.y > y) != (b.y > y) && x < a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) {
-            inside = !inside;
-        }
-    }
-    return inside;
-}
-
-/// \brief Whether a layer with `clips` draws at plan point (`x`, `y`) (pointInLoop): false inside
-///   any shaft polygon; otherwise true for an unbounded layer, and for a `bounded` one true only
-///   inside at least one keep (footprint) polygon.
-bool drawnAt(std::vector<LayerClip> const& clips, bool bounded, double x, double y) {
-    bool kept = !bounded;
-    for (LayerClip const& clip : clips) {
-        if (!pointInLoop(clip, x, y)) continue;
-        if (!clip.keep) return false;
-        kept = true;
-    }
-    return kept;
 }
 
 /// \brief Whether segment `a`->`b` runs through the interior of the convex CCW `piece`.
@@ -615,7 +528,111 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
     double const depth_mm = map.depth_m * 1000.0;
     double const cell_size_mm = map.cell_size_m * 1000.0;
     std::uint32_t const cpc = static_cast<std::uint32_t>(cells_per_chunk);
-    std::vector<std::vector<LayerClip>> const layer_clips = buildLayerClips(map);
+    std::vector<std::vector<LayerClip>> const layer_clips =
+        buildLayerClips(map, k_region_arc_length_mm);
+    std::size_t const layer_count = map.layers.size();
+    MapLayer const& grid0 = map.layers[0];
+    std::uint32_t const gw0 = grid0.grid_width;
+    bool same_grid = grid0.grid_width >= 2 && grid0.grid_height >= 2;
+    for (MapLayer const& l : map.layers) {
+        if (l.grid_width != grid0.grid_width || l.grid_height != grid0.grid_height ||
+            l.heights_m.size() != static_cast<std::size_t>(grid0.grid_width) * grid0.grid_height) {
+            same_grid = false;
+        }
+    }
+    std::uint32_t const cells_x0 = same_grid ? grid0.grid_width - 1 : 0;
+    std::uint32_t const cells_y0 = same_grid ? grid0.grid_height - 1 : 0;
+    std::vector<bool> layer_bounded(layer_count);
+    std::vector<std::vector<std::vector<SegRef>>> all_cell_segs(layer_count);
+    for (std::size_t j = 0; j < layer_count; ++j) {
+        layer_bounded[j] = boundedPairCeiling(map, j).has_value();
+        MapLayer const& lj = map.layers[j];
+        if (!layer_clips[j].empty() && lj.grid_width >= 2 && lj.grid_height >= 2) {
+            all_cell_segs[j] =
+                buildCellSegments(layer_clips[j], -width_mm / 2.0, -depth_mm / 2.0, cell_size_mm,
+                                  lj.grid_width - 1, lj.grid_height - 1);
+        }
+    }
+    enum class CellState { k_whole, k_absent, k_partial };
+    // Whether layer j is drawn over the whole of cell (ix, iy), over none of it, or over a part.
+    auto const cell_state = [&](std::size_t j, std::uint32_t ix, std::uint32_t iy) {
+        std::vector<LayerClip> const& jc = layer_clips[j];
+        if (jc.empty()) return layer_bounded[j] ? CellState::k_absent : CellState::k_whole;
+        if (!all_cell_segs[j][static_cast<std::size_t>(iy) * cells_x0 + ix].empty()) {
+            return CellState::k_partial;
+        }
+        double const mx = -width_mm / 2.0 + (static_cast<double>(ix) + 0.5) * cell_size_mm;
+        double const my = -depth_mm / 2.0 + (static_cast<double>(iy) + 0.5) * cell_size_mm;
+        return drawnAt(jc, layer_bounded[j], mx, my) ? CellState::k_whole : CellState::k_absent;
+    };
+    // Whether layers `lower` and `upper` have met at all four corners of cell (ix, iy).
+    auto const cell_coincident = [&](std::size_t lower, std::size_t upper, std::uint32_t ix,
+                                     std::uint32_t iy) {
+        MapLayer const& a = map.layers[lower];
+        MapLayer const& b = map.layers[upper];
+        for (std::uint32_t dy = 0; dy < 2; ++dy) {
+            for (std::uint32_t dx = 0; dx < 2; ++dx) {
+                std::size_t const idx = static_cast<std::size_t>(iy + dy) * gw0 + ix + dx;
+                if (cellKind(a, idx) != CellKind::k_surface ||
+                    cellKind(b, idx) != CellKind::k_surface) {
+                    return false;
+                }
+                float const ha = a.heights_m[idx];
+                float const hb = b.heights_m[idx];
+                if (!std::isfinite(ha) || !std::isfinite(hb) ||
+                    std::abs(hb - ha) > k_coincident_height_m) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    // Whether a void region other than a layer-gap shaft may reach cell (ix, iy).
+    auto const carve_near = [&](std::uint32_t ix, std::uint32_t iy) {
+        if (map.regions.empty()) return false;
+        for (std::uint32_t dy = 0; dy < 2; ++dy) {
+            for (std::uint32_t dx = 0; dx < 2; ++dx) {
+                std::size_t const v = static_cast<std::size_t>(iy + dy) * gw0 + ix + dx;
+                if (map.region_index_offsets.size() <= v + 1) return true;
+                for (std::uint32_t index = map.region_index_offsets[v];
+                     index < map.region_index_offsets[v + 1]; ++index) {
+                    Region const& r = map.regions[map.region_index_ids[index]];
+                    if (r.sign == RegionSign::k_void && r.extent != RegionExtent::k_layer_gap) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    };
+    // Whether layer li, drawn whole over cell (ix, iy), is the face of its group that is drawn.
+    auto const group_draws = [&](std::size_t li, std::uint32_t ix, std::uint32_t iy) {
+        std::size_t a = li;
+        for (;;) {
+            std::optional<std::size_t> prev;
+            for (std::size_t k = a; k-- > 0;) {
+                CellState const st = cell_state(k, ix, iy);
+                if (st == CellState::k_absent) continue;
+                if (st == CellState::k_whole) prev = k;
+                break;
+            }
+            if (!prev.has_value() || !cell_coincident(*prev, a, ix, iy)) break;
+            a = *prev;
+        }
+        std::size_t b = li;
+        for (;;) {
+            std::optional<std::size_t> next;
+            for (std::size_t k = b + 1; k < layer_count; ++k) {
+                CellState const st = cell_state(k, ix, iy);
+                if (st == CellState::k_absent) continue;
+                if (st == CellState::k_whole) next = k;
+                break;
+            }
+            if (!next.has_value() || !cell_coincident(b, *next, ix, iy)) break;
+            b = *next;
+        }
+        return a == li && (a % 2) == (b % 2);
+    };
 
     // World position of grid sample (ix, iy): grid index (0,0) sits at
     // (-width_m/2, -depth_m/2), matching sampleGround()'s convention.
@@ -659,11 +676,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
         std::uint32_t const total_cells_y = gh - 1;
         std::uint32_t const chunks_x = numChunks(total_cells_x, cpc);
         std::uint32_t const chunks_y = numChunks(total_cells_y, cpc);
-        std::vector<std::vector<SegRef>> cell_segs;
-        if (!clips.empty()) {
-            cell_segs = buildCellSegments(clips, -width_mm / 2.0, -depth_mm / 2.0, cell_size_mm,
-                                          total_cells_x, total_cells_y);
-        }
+        std::vector<std::vector<SegRef>> const& cell_segs = all_cell_segs[li];
 
         for (std::uint32_t cy = 0; cy < chunks_y; ++cy) {
             std::uint32_t const iy_start = cy * cpc;
@@ -733,17 +746,20 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                             i11 == k_no_vertex) {
                             continue;
                         }
-                        // Every corner shared with the layer below makes this
-                        // quad a duplicate of that layer's own; drawn together
-                        // the two z-fight, so only the lower one is emitted.
+                        // A hidden face (see buildTerrainChunks): the group rule where
+                        // this layer is whole and no carving void is listed, otherwise
+                        // every corner shared with the layer directly below.
                         std::uint32_t const ix = ix_start + lx;
                         std::uint32_t const iy = iy_start + ly;
-                        if (shared_with_below(sample_index(ix, iy)) &&
-                            shared_with_below(sample_index(ix + 1, iy)) &&
-                            shared_with_below(sample_index(ix, iy + 1)) &&
-                            shared_with_below(sample_index(ix + 1, iy + 1))) {
-                            continue;
+                        bool drop = shared_with_below(sample_index(ix, iy)) &&
+                                    shared_with_below(sample_index(ix + 1, iy)) &&
+                                    shared_with_below(sample_index(ix, iy + 1)) &&
+                                    shared_with_below(sample_index(ix + 1, iy + 1));
+                        if (same_grid && cell_state(li, ix, iy) == CellState::k_whole &&
+                            !carve_near(ix, iy)) {
+                            drop = !group_draws(li, ix, iy);
                         }
+                        if (drop) continue;
 
                         std::vector<SegRef> const* cell_refs = nullptr;
                         if (!clips.empty()) {

@@ -667,6 +667,22 @@ cc_test(
     ],
 )
 
+# End-to-end smoke of a baked bounded pair: terrain mesh and region walls through the game's
+# entry points (bakeMap -> saveMap/loadMap -> buildTerrainChunks, buildRegionWallMesh).
+cc_test(
+    name = "bounded_pair_mesh_smoke_test",
+    srcs = ["bounded_pair_mesh_smoke_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":world",
+        "//src/unbound/render:layer_clip",
+        "//src/unbound/render:region_wall_mesh",
+        "//src/unbound/render:terrain_mesh",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # End-to-end smoke (manifest -> bakeMap -> saveMap/loadMap ->
 # buildStructureMesh -> mergeStructureBatches): the same entry points the map_compile tool and the
 # running game use. Lives here rather than under render/ so it can depend on :map_compile_lib
