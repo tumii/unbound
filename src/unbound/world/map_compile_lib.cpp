@@ -22,6 +22,7 @@
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
+#include "src/unbound/world/top_surface.hpp"
 #include "stb_image.h"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -1273,7 +1274,8 @@ void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures) {
 
 namespace {
 
-// Resolve ground_relative z against the (already mirror-expanded) terrain at the host's centre,
+// Resolve ground_relative z against the top surface (topSurfaceHeight of the mirror-expanded
+// layers and authored regions) at the host's centre,
 // split a cut box into its pieces (expandBoxCuts, named by the authored index), then emit each
 // piece followed by its reflected copies across the active seams.
 // ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
@@ -1289,8 +1291,8 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
         if (placement.grid_color) s.style.grid_color = *placement.grid_color;
         if (placement.outline_color) s.style.outline_color = *placement.outline_color;
         if (placement.ground_relative) {
-            s.center_z_mm += sampleGround(map, s.center_x_mm * mm, s.center_y_mm * mm)
-                                 .height_mm.numerical_value_in(mm);
+            s.center_z_mm += topSurfaceHeight(map, s.center_x_mm * mm, s.center_y_mm * mm)
+                                 .numerical_value_in(mm);
         }
         if (s.kind != StructureKind::k_box && !placement.cuts.empty()) {
             fail("structure.cuts: only a box can be cut");
@@ -2828,9 +2830,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         map.layers.push_back(std::move(layer));
     }
 
-    map.structures = placeStructures(map, spec, axes, warnings);
-    markJoinedPipeEnds(&map.structures);
-
     map.region_points = spec.region_points;
     map.regions = placeRegions(spec, axes, &map.region_points, warnings);
     validateRegions(map, warnings);
@@ -2848,6 +2847,8 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         }
     }
     buildRegionIndex(&map);
+    map.structures = placeStructures(map, spec, axes, warnings);
+    markJoinedPipeEnds(&map.structures);
     validateLayerOrder(map);
     rebakeNormalsAroundBoundedPairs(&map, all_heights_mm, cell_mm);
     map.zones = spec.zones;
@@ -2856,7 +2857,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     for (std::size_t i = 0; i < map.objectives.size(); ++i) {
         if (!spec.objective_placements[i].ground_relative) continue;
         MapObjective& o = map.objectives[i];
-        o.z_mm += sampleGround(map, o.x_mm * mm, o.y_mm * mm).height_mm.numerical_value_in(mm);
+        o.z_mm += topSurfaceHeight(map, o.x_mm * mm, o.y_mm * mm).numerical_value_in(mm);
     }
     validateZones(map);
     validateSpawnZones(map);

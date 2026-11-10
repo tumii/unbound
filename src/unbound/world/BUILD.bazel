@@ -649,6 +649,7 @@ cc_library(
         ":layer_pair",
         ":structure_reflect",
         ":map_data",
+        ":top_surface",
         "//third_party/json",
         "//third_party/stb:stb_image",
         "//unbound/common:suit",

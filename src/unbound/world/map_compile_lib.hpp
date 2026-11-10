@@ -65,7 +65,7 @@ struct BoxCut {
 /// ManifestSpec::structures.
 /// \detail Applied by bakeMap.
 struct StructurePlacement {
-    bool ground_relative = false;         // center z is an offset from terrain at (x, y)
+    bool ground_relative = false;         // center z is an offset from the top surface at (x, y)
     bool mirror = true;                   // false opts this structure out of mirror copying
     std::optional<LayerRgba> fill_color;  // "fill_color": overrides ManifestSpec::structure_style
     std::optional<LayerRgba> grid_color;  // "grid_color"
@@ -98,7 +98,8 @@ struct ZonePlacement {
 /// \brief One objective record's placement flag, parallel to
 /// ManifestSpec::objectives.
 struct ObjectivePlacement {
-    bool ground_relative = false;  // z_mm is an offset from terrain at (x, y), like a structure's
+    bool ground_relative =
+        false;  // z_mm is an offset from the top surface at (x, y), like a structure's
 };
 
 /// \brief Default of `skybox.sun.diameter_deg`: the sun's apparent diameter from Earth.
@@ -404,7 +405,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// layer dimensions and order, and copies the flat structure list (absolute z).
 /// \detail `images[i]` pairs with `spec.layers[i]`. Every vertical face is a region's boundary
 /// (world/region.hpp). A box whose placement has `cuts` is first replaced by expandBoxCuts(host,
-/// cuts, authored index) -- after its style and ground_relative z (sampled at the host's centre)
+/// cuts, authored index) -- after its style and ground_relative z (see ground_relative below)
 /// are resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
 /// non-box placement fail `structure.cuts: only a box can be cut`. An arc whose placement has
 /// bowl_start / bowl_end is followed, after its own z is resolved, by bowlEndsFor(arc, bowl_start,
@@ -495,6 +496,10 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// So no slope is taken across a footprint's border: a pair's layers take their border normals
 /// from inside the footprint, every other layer takes them from outside, and a map without a
 /// bounded pair bakes exactly the first paragraph.
+/// ground_relative. A structure's or objective's ground_relative z is its authored z plus
+/// `topSurfaceHeight` at its (x, y): for a structure on the map with its authored regions and
+/// without any carve region, for an objective on the finished map (carve regions included). In a
+/// column with one layer and no region this is layer 0's height, bit for bit.
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
