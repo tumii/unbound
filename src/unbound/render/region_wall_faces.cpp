@@ -53,6 +53,7 @@ std::vector<double> crossingParams(std::vector<LayerClip> const& pair_clips, dou
     if (len < k_min_side_segment_mm) return ts;
     double const t_margin = k_min_side_segment_mm / len;
     for (LayerClip const& clip : pair_clips) {
+        if (clip.span) continue;
         if (clip.max_x < std::min(ax, bx) || clip.min_x > std::max(ax, bx) ||
             clip.max_y < std::min(ay, by) || clip.min_y > std::max(ay, by)) {
             continue;
