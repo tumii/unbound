@@ -1,7 +1,9 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
+# The map as data: GameMap and its parts, .fpsmap I/O, the region index, layer-0 sampling and the
+# plan-shape tests. Nothing here needs a column query.
 cc_library(
-    name = "world",
+    name = "map_data",
     srcs = [
         "box_section.cpp",
         "map_data.cpp",
@@ -9,18 +11,17 @@ cc_library(
         "play_bounds.cpp",
         "spawn_zone.cpp",
         "terrain_square.cpp",
-        "volume_sample.cpp",
     ],
     hdrs = [
         "box_section.hpp",
         "map_data.hpp",
         "map_sign.hpp",
         "pipe_bend.hpp",
+        "plan_shape.hpp",
         "play_bounds.hpp",
         "region.hpp",
         "spawn_zone.hpp",
         "terrain_square.hpp",
-        "volume_sample.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -31,6 +32,28 @@ cc_library(
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
+    ],
+)
+
+# The solid-volume queries over a GameMap: column intervals, boundaries, sweeps, boundary loops.
+cc_library(
+    name = "volume_sample",
+    srcs = ["volume_sample.cpp"],
+    hdrs = ["volume_sample.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        "//unbound/common:units",
+    ],
+)
+
+# Forwards to the map data and the volume queries, for dependents that name neither yet.
+cc_library(
+    name = "world",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":volume_sample",
     ],
 )
 
@@ -138,16 +161,65 @@ cc_library(
     ],
 )
 
-# The one terrain grid every top-down overview draws from (HUD minimap, 2D
-# bird's-eye, browser watch view) -- built once per map, never per frame.
+# The grid every top-down overview draws, plain data.
 cc_library(
     name = "overview_terrain",
     srcs = ["overview_terrain.cpp"],
     hdrs = ["overview_terrain.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# Builds the grid from a map, once per map.
+cc_library(
+    name = "overview_terrain_build",
+    srcs = ["overview_terrain_build.cpp"],
+    hdrs = ["overview_terrain_build.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
-        ":world",
+        ":overview_terrain",
         ":top_surface",
+        ":world",
+        "//unbound/common:units",
+    ],
+)
+
+# ISSUE 26-11-10-14 the next comment belongs to spawn_surface below, not floor_under
+# The surface a spawn stands on: a column query over terrain, solid runs and structure tops.
+cc_library(
+    name = "floor_under",
+    srcs = ["floor_under.cpp"],
+    hdrs = ["floor_under.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":volume_sample",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "floor_under_test",
+    srcs = ["floor_under_test.cc"],
+    deps = [
+        ":floor_under",
+        ":map_data",
+        ":volume_sample",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "spawn_surface",
+    srcs = ["spawn_surface.cpp"],
+    hdrs = ["spawn_surface.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":volume_sample",
         "//unbound/common:units",
     ],
 )
@@ -190,6 +262,7 @@ cc_test(
     ],
     deps = [
         ":overview_terrain",
+        ":overview_terrain_build",
         ":top_surface",
         ":world",
         "//src/unbound/testing:map_fixtures",
@@ -221,6 +294,7 @@ cc_test(
     name = "tapered_box_test",
     srcs = ["tapered_box_test.cc"],
     deps = [
+        ":spawn_surface",
         ":structure_contains",
         ":structure_footprint",
         ":structure_reflect",
@@ -400,6 +474,7 @@ cc_test(
     srcs = ["map_data_test.cc"],
     data = ["//maps:testbed_fpsmap"],
     deps = [
+        ":spawn_surface",
         ":world",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:sign_content",
@@ -417,6 +492,7 @@ cc_test(
     name = "viewer_stage_test",
     srcs = ["viewer_stage_test.cc"],
     deps = [
+        ":spawn_surface",
         ":viewer_stage",
         ":world",
         "//unbound/common:suit",
@@ -467,6 +543,32 @@ cc_test(
     deps = [
         ":world",
         "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# regionBoundaryLoop on polygons authored either way: counter-clockwise, outward edge normals.
+cc_test(
+    name = "polygon_loop_winding_test",
+    srcs = ["polygon_loop_winding_test.cc"],
+    deps = [
+        ":map_data",
+        ":volume_sample",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The plan-view point tests: segment distance, the three per-shape tests and pointInPlanShape's
+# dispatch to them.
+cc_test(
+    name = "plan_shape_test",
+    srcs = ["plan_shape_test.cc"],
+    deps = [
+        ":map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -716,6 +818,7 @@ cc_test(
     srcs = ["skatepark_map_test.cc"],
     data = ["//maps:skatepark_fpsmap"],
     deps = [
+        ":spawn_surface",
         ":structure_contains",
         ":world",
         ":team_palette",
@@ -737,6 +840,7 @@ cc_test(
     srcs = ["drop_map_test.cc"],
     data = ["//maps:drop_fpsmap"],
     deps = [
+        ":spawn_surface",
         ":structure_contains",
         ":world",
         "//src/unbound/physics:sim",
@@ -757,6 +861,7 @@ cc_test(
     srcs = ["pipe_bend_test.cc"],
     deps = [
         ":map_compile_lib",
+        ":spawn_surface",
         ":structure_contains",
         ":structure_footprint",
         ":structure_reflect",

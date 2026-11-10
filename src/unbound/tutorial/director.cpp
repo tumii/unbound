@@ -8,6 +8,7 @@
 
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/tutorial/steps.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"

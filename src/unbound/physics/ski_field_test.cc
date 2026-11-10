@@ -12,8 +12,10 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/floor_under.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -1451,6 +1453,33 @@ TEST(SkiLockViewOpensTest, AViewAndItsReflectionAcrossTheOutDirectionAgree) {
         EXPECT_EQ(skiLockViewOpens(n, k_up, planView(std::numbers::pi + a)),
                   skiLockViewOpens(n, k_up, planView(std::numbers::pi - a)))
             << "step " << i;
+    }
+}
+
+// The shared floor rule: skiLockBoardClearance is the edge point's height over
+// floorUnder(map, E.x, E.y, feet.z), as its Doxygen states, on a slab, in the cave and in a shaft.
+TEST(SkiLockBoardClearanceTest, IsTheEdgeHeightOverFloorUnderAtTheFeetHeight) {
+    GameMap const map = flatSlabWithShaft();
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Length const r = suitCapsule(t).radiusMm();
+        struct Case {
+            double edge_x_mm;
+            double z_mm;
+        };
+        for (Case const c : {Case{6000.0, k_slab_top_mm + 400.0}, Case{6000.0, 1500.0},
+                             Case{0.0, 3500.0}, Case{0.0, 6000.0}}) {
+            Vec3<Length> const feet = feetOverEdge(c.edge_x_mm, c.z_mm, r);
+            Vec3<double> const w{-1.0, 0.0, 0.0};
+            Length const ex = feet.x + r * std::cos(k_ski_lock_board_lean) * w.x;
+            Length const ez = feet.z - skiLockMinHeight(r);
+            std::optional<IntervalBound> const f =
+                floorUnder(map, MilliMeterF64{ex}, MilliMeterF64{feet.y}, MilliMeterF64{feet.z});
+            ASSERT_TRUE(f.has_value()) << c.edge_x_mm << " " << c.z_mm;
+            EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r),
+                                 ez - Length{f->height_mm}, k_floor_tol_mm * mm)
+                << suit::name(t) << " " << c.edge_x_mm << " " << c.z_mm;
+        }
     }
 }
 

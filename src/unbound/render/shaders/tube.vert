@@ -1,0 +1,57 @@
+#version 450
+
+// Tube skin vertex shader. Places one vertex of the static grid mesh
+// (render/tube_skin.hpp buildTubeSkinMesh: position = (cos, sin, ring)) on
+// the path ring its z names, as the point `center + across * x + normal * y`
+// of that ring's ellipse; render/tube_skin.hpp tubeSkinPoint is its CPU
+// statement. Feeds entity.frag with the same outputs as entity.vert.
+//
+// SDL_GPU SPIR-V binding convention: vertex uniform buffers live in set = 1,
+// pushed per draw via SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) as
+// render/tube_skin.hpp TubeVertUniforms (std140): `mvp` is view_proj times
+// the translation to the first ring's centre; `ring_count.x` the number of
+// rings (a grid ring at or beyond it lands on the last ring); per ring the
+// centre relative to the first ring and the two half axes, xyz each. The
+// normal is the ellipse's outward normal in world space, normalized in the
+// fragment stage; the skin carries no mail, so the mail axis and the arc
+// direction are zero and the skin ring passes through as baked (zero).
+
+layout(location = 0) in vec3 in_position;
+layout(location = 2) in uint in_tone;
+layout(location = 3) in vec2 in_skin_ring;
+layout(location = 4) in float in_skin_girth_mm;
+layout(location = 5) in float in_skin_t_mm;
+
+layout(set = 1, binding = 0) uniform TubeParams {
+    mat4 mvp;
+    vec4 ring_count;
+    vec4 center[24];
+    vec4 across[24];
+    vec4 normal[24];
+} u;
+
+layout(location = 0) out vec3 v_normal;
+layout(location = 1) flat out uint v_tone;
+layout(location = 2) out vec3 v_model_position;
+layout(location = 3) flat out vec3 v_mail_axis;
+layout(location = 4) out vec2 v_skin_ring;
+layout(location = 5) flat out float v_skin_girth_mm;
+layout(location = 6) out vec3 v_around;
+layout(location = 7) out float v_skin_t_mm;
+
+void main() {
+    int ring = int(clamp(in_position.z, 0.0, u.ring_count.x - 1.0) + 0.5);
+    vec3 a = u.across[ring].xyz;
+    vec3 b = u.normal[ring].xyz;
+    vec3 local = u.center[ring].xyz + a * in_position.x + b * in_position.y;
+    gl_Position = u.mvp * vec4(local, 1.0);
+    v_normal = a * (in_position.x / max(dot(a, a), 1e-12)) +
+               b * (in_position.y / max(dot(b, b), 1e-12));
+    v_tone = in_tone;
+    v_model_position = local;
+    v_mail_axis = vec3(0.0);
+    v_around = vec3(0.0);
+    v_skin_ring = in_skin_ring;
+    v_skin_girth_mm = in_skin_girth_mm;
+    v_skin_t_mm = in_skin_t_mm;
+}

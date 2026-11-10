@@ -69,6 +69,7 @@ StructureMesh buildStyledRegionWallMesh(GameMap const& map, double arc_length_mm
                 StructureVertex v;
                 v.position = p;
                 v.normal = {q.nx, q.ny, 0.0f};
+                // ISSUE 26-11-10-11 the grid shows a sliver line where along_mm restarts
                 v.local_position = {static_cast<float>(q.along_mm[k]), 0.0f,
                                     static_cast<float>(p[2] - lowest_z)};
                 v.edge_mm = {distanceToLine(p, q.position[0], q.position[1]),

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -524,6 +525,109 @@ TEST(StyledRegionWallMeshTest, ZeroSpanEverywhereRegionKeepsAnEmptyBatch) {
     EXPECT_EQ(mesh.batches[1].style, styleB());
     EXPECT_GT(mesh.batches[1].index_count, 0u);
     EXPECT_EQ(mesh.batches[0].index_count + mesh.batches[1].index_count, mesh.indices.size());
+}
+
+// --- clockwise-authored polygon regions ----------------------------------------
+
+// A floor at 0 and a roof at 3000 on a 16 m grid, holding one clockwise convex pentagon region
+// (corners off the lattice) of `sign` and `extent`, optionally styled.
+GameMap clockwisePentagonMap(RegionSign sign, RegionExtent extent, bool styled) {
+    constexpr std::uint32_t k_n = 17;
+    constexpr double k_cell = 1000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 3000.0; }));
+    Region r;
+    r.shape = RegionShape::k_polygon;
+    r.sign = sign;
+    r.extent = extent;
+    r.base_layer = 0;
+    r.z_min_mm = 500.0;
+    r.z_max_mm = 2500.0;
+    r.first_point = 0;
+    r.point_count = 5;
+    // Clockwise (negative shoelace area).
+    map.region_points = {{.x_mm = -2500.0, .y_mm = -2500.0},
+                         {.x_mm = -3500.0, .y_mm = 1500.0},
+                         {.x_mm = 500.0, .y_mm = 3500.0},
+                         {.x_mm = 3500.0, .y_mm = 500.0},
+                         {.x_mm = 2500.0, .y_mm = -2500.0}};
+    if (styled) r.style = styleA();
+    map.regions.push_back(r);
+    buildRegionIndex(&map);
+    return map;
+}
+
+// Every triangle with area winds counter-clockwise seen from its stored normal; returns how many
+// cap (|n_z| ~ 1) and wall triangles were checked.
+template <typename Vertex>
+std::pair<std::size_t, std::size_t> expectTrianglesFaceTheirNormals(
+    std::vector<Vertex> const& vertices, std::vector<std::uint32_t> const& indices) {
+    std::size_t caps = 0, walls = 0;
+    for (std::size_t t = 0; t + 2 < indices.size(); t += 3) {
+        Vertex const& a = vertices[indices[t]];
+        Vertex const& b = vertices[indices[t + 1]];
+        Vertex const& c = vertices[indices[t + 2]];
+        Vec3f const face = cross(sub(b.position, a.position), sub(c.position, a.position));
+        if (std::sqrt(dot(face, face)) < 1e-3f) continue;  // degenerate: no winding to check
+        for (Vertex const* v : {&a, &b, &c}) {
+            Vec3f const n{v->normal[0], v->normal[1], v->normal[2]};
+            EXPECT_GT(dot(face, n), 0.0f) << "triangle " << t / 3;
+        }
+        if (std::abs(a.normal[2]) > 0.99f) {
+            ++caps;
+        } else {
+            ++walls;
+        }
+    }
+    return {caps, walls};
+}
+
+TEST(RegionWallMeshTest, ClockwiseSolidPolygonWallsAndCapsFaceTheirNormals) {
+    GameMap const map = clockwisePentagonMap(RegionSign::k_solid, RegionExtent::k_z_span, false);
+    RegionWallMesh const mesh = buildRegionWallMesh(map);
+    auto const [caps, walls] = expectTrianglesFaceTheirNormals(mesh.vertices, mesh.indices);
+    EXPECT_GT(caps, 0u);
+    EXPECT_GT(walls, 0u);
+}
+
+TEST(RegionWallMeshTest, ClockwiseVoidPolygonWallsFaceTheirNormals) {
+    for (RegionExtent const extent : {RegionExtent::k_z_span, RegionExtent::k_layer_gap}) {
+        GameMap const map = clockwisePentagonMap(RegionSign::k_void, extent, false);
+        RegionWallMesh const mesh = buildRegionWallMesh(map);
+        EXPECT_GT(expectTrianglesFaceTheirNormals(mesh.vertices, mesh.indices).second, 0u);
+    }
+}
+
+// The void walls face inward: every wall normal points toward the pentagon's interior.
+TEST(RegionWallMeshTest, ClockwiseVoidPolygonWallNormalsPointInward) {
+    GameMap const map = clockwisePentagonMap(RegionSign::k_void, RegionExtent::k_z_span, false);
+    RegionWallMesh const mesh = buildRegionWallMesh(map);
+    ASSERT_FALSE(mesh.vertices.empty());
+    for (TerrainVertex const& v : mesh.vertices) {
+        // (0, 0) is inside the pentagon; the wall's plane separates it from the outside.
+        float const toward_centre = -v.position[0] * v.normal[0] - v.position[1] * v.normal[1];
+        EXPECT_GT(toward_centre, 0.0f);
+    }
+}
+
+TEST(StyledRegionWallMeshTest, ClockwiseSolidPolygonWallsAndCapsFaceTheirNormals) {
+    GameMap const map = clockwisePentagonMap(RegionSign::k_solid, RegionExtent::k_z_span, true);
+    StructureMesh const mesh = buildStyledRegionWallMesh(map);
+    auto const [caps, walls] = expectTrianglesFaceTheirNormals(mesh.vertices, mesh.indices);
+    EXPECT_GT(caps, 0u);
+    EXPECT_GT(walls, 0u);
+}
+
+TEST(StyledRegionWallMeshTest, ClockwiseVoidPolygonWallsFaceTheirNormals) {
+    for (RegionExtent const extent : {RegionExtent::k_z_span, RegionExtent::k_layer_gap}) {
+        GameMap const map = clockwisePentagonMap(RegionSign::k_void, extent, true);
+        StructureMesh const mesh = buildStyledRegionWallMesh(map);
+        EXPECT_GT(expectTrianglesFaceTheirNormals(mesh.vertices, mesh.indices).second, 0u);
+    }
 }
 
 }  // namespace

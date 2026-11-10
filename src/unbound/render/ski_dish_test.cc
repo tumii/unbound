@@ -13,7 +13,9 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/floor_under.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -256,9 +258,20 @@ TEST(SkiDishPoseTest, UpIsTheSkiNormalWhenItIsSet) {
 }
 
 // tiltedSlabWithSolidGapWall's layer 0 is a plane sloped along x with its analytic normal baked.
+// At (0, k_cave_y_mm), outside the strip the regions cut, layer 0 is the floor of the cave under
+// the slab that begins 2000 mm above it.
+constexpr std::int64_t k_cave_y_mm = 4000;
+
+/// \brief `skier` with its feet moved to (0, k_cave_y_mm).
+Skier caveSkier(suit::SuitType suit_type, std::int64_t z_mm) {
+    Skier s = skier(suit_type, Vec3<double>{}, z_mm);
+    s.live.body.position = Vec3Point<ExactLength>{0 * mm, k_cave_y_mm * mm, z_mm * mm};
+    return s;
+}
+
 TEST(SkiDishPoseTest, UpIsTheGroundNormalWhenTheFeetAreWithinToleranceOfASlope) {
     GameMap const map = tiltedSlabWithSolidGapWall();
-    GroundSample const g = sampleGround(map, 0.0 * mm, 0.0 * mm);
+    GroundSample const g = sampleGround(map, 0.0 * mm, static_cast<double>(k_cave_y_mm) * mm);
     Vec3d const n = normalized(Vec3d{g.normal_x, g.normal_y, g.normal_z});
     ASSERT_GT(std::abs(n.x), 0.01) << "fixture should be sloped";
     auto const ground_z =
@@ -266,7 +279,7 @@ TEST(SkiDishPoseTest, UpIsTheGroundNormalWhenTheFeetAreWithinToleranceOfASlope) 
     auto const tol = static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
     for (std::int64_t const above : {std::int64_t{0}, tol / 2, tol}) {
         std::optional<SkiDishPose> const p =
-            dishOf(skier(suit::SuitType::k_light, Vec3<double>{}, ground_z + above), map);
+            dishOf(caveSkier(suit::SuitType::k_light, ground_z + above), map);
         ASSERT_TRUE(p.has_value());
         EXPECT_NEAR(p->up.x, n.x, 1e-6) << "above " << above;
         EXPECT_NEAR(p->up.y, n.y, 1e-6) << "above " << above;
@@ -277,12 +290,12 @@ TEST(SkiDishPoseTest, UpIsTheGroundNormalWhenTheFeetAreWithinToleranceOfASlope) 
 
 TEST(SkiDishPoseTest, UpIsWorldUpWhenTheFeetAreBeyondToleranceAboveTheGround) {
     GameMap const map = tiltedSlabWithSolidGapWall();
-    GroundSample const g = sampleGround(map, 0.0 * mm, 0.0 * mm);
+    GroundSample const g = sampleGround(map, 0.0 * mm, static_cast<double>(k_cave_y_mm) * mm);
     auto const ground_z =
         static_cast<std::int64_t>(std::lround(g.height_mm.numerical_value_in(mm)));
     auto const tol = static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
     std::optional<SkiDishPose> const p =
-        dishOf(skier(suit::SuitType::k_light, Vec3<double>{}, ground_z + tol + 1000), map);
+        dishOf(caveSkier(suit::SuitType::k_light, ground_z + tol + 1000), map);
     ASSERT_TRUE(p.has_value());
     EXPECT_NEAR(p->up.x, 0.0, 1e-9);
     EXPECT_NEAR(p->up.y, 0.0, 1e-9);
@@ -1270,14 +1283,16 @@ TEST(SkiDiscGroundFitTest, BeyondTheGroundToleranceIsTheUnchangedPose) {
     EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
 }
 
-TEST(SkiDiscGroundFitTest, StructuresAreNotConsulted) {
-    // A wall region crosses the lens along y = 0 over flat layer-0 terrain.
-    GameMap const map = halfHeightDivider();
-    SkiDishPose const p = lensAt(map, toMillimetersF64(k_ski_layer));
-    SkiDishPose const r = skiDiscGroundFit(p, map, 0.0);
-    EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm);
-    EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
-    EXPECT_DOUBLE_EQ(r.height_mm, p.height_mm);
+TEST(SkiDiscGroundFitTest, ARegionBesideTheLensAndACeilingAboveDoNotChangeTheFit) {
+    // halfHeightDivider's wall region runs along y = 0; the lens sits 4000 mm off it, under the
+    // cavern's ceiling, over the same flat floor as flatFloor.
+    GameMap const walled = halfHeightDivider();
+    GameMap const plain = flatFloor();
+    for (double const feet : {toMillimetersF64(k_ski_layer), 30.0}) {
+        SkiDishPose p = lensAt(plain, feet);
+        p.bottom_mm.y += 4000.0;
+        expectSamePose(skiDiscGroundFit(p, walled, 0.0), skiDiscGroundFit(p, plain, 0.0));
+    }
 }
 
 TEST(SkiDiscGroundFitTest, IsPure) {
@@ -1388,11 +1403,18 @@ TEST(SkiDiscRequiredLiftTest, ConvexGroundAtAFullCushionNeedsNone) {
     EXPECT_EQ(skiDiscRequiredLiftMm(lensAt(map, layerMm()), map), 0.0);
 }
 
-TEST(SkiDiscRequiredLiftTest, StructuresAreNotConsultedAndItIsPure) {
+/// \brief `p` moved 4000 mm along +y, clear of halfHeightDivider's divider: the divider's top is
+///   the floor only over its own columns, and beside it the cavern floor matches flatFloor.
+SkiDishPose besideTheDivider(SkiDishPose p) {
+    p.bottom_mm.y += 4000.0;
+    return p;
+}
+
+TEST(SkiDiscRequiredLiftTest, ARegionBesideTheLensAndACeilingAboveDoNotChangeItAndItIsPure) {
     GameMap const walled = halfHeightDivider();
     GameMap const plain = flatFloor();
     for (double const feet : {layerMm(), 30.0}) {
-        SkiDishPose const p = lensAt(plain, feet);
+        SkiDishPose const p = besideTheDivider(lensAt(plain, feet));
         EXPECT_EQ(skiDiscRequiredLiftMm(p, walled), skiDiscRequiredLiftMm(p, plain)) << feet;
         EXPECT_EQ(skiDiscRequiredLiftMm(p, walled), skiDiscRequiredLiftMm(p, walled)) << feet;
     }
@@ -1447,10 +1469,10 @@ TEST(SkiDiscGroundFitLiftTest, BeyondTheGroundToleranceAnyCapIsTheUnchangedPose)
     }
 }
 
-TEST(SkiDiscGroundFitLiftTest, StructuresAreNotConsultedAndItIsPure) {
+TEST(SkiDiscGroundFitLiftTest, ARegionBesideTheLensAndACeilingAboveDoNotChangeItAndItIsPure) {
     GameMap const walled = halfHeightDivider();
     GameMap const plain = flatFloor();
-    SkiDishPose const p = lensAt(plain, 30.0);
+    SkiDishPose const p = besideTheDivider(lensAt(plain, 30.0));
     expectSamePose(skiDiscGroundFit(p, walled, 200.0), skiDiscGroundFit(p, plain, 200.0));
     expectSamePose(skiDiscGroundFit(p, walled, 200.0), skiDiscGroundFit(p, walled, 200.0));
 }
@@ -1579,6 +1601,265 @@ TEST(ResolveSkiDishLiftTest, EnteringADipTheLiftBlendsUpWithoutAStepAndLockingDr
     ASSERT_TRUE(locked.has_value());
     EXPECT_LT(locked->lift_mm, prev);
     EXPECT_GT(locked->lift_mm, 0.0);
+}
+
+// -- The dish on stacked maps: every ground read is floorUnder's floor ----------------------
+//
+// flatSlabWithShaft: floor at 0, slab [3000, 4000] mm, a void shaft of radius 3000 mm at the
+// origin. Columns at x = 5000 are outside the shaft.
+
+constexpr double k_slab_top_mm = 4000.0;
+constexpr double k_off_shaft_x_mm = 5000.0;
+
+/// \brief A skiing, unlocked body of `suit_type` with zero ski_normal, feet at (x_mm, y_mm, z_mm)
+///   and ski axis `axis`.
+Skier stackedSkier(suit::SuitType suit_type, double x_mm, double y_mm, double z_mm,
+                   Vec3<double> axis = {}) {
+    Skier s = skier(suit_type, axis);
+    s.spawn.agent_id = 40 + static_cast<std::uint64_t>(suit_type);
+    s.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                  exactLengthFromMm(std::llround(y_mm)),
+                                                  exactLengthFromMm(std::llround(z_mm))};
+    return s;
+}
+
+/// \brief floorUnder's bound at (x, y) for reference height z; expects it to exist.
+IntervalBound floorOf(GameMap const& map, double x_mm, double y_mm, double z_mm) {
+    std::optional<IntervalBound> const f =
+        floorUnder(map, milliMetersF64(x_mm), milliMetersF64(y_mm), milliMetersF64(z_mm));
+    EXPECT_TRUE(f.has_value());
+    return f.value_or(IntervalBound{});
+}
+
+Vec3d unitNormalOf(IntervalBound const& b) {
+    return normalized(Vec3d{b.normal_x, b.normal_y, b.normal_z});
+}
+
+/// \brief A flat layer 0 at z = 0 under a slab tilted along x (slope 0.2) from 3000 + 0.2 x to
+///   4000 + 0.2 x, both slab layers with the tilted normal baked. No regions.
+GameMap tiltedSlabOverFlatFloor() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    constexpr double k_slope = 0.2;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, k_slope, 0.0, [](double x, double) { return 3000.0 + k_slope * x; }));
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, k_slope, 0.0, [](double x, double) { return 4000.0 + k_slope * x; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SkiDishStackedTest, UpIsTheTiltedUpperFloorsNormalNotLayerZerosOrWorldUp) {
+    GameMap const map = tiltedSlabOverFlatFloor();
+    double const feet_z = k_slab_top_mm + layerMm();  // the slab top is 4000 at x = 0
+    Vec3d const n = unitNormalOf(floorOf(map, 0.0, 0.0, feet_z));
+    Vec3d const layer0 = unitNormalOf(floorOf(map, 0.0, 0.0, 1000.0));
+    ASSERT_GT(std::abs(n.x), 0.01) << "the slab should be tilted";
+    ASSERT_NEAR(layer0.z, 1.0, 1e-9) << "layer 0 should be level";
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        std::optional<SkiDishPose> const p = dishOf(stackedSkier(t, 0.0, 0.0, feet_z), map);
+        ASSERT_TRUE(p.has_value());
+        expectNearVec(p->up, n);
+        EXPECT_LT(p->up.z, 1.0 - 1e-3);
+        expectUnitAndPerpendicular(*p);
+    }
+}
+
+TEST(SkiDishStackedTest, UpIsTheSlabTopsNormalOneSkiLayerAboveIt) {
+    GameMap const map = flatSlabWithShaft();
+    double const feet_z = k_slab_top_mm + layerMm();
+    Vec3d const n = unitNormalOf(floorOf(map, k_off_shaft_x_mm, 0.0, feet_z));
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        std::optional<SkiDishPose> const p =
+            dishOf(stackedSkier(t, k_off_shaft_x_mm, 0.0, feet_z), map);
+        ASSERT_TRUE(p.has_value());
+        expectNearVec(p->up, n);
+    }
+}
+
+TEST(SkiDishStackedTest, LessThanACushionAboveTheSlabTopThinsTheLensKeepingItsTop) {
+    GameMap const map = flatSlabWithShaft();
+    double const feet_z = k_slab_top_mm + layerMm() / 2.0;
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        std::optional<SkiDishPose> const p =
+            dishOf(stackedSkier(t, k_off_shaft_x_mm, 0.0, feet_z), map);
+        ASSERT_TRUE(p.has_value());
+        SkiDishPose const r = skiDiscOverGround(*p, map);
+        EXPECT_LT(r.height_mm, p->height_mm);
+        expectNearVec(topOf(r), topOf(*p));
+        EXPECT_GT(r.bottom_mm.z, k_slab_top_mm);
+    }
+}
+
+TEST(SkiDishStackedTest, InTheCaveUnderTheSlabTheDishReadsTheCaveFloor) {
+    GameMap const map = flatSlabWithShaft();
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        // One ski layer above the cave floor: up is the cave floor's normal, a full cushion.
+        double const full_z = layerMm();
+        Vec3d const n = unitNormalOf(floorOf(map, k_off_shaft_x_mm, 0.0, full_z));
+        std::optional<SkiDishPose> const p =
+            dishOf(stackedSkier(t, k_off_shaft_x_mm, 0.0, full_z), map);
+        ASSERT_TRUE(p.has_value());
+        expectNearVec(p->up, n);
+        EXPECT_EQ(skiDiscRequiredLiftMm(*p, map), 0.0);
+        // Half a layer above it: thinned toward the cave floor, never toward the slab overhead.
+        std::optional<SkiDishPose> const low =
+            dishOf(stackedSkier(t, k_off_shaft_x_mm, 0.0, layerMm() / 2.0), map);
+        ASSERT_TRUE(low.has_value());
+        SkiDishPose const r = skiDiscOverGround(*low, map);
+        EXPECT_LT(r.height_mm, low->height_mm);
+        EXPECT_GT(r.bottom_mm.z, 0.0);
+        EXPECT_GT(skiDiscRequiredLiftMm(*low, map), 0.0);
+    }
+}
+
+TEST(SkiDishStackedTest, TheGroundFitLiftsAndThinsAgainstTheSlabTopNotLayerZero) {
+    GameMap const map = flatSlabWithShaft();
+    double const feet_z = k_slab_top_mm + layerMm() / 2.0;
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        std::optional<SkiDishPose> const p =
+            dishOf(stackedSkier(t, k_off_shaft_x_mm, 0.0, feet_z), map);
+        ASSERT_TRUE(p.has_value());
+        double const cap = toMillimetersF64(maxSkiFootLift(t));
+        double const need = skiDiscRequiredLiftMm(*p, map);
+        ASSERT_GT(need, 0.0);
+        SkiDishPose const r = skiDiscGroundFit(*p, map, cap);
+        double const lift = std::min(need, cap);
+        expectNearVec(topOf(r), topOf(*p) + Vec3d{0.0, 0.0, lift});
+        EXPECT_DOUBLE_EQ(r.height_mm, skiDiscOverGround(raised(*p, lift), map).height_mm);
+        EXPECT_LE(r.height_mm, p->height_mm);
+        EXPECT_GT(r.bottom_mm.z, k_slab_top_mm);
+        // A flat slab top: the radii stay.
+        EXPECT_DOUBLE_EQ(r.long_radius_mm, p->long_radius_mm);
+        EXPECT_DOUBLE_EQ(r.short_radius_mm, p->short_radius_mm);
+    }
+}
+
+TEST(SkiDishStackedTest, WithinTheToleranceAboveTheUpperFloorTheDishTiltsAndBeyondItLiesLevel) {
+    GameMap const map = tiltedSlabOverFlatFloor();
+    double const tol = k_ski_dish_ground_tolerance_mm;
+    ASSERT_EQ(tol, std::round(tol)) << "feet are whole millimetres";
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        std::optional<SkiDishPose> const inside =
+            dishOf(stackedSkier(t, 0.0, 0.0, k_slab_top_mm + tol - 1.0), map);
+        ASSERT_TRUE(inside.has_value());
+        EXPECT_GT(std::abs(inside->up.x), 0.01);
+        std::optional<SkiDishPose> const outside =
+            dishOf(stackedSkier(t, 0.0, 0.0, k_slab_top_mm + tol + 1.0), map);
+        ASSERT_TRUE(outside.has_value());
+        expectNearVec(outside->up, Vec3d{0.0, 0.0, 1.0});
+        double const cap = toMillimetersF64(maxSkiFootLift(t));
+        expectSamePose(skiDiscGroundFit(*outside, map, cap), *outside);
+    }
+}
+
+TEST(SkiDishStackedTest, BeyondTheToleranceOverTheSlabTheFitIgnoresLayerZeroBelow) {
+    // The same feet over a flat slab whose layer 0 is level or a deep trough: unchanged both ways.
+    GameMap const level = flatSlabWithShaft();
+    GameMap const troughed = [] {
+        GameMap m = flatSlabWithShaft();
+        m.layers[0] = map_fixtures_detail::buildLayer(
+            9, 9, 2000.0, [](double x, double) { return 2000.0 - 0.25 * std::abs(x); });
+        buildRegionIndex(&m);
+        return m;
+    }();
+    double const tol = k_ski_dish_ground_tolerance_mm;
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        Skier const s = stackedSkier(t, k_off_shaft_x_mm, 0.0, k_slab_top_mm + tol + 1.0);
+        double const cap = toMillimetersF64(maxSkiFootLift(t));
+        for (GameMap const* map : {&level, &troughed}) {
+            std::optional<SkiDishPose> const p = dishOf(s, *map);
+            ASSERT_TRUE(p.has_value());
+            expectNearVec(p->up, Vec3d{0.0, 0.0, 1.0});
+            expectSamePose(skiDiscGroundFit(*p, *map, cap), *p);
+        }
+    }
+}
+
+/// \brief flatSlabWithShaft without its shaft, with the slab top (`dip_in_top`) or layer 0 (not)
+///   rising 0.3 mm per mm away from x = 0: a trough along y under a lens at the origin.
+GameMap slabWithTrough(bool dip_in_top) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    auto const trough = [](double x) { return 0.3 * std::abs(x); };
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell, [&](double x, double) { return dip_in_top ? 0.0 : trough(x); }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 3000.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [&](double x, double) {
+        return k_slab_top_mm + (dip_in_top ? trough(x) : 0.0);
+    }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SkiDishStackedTest, ADipInTheSlabTopAsksForALiftAndADipOnlyInLayerZeroDoesNot) {
+    GameMap const dipped = slabWithTrough(true);
+    GameMap const flat_top = slabWithTrough(false);
+    double const feet_z = k_slab_top_mm + layerMm();
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        Skier const s = stackedSkier(t, 0.0, 0.0, feet_z, Vec3<double>{1.0, 0.0, 0.0});
+        std::optional<SkiDishPose> const over_dip = dishOf(s, dipped);
+        std::optional<SkiDishPose> const over_flat = dishOf(s, flat_top);
+        ASSERT_TRUE(over_dip.has_value());
+        ASSERT_TRUE(over_flat.has_value());
+        EXPECT_GT(skiDiscRequiredLiftMm(*over_dip, dipped), 0.0);
+        EXPECT_EQ(skiDiscRequiredLiftMm(*over_flat, flat_top), 0.0);
+    }
+}
+
+TEST(SkiDishStackedTest, ALensHalfOverAShaftEdgeNeitherLiftsNorShrinksForTheShaft) {
+    GameMap const map = flatSlabWithShaft();
+    double const shaft_radius = 3000.0;
+    double const feet_z = k_slab_top_mm + layerMm();
+    for (suit::SuitType const t : k_suits) {
+        SCOPED_TRACE(suit::name(t));
+        // Directional along x, centred just outside the rim: the -x half hangs over the shaft.
+        Skier const s =
+            stackedSkier(t, shaft_radius + 100.0, 0.0, feet_z, Vec3<double>{1.0, 0.0, 0.0});
+        std::optional<SkiDishPose> const p = dishOf(s, map);
+        ASSERT_TRUE(p.has_value());
+        ASSERT_LT(topOf(*p).x - p->long_radius_mm, shaft_radius - 100.0)
+            << "the lens should reach over the shaft";
+        EXPECT_EQ(skiDiscRequiredLiftMm(*p, map), 0.0);
+        double const cap = toMillimetersF64(maxSkiFootLift(t));
+        SkiDishPose const r = skiDiscGroundFit(*p, map, cap);
+        EXPECT_DOUBLE_EQ(r.long_radius_mm, p->long_radius_mm);
+        EXPECT_DOUBLE_EQ(r.short_radius_mm, p->short_radius_mm);
+        expectNearVec(topOf(r), topOf(*p));
+    }
+}
+
+// Smoke: the renderer's entry point on the upper floor of a stacked map.
+TEST(SkiDishStackedTest, ResolveSkiDishOnTheUpperFloorLiesOnTheSlabForEverySuit) {
+    GameMap const map = flatSlabWithShaft();
+    for (double const feet_z : {k_slab_top_mm + layerMm(), k_slab_top_mm + layerMm() / 2.0}) {
+        Vec3d const n = unitNormalOf(floorOf(map, k_off_shaft_x_mm, 0.0, feet_z));
+        for (suit::SuitType const t : k_suits) {
+            SCOPED_TRACE(::testing::Message() << suit::name(t) << " feet " << feet_z);
+            Skier const s = stackedSkier(t, k_off_shaft_x_mm, 0.0, feet_z);
+            ASSERT_FALSE(s.live.body.ski_locked);
+            SkiDishHold hold;
+            std::optional<SkiDishDraw> const d = resolveOf(hold, s, map, at(k_t0));
+            ASSERT_TRUE(d.has_value());
+            expectNearVec(d->pose.up, n);
+            EXPECT_GT(d->pose.bottom_mm.z, k_slab_top_mm);
+        }
+    }
 }
 
 }  // namespace

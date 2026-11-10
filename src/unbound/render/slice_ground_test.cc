@@ -6,6 +6,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
