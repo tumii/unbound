@@ -520,6 +520,18 @@ cc_test(
     ],
 )
 
+# The plan-view point tests: segment distance, the three per-shape tests and pointInPlanShape's
+# dispatch to them.
+cc_test(
+    name = "plan_shape_test",
+    srcs = ["plan_shape_test.cc"],
+    deps = [
+        ":map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "layer_pair_bounded_test",
     srcs = ["layer_pair_bounded_test.cc"],
