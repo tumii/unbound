@@ -168,6 +168,41 @@ TEST(TutorialTunnelRoof, TheRoofCoversTheCavity) {
     EXPECT_GT(b.max_x, (k_tunnel_x + k_cavity_half_w) * 1000.0);
 }
 
+/// \brief The baked normal of `layer` at the lattice vertex nearest (x, y) in mm.
+std::array<double, 3> bakedNormal(std::size_t layer, double x_mm, double y_mm) {
+    GameMap const& map = tutorialMap();
+    MapLayer const& l = map.layers[layer];
+    double const cell = map.cell_size_m * 1000.0;
+    auto const ix = static_cast<std::size_t>(std::lround((x_mm + map.width_m * 500.0) / cell));
+    auto const iy = static_cast<std::size_t>(std::lround((y_mm + map.depth_m * 500.0) / cell));
+    std::size_t const i = (iy * l.grid_width + ix) * 3;
+    return {l.normals_xyz_m[i], l.normals_xyz_m[i + 1], l.normals_xyz_m[i + 2]};
+}
+
+// Normals are taken one-sided across the footprint's border (bakeMap's "Normals"), so the ground
+// beside the roof shades like the hill above it: no band along the long borders.
+TEST(TutorialTunnelRoof, LayerZeroAndLayerTwoNormalsAgreeAlongBothLongBorders) {
+    Box const b = roofBox();
+    double const cell = tutorialMap().cell_size_m * 1000.0;
+    int checked = 0;
+    for (double const x : {b.min_x, b.max_x}) {
+        // The corners lie on the short borders too, where along y layer 2 reads the slope inside
+        // and layer 0 the ground outside, so they are not compared.
+        for (double y = b.min_y + cell; y <= b.max_y - cell + 1.0; y += cell) {
+            std::array<double, 3> const n0 = bakedNormal(0, x, y);
+            std::array<double, 3> const n2 = bakedNormal(2, x, y);
+            double const dot = n0[0] * n2[0] + n0[1] * n2[1] + n0[2] * n2[2];
+            double const len = std::sqrt((n0[0] * n0[0] + n0[1] * n0[1] + n0[2] * n0[2]) *
+                                         (n2[0] * n2[0] + n2[1] * n2[1] + n2[2] * n2[2]));
+            double const deg =
+                std::acos(std::clamp(dot / len, -1.0, 1.0)) * 180.0 / 3.14159265358979;
+            EXPECT_LE(deg, 10.0) << x << "," << y;
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 100);
+}
+
 // -- Seam ----------------------------------------------------------------------------------------
 
 /// \brief The roof's triangles in buildStyledRegionWallMesh: its batch, one per styled region in
