@@ -9,6 +9,7 @@
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/speed_unit.hpp"
@@ -167,6 +168,9 @@ struct HudTextSegment {
     std::string text;
     std::optional<SegmentColor> color;
     std::optional<SegmentColor> outline;
+    /// Not k_none: draw this symbol in `color` (the line's tone colour when unset) instead of
+    /// text; `text` is empty. Its width is feedGlyphWidth(glyph, the line's font).
+    render::FeedGlyph glyph = render::FeedGlyph::k_none;
 };
 
 /// \brief One resolved feed line for the `announce`/`eventlog` HUD elements (ui/
