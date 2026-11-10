@@ -780,3 +780,11 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "layer_pair",
+    srcs = ["layer_pair.cpp"],
+    hdrs = ["layer_pair.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":world"],
+)
