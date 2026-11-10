@@ -1,0 +1,71 @@
+#pragma once
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+
+#include "src/unbound/render/camera3d.hpp"
+
+// How big a thing is on screen and how finely it is drawn for that size: the frame's pixel scale, a
+// world size projected to pixels, the detail levels and the tube thresholds and strides. Pure.
+namespace unbound::render3d {
+
+/// \brief How many pixels a world size covers this frame. `px_per_radian`: viewport height in
+///   pixels over the vertical field of view in radians (perspective). `ortho_px_per_mm`: viewport
+///   height over twice the orthographic half height in mm. At most one is positive; with neither
+///   positive the scale is unset.
+struct DetailScale {
+    double px_per_radian = 0.0;
+    double ortho_px_per_mm = 0.0;
+};
+
+/// \brief The pixels `size_mm` covers at `at_mm` seen from `camera_pos_mm`.
+/// \detail `ortho_px_per_mm > 0`: `size_mm * ortho_px_per_mm`, whatever the distance. Else
+///   `px_per_radian > 0`: `size_mm * px_per_radian / max(|at_mm - camera_pos_mm|, 1)` (the
+///   small-angle size; the distance is floored at 1 mm). Else (unset scale): positive infinity,
+///   so an unset scale selects the finest level everywhere. `size_mm <= 0` gives 0 for a set
+///   scale. Pure.
+[[nodiscard]] inline double projectedSizePx(DetailScale const& scale, Vec3 const& camera_pos_mm,
+                                            Vec3 const& at_mm, double size_mm) {
+    if (scale.ortho_px_per_mm > 0.0 || scale.px_per_radian > 0.0) {
+        if (size_mm <= 0.0) return 0.0;
+        if (scale.ortho_px_per_mm > 0.0) return size_mm * scale.ortho_px_per_mm;
+        double const distance_mm = std::max(length(at_mm - camera_pos_mm), 1.0);
+        return size_mm * scale.px_per_radian / distance_mm;
+    }
+    return std::numeric_limits<double>::infinity();
+}
+
+/// \brief How finely a thing is drawn: `k_near` in full, `k_mid` reduced, `k_far` at its coarsest.
+enum class DetailLevel : std::uint8_t { k_near, k_mid, k_far };
+
+/// \brief A tube whose radius covers at least this many pixels is drawn `k_near` (engineering).
+inline constexpr double k_tube_near_radius_px = 4.0;
+/// \brief A tube whose radius covers at least this many pixels, and fewer than
+///   `k_tube_near_radius_px`, is drawn `k_mid`; below it `k_far` (engineering).
+inline constexpr double k_tube_mid_radius_px = 1.0;
+
+/// \brief `k_far` for `radius_px < k_tube_mid_radius_px`, else `k_mid` for `radius_px <
+///   k_tube_near_radius_px`, else `k_near`; infinity and NaN give `k_near`. Pure.
+[[nodiscard]] constexpr DetailLevel tubeDetailLevel(double radius_px) {
+    if (radius_px < k_tube_mid_radius_px) return DetailLevel::k_far;
+    if (radius_px < k_tube_near_radius_px) return DetailLevel::k_mid;
+    return DetailLevel::k_near;
+}
+
+/// \brief How many of a tube's path pieces one drawn piece spans at `level`: 1, 2, 4 for
+///   `k_near`, `k_mid`, `k_far`.
+[[nodiscard]] constexpr std::size_t tubeDetailStride(DetailLevel level) {
+    switch (level) {
+        case DetailLevel::k_near:
+            return 1;
+        case DetailLevel::k_mid:
+            return 2;
+        case DetailLevel::k_far:
+            return 4;
+    }
+    return 1;
+}
+
+}  // namespace unbound::render3d

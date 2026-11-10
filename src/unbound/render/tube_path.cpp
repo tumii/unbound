@@ -144,6 +144,15 @@ Vec3<double> tubeMitredPoint(std::span<TubeSample const> path, std::size_t index
     return plain - sample.tangent * (offset_mm * dot(direction, bisector) / along);
 }
 
+std::vector<TubeSample> thinnedTubePath(std::span<TubeSample const> path, std::size_t stride) {
+    if (stride == 1 || path.size() < 3) return {path.begin(), path.end()};
+    std::vector<TubeSample> thinned;
+    thinned.reserve((path.size() - 2) / stride + 2);
+    for (std::size_t i = 0; i < path.size(); i += stride) thinned.push_back(path[i]);
+    if ((path.size() - 1) % stride != 0) thinned.push_back(path.back());
+    return thinned;
+}
+
 TelescopeTube telescopeTube(std::span<TubeSample const> path, std::size_t sleeve_count) {
     TelescopeTube tube;
     if (path.size() < 2 || path.back().arc_mm == 0.0) return tube;

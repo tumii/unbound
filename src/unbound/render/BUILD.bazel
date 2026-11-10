@@ -2828,6 +2828,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":camera3d",
+        ":detail_level",
         ":entity_frag",
         ":entity_shader_uniforms",
         ":entity_vert",
@@ -2925,6 +2926,14 @@ cc_library(
     srcs = ["camera3d.cpp"],
     hdrs = ["camera3d.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# The frame's pixel scale, a world size in pixels and the detail levels: pure, render -> camera3d.
+cc_library(
+    name = "detail_level",
+    hdrs = ["detail_level.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":camera3d"],
 )
 
 # Pure view-volume culling math: mesh bounding sphere, the six planes of a view-projection matrix
