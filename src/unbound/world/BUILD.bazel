@@ -147,17 +147,54 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":world",
+        ":top_surface",
         "//unbound/common:units",
+    ],
+)
+
+cc_library(
+    name = "top_surface",
+    srcs = ["top_surface.cpp"],
+    hdrs = ["top_surface.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "top_surface_test",
+    srcs = ["top_surface_test.cc"],
+    data = ["//maps:all_fpsmaps"],
+    deps = [
+        ":top_surface",
+        ":world",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
 cc_test(
     name = "overview_terrain_test",
     srcs = ["overview_terrain_test.cc"],
+    data = [
+        "//maps:drydock_ta_fpsmap",
+        "//maps:katabatic_t2_fpsmap",
+        "//maps:pipe_park_fpsmap",
+        "//maps:skatepark_fpsmap",
+    ],
     deps = [
         ":overview_terrain",
+        ":top_surface",
         ":world",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

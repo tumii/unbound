@@ -29,8 +29,10 @@
 // render/visuals.hpp's palette.
 //
 // The fill is OPAQUE by intent (a zone must be unmistakable on a whole-map
-// overview); it drapes on the ground carrying the ground's own normal, so the
-// key light still shows the relief underneath it as shading.
+// overview); it drapes on the surface a spawn stands on (spawnSurfaceHeight),
+// carrying sampleGround's normal where that surface is within 1 mm of layer 0
+// and (0, 0, 1) elsewhere, so the key light still shows the ground's relief
+// underneath it as shading.
 //
 // Render-layer code is untyped -- no mp-units cross into render3d.
 

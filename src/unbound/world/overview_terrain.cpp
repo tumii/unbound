@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "src/unbound/world/top_surface.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound {
@@ -11,7 +12,6 @@ std::uint8_t OverviewTerrain::at(std::uint32_t col, std::uint32_t row) const {
     return shade[static_cast<std::size_t>(row) * cols + col];
 }
 
-// ISSUE 26-10-11-14 Layer-0 readers assume layer 0 is the surface you stand on
 OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols, std::uint32_t rows) {
     OverviewTerrain terrain;
     terrain.cols = cols;
@@ -32,7 +32,7 @@ OverviewTerrain buildOverviewTerrain(GameMap const& map, std::uint32_t cols, std
         for (std::uint32_t col = 0; col < cols; ++col) {
             double const world_x = -half_width_mm + (col + 0.5) * cell_w;
             double const h = toMillimetersF64(
-                sampleGround(map, milliMetersF64(world_x), milliMetersF64(world_y)).height_mm);
+                topSurfaceHeight(map, milliMetersF64(world_x), milliMetersF64(world_y)));
             heights[static_cast<std::size_t>(row) * cols + col] = h;
             min_height = std::min(min_height, h);
             max_height = std::max(max_height, h);
