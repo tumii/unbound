@@ -1076,6 +1076,166 @@ TEST(TutorialMapArmoryTest, TheRoofCoversTheSite) {
     }
 }
 
+// -- SW site carve ---------------------------------------------------------------------------
+
+/// \brief Whether column x lies within the tunnel cavity's columns, a cell's margin included.
+bool nearTunnelColumns(double x_m) { return std::abs(x_m - k_tunnel_x) < k_tunnel_half_w + 3.0; }
+
+TEST(TutorialMapSwCarveTest, OneZSpanVoidCarvesTheSiteRectangleFromTheLowland) {
+    GameMap const& map = tutorialMap();
+    int found = 0;
+    for (Region const& r : map.regions) {
+        if (r.sign != RegionSign::k_void || r.extent != RegionExtent::k_z_span ||
+            r.shape != RegionShape::k_polygon || r.point_count != 4) {
+            continue;
+        }
+        double x0 = 1e18;
+        double x1 = -1e18;
+        double y0 = 1e18;
+        double y1 = -1e18;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            RegionPoint const& q = map.region_points[r.first_point + i];
+            x0 = std::min(x0, q.x_mm);
+            x1 = std::max(x1, q.x_mm);
+            y0 = std::min(y0, q.y_mm);
+            y1 = std::max(y1, q.y_mm);
+        }
+        if (std::abs(x0 + k_map_half_x * 1000.0) > 0.5 || std::abs(x1 - k_sw_x1 * 1000.0) > 0.5 ||
+            std::abs(y0 + k_map_half_y * 1000.0) > 0.5 || std::abs(y1 - k_sw_y1 * 1000.0) > 0.5) {
+            continue;
+        }
+        ++found;
+        EXPECT_NEAR(r.z_min_mm, k_lowland_z * 1000.0, 0.5);
+        EXPECT_GT(r.z_max_mm, r.z_min_mm);
+    }
+    EXPECT_EQ(found, 1);
+}
+
+/// \brief Inside-the-site columns within 2 m of the north line, outside the tunnel's columns.
+std::vector<std::pair<double, double>> besideTheNorthWall() {
+    std::vector<std::pair<double, double>> out;
+    for (double x = -269.0; x <= k_sw_x1 - 0.5; x += 1.0) {
+        if (nearTunnelColumns(x)) continue;
+        for (double d : {0.01, 0.5, 1.0, 1.9}) out.emplace_back(x, k_sw_y1 - d);
+    }
+    return out;
+}
+
+/// \brief Inside-the-site columns within 2 m of the east line.
+std::vector<std::pair<double, double>> besideTheEastWall() {
+    std::vector<std::pair<double, double>> out;
+    for (double y = -239.0; y <= k_sw_y1 - 0.5; y += 1.0) {
+        for (double d : {0.01, 0.5, 1.0, 1.9}) out.emplace_back(k_sw_x1 - d, y);
+    }
+    return out;
+}
+
+/// \brief The column is solid 1 mm under the floor and open 1 mm above it at each of `columns`.
+void expectTheFloorAt(std::vector<std::pair<double, double>> const& columns) {
+    GameMap const& map = tutorialMap();
+    for (auto const& [x, y] : columns) {
+        EXPECT_TRUE(pointInSolidColumn(map, x * 1000.0 * mm, y * 1000.0 * mm,
+                                       (k_lowland_z * 1000.0 - 1.0) * mm))
+            << x << "," << y;
+        EXPECT_FALSE(pointInSolidColumn(map, x * 1000.0 * mm, y * 1000.0 * mm,
+                                        (k_lowland_z * 1000.0 + 1.0) * mm))
+            << x << "," << y;
+    }
+}
+
+TEST(TutorialMapSwCarveTest, TheFloorIsFlatLowlandUpToTheNorthWall) {
+    expectTheFloorAt(besideTheNorthWall());
+}
+
+TEST(TutorialMapSwCarveTest, TheFloorIsFlatLowlandUpToTheEastWall) {
+    expectTheFloorAt(besideTheEastWall());
+}
+
+/// \brief A point just outside a line paired with the point half a metre inside the wall box.
+using OutsideAndWall = std::pair<std::pair<double, double>, std::pair<double, double>>;
+
+/// \brief Just beyond a line the ground rises above the floor somewhere, and wherever it does
+///   the ground there and the wall are solid at the step's mid-height: no air gap between them.
+void expectNoGapOutside(std::vector<OutsideAndWall> const& pairs) {
+    int risen = 0;
+    for (auto const& [outside, wall] : pairs) {
+        double const h = topLayer(tutorialMap(), outside.first, outside.second);
+        if (h <= k_lowland_z + 0.01) continue;
+        ++risen;
+        double const mid = (k_lowland_z + h) / 2.0;
+        EXPECT_TRUE(solidAt(wall.first, wall.second, mid))
+            << wall.first << "," << wall.second << " z " << mid;
+        EXPECT_TRUE(solidAt(outside.first, outside.second, mid))
+            << outside.first << "," << outside.second << " z " << mid;
+    }
+    EXPECT_GT(risen, 0);
+}
+
+TEST(TutorialMapSwCarveTest, NoAirGapOpensOutsideTheNorthWall) {
+    std::vector<OutsideAndWall> pairs;
+    for (double x = -269.0; x <= k_sw_x1 - 0.5; x += 1.0) {
+        if (nearTunnelColumns(x)) continue;
+        pairs.push_back({{x, k_sw_y1 + 0.05}, {x, k_sw_y1 - 0.5}});
+    }
+    expectNoGapOutside(pairs);
+}
+
+TEST(TutorialMapSwCarveTest, NoAirGapOpensOutsideTheEastWall) {
+    std::vector<OutsideAndWall> pairs;
+    for (double y = -239.0; y <= k_sw_y1 - 0.5; y += 1.0) {
+        pairs.push_back({{k_sw_x1 + 0.05, y}, {k_sw_x1 - 0.5, y}});
+    }
+    expectNoGapOutside(pairs);
+}
+
+/// \brief Walks `suit` forward from (x, y) on the hall floor along `yaw_rad`; the last sample.
+course_dims::Sample walkIntoAWall(suit::SuitType suit, double x_m, double y_m, double yaw_rad) {
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.feet_x_mm = toMm(x_m);
+    m.feet_y_mm = toMm(y_m);
+    m.feet_z_mm = toMm(k_lowland_z + 0.5);
+    m.yaw = yawToQuantum(yaw_rad);
+    m.max_ticks = 300;
+    std::vector<course_dims::Sample> const samples =
+        course_dims::runScripted(tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = true;
+            return in;
+        });
+    return samples.back();
+}
+
+/// \brief Grounded, or its feet within 2 cm of the floor.
+bool onTheFloor(course_dims::Sample const& s) {
+    return s.grounded || std::abs(s.z_mm - toMm(k_lowland_z)) <= 20;
+}
+
+// x = -98 lies where the ground outside the north wall rises above the floor, x = -50 where it
+// does not; likewise y = -154 and y = -120 along the east wall.
+TEST(TutorialMapPhysicsTest, EverySuitWalksIntoTheNorthWallOnTheFloorWhereverTheGroundOutsideLies) {
+    for (suit::SuitType suit : k_suits) {
+        course_dims::Sample const risen = walkIntoAWall(suit, -98.0, -25.0, std::numbers::pi / 2);
+        course_dims::Sample const flat = walkIntoAWall(suit, -50.0, -25.0, std::numbers::pi / 2);
+        EXPECT_TRUE(onTheFloor(risen)) << static_cast<int>(suit) << " z " << risen.z_mm;
+        EXPECT_TRUE(onTheFloor(flat)) << static_cast<int>(suit) << " z " << flat.z_mm;
+        EXPECT_NEAR(risen.y_mm, flat.y_mm, 10) << static_cast<int>(suit);
+        EXPECT_LT(risen.y_mm, toMm(k_sw_y1));
+    }
+}
+
+TEST(TutorialMapPhysicsTest, EverySuitWalksIntoTheEastWallOnTheFloorWhereverTheGroundOutsideLies) {
+    for (suit::SuitType suit : k_suits) {
+        course_dims::Sample const risen = walkIntoAWall(suit, -12.0, -154.0, 0.0);
+        course_dims::Sample const flat = walkIntoAWall(suit, -12.0, -120.0, 0.0);
+        EXPECT_TRUE(onTheFloor(risen)) << static_cast<int>(suit) << " z " << risen.z_mm;
+        EXPECT_TRUE(onTheFloor(flat)) << static_cast<int>(suit) << " z " << flat.z_mm;
+        EXPECT_NEAR(risen.x_mm, flat.x_mm, 10) << static_cast<int>(suit);
+        EXPECT_LT(risen.x_mm, toMm(k_sw_x1));
+    }
+}
+
 /// \brief The armory's strip floors: boxes against the north wall's inner face whose top is a
 /// floor top, ordered east to west.
 std::vector<StructurePrimitive> stripFloors() {
