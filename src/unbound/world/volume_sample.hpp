@@ -135,6 +135,14 @@ struct SolidInterval {
 std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
                                           MilliMeterF64 y_mm);
 
+/// \brief `solidIntervals` at world (x_mm, y_mm) composed as if `map.regions[region_id]` were
+///   absent: layer parity, then every other region in stored order.
+/// \detail The column an open void's boundary is judged against (nearestBoundaries: a wall only
+///   where this rock stands outside the void). A `region_id` that names no region, or a region
+///   that does not contain the point, gives exactly `solidIntervals`. Pure.
+std::vector<SolidInterval> solidIntervalsWithout(GameMap const& map, MilliMeterF64 x_mm,
+                                                 MilliMeterF64 y_mm, std::uint32_t region_id);
+
 /// \brief Whether `z_mm` lies inside (bounds inclusive) one of `solidIntervals(map, x_mm, y_mm)`;
 ///   a nullopt bound is unbounded, without building the result vector.
 /// \pre For exact agreement with `solidIntervals`, the map passes `validateLayerOrder`
@@ -382,7 +390,9 @@ struct BoundaryLoopVertex {
 ///   out of the shape.
 ///
 ///   Resampling: the span of a k_layer_gap region follows layers base_layer and base_layer + 1,
-///   that of a k_layer_offset region layer base_layer, that of a k_z_span region no layer. On
+///   that of a k_layer_offset region layer base_layer. A k_void k_z_span region follows every
+///   layer whose grid has layer 0's size (its walls end at layer surfaces); a k_solid k_z_span
+///   region follows no layer and its loop holds exactly the base vertices. On
 ///   every segment between two base vertices a vertex is inserted where the segment crosses a
 ///   lattice line of the map grid (x or y of a grid sample) or, within a grid cell, the diagonal
 ///   on which a followed layer splits that cell (terrainSquareSplit45 of its four heights). So
@@ -391,11 +401,19 @@ struct BoundaryLoopVertex {
 ///   along the segment. Inserted vertices lie on the straight segment (a circle's chord, not its
 ///   arc); on a polygon they carry the edge's normal, elsewhere the renormalised blend of the
 ///   segment's two base normals. A segment along a lattice line gets a vertex at every grid
-///   sample on it. A crossing that coincides with a base vertex adds nothing. A k_z_span loop
-///   is never resampled: it holds exactly the base vertices. A resampled loop starts at the first
-///   base vertex. Resampling never adds a vertex coinciding with a neighbour: crossings within
-///   1e-9 grid units of each other or of a segment end merge (the base vertices themselves may
-///   still coincide, e.g. a wall shape with half_width_mm == 0 or a polygon with repeated points).
+///   sample on it. A crossing that coincides with a base vertex adds nothing.
+///   A k_void k_z_span loop gets one more kind of vertex: on a segment between two vertices of
+///   the loop resampled as above, at each point where a followed layer's height along the segment
+///   (linear between layerSurfaceAt at its two ends) equals min(z_min_mm, z_max_mm) or
+///   max(z_min_mm, z_max_mm), provided the two ends lie on opposite sides of that height, each
+///   more than 1e-6 mm from it; such a vertex carries the normal an inserted vertex of that
+///   segment carries. So between two consecutive vertices of such a loop every followed layer is
+///   one plane that stays on one side of each of the span's two heights. Every vertex of such a
+///   loop has z_bottom_mm == min(z_min_mm, z_max_mm) and z_top_mm == max(z_min_mm, z_max_mm).
+///   A resampled loop starts at the first base vertex. Resampling never adds a vertex coinciding
+///   with a neighbour: crossings within 1e-9 grid units of each other or of a segment end merge
+///   (the base vertices themselves may still coincide, e.g. a wall shape with half_width_mm == 0
+///   or a polygon with repeated points).
 ///
 ///   Every vertex carries the region's span at that point (see BoundaryLoopVertex). A k_layer_gap
 ///   span of zero height, at some or at all vertices, is a legal vertex and does not empty the

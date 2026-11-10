@@ -530,7 +530,8 @@ TEST(StyledRegionWallMeshTest, ZeroSpanEverywhereRegionKeepsAnEmptyBatch) {
 // --- clockwise-authored polygon regions ----------------------------------------
 
 // A floor at 0 and a roof at 3000 on a 16 m grid, holding one clockwise convex pentagon region
-// (corners off the lattice) of `sign` and `extent`, optionally styled.
+// (corners off the lattice) of `sign` and `extent`, optionally styled. A void z-span region
+// reaches 500 mm into the floor, so rock stands outside it and it has walls.
 GameMap clockwisePentagonMap(RegionSign sign, RegionExtent extent, bool styled) {
     constexpr std::uint32_t k_n = 17;
     constexpr double k_cell = 1000.0;
@@ -545,7 +546,7 @@ GameMap clockwisePentagonMap(RegionSign sign, RegionExtent extent, bool styled) 
     r.sign = sign;
     r.extent = extent;
     r.base_layer = 0;
-    r.z_min_mm = 500.0;
+    r.z_min_mm = sign == RegionSign::k_void && extent == RegionExtent::k_z_span ? -500.0 : 500.0;
     r.z_max_mm = 2500.0;
     r.first_point = 0;
     r.point_count = 5;
@@ -608,6 +609,7 @@ TEST(RegionWallMeshTest, ClockwiseVoidPolygonWallNormalsPointInward) {
     RegionWallMesh const mesh = buildRegionWallMesh(map);
     ASSERT_FALSE(mesh.vertices.empty());
     for (TerrainVertex const& v : mesh.vertices) {
+        if (std::abs(v.normal[2]) > 0.99f) continue;  // a floor cap vertex, not a wall
         // (0, 0) is inside the pentagon; the wall's plane separates it from the outside.
         float const toward_centre = -v.position[0] * v.normal[0] - v.position[1] * v.normal[1];
         EXPECT_GT(toward_centre, 0.0f);

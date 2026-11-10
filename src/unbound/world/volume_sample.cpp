@@ -1,6 +1,7 @@
 #include "src/unbound/world/volume_sample.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -662,38 +663,48 @@ bool pointInSolidColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_
     return false;
 }
 
+namespace {
+
+/// \brief The public form of merged work intervals: the same heights, faces and normals.
+std::vector<SolidInterval> toSolidIntervals(std::vector<WorkInterval> const& intervals) {
+    std::vector<SolidInterval> out;
+    out.reserve(intervals.size());
+    auto const to_bound = [](WorkBound const& w) {
+        IntervalBound b;
+        b.height_mm = w.height_mm * mm;
+        b.face = w.face;
+        b.normal_x = w.normal_x;
+        b.normal_y = w.normal_y;
+        b.normal_z = w.normal_z;
+        return b;
+    };
+    for (WorkInterval const& iv : intervals) {
+        SolidInterval si;
+        if (iv.lower.has_value()) si.lower = to_bound(*iv.lower);
+        if (iv.upper.has_value()) si.upper = to_bound(*iv.upper);
+        out.push_back(si);
+    }
+    return out;
+}
+
+}  // namespace
+
 std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
                                           MilliMeterF64 y_mm) {
     std::vector<LayerSample> samples;
     std::vector<WorkInterval> intervals;
     solidWorkIntervals(map, x_mm.numerical_value_in(mm), y_mm.numerical_value_in(mm), samples,
                        intervals);
+    return toSolidIntervals(intervals);
+}
 
-    std::vector<SolidInterval> out;
-    out.reserve(intervals.size());
-    for (WorkInterval const& iv : intervals) {
-        SolidInterval si;
-        if (iv.lower.has_value()) {
-            IntervalBound b;
-            b.height_mm = iv.lower->height_mm * mm;
-            b.face = iv.lower->face;
-            b.normal_x = iv.lower->normal_x;
-            b.normal_y = iv.lower->normal_y;
-            b.normal_z = iv.lower->normal_z;
-            si.lower = b;
-        }
-        if (iv.upper.has_value()) {
-            IntervalBound b;
-            b.height_mm = iv.upper->height_mm * mm;
-            b.face = iv.upper->face;
-            b.normal_x = iv.upper->normal_x;
-            b.normal_y = iv.upper->normal_y;
-            b.normal_z = iv.upper->normal_z;
-            si.upper = b;
-        }
-        out.push_back(si);
-    }
-    return out;
+std::vector<SolidInterval> solidIntervalsWithout(GameMap const& map, MilliMeterF64 x_mm,
+                                                 MilliMeterF64 y_mm, std::uint32_t region_id) {
+    std::vector<LayerSample> samples;
+    std::vector<WorkInterval> intervals;
+    solidWorkIntervals(map, x_mm.numerical_value_in(mm), y_mm.numerical_value_in(mm), samples,
+                       intervals, region_id);
+    return toSolidIntervals(intervals);
 }
 
 namespace {
@@ -1263,16 +1274,33 @@ std::vector<BoundaryLoopVertex> polygonLoop(GameMap const& map, Region const& r,
     return out;
 }
 
-/// \brief The layers whose surfaces `r`'s span follows: base_layer and base_layer + 1 for
-///   k_layer_gap, base_layer for k_layer_offset, none for k_z_span.
-std::vector<std::size_t> spanLayers(Region const& r) {
+/// \brief Whether `r` is a k_void k_z_span region, whose loop follows every layer of layer 0's
+///   grid and gets a vertex where a followed layer crosses either height of its span.
+bool isVoidZSpan(Region const& r) {
+    return r.sign == RegionSign::k_void && r.extent == RegionExtent::k_z_span;
+}
+
+/// \brief The layers whose surfaces `r`'s loop follows: base_layer and base_layer + 1 for
+///   k_layer_gap, base_layer for k_layer_offset, every layer whose grid has layer 0's size for a
+///   k_void k_z_span region, none for a k_solid k_z_span region.
+std::vector<std::size_t> spanLayers(GameMap const& map, Region const& r) {
     switch (r.extent) {
         case RegionExtent::k_layer_gap:
             return {r.base_layer, static_cast<std::size_t>(r.base_layer) + 1};
         case RegionExtent::k_layer_offset:
             return {r.base_layer};
-        case RegionExtent::k_z_span:
-            return {};
+        case RegionExtent::k_z_span: {
+            std::vector<std::size_t> out;
+            if (!isVoidZSpan(r) || map.layers.empty()) return out;
+            MapLayer const& grid = map.layers[0];
+            for (std::size_t li = 0; li < map.layers.size(); ++li) {
+                if (map.layers[li].grid_width == grid.grid_width &&
+                    map.layers[li].grid_height == grid.grid_height) {
+                    out.push_back(li);
+                }
+            }
+            return out;
+        }
     }
     return {};
 }
@@ -1360,17 +1388,65 @@ std::vector<double> triangleEdgeCrossings(GameMap const& map,
     return unique;
 }
 
-/// \brief Copies closed `loop` and inserts, on every segment, a vertex at each
-///   triangleEdgeCrossings parameter of `r`'s span layers, its span resolved by pushLoopVertex.
-/// \detail An inserted vertex of a polygon carries its segment's start normal (one normal per
-///   edge); elsewhere the renormalised linear blend of the two endpoint normals. A region with no
-///   span layers (k_z_span) is returned unchanged. Sets `*any_invalid` when an inserted vertex's
-///   span is unresolvable.
-std::vector<BoundaryLoopVertex> resampleLoop(GameMap const& map, Region const& r,
-                                             std::vector<BoundaryLoopVertex> const& loop,
-                                             bool* any_invalid) {
-    std::vector<std::size_t> const layers = spanLayers(r);
-    if (layers.empty() || loop.size() < 2) return loop;
+/// \brief The sorted parameters t in (0, 1) at which the straight-line height of each of
+///   `layers` along segment (ax, ay) -> (bx, by) (linear between layerSurfaceAt at the two ends)
+///   equals `z0_mm` or `z1_mm`.
+/// \detail A height counts only when the two ends lie on opposite sides of it, each more than
+///   1e-6 mm from it; a layer with a non-finite height at either end adds nothing. Parameters
+///   closer than 1e-9 grid units (of the map's cell size) to each other or to an end merge.
+std::vector<double> spanHeightCrossings(GameMap const& map, std::vector<std::size_t> const& layers,
+                                        double ax, double ay, double bx, double by, double z0_mm,
+                                        double z1_mm) {
+    constexpr double k_height_eps_mm = 1e-6;
+    std::vector<double> ts;
+    for (std::size_t const li : layers) {
+        double const ha = layerSurfaceAtImpl(map, li, ax, ay).height_mm.numerical_value_in(mm);
+        double const hb = layerSurfaceAtImpl(map, li, bx, by).height_mm.numerical_value_in(mm);
+        if (!std::isfinite(ha) || !std::isfinite(hb)) continue;
+        for (double const z : {z0_mm, z1_mm}) {
+            double const da = ha - z;
+            double const db = hb - z;
+            if ((da > k_height_eps_mm && db < -k_height_eps_mm) ||
+                (da < -k_height_eps_mm && db > k_height_eps_mm)) {
+                ts.push_back(da / (da - db));
+            }
+        }
+    }
+    std::sort(ts.begin(), ts.end());
+    double const len = std::hypot(bx - ax, by - ay);
+    double const cell = map.cell_size_m * 1000.0;
+    double const t_eps = len > 0.0 && cell > 0.0 ? 1e-9 * cell / len : 1e-9;
+    std::vector<double> unique;
+    for (double const t : ts) {
+        if (t < t_eps || t > 1.0 - t_eps) continue;
+        if (unique.empty() || t - unique.back() > t_eps) unique.push_back(t);
+    }
+    return unique;
+}
+
+/// \brief The plan normal of a vertex inserted at parameter `t` of loop segment `a` -> `b`:
+///   `a`'s normal on a polygon (`flat_edges`, one normal per edge), elsewhere the renormalised
+///   linear blend of the two endpoint normals (`a`'s when the blend vanishes).
+std::array<double, 2> insertedNormal(BoundaryLoopVertex const& a, BoundaryLoopVertex const& b,
+                                     double t, bool flat_edges) {
+    std::array<double, 2> n{a.normal_x, a.normal_y};
+    if (flat_edges) return n;
+    double const lx = a.normal_x + (b.normal_x - a.normal_x) * t;
+    double const ly = a.normal_y + (b.normal_y - a.normal_y) * t;
+    double const len = std::hypot(lx, ly);
+    if (len > 1e-9) n = {lx / len, ly / len};
+    return n;
+}
+
+/// \brief Copies closed `loop` and inserts, on every segment, a vertex at each parameter
+///   `params(ax, ay, bx, by)` returns (sorted, in (0, 1)), its span resolved by pushLoopVertex and
+///   its normal by insertedNormal. Sets `*any_invalid` when an inserted vertex's span is
+///   unresolvable.
+template <typename Params>
+std::vector<BoundaryLoopVertex> insertLoopVertices(GameMap const& map, Region const& r,
+                                                   std::vector<BoundaryLoopVertex> const& loop,
+                                                   Params const& params, bool* any_invalid) {
+    if (loop.size() < 2) return loop;
     bool const flat_edges = r.shape == RegionShape::k_polygon;
     std::vector<BoundaryLoopVertex> out;
     out.reserve(loop.size());
@@ -1382,24 +1458,43 @@ std::vector<BoundaryLoopVertex> resampleLoop(GameMap const& map, Region const& r
         double const ay = a.y_mm.numerical_value_in(mm);
         double const bx = b.x_mm.numerical_value_in(mm);
         double const by = b.y_mm.numerical_value_in(mm);
-        for (double const t : triangleEdgeCrossings(map, layers, ax, ay, bx, by)) {
-            double nx = a.normal_x;
-            double ny = a.normal_y;
-            if (!flat_edges) {
-                double const lx = a.normal_x + (b.normal_x - a.normal_x) * t;
-                double const ly = a.normal_y + (b.normal_y - a.normal_y) * t;
-                double const len = std::hypot(lx, ly);
-                if (len > 1e-9) {
-                    nx = lx / len;
-                    ny = ly / len;
-                }
-            }
-            pushLoopVertex(map, r, ax + (bx - ax) * t, ay + (by - ay) * t, nx, ny, &out,
+        for (double const t : params(ax, ay, bx, by)) {
+            std::array<double, 2> const n = insertedNormal(a, b, t, flat_edges);
+            pushLoopVertex(map, r, ax + (bx - ax) * t, ay + (by - ay) * t, n[0], n[1], &out,
                            any_invalid);
         }
     }
     out.push_back(loop.back());
     return out;
+}
+
+/// \brief Copies closed `loop` and inserts, on every segment, a vertex at each
+///   triangleEdgeCrossings parameter of `r`'s span layers; then, for a k_void k_z_span region, on
+///   every segment of that result a vertex at each spanHeightCrossings parameter of the same
+///   layers and the region's two span heights.
+/// \detail Inserted vertices get their span from pushLoopVertex and their normal from
+///   insertedNormal. A region with no span layers (a k_solid k_z_span one) is returned unchanged.
+///   Sets `*any_invalid` when an inserted vertex's span is unresolvable.
+std::vector<BoundaryLoopVertex> resampleLoop(GameMap const& map, Region const& r,
+                                             std::vector<BoundaryLoopVertex> const& loop,
+                                             bool* any_invalid) {
+    std::vector<std::size_t> const layers = spanLayers(map, r);
+    if (layers.empty()) return loop;
+    std::vector<BoundaryLoopVertex> out = insertLoopVertices(
+        map, r, loop,
+        [&](double ax, double ay, double bx, double by) {
+            return triangleEdgeCrossings(map, layers, ax, ay, bx, by);
+        },
+        any_invalid);
+    if (!isVoidZSpan(r)) return out;
+    double const zlo = std::min(r.z_min_mm, r.z_max_mm);
+    double const zhi = std::max(r.z_min_mm, r.z_max_mm);
+    return insertLoopVertices(
+        map, r, out,
+        [&](double ax, double ay, double bx, double by) {
+            return spanHeightCrossings(map, layers, ax, ay, bx, by, zlo, zhi);
+        },
+        any_invalid);
 }
 
 }  // namespace
