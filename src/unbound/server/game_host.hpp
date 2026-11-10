@@ -29,6 +29,7 @@
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -74,6 +75,9 @@ inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible 
 ///   team yet.
 inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 
+/// \brief A joiner's poll actions closer together than this are dropped.
+inline constexpr std::int64_t k_poll_action_min_interval_ns = 1'000'000'000;
+
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
 ///   plays locally (its own ego is k_ego_agent_id).
 /// \detail It owns the authoritative GameServer and drives the wire protocol (net/messages):
@@ -118,6 +122,16 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 ///     <question>" (the running one's) to a caller while a vote runs, "no vote is running" to a
 ///     voter without one. Names are the ones commandPlayers() lists; the counts are countVote's
 ///     over the eligible voters (commandPlayers() ids without is_bot) after the call or ballot.
+///   - Poll: once per tick(), after the vote verdict, every joiner with an agent id gets
+///     pollStateFor(its id) as one k_poll_state on its reliable stream when it differs from the
+///     last one sent to it, compared with samePollStanding (idle_remaining_ms left out). A joiner
+///     that never got one since its Hello counts as last sent the empty state, so an empty state is
+///     never the first message; a Hello (join or reconnect) resets that memory. A joiner's
+///     k_poll_action runs k_vote_yes / k_vote_no as handleVoteCommand(CastVoteCommand{its id,
+///     yes}) and k_toggle_ready as toggleReady(its id). Two guards drop an action silently (no
+///     line): a vote action equal to the joiner's standing ballot on the running vote, and an
+///     action within k_poll_action_min_interval_ns (host time) of that joiner's last accepted one.
+///     The chat cooldown does not apply. A joiner without an agent id is ignored.
 ///   - Chat backlog: a Hello gets the recent all-scope lines, plus the team lines a joiner that
 ///     already has an id may see (chatVisibleTo). When a joiner's agent id is first assigned (after
 ///     its pending team is applied), it gets the recent k_team lines chatVisibleTo it, oldest
@@ -311,6 +325,25 @@ class GameHost {
     /// \pre Between ticks.
     void forceReady(std::uint64_t agent);
 
+    /// \brief The poll state `agent` sees now (0 = the host's own ego).
+    /// \detail `vote` is set iff voteRunning(): the question, countVote over the eligible voters
+    ///   (commandPlayers() ids without is_bot) saturated at 255 each, `own` the agent's ballot
+    ///   (k_none without one or for an id that is not eligible), `idle_remaining_ms` =
+    ///   k_vote_idle_close_ns minus (host time - the vote's last ballot), floored at 0, in whole
+    ///   ms, host time being the ticks since start x k_physics_tick_ns. `ready` is set iff the
+    ///   match is in warmup and readyTally() is not empty: its rows (counts saturated at 255),
+    ///   isReady(agent), readyCounts(agent). An unknown agent gets the same counts with own =
+    ///   k_none, own_ready = own_counts = false. Otherwise both are absent.
+    [[nodiscard]] PollState pollStateFor(std::uint64_t agent) const;
+
+    /// \brief The host's own ego acts on the poll.
+    /// \detail k_vote_yes / k_vote_no: as its `/y` or `/n` line (ballot, broadcast line, verdict),
+    ///   except that an action equal to its standing ballot does nothing; "no vote is running" is
+    ///   still answered privately when none runs. k_toggle_ready: toggleReady(k_ego_agent_id).
+    ///   Never rate limited.
+    /// \pre Between ticks.
+    void localPollAction(PollAction action);
+
     /// \brief The host's own auto-join, through the same GameServer rule a
     ///   joiner's k_auto_team request uses; returns the team it lands on.
     [[nodiscard]] std::uint8_t requestLocalAutoTeam() {
@@ -472,7 +505,9 @@ class GameHost {
     ///   its id) when that is set; then, when `damageTakenBy(events(), its id, pool_after)` is set,
     ///   that DamageTakenData as one k_damage_taken, both over its reliable stream, with pool_after
     ///   = its agent's post-tick shield + armor (0 when its agent is not in state(), i.e. severity
-    ///   1); no other joiner gets them and neither ever reaches the record feed.
+    ///   1); no other joiner gets them and neither ever reaches the record feed. Then, after the
+    ///   vote verdict, its k_poll_state when its pollStateFor changed (the class's Poll rule);
+    ///   never fed to the record feed.
     /// \detail Fighter spawn: in k_shootout, every k_up_next of the tick's match events calls
     ///   spawnPromoted(subject, true); when it returns false, GameServer::skipFighter(subject). In
     ///   every other mode k_up_next calls spawnPromoted(subject, false).
@@ -693,7 +728,15 @@ class GameHost {
         ReliableStream reliable;
         // This joiner's chat rate state (world/chat_rate.hpp), judged at host time.
         ChatCooldown chat_cooldown;
+        // The last k_poll_state sent since its Hello (empty before the first one).
+        PollState last_poll;
+        // Host time of its last accepted k_poll_action; lives as long as its peer slot.
+        std::optional<std::int64_t> last_poll_action_ns;
     };
+    /// \brief Runs `agent`'s poll action: a vote action equal to its standing ballot on the running
+    ///   vote is dropped (returns false); else the ballot (handleVoteCommand) or toggleReady runs
+    ///   and it returns true.
+    bool applyPollAction(std::uint64_t agent, PollAction action);
 
     /// \brief The private line a refused joiner chat line draws: "chat blocked, wait <n> s", n =
     ///   `wait_ns` rounded up to whole seconds, at least 1.
