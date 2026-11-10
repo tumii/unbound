@@ -596,7 +596,10 @@ cc_library(
     visibility = ["//visibility:public"],
     srcs = ["voice_menu.cpp"],
     hdrs = ["voice_menu.hpp"],
-    deps = ["//unbound/game:voice_line"],
+    deps = [
+        "//unbound/game:poll_state",
+        "//unbound/game:voice_line",
+    ],
 )
 
 cc_test(

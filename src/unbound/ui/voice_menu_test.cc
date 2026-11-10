@@ -17,7 +17,9 @@ constexpr VoiceCall k_vgs{VoiceLineId::k_shazbot, VoiceAudience::k_all, VoicePla
 constexpr VoiceCall k_vvs{VoiceLineId::k_shazbot, VoiceAudience::k_nearby,
                           VoicePlacement::k_positional};
 
-bool isLeaf(VoiceMenuNode const& n) { return n.call.has_value(); }
+bool isLeaf(VoiceMenuNode const& n) { return n.call.has_value() || n.action.has_value(); }
+
+constexpr VoiceMenuAvailability k_all_available{true, true, false};
 
 TEST(VoiceMenuTreeTest, KeepsItsStructuralInvariants) {
     ASSERT_FALSE(k_voice_menu.empty());
@@ -29,6 +31,8 @@ TEST(VoiceMenuTreeTest, KeepsItsStructuralInvariants) {
         VoiceMenuNode const& n = k_voice_menu[i];
         if (isLeaf(n)) {
             EXPECT_EQ(n.child_count, 0) << i;
+            EXPECT_NE(n.call.has_value(), n.action.has_value()) << i;
+            if (!n.call.has_value()) continue;
             for (VoiceCall const& c : leaf_calls) EXPECT_FALSE(c == *n.call) << i;
             leaf_calls.push_back(*n.call);
             continue;
@@ -53,9 +57,12 @@ TEST(StepVoiceMenuTest, EveryChildLetterDescendsOrSays) {
         VoiceMenuNode const& n = k_voice_menu[at];
         if (isLeaf(n)) continue;
         for (std::size_t c = n.first_child; c < std::size_t{n.first_child} + n.child_count; ++c) {
-            VoiceMenuStep const step =
-                stepVoiceMenu(static_cast<VoiceMenuNodeId>(at), k_voice_menu[c].letter);
-            if (isLeaf(k_voice_menu[c])) {
+            VoiceMenuStep const step = stepVoiceMenu(static_cast<VoiceMenuNodeId>(at),
+                                                     k_voice_menu[c].letter, k_all_available);
+            if (k_voice_menu[c].action.has_value()) {
+                ASSERT_TRUE(std::holds_alternative<VoiceMenuAct>(step)) << at << "->" << c;
+                EXPECT_EQ(std::get<VoiceMenuAct>(step).action, *k_voice_menu[c].action);
+            } else if (isLeaf(k_voice_menu[c])) {
                 ASSERT_TRUE(std::holds_alternative<VoiceMenuSay>(step)) << at << "->" << c;
                 EXPECT_EQ(std::get<VoiceMenuSay>(step).call, *k_voice_menu[c].call);
             } else {
@@ -130,7 +137,7 @@ TEST(VoiceMenuPathTest, DocumentedCallsHaveTheirPaths) {
 
 TEST(VoiceMenuPathTest, EveryLeafPathRoundTripsThroughNodeAtAndStep) {
     for (VoiceMenuNode const& n : k_voice_menu) {
-        if (!isLeaf(n)) continue;
+        if (!n.call.has_value()) continue;
         std::optional<std::string> const path = voiceMenuPath(*n.call);
         ASSERT_TRUE(path.has_value());
         ASSERT_GE(path->size(), 2U);
@@ -157,7 +164,7 @@ TEST(VoiceMenuViewTest, RowsAreTheChildrenInOrderAndTitleStartsWithThePath) {
         std::optional<VoiceMenuNodeId> const at = voiceMenuNodeAt(path);
         ASSERT_TRUE(at.has_value()) << path;
         VoiceMenuNode const& n = k_voice_menu[*at];
-        VoiceMenuView const view = voiceMenuView(*at);
+        VoiceMenuView const view = voiceMenuView(*at, k_all_available);
         EXPECT_TRUE(view.title.starts_with(path + " ")) << view.title;
         ASSERT_EQ(view.rows.size(), n.child_count);
         for (std::size_t r = 0; r < view.rows.size(); ++r) {
