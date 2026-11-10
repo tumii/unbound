@@ -288,20 +288,17 @@ void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
                         TelescopeTube const& tube, SDL_FColor body_color, SDL_FColor ring_color,
                         float ring_glow);
 
-/// \brief A stripe of `addStripedTube` has radius `π r` over this (engineering).
-inline constexpr double k_striped_tube_stripe_divisor = 24.0;
-
 /// \brief Draws `path` as a round tube with three glowing stripes. Nothing for fewer than two
 ///   samples.
-/// \detail Body, in `body_color`: per consecutive sample pair `j, j + 1` one frustum
-///   from centre `j` (radius `r_j`) to centre `j + 1` (radius `r_{j+1}`), skipped when shorter
-///   than 1e-6 mm; a sphere of `r_j` at every sample (ends included) closes the joints.
-///   Stripes, in `stripe_color` glowing `stripe_glow`: for `k = 0, 1, 2`, `θ = 2πk / 3`, the
-///   points `tubeMitredPoint(path, j, θ, r_j)`, on the tube's surface and clear of it through
-///   bends, with `ρ_j = π r_j / k_striped_tube_stripe_divisor`, one
-///   `addOrientedStripe` of radius `ρ_j` between consecutive points (`j` the lower sample; no
-///   spheres), skipped when shorter than 1e-6 mm. The body uses `addOrientedFrustumSide`.
-///   Lighting unchanged.
+/// \detail With `L = tubeDetailLevel(entity_renderer.projectedSizePx(path[path.size() /
+///   2].center_mm, path.front().radius_mm))` and `Q = thinnedTubePath(path, tubeDetailStride(L))`:
+///   one `EntityRenderer::addSkinnedTube` through the rings `{Q[j].center_mm,
+///   Q[j].across * r_j, Q[j].normal * r_j}` with body `body_color` and, at `k_near` and `k_mid`,
+///   stripes `stripe_color` glowing `stripe_glow`; at `k_far` the stripe sides take `body_color`
+///   and no glow, so a stripe is switched off once it is narrower than about half a pixel (its
+///   width `2π r k_tube_skin_stripe_sides / k_tube_skin_sides = π r / 6` at a radius below
+///   `k_tube_mid_radius_px`). A sphere of its radius at the first and at the last sample of `Q` in
+///   `body_color` closes the ends. Lighting unchanged.
 void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
                     std::span<TubeSample const> path, SDL_FColor body_color,
                     SDL_FColor stripe_color, float stripe_glow);
