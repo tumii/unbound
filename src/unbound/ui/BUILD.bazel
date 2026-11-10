@@ -612,3 +612,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The poll panel's content (vote tally or ready standing) from the client's poll state; pure.
+cc_library(
+    name = "poll_panel",
+    visibility = ["//visibility:public"],
+    srcs = ["poll_panel.cpp"],
+    hdrs = ["poll_panel.hpp"],
+    deps = [
+        "//src/unbound/world:team_palette",
+        "//unbound/game:poll_state",
+    ],
+)
