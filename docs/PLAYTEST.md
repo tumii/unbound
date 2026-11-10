@@ -1345,7 +1345,7 @@ Build first: `bazel build //...`.
   - From the armory's ground floor a 10 m tunnel mouth in the north wall shows the lit tunnel; walk in: earth ceiling, a groove on the right that swaps to the left halfway through an S; ski the groove (Wrong: a gap you fall through; a seam that stops you at the S or at either end). The groove ends against a 2 m face at both ends (issue 26-10-27-01 (c)).
   - The tunnel opens onto the crater floor: orange ledges spiral up the round shaft wall; climb them to the rim in each suit. Look at the rim from above: its outer edge may look jagged (issue 26-10-27-01 (a)).
   - In 2D (start of the tutorial), walk left from the start: a cave cross-section shows under the ground near the west edge, out of reach (accepted by the developer; say if it looks wrong).
-  - Ski-lock onto the shaft wall or a ledge near the crater floor: does the board sink into the floor (issue 26-10-11-14, layer 0 buried 0.5 m on this map)?
+  - Ski-lock onto the shaft wall or a ledge near the crater floor, in each suit: the lock forms with the board above the crater floor (Wrong: the board sinks into the floor, or no lock forms on the wall low down although the board has room above the floor).
 - P-MAP-28 2D slice ground (`./play` -> the tutorial, 2D phases, default zoom, at 1280x720 and 1920x1080):
   - Stand at the start: the feet touch the drawn ground (Wrong: a gap of about half a metre; Over: the body sunk into the ground).
   - Ski the bowl and land on the house: contact everywhere.
