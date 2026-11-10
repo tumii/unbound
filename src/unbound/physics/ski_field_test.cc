@@ -13,6 +13,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -790,7 +791,8 @@ TEST(SkiLockMinHeightTest, IsTheRadiusTimesTheSineOfTheBoardLean) {
 
 Vec3<double> const k_face_px{-1.0, 0.0, 0.0};  // a face on +x, its normal toward -x
 
-// The documented edge point's height over the layer-0 terrain under it.
+// The documented edge point's height over sampleGround's height under it: the floor of a
+// single-layer map without regions.
 Length expectedClearance(GameMap const& map, Vec3<Length> const& feet, Vec3<double> const& normal,
                          Length radius) {
     Vec3<double> const w = normalized(Vec3<double>{normal.x, normal.y, 0.0});
@@ -870,6 +872,237 @@ TEST(SkiLockBoardClearanceTest, AMapWithoutTerrainIsInfinitelyClear) {
         skiLockBoardClearance(empty, feetMm(0.0, 0.0, 0.0), k_face_px, lightCapsule().radiusMm());
     EXPECT_TRUE(std::isinf(c.numerical_value_in(mm)));
     EXPECT_GT(c, 0.0 * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, OnASingleLayerItIsTheEdgeHeightOverTheTerrainAboveAtAndBelowIt) {
+    GameMap const map = slopeAt(20.0);
+    Length const r = lightCapsule().radiusMm();
+    double const c = std::cos(60.0 * k_deg);
+    double const sn = std::sin(60.0 * k_deg);
+    for (Vec3<double> const& n :
+         {k_face_px, Vec3<double>{1.0, 0.0, 0.0}, normalized(Vec3<double>{0.6, -0.8, 0.0}),
+          Vec3<double>{-0.6 * sn, 0.8 * sn, c}, Vec3<double>{0.8 * sn, 0.6 * sn, -c}}) {
+        for (double const above : {-400.0, 0.0, 600.0}) {
+            Vec3<Length> const at_ground = feetMm(-1200.0, 700.0, 0.0);
+            Length const ground =
+                Length{sampleGround(map, MilliMeterF64{at_ground.x}, MilliMeterF64{at_ground.y})
+                           .height_mm};
+            Vec3<Length> const feet{at_ground.x, at_ground.y, ground + above * mm};
+            EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, n, r),
+                                 expectedClearance(map, feet, n, r), 1e-6 * mm)
+                << above;
+        }
+    }
+}
+
+// --- skiLockBoardClearance on stacked maps ---
+//
+// flatSlabWithShaft: a floor at 0, a slab spanning [3000, 4000] mm, a void shaft of radius
+// 3000 mm round the origin through the slab. A face on +x (normal -x) puts the board's edge point
+// the reach `radius * cos(k_ski_lock_board_lean)` toward -x of the feet.
+constexpr double k_slab_under_mm = 3000.0;
+constexpr double k_slab_top_mm = 4000.0;
+constexpr double k_shaft_radius_mm = 3000.0;
+
+// Feet whose board edge (for a face on +x) lies at plan point (edge_x_mm, 0), at height z_mm.
+Vec3<Length> feetOverEdge(double edge_x_mm, double z_mm, Length radius) {
+    return Vec3<Length>{edge_x_mm * mm + radius * std::cos(k_ski_lock_board_lean), 0.0 * mm,
+                        z_mm * mm};
+}
+
+// The documented result against a floor at `floor_mm`: the edge point's height over it.
+Length clearanceOver(Vec3<Length> const& feet, Length radius, double floor_mm) {
+    return feet.z - skiLockMinHeight(radius) - floor_mm * mm;
+}
+
+constexpr double k_floor_tol_mm = 1e-3;
+
+TEST(SkiLockBoardClearanceTest, OnASlabTheSlabsTopIsTheFloor) {
+    GameMap const map = flatSlabWithShaft();
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Length const r = suitCapsule(t).radiusMm();
+        double const h = skiLockMinHeight(r).numerical_value_in(mm);
+        for (double const extra : {-50.0, 0.0, 300.0}) {
+            Vec3<Length> const feet = feetOverEdge(6000.0, k_slab_top_mm + h + extra, r);
+            EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r),
+                                 clearanceOver(feet, r, k_slab_top_mm), k_floor_tol_mm * mm)
+                << extra;
+        }
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, InTheCaveUnderASlabTheCaveFloorIsTheFloor) {
+    GameMap const map = flatSlabWithShaft();
+    Length const r = lightCapsule().radiusMm();
+    for (double const z : {200.0, 1500.0, k_slab_under_mm - 1.0}) {
+        Vec3<Length> const feet = feetOverEdge(6000.0, z, r);
+        EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r),
+                             clearanceOver(feet, r, 0.0), k_floor_tol_mm * mm)
+            << z;
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, InsideAShaftBelowTheRimTheShaftsFloorIsTheFloor) {
+    GameMap const map = flatSlabWithShaft();
+    Length const r = lightCapsule().radiusMm();
+    for (double const edge_x : {0.0, k_shaft_radius_mm - 1.0}) {
+        for (double const z : {k_slab_under_mm, 3500.0, k_slab_top_mm - 1.0}) {
+            Vec3<Length> const feet = feetOverEdge(edge_x, z, r);
+            EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r),
+                                 clearanceOver(feet, r, 0.0), k_floor_tol_mm * mm)
+                << edge_x << " " << z;
+        }
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, JustOutsideAShaftTheSlabCountsOnlyFromItsUndersideUp) {
+    GameMap const map = flatSlabWithShaft();
+    Length const r = lightCapsule().radiusMm();
+    double const outside = k_shaft_radius_mm + 1.0;
+    for (double const z : {k_slab_under_mm, 3500.0, k_slab_top_mm + 200.0}) {
+        Vec3<Length> const feet = feetOverEdge(outside, z, r);
+        EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r),
+                             clearanceOver(feet, r, k_slab_top_mm), k_floor_tol_mm * mm)
+            << z;
+    }
+    Vec3<Length> const below = feetOverEdge(outside, k_slab_under_mm - 1.0, r);
+    EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, below, k_face_px, r),
+                         clearanceOver(below, r, 0.0), k_floor_tol_mm * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, ARunBeginningOneMillimetreBelowTheFeetIsTheFloorAndOneAboveIsNot) {
+    GameMap const map = flatSlabWithShaft();
+    Length const r = lightCapsule().radiusMm();
+    Vec3<Length> const in_it = feetOverEdge(6000.0, k_slab_under_mm + 1.0, r);
+    Length const counted = skiLockBoardClearance(map, in_it, k_face_px, r);
+    EXPECT_QUANTITY_NEAR(counted, clearanceOver(in_it, r, k_slab_top_mm), k_floor_tol_mm * mm);
+    EXPECT_LT(counted, 0.0 * mm);
+    Vec3<Length> const under_it = feetOverEdge(6000.0, k_slab_under_mm - 1.0, r);
+    EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, under_it, k_face_px, r),
+                         clearanceOver(under_it, r, 0.0), k_floor_tol_mm * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, AColumnSolidAtTheFeetsHeightMeasuresAgainstThatSolidsTop) {
+    // The feet stand in the shaft, the edge reaches into the slab beside it.
+    GameMap const map = flatSlabWithShaft();
+    Length const r = lightCapsule().radiusMm();
+    Vec3<Length> const feet = feetOverEdge(k_shaft_radius_mm + 100.0, 3500.0, r);
+    Length const c = skiLockBoardClearance(map, feet, k_face_px, r);
+    EXPECT_QUANTITY_NEAR(c, clearanceOver(feet, r, k_slab_top_mm), k_floor_tol_mm * mm);
+    EXPECT_LT(c, 0.0 * mm);
+}
+
+// A floor at 0 and one unclosed ceiling (rock above it without end), 16 m square.
+constexpr double k_open_ceiling_mm = 4000.0;
+GameMap floorUnderOpenCeiling() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    for (double const h : {0.0, k_open_ceiling_mm}) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [h](double, double) { return h; }));
+    }
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SkiLockBoardClearanceTest, UnderAnUnclosedCeilingTheCaveFloorIsTheFloor) {
+    GameMap const map = floorUnderOpenCeiling();
+    Length const r = lightCapsule().radiusMm();
+    for (double const z : {500.0, 2000.0}) {
+        Vec3<Length> const feet = feetOverEdge(0.0, z, r);
+        EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r),
+                             clearanceOver(feet, r, 0.0), k_floor_tol_mm * mm)
+            << z;
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, AtOrAboveAnUnclosedCeilingTheHighestTopBelowCounts) {
+    GameMap const map = floorUnderOpenCeiling();
+    Length const r = lightCapsule().radiusMm();
+    for (double const z : {k_open_ceiling_mm, k_open_ceiling_mm + 1500.0}) {
+        Vec3<Length> const feet = feetOverEdge(0.0, z, r);
+        EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r),
+                             clearanceOver(feet, r, 0.0), k_floor_tol_mm * mm)
+            << z;
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, AColumnWithoutABoundedRunAtOrBelowTheFeetIsInfinitelyClear) {
+    // A solid z-span fills the cave round the origin: the column is one run without either bound.
+    GameMap map = floorUnderOpenCeiling();
+    Region fill;
+    fill.shape = RegionShape::k_circle;
+    fill.sign = RegionSign::k_solid;
+    fill.extent = RegionExtent::k_z_span;
+    fill.z_min_mm = -1000.0;
+    fill.z_max_mm = k_open_ceiling_mm + 1000.0;
+    fill.radius_mm = 3000.0;
+    map.regions.push_back(fill);
+    buildRegionIndex(&map);
+    Length const r = lightCapsule().radiusMm();
+    for (double const z : {-500.0, 2000.0, k_open_ceiling_mm + 3000.0}) {
+        Length const c = skiLockBoardClearance(map, feetOverEdge(0.0, z, r), k_face_px, r);
+        EXPECT_TRUE(std::isinf(c.numerical_value_in(mm))) << z;
+        EXPECT_GT(c, 0.0 * mm) << z;
+    }
+}
+
+// A floor at 0 and a pair_bounded slab [3000, 4000] mm present only inside a circular footprint
+// of radius 3000 mm round the origin.
+GameMap boundedSlab() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    for (double const h : {0.0, k_slab_under_mm, k_slab_top_mm}) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [h](double, double) { return h; }));
+    }
+    map.layers[1].pair_bounded = true;
+    Region footprint;
+    footprint.shape = RegionShape::k_circle;
+    footprint.sign = RegionSign::k_solid;
+    footprint.extent = RegionExtent::k_layer_gap;
+    footprint.base_layer = 1;
+    footprint.radius_mm = k_shaft_radius_mm;
+    map.regions.push_back(footprint);
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SkiLockBoardClearanceTest, ABoundedPairIsTheFloorInsideItsFootprintAndLayerZeroOutside) {
+    GameMap const map = boundedSlab();
+    Length const r = lightCapsule().radiusMm();
+    double const z = k_slab_top_mm + skiLockMinHeight(r).numerical_value_in(mm) + 100.0;
+    Vec3<Length> const inside = feetOverEdge(0.0, z, r);
+    EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, inside, k_face_px, r),
+                         clearanceOver(inside, r, k_slab_top_mm), k_floor_tol_mm * mm);
+    Vec3<Length> const outside = feetOverEdge(6000.0, z, r);
+    EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, outside, k_face_px, r),
+                         clearanceOver(outside, r, 0.0), k_floor_tol_mm * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, OnAStackedMapStructuresDoNotChangeItAndItIsRepeatable) {
+    GameMap const plain = flatSlabWithShaft();
+    GameMap walled = flatSlabWithShaft();
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 5000.0;
+    box.center_z_mm = 4500.0;
+    box.half_x_mm = 2000.0;
+    box.half_y_mm = 2000.0;
+    box.half_z_mm = 4500.0;
+    walled.structures.push_back(box);
+    Length const r = lightCapsule().radiusMm();
+    for (double const z : {1000.0, 3500.0, 4600.0}) {
+        Vec3<Length> const feet = feetOverEdge(5000.0, z, r);
+        Length const c = skiLockBoardClearance(plain, feet, k_face_px, r);
+        EXPECT_QUANTITY_EQ(skiLockBoardClearance(walled, feet, k_face_px, r), c) << z;
+        EXPECT_QUANTITY_EQ(skiLockBoardClearance(plain, feet, k_face_px, r), c) << z;
+    }
 }
 
 // --- the steered lock line ---
