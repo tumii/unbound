@@ -17,6 +17,7 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"

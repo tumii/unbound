@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
