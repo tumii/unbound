@@ -131,7 +131,8 @@ struct HudElement {
     /// \brief `keymap` only: which cap layout to draw (default k_free).
     HudKeySet keyset = HudKeySet::k_free;
     /// \brief `minimap` only: metres of world shown across the element's WIDTH, centred on the
-    ///   viewer; 0 (default) = the whole map letterboxed into the element.
+    ///   viewer; 0 (default) = the whole map, drawn in the element rect shrunk to the map's aspect
+    ///   (render/minimap_layout.hpp's minimapDrawRect).
     float range_m = 0.0f;
     /// \brief `minimap` only: draw the height-shaded terrain under the symbols (default true).
     bool terrain = true;
