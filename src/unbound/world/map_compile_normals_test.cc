@@ -182,8 +182,9 @@ bool hasBoundedPair(GameMap const& map) {
 }
 
 // bakeMap's Doxygen, rule by rule. `plain_only` forces the first paragraph alone.
+// `all_footprints` makes a pair layer test every bounded pair's footprints (the wrong reading).
 Vec3 expectedNormal(GameMap const& map, std::size_t layer, std::uint32_t ix, std::uint32_t iy,
-                    bool plain_only = false) {
+                    bool plain_only = false, bool all_footprints = false) {
     MapLayer const& l = map.layers[layer];
     double const cell = map.cell_size_m * 1000.0;
     double const h = heightMm(map, layer, ix, iy);
@@ -216,7 +217,8 @@ Vec3 expectedNormal(GameMap const& map, std::size_t layer, std::uint32_t ix, std
             if (!isBoundedPairFootprint(map, r)) {
                 continue;
             }
-            if (ceiling >= 0 && r.base_layer != static_cast<std::uint32_t>(ceiling)) {
+            if (!all_footprints && ceiling >= 0 &&
+                r.base_layer != static_cast<std::uint32_t>(ceiling)) {
                 continue;
             }
             if (pointInOrOnPlanShape(map, planShapeOf(r), x, y)) {
@@ -578,20 +580,64 @@ TEST(MapCompileNormals, OffLatticeRectangleOverADropFollowsTheRule) {
 
 // --- two stacked bounded pairs ------------------------------------------------------
 
-TEST(MapCompileNormals, TwoStackedPairsEachUseTheirOwnFootprintsOthersUseAll) {
+Vec3 normalDiff(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+bool differs(Vec3 a, Vec3 b) {
+    Vec3 const d = normalDiff(a, b);
+    return std::abs(d.x) + std::abs(d.y) + std::abs(d.z) > 1e-3;
+}
+
+// Pair 1: the tunnel rectangle (east border x = 4 m). Pair 3: a circle of 1 m at (6 m, 1 m), its
+// west edge at x = 5 m, so the two footprints lie side by side one cell apart.
+ManifestSpec twoPairSpec() {
     ManifestSpec spec = specWithLayers(5);
     spec.layers[1].bounded = true;
     spec.layers[3].bounded = true;
-    addRectangle(&spec, -7000.0, -6000.0, -1000.0, 0.0, 1);
-    addCircle(&spec, 3500.0, 3500.0, 3200.0, 3);
-    GameMap const map = bakeMap(spec, genericImages(5));
-    EXPECT_GT(expectEveryNormalFollowsTheRule(map), 0);
+    addRectangle(&spec, k_x0, k_y0, k_x1, k_y1, 1);
+    addCircle(&spec, 6000.0, 1000.0, 1000.0, 3);
+    return spec;
+}
 
-    // Pair 1's ceiling on the circle's west edge ignores pair 3's footprint: the plain rule there.
-    std::uint32_t const ix = idx(3500.0 - 3000.0);
-    std::uint32_t const iy = idx(3500.0);
-    Vec3 const plain1 = expectedNormal(map, 1, ix, iy, true);
-    expectNormal(bakedNormal(map, 1, ix, iy), plain1, "pair 1 ignores pair 3's footprint");
+TEST(MapCompileNormals, TwoStackedPairsEverySampleFollowsTheRule) {
+    EXPECT_GT(expectEveryNormalFollowsTheRule(bakeMap(twoPairSpec(), genericImages(5))), 0);
+}
+
+// At (5 m, 1 m) the +x half-cell point lies in pair 3's circle and outside pair 1's rectangle.
+TEST(MapCompileNormals, TwoStackedPairsPairOneIgnoresPairThreesFootprintTheGroundDoesNot) {
+    GameMap const map = bakeMap(twoPairSpec(), genericImages(5));
+    std::uint32_t const ix = idx(5000.0);
+    std::uint32_t const iy = idx(1000.0);
+    ASSERT_TRUE(pairSampleInUse(map, 1, ix, iy));
+    double const c = k_cell_mm;
+    for (std::size_t layer : {1u, 2u}) {
+        // Own footprints only: no border along x here (neighbours the pair leaves unused aside).
+        Vec3 const want = expectedNormal(map, layer, ix, iy);
+        expectNormal(bakedNormal(map, layer, ix, iy), want, at(layer, ix, iy));
+        EXPECT_TRUE(differs(want, expectedNormal(map, layer, ix, iy, false, true)))
+            << "fixture does not separate own from all footprints, " << at(layer, ix, iy);
+    }
+    // The ground counts pair 3's circle: the inside (+x) neighbour is dropped.
+    auto const g = [&](std::uint32_t jx) { return heightMm(map, 0, jx, iy); };
+    Vec3 const ground =
+        normalFromSlopes((g(ix) - g(ix - 1)) / c,
+                         (heightMm(map, 0, ix, iy + 1) - heightMm(map, 0, ix, iy - 1)) / (2 * c));
+    expectNormal(bakedNormal(map, 0, ix, iy), ground, "ground");
+    EXPECT_TRUE(differs(ground, expectedNormal(map, 0, ix, iy, true)));
+}
+
+// At (4 m, 1 m), on pair 1's east border, the -x half-cell point lies in pair 1's rectangle and
+// outside pair 3's circle.
+TEST(MapCompileNormals, TwoStackedPairsPairThreeIgnoresPairOnesFootprint) {
+    GameMap const map = bakeMap(twoPairSpec(), genericImages(5));
+    std::uint32_t const ix = idx(4000.0);
+    std::uint32_t const iy = idx(1000.0);
+    ASSERT_TRUE(pairSampleInUse(map, 3, ix, iy));
+    for (std::size_t layer : {3u, 4u}) {
+        // Own footprints only: no border along x here (neighbours the pair leaves unused aside).
+        Vec3 const want = expectedNormal(map, layer, ix, iy);
+        expectNormal(bakedNormal(map, layer, ix, iy), want, at(layer, ix, iy));
+        EXPECT_TRUE(differs(want, expectedNormal(map, layer, ix, iy, false, true)))
+            << "fixture does not separate own from all footprints, " << at(layer, ix, iy);
+    }
 }
 
 // --- unused samples -------------------------------------------------------------------
@@ -701,6 +747,16 @@ TEST(MapCompileNormals, SampleGroundOnAndBesideTheBorderLeansLikeTheOutsidePlane
     for (double x : {k_x0, k_x0 - k_cell_mm / 2.0, k_x1, k_x1 + k_cell_mm / 2.0}) {
         GroundSample const g = sampleGround(map, x * mm, y * mm);
         EXPECT_LT(angleDeg({g.normal_x, g.normal_y, g.normal_z}, plane), 3.0) << x;
+    }
+    // The plain rule alone leans far from the plane there: the fixture exercises the border.
+    std::uint32_t const iy = idx(y);
+    for (auto const [border, outer] :
+         {std::array<std::uint32_t, 2>{idx(k_x0), idx(k_x0) - 1}, {idx(k_x1), idx(k_x1) + 1}}) {
+        Vec3 const on = expectedNormal(map, 0, border, iy, true);
+        Vec3 const out = expectedNormal(map, 0, outer, iy, true);
+        EXPECT_GT(angleDeg(on, plane), 10.0) << "on " << border;
+        Vec3 const half{(on.x + out.x) / 2, (on.y + out.y) / 2, (on.z + out.z) / 2};
+        EXPECT_GT(angleDeg(half, plane), 3.0) << "half a cell out of " << border;
     }
 }
 
