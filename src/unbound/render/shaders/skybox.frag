@@ -2,8 +2,8 @@
 
 // Skybox fragment shader: one samplerCube lookup along the interpolated cube
 // direction, then the map's sun blended over it as a round disc where that
-// direction lies within the sun's angular radius. The cube texture's six faces are pre-arranged by SkyboxRenderer
-// (see its header comment) so the hardware's own cube-face/uv selection
+// direction lies within the sun's angular radius. The cube texture's six faces
+// are pre-arranged by SkyboxRenderer (see its header comment) so the hardware's own cube-face/uv selection
 // reproduces exactly what map_compile_lib's bakeSkybox baked -- no per-fragment
 // axis juggling needed here.
 //
@@ -17,7 +17,8 @@ layout(set = 2, binding = 0) uniform samplerCube skybox_sampler;
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 sun_dir_sin_radius;  // xyz: unit direction to the sun, world axes; w: sin of its angular radius
+    // xyz: unit direction to the sun, world axes; w: sin of its angular radius
+    vec4 sun_dir_sin_radius;
     vec4 sun_color;           // rgb; a: 1 with a sun, 0 without
 } u;
 
