@@ -870,3 +870,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "map_compile_normals_test",
+    srcs = ["map_compile_normals_test.cc"],
+    deps = [
+        ":layer_pair",
+        ":map_compile_lib",
+        ":world",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
