@@ -209,6 +209,16 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# The checked-in carve_slope outputs are what gen_carve_slope.py writes, byte for byte.
+py_test(
+    name = "carve_slope_gen_check_test",
+    srcs = ["carve_slope_source/gen_carve_slope.py"],
+    args = ["--check"],
+    data = glob(["carve_slope_source/carve_slope*"]),
+    legacy_create_init = False,
+    main = "carve_slope_source/gen_carve_slope.py",
+)
+
 # "pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
 # corners, and a straight with bowl ends. See maps/pipe_park_source/gen_pipe_park.py.
 genrule(
@@ -401,6 +411,7 @@ filegroup(
     name = "all",
     srcs = [
         ":arx_novena_ta.fpsmap",
+        ":carve_slope.fpsmap",
         ":cave.fpsmap",
         ":cave_stress.fpsmap",
         ":dangerous_crossing_t1.fpsmap",
@@ -410,7 +421,6 @@ filegroup(
         ":drydock_ta.fpsmap",
         ":katabatic_t2.fpsmap",
         ":katabatic_ta.fpsmap",
-        ":carve_slope.fpsmap",
         ":pipe_park.fpsmap",
         ":rabbit_hole.fpsmap",
         ":raindance_t1.fpsmap",
