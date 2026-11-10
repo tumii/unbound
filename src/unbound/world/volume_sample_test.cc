@@ -2227,6 +2227,71 @@ TEST(OpenVoidSweep, AlongABoundaryWithRockOnlyNearTheEndIsHit) {
     }
 }
 
+// The pit's rock face outside is [-1000, 0] (the floor within the void's span). A zero-height
+// cylinder at z is held exactly when -1000 <= z < 0.
+TEST(OpenVoidNearest, ZeroHeightCylinderIsHeldExactlyWithinTheFaceHalfOpen) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        for (auto const [z, held] : {std::pair{-1000.0, true}, std::pair{-500.0, true},
+                                     std::pair{0.0, false}, std::pair{500.0, false}}) {
+            EXPECT_EQ(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, z, z), id).size(),
+                      held ? 1u : 0u)
+                << label(c) << " z " << z;
+        }
+    }
+}
+
+TEST(OpenVoidSweep, ZeroHeightCylinderIsHitExactlyWithinTheFaceHalfOpen) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        for (auto const [z, held] : {std::pair{-1000.0, true}, std::pair{-500.0, true},
+                                     std::pair{0.0, false}, std::pair{500.0, false}}) {
+            EXPECT_EQ(
+                sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, z, z), 3000.0 * mm, 0.0 * mm)
+                    .hit,
+                held)
+                << label(c) << " z " << z;
+        }
+    }
+}
+
+// A 1 mm tall cylinder: held by the face [-1000, 0] when wholly below its top, not when wholly
+// above it.
+TEST(OpenVoidNearest, CylinderShorterThanTwoMillimetresIsHeldBelowTheFaceTopOnly) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        EXPECT_EQ(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, -1.5, -0.5), id).size(), 1u)
+            << label(c);
+        EXPECT_TRUE(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, 0.5, 1.5), id).empty())
+            << label(c);
+        EXPECT_TRUE(
+            sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, -1.5, -0.5), 3000.0 * mm, 0.0 * mm)
+                .hit)
+            << label(c);
+        EXPECT_FALSE(
+            sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, 0.5, 1.5), 3000.0 * mm, 0.0 * mm)
+                .hit)
+            << label(c);
+    }
+}
+
+// Once in play (rock near the end), the sweep stops at its first crossing of the boundary even
+// though no rock stands outside there: the disc (radius 400) reaches y = 2000 when its centre
+// reaches y = 1600, half way along a sweep from y 1500 to 1700, at x = 250 in the carved part.
+TEST(OpenVoidSweep, InPlayItStopsAtTheFirstCrossingWithoutRockThere) {
+    GameMap map = flatFloorMapForPolygon();
+    addVoid(&map, RegionShape::k_polygon, RegionExtent::k_z_span, -1000.0, 20000.0);
+    addBox(&map, RegionSign::k_void, -3000.0, 1990.0, 1000.0, 3000.0, -2000.0, 20000.0);
+    buildRegionIndex(&map);
+    BoundarySweep const s = sweepBoundaries(map, cylinderAt(-1000.0, 1500.0, 400.0, -900.0, 800.0),
+                                            1500.0 * mm, 1700.0 * mm);
+    ASSERT_TRUE(s.hit);
+    EXPECT_NEAR(s.travel, 0.5, 1e-6);
+}
+
 // Unchanged classes: k_solid regions of either extent still block a body arriving from outside
 // in open air, and a k_layer_gap shaft still holds a body inside it.
 TEST(OpenVoidUnchanged, SolidZSpanAndLayerOffsetRegionsStillBlockInOpenAir) {
