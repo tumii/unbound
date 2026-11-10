@@ -1307,10 +1307,11 @@ std::array<std::string, 64> defaultHudLines() {
     announce.font_px = 20.0f;
     lines[next++] = serializeHudElement(announce);
 
-    // The kill/join/flag event feed fills the top-right corner.
+    // The kill/join/flag event feed fills the top-right corner, at the HUD caption size.
     HudElement eventlog;
     place(eventlog, HudElementType::k_eventlog, "eventlog", HudAnchor::k_top_right, -8.0f, 8.0f,
           396.0f, 208.0f);
+    eventlog.font_px = k_hud_row_caption_font_px;
     lines[next++] = serializeHudElement(eventlog);
 
     HudElement voice_menu;
