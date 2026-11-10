@@ -128,6 +128,7 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/angle.hpp"
