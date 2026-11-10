@@ -75,10 +75,8 @@ inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
 /// \brief True for a ceiling layer (odd index): its chunks are drawn with their upper side
 ///   culled, so a ceiling is rasterised only when seen from below.
 /// \detail A ceiling is the underside of a slab; the space directly above it is that slab, so its
-///   upper side is never a visible surface. Where a ceiling meets the ground layer above it
-///   exactly (a footprint border where the layers meet, a triangle on which they coincide) the
-///   two have the same depth, and without the cull the ceiling, drawn first, would show through
-///   from above. Pure predicate for which chunks draw through the ceiling pipeline; gtest-able
+///   upper side is never a visible surface, and it is culled: the ceiling pipeline does not
+///   rasterise it. Pure predicate for which chunks draw through the ceiling pipeline; gtest-able
 ///   without a GPU device.
 [[nodiscard]] constexpr bool cullsUpperSide(std::size_t layer) { return layer % 2 == 1; }
 
