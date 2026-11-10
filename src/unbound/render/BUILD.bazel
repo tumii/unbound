@@ -2269,6 +2269,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_3D"],
     visibility = ["//visibility:public"],
     deps = [
+        ":agent_cull",
         ":anatomy_mesh",
         ":api",
         ":arm_mesh",
@@ -2314,6 +2315,7 @@ cc_library(
         ":terrain_renderer",
         ":ui_scale",
         ":view_cameras",
+        ":view_cull",
         ":view_tuning",
         ":visuals",
         "//src/unbound/animation:body_motion",
@@ -2936,6 +2938,17 @@ cc_library(
     ],
 )
 
+# Whole-agent view cull: the reach bound around an agent's capsule centre and the outside test.
+cc_library(
+    name = "agent_cull",
+    hdrs = ["agent_cull.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":view_cull",
+    ],
+)
+
 cc_test(
     name = "look_at_test",
     srcs = ["look_at_test.cc"],
@@ -3468,6 +3481,22 @@ cc_test(
         ":camera3d",
         ":entity_vertex",
         ":view_cull",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# agentOutsideView against sphereOutside and the camera's own planes.
+cc_test(
+    name = "agent_cull_test",
+    srcs = ["agent_cull_test.cc"],
+    deps = [
+        ":agent_cull",
+        ":camera3d",
+        ":view_cull",
+        "//unbound/common:units",
+        "//unbound/modelling:speed_lance",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
