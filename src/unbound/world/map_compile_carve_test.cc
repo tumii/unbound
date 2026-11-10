@@ -186,15 +186,14 @@ std::vector<RegionPoint> expectedCorners(double cx, double cy, double yaw, doubl
 
 // Each expected corner is a vertex of the polygon (as a set; the vertex order is not asserted).
 void expectPolygonCorners(GameMap const& map, Region const& r,
-                          std::vector<RegionPoint> const& expected) {
+                          std::vector<RegionPoint> const& expected, double tol = k_eps) {
     ASSERT_EQ(r.shape, RegionShape::k_polygon);
     std::vector<RegionPoint> const points = polygonOf(map, r);
     ASSERT_EQ(points.size(), expected.size());
     for (RegionPoint const& e : expected) {
         bool found = false;
         for (RegionPoint const& p : points) {
-            found =
-                found || (std::abs(p.x_mm - e.x_mm) < k_eps && std::abs(p.y_mm - e.y_mm) < k_eps);
+            found = found || (std::abs(p.x_mm - e.x_mm) < tol && std::abs(p.y_mm - e.y_mm) < tol);
         }
         EXPECT_TRUE(found) << "corner (" << e.x_mm << ", " << e.y_mm << ") missing";
     }
@@ -472,6 +471,170 @@ TEST(MapCompileCarveBake, InsetAtTheRadiusFailsForFrustumAndSphere) {
         EXPECT_PRED2(containsText, errorOf([&] { (void)bakeQuiet(spec, {flatImage(0)}); }),
                      "structure.carve_inset_mm leaves no footprint");
     }
+}
+
+// --- bakeMap: frustum, tapered box and sphere over sloped terrain ------------
+//
+// The slope: sample column ix has height 100 * ix mm, so x = -10 m + ix m stands at 0.1 x + 1 m.
+// A bottom outline spanning x in [-1.5 m, 1.5 m] touches the cells of columns 8 to 12, whose
+// samples run from 800 to 1200 mm: [lo, hi] = [800, 1200] before the clamp.
+
+constexpr double k_slope_eps = 0.05;  // mm; the footprint follows float layer heights
+
+LayerImage slopeImage() {
+    std::vector<std::uint16_t> samples(k_grid * k_grid);
+    for (std::uint32_t iy = 0; iy < k_grid; ++iy) {
+        for (std::uint32_t ix = 0; ix < k_grid; ++ix) {
+            samples[iy * k_grid + ix] = static_cast<std::uint16_t>(100 * ix);
+        }
+    }
+    return makeImage(k_grid, k_grid, samples);
+}
+
+StructurePrimitive frustumSpan(double bottom_z, double top_z, double r_bottom, double r_top) {
+    StructurePrimitive s = frustum(0, 0, 0.5 * (bottom_z + top_z));
+    s.half_z_mm = 0.5 * (top_z - bottom_z);
+    s.radius_mm = r_bottom;
+    s.top_radius_mm = r_top;
+    return s;
+}
+
+double frustumRadiusAt(double z, double bottom_z, double top_z, double r_bottom, double r_top) {
+    return r_bottom + (z - bottom_z) / (top_z - bottom_z) * (r_top - r_bottom);
+}
+
+double carveRadius(StructurePrimitive const& s, StructurePlacement const& p, LayerImage image) {
+    ManifestSpec spec = specWithLayers(1);
+    addStructure(&spec, s, p);
+    GameMap const map = bakeQuiet(spec, {std::move(image)});
+    EXPECT_EQ(map.regions.size(), 1u);
+    EXPECT_EQ(map.regions.at(0).shape, RegionShape::k_circle);
+    EXPECT_NEAR(map.regions.at(0).center_x_mm, s.center_x_mm, k_eps);
+    EXPECT_NEAR(map.regions.at(0).center_y_mm, s.center_y_mm, k_eps);
+    return map.regions.at(0).radius_mm;
+}
+
+TEST(MapCompileCarveSlope, NarrowingFrustumCarvesItsRadiusAtTheHighestTerrain) {
+    // Spanning z 700..1900, both terrain extremes inside: r(hi) is the smaller.
+    double const expected = frustumRadiusAt(1200, 700, 1900, 1500, 800);
+    EXPECT_NEAR(carveRadius(frustumSpan(700, 1900, 1500, 800), carve(), slopeImage()), expected,
+                k_slope_eps);
+    EXPECT_NEAR(carveRadius(frustumSpan(700, 1900, 1500, 800), carve(0.0, 100.0), slopeImage()),
+                expected - 100.0, k_slope_eps);
+}
+
+TEST(MapCompileCarveSlope, WideningFrustumCarvesItsRadiusAtTheLowestTerrain) {
+    // The bottom circle of radius 800 spans x in [-0.8 m, 0.8 m]: columns 9..11, lo = 900.
+    double const expected = frustumRadiusAt(900, 700, 1900, 800, 1500);
+    EXPECT_NEAR(carveRadius(frustumSpan(700, 1900, 800, 1500), carve(), slopeImage()), expected,
+                k_slope_eps);
+}
+
+TEST(MapCompileCarveSlope, TerrainRangeIsClampedToTheFrustumsZRange) {
+    // Bottom above lo: lo clamps to the bottom.
+    EXPECT_NEAR(carveRadius(frustumSpan(1000, 2200, 1500, 800), carve(), slopeImage()),
+                frustumRadiusAt(1200, 1000, 2200, 1500, 800), k_slope_eps);
+    // Widening frustum whose bottom is above lo: the clamped lo is the bottom, radius r_bottom.
+    EXPECT_NEAR(carveRadius(frustumSpan(1000, 2200, 800, 1500), carve(), slopeImage()), 800.0,
+                k_slope_eps);
+    // Top below hi: hi clamps to the top, giving the top radius.
+    EXPECT_NEAR(carveRadius(frustumSpan(0, 1000, 1500, 800), carve(), slopeImage()), 800.0,
+                k_slope_eps);
+}
+
+// Only samples of cells the bottom outline's bounding rectangle touches count: a spike at the
+// rectangle's corner sample narrows the carve, one a column farther out does not.
+TEST(MapCompileCarveSlope, SamplesOfEveryCellTheBoundingRectangleTouchesCount) {
+    StructurePrimitive const s = frustumSpan(0, 1200, 1500, 800);  // x, y in [-1.5 m, 1.5 m]
+    LayerImage inside = flatImage(0);
+    inside.samples[12 * k_grid + 12] = 1000;  // sample (2 m, 2 m): corner of cell (11, 11)
+    LayerImage outside = flatImage(0);
+    outside.samples[10 * k_grid + 13] = 1000;  // sample (3 m, 0): no touched cell holds it
+    EXPECT_NEAR(carveRadius(s, carve(), inside), frustumRadiusAt(1000, 0, 1200, 1500, 800),
+                k_slope_eps);
+    EXPECT_NEAR(carveRadius(s, carve(), outside), 1500.0, k_slope_eps);
+}
+
+TEST(MapCompileCarveSlope, SphereCarvesItsNarrowerCrossSectionOverTheTerrain) {
+    // Centre z 900, radius 1200: the bounding rectangle touches columns 8..12 (800..1200 mm);
+    // hi is 300 from the centre, lo 100, so hi's cross-section is the smaller.
+    StructurePrimitive const s = sphere(0, 0, 900);
+    double const expected = std::sqrt(1200.0 * 1200.0 - 300.0 * 300.0);
+    EXPECT_NEAR(carveRadius(s, carve(), slopeImage()), expected, k_slope_eps);
+    EXPECT_NEAR(carveRadius(s, carve(0.0, 200.0), slopeImage()), expected - 200.0, k_slope_eps);
+}
+
+TEST(MapCompileCarveSlope, SphereBuriedUnderTheTerrainLeavesNoFootprint) {
+    // Terrain at 1500 is above the sphere's top (1200): both bounds clamp to the top, radius 0.
+    ManifestSpec spec = specWithLayers(1);
+    addStructure(&spec, sphere(0, 0, 0), carve());
+    EXPECT_PRED2(containsText, errorOf([&] { (void)bakeQuiet(spec, {flatImage(1500)}); }),
+                 "structure.carve_inset_mm leaves no footprint");
+}
+
+TEST(MapCompileCarveSlope, FrustumInsetAtTheNarrowerRadiusFails) {
+    double const r = frustumRadiusAt(1200, 700, 1900, 1500, 800);
+    EXPECT_NEAR(
+        carveRadius(frustumSpan(700, 1900, 1500, 800), carve(0.0, std::floor(r)), slopeImage()),
+        r - std::floor(r), k_slope_eps);
+    ManifestSpec spec = specWithLayers(1);
+    addStructure(&spec, frustumSpan(700, 1900, 1500, 800), carve(0.0, std::ceil(r)));
+    EXPECT_PRED2(containsText, errorOf([&] { (void)bakeQuiet(spec, {slopeImage()}); }),
+                 "structure.carve_inset_mm leaves no footprint");
+}
+
+// A tapered box from z 800 to 1800 (half extents 2000 x 1000 x 500, top insets +x 400, -x 300,
+// +y 200, -y 100) over terrain 800..1200: t(lo) = 0, t(hi) = 0.4, so each side moves in by
+// 0.4 times its top inset.
+StructurePrimitive taperedOnSlope() {
+    StructurePrimitive s = box(0, 0, 1300);
+    s.top_inset_pos_x_mm = 400.0;
+    s.top_inset_neg_x_mm = 300.0;
+    s.top_inset_pos_y_mm = 200.0;
+    s.top_inset_neg_y_mm = 100.0;
+    return s;
+}
+
+std::vector<RegionPoint> sides(double pos_x, double neg_x, double pos_y, double neg_y) {
+    return {{pos_x, pos_y}, {-neg_x, pos_y}, {-neg_x, -neg_y}, {pos_x, -neg_y}};
+}
+
+TEST(MapCompileCarveSlope, TaperedBoxCarvesItsCrossSectionAtTheHighestTerrain) {
+    for (double inset : {0.0, 50.0}) {
+        ManifestSpec spec = specWithLayers(1);
+        addStructure(&spec, taperedOnSlope(), carve(0.0, inset));
+        GameMap const map = bakeQuiet(spec, {slopeImage()});
+        ASSERT_EQ(map.regions.size(), 1u);
+        expectPolygonCorners(
+            map, map.regions[0],
+            sides(2000 - 160 - inset, 2000 - 120 - inset, 1000 - 80 - inset, 1000 - 40 - inset),
+            k_slope_eps);
+    }
+}
+
+TEST(MapCompileCarveSlope, OverhangingTaperedBoxCarvesItsBottomRectangle) {
+    // Negative top insets widen upward: the narrower section is at the bottom (t(lo) = 0).
+    StructurePrimitive s = taperedOnSlope();
+    s.top_inset_pos_x_mm = -400.0;
+    s.top_inset_neg_x_mm = -300.0;
+    s.top_inset_pos_y_mm = -200.0;
+    s.top_inset_neg_y_mm = -100.0;
+    ManifestSpec spec = specWithLayers(1);
+    addStructure(&spec, s, carve());
+    GameMap const map = bakeQuiet(spec, {slopeImage()});
+    ASSERT_EQ(map.regions.size(), 1u);
+    expectPolygonCorners(map, map.regions[0], sides(2000, 2000, 1000, 1000), k_slope_eps);
+}
+
+TEST(MapCompileCarveSlope, TaperedBoxInsetLeavingNoWidthFails) {
+    // Along y the sides sit at +920 and -960: an inset of 930 leaves 20 mm, 950 leaves -20 mm.
+    ManifestSpec ok = specWithLayers(1);
+    addStructure(&ok, taperedOnSlope(), carve(0.0, 930.0));
+    EXPECT_EQ(bakeQuiet(ok, {slopeImage()}).regions.size(), 1u);
+    ManifestSpec bad = specWithLayers(1);
+    addStructure(&bad, taperedOnSlope(), carve(0.0, 950.0));
+    EXPECT_PRED2(containsText, errorOf([&] { (void)bakeQuiet(bad, {slopeImage()}); }),
+                 "structure.carve_inset_mm leaves no footprint");
 }
 
 // --- bakeMap: z range --------------------------------------------------------
