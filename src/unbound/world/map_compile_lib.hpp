@@ -400,6 +400,10 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   through this function.
 [[nodiscard]] double orientedAzimuthRad(double azimuth_rad, bool flip_x, int quarter_turns);
 
+/// \brief Height in millimetres by which a carve region's top lies above the map's highest
+///   layer sample.
+inline constexpr double k_carve_sky_margin_mm = 1000.0;
+
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (finite at every sample of every layer), bakes normals, validates
 /// layer dimensions and order, and copies the flat structure list (absolute z).
@@ -500,6 +504,29 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// `topSurfaceHeight` at its (x, y): for a structure on the map with its authored regions and
 /// without any carve region, for an objective on the finished map (carve regions included). In a
 /// column with one layer and no region this is layer 0's height, bit for bit.
+/// Carve regions. For every structure whose placement has `carve_terrain`, in authored order,
+/// one region is appended to `map.regions` after all authored regions and their mirror copies,
+/// followed by its own mirror copies when the structure's `mirror` is true (the same copies, in
+/// the same order, as an authored region gets). The region is k_void, k_z_span, base_layer 0,
+/// unstyled, with
+/// - footprint: box or wedge: the k_polygon of the four corners (+hx, +hy), (-hx, +hy), (-hx,
+///   -hy), (+hx, -hy) of the yaw-local frame rotated by yaw about the centre (world = centre +
+///   (lx cos yaw - ly sin yaw, lx sin yaw + ly cos yaw)), hx = half_x_mm - carve_inset_mm, hy =
+///   half_y_mm - carve_inset_mm (a tapered or cut box: its uncut bottom rectangle); frustum: the
+///   k_circle of radius radius_mm - carve_inset_mm about the centre; sphere: likewise with its
+///   radius; frustum and sphere ignore yaw;
+/// - z_min_mm: the structure's lowest z (centre z - half_z_mm, a sphere's centre z - radius_mm,
+///   after ground_relative) + carve_bottom_mm;
+/// - z_max_mm: the highest finite height of any layer sample of the map (MapLayer::heights_m
+///   times 1000), + k_carve_sky_margin_mm.
+/// A reduced half extent or radius <= 0 fails `structure.carve_inset_mm leaves no footprint`;
+/// z_min_mm >= z_max_mm fails `bake: structure <i> carves nothing: its carve bottom lies above
+/// the terrain` (<i> the authored index); a carving arc or bend fails `structure.carve_terrain:
+/// not supported for an arc or bend`. Carve regions pass the same validation as authored ones
+/// (validateRegions runs again when any was added; its warnings may repeat), and the region index
+/// covers them. A cut box emits one carve for the host, none per piece. A ground_relative
+/// structure is placed before any carve exists, so it stands on the uncut surface. Like every
+/// region, carves go through transformMapOrientation. exportMap writes a carve as a plain region.
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
