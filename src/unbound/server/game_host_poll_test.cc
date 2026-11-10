@@ -589,7 +589,7 @@ TEST(GameHostLocalPollActionTest, ToggleReadyTogglesTheHostsReady) {
     EXPECT_FALSE(isReady(p.rig.host.match(), k_ego_agent_id));
 }
 
-// --- round 2: closures and transitions ---------------------------------------------------------
+// --- transitions and header closures ------------------------------------------------------------
 
 TEST(GameHostPollActionTest, ToggleReadyOutsideWarmupIsRefusedPrivatelyLikeSlashReady) {
     PollRig p;
