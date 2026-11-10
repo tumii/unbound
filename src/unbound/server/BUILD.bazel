@@ -396,6 +396,7 @@ cc_test(
         ":game_server",
         "//src/unbound/session:sound_feed",
         "//src/unbound/audio:sound_types",
+        "//src/unbound/render:feed_glyph",
         "//src/unbound/render:speed_unit",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:event_log",

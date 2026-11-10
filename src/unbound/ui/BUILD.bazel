@@ -373,6 +373,8 @@ cc_test(
     deps = [
         "//unbound/common:weapon",
         ":event_log",
+        "//src/unbound/render:feed_glyph",
+        "//src/unbound/world:team_palette",
         "//src/unbound/render:speed_unit",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
@@ -425,6 +427,7 @@ cc_test(
         ":scoreboard_layout",
         ":session_derivations",
         "//src/unbound/render:api",
+        "//src/unbound/render:feed_glyph",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
