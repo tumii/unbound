@@ -20,6 +20,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/spawn_zone.hpp"

@@ -8,7 +8,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/world/volume_sample.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/game_mode.hpp"
 
