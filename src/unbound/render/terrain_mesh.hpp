@@ -97,9 +97,27 @@ struct TerrainChunk {
 ///   most `cells_per_chunk` x `cells_per_chunk` grid cells.
 /// \detail Ordered by layer, then row, then column; a chunk without triangles is not returned.
 ///   Empty when the map has no layers, `cells_per_chunk <= 0`, or no layer has a grid of at
-///   least 2x2 samples. A cell with a hole or non-finite corner draws nothing; a cell whose four
-///   corners all lie within 0.1 mm of the layer directly below (a layer with the same grid size
-///   and a surface at those corners) draws nothing on the upper layer.
+///   least 2x2 samples. A cell with a hole or non-finite corner draws nothing.
+///
+///   Hidden faces. In a cell, two layers have met when at all four corners both have a finite
+///   surface sample and the heights differ by at most 0.1 mm. A layer is whole in a cell when no
+///   loop segment of its clip polygons comes within 0.1 mm of the cell and the cell's centre lies
+///   in its drawn area, absent when none comes that near and the centre lies outside (a layer of
+///   a bounded pair without footprint polygon is absent everywhere), and partial otherwise.
+///   The group of a layer L that is whole in a cell is built by walking down and up from L: the
+///   next layer that is not absent joins when it is whole and has met the group's member next to
+///   it, and the walk ends at the first that does not. L draws the cell only when it is the
+///   group's lowest layer and the group's lowest and highest layer index are both even or both
+///   odd. So of layers that have met, one face is drawn where they bound the solid from one side
+///   (ground under open space, or a ceiling), and none where the solid continues through them or
+///   they enclose a slab of no thickness; an absent pair is looked through, and a partial layer
+///   ends the group.
+///   This rule holds in a cell where L is whole, every layer has layer 0's grid size, and the
+///   region index lists no k_void region other than a k_layer_gap one at any of the cell's four
+///   corners (a map with regions but without a usable region index counts as listed). In every
+///   other cell L draws nothing when its four corners are within 0.1 mm of the layer directly
+///   below (a layer with the same grid size and a surface at those corners), and is drawn
+///   otherwise.
 ///
 ///   Region clipping. A region gives a layer a cut polygon when `base_layer + 1` is a layer, the
 ///   layer is `base_layer` or `base_layer + 1`, `regionBoundaryLoop(map, region, 300.0)` is not
