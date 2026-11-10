@@ -568,9 +568,11 @@ LayerSurface layerSurfaceAt(GameMap const& map, std::size_t layer_index, MilliMe
 namespace {
 
 // The merged work intervals of solidIntervals at (x, y), written into `intervals` (cleared
-// first); `samples` is scratch. Allocates only when a scratch vector must grow.
+// first); `samples` is scratch. Allocates only when a scratch vector must grow. When
+// `skip_region` is set, that region is left out of the composition, as if the map lacked it.
 void solidWorkIntervals(GameMap const& map, double x, double y, std::vector<LayerSample>& samples,
-                        std::vector<WorkInterval>& intervals) {
+                        std::vector<WorkInterval>& intervals,
+                        std::optional<std::uint32_t> skip_region = std::nullopt) {
     buildBaseParity(map, x, y, samples, intervals);
 
     std::optional<std::size_t> const cell = columnCellIndex(map, x, y);
@@ -579,6 +581,7 @@ void solidWorkIntervals(GameMap const& map, double x, double y, std::vector<Laye
         std::uint32_t const end = map.region_index_offsets[*cell + 1];
         for (std::uint32_t index = begin; index < end; ++index) {
             std::uint32_t const region_id = map.region_index_ids[index];
+            if (skip_region.has_value() && *skip_region == region_id) continue;
             Region const& r = map.regions[region_id];
             if (!pointInRegionShape(map, r, x, y)) continue;
             if (isPairFootprint(map, r)) continue;
@@ -809,6 +812,41 @@ ShapeBoundary shapeBoundary(GameMap const& map, Region const& r, double x, doubl
     return {};
 }
 
+/// Height (mm) by which rock outside an open void must overlap both the void's span and a
+/// cylinder before the void's boundary acts as a wall on it. Authoritative z is a whole
+/// millimetre while a surface height is continuous, so a body standing on the ground beside the
+/// boundary overlaps the rock under it by a rounded fraction of a millimetre; 2 mm is the same
+/// margin bearingFace defaults to.
+constexpr double k_wall_rock_overlap_mm = 2.0;
+
+/// \brief Whether `r` is an open void: a k_void region whose extent is k_z_span or
+/// k_layer_offset (a k_layer_gap void, a shaft, is not).
+bool isOpenVoid(Region const& r) {
+    return r.sign == RegionSign::k_void && r.extent != RegionExtent::k_layer_gap;
+}
+
+/// \brief Whether the boundary of open void `region_id`, at boundary point (bx, by) where its
+/// span is `span`, acts as a wall on a cylinder covering [z_bottom, z_top].
+/// \detail True when a solid interval of the column at (bx, by), composed without this region
+/// (layer parity, then every other region in stored order), overlaps both the span and
+/// [z_bottom, z_top] over more than k_wall_rock_overlap_mm of height; false when the span and
+/// the cylinder do not overlap at all. Pure: the scratch vectors are cleared on every call.
+bool voidWallActsOn(GameMap const& map, std::uint32_t region_id, double bx, double by,
+                    ResolvedSpan const& span, double z_bottom, double z_top) {
+    double const lo = std::max(z_bottom, span.z0_mm);
+    double const hi = std::min(z_top, span.z1_mm);
+    if (hi < lo) return false;
+    thread_local std::vector<LayerSample> samples;
+    thread_local std::vector<WorkInterval> intervals;
+    solidWorkIntervals(map, bx, by, samples, intervals, region_id);
+    for (WorkInterval const& iv : intervals) {
+        double const a = std::max(lo, iv.lo_mm);
+        double const b = std::min(hi, iv.hi_mm);
+        if (b - a > k_wall_rock_overlap_mm) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
@@ -827,6 +865,11 @@ std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
         ResolvedSpan const span = resolveRegionSpan(map, r, boundary.x_mm, boundary.y_mm);
         if (!span.valid) continue;
         if (span.z1_mm < z_bottom || span.z0_mm > z_top) continue;
+        if (isOpenVoid(r) &&
+            (!boundary.inside || !voidWallActsOn(map, region_id, boundary.x_mm, boundary.y_mm, span,
+                                                 z_bottom, z_top))) {
+            continue;
+        }
 
         double const sign_factor = r.sign == RegionSign::k_solid ? 1.0 : -1.0;
         double const inside_amount =
@@ -1400,7 +1443,10 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
             ShapeBoundary const near =
                 shapeBoundary(map, r, x0 + (x1 - x0) * probe, y0 + (y1 - y0) * probe);
             ResolvedSpan const span = resolveRegionSpan(map, r, near.x_mm, near.y_mm);
-            spans_z = spans_z || (span.valid && span.z1_mm >= z_bottom && span.z0_mm <= z_top);
+            spans_z =
+                spans_z || (span.valid && span.z1_mm >= z_bottom && span.z0_mm <= z_top &&
+                            (!isOpenVoid(r) || voidWallActsOn(map, region_id, near.x_mm, near.y_mm,
+                                                              span, z_bottom, z_top)));
         }
         if (!spans_z) continue;
 
@@ -1418,6 +1464,7 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
                                              : polygonBoundaryDistance(map, r, x0, y0);
         bool const inside = skeleton.has_value() ? skeleton_distance <= half_width
                                                  : pointInPolygon(map, planShapeOf(r), x0, y0);
+        if (isOpenVoid(r) && !inside) continue;
         // nearestBoundaries' own sign convention: positive is depth into the
         // solid, negative is clearance on the open side.
         double const signed0 = (solid == inside) ? boundary_distance : -boundary_distance;
