@@ -7,6 +7,7 @@
 #include <limits>
 #include <optional>
 #include <random>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -999,7 +1000,7 @@ TEST(VolumeSampleBearing, ChosenPolygonRegionFaceReportsCorrectHeight) {
 
 // A zero-radius circle region is a single point, not "vanishingly small
 // disc" -- solidIntervals must only carve exactly at the center, and
-// nearestBoundaries' closest point must degenerate to that same point
+// nearestBoundaries' closest point on a solid point must degenerate to it
 // without dividing by a zero distance.
 TEST(VolumeSampleRegion, ZeroRadiusCircleOnlyCarvesItsExactCenter) {
     GameMap map = flatFloorMapForPolygon();
@@ -1030,9 +1031,16 @@ TEST(VolumeSampleRegion, ZeroRadiusCircleOnlyCarvesItsExactCenter) {
     cyl.radius_mm = 200.0 * mm;
     cyl.z_bottom_mm = -400.0 * mm;
     cyl.z_top_mm = 400.0 * mm;
+    // An open void (k_z_span) yields nothing to a cylinder whose axis lies outside its
+    // footprint, and every axis lies outside a single point.
+    EXPECT_TRUE(nearestBoundaries(map, cyl).empty());
+
+    // The same point as a k_solid region is still a face: its closest point is the center,
+    // reached without dividing by a zero distance.
+    map.regions.back().sign = RegionSign::k_solid;
+    buildRegionIndex(&map);
     std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
     ASSERT_EQ(hits.size(), 1u);
-    // Closest point on a zero-radius circle is always its center.
     EXPECT_DOUBLE_EQ(hits[0].point_x_mm.numerical_value_in(mm), 0.0);
     EXPECT_DOUBLE_EQ(hits[0].point_y_mm.numerical_value_in(mm), 0.0);
     EXPECT_TRUE(std::isfinite(hits[0].normal_x));
@@ -1948,6 +1956,305 @@ TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsOnEveryFixtureBoundsInclusi
           twoStackedGapsWithLegacyHole()}) {
         expectColumnAgreement(map);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Open voids: a k_void region with extent k_z_span or k_layer_offset is a
+// wall only where rock of the column without it stands outside it at the
+// body's height. Every fixture here is the flat floor at z = 0 with a void
+// of half size 2 m centred on the origin; a body at x = 1.5 m inside it
+// reaches the boundary point (2 m, 0) along +x.
+// ---------------------------------------------------------------------------
+
+constexpr double k_void_half_mm = 2000.0;
+
+// Appends an open void of `shape` and `extent` whose footprint contains the
+// disc x <= 2 m around the origin and whose boundary nearest (1500, 0) is
+// (2000, 0). On the flat floor (layer 0 at z = 0) a k_layer_offset span reads
+// as the same absolute heights as a k_z_span one. Returns its region id.
+std::uint32_t addVoid(GameMap* map, RegionShape shape, RegionExtent extent, double z_min_mm,
+                      double z_max_mm, RegionSign sign = RegionSign::k_void) {
+    Region r;
+    r.shape = shape;
+    r.sign = sign;
+    r.extent = extent;
+    r.base_layer = 0;
+    r.z_min_mm = z_min_mm;
+    r.z_max_mm = z_max_mm;
+    switch (shape) {
+        case RegionShape::k_circle:
+            r.radius_mm = k_void_half_mm;
+            break;
+        case RegionShape::k_wall:
+            r.ax_mm = 0.0;
+            r.ay_mm = -1500.0;
+            r.bx_mm = 0.0;
+            r.by_mm = 1500.0;
+            r.half_width_mm = k_void_half_mm;
+            break;
+        case RegionShape::k_polygon:
+            r.first_point = static_cast<std::uint32_t>(map->region_points.size());
+            r.point_count = 4;
+            map->region_points.push_back({-k_void_half_mm, -k_void_half_mm});
+            map->region_points.push_back({k_void_half_mm, -k_void_half_mm});
+            map->region_points.push_back({k_void_half_mm, k_void_half_mm});
+            map->region_points.push_back({-k_void_half_mm, k_void_half_mm});
+            break;
+    }
+    map->regions.push_back(r);
+    return static_cast<std::uint32_t>(map->regions.size() - 1);
+}
+
+// Appends an axis-aligned rectangle region (k_z_span) over [x0, x1] x [y0, y1].
+std::uint32_t addBox(GameMap* map, RegionSign sign, double x0, double y0, double x1, double y1,
+                     double z_min_mm, double z_max_mm) {
+    Region r;
+    r.shape = RegionShape::k_polygon;
+    r.sign = sign;
+    r.extent = RegionExtent::k_z_span;
+    r.z_min_mm = z_min_mm;
+    r.z_max_mm = z_max_mm;
+    r.first_point = static_cast<std::uint32_t>(map->region_points.size());
+    r.point_count = 4;
+    map->region_points.push_back({x0, y0});
+    map->region_points.push_back({x1, y0});
+    map->region_points.push_back({x1, y1});
+    map->region_points.push_back({x0, y1});
+    map->regions.push_back(r);
+    return static_cast<std::uint32_t>(map->regions.size() - 1);
+}
+
+FootprintCylinder cylinderAt(double x, double y, double radius, double z_bottom, double z_top) {
+    FootprintCylinder c;
+    c.x_mm = x * mm;
+    c.y_mm = y * mm;
+    c.radius_mm = radius * mm;
+    c.z_bottom_mm = z_bottom * mm;
+    c.z_top_mm = z_top * mm;
+    return c;
+}
+
+std::vector<BoundaryContact> contactsOf(GameMap const& map, FootprintCylinder const& cyl,
+                                        std::uint32_t region_id) {
+    std::vector<BoundaryContact> out;
+    for (BoundaryContact const& c : nearestBoundaries(map, cyl)) {
+        if (c.face == FaceId{FaceOrigin::k_region, region_id}) out.push_back(c);
+    }
+    return out;
+}
+
+struct OpenVoidCase {
+    RegionShape shape;
+    RegionExtent extent;
+};
+
+std::vector<OpenVoidCase> openVoidCases() {
+    std::vector<OpenVoidCase> out;
+    for (RegionExtent const e : {RegionExtent::k_z_span, RegionExtent::k_layer_offset}) {
+        for (RegionShape const s :
+             {RegionShape::k_circle, RegionShape::k_wall, RegionShape::k_polygon}) {
+            out.push_back({s, e});
+        }
+    }
+    return out;
+}
+
+std::string label(OpenVoidCase const& c) {
+    return "shape " + std::to_string(static_cast<int>(c.shape)) + " extent " +
+           std::to_string(static_cast<int>(c.extent));
+}
+
+// A pit 1 m deep whose void reaches far above the floor, of the given case.
+GameMap pitMap(OpenVoidCase const& c, std::uint32_t* id) {
+    GameMap map = flatFloorMapForPolygon();
+    *id = addVoid(&map, c.shape, c.extent, -1000.0, 20000.0);
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(OpenVoidNearest, AxisOutsideTheFootprintGetsNoContactAtAnyHeight) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        // Axis 300 mm outside the boundary, the disc reaching 100 mm into the footprint.
+        for (auto const [zb, zt] :
+             {std::pair{-900.0, 800.0}, std::pair{500.0, 2300.0}, std::pair{-5000.0, 30000.0}}) {
+            EXPECT_TRUE(contactsOf(map, cylinderAt(2300.0, 0.0, 400.0, zb, zt), id).empty())
+                << label(c) << " z " << zb << ".." << zt;
+        }
+    }
+}
+
+TEST(OpenVoidNearest, AxisInsideWithRockOutsideAtItsHeightGetsAShaftLikeContact) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        FootprintCylinder const cyl = cylinderAt(1500.0, 0.0, 400.0, -900.0, 800.0);
+        std::vector<BoundaryContact> const hits = contactsOf(map, cyl, id);
+        ASSERT_EQ(hits.size(), 1u) << label(c);
+        // The axis is on the open side, clear of the wall; the normal points from the rock
+        // toward the body, i.e. inward, as for a shaft.
+        EXPECT_LT(hits[0].signed_distance_mm.numerical_value_in(mm), 0.0) << label(c);
+        double const toward_axis_x =
+            cyl.x_mm.numerical_value_in(mm) - hits[0].point_x_mm.numerical_value_in(mm);
+        double const toward_axis_y =
+            cyl.y_mm.numerical_value_in(mm) - hits[0].point_y_mm.numerical_value_in(mm);
+        EXPECT_GT(hits[0].normal_x * toward_axis_x + hits[0].normal_y * toward_axis_y, 0.0)
+            << label(c);
+        EXPECT_NEAR(std::hypot(hits[0].normal_x, hits[0].normal_y), 1.0, 1e-9) << label(c);
+    }
+}
+
+TEST(OpenVoidNearest, AxisInsideEntirelyAboveTheRockOutsideGetsNoContact) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        EXPECT_TRUE(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, 500.0, 2300.0), id).empty())
+            << label(c);
+    }
+}
+
+// The floor outside stands to z = 0: its top 1 mm above the cylinder's bottom does not hold the
+// body, 3 mm above does.
+TEST(OpenVoidNearest, RockOneMillimetreAboveTheFeetIsNoWallThreeMillimetresIs) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        EXPECT_TRUE(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, -1.0, 1800.0), id).empty())
+            << label(c);
+        EXPECT_EQ(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, -3.0, 1800.0), id).size(), 1u)
+            << label(c);
+    }
+}
+
+// The void removes nothing (span from the floor top up); the only rock outside at the body's
+// height is a k_solid block listed after the void, whose edge overlaps the void's boundary.
+TEST(OpenVoidNearest, RockFromALaterSolidRegionOutsideMakesTheBoundaryAWall) {
+    GameMap map = flatFloorMapForPolygon();
+    std::uint32_t const id =
+        addVoid(&map, RegionShape::k_polygon, RegionExtent::k_z_span, 0.0, 20000.0);
+    buildRegionIndex(&map);
+    FootprintCylinder const cyl = cylinderAt(1500.0, 0.0, 400.0, 10.0, 1800.0);
+    EXPECT_TRUE(contactsOf(map, cyl, id).empty());
+
+    addBox(&map, RegionSign::k_solid, 1990.0, -3000.0, 3000.0, 3000.0, 0.0, 3000.0);
+    buildRegionIndex(&map);
+    EXPECT_EQ(contactsOf(map, cyl, id).size(), 1u);
+}
+
+// The floor beside the pit is carved away by a second, deeper void (listed before or after the
+// tested one): the column without the tested void has no rock at the body's height there.
+TEST(OpenVoidNearest, RockRemovedOutsideByAnotherVoidIsNoWall) {
+    for (bool const other_first : {false, true}) {
+        GameMap map = flatFloorMapForPolygon();
+        std::uint32_t id = 0;
+        if (other_first) {
+            addBox(&map, RegionSign::k_void, 1990.0, -3000.0, 3000.0, 3000.0, -2000.0, 20000.0);
+            id = addVoid(&map, RegionShape::k_polygon, RegionExtent::k_z_span, -1000.0, 20000.0);
+        } else {
+            id = addVoid(&map, RegionShape::k_polygon, RegionExtent::k_z_span, -1000.0, 20000.0);
+            addBox(&map, RegionSign::k_void, 1990.0, -3000.0, 3000.0, 3000.0, -2000.0, 20000.0);
+        }
+        buildRegionIndex(&map);
+        EXPECT_TRUE(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, -900.0, 800.0), id).empty())
+            << "other first " << other_first;
+    }
+}
+
+TEST(OpenVoidSweep, LeavingThroughRockAtItsHeightIsHit) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        BoundarySweep const s = sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, -900.0, 800.0),
+                                                3000.0 * mm, 0.0 * mm);
+        EXPECT_TRUE(s.hit) << label(c);
+        EXPECT_GT(s.travel, 0.0) << label(c);
+        EXPECT_LT(s.travel, 1.0) << label(c);
+    }
+}
+
+TEST(OpenVoidSweep, LeavingAboveTheRockOutsideIsNotHit) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        EXPECT_FALSE(sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, 500.0, 2300.0),
+                                     3000.0 * mm, 0.0 * mm)
+                         .hit)
+            << label(c);
+    }
+}
+
+TEST(OpenVoidSweep, RockOneMillimetreAboveTheFeetIsNoWallThreeMillimetresIs) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        EXPECT_FALSE(sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, -1.0, 1800.0), 3000.0 * mm,
+                                     0.0 * mm)
+                         .hit)
+            << label(c);
+        EXPECT_TRUE(sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, -3.0, 1800.0), 3000.0 * mm,
+                                    0.0 * mm)
+                        .hit)
+            << label(c);
+    }
+}
+
+TEST(OpenVoidSweep, StartingOutsideIsNeverHit) {
+    for (OpenVoidCase const& c : openVoidCases()) {
+        std::uint32_t id = 0;
+        GameMap const map = pitMap(c, &id);
+        for (auto const [zb, zt] : {std::pair{-900.0, 800.0}, std::pair{500.0, 2300.0}}) {
+            EXPECT_FALSE(
+                sweepBoundaries(map, cylinderAt(3000.0, 0.0, 400.0, zb, zt), 1000.0 * mm, 0.0 * mm)
+                    .hit)
+                << label(c) << " z " << zb << ".." << zt;
+        }
+    }
+}
+
+// A sweep running along the +y side toward it: the floor beside that side is carved away by a
+// deeper void except near the sweep's end, where rock stands outside at the body's height.
+TEST(OpenVoidSweep, AlongABoundaryWithRockOnlyNearTheEndIsHit) {
+    for (double const carve_to_x : {1000.0, 3000.0}) {
+        GameMap map = flatFloorMapForPolygon();
+        addVoid(&map, RegionShape::k_polygon, RegionExtent::k_z_span, -1000.0, 20000.0);
+        addBox(&map, RegionSign::k_void, -3000.0, 1990.0, carve_to_x, 3000.0, -2000.0, 20000.0);
+        buildRegionIndex(&map);
+        BoundarySweep const s = sweepBoundaries(
+            map, cylinderAt(-1000.0, 1500.0, 400.0, -900.0, 800.0), 1500.0 * mm, 1700.0 * mm);
+        // carve_to_x 3000: no rock anywhere along that side, so the sweep leaves freely.
+        EXPECT_EQ(s.hit, carve_to_x < 2000.0) << "carved to x " << carve_to_x;
+    }
+}
+
+// Unchanged classes: k_solid regions of either extent still block a body arriving from outside
+// in open air, and a k_layer_gap shaft still holds a body inside it.
+TEST(OpenVoidUnchanged, SolidZSpanAndLayerOffsetRegionsStillBlockInOpenAir) {
+    for (RegionExtent const e : {RegionExtent::k_z_span, RegionExtent::k_layer_offset}) {
+        GameMap map = flatFloorMapForPolygon();
+        std::uint32_t const id =
+            addVoid(&map, RegionShape::k_polygon, e, 0.0, 3000.0, RegionSign::k_solid);
+        buildRegionIndex(&map);
+        FootprintCylinder const cyl = cylinderAt(2300.0, 0.0, 400.0, 500.0, 2300.0);
+        std::vector<BoundaryContact> const hits = contactsOf(map, cyl, id);
+        ASSERT_EQ(hits.size(), 1u) << static_cast<int>(e);
+        EXPECT_GT(hits[0].normal_x, 0.0) << static_cast<int>(e);  // outward, toward the body
+        EXPECT_TRUE(sweepBoundaries(map, cylinderAt(3500.0, 0.0, 400.0, 500.0, 2300.0), 1000.0 * mm,
+                                    0.0 * mm)
+                        .hit)
+            << static_cast<int>(e);
+    }
+}
+
+TEST(OpenVoidUnchanged, LayerGapShaftStillHoldsABodyInsideIt) {
+    GameMap const map = flatSlabWithShaft();  // shaft radius 3 m through the slab [3, 4] m
+    FootprintCylinder const cyl = cylinderAt(2500.0, 0.0, 600.0, 3200.0, 3800.0);
+    std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
+    ASSERT_EQ(hits.size(), 1u);
+    EXPECT_LT(hits[0].normal_x, 0.0);  // inward, toward the shaft's axis
+    EXPECT_TRUE(
+        sweepBoundaries(map, cylinderAt(1500.0, 0.0, 600.0, 3200.0, 3800.0), 3000.0 * mm, 0.0 * mm)
+            .hit);
 }
 
 }  // namespace
