@@ -110,6 +110,16 @@ struct TubeSample {
 [[nodiscard]] Vec3<double> tubeMitredPoint(std::span<TubeSample const> path, std::size_t index,
                                            double angle, double offset_mm);
 
+/// \brief Every `stride`-th sample of `path`, always with its first and its last: the samples at
+///   indices `0, stride, 2 stride, ...` below `path.size()`, then the last sample when it is not
+///   already the last one taken. Each kept sample is copied unchanged (centre, frame, radius,
+///   arc length).
+/// \pre `stride >= 1`.
+/// \detail `stride == 1`, or fewer than three samples: a copy of `path`. The result has
+///   `ceil((n - 1) / stride) + 1` samples for `n >= 2`. Pure.
+[[nodiscard]] std::vector<TubeSample> thinnedTubePath(std::span<TubeSample const> path,
+                                                      std::size_t stride);
+
 /// \brief One sleeve: a straight frustum from `start_mm` (radius `start_radius_mm`) to `end_mm`
 ///   (radius `end_radius_mm`).
 struct TelescopeSleeve {
