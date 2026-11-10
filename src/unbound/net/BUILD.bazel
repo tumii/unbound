@@ -202,6 +202,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
+        "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon",

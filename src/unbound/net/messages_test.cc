@@ -15,6 +15,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/sync/controls_batch.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -23,6 +24,8 @@
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon.hpp"
@@ -2432,6 +2435,229 @@ TEST(MessagesTest, MatchStateTruncatedInsideTheShootoutLinesThrows) {
         bad.resize(good.size() - cut);
         EXPECT_THROW(decodeMatchState(bad), std::runtime_error) << "cut " << cut;
     }
+}
+
+// --- k_poll_state / k_poll_action -------------------------------------------------------------
+
+std::uint32_t const k_idle_bound_ms = static_cast<std::uint32_t>(k_vote_idle_close_ns / 1'000'000);
+
+VotePoll aVote() {
+    return VotePoll{.question = "map cave (tdm)",
+                    .yes = 1,
+                    .no = 2,
+                    .eligible = 5,
+                    .needed = 3,
+                    .own = PollBallot::k_no,
+                    .idle_remaining_ms = 12'345};
+}
+
+ReadyPoll aReady() {
+    return ReadyPoll{.rows = {{1, 3, 1}, {2, 2, 2}}, .own_ready = false, .own_counts = true};
+}
+
+PollState roundTrip(PollState const& s) { return decodePollState(encodePollState(s)); }
+
+TEST(PollStateCodecTest, EachPresenceClassRoundTrips) {
+    PollState vote_only;
+    vote_only.vote = aVote();
+    PollState ready_only;
+    ready_only.ready = aReady();
+    PollState both;
+    both.vote = aVote();
+    both.ready = aReady();
+    for (PollState const& s : {PollState{}, vote_only, ready_only, both}) {
+        std::vector<std::byte> const dg = encodePollState(s);
+        EXPECT_EQ(messageType(dg), MessageType::k_poll_state);
+        EXPECT_EQ(decodePollState(dg), s);
+    }
+}
+
+TEST(PollStateCodecTest, CountsZeroAndSaturatedRoundTrip) {
+    for (std::uint8_t const n : {std::uint8_t{0}, std::uint8_t{255}}) {
+        PollState s;
+        s.vote = aVote();
+        s.vote->yes = s.vote->no = s.vote->eligible = s.vote->needed = n;
+        s.ready = ReadyPoll{.rows = {{0, n, n}}, .own_ready = true, .own_counts = false};
+        EXPECT_EQ(roundTrip(s), s) << int{n};
+    }
+}
+
+TEST(PollStateCodecTest, EveryOwnBallotAndTheMostRowsRoundTrip) {
+    for (PollBallot const own : {PollBallot::k_none, PollBallot::k_yes, PollBallot::k_no}) {
+        PollState s;
+        s.vote = aVote();
+        s.vote->own = own;
+        s.ready = ReadyPoll{};
+        for (std::uint8_t team = 0; team <= k_max_teams; ++team) {
+            s.ready->rows.push_back({team, 4, team});
+        }
+        EXPECT_EQ(roundTrip(s), s);
+    }
+}
+
+TEST(PollStateCodecTest, QuestionEmptyAndAtTheLimitRoundTrip) {
+    for (std::size_t const len : {std::size_t{0}, k_max_chat_text_bytes}) {
+        PollState s;
+        s.vote = aVote();
+        s.vote->question = std::string(len, 'q');
+        EXPECT_EQ(roundTrip(s), s) << len;
+    }
+}
+
+TEST(PollStateCodecTest, ALongerQuestionIsCutToTheLimit) {
+    PollState s;
+    s.vote = aVote();
+    s.vote->question = std::string(k_max_chat_text_bytes, 'a') + "overflow";
+    PollState const back = roundTrip(s);
+    ASSERT_TRUE(back.vote.has_value());
+    EXPECT_EQ(back.vote->question, std::string(k_max_chat_text_bytes, 'a'));
+}
+
+TEST(PollStateCodecTest, IdleRemainingRoundTripsUpToTheBoundAndIsRefusedAbove) {
+    for (std::uint32_t const ms : {std::uint32_t{0}, k_idle_bound_ms}) {
+        PollState s;
+        s.vote = aVote();
+        s.vote->idle_remaining_ms = ms;
+        EXPECT_EQ(roundTrip(s), s) << ms;
+    }
+    PollState over;
+    over.vote = aVote();
+    over.vote->idle_remaining_ms = k_idle_bound_ms + 1;
+    EXPECT_THROW((void)decodePollState(encodePollState(over)), std::runtime_error);
+}
+
+TEST(PollStateCodecTest, TrailingBytesAreIgnored) {
+    PollState s;
+    s.vote = aVote();
+    s.ready = aReady();
+    std::vector<std::byte> dg = encodePollState(s);
+    dg.push_back(std::byte{0x7f});
+    EXPECT_EQ(decodePollState(dg), s);
+}
+
+TEST(PollStateCodecTest, AWrongTypeAndATruncatedPayloadAreRefused) {
+    EXPECT_THROW((void)decodePollState(encodePollAction(PollAction::k_vote_yes)),
+                 std::runtime_error);
+    PollState s;
+    s.vote = aVote();
+    s.ready = aReady();
+    std::vector<std::byte> const dg = encodePollState(s);
+    for (std::size_t cut = 1; cut < dg.size(); ++cut) {
+        std::vector<std::byte> const shorter(dg.begin(), dg.begin() + static_cast<long>(cut));
+        EXPECT_THROW((void)decodePollState(shorter), std::runtime_error) << cut;
+    }
+}
+
+TEST(PollStateCodecTest, AFlagsByteWithUnknownBitsIsRefused) {
+    std::vector<std::byte> dg = encodePollState(PollState{});
+    ASSERT_GE(dg.size(), 2u);
+    dg[1] |= std::byte{0x04};
+    EXPECT_THROW((void)decodePollState(dg), std::runtime_error);
+}
+
+// A vote-only state ends in: yes, no, eligible, needed, own, idle_remaining_ms (u32 LE).
+TEST(PollStateCodecTest, AnOwnBallotAboveTwoIsRefused) {
+    PollState s;
+    s.vote = aVote();
+    std::vector<std::byte> dg = encodePollState(s);
+    std::size_t const own_at = dg.size() - 5;
+    ASSERT_EQ(dg[own_at], std::byte{static_cast<std::uint8_t>(PollBallot::k_no)});
+    dg[own_at] = std::byte{3};
+    EXPECT_THROW((void)decodePollState(dg), std::runtime_error);
+}
+
+TEST(PollStateCodecTest, AnIdleRemainingAboveTheBoundIsRefusedOnTheWire) {
+    PollState s;
+    s.vote = aVote();
+    s.vote->idle_remaining_ms = k_idle_bound_ms;
+    std::vector<std::byte> dg = encodePollState(s);
+    std::uint32_t const over = k_idle_bound_ms + 1;
+    for (std::size_t i = 0; i < 4; ++i) {
+        dg[dg.size() - 4 + i] = std::byte{static_cast<std::uint8_t>(over >> (8 * i))};
+    }
+    EXPECT_THROW((void)decodePollState(dg), std::runtime_error);
+}
+
+// The question's length prefix is what an empty question adds beyond the documented fixed bytes
+// (type, flags, five vote bytes, the u32).
+TEST(PollStateCodecTest, AQuestionLongerThanTheLimitIsRefused) {
+    PollState s;
+    s.vote = aVote();
+    s.vote->question = "";
+    std::vector<std::byte> const empty = encodePollState(s);
+    ASSERT_EQ(empty.size(), 2u + 1u + 5u + 4u) << "the short string is not one length byte";
+    auto const splice = [&](std::size_t len) {
+        std::vector<std::byte> dg(empty.begin(), empty.begin() + 2);
+        dg.push_back(std::byte{static_cast<std::uint8_t>(len)});
+        dg.insert(dg.end(), len, std::byte{'x'});
+        dg.insert(dg.end(), empty.begin() + 3, empty.end());
+        return dg;
+    };
+    EXPECT_THROW((void)decodePollState(splice(k_max_chat_text_bytes + 1)), std::runtime_error);
+    // The same splice at the limit decodes, so the refusal above is the length.
+    EXPECT_NO_THROW((void)decodePollState(splice(k_max_chat_text_bytes)));
+}
+
+// A ready-only state: type, flags, own_ready, own_counts, row count, then 3 bytes per row.
+std::vector<std::byte> readyOnlyBytes(ReadyPoll const& ready) {
+    PollState s;
+    s.ready = ready;
+    return encodePollState(s);
+}
+
+TEST(PollStateCodecTest, ABoolByteAboveOneIsRefused) {
+    for (std::size_t const at : {std::size_t{2}, std::size_t{3}}) {
+        std::vector<std::byte> dg = readyOnlyBytes(aReady());
+        dg[at] = std::byte{2};
+        EXPECT_THROW((void)decodePollState(dg), std::runtime_error) << at;
+    }
+}
+
+TEST(PollStateCodecTest, ARowCountOfZeroOrAboveTheTeamsIsRefused) {
+    std::vector<std::byte> none = readyOnlyBytes(ReadyPoll{.rows = {{1, 1, 0}}});
+    none[4] = std::byte{0};
+    none.resize(5);
+    EXPECT_THROW((void)decodePollState(none), std::runtime_error);
+
+    ReadyPoll most;
+    for (std::uint8_t team = 0; team <= k_max_teams; ++team) most.rows.push_back({team, 1, 0});
+    std::vector<std::byte> over = readyOnlyBytes(most);
+    over[4] = std::byte{static_cast<std::uint8_t>(k_max_teams + 2)};
+    over.insert(over.end(), {std::byte{1}, std::byte{1}, std::byte{0}});
+    EXPECT_THROW((void)decodePollState(over), std::runtime_error);
+}
+
+TEST(PollStateCodecTest, ATeamIdAboveTheTeamsIsRefused) {
+    std::vector<std::byte> dg = readyOnlyBytes(ReadyPoll{.rows = {{k_max_teams, 1, 0}}});
+    dg[5] = std::byte{static_cast<std::uint8_t>(k_max_teams + 1)};
+    EXPECT_THROW((void)decodePollState(dg), std::runtime_error);
+}
+
+TEST(PollStateCodecTest, MoreReadyThanHumansIsRefused) {
+    std::vector<std::byte> dg = readyOnlyBytes(ReadyPoll{.rows = {{1, 2, 2}}});
+    dg[7] = std::byte{3};
+    EXPECT_THROW((void)decodePollState(dg), std::runtime_error);
+}
+
+TEST(PollActionCodecTest, EachActionRoundTrips) {
+    for (PollAction const a :
+         {PollAction::k_vote_yes, PollAction::k_vote_no, PollAction::k_toggle_ready}) {
+        std::vector<std::byte> const dg = encodePollAction(a);
+        EXPECT_EQ(messageType(dg), MessageType::k_poll_action);
+        EXPECT_EQ(decodePollAction(dg), a);
+        std::vector<std::byte> trailing = dg;
+        trailing.push_back(std::byte{9});
+        EXPECT_EQ(decodePollAction(trailing), a);
+    }
+}
+
+TEST(PollActionCodecTest, AnOutOfRangeByteAMissingByteAndAWrongTypeAreRefused) {
+    std::vector<std::byte> dg = encodePollAction(PollAction::k_toggle_ready);
+    std::vector<std::byte> const empty(dg.begin(), dg.end() - 1);
+    EXPECT_THROW((void)decodePollAction(empty), std::runtime_error);
+    dg.back() = std::byte{static_cast<std::uint8_t>(PollAction::k_toggle_ready) + 1};
+    EXPECT_THROW((void)decodePollAction(dg), std::runtime_error);
+    EXPECT_THROW((void)decodePollAction(encodePollState(PollState{})), std::runtime_error);
 }
 
 }  // namespace
