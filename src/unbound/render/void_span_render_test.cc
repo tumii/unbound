@@ -6,7 +6,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <map>
+#include <set>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -621,46 +625,135 @@ void addSpanCircle(GameMap* map, double z_min_mm, double z_max_mm) {
     map->regions.push_back(r);
 }
 
-TEST(VoidSpanTerrainTest, NoLoopVertexThatIsATerrainVertexLiesInsideAnotherTriangleEdge) {
-    for (bool const circle : {false, true}) {
-        SCOPED_TRACE(circle ? "circle" : "polygon");
-        GameMap map = slopedPitMap(k_pit_lo_mm, pitHiMm(), /*with_region=*/!circle);
-        if (circle) {
-            addSpanCircle(&map, k_pit_lo_mm, pitHiMm());
-            buildRegionIndex(&map);
+using CutTest = std::function<bool(XY)>;
+using CellKey = std::pair<long, long>;
+
+constexpr CellKey k_self_and_neighbours[] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+// Cells (lattice origin `origin_mm`) whose closed square holds a sampled point of the cut: an
+// under-estimate of the header's span-cut cells, so no pair is wrongly judged span-near.
+std::set<CellKey> spanCutCells(long cells, double origin_mm, CutTest const& in_cut) {
+    std::set<CellKey> out;
+    constexpr int k_s = 40;
+    for (long cx = 0; cx < cells; ++cx) {
+        for (long cy = 0; cy < cells; ++cy) {
+            bool hit = false;
+            for (int i = 0; i <= k_s && !hit; ++i) {
+                for (int j = 0; j <= k_s && !hit; ++j) {
+                    hit = in_cut(
+                        {origin_mm + (static_cast<double>(cx) + i / double{k_s}) * k_cell_mm,
+                         origin_mm + (static_cast<double>(cy) + j / double{k_s}) * k_cell_mm});
+                }
+            }
+            if (hit) out.insert({cx, cy});
         }
-        std::vector<Tri> const tris = layerTriangles(buildTerrainChunks(map), 0);
-        std::vector<BoundaryLoopVertex> const loop =
-            regionBoundaryLoop(map, map.regions[0], k_arc_mm);
-        std::size_t checked = 0;
-        for (BoundaryLoopVertex const& v : loop) {
-            XY const p{v.x_mm.numerical_value_in(mm), v.y_mm.numerical_value_in(mm)};
-            auto const at = [&](std::array<float, 3> const& q) {
-                return std::hypot(q[0] - p.x, q[1] - p.y) < 0.01;
-            };
-            // The header promises the shared vertex for loop vertices on a lattice edge.
-            auto const on_lattice = [](double c) {
-                double const r = std::fmod(c + 8000.0, k_cell_mm);
-                return std::min(r, k_cell_mm - r) < 0.1;
-            };
-            if (!on_lattice(p.x) && !on_lattice(p.y)) continue;
-            bool is_vertex = false;
-            for (Tri const& t : tris) is_vertex = is_vertex || at(t[0]) || at(t[1]) || at(t[2]);
-            if (!is_vertex) continue;
-            ++checked;
+    }
+    return out;
+}
+
+// The header's watertight promise: among drawn triangles of `layer` in one cell or two
+// edge-sharing cells, one of them span-near, no corner of one lies within 1e-3 mm of an edge of
+// the other farther than 1e-2 mm from that edge's ends.
+void expectWatertightSpanCut(std::vector<TerrainChunk> const& chunks, std::size_t layer, long cells,
+                             double origin_mm, CutTest const& in_cut) {
+    std::set<CellKey> const cut = spanCutCells(cells, origin_mm, in_cut);
+    ASSERT_FALSE(cut.empty());
+    auto const near = [&](CellKey c) {
+        for (CellKey const d : k_self_and_neighbours) {
+            if (cut.contains({c.first + d.first, c.second + d.second})) return true;
+        }
+        return false;
+    };
+    std::map<CellKey, std::vector<Tri>> by_cell;
+    for (Tri const& t : layerTriangles(chunks, layer)) {
+        XY const c = centroid(t);
+        by_cell[{static_cast<long>(std::floor((c.x - origin_mm) / k_cell_mm)),
+                 static_cast<long>(std::floor((c.y - origin_mm) / k_cell_mm))}]
+            .push_back(t);
+    }
+    std::size_t junctions = 0;
+    std::size_t pairs = 0;
+    for (auto const& [cell, tris] : by_cell) {
+        for (CellKey const d : k_self_and_neighbours) {
+            CellKey const other{cell.first + d.first, cell.second + d.second};
+            auto const it = by_cell.find(other);
+            if (it == by_cell.end() || (!near(cell) && !near(other))) continue;
             for (Tri const& t : tris) {
-                for (int k = 0; k < 3; ++k) {
-                    std::array<float, 3> const& a = t[k];
-                    std::array<float, 3> const& b = t[(k + 1) % 3];
-                    if (at(a) || at(b)) continue;
-                    double const d =
-                        pointSegmentDistance({p.x, p.y, 0.0}, {a[0], a[1], 0.0}, {b[0], b[1], 0.0});
-                    EXPECT_GT(d, 0.01) << "loop vertex (" << p.x << ", " << p.y
-                                       << ") lies inside a triangle edge (a T-junction)";
+                for (Tri const& u : it->second) {
+                    ++pairs;
+                    for (std::array<float, 3> const& corner : t) {
+                        std::array<double, 3> const p = toD(corner);
+                        for (int k = 0; k < 3; ++k) {
+                            std::array<double, 3> const a = toD(u[k]);
+                            std::array<double, 3> const b = toD(u[(k + 1) % 3]);
+                            if (pointSegmentDistance(p, a, a) <= 1e-2 ||
+                                pointSegmentDistance(p, b, b) <= 1e-2 ||
+                                pointSegmentDistance(p, a, b) >= 1e-3) {
+                                continue;
+                            }
+                            if (++junctions <= 5) {
+                                ADD_FAILURE() << "T-junction: corner (" << p[0] << ", " << p[1]
+                                              << ") on edge (" << a[0] << ", " << a[1] << ")-("
+                                              << b[0] << ", " << b[1] << ")";
+                            }
+                        }
+                    }
                 }
             }
         }
-        EXPECT_GT(checked, 0u);
+    }
+    EXPECT_GT(pairs, 0u);
+    EXPECT_EQ(junctions, 0u);
+}
+
+bool inCircle(XY p, double cx, double cy, double r) { return std::hypot(p.x - cx, p.y - cy) < r; }
+
+TEST(VoidSpanTerrainTest, TheTerrainBesideASpanCutHasNoTJunction) {
+    double const hi = pitHiMm();
+    {
+        SCOPED_TRACE("polygon");
+        GameMap const map = slopedPitMap(k_pit_lo_mm, hi);
+        expectWatertightSpanCut(buildTerrainChunks(map), 0, k_n - 1, -8000.0, [&](XY p) {
+            double const h = slopeMm(p.x);
+            return depthInside(p, pitPolygon()) > 0.0 && h > k_pit_lo_mm && h < hi;
+        });
+    }
+    {
+        SCOPED_TRACE("circle");
+        GameMap map = slopedPitMap(k_pit_lo_mm, hi, /*with_region=*/false);
+        addSpanCircle(&map, k_pit_lo_mm, hi);
+        buildRegionIndex(&map);
+        expectWatertightSpanCut(buildTerrainChunks(map), 0, k_n - 1, -8000.0, [&](XY p) {
+            double const h = slopeMm(p.x);
+            return inCircle(p, 300.0, -200.0, 3300.0) && h > k_pit_lo_mm && h < hi;
+        });
+    }
+}
+
+// A circle of radius 2750 at (0, 20000) on z = 0.25 x with 2 m cells, like a carved slope.
+TEST(VoidSpanTerrainTest, ACarvedSlopeCircleHasNoTJunction) {
+    constexpr std::uint32_t k_big = 25;  // +-24 m
+    constexpr double k_hi = 2000.0;
+    for (double const lo : {-300.0, -1000.0}) {
+        SCOPED_TRACE(lo);
+        GameMap map;
+        map_fixtures_detail::initExtent(&map, k_big, k_big, k_cell_mm);
+        map.layers.push_back(map_fixtures_detail::buildLayer(
+            k_big, k_big, k_cell_mm, [](double x, double) { return 0.25 * x; }));
+        Region r;
+        r.shape = RegionShape::k_circle;
+        r.sign = RegionSign::k_void;
+        r.extent = RegionExtent::k_z_span;
+        r.z_min_mm = lo;
+        r.z_max_mm = k_hi;
+        r.center_y_mm = 20'000.0;
+        r.radius_mm = 2750.0;
+        map.regions.push_back(r);
+        buildRegionIndex(&map);
+        expectWatertightSpanCut(buildTerrainChunks(map), 0, k_big - 1, -24'000.0, [&](XY p) {
+            double const h = 0.25 * p.x;
+            return inCircle(p, 0.0, 20'000.0, 2750.0) && h > lo && h < k_hi;
+        });
     }
 }
 
