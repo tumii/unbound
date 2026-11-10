@@ -71,8 +71,8 @@ def check_bundle(files):
     (manifest_entry_name); the manifest parses as JSON with a non-empty
     'layers' array and an integer 'cell_size_mm' > 0; every layer's
     'heightmap' entry exists, is a PNG, bit depth 16, color type 0, and has
-    layer 0's dimensions; every 'kind_mask' entry exists, is PNG, depth 8,
-    type 0, same dimensions; a 'skybox.equirect' entry exists when named;
+    layer 0's dimensions; a layer with a 'kind_mask' member is the finding
+    'layer {i} kind_mask: not supported'; a 'skybox.equirect' entry exists when named;
     every referenced path is relative without '..' components. Does NOT
     re-implement the C++ bake's geometric validation (layer ordering, bounds):
     map_compile is the gate for those."""
@@ -137,32 +137,8 @@ def check_bundle(files):
                         f"layer 0's {layer0_dims[0]}x{layer0_dims[1]}"
                     )
 
-        kind_mask = layer.get("kind_mask")
-        if isinstance(kind_mask, str) and kind_mask:
-            if not _is_safe_relative_path(kind_mask):
-                findings.append(f"layer {i} kind_mask '{kind_mask}': unsafe path")
-            elif kind_mask not in files:
-                findings.append(f"layer {i} kind_mask '{kind_mask}': missing from bundle")
-            else:
-                try:
-                    kw, kh, kbit, kcolor = read_png_header(files[kind_mask])
-                except ValueError as e:
-                    findings.append(f"layer {i} kind_mask '{kind_mask}': {e}")
-                else:
-                    if kbit != 8:
-                        findings.append(
-                            f"layer {i} kind_mask '{kind_mask}': bit depth {kbit}, expected 8"
-                        )
-                    if kcolor != 0:
-                        findings.append(
-                            f"layer {i} kind_mask '{kind_mask}': color type {kcolor}, "
-                            "expected 0 (grayscale)"
-                        )
-                    if (kw, kh) != (layer0_dims or (kw, kh)):
-                        findings.append(
-                            f"layer {i} kind_mask '{kind_mask}': dimensions {kw}x{kh} differ "
-                            f"from its layer's {layer0_dims}"
-                        )
+        if "kind_mask" in layer:
+            findings.append(f"layer {i} kind_mask: not supported")
 
     skybox = manifest.get("skybox")
     if isinstance(skybox, dict):

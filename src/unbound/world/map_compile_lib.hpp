@@ -40,13 +40,11 @@ enum class MirrorMode : std::uint8_t {
 
 /// \brief A layer's per-layer decode parameters + the file it comes from.
 /// \detail The height of a pixel decodes as z_zero_mm + px * z_step_mm (an
-/// exact-millimetre affine map) on every layer -- pixel value 0 carries no
-/// special meaning anywhere. A layer's holes, where authored directly
-/// rather than carved by a region, come from its kind_mask alone.
+/// exact-millimetre affine map) on every layer; no pixel value has a special
+/// meaning, and a layer has a surface at every sample. A slab ends at a
+/// bounded pair's footprint or at a void region.
 struct LayerSource {
     std::string heightmap_path;  // resolved relative to the manifest's directory
-    std::string
-        kind_mask_path;  // optional per-cell hole mask (0 surface, nonzero hole); empty = none
     double z_zero_mm = 0.0;
     double z_step_mm = 1.0;
     /// \brief The manifest's "bounded": this ceiling layer and the layer above it form a slab
@@ -295,18 +293,14 @@ struct LayerImage {
 /// A layer entry may carry `"bounded"` (boolean, default false; a non-boolean value fails like
 /// every other boolean key). It is accepted only on an odd layer index, else
 /// `layer.bounded: only a ceiling layer (odd index) can be bounded`.
+/// A layer entry with a member `kind_mask` (whatever its value) fails
+/// `layer.kind_mask: not supported; a slab ends at a bounded pair's footprint or a void region`.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
 /// non-16-bit) input.
 /// \throws std::runtime_error on any read/format error.
 LayerImage loadHeightmapPng(std::string const& path);
-
-/// \brief Loads a per-cell hole mask: an 8-bit grayscale PNG, 0 surface /
-/// nonzero hole, validated against the given layer dimensions.
-/// \throws std::runtime_error on any read/format error.
-std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t width,
-                                          std::uint32_t height);
 
 /// \brief One decoded equirectangular sky image: 8-bit RGBA, row 0 at the
 /// image's top (its native row order -- unlike LayerImage, no south-edge
@@ -393,33 +387,29 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 [[nodiscard]] double orientedAzimuthRad(double azimuth_rad, bool flip_x, int quarter_turns);
 
 /// \brief Bakes a parsed manifest + its decoded layer images into a
-/// GameMap: decodes heights (a kind-mask hole becomes a NaN height;
-/// heights are otherwise total on every layer), bakes normals, validates layer dimensions and slab
-/// hole masks, and copies the flat structure list (absolute z).
-/// \detail `images[i]` pairs with `spec.layers[i]`. `kind_masks[i]`
-/// (optional, empty = none) marks that layer's holes -- every vertical
-/// face is a region's boundary (world/region.hpp), never baked from
-/// the mask. A box whose placement has `cuts` is first replaced by expandBoxCuts(host, cuts,
-/// authored index) -- after its style and ground_relative z (sampled at the host's centre) are
-/// resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
-/// non-box placement fail `structure.cuts: only a box can be cut`. An arc whose placement has
-/// bowl_start / bowl_end is followed, after its own z is resolved, by bowlEndsFor(arc,
-/// bowl_start, bowl_end), each bowl then emitted with its own mirror copies like a cut piece.
-/// After mirror expansion, markJoinedPipeEnds runs over the whole structure list (before
-/// transformMapOrientation, whose reflectStructureX keeps the joined flags and grid offsets
-/// consistent through flipLocalY). Each piece's grid_offset_* is
-/// the host's own grid_offset_* plus the piece's local offset from the host centre; an uncut
-/// structure keeps its grid_offset_* unchanged. The seam warning stays one per
-/// authored structure. Structures are mirrored per the active seams through
-/// reflectStructureX/reflectStructureY (structure_reflect.hpp): each copy's centre and yaw
-/// reflect and a box swaps its local-y top insets (top_inset_neg_y_mm <-> top_inset_pos_y_mm),
-/// so for every point p structureContainsPoint(copy, reflected p) equals
-/// structureContainsPoint(original, p), tapered boxes included. Places spec.regions (mirrored
-/// per the active seams, like structures) onto the map, validates them, and builds the region index
-/// against the final (mirrored) extent. `skybox_image`, when set, pairs
-/// with `spec.skybox` (both present or both absent -- a mismatch fails
-/// loudly) and is baked via `bakeSkybox` into `GameMap::skybox`; absent
-/// leaves `GameMap::skybox` at its default (`face_size 0`, `stars` true); a baked skybox takes
+/// GameMap: decodes heights (finite at every sample of every layer), bakes normals, validates
+/// layer dimensions and order, and copies the flat structure list (absolute z).
+/// \detail `images[i]` pairs with `spec.layers[i]`. Every baked layer's `kinds` is empty; every
+/// vertical face is a region's boundary (world/region.hpp). A box whose placement has `cuts` is
+/// first replaced by expandBoxCuts(host, cuts, authored index) -- after its style and
+/// ground_relative z (sampled at the host's centre) are resolved -- and each piece is then emitted
+/// followed by its own mirror copies; cuts on a non-box placement fail `structure.cuts: only a box
+/// can be cut`. An arc whose placement has bowl_start / bowl_end is followed, after its own z is
+/// resolved, by bowlEndsFor(arc, bowl_start, bowl_end), each bowl then emitted with its own mirror
+/// copies like a cut piece. After mirror expansion, markJoinedPipeEnds runs over the whole
+/// structure list (before transformMapOrientation, whose reflectStructureX keeps the joined flags
+/// and grid offsets consistent through flipLocalY). Each piece's grid_offset_* is the host's own
+/// grid_offset_* plus the piece's local offset from the host centre; an uncut structure keeps its
+/// grid_offset_* unchanged. The seam warning stays one per authored structure. Structures are
+/// mirrored per the active seams through reflectStructureX/reflectStructureY
+/// (structure_reflect.hpp): each copy's centre and yaw reflect and a box swaps its local-y top
+/// insets (top_inset_neg_y_mm <-> top_inset_pos_y_mm), so for every point p
+/// structureContainsPoint(copy, reflected p) equals structureContainsPoint(original, p), tapered
+/// boxes included. Places spec.regions (mirrored per the active seams, like structures) onto the
+/// map, validates them, and builds the region index against the final (mirrored) extent.
+/// `skybox_image`, when set, pairs with `spec.skybox` (both present or both absent -- a mismatch
+/// fails loudly) and is baked via `bakeSkybox` into `GameMap::skybox`; absent leaves
+/// `GameMap::skybox` at its default (`face_size 0`, `stars` true); a baked skybox takes
 /// `spec.skybox->stars`. After
 /// validateSpawnZones the map passes through
 /// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the skybox is then baked
@@ -468,7 +458,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// Layer order. At every grid sample the layers present are compared bottom to top, each with
 /// the next present one; the upper may lie at most 1e-4 m under the lower, else
 /// `bake: layer U dips below layer L at pixel (x, y): ...` with U and L the two compared.
-/// Non-finite samples are skipped. Every layer is present at every sample, except the two layers
+/// Every layer is present at every sample, except the two layers
 /// of a bounded pair at a sample farther than two grid cells (in x or in y) from every footprint
 /// region of that pair, which are left out there; a sample within one cell of a footprint always
 /// counts, one between one and two cells away may or may not. Every sample of a cell a footprint
@@ -479,8 +469,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// Normals. A surface sample's normal is `normalize(-sx, -sy, 1)`, where the slope `sx` along x
 /// is `(h(x+1) - h(x-1)) / (2 * cell)` over the layer's own heights, `(h(x+1) - h(x)) / cell` or
 /// `(h(x) - h(x-1)) / cell` when one neighbour is absent, and 0 when both are; `sy` likewise
-/// along y. A neighbour is absent off the grid and at a hole sample; a hole sample's own normal
-/// is (0, 0, 1).
+/// along y. A neighbour is absent off the grid.
 /// On a map with at least one bounded pair two more rules apply, in the map's final frame before
 /// flip and rotation:
 /// - A layer of a bounded pair: a neighbour the pair does not use (`pairSampleInUse`) is absent.
@@ -498,7 +487,6 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
-                std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
                 std::optional<SkyboxImage> const& skybox_image = std::nullopt,
                 std::ostream& warnings = std::cerr);
 
@@ -605,9 +593,8 @@ struct QuantizedLayer {
 /// \brief Quantize a baked layer's heights into 16-bit samples plus the
 /// affine parameters that decode them, spanning the finite height range
 /// (the full [0, 65535] pixel range -- no reserved sentinel value).
-/// \detail A NaN (hole) height quantizes to a placeholder 0; a caller
-/// needing to round-trip the hole exports the layer's kind mask alongside
-/// (see exportMap). Pure.
+/// \detail A non-finite height quantizes to sample 0; with no finite height the range is empty,
+/// giving z_zero_mm 0 and z_step_mm 1. Pure.
 QuantizedLayer quantizeLayer(MapLayer const& layer);
 
 /// \brief Serialize a manifest to JSON text -- the inverse of
@@ -653,9 +640,7 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 
 /// \brief Export a baked GameMap to authorable source: one 16-bit PNG per
 /// layer plus a JSON manifest, into out_dir as "<name>.json" +
-/// "<name>_layerN.png" (a layer with any hole also gets a
-/// "<name>_layerN_kind.png" mask -- heights are total, so the mask is the
-/// only carrier).
+/// "<name>_layerN.png", and no other file per layer.
 /// \detail The structure and region lists export 1:1 (absolute z/mm,
 /// mirror none): a cut host exports as its baked pieces, with no "cuts" key; an arc's bowls export
 /// as the bends they baked to, never as "bowl_ends", and a sloped arc writes its "slope". Joined

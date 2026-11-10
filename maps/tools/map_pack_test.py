@@ -114,14 +114,33 @@ class CheckBundleTest(unittest.TestCase):
         findings = m.check_bundle(bundle)
         self.assertTrue(any("dimensions" in f for f in findings))
 
-    def test_kind_mask_wrong_depth(self):
+    def _kind_mask_bundle(self, with_entries):
         bundle = _valid_bundle()
         bundle["x.json"] = _manifest_bytes(layers=[
-            {"heightmap": "l0.png", "kind_mask": "k0.png", "z_zero_mm": 0, "z_step_mm": 1},
+            {"heightmap": "l0.png", "z_zero_mm": 0, "z_step_mm": 1, "kind_mask": "k0.png"},
+            {"heightmap": "l1.png", "z_zero_mm": 0, "z_step_mm": 1},
+            {"heightmap": "l1.png", "z_zero_mm": 0, "z_step_mm": 1, "kind_mask": "k2.png"},
         ])
-        bundle["k0.png"] = _png(4, 4, 16)
-        findings = m.check_bundle(bundle)
-        self.assertTrue(any("bit depth" in f for f in findings))
+        if with_entries:
+            bundle["k0.png"] = _png(4, 4, 8)
+            bundle["k2.png"] = _png(4, 4, 8)
+        return bundle
+
+    def _kind_mask_findings(self, findings):
+        return [f for f in findings if "kind_mask: not supported" in f]
+
+    def test_kind_mask_is_one_finding_per_layer_with_the_named_entry(self):
+        found = self._kind_mask_findings(m.check_bundle(self._kind_mask_bundle(True)))
+        self.assertEqual(sorted(found), ["layer 0 kind_mask: not supported",
+                                         "layer 2 kind_mask: not supported"])
+
+    def test_kind_mask_is_one_finding_per_layer_without_the_named_entry(self):
+        found = self._kind_mask_findings(m.check_bundle(self._kind_mask_bundle(False)))
+        self.assertEqual(sorted(found), ["layer 0 kind_mask: not supported",
+                                         "layer 2 kind_mask: not supported"])
+
+    def test_no_kind_mask_key_no_kind_mask_finding(self):
+        self.assertEqual(self._kind_mask_findings(m.check_bundle(_valid_bundle())), [])
 
     def test_dotdot_path_is_a_finding(self):
         bundle = _valid_bundle()

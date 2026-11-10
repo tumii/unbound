@@ -354,28 +354,6 @@ TEST(MapCompileNormals, SingleLayerIsThePlainRule) {
     expectNormal(bakedNormal(map, 0, 0, 7), normalFromSlopes(sx, sy), "west edge");
 }
 
-// Layer 0 must be fully defined, so the holes go on an unbounded slab.
-TEST(MapCompileNormals, HolesPointUpAndTheirNeighboursAreOneSidedWithoutABoundedPair) {
-    std::vector<std::uint8_t> mask(static_cast<std::size_t>(k_n) * k_n, 0);
-    mask[static_cast<std::size_t>(10) * k_n + 10] = 1;  // interior hole
-    mask[static_cast<std::size_t>(0) * k_n + 5] = 1;    // hole on the south edge
-    GameMap const map = bakeMap(specWithLayers(3), genericImages(3), {{}, mask, mask});
-    for (std::size_t layer : {0u, 1u, 2u}) {
-        for (std::uint32_t iy = 0; iy < k_n; ++iy) {
-            for (std::uint32_t ix = 0; ix < k_n; ++ix) {
-                expectNormal(bakedNormal(map, layer, ix, iy),
-                             expectedNormal(map, layer, ix, iy, true), at(layer, ix, iy));
-            }
-        }
-    }
-    expectNormal(bakedNormal(map, 1, 10, 10), {0.0, 0.0, 1.0}, "hole");
-    expectNormal(bakedNormal(map, 1, 5, 0), {0.0, 0.0, 1.0}, "edge hole");
-    double const h = heightMm(map, 1, 11, 10);
-    double const sx = (heightMm(map, 1, 12, 10) - h) / k_cell_mm;
-    double const sy = (heightMm(map, 1, 11, 11) - heightMm(map, 1, 11, 9)) / (2.0 * k_cell_mm);
-    expectNormal(bakedNormal(map, 1, 11, 10), normalFromSlopes(sx, sy), "beside the hole");
-}
-
 // --- bounded pair over a ground that drops inside a lattice-aligned rectangle ----
 
 TEST(MapCompileNormals, TunnelEverySampleOfEveryLayerFollowsTheRule) {
@@ -648,7 +626,6 @@ TEST(MapCompileNormals, UnusedPairSamplesDoNotChangeUsedNormals) {
     GameMap const base = bakeMap(spec, base_images);
 
     std::vector<LayerImage> changed = base_images;
-    std::vector<std::uint8_t> hole_mask(static_cast<std::size_t>(k_n) * k_n, 0);
     int unused = 0;
     for (std::uint32_t iy = 0; iy < k_n; ++iy) {
         for (std::uint32_t ix = 0; ix < k_n; ++ix) {
@@ -661,13 +638,11 @@ TEST(MapCompileNormals, UnusedPairSamplesDoNotChangeUsedNormals) {
                 static_cast<std::uint16_t>(changed[1].samples[i] + 777 * (ix % 3));
             changed[2].samples[i] =
                 static_cast<std::uint16_t>(changed[2].samples[i] + 1555 * (iy % 4));
-            hole_mask[i] = 1;
         }
     }
     ASSERT_GT(unused, 0);
 
     GameMap const other = bakeMap(spec, changed);
-    GameMap const holed = bakeMap(spec, base_images, {{}, hole_mask, hole_mask});
     for (std::size_t layer : {1u, 2u}) {
         for (std::uint32_t iy = 0; iy < k_n; ++iy) {
             for (std::uint32_t ix = 0; ix < k_n; ++ix) {
@@ -679,9 +654,6 @@ TEST(MapCompileNormals, UnusedPairSamplesDoNotChangeUsedNormals) {
                     EXPECT_EQ(other.layers[layer].normals_xyz_m[i + c],
                               base.layers[layer].normals_xyz_m[i + c])
                         << "values " << at(layer, ix, iy);
-                    EXPECT_EQ(holed.layers[layer].normals_xyz_m[i + c],
-                              base.layers[layer].normals_xyz_m[i + c])
-                        << "holes " << at(layer, ix, iy);
                 }
             }
         }
