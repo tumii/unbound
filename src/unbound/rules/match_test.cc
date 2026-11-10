@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/rules/event_distances.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -4579,6 +4580,137 @@ TEST(StepMatchFlagScoreSmokeTest, FfaHoldThenKillsReachTheLimitForTheCarrier) {
     std::optional<MatchEventData> const end = firstOf(a.events, MatchEventKind::k_match_end);
     ASSERT_TRUE(end.has_value());
     EXPECT_EQ(end->subject_agent, 1u);
+}
+
+// ---- event distances and the crater detail (stepMatch steps 2 and 3) ----
+
+MatchStep stepWith(AnnounceFixture const& f, WorldStepEvents const& events,
+                   StepDistances const* distances) {
+    return stepMatch(f.match, events,
+                     MatchContext{.map = f.map, .world = f.world, .distances = distances});
+}
+
+std::vector<MatchEventData> ofKind(std::vector<MatchEventData> const& events, MatchEventKind kind) {
+    std::vector<MatchEventData> out;
+    for (MatchEventData const& e : events) {
+        if (e.kind == kind) out.push_back(e);
+    }
+    return out;
+}
+
+WorldStepEvents twoDeathsAndTwoFlagEvents() {
+    WorldStepEvents e;
+    e.deaths = {DeathEvent{.killer = 1, .victim = 2, .midair = true},
+                DeathEvent{.killer = 2, .victim = 1, .midair = true}};
+    e.flags = {FlagEvent{.kind = FlagEventKind::k_grabbed,
+                         .agent = 1,
+                         .flag_team = 2,
+                         .origin = FlagEventOrigin::k_air},
+               FlagEvent{.kind = FlagEventKind::k_returned,
+                         .agent = 2,
+                         .flag_team = 2,
+                         .origin = FlagEventOrigin::k_ground}};
+    return e;
+}
+
+TEST(StepMatchDistanceTest, WithoutDistancesEveryEventCarriesZero) {
+    AnnounceFixture f;
+    MatchStep const out = stepWith(f, twoDeathsAndTwoFlagEvents(), nullptr);
+    ASSERT_EQ(ofKind(out.events, MatchEventKind::k_kill).size(), 2u);
+    for (MatchEventData const& e : out.events) EXPECT_EQ(e.distance_mm, 0);
+}
+
+TEST(StepMatchDistanceTest, DistancesAreCopiedInEventOrder) {
+    AnnounceFixture f;
+    StepDistances const d{.death_mm = {1234, 5}, .flag_mm = {777, 42}};
+    MatchStep const out = stepWith(f, twoDeathsAndTwoFlagEvents(), &d);
+    std::vector<MatchEventData> const kills = ofKind(out.events, MatchEventKind::k_kill);
+    ASSERT_EQ(kills.size(), 2u);
+    EXPECT_EQ(kills[0].subject_agent, 2u);
+    EXPECT_EQ(kills[0].distance_mm, 1234);
+    EXPECT_EQ(kills[1].distance_mm, 5);
+    std::optional<MatchEventData> const taken = firstOf(out.events, MatchEventKind::k_flag_taken);
+    ASSERT_TRUE(taken.has_value());
+    EXPECT_EQ(taken->distance_mm, 777);
+    std::optional<MatchEventData> const returned =
+        firstOf(out.events, MatchEventKind::k_flag_returned);
+    ASSERT_TRUE(returned.has_value());
+    EXPECT_EQ(returned->distance_mm, 42);
+}
+
+TEST(StepMatchDistanceTest, AShorterListReadsZeroForTheMissingEntries) {
+    AnnounceFixture f;
+    StepDistances const d{.death_mm = {1234}, .flag_mm = {}};
+    MatchStep const out = stepWith(f, twoDeathsAndTwoFlagEvents(), &d);
+    std::vector<MatchEventData> const kills = ofKind(out.events, MatchEventKind::k_kill);
+    ASSERT_EQ(kills.size(), 2u);
+    EXPECT_EQ(kills[0].distance_mm, 1234);
+    EXPECT_EQ(kills[1].distance_mm, 0);
+    EXPECT_EQ(firstOf(out.events, MatchEventKind::k_flag_taken)->distance_mm, 0);
+    EXPECT_EQ(firstOf(out.events, MatchEventKind::k_flag_returned)->distance_mm, 0);
+}
+
+std::uint8_t selfKillDetail(AnnounceFixture const& f, std::vector<DamageEvent> damage,
+                            DamageSource cause) {
+    WorldStepEvents e;
+    e.damage = std::move(damage);
+    e.deaths = {DeathEvent{.killer = 2, .victim = 2, .cause = cause}};
+    MatchStep const out = stepWith(f, e, nullptr);
+    std::optional<MatchEventData> const kill = firstOf(out.events, MatchEventKind::k_kill);
+    return kill.has_value() ? kill->detail : std::uint8_t{0};
+}
+
+DamageEvent selfHit(DamageSource source, std::int32_t amount = 50) {
+    DamageEvent d;
+    d.source_owner = 2;
+    d.target_agent = 2;
+    d.amount = amount;
+    d.source = source;
+    if (source == DamageSource::k_explosion) d.weapon = weapon::WeaponType::k_thumper;
+    return d;
+}
+
+TEST(StepMatchDistanceTest, ASelfKillOnASurfaceReadsCrater) {
+    AnnounceFixture f;
+    EXPECT_EQ(
+        selfKillDetail(f, {selfHit(DamageSource::k_environment)}, DamageSource::k_environment),
+        k_kill_detail_crater);
+}
+
+TEST(StepMatchDistanceTest, TheSuicideKeyReadsEnvironment) {
+    AnnounceFixture f;
+    EXPECT_EQ(selfKillDetail(f, {}, DamageSource::k_environment), k_kill_detail_environment);
+}
+
+TEST(StepMatchDistanceTest, AnOwnBlastReadsEnvironment) {
+    AnnounceFixture f;
+    EXPECT_EQ(selfKillDetail(f, {selfHit(DamageSource::k_explosion)}, DamageSource::k_explosion),
+              k_kill_detail_environment);
+}
+
+TEST(StepMatchDistanceTest, OnlyTheLastPositiveDamageDecidesTheCrater) {
+    AnnounceFixture f;
+    DamageEvent const surface = selfHit(DamageSource::k_environment);
+    DamageEvent const blast = selfHit(DamageSource::k_explosion);
+    DamageEvent const zero_blast = selfHit(DamageSource::k_explosion, 0);
+    EXPECT_EQ(selfKillDetail(f, {blast, surface}, DamageSource::k_environment),
+              k_kill_detail_crater);
+    EXPECT_EQ(selfKillDetail(f, {surface, blast}, DamageSource::k_explosion),
+              k_kill_detail_environment);
+    EXPECT_EQ(selfKillDetail(f, {surface, zero_blast}, DamageSource::k_environment),
+              k_kill_detail_crater)
+        << "a zero-amount hit does not count";
+}
+
+TEST(StepMatchDistanceTest, AnEnemyEnvironmentKillKeepsTheEnvironmentDetail) {
+    AnnounceFixture f;
+    WorldStepEvents e;
+    e.damage = {selfHit(DamageSource::k_environment)};
+    e.deaths = {DeathEvent{.killer = 1, .victim = 2, .cause = DamageSource::k_environment}};
+    MatchStep const out = stepWith(f, e, nullptr);
+    std::optional<MatchEventData> const kill = firstOf(out.events, MatchEventKind::k_kill);
+    ASSERT_TRUE(kill.has_value());
+    EXPECT_EQ(kill->detail, k_kill_detail_environment);
 }
 
 }  // namespace
