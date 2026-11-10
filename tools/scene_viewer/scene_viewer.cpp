@@ -44,6 +44,7 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
@@ -474,60 +475,83 @@ int main(int argc, char** argv) {
                                      0.2f});
     }
 
-    // --match's own scripted `eventlog` feed: seven lines at decreasing alpha, one per
-    // ui/event_log.hpp text shape -- a kill naming the weapon (killer "guy" team 1, victim
-    // "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
-    // projectileHue (unbound/common/weapon/projectile_palette.hpp), the same colour projectile
-    // trails/explosions use), a self/environment death ("k-ed out"), a flag grab with speed (the
-    // "flag" word its own segment tinted by team 2's palette effect colour, never "your"/"enemy"),
-    // a throw (the k_flag_dropped kind), a team join, a capture naming team 1's own flag inside a
-    // bad-tone line, and a return naming team 4's flag inside a good-tone line (a numbered team's
-    // own colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so
-    // a `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
-    // every one of the four team-tinted "flag" colours this scene can reach, each against both a
-    // good and a bad tone.
+    // --match's own scripted `eventlog` feed, staged through ui::eventLogFrom exactly as the game
+    // derives it: the ego (agent 0) and the first two `--agent`s under their scene names, each
+    // team from its spawn, seen by the ego. Newest first: a midair kill with a distance, a plain
+    // kill, a ram, a crater, a k'ed-out, a grab with speed, a catch with a distance and a return
+    // with a distance; a line whose actors the scene lacks is left out.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
     if (script.match) {
-        unbound::Color const disc_hue =
-            unbound::projectileHue(unbound::weapon::ProjectileType::k_disc);
-        unbound::SegmentColor const disc_color{disc_hue.r, disc_hue.g, disc_hue.b};
-        unbound::HudTextSegment const killer = scripted_name("guy", 1, true);
-        unbound::HudTextSegment const victim = scripted_name("bot_medium", 2, true);
-        unbound::HudTextSegment const grabber = scripted_name("guy", 1, true);
-        unbound::HudTextSegment const thrower = scripted_name("bot_medium", 2, true);
-        unbound::HudTextSegment const joiner = scripted_name("bot_light", 2, true);
-        unbound::HudTextSegment const capturer = scripted_name("bot_medium", 2, true);
-        unbound::HudTextSegment const returner = scripted_name("guy", 1, true);
-        unbound::HudTextSegment const enemy_flag_word{"flag", scripted_flag_color(2)};
-        unbound::HudTextSegment const team1_flag_word{"flag", scripted_flag_color(1)};
-        unbound::HudTextSegment const team4_flag_word{"flag", scripted_flag_color(4)};
-        scripted_event_log.push_back(unbound::HudAnnouncement{
-            {killer, {" killed "}, victim, {" with "}, {"disc", disc_color}},
-            unbound::AnnouncementTone::k_neutral,
-            1.0f});
-        scripted_event_log.push_back(unbound::HudAnnouncement{
-            {victim, {" k-ed out"}}, unbound::AnnouncementTone::k_bad, 0.85f});
-        scripted_event_log.push_back(unbound::HudAnnouncement{
-            {grabber, {" grabbed the "}, enemy_flag_word, {" with 143 km/h"}},
-            unbound::AnnouncementTone::k_good,
-            0.7f});
-        scripted_event_log.push_back(unbound::HudAnnouncement{
-            {thrower, {" threw the "}, enemy_flag_word}, unbound::AnnouncementTone::k_bad, 0.55f});
-        scripted_event_log.push_back(
-            unbound::HudAnnouncement{{joiner, {" joined " + std::string(unbound::k_team_names[2])}},
-                                     unbound::AnnouncementTone::k_neutral,
-                                     0.4f});
-        // Team 1's own flag captured (by the enemy) reads bad -- the flag word still tints in team
-        // 1's own effect colour, never the line's own tone colour.
-        scripted_event_log.push_back(
-            unbound::HudAnnouncement{{capturer, {" captured the "}, team1_flag_word},
-                                     unbound::AnnouncementTone::k_bad,
-                                     0.25f});
-        // Team 4's own flag returned reads good -- the fourth team colour this scene can reach.
-        scripted_event_log.push_back(
-            unbound::HudAnnouncement{{returner, {" returned the "}, team4_flag_word},
-                                     unbound::AnnouncementTone::k_good,
-                                     0.15f});
+        std::vector<unbound::AgentIdentity> log_roster;
+        std::vector<unbound::PlayerScore> log_stats;
+        for (unbound::PlayerState const& agent : world.agents) {
+            std::uint64_t const id = agent.spawn.agent_id;
+            if (id > 2) continue;
+            unbound::ResolvedColors const colors = unbound::paletteAgent(
+                palette,
+                unbound::ColorIdentity{id, agent.spawn.team_id, std::nullopt, std::nullopt});
+            unbound::AgentIdentity tag;
+            tag.agent_id = id;
+            tag.name = unbound::tools::sceneAgentName(script, agent);
+            tag.body_color = colors.player;
+            tag.effect_color = colors.effect;
+            log_roster.push_back(tag);
+            unbound::PlayerScore score;
+            score.agent_id = id;
+            score.team_id = agent.spawn.team_id;
+            log_stats.push_back(score);
+        }
+        auto const team_of = [&log_stats](std::uint64_t id) -> std::uint8_t {
+            for (unbound::PlayerScore const& score : log_stats) {
+                if (score.agent_id == id) return score.team_id;
+            }
+            return 0;
+        };
+        std::uint64_t const agent_count = log_stats.size();
+        std::uint8_t const ego_team = team_of(0);
+        std::uint8_t const enemy_team = ego_team == 1 ? 2 : 1;
+        auto const event = [](unbound::MatchEventKind kind, std::uint64_t subject,
+                              std::uint64_t other, std::uint8_t detail, std::int32_t value,
+                              std::uint8_t winner_team, std::int32_t distance_mm) {
+            unbound::MatchEventData data;
+            data.kind = kind;
+            data.subject_agent = subject;
+            data.other_agent = other;
+            data.detail = detail;
+            data.value = value;
+            data.winner_team = winner_team;
+            data.distance_mm = distance_mm;
+            return data;
+        };
+        constexpr auto k_kill = unbound::MatchEventKind::k_kill;
+        constexpr std::uint8_t k_disc =
+            static_cast<std::uint8_t>(unbound::weapon::WeaponType::k_disc_launcher_s);
+        constexpr std::uint8_t k_sword =
+            static_cast<std::uint8_t>(unbound::weapon::WeaponType::k_sword);
+        struct ScriptedEvent {
+            std::uint64_t needs_agents;
+            unbound::MatchEventData data;
+        };
+        std::vector<ScriptedEvent> const scripted = {
+            {1, event(unbound::MatchEventKind::k_flag_returned, 0, 0, 0, 0, ego_team, 37'000)},
+            {1, event(unbound::MatchEventKind::k_flag_taken, 0, 0, 2, 31'000, enemy_team, 41'000)},
+            {1, event(unbound::MatchEventKind::k_flag_taken, 0, 0, 0, 39'700, enemy_team, 0)},
+            {1, event(k_kill, 0, 0, unbound::k_kill_detail_environment, 0, 0, 0)},
+            {2, event(k_kill, 1, 1, unbound::k_kill_detail_crater, 0, 0, 0)},
+            {3, event(k_kill, 2, 1, unbound::k_kill_detail_collision, 0, 0, 0)},
+            {3, event(k_kill, 0, 2, k_sword, 0, 0, 0)},
+            {2, event(k_kill, 1, 0, k_disc, unbound::k_kill_value_midair, 0, 83'600)},
+        };
+        std::vector<unbound::MatchEventTag> log_events;
+        std::int64_t received_at_ns = -static_cast<std::int64_t>(scripted.size()) * 1'000'000'000;
+        for (ScriptedEvent const& entry : scripted) {
+            received_at_ns += 1'000'000'000;
+            if (entry.needs_agents > agent_count) continue;
+            log_events.push_back(unbound::MatchEventTag{entry.data, received_at_ns});
+        }
+        scripted_event_log =
+            unbound::ui::eventLogFrom(log_events, log_roster, {}, {}, log_stats, 0, ego_team,
+                                      unbound::render::SpeedUnit::k_kmh, 0, palette);
     }
 
     unbound::OverviewTerrain const overview_terrain = unbound::buildOverviewTerrain(
